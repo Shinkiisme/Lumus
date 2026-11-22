@@ -8,10 +8,19 @@ import { serverSupabase } from '../../lib/supabase';
 export default async function Dashboard() {
   const supabase = await serverSupabase();
   if (!supabase) return <main className="content-width setup">
-    <Brand />
-    <h1>Chưa kết nối Supabase</h1>
-    <p>Thêm địa chỉ project và publishable key vào cấu hình web để bật đăng nhập Google.</p>
-    <Link href="/" className="button subtle">Về trang chủ</Link>
+    <div className="setup-card">
+      <Brand />
+      <h1>Chưa kết nối Supabase</h1>
+      <p>Thêm địa chỉ project và publishable key vào cấu hình web để bật đăng nhập Google và đồng bộ dữ liệu.</p>
+      <div className="setup-checklist">
+        <span>1. Sao chép <code>apps/web/.env.example</code> → <code>apps/web/.env.local</code></span>
+        <span>2. Điền <code>NEXT_PUBLIC_SUPABASE_URL</code> &amp; <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code></span>
+      </div>
+      <div className="setup-actions">
+        <Link href="/" className="button primary">Về trang chủ</Link>
+        <Link href="/?info=setup" className="button subtle">Xem hướng dẫn kết nối</Link>
+      </div>
+    </div>
   </main>;
 
   const { data: { user } } = await supabase.auth.getUser();

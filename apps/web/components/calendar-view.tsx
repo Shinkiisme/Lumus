@@ -73,13 +73,21 @@ export function CalendarView({ deadlines, locale, timezone, now, course, setCour
         return <button key={key} type="button" className="day-cell" data-outside={new Date(value).getUTCMonth() !== month}
           data-today={key === currentDay} aria-pressed={key === anchor}
           aria-label={dayFormat.format(value) + ' · ' + events.length + t(' hạn nộp', ' deadlines')} onClick={() => selectDay(key)}>
-          <span className="day-number">{new Date(value).getUTCDate()}</span>
-          {events.length > 0 && <span className="calendar-count" data-color={events[0].course_id % 6}>{events.length}</span>}
+          <span className="day-cell-top">
+            <span className="day-number">{new Date(value).getUTCDate()}</span>
+            {events.length > 0 && <span className="calendar-count" data-color={events[0].course_id % 6}>{events.length}</span>}
+          </span>
+          {events.length > 0 && <span className="calendar-dots" aria-hidden="true">
+            {events.slice(0, 3).map((event) => <i key={event.external_id} data-color={event.course_id % 6} />)}
+          </span>}
         </button>;
       })}
     </div>
     <div className="calendar-agenda">
-      <h3>{dayFormat.format(anchorDate)}</h3>
+      <div className="calendar-agenda-head">
+        <h3>{dayFormat.format(anchorDate)}</h3>
+        {agenda.length > 0 && <span className="agenda-badge">{agenda.length}</span>}
+      </div>
       <div className="viewport-items" ref={rows.ref}>
         {agenda.slice(current * rows.size, (current + 1) * rows.size).map((entry) =>
           <a key={entry.external_id} data-color={entry.course_id % 6} href={entry.source_url} target="_blank" rel="noreferrer" title={entry.title}>

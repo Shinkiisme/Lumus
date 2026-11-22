@@ -121,7 +121,7 @@ export function DeadlineView({ deadlines, locale, timezone, now, focused, lastSu
             <a href={entry.source_url} target="_blank" rel="noreferrer" title={entry.title}>
               <span className="course-dot" />
               <span className="assignment-title"><strong>{entry.title}</strong>
-                <small>{entry.course_name}{state && ' · ' + state}</small></span>
+                <small>{entry.course_name}{state && <span className="state-chip">{state}</span>}</small></span>
               <span className="deadline-time" data-urgency={delta < 0 ? 'overdue' : delta <= day ? 'urgent' : delta <= 3 * day ? 'soon' : 'normal'}>
                 <time dateTime={entry.due_at}>{formatTime(entry.due_at, locale, timezone)}</time>
                 <small>{countdown(delta, locale)}</small>

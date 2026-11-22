@@ -92,7 +92,10 @@ export function Workspace({ deadlines, sync, devices, settings, email, loadError
             <Icon size={18} /><span>{label}</span>
           </Link>)}
       </nav>
-      {email && <span className="sidebar-user" title={email}>{email}</span>}
+      {email && <div className="sidebar-user" title={email}>
+        <span className="sidebar-avatar" aria-hidden="true">{email[0]}</span>
+        <span className="sidebar-email">{email}</span>
+      </div>}
     </aside>
     <main className="workspace-main" id="main">
       <header className="workspace-header">
