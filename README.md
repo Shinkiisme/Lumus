@@ -10,6 +10,7 @@ Bản pilot chạy tại [CourseFlow HCMUS](https://courseflow-hcmus-pilot.verce
 
 - Đồng bộ nền mỗi 15, 30 hoặc 60 phút (chọn trên web) khi trình duyệt đang chạy, dùng phiên Courses sẵn có.
 - Khi bạn mở web CourseFlow mà phiên Courses đã hết hạn, extension thử đăng nhập lại bằng Microsoft trong một tab nền. Nếu cần bạn thao tác thì hiện thông báo.
+- Báo ngay khi có assignment mới (luôn bật, từ lần đồng bộ thứ hai; từ 4 bài mới trở lên gộp thành một thông báo).
 - Nhắc deadline bằng thông báo của trình duyệt theo mốc đặt ở **Cài đặt → Nhắc hạn**, không cần mở web.
 
 ## Chạy cục bộ

@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { collectAssignments, coursesOrigin, microsoftLoginUrl } from '../services/moodle';
-import { dueReminders, type Reminders } from '../services/reminders';
+import { dueReminders, newDeadlines, type Reminders } from '../services/reminders';
 import { configured, pairedDevice, webUrl, pairingCode, rpc, syncFinish, syncStart, type PairedDevice } from '../services/courseflow';
 
 const intervalAlarm = 'courseflow-sync';
@@ -85,11 +85,12 @@ export default defineBackground(() => {
       await handleResult(device, memory, saved.status);
       // Partial or failed runs may miss deadlines, so only a complete sweep replaces the local list.
       if (saved.status === 'connected' || saved.status === 'scoped') {
-        const reminders: Reminders = {
-          ...(start.reminders ?? { enabled: false, hours: [] }),
-          deadlines: result.active.map((item) => ({ id: item.external_id, title: item.title, due: Date.parse(item.due_at) })),
-        };
+        const { reminders: previous } = await browser.storage.local.get('reminders') as { reminders?: Reminders };
+        const deadlines = result.active.map((item) => ({ id: item.external_id, title: item.title, due: Date.parse(item.due_at) }));
+        const reminders: Reminders = { ...(start.reminders ?? { enabled: false, hours: [] }), deadlines };
         await browser.storage.local.set({ reminders });
+        // A notification failure must not change the result of a completed sync.
+        await announce(newDeadlines(previous, deadlines)).catch(() => undefined);
         await remind();
       }
       return saved.status;
@@ -99,7 +100,18 @@ export default defineBackground(() => {
     }
   }
 
-  // Opens the Microsoft sign-in in a background tab; it only completes unattended while the browser's Microsoft session is valid.
+  async function announce(fresh: Reminders['deadlines']) {
+    const icon = browser.runtime.getURL('/icon/128.png');
+    const when = (due: number) => new Date(due).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+    if (fresh.length > 3) {
+      await browser.notifications.create('new-batch', { type: 'basic', iconUrl: icon, title: `${fresh.length} bài tập mới`, message: 'Bấm để xem trong CourseFlow.' });
+      return;
+    }
+    for (const { id, title, due } of fresh) {
+      await browser.notifications.create('new-' + id, { type: 'basic', iconUrl: icon, title: 'Bài tập mới: ' + title, message: 'Hạn ' + when(due) });
+    }
+  }
+
   async function remind() {
     const { reminders, sync: state, notified = {} } = await browser.storage.local.get(['reminders', 'sync', 'notified']) as
       { reminders?: Reminders; sync?: SyncMemory; notified?: Record<string, number> };
@@ -117,6 +129,7 @@ export default defineBackground(() => {
     await browser.storage.local.set({ notified });
   }
 
+  // Opens the Microsoft sign-in in a background tab; it only completes unattended while the browser's Microsoft session is valid.
   async function relogin() {
     const url = await microsoftLoginUrl(AbortSignal.timeout(10_000)).catch(() => undefined);
     if (!url) return false;
@@ -163,7 +176,7 @@ export default defineBackground(() => {
   }
 
   browser.notifications.onClicked.addListener((id) => {
-    if (id.startsWith('due-')) void browser.tabs.create({ url: webOrigin + '/dashboard' });
+    if (id.startsWith('due-') || id.startsWith('new-')) void browser.tabs.create({ url: webOrigin + '/dashboard' });
     else if (id === loginNotice) void browser.tabs.create({ url: coursesOrigin + '/login/index.php' });
     else return;
     void browser.notifications.clear(id);
