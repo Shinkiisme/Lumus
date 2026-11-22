@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+body { margin: 0; min-width: 300px; max-width: 340px; }
+main { padding: 18px; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+h1 { margin: 0; font-size: 19px; letter-spacing: -.025em; }
+.mark { display: flex; align-items: center; justify-content: center; gap: 3px; width: 27px; height: 27px; background: #ff7148; border-radius: 7px; }
+.mark i { width: 3px; height: 6px; border-radius: 2px; background: #211914; }
+.mark i:nth-child(2) { height: 9px; }
+.mark i:nth-child(3) { height: 12px; }
+form { display: grid; gap: 8px; }
+input, button { box-sizing: border-box; min-height: 40px; border-radius: 7px; font: inherit; }
+input { width: 100%; border: 1px solid GrayText; padding: 7px 9px; }
+button { width: 100%; padding: 6px 10px; background: #ff6a3f; border: 1px solid transparent; color: #171819; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button.quiet { margin-top: 7px; background: transparent; color: CanvasText; border-color: GrayText; font-weight: 500; }
+a { color: inherit; text-underline-offset: 3px; }
+.web { display: block; margin-top: 14px; }
+.muted { color: GrayText; margin: 0 0 12px; font-size: 13px; }
+.connection { margin: 0 0 3px; font-weight: 650; }
+.error { color: #b32d19; }
+@media (prefers-color-scheme: dark) { .error { color: #ff9e8a; } }

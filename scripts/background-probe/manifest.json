@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "CourseFlow Background Probe",
+  "version": "0.1.0",
+  "description": "Checks whether Courses HCMUS is accessible from a service worker using your current browser session.",
+  "host_permissions": ["https://courses.fit.hcmus.edu.vn/*"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_popup": "popup.html" }
+}
