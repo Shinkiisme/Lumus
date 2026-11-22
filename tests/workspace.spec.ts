@@ -74,3 +74,21 @@ test('saving reminders preserves display settings', async ({ page, request }) =>
     theme: 'light', language: 'vi', timezone: 'Asia/Ho_Chi_Minh', sync_interval: 15, reminders_enabled: true,
   });
 });
+
+test('switching tabs stays in the browser and keeps back navigation', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: 'Hạn nộp' })).toBeVisible();
+  const requests: string[] = [];
+  page.on('request', (request) => { if (request.url().includes('127.0.0.1:3200')) requests.push(request.url()); });
+  const nav = page.getByRole('navigation', { name: 'Điều hướng' });
+  await nav.getByRole('link', { name: 'Lịch' }).click();
+  await expect(page.getByRole('heading', { name: 'Lịch', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/view=calendar$/);
+  await nav.getByRole('link', { name: 'Cài đặt' }).click();
+  await expect(page.getByRole('heading', { name: 'Hiển thị và đồng bộ' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Lịch', exact: true })).toBeVisible();
+  await nav.getByRole('link', { name: 'Hạn nộp' }).click();
+  await expect(page.getByRole('button', { name: 'Chọn', exact: true })).toBeVisible();
+  expect(requests.filter((url) => url.includes('/dashboard'))).toEqual([]);
+});

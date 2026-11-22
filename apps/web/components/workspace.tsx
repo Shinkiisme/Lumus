@@ -1,23 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CalendarDays, ClipboardList, RefreshCw, Settings2 } from 'lucide-react';
 import { Brand } from './brand';
 import { CalendarView } from './calendar-view';
 import { DeadlineView } from './deadline-view';
 import { Connection, WorkspaceSettings } from './workspace-settings';
-import { formatTime } from '../lib/dates';
+import { formatTime, pushUrl } from '../lib/dates';
 import { coursesUrl } from '../lib/config';
 import type { Deadline, Device, Settings, Sync } from '../lib/types';
 
 type Props = {
   deadlines: Deadline[]; sync: Sync | null; devices: Device[]; settings: Settings; email: string;
-  loadError: boolean; initialTime: number; view: 'deadlines' | 'calendar' | 'settings'; focused: string;
+  loadError: boolean; initialTime: number;
 };
 
-export function Workspace({ deadlines, sync, devices, settings, email, loadError, initialTime, view, focused }: Props) {
+export function Workspace({ deadlines, sync, devices, settings, email, loadError, initialTime }: Props) {
+  // The page already holds every tab's data, so tabs switch via history.pushState without a server round trip.
+  const params = useSearchParams();
+  const requested = params.get('view');
+  const view = requested === 'calendar' || requested === 'settings' ? requested : 'deadlines';
+  const assignment = params.get('assignment') ?? '';
+  const focused = /^assign:[1-9][0-9]{0,14}$/.test(assignment) ? assignment : '';
   const t = (vi: string, en: string) => settings.language === 'en' ? en : vi;
   const preferences = settings;
   const router = useRouter();
@@ -81,7 +87,8 @@ export function Workspace({ deadlines, sync, devices, settings, email, loadError
       <Brand />
       <nav aria-label={t('Điều hướng', 'Navigation')}>
         {nav.map(([value, label, Icon]) =>
-          <Link key={value} href={value === 'deadlines' ? '/dashboard' : '/dashboard?view=' + value} aria-current={value === view ? 'page' : undefined}>
+          <Link key={value} href={value === 'deadlines' ? '/dashboard' : '/dashboard?view=' + value} aria-current={value === view ? 'page' : undefined}
+            onClick={(event) => pushUrl(event, value === 'deadlines' ? '/dashboard' : '/dashboard?view=' + value)}>
             <Icon size={18} /><span>{label}</span>
           </Link>)}
       </nav>

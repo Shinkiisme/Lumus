@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowUpRight, CheckSquare, FileText, Search, Trash2 } from 'lucide-react';
 import { dismissDeadlines } from '../app/actions';
-import { countdown, dateKey, day, dayKey, formatTime, weekStart } from '../lib/dates';
+import { countdown, dateKey, day, dayKey, formatTime, pushUrl, weekStart } from '../lib/dates';
 import type { Deadline, Language } from '../lib/types';
 import { PageControls, useViewportRows } from './viewport-list';
 
@@ -84,7 +84,7 @@ export function DeadlineView({ deadlines, locale, timezone, now, focused, lastSu
 
   return <section className="deadline-view workspace-view" aria-label={t('Danh sách hạn nộp', 'Deadline list')}>
     <div className="deadline-toolbar" data-focused={Boolean(focused)}>
-      {focused ? <Link href="/dashboard" className="text-link">{t('Xem tất cả hạn nộp', 'Show all deadlines')}</Link> : <>
+      {focused ? <Link href="/dashboard" className="text-link" onClick={(event) => pushUrl(event, '/dashboard')}>{t('Xem tất cả hạn nộp', 'Show all deadlines')}</Link> : <>
         <label className="search-field"><Search size={17} /><input aria-label={t('Tìm bài tập', 'Search assignments')}
           placeholder={t('Tìm bài tập', 'Search assignments')} value={query} disabled={busy}
           onChange={(event) => { setQuery(event.target.value); resetPage(); }} /></label>
