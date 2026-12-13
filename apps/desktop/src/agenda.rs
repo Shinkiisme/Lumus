@@ -1,0 +1,204 @@
+use crate::{LIST, Result, STATUS, authenticated, check, probe, request};
+use chrono::{DateTime, Local, NaiveDateTime};
+use serde_json::Value;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Status {
+    Pending,
+    Open,
+    Draft,
+    Submitted,
+    Unknown,
+}
+impl Status {
+    pub fn label(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Pending => ("clock", "Chưa kiểm tra"),
+            Self::Unknown => ("check", "Cần kiểm tra"),
+            Self::Open => ("clock", "Chưa nộp"),
+            Self::Draft => ("draft", "Bản nháp"),
+            Self::Submitted => ("done", "Đã nộp"),
+        }
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub id: u64,
+    pub title: String,
+    pub course: String,
+    pub due: NaiveDateTime,
+    pub status: Status,
+}
+
+pub type Cursor = (NaiveDateTime, u64);
+
+impl Item {
+    pub fn cursor(&self) -> Cursor {
+        (self.due, self.id)
+    }
+}
+
+pub fn normalize(value: &str) -> String {
+    value
+        .trim()
+        .to_lowercase()
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect::<String>()
+        .replace('đ', "d")
+}
+
+pub(crate) fn parse(data: &Value) -> Result<Vec<Item>> {
+    let mut items = Vec::new();
+    for course in data["courses"]
+        .as_array()
+        .ok_or("Thiếu danh sách môn học.")?
+    {
+        for a in course["assignments"]
+            .as_array()
+            .ok_or("Thiếu danh sách bài tập.")?
+        {
+            let timestamp = a["duedate"].as_u64().ok_or("Thiếu trường hạn nộp.")?;
+            if timestamp == 0 || a["nosubmissions"] == 1 {
+                continue;
+            }
+            let due = i64::try_from(timestamp)
+                .ok()
+                .and_then(|t| DateTime::from_timestamp(t, 0))
+                .ok_or("Hạn nộp không hợp lệ.")?
+                .with_timezone(&Local)
+                .naive_local();
+            items.push(Item {
+                id: a["id"]
+                    .as_u64()
+                    .filter(|id| *id > 0)
+                    .ok_or("Mã bài không hợp lệ.")?,
+                title: a["name"].as_str().ok_or("Thiếu tên bài.")?.into(),
+                course: course["fullname"]
+                    .as_str()
+                    .or(course["shortname"].as_str())
+                    .ok_or("Thiếu tên môn.")?
+                    .into(),
+                due,
+                status: if a["teamsubmission"] == 0 && a["nosubmissions"] == 0 {
+                    Status::Pending
+                } else {
+                    Status::Unknown
+                },
+            });
+        }
+    }
+    items.sort_by_key(Item::cursor);
+    Ok(items)
+}
+
+pub fn load() -> Result<Vec<Item>> {
+    authenticated("--live", |client, token, new_login| {
+        let data = request(client, token, LIST, None)?;
+        check(&data)?;
+        let items = parse(&data)?;
+        if new_login {
+            probe(|method, id| {
+                if method == LIST {
+                    Ok(data.clone())
+                } else {
+                    request(client, token, method, id)
+                }
+            })?;
+        }
+        Ok(items)
+    })
+}
+
+pub(crate) fn status(data: &Value) -> Status {
+    match data["lastattempt"]["submission"]["status"].as_str() {
+        Some("submitted") => Status::Submitted,
+        Some("draft") => Status::Draft,
+        Some("new" | "reopened") => Status::Open,
+        _ => Status::Unknown,
+    }
+}
+
+pub fn statuses(ids: Vec<u64>) -> Result<Vec<(u64, Status)>> {
+    let token = crate::login::saved()?.ok_or("Cần kết nối lại Courses.")?;
+    let client = crate::client()?;
+    let mut updates = vec![];
+    for id in ids {
+        let data = request(&client, &token, STATUS, Some(id))?;
+        let state = match check(&data) {
+            Ok(()) => status(&data),
+            Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
+            Err(e) => {
+                eprintln!("{e}");
+                Status::Unknown
+            }
+        };
+        updates.push((id, state));
+    }
+    Ok(updates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn local_deadlines_and_team_status() {
+        let data = json!({"courses":[{"fullname":"Hệ điều hành","assignments":[
+            {"id":1,"duedate":0},{"id":2,"duedate":500,"nosubmissions":1},
+            {"id":3,"cmid":123,"name":"Lab","duedate":1800000000,"nosubmissions":0,"teamsubmission":1}
+        ]}]});
+        let list = parse(&data).unwrap();
+        assert_eq!(list.len(), 1);
+        let item = &list[0];
+        assert_eq!(item.id, 3);
+        assert_eq!(item.status, Status::Unknown);
+        assert_eq!(
+            item.due.and_local_timezone(Local).unwrap().timestamp(),
+            1800000000
+        );
+        assert_eq!(normalize(&item.course), "he dieu hanh");
+        assert_eq!(status(&json!({})), Status::Unknown);
+    }
+}
+
+#[test]
+#[ignore = "requires an existing Courses session"]
+fn live_read_only() {
+    let token = crate::login::saved().unwrap().unwrap();
+    let data = request(&crate::client().unwrap(), &token, LIST, None).unwrap();
+    check(&data).unwrap();
+    let items = parse(&data).unwrap();
+    let now = Local::now().naive_local();
+    let future = items.iter().filter(|i| i.due >= now).count();
+    let recent = items
+        .iter()
+        .filter(|i| (i.due - now).num_days().abs() < 30)
+        .count();
+    println!(
+        "{} deadlines, {future} upcoming, {recent} within 30 days",
+        items.len()
+    );
+    let ids: Vec<_> = items
+        .iter()
+        .filter(|i| i.status == Status::Pending && i.due >= now)
+        .map(|i| i.id)
+        .collect();
+    let updates = statuses(ids).unwrap();
+    let confirmed = updates
+        .iter()
+        .filter(|(_, s)| *s != Status::Unknown)
+        .count();
+    println!(
+        "{confirmed}/{} individual statuses confirmed",
+        updates.len()
+    );
+    assert_eq!(
+        updates.len(),
+        items
+            .iter()
+            .filter(|i| i.status == Status::Pending && i.due >= now)
+            .count()
+    );
+}

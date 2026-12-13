@@ -1,0 +1,8 @@
+[Unit]
+Description=CourseFlow deadline notifications
+
+[Service]
+Type=oneshot
+ExecStart=%h/orca/courseflow/apps/desktop/target/release/courseflow-poc --remind
+TimeoutStartSec=3min
+UMask=0077
