@@ -1043,7 +1043,7 @@ mod tests {
     fn preview_choices() {
         let (mut app, _) = App::new(true);
         app.width = 640.;
-        let _ = app.update(Msg::Group(Group::Exams));
+        let _ = app.update(Msg::Section(EXAMS));
         let _ = app.screen();
         let mut state = State::preview();
         state.slots[0].guesses = vec!["24tn".into()];
