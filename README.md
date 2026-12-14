@@ -83,3 +83,7 @@ Khoa Công nghệ Thông tin dùng cả `courses.fit.hcmus.edu.vn` và `courses.
 Xem thử bằng dữ liệu mẫu, không cài đặt: trong `apps/desktop` chạy `cargo run --locked -- --preview`.
 
 Về đăng nhập, dữ liệu và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+
+## Giấy phép
+
+[Apache 2.0](LICENSE). Phông Geist đi kèm dùng giấy phép [OFL](apps/desktop/assets/OFL.txt).
