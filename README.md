@@ -29,7 +29,7 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
 
 | | |
 |---|---|
-| 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, ẩn bài đã nộp, lọc theo lịch tháng, tìm không dấu. |
+| 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký, chọn lại lớp hoặc tự nhập giờ thi riêng. Ẩn từng kỳ thi và khôi phục từ mục **Đã ẩn**. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu và mở bài gốc trong trình duyệt. |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. |
@@ -71,6 +71,14 @@ Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust st
 **Cập nhật:** `git pull` rồi chạy lại `./install.sh`.
 
 Để gỡ ứng dụng, vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận **Gỡ CourseFlow**. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Chế độ xem trước không xoá gì.
+
+## Quyền riêng tư và dữ liệu
+
+Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow lưu gì trên máy và cách xoá dữ liệu.
+
+- **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
+- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt và 5 thông báo gần nhất. Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn.
 
 ## Bắt đầu
 

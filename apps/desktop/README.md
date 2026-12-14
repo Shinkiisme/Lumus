@@ -26,7 +26,7 @@ Mọi khoa đều dùng [HCMUS](https://courses.hcmus.edu.vn). Khoa Công nghệ
 
 Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và cho phép mở lại CourseFlow. Bạn có thể kết nối thêm trang trong **Cài đặt → Đồng bộ**. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
 
-- **Deadline** chỉ hiện bài còn hạn và ẩn bài đã xác nhận nộp. Chọn **Theo ngày** để xem theo ngày đến hạn hoặc **Theo môn** để nhóm bài theo từng môn trên mỗi trang Courses. Ở chế độ **Theo ngày**, cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
+- **Deadline** hiện cả bài đã nộp với nhãn **Đã nộp** cho đến khi hết hạn. Chọn **Theo ngày** để xem theo ngày đến hạn hoặc **Theo môn** để nhóm bài theo từng môn trên mỗi trang Courses. Ở chế độ **Theo ngày**, cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
 - **Lịch thi** ghép lịch giữa kỳ và cuối kỳ của trường với các môn trên Courses. Chọn ngày trên lịch tháng để lọc. Nếu chưa khớp lớp, chọn lớp hoặc **Thi riêng** và nhập `dd/mm/yyyy hh:mm`. Luôn đối chiếu với [thông báo của trường](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky).
   - Để ẩn một kỳ thi, mở môn rồi chọn **Ẩn thi giữa kỳ** hoặc **Ẩn thi cuối kỳ**. Mở **Đã ẩn** và chọn **Hiện lại** để khôi phục lựa chọn ca thi trước đó. Mục này thu gọn khi khởi động và nhớ trạng thái đóng mở trong phiên.
 - **Tin trường** lấy tin từ [HCMUS](https://hcmus.edu.vn/category/dao-tao/dai-hoc/thong-tin-danh-cho-sinh-vien/). Chọn **Dành cho bạn** hoặc **Tất cả**, lọc chủ đề và tìm theo tiêu đề. Ứng dụng lưu tối đa 30 tin trong `news.json` để xem lại khi mất mạng.

@@ -973,7 +973,7 @@ impl App {
                 for (site, result) in SITES.into_iter().zip(results) {
                     match result {
                         Ok(Some(mut items)) => {
-                            // Keep the known status on screen; a submitted row must not come back.
+                            // Keep the known status on screen until the new check finishes.
                             for item in items.iter_mut().filter(|i| i.status == Status::Pending) {
                                 if let Some(last) = old.iter().find(|o| o.key() == item.key())
                                     && last.status != Status::Pending
@@ -1471,7 +1471,7 @@ impl App {
         self.sites().contains(&site) && !self.off.contains(&site)
     }
     fn visible(&self, i: &Item) -> bool {
-        self.uses(i.site) && i.status != Status::Submitted
+        self.uses(i.site) && i.due > self.now
     }
     fn rank(&self, i: &Item, q: &str) -> Option<u8> {
         self.visible(i)
@@ -2743,6 +2743,19 @@ impl App {
                 .into(),
                 c.settings_btn(
                     row![
+                        icon("shield", 16, c.muted),
+                        label("Quyền riêng tư và dữ liệu", 14, c.ink),
+                        gap(),
+                        icon("right", 16, c.muted)
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                    Msg::Guide(guide::Action::Privacy),
+                )
+                .width(Fill)
+                .into(),
+                c.settings_btn(
+                    row![
                         icon("help", 16, c.muted),
                         label("Hướng dẫn sử dụng", 14, c.ink),
                         gap(),
@@ -2996,6 +3009,10 @@ impl App {
     }
     fn timeline<'a>(&self, colors: Colors, rows: &[&'a Item], shown: usize, t: f32) -> El<'a> {
         let mut list = Column::new().width(Fill);
+        let next_task = rows
+            .iter()
+            .take(shown)
+            .position(|i| i.status != Status::Submitted);
         for (idx, i) in rows.iter().take(shown).enumerate() {
             let mut alpha = self.row_alpha(t, idx);
             if matches!(&self.change, Some(Change::Sites(sites)) if sites.contains(&i.site)) {
@@ -3044,7 +3061,7 @@ impl App {
                 (false, true) => i.site.name.to_owned(),
                 (false, false) => format!("{} · {}", i.site.name, i.course),
             };
-            if !matches!(i.status, Status::Open | Status::Submitted) {
+            if i.status != Status::Open {
                 if !subtitle.is_empty() {
                     subtitle.push_str("  ·  ");
                 }
@@ -3059,7 +3076,7 @@ impl App {
                     subtitle,
                     remain: remaining(i, self.now),
                     action: Msg::Detail(i.key()),
-                    active: idx == 0,
+                    active: next_task == Some(idx),
                     prev,
                     next,
                 },
@@ -3651,13 +3668,13 @@ mod tests {
         assert!(
             app.suggestions()
                 .iter()
-                .all(|i| i.status != Status::Submitted)
+                .any(|i| i.status == Status::Submitted)
         );
         for step in [1, 1, -1] {
             let _ = app.update(Msg::MoveSuggestion(step));
         }
         let _ = app.update(Msg::ChooseSuggestion);
-        assert_eq!(app.detail, Some(app.items[2].key()));
+        assert_eq!(app.detail, Some(app.items[1].key()));
         assert_eq!(app.suggestion, None);
     }
 
@@ -4067,10 +4084,10 @@ mod tests {
         assert!(!app.loaded(app.items.last().unwrap()));
     }
     #[test]
-    fn submitted_cursor_is_replaced_without_skipping_the_next_row() {
+    fn submitted_cursor_stays_visible_without_skipping_the_next_row() {
         let mut app = many_items();
         let _ = app.update(Msg::Checked(SITES[0], Ok(vec![(16, Status::Submitted)])));
-        assert_eq!(app.through.unwrap().1, 17);
+        assert_eq!(app.through.unwrap().1, 16);
         let _ = app.update(Msg::Scroll(app.through.unwrap(), 50.));
         let ids: Vec<_> = app
             .items
@@ -4078,9 +4095,9 @@ mod tests {
             .filter(|i| app.loaded(i) && app.in_scope(i, ""))
             .map(|i| i.id)
             .collect();
-        assert_eq!(ids, (1..=33).filter(|id| *id != 16).collect::<Vec<_>>());
+        assert_eq!(ids, (1..=32).collect::<Vec<_>>());
         let _ = app.update(Msg::Day(app.now.date()));
-        assert_eq!(app.through.unwrap().1, 17);
+        assert_eq!(app.through.unwrap().1, 16);
     }
     #[test]
     fn offline_cleanup_keeps_submitted_status_until_due_and_preserves_sync_time() {
@@ -4093,6 +4110,8 @@ mod tests {
         app.items = vec![item.clone()];
         app.expire_cached(item.due - chrono::Duration::seconds(1));
         assert_eq!(app.items[0].status, Status::Submitted);
+        assert!(app.in_scope(&app.items[0], ""));
+        assert!(remaining(&app.items[0], app.now).is_empty());
         app.expire_cached(item.due);
         assert!(app.items.is_empty());
         assert_eq!(app.synced, Some(synced));
