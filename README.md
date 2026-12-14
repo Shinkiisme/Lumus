@@ -22,7 +22,7 @@
   </picture>
 </p>
 
-CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fit.hcmus.edu.vn) và [HCMUS](https://courses.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
+CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
 
 ## Tính năng
 
@@ -32,7 +32,7 @@ CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fi
 | 🔔 **Nhắc hạn** | Báo khi có bài mới, khi đổi hạn và khi còn 24 giờ, kể cả lúc đã đóng ứng dụng. Bấm vào thông báo là mở đúng mục đó. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
-| 🎛️ **Theo khoa** | Chọn khoa một lần, bật tắt từng trang đồng bộ. |
+| 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. |
 | 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
 
 <table>
@@ -41,7 +41,7 @@ CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fi
     <td width="63%" valign="top"><img src="docs/detail.png" alt="Chi tiết một bài có hạn lúc 00:00, ghi rõ là 24:00 hôm trước"></td>
   </tr>
   <tr>
-    <td align="center">Chọn khoa ngay trên đầu trang</td>
+    <td align="center">Chọn khoa trong Cài đặt</td>
     <td align="center">Hạn nửa đêm được giải thích rõ</td>
   </tr>
 </table>
@@ -65,11 +65,11 @@ Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust st
 
 ## Bắt đầu
 
-1. CourseFlow tự mở sau khi cài. **Chọn khoa** của bạn; lựa chọn được nhớ và đổi được ở thanh trên cùng.
-2. Chọn **Kết nối FIT** hoặc **Kết nối HCMUS** rồi đăng nhập trên trình duyệt. Dùng một trang hay cả hai đều được, dữ liệu được gộp chung.
+1. Mở CourseFlow và **chọn khoa**. Nếu học khoa Công nghệ Thông tin, chọn thêm **chương trình học** để bắt đầu đồng bộ.
+2. Chọn **Kết nối** bên cạnh tên trang Courses rồi đăng nhập trên trình duyệt. Bạn có thể bật hoặc tắt từng trang dưới lịch tháng.
 3. Xong. Máy đang bật và bạn đã đăng nhập Linux thì CourseFlow kiểm tra Courses mỗi 5 phút.
 
-Khoa Công nghệ Thông tin dùng cả `courses.fit.hcmus.edu.vn` và `courses.hcmus.edu.vn`, các khoa khác chỉ dùng `courses.hcmus.edu.vn`.
+Mở **Cài đặt** (biểu tượng bánh răng) để đổi khoa, chọn ngành (không bắt buộc) và chương trình học. Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại.
 
 <details>
 <summary><b>Chi tiết về đồng bộ và thông báo</b></summary>
