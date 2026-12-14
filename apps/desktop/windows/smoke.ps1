@@ -59,14 +59,16 @@ public struct Rect { public int Left, Top, Right, Bottom; }
 public class Capture {
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
-    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int w, int h, bool repaint);
 }
 '@
-        # The runner's screen is 1024x768 and a window is not painted outside the screen.
-        if (![Capture]::MoveWindow($app.MainWindowHandle, 0, 0, 1000, 720, $true)) { throw 'Cannot move window' }
-        Start-Sleep -Seconds 2
         $rect = [Rect]::new()
         if (![Capture]::GetWindowRect($app.MainWindowHandle, [ref]$rect)) { throw 'Missing window' }
+        Add-Type -AssemblyName System.Windows.Forms
+        $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        Write-Host "Window $($rect.Left),$($rect.Top) to $($rect.Right),$($rect.Bottom) on $($screen.Width)x$($screen.Height)"
+        if ([Math]::Abs($rect.Left + $rect.Right - $screen.Width) -gt 40 -or
+            [Math]::Abs($rect.Top + $rect.Bottom - $screen.Height) -gt 60 -or
+            $rect.Bottom -gt $screen.Height) { throw 'Window is not centered on the screen' }
         $image = [Drawing.Bitmap]::new(($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top))
         $graphics = [Drawing.Graphics]::FromImage($image)
         $dc = $graphics.GetHdc()
