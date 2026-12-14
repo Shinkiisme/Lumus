@@ -1336,18 +1336,18 @@ struct Colors {
     bar: Color,
 }
 const DARK: Colors = Colors {
-    ink: color!(0xeceef4),
-    paper: color!(0x1d1e24),
-    sky: color!(0x272931),
-    hover: color!(0x353741),
-    line: color!(0x383a44),
-    muted: color!(0xafb3c1),
+    ink: color!(0xf3f4f8),
+    paper: color!(0x141519),
+    sky: color!(0x22242b),
+    hover: color!(0x30333c),
+    line: color!(0x30333c),
+    muted: color!(0xb9bdc9),
     rule: color!(0x767a88),
     blue: color!(0xa7ccff),
     danger: color!(0xff9999),
-    tint: color!(0x354257),
-    next: color!(0x2b303c),
-    bar: color!(0x202127),
+    tint: color!(0x2c3a50),
+    next: color!(0x262b36),
+    bar: color!(0x18191e),
 };
 const LIGHT: Colors = Colors {
     ink: color!(0x161719),
