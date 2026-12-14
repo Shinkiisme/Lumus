@@ -127,10 +127,31 @@ fn requests() -> impl iced::futures::Stream<Item = Msg> {
     )
 }
 
+// Windows and Mesa can stand in for a graphics card in software, which is slower and heavier
+// than drawing on the CPU directly, so then ask for that instead.
+fn avoid_software_gpu() {
+    use iced::wgpu::{Backends, DeviceType, Instance, InstanceDescriptor};
+    if std::env::var_os("ICED_BACKEND").is_some() {
+        return;
+    }
+    let instance = Instance::new(&InstanceDescriptor::from_env_or_default());
+    let software = instance
+        .enumerate_adapters(Backends::from_env().unwrap_or_default())
+        .iter()
+        .all(|adapter| adapter.get_info().device_type == DeviceType::Cpu);
+    drop(instance);
+    if software {
+        eprintln!("Không có card đồ hoạ, vẽ bằng CPU.");
+        // SAFETY: the instance is gone and the app has not started a thread of its own.
+        unsafe { std::env::set_var("ICED_BACKEND", "tiny-skia") };
+    }
+}
+
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
     }
+    avoid_software_gpu();
     let boot = move || {
         let (mut app, task) = App::new(preview);
         if let Some(link) = &open {

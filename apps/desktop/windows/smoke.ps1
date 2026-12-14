@@ -46,7 +46,7 @@ try {
     }
     Invoke-Checked $exe '--remind'
 
-    $app = Start-Process $exe -ArgumentList '--preview' -PassThru
+    $app = Start-Process $exe -ArgumentList '--preview' -PassThru -RedirectStandardError "$PWD\target\preview.log"
     try {
         Start-Sleep -Seconds 6
         $app.Refresh()
@@ -88,6 +88,8 @@ public class Capture {
             if (!$app.WaitForExit(5000)) { $app.Kill() }
         }
     }
+    # The build machine has no graphics card, so this is where the CPU fallback gets checked.
+    if (!(Select-String -Path target\preview.log -Pattern 'CPU' -Quiet)) { throw 'Software graphics card not avoided' }
 } finally {
     Invoke-Checked "$dir\unins000.exe" ($silent -f "$PWD\target\uninstall.log")
 }
