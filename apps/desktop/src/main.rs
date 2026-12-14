@@ -13,6 +13,8 @@ const ENDPOINT: &str = "https://courses.fit.hcmus.edu.vn/webservice/rest/server.
 const INVALID_TOKEN: &str = "Token không hợp lệ hoặc đã hết hạn.";
 const LIST: &str = "mod_assign_get_assignments";
 const STATUS: &str = "mod_assign_get_submission_status";
+const FORUMS: &str = "mod_forum_get_forums_by_courses";
+const DISCUSSIONS: &str = "mod_forum_get_forum_discussions";
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn request(client: &Client, token: &str, method: &str, id: Option<u64>) -> Result<Value> {
@@ -24,7 +26,12 @@ fn request(client: &Client, token: &str, method: &str, id: Option<u64>) -> Resul
     let assignid;
     if let Some(id) = id {
         assignid = id.to_string();
-        form.push(("assignid", &assignid));
+        let key = if method == DISCUSSIONS {
+            "forumid"
+        } else {
+            "assignid"
+        };
+        form.push((key, &assignid));
     }
     let response = client
         .post(ENDPOINT)

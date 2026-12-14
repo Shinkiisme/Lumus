@@ -8,6 +8,7 @@
 
 - Bài sắp đến hạn xếp theo ngày, ẩn bài đã nộp, lọc theo lịch tháng và tìm không dấu.
 - Thông báo khi có bài mới, khi đổi hạn nộp và khi còn 24 giờ, kể cả khi đã đóng ứng dụng.
+- Thông báo khi diễn đàn môn học có chủ đề mới.
 - Nút chuông xem lại 10 thông báo gần nhất.
 - Giao diện tối và sáng.
 

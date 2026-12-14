@@ -1,11 +1,12 @@
 use crate::{
-    LIST, Result, STATUS,
+    DISCUSSIONS, FORUMS, LIST, Result, STATUS,
     agenda::{self, Status},
     check, client, login, request,
 };
 use chrono::Local;
+use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::Write,
     process::Command,
@@ -113,11 +114,91 @@ pub fn run() -> Result<()> {
     result
 }
 
+// (discussion id, title, author) of unseen topics created after `since`; replies are ignored.
+fn fresh(data: &Value, since: i64, seen: &BTreeSet<u64>) -> Vec<(u64, String, String)> {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    data["discussions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|d| d["created"].as_i64().is_some_and(|at| at > since))
+        .filter_map(|d| {
+            let id = d["discussion"].as_u64()?;
+            (!seen.contains(&id)).then(|| (id, text(&d["name"]), text(&d["userfullname"])))
+        })
+        .collect()
+}
+
+fn forums(
+    dir: &std::path::Path,
+    account: u64,
+    courses: &Value,
+    fetch: impl Fn(&str, Option<u64>) -> Result<Value>,
+) -> Result<()> {
+    let path = dir.join(format!("forums-{account}.json"));
+    let (since, mut seen): (i64, BTreeSet<u64>) = match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
+        // The first run reaches back one day instead of announcing every old topic.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            (chrono::Utc::now().timestamp() - 24 * 3600, BTreeSet::new())
+        }
+        Err(_) => return Err(STATE_ERROR),
+    };
+    let store = |seen: &BTreeSet<u64>| {
+        save(
+            &path,
+            &serde_json::to_vec(&(since, seen)).map_err(|_| STATE_ERROR)?,
+        )
+    };
+    store(&seen)?;
+    let forums = fetch(FORUMS, None)?;
+    for forum in forums.as_array().ok_or("Sai định dạng diễn đàn.")? {
+        let Some(id) = forum["id"].as_u64() else {
+            continue;
+        };
+        if forum["numdiscussions"] == 0 {
+            continue;
+        }
+        let data = match fetch(DISCUSSIONS, Some(id)) {
+            Ok(data) => data,
+            Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
+            // One closed forum must not hide the others.
+            Err(e) => {
+                eprintln!("{e}");
+                continue;
+            }
+        };
+        let course = courses["courses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|c| c["id"] == forum["course"])
+            .and_then(|c| c["fullname"].as_str())
+            .or(forum["name"].as_str())
+            .unwrap_or_default();
+        for (topic, title, author) in fresh(&data, since, &seen) {
+            let kind = "Bài mới trên diễn đàn";
+            let body = format!("{title}\n{course} · {author}");
+            notify(kind, &body)?;
+            seen.insert(topic);
+            store(&seen)?;
+            let notice = (chrono::Utc::now().timestamp(), kind.to_string(), body);
+            if let Err(e) = record(&dir.join("notices.json"), notice) {
+                eprintln!("{e}");
+            }
+        }
+    }
+    Ok(())
+}
+
 fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
     let client = client()?;
     let fetch = |method: &str, id| {
         let data = request(&client, token, method, id)?;
-        check(&data)?;
+        // The forum list is a bare array, which carries no error fields.
+        if !data.is_array() {
+            check(&data)?;
+        }
         Ok::<_, &'static str>(data)
     };
     let account = fetch("core_webservice_get_site_info", None)?["userid"]
@@ -125,7 +206,14 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
         .filter(|id| *id > 0)
         .ok_or("Không xác định được tài khoản Moodle.")?;
     let path = dir.join(format!("reminders-{account}.json"));
-    let items = agenda::parse(&fetch(LIST, None)?)?;
+    let list = fetch(LIST, None)?;
+    let items = agenda::parse(&list)?;
+    // Forum trouble must not stop deadline reminders.
+    match forums(dir, account, &list, fetch) {
+        Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
+        Err(e) => eprintln!("Diễn đàn: {e}"),
+        Ok(()) => (),
+    }
     let mut history: History = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -220,6 +308,16 @@ mod tests {
         let all = read_notices(&path);
         fs::remove_file(&path).unwrap();
         assert_eq!((all.len(), all[0].0, all[9].0), (10, 11, 2));
+    }
+    #[test]
+    fn only_recent_unseen_topics() {
+        let data = serde_json::json!({"discussions": [
+            {"discussion": 1, "created": 50, "name": "old", "userfullname": "A"},
+            {"discussion": 2, "created": 150, "name": "seen", "userfullname": "A"},
+            {"discussion": 3, "created": 150, "name": "new", "userfullname": "B"},
+        ]});
+        let topics = fresh(&data, 100, &BTreeSet::from([2]));
+        assert_eq!(topics, [(3, "new".into(), "B".into())]);
     }
     #[test]
     fn new_changed_or_24h() {
