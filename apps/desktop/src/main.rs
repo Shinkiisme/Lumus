@@ -9,6 +9,7 @@ mod platform;
 mod preview;
 mod reminders;
 mod reveal;
+mod search;
 mod ui;
 
 use reqwest::{blocking::Client, redirect::Policy};

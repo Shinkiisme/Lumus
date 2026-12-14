@@ -6,6 +6,7 @@ use crate::{
     preview,
     reminders::{self, Notice},
     reveal::Reveal,
+    search::{TYPO, score},
 };
 use chrono::{Datelike, Local, Months, NaiveDate, NaiveDateTime, Timelike};
 use iced::{
@@ -47,6 +48,10 @@ enum Msg {
     Shift(i32),
     Day(NaiveDate),
     Search(String),
+    MoveSuggestion(isize),
+    ChooseSuggestion,
+    DismissSuggestions,
+    Course(String),
     Focus,
     Escape,
     Reset,
@@ -70,6 +75,7 @@ struct App {
     month: NaiveDate,
     day: Option<NaiveDate>,
     query: String,
+    suggestion: Option<usize>,
     detail: Option<(Site, u64)>,
     items: Vec<Item>,
     through: Option<Cursor>,
@@ -190,6 +196,15 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                     ) => Some(Msg::Resize(size)),
                     iced::Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
                         match key.as_ref() {
+                            keyboard::Key::Named(keyboard::key::Named::ArrowDown) => {
+                                Some(Msg::MoveSuggestion(1))
+                            }
+                            keyboard::Key::Named(keyboard::key::Named::ArrowUp) => {
+                                Some(Msg::MoveSuggestion(-1))
+                            }
+                            keyboard::Key::Named(keyboard::key::Named::Enter) => {
+                                Some(Msg::ChooseSuggestion)
+                            }
                             keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Msg::Escape),
                             keyboard::Key::Character("/") if status == event::Status::Ignored => {
                                 Some(Msg::Focus)
@@ -229,9 +244,23 @@ const BLUR: f32 = 28.;
 const DROP: f32 = 8.;
 // iced's software renderer leaves a real shadow out of the areas it repaints, so this one is a
 // picture, computed once and stretched under the card: far cheaper to repaint than layers.
-static SHADOW_PICTURE: LazyLock<image::Handle> = LazyLock::new(|| {
-    // About the faculty list's size; the fade is too soft for the stretch to show.
-    let (width, height, radius) = (270., 400., 14.);
+// It is made at about the card's size: the fade is too soft for a small stretch to show, but a
+// squashed one turns into a hard grey box.
+static SHADOW_PICTURE: LazyLock<image::Handle> = LazyLock::new(|| shadow_picture(270., 400.));
+// Suggestion titles need more room than the search field has.
+const SUGGEST: f32 = 320.;
+// From no match to five rows of suggestions.
+fn suggest_height(rows: usize) -> f32 {
+    if rows == 0 {
+        36.
+    } else {
+        50. * rows as f32 + 10.
+    }
+}
+static SUGGEST_SHADOWS: LazyLock<[image::Handle; 6]> =
+    LazyLock::new(|| std::array::from_fn(|n| shadow_picture(SUGGEST, suggest_height(n))));
+fn shadow_picture(width: f32, height: f32) -> image::Handle {
+    let radius = 14.;
     let (full_w, full_h) = (width + 2. * BLUR, height + 2. * BLUR);
     let mut pixels = Vec::with_capacity((full_w * full_h) as usize * 4);
     for y in 0..full_h as u32 {
@@ -246,14 +275,14 @@ static SHADOW_PICTURE: LazyLock<image::Handle> = LazyLock::new(|| {
         }
     }
     image::Handle::from_rgba(full_w as u32, full_h as u32, pixels)
-});
-fn soft_shadow<'a>(card: impl Into<El<'a>>, strength: f32) -> El<'a> {
+}
+fn soft_shadow<'a>(card: impl Into<El<'a>>, shadow: &image::Handle, strength: f32) -> El<'a> {
     // Less room above than below, which drops the picture under the card.
     let room = padding::top(BLUR - DROP)
         .right(BLUR)
         .bottom(BLUR + DROP)
         .left(BLUR);
-    let picture = image(SHADOW_PICTURE.clone())
+    let picture = image(shadow.clone())
         .width(Fill)
         .height(Fill)
         .content_fit(iced::ContentFit::Fill)
@@ -320,6 +349,7 @@ impl App {
             month: now.date().with_day(1).unwrap(),
             day: None,
             query: String::new(),
+            suggestion: None,
             detail: None,
             items: vec![],
             through: None,
@@ -377,6 +407,7 @@ impl App {
         (app, task)
     }
     fn show(&mut self, link: &str) {
+        self.suggestion = None;
         if !self.preview {
             self.notices = reminders::recent();
         }
@@ -659,7 +690,32 @@ impl App {
                 }
                 return self.check_page();
             }
+            Msg::MoveSuggestion(step) => {
+                if let Some(index) = self.suggestion {
+                    let last = self.suggestions().len().saturating_sub(1);
+                    self.suggestion = Some(index.min(last).saturating_add_signed(step).min(last));
+                }
+                return Task::none();
+            }
+            Msg::ChooseSuggestion => {
+                if let Some(index) = self.suggestion {
+                    let rows = self.suggestions();
+                    if let Some(row) = rows.get(index).or_else(|| rows.last()) {
+                        return self.update(row.action());
+                    }
+                }
+                return Task::none();
+            }
+            Msg::DismissSuggestions => {
+                self.suggestion = None;
+                return Task::none();
+            }
+            Msg::Course(name) => {
+                self.query = name;
+                self.suggestion = None;
+            }
             Msg::Detail(id) => {
+                self.suggestion = None;
                 self.detail = Some(id);
                 return self.check_page();
             }
@@ -677,6 +733,10 @@ impl App {
                 return Task::none();
             }
             Msg::Escape if self.menu.value() => return self.update(Msg::Menu(false)),
+            Msg::Escape if self.suggestion.take().is_some() => {
+                // TextInput unfocuses itself on Escape.
+                return self.update(Msg::Focus);
+            }
             Msg::Escape => {
                 return Task::batch([
                     self.update(Msg::Search(String::new())),
@@ -714,6 +774,7 @@ impl App {
             Msg::Reset => {
                 self.inbox = false;
                 self.query.clear();
+                self.suggestion = None;
                 self.month = first(self.now.date());
                 self.day = None;
             }
@@ -734,6 +795,7 @@ impl App {
             }
             Msg::Search(q) => {
                 self.inbox = false;
+                self.suggestion = (!q.trim().is_empty()).then_some(0);
                 self.query = q;
             }
         }
@@ -818,12 +880,59 @@ impl App {
     fn uses(&self, site: Site) -> bool {
         crate::sites_for(self.faculty).contains(&site) && !self.off.contains(&site)
     }
+    fn visible(&self, i: &Item) -> bool {
+        self.uses(i.site) && i.status != Status::Submitted
+    }
+    fn rank(&self, i: &Item, q: &str) -> Option<u8> {
+        self.visible(i)
+            .then(|| score(q, &i.title).max(score(q, &i.course)))
+            .flatten()
+    }
+    // Typos match too much among short Vietnamese words, so they count only when nothing
+    // matches as typed.
     fn matches(&self, i: &Item, q: &str) -> bool {
-        self.uses(i.site)
-            && i.status != Status::Submitted
-            && (q.is_empty() || normalize(&i.title).contains(q) || normalize(&i.course).contains(q))
+        match self.rank(i, q) {
+            Some(TYPO) => !self.items.iter().any(|o| self.rank(o, q) > Some(TYPO)),
+            rank => rank.is_some(),
+        }
+    }
+    fn suggestions(&self) -> Vec<Suggestion<'_>> {
+        let q = normalize(&self.query);
+        let mut courses = std::collections::BTreeSet::new();
+        let mut rows = Vec::new();
+        for i in self.items.iter().filter(|i| self.visible(i)) {
+            let course = score(&q, &i.course);
+            // Items are in deadline order, so the first occurrence is the nearest.
+            if let Some(rank) = course
+                && courses.insert(&i.course)
+            {
+                rows.push((rank, i.due, Suggestion::Course(&i.course)));
+            }
+            if let Some(rank) = score(&q, &i.title).max(course) {
+                rows.push((rank, i.due, Suggestion::Assignment(i)));
+            }
+        }
+        rows.sort_by_key(|&(rank, due, _)| (std::cmp::Reverse(rank), due));
+        if rows.first().is_some_and(|row| row.0 > TYPO) {
+            rows.retain(|row| row.0 > TYPO);
+        }
+        rows.into_iter().take(5).map(|(_, _, row)| row).collect()
     }
 }
+
+enum Suggestion<'a> {
+    Course(&'a str),
+    Assignment(&'a Item),
+}
+impl Suggestion<'_> {
+    fn action(&self) -> Msg {
+        match self {
+            Self::Course(name) => Msg::Course(name.to_string()),
+            Self::Assignment(i) => Msg::Detail(i.key()),
+        }
+    }
+}
+
 fn first(date: NaiveDate) -> NaiveDate {
     date.with_day(1).unwrap()
 }
@@ -1012,7 +1121,7 @@ impl App {
         }
         let bar = bar
             .extend([
-                field.into(),
+                mouse_area(field).on_press(Msg::Focus).into(),
                 space().width(10).into(),
                 p.btn(
                     container(icon("bell", 20, if self.inbox { p.blue } else { p.ink })).center(40),
@@ -1086,15 +1195,80 @@ impl App {
             .style(move |_| {
                 panel(p.bar.scale_alpha(t), 14).border(border::rounded(14).width(1).color(c.line))
             });
-        // Right edge under the button's: the header is centred, at most 1176 wide, and holds
-        // the search field and two 40px buttons to the right of the list.
-        let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
-        let right = (self.width + bar) / 2. - (self.field_width() + 40. + 40. + 3. * 10.);
+        let right = self.field_left() - 10.;
         let strength = if self.dark { 0.55 } else { 0.2 } * t;
-        let place = container(soft_shadow(opaque(card), strength)).padding(
+        let place = container(soft_shadow(opaque(card), &SHADOW_PICTURE, strength)).padding(
             padding::left(right - self.picker_width() - BLUR).top(54. - (BLUR - DROP) + 8. * t),
         );
         opaque(mouse_area(place.width(Fill).height(Fill)).on_press(Msg::Menu(false)))
+    }
+    fn field_left(&self) -> f32 {
+        let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
+        (self.width + bar) / 2. - self.field_width() - 2. * (40. + 10.)
+    }
+    fn search_menu(&self, p: Colors, index: usize) -> El<'_> {
+        let rows = self.suggestions();
+        let selected = index.min(rows.len().saturating_sub(1));
+        let mut list = Column::new().spacing(2).width(Fill);
+        let shadow = &SUGGEST_SHADOWS[rows.len()];
+        if rows.is_empty() {
+            list = list.push(container(label("Không có gợi ý phù hợp", 12, p.muted)).padding(4));
+        }
+        for (n, suggestion) in rows.into_iter().enumerate() {
+            let action = suggestion.action();
+            let ink = if n == selected { p.blue } else { p.ink };
+            let line = |s, size, color| {
+                container(label(s, size, color).wrapping(text::Wrapping::None))
+                    .width(Fill)
+                    .clip(true)
+            };
+            let content = match suggestion {
+                Suggestion::Course(name) => {
+                    column![line(name, 13, ink), label("Môn học", 11, p.muted)]
+                }
+                Suggestion::Assignment(i) => column![
+                    line(&i.title, 13, ink),
+                    row![
+                        line(&i.course, 11, p.muted),
+                        label(i.due.format("%d/%m").to_string(), 11, p.muted)
+                    ]
+                    .spacing(4)
+                ],
+            };
+            list = list.push(
+                p.btn(
+                    content.spacing(3),
+                    action,
+                    if n == selected { p.tint } else { CLEAR },
+                )
+                .padding([7, 6])
+                .width(Fill),
+            );
+        }
+        let card = container(list)
+            .padding(6)
+            .width(SUGGEST)
+            .style(move |_| panel(p.bar, 14).border(border::rounded(14).width(1).color(p.line)));
+        let strength = if self.dark { 0.55 } else { 0.2 };
+        // Ends where the field ends.
+        let left = self.field_left() + self.field_width() - SUGGEST;
+        let place = container(soft_shadow(opaque(card), shadow, strength))
+            .padding(padding::left(left - BLUR).top(62. - (BLUR - DROP)));
+        // Leave the input accessible for cursor placement and text selection.
+        let outside = || {
+            opaque(mouse_area(space().width(Fill).height(Fill)).on_press(Msg::DismissSuggestions))
+        };
+        let backdrop = column![
+            container(outside()).height(18),
+            row![
+                container(outside()).width(self.field_left()),
+                space().width(self.field_width()),
+                outside()
+            ]
+            .height(39),
+            outside()
+        ];
+        stack![backdrop, place].into()
     }
     fn view<'a>(&'a self) -> El<'a> {
         let Some(reveal) = &self.reveal else {
@@ -1351,10 +1525,13 @@ impl App {
         let body = container(container(layout).max_width(1186))
             .center_x(Fill)
             .padding([0, self.pad().saturating_sub(5)]);
-        let page = container(column![self.header(p), line(p.line), body])
-            .width(Fill)
-            .height(Fill)
-            .style(move |_| panel(p.paper, 0));
+        // Keep the input in the same widget tree when suggestions appear.
+        let page = stack![
+            container(column![self.header(p), line(p.line), body])
+                .width(Fill)
+                .height(Fill)
+                .style(move |_| panel(p.paper, 0))
+        ];
         let t = self.popup.interpolate(0., 1., self.frame);
         let modal = |card: El<'a>| -> El<'a> {
             let card = container(opaque(card)).padding(iced::Padding::new(0.).top((1. - t) * 32.));
@@ -1364,7 +1541,7 @@ impl App {
             opaque(mouse_area(backdrop).on_press(Msg::Close))
         };
         if let Some(notice) = &self.reading {
-            stack![page, modal(self.reader(p.fade(t), notice))].into()
+            page.push(modal(self.reader(p.fade(t), notice))).into()
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             let mut courses: Vec<&String> = vec![];
             for i in &self.items {
@@ -1378,10 +1555,12 @@ impl App {
                 courses.sort_by_key(|c| !found.iter().any(|i| &i.course == *c));
             }
             let idx = courses.iter().position(|c| *c == &i.course).unwrap_or(0);
-            stack![page, modal(self.dialog(p.fade(t), i, idx))].into()
+            page.push(modal(self.dialog(p.fade(t), i, idx))).into()
         } else if self.menu.value() || self.menu.is_animating(self.frame) {
             let open = self.menu.interpolate(0., 1., self.frame);
-            stack![page, self.faculty_menu(p, open)].into()
+            page.push(self.faculty_menu(p, open)).into()
+        } else if let Some(index) = self.suggestion {
+            page.push(self.search_menu(p, index)).into()
         } else {
             page.into()
         }
@@ -1761,6 +1940,81 @@ mod tests {
         let _ = app.update(Msg::Reset);
         app
     }
+    #[test]
+    fn suggestions_follow_typing_and_escape() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Search("  ".into()));
+        assert_eq!(app.suggestion, None);
+        let _ = app.update(Msg::Search("missing".into()));
+        assert_eq!(app.suggestion, Some(0));
+        assert!(app.suggestions().is_empty());
+        let _ = app.update(Msg::Escape);
+        assert_eq!(app.suggestion, None);
+        assert_eq!(app.query, "missing");
+        let _ = app.update(Msg::Escape);
+        assert!(app.query.is_empty());
+        let _ = app.update(Msg::Search("Lab".into()));
+        let _ = app.update(Msg::DismissSuggestions);
+        assert_eq!(app.suggestion, None);
+        assert_eq!(app.query, "Lab");
+    }
+
+    #[test]
+    fn suggestions_choose_courses_and_assignments() {
+        let mut app = many_items();
+        app.day = Some(app.items[0].due.date().succ_opt().unwrap());
+        for item in &mut app.items {
+            item.course = "Cấu trúc dữ liệu".into();
+        }
+        app.items[0].status = Status::Submitted;
+        let _ = app.update(Msg::Search("ctdl".into()));
+        assert_eq!(app.suggestions().len(), 5);
+        let _ = app.update(Msg::ChooseSuggestion);
+        assert_eq!(app.query, "Cấu trúc dữ liệu");
+        assert_eq!(app.suggestion, None);
+        let _ = app.update(Msg::Search("ctdl".into()));
+        for step in [1, 1, -1] {
+            let _ = app.update(Msg::MoveSuggestion(step));
+        }
+        let _ = app.update(Msg::ChooseSuggestion);
+        assert_eq!(app.detail, Some(app.items[1].key()));
+        assert_eq!(app.suggestion, None);
+    }
+
+    #[test]
+    fn suggestions_rank_without_reordering_the_list() {
+        let mut app = many_items();
+        app.items[0].title = "My lab".into();
+        app.items[1].title = "Lab".into();
+        for (n, item) in app.items.iter_mut().enumerate() {
+            item.due += chrono::Duration::minutes(n as i64);
+        }
+        let _ = app.update(Msg::Search("lab".into()));
+        let rows = app.suggestions();
+        assert!(matches!(rows[0], Suggestion::Assignment(i) if i.id == 2));
+        assert!(matches!(rows[1], Suggestion::Assignment(i) if i.id == 3));
+        assert_eq!(app.items[0].id, 1);
+        let _ = app.update(Msg::Sync(SITES[0], false));
+        assert!(app.suggestions().is_empty());
+    }
+
+    #[test]
+    fn typos_count_only_when_nothing_matches_as_typed() {
+        let mut app = many_items();
+        for item in &mut app.items {
+            item.course = "Vật lý".into();
+        }
+        app.items[0].title = "Lập trình".into();
+        app.items[1].title = "Mạng máy tính".into();
+        assert!(app.matches(&app.items[0], "trinh"));
+        assert!(!app.matches(&app.items[1], "trinh"));
+        let _ = app.update(Msg::Search("trinh".into()));
+        assert_eq!(app.suggestions().len(), 1);
+        app.items.remove(0);
+        assert!(app.matches(&app.items[0], "trinh"));
+        assert_eq!(app.suggestions().len(), 1);
+    }
+
     #[test]
     fn closing_does_not_wait_for_background_jobs() {
         let runtime = tokio::runtime::Builder::new_current_thread()
