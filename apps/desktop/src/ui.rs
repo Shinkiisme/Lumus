@@ -1534,6 +1534,14 @@ fn quiet_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
     let hidden = scrollable::Scrollbar::hidden();
     scrollable(content).direction(scrollable::Direction::Vertical(hidden))
 }
+// A solid rounded surface around one thing.
+fn tile<'a>(content: impl Into<El<'a>>, frame: container::Style, pad: [u16; 2]) -> El<'a> {
+    container(content)
+        .width(Fill)
+        .padding(pad)
+        .style(move |_| frame)
+        .into()
+}
 // Every step of a choice starts at the top.
 fn top() -> Task<Msg> {
     widget::operation::snap_to("book", widget::operation::RelativeOffset::START)
@@ -2176,6 +2184,16 @@ impl App {
         let c = p.fade(stage(t, 0, 250));
         let compact = self.height < 560.;
         let size = if self.width < 850. { 23 } else { 28 };
+        // Each row is a solid tile, so nothing behind the blur runs into it.
+        let (surface, inset) = if self.dark {
+            (c.sky, c.paper)
+        } else {
+            (c.paper, c.sky)
+        };
+        let surface = surface.scale_alpha(c.ink.a);
+        let inset = inset.scale_alpha(c.ink.a);
+        let pad = [if compact { 8 } else { 16 }, 16];
+        let frame = panel(surface, 12).border(border::rounded(12).width(1).color(c.line));
         let setting = |title, note, control: El<'static>| {
             row![
                 column![label(title, 16, c.ink).font(BOLD), label(note, 12, c.muted)]
@@ -2201,7 +2219,7 @@ impl App {
                 .style(move |_, status| {
                     let hovered = matches!(status, button::Status::Hovered);
                     button::Style {
-                        background: Some(c.sky.scale_alpha(c.ink.a).into()),
+                        background: Some(inset.into()),
                         text_color: c.ink,
                         border: border::rounded(8).width(1).color(if hovered {
                             c.blue
@@ -2222,52 +2240,64 @@ impl App {
                 .align_y(Center)
             )
             .center_y(if compact { 40 } else { 48 }),
-            setting(
-                "Khoa",
-                "Xác định trang Courses đồng bộ",
-                field(
-                    self.studies.faculty.map_or("cap", |f| faculty_icon(f.key)),
-                    self.studies.faculty.map_or("Chọn khoa", |f| f.name),
-                    Picker::Faculty
-                )
+            tile(
+                setting(
+                    "Khoa",
+                    "Xác định trang Courses đồng bộ",
+                    field(
+                        self.studies.faculty.map_or("cap", |f| faculty_icon(f.key)),
+                        self.studies.faculty.map_or("Chọn khoa", |f| f.name),
+                        Picker::Faculty
+                    )
+                ),
+                frame,
+                pad
             )
         ]
-        .spacing(if compact { 8 } else { 16 })
+        .spacing(8)
         .width(Fill);
         if self.studies.faculty.is_some() {
             let major = self.studies.major.map_or(NO_MAJOR, |m| m.0);
             let program = self.studies.program;
             list = list
-                .push(line(c.line))
-                .push(setting(
-                    "Ngành",
-                    "Lọc chương trình học",
-                    field("circles", major, Picker::Major),
-                ))
-                .push(line(c.line))
-                .push(setting(
-                    "Chương trình học",
-                    "Theo khoa và ngành đã chọn",
-                    field(
-                        program.map_or("cap", |p| program_icon(p.key)),
-                        program.map_or("Chọn chương trình", |p| p.name),
-                        Picker::Program,
+                .push(tile(
+                    setting(
+                        "Ngành",
+                        "Lọc chương trình học",
+                        field("circles", major, Picker::Major),
                     ),
+                    frame,
+                    pad,
+                ))
+                .push(tile(
+                    setting(
+                        "Chương trình học",
+                        "Theo khoa và ngành đã chọn",
+                        field(
+                            program.map_or("cap", |p| program_icon(p.key)),
+                            program.map_or("Chọn chương trình", |p| p.name),
+                            Picker::Program,
+                        ),
+                    ),
+                    frame,
+                    pad,
                 ));
         }
         list = list
-            .push(line(c.line))
-            .push(self.sync_panel(c, true, true))
-            .push(line(c.line))
-            .push(setting(
-                "Gỡ ứng dụng",
-                "Xoá ứng dụng và dữ liệu CourseFlow trên máy này.",
-                c.btn(
-                    label("Gỡ CourseFlow…", 14, c.danger).font(BOLD),
-                    Msg::Uninstall,
-                    c.danger.scale_alpha(0.08),
-                )
-                .into(),
+            .push(tile(self.sync_panel(c, true, true), frame, pad))
+            .push(tile(
+                setting(
+                    "Gỡ ứng dụng",
+                    "Xoá ứng dụng và dữ liệu CourseFlow trên máy này.",
+                    c.btn(
+                        label("Gỡ CourseFlow…", 14, c.danger).font(BOLD),
+                        Msg::Uninstall,
+                        c.danger.scale_alpha(0.08),
+                    )
+                    .into(),
+                ),
+                frame,
+                pad,
             ));
         column![list.max_width(720)].width(Fill).align_x(Center)
     }
@@ -2337,12 +2367,18 @@ impl App {
         let content = container(content).max_width(640);
         let pad = if self.height < 560. { 12 } else { 32 };
         let body = quiet_scroll(container(opaque(content)).padding([pad, 24]).center_x(Fill));
+        // The veil is a shade off the tiles: darker on the dark theme, greyer on the light one.
+        let shade = if self.dark {
+            Color::from_rgb8(8, 9, 13)
+        } else {
+            Color::from_rgb8(214, 218, 228)
+        };
         // Without a picture there is nothing to show through, so the veil is nearly solid.
-        let veil = if self.frost.is_some() { 0.72 } else { 0.97 };
+        let veil = if self.frost.is_some() { 0.74 } else { 0.97 };
         let veil = container(space())
             .width(Fill)
             .height(Fill)
-            .style(move |_| panel(p.paper.scale_alpha(veil * t), 0));
+            .style(move |_| panel(shade.scale_alpha(veil * t), 0));
         let mut layer = widget::Stack::new().width(Fill).height(Fill);
         if let Some(frost) = &self.frost {
             layer = layer.push(
