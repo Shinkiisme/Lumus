@@ -1929,19 +1929,20 @@ impl App {
             if self.group == Group::Course {
                 group_courses(&mut rows);
             }
+            // Same look as the header tabs: a grey surface and bold name, not a blue block.
             let segment = |name: &'static str, group| {
                 let selected = self.group == group;
-                let ink = if selected {
-                    p.paper.scale_alpha(alpha)
-                } else {
-                    faded.ink
-                };
+                let words = label(name, 14, if selected { faded.ink } else { faded.muted })
+                    .font(if selected { BOLD } else { FONT });
+                // An invisible bold copy keeps the width, so switching moves nothing.
+                let room = label(name, 14, CLEAR).font(BOLD);
                 let msg = Msg::Group(group);
                 faded
-                    .btn(
-                        label(name, 14, ink),
+                    .rounded_btn(
+                        stack![room, words],
                         msg.clone(),
-                        if selected { faded.blue } else { CLEAR },
+                        if selected { faded.hover } else { CLEAR },
+                        8,
                     )
                     .padding([8, 12])
                     .on_press_maybe((!selected).then_some(msg))
