@@ -1680,7 +1680,7 @@ impl App {
             )
             .padding(0)
         };
-        let mut tabs = Row::new().spacing(if small { 16 } else { 24 }).height(Fill);
+        let mut tabs = Row::new().spacing(4).height(Fill);
         // The first run has nowhere else to go yet.
         if self.preview || self.ready() {
             for &(section, symbol, name) in SECTIONS {
@@ -1736,32 +1736,35 @@ impl App {
         let words = widget::text(name)
             .size(14)
             .font(if selected { BOLD } else { FONT });
-        let content = row![icon(symbol, 16, p.muted), words]
-            .spacing(8)
-            .align_y(Center);
-        let msg = Msg::Section(section);
+        // An invisible bold copy keeps the width, so choosing a tab moves nothing.
+        let room = widget::text(name).size(14).font(BOLD).color(CLEAR);
+        let content = row![
+            icon(symbol, 16, if selected { p.blue } else { p.muted }),
+            stack![room, words]
+        ]
+        .spacing(8)
+        .align_y(Center);
         let press = button(container(content).center_y(Fill))
-            .padding(0)
-            .height(Fill)
-            .on_press_maybe((!selected).then_some(msg))
-            .style(move |_, status| button::Style {
-                text_color: if selected
-                    || matches!(status, button::Status::Hovered | button::Status::Pressed)
-                {
-                    p.ink
-                } else {
-                    p.muted
-                },
-                ..Default::default()
+            .padding([0, 12])
+            .height(32)
+            .on_press_maybe((!selected).then_some(Msg::Section(section)))
+            .style(move |_, status| {
+                let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                button::Style {
+                    background: (selected || hovered).then(|| {
+                        if selected {
+                            p.hover
+                        } else {
+                            p.hover.scale_alpha(0.6)
+                        }
+                        .into()
+                    }),
+                    text_color: if selected || hovered { p.ink } else { p.muted },
+                    border: border::rounded(8),
+                    ..Default::default()
+                }
             });
-        let marker = container(space())
-            .width(Fill)
-            .height(2)
-            .style(move |_| panel(if selected { p.blue } else { CLEAR }, 1));
-        column![press, marker]
-            .width(iced::Length::Shrink)
-            .height(Fill)
-            .into()
+        container(press).center_y(Fill).into()
     }
     fn base_page(&self) -> Page {
         if self.page == Page::Settings {
