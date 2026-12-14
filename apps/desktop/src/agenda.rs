@@ -1,4 +1,4 @@
-use crate::{LIST, Result, STATUS, Site, check, request};
+use crate::{LIST, Result, SITES, STATUS, Site, check, request};
 use chrono::{DateTime, Local, NaiveDateTime};
 use serde_json::Value;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
@@ -41,6 +41,52 @@ impl Item {
     pub fn cursor(&self) -> Cursor {
         (self.due, self.id, self.site)
     }
+}
+
+// The last synced list, kept so that the window has something to show while it syncs again.
+type Row = (String, u64, String, String, i64, u8);
+const STATUSES: [Status; 5] = [
+    Status::Pending,
+    Status::Open,
+    Status::Draft,
+    Status::Submitted,
+    Status::Unknown,
+];
+
+pub fn pack(synced: NaiveDateTime, items: &[Item]) -> Vec<u8> {
+    let rows: Vec<Row> = items
+        .iter()
+        .map(|i| {
+            (
+                i.site.key.into(),
+                i.id,
+                i.title.clone(),
+                i.course.clone(),
+                i.due.and_utc().timestamp(),
+                i.status as u8,
+            )
+        })
+        .collect();
+    serde_json::to_vec(&(synced.and_utc().timestamp(), rows)).unwrap_or_default()
+}
+
+pub fn unpack(bytes: &[u8]) -> Option<(NaiveDateTime, Vec<Item>)> {
+    let time = |t| Some(DateTime::from_timestamp(t, 0)?.naive_utc());
+    let (synced, rows): (i64, Vec<Row>) = serde_json::from_slice(bytes).ok()?;
+    let items = rows
+        .into_iter()
+        .filter_map(|(key, id, title, course, due, status)| {
+            Some(Item {
+                site: SITES.into_iter().find(|s| s.key == key)?,
+                id,
+                title,
+                course,
+                due: time(due)?,
+                status: *STATUSES.get(usize::from(status))?,
+            })
+        })
+        .collect();
+    Some((time(synced)?, items))
 }
 
 pub fn normalize(value: &str) -> String {

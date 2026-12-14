@@ -76,6 +76,8 @@ struct App {
     detail: Option<(Site, u64)>,
     items: Vec<Item>,
     through: Option<Cursor>,
+    // Rows showing a status from the previous sync, still to be checked again.
+    stale: Vec<(Site, u64)>,
     height: f32,
     busy: bool,
     connecting: Option<Site>,
@@ -104,6 +106,9 @@ struct App {
 
 fn theme_path() -> std::path::PathBuf {
     gio::glib::user_config_dir().join("courseflow/theme")
+}
+fn cache_path() -> std::path::PathBuf {
+    reminders::data_dir().join("items.json")
 }
 // The running window listens here, so a second launch hands over to it.
 static LISTENER: OnceLock<UnixListener> = OnceLock::new();
@@ -369,6 +374,7 @@ impl App {
             detail: None,
             items: vec![],
             through: None,
+            stale: vec![],
             height: 820.,
             busy: false,
             connecting: None,
@@ -406,7 +412,18 @@ impl App {
             let _ = app.check_page();
             Task::none()
         } else {
-            app.update(Msg::Reload)
+            // Nothing is shown before a faculty is chosen.
+            if app.faculty.is_some()
+                && let Some((synced, items)) = fs::read(cache_path())
+                    .ok()
+                    .and_then(|bytes| agenda::unpack(&bytes))
+            {
+                app.synced = Some(synced);
+                app.items = items;
+                app.advance_clock(now);
+            }
+            let reload = app.update(Msg::Reload);
+            Task::batch([reload, app.check_page()])
         };
         (app, task)
     }
@@ -442,6 +459,19 @@ impl App {
                 .is_err()
         {
             eprintln!("Không lưu được cài đặt.")
+        }
+    }
+    fn save_cache(&self) {
+        if let Some(synced) = self.synced.filter(|_| !self.preview)
+            && fs::create_dir_all(reminders::data_dir())
+                .map_err(|_| ())
+                .and_then(|_| {
+                    let bytes = agenda::pack(synced, &self.items);
+                    reminders::save(&cache_path(), &bytes).map_err(|_| ())
+                })
+                .is_err()
+        {
+            eprintln!("Không lưu được danh sách bài.")
         }
     }
     // Applies a new choice of sites; hidden rows go at once, missing ones after the sync.
@@ -600,11 +630,21 @@ impl App {
                     }
                 }
                 let old = std::mem::take(&mut self.items);
+                self.stale.clear();
                 self.disconnected.clear();
                 self.expired.clear();
                 for (site, result) in SITES.into_iter().zip(results) {
                     match result {
-                        Ok(Some(items)) => {
+                        Ok(Some(mut items)) => {
+                            // Keep the known status on screen; a submitted row must not come back.
+                            for item in items.iter_mut().filter(|i| i.status == Status::Pending) {
+                                if let Some(last) = old.iter().find(|o| o.key() == item.key())
+                                    && last.status != Status::Pending
+                                {
+                                    item.status = last.status;
+                                    self.stale.push(item.key());
+                                }
+                            }
                             self.items.extend(items);
                             self.synced = Some(Local::now().naive_local());
                         }
@@ -628,7 +668,9 @@ impl App {
                 self.items.sort_by_key(Item::cursor);
                 self.busy = false;
                 self.advance_clock(Local::now().naive_local());
-                self.detail = None;
+                self.save_cache();
+                // The list may be in use already, so keep its place and any open dialog.
+                return self.check_page();
             }
             Msg::Loaded(Err(e)) => {
                 self.error = Some(e.into());
@@ -638,6 +680,7 @@ impl App {
             Msg::Checked(site, Err(e)) => {
                 self.busy = false;
                 self.site_error(site, e);
+                self.stale.retain(|key| key.0 != site);
                 for item in &mut self.items {
                     if item.site == site && item.status == Status::Pending {
                         item.status = Status::Unknown;
@@ -648,10 +691,12 @@ impl App {
             Msg::Checked(site, Ok(states)) => {
                 self.busy = false;
                 for (id, status) in states {
+                    self.stale.retain(|key| *key != (site, id));
                     if let Some(item) = self.items.iter_mut().find(|i| i.key() == (site, id)) {
                         item.status = status
                     }
                 }
+                self.save_cache();
                 return self.check_page();
             }
             Msg::Resize(size) => {
@@ -808,10 +853,13 @@ impl App {
         let mut pending: Vec<_> = self
             .items
             .iter()
-            .take_while(|i| self.loaded(i))
-            .filter(|i| i.status == Status::Pending && self.in_scope(i, &query))
+            .filter(|i| {
+                i.status == Status::Pending && self.loaded(i) && self.in_scope(i, &query)
+                    || self.stale.contains(&i.key()) && self.uses(i.site)
+            })
             .collect();
-        pending.sort_by_key(|i| Some(i.key()) != self.detail);
+        // Unchecked rows come first; the rest already show their last known status.
+        pending.sort_by_key(|i| (Some(i.key()) != self.detail, i.status != Status::Pending));
         if pending.is_empty() {
             return Task::none();
         }
@@ -1228,7 +1276,13 @@ impl App {
         } else if self.busy {
             "Đang đồng bộ…".into()
         } else if let Some(time) = self.synced {
-            format!("Cập nhật lúc {}", time.format("%H:%M"))
+            // A list kept from an earlier day says which day.
+            let format = if time.date() == self.now.date() {
+                "%H:%M"
+            } else {
+                "%H:%M ngày %d/%m"
+            };
+            format!("Cập nhật lúc {}", time.format(format))
         } else {
             "Chưa đồng bộ".into()
         };
@@ -1827,6 +1881,30 @@ mod tests {
         let _ = app.update(Msg::Loaded(Ok([Ok(None), Ok(None)])));
         assert!(app.busy && !app.again);
         assert_eq!(app.items.len(), rows);
+    }
+
+    #[test]
+    fn a_new_sync_keeps_known_statuses_until_they_are_checked_again() {
+        let mut app = many_items();
+        let mut item = app.items[0].clone();
+        item.due = Local::now().naive_local() + chrono::Duration::days(2);
+        app.items = vec![item.clone()];
+        app.items[0].status = Status::Submitted;
+        // What is written to disk reads back the same, to the second.
+        let (_, cached) = agenda::unpack(&agenda::pack(item.due, &app.items)).unwrap();
+        assert_eq!(cached[0].key(), item.key());
+        assert_eq!(cached[0].status, Status::Submitted);
+        assert_eq!(
+            cached[0].due.and_utc().timestamp(),
+            item.due.and_utc().timestamp()
+        );
+        app.items = cached;
+        let _ = app.update(Msg::Loaded(Ok([Ok(Some(vec![item.clone()])), Ok(None)])));
+        assert_eq!(app.items[0].status, Status::Submitted);
+        assert_eq!(app.stale, [item.key()]);
+        let _ = app.update(Msg::Checked(item.site, Ok(vec![(item.id, Status::Open)])));
+        assert_eq!(app.items[0].status, Status::Open);
+        assert!(app.stale.is_empty());
     }
 
     #[test]

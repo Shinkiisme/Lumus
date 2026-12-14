@@ -206,7 +206,7 @@ fn summary(batch: &[Notice]) -> Option<(String, String)> {
     }
 }
 
-fn data_dir() -> std::path::PathBuf {
+pub(crate) fn data_dir() -> std::path::PathBuf {
     gio::glib::user_data_dir().join("courseflow")
 }
 
@@ -229,7 +229,7 @@ fn record(path: &std::path::Path, notice: Notice) -> Result<()> {
     save(path, &serde_json::to_vec(&all).map_err(|_| STATE_ERROR)?)
 }
 
-fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     let temp = path.with_extension("tmp");
     let mut file = File::create(&temp).map_err(|_| STATE_ERROR)?;
     file.write_all(bytes)
