@@ -7,16 +7,20 @@ const MILLIS: f32 = 900.;
 // Width of the soft rim, and the spacing of the points the blot's shape is computed on.
 const RIM: f32 = 30.;
 const STEP: usize = 4;
+// The GPU renderer uploads a picture within the frame only below 2 MB; larger ones arrive
+// frames later, so the old theme is cut into strips of half that.
+const STRIP: usize = 1 << 20;
 
 pub struct Reveal {
     pixels: Vec<u8>,
     width: u32,
-    height: u32,
     // For each pixel, how large the blot has to be to reach it.
     reach: Vec<u16>,
     far: f32,
     at: Instant,
-    pub picture: Handle,
+    scale: f32,
+    // Each strip's picture and its height in logical pixels, from the top down.
+    pub strips: Vec<(Handle, f32)>,
 }
 
 impl Reveal {
@@ -24,18 +28,21 @@ impl Reveal {
     pub fn new(shot: Screenshot, center: (f32, f32), at: Instant) -> Self {
         let (width, height) = (shot.size.width, shot.size.height);
         let pixels = shot.rgba.to_vec();
-        let picture = Handle::from_rgba(width, height, pixels.clone());
+        let strips = pixels
+            .chunks(strip_bytes(width))
+            .map(|strip| picture(width, strip, shot.scale_factor))
+            .collect();
         let center = (center.0 * shot.scale_factor, center.1 * shot.scale_factor);
         let reach = shape(width as usize, height as usize, center);
         let far = f32::from(reach.iter().copied().max().unwrap_or(0));
         Self {
             pixels,
             width,
-            height,
             reach,
             far,
             at,
-            picture,
+            scale: shot.scale_factor,
+            strips,
         }
     }
 
@@ -44,17 +51,44 @@ impl Reveal {
         let t = (now.saturating_duration_since(self.at).as_secs_f32() * 1000. / MILLIS).min(1.);
         // Ink rushes out, then creeps to a stop.
         let radius = (self.far + RIM) * (1. - (1. - t).powf(1.8)) - RIM * (1. - t);
-        soak(&mut self.pixels, &self.reach, radius);
-        self.picture = Handle::from_rgba(self.width, self.height, self.pixels.clone());
+        let bytes = strip_bytes(self.width);
+        let strips = self
+            .pixels
+            .chunks_mut(bytes)
+            .zip(self.reach.chunks(bytes / 4))
+            .zip(&mut self.strips);
+        for ((pixels, reach), strip) in strips {
+            // A strip the ink has not reached, or has finished with, is not uploaded again.
+            if soak(pixels, reach, radius) {
+                *strip = picture(self.width, pixels, self.scale);
+            }
+        }
         t < 1.
     }
 }
 
-fn soak(pixels: &mut [u8], reach: &[u16], radius: f32) {
+// Whole rows that fit in one strip.
+fn strip_bytes(width: u32) -> usize {
+    let row = width.max(1) as usize * 4;
+    (STRIP / row).max(1) * row
+}
+
+fn picture(width: u32, pixels: &[u8], scale: f32) -> (Handle, f32) {
+    let rows = (pixels.len() / (width.max(1) as usize * 4)) as u32;
+    let handle = Handle::from_rgba(width, rows, pixels.to_vec());
+    (handle, rows as f32 / scale)
+}
+
+// Sets how much of each pixel is left; true if any of them changed.
+fn soak(pixels: &mut [u8], reach: &[u16], radius: f32) -> bool {
+    let mut changed = false;
     for (pixel, &reach) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(reach) {
         let left = (f32::from(reach) - radius) * (255. / RIM);
-        pixel[3] = left.clamp(0., 255.) as u8;
+        let alpha = left.clamp(0., 255.) as u8;
+        changed |= pixel[3] != alpha;
+        pixel[3] = alpha;
     }
+    changed
 }
 
 // The blot's shape, computed on a coarse grid and interpolated between its points.
@@ -126,6 +160,22 @@ fn hash(x: i32, y: i32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_strips_the_ink_touches_are_uploaded_again() {
+        let size = iced::Size::new(800, 1400);
+        let shot = Screenshot::new(vec![255; 800 * 1400 * 4], size, 2.);
+        let mut reveal = Reveal::new(shot, (400., 0.), Instant::now());
+        assert!(reveal.strips.len() > 1);
+        let tall: f32 = reveal.strips.iter().map(|strip| strip.1).sum();
+        assert_eq!(tall, 700.);
+        let before: Vec<_> = reveal.strips.iter().map(|strip| strip.0.id()).collect();
+        // Early on the ink is still near the top.
+        assert!(reveal.grow(reveal.at + std::time::Duration::from_millis(30)));
+        assert_ne!(reveal.strips[0].0.id(), before[0]);
+        let last = before.len() - 1;
+        assert_eq!(reveal.strips[last].0.id(), before[last]);
+    }
+
     #[test]
     fn ink_starts_at_the_button_and_ends_covering_everything() {
         let (width, height) = (200, 120);

@@ -7,7 +7,7 @@ license = "Apache-2.0"
 
 [dependencies]
 chrono = "0.4"
-iced = { version = "0.14", default-features = false, features = ["tiny-skia", "svg", "image-without-codecs", "wayland", "x11", "tokio", "advanced-shaping", "crisp"] }
+iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "svg", "image-without-codecs", "wayland", "x11", "tokio", "advanced-shaping", "crisp"] }
 tokio = { version = "1", features = ["rt"] }
 unicode-normalization = "0.1"
 base64 = "0.22"
@@ -31,7 +31,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [profile.release]
-# The window is drawn on the CPU, so build for speed, and drop symbols to keep it small.
+# Without a usable GPU the window is drawn on the CPU, so build for speed, and drop symbols.
 lto = "thin"
 codegen-units = 1
 strip = true

@@ -276,6 +276,15 @@ fn run() -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    // One graphics API on the built-in GPU: probing them all costs memory, and a list of
+    // deadlines does not need the second GPU. Without it the window is drawn on the CPU.
+    let api = if cfg!(windows) { "dx12" } else { "vulkan" };
+    for (name, value) in [("WGPU_POWER_PREF", "low"), ("WGPU_BACKEND", api)] {
+        if env::var_os(name).is_none() {
+            // SAFETY: nothing else is running yet to read the environment at the same time.
+            unsafe { env::set_var(name, value) };
+        }
+    }
     #[cfg(windows)]
     platform::init();
     match run() {
