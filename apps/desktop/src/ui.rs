@@ -7,7 +7,7 @@ use crate::{
     platform::{self, motion_allowed},
     preview,
     reminders::{self, Notice},
-    reveal::Reveal,
+    reveal::{self, Reveal},
     search::{TYPO, score},
     sites_for,
 };
@@ -72,6 +72,7 @@ enum Msg {
     Close,
     Toggle,
     Snapshot(window::Screenshot),
+    Frost(window::Screenshot),
     Inbox,
     Open(String),
     Read(usize),
@@ -158,8 +159,9 @@ struct App {
     synced: Option<NaiveDateTime>,
     notices: Vec<Notice>,
     page: Page,
-    // The page that stays visible behind the settings layer.
+    // The page that stays visible behind the settings layer, and its blurred picture.
     under: Page,
+    frost: Option<image::Handle>,
     reading: Option<Notice>,
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
@@ -494,6 +496,7 @@ impl App {
             uninstall: None,
             page: Page::Agenda,
             under: Page::Agenda,
+            frost: None,
             reading: None,
             enter: enter(Instant::now()),
             switches: SITES.map(|_| switch(true)),
@@ -622,7 +625,7 @@ impl App {
                 self.enter = enter(self.frame);
                 self.fresh.clear();
             }
-            Msg::Detail(_) | Msg::Read(_) | Msg::Uninstall | Msg::Pick(_) => {
+            Msg::Detail(_) | Msg::Read(_) | Msg::Uninstall => {
                 self.frame = Instant::now();
                 self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
             }
@@ -1000,17 +1003,27 @@ impl App {
                 self.reveal = Some(Reveal::new(shot, button, self.frame));
                 return Task::none();
             }
+            // The layer lies over a picture of the page, so that is taken before it opens.
+            Msg::Settings if self.page != Page::Settings && !self.preview => {
+                return window::latest()
+                    .and_then(window::screenshot)
+                    .map(Msg::Frost);
+            }
+            Msg::Frost(shot) => {
+                if self.page != Page::Settings {
+                    self.frost = Some(reveal::frost(&shot));
+                    self.open_settings();
+                }
+                return Task::none();
+            }
             // Only the layer moves: the page behind keeps its place and does not replay.
             Msg::Settings => {
-                self.suggestion = None;
-                self.picker = None;
                 if self.page == Page::Settings {
                     self.page = self.under;
+                    self.picker = None;
+                    self.frost = None;
                 } else {
-                    self.under = self.page;
-                    self.page = Page::Settings;
-                    self.frame = Instant::now();
-                    self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+                    self.open_settings();
                 }
                 return Task::none();
             }
@@ -1084,6 +1097,14 @@ impl App {
             widget::operation::snap_to("book", widget::operation::RelativeOffset::START),
             widget::operation::snap_to("side", widget::operation::RelativeOffset::START),
         ])
+    }
+    fn open_settings(&mut self) {
+        self.suggestion = None;
+        self.picker = None;
+        self.under = self.page;
+        self.page = Page::Settings;
+        self.frame = Instant::now();
+        self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
     }
     fn advance_clock(&mut self, now: NaiveDateTime) {
         if self.day.is_none() && self.month == first(self.now.date()) {
@@ -1845,28 +1866,19 @@ impl App {
                 .style(move |_| panel(p.paper, 0))
         ];
         let t = self.popup.interpolate(0., 1., self.frame);
-        let layer = |card: El<'a>, t: f32, dim: f32| -> El<'a> {
+        let modal = |card: El<'a>| -> El<'a> {
             let card = container(opaque(card)).padding(iced::Padding::new(0.).top((1. - t) * 32.));
             let backdrop = container(card)
                 .center(Fill)
-                .style(move |_| panel(Color::from_rgba8(23, 24, 33, dim * t), 0));
+                .style(move |_| panel(Color::from_rgba8(23, 24, 33, 0.65 * t), 0));
             opaque(mouse_area(backdrop).on_press(Msg::Close))
         };
-        let modal = |card: El<'a>| layer(card, t, 0.65);
         if settings {
-            // A dialog on top of it restarts the animation, which must not move this layer.
-            let t = if self.picker.is_some() || self.uninstall.is_some() {
-                1.
-            } else {
-                t
-            };
-            // Lighter than a dialog's shade, so the page stays readable behind.
-            page = page.push(layer(self.settings_layer(p.fade(t)), t, 0.5));
+            // A dialog on top restarts the animation, which must not replay the layer.
+            let t = if self.uninstall.is_some() { 1. } else { t };
+            page = page.push(self.settings_layer(p, t));
         }
-        if let Some(picker) = self.picker.filter(|_| settings) {
-            page.push(modal(self.picker_dialog(p.fade(t), picker)))
-                .into()
-        } else if let Some(state) = &self.uninstall {
+        if let Some(state) = &self.uninstall {
             page.push(modal(self.uninstall_dialog(p.fade(t), state)))
                 .into()
         } else if let Some(notice) = &self.reading {
@@ -2195,7 +2207,7 @@ impl App {
             ));
         column![list.max_width(720)].width(Fill).align_x(Center)
     }
-    fn picker_dialog(&self, p: Colors, picker: Picker) -> El<'static> {
+    fn picker_list(&self, p: Colors, picker: Picker) -> El<'static> {
         let chosen = |on: bool| Some(on);
         let faculty = self.studies.faculty;
         let (title, cards): (_, Vec<El<'static>>) = match picker {
@@ -2249,27 +2261,39 @@ impl App {
             .columns(2)
             .spacing(8)
             .height(iced::Length::Shrink);
-        let list = container(quiet_scroll(grid)).max_height((self.height - 96.).max(120.));
-        container(column![head, list].spacing(12))
-            .width((self.width - 48.).min(640.))
-            .padding(16)
-            .style(move |_| {
-                panel(p.bar.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
-            .into()
+        column![head, grid].spacing(12).into()
     }
-    fn settings_layer(&self, p: Colors) -> El<'_> {
-        let body = quiet_scroll(container(self.settings(p, 1.)).padding(padding::right(8)));
-        container(body)
-            .width((self.width - 48.).min(640.))
-            .max_height(self.height - 24.)
-            .padding([if self.height < 560. { 8 } else { 24 }, 24])
-            .style(move |_| {
-                panel(p.bar.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
-            .into()
+    // The page blurred and veiled, with the settings written straight on it.
+    fn settings_layer(&self, p: Colors, t: f32) -> El<'_> {
+        let faded = p.fade(t);
+        let content = match self.picker {
+            Some(picker) => self.picker_list(faded, picker),
+            None => self.settings(faded, 1.).into(),
+        };
+        let content = container(content).max_width(640);
+        let pad = if self.height < 560. { 12 } else { 32 };
+        let body = quiet_scroll(container(opaque(content)).padding([pad, 24]).center_x(Fill));
+        // Without a picture there is nothing to show through, so the veil is nearly solid.
+        let veil = if self.frost.is_some() { 0.72 } else { 0.97 };
+        let veil = container(space())
+            .width(Fill)
+            .height(Fill)
+            .style(move |_| panel(p.paper.scale_alpha(veil * t), 0));
+        let mut layer = widget::Stack::new().width(Fill).height(Fill);
+        if let Some(frost) = &self.frost {
+            layer = layer.push(
+                widget::image(frost.clone())
+                    .content_fit(iced::ContentFit::Fill)
+                    .opacity(t)
+                    .width(Fill)
+                    .height(Fill),
+            );
+        }
+        let content = container(body)
+            .center(Fill)
+            .padding(padding::top((1. - t) * 32.));
+        let layer = layer.push(veil).push(content);
+        opaque(mouse_area(layer).on_press(Msg::Close))
     }
     fn uninstall_dialog<'a>(&self, p: Colors, state: &'a Uninstall) -> El<'a> {
         let mut card = column![].spacing(16);

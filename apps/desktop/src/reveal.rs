@@ -71,6 +71,49 @@ impl Reveal {
     }
 }
 
+// The window shrunk and blurred, to lie behind the settings layer. Stretched back to full
+// size the small picture is smoothed once more, at no cost.
+const SHRINK: usize = 6;
+const SPREAD: usize = 2;
+
+pub fn frost(shot: &Screenshot) -> Handle {
+    let (width, height) = (shot.size.width as usize, shot.size.height as usize);
+    let (w, h) = ((width / SHRINK).max(1), (height / SHRINK).max(1));
+    let mut small: Vec<u8> = (0..w * h * 4)
+        .map(|i| {
+            let (x, y) = (i / 4 % w, i / 4 / w);
+            let block = (0..SHRINK * SHRINK).map(|k| {
+                let column = (x * SHRINK + k % SHRINK).min(width - 1);
+                let row = (y * SHRINK + k / SHRINK).min(height - 1);
+                u32::from(shot.rgba[(row * width + column) * 4 + i % 4])
+            });
+            (block.sum::<u32>() / (SHRINK * SHRINK) as u32) as u8
+        })
+        .collect();
+    // Two box passes each way come close enough to a soft focus.
+    for _ in 0..2 {
+        smear(&mut small, w, 1);
+        smear(&mut small, h, w);
+    }
+    Handle::from_rgba(w as u32, h as u32, small)
+}
+
+// One box pass along lines of `len` pixels that are `step` pixels apart: rows or columns.
+fn smear(pixels: &mut [u8], len: usize, step: usize) {
+    let source = pixels.to_vec();
+    for (i, byte) in pixels.iter_mut().enumerate() {
+        let at = i / 4 / step % len;
+        let first = i / 4 - at * step;
+        let sum: u32 = (0..=2 * SPREAD)
+            .map(|k| {
+                let near = (at + k).saturating_sub(SPREAD).min(len - 1);
+                u32::from(source[(first + near * step) * 4 + i % 4])
+            })
+            .sum();
+        *byte = (sum / (2 * SPREAD as u32 + 1)) as u8;
+    }
+}
+
 // Whole rows that fit in one strip.
 fn strip_bytes(width: u32) -> usize {
     let row = width.max(1) as usize * 4;
@@ -119,6 +162,29 @@ mod tests {
         assert_ne!(reveal.strips[0].0.id(), before[0]);
         let last = before.len() - 1;
         assert_eq!(reveal.strips[last].0.id(), before[last]);
+    }
+
+    #[test]
+    fn a_hard_edge_comes_out_soft_and_smaller() {
+        // Black on the left, white on the right.
+        let shot: Vec<u8> = (0..120 * 60)
+            .flat_map(|i| [if i % 120 < 60 { 0 } else { 255 }; 4])
+            .collect();
+        let shot = Screenshot::new(shot, iced::Size::new(120, 60), 1.);
+        let Handle::Rgba {
+            width,
+            height,
+            pixels,
+            ..
+        } = frost(&shot)
+        else {
+            panic!("expected pixels");
+        };
+        assert_eq!((width, height), (20, 10));
+        let row: Vec<u8> = (0..20).map(|x| pixels[x * 4]).collect();
+        assert!(row.windows(2).all(|pair| pair[0] <= pair[1]), "{row:?}");
+        assert_eq!((row[0], row[19]), (0, 255));
+        assert!(row[9] > 0 && row[10] < 255, "{row:?}");
     }
 
     #[test]
