@@ -753,40 +753,43 @@ impl App {
             )
             .padding(0)
             .on_press_maybe((!self.preview).then(|| Msg::Open(SOURCE.into())));
-        let mut footer = row![source, gap()].align_y(Center);
-        if !self.preview {
-            footer = footer.push(
-                p.btn(
-                    label(
-                        if state.status.is_some() || state.loading {
-                            "Thử lại"
-                        } else {
-                            "Làm mới"
-                        },
-                        14,
-                        p.blue,
-                    ),
-                    Msg::Exam(Action::Retry),
-                    p.next,
-                )
-                .on_press_maybe((!state.loading).then_some(Msg::Exam(Action::Retry))),
-            );
-        }
-        let mut list = Column::new().width(Fill);
-        if state.loading {
-            list = list.push(label("Đang tải lịch thi…", 14, p.muted))
-        } else if let Some(e) = state.status {
-            list = list.push(label(e, 14, p.muted))
-        }
-        if state.loading || state.status.is_some() {
-            list = list.push(space().height(12));
-        }
         let mut visible = state.visible(self.now);
         if let Some(day) = self.day {
             visible.retain(|(_, exam)| exam.as_ref().is_some_and(|r| r.at.date() == day));
         }
-        if visible.is_empty() && !state.loading && state.status.is_none() {
-            list = list.push(label("Không có lịch thi sắp tới.", 14, p.muted));
+        let error = state.status.filter(|&e| e != NONE && e != LOGIN);
+        let refresh = (!self.preview).then(|| {
+            let retry = error.is_some()
+                || (!visible.is_empty() && (state.status.is_some() || state.loading));
+            p.btn(
+                label(if retry { "Thử lại" } else { "Làm mới" }, 14, p.blue),
+                Msg::Exam(Action::Retry),
+                p.next,
+            )
+            .on_press_maybe((!state.loading).then_some(Msg::Exam(Action::Retry)))
+        });
+        if visible.is_empty() {
+            let (symbol, title, description) = if state.loading {
+                ("clock", "Đang tải lịch thi…", None)
+            } else if let Some(message) = error {
+                ("check", "Chưa đồng bộ được", Some(message.into()))
+            } else {
+                (
+                    "clock",
+                    "Không có lịch thi sắp tới",
+                    state.status.map(String::from),
+                )
+            };
+            return self.state_block(p, symbol, title, description, Some(row![refresh, source]));
+        }
+        let footer = row![source, gap(), refresh].align_y(Center);
+        let mut list = Column::new().width(Fill);
+        if state.loading {
+            list = list
+                .push(label("Đang tải lịch thi…", 14, p.muted))
+                .push(space().height(12));
+        } else if let Some(e) = state.status {
+            list = list.push(self.notice(p, e)).push(space().height(12));
         }
         let scheduled = visible.partition_point(|(_, exam)| exam.is_some());
         for (i, (slot, exam)) in visible.into_iter().enumerate() {
