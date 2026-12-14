@@ -157,6 +157,8 @@ struct App {
     synced: Option<NaiveDateTime>,
     notices: Vec<Notice>,
     page: Page,
+    // The page that stays visible behind the settings layer.
+    under: Page,
     reading: Option<Notice>,
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
@@ -490,6 +492,7 @@ impl App {
             picker: None,
             uninstall: None,
             page: Page::Agenda,
+            under: Page::Agenda,
             reading: None,
             enter: enter(Instant::now()),
             switches: SITES.map(|_| switch(true)),
@@ -606,8 +609,7 @@ impl App {
         }
         match msg {
             Msg::Faculty(_) | Msg::Program(_) if self.page == Page::Settings => {}
-            Msg::Settings
-            | Msg::Inbox
+            Msg::Inbox
             | Msg::Day(_)
             | Msg::Section(_)
             | Msg::Group(_)
@@ -950,6 +952,7 @@ impl App {
                 self.uninstall = None;
                 return Task::none();
             }
+            Msg::Close if self.page == Page::Settings => return self.update(Msg::Settings),
             Msg::Close => {
                 self.reading = None;
                 self.detail = None;
@@ -996,13 +999,19 @@ impl App {
                 self.reveal = Some(Reveal::new(shot, button, self.frame));
                 return Task::none();
             }
+            // Only the layer moves: the page behind keeps its place and does not replay.
             Msg::Settings => {
                 self.suggestion = None;
-                self.page = if self.page == Page::Settings {
-                    Page::Agenda
+                self.picker = None;
+                if self.page == Page::Settings {
+                    self.page = self.under;
                 } else {
-                    Page::Settings
-                };
+                    self.under = self.page;
+                    self.page = Page::Settings;
+                    self.frame = Instant::now();
+                    self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+                }
+                return Task::none();
             }
             Msg::Inbox => {
                 self.suggestion = None;
@@ -1514,7 +1523,7 @@ impl App {
             tabs,
             gap(),
             mouse_area(field).on_press(Msg::Focus),
-            page_button("bell", Msg::Inbox, self.page == Page::Inbox),
+            page_button("bell", Msg::Inbox, self.base_page() == Page::Inbox),
             p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle),
             page_button("gear", Msg::Settings, self.page == Page::Settings),
         ]
@@ -1529,7 +1538,7 @@ impl App {
             .into()
     }
     fn tab(&self, p: Colors, section: Section, symbol: &str, name: &'static str) -> El<'static> {
-        let selected = self.page == Page::Agenda && self.section == section;
+        let selected = self.base_page() == Page::Agenda && self.section == section;
         let ink = if selected { p.blue } else { p.muted };
         let words = label(name, 14, ink).font(if selected { BOLD } else { FONT });
         let content = row![icon(symbol, 16, ink), words]
@@ -1558,6 +1567,13 @@ impl App {
             .width(iced::Length::Shrink)
             .height(Fill)
             .into()
+    }
+    fn base_page(&self) -> Page {
+        if self.page == Page::Settings {
+            self.under
+        } else {
+            self.page
+        }
     }
     fn pad(&self) -> u16 {
         if self.width < 1024. { 16 } else { 40 }
@@ -1686,12 +1702,11 @@ impl App {
             )
         }
         let compact = self.width < 940.;
-        let choosing = self.page == Page::Agenda && !self.preview && !self.ready();
-        let agenda = self.page == Page::Agenda && !choosing;
-        let mut book = if self.page == Page::Inbox {
+        let base = self.base_page();
+        let choosing = base == Page::Agenda && !self.preview && !self.ready();
+        let agenda = base == Page::Agenda && !choosing;
+        let mut book = if base == Page::Inbox {
             self.recent(p, t)
-        } else if self.page == Page::Settings {
-            self.settings(p, t)
         } else if choosing {
             column![self.questions(p, t).max_width(760)]
                 .width(Fill)
@@ -1778,11 +1793,9 @@ impl App {
         }
         let settings = self.page == Page::Settings;
         let scroll = |content, id| {
-            scrollable(container(content).padding(if settings {
-                padding::vertical(if self.height < 560. { 8 } else { 24 }).right(8)
-            } else {
-                iced::Padding::new(0.).top(32).bottom(48).right(8)
-            }))
+            scrollable(
+                container(content).padding(iced::Padding::new(0.).top(32).bottom(48).right(8)),
+            )
             .id(id)
             .direction(scrollable::Direction::Vertical(
                 scrollable::Scrollbar::new().width(4).scroller_width(4),
@@ -1804,7 +1817,7 @@ impl App {
                 book_scroll.on_scroll(move |v| Msg::Scroll(cursor, v.absolute_offset_reversed().y));
         }
         let mut layout = row![book_scroll].spacing(if compact { 16 } else { 32 });
-        if agenda || self.page == Page::Inbox {
+        if agenda || base == Page::Inbox {
             let panel_content = |content: El<'a>| {
                 container(content)
                     .padding(if compact { 8 } else { 16 })
@@ -1812,7 +1825,7 @@ impl App {
             };
             let side = column![
                 panel_content(self.calendar(p, &found, &upcoming)),
-                panel_content(self.sync_panel(p, !connect_here).into())
+                panel_content(self.sync_panel(p, !connect_here, false).into())
             ]
             .spacing(16)
             .width(Fill);
@@ -1822,20 +1835,31 @@ impl App {
             .center_x(Fill)
             .padding([0, self.pad().saturating_sub(4)]);
         // Keep the input in the same widget tree when suggestions appear.
-        let page = stack![
+        let mut page = stack![
             container(column![self.header(p), line(p.line), body])
                 .width(Fill)
                 .height(Fill)
                 .style(move |_| panel(p.paper, 0))
         ];
         let t = self.popup.interpolate(0., 1., self.frame);
-        let modal = |card: El<'a>| -> El<'a> {
+        let layer = |card: El<'a>, t: f32, dim: f32| -> El<'a> {
             let card = container(opaque(card)).padding(iced::Padding::new(0.).top((1. - t) * 32.));
             let backdrop = container(card)
                 .center(Fill)
-                .style(move |_| panel(Color::from_rgba8(23, 24, 33, 0.65 * t), 0));
+                .style(move |_| panel(Color::from_rgba8(23, 24, 33, dim * t), 0));
             opaque(mouse_area(backdrop).on_press(Msg::Close))
         };
+        let modal = |card: El<'a>| layer(card, t, 0.65);
+        if settings {
+            // A dialog on top of it restarts the animation, which must not move this layer.
+            let t = if self.picker.is_some() || self.uninstall.is_some() {
+                1.
+            } else {
+                t
+            };
+            // Lighter than a dialog's shade, so the page stays readable behind.
+            page = page.push(layer(self.settings_layer(p.fade(t)), t, 0.5));
+        }
         if let Some(picker) = self.picker.filter(|_| settings) {
             page.push(modal(self.picker_dialog(p.fade(t), picker)))
                 .into()
@@ -1965,7 +1989,7 @@ impl App {
             })
     }
     // `connections` is false when the page itself already offers the sign-in buttons.
-    fn sync_panel(&self, p: Colors, connections: bool) -> Column<'_, Msg> {
+    fn sync_panel(&self, p: Colors, connections: bool, inline: bool) -> Column<'_, Msg> {
         let compact = self.width < 940.;
         let status = if self.preview {
             "Dữ liệu mẫu · 18:30".into()
@@ -2011,7 +2035,6 @@ impl App {
             );
         }
         let mut switches = Vec::new();
-        let inline = self.page == Page::Settings;
         if !self.preview && self.ready() {
             for &site in self.sites() {
                 let n = SITES.iter().position(|s| *s == site).unwrap_or(0);
@@ -2112,11 +2135,14 @@ impl App {
                 .into()
         };
         let mut list = column![
-            container(label("Cài đặt", size, c.ink).font(BOLD)).center_y(if compact {
-                36
-            } else {
-                48
-            }),
+            container(
+                row![
+                    label("Cài đặt", size, c.ink).font(BOLD).width(Fill),
+                    c.square("close", Msg::Close)
+                ]
+                .align_y(Center)
+            )
+            .center_y(if compact { 40 } else { 48 }),
             setting(
                 "Khoa",
                 "Xác định trang Courses đồng bộ",
@@ -2152,7 +2178,7 @@ impl App {
         }
         list = list
             .push(line(c.line))
-            .push(self.sync_panel(c, true))
+            .push(self.sync_panel(c, true, true))
             .push(line(c.line))
             .push(setting(
                 "Gỡ ứng dụng",
@@ -2224,6 +2250,18 @@ impl App {
         container(column![head, list].spacing(12))
             .width((self.width - 48.).min(640.))
             .padding(16)
+            .style(move |_| {
+                panel(p.bar.scale_alpha(p.ink.a), 16)
+                    .border(border::rounded(16).color(p.line).width(1))
+            })
+            .into()
+    }
+    fn settings_layer(&self, p: Colors) -> El<'_> {
+        let body = scrollable(container(self.settings(p, 1.)).padding(padding::right(8)));
+        container(body)
+            .width((self.width - 48.).min(640.))
+            .max_height(self.height - 24.)
+            .padding([if self.height < 560. { 8 } else { 24 }, 24])
             .style(move |_| {
                 panel(p.bar.scale_alpha(p.ink.a), 16)
                     .border(border::rounded(16).color(p.line).width(1))
