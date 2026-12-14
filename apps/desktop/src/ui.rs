@@ -140,6 +140,14 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .window(window::Settings {
             size: Size::new(1256., 820.),
             min_size: Some(Size::new(640., 460.)),
+            // Without this Windows shows its generic program icon on the title bar.
+            #[cfg(windows)]
+            icon: window::icon::from_rgba(
+                include_bytes!("../assets/logo-64.rgba").to_vec(),
+                64,
+                64,
+            )
+            .ok(),
             #[cfg(target_os = "linux")]
             platform_specific: window::settings::PlatformSpecific {
                 application_id: "io.courseflow.Desktop".into(),
