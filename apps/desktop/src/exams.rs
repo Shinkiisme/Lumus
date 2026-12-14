@@ -298,6 +298,29 @@ pub(super) struct Slot {
     rows: Vec<Exam>,
 }
 impl Slot {
+    fn kind(&self) -> &'static str {
+        if self.mid {
+            "Giữa kỳ"
+        } else {
+            "Cuối kỳ"
+        }
+    }
+    fn matches(&self, query: &str, selected: Option<&Exam>, now: NaiveDateTime) -> bool {
+        if query.is_empty() {
+            return true;
+        }
+        let name = normalize(&self.name);
+        let matches = |r: &Exam| {
+            let fields = normalize(&format!("{} {} {}", name, r.class, r.place));
+            query.split_whitespace().all(|word| fields.contains(word))
+        };
+        name.contains(query)
+            || match selected {
+                Some(r) => matches(r),
+                None => self.rows.iter().any(|r| r.at >= now && matches(r)),
+            }
+    }
+
     fn choice(&self, row: &Exam) -> String {
         if self.rows.iter().any(|r| {
             r.class.eq_ignore_ascii_case(&row.class) && (r.at, &r.place) != (row.at, &row.place)
@@ -307,7 +330,7 @@ impl Slot {
             row.class.clone()
         }
     }
-    fn selected(&self, choice: Option<&String>) -> Option<Exam> {
+    fn selected(&self, choice: Option<&str>) -> Option<Exam> {
         if let Some(input) = choice.and_then(|s| s.strip_prefix('@')) {
             return Some(Exam {
                 at: manual(input)?,
@@ -317,7 +340,7 @@ impl Slot {
             });
         }
         let mut matches = self.rows.iter().filter(|r| match choice {
-            Some(class) => r.class.eq_ignore_ascii_case(class) || r.identity() == *class,
+            Some(class) => r.class.eq_ignore_ascii_case(class) || r.identity() == class,
             None => self
                 .guesses
                 .iter()
@@ -517,6 +540,7 @@ pub(super) enum Action {
     Retry,
     Edit(String),
     Choose(String, String),
+    Restore(String),
     Input(String),
     Save,
 }
@@ -563,15 +587,22 @@ impl State {
             ..Self::default()
         }
     }
-    fn visible(&self, now: NaiveDateTime) -> Vec<(&Slot, Option<Exam>)> {
+    fn filtered(
+        &self,
+        now: NaiveDateTime,
+        query: &str,
+        hidden: bool,
+    ) -> Vec<(&Slot, Option<Exam>)> {
         let mut list = vec![];
         for slot in &self.slots {
-            let choice = self.choices.get(&slot.key);
-            if choice.is_some_and(|c| c == "!") {
+            let choice = self.choices.get(&slot.key).map(String::as_str);
+            let prior = choice.and_then(|s| s.strip_prefix('!'));
+            if prior.is_some() != hidden {
                 continue;
             }
-            let exam = slot.selected(choice);
-            if exam.as_ref().is_none_or(|r| r.at >= now) {
+            let exam = slot.selected(prior.or(choice).filter(|s| !s.is_empty()));
+            if exam.as_ref().is_none_or(|r| r.at >= now) && slot.matches(query, exam.as_ref(), now)
+            {
                 list.push((slot, exam))
             }
         }
@@ -710,20 +741,34 @@ impl App {
             Action::Choose(key, value) => {
                 state.editing = if value == "@" {
                     self.day = None;
+                    self.query.clear();
                     key.clone()
                 } else {
                     String::new()
                 };
-                if value == "!"
-                    && let Some((course, _)) = key.rsplit_once('-')
-                {
-                    for mid in [true, false] {
-                        state
-                            .choices
-                            .insert(format!("{course}-{mid}"), value.clone());
+                // A bare "!" is a legacy hidden exam. Preserve explicit choices after it.
+                let value = if value == "!" {
+                    let prior = state.choices.get(&key).map_or("", String::as_str);
+                    if prior.starts_with('!') {
+                        return Task::none();
                     }
+                    format!("!{prior}")
                 } else {
-                    state.choices.insert(key, value);
+                    value
+                };
+                state.choices.insert(key, value);
+                if !self.preview {
+                    save_choices(state.choices.clone())
+                }
+            }
+            Action::Restore(key) => {
+                let Some(prior) = state.choices.get(&key).and_then(|s| s.strip_prefix('!')) else {
+                    return Task::none();
+                };
+                if prior.is_empty() {
+                    state.choices.remove(&key);
+                } else {
+                    state.choices.insert(key, prior.to_owned());
                 }
                 if !self.preview {
                     save_choices(state.choices.clone())
@@ -735,12 +780,43 @@ impl App {
     }
 }
 impl App {
+    fn matching_exams(&self, hidden: bool) -> Vec<(&Slot, Option<Exam>)> {
+        let query = if self.section == EXAMS {
+            normalize(&self.query)
+        } else {
+            String::new()
+        };
+        self.exams.filtered(self.now, &query, hidden)
+    }
     pub(super) fn upcoming(&self) -> Vec<NaiveDateTime> {
-        self.exams
-            .visible(self.now)
+        self.matching_exams(false)
             .into_iter()
             .filter_map(|(_, r)| r.map(|e| e.at))
             .collect()
+    }
+    pub(super) fn exam_sync(&self, p: Colors) -> El<'static> {
+        let state = &self.exams;
+        let status = if state.loading {
+            "Đang tải lịch thi…".into()
+        } else if self.preview {
+            "Dữ liệu mẫu".into()
+        } else if state.status.is_some() {
+            "Lịch thi của trường".into()
+        } else {
+            chrono::DateTime::from_timestamp(state.refreshed, 0)
+                .filter(|_| state.refreshed > 0)
+                .map_or_else(
+                    || "Chưa cập nhật".into(),
+                    |t| self.updated(t.with_timezone(&Local).naive_local()),
+                )
+        };
+        let retry = state.status.is_some_and(|e| e != NONE && e != LOGIN);
+        self.sync_bar(
+            p,
+            status,
+            (!state.loading && !self.preview).then_some(Msg::Exam(Action::Retry)),
+            retry,
+        )
     }
     pub(super) fn exam_list(&self, colors: Colors, t: f32) -> El<'_> {
         let state = &self.exams;
@@ -753,43 +829,39 @@ impl App {
             )
             .padding(0)
             .on_press_maybe((!self.preview).then(|| Msg::Open(SOURCE.into())));
-        let mut visible = state.visible(self.now);
-        if let Some(day) = self.day {
-            visible.retain(|(_, exam)| exam.as_ref().is_some_and(|r| r.at.date() == day));
-        }
-        let error = state.status.filter(|&e| e != NONE && e != LOGIN);
-        let refresh = (!self.preview).then(|| {
-            let retry = error.is_some()
-                || (!visible.is_empty() && (state.status.is_some() || state.loading));
-            p.btn(
-                label(if retry { "Thử lại" } else { "Làm mới" }, 14, p.blue),
-                Msg::Exam(Action::Retry),
-                p.next,
-            )
-            .on_press_maybe((!state.loading).then_some(Msg::Exam(Action::Retry)))
-        });
-        if visible.is_empty() {
-            let (symbol, title, description) = if state.loading {
-                ("clock", "Đang tải lịch thi…", None)
-            } else if let Some(message) = error {
-                ("check", "Chưa đồng bộ được", Some(message.into()))
-            } else {
-                (
-                    "clock",
-                    "Không có lịch thi sắp tới",
-                    state.status.map(String::from),
-                )
-            };
-            return self.state_block(p, symbol, title, description, Some(row![refresh, source]));
-        }
-        let footer = row![source, gap(), refresh].align_y(Center);
+        let on_day = |exam: &Option<Exam>| {
+            self.day
+                .is_none_or(|day| exam.as_ref().is_some_and(|r| r.at.date() == day))
+        };
+        let mut visible = self.matching_exams(false);
+        visible.retain(|(_, exam)| on_day(exam));
+        let mut hidden = self.matching_exams(true);
+        hidden.retain(|(_, exam)| on_day(exam));
         let mut list = Column::new().width(Fill);
-        if state.loading {
-            list = list
-                .push(label("Đang tải lịch thi…", 14, p.muted))
-                .push(space().height(12));
-        } else if let Some(e) = state.status {
-            list = list.push(self.notice(p, e)).push(space().height(12));
+        if let Some(message) = state.status {
+            list = list.push(self.notice(p, message)).push(space().height(12));
+        }
+        if visible.is_empty() && hidden.is_empty() && !state.loading && state.status.is_none() {
+            let (title, action) = if !self.query.trim().is_empty() {
+                ("Không tìm thấy kỳ thi phù hợp".into(), Some("Xoá bộ lọc"))
+            } else if let Some(day) = self.day {
+                (
+                    format!("Ngày {} không có ca thi", day.format("%d/%m")),
+                    Some("Xem tất cả"),
+                )
+            } else {
+                ("Không có lịch thi sắp tới".into(), None)
+            };
+            list = list.push(self.state_block(
+                p,
+                "clock",
+                title,
+                None,
+                action.map(|name| row![p.btn(label(name, 14, p.blue), Msg::Reset, p.next)]),
+            ));
+        }
+        if state.status == Some(LOGIN) {
+            list = list.push(p.btn(label("Mở Cài đặt", 14, p.blue), Msg::Settings, p.next));
         }
         let scheduled = visible.partition_point(|(_, exam)| exam.is_some());
         for (i, (slot, exam)) in visible.into_iter().enumerate() {
@@ -797,11 +869,7 @@ impl App {
             let key = &slot.key;
             let editing = state.editing == *key;
             let separate = state.choices.get(key).is_some_and(|s| s.starts_with('@'));
-            let kind = if slot.mid {
-                "Giữa kỳ"
-            } else {
-                "Cuối kỳ"
-            };
+            let kind = slot.kind();
             let toggle = Msg::Exam(Action::Edit(if editing {
                 String::new()
             } else {
@@ -832,7 +900,7 @@ impl App {
                         list = list.push(space().height(24));
                     }
                     list = list
-                        .push(label("Chưa có lịch", 16, p.muted).font(BOLD))
+                        .push(label("Chưa xếp ca", 16, p.ink).font(BOLD))
                         .push(space().height(8));
                 }
                 let details = if separate {
@@ -858,23 +926,33 @@ impl App {
                 let mut card = Column::new().spacing(8);
                 let choose = |s: String| Msg::Exam(Action::Choose(key.clone(), s));
                 for r in slot.rows.iter().filter(|r| r.at >= self.now) {
-                    let info = format!(
-                        "{} · {}  {}  {}",
-                        r.class,
-                        r.at.format(FORMAT),
-                        r.place,
-                        r.teacher
-                    );
-                    card = card.push(
-                        p.btn(label(info, 14, p.ink), choose(slot.choice(r)), p.next)
-                            .width(Fill),
-                    );
+                    let time = r.at.format("%H:%M · %d/%m/%Y").to_string();
+                    let details = [r.class.as_str(), &r.place, &r.teacher]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                    let info = row![
+                        label(time, 14, p.ink).font(BOLD),
+                        label(details, 14, p.muted).width(Fill).align_x(iced::Right)
+                    ]
+                    .align_y(Center)
+                    .spacing(12);
+                    card = card.push(p.btn(info, choose(slot.choice(r)), p.next).width(Fill));
                 }
                 card = card.push(
                     row![
                         p.btn(label("Thi riêng", 14, p.blue), choose("@".into()), p.next),
                         p.btn(
-                            label("Không thi môn này", 14, p.muted),
+                            label(
+                                if slot.mid {
+                                    "Ẩn thi giữa kỳ"
+                                } else {
+                                    "Ẩn thi cuối kỳ"
+                                },
+                                14,
+                                p.muted
+                            ),
                             choose("!".into()),
                             CLEAR
                         )
@@ -917,7 +995,7 @@ impl App {
                         ))
                     }
                 }
-                list = list.push(
+                list = list.push(space().height(8)).push(
                     container(card)
                         .padding(12)
                         .width(Fill)
@@ -925,7 +1003,32 @@ impl App {
                 );
             }
         }
-        list.push(space().height(24)).push(footer).into()
+        if !hidden.is_empty() {
+            list = list
+                .push(space().height(20))
+                .push(
+                    row![label("Đã ẩn", 16, p.ink).font(BOLD), line(p.line)]
+                        .align_y(Center)
+                        .spacing(12),
+                )
+                .push(space().height(8));
+            for (slot, _) in hidden {
+                list = list.push(
+                    row![
+                        label(&slot.name, 14, p.ink).width(Fill),
+                        label(slot.kind(), 14, p.muted),
+                        p.btn(
+                            label("Hiện lại", 14, p.blue),
+                            Msg::Exam(Action::Restore(slot.key.clone())),
+                            CLEAR
+                        )
+                    ]
+                    .align_y(Center)
+                    .spacing(12),
+                );
+            }
+        }
+        list.push(space().height(24)).push(source).into()
     }
 }
 fn countdown(at: NaiveDate, today: NaiveDate) -> String {
@@ -1050,8 +1153,15 @@ mod tests {
         let _ = app.screen();
         let mut state = State::preview();
         state.slots[0].guesses = vec!["24tn".into()];
-        assert_eq!(state.visible(app.now)[0].1.as_ref().unwrap().class, "24TN");
-        assert!(state.visible(app.now)[1].1.is_none());
+        assert_eq!(
+            state.filtered(app.now, "", false)[0]
+                .1
+                .as_ref()
+                .unwrap()
+                .class,
+            "24TN"
+        );
+        assert!(state.filtered(app.now, "", false)[1].1.is_none());
         let key = state.slots[1].key.clone();
         let _ = app.exam_action(Action::Choose(key.clone(), "24_6".into()));
         assert_eq!(app.upcoming().len(), 2);
@@ -1067,6 +1177,50 @@ mod tests {
         app.now = manual("15/12/2026 07:30").unwrap();
         assert_eq!(app.upcoming().len(), 1);
     }
+    #[test]
+    fn hide_and_restore_one_exam_including_legacy_choices() {
+        let mut app = App::new(true).0;
+        let mid = "2627-1-CSC10004-true".to_string();
+        let end = "2627-1-CSC10004-false".to_string();
+        app.exams.slots[0].key = end.clone();
+        app.exams.slots[1].key = mid.clone();
+        let _ = app.exam_action(Action::Choose(mid.clone(), "@14/12/2026 07:30".into()));
+        let _ = app.exam_action(Action::Choose(mid.clone(), "!".into()));
+        assert_eq!(app.upcoming(), [manual("16/12/2026 09:55").unwrap()]);
+        assert!(!app.exams.choices.contains_key(&end));
+        assert_eq!(app.matching_exams(true).len(), 1);
+        assert_eq!(
+            app.matching_exams(true)[0].1.as_ref().unwrap().at,
+            manual("14/12/2026 07:30").unwrap()
+        );
+        let _ = app.exam_action(Action::Restore(mid));
+        assert_eq!(app.upcoming()[0], manual("14/12/2026 07:30").unwrap());
+        app.exams.choices.insert(end.clone(), "!".into());
+        assert_eq!(app.upcoming().len(), 1);
+        assert_eq!(app.matching_exams(true)[0].0.key, end);
+        let _ = app.exam_action(Action::Restore(end));
+        assert_eq!(app.upcoming().len(), 2);
+    }
+
+    #[test]
+    fn exam_search_uses_course_class_and_room_only_on_exam_tab() {
+        let mut app = App::new(true).0;
+        let _ = app.update(Msg::Section(EXAMS));
+        let _ = app.update(Msg::Search("LT".into()));
+        assert_eq!(app.matching_exams(false).len(), 2);
+        for q in ["cau truc", "24tn", "24tn lt", "24_6", "giai tich"] {
+            let _ = app.update(Msg::Search(q.into()));
+            assert_eq!(app.matching_exams(false).len(), 1, "{q}");
+            assert!(app.suggestion.is_none());
+        }
+        let _ = app.update(Msg::Search("lab".into()));
+        assert!(app.matching_exams(false).is_empty());
+        let _ = app.update(Msg::Section(ASSIGNMENTS));
+        assert!(app.query.is_empty());
+        let _ = app.update(Msg::Search("lab".into()));
+        assert_eq!(app.upcoming().len(), 1);
+    }
+
     #[test]
     fn ambiguous_class_requires_an_explicit_choice() {
         let mut state = State::preview();
