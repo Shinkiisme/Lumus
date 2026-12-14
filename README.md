@@ -1,26 +1,52 @@
-# CourseFlow
+<p align="center">
+  <img src="apps/desktop/assets/logo.svg" width="96" height="96" alt="Logo CourseFlow">
+</p>
 
-Ứng dụng Linux gom hạn nộp Assignment từ [FIT](https://courses.fit.hcmus.edu.vn) và [HCMUS](https://courses.hcmus.edu.vn) vào một danh sách và nhắc deadline bằng thông báo hệ thống. Viết bằng Rust và [Iced](https://iced.rs).
+<h1 align="center">CourseFlow</h1>
 
-![Lịch nộp với dữ liệu mẫu](docs/screenshot.png)
+<p align="center">
+  Mọi hạn nộp bài trên Courses HCMUS nằm trong một danh sách,<br>
+  và máy nhắc bạn trước khi trễ.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Linux-systemd-1d5fbf" alt="Linux, systemd">
+  <img src="https://img.shields.io/badge/Rust-2024-1d5fbf?logo=rust&logoColor=white" alt="Rust 2024">
+  <img src="https://img.shields.io/badge/GUI-Iced-1d5fbf" alt="Iced">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png">
+    <img src="docs/screenshot.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và hai công tắc đồng bộ (dữ liệu mẫu)">
+  </picture>
+</p>
+
+CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fit.hcmus.edu.vn) và [HCMUS](https://courses.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
 
 ## Tính năng
 
-- Bài sắp đến hạn xếp theo ngày, ẩn bài đã nộp, lọc theo lịch tháng và tìm không dấu.
-- Thông báo khi có bài mới, khi đổi hạn nộp và khi còn 24 giờ, kể cả khi đã đóng ứng dụng.
-- Thông báo khi diễn đàn môn học có chủ đề mới.
-- Nút chuông xem lại 5 thông báo gần nhất.
-- Giao diện tối và sáng.
+| | |
+|---|---|
+| 🗓️ **Một danh sách** | Bài sắp đến hạn xếp theo ngày, ẩn bài đã nộp, lọc theo lịch tháng, tìm không dấu. |
+| 🔔 **Nhắc hạn** | Báo khi có bài mới, khi đổi hạn và khi còn 24 giờ, kể cả lúc đã đóng ứng dụng. Bấm vào thông báo là mở đúng mục đó. |
+| 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
+| 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
+| 🎛️ **Theo khoa** | Chọn khoa một lần, bật tắt từng trang đồng bộ. |
+| 🎨 **Sáng và tối** | Đổi giao diện với hiệu ứng mực loang. |
 
-## Chọn khoa
-
-Lần đầu mở ứng dụng, chọn khoa của bạn; chọn xong mới đồng bộ, và lựa chọn được nhớ cho các lần sau. Đổi khoa ở thanh trên cùng.
-
-Công tắc **Đồng bộ FIT** và **Đồng bộ HCMUS** ở cột phải bật tắt từng trang. Trang đã tắt không được tải, không hiện bài và không nhắc hạn. Khi bật lại, các bài và chủ đề mới đăng trong lúc tắt sẽ được báo gộp. Khoa Công nghệ Thông tin dùng cả `courses.fit.hcmus.edu.vn` lẫn `courses.hcmus.edu.vn`; các khoa khác chỉ dùng `courses.hcmus.edu.vn`. Mỗi trang đăng nhập một lần.
+<table>
+  <tr>
+    <td width="37%" valign="top"><img src="docs/faculty.png" alt="Danh sách chọn khoa"></td>
+    <td width="63%" valign="top"><img src="docs/detail.png" alt="Chi tiết một bài có hạn lúc 00:00, ghi rõ là 24:00 hôm trước"></td>
+  </tr>
+  <tr>
+    <td align="center">Chọn khoa ngay trên đầu trang</td>
+    <td align="center">Hạn nửa đêm được giải thích rõ</td>
+  </tr>
+</table>
 
 ## Cài đặt
-
-Cần Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust stable, OpenSSL, GIO và một kho khóa hỗ trợ Secret Service.
 
 ```sh
 git clone https://github.com/Shinkiisme/courseflow
@@ -30,12 +56,30 @@ cd courseflow
 
 Script build ứng dụng, chép vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Thiếu thư viện nào thì script báo lệnh cần cài. Cài xong có thể xóa thư mục vừa clone.
 
-Nếu chưa lưu phiên nào, CourseFlow tự mở sau khi cài. Chọn **Kết nối FIT** hoặc **Kết nối HCMUS** để đăng nhập qua trình duyệt. Bạn có thể dùng một trang hoặc kết nối thêm trang kia dưới lịch tháng. Lịch nộp và thông báo sẽ gộp dữ liệu từ cả hai trang. Phiên FIT đã lưu vẫn dùng được sau khi cập nhật.
+Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust stable, OpenSSL, GIO và một kho khóa hỗ trợ Secret Service.
 
-Cập nhật: `git pull` rồi chạy lại `./install.sh`.
+> [!NOTE]
+> File chạy được build riêng cho CPU của máy đang cài, nên đừng chép nó sang máy khác. Trên máy khác hãy chạy lại `./install.sh`.
 
-Hệ thống kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã đăng nhập Linux. Lần chạy đầu trên mỗi trang chỉ ghi nhận các bài đang có.
+**Cập nhật:** `git pull` rồi chạy lại `./install.sh`.
+
+## Bắt đầu
+
+1. CourseFlow tự mở sau khi cài. **Chọn khoa** của bạn; lựa chọn được nhớ và đổi được ở thanh trên cùng.
+2. Chọn **Kết nối FIT** hoặc **Kết nối HCMUS** rồi đăng nhập trên trình duyệt. Dùng một trang hay cả hai đều được, dữ liệu được gộp chung.
+3. Xong. Máy đang bật và bạn đã đăng nhập Linux thì CourseFlow kiểm tra Courses mỗi 5 phút.
+
+Khoa Công nghệ Thông tin dùng cả `courses.fit.hcmus.edu.vn` và `courses.hcmus.edu.vn`, các khoa khác chỉ dùng `courses.hcmus.edu.vn`.
+
+<details>
+<summary><b>Chi tiết về đồng bộ và thông báo</b></summary>
+
+- Trang đã tắt bằng công tắc không được tải, không hiện bài và không nhắc hạn. Khi bật lại, các bài và chủ đề mới đăng trong lúc tắt được báo gộp.
+- Lần chạy đầu trên mỗi trang chỉ ghi nhận các bài đang có.
+- Nút chuông xem lại 5 thông báo gần nhất.
+
+</details>
 
 Xem thử bằng dữ liệu mẫu, không cài đặt: trong `apps/desktop` chạy `cargo run --locked -- --preview`.
 
-Chi tiết về đăng nhập, dữ liệu và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+Về đăng nhập, dữ liệu và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).

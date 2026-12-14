@@ -1,12 +1,12 @@
 # CourseFlow Desktop
 
-Ứng dụng Rust + Iced chạy trên Linux với Rust stable, OpenSSL, GIO, D-Bus phiên người dùng và trình duyệt mặc định. Kho khóa cần hỗ trợ Secret Service và có `/usr/bin/secret-tool`. Trên máy hiện tại GNOME Keyring cung cấp dịch vụ này.
+Ứng dụng Rust + Iced chạy trên Linux với Rust stable, OpenSSL, GIO, D-Bus phiên người dùng và trình duyệt mặc định. Kho khóa cần hỗ trợ Secret Service và có `/usr/bin/secret-tool`.
 
 ## Giao diện
 
 Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
 
-Nếu chưa lưu phiên nào, trình cài đặt mở CourseFlow. Chọn **Kết nối FIT** ([courses.fit.hcmus.edu.vn](https://courses.fit.hcmus.edu.vn)) hoặc **Kết nối HCMUS** ([courses.hcmus.edu.vn](https://courses.hcmus.edu.vn)). Đăng nhập trên trình duyệt và cho phép mở lại CourseFlow. Bạn có thể kết nối thêm trang kia dưới lịch tháng. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
+Nếu chưa chọn khoa hoặc chưa lưu phiên nào, trình cài đặt mở CourseFlow. Chọn khoa trước, sau đó chọn **Kết nối FIT** ([courses.fit.hcmus.edu.vn](https://courses.fit.hcmus.edu.vn)) hoặc **Kết nối HCMUS** ([courses.hcmus.edu.vn](https://courses.hcmus.edu.vn)). Đăng nhập trên trình duyệt và cho phép mở lại CourseFlow. Bạn có thể kết nối thêm trang kia dưới lịch tháng. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
 
 - **Lịch nộp** chỉ hiện bài còn hạn và ẩn bài đã xác nhận nộp. Cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lần chạy đầu báo các chủ đề đăng trong 24 giờ trước đó.
@@ -15,8 +15,9 @@ Nếu chưa lưu phiên nào, trình cài đặt mở CourseFlow. Chọn **Kết
 - Bài tập mới không đặt hạn nộp cũng được báo một lần.
 - Nút chuông mở **Thông báo gần đây**, liệt kê 5 thông báo mới nhất mà tác vụ nhắc hạn đã gửi, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng.
 - Chọn ngày trên lịch nhỏ bên phải để lọc bài. Chọn lại ngày đó để bỏ lọc.
-- Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng chi tiết hoặc xóa tìm kiếm.
-- Ứng dụng mặc định dùng Dusk. Nút mặt trời hoặc mặt trăng lưu lựa chọn vào thư mục cấu hình người dùng tại `courseflow/theme`.
+- Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng chi tiết, đóng danh sách khoa hoặc xóa tìm kiếm.
+- Hạn từ 00:00 đến 04:59 được chú thích thuộc đêm hôm trước, trong danh sách, hộp chi tiết và thông báo nhắc hạn.
+- Ứng dụng mặc định dùng giao diện tối. Nút mặt trời hoặc mặt trăng lưu lựa chọn vào thư mục cấu hình người dùng tại `courseflow/theme`.
 
 Ứng dụng lấy dữ liệu khi mở hoặc khi chọn **Làm mới**. Hạn nộp dùng giờ địa phương và trường `duedate` của bài, chưa tính gia hạn riêng. Bài không có hạn hoặc không nhận bài nộp được bỏ qua. Moodle trả danh sách bài trong một lần gọi. CourseFlow phân trang trên máy theo hạn nộp, mã bài và trang Courses. Ứng dụng chỉ kiểm tra trạng thái cho các bài đã nạp trong Lịch nộp. Bài nhóm hoặc kết quả không rõ được đánh dấu **Cần kiểm tra**. Khi có cảnh báo, hãy đối chiếu trực tiếp trên Courses.
 
@@ -43,7 +44,7 @@ Lần sau `--live` dùng lại khóa đã lưu. Khi Moodle trả về `invalidto
 
 ## Tích hợp Linux
 
-Lần đăng nhập qua trình duyệt đầu tiên tạo `io.courseflow.Login.desktop` trong thư mục ứng dụng của người dùng và đăng ký riêng `courseflow://`. Nếu ứng dụng khác đã đăng ký giao thức này, PoC dừng lại. Chỉ tiến trình đang chờ đúng phiên mới nhận phản hồi qua D-Bus.
+Lần đăng nhập qua trình duyệt đầu tiên tạo `io.courseflow.Login.desktop` trong thư mục ứng dụng của người dùng và đăng ký riêng `courseflow://`. Nếu ứng dụng khác đã đăng ký giao thức này, CourseFlow dừng lại. Chỉ tiến trình đang chờ đúng phiên mới nhận phản hồi qua D-Bus.
 
 Trang `courses.hcmus.edu.vn` bỏ qua `courseflow://` và luôn trả về `moodlemobile://`, nên khi đăng nhập HCMUS ứng dụng đăng ký thêm `moodlemobile://`, chỉ khi chưa có ứng dụng nào khác giữ nó.
 
