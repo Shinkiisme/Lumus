@@ -1507,6 +1507,11 @@ fn program_icon(key: &str) -> &'static str {
         _ => "cap",
     }
 }
+// Scrolls with the wheel or touchpad; no bar is drawn.
+fn quiet_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
+    let hidden = scrollable::Scrollbar::hidden();
+    scrollable(content).direction(scrollable::Direction::Vertical(hidden))
+}
 // Every step of a choice starts at the top.
 fn top() -> Task<Msg> {
     widget::operation::snap_to("book", widget::operation::RelativeOffset::START)
@@ -1857,19 +1862,10 @@ impl App {
         }
         let settings = self.page == Page::Settings;
         let scroll = |content, id| {
-            scrollable(
+            quiet_scroll(
                 container(content).padding(iced::Padding::new(0.).top(32).bottom(48).right(8)),
             )
             .id(id)
-            .direction(scrollable::Direction::Vertical(
-                scrollable::Scrollbar::new().width(4).scroller_width(4),
-            ))
-            .style(move |t, s| {
-                let mut style = scrollable::default(t, s);
-                style.vertical_rail.background = None;
-                style.vertical_rail.scroller.background = p.rule.scale_alpha(0.34).into();
-                style
-            })
             .height(Fill)
         };
         let mut book_scroll = scroll(book, "book").width(Fill);
@@ -2310,7 +2306,7 @@ impl App {
             .columns(2)
             .spacing(8)
             .height(iced::Length::Shrink);
-        let list = container(scrollable(grid)).max_height((self.height - 96.).max(120.));
+        let list = container(quiet_scroll(grid)).max_height((self.height - 96.).max(120.));
         container(column![head, list].spacing(12))
             .width((self.width - 48.).min(640.))
             .padding(16)
@@ -2321,7 +2317,7 @@ impl App {
             .into()
     }
     fn settings_layer(&self, p: Colors) -> El<'_> {
-        let body = scrollable(container(self.settings(p, 1.)).padding(padding::right(8)));
+        let body = quiet_scroll(container(self.settings(p, 1.)).padding(padding::right(8)));
         container(body)
             .width((self.width - 48.).min(640.))
             .max_height(self.height - 24.)
@@ -2363,7 +2359,7 @@ impl App {
                 card = card
                     .push(label("Chưa gỡ xong CourseFlow", 22, p.danger).font(BOLD))
                     .push(
-                        container(scrollable(label(errors.as_str(), 15, p.ink)))
+                        container(quiet_scroll(label(errors.as_str(), 15, p.ink)))
                             .max_height((self.height - 240.).max(120.)),
                     )
                     .push(p.btn(label("Thoát", 14, p.ink), Msg::Exit, p.paper));
@@ -2722,7 +2718,7 @@ impl App {
             label(title, 22, p.ink).font(BOLD),
             label(source, 14, p.muted),
             line(p.line),
-            container(scrollable(
+            container(quiet_scroll(
                 container(label(text, 15, p.ink)).padding(iced::Padding::new(0.).right(16))
             ))
             .max_height((self.height - 328.).max(120.)),
@@ -2812,7 +2808,7 @@ impl App {
         body = body.push(label(text, 15, p.ink));
         let mut card = column![
             header,
-            container(scrollable(container(body).padding(padding::right(16))))
+            container(quiet_scroll(container(body).padding(padding::right(16))))
                 .max_height((self.height - 232.).clamp(120., 440.))
         ]
         .spacing(16);
