@@ -33,7 +33,7 @@ CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fi
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
 | 🎛️ **Theo khoa** | Chọn khoa một lần, bật tắt từng trang đồng bộ. |
-| 🎨 **Sáng và tối** | Đổi giao diện với hiệu ứng mực loang. |
+| 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
 
 <table>
   <tr>
