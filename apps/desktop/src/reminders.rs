@@ -1,6 +1,6 @@
 use crate::{
     DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, STATUS, Site,
-    agenda::{self, Status},
+    agenda::{self, Status, night_note},
     check, client, login, request,
 };
 use chrono::Local;
@@ -498,13 +498,11 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
             } else {
                 ""
             };
-            let body = format!(
-                "{}\n{} · {}{}",
-                item.title,
-                item.course,
-                item.due.format("%H:%M ngày %d/%m"),
-                note
-            );
+            let mut due = item.due.format("%H:%M ngày %d/%m").to_string();
+            if let Some(night) = night_note(item.due) {
+                due = format!("{due} ({night})");
+            }
+            let body = format!("{}\n{} · {due}{note}", item.title, item.course);
             let (link, intro) = assign_page(site, &list, item.id);
             batch.push((
                 chrono::Utc::now().timestamp(),

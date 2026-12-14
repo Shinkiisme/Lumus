@@ -25,7 +25,8 @@ if ! notify-send --help | grep -q -- --action || ! systemd-run --help | grep -q 
     exit 1
 fi
 
-cargo build --release --locked
+# Built here for this machine, so let the software renderer use everything its CPU has.
+RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=native" cargo build --release --locked
 
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user

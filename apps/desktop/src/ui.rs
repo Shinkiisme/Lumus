@@ -1,22 +1,24 @@
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Result, SITES, Site,
-    agenda::{self, Cursor, Item, Status, normalize},
+    agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
     icons::icon,
     preview,
     reminders::{self, Notice},
+    reveal::Reveal,
 };
-use chrono::{Datelike, Local, Months, NaiveDate, NaiveDateTime};
+use chrono::{Datelike, Local, Months, NaiveDate, NaiveDateTime, Timelike};
 use iced::{
     Alignment::Center,
     Animation, Color, Element, Fill, Font, Size, Subscription, Task, Theme,
     animation::Easing,
-    border, color, event, font, keyboard,
+    border, color, event, font, keyboard, padding,
     widget::{
-        self, Column, Row, button, column, container, mouse_area, opaque, overlay::menu, pick_list,
-        row, scrollable, space, stack, svg, text, text_input, toggler,
+        self, Column, Row, button, column, container, image, mouse_area, opaque, row, scrollable,
+        space, stack, svg, text, text_input,
     },
     window,
 };
+use std::sync::LazyLock;
 use std::{
     fs,
     io::{Read, Write},
@@ -40,6 +42,7 @@ enum Msg {
     Reload,
     Connect(Site),
     Faculty(Faculty),
+    Menu(bool),
     Sync(Site, bool),
     Connected(Site, Result<()>),
     Loaded(Result<[Result<Option<Vec<Item>>>; 2]>),
@@ -53,6 +56,7 @@ enum Msg {
     Detail((Site, u64)),
     Close,
     Toggle,
+    Snapshot(window::Screenshot),
     Inbox,
     Open(String),
     Read(usize),
@@ -88,7 +92,13 @@ struct App {
     reading: Option<Notice>,
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
+    // One switch per site, and the rows of a site that has just arrived.
+    switches: [Animation<bool>; 2],
+    fresh: Vec<Site>,
+    arriving: Animation<bool>,
+    menu: Animation<bool>,
     popup: Animation<bool>,
+    reveal: Option<Reveal>,
     frame: Instant,
 }
 
@@ -197,7 +207,12 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 .and_then(|i| (i.due - app.now).to_std().ok())
                 .unwrap_or(minute)
                 .clamp(Duration::from_millis(100), minute);
-            let moving = app.enter.is_animating(app.frame) || app.popup.is_animating(app.frame);
+            let moving = app.reveal.is_some()
+                || app.enter.is_animating(app.frame)
+                || app.arriving.is_animating(app.frame)
+                || app.menu.is_animating(app.frame)
+                || app.switches.iter().any(|s| s.is_animating(app.frame))
+                || app.popup.is_animating(app.frame);
             Subscription::batch([
                 Subscription::run(requests),
                 if moving {
@@ -247,6 +262,62 @@ fn appear(at: Instant, millis: u64, easing: Easing) -> Animation<bool> {
         .easing(easing)
         .go(true, at)
 }
+// Moves a switch or menu, at once when the desktop has animations off.
+fn flip(state: &mut Animation<bool>, on: bool, at: Instant) {
+    if motion_allowed() {
+        state.go_mut(on, at);
+    } else {
+        *state = switch(on);
+    }
+}
+// How softly a shadow fades around its card, and how far below the card it falls.
+const BLUR: f32 = 28.;
+const DROP: f32 = 8.;
+// iced's software renderer leaves a real shadow out of the areas it repaints, so this one is a
+// picture, computed once and stretched under the card: far cheaper to repaint than layers.
+static SHADOW_PICTURE: LazyLock<image::Handle> = LazyLock::new(|| {
+    // About the faculty list's size; the fade is too soft for the stretch to show.
+    let (width, height, radius) = (270., 400., 14.);
+    let (full_w, full_h) = (width + 2. * BLUR, height + 2. * BLUR);
+    let mut pixels = Vec::with_capacity((full_w * full_h) as usize * 4);
+    for y in 0..full_h as u32 {
+        for x in 0..full_w as u32 {
+            // Signed distance from the card's rounded outline.
+            let qx = (x as f32 - full_w / 2.).abs() - width / 2. + radius;
+            let qy = (y as f32 - full_h / 2.).abs() - height / 2. + radius;
+            let distance = qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - radius;
+            let k = ((BLUR - distance) / (2. * BLUR)).clamp(0., 1.);
+            let alpha = k * k * (3. - 2. * k);
+            pixels.extend_from_slice(&[5, 8, 20, (255. * alpha) as u8]);
+        }
+    }
+    image::Handle::from_rgba(full_w as u32, full_h as u32, pixels)
+});
+fn soft_shadow<'a>(card: impl Into<El<'a>>, strength: f32) -> El<'a> {
+    // Less room above than below, which drops the picture under the card.
+    let room = padding::top(BLUR - DROP)
+        .right(BLUR)
+        .bottom(BLUR + DROP)
+        .left(BLUR);
+    let picture = image(SHADOW_PICTURE.clone())
+        .width(Fill)
+        .height(Fill)
+        .content_fit(iced::ContentFit::Fill)
+        .filter_method(image::FilterMethod::Nearest)
+        .opacity(strength);
+    stack![container(card).padding(room)]
+        .push_under(picture)
+        .into()
+}
+fn mix(a: Color, b: Color, k: f32) -> Color {
+    let at = |x: f32, y: f32| x + (y - x) * k;
+    Color::from_rgba(at(a.r, b.r), at(a.g, b.g), at(a.b, b.b), at(a.a, b.a))
+}
+fn switch(on: bool) -> Animation<bool> {
+    Animation::new(on)
+        .duration(Duration::from_millis(180))
+        .easing(Easing::EaseInOutCubic)
+}
 fn enter(at: Instant) -> Animation<bool> {
     appear(at, ENTER, Easing::Linear)
 }
@@ -254,6 +325,12 @@ fn enter(at: Instant) -> Animation<bool> {
 fn stage(t: f32, delay: u64, duration: u64) -> f32 {
     let x = ((t * ENTER as f32 - delay as f32) / duration as f32).clamp(0., 1.);
     1. - (1. - x).powi(3)
+}
+
+fn glide<'a>(content: impl Into<El<'a>>, progress: f32) -> El<'a> {
+    container(content)
+        .padding(iced::Padding::new(0.).left((1. - progress) * 24.))
+        .into()
 }
 
 async fn background<T: Send + 'static>(
@@ -314,9 +391,15 @@ impl App {
             inbox: false,
             reading: None,
             enter: enter(Instant::now()),
+            switches: SITES.map(|_| switch(true)),
+            fresh: vec![],
+            arriving: Animation::new(true),
+            menu: switch(false),
             popup: Animation::new(false),
+            reveal: None,
             frame: Instant::now(),
         };
+        app.switches = SITES.map(|site| switch(!app.off.contains(&site)));
         let task = if preview {
             app.items = preview::items();
             app.advance_clock(now);
@@ -362,6 +445,10 @@ impl App {
         }
     }
     // Applies a new choice of sites; hidden rows go at once, missing ones after the sync.
+    fn switch_theme(&mut self) {
+        self.dark = !self.dark;
+        self.save_setting(theme_path(), if self.dark { "dark" } else { "light" });
+    }
     fn resync(&mut self) -> Task<Msg> {
         self.detail = None;
         self.through = None;
@@ -379,9 +466,10 @@ impl App {
             return Task::none();
         }
         match msg {
-            Msg::Inbox | Msg::Day(_) | Msg::Reset => {
+            Msg::Inbox | Msg::Day(_) | Msg::Reset | Msg::Faculty(_) => {
                 self.frame = Instant::now();
                 self.enter = enter(self.frame);
+                self.fresh.clear();
             }
             Msg::Detail(_) | Msg::Read(_) => {
                 self.frame = Instant::now();
@@ -409,6 +497,9 @@ impl App {
             }
             Msg::Frame(at) => {
                 self.frame = at;
+                if self.reveal.as_mut().is_some_and(|r| !r.grow(at)) {
+                    self.reveal = None;
+                }
                 return Task::none();
             }
             Msg::Connect(site) if !self.busy && !self.preview => {
@@ -434,11 +525,18 @@ impl App {
             }
             Msg::Connect(_) => return Task::none(),
             Msg::Faculty(faculty) => {
+                flip(&mut self.menu, false, self.frame);
                 self.faculty = Some(faculty);
                 self.save_setting(crate::faculty_path(), faculty.key);
                 return self.resync();
             }
             Msg::Sync(site, on) => {
+                self.frame = Instant::now();
+                for (known, switch_) in SITES.iter().zip(&mut self.switches) {
+                    if *known == site {
+                        flip(switch_, on, self.frame);
+                    }
+                }
                 self.off.retain(|s| *s != site);
                 if !on {
                     self.off.push(site);
@@ -479,10 +577,27 @@ impl App {
                 return Task::none();
             }
             Msg::Loaded(Ok(results)) => {
-                // Animate the first load only; a refresh must not flash the list.
-                if self.items.is_empty() {
+                // Animate rows of a site that was not showing; a refresh must not flash the list.
+                let now = Local::now().naive_local();
+                let arrived: Vec<_> = SITES
+                    .into_iter()
+                    .zip(&results)
+                    .filter(|(site, result)| {
+                        matches!(result, Ok(Some(items)) if items.iter().any(|i| i.due > now))
+                            && !self.items.iter().any(|i| i.site == *site)
+                    })
+                    .map(|(site, _)| site)
+                    .collect();
+                if !arrived.is_empty() {
                     self.frame = Instant::now();
-                    self.enter = enter(self.frame);
+                    // Rows already on screen stay put; only the new site's rows slide in.
+                    if self.items.is_empty() {
+                        self.enter = enter(self.frame);
+                        self.fresh.clear();
+                    } else {
+                        self.arriving = appear(self.frame, 350, Easing::EaseOutCubic);
+                        self.fresh = arrived;
+                    }
                 }
                 let old = std::mem::take(&mut self.items);
                 self.disconnected.clear();
@@ -572,6 +687,12 @@ impl App {
             Msg::Escape if self.detail.is_some() || self.reading.is_some() => {
                 return self.update(Msg::Close);
             }
+            Msg::Menu(open) => {
+                self.frame = Instant::now();
+                flip(&mut self.menu, open, self.frame);
+                return Task::none();
+            }
+            Msg::Escape if self.menu.value() => return self.update(Msg::Menu(false)),
             Msg::Escape => {
                 return Task::batch([
                     self.update(Msg::Search(String::new())),
@@ -579,9 +700,23 @@ impl App {
                 ]);
             }
             Msg::Focus => return widget::operation::focus("search"),
+            // The picture of the old theme is taken before anything changes.
+            Msg::Toggle if motion_allowed() => {
+                return window::latest()
+                    .and_then(window::screenshot)
+                    .map(Msg::Snapshot);
+            }
             Msg::Toggle => {
-                self.dark = !self.dark;
-                self.save_setting(theme_path(), if self.dark { "dark" } else { "light" });
+                self.switch_theme();
+                return Task::none();
+            }
+            Msg::Snapshot(shot) => {
+                // The theme button sits at the right end of the centred header bar.
+                let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
+                let button = ((self.width + bar) / 2. - 20., 37.5);
+                self.switch_theme();
+                self.frame = Instant::now();
+                self.reveal = Some(Reveal::new(shot, button, self.frame));
                 return Task::none();
             }
             Msg::Inbox => {
@@ -705,17 +840,6 @@ impl App {
 fn first(date: NaiveDate) -> NaiveDate {
     date.with_day(1).unwrap()
 }
-fn weekday(day: NaiveDate) -> &'static str {
-    [
-        "Thứ Hai",
-        "Thứ Ba",
-        "Thứ Tư",
-        "Thứ Năm",
-        "Thứ Sáu",
-        "Thứ Bảy",
-        "Chủ nhật",
-    ][day.weekday().num_days_from_monday() as usize]
-}
 fn day_name(day: NaiveDate, today: NaiveDate) -> &'static str {
     match (day - today).num_days() {
         0 => "Hôm nay",
@@ -727,7 +851,8 @@ fn remaining(i: &Item, now: NaiveDateTime) -> String {
     if i.status == Status::Submitted {
         return String::new();
     }
-    if i.due.date() != now.date() {
+    let tonight = i.due.hour() < 5 && (i.due - now).num_hours() < 24;
+    if i.due.date() != now.date() && !tonight {
         return String::new();
     }
     let mins = ((i.due - now).num_seconds() + 59) / 60;
@@ -849,10 +974,7 @@ impl App {
             &include_bytes!("../assets/logo.svg")[..],
         ))
         .width(32)
-        .height(32)
-        .style(move |_, _| svg::Style {
-            color: Some(p.blue),
-        });
+        .height(32);
         // The narrowest windows keep the logo only, to leave room for the faculty list.
         let mut brand = row![logo].spacing(9).align_y(Center);
         if self.width >= 760. {
@@ -906,6 +1028,7 @@ impl App {
                 )
                 .padding(0)
                 .into(),
+                space().width(10).into(),
                 p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle),
             ])
             .align_y(Center);
@@ -919,35 +1042,77 @@ impl App {
     fn pad(&self) -> u16 {
         if self.width < 1024. { 16 } else { 40 }
     }
+    fn picker_width(&self) -> f32 {
+        if self.width < 850. { 230. } else { 270. }
+    }
     fn faculty_picker<'a>(&self, p: Colors) -> El<'a> {
-        let selected = self.faculty;
-        // iced's software renderer repaints only the lower half of this label when it changes
-        // (its damage box ignores vertical centring), so the box changes with it, invisibly.
-        let shown = FACULTIES.iter().position(|f| Some(*f) == selected);
-        let radius = 8. + shown.map_or(0., |n| (n + 1) as f32 * 0.001);
-        pick_list(FACULTIES, selected, Msg::Faculty)
-            .placeholder("Chọn khoa")
-            .text_size(13)
+        let open = self.menu.value();
+        let name = self.faculty.map_or("Chọn khoa", |f| f.name);
+        let content = row![
+            label(name, 13, p.ink).width(Fill),
+            icon(if open { "up" } else { "down" }, 16, p.muted)
+        ]
+        .spacing(8)
+        .align_y(Center);
+        p.btn(content, Msg::Menu(!open), p.next)
             .padding([8, 12])
-            .width(if self.width < 850. { 220 } else { 260 })
-            .style(move |_, _| pick_list::Style {
-                text_color: p.ink,
-                placeholder_color: p.muted,
-                handle_color: p.muted,
-                background: p.next.into(),
-                border: border::rounded(radius),
-            })
-            .menu_style(move |_| menu::Style {
-                background: p.paper.into(),
-                border: border::rounded(8).width(1).color(p.rule),
-                text_color: p.ink,
-                selected_text_color: p.ink,
-                selected_background: p.hover.into(),
-                shadow: Default::default(),
-            })
+            .width(self.picker_width())
             .into()
     }
+    // The faculty list, hanging under its button; `t` runs from closed to open.
+    fn faculty_menu<'a>(&self, p: Colors, t: f32) -> El<'a> {
+        let c = p.fade(t);
+        let mut list = column![container(label("Chọn khoa", 11, c.muted)).padding([6, 10])]
+            .spacing(2)
+            .width(Fill);
+        for faculty in FACULTIES {
+            let chosen = self.faculty == Some(faculty);
+            let ink = if chosen { c.blue } else { c.ink };
+            let mut content = row![label(faculty.name, 13, ink).width(Fill)]
+                .spacing(8)
+                .align_y(Center);
+            if chosen {
+                content = content.push(icon("tick", 15, ink));
+            }
+            list = list.push(
+                c.btn(
+                    content.height(18),
+                    Msg::Faculty(faculty),
+                    if chosen { c.tint } else { CLEAR },
+                )
+                .padding([8, 10])
+                .width(Fill),
+            );
+        }
+        let card = container(list)
+            .padding(6)
+            .width(self.picker_width())
+            .style(move |_| {
+                panel(p.bar.scale_alpha(t), 14).border(border::rounded(14).width(1).color(c.line))
+            });
+        // Right edge under the button's: the header is centred, at most 1176 wide, and holds
+        // the search field and two 40px buttons to the right of the list.
+        let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
+        let field = if self.width < 850. { 150. } else { 190. };
+        let right = (self.width + bar) / 2. - (field + 40. + 40. + 3. * 10.);
+        let strength = if self.dark { 0.55 } else { 0.2 } * t;
+        let place = container(soft_shadow(opaque(card), strength)).padding(
+            padding::left(right - self.picker_width() - BLUR).top(54. - (BLUR - DROP) + 8. * t),
+        );
+        opaque(mouse_area(place.width(Fill).height(Fill)).on_press(Msg::Menu(false)))
+    }
     fn view<'a>(&'a self) -> El<'a> {
+        let Some(reveal) = &self.reveal else {
+            return self.screen();
+        };
+        let old = image(reveal.picture.clone())
+            .width(Fill)
+            .height(Fill)
+            .content_fit(iced::ContentFit::Fill)
+            .filter_method(image::FilterMethod::Nearest);
+        stack![self.screen(), old].into()
+    }
+    fn screen<'a>(&'a self) -> El<'a> {
         let p = if self.dark { DARK } else { LIGHT };
         let query = normalize(&self.query);
         let found: Vec<_> = self
@@ -985,7 +1150,7 @@ impl App {
         );
         let choosing = !self.preview && !self.inbox && self.faculty.is_none();
         if self.inbox {
-            book = self.recent(faded);
+            book = self.recent(p, t);
         } else if choosing {
             let mut list = column![
                 label("Chọn khoa của bạn", 23, faded.ink).font(BOLD),
@@ -998,17 +1163,18 @@ impl App {
             ]
             .spacing(8)
             .width(Fill);
-            for faculty in FACULTIES {
-                list = list.push(
-                    faded
-                        .btn(
-                            label(faculty.name, 15, faded.ink),
-                            Msg::Faculty(faculty),
-                            faded.next,
-                        )
-                        .padding([10, 14])
-                        .width(Fill),
-                );
+            for (n, faculty) in FACULTIES.into_iter().enumerate() {
+                let s = stage(t, 80 + n as u64 * 45, 300);
+                let step = p.fade(s);
+                let button = step
+                    .btn(
+                        label(faculty.name, 15, step.ink),
+                        Msg::Faculty(faculty),
+                        step.next,
+                    )
+                    .padding([10, 14])
+                    .width(Fill);
+                list = list.push(glide(button, s));
             }
             book = list;
         } else {
@@ -1095,31 +1261,25 @@ impl App {
         let mut note = column![sync].spacing(14);
         if !self.preview && self.faculty.is_some() {
             for &site in crate::sites_for(self.faculty) {
+                let n = SITES.iter().position(|s| *s == site).unwrap_or(0);
+                let k = self.switches[n].interpolate(0., 1., self.frame);
+                let on = !self.off.contains(&site);
+                let knob = container(space())
+                    .width(14)
+                    .height(14)
+                    .style(move |_| panel(mix(p.muted, p.paper, k), 7));
+                let track = container(knob)
+                    .width(32)
+                    .height(18)
+                    .padding(padding::left(2. + 14. * k).top(2))
+                    .style(move |_| panel(mix(p.hover, p.blue, k), 9));
+                let name = label(format!("Đồng bộ {}", site.name), 13, p.ink);
                 note = note.push(
-                    toggler(!self.off.contains(&site))
-                        .label(format!("Đồng bộ {}", site.name))
-                        .text_size(13)
-                        .size(18)
+                    button(row![track, name].spacing(8).align_y(Center))
                         .width(Fill)
-                        .on_toggle(move |on| Msg::Sync(site, on))
-                        .style(move |_, status| {
-                            let on = matches!(
-                                status,
-                                toggler::Status::Active { is_toggled: true }
-                                    | toggler::Status::Hovered { is_toggled: true }
-                            );
-                            toggler::Style {
-                                background: if on { p.blue } else { p.hover }.into(),
-                                background_border_width: 0.,
-                                background_border_color: CLEAR,
-                                foreground: if on { p.paper } else { p.muted }.into(),
-                                foreground_border_width: 0.,
-                                foreground_border_color: CLEAR,
-                                text_color: Some(p.ink),
-                                border_radius: None,
-                                padding_ratio: 0.15,
-                            }
-                        }),
+                        .padding(0)
+                        .on_press(Msg::Sync(site, !on))
+                        .style(|_, _| button::Style::default()),
                 );
             }
         }
@@ -1218,11 +1378,15 @@ impl App {
             }
             let idx = courses.iter().position(|c| *c == &i.course).unwrap_or(0);
             stack![page, modal(self.dialog(p.fade(t), i, idx))].into()
+        } else if self.menu.value() || self.menu.is_animating(self.frame) {
+            let open = self.menu.interpolate(0., 1., self.frame);
+            stack![page, self.faculty_menu(p, open)].into()
         } else {
             page.into()
         }
     }
-    fn recent(&self, p: Colors) -> Column<'_, Msg> {
+    fn recent(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
+        let p = colors.fade(stage(t, 0, 250));
         let size = if self.width < 850. { 23 } else { 28 };
         let title = label("Thông báo gần đây", size, p.ink).font(BOLD);
         let mut list = column![container(title).center_y(48), space().height(8)]
@@ -1235,6 +1399,8 @@ impl App {
             let time = chrono::DateTime::from_timestamp(*at, 0).map_or_else(String::new, |t| {
                 t.with_timezone(&Local).format("%H:%M %d/%m").to_string()
             });
+            let s = stage(t, 80 + n.min(8) as u64 * 70, 300);
+            let p = colors.fade(s);
             let entry = column![
                 row![
                     label(kind, 13, p.blue).font(BOLD).width(Fill),
@@ -1245,9 +1411,8 @@ impl App {
             ]
             .spacing(6)
             .width(Fill);
-            list = list
-                .push(p.btn(entry, Msg::Read(n), CLEAR).width(Fill).padding(8))
-                .push(line(p.line));
+            let button = p.btn(entry, Msg::Read(n), CLEAR).width(Fill).padding(8);
+            list = list.push(glide(button, s)).push(line(p.line));
         }
         list
     }
@@ -1322,6 +1487,9 @@ impl App {
             ]
             .spacing(6)
             .width(Fill);
+            if let Some(note) = night_note(i.due) {
+                info = info.push(label(note, 13, p.blue).font(BOLD));
+            }
             let remain = remaining(i, self.now);
             let inline = !remain.is_empty() && !narrow;
             if !remain.is_empty() && narrow {
@@ -1348,11 +1516,16 @@ impl App {
                         .style(move |_| panel(if active { p.tint } else { CLEAR }, 6)),
                 )
             }
-            list = list.push(
-                p.btn(content, Msg::Detail(i.key()), bg)
-                    .width(Fill)
-                    .padding([0, if narrow { 4 } else { 12 }]),
-            )
+            let row = p
+                .btn(content, Msg::Detail(i.key()), bg)
+                .width(Fill)
+                .padding([0, if narrow { 4 } else { 12 }]);
+            let shown = if self.fresh.contains(&i.site) {
+                self.arriving.interpolate(0., 1., self.frame)
+            } else {
+                stage(t, 160 + idx.min(8) as u64 * 55, 300)
+            };
+            list = list.push(glide(row, shown))
         }
         list.into()
     }
@@ -1416,16 +1589,19 @@ impl App {
                                 .style(move |_| panel(if today { p.paper } else { p.blue }, 2)),
                         )
                     }
-                    let circle = container(
-                        column![
-                            space().height(if self.width < 930. { 0 } else { 4 }),
-                            num,
-                            dots
-                        ]
-                        .align_x(Center)
-                        .spacing(2),
-                    )
-                    .center(if self.width < 930. { 29 } else { 41 })
+                    // The dots lie over the circle's foot, so the number stays in the middle.
+                    let narrow = self.width < 930.;
+                    let size = if narrow { 29 } else { 41 };
+                    let circle = container(stack![
+                        // Digits sit a little high in their line box.
+                        container(num).center(Fill).padding(padding::top(2)),
+                        container(dots)
+                            .center_x(Fill)
+                            .align_bottom(Fill)
+                            .padding(padding::bottom(if narrow { 2 } else { 6 })),
+                    ])
+                    .width(size)
+                    .height(size)
                     .style(move |_| {
                         panel(
                             if today {
@@ -1531,6 +1707,7 @@ impl App {
                     ),
                     label(i.due.format("%H:%M · %d/%m/%Y").to_string(), 18, p.ink).font(BOLD)
                 ]
+                .extend(night_note(i.due).map(|note| label(note, 14, p.blue).into()))
                 .spacing(7),
                 gap(),
                 label(remaining(i, self.now), 14, p.blue)
@@ -1606,6 +1783,35 @@ mod tests {
         assert!(!app.items.iter().any(|i| app.matches(i, "")));
         let _ = app.update(Msg::Sync(SITES[0], true));
         assert!(app.items.iter().any(|i| app.matches(i, "")));
+    }
+
+    #[test]
+    fn switching_a_site_leaves_the_list_in_place() {
+        let mut app = many_items();
+        let (before, then) = (app.enter.clone(), Instant::now());
+        let _ = app.update(Msg::Sync(SITES[1], false));
+        assert_eq!(app.enter.value(), before.value());
+        assert!(!app.enter.is_animating(then + Duration::from_secs(5)));
+        assert!(!app.switches[1].value() && app.switches[0].value());
+        let mut other = app.items[0].clone();
+        other.site = SITES[1];
+        other.due = Local::now().naive_local() + chrono::Duration::days(1);
+        let _ = app.update(Msg::Loaded(Ok([
+            Ok(Some(app.items.clone())),
+            Ok(Some(vec![other])),
+        ])));
+        assert_eq!(app.fresh, [SITES[1]]);
+    }
+
+    #[test]
+    fn the_faculty_list_closes_on_escape_and_on_a_choice() {
+        let mut app = many_items();
+        for close in [Msg::Escape, Msg::Faculty(FACULTIES[1])] {
+            let _ = app.update(Msg::Menu(true));
+            assert!(app.menu.value());
+            let _ = app.update(close);
+            assert!(!app.menu.value());
+        }
     }
 
     #[test]

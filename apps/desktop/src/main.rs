@@ -3,6 +3,7 @@ mod icons;
 mod login;
 mod preview;
 mod reminders;
+mod reveal;
 mod ui;
 
 use reqwest::{blocking::Client, redirect::Policy};

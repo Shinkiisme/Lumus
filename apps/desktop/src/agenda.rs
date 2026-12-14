@@ -211,3 +211,48 @@ fn live_read_only() {
             .count()
     );
 }
+
+pub fn weekday(day: chrono::NaiveDate) -> &'static str {
+    [
+        "Thứ Hai",
+        "Thứ Ba",
+        "Thứ Tư",
+        "Thứ Năm",
+        "Thứ Sáu",
+        "Thứ Bảy",
+        "Chủ nhật",
+    ][chrono::Datelike::weekday(&day).num_days_from_monday() as usize]
+}
+
+// A deadline in the small hours reads as that day's evening, so say which night it ends.
+pub fn night_note(due: chrono::NaiveDateTime) -> Option<String> {
+    use chrono::Timelike;
+    if due.hour() >= 5 {
+        return None;
+    }
+    let before = due.date().pred_opt()?;
+    let (night, date) = (weekday(before), before.format("%d/%m"));
+    Some(if due.hour() == 0 && due.minute() == 0 {
+        format!("tức 24:00 {night} {date}")
+    } else {
+        format!("đêm {night} {date}, rạng {}", weekday(due.date()))
+    })
+}
+
+#[cfg(test)]
+mod night_tests {
+    #[test]
+    fn small_hours_name_the_night_before() {
+        let note = |hour, minute| {
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 20)
+                .and_then(|day| day.and_hms_opt(hour, minute, 0))
+                .and_then(super::night_note)
+        };
+        assert_eq!(note(0, 0).as_deref(), Some("tức 24:00 Thứ Bảy 19/12"));
+        assert_eq!(
+            note(1, 30).as_deref(),
+            Some("đêm Thứ Bảy 19/12, rạng Chủ nhật")
+        );
+        assert_eq!((note(5, 0), note(23, 59)), (None, None));
+    }
+}
