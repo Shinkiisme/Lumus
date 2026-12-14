@@ -74,7 +74,7 @@ impl Reveal {
 // The window shrunk and blurred, to lie behind the settings layer. Stretched back to full
 // size the small picture is smoothed once more, at no cost.
 const SHRINK: usize = 6;
-const SPREAD: usize = 2;
+const SPREAD: usize = 3;
 
 pub fn frost(shot: &Screenshot) -> Handle {
     let (width, height) = (shot.size.width as usize, shot.size.height as usize);
