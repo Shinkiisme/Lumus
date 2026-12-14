@@ -8,7 +8,8 @@ Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng d�
 
 - **Lịch nộp** chỉ hiện bài còn hạn và ẩn bài đã xác nhận nộp. Cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lần chạy đầu báo các chủ đề đăng trong 24 giờ trước đó.
-- Nút chuông mở **Thông báo gần đây**, liệt kê 10 thông báo mới nhất mà tác vụ nhắc hạn đã gửi, lưu tại `~/.local/share/courseflow/notices.json`.
+- Mỗi lần kiểm tra chỉ hiện **một** thông báo nổi; nhiều mục mới thì gộp chung.
+- Nút chuông mở **Thông báo gần đây**, liệt kê 5 thông báo mới nhất mà tác vụ nhắc hạn đã gửi, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng.
 - Chọn ngày trên lịch nhỏ bên phải để lọc bài. Chọn lại ngày đó để bỏ lọc.
 - Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng chi tiết hoặc xóa tìm kiếm.
 - Ứng dụng mặc định dùng Dusk. Nút mặt trời hoặc mặt trăng lưu lựa chọn vào thư mục cấu hình người dùng tại `courseflow/theme`.

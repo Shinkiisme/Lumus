@@ -15,11 +15,15 @@ pub fn notices() -> Vec<crate::reminders::Notice> {
             at(13, 17),
             "Sắp đến hạn".into(),
             "Truy vấn SQL nâng cao\nCơ sở dữ liệu · 23:59 ngày 13/12".into(),
+            "".into(),
+            "Viết các truy vấn theo đề và nộp một tệp .sql.".into(),
         ),
         (
             at(12, 9),
             "Bài tập mới".into(),
             "Quản lý bộ nhớ ảo\nHệ điều hành · 23:59 ngày 24/12".into(),
+            "".into(),
+            "Mô phỏng thay trang bằng FIFO và LRU.\n\n• Nộp mã nguồn\n• Kèm báo cáo ngắn".into(),
         ),
     ]
 }

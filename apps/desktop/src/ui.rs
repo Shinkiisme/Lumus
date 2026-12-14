@@ -45,6 +45,8 @@ enum Msg {
     Close,
     Toggle,
     Inbox,
+    Open(String),
+    Read(usize),
     Tick,
     Resize(Size),
     Frame(Instant),
@@ -67,6 +69,7 @@ struct App {
     synced: Option<NaiveDateTime>,
     notices: Vec<Notice>,
     inbox: bool,
+    reading: Option<Notice>,
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
     popup: Animation<bool>,
@@ -206,6 +209,7 @@ impl App {
                 reminders::recent()
             },
             inbox: false,
+            reading: None,
             enter: enter(Instant::now()),
             popup: Animation::new(false),
             frame: Instant::now(),
@@ -221,7 +225,9 @@ impl App {
         (app, task)
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
-        if self.detail.is_some() && matches!(msg, Msg::Focus | Msg::Search(_)) {
+        if (self.detail.is_some() || self.reading.is_some())
+            && matches!(msg, Msg::Focus | Msg::Search(_))
+        {
             return Task::none();
         }
         match msg {
@@ -229,13 +235,24 @@ impl App {
                 self.frame = Instant::now();
                 self.enter = enter(self.frame);
             }
-            Msg::Detail(_) => {
+            Msg::Detail(_) | Msg::Read(_) => {
                 self.frame = Instant::now();
                 self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
             }
             _ => {}
         }
         match msg {
+            Msg::Read(n) => {
+                self.reading = self.notices.get(n).cloned();
+                return Task::none();
+            }
+            Msg::Open(link) => {
+                let context = None::<&gio::AppLaunchContext>;
+                if gio::AppInfo::launch_default_for_uri(&link, context).is_err() {
+                    self.error = Some("Không mở được trình duyệt.");
+                }
+                return Task::none();
+            }
             Msg::Frame(at) => {
                 self.frame = at;
                 return Task::none();
@@ -298,10 +315,13 @@ impl App {
                 return self.check_page();
             }
             Msg::Close => {
+                self.reading = None;
                 self.detail = None;
                 return Task::none();
             }
-            Msg::Escape if self.detail.is_some() => return self.update(Msg::Close),
+            Msg::Escape if self.detail.is_some() || self.reading.is_some() => {
+                return self.update(Msg::Close);
+            }
             Msg::Escape => {
                 return Task::batch([
                     self.update(Msg::Search(String::new())),
@@ -638,7 +658,7 @@ impl App {
     fn pad(&self) -> u16 {
         if self.width < 1024. { 16 } else { 40 }
     }
-    fn view(&self) -> El<'_> {
+    fn view<'a>(&'a self) -> El<'a> {
         let p = if self.dark { DARK } else { LIGHT };
         let query = normalize(&self.query);
         let found: Vec<_> = self
@@ -783,7 +803,17 @@ impl App {
             .width(Fill)
             .height(Fill)
             .style(move |_| panel(p.paper, 0));
-        if let Some(i) = self.items.iter().find(|i| Some(i.id) == self.detail) {
+        let t = self.popup.interpolate(0., 1., self.frame);
+        let modal = |card: El<'a>| -> El<'a> {
+            let card = container(opaque(card)).padding(iced::Padding::new(0.).top((1. - t) * 32.));
+            let backdrop = container(card)
+                .center(Fill)
+                .style(move |_| panel(Color::from_rgba8(23, 24, 33, 0.65 * t), 0));
+            opaque(mouse_area(backdrop).on_press(Msg::Close))
+        };
+        if let Some(notice) = &self.reading {
+            stack![page, modal(self.reader(p.fade(t), notice))].into()
+        } else if let Some(i) = self.items.iter().find(|i| Some(i.id) == self.detail) {
             let mut courses: Vec<&String> = vec![];
             for i in &self.items {
                 if !courses.contains(&&i.course) {
@@ -796,13 +826,7 @@ impl App {
                 courses.sort_by_key(|c| !found.iter().any(|i| &i.course == *c));
             }
             let idx = courses.iter().position(|c| *c == &i.course).unwrap_or(0);
-            let t = self.popup.interpolate(0., 1., self.frame);
-            let card = container(opaque(self.dialog(p.fade(t), i, idx)))
-                .padding(iced::Padding::new(0.).top((1. - t) * 32.));
-            let backdrop = container(card)
-                .center(Fill)
-                .style(move |_| panel(Color::from_rgba8(23, 24, 33, 0.65 * t), 0));
-            stack![page, opaque(mouse_area(backdrop).on_press(Msg::Close))].into()
+            stack![page, modal(self.dialog(p.fade(t), i, idx))].into()
         } else {
             page.into()
         }
@@ -816,22 +840,22 @@ impl App {
         if self.notices.is_empty() {
             list = list.push(label("Chưa có thông báo nào", 16, p.muted));
         }
-        for (at, kind, body) in &self.notices {
+        for (n, (at, kind, body, _, _)) in self.notices.iter().enumerate() {
             let time = chrono::DateTime::from_timestamp(*at, 0).map_or_else(String::new, |t| {
                 t.with_timezone(&Local).format("%H:%M %d/%m").to_string()
             });
+            let entry = column![
+                row![
+                    label(kind, 13, p.blue).font(BOLD).width(Fill),
+                    label(time, 13, p.muted)
+                ]
+                .spacing(8),
+                label(body, 15, p.ink)
+            ]
+            .spacing(6)
+            .width(Fill);
             list = list
-                .push(
-                    column![
-                        row![
-                            label(kind, 13, p.blue).font(BOLD).width(Fill),
-                            label(time, 13, p.muted)
-                        ]
-                        .spacing(8),
-                        label(body, 15, p.ink)
-                    ]
-                    .spacing(6),
-                )
+                .push(p.btn(entry, Msg::Read(n), CLEAR).width(Fill).padding(8))
                 .push(line(p.line));
         }
         list
@@ -1051,6 +1075,45 @@ impl App {
             grid = grid.push(week);
         }
         grid.into()
+    }
+    fn reader<'a>(&self, p: Colors, notice: &'a Notice) -> El<'a> {
+        let (_, kind, body, link, content) = notice;
+        let (title, source) = body.split_once('\n').unwrap_or((body, ""));
+        let text = if content.is_empty() {
+            "Không có nội dung."
+        } else {
+            content
+        };
+        let mut card = column![
+            row![
+                label(kind, 14, p.blue).font(BOLD).width(Fill),
+                p.square("close", Msg::Close)
+            ]
+            .align_y(Center),
+            label(title, 22, p.ink).font(BOLD),
+            label(source, 14, p.muted),
+            line(p.line),
+            container(scrollable(
+                container(label(text, 15, p.ink)).padding(iced::Padding::new(0.).right(14))
+            ))
+            .max_height((self.height - 330.).max(120.)),
+        ]
+        .spacing(16);
+        if !link.is_empty() {
+            card = card.push(p.btn(
+                label("Mở trên Courses", 14, p.blue),
+                Msg::Open(link.clone()),
+                p.next,
+            ));
+        }
+        container(card)
+            .width(560)
+            .padding(26)
+            .style(move |_| {
+                panel(p.sky.scale_alpha(p.ink.a), 18)
+                    .border(border::rounded(18).color(p.line).width(1))
+            })
+            .into()
     }
     fn dialog<'a>(&self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
         let (symbol, state) = i.status.label();

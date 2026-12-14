@@ -14,11 +14,69 @@ use std::{
 
 // Per account, store only assignment IDs, due timestamps and the last reminder window.
 type History = BTreeMap<u64, (i64, i64)>;
-// Sent notifications, newest first: (unix seconds, kind, body).
-pub type Notice = (i64, String, String);
-const KEPT: usize = 10;
+// Sent notifications, newest first: (unix seconds, kind, body, Courses link, content).
+pub type Notice = (i64, String, String, String, String);
+const SITE: &str = "https://courses.fit.hcmus.edu.vn/";
+const KEPT: usize = 5;
 const UNNOTIFIED: i64 = 25;
 const STATE_ERROR: &str = "Không đọc hoặc ghi được lịch sử nhắc hạn.";
+
+// Readable text from Moodle's HTML; images and attachments stay on the Courses page.
+fn html_text(html: &str) -> String {
+    let mut text = String::new();
+    for (n, part) in html.split('<').enumerate() {
+        let rest = match part.split_once('>') {
+            Some((tag, rest)) if n > 0 => {
+                let name = tag.split([' ', '/']).find(|s| !s.is_empty()).unwrap_or("");
+                match name {
+                    "br" | "p" | "div" | "tr" | "h1" | "h2" | "h3" | "h4" => text.push('\n'),
+                    "li" if !tag.starts_with('/') => text.push_str("\n• "),
+                    _ => (),
+                }
+                rest
+            }
+            _ => {
+                if n > 0 {
+                    text.push('<');
+                }
+                part
+            }
+        };
+        text.push_str(&rest.replace(['\r', '\n'], " "));
+    }
+    // &amp; goes last so that escaped entities are not decoded twice.
+    for (entity, c) in [
+        ("&nbsp;", " "),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&#39;", "'"),
+        ("&#039;", "'"),
+        ("&amp;", "&"),
+    ] {
+        text = text.replace(entity, c);
+    }
+    let mut lines: Vec<&str> = text.lines().map(str::trim).collect();
+    lines.dedup_by(|a, b| a.is_empty() && b.is_empty());
+    lines.join("\n").trim().to_string()
+}
+
+// (page link, description). Assignment pages use the course module ID, not the assignment ID.
+fn assign_page(list: &Value, id: u64) -> (String, String) {
+    let found = list["courses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c["assignments"].as_array())
+        .flatten()
+        .find(|a| a["id"].as_u64() == Some(id));
+    let link = found
+        .and_then(|a| a["cmid"].as_u64())
+        .map(|cmid| format!("{SITE}mod/assign/view.php?id={cmid}"))
+        .unwrap_or_default();
+    let intro = found.and_then(|a| a["intro"].as_str()).unwrap_or_default();
+    (link, html_text(intro))
+}
 
 fn window(left: i64) -> i64 {
     if left <= 24 * 3600 { 24 } else { UNNOTIFIED }
@@ -49,6 +107,26 @@ fn notify(title: &str, body: &str) -> Result<()> {
         Ok(())
     } else {
         Err("Không gửi được thông báo hệ thống.")
+    }
+}
+
+// One popup per run, however many items it found.
+fn summary(batch: &[Notice]) -> Option<(String, String)> {
+    const LINES: usize = 4;
+    match batch {
+        [] => None,
+        [(_, kind, body, ..)] => Some((kind.clone(), body.clone())),
+        _ => {
+            let mut lines: Vec<String> = batch
+                .iter()
+                .take(LINES)
+                .map(|(_, kind, body, ..)| format!("{kind}: {}", body.lines().next().unwrap_or("")))
+                .collect();
+            if batch.len() > LINES {
+                lines.push(format!("và {} thông báo khác", batch.len() - LINES));
+            }
+            Some((format!("{} thông báo mới", batch.len()), lines.join("\n")))
+        }
     }
 }
 
@@ -134,7 +212,8 @@ fn forums(
     account: u64,
     courses: &Value,
     fetch: impl Fn(&str, Option<u64>) -> Result<Value>,
-) -> Result<()> {
+    batch: &mut Vec<Notice>,
+) -> Result<(std::path::PathBuf, Vec<u8>)> {
     let path = dir.join(format!("forums-{account}.json"));
     let (since, mut seen): (i64, BTreeSet<u64>) = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
@@ -144,13 +223,9 @@ fn forums(
         }
         Err(_) => return Err(STATE_ERROR),
     };
-    let store = |seen: &BTreeSet<u64>| {
-        save(
-            &path,
-            &serde_json::to_vec(&(since, seen)).map_err(|_| STATE_ERROR)?,
-        )
-    };
-    store(&seen)?;
+    let state = |seen: &BTreeSet<u64>| serde_json::to_vec(&(since, seen)).map_err(|_| STATE_ERROR);
+    // Written now so that `since` stays fixed even if this run fails later.
+    save(&path, &state(&seen)?)?;
     let forums = fetch(FORUMS, None)?;
     for forum in forums.as_array().ok_or("Sai định dạng diễn đàn.")? {
         let Some(id) = forum["id"].as_u64() else {
@@ -177,18 +252,25 @@ fn forums(
             .or(forum["name"].as_str())
             .unwrap_or_default();
         for (topic, title, author) in fresh(&data, since, &seen) {
-            let kind = "Bài mới trên diễn đàn";
-            let body = format!("{title}\n{course} · {author}");
-            notify(kind, &body)?;
+            let message = data["discussions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|d| d["discussion"].as_u64() == Some(topic))
+                .and_then(|d| d["message"].as_str())
+                .unwrap_or_default();
+            batch.push((
+                chrono::Utc::now().timestamp(),
+                "Bài mới trên diễn đàn".into(),
+                format!("{title}\n{course} · {author}"),
+                format!("{SITE}mod/forum/discuss.php?d={topic}"),
+                html_text(message),
+            ));
             seen.insert(topic);
-            store(&seen)?;
-            let notice = (chrono::Utc::now().timestamp(), kind.to_string(), body);
-            if let Err(e) = record(&dir.join("notices.json"), notice) {
-                eprintln!("{e}");
-            }
         }
     }
-    Ok(())
+    let bytes = state(&seen)?;
+    Ok((path, bytes))
 }
 
 fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
@@ -208,32 +290,33 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
     let path = dir.join(format!("reminders-{account}.json"));
     let list = fetch(LIST, None)?;
     let items = agenda::parse(&list)?;
+    let mut batch = Vec::new();
     // Forum trouble must not stop deadline reminders.
-    match forums(dir, account, &list, fetch) {
+    let forum_state = match forums(dir, account, &list, fetch, &mut batch) {
         Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
-        Err(e) => eprintln!("Diễn đàn: {e}"),
-        Ok(()) => (),
-    }
+        Err(e) => {
+            eprintln!("Diễn đàn: {e}");
+            None
+        }
+        Ok(state) => Some(state),
+    };
+    let mut fresh_items = items;
     let mut history: History = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let now = Local::now().naive_local();
-            let initial: History = items
-                .iter()
+            // The first run only records what already exists.
+            let initial = fresh_items
+                .drain(..)
                 .filter(|i| i.due > now)
                 .map(|i| (i.id, (i.due.and_utc().timestamp(), UNNOTIFIED)))
-                .collect();
-            save(
-                &path,
-                &serde_json::to_vec(&initial).map_err(|_| STATE_ERROR)?,
-            )?;
+                .collect::<History>();
             println!("Đã ghi nhận {} hạn nộp hiện có.", initial.len());
-            return Ok(());
+            initial
         }
         Err(_) => return Err(STATE_ERROR),
     };
-    let mut sent = 0;
-    for item in items {
+    for item in fresh_items {
         let due = item.due.and_utc().timestamp();
         let now = Local::now().naive_local().and_utc().timestamp();
         let old = history.get(&item.id).copied();
@@ -260,7 +343,6 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
         if status == Status::Unknown && old.is_some_and(|(date, _)| date == due) {
             continue;
         }
-        let mut notice = None;
         if status != Status::Submitted {
             let note = if status == Status::Unknown {
                 " · Cần kiểm tra trạng thái"
@@ -274,25 +356,36 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
                 item.due.format("%H:%M ngày %d/%m"),
                 note
             );
-            notify(kind, &body)?;
-            notice = Some((chrono::Utc::now().timestamp(), kind.to_string(), body));
-            sent += 1;
+            let (link, intro) = assign_page(&list, item.id);
+            batch.push((
+                chrono::Utc::now().timestamp(),
+                kind.to_string(),
+                body,
+                link,
+                intro,
+            ));
         } else {
             mark = 0
         }
         history.insert(item.id, (due, mark));
-        save(
-            &path,
-            &serde_json::to_vec(&history).map_err(|_| STATE_ERROR)?,
-        )?;
-        // Logged after the history, so a failed log never repeats a notification.
-        if let Some(notice) = notice
-            && let Err(e) = record(&dir.join("notices.json"), notice)
-        {
+    }
+    // State is saved only after the popup, so a failed one is retried next run.
+    if let Some((title, body)) = summary(&batch) {
+        notify(&title, &body)?;
+    }
+    save(
+        &path,
+        &serde_json::to_vec(&history).map_err(|_| STATE_ERROR)?,
+    )?;
+    if let Some((path, bytes)) = forum_state {
+        save(&path, &bytes)?;
+    }
+    println!("Đã gộp {} thông báo.", batch.len());
+    for notice in batch {
+        if let Err(e) = record(&dir.join("notices.json"), notice) {
             eprintln!("{e}");
         }
     }
-    println!("Đã gửi {sent} thông báo.");
     Ok(())
 }
 
@@ -303,11 +396,35 @@ mod tests {
     fn notices_keep_the_newest() {
         let path = std::env::temp_dir().join(format!("cf-notices-{}.json", std::process::id()));
         for at in 0..12 {
-            record(&path, (at, "Bài tập mới".into(), "Lab".into())).unwrap();
+            let notice = (at, "Bài tập mới".into(), "Lab".into(), "".into(), "".into());
+            record(&path, notice).unwrap();
         }
         let all = read_notices(&path);
         fs::remove_file(&path).unwrap();
-        assert_eq!((all.len(), all[0].0, all[9].0), (10, 11, 2));
+        assert_eq!((all.len(), all[0].0, all[4].0), (5, 11, 7));
+    }
+    #[test]
+    fn notice_content() {
+        let list = serde_json::json!({"courses": [{"assignments": [
+            {"id": 7, "cmid": 42, "intro": "<p>Nộp&nbsp;A &amp;lt; B</p>\n<ul><li>một</li></ul><br/>hết"}
+        ]}]});
+        let (link, text) = assign_page(&list, 7);
+        assert!(link.ends_with("mod/assign/view.php?id=42"));
+        assert_eq!(text, "Nộp A &lt; B\n\n• một\nhết");
+        assert_eq!(html_text("a < b"), "a < b");
+    }
+    #[test]
+    fn popups_are_grouped() {
+        let one: Notice = (0, "K".into(), "Lab\nMôn".into(), "".into(), "".into());
+        assert_eq!(summary(&[]), None);
+        assert_eq!(
+            summary(std::slice::from_ref(&one)),
+            Some(("K".into(), "Lab\nMôn".into()))
+        );
+        let (title, body) = summary(&vec![one; 6]).unwrap();
+        assert_eq!(title, "6 thông báo mới");
+        assert_eq!(body.lines().count(), 5);
+        assert!(body.starts_with("K: Lab\n") && body.ends_with("và 2 thông báo khác"));
     }
     #[test]
     fn only_recent_unseen_topics() {
