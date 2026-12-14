@@ -59,5 +59,8 @@ pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
     svg(svg::Handle::from_memory(xml.into_bytes()))
         .width(size)
         .height(size)
-        .style(move |_, _| svg::Style { color: Some(color) })
+        .opacity(color.a)
+        .style(move |_, _| svg::Style {
+            color: Some(Color { a: 1., ..color }),
+        })
 }

@@ -747,7 +747,7 @@ impl App {
         let p = colors.fade(stage(t, 0, 250));
         let source = p
             .btn(
-                label("Đối chiếu lịch thi của trường ↗", 13, p.blue),
+                label("Đối chiếu lịch thi của trường ↗", 14, p.blue),
                 Msg::Open(SOURCE.into()),
                 CLEAR,
             )
@@ -763,7 +763,7 @@ impl App {
                         } else {
                             "Làm mới"
                         },
-                        13,
+                        14,
                         p.blue,
                     ),
                     Msg::Exam(Action::Retry),
@@ -829,7 +829,7 @@ impl App {
                         list = list.push(space().height(24));
                     }
                     list = list
-                        .push(label("Chưa có lịch", 15, p.muted).font(BOLD))
+                        .push(label("Chưa có lịch", 16, p.muted).font(BOLD))
                         .push(space().height(8));
                 }
                 let details = if separate {
@@ -839,10 +839,10 @@ impl App {
                 };
                 list = list.push(
                     row![
-                        label(&slot.name, 15, p.ink).width(Fill),
-                        label(details, 13, p.muted),
+                        label(&slot.name, 16, p.ink).width(Fill),
+                        label(details, 14, p.muted),
                         p.btn(
-                            label(if editing { "Đóng" } else { "Chọn" }, 13, p.blue),
+                            label(if editing { "Đóng" } else { "Chọn ca thi" }, 14, p.blue),
                             toggle,
                             CLEAR
                         )
@@ -863,15 +863,15 @@ impl App {
                         r.teacher
                     );
                     card = card.push(
-                        p.btn(label(info, 13, p.ink), choose(slot.choice(r)), p.next)
+                        p.btn(label(info, 14, p.ink), choose(slot.choice(r)), p.next)
                             .width(Fill),
                     );
                 }
                 card = card.push(
                     row![
-                        p.btn(label("Thi riêng", 13, p.blue), choose("@".into()), p.next),
+                        p.btn(label("Thi riêng", 14, p.blue), choose("@".into()), p.next),
                         p.btn(
-                            label("Không thi môn này", 13, p.muted),
+                            label("Không thi môn này", 14, p.muted),
                             choose("!".into()),
                             CLEAR
                         )
@@ -902,14 +902,14 @@ impl App {
                                 })
                                 .on_input(|s| Msg::Exam(Action::Input(s)))
                                 .on_submit(Msg::Exam(Action::Save)),
-                            p.btn(label("Lưu", 13, p.blue), Msg::Exam(Action::Save), p.next)
+                            p.btn(label("Lưu", 14, p.blue), Msg::Exam(Action::Save), p.next)
                         ]
                         .spacing(8),
                     );
                     if state.invalid {
                         card = card.push(label(
                             "Nhập ngày giờ hợp lệ, ví dụ 20/12/2026 09:55.",
-                            13,
+                            14,
                             p.ink,
                         ))
                     }

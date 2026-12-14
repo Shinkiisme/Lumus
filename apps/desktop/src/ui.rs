@@ -41,6 +41,12 @@ const BOLD: Font = Font {
 const CLEAR: Color = Color::TRANSPARENT;
 type El<'a> = Element<'a, Msg>;
 #[derive(Clone, Debug)]
+enum Overlay {
+    Settings,
+    Detail((Site, u64)),
+    Reader(Notice),
+}
+#[derive(Clone, Debug)]
 enum Msg {
     External(Option<String>),
     Reload,
@@ -75,7 +81,7 @@ enum Msg {
     Close,
     Toggle,
     Snapshot(window::Screenshot),
-    Frost(window::Screenshot),
+    Frost(Overlay, Option<window::Screenshot>),
     Inbox,
     Open(String),
     Read(usize),
@@ -586,6 +592,8 @@ impl App {
         self.frame = Instant::now();
         self.enter = enter(self.frame);
         self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+        self.frost = None;
+        self.picker = None;
         self.page = Page::Inbox;
         self.detail = None;
         self.reading = self
@@ -638,6 +646,12 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if self.uninstall.is_some() && matches!(msg, Msg::Close | Msg::Escape) {
+            if !matches!(self.uninstall, Some(Uninstall::Running)) {
+                self.uninstall = None;
+            }
+            return Task::none();
+        }
         if matches!(
             self.uninstall,
             Some(Uninstall::Running | Uninstall::Failed(_))
@@ -676,10 +690,6 @@ impl App {
                 self.enter = enter(self.frame);
                 self.fresh.clear();
             }
-            Msg::Detail(_) | Msg::Read(_) | Msg::Uninstall => {
-                self.frame = Instant::now();
-                self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
-            }
             _ => {}
         }
         match msg {
@@ -690,7 +700,9 @@ impl App {
                 return window::latest().and_then(window::gain_focus);
             }
             Msg::Read(n) => {
-                self.reading = self.notices.get(n).cloned();
+                if let Some(notice) = self.notices.get(n) {
+                    return self.capture(Overlay::Reader(notice.clone()));
+                }
                 return Task::none();
             }
             Msg::Open(link) => {
@@ -971,11 +983,7 @@ impl App {
                 self.suggestion = None;
                 return Task::none();
             }
-            Msg::Detail(id) => {
-                self.suggestion = None;
-                self.detail = Some(id);
-                return self.check_page();
-            }
+            Msg::Detail(id) => return self.capture(Overlay::Detail(id)),
             Msg::Uninstall => {
                 if self.page == Page::Settings {
                     self.uninstall = Some(Uninstall::Confirm);
@@ -1016,12 +1024,9 @@ impl App {
                 self.picker = None;
                 return Task::none();
             }
-            Msg::Close | Msg::Escape if self.uninstall.is_some() => {
-                self.uninstall = None;
-                return Task::none();
-            }
             Msg::Close if self.page == Page::Settings => return self.update(Msg::Settings),
             Msg::Close => {
+                self.frost = None;
                 self.reading = None;
                 self.detail = None;
                 return Task::none();
@@ -1067,16 +1072,25 @@ impl App {
                 self.reveal = Some(Reveal::new(shot, button, self.frame));
                 return Task::none();
             }
-            // The layer lies over a picture of the page, so that is taken before it opens.
-            Msg::Settings if self.page != Page::Settings && !self.preview => {
-                return window::latest()
-                    .and_then(window::screenshot)
-                    .map(Msg::Frost);
-            }
-            Msg::Frost(shot) => {
-                if self.page != Page::Settings {
-                    self.frost = Some(reveal::frost(&shot));
-                    self.open_settings();
+            Msg::Frost(overlay, shot) => {
+                if self.page == Page::Settings || self.detail.is_some() || self.reading.is_some() {
+                    return Task::none();
+                }
+                self.suggestion = None;
+                self.frame = Instant::now();
+                self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+                self.frost = shot.as_ref().map(reveal::frost);
+                match overlay {
+                    Overlay::Settings => {
+                        self.picker = None;
+                        self.under = self.page;
+                        self.page = Page::Settings;
+                    }
+                    Overlay::Detail(id) => {
+                        self.detail = Some(id);
+                        return self.check_page();
+                    }
+                    Overlay::Reader(notice) => self.reading = Some(notice),
                 }
                 return Task::none();
             }
@@ -1087,7 +1101,7 @@ impl App {
                     self.picker = None;
                     self.frost = None;
                 } else {
-                    self.open_settings();
+                    return self.capture(Overlay::Settings);
                 }
                 return Task::none();
             }
@@ -1149,6 +1163,9 @@ impl App {
                 self.query = q;
             }
         }
+        if self.page != Page::Settings && self.detail.is_none() && self.reading.is_none() {
+            self.frost = None;
+        }
         self.through = None;
         let refresh = if self.section == EXAMS && self.page == Page::Agenda && self.exams.due() {
             self.exam_action(exams::Action::Retry)
@@ -1162,13 +1179,16 @@ impl App {
             widget::operation::snap_to("side", widget::operation::RelativeOffset::START),
         ])
     }
-    fn open_settings(&mut self) {
-        self.suggestion = None;
-        self.picker = None;
-        self.under = self.page;
-        self.page = Page::Settings;
-        self.frame = Instant::now();
-        self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+    fn capture(&mut self, overlay: Overlay) -> Task<Msg> {
+        if self.preview {
+            return self.update(Msg::Frost(overlay, None));
+        }
+        window::latest()
+            .then(|id| match id {
+                Some(id) => window::screenshot(id).map(Some),
+                None => Task::done(None),
+            })
+            .map(move |shot| Msg::Frost(overlay.clone(), shot))
     }
     fn advance_clock(&mut self, now: NaiveDateTime) {
         if self.day.is_none() && self.month == first(self.now.date()) {
@@ -1176,9 +1196,13 @@ impl App {
         }
         self.now = now;
         self.items.retain(|i| i.due > now);
-        self.detail = self
+        if self
             .detail
-            .filter(|id| self.items.iter().any(|i| i.key() == *id));
+            .is_some_and(|id| !self.items.iter().any(|i| i.key() == id))
+        {
+            self.detail = None;
+            self.frost = None;
+        }
     }
     fn in_scope(&self, item: &Item, query: &str) -> bool {
         self.day.is_none_or(|day| day == item.due.date()) && self.matches(item, query)
@@ -1440,8 +1464,7 @@ impl Colors {
                 ..Default::default()
             })
     }
-    // One answer: a symbol, the name and what comes with it. `selected` is None in the
-    // first run, where a press moves on; the picker marks the current choice instead.
+    // Only the picker marks a selection. Elsewhere a chevron leads to the next choice.
     fn card(
         self,
         symbol: &'static str,
@@ -1450,16 +1473,17 @@ impl Colors {
         selected: Option<bool>,
         msg: Msg,
     ) -> El<'static> {
-        let mut words = column![label(name, 15, self.ink).font(BOLD)]
+        let mut words = column![label(name, 14, self.ink).font(BOLD)]
             .spacing(4)
             .width(Fill);
         if !note.is_empty() {
-            words = words.push(label(note, 13, self.muted));
+            words = words.push(label(note, 12, self.muted));
         }
+        let on = selected == Some(true);
         let mut content = row![
-            container(icon(symbol, 22, self.blue))
+            container(icon(symbol, 22, if on { self.blue } else { self.muted }))
                 .center(44)
-                .style(move |_| panel(self.tint, 12)),
+                .style(move |_| panel(if on { self.tint } else { self.hover }, 12)),
             words,
         ]
         .spacing(12)
@@ -1469,7 +1493,6 @@ impl Colors {
             Some(true) => content = content.push(icon("tick", 16, self.blue)),
             Some(false) => {}
         }
-        let selected = selected == Some(true);
         button(container(content).center_y(Fill))
             .on_press(msg)
             .width(Fill)
@@ -1479,7 +1502,7 @@ impl Colors {
                 let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
                 button::Style {
                     background: Some(
-                        if selected {
+                        if on {
                             self.tint
                         } else if hovered {
                             self.hover
@@ -1489,7 +1512,7 @@ impl Colors {
                         .into(),
                     ),
                     text_color: self.ink,
-                    border: border::rounded(12).width(1).color(if hovered || selected {
+                    border: border::rounded(12).width(1).color(if hovered || on {
                         self.blue
                     } else {
                         self.line
@@ -1497,6 +1520,34 @@ impl Colors {
                     ..Default::default()
                 }
             })
+            .into()
+    }
+    fn surface(self, radius: u32) -> container::Style {
+        panel(self.sky.scale_alpha(self.ink.a), radius)
+            .border(border::rounded(radius).color(self.line).width(1))
+    }
+    fn body<'a>(self, content: impl Into<El<'a>>) -> El<'a> {
+        container(content)
+            .width(Fill)
+            .padding(20)
+            .style(move |_| self.surface(16))
+            .into()
+    }
+    fn heading<'a>(self, title: impl Into<El<'a>>) -> El<'a> {
+        row![
+            container(title).width(Fill),
+            self.square("close", Msg::Close)
+        ]
+        .align_y(Center)
+        .into()
+    }
+    fn tip(self, content: impl Into<El<'static>>, hint: &'static str) -> El<'static> {
+        let caption = container(label(hint, 12, self.ink))
+            .padding([4, 8])
+            .style(move |_| self.surface(8));
+        widget::tooltip(content, caption, widget::tooltip::Position::Bottom)
+            .padding(0)
+            .gap(4)
             .into()
     }
     fn square(self, name: &str, msg: Msg) -> El<'static> {
@@ -1552,7 +1603,7 @@ impl App {
         // A narrow header gives the name's room to the section tabs.
         let mut brand = row![logo].spacing(9).align_y(Center);
         if !small {
-            brand = brand.push(label("CourseFlow", 21, p.ink).font(BOLD));
+            brand = brand.push(label("CourseFlow", 22, p.ink).font(BOLD));
         }
         // Say what it looks through: the narrow field has room for less.
         let hint = if small {
@@ -1614,9 +1665,22 @@ impl App {
             tabs,
             gap(),
             mouse_area(field).on_press(Msg::Focus),
-            page_button("bell", Msg::Inbox, self.base_page() == Page::Inbox),
-            p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle),
-            page_button("gear", Msg::Settings, self.page == Page::Settings),
+            p.tip(
+                page_button("bell", Msg::Inbox, self.base_page() == Page::Inbox),
+                "Thông báo gần đây"
+            ),
+            p.tip(
+                p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle),
+                if self.dark {
+                    "Chuyển sang giao diện sáng"
+                } else {
+                    "Chuyển sang giao diện tối"
+                }
+            ),
+            p.tip(
+                page_button("gear", Msg::Settings, self.page == Page::Settings),
+                "Cài đặt"
+            ),
         ]
         .spacing(10)
         .height(Fill)
@@ -1633,12 +1697,11 @@ impl App {
     }
     fn tab(&self, p: Colors, section: Section, symbol: &str, name: &'static str) -> El<'static> {
         let selected = self.base_page() == Page::Agenda && self.section == section;
-        let ink = if selected { p.blue } else { p.muted };
         // The name takes the button's colour, which is how hovering shows.
         let words = widget::text(name)
             .size(14)
             .font(if selected { BOLD } else { FONT });
-        let content = row![icon(symbol, 16, ink), words]
+        let content = row![icon(symbol, 16, p.muted), words]
             .spacing(8)
             .align_y(Center);
         let msg = Msg::Section(section);
@@ -1698,10 +1761,10 @@ impl App {
                     .clip(true)
             };
             let content = column![
-                line(&i.title, 13, ink),
+                line(&i.title, 14, ink),
                 row![
-                    line(&i.course, 11, p.muted),
-                    label(i.due.format("%d/%m").to_string(), 11, p.muted)
+                    line(&i.course, 12, p.muted),
+                    label(i.due.format("%d/%m").to_string(), 12, p.muted)
                 ]
                 .spacing(4)
             ];
@@ -1776,7 +1839,7 @@ impl App {
         let alpha = stage(t, 0, 250);
         let faded = p.fade(alpha);
         let mut heading =
-            row![label(title, if self.width < 850. { 23 } else { 28 }, faded.ink).font(BOLD)]
+            row![label(title, if self.width < 850. { 22 } else { 28 }, faded.ink).font(BOLD)]
                 .spacing(8)
                 .align_y(Center);
         let count = if exams {
@@ -1829,7 +1892,7 @@ impl App {
                 let msg = Msg::Group(group);
                 faded
                     .btn(
-                        label(name, 13, ink),
+                        label(name, 14, ink),
                         msg.clone(),
                         if selected { faded.blue } else { CLEAR },
                     )
@@ -1923,30 +1986,23 @@ impl App {
             .center_x(Fill)
             .padding([0, self.pad().saturating_sub(4)]);
         // Keep the input in the same widget tree when suggestions appear.
-        let mut page = stack![
+        let page = stack![
             container(column![self.header(p), body])
                 .width(Fill)
                 .height(Fill)
                 .style(move |_| panel(p.paper, 0))
         ];
         let t = self.popup.interpolate(0., 1., self.frame);
-        let modal = |card: El<'a>| -> El<'a> {
-            let card = container(opaque(card)).padding(iced::Padding::new(0.).top((1. - t) * 32.));
-            let backdrop = container(card)
-                .center(Fill)
-                .style(move |_| panel(Color::from_rgba8(23, 24, 33, 0.65 * t), 0));
-            opaque(mouse_area(backdrop).on_press(Msg::Close))
-        };
-        if settings {
-            // A dialog on top restarts the animation, which must not replay the layer.
-            let t = if self.uninstall.is_some() { 1. } else { t };
-            page = page.push(self.settings_layer(p, t));
-        }
-        if let Some(state) = &self.uninstall {
-            page.push(modal(self.uninstall_dialog(p.fade(t), state)))
-                .into()
+        let faded = p.fade(t);
+        let content = if let Some(state) = &self.uninstall {
+            self.uninstall_dialog(faded, state)
+        } else if settings {
+            match self.picker {
+                Some(picker) => self.picker_list(faded, picker),
+                None => self.settings(faded).into(),
+            }
         } else if let Some(notice) = &self.reading {
-            page.push(modal(self.reader(p.fade(t), notice))).into()
+            self.reader(faded, notice)
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             let mut courses: Vec<&String> = vec![];
             for i in &self.items {
@@ -1960,19 +2016,20 @@ impl App {
                 courses.sort_by_key(|c| !found.iter().any(|i| &i.course == *c));
             }
             let idx = courses.iter().position(|c| *c == &i.course).unwrap_or(0);
-            page.push(modal(self.dialog(p.fade(t), i, idx))).into()
+            self.dialog(faded, i, idx)
         } else if let Some(index) = self.suggestion {
-            page.push(self.search_menu(p, index)).into()
+            return page.push(self.search_menu(p, index)).into();
         } else {
-            page.into()
-        }
+            return page.into();
+        };
+        page.push(self.layer(content, t)).into()
     }
     // The first run's questions: the faculty, then the programme for those who are asked.
     fn questions(&self, p: Colors, t: f32) -> Column<'static, Msg> {
         let faded = p.fade(stage(t, 0, 250));
-        let (step, title) = match self.studies.faculty {
-            None => ("Chào mừng đến CourseFlow", "Bạn học khoa nào?"),
-            Some(_) => ("Bước cuối", "Bạn học chương trình nào?"),
+        let title = match self.studies.faculty {
+            None => "Bạn học khoa nào?",
+            Some(_) => "Bạn học chương trình nào?",
         };
         let cards: Vec<El<'static>> = match self.studies.faculty {
             None => FACULTIES
@@ -2009,7 +2066,7 @@ impl App {
         if let Some(faculty) = self.studies.faculty {
             let back = row![
                 icon("left", 16, faded.muted),
-                label(faculty.name, 13, faded.muted)
+                label(faculty.name, 14, faded.muted)
             ]
             .spacing(4)
             .align_y(Center);
@@ -2017,8 +2074,7 @@ impl App {
         }
         list = list.push(
             column![
-                label(step, 13, faded.blue).font(BOLD),
-                label(title, if self.width < 850. { 23 } else { 28 }, faded.ink).font(BOLD),
+                label(title, if self.width < 850. { 22 } else { 28 }, faded.ink).font(BOLD),
                 label(
                     "Chọn xong ứng dụng mới đồng bộ. Bạn có thể đổi trong Cài đặt.",
                     14,
@@ -2097,7 +2153,7 @@ impl App {
         if !self.preview && !self.busy && self.ready() {
             let mut action = Row::new().align_y(Center).spacing(8);
             if !compact {
-                action = action.push(icon("refresh", 15, p.blue))
+                action = action.push(icon("refresh", 16, p.muted))
             }
             action = action.push(label(
                 if self.error.is_some() {
@@ -2105,7 +2161,7 @@ impl App {
                 } else {
                     "Làm mới"
                 },
-                13,
+                14,
                 p.blue,
             ));
             sync = sync.push(
@@ -2128,7 +2184,7 @@ impl App {
                     .height(20)
                     .padding(padding::left(2. + 16. * k).top(2))
                     .style(move |_| panel(mix(p.hover, p.blue, k), 10));
-                let name = label(site.name, 13, p.ink);
+                let name = label(site.name, 14, p.ink);
                 let mut toggle = row![name].spacing(8).align_y(Center);
                 if !inline {
                     toggle = toggle.push(gap());
@@ -2160,7 +2216,7 @@ impl App {
             };
             let notice = row![
                 icon("check", 16, amber),
-                label(message, 13, p.ink).width(Fill)
+                label(message, 14, p.ink).width(Fill)
             ]
             .align_y(Center)
             .spacing(8);
@@ -2172,95 +2228,47 @@ impl App {
         }
         note
     }
-    fn settings(&self, p: Colors, t: f32) -> Column<'_, Msg> {
-        let c = p.fade(stage(t, 0, 250));
-        let compact = self.height < 560.;
-        let gutter = if compact { 8. } else { 12. };
-        // Borderless translucent tiles lift the settings off the blurred page.
-        // Colours mix in linear light, where a little white already shows a lot on dark.
-        let (rest, over) = if self.dark {
-            (0.018, 0.035)
-        } else {
-            (0.72, 1.)
-        };
-        let glass = move |alpha: f32| Color::WHITE.scale_alpha(alpha * c.ink.a);
-        // The whole tile opens its list.
-        let tile = move |title: &'static str,
-                         symbol: &'static str,
-                         value: &'static str,
-                         picker: Picker|
-              -> El<'static> {
-            let content = column![
-                icon(symbol, 22, c.blue),
-                space().height(Fill),
-                label(title, 12, c.muted),
-                label(value, 15, c.ink).font(BOLD)
-            ]
-            .spacing(2);
-            button(content)
-                .on_press(Msg::Pick(picker))
-                .width(Fill)
-                // Room for a name that wraps, so neighbours stay level.
-                .height(if compact { 104 } else { 112 })
-                .padding(if compact { 12 } else { 16 })
-                .style(move |_, status| {
-                    let hovered =
-                        matches!(status, button::Status::Hovered | button::Status::Pressed);
-                    button::Style {
-                        background: Some(glass(if hovered { over } else { rest }).into()),
-                        text_color: c.ink,
-                        border: border::rounded(16),
-                        ..Default::default()
-                    }
-                })
-                .into()
-        };
-        let faculty = tile(
-            "Khoa",
-            self.studies.faculty.map_or("cap", |f| faculty_icon(f.key)),
-            self.studies.faculty.map_or("Chọn khoa", |f| f.name),
-            Picker::Faculty,
-        );
-        let mut choices = column![].spacing(gutter);
-        if self.studies.faculty.is_some() {
+    fn settings(&self, c: Colors) -> Column<'_, Msg> {
+        let head = c.heading(label("Cài đặt", 22, c.ink).font(BOLD));
+        let faculty = self.studies.faculty;
+        let mut choices = column![c.card(
+            faculty.map_or("cap", |f| faculty_icon(f.key)),
+            faculty.map_or("Chọn khoa", |f| f.name),
+            "Khoa".into(),
+            None,
+            Msg::Pick(Picker::Faculty)
+        )]
+        .spacing(8);
+        if faculty.is_some() {
             let program = self.studies.program;
-            let major = tile(
-                "Ngành",
-                "cap",
-                self.studies.major.map_or(NO_MAJOR, |m| m.0),
-                Picker::Major,
-            );
             choices = choices
-                .push(row![faculty, major].spacing(gutter))
-                .push(tile(
-                    "Chương trình học",
+                .push(c.card(
+                    "cap",
+                    self.studies.major.map_or(NO_MAJOR, |m| m.0),
+                    "Ngành".into(),
+                    None,
+                    Msg::Pick(Picker::Major),
+                ))
+                .push(c.card(
                     program.map_or("cap", |p| program_icon(p.key)),
                     program.map_or("Chọn chương trình", |p| p.name),
-                    Picker::Program,
+                    "Chương trình học".into(),
+                    None,
+                    Msg::Pick(Picker::Program),
                 ));
-        } else {
-            choices = choices.push(faculty);
         }
-        let head = row![
-            label("Cài đặt", 22, c.ink).font(BOLD).width(Fill),
-            c.square("close", Msg::Close)
-        ]
-        .align_y(Center);
         let sync = container(self.sync_panel(c, true, true))
             .width(Fill)
             .padding([12, 16])
-            .style(move |_| panel(glass(rest), 16));
+            .style(move |_| c.surface(12));
         let remove = row![
             icon("trash", 14, c.danger),
-            label("Gỡ CourseFlow…", 13, c.danger)
+            label("Gỡ CourseFlow…", 14, c.danger)
         ]
         .spacing(8)
         .align_y(Center);
         let uninstall = c.btn(remove, Msg::Uninstall, CLEAR);
-        let list = column![head, choices, sync, container(uninstall).center_x(Fill)]
-            .spacing(gutter)
-            .max_width(520);
-        column![list].width(Fill).align_x(Center)
+        column![head, choices, sync, container(uninstall).center_x(Fill)].spacing(16)
     }
     fn picker_list(&self, p: Colors, picker: Picker) -> El<'static> {
         let chosen = |on: bool| Some(on);
@@ -2307,28 +2315,22 @@ impl App {
                     .collect(),
             ),
         };
-        let head = row![
-            label(title, 22, p.ink).font(BOLD).width(Fill),
-            p.square("close", Msg::Close)
-        ]
-        .align_y(Center);
+        let head = p.heading(label(title, 22, p.ink).font(BOLD));
         let grid = widget::Grid::with_children(cards)
             .columns(2)
             .spacing(8)
             .height(iced::Length::Shrink);
         column![head, grid].spacing(12).into()
     }
-    // The page blurred and veiled, with the settings written straight on it.
-    fn settings_layer(&self, p: Colors, t: f32) -> El<'_> {
-        let faded = p.fade(t);
-        let content = match self.picker {
-            Some(picker) => self.picker_list(faded, picker),
-            None => self.settings(faded, 1.).into(),
-        };
-        let content = container(content).max_width(640);
+    fn layer<'a>(&self, content: El<'a>, t: f32) -> El<'a> {
+        let content =
+            container(content).max_width(if self.picker.is_some() && self.uninstall.is_none() {
+                640
+            } else {
+                520
+            });
         let pad = if self.height < 560. { 12 } else { 32 };
         let body = quiet_scroll(container(opaque(content)).padding([pad, 24]).center_x(Fill));
-        // The veil is a shade off the tiles: darker on the dark theme, greyer on the light one.
         let shade = if self.dark {
             Color::from_rgb8(8, 9, 13)
         } else {
@@ -2357,54 +2359,56 @@ impl App {
         opaque(mouse_area(layer).on_press(Msg::Close))
     }
     fn uninstall_dialog<'a>(&self, p: Colors, state: &'a Uninstall) -> El<'a> {
-        let mut card = column![].spacing(16);
+        let mut view = column![].spacing(16);
+        let bg = p.paper.scale_alpha(p.ink.a);
         match state {
             Uninstall::Confirm => {
-                card = card.push(label("Gỡ CourseFlow?", 22, p.ink).font(BOLD))
-                    .push(label("Các mục sau sẽ bị xoá khỏi máy này", 15, p.ink))
-                    .push(label("•  Ứng dụng và mục trong menu\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses\n•  Cài đặt và dữ liệu đã lưu", 15, p.ink));
+                let mut card = column![
+                    label("Các mục sau sẽ bị xoá khỏi máy này", 16, p.ink),
+                    label("•  Ứng dụng và mục trong menu\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses\n•  Cài đặt và dữ liệu đã lưu", 16, p.ink)
+                ].spacing(16);
                 if self.preview {
                     card = card.push(label("Chế độ xem trước sẽ không xoá gì.", 14, p.muted));
                 } else if self.connecting.is_some() {
                     card = card.push(label("Vui lòng chờ đăng nhập kết thúc.", 14, p.muted));
                 }
-                card = card.push(
-                    row![
-                        gap(),
-                        p.btn(label("Huỷ", 14, p.ink), Msg::Close, p.paper),
-                        p.btn(
-                            label("Gỡ CourseFlow", 14, p.danger).font(BOLD),
-                            Msg::ConfirmUninstall,
-                            p.paper
-                        )
-                        .on_press_maybe(self.connecting.is_none().then_some(Msg::ConfirmUninstall))
-                    ]
-                    .spacing(12),
-                );
-            }
-            Uninstall::Running => card = card.push(label("Đang gỡ CourseFlow…", 18, p.ink)),
-            Uninstall::Failed(errors) => {
-                card = card
-                    .push(label("Chưa gỡ xong CourseFlow", 22, p.danger).font(BOLD))
+                view = view
+                    .push(p.heading(label("Gỡ CourseFlow?", 22, p.ink).font(BOLD)))
+                    .push(p.body(card))
                     .push(
-                        container(quiet_scroll(label(errors.as_str(), 15, p.ink)))
-                            .max_height((self.height - 240.).max(120.)),
+                        row![
+                            gap(),
+                            p.btn(label("Huỷ", 14, p.ink), Msg::Close, bg),
+                            p.btn(
+                                label("Gỡ CourseFlow", 14, p.danger).font(BOLD),
+                                Msg::ConfirmUninstall,
+                                bg
+                            )
+                            .on_press_maybe(
+                                self.connecting.is_none().then_some(Msg::ConfirmUninstall)
+                            )
+                        ]
+                        .spacing(12),
+                    );
+            }
+            Uninstall::Running => view = view.push(p.body(label("Đang gỡ CourseFlow…", 16, p.ink))),
+            Uninstall::Failed(errors) => {
+                view = view
+                    .push(p.heading(label("Chưa gỡ xong CourseFlow", 22, p.danger).font(BOLD)))
+                    .push(
+                        p.body(
+                            container(quiet_scroll(label(errors.as_str(), 16, p.ink)))
+                                .max_height((self.height - 240.).max(120.)),
+                        ),
                     )
-                    .push(p.btn(label("Thoát", 14, p.ink), Msg::Exit, p.paper));
+                    .push(row![gap(), p.btn(label("Thoát", 14, p.ink), Msg::Exit, bg)]);
             }
         }
-        container(card)
-            .width(480)
-            .padding(24)
-            .style(move |_| {
-                panel(p.sky.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
-            .into()
+        view.into()
     }
     fn recent(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.fade(stage(t, 0, 250));
-        let size = if self.width < 850. { 23 } else { 28 };
+        let size = if self.width < 850. { 22 } else { 28 };
         let title = label("Thông báo gần đây", size, p.ink).font(BOLD);
         let mut list = column![container(title).center_y(48), space().height(8)]
             .spacing(16)
@@ -2420,11 +2424,11 @@ impl App {
             let p = colors.fade(s);
             let entry = column![
                 row![
-                    label(kind, 13, p.blue).font(BOLD).width(Fill),
-                    label(time, 13, p.muted)
+                    label(kind, 12, p.muted).font(BOLD).width(Fill),
+                    label(time, 12, p.muted)
                 ]
                 .spacing(8),
-                label(body, 15, p.ink)
+                label(body, 16, p.ink)
             ]
             .spacing(8)
             .width(Fill);
@@ -2462,13 +2466,13 @@ impl App {
                 let count = rows[idx..].iter().take_while(|i| same_section(i)).count();
                 let header = if self.group == Group::Course {
                     row![
-                        label(&i.course, 15, p.ink).font(BOLD).width(Fill),
-                        label(format!("{count} bài"), 13, p.muted)
+                        label(&i.course, 16, p.ink).font(BOLD).width(Fill),
+                        label(format!("{count} bài"), 12, p.muted)
                     ]
                 } else {
                     row![
-                        label(day_name(day, self.now.date()), 15, p.ink).font(BOLD),
-                        label(format!("{date} · {count} bài"), 13, p.muted),
+                        label(day_name(day, self.now.date()), 16, p.ink).font(BOLD),
+                        label(format!("{date} · {count} bài"), 12, p.muted),
                         line(p.line)
                     ]
                 };
@@ -2553,31 +2557,31 @@ impl App {
             .spacing(8)
             .width(Fill);
         if !subtitle.is_empty() {
-            info = info.push(label(subtitle, 13, p.muted));
+            info = info.push(label(subtitle, 14, p.muted));
         }
         if !exam && let Some(note) = night_note(at) {
-            info = info.push(label(note, 13, p.blue).font(BOLD));
+            info = info.push(label(note, 12, p.muted).font(BOLD));
         }
 
         let meta = if remain.is_empty() {
             None
         } else if narrow {
-            info = info.push(label(remain, 13, p.blue));
+            info = info.push(label(remain, 14, if active { p.blue } else { p.muted }));
             None
         } else {
             Some(
-                container(label(remain, 13, if active { p.blue } else { p.muted }))
+                container(label(remain, 14, if active { p.blue } else { p.muted }))
                     .padding([4, 8])
                     .style(move |_| panel(if active { p.tint } else { CLEAR }, 8)),
             )
         };
         let time = label(
             at.format("%H:%M").to_string(),
-            15,
+            16,
             if active { p.blue } else { p.ink },
         );
         let when: El<'a> = if exam || self.group == Group::Course {
-            column![label(date.to_string(), 13, p.muted), time]
+            column![label(date.to_string(), 12, p.muted), time]
                 .width(if exam { 48 } else { 80 })
                 .align_x(iced::Right)
                 .spacing(4)
@@ -2614,8 +2618,8 @@ impl App {
                 )
                 .font(BOLD),
                 gap(),
-                p.square("left", Msg::Shift(-1)),
-                p.square("right", Msg::Shift(1))
+                p.tip(p.square("left", Msg::Shift(-1)), "Tháng trước"),
+                p.tip(p.square("right", Msg::Shift(1)), "Tháng sau")
             ]
             .align_y(Center),
             space().height(8)
@@ -2628,6 +2632,13 @@ impl App {
         grid = grid.push(names);
         let offset = m.weekday().num_days_from_monday();
         let mut index = 0;
+        let marker = |width, color| {
+            container(space())
+                .width(width)
+                .height(4)
+                .style(move |_| panel(color, 2))
+        };
+        let mut has_exam = false;
         let mut day = m;
         while day.month() == m.month() {
             let mut week = Row::new().width(Fill);
@@ -2657,20 +2668,11 @@ impl App {
                     let mut dots = Row::new().spacing(4).height(4);
                     let exam = upcoming.iter().any(|at| at.date() == day);
                     if exam {
-                        dots = dots.push(
-                            container(space())
-                                .width(8)
-                                .height(4)
-                                .style(move |_| panel(if today { p.paper } else { p.ink }, 2)),
-                        );
+                        has_exam = true;
+                        dots = dots.push(marker(8, if today { p.paper } else { p.ink }));
                     }
                     for _ in events.iter().take(if exam { 2 } else { 3 }) {
-                        dots = dots.push(
-                            container(space())
-                                .width(4)
-                                .height(4)
-                                .style(move |_| panel(if today { p.paper } else { p.blue }, 2)),
-                        )
+                        dots = dots.push(marker(4, if today { p.paper } else { p.blue }));
                     }
                     // The dots lie over the circle's foot, so the number stays in the middle.
                     let size = cell_height - 4;
@@ -2727,6 +2729,18 @@ impl App {
             }
             grid = grid.push(week);
         }
+        if has_exam {
+            let legend = row![
+                marker(4, p.blue),
+                label("Deadline", 12, p.muted),
+                space().width(8),
+                marker(8, p.ink),
+                label("Ca thi", 12, p.muted)
+            ]
+            .spacing(6)
+            .align_y(Center);
+            grid = grid.push(container(legend).padding(padding::top(8)).center_x(Fill));
+        }
         grid.into()
     }
     fn reader<'a>(&self, p: Colors, notice: &'a Notice) -> El<'a> {
@@ -2737,49 +2751,42 @@ impl App {
         } else {
             content
         };
-        let mut card = column![
-            row![
-                label(kind, 14, p.blue).font(BOLD).width(Fill),
-                p.square("close", Msg::Close)
-            ]
-            .align_y(Center),
-            label(title, 22, p.ink).font(BOLD),
+        let header = p.heading(
+            column![label(kind, 14, p.muted), label(title, 22, p.ink).font(BOLD)].spacing(4),
+        );
+        let body = column![
             label(source, 14, p.muted),
             line(p.line),
-            container(quiet_scroll(
-                container(label(text, 15, p.ink)).padding(iced::Padding::new(0.).right(16))
-            ))
-            .max_height((self.height - 328.).max(120.)),
+            container(quiet_scroll(label(text, 16, p.ink)))
+                .max_height((self.height - 328.).max(120.)),
         ]
         .spacing(16);
+        self.article(p, header, p.body(body), link)
+    }
+    fn article<'a>(&self, p: Colors, header: El<'a>, body: El<'a>, link: &str) -> El<'a> {
+        let mut view = column![header, body].spacing(16);
         if !link.is_empty() {
-            card = card.push(p.btn(
-                label("Mở trên Courses", 14, p.blue),
-                Msg::Open(link.clone()),
-                p.next,
-            ));
+            view = view.push(
+                p.btn(
+                    label("Mở trên Courses", 14, p.blue).width(Fill).center(),
+                    Msg::Open(link.to_owned()),
+                    p.next,
+                )
+                .width(Fill),
+            );
         }
-        container(card)
-            .width(560)
-            .padding(24)
-            .style(move |_| {
-                panel(p.sky.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
-            .into()
+        view.into()
     }
     fn dialog<'a>(&self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
         let (symbol, state) = i.status.label();
-        let header = row![
-            icon(course_icon(idx), 18, p.blue),
-            label(&i.course, 15, p.muted).width(Fill),
-            p.square("close", Msg::Close)
+        let course = row![
+            icon(course_icon(idx), 16, p.muted),
+            label(&i.course, 14, p.muted)
         ]
-        .align_y(Center)
-        .spacing(12);
+        .spacing(8)
+        .align_y(Center);
+        let header = p.heading(column![course, label(&i.title, 22, p.ink).font(BOLD)].spacing(4));
         let mut body = column![
-            label(&i.title, 24, p.ink).font(BOLD),
-            line(p.line),
             row![
                 column![
                     label(
@@ -2787,9 +2794,9 @@ impl App {
                         14,
                         p.muted
                     ),
-                    label(i.due.format("%H:%M · %d/%m/%Y").to_string(), 18, p.ink).font(BOLD)
+                    label(i.due.format("%H:%M · %d/%m/%Y").to_string(), 16, p.ink).font(BOLD)
                 ]
-                .extend(night_note(i.due).map(|note| label(note, 14, p.blue).into()))
+                .extend(night_note(i.due).map(|note| label(note, 14, p.muted).into()))
                 .spacing(8),
                 gap(),
                 label(remaining(i, self.now), 14, p.blue)
@@ -2806,7 +2813,7 @@ impl App {
                     } else {
                         i.site.name
                     },
-                    13,
+                    12,
                     p.muted
                 )
             ]
@@ -2833,28 +2840,9 @@ impl App {
         } else {
             &i.description
         };
-        body = body.push(label(text, 15, p.ink));
-        let mut card = column![
-            header,
-            container(quiet_scroll(container(body).padding(padding::right(16))))
-                .max_height((self.height - 232.).clamp(120., 440.))
-        ]
-        .spacing(16);
-        if !i.page.is_empty() {
-            card = card.push(p.btn(
-                label("Mở trên Courses", 14, p.blue),
-                Msg::Open(i.page.clone()),
-                p.next,
-            ));
-        }
-        container(card)
-            .width(560)
-            .padding(24)
-            .style(move |_| {
-                panel(p.sky.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
-            .into()
+        body = body.push(label(text, 16, p.ink));
+        let body = container(quiet_scroll(body)).max_height((self.height - 240.).clamp(120., 440.));
+        self.article(p, header, p.body(body), &i.page)
     }
 }
 
@@ -3031,6 +3019,15 @@ mod tests {
     }
 
     #[test]
+    fn preview_detail_opens_without_a_screenshot() {
+        let mut app = many_items();
+        let id = app.items[0].key();
+        let _ = app.update(Msg::Detail(id));
+        assert_eq!(app.detail, Some(id));
+        assert!(app.frost.is_none());
+    }
+
+    #[test]
     fn uninstall_requires_confirmation_and_preview_never_starts_it() {
         let mut app = many_items();
         let _ = app.update(Msg::Settings);
@@ -3049,9 +3046,15 @@ mod tests {
         assert!(matches!(app.uninstall, Some(Uninstall::Confirm)));
         // Drop the unpolled task. No uninstall code runs.
         let _ = app.update(Msg::ConfirmUninstall);
-        assert!(matches!(app.uninstall, Some(Uninstall::Running)));
+        for close in [Msg::Escape, Msg::Close] {
+            let _ = app.update(close);
+            assert!(matches!(app.uninstall, Some(Uninstall::Running)));
+        }
         let _ = app.update(Msg::Uninstalled(Ok(vec!["A".into(), "B".into()])));
         assert!(matches!(app.uninstall, Some(Uninstall::Failed(ref s)) if s == "A\nB"));
+        let _ = app.update(Msg::Escape);
+        assert!(app.uninstall.is_none());
+        assert_eq!(app.page, Page::Settings);
     }
 
     #[test]
