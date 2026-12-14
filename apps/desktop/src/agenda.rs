@@ -142,7 +142,7 @@ pub(crate) fn browser_url(raw: &str) -> Option<String> {
     Some(url.into())
 }
 
-fn href(mut attrs: &str) -> Option<&str> {
+pub(crate) fn href(mut attrs: &str) -> Option<&str> {
     while !attrs.is_empty() {
         attrs = attrs.trim_start();
         let end = attrs

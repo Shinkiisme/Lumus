@@ -235,6 +235,7 @@ fn synced_sites(studies: &Studies, off: &[Site]) -> Vec<Site> {
 
 const INFO: &str = "core_webservice_get_site_info";
 const INVALID_TOKEN: &str = "Token không hợp lệ hoặc đã hết hạn.";
+const COURSES: &str = "core_enrol_get_users_courses";
 const LIST: &str = "mod_assign_get_assignments";
 const STATUS: &str = "mod_assign_get_submission_status";
 const FORUMS: &str = "mod_forum_get_forums_by_courses";
@@ -256,10 +257,10 @@ fn request(
     let assignid;
     if let Some(id) = id {
         assignid = id.to_string();
-        let key = if method == DISCUSSIONS {
-            "forumid"
-        } else {
-            "assignid"
+        let key = match method {
+            DISCUSSIONS => "forumid",
+            COURSES => "userid",
+            _ => "assignid",
         };
         form.push((key, &assignid));
     }

@@ -1,3 +1,5 @@
+#[path = "exams.rs"]
+mod exams;
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SITES, Site, Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
@@ -51,7 +53,8 @@ enum Msg {
     Checked(Site, Result<Vec<(u64, Status)>>),
     Shift(i32),
     Day(NaiveDate),
-    ByCourse(bool),
+    Group(Group),
+    Exam(exams::Action),
     Search(String),
     MoveSuggestion(isize),
     ChooseSuggestion,
@@ -72,6 +75,12 @@ enum Msg {
     Scroll(Cursor, f32),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    Date,
+    Course,
+    Exams,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Agenda,
     Settings,
@@ -81,7 +90,8 @@ enum Page {
 struct App {
     preview: bool,
     dark: bool,
-    by_course: bool,
+    group: Group,
+    exams: exams::State,
     width: f32,
     now: NaiveDateTime,
     month: NaiveDate,
@@ -377,8 +387,20 @@ impl App {
         let mut app = Self {
             preview,
             dark: preview || fs::read_to_string(theme_path()).as_deref().ok() != Some("light"),
-            by_course: !preview
-                && fs::read_to_string(group_path()).as_deref().ok() == Some("course"),
+            group: match (!preview)
+                .then(|| fs::read_to_string(group_path()).ok())
+                .flatten()
+                .as_deref()
+            {
+                Some("course") => Group::Course,
+                Some("exams") => Group::Exams,
+                _ => Group::Date,
+            },
+            exams: if preview {
+                exams::State::preview()
+            } else {
+                exams::State::default()
+            },
             width: 1256.,
             now,
             month: now.date().with_day(1).unwrap(),
@@ -435,7 +457,7 @@ impl App {
                 app.advance_clock(now);
             }
             let reload = app.update(Msg::Reload);
-            Task::batch([reload, app.check_page()])
+            Task::batch([reload, app.check_page(), app.start_exams(true)])
         };
         (app, task)
     }
@@ -513,7 +535,7 @@ impl App {
             Msg::Settings
             | Msg::Inbox
             | Msg::Day(_)
-            | Msg::ByCourse(_)
+            | Msg::Group(_)
             | Msg::Reset
             | Msg::Faculty(_)
             | Msg::Program(_)
@@ -572,6 +594,7 @@ impl App {
             }
             Msg::Faculty(_) | Msg::Major(_) | Msg::Program(_) => {
                 let before = self.sites();
+                let profile = (self.studies.faculty, self.studies.program);
                 let dir = platform::config_dir();
                 match msg {
                     Msg::Faculty(f) if self.studies.faculty != Some(f) => {
@@ -604,6 +627,11 @@ impl App {
                 } else {
                     self.resync()
                 };
+                let reload = if profile != (self.studies.faculty, self.studies.program) {
+                    Task::batch([reload, self.start_exams(false)])
+                } else {
+                    reload
+                };
                 return if self.page == Page::Settings {
                     reload
                 } else {
@@ -623,7 +651,7 @@ impl App {
                 }
                 let keys: Vec<_> = self.off.iter().map(|s| s.key).collect();
                 self.save_setting(crate::off_path(), &keys.join("\n"));
-                return self.resync();
+                return Task::batch([self.resync(), self.start_exams(false)]);
             }
             Msg::Connected(site, result) => {
                 self.busy = false;
@@ -632,7 +660,7 @@ impl App {
                     self.error = Some(format!("{}: {e}", site.name));
                     return Task::none();
                 }
-                return self.update(Msg::Reload);
+                return Task::batch([self.update(Msg::Reload), self.start_exams(false)]);
             }
             Msg::Reload if !self.busy && !self.preview && self.ready() => {
                 self.busy = true;
@@ -716,6 +744,7 @@ impl App {
                     }
                 }
                 self.items.sort_by_key(Item::cursor);
+                self.check_exam_login();
                 self.busy = false;
                 self.advance_clock(Local::now().naive_local());
                 self.save_cache();
@@ -767,6 +796,12 @@ impl App {
                     if self.page == Page::Inbox {
                         self.notices = reminders::recent();
                     }
+                }
+                if !self.preview && self.ready() && self.exams.due() {
+                    return Task::batch([
+                        self.check_page(),
+                        self.exam_action(exams::Action::Retry),
+                    ]);
                 }
                 return self.check_page();
             }
@@ -880,9 +915,17 @@ impl App {
                     self.day = None;
                 }
             }
-            Msg::ByCourse(by_course) => {
-                self.by_course = by_course;
-                self.save_setting(group_path(), if by_course { "course" } else { "date" });
+            Msg::Exam(action) => return self.exam_action(action),
+            Msg::Group(group) => {
+                self.group = group;
+                self.save_setting(
+                    group_path(),
+                    match group {
+                        Group::Course => "course",
+                        Group::Date => "date",
+                        Group::Exams => "exams",
+                    },
+                );
             }
             Msg::Day(d) => {
                 self.page = Page::Agenda;
@@ -934,7 +977,7 @@ impl App {
     fn check_page(&mut self) -> Task<Msg> {
         let query = normalize(&self.query);
         // Fill tall windows and replace rows removed by status updates or expiry.
-        let min_rows = if self.by_course {
+        let min_rows = if self.group == Group::Course {
             self.items.len()
         } else {
             PAGE_SIZE.max((self.height / 64.).ceil() as usize)
@@ -1406,7 +1449,10 @@ impl App {
         let on_day = |i: &&Item| self.day.is_none_or(|d| i.due.date() == d);
         let mut rows: Vec<_> = found.iter().copied().filter(on_day).collect();
         let shown = rows.partition_point(|i| self.loaded(i));
+        let exams = self.group == Group::Exams;
+        let upcoming = self.upcoming();
         let title = match self.day {
+            None if exams => "Lịch thi".into(),
             Some(d) => format!("Ngày {}", d.format("%d/%m")),
             None => "Sắp đến hạn".into(),
         };
@@ -1417,7 +1463,18 @@ impl App {
             row![label(title, if self.width < 850. { 23 } else { 28 }, faded.ink).font(BOLD)]
                 .spacing(8)
                 .align_y(Center);
-        heading = heading.push(label(format!("{} bài", rows.len()), 14, faded.muted));
+        let count = if exams {
+            format!(
+                "{} ca thi",
+                upcoming
+                    .iter()
+                    .filter(|at| self.day.is_none_or(|d| at.date() == d))
+                    .count()
+            )
+        } else {
+            format!("{} bài", rows.len())
+        };
+        heading = heading.push(label(count, 14, faded.muted));
         if !query.is_empty() || self.day.is_some() || self.month != first(self.now.date()) {
             heading = heading.push(gap()).push(faded.btn(
                 label("Đặt lại", 14, faded.blue),
@@ -1428,7 +1485,7 @@ impl App {
         let mut book = column![container(heading).center_y(48)].width(Fill);
         let mut side = Column::new().width(Fill);
         side = side.push(
-            container(self.calendar(p, &found))
+            container(self.calendar(p, &found, &upcoming))
                 .padding(if self.width < 940. { 10 } else { 20 })
                 .style(move |_| panel(p.sky, 14)),
         );
@@ -1443,17 +1500,17 @@ impl App {
                 .width(Fill)
                 .align_x(Center);
         } else {
-            if self.by_course {
+            if self.group == Group::Course {
                 group_courses(&mut rows);
             }
-            let segment = |name: &'static str, by_course| {
-                let selected = self.by_course == by_course;
+            let segment = |name: &'static str, group| {
+                let selected = self.group == group;
                 let ink = if selected {
                     p.paper.scale_alpha(alpha)
                 } else {
                     faded.ink
                 };
-                let msg = Msg::ByCourse(by_course);
+                let msg = Msg::Group(group);
                 faded
                     .btn(
                         label(name, 13, ink),
@@ -1463,16 +1520,21 @@ impl App {
                     .padding([6, 12])
                     .on_press_maybe((!selected).then_some(msg))
             };
-            let track = container(row![segment("Theo ngày", false), segment("Theo môn", true)])
-                .padding(3)
-                .style(move |_| {
-                    panel(p.sky.scale_alpha(alpha), 11)
-                        .border(border::rounded(11).width(1).color(faded.line))
-                });
-            book = book
-                .push(track)
-                .push(space().height(20))
-                .push(self.timeline(p, &rows, shown, t));
+            let track = container(row![
+                segment("Theo ngày", Group::Date),
+                segment("Theo môn", Group::Course),
+                segment("Lịch thi", Group::Exams)
+            ])
+            .padding(3)
+            .style(move |_| {
+                panel(p.sky.scale_alpha(alpha), 11)
+                    .border(border::rounded(11).width(1).color(faded.line))
+            });
+            book = book.push(track).push(space().height(20)).push(if exams {
+                self.exam_list(p, t)
+            } else {
+                self.timeline(p, &rows, shown, t)
+            });
         }
         let mut connections = Column::new().spacing(8);
         let waiting = |site: &Site| {
@@ -1498,8 +1560,9 @@ impl App {
             );
         }
         let unconnected = SITES.iter().any(waiting);
-        let connect_here = !self.preview && agenda && self.synced.is_none() && unconnected;
-        if rows.is_empty() && agenda && !connect_here {
+        let connect_here =
+            !exams && !self.preview && agenda && self.synced.is_none() && unconnected;
+        if !exams && rows.is_empty() && agenda && !connect_here {
             let info = if let Some(e) = self.error.as_deref() {
                 e
             } else if !self.preview && !SITES.iter().any(|s| self.uses(*s)) {
@@ -1635,6 +1698,7 @@ impl App {
         };
         let mut book_scroll = scroll(book, "book").width(Fill);
         if agenda
+            && !exams
             && shown < rows.len()
             && let Some(cursor) = self.through
         {
@@ -1904,7 +1968,7 @@ impl App {
             let p = colors.fade(stage(t, 160 + idx.min(8) as u64 * 55, 300));
             let day = i.due.date();
             let same_section = |other: &Item| {
-                if self.by_course {
+                if self.group == Group::Course {
                     course_key(i) == course_key(other)
                 } else {
                     other.due.date() == day
@@ -1922,7 +1986,7 @@ impl App {
                     list = list.push(space().height(24))
                 }
                 let count = rows[idx..].iter().take_while(|i| same_section(i)).count();
-                let header = if self.by_course {
+                let header = if self.group == Group::Course {
                     row![
                         label(&i.course, 15, p.ink).font(BOLD).width(Fill),
                         label(format!("{count} bài"), 13, p.muted)
@@ -1961,7 +2025,7 @@ impl App {
                 .width(10)
                 .height(Fill)
                 .align_x(Center);
-            let mut subtitle = match (self.preview, self.by_course) {
+            let mut subtitle = match (self.preview, self.group == Group::Course) {
                 (true, true) => String::new(),
                 (true, false) => i.course.clone(),
                 (false, true) => i.site.name.to_owned(),
@@ -1993,7 +2057,7 @@ impl App {
                 15,
                 if active { p.blue } else { p.ink },
             );
-            let when: El<'a> = if self.by_course {
+            let when: El<'a> = if self.group == Group::Course {
                 column![label(date.to_string(), 13, p.muted), time]
                     .width(80)
                     .align_x(iced::Right)
@@ -2026,7 +2090,7 @@ impl App {
         }
         list.into()
     }
-    fn calendar<'a>(&self, p: Colors, items: &[&'a Item]) -> El<'a> {
+    fn calendar<'a>(&self, p: Colors, items: &[&'a Item], upcoming: &[NaiveDateTime]) -> El<'a> {
         let m = self.month;
         let mut grid = column![
             row![
@@ -2078,7 +2142,16 @@ impl App {
                     });
                 let content: El = {
                     let mut dots = Row::new().spacing(4).height(4);
-                    for _ in events.iter().take(3) {
+                    let exam = upcoming.iter().any(|at| at.date() == day);
+                    if exam {
+                        dots = dots.push(
+                            container(space())
+                                .width(9)
+                                .height(4)
+                                .style(move |_| panel(if today { p.paper } else { p.ink }, 1)),
+                        );
+                    }
+                    for _ in events.iter().take(if exam { 2 } else { 3 }) {
                         dots = dots.push(
                             container(space())
                                 .width(4)
@@ -2616,9 +2689,9 @@ mod tests {
         let mut app = many_items();
         let first = app.through.unwrap();
         let _ = app.update(Msg::Scroll(first, 0.));
-        let _ = app.update(Msg::ByCourse(true));
+        let _ = app.update(Msg::Group(Group::Course));
         assert!(app.items.iter().all(|i| app.loaded(i)));
-        let _ = app.update(Msg::ByCourse(false));
+        let _ = app.update(Msg::Group(Group::Date));
         assert_eq!(app.through, Some(first));
         assert!(!app.loaded(app.items.last().unwrap()));
         let _ = app.update(Msg::Scroll(first, 0.));

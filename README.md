@@ -29,6 +29,7 @@ CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fi
 | | |
 |---|---|
 | 🗓️ **Một danh sách** | Bài sắp đến hạn xếp theo ngày, ẩn bài đã nộp, lọc theo lịch tháng, tìm không dấu. |
+| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký, chọn lại lớp hoặc tự nhập giờ thi riêng. Đối chiếu với thông báo của trường. |
 | 🔔 **Nhắc hạn** | Báo khi có bài mới, khi đổi hạn và khi còn 24 giờ, kể cả lúc đã đóng ứng dụng. Bấm vào thông báo là mở đúng mục đó. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |

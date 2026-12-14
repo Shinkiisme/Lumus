@@ -7,6 +7,7 @@ license = "Apache-2.0"
 
 [dependencies]
 chrono = "0.4"
+calamine = { version = "0.31", features = ["dates"] }
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "svg", "image-without-codecs", "wayland", "x11", "tokio", "advanced-shaping", "crisp"] }
 tokio = { version = "1", features = ["rt"] }
 unicode-normalization = "0.1"
