@@ -64,7 +64,21 @@ pub fn items() -> Vec<Item> {
         (9, 17, 0, 1, "Mô hình thực thể liên kết", Submitted),
         (12, 23, 59, 0, "Lab 04 · Danh sách liên kết", Submitted),
     ] {
+        let (description, links) = match c {
+            1 => (
+                "Viết các truy vấn theo đề và nộp một tệp .sql.",
+                vec![(
+                    "Tài liệu SQL".into(),
+                    "https://www.postgresql.org/docs/current/sql.html".into(),
+                )],
+            ),
+            4 => ("Nộp mã nguồn và báo cáo ngắn kèm ví dụ minh họa.", vec![]),
+            _ => ("", vec![]),
+        };
         items.push(Item {
+            description: description.into(),
+            links,
+            page: String::new(),
             site: crate::SITES[0],
             id: items.len() as u64 + 1,
             course: COURSES[c].into(),

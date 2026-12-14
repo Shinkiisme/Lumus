@@ -35,14 +35,17 @@ const KEPT: usize = 5;
 const UNNOTIFIED: i64 = 25;
 const STATE_ERROR: &str = "Không đọc hoặc ghi được lịch sử nhắc hạn.";
 
-// Readable text from Moodle's HTML; images and attachments stay on the Courses page.
-fn html_text(html: &str) -> String {
+pub(crate) fn html_text(html: &str) -> String {
     let mut text = String::new();
     for (n, part) in html.split('<').enumerate() {
         let rest = match part.split_once('>') {
             Some((tag, rest)) if n > 0 => {
-                let name = tag.split([' ', '/']).find(|s| !s.is_empty()).unwrap_or("");
+                let name = tag
+                    .split([' ', '/', '\t', '\n', '\r'])
+                    .find(|s| !s.is_empty())
+                    .unwrap_or("");
                 match name {
+                    n if n.eq_ignore_ascii_case("img") => text.push_str("[Ảnh]"),
                     "br" | "p" | "div" | "tr" | "h1" | "h2" | "h3" | "h4" => text.push('\n'),
                     "li" if !tag.starts_with('/') => text.push_str("\n• "),
                     _ => (),
@@ -75,21 +78,20 @@ fn html_text(html: &str) -> String {
     lines.join("\n").trim().to_string()
 }
 
-// (page link, description). Assignment pages use the course module ID, not the assignment ID.
-fn assign_page(site: Site, list: &Value, id: u64) -> (String, String) {
-    let found = list["courses"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| c["assignments"].as_array())
-        .flatten()
-        .find(|a| a["id"].as_u64() == Some(id));
-    let link = found
-        .and_then(|a| a["cmid"].as_u64())
+// Assignment pages use the course module ID, not the assignment ID.
+pub(crate) fn assign_page(site: Site, a: &Value) -> (String, String) {
+    let link = a["cmid"]
+        .as_u64()
         .map(|cmid| format!("{}/mod/assign/view.php?id={cmid}", site.url))
         .unwrap_or_default();
-    let intro = found.and_then(|a| a["intro"].as_str()).unwrap_or_default();
-    (link, html_text(intro))
+    let description = ["intro", "activity"]
+        .iter()
+        .filter_map(|key| a[key].as_str())
+        .map(html_text)
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    (link, description)
 }
 
 fn window(left: i64) -> i64 {
@@ -172,7 +174,7 @@ fn undated(
                 .as_i64()
                 .is_some_and(|due| due != 0 && due <= chrono::Utc::now().timestamp());
             if ids.insert(id) && seen.is_some() && !past {
-                let (link, intro) = assign_page(site, list, id);
+                let (link, intro) = assign_page(site, a);
                 batch.push((
                     chrono::Utc::now().timestamp(),
                     "Bài tập mới".into(),
@@ -503,13 +505,12 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
                 due = format!("{due} ({night})");
             }
             let body = format!("{}\n{} · {due}{note}", item.title, item.course);
-            let (link, intro) = assign_page(site, &list, item.id);
             batch.push((
                 chrono::Utc::now().timestamp(),
                 kind.to_string(),
                 body,
-                link,
-                intro,
+                item.page,
+                item.description,
             ));
         } else {
             mark = 0
@@ -612,7 +613,7 @@ mod tests {
         let list = serde_json::json!({"courses": [{"assignments": [
             {"id": 7, "cmid": 42, "intro": "<p>Nộp&nbsp;A &amp;lt; B</p>\n<ul><li>một</li></ul><br/>hết"}
         ]}]});
-        let (link, text) = assign_page(SITES[1], &list, 7);
+        let (link, text) = assign_page(SITES[1], &list["courses"][0]["assignments"][0]);
         assert_eq!(
             link,
             "https://courses.hcmus.edu.vn/mod/assign/view.php?id=42"
