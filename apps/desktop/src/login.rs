@@ -144,7 +144,7 @@ pub fn browser(site: Site) -> Result<String> {
         "Đăng nhập trên Courses {} và cho phép mở CourseFlow. Chờ tối đa 3 phút…",
         site.name
     );
-    gio::AppInfo::launch_default_for_uri(&url, None::<&gio::AppLaunchContext>)
+    gio::AppInfo::launch_default_for_uri(&url, Some(&crate::launch_context()))
         .map_err(|_| "Không mở được trình duyệt.")?;
     let timeout = main_loop.clone();
     let timer = glib::timeout_add_local_once(Duration::from_secs(180), move || timeout.quit());

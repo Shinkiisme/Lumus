@@ -583,9 +583,10 @@ impl App {
                 return Task::none();
             }
             Msg::Open(link) => {
-                let context = None::<&gio::AppLaunchContext>;
-                let opened = agenda::browser_url(&link)
-                    .is_some_and(|url| gio::AppInfo::launch_default_for_uri(&url, context).is_ok());
+                let context = crate::launch_context();
+                let opened = agenda::browser_url(&link).is_some_and(|url| {
+                    gio::AppInfo::launch_default_for_uri(&url, Some(&context)).is_ok()
+                });
                 if !opened {
                     self.error = Some("Không mở được trình duyệt.".into());
                 }
