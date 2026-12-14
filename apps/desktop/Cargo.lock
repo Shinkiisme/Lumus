@@ -540,6 +540,7 @@ dependencies = [
  "md5",
  "percent-encoding",
  "reqwest",
+ "roxmltree 0.21.3",
  "rpassword",
  "serde_json",
  "tokio",

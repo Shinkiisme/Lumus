@@ -3,7 +3,7 @@
 use iced::{widget::image::Handle, window::Screenshot};
 use std::time::Instant;
 
-const MILLIS: f32 = 550.;
+const MILLIS: f32 = 360.;
 // A rim just wide enough for the circle's edge not to look jagged.
 const RIM: f32 = 2.;
 // The GPU renderer uploads a picture within the frame only below 2 MB; larger ones arrive
@@ -48,12 +48,8 @@ impl Reveal {
     // Grows the circle for this frame; false once it covers the whole picture.
     pub fn grow(&mut self, now: Instant) -> bool {
         let t = (now.saturating_duration_since(self.at).as_secs_f32() * 1000. / MILLIS).min(1.);
-        // Eases in and out.
-        let eased = if t < 0.5 {
-            4. * t * t * t
-        } else {
-            1. - 4. * (1. - t).powi(3)
-        };
+        // Start at the button immediately, then soften the final sweep.
+        let eased = t * (1. + t * (1. - t));
         let radius = (self.far + RIM) * eased - RIM * (1. - t);
         let bytes = strip_bytes(self.width);
         let strips = self
@@ -71,7 +67,7 @@ impl Reveal {
     }
 }
 
-// The window shrunk and blurred, to lie behind the settings layer. Stretched back to full
+// The window shrunk and blurred, to lie behind a detail dialog. Stretched back to full
 // size the small picture is smoothed once more, at no cost.
 const SHRINK: usize = 6;
 const SPREAD: usize = 3;

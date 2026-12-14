@@ -71,8 +71,17 @@ pub fn open_url(link: &str) -> Result<()> {
         return Err(ERROR);
     }
     let result = unsafe {
+        // Associate the browser launch with the foreground CourseFlow window.
+        let window = GetForegroundWindow();
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        let owner = if pid == std::process::id() {
+            window
+        } else {
+            null_mut()
+        };
         ShellExecuteW(
-            null_mut(),
+            owner,
             HSTRING::from("open").as_ptr(),
             HSTRING::from(url.as_str()).as_ptr(),
             null(),
