@@ -177,22 +177,32 @@ pub fn receive(mut pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&
             _ => break,
         }
         let start = Instant::now();
+        // True while the pipe has nothing to say yet and the client still has time.
+        let idle = |result: &std::io::Result<usize>| {
+            let empty = matches!(result, Err(e) if e.raw_os_error() == Some(ERROR_NO_DATA as i32));
+            if empty && start.elapsed() < Duration::from_secs(1) {
+                sleep(Duration::from_millis(10));
+                return true;
+            }
+            false
+        };
         let message = loop {
-            match pipe.read(&mut buffer) {
-                Ok(n) if n > 0 => break std::str::from_utf8(&buffer[..n]).ok(),
-                Err(e)
-                    if e.raw_os_error() == Some(ERROR_NO_DATA as i32)
-                        && start.elapsed() < Duration::from_secs(1) =>
-                {
-                    sleep(Duration::from_millis(10))
-                }
-                _ => break None,
+            let result = pipe.read(&mut buffer);
+            if !idle(&result) {
+                break match result {
+                    Ok(n) if n > 0 => std::str::from_utf8(&buffer[..n]).ok().map(str::to_owned),
+                    _ => None,
+                };
             }
         };
+        // Disconnecting before the client has closed would fail its flush, although the
+        // message arrived.
+        while idle(&pipe.read(&mut [0; 1])) {}
         unsafe {
             DisconnectNamedPipe(handle);
         }
-        if until.is_none_or(|end| Instant::now() < end) && message.is_some_and(&mut accept) {
+        if until.is_none_or(|end| Instant::now() < end) && message.is_some_and(|text| accept(&text))
+        {
             break;
         }
     }
@@ -207,15 +217,18 @@ fn first_instance_accepts_successive_messages() {
         let mut messages = vec![];
         receive(
             &server,
-            Some(Instant::now() + Duration::from_secs(5)),
+            Some(Instant::now() + Duration::from_secs(30)),
             |text| {
                 messages.push(text.to_owned());
-                messages.len() == 2
+                messages.len() == 50
             },
         );
         messages
     });
-    send(&channel, "first").unwrap();
-    send(&channel, "second").unwrap();
-    assert_eq!(receiver.join().unwrap(), ["first", "second"]);
+    // Many in a row, as a fast receiver once failed a send now and then.
+    let sent: Vec<_> = (0..50).map(|n| n.to_string()).collect();
+    for message in &sent {
+        send(&channel, message).unwrap();
+    }
+    assert_eq!(receiver.join().unwrap(), sent);
 }
