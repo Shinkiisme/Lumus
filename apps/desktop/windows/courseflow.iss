@@ -36,11 +36,20 @@ Filename: "{app}\CourseFlow.exe"; Parameters: "--unregister"; Flags: runhidden w
 
 [Code]
 function XmlText(Value: String): String;
+var
+  I: Integer;
 begin
   StringChangeEx(Value, '&', '&amp;', True);
   StringChangeEx(Value, '<', '&lt;', True);
   StringChangeEx(Value, '>', '&gt;', True);
-  Result := Value;
+  { The file stays plain ASCII, so schtasks cannot misread its encoding; a Windows }
+  { account name or folder with accents becomes character references. }
+  Result := '';
+  for I := 1 to Length(Value) do
+    if Ord(Value[I]) < 128 then
+      Result := Result + Value[I]
+    else
+      Result := Result + '&#' + IntToStr(Ord(Value[I])) + ';';
 end;
 
 procedure RegisterReminders;
@@ -51,9 +60,8 @@ begin
   Account := XmlText(ExpandConstant('{%USERDOMAIN}\{%USERNAME}'));
   TaskFile := ExpandConstant('{tmp}\reminders.xml');
   Definition :=
-    '<?xml version="1.0" encoding="UTF-8"?>' +
     '<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">' +
-      '<RegistrationInfo><Description>Kiểm tra hạn nộp bài trên Courses mỗi 5 phút.</Description></RegistrationInfo>' +
+      '<RegistrationInfo><Description>' + XmlText('Kiểm tra hạn nộp bài trên Courses mỗi 5 phút.') + '</Description></RegistrationInfo>' +
       '<Triggers>' +
         '<LogonTrigger><UserId>' + Account + '</UserId></LogonTrigger>' +
         '<TimeTrigger>' +
@@ -75,12 +83,13 @@ begin
         '<Arguments>--remind</Arguments>' +
       '</Exec></Actions>' +
     '</Task>';
-  if not SaveStringToFile(TaskFile, Utf8Encode(#$FEFF + Definition), False) then
+  if not SaveStringToFile(TaskFile, AnsiString(Definition), False) then
     RaiseException('Không ghi được cấu hình nhắc hạn.');
   Params := ExpandConstant('/Create /TN "{#ReminderTask}" /F /XML "') + TaskFile + '"';
   Log('Registering CourseFlow reminders with schtasks.exe');
-  if not Exec(ExpandConstant('{sys}\schtasks.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code)
-     or (Code <> 0) then
+  { Its own words go to the setup log, to explain a failure. }
+  if not ExecAndLogOutput(ExpandConstant('{sys}\schtasks.exe'), Params, '', SW_HIDE,
+     ewWaitUntilTerminated, Code, nil) or (Code <> 0) then
     RaiseException(Format('Không tạo được tác vụ nhắc hạn (mã %d).', [Code]));
   Log('Registered CourseFlow reminders');
 end;
