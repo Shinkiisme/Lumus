@@ -48,6 +48,7 @@ enum Msg {
     Back,
     Settings,
     Uninstall,
+    Pick(Picker),
     ConfirmUninstall,
     Uninstalled(Result<Vec<String>>),
     Exit,
@@ -88,6 +89,7 @@ enum Group {
 struct Section(&'static str);
 const ASSIGNMENTS: Section = Section("assignments");
 const EXAMS: Section = Section("exams");
+const NO_MAJOR: &str = "Không chọn ngành";
 const SECTIONS: &[(Section, &str, &str)] = &[
     (ASSIGNMENTS, "draft", "Bài tập"),
     (EXAMS, "clock", "Lịch thi"),
@@ -97,6 +99,14 @@ enum Page {
     Agenda,
     Settings,
     Inbox,
+}
+
+// The setting whose list of choices is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Picker {
+    Faculty,
+    Major,
+    Program,
 }
 
 enum Uninstall {
@@ -116,6 +126,7 @@ struct TimelineRow<'a> {
     next: bool,
 }
 struct App {
+    picker: Option<Picker>,
     uninstall: Option<Uninstall>,
     preview: bool,
     dark: bool,
@@ -476,6 +487,7 @@ impl App {
             } else {
                 reminders::recent()
             },
+            picker: None,
             uninstall: None,
             page: Page::Agenda,
             reading: None,
@@ -607,7 +619,7 @@ impl App {
                 self.enter = enter(self.frame);
                 self.fresh.clear();
             }
-            Msg::Detail(_) | Msg::Read(_) | Msg::Uninstall => {
+            Msg::Detail(_) | Msg::Read(_) | Msg::Uninstall | Msg::Pick(_) => {
                 self.frame = Instant::now();
                 self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
             }
@@ -656,6 +668,7 @@ impl App {
                 return top();
             }
             Msg::Faculty(_) | Msg::Major(_) | Msg::Program(_) => {
+                self.picker = None;
                 let before = self.sites();
                 let profile = (self.studies.faculty, self.studies.program);
                 let dir = platform::config_dir();
@@ -925,6 +938,14 @@ impl App {
                 return Task::none();
             }
             Msg::Exit => return iced::exit(),
+            Msg::Pick(picker) => {
+                self.picker = Some(picker);
+                return Task::none();
+            }
+            Msg::Close | Msg::Escape if self.picker.is_some() => {
+                self.picker = None;
+                return Task::none();
+            }
             Msg::Close | Msg::Escape if self.uninstall.is_some() => {
                 self.uninstall = None;
                 return Task::none();
@@ -1324,22 +1345,36 @@ impl Colors {
                 ..Default::default()
             })
     }
-    // One answer of the first run: a symbol, the name and what comes with it.
-    fn card(self, symbol: &'static str, name: &'static str, note: String, msg: Msg) -> El<'static> {
-        let content = row![
+    // One answer: a symbol, the name and what comes with it. `selected` is None in the
+    // first run, where a press moves on; the picker marks the current choice instead.
+    fn card(
+        self,
+        symbol: &'static str,
+        name: &'static str,
+        note: String,
+        selected: Option<bool>,
+        msg: Msg,
+    ) -> El<'static> {
+        let mut words = column![label(name, 15, self.ink).font(BOLD)]
+            .spacing(4)
+            .width(Fill);
+        if !note.is_empty() {
+            words = words.push(label(note, 13, self.muted));
+        }
+        let mut content = row![
             container(icon(symbol, 22, self.blue))
                 .center(44)
                 .style(move |_| panel(self.tint, 12)),
-            column![
-                label(name, 15, self.ink).font(BOLD),
-                label(note, 13, self.muted)
-            ]
-            .spacing(4)
-            .width(Fill),
-            icon("right", 16, self.muted),
+            words,
         ]
         .spacing(12)
         .align_y(Center);
+        match selected {
+            None => content = content.push(icon("right", 16, self.muted)),
+            Some(true) => content = content.push(icon("tick", 16, self.blue)),
+            Some(false) => {}
+        }
+        let selected = selected == Some(true);
         button(container(content).center_y(Fill))
             .on_press(msg)
             .width(Fill)
@@ -1349,7 +1384,9 @@ impl Colors {
                 let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
                 button::Style {
                     background: Some(
-                        if hovered {
+                        if selected {
+                            self.tint
+                        } else if hovered {
                             self.hover
                         } else {
                             self.sky.scale_alpha(self.ink.a)
@@ -1357,7 +1394,7 @@ impl Colors {
                         .into(),
                     ),
                     text_color: self.ink,
-                    border: border::rounded(12).width(1).color(if hovered {
+                    border: border::rounded(12).width(1).color(if hovered || selected {
                         self.blue
                     } else {
                         self.line
@@ -1724,12 +1761,12 @@ impl App {
                 book_scroll.on_scroll(move |v| Msg::Scroll(cursor, v.absolute_offset_reversed().y));
         }
         let mut layout = Row::new().spacing(if compact { 16 } else { 24 });
-        if !choosing {
+        if agenda {
             let mut nav = Column::new()
                 .spacing(4)
                 .width(if compact { 64 } else { 144 });
             for &(section, symbol, name) in SECTIONS {
-                let selected = agenda && self.section == section;
+                let selected = self.section == section;
                 let ink = if selected { faded.blue } else { faded.muted };
                 let symbol = icon(symbol, 20, ink);
                 let content: El<'_> = if compact {
@@ -1792,7 +1829,10 @@ impl App {
                 .style(move |_| panel(Color::from_rgba8(23, 24, 33, 0.65 * t), 0));
             opaque(mouse_area(backdrop).on_press(Msg::Close))
         };
-        if let Some(state) = &self.uninstall {
+        if let Some(picker) = self.picker.filter(|_| settings) {
+            page.push(modal(self.picker_dialog(p.fade(t), picker)))
+                .into()
+        } else if let Some(state) = &self.uninstall {
             page.push(modal(self.uninstall_dialog(p.fade(t), state)))
                 .into()
         } else if let Some(notice) = &self.reading {
@@ -1831,7 +1871,7 @@ impl App {
                 .map(|(n, f)| {
                     let note = format!("{} ngành", f.majors.len());
                     let c = p.fade(stage(t, 60 + n as u64 / 2 * 40, 300));
-                    c.card(faculty_icon(f.key), f.name, note, Msg::Faculty(f))
+                    c.card(faculty_icon(f.key), f.name, note, None, Msg::Faculty(f))
                 })
                 .collect(),
             Some(faculty) => PROGRAMS
@@ -1849,6 +1889,7 @@ impl App {
                         program_icon(program.key),
                         program.name,
                         note,
+                        None,
                         Msg::Program(program),
                     )
                 })
@@ -2036,40 +2077,32 @@ impl App {
             .align_y(Center)
             .spacing(12)
         };
-        let picker = |options: Vec<(&'static str, Msg)>,
-                      selected: Option<&'static str>,
-                      placeholder: &'static str|
-         -> El<'static> {
-            let names: Vec<_> = options.iter().map(|&(name, _)| name).collect();
-            widget::pick_list(names, selected, move |name| {
-                options.iter().find(|o| o.0 == name).unwrap().1.clone()
-            })
-            .width(272)
-            .text_size(13)
-            .padding([8, 12])
-            .placeholder(placeholder)
-            .style(move |_, status| widget::pick_list::Style {
-                text_color: c.ink,
-                placeholder_color: c.muted,
-                handle_color: c.muted,
-                background: c.sky.scale_alpha(c.ink.a).into(),
-                border: border::rounded(8).width(1).color(
-                    if status == widget::pick_list::Status::Active {
-                        c.line
-                    } else {
-                        c.blue
-                    },
-                ),
-            })
-            .menu_style(move |_| widget::overlay::menu::Style {
-                background: p.bar.into(),
-                border: border::rounded(8).width(1).color(p.line),
-                text_color: p.ink,
-                selected_text_color: p.blue,
-                selected_background: p.tint.into(),
-                shadow: Default::default(),
-            })
-            .into()
+        let field = |symbol: &'static str, name: &'static str, picker: Picker| -> El<'static> {
+            let content = row![
+                icon(symbol, 16, c.blue),
+                label(name, 13, c.ink).width(Fill),
+                icon("right", 16, c.muted)
+            ]
+            .spacing(8)
+            .align_y(Center);
+            button(content)
+                .on_press(Msg::Pick(picker))
+                .width(272)
+                .padding([8, 12])
+                .style(move |_, status| {
+                    let hovered = matches!(status, button::Status::Hovered);
+                    button::Style {
+                        background: Some(c.sky.scale_alpha(c.ink.a).into()),
+                        text_color: c.ink,
+                        border: border::rounded(8).width(1).color(if hovered {
+                            c.blue
+                        } else {
+                            c.line
+                        }),
+                        ..Default::default()
+                    }
+                })
+                .into()
         };
         let mut list = column![
             container(label("Cài đặt", size, c.ink).font(BOLD)).center_y(if compact {
@@ -2080,42 +2113,33 @@ impl App {
             setting(
                 "Khoa",
                 "Xác định trang Courses đồng bộ",
-                picker(
-                    FACULTIES
-                        .into_iter()
-                        .map(|f| (f.name, Msg::Faculty(f)))
-                        .collect(),
-                    self.studies.faculty.map(|f| f.name),
-                    "Chọn khoa"
+                field(
+                    self.studies.faculty.map_or("cap", |f| faculty_icon(f.key)),
+                    self.studies.faculty.map_or("Chọn khoa", |f| f.name),
+                    Picker::Faculty
                 )
             )
         ]
         .spacing(if compact { 8 } else { 16 })
         .width(Fill);
-        if let Some(faculty) = self.studies.faculty {
-            let none = "Không chọn ngành";
-            let mut majors = vec![(none, Msg::Major(None))];
-            majors.extend(faculty.majors.iter().map(|&m| (m.0, Msg::Major(Some(m)))));
-            let programs = PROGRAMS
-                .into_iter()
-                .filter(|program| faculty.offers(self.studies.major, *program))
-                .map(|program| (program.name, Msg::Program(program)))
-                .collect();
+        if self.studies.faculty.is_some() {
+            let major = self.studies.major.map_or(NO_MAJOR, |m| m.0);
+            let program = self.studies.program;
             list = list
                 .push(line(c.line))
                 .push(setting(
                     "Ngành",
                     "Lọc chương trình học",
-                    picker(majors, Some(self.studies.major.map_or(none, |m| m.0)), none),
+                    field("circles", major, Picker::Major),
                 ))
                 .push(line(c.line))
                 .push(setting(
                     "Chương trình học",
                     "Theo khoa và ngành đã chọn",
-                    picker(
-                        programs,
-                        self.studies.program.map(|p| p.name),
-                        "Chọn chương trình",
+                    field(
+                        program.map_or("cap", |p| program_icon(p.key)),
+                        program.map_or("Chọn chương trình", |p| p.name),
+                        Picker::Program,
                     ),
                 ));
         }
@@ -2134,6 +2158,70 @@ impl App {
                 .into(),
             ));
         column![list.max_width(720)].width(Fill).align_x(Center)
+    }
+    fn picker_dialog(&self, p: Colors, picker: Picker) -> El<'static> {
+        let chosen = |on: bool| Some(on);
+        let faculty = self.studies.faculty;
+        let (title, cards): (_, Vec<El<'static>>) = match picker {
+            Picker::Faculty => (
+                "Chọn khoa",
+                FACULTIES
+                    .into_iter()
+                    .map(|f| {
+                        let note = format!("{} ngành", f.majors.len());
+                        let on = chosen(faculty == Some(f));
+                        p.card(faculty_icon(f.key), f.name, note, on, Msg::Faculty(f))
+                    })
+                    .collect(),
+            ),
+            Picker::Major => {
+                let none = chosen(self.studies.major.is_none());
+                let mut cards =
+                    vec![p.card("circles", NO_MAJOR, String::new(), none, Msg::Major(None))];
+                cards.extend(faculty.iter().flat_map(|f| f.majors).map(|&m| {
+                    let on = chosen(self.studies.major == Some(m));
+                    p.card("cap", m.0, String::new(), on, Msg::Major(Some(m)))
+                }));
+                ("Chọn ngành", cards)
+            }
+            Picker::Program => (
+                "Chọn chương trình học",
+                PROGRAMS
+                    .into_iter()
+                    .filter(|program| {
+                        faculty.is_some_and(|f| f.offers(self.studies.major, *program))
+                    })
+                    .map(|program| {
+                        let sites: Vec<&str> = sites_for(faculty, Some(program))
+                            .iter()
+                            .map(|site| site.name)
+                            .collect();
+                        let note = format!("Đồng bộ {}", sites.join(" và "));
+                        let on = chosen(self.studies.program == Some(program));
+                        let symbol = program_icon(program.key);
+                        p.card(symbol, program.name, note, on, Msg::Program(program))
+                    })
+                    .collect(),
+            ),
+        };
+        let head = row![
+            label(title, 22, p.ink).font(BOLD).width(Fill),
+            p.square("close", Msg::Close)
+        ]
+        .align_y(Center);
+        let grid = widget::Grid::with_children(cards)
+            .columns(2)
+            .spacing(8)
+            .height(iced::Length::Shrink);
+        let list = container(scrollable(grid)).max_height((self.height - 96.).max(120.));
+        container(column![head, list].spacing(12))
+            .width((self.width - 48.).min(640.))
+            .padding(16)
+            .style(move |_| {
+                panel(p.bar.scale_alpha(p.ink.a), 16)
+                    .border(border::rounded(16).color(p.line).width(1))
+            })
+            .into()
     }
     fn uninstall_dialog<'a>(&self, p: Colors, state: &'a Uninstall) -> El<'a> {
         let mut card = column![].spacing(16);
@@ -2997,6 +3085,20 @@ mod tests {
             rows.iter().map(|i| i.id).collect::<Vec<_>>(),
             [1, 4, 2, 5, 3]
         );
+    }
+
+    #[test]
+    fn picker_closes_on_a_choice_and_on_escape() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Settings);
+        let _ = app.update(Msg::Pick(Picker::Faculty));
+        let _ = app.view();
+        let _ = app.update(Msg::Escape);
+        assert_eq!((app.picker, app.page), (None, Page::Settings));
+        let _ = app.update(Msg::Pick(Picker::Faculty));
+        let _ = app.update(Msg::Faculty(FACULTIES[1]));
+        assert_eq!(app.picker, None);
+        assert_eq!(app.studies.faculty, Some(FACULTIES[1]));
     }
 
     #[test]
