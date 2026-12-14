@@ -967,7 +967,13 @@ impl App {
         if self.width >= 760. {
             brand = brand.push(label("CourseFlow", 21, p.ink).font(BOLD));
         }
-        let search = text_input("Tìm kiếm", &self.query)
+        // Say what it looks through: the narrow field has room for less.
+        let hint = if small {
+            "Tìm bài, môn"
+        } else {
+            "Tìm bài hoặc môn học"
+        };
+        let search = text_input(hint, &self.query)
             .on_input(Msg::Search)
             .id("search")
             .size(14)
@@ -998,7 +1004,7 @@ impl App {
         }
         let field = container(field)
             .padding([1, 10])
-            .width(if small { 150 } else { 190 })
+            .width(self.field_width())
             .style(move |_| panel(p.sky, 8).border(border::rounded(8).width(1).color(p.line)));
         let mut bar = row![brand, gap()];
         if !self.preview && self.faculty.is_some() {
@@ -1028,6 +1034,9 @@ impl App {
     }
     fn pad(&self) -> u16 {
         if self.width < 1024. { 16 } else { 40 }
+    }
+    fn field_width(&self) -> f32 {
+        if self.width < 850. { 150. } else { 230. }
     }
     fn picker_width(&self) -> f32 {
         if self.width < 850. { 230. } else { 270. }
@@ -1080,8 +1089,7 @@ impl App {
         // Right edge under the button's: the header is centred, at most 1176 wide, and holds
         // the search field and two 40px buttons to the right of the list.
         let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
-        let field = if self.width < 850. { 150. } else { 190. };
-        let right = (self.width + bar) / 2. - (field + 40. + 40. + 3. * 10.);
+        let right = (self.width + bar) / 2. - (self.field_width() + 40. + 40. + 3. * 10.);
         let strength = if self.dark { 0.55 } else { 0.2 } * t;
         let place = container(soft_shadow(opaque(card), strength)).padding(
             padding::left(right - self.picker_width() - BLUR).top(54. - (BLUR - DROP) + 8. * t),
