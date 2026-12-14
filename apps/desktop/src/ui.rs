@@ -7,6 +7,7 @@ use crate::{
     reminders::{self, Notice},
     reveal::Reveal,
     search::{TYPO, score},
+    sites_for,
 };
 use chrono::{Datelike, Local, Months, NaiveDate, NaiveDateTime, Timelike};
 use iced::{
@@ -42,6 +43,7 @@ enum Msg {
     Faculty(Faculty),
     Major(Option<Major>),
     Program(Program),
+    Back,
     Settings,
     Sync(Site, bool),
     Connected(Site, Result<()>),
@@ -506,7 +508,8 @@ impl App {
             | Msg::Day(_)
             | Msg::Reset
             | Msg::Faculty(_)
-            | Msg::Program(_) => {
+            | Msg::Program(_)
+            | Msg::Back => {
                 self.frame = Instant::now();
                 self.enter = enter(self.frame);
                 self.fresh.clear();
@@ -554,6 +557,11 @@ impl App {
                 );
             }
             Msg::Connect(_) => return Task::none(),
+            // Only the first run goes back: nothing has synced yet.
+            Msg::Back => {
+                self.studies = Studies::default();
+                return top();
+            }
             Msg::Faculty(_) | Msg::Major(_) | Msg::Program(_) => {
                 let before = self.sites();
                 let dir = platform::config_dir();
@@ -583,20 +591,15 @@ impl App {
                     }
                     _ => {}
                 }
-                if self.sites() == before {
-                    return Task::none();
-                }
-                let reload = self.resync();
+                let reload = if self.sites() == before {
+                    Task::none()
+                } else {
+                    self.resync()
+                };
                 return if self.page == Page::Settings {
                     reload
                 } else {
-                    Task::batch([
-                        reload,
-                        widget::operation::snap_to(
-                            "book",
-                            widget::operation::RelativeOffset::START,
-                        ),
-                    ])
+                    Task::batch([reload, top()])
                 };
             }
             Msg::Sync(site, on) => {
@@ -1125,11 +1128,82 @@ impl Colors {
                 ..Default::default()
             })
     }
+    // One answer of the first run: a symbol, the name and what comes with it.
+    fn card(self, symbol: &'static str, name: &'static str, note: String, msg: Msg) -> El<'static> {
+        let content = row![
+            container(icon(symbol, 22, self.blue))
+                .center(44)
+                .style(move |_| panel(self.tint, 12)),
+            column![
+                label(name, 15, self.ink).font(BOLD),
+                label(note, 13, self.muted)
+            ]
+            .spacing(2)
+            .width(Fill),
+            icon("right", 16, self.muted),
+        ]
+        .spacing(12)
+        .align_y(Center);
+        button(container(content).center_y(Fill))
+            .on_press(msg)
+            .width(Fill)
+            .height(64)
+            .padding([0, 12])
+            .style(move |_, status| {
+                let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                button::Style {
+                    background: Some(
+                        if hovered {
+                            self.hover
+                        } else {
+                            self.sky.scale_alpha(self.ink.a)
+                        }
+                        .into(),
+                    ),
+                    text_color: self.ink,
+                    border: border::rounded(14).width(1).color(if hovered {
+                        self.blue
+                    } else {
+                        self.line
+                    }),
+                    ..Default::default()
+                }
+            })
+            .into()
+    }
     fn square(self, name: &str, msg: Msg) -> El<'static> {
         self.btn(container(icon(name, 20, self.ink)).center(40), msg, CLEAR)
             .padding(0)
             .into()
     }
+}
+fn faculty_icon(key: &str) -> &'static str {
+    match key {
+        "cntt" => "code",
+        "toan" => "sigma",
+        "vatly" => "atom",
+        "dtvt" => "signal",
+        "vatlieu" => "layers",
+        "hoa" => "flask",
+        "sinh" => "dna",
+        "diachat" => "mountain",
+        "moitruong" => "leaf",
+        _ => "circles",
+    }
+}
+fn program_icon(key: &str) -> &'static str {
+    match key {
+        "tcta" => "globe",
+        "tientien" => "trend",
+        "tainang" => "star",
+        "clc" => "medal",
+        "vietphap" => "globe",
+        _ => "cap",
+    }
+}
+// Every step of a choice starts at the top.
+fn top() -> Task<Msg> {
+    widget::operation::snap_to("book", widget::operation::RelativeOffset::START)
 }
 fn course_icon(n: usize) -> &'static str {
     ["code", "db", "net", "chart", "cpu"][n % 5]
@@ -1334,7 +1408,9 @@ impl App {
         } else if self.page == Page::Settings {
             book = self.settings(p, t);
         } else if choosing {
-            book = self.questions(p, t);
+            book = column![self.questions(p, t).max_width(760)]
+                .width(Fill)
+                .align_x(Center);
         } else {
             book = book.push(self.timeline(p, &rows, shown, t));
         }
@@ -1505,11 +1581,11 @@ impl App {
             book_scroll =
                 book_scroll.on_scroll(move |v| Msg::Scroll(cursor, v.absolute_offset_reversed().y));
         }
-        let layout = row![
-            book_scroll,
-            scroll(side, "side").width((self.width * 0.32).clamp(226., 362.))
-        ]
-        .spacing((self.width * 0.05 - 10.).clamp(14., 62.));
+        let mut layout = row![book_scroll].spacing((self.width * 0.05 - 10.).clamp(14., 62.));
+        // The first run has nothing to show beside its questions.
+        if !choosing || self.page != Page::Agenda {
+            layout = layout.push(scroll(side, "side").width((self.width * 0.32).clamp(226., 362.)));
+        }
         let body = container(container(layout).max_width(1186))
             .center_x(Fill)
             .padding([0, self.pad().saturating_sub(5)]);
@@ -1553,49 +1629,91 @@ impl App {
     // The first run's questions: the faculty, then the programme for those who are asked.
     fn questions(&self, p: Colors, t: f32) -> Column<'static, Msg> {
         let faded = p.fade(stage(t, 0, 250));
-        let title = if self.studies.faculty.is_none() {
-            "Chọn khoa của bạn"
-        } else {
-            "Chọn chương trình học"
+        let (step, title) = match self.studies.faculty {
+            None => ("Chào mừng đến CourseFlow", "Bạn học khoa nào?"),
+            Some(_) => ("Bước cuối", "Bạn học chương trình nào?"),
         };
-        let options: Vec<(&'static str, Msg)> = match self.studies.faculty {
+        let cards: Vec<El<'static>> = match self.studies.faculty {
             None => FACULTIES
                 .into_iter()
-                .map(|f| (f.name, Msg::Faculty(f)))
+                .enumerate()
+                .map(|(n, f)| {
+                    let note = format!("{} ngành", f.majors.len());
+                    let c = p.fade(stage(t, 60 + n as u64 / 2 * 40, 300));
+                    c.card(faculty_icon(f.key), f.name, note, Msg::Faculty(f))
+                })
                 .collect(),
             Some(faculty) => PROGRAMS
                 .into_iter()
                 .filter(|program| faculty.offers(self.studies.major, *program))
-                .map(|program| (program.name, Msg::Program(program)))
+                .enumerate()
+                .map(|(n, program)| {
+                    let sites: Vec<&str> = sites_for(Some(faculty), Some(program))
+                        .iter()
+                        .map(|site| site.name)
+                        .collect();
+                    let note = format!("Đồng bộ {}", sites.join(" và "));
+                    let c = p.fade(stage(t, 60 + n as u64 / 2 * 40, 300));
+                    c.card(
+                        program_icon(program.key),
+                        program.name,
+                        note,
+                        Msg::Program(program),
+                    )
+                })
                 .collect(),
         };
-        let mut list = column![
-            container(label(title, 23, faded.ink).font(BOLD)).center_y(48),
-            label(
-                "Chọn xong ứng dụng mới đồng bộ. Bạn có thể đổi trong Cài đặt.",
-                14,
-                faded.muted,
-            ),
-            space().height(10),
-        ]
-        .spacing(8)
-        .width(Fill);
-        for (n, (name, msg)) in options.into_iter().enumerate() {
-            let s = stage(t, 80 + n as u64 * 45, 300);
-            let step = p.fade(s);
-            let button = step
-                .btn(label(name, 15, step.ink), msg, step.next)
-                .padding([10, 14])
-                .width(Fill);
-            list = list.push(glide(button, s));
+        let mut list = Column::new().spacing(10).width(Fill);
+        if let Some(faculty) = self.studies.faculty {
+            let back = row![
+                icon("left", 16, faded.muted),
+                label(faculty.name, 13, faded.muted)
+            ]
+            .spacing(4)
+            .align_y(Center);
+            list = list.push(faded.btn(back, Msg::Back, CLEAR).padding([6, 8]));
+        }
+        list = list.push(
+            column![
+                label(step, 13, faded.blue).font(BOLD),
+                label(title, if self.width < 850. { 23 } else { 28 }, faded.ink).font(BOLD),
+                label(
+                    "Chọn xong ứng dụng mới đồng bộ. Bạn có thể đổi trong Cài đặt.",
+                    14,
+                    faded.muted,
+                ),
+                space().height(6),
+            ]
+            .spacing(6)
+            .width(Fill)
+            .align_x(Center),
+        );
+        let columns = if self.width < 720. { 1 } else { 2 };
+        let mut cards = cards.into_iter().peekable();
+        let mut n = 0;
+        while cards.peek().is_some() {
+            let mut line = Row::new().spacing(10);
+            for _ in 0..columns {
+                line = line.push(cards.next().unwrap_or_else(|| gap().into()));
+            }
+            list = list.push(glide(line, stage(t, 60 + n * 40, 300)));
+            n += 1;
         }
         list
     }
     fn settings(&self, p: Colors, t: f32) -> Column<'static, Msg> {
         let c = p.fade(stage(t, 0, 250));
-        let chip = move |name: &'static str, selected: bool, msg: Msg| -> El<'static> {
-            let ink = if selected { c.blue } else { c.ink };
-            button(label(name, 14, ink))
+        let chip = move |symbol: Option<&'static str>,
+                         name: &'static str,
+                         selected: bool,
+                         msg: Msg|
+              -> El<'static> {
+            let ink = if selected { c.paper } else { c.ink };
+            let mut content = Row::new().spacing(7).align_y(Center);
+            if let Some(symbol) = symbol {
+                content = content.push(icon(symbol, 16, if selected { ink } else { c.blue }));
+            }
+            button(content.push(label(name, 14, ink)))
                 .on_press(msg)
                 .padding([8, 14])
                 .style(move |_, status| {
@@ -1603,16 +1721,16 @@ impl App {
                     button::Style {
                         background: Some(
                             if selected {
-                                c.tint
+                                c.blue
                             } else if hovered {
-                                c.hover
+                                c.tint
                             } else {
-                                CLEAR
+                                c.paper
                             }
                             .into(),
                         ),
                         text_color: ink,
-                        border: border::rounded(17).width(1).color(if selected {
+                        border: border::rounded(19).width(1).color(if selected || hovered {
                             c.blue
                         } else {
                             c.line
@@ -1622,48 +1740,69 @@ impl App {
                 })
                 .into()
         };
-        let section = |title: &'static str, chips: Vec<El<'static>>| {
-            column![
-                label(title, 16, c.ink).font(BOLD),
-                Row::with_children(chips)
-                    .spacing(8)
-                    .wrap()
-                    .vertical_spacing(8)
-            ]
-            .spacing(10)
+        let section = |title: &'static str, note: String, chips: Vec<El<'static>>| {
+            container(
+                column![
+                    column![label(title, 16, c.ink).font(BOLD), label(note, 13, c.muted)]
+                        .spacing(3),
+                    Row::with_children(chips)
+                        .spacing(8)
+                        .wrap()
+                        .vertical_spacing(8)
+                ]
+                .spacing(14),
+            )
+            .width(Fill)
+            .padding(18)
+            .style(move |_| panel(c.sky.scale_alpha(c.ink.a), 16))
         };
         let size = if self.width < 850. { 23 } else { 28 };
         let faculties = FACULTIES
             .into_iter()
-            .map(|f| chip(f.name, self.studies.faculty == Some(f), Msg::Faculty(f)))
+            .map(|f| {
+                let selected = self.studies.faculty == Some(f);
+                chip(Some(faculty_icon(f.key)), f.name, selected, Msg::Faculty(f))
+            })
             .collect();
+        let names: Vec<&str> = self.sites().iter().map(|site| site.name).collect();
+        let synced = format!("Đồng bộ {}", names.join(" và "));
         let mut list = column![
             container(label("Cài đặt", size, c.ink).font(BOLD)).center_y(48),
-            section("Khoa", faculties),
+            section("Khoa", synced, faculties),
         ]
-        .spacing(22)
+        .spacing(14)
         .width(Fill);
         if let Some(faculty) = self.studies.faculty {
             let mut majors = vec![chip(
+                None,
                 "Không chọn ngành",
                 self.studies.major.is_none(),
                 Msg::Major(None),
             )];
             majors.extend(faculty.majors.iter().map(|&major| {
                 let selected = self.studies.major == Some(major);
-                chip(major.0, selected, Msg::Major(Some(major)))
+                chip(None, major.0, selected, Msg::Major(Some(major)))
             }));
             let programs = PROGRAMS
                 .into_iter()
                 .filter(|program| faculty.offers(self.studies.major, *program))
                 .map(|program| {
                     let selected = self.studies.program == Some(program);
-                    chip(program.name, selected, Msg::Program(program))
+                    let symbol = Some(program_icon(program.key));
+                    chip(symbol, program.name, selected, Msg::Program(program))
                 })
                 .collect();
             list = list
-                .push(section("Ngành", majors))
-                .push(section("Chương trình học", programs));
+                .push(section(
+                    "Ngành",
+                    "Không bắt buộc, dùng để lọc chương trình học".into(),
+                    majors,
+                ))
+                .push(section(
+                    "Chương trình học",
+                    format!("Các chương trình của khoa {}", faculty.name),
+                    programs,
+                ));
         }
         list
     }
