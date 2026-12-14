@@ -435,6 +435,7 @@ fn main() -> ExitCode {
     // One graphics API on the built-in GPU: probing them all costs memory, and a list of
     // deadlines does not need the second GPU. Without it the window is drawn on the CPU.
     let api = if cfg!(windows) { "dx12" } else { "vulkan" };
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut defaults = vec![("WGPU_POWER_PREF", "low"), ("WGPU_BACKEND", api)];
     #[cfg(target_os = "linux")]
     if spare_nvidia(&graphics_vendors()) {
