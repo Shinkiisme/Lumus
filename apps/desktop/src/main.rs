@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod agenda;
+mod alerts;
 mod icons;
 mod login;
 #[cfg_attr(windows, path = "platform/windows.rs")]

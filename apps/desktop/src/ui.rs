@@ -1,7 +1,11 @@
 #[path = "exams.rs"]
-mod exams;
+pub(crate) mod exams;
+#[path = "guide.rs"]
+mod guide;
 #[path = "news.rs"]
-mod news;
+pub(crate) mod news;
+#[path = "notification_settings.rs"]
+mod notification_settings;
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SITES, Site, Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
@@ -46,6 +50,8 @@ enum Overlay {
 }
 #[derive(Clone, Debug)]
 enum Msg {
+    Guide(guide::Action),
+    Alerts(notification_settings::Action),
     External(Option<String>),
     Reload,
     Connect(Site),
@@ -152,6 +158,7 @@ enum Change {
 }
 
 struct App {
+    guide: guide::Guide,
     picker: Option<Picker>,
     uninstall: Option<Uninstall>,
     preview: bool,
@@ -184,6 +191,7 @@ struct App {
     disconnected: Vec<Site>,
     expired: Vec<Site>,
     synced: Option<NaiveDateTime>,
+    alerts: notification_settings::Panel,
     notices: Vec<Notice>,
     page: Page,
     // Return here when Settings closes via Escape or the gear.
@@ -267,6 +275,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     avoid_software_gpu();
     let boot = move || {
         let (mut app, task) = App::new(preview);
+        if preview {
+            app.news = news::State::samples(app.now.date());
+        }
         if let Some(link) = &open {
             app.show(link);
         }
@@ -313,6 +324,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
             let moving = app.reveal.is_some()
                 || app.enter.is_animating(app.frame)
                 || app.arriving.is_animating(app.frame)
+                || app.alerts.moving(app.frame)
                 || app.hidden_exams.is_animating(app.frame)
                 || app.switches.iter().any(|s| s.is_animating(app.frame))
                 || app.popup.is_animating(app.frame);
@@ -334,6 +346,12 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                         repeat,
                         ..
                     }) => match key.as_ref() {
+                        keyboard::Key::Named(keyboard::key::Named::ArrowLeft) if !repeat => {
+                            Some(Msg::Guide(guide::Action::Prev))
+                        }
+                        keyboard::Key::Named(keyboard::key::Named::ArrowRight) if !repeat => {
+                            Some(Msg::Guide(guide::Action::Next))
+                        }
                         keyboard::Key::Named(keyboard::key::Named::ArrowDown) => {
                             Some(Msg::MoveSuggestion(1))
                         }
@@ -526,6 +544,7 @@ impl App {
         };
         let (section, group) = preferences(&read("section"), &read("group"));
         let mut app = Self {
+            guide: guide::Guide::new(preview),
             preview,
             dark: preview || fs::read_to_string(theme_path()).as_deref().ok() != Some("light"),
             section,
@@ -562,6 +581,7 @@ impl App {
             disconnected: vec![],
             expired: vec![],
             synced: None,
+            alerts: notification_settings::Panel::new(preview),
             notices: if preview {
                 preview::notices()
             } else {
@@ -650,6 +670,7 @@ impl App {
         }
     }
     fn show(&mut self, link: &str) {
+        self.guide.close();
         self.suggestion = None;
         if !self.preview {
             self.notices = reminders::recent();
@@ -658,6 +679,7 @@ impl App {
         self.popup = appear(self.frame, FADE, Easing::EaseOutCubic);
         self.frost = None;
         self.picker = None;
+        self.alerts.editing = false;
         self.page = Page::Inbox;
         self.detail = None;
         self.reading = self
@@ -710,6 +732,16 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if self.guide.visible() {
+            match msg {
+                Msg::Escape | Msg::Close => return self.guide_action(guide::Action::Close),
+                Msg::ChooseSuggestion => return self.guide_action(guide::Action::Next),
+                Msg::SectionShortcut(_) | Msg::Focus | Msg::Settings | Msg::MoveSuggestion(_) => {
+                    return Task::none();
+                }
+                _ => {}
+            }
+        }
         if matches!(msg, Msg::SectionShortcut(_) | Msg::Settings)
             && (self.detail.is_some() || self.reading.is_some())
         {
@@ -1111,6 +1143,7 @@ impl App {
                 self.uninstall = Some(Uninstall::Failed(errors.join("\n")));
                 return Task::none();
             }
+            Msg::Guide(action) => return self.guide_action(action),
             Msg::Exit => return iced::exit(),
             Msg::Pick(picker) => {
                 self.picker = Some(picker);
@@ -1204,6 +1237,7 @@ impl App {
                 }
             }
             Msg::Inbox => {
+                self.alerts.editing = false;
                 self.suggestion = None;
                 self.page = if self.page == Page::Inbox {
                     Page::Agenda
@@ -1244,6 +1278,7 @@ impl App {
                 }
             }
             Msg::Exam(action) => return self.exam_action(action),
+            Msg::Alerts(action) => return self.alert_action(action),
             Msg::News(action) => return self.news_action(action),
             Msg::SectionShortcut(section) => {
                 if self.page != Page::Settings && !self.preview && !self.ready() {
@@ -1258,6 +1293,7 @@ impl App {
                     self.query.clear();
                 }
                 self.section = section;
+                self.section_tip(section);
                 self.save_setting(platform::config_dir().join("section"), section.0);
             }
             Msg::Group(group) => {
@@ -1691,7 +1727,25 @@ impl Colors {
             })
             .into()
     }
-    fn settings_group(self, rows: Vec<El<'static>>) -> El<'static> {
+    fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> widget::Button<'a, Msg> {
+        // Keep the full hit target while insetting the highlight inside the row.
+        self.btn(content, msg, CLEAR).style(move |_, status| {
+            let fill = match status {
+                button::Status::Hovered => mix(self.sky, self.line, 0.44),
+                button::Status::Pressed => mix(self.sky, self.blue, 0.18),
+                _ => CLEAR,
+            };
+            button::Style {
+                background: Some(fill.scale_alpha(self.ink.a).into()),
+                border: border::rounded(11)
+                    .width(4)
+                    .color(self.sky.scale_alpha(self.ink.a)),
+                text_color: self.ink,
+                ..Default::default()
+            }
+        })
+    }
+    fn settings_group<'a>(self, rows: Vec<El<'a>>) -> El<'a> {
         let mut group = Column::new();
         for (i, item) in rows.into_iter().enumerate() {
             if i > 0 {
@@ -1864,7 +1918,7 @@ impl App {
             (self.preview || self.ready()).then(|| mouse_area(field).on_press(Msg::Focus)),
             p.tip(
                 page_button("bell", Msg::Inbox, self.page == Page::Inbox),
-                "Thông báo gần đây"
+                "Thông báo"
             ),
             p.tip(
                 p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle),
@@ -2053,6 +2107,9 @@ impl App {
     }
     fn screen<'a>(&'a self) -> El<'a> {
         let p = if self.dark { DARK } else { LIGHT };
+        if let Some(guide) = self.guide_view(p) {
+            return guide;
+        }
         let query = self.assignment_query();
         let found: Vec<_> = self
             .items
@@ -2161,7 +2218,11 @@ impl App {
         } else if settings {
             self.settings(faded)
         } else if self.page == Page::Inbox {
-            self.recent(p, t).max_width(720)
+            if self.alerts.editing {
+                self.alert_settings(faded)
+            } else {
+                self.recent(p, t).max_width(680)
+            }
         } else if choosing {
             column![self.questions(p, t).max_width(760)]
                 .width(Fill)
@@ -2250,6 +2311,11 @@ impl App {
             )
             .id(id)
             .height(Fill)
+        };
+        let book = if let Some(tip) = self.current_tip(p) {
+            column![tip, book].spacing(12)
+        } else {
+            book
         };
         let mut book_scroll = scroll(book, "book").width(Fill);
         if assignments
@@ -2595,7 +2661,7 @@ impl App {
                 let content = row![name, gap(), track].spacing(8).align_y(Center);
                 let msg = Msg::Sync(site, !on);
                 let control = p
-                    .btn(content, msg, CLEAR)
+                    .settings_btn(content, msg)
                     .padding([if self.height < 560. { 6 } else { 12 }, 14]);
                 switches.push(control.width(Fill).into());
             }
@@ -2620,7 +2686,7 @@ impl App {
             ]
             .spacing(10)
             .align_y(Center);
-            c.btn(content, Msg::Pick(picker), CLEAR)
+            c.settings_btn(content, Msg::Pick(picker))
                 .padding([if short { 7 } else { 13 }, 14])
                 .width(Fill)
                 .into()
@@ -2660,6 +2726,35 @@ impl App {
             self.error.as_deref().map(|message| self.notice(c, message)),
             studies,
             self.sync_panel(c),
+            c.settings_group(vec![
+                c.settings_btn(
+                    row![
+                        icon("bell", 16, c.muted),
+                        label("Thông báo", 14, c.ink),
+                        gap(),
+                        label("Tuỳ chỉnh", 14, c.muted),
+                        icon("right", 16, c.muted)
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                    Msg::Alerts(notification_settings::Action::Tab(true)),
+                )
+                .width(Fill)
+                .into(),
+                c.settings_btn(
+                    row![
+                        icon("help", 16, c.muted),
+                        label("Hướng dẫn sử dụng", 14, c.ink),
+                        gap(),
+                        icon("right", 16, c.muted)
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                    Msg::Guide(guide::Action::Help),
+                )
+                .width(Fill)
+                .into()
+            ]),
             uninstall.padding([8, 10])
         ]
         .spacing(if !short {
@@ -2753,7 +2848,7 @@ impl App {
         let lift = 22. * (1. - t);
         let scale = 1. - 0.055 * (1. - t).powi(2);
         let t = (t * 3.).min(1.);
-        let content = widget::float(container(content).max_width(520))
+        let content = widget::float(container(content).max_width(552))
             .scale(scale)
             .translate(move |_, _| iced::Vector::new(0., lift))
             .style(|_| Default::default());
@@ -2765,7 +2860,7 @@ impl App {
             Color::from_rgb8(214, 218, 228)
         };
         // Without a picture there is nothing to show through, so the veil is nearly solid.
-        let veil = if self.frost.is_some() { 0.74 } else { 0.97 };
+        let veil = if self.frost.is_some() { 0.58 } else { 0.82 };
         let veil = container(space())
             .width(Fill)
             .height(Fill)
@@ -2834,8 +2929,7 @@ impl App {
     }
     fn recent(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.entrance(stage(t, 0));
-        let size = if self.width < 850. { 22 } else { 28 };
-        let title = label("Thông báo gần đây", size, p.ink).font(BOLD);
+        let title = self.inbox_header(p);
         if self.notices.is_empty() {
             return column![
                 container(title).center_y(48),
@@ -2851,48 +2945,52 @@ impl App {
             .width(Fill);
         }
         let mut list = column![container(title).center_y(48)].width(Fill);
-        let mut last = None;
-        for (n, (at, kind, body, _, _)) in self.notices.iter().enumerate() {
-            let alpha = row_stage(t, n);
-            let p = colors.fade(alpha);
-            let stamp = chrono::DateTime::from_timestamp(*at, 0).map(|t| t.with_timezone(&Local));
-            let date = stamp.map(|t| t.date_naive());
-            if let Some(day) = date.filter(|_| date != last) {
-                let name = match (self.now.date() - day).num_days() {
+        let stamp = |at| chrono::DateTime::from_timestamp(at, 0).map(|t| t.with_timezone(&Local));
+        let date = |at| stamp(at).map(|t| t.date_naive());
+        let mut index = 0;
+        for day in self.notices.chunk_by(|a, b| date(a.0) == date(b.0)) {
+            let name = date(day[0].0).map_or_else(
+                || "Khác".into(),
+                |day| match (self.now.date() - day).num_days() {
                     0 => "Hôm nay".into(),
                     1 => "Hôm qua".into(),
                     _ => day.format("%d/%m/%Y").to_string(),
-                };
-                list = list
-                    .push(space().height(20))
-                    .push(
-                        row![label(name, 16, p.ink).font(BOLD), line(p.line)]
-                            .align_y(Center)
-                            .spacing(12),
-                    )
-                    .push(space().height(6));
-            }
-            last = date;
-            let time = stamp.map_or_else(String::new, |t| t.format("%H:%M").to_string());
-            let (title, source) = body.split_once('\n').unwrap_or((body, ""));
-            let mut entry = column![
-                row![
-                    label(kind, 12, p.muted).font(BOLD).width(Fill),
-                    label(time, 12, p.muted)
+                },
+            );
+            let mut rows = Vec::new();
+            for (i, (at, kind, body, _, _)) in day.iter().enumerate() {
+                let alpha = row_stage(t, index);
+                let p = colors.fade(alpha);
+                let time = stamp(*at).map_or_else(String::new, |t| t.format("%H:%M").to_string());
+                let (title, source) = body.split_once('\n').unwrap_or((body, ""));
+                let mut entry = column![label(title, 16, p.ink).font(BOLD)]
+                    .spacing(4)
+                    .width(Fill);
+                if !source.is_empty() {
+                    entry = entry.push(label(source, 14, p.muted));
+                }
+                let mut item = Column::new().spacing(7);
+                if i == 0 || day[i - 1].1 != *kind {
+                    item = item.push(label(kind, 12, p.muted).font(BOLD));
+                }
+                let content = row![
+                    entry,
+                    container(label(time, 14, p.muted)).padding(padding::top(1))
                 ]
-                .spacing(8),
-                label(title, 16, p.ink).font(BOLD)
-            ]
-            .spacing(5)
-            .width(Fill);
-            if !source.is_empty() {
-                entry = entry.push(label(source, 14, p.muted));
+                .spacing(16);
+                rows.push(
+                    p.settings_btn(item.push(content), Msg::Read(index))
+                        .width(Fill)
+                        .padding(row_padding(13., 14., alpha))
+                        .into(),
+                );
+                index += 1;
             }
-            let button = p
-                .rounded_btn(entry, Msg::Read(n), CLEAR, 12)
-                .width(Fill)
-                .padding(row_padding(12., 12., alpha));
-            list = list.push(button);
+            list = list
+                .push(space().height(18))
+                .push(label(name, 16, p.ink).font(BOLD))
+                .push(space().height(8))
+                .push(p.settings_group(rows));
         }
         list
     }
@@ -3316,76 +3414,129 @@ impl App {
             content
         };
         let header = p.heading(
-            column![label(kind, 14, p.muted), label(title, 22, p.ink).font(BOLD)].spacing(4),
+            column![
+                label(title, 22, p.ink).font(BOLD),
+                row![icon("bell", 16, p.muted), label(kind, 14, p.muted)]
+                    .spacing(8)
+                    .align_y(Center)
+            ]
+            .spacing(8),
         );
         let body = column![
-            label(source, 14, p.muted),
-            line(p.line),
-            container(quiet_scroll(label(text, 16, p.ink)))
-                .max_height((self.height - 328.).max(120.)),
+            (!source.is_empty()).then(|| label(source, 14, p.muted)),
+            label(text, 16, p.ink)
         ]
-        .spacing(16);
-        self.article(p, header, p.body(body), link)
+        .spacing(12);
+        self.article(p, header, body.into(), link)
     }
     fn article<'a>(&self, p: Colors, header: El<'a>, body: El<'a>, link: &str) -> El<'a> {
-        let mut view = column![header, body].spacing(16);
+        let short = self.height < 560.;
+        let mut view = column![
+            header,
+            line(p.line),
+            container(quiet_scroll(body))
+                .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
+        ]
+        .spacing(if short { 12 } else { 18 });
         if !link.is_empty() {
-            view = view.push(
-                p.btn(
-                    label("Mở trên Courses", 14, p.blue).width(Fill).center(),
+            let name = if link.starts_with("https://hcmus.edu.vn/")
+                || link.starts_with("https://ktdbcl.hcmus.edu.vn/")
+            {
+                "Mở trên trang trường"
+            } else {
+                "Mở trên Courses"
+            };
+            let action = p
+                .btn(
+                    row![
+                        label(name, 14, p.paper).font(BOLD),
+                        icon("open", 15, p.paper)
+                    ]
+                    .spacing(10)
+                    .align_y(Center),
                     Msg::Open(link.to_owned()),
-                    p.next,
+                    p.blue,
                 )
-                .width(Fill),
-            );
+                .padding([10, 16])
+                .style(move |_, status| button::Style {
+                    background: Some(
+                        mix(
+                            p.blue,
+                            p.ink,
+                            match status {
+                                button::Status::Pressed => 0.25,
+                                button::Status::Hovered => 0.13,
+                                _ => 0.,
+                            },
+                        )
+                        .into(),
+                    ),
+                    border: border::rounded(8),
+                    ..Default::default()
+                });
+            view = view.push(row![gap(), action]);
         }
-        view.into()
+        container(view)
+            .width(Fill)
+            .padding(if short { 18 } else { 24 })
+            .style(move |_| {
+                panel(p.paper.scale_alpha(p.ink.a), 16)
+                    .border(border::rounded(16).color(p.line).width(1))
+            })
+            .into()
     }
     fn dialog<'a>(&self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
         let (symbol, state) = i.status.label();
         let course = row![
             icon(course_icon(idx), 16, p.muted),
-            label(&i.course, 14, p.muted)
-        ]
-        .spacing(8)
-        .align_y(Center);
-        let header = p.heading(column![course, label(&i.title, 22, p.ink).font(BOLD)].spacing(4));
-        let mut body = column![
-            row![
-                column![
-                    label(
-                        format!("Hạn nộp · {}", day_name(i.due.date(), self.now.date())),
-                        14,
-                        p.muted
-                    ),
-                    label(i.due.format("%H:%M · %d/%m/%Y").to_string(), 16, p.ink).font(BOLD)
-                ]
-                .extend(night_note(i.due).map(|note| label(note, 14, p.muted).into()))
-                .spacing(8),
-                gap(),
-                label(remaining(i, self.now), 14, p.blue)
-            ]
-            .align_y(Center),
-            line(p.line),
-            row![
-                icon(symbol, 18, p.muted),
-                label(state, 14, p.ink),
-                gap(),
-                label(
+            label(
+                format!(
+                    "{}  ·  {}",
+                    i.course,
                     if self.preview {
                         "Dữ liệu mẫu"
                     } else {
                         i.site.name
-                    },
-                    12,
-                    p.muted
-                )
+                    }
+                ),
+                14,
+                p.muted
+            )
+        ]
+        .spacing(8)
+        .align_y(Center);
+        let header = p.heading(column![label(&i.title, 22, p.ink).font(BOLD), course].spacing(8));
+        let date = format!(
+            "{} · {}",
+            day_name(i.due.date(), self.now.date()),
+            i.due.format("%d/%m/%Y")
+        );
+        let mut due = column![
+            label("Hạn nộp", 14, p.muted),
+            row![
+                label(i.due.format("%H:%M").to_string(), 22, p.ink).font(BOLD),
+                label(date, 14, p.ink)
+            ]
+            .spacing(10)
+            .align_y(Center)
+        ]
+        .spacing(6);
+        if let Some(note) = night_note(i.due) {
+            due = due.push(label(note, 14, p.muted));
+        }
+        let left = remaining(i, self.now);
+        let status = column![
+            row![
+                icon(symbol, 16, p.muted),
+                label(state, 14, p.ink).font(BOLD)
             ]
             .align_y(Center)
-            .spacing(8),
-            line(p.line),
+            .spacing(6),
+            (!left.is_empty()).then(|| label(left, 14, p.blue))
         ]
-        .spacing(16);
+        .align_x(iced::Right)
+        .spacing(6);
+        let mut body = column![row![due, gap(), status].align_y(Center), line(p.line)].spacing(16);
         // Above the description, which can be long enough to hide them.
         if !i.links.is_empty() {
             body = body.push(label("Tệp và liên kết", 14, p.muted).font(BOLD));
@@ -3405,8 +3556,7 @@ impl App {
             &i.description
         };
         body = body.push(label(text, 16, p.ink));
-        let body = container(quiet_scroll(body)).max_height((self.height - 240.).clamp(120., 440.));
-        self.article(p, header, p.body(body), &i.page)
+        self.article(p, header, body.into(), &i.page)
     }
 }
 

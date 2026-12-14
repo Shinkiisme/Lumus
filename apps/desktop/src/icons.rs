@@ -35,6 +35,7 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
         "trend" => "m3 17 6-6 4 4 8-8m-6 0h6v6",
         "star" => "m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z",
         "medal" => "M18 9a6 6 0 1 1-12 0 6 6 0 1 1 12 0M8.5 14 7 22l5-3 5 3-1.5-8",
+        "forum" => "M4 4h16v13H9l-5 4V4Zm4 5h8m-8 4h5",
         "bell" => "M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4",
         "refresh" => "M3 11a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 13a9 9 0 0 1-15 5l-3-3m0 6v-6h6",
         "search" => "M17 17l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
@@ -44,6 +45,10 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
         "moon" => "M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z",
         "done" => "M21 12a9 9 0 1 1-9-9q3 0 5 1M8 11l4 4 10-10",
         "tick" => "M5 12.5 10 17.5 19 7",
+        "command" => "M3 5h18v14H3zM6 9h1m3 0h1m3 0h1m2 0h1M6 12h1m3 0h1m3 0h1m2 0h1M8 15h8",
+        "help" => {
+            "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.83Q12 12.3 12 14M12 17v.1"
+        }
         "left" => "m14 6-6 6 6 6",
         "right" => "m10 6 6 6-6 6",
         "open" => "M6 18 18 6M6 6h12v12",

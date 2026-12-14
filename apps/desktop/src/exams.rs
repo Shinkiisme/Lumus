@@ -670,15 +670,9 @@ impl State {
 }
 impl App {
     fn exam_profile(&self) -> String {
-        format!(
-            "{}-{}-{}",
-            self.studies.faculty.map_or("", |f| f.key),
-            self.studies.program.map_or("", |p| p.key),
-            crate::synced_sites(&self.studies, &self.off)
-                .iter()
-                .map(|s| s.key)
-                .collect::<Vec<_>>()
-                .join("-")
+        profile(
+            &self.studies,
+            &crate::synced_sites(&self.studies, &self.off),
         )
     }
     fn save_exam_cache(&self) {
@@ -1166,9 +1160,166 @@ fn countdown(at: NaiveDate, today: NaiveDate) -> String {
         days => format!("Còn {days} ngày"),
     }
 }
+fn profile(studies: &Studies, sites: &[Site]) -> String {
+    format!(
+        "{}-{}-{}",
+        studies.faculty.map_or("", |f| f.key),
+        studies.program.map_or("", |p| p.key),
+        sites.iter().map(|s| s.key).collect::<Vec<_>>().join("-")
+    )
+}
+type ExamHistory = BTreeMap<String, (i64, String, i64)>;
+fn exam_events(
+    state: &State,
+    previous: Option<&ExamHistory>,
+    p: &crate::alerts::Preferences,
+    now: NaiveDateTime,
+    quiet: bool,
+    pending: &mut reminders::Pending,
+) -> ExamHistory {
+    use crate::alerts::{Flag::*, NONE, window};
+    let mut history = ExamHistory::new();
+    for (slot, exam) in state.filtered(now, "", false) {
+        let Some(exam) = exam else { continue };
+        let left = (exam.at - now).num_seconds();
+        if left <= 0 {
+            continue;
+        }
+        let date = exam.at.and_utc().timestamp();
+        let prior = previous.and_then(|h| h.get(&slot.key));
+        let changed = prior.is_some_and(|(d, place, _)| *d != date || *place != exam.place);
+        let mut sent = prior.filter(|(d, _, _)| *d == date).map_or(NONE, |v| v.2);
+        let mark = window(left, &p.exam_hours);
+        let kind = if changed && p.has(ChangedExam) {
+            Some("Lịch thi thay đổi")
+        } else if previous.is_some() && prior.is_none() && p.has(NewExam) {
+            Some("Lịch thi mới")
+        } else if mark < sent && p.has(DueExam) {
+            Some("Sắp đến giờ thi")
+        } else {
+            None
+        };
+        if let Some(kind) = kind {
+            let place = if exam.place.is_empty() {
+                "Chưa có phòng"
+            } else {
+                &exam.place
+            };
+            let when = exam.at.format("%H:%M · %d/%m/%Y");
+            let mut content = format!("{} · {}\n{when}\n{place}", slot.kind(), exam.class);
+            if changed
+                && let Some((old, room, _)) = prior
+                && let Some(old) = chrono::DateTime::from_timestamp(*old, 0)
+            {
+                content.push_str(&format!(
+                    "\n\nTrước đây: {} · {room}",
+                    old.format("%H:%M · %d/%m/%Y")
+                ));
+            }
+            pending.queue(
+                (
+                    Local::now().timestamp(),
+                    kind.into(),
+                    format!("{} · {}\n{when} · {place}", slot.name, slot.kind()),
+                    format!("{SOURCE}#{}", slot.key),
+                    content,
+                ),
+                quiet && !(p.has(Urgent) && left <= 7200),
+            );
+            sent = sent.min(mark);
+        }
+        history.insert(slot.key.clone(), (date, exam.place, sent));
+    }
+    history
+}
+pub(crate) fn alerts(
+    studies: &Studies,
+    sites: &[Site],
+    p: &crate::alerts::Preferences,
+    quiet: bool,
+    pending: &mut reminders::Pending,
+) -> Result<()> {
+    use crate::alerts::Flag::*;
+    let path = platform::data_dir().join("exam-alerts.json");
+    if !p.has(Enabled) || !p.has(Exams) || sites.is_empty() {
+        if path.exists() {
+            pending.store(path, &())?;
+        }
+        return Ok(());
+    }
+    let key = profile(studies, sites);
+    let prior: Option<(String, ExamHistory)> = fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
+    let prev = prior.filter(|(profile, _)| *profile == key).map(|v| v.1);
+    let (choices, mut slots, stamp) = read_cache(Some(key.clone()));
+    let now = Local::now();
+    let retry = platform::data_dir().join("exam-check.json");
+    let checked: Option<(String, i64)> = fs::read(&retry)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
+    if !(0..TTL).contains(&(now.timestamp() - stamp))
+        && !checked.is_some_and(|(k, t)| k == key && (0..1800).contains(&(now.timestamp() - t)))
+    {
+        pending.store(retry, &(&key, now.timestamp()))?;
+        if let Ok((fresh, false)) = load(
+            sites.to_vec(),
+            studies.faculty.map_or("", |f| f.key),
+            studies.program.map_or("", |p| p.key),
+        ) {
+            slots = fresh;
+            save_cache(key.clone(), now.timestamp(), &slots);
+        } else if stamp == 0 {
+            return Ok(());
+        }
+    } else if stamp == 0 {
+        return Ok(());
+    }
+    let state = State {
+        slots,
+        choices,
+        ..State::default()
+    };
+    let history = exam_events(&state, prev.as_ref(), p, now.naive_local(), quiet, pending);
+    if prev.as_ref() != Some(&history) {
+        pending.store(path, &(key, history))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exam_reminders_deduplicate_respect_hidden_and_bypass_quiet_only_when_urgent() {
+        let mut state = State::preview();
+        let prefs = crate::alerts::Preferences::default();
+        let date = state.slots[0].rows[0].at;
+        let mut pending = reminders::Pending::default();
+        let mut step = |state: &State, hours, prev: Option<&ExamHistory>| {
+            let history = exam_events(
+                state,
+                prev,
+                &prefs,
+                date - chrono::Duration::hours(hours),
+                true,
+                &mut pending,
+            );
+            (history, pending.counts())
+        };
+        let (old, counts) = step(&state, 48, None);
+        assert_eq!(counts, (0, 0));
+        let (old, counts) = step(&state, 24, Some(&old));
+        assert_eq!(counts, (0, 1));
+        assert_eq!(step(&state, 23, Some(&old)).1, (0, 1));
+        state.slots[0].rows[0].place = "A201".into();
+        let (old, counts) = step(&state, 12, Some(&old));
+        assert_eq!(counts, (0, 2));
+        let (old, counts) = step(&state, 2, Some(&old));
+        assert_eq!(counts, (1, 2));
+        state.choices.insert(state.slots[0].key.clone(), "!".into());
+        assert!(step(&state, 1, Some(&old)).0.is_empty());
+    }
     #[test]
     fn counts_calendar_days() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();

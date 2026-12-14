@@ -30,6 +30,7 @@ pub(super) struct Post {
     date: NaiveDate,
     topic: &'static str,
     words: String,
+    tags: String,
 }
 
 fn words(text: &str) -> String {
@@ -131,6 +132,7 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
             }
             Some(Post {
                 words: words(&title),
+                tags: String::new(),
                 title,
                 link: school_link(&link)?,
                 date: date.parse().ok()?,
@@ -190,6 +192,7 @@ fn parse(xml: &str) -> Result<Vec<Post>> {
             link,
             date: published.with_timezone(&Local).date_naive(),
             topic: topic(&tags),
+            tags,
         });
     }
     if posts.is_empty() && channel.children().any(|n| n.has_tag_name("item")) {
@@ -388,6 +391,7 @@ impl Post {
 
 #[derive(Clone, Debug)]
 pub(super) enum Action {
+    Sample(String),
     More { shown: usize, fetch: bool },
     Fetch(u32),
     Loaded(u32, Result<Vec<Post>>),
@@ -425,6 +429,35 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn samples(today: NaiveDate) -> Self {
+        let posts = [
+            "Đăng ký học phần học kỳ 2",
+            "Thông báo xét học bổng khuyến khích học tập",
+            "Kế hoạch xét tốt nghiệp",
+            "Cập nhật bảo hiểm y tế sinh viên",
+            "Workshop kỹ năng thuyết trình",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, title)| {
+            let words = words(title);
+            Post {
+                title: title.into(),
+                link: String::new(),
+                date: today - chrono::Days::new(i as u64),
+                topic: topic(&words),
+                words,
+                tags: String::new(),
+            }
+        })
+        .collect();
+        Self {
+            posts,
+            end: true,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn invalidate_profile(&mut self) {
         self.generation += 1;
         self.year = None;
@@ -484,6 +517,7 @@ impl App {
             .then(|| self.news_rows().posts.len());
         let state = &mut self.news;
         match action {
+            Action::Sample(title)=>return self.capture(Overlay::Reader((0,"Tin trường · Dữ liệu mẫu".into(),title,String::new(),"Đây là tin minh hoạ. Khi bạn dùng tài khoản thật, chọn một tin để mở bài gốc trên trang trường.".into()))),
             Action::More { shown, fetch } => {
                 state.revealed = shown;
                 if fetch {
@@ -679,7 +713,9 @@ impl App {
             )
             .padding([8, if small { 6 } else { 10 }])
         };
-        let refresh: El = if state.loading {
+        let refresh: El = if self.preview {
+            label("Dữ liệu mẫu", 14, p.muted).into()
+        } else if state.loading {
             label("Đang tải…", 14, p.muted).into()
         } else {
             let action = if state.error.is_some() {
@@ -824,7 +860,11 @@ impl App {
             let entry = p
                 .rounded_btn(
                     row,
-                    Msg::Open(post.link.clone()),
+                    if self.preview {
+                        Msg::News(Action::Sample(post.title.clone()))
+                    } else {
+                        Msg::Open(post.link.clone())
+                    },
                     if latest { p.next } else { CLEAR },
                     12,
                 )
@@ -861,6 +901,113 @@ impl App {
     }
 }
 
+fn wanted(
+    post: &Post,
+    p: &crate::alerts::Preferences,
+    studies: &Studies,
+    year: Option<i32>,
+) -> bool {
+    use crate::alerts::Flag::*;
+    if !p.has(Enabled) || !p.has(News) {
+        return false;
+    }
+    if p.keywords
+        .split([',', ';'])
+        .map(words)
+        .any(|k| !k.is_empty() && post.words.contains(&k))
+    {
+        return true;
+    }
+    if !p.has(AllStudents) && post.hidden(studies, year).is_some() {
+        return false;
+    }
+    if post.topic == TOPICS[1] {
+        let has = |k: &str| post.tags.contains(k);
+        return (p.has(Scholarship) && (has("hoc bong") || has("hbkk") || has("scholarship")))
+            || (p.has(Fees) && (has("hoc phi") || has("tin dung")));
+    }
+    p.has(match post.topic {
+        t if t == TOPICS[0] => Academic,
+        t if t == TOPICS[2] => Graduation,
+        t if t == TOPICS[3] => Admin,
+        t if t == TOPICS[4] => Events,
+        _ => General,
+    })
+}
+
+pub(crate) fn alerts(
+    studies: &Studies,
+    sites: &[Site],
+    p: &crate::alerts::Preferences,
+    quiet: bool,
+    pending: &mut reminders::Pending,
+) -> Result<()> {
+    use crate::alerts::Flag::*;
+    let path = platform::data_dir().join("news-alerts.json");
+    if !p.has(Enabled) || !p.has(News) {
+        if path.exists() {
+            pending.store(path, &())?;
+        }
+        return Ok(());
+    }
+    let now = Local::now().timestamp();
+    let previous: Option<(i64, Vec<String>)> = fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
+    if previous
+        .as_ref()
+        .is_some_and(|(at, _)| (0..1800).contains(&(now - at)))
+    {
+        return Ok(());
+    }
+    let mut posts = fetch(1)?;
+    if posts.is_empty() {
+        return Ok(());
+    }
+    let mut unique = std::collections::BTreeSet::new();
+    posts.retain(|post| unique.insert(post.link.clone()));
+    let mut links: Vec<_> = posts.iter().map(|post| post.link.clone()).collect();
+    if let Some((_, seen)) = previous {
+        let new: Vec<_> = posts
+            .iter()
+            .filter(|post| !seen.contains(&post.link))
+            .collect();
+        let year = if !new.is_empty() && !p.has(AllStudents) {
+            detect(sites.to_vec()).ok().flatten()
+        } else {
+            None
+        };
+        for post in new
+            .into_iter()
+            .rev()
+            .filter(|post| wanted(post, p, studies, year))
+        {
+            pending.queue(
+                (
+                    now,
+                    "Tin trường".into(),
+                    format!(
+                        "{}\n{} · {}",
+                        post.title,
+                        post.topic,
+                        post.date.format("%d/%m/%Y")
+                    ),
+                    post.link.clone(),
+                    "Mở bài gốc để xem nội dung và tệp đính kèm.".into(),
+                ),
+                quiet,
+            );
+        }
+        for link in seen {
+            if !links.contains(&link) {
+                links.push(link);
+            }
+        }
+        links.truncate(CACHE_LIMIT);
+    }
+    pending.store(path, &(now, links))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -872,6 +1019,26 @@ mod tests {
         <category><![CDATA[Học bổng]]></category>
     </item></channel></rss>"#;
 
+    #[test]
+    fn topic_and_keyword_rules_respect_group_and_master_switches() {
+        use crate::alerts::{Flag::*, Preferences};
+        let mut prefs = Preferences::default();
+        prefs.flags.remove(&Scholarship);
+        let studies = Studies::default();
+        let post = parse(SAMPLE).unwrap().remove(0);
+        assert!(!wanted(&post, &prefs, &studies, None));
+        let fees = parse(&SAMPLE.replace("Học bổng", "Học phí"))
+            .unwrap()
+            .remove(0);
+        assert!(wanted(&fees, &prefs, &studies, None));
+        prefs.keywords = " ,toeic, fit ".into();
+        assert!(wanted(&post, &prefs, &studies, None));
+        prefs.flags.remove(&News);
+        assert!(!wanted(&post, &prefs, &studies, None));
+        prefs.flags.insert(News);
+        prefs.flags.remove(&Enabled);
+        assert!(!wanted(&post, &prefs, &studies, None));
+    }
     #[test]
     fn only_school_posts_with_valid_dates() {
         let items = parse(SAMPLE).unwrap();

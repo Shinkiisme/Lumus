@@ -542,6 +542,7 @@ dependencies = [
  "reqwest",
  "roxmltree 0.21.3",
  "rpassword",
+ "serde",
  "serde_json",
  "tokio",
  "unicode-normalization",

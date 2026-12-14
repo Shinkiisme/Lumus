@@ -1,10 +1,11 @@
+use crate::alerts::{Flag::*, NONE, Preferences, window};
 use crate::platform::{data_dir, notify};
 use crate::{
     DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, STATUS, Site,
     agenda::{self, Status, night_note},
     check, client, login, request,
 };
-use chrono::Local;
+use chrono::{Local, Timelike};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,7 +19,8 @@ type History = BTreeMap<u64, (i64, i64)>;
 pub type Notice = (i64, String, String, String, String);
 type State = (std::path::PathBuf, Vec<u8>);
 #[derive(Default)]
-struct Pending {
+pub(crate) struct Pending {
+    silent: Vec<Notice>,
     notices: Vec<Notice>,
     files: Vec<State>,
 }
@@ -31,7 +33,7 @@ fn filename(site: Site, kind: &str, account: u64) -> String {
     }
 }
 const KEPT: usize = 5;
-const UNNOTIFIED: i64 = 25;
+
 const STATE_ERROR: &str = "Không đọc hoặc ghi được lịch sử nhắc hạn.";
 
 pub(crate) fn html_text(html: &str) -> String {
@@ -93,18 +95,21 @@ pub(crate) fn assign_page(site: Site, a: &Value) -> (String, String) {
     (link, description)
 }
 
-fn window(left: i64) -> i64 {
-    if left <= 24 * 3600 { 24 } else { UNNOTIFIED }
-}
-
-fn plan(previous: Option<(i64, i64)>, due: i64, now: i64) -> Option<&'static str> {
+fn plan(
+    previous: Option<(i64, i64)>,
+    due: i64,
+    now: i64,
+    prefs: &Preferences,
+) -> Option<&'static str> {
     if due <= now {
         return None;
     }
+    // Older versions used 25 as the sentinel above their single 24-hour threshold.
+    let previous = previous.map(|(at, sent)| (at, if sent == 25 { NONE } else { sent }));
     match previous {
         None => Some("Bài tập mới"),
         Some((old, _)) if old != due => Some("Hạn nộp đã thay đổi"),
-        Some((_, sent)) if window(due - now) < sent => Some("Sắp đến hạn"),
+        Some((_, sent)) if window(due - now, &prefs.task_hours) < sent => Some("Sắp đến hạn"),
         _ => None,
     }
 }
@@ -182,7 +187,8 @@ fn record(path: &std::path::Path, notice: Notice) -> Result<()> {
 }
 
 pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    let temp = path.with_extension("tmp");
+    // The desktop and reminder service can refresh the exam cache concurrently.
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
     let mut file = File::create(&temp).map_err(|_| STATE_ERROR)?;
     file.write_all(bytes)
         .and_then(|_| file.flush())
@@ -201,19 +207,46 @@ pub fn run() -> Result<()> {
         .open(dir.join("reminders.lock"))
         .map_err(|_| STATE_ERROR)?;
     lock.try_lock().map_err(|_| "Đang kiểm tra nhắc hạn.")?;
-    let mut mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
+    let original_mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
+    let mut mask = original_mask;
     let mut pending = Pending::default();
     let mut result = Ok(());
-    let active = crate::synced_sites(&crate::Studies::saved(), &crate::saved_off());
+    let prefs = Preferences::load()?;
+    let studies = crate::Studies::saved();
+    let active = crate::synced_sites(&studies, &crate::saved_off());
+    let quiet = prefs.quiet(Local::now().hour());
     for (index, site) in SITES.into_iter().enumerate() {
         if !active.contains(&site) {
             continue;
         }
-        let sync_result = login::saved(site)
-            .and_then(|token| token.map(|token| sync(&dir, site, &token)).transpose());
-        if let Err(e) = pending.collect(index, sync_result, &mut mask, notify) {
+        let sync_result = login::saved(site).and_then(|token| {
+            token
+                .map(|token| sync(&dir, site, &token, &prefs, quiet))
+                .transpose()
+        });
+        if let Err(e) = pending.collect(index, sync_result, &mut mask, |title, body, id| {
+            if prefs.has(Enabled) && !quiet {
+                notify(title, body, id)
+            } else {
+                Ok(())
+            }
+        }) {
             eprintln!("{}: {e}", site.name);
             result = Err(e);
+        }
+    }
+    if !prefs.has(Enabled) || quiet {
+        mask = original_mask;
+    }
+    if studies
+        .faculty
+        .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some())
+    {
+        if let Err(e) = crate::ui::exams::alerts(&studies, &active, &prefs, quiet, &mut pending) {
+            eprintln!("Lịch thi: {e}");
+        }
+        if let Err(e) = crate::ui::news::alerts(&studies, &active, &prefs, quiet, &mut pending) {
+            eprintln!("Tin trường: {e}");
         }
     }
     if lock.set_len(mask).is_err() {
@@ -237,7 +270,7 @@ pub fn run() -> Result<()> {
     if !pending.notices.is_empty() {
         println!("Đã gộp {} thông báo.", pending.notices.len());
     }
-    for notice in pending.notices {
+    for notice in pending.silent.into_iter().chain(pending.notices) {
         if let Err(e) = record(&dir.join("notices.json"), notice) {
             eprintln!("{e}");
         }
@@ -246,6 +279,27 @@ pub fn run() -> Result<()> {
 }
 
 impl Pending {
+    #[cfg(test)]
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        (self.notices.len(), self.silent.len())
+    }
+    pub(crate) fn queue(&mut self, notice: Notice, silent: bool) {
+        if silent {
+            self.silent.push(notice)
+        } else {
+            self.notices.push(notice)
+        }
+    }
+    pub(crate) fn store(
+        &mut self,
+        path: std::path::PathBuf,
+        data: &impl serde::Serialize,
+    ) -> Result<()> {
+        self.files
+            .push((path, serde_json::to_vec(data).map_err(|_| STATE_ERROR)?));
+        Ok(())
+    }
+
     fn collect(
         &mut self,
         index: usize,
@@ -257,14 +311,19 @@ impl Pending {
         let bit = 1 << index;
         match result {
             Ok(Some(data)) => {
-                for (at, kind, body, link, content) in data.notices {
-                    self.notices.push((
-                        at,
-                        kind,
-                        format!("{} · {body}", SITES[index].name),
-                        link,
-                        content,
-                    ));
+                for (silent, list) in [(false, data.notices), (true, data.silent)] {
+                    for (at, kind, body, link, content) in list {
+                        self.queue(
+                            (
+                                at,
+                                kind,
+                                format!("{} · {body}", SITES[index].name),
+                                link,
+                                content,
+                            ),
+                            silent,
+                        );
+                    }
                 }
                 self.files.extend(data.files);
                 *mask &= !bit;
@@ -370,7 +429,13 @@ fn forums(
     Ok((path, bytes))
 }
 
-fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
+fn sync(
+    dir: &std::path::Path,
+    site: Site,
+    token: &str,
+    prefs: &Preferences,
+    quiet: bool,
+) -> Result<Pending> {
     let client = client()?;
     let fetch = |method: &str, id| {
         let data = request(site, &client, token, method, id)?;
@@ -394,6 +459,13 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
         }
         Ok(state) => Some(state),
     };
+    let mut pending = Pending::default();
+    if prefs.has(Enabled) && prefs.has(Forum) {
+        for n in batch.drain(..) {
+            pending.queue(n, quiet);
+        }
+    }
+    batch.clear();
     let undated_path = dir.join(filename(site, "assigns", account));
     let seen: Option<BTreeSet<u64>> = match fs::read(&undated_path) {
         Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?),
@@ -401,6 +473,11 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
         Err(_) => return Err(STATE_ERROR),
     };
     let seen = undated(site, &list, seen.as_ref(), &mut batch);
+    if prefs.allows(Deadline, NewTask) {
+        for n in batch {
+            pending.queue(n, quiet);
+        }
+    }
     let mut fresh_items = items;
     let mut history: History = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
@@ -410,7 +487,7 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
             let initial = fresh_items
                 .drain(..)
                 .filter(|i| i.due > now)
-                .map(|i| (i.id, (i.due.and_utc().timestamp(), UNNOTIFIED)))
+                .map(|i| (i.id, (i.due.and_utc().timestamp(), NONE)))
                 .collect::<History>();
             println!("Đã ghi nhận {} hạn nộp hiện có.", initial.len());
             initial
@@ -421,7 +498,7 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
         let due = item.due.and_utc().timestamp();
         let now = Local::now().naive_local().and_utc().timestamp();
         let old = history.get(&item.id).copied();
-        let Some(kind) = plan(old, due, now) else {
+        let Some(kind) = plan(old, due, now, prefs) else {
             continue;
         };
         let status = if item.status == Status::Pending {
@@ -440,11 +517,18 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
         if left <= 0 {
             continue;
         }
-        let mut mark = window(left);
+        let mut mark = window(left, &prefs.task_hours);
         if status == Status::Unknown && old.is_some_and(|(date, _)| date == due) {
             continue;
         }
-        if status != Status::Submitted {
+        let event = match old {
+            None => NewTask,
+            Some((d, _)) if d != due => ChangedTask,
+            _ => DueTask,
+        };
+        if status == Status::Submitted {
+            mark = 0;
+        } else if prefs.allows(Deadline, event) {
             let note = if status == Status::Unknown {
                 " · Cần kiểm tra trạng thái"
             } else {
@@ -455,15 +539,18 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
                 due = format!("{due} ({night})");
             }
             let body = format!("{}\n{} · {due}{note}", item.title, item.course);
-            batch.push((
-                chrono::Utc::now().timestamp(),
-                kind.to_string(),
-                body,
-                item.page,
-                item.description,
-            ));
-        } else {
-            mark = 0
+            pending.queue(
+                (
+                    chrono::Utc::now().timestamp(),
+                    kind.to_string(),
+                    body,
+                    item.page,
+                    item.description,
+                ),
+                quiet && !(prefs.has(Urgent) && left <= 3600),
+            );
+        } else if event != DueTask && prefs.has(DueTask) {
+            mark = NONE;
         }
         history.insert(item.id, (due, mark));
     }
@@ -475,10 +562,8 @@ fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
         ),
     ];
     files.extend(forum_state);
-    Ok(Pending {
-        notices: batch,
-        files,
-    })
+    pending.files = files;
+    Ok(pending)
 }
 
 #[cfg(test)]
@@ -511,6 +596,7 @@ mod tests {
         assert_eq!(alerts.len(), 1);
         assert!(alerts[0].contains("HCMUS"));
         let success = Pending {
+            silent: vec![],
             notices: vec![(0, "New".into(), "Lab".into(), "".into(), "".into())],
             files: vec![("fit.json".into(), vec![1])],
         };
@@ -595,7 +681,21 @@ mod tests {
         assert_eq!(topics, [(3, "new".into(), "B".into())]);
     }
     #[test]
+    fn multiple_thresholds_migrate_old_unsent_state_and_skip_duplicates() {
+        let mut prefs = Preferences::default();
+        prefs.preset(crate::alerts::Mode::Full);
+        for (prior, hour) in [(25, 72), (72, 24), (24, 6), (6, 1)] {
+            let due = hour * 3600;
+            assert_eq!(
+                plan(Some((due, prior)), due, 0, &prefs),
+                Some("Sắp đến hạn")
+            );
+            assert_eq!(plan(Some((due, hour)), due, 0, &prefs), None);
+        }
+    }
+    #[test]
     fn new_changed_or_24h() {
+        let plan = |old, due, now| super::plan(old, due, now, &Preferences::default());
         assert_eq!(plan(None, 90000, 0), Some("Bài tập mới"));
         assert_eq!(plan(None, 100, 100), None);
         assert_eq!(plan(Some((86401, 25)), 86401, 0), None);
