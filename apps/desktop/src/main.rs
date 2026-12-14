@@ -406,11 +406,49 @@ fn run() -> Result<()> {
     }
 }
 
+// Just loading NVIDIA's driver wakes its card. Where another card draws the window that slows
+// the start, and closing hangs while the card wakes once more.
+// shortcut: assumes the other card has a Vulkan driver; without one the CPU draws.
+#[cfg(target_os = "linux")]
+const NO_NVIDIA: (&str, &str) = ("VK_LOADER_DRIVERS_DISABLE", "*nvidia*");
+
+#[cfg(target_os = "linux")]
+fn spare_nvidia(vendors: &[String]) -> bool {
+    let nvidia = |v: &String| v.trim() == "0x10de";
+    vendors.iter().any(nvidia) && !vendors.iter().all(nvidia)
+}
+
+#[cfg(target_os = "linux")]
+fn graphics_vendors() -> Vec<String> {
+    std::fs::read_dir("/sys/class/drm")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|card| std::fs::read_to_string(card.path().join("device/vendor")).ok())
+        .collect()
+}
+
+// Programs opened from here, such as the browser, keep the use of every card.
+#[cfg(target_os = "linux")]
+fn launch_context() -> gio::AppLaunchContext {
+    use gio::prelude::AppLaunchContextExt;
+    let context = gio::AppLaunchContext::new();
+    if env::var(NO_NVIDIA.0).is_ok_and(|value| value == NO_NVIDIA.1) {
+        context.unsetenv(NO_NVIDIA.0);
+    }
+    context
+}
+
 fn main() -> ExitCode {
     // One graphics API on the built-in GPU: probing them all costs memory, and a list of
     // deadlines does not need the second GPU. Without it the window is drawn on the CPU.
     let api = if cfg!(windows) { "dx12" } else { "vulkan" };
-    for (name, value) in [("WGPU_POWER_PREF", "low"), ("WGPU_BACKEND", api)] {
+    let mut defaults = vec![("WGPU_POWER_PREF", "low"), ("WGPU_BACKEND", api)];
+    #[cfg(target_os = "linux")]
+    if spare_nvidia(&graphics_vendors()) {
+        defaults.push(NO_NVIDIA);
+    }
+    for (name, value) in defaults {
         if env::var_os(name).is_none() {
             // SAFETY: nothing else is running yet to read the environment at the same time.
             unsafe { env::set_var(name, value) };
@@ -486,6 +524,15 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nvidia_is_skipped_only_beside_another_card() {
+        let cards = |v: &[&str]| v.iter().map(|v| v.to_string()).collect::<Vec<_>>();
+        assert!(spare_nvidia(&cards(&["0x8086\n", "0x10de\n"])));
+        assert!(!spare_nvidia(&cards(&["0x10de\n", "0x10de\n"])));
+        assert!(!spare_nvidia(&cards(&["0x1002\n"])));
+        assert!(!spare_nvidia(&[]));
+    }
     #[test]
     fn verification_accepts_empty_and_team_only_accounts() {
         for list in [
