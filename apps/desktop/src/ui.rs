@@ -94,7 +94,7 @@ const ASSIGNMENTS: Section = Section("assignments");
 const EXAMS: Section = Section("exams");
 const NO_MAJOR: &str = "Không chọn ngành";
 const SECTIONS: &[(Section, &str, &str)] = &[
-    (ASSIGNMENTS, "draft", "Bài tập"),
+    (ASSIGNMENTS, "draft", "Deadline"),
     (EXAMS, "clock", "Lịch thi"),
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1513,9 +1513,11 @@ impl App {
         ))
         .width(32)
         .height(32);
-        let brand = row![logo, label("CourseFlow", 21, p.ink).font(BOLD)]
-            .spacing(9)
-            .align_y(Center);
+        // A narrow header gives the name's room to the section tabs.
+        let mut brand = row![logo].spacing(9).align_y(Center);
+        if !small {
+            brand = brand.push(label("CourseFlow", 21, p.ink).font(BOLD));
+        }
         // Say what it looks through: the narrow field has room for less.
         let hint = if small {
             "Tìm bài, môn"
@@ -1563,8 +1565,17 @@ impl App {
             )
             .padding(0)
         };
+        let mut tabs = Row::new().spacing(4).height(Fill);
+        // The first run has nowhere else to go yet.
+        if self.preview || self.ready() {
+            for &(section, symbol, name) in SECTIONS {
+                tabs = tabs.push(self.tab(p, section, symbol, name));
+            }
+        }
         let bar = row![
             brand,
+            space().width(if small { 0 } else { 12 }),
+            tabs,
             gap(),
             mouse_area(field).on_press(Msg::Focus),
             page_button("bell", Msg::Inbox, self.page == Page::Inbox),
@@ -1572,12 +1583,44 @@ impl App {
             page_button("gear", Msg::Settings, self.page == Page::Settings),
         ]
         .spacing(10)
+        .height(Fill)
         .align_y(Center);
         container(container(bar).max_width(1176))
             .padding([0, self.pad()])
             .center_x(Fill)
             .center_y(75)
             .style(move |_| panel(p.bar, 0))
+            .into()
+    }
+    fn tab(&self, p: Colors, section: Section, symbol: &str, name: &'static str) -> El<'static> {
+        let selected = self.page == Page::Agenda && self.section == section;
+        let ink = if selected { p.blue } else { p.muted };
+        let words = label(name, 14, ink).font(if selected { BOLD } else { FONT });
+        let content = row![icon(symbol, 16, ink), words]
+            .spacing(8)
+            .align_y(Center);
+        let msg = Msg::Section(section);
+        let press = p
+            .btn(container(content).center_y(Fill), msg.clone(), CLEAR)
+            .padding([0, if self.width < 850. { 8 } else { 12 }])
+            .height(Fill)
+            .on_press_maybe((!selected).then_some(msg));
+        let underline = container(space())
+            .width(Fill)
+            .height(if selected { 3 } else { 1 })
+            .style(move |_| {
+                panel(
+                    if selected {
+                        p.blue
+                    } else {
+                        p.rule.scale_alpha(0.55)
+                    },
+                    0,
+                )
+            });
+        column![press, underline]
+            .width(iced::Length::Shrink)
+            .height(Fill)
             .into()
     }
     fn pad(&self) -> u16 {
@@ -1754,7 +1797,7 @@ impl App {
                 panel(p.sky.scale_alpha(alpha), 12)
                     .border(border::rounded(12).width(1).color(faded.line))
             });
-            if self.width < 1000. {
+            if compact {
                 column![container(heading).center_y(48), track]
             } else {
                 column![container(heading.push(gap()).push(track)).center_y(48)]
@@ -1824,43 +1867,7 @@ impl App {
             book_scroll =
                 book_scroll.on_scroll(move |v| Msg::Scroll(cursor, v.absolute_offset_reversed().y));
         }
-        let mut layout = Row::new().spacing(if compact { 16 } else { 24 });
-        if agenda {
-            let mut nav = Column::new()
-                .spacing(4)
-                .width(if compact { 64 } else { 144 });
-            for &(section, symbol, name) in SECTIONS {
-                let selected = self.section == section;
-                let ink = if selected { faded.blue } else { faded.muted };
-                let symbol = icon(symbol, 20, ink);
-                let content: El<'_> = if compact {
-                    column![symbol, label(name, 12, ink)]
-                        .width(Fill)
-                        .align_x(Center)
-                        .spacing(4)
-                        .into()
-                } else {
-                    row![symbol, label(name, 15, ink)]
-                        .align_y(Center)
-                        .spacing(12)
-                        .into()
-                };
-                let msg = Msg::Section(section);
-                nav = nav.push(
-                    faded
-                        .btn(
-                            content,
-                            msg.clone(),
-                            if selected { faded.next } else { CLEAR },
-                        )
-                        .padding(if compact { 8 } else { 12 })
-                        .width(Fill)
-                        .on_press_maybe((!selected).then_some(msg)),
-                );
-            }
-            layout = layout.push(container(nav).padding(padding::top(32)));
-        }
-        layout = layout.push(book_scroll);
+        let mut layout = row![book_scroll].spacing(if compact { 16 } else { 32 });
         if agenda || self.page == Page::Inbox {
             let panel_content = |content: El<'a>| {
                 container(content)
