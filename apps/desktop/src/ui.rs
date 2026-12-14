@@ -888,9 +888,9 @@ impl App {
                 return Task::none();
             }
             Msg::Snapshot(shot) => {
-                // The theme button sits at the right end of the centred header bar.
+                // The theme button sits one button in from the right end of the centred header bar.
                 let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
-                let button = ((self.width + bar) / 2. - 20., 37.5);
+                let button = ((self.width + bar) / 2. - 70., 37.5);
                 self.switch_theme();
                 self.frame = Instant::now();
                 self.reveal = Some(Reveal::new(shot, button, self.frame));
@@ -1333,9 +1333,9 @@ impl App {
             brand,
             gap(),
             mouse_area(field).on_press(Msg::Focus),
-            page_button("gear", Msg::Settings, self.page == Page::Settings),
             page_button("bell", Msg::Inbox, self.page == Page::Inbox),
             p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle),
+            page_button("gear", Msg::Settings, self.page == Page::Settings),
         ]
         .spacing(10)
         .align_y(Center);
