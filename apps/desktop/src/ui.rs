@@ -533,7 +533,7 @@ impl App {
                 return Task::none();
             }
             Msg::Open(link) => {
-                if platform::open_url(&link).is_err() {
+                if !agenda::browser_url(&link).is_some_and(|url| platform::open_url(&url).is_ok()) {
                     self.error = Some("Không mở được trình duyệt.".into());
                 }
                 return Task::none();
@@ -1970,14 +1970,14 @@ impl App {
     }
     fn dialog<'a>(&self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
         let (symbol, state) = i.status.label();
-        let content = column![
-            row![
-                icon(course_icon(idx), 18, p.blue),
-                label(&i.course, 15, p.muted).width(Fill),
-                p.square("close", Msg::Close)
-            ]
-            .align_y(Center)
-            .spacing(10),
+        let header = row![
+            icon(course_icon(idx), 18, p.blue),
+            label(&i.course, 15, p.muted).width(Fill),
+            p.square("close", Msg::Close)
+        ]
+        .align_y(Center)
+        .spacing(10);
+        let mut body = column![
             label(&i.title, 24, p.ink).font(BOLD),
             line(p.line),
             row![
@@ -2011,11 +2011,44 @@ impl App {
                 )
             ]
             .align_y(Center)
-            .spacing(9)
+            .spacing(9),
+            line(p.line),
         ]
-        .spacing(22);
-        container(content)
-            .width(496)
+        .spacing(16);
+        // Above the description, which can be long enough to hide them.
+        if !i.links.is_empty() {
+            body = body.push(label("Tệp và liên kết", 14, p.muted).font(BOLD));
+            for (name, url) in &i.links {
+                // Others write these names, so say where each one really goes.
+                let host = reqwest::Url::parse(url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(String::from))
+                    .unwrap_or_default();
+                let link = column![label(name, 14, p.blue), label(host, 12, p.muted)].spacing(2);
+                body = body.push(p.btn(link, Msg::Open(url.clone()), p.next).width(Fill));
+            }
+        }
+        let text = if i.description.is_empty() {
+            "Không có mô tả."
+        } else {
+            &i.description
+        };
+        body = body.push(label(text, 15, p.ink));
+        let mut card = column![
+            header,
+            container(scrollable(container(body).padding(padding::right(14))))
+                .max_height((self.height - 230.).clamp(120., 440.))
+        ]
+        .spacing(16);
+        if !i.page.is_empty() {
+            card = card.push(p.btn(
+                label("Mở trên Courses", 14, p.blue),
+                Msg::Open(i.page.clone()),
+                p.next,
+            ));
+        }
+        container(card)
+            .width(560)
             .padding(26)
             .style(move |_| {
                 panel(p.sky.scale_alpha(p.ink.a), 18)
