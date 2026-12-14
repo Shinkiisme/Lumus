@@ -54,7 +54,6 @@ enum Msg {
     MoveSuggestion(isize),
     ChooseSuggestion,
     DismissSuggestions,
-    Course(String),
     Focus,
     Escape,
     Reset,
@@ -782,8 +781,8 @@ impl App {
             Msg::ChooseSuggestion => {
                 if let Some(index) = self.suggestion {
                     let rows = self.suggestions();
-                    if let Some(row) = rows.get(index).or_else(|| rows.last()) {
-                        return self.update(row.action());
+                    if let Some(item) = rows.get(index).or_else(|| rows.last()) {
+                        return self.update(Msg::Detail(item.key()));
                     }
                 }
                 return Task::none();
@@ -791,10 +790,6 @@ impl App {
             Msg::DismissSuggestions => {
                 self.suggestion = None;
                 return Task::none();
-            }
-            Msg::Course(name) => {
-                self.query = name;
-                self.suggestion = None;
             }
             Msg::Detail(id) => {
                 self.suggestion = None;
@@ -978,40 +973,19 @@ impl App {
             rank => rank.is_some(),
         }
     }
-    fn suggestions(&self) -> Vec<Suggestion<'_>> {
+    // Assignments only: typing a course's name lists that course's assignments.
+    fn suggestions(&self) -> Vec<&Item> {
         let q = normalize(&self.query);
-        let mut courses = std::collections::BTreeSet::new();
-        let mut rows = Vec::new();
-        for i in self.items.iter().filter(|i| self.visible(i)) {
-            let course = score(&q, &i.course);
-            // Items are in deadline order, so the first occurrence is the nearest.
-            if let Some(rank) = course
-                && courses.insert(&i.course)
-            {
-                rows.push((rank, i.due, Suggestion::Course(&i.course)));
-            }
-            if let Some(rank) = score(&q, &i.title).max(course) {
-                rows.push((rank, i.due, Suggestion::Assignment(i)));
-            }
-        }
-        rows.sort_by_key(|&(rank, due, _)| (std::cmp::Reverse(rank), due));
+        let mut rows: Vec<_> = self
+            .items
+            .iter()
+            .filter_map(|i| Some((self.rank(i, &q)?, i)))
+            .collect();
+        rows.sort_by_key(|&(rank, i)| (std::cmp::Reverse(rank), i.due));
         if rows.first().is_some_and(|row| row.0 > TYPO) {
             rows.retain(|row| row.0 > TYPO);
         }
-        rows.into_iter().take(5).map(|(_, _, row)| row).collect()
-    }
-}
-
-enum Suggestion<'a> {
-    Course(&'a str),
-    Assignment(&'a Item),
-}
-impl Suggestion<'_> {
-    fn action(&self) -> Msg {
-        match self {
-            Self::Course(name) => Msg::Course(name.to_string()),
-            Self::Assignment(i) => Msg::Detail(i.key()),
-        }
+        rows.into_iter().take(5).map(|(_, i)| i).collect()
     }
 }
 
@@ -1296,31 +1270,25 @@ impl App {
         if rows.is_empty() {
             list = list.push(container(label("Không có gợi ý phù hợp", 12, p.muted)).padding(4));
         }
-        for (n, suggestion) in rows.into_iter().enumerate() {
-            let action = suggestion.action();
+        for (n, i) in rows.into_iter().enumerate() {
             let ink = if n == selected { p.blue } else { p.ink };
             let line = |s, size, color| {
                 container(label(s, size, color).wrapping(text::Wrapping::None))
                     .width(Fill)
                     .clip(true)
             };
-            let content = match suggestion {
-                Suggestion::Course(name) => {
-                    column![line(name, 13, ink), label("Môn học", 11, p.muted)]
-                }
-                Suggestion::Assignment(i) => column![
-                    line(&i.title, 13, ink),
-                    row![
-                        line(&i.course, 11, p.muted),
-                        label(i.due.format("%d/%m").to_string(), 11, p.muted)
-                    ]
-                    .spacing(4)
-                ],
-            };
+            let content = column![
+                line(&i.title, 13, ink),
+                row![
+                    line(&i.course, 11, p.muted),
+                    label(i.due.format("%d/%m").to_string(), 11, p.muted)
+                ]
+                .spacing(4)
+            ];
             list = list.push(
                 p.btn(
                     content.spacing(3),
-                    action,
+                    Msg::Detail(i.key()),
                     if n == selected { p.tint } else { CLEAR },
                 )
                 .padding([7, 6])
@@ -2045,7 +2013,7 @@ mod tests {
     }
 
     #[test]
-    fn suggestions_choose_courses_and_assignments() {
+    fn a_course_name_suggests_its_assignments() {
         let mut app = many_items();
         app.day = Some(app.items[0].due.date().succ_opt().unwrap());
         for item in &mut app.items {
@@ -2054,15 +2022,16 @@ mod tests {
         app.items[0].status = Status::Submitted;
         let _ = app.update(Msg::Search("ctdl".into()));
         assert_eq!(app.suggestions().len(), 5);
-        let _ = app.update(Msg::ChooseSuggestion);
-        assert_eq!(app.query, "Cấu trúc dữ liệu");
-        assert_eq!(app.suggestion, None);
-        let _ = app.update(Msg::Search("ctdl".into()));
+        assert!(
+            app.suggestions()
+                .iter()
+                .all(|i| i.status != Status::Submitted)
+        );
         for step in [1, 1, -1] {
             let _ = app.update(Msg::MoveSuggestion(step));
         }
         let _ = app.update(Msg::ChooseSuggestion);
-        assert_eq!(app.detail, Some(app.items[1].key()));
+        assert_eq!(app.detail, Some(app.items[2].key()));
         assert_eq!(app.suggestion, None);
     }
 
@@ -2076,8 +2045,7 @@ mod tests {
         }
         let _ = app.update(Msg::Search("lab".into()));
         let rows = app.suggestions();
-        assert!(matches!(rows[0], Suggestion::Assignment(i) if i.id == 2));
-        assert!(matches!(rows[1], Suggestion::Assignment(i) if i.id == 3));
+        assert_eq!((rows[0].id, rows[1].id), (2, 3));
         assert_eq!(app.items[0].id, 1);
         let _ = app.update(Msg::Sync(SITES[0], false));
         assert!(app.suggestions().is_empty());
