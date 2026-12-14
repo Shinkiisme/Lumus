@@ -1684,14 +1684,14 @@ impl App {
         // The first run has nowhere else to go yet.
         if self.preview || self.ready() {
             for &(section, symbol, name) in SECTIONS {
-                tabs = tabs.push(p.tip(
-                    self.tab(p, section, symbol, name),
-                    if section == ASSIGNMENTS {
-                        "Ctrl+1"
-                    } else {
-                        "Ctrl+2"
-                    },
-                ));
+                let tip = if section == ASSIGNMENTS {
+                    "Ctrl+1"
+                } else {
+                    "Ctrl+2"
+                };
+                // Centred outside the tooltip, so it opens under the tab and not under the header.
+                let tab = p.tip(self.tab(p, section, symbol, name), tip);
+                tabs = tabs.push(container(tab).center_y(Fill));
             }
         }
         let bar = row![
@@ -1764,7 +1764,7 @@ impl App {
                     ..Default::default()
                 }
             });
-        container(press).center_y(Fill).into()
+        press.into()
     }
     fn base_page(&self) -> Page {
         if self.page == Page::Settings {
