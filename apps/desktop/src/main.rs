@@ -513,6 +513,21 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
     }
     verify_token(token.trim())
 }
+
+fn remove_user_dirs(config: &std::path::Path, data: &std::path::Path, errors: &mut Vec<String>) {
+    for dir in [config, data] {
+        if !dir.is_absolute()
+            || !matches!(
+                dir.file_name().and_then(|n| n.to_str()),
+                Some("courseflow" | "CourseFlow")
+            )
+            || std::fs::remove_dir_all(dir).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+        {
+            errors.push(format!("Không xoá được {}.", dir.display()));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

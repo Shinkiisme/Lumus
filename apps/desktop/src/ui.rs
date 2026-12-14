@@ -50,6 +50,10 @@ enum Msg {
     Program(Program),
     Back,
     Settings,
+    Uninstall,
+    ConfirmUninstall,
+    Uninstalled(Result<Vec<String>>),
+    Exit,
     Sync(Site, bool),
     Connected(Site, Result<()>),
     Loaded(Result<[Result<Option<Vec<Item>>>; SITES.len()]>),
@@ -90,7 +94,14 @@ enum Page {
     Inbox,
 }
 
+enum Uninstall {
+    Confirm,
+    Running,
+    Failed(String),
+}
+
 struct App {
+    uninstall: Option<Uninstall>,
     preview: bool,
     dark: bool,
     group: Group,
@@ -481,6 +492,7 @@ impl App {
             } else {
                 reminders::recent()
             },
+            uninstall: None,
             page: Page::Agenda,
             reading: None,
             enter: enter(Instant::now()),
@@ -572,6 +584,21 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if matches!(
+            self.uninstall,
+            Some(Uninstall::Running | Uninstall::Failed(_))
+        ) && !matches!(msg, Msg::Uninstalled(_) | Msg::Frame(_) | Msg::Exit)
+        {
+            return Task::none();
+        }
+        if self.uninstall.is_some()
+            && matches!(
+                msg,
+                Msg::Focus | Msg::External(_) | Msg::Search(_) | Msg::ChooseSuggestion
+            )
+        {
+            return Task::none();
+        }
         if self.again && matches!(msg, Msg::Loaded(_) | Msg::Checked(..)) {
             self.busy = false;
             return self.update(Msg::Reload);
@@ -595,7 +622,7 @@ impl App {
                 self.enter = enter(self.frame);
                 self.fresh.clear();
             }
-            Msg::Detail(_) | Msg::Read(_) => {
+            Msg::Detail(_) | Msg::Read(_) | Msg::Uninstall => {
                 self.frame = Instant::now();
                 self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
             }
@@ -894,6 +921,42 @@ impl App {
                 self.detail = Some(id);
                 return self.check_page();
             }
+            Msg::Uninstall => {
+                if self.page == Page::Settings {
+                    self.uninstall = Some(Uninstall::Confirm);
+                }
+                return Task::none();
+            }
+            Msg::ConfirmUninstall => {
+                if matches!(self.uninstall, Some(Uninstall::Confirm)) && self.connecting.is_none() {
+                    if self.preview {
+                        self.uninstall = None;
+                    } else {
+                        self.uninstall = Some(Uninstall::Running);
+                        return worker(
+                            || {
+                                exams::stop_saves();
+                                Ok(crate::login::uninstall())
+                            },
+                            Msg::Uninstalled,
+                        );
+                    }
+                }
+                return Task::none();
+            }
+            Msg::Uninstalled(result) => {
+                let errors = result.unwrap_or_else(|e| vec![e.into()]);
+                if errors.is_empty() {
+                    return iced::exit();
+                }
+                self.uninstall = Some(Uninstall::Failed(errors.join("\n")));
+                return Task::none();
+            }
+            Msg::Exit => return iced::exit(),
+            Msg::Close | Msg::Escape if self.uninstall.is_some() => {
+                self.uninstall = None;
+                return Task::none();
+            }
             Msg::Close => {
                 self.reading = None;
                 self.detail = None;
@@ -1180,6 +1243,7 @@ struct Colors {
     muted: Color,
     rule: Color,
     blue: Color,
+    danger: Color,
     tint: Color,
     next: Color,
     bar: Color,
@@ -1193,6 +1257,7 @@ const DARK: Colors = Colors {
     muted: color!(0xafb3c1),
     rule: color!(0x767a88),
     blue: color!(0xa7ccff),
+    danger: color!(0xff9999),
     tint: color!(0x354257),
     next: color!(0x2b303c),
     bar: color!(0x202127),
@@ -1206,6 +1271,7 @@ const LIGHT: Colors = Colors {
     muted: color!(0x64676e),
     rule: color!(0xc9cbd0),
     blue: color!(0x1d5fbf),
+    danger: color!(0xb42328),
     tint: color!(0xeaf3ff),
     next: color!(0xeaf3ff),
     bar: Color::WHITE,
@@ -1237,6 +1303,7 @@ impl Colors {
             &mut self.ink,
             &mut self.muted,
             &mut self.blue,
+            &mut self.danger,
             &mut self.rule,
             &mut self.line,
             &mut self.tint,
@@ -1792,7 +1859,10 @@ impl App {
                 .style(move |_| panel(Color::from_rgba8(23, 24, 33, 0.65 * t), 0));
             opaque(mouse_area(backdrop).on_press(Msg::Close))
         };
-        if let Some(notice) = &self.reading {
+        if let Some(state) = &self.uninstall {
+            page.push(modal(self.uninstall_dialog(p.fade(t), state)))
+                .into()
+        } else if let Some(notice) = &self.reading {
             page.push(modal(self.reader(p.fade(t), notice))).into()
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             let mut courses: Vec<&String> = vec![];
@@ -1992,7 +2062,64 @@ impl App {
                     programs,
                 ));
         }
-        list
+        list.push(section(
+            "Gỡ ứng dụng",
+            "Xoá ứng dụng và toàn bộ dữ liệu của CourseFlow trên máy này.".into(),
+            vec![
+                c.btn(
+                    label("Gỡ CourseFlow…", 14, c.danger).font(BOLD),
+                    Msg::Uninstall,
+                    c.paper,
+                )
+                .into(),
+            ],
+        ))
+    }
+    fn uninstall_dialog<'a>(&self, p: Colors, state: &'a Uninstall) -> El<'a> {
+        let mut card = column![].spacing(16);
+        match state {
+            Uninstall::Confirm => {
+                card = card.push(label("Gỡ CourseFlow?", 22, p.ink).font(BOLD))
+                    .push(label("Các mục sau sẽ bị xoá khỏi máy này", 15, p.ink))
+                    .push(label("•  Ứng dụng và mục trong menu\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses\n•  Cài đặt và dữ liệu đã lưu", 15, p.ink));
+                if self.preview {
+                    card = card.push(label("Chế độ xem trước sẽ không xoá gì.", 14, p.muted));
+                } else if self.connecting.is_some() {
+                    card = card.push(label("Vui lòng chờ đăng nhập kết thúc.", 14, p.muted));
+                }
+                card = card.push(
+                    row![
+                        gap(),
+                        p.btn(label("Huỷ", 14, p.ink), Msg::Close, p.paper),
+                        p.btn(
+                            label("Gỡ CourseFlow", 14, p.danger).font(BOLD),
+                            Msg::ConfirmUninstall,
+                            p.paper
+                        )
+                        .on_press_maybe(self.connecting.is_none().then_some(Msg::ConfirmUninstall))
+                    ]
+                    .spacing(10),
+                );
+            }
+            Uninstall::Running => card = card.push(label("Đang gỡ CourseFlow…", 18, p.ink)),
+            Uninstall::Failed(errors) => {
+                card = card
+                    .push(label("Chưa gỡ xong CourseFlow", 22, p.danger).font(BOLD))
+                    .push(
+                        container(scrollable(label(errors.as_str(), 15, p.ink)))
+                            .max_height((self.height - 240.).max(120.)),
+                    )
+                    .push(p.btn(label("Thoát", 14, p.ink), Msg::Exit, p.paper));
+            }
+        }
+        container(card)
+            .width(480)
+            .padding(26)
+            .style(move |_| {
+                panel(p.sky.scale_alpha(p.ink.a), 18)
+                    .border(border::rounded(18).color(p.line).width(1))
+            })
+            .into()
     }
     fn recent(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.fade(stage(t, 0, 250));
@@ -2580,6 +2707,30 @@ mod tests {
         assert!(!app.again);
         let _ = app.update(Msg::Program(crate::ENGLISH));
         assert!(app.again);
+    }
+
+    #[test]
+    fn uninstall_requires_confirmation_and_preview_never_starts_it() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Settings);
+        for cancel in [Msg::Escape, Msg::Close, Msg::ConfirmUninstall] {
+            let _ = app.update(Msg::Uninstall);
+            assert!(matches!(app.uninstall, Some(Uninstall::Confirm)));
+            let _ = app.view();
+            let _ = app.update(cancel);
+            assert!(app.uninstall.is_none());
+            assert_eq!(app.page, Page::Settings);
+        }
+        app.preview = false;
+        let _ = app.update(Msg::ConfirmUninstall);
+        assert!(app.uninstall.is_none());
+        let _ = app.update(Msg::Uninstall);
+        assert!(matches!(app.uninstall, Some(Uninstall::Confirm)));
+        // Drop the unpolled task. No uninstall code runs.
+        let _ = app.update(Msg::ConfirmUninstall);
+        assert!(matches!(app.uninstall, Some(Uninstall::Running)));
+        let _ = app.update(Msg::Uninstalled(Ok(vec!["A".into(), "B".into()])));
+        assert!(matches!(app.uninstall, Some(Uninstall::Failed(ref s)) if s == "A\nB"));
     }
 
     #[test]

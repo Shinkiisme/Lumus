@@ -64,6 +64,8 @@ Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust st
 
 **Cập nhật:** `git pull` rồi chạy lại `./install.sh`.
 
+Để gỡ ứng dụng, vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận **Gỡ CourseFlow**. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Chế độ xem trước không xoá gì.
+
 ## Bắt đầu
 
 1. Mở CourseFlow và **chọn khoa**. Nếu học khoa Công nghệ Thông tin, chọn thêm **chương trình học** để bắt đầu đồng bộ.

@@ -156,9 +156,179 @@ pub fn browser(site: Site) -> Result<String> {
     Ok(token)
 }
 
+fn remove_associations(path: &std::path::Path) -> std::io::Result<()> {
+    let path = path.canonicalize()?;
+    let contents = fs::read_to_string(&path)?;
+    let mut updated = String::new();
+    for line in contents.split_inclusive('\n') {
+        if let Some((key, value)) = line.split_once('=')
+            && matches!(
+                key.trim(),
+                "x-scheme-handler/courseflow" | "x-scheme-handler/moodlemobile"
+            )
+            && value
+                .split(';')
+                .any(|id| id.trim() == "io.courseflow.Login.desktop")
+        {
+            let others = value
+                .split(';')
+                .map(str::trim)
+                .filter(|id| !id.is_empty() && *id != "io.courseflow.Login.desktop")
+                .collect::<Vec<_>>();
+            if !others.is_empty() {
+                updated.push_str(&format!("{key}={};\n", others.join(";")));
+            }
+        } else {
+            updated.push_str(line);
+        }
+    }
+    if updated != contents {
+        glib::file_set_contents(path, updated.as_bytes()).map_err(std::io::Error::other)?;
+    }
+    Ok(())
+}
+
+fn remove_files(
+    home: &std::path::Path,
+    config: &std::path::Path,
+    data: &std::path::Path,
+    runtime: &std::path::Path,
+    errors: &mut Vec<String>,
+) {
+    for path in [
+        config.join("mimeapps.list"),
+        data.join("applications/mimeapps.list"),
+    ] {
+        if !path.is_absolute()
+            || remove_associations(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+        {
+            errors.push(format!("Không cập nhật được {}.", path.display()));
+        }
+    }
+    for path in [
+        config.join("systemd/user/courseflow-reminders.timer"),
+        config.join("systemd/user/courseflow-reminders.service"),
+        home.join(".local/bin/courseflow-poc"),
+        data.join("applications/io.courseflow.Desktop.desktop"),
+        data.join("applications/io.courseflow.Login.desktop"),
+        data.join("icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"),
+        runtime.join("courseflow.sock"),
+    ] {
+        if !path.is_absolute()
+            || fs::remove_file(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+        {
+            errors.push(format!("Không xoá được {}.", path.display()));
+        }
+    }
+    crate::remove_user_dirs(&config.join("courseflow"), &data.join("courseflow"), errors);
+}
+
+pub fn uninstall() -> Vec<String> {
+    let mut errors = vec![];
+    let config = glib::user_config_dir();
+    let systemctl = |args: &[&str]| Command::new("systemctl").arg("--user").args(args).output();
+    for (unit, result) in [
+        (
+            "courseflow-reminders.timer",
+            systemctl(&["disable", "--now", "courseflow-reminders.timer"]),
+        ),
+        (
+            "courseflow-reminders.service",
+            systemctl(&["stop", "courseflow-reminders.service"]),
+        ),
+    ] {
+        if !result.is_ok_and(|r| r.status.success())
+            && !matches!(
+                config.join("systemd/user").join(unit).try_exists(),
+                Ok(false)
+            )
+        {
+            errors.push(format!("Không dừng được {unit}."));
+        }
+    }
+    remove_files(
+        &glib::home_dir(),
+        &config,
+        &glib::user_data_dir(),
+        &glib::user_runtime_dir(),
+        &mut errors,
+    );
+    if !systemctl(&["daemon-reload"]).is_ok_and(|r| r.status.success()) {
+        errors.push("Không tải lại được cấu hình systemd.".into());
+    }
+    if !Command::new("/usr/bin/secret-tool")
+        .args(["clear", "application", APP])
+        .output()
+        .is_ok_and(|r| r.status.success() || (r.status.code() == Some(1) && r.stderr.is_empty()))
+    {
+        errors.push("Không xoá được đăng nhập Courses.".into());
+    }
+    errors
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn uninstall_only_removes_our_files_and_handlers() {
+        let root =
+            std::env::temp_dir().join(format!("courseflow-uninstall-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let [home, config, data, runtime] =
+            ["home", "config", "data", "runtime"].map(|name| root.join(name));
+        let files = [
+            home.join(".local/bin/courseflow-poc"),
+            config.join("systemd/user/courseflow-reminders.timer"),
+            config.join("systemd/user/courseflow-reminders.service"),
+            data.join("applications/io.courseflow.Login.desktop"),
+            data.join("applications/io.courseflow.Desktop.desktop"),
+            data.join("icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"),
+            runtime.join("courseflow.sock"),
+            config.join("courseflow/theme"),
+            data.join("courseflow/subdir/cache"),
+        ];
+        for file in &files {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        }
+        let neighbours = [
+            home.join(".local/bin/other"),
+            config.join("systemd/user/other.timer"),
+            data.join("applications/other.desktop"),
+            runtime.join("other.sock"),
+            data.join("courseflow-backup"),
+            config.join("other"),
+        ];
+        for path in &neighbours {
+            fs::write(path, "keep").unwrap();
+        }
+        std::os::unix::fs::symlink(&home, data.join("courseflow/link")).unwrap();
+        let mime = config.join("mimeapps.list");
+        fs::write(&mime, "[Default Applications]\nx-scheme-handler/courseflow=io.courseflow.Login.desktop;\nx-scheme-handler/moodlemobile=other.desktop;\n[Added Associations]\nx-scheme-handler/moodlemobile=other.desktop;io.courseflow.Login.desktop;\n").unwrap();
+        for _ in 0..2 {
+            let mut errors = vec![];
+            remove_files(&home, &config, &data, &runtime, &mut errors);
+            assert!(errors.is_empty(), "{errors:?}");
+            assert!(files.iter().all(|p| !p.exists()));
+            assert!(!config.join("courseflow").exists());
+            assert!(!data.join("courseflow").exists());
+            for path in &neighbours {
+                assert_eq!(fs::read_to_string(path).unwrap(), "keep");
+            }
+            assert_eq!(
+                fs::read_to_string(&mime).unwrap(),
+                "[Default Applications]\nx-scheme-handler/moodlemobile=other.desktop;\n[Added Associations]\nx-scheme-handler/moodlemobile=other.desktop;\n"
+            );
+        }
+        fs::create_dir(home.join(".local/bin/courseflow-poc")).unwrap();
+        fs::write(runtime.join("courseflow.sock"), "").unwrap();
+        let mut errors = vec![];
+        remove_files(&home, &config, &data, &runtime, &mut errors);
+        assert_eq!(errors.len(), 1);
+        assert!(!runtime.join("courseflow.sock").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn fit_key_is_unchanged() {
         assert_eq!(

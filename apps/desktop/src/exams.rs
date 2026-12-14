@@ -341,12 +341,22 @@ fn cache_path() -> std::path::PathBuf {
 fn choices_path() -> std::path::PathBuf {
     crate::config_dir().join("exam-choices.json")
 }
+// A pending background save must not recreate a directory after uninstall.
+static STOPPED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+pub(super) fn stop_saves() {
+    *STOPPED.lock().unwrap() = true;
+}
+
 // Serialize saves so a quick second edit cannot be overwritten by the first.
 fn save_choices(choices: Choices) {
     static SAVES: LazyLock<std::sync::mpsc::Sender<Choices>> = LazyLock::new(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Choices>();
         std::thread::spawn(move || {
             for choices in rx {
+                let stopped = STOPPED.lock().unwrap();
+                if *stopped {
+                    break;
+                }
                 if let Ok(data) = serde_json::to_vec(&choices)
                     && (fs::create_dir_all(crate::config_dir()).is_err()
                         || reminders::save(&choices_path(), &data).is_err())
@@ -398,6 +408,10 @@ fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
     (choices, slots, stamp)
 }
 fn save_cache(profile: String, slots: &[Slot]) {
+    let stopped = STOPPED.lock().unwrap();
+    if *stopped {
+        return;
+    }
     let rows: Vec<_> = slots
         .iter()
         .map(|s| {
