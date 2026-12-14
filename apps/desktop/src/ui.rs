@@ -1937,20 +1937,25 @@ impl App {
                 // An invisible bold copy keeps the width, so switching moves nothing.
                 let room = label(name, 14, CLEAR).font(BOLD);
                 let msg = Msg::Group(group);
-                faded
-                    .rounded_btn(
-                        stack![room, words],
-                        msg.clone(),
-                        if selected { faded.hover } else { CLEAR },
-                        8,
-                    )
-                    .padding([8, 12])
-                    .on_press_maybe((!selected).then_some(msg))
+                // Fainter than the chosen half, so hovering never looks like two are chosen.
+                let mut c = faded;
+                c.hover = c.hover.scale_alpha(0.5);
+                c.rounded_btn(
+                    stack![room, words],
+                    msg.clone(),
+                    if selected { faded.hover } else { CLEAR },
+                    8,
+                )
+                .padding([8, 12])
+                .on_press_maybe((!selected).then_some(msg))
             };
-            let track = container(row![
-                segment("Theo ngày", Group::Date),
-                segment("Theo môn", Group::Course)
-            ])
+            let track = container(
+                row![
+                    segment("Theo ngày", Group::Date),
+                    segment("Theo môn", Group::Course)
+                ]
+                .spacing(4),
+            )
             .padding(4)
             .style(move |_| {
                 panel(p.sky.scale_alpha(alpha), 12)
