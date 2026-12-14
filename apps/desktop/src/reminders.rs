@@ -252,7 +252,7 @@ pub fn run() -> Result<()> {
     let mut mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
     let mut pending = Pending::default();
     let mut result = Ok(());
-    let active = crate::synced_sites(crate::saved_faculty(), &crate::saved_off());
+    let active = crate::synced_sites(&crate::Studies::saved(), &crate::saved_off());
     for (index, site) in SITES.into_iter().enumerate() {
         if !active.contains(&site) {
             continue;
@@ -537,6 +537,7 @@ mod tests {
     fn state_files_keep_fit_names() {
         for kind in ["reminders", "forums", "assigns"] {
             assert_eq!(filename(SITES[0], kind, 7), format!("{kind}-7.json"));
+            assert_eq!(filename(SITES[2], kind, 7), format!("{kind}-ctda-7.json"));
             assert_eq!(filename(SITES[1], kind, 7), format!("{kind}-hcmus-7.json"));
         }
     }

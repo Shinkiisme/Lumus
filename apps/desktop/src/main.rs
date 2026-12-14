@@ -19,7 +19,7 @@ struct Site {
     // Link scheme the site sends the token back with; some sites ignore `urlscheme`.
     scheme: &'static str,
 }
-const SITES: [Site; 2] = [
+const SITES: [Site; 3] = [
     Site {
         key: "fit",
         url: "https://courses.fit.hcmus.edu.vn",
@@ -32,50 +32,185 @@ const SITES: [Site; 2] = [
         name: "HCMUS",
         scheme: "moodlemobile",
     },
+    Site {
+        key: "ctda",
+        url: "https://courses.ctda.hcmus.edu.vn",
+        name: "CTĐA",
+        scheme: "moodlemobile",
+    },
 ];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Program {
+    key: &'static str,
+    name: &'static str,
+}
+const fn program(key: &'static str, name: &'static str) -> Program {
+    Program { key, name }
+}
+const STANDARD: Program = program("chuan", "Chính quy đại trà");
+const ENGLISH: Program = program("tcta", "Tăng cường tiếng Anh");
+const ADVANCED: Program = program("tientien", "Tiên tiến");
+const TALENT: Program = program("tainang", "Cử nhân tài năng");
+const CLC: Program = program("clc", "Chất lượng cao");
+const VIET_PHAP: Program = program("vietphap", "Việt – Pháp");
+const PROGRAMS: [Program; 6] = [STANDARD, ENGLISH, ADVANCED, TALENT, CLC, VIET_PHAP];
+
+type Major = (&'static str, &'static [Program]);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Faculty {
     key: &'static str,
     name: &'static str,
+    majors: &'static [Major],
 }
-impl std::fmt::Display for Faculty {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.name)
-    }
+const fn faculty(key: &'static str, name: &'static str, majors: &'static [Major]) -> Faculty {
+    Faculty { key, name, majors }
 }
-const fn faculty(key: &'static str, name: &'static str) -> Faculty {
-    Faculty { key, name }
-}
-// Faculties as listed on https://hcmus.edu.vn/khoa-vien/.
+// 2026 admissions (tuyensinh.hcmus.edu.vn), plus CLC and Việt – Pháp for older cohorts.
 const FACULTIES: [Faculty; 10] = [
-    faculty("cntt", "Công nghệ Thông tin"),
-    faculty("vatly", "Vật lý – Vật lý Kỹ thuật"),
-    faculty("diachat", "Địa chất"),
-    faculty("toan", "Toán – Tin học"),
-    faculty("dtvt", "Điện tử – Viễn thông"),
-    faculty("vatlieu", "Khoa học và Công nghệ Vật liệu"),
-    faculty("hoa", "Hóa học"),
-    faculty("sinh", "Sinh học – Công nghệ Sinh học"),
-    faculty("moitruong", "Môi trường"),
-    faculty("liennganh", "Khoa học Liên ngành"),
+    faculty(
+        "cntt",
+        "Công nghệ Thông tin",
+        &[
+            (
+                "Công nghệ thông tin",
+                &[STANDARD, ENGLISH, TALENT, CLC, VIET_PHAP],
+            ),
+            ("Kỹ thuật phần mềm", &[STANDARD, CLC]),
+            ("Hệ thống thông tin", &[STANDARD, CLC]),
+            ("Khoa học máy tính", &[STANDARD, ADVANCED, CLC]),
+            ("Trí tuệ nhân tạo", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "toan",
+        "Toán – Tin học",
+        &[
+            ("Toán học", &[STANDARD, TALENT]),
+            ("Toán ứng dụng", &[STANDARD, ENGLISH]),
+            ("Toán tin", &[STANDARD, ENGLISH]),
+            ("Khoa học dữ liệu", &[STANDARD, ENGLISH]),
+            ("Thống kê", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "vatly",
+        "Vật lý – Vật lý Kỹ thuật",
+        &[
+            ("Vật lý học", &[STANDARD, ENGLISH, TALENT]),
+            ("Công nghệ vật lý điện tử và tin học", &[STANDARD, ENGLISH]),
+            ("Công nghệ bán dẫn", &[STANDARD, TALENT]),
+            ("Kỹ thuật hạt nhân", &[STANDARD]),
+            ("Vật lý y khoa", &[STANDARD, ENGLISH]),
+            ("Hải dương học", &[STANDARD, ENGLISH]),
+        ],
+    ),
+    faculty(
+        "dtvt",
+        "Điện tử – Viễn thông",
+        &[
+            ("Kỹ thuật điện tử – viễn thông", &[STANDARD, ENGLISH]),
+            ("Thiết kế vi mạch", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "vatlieu",
+        "Khoa học và Công nghệ Vật liệu",
+        &[
+            ("Khoa học vật liệu", &[STANDARD, ENGLISH]),
+            ("Công nghệ vật liệu", &[STANDARD, ENGLISH]),
+        ],
+    ),
+    faculty(
+        "hoa",
+        "Hóa học",
+        &[
+            ("Hóa học", &[STANDARD, ENGLISH, TALENT]),
+            ("Công nghệ kỹ thuật hóa học", &[ENGLISH]),
+        ],
+    ),
+    faculty(
+        "sinh",
+        "Sinh học – Công nghệ Sinh học",
+        &[
+            ("Sinh học", &[STANDARD, ENGLISH]),
+            ("Công nghệ sinh học", &[STANDARD, ENGLISH]),
+        ],
+    ),
+    faculty(
+        "diachat",
+        "Địa chất",
+        &[
+            ("Địa chất học", &[STANDARD]),
+            ("Kinh tế đất đai", &[STANDARD]),
+            ("Kỹ thuật địa chất", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "moitruong",
+        "Môi trường",
+        &[
+            ("Khoa học môi trường", &[STANDARD, ENGLISH]),
+            ("Quản lý tài nguyên và môi trường", &[STANDARD]),
+            ("Công nghệ kỹ thuật môi trường", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "liennganh",
+        "Khoa học Liên ngành",
+        &[("Công nghệ giáo dục", &[STANDARD])],
+    ),
 ];
 
-// Only the IT faculty also has its own Courses site. No choice yet means both.
-fn sites_for(faculty: Option<Faculty>) -> &'static [Site] {
-    let all: &'static [Site] = &SITES;
-    match faculty {
-        Some(f) if f != FACULTIES[0] => &all[1..],
-        _ => all,
+impl Faculty {
+    fn offers(self, major: Option<Major>, program: Program) -> bool {
+        match major {
+            Some((_, programs)) => programs.contains(&program),
+            None => self
+                .majors
+                .iter()
+                .any(|(_, programs)| programs.contains(&program)),
+        }
     }
 }
 
-fn faculty_path() -> std::path::PathBuf {
-    gio::glib::user_config_dir().join("courseflow/faculty")
+fn config_dir() -> std::path::PathBuf {
+    gio::glib::user_config_dir().join("courseflow")
 }
 
-fn saved_faculty() -> Option<Faculty> {
-    let key = std::fs::read_to_string(faculty_path()).ok()?;
-    FACULTIES.into_iter().find(|f| f.key == key.trim())
+fn sites_for(faculty: Option<Faculty>, program: Option<Program>) -> &'static [Site] {
+    match faculty {
+        Some(f) if f.key != FACULTIES[0].key => &SITES[1..2],
+        Some(_) if matches!(program, Some(ENGLISH | ADVANCED | CLC | VIET_PHAP)) => &SITES[1..],
+        _ => &SITES[..2],
+    }
+}
+
+#[derive(Default)]
+struct Studies {
+    faculty: Option<Faculty>,
+    major: Option<Major>,
+    program: Option<Program>,
+}
+impl Studies {
+    fn saved() -> Self {
+        let dir = config_dir();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let key = read("faculty");
+        let Some(faculty) = FACULTIES.into_iter().find(|f| f.key == key.trim()) else {
+            return Self::default();
+        };
+        let name = read("major");
+        let major = faculty.majors.iter().copied().find(|m| m.0 == name.trim());
+        let key = read("program");
+        let program = PROGRAMS
+            .into_iter()
+            .find(|p| p.key == key.trim() && faculty.offers(major, *p));
+        Self {
+            faculty: Some(faculty),
+            major,
+            program,
+        }
+    }
 }
 
 // Sites the user switched off, one key per line.
@@ -91,8 +226,8 @@ fn saved_off() -> Vec<Site> {
         .collect()
 }
 
-fn synced_sites(faculty: Option<Faculty>, off: &[Site]) -> Vec<Site> {
-    let mut sites = sites_for(faculty).to_vec();
+fn synced_sites(studies: &Studies, off: &[Site]) -> Vec<Site> {
+    let mut sites = sites_for(studies.faculty, studies.program).to_vec();
     sites.retain(|s| !off.contains(s));
     sites
 }
@@ -242,7 +377,7 @@ fn run() -> Result<()> {
             let site = SITES
                 .into_iter()
                 .find(|s| s.key == key)
-                .ok_or("Chọn fit hoặc hcmus.")?;
+                .ok_or("Chọn fit, hcmus hoặc ctda.")?;
             authenticated(site, mode)
         }
         Some("--remind") => reminders::run(),
@@ -255,7 +390,7 @@ fn run() -> Result<()> {
         Some("--preview") => ui::run(true, None),
         Some("--help") => {
             println!(
-                "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus], mặc định fit.\n--login [fit|hcmus] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus] Nhập token thủ công cho một lần chạy"
+                "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"
             );
             Ok(())
         }

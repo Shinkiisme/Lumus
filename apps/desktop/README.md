@@ -6,18 +6,24 @@
 
 Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
 
-Nếu chưa chọn khoa hoặc chưa lưu phiên nào, trình cài đặt mở CourseFlow. Chọn khoa trước, sau đó chọn **Kết nối FIT** ([courses.fit.hcmus.edu.vn](https://courses.fit.hcmus.edu.vn)) hoặc **Kết nối HCMUS** ([courses.hcmus.edu.vn](https://courses.hcmus.edu.vn)). Đăng nhập trên trình duyệt và cho phép mở lại CourseFlow. Bạn có thể kết nối thêm trang kia dưới lịch tháng. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
+Chọn khoa khi mở CourseFlow lần đầu. Riêng sinh viên khoa Công nghệ Thông tin cần chọn thêm chương trình học trước khi đồng bộ, kể cả khi đã chọn khoa ở phiên bản trước.
+
+Trong **Cài đặt** (biểu tượng bánh răng), chọn **Khoa** → **Ngành** (không bắt buộc) → **Chương trình học**. Nếu bỏ qua ngành, bạn thấy tất cả chương trình của khoa. Ứng dụng tự lưu lựa chọn. Đổi khoa sẽ xóa lựa chọn ngành và chương trình. Đổi ngành chỉ xóa chương trình nếu ngành mới không có chương trình đó.
+
+Mọi khoa đều dùng [HCMUS](https://courses.hcmus.edu.vn). Khoa Công nghệ Thông tin dùng thêm [FIT](https://courses.fit.hcmus.edu.vn) cho Chính quy đại trà và Cử nhân tài năng, hoặc [CTĐA](https://courses.ctda.hcmus.edu.vn) cho Tăng cường tiếng Anh, Tiên tiến, Chất lượng cao và Việt – Pháp.
+
+Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và cho phép mở lại CourseFlow. Bạn có thể kết nối thêm trang kia dưới lịch tháng. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
 
 - **Lịch nộp** chỉ hiện bài còn hạn và ẩn bài đã xác nhận nộp. Cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lần chạy đầu báo các chủ đề đăng trong 24 giờ trước đó.
-- Mỗi lần kiểm tra chỉ hiện **một** thông báo nổi; các mục mới từ cả hai trang được gộp chung. Mỗi trang hết phiên có một lời nhắc đăng nhập riêng.
+- Mỗi lần kiểm tra chỉ hiện **một** thông báo nổi; các mục mới từ các trang được gộp chung. Mỗi trang hết phiên có một lời nhắc đăng nhập riêng.
 - Bấm vào thông báo nổi để mở ứng dụng: một mục thì hiện luôn nội dung, nhiều mục thì mở danh sách. Nếu ứng dụng đang mở thì dùng lại cửa sổ đó; việc đưa cửa sổ lên trước hiện chỉ làm được trên niri. Cần `notify-send` 0.8 trở lên.
 - Bài tập mới không đặt hạn nộp cũng được báo một lần.
 - Mở ứng dụng là thấy ngay danh sách của lần đồng bộ gần nhất, rồi được cập nhật ngầm. Danh sách (tên bài, môn, hạn, trạng thái nộp; không có khóa đăng nhập) lưu tại `items.json` trong cùng thư mục với `notices.json`.
 - Ô tìm kiếm tìm theo tên bài hoặc môn, không cần dấu, không cần đúng thứ tự từ, gõ tắt chữ đầu được (`csdl` ra Cơ sở dữ liệu) và bỏ qua lỗi gõ nhỏ khi không có gì khớp đúng. Gợi ý hiện bên dưới, chọn bằng chuột hoặc phím ↑ ↓ Enter.
 - Nút chuông mở **Thông báo gần đây**, liệt kê 5 thông báo mới nhất mà tác vụ nhắc hạn đã gửi, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng.
 - Chọn ngày trên lịch nhỏ bên phải để lọc bài. Chọn lại ngày đó để bỏ lọc.
-- Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng chi tiết, đóng danh sách khoa hoặc xóa tìm kiếm.
+- Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng chi tiết, đóng Cài đặt hoặc xóa tìm kiếm.
 - Hạn từ 00:00 đến 04:59 được chú thích thuộc đêm hôm trước, trong danh sách, hộp chi tiết và thông báo nhắc hạn.
 - Ứng dụng mặc định dùng giao diện tối. Nút mặt trời hoặc mặt trăng lưu lựa chọn vào thư mục cấu hình người dùng tại `courseflow/theme`.
 
@@ -25,11 +31,12 @@ Nếu chưa chọn khoa hoặc chưa lưu phiên nào, trình cài đặt mở C
 
 ## Đăng nhập và kiểm tra bằng terminal
 
-Trong `apps/desktop`, các lệnh `--live`, `--login` và `--token` nhận tham số `fit` hoặc `hcmus` (mặc định là `fit`).
+Trong `apps/desktop`, các lệnh `--live`, `--login` và `--token` nhận tham số `fit`, `hcmus` hoặc `ctda` (mặc định là `fit`).
 
 ```sh
 cargo run --locked -- --live fit
 cargo run --locked -- --live hcmus
+cargo run --locked -- --live ctda
 ```
 
 1. Nếu chưa có khóa đã lưu, ứng dụng mở trang Courses đã chọn. Dùng đúng tài khoản và phương thức đăng nhập bạn thường dùng, ví dụ Microsoft 365.
@@ -48,8 +55,8 @@ Lần sau `--live` dùng lại khóa đã lưu. Khi Moodle trả về `invalidto
 
 Lần đăng nhập qua trình duyệt đầu tiên tạo `io.courseflow.Login.desktop` trong thư mục ứng dụng của người dùng và đăng ký riêng `courseflow://`. Nếu ứng dụng khác đã đăng ký giao thức này, CourseFlow dừng lại. Chỉ tiến trình đang chờ đúng phiên mới nhận phản hồi qua D-Bus.
 
-Trang `courses.hcmus.edu.vn` bỏ qua `courseflow://` và luôn trả về `moodlemobile://`, nên khi đăng nhập HCMUS ứng dụng đăng ký thêm `moodlemobile://`, chỉ khi chưa có ứng dụng nào khác giữ nó.
+Trang `courses.hcmus.edu.vn` bỏ qua `courseflow://` và luôn trả về `moodlemobile://`, nên khi đăng nhập HCMUS hoặc CTĐA, ứng dụng đăng ký thêm `moodlemobile://`, chỉ khi chưa có ứng dụng nào khác giữ nó.
 
 Luồng đăng nhập phụ thuộc vào cấu hình Moodle tại trường. Nếu Moodle chỉ cho phép ứng dụng chính thức, không chuyển tiếp liên kết thủ công và không đặt lại khóa của điện thoại. Liên hệ quản trị viên để hỏi về quyền Web Services cho ứng dụng riêng.
 
-CourseFlow không đọc dữ liệu hồ sơ Brave. Moodle trả khóa qua URI nên trình duyệt và hệ thống mở liên kết có thể xử lý dữ liệu nhạy cảm. Ứng dụng không in URI, token hoặc nội dung bài tập. Yêu cầu REST chỉ gửi tới courses.fit.hcmus.edu.vn hoặc courses.hcmus.edu.vn qua HTTPS và không theo chuyển hướng.
+CourseFlow không đọc dữ liệu hồ sơ Brave. Moodle trả khóa qua URI nên trình duyệt và hệ thống mở liên kết có thể xử lý dữ liệu nhạy cảm. Ứng dụng không in URI, token hoặc nội dung bài tập. Yêu cầu REST chỉ gửi tới courses.fit.hcmus.edu.vn, courses.hcmus.edu.vn hoặc courses.ctda.hcmus.edu.vn qua HTTPS và không theo chuyển hướng.

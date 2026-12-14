@@ -59,8 +59,10 @@ echo "Đã cài xong. Mở CourseFlow từ menu ứng dụng."
 signed_in() {
     secret-tool lookup application io.courseflow.Login site "https://$1" >/dev/null
 }
-# Open the app when it still needs the faculty or a sign-in.
-if [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/courseflow/faculty" ] ||
-   { ! signed_in courses.fit.hcmus.edu.vn && ! signed_in courses.hcmus.edu.vn; }; then
+config=${XDG_CONFIG_HOME:-$HOME/.config}/courseflow
+if [ ! -f "$config/faculty" ] ||
+   { grep -qx cntt "$config/faculty" && [ ! -s "$config/program" ]; } ||
+   { ! signed_in courses.fit.hcmus.edu.vn && ! signed_in courses.hcmus.edu.vn &&
+     ! signed_in courses.ctda.hcmus.edu.vn; }; then
     nohup "$bin" </dev/null >/dev/null 2>&1 &
 fi
