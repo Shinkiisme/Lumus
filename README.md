@@ -17,8 +17,8 @@
 Cần Linux, Rust stable, OpenSSL, GIO, một kho khóa hỗ trợ Secret Service kèm `/usr/bin/secret-tool`, và `/usr/bin/notify-send`.
 
 ```sh
-git clone https://github.com/Shinkiisme/courseflow ~/orca/courseflow
-cd ~/orca/courseflow/apps/desktop
+git clone https://github.com/Shinkiisme/courseflow
+cd courseflow/apps/desktop
 cargo build --release --locked
 ./target/release/courseflow-poc --live   # đăng nhập Courses lần đầu
 ./target/release/courseflow-poc          # mở ứng dụng
@@ -32,11 +32,14 @@ Chạy trong `apps/desktop` sau khi đã đăng nhập:
 
 ```sh
 mkdir -p ~/.config/systemd/user
-cp systemd/courseflow-reminders.* ~/.config/systemd/user/
+cp systemd/courseflow-reminders.timer ~/.config/systemd/user/
+# ghi đúng đường dẫn bạn đã clone vào file service
+sed "s|%h/orca/courseflow/apps/desktop|$PWD|" systemd/courseflow-reminders.service \
+  > ~/.config/systemd/user/courseflow-reminders.service
 systemctl --user daemon-reload
 systemctl --user enable --now courseflow-reminders.timer
 ```
 
-Hệ thống kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã đăng nhập Linux. Lần chạy đầu chỉ ghi nhận các bài đang có. File service trỏ tới `~/orca/courseflow`; nếu clone nơi khác, sửa `ExecStart` trước khi sao chép.
+Hệ thống kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã đăng nhập Linux. Lần chạy đầu chỉ ghi nhận các bài đang có. Nếu chuyển thư mục source sang chỗ khác, chạy lại các lệnh trên.
 
 Chi tiết về đăng nhập, dữ liệu và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
