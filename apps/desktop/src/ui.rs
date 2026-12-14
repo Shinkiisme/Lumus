@@ -1470,14 +1470,6 @@ fn quiet_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
     let hidden = scrollable::Scrollbar::hidden();
     scrollable(content).direction(scrollable::Direction::Vertical(hidden))
 }
-// A solid rounded surface around one thing.
-fn tile<'a>(content: impl Into<El<'a>>, frame: container::Style, pad: [u16; 2]) -> El<'a> {
-    container(content)
-        .width(Fill)
-        .padding(pad)
-        .style(move |_| frame)
-        .into()
-}
 // Every step of a choice starts at the top.
 fn top() -> Task<Msg> {
     widget::operation::snap_to("book", widget::operation::RelativeOffset::START)
@@ -2032,7 +2024,11 @@ impl App {
             "Chưa đồng bộ".into()
         };
         let source = column![
-            label("Đồng bộ", 16, p.ink).font(BOLD),
+            label("Đồng bộ", if inline { 14 } else { 16 }, p.ink).font(if inline {
+                FONT
+            } else {
+                BOLD
+            }),
             label(status, 12, p.muted)
         ]
         .spacing(4)
@@ -2053,7 +2049,7 @@ impl App {
                 p.blue,
             ));
             sync = sync.push(
-                p.btn(action, Msg::Reload, p.next)
+                p.btn(action, Msg::Reload, if inline { CLEAR } else { p.next })
                     .padding([8, if compact { 8 } else { 12 }]),
             );
         }
@@ -2119,123 +2115,83 @@ impl App {
     fn settings(&self, p: Colors, t: f32) -> Column<'_, Msg> {
         let c = p.fade(stage(t, 0, 250));
         let compact = self.height < 560.;
-        let size = if self.width < 850. { 23 } else { 28 };
-        // Each row is a solid tile, so nothing behind the blur runs into it.
-        let (surface, inset) = if self.dark {
-            (c.sky, c.paper)
-        } else {
-            (c.paper, c.sky)
+        // Rows of a group share one solid surface, which keeps the blur out of them.
+        let surface = if self.dark { c.sky } else { c.paper }.scale_alpha(c.ink.a);
+        let group = move |rows: Column<'static, Msg>| {
+            container(rows)
+                .width(Fill)
+                .padding(4)
+                .style(move |_| panel(surface, 16))
         };
-        let surface = surface.scale_alpha(c.ink.a);
-        let inset = inset.scale_alpha(c.ink.a);
-        let pad = [if compact { 8 } else { 16 }, 16];
-        let frame = panel(surface, 12).border(border::rounded(12).width(1).color(c.line));
-        let setting = |title, note, control: El<'static>| {
-            row![
-                column![label(title, 16, c.ink).font(BOLD), label(note, 12, c.muted)]
-                    .spacing(4)
-                    .width(Fill),
-                control
-            ]
-            .align_y(Center)
-            .spacing(12)
-        };
-        let field = |symbol: &'static str, name: &'static str, picker: Picker| -> El<'static> {
+        // The whole row opens its list; the current choice sits at the right.
+        let choice = |title: &'static str,
+                      symbol: &'static str,
+                      value: &'static str,
+                      picker: Picker|
+         -> El<'static> {
             let content = row![
+                label(title, 14, c.ink).width(Fill),
                 icon(symbol, 16, c.blue),
-                label(name, 13, c.ink).width(Fill),
+                label(value, 14, c.muted),
                 icon("right", 16, c.muted)
             ]
             .spacing(8)
             .align_y(Center);
-            button(content)
-                .on_press(Msg::Pick(picker))
-                .width(272)
-                .padding([8, 12])
-                .style(move |_, status| {
-                    let hovered = matches!(status, button::Status::Hovered);
-                    button::Style {
-                        background: Some(inset.into()),
-                        text_color: c.ink,
-                        border: border::rounded(8).width(1).color(if hovered {
-                            c.blue
-                        } else {
-                            c.line
-                        }),
-                        ..Default::default()
-                    }
-                })
-                .into()
+            c.rounded_btn(
+                container(content).center_y(Fill),
+                Msg::Pick(picker),
+                CLEAR,
+                12,
+            )
+            .width(Fill)
+            .height(if compact { 44 } else { 48 })
+            .padding([0, 12])
+            .into()
         };
-        let mut list = column![
-            container(
-                row![
-                    label("Cài đặt", size, c.ink).font(BOLD).width(Fill),
-                    c.square("close", Msg::Close)
-                ]
-                .align_y(Center)
-            )
-            .center_y(if compact { 40 } else { 48 }),
-            tile(
-                setting(
-                    "Khoa",
-                    "Xác định trang Courses đồng bộ",
-                    field(
-                        self.studies.faculty.map_or("cap", |f| faculty_icon(f.key)),
-                        self.studies.faculty.map_or("Chọn khoa", |f| f.name),
-                        Picker::Faculty
-                    )
-                ),
-                frame,
-                pad
-            )
-        ]
-        .spacing(8)
-        .width(Fill);
+        let rule = || container(line(c.line)).padding([0, 12]);
+        let mut choices = column![choice(
+            "Khoa",
+            self.studies.faculty.map_or("cap", |f| faculty_icon(f.key)),
+            self.studies.faculty.map_or("Chọn khoa", |f| f.name),
+            Picker::Faculty,
+        )];
         if self.studies.faculty.is_some() {
-            let major = self.studies.major.map_or(NO_MAJOR, |m| m.0);
             let program = self.studies.program;
-            list = list
-                .push(tile(
-                    setting(
-                        "Ngành",
-                        "Lọc chương trình học",
-                        field("circles", major, Picker::Major),
-                    ),
-                    frame,
-                    pad,
+            choices = choices
+                .push(rule())
+                .push(choice(
+                    "Ngành",
+                    "circles",
+                    self.studies.major.map_or(NO_MAJOR, |m| m.0),
+                    Picker::Major,
                 ))
-                .push(tile(
-                    setting(
-                        "Chương trình học",
-                        "Theo khoa và ngành đã chọn",
-                        field(
-                            program.map_or("cap", |p| program_icon(p.key)),
-                            program.map_or("Chọn chương trình", |p| p.name),
-                            Picker::Program,
-                        ),
-                    ),
-                    frame,
-                    pad,
+                .push(rule())
+                .push(choice(
+                    "Chương trình học",
+                    program.map_or("cap", |p| program_icon(p.key)),
+                    program.map_or("Chọn chương trình", |p| p.name),
+                    Picker::Program,
                 ));
         }
-        list = list
-            .push(tile(self.sync_panel(c, true, true), frame, pad))
-            .push(tile(
-                setting(
-                    "Gỡ ứng dụng",
-                    "Xoá ứng dụng và dữ liệu CourseFlow trên máy này.",
-                    c.btn(
-                        label("Gỡ CourseFlow…", 14, c.danger).font(BOLD),
-                        Msg::Uninstall,
-                        c.danger.scale_alpha(0.08),
-                    )
-                    .into(),
-                ),
-                frame,
-                pad,
-            ));
-        column![list.max_width(720)].width(Fill).align_x(Center)
+        let head = row![
+            label("Cài đặt", 22, c.ink).font(BOLD).width(Fill),
+            c.square("close", Msg::Close)
+        ]
+        .align_y(Center);
+        let sync = container(self.sync_panel(c, true, true))
+            .width(Fill)
+            .padding([8, 16])
+            .style(move |_| panel(surface, 16));
+        let uninstall = c.btn(label("Gỡ CourseFlow…", 13, c.danger), Msg::Uninstall, CLEAR);
+        let list = column![
+            head,
+            group(choices),
+            sync,
+            container(uninstall).center_x(Fill)
+        ]
+        .spacing(12)
+        .max_width(520);
+        column![list].width(Fill).align_x(Center)
     }
     fn picker_list(&self, p: Colors, picker: Picker) -> El<'static> {
         let chosen = |on: bool| Some(on);
