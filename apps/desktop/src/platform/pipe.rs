@@ -1,7 +1,7 @@
 use crate::Result;
 use std::{
     fs::File,
-    io::{Read, Write},
+    io::Write,
     os::windows::{
         ffi::OsStringExt,
         fs::OpenOptionsExt,
@@ -152,9 +152,28 @@ pub fn send(channel: &str, message: &str) -> Result<()> {
         .map_err(|_| ERROR)
 }
 
+// std's read reports an empty pipe in no-wait mode as a closed one, so ask Windows itself.
+fn read(pipe: HANDLE, buffer: &mut [u8]) -> std::result::Result<usize, u32> {
+    let mut len = 0;
+    let done = unsafe {
+        ReadFile(
+            pipe,
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
+            &mut len,
+            null_mut(),
+        )
+    };
+    if done == 0 {
+        Err(unsafe { GetLastError() })
+    } else {
+        Ok(len as usize)
+    }
+}
+
 // Keep the first instance open between clients. Polling also bounds the login wait
 // when a client connects but never writes.
-pub fn receive(mut pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&str) -> bool) {
+pub fn receive(pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&str) -> bool) {
     let handle = pipe.as_raw_handle();
     let mut buffer = [0; LIMIT];
     while until.is_none_or(|end| Instant::now() < end) {
@@ -178,8 +197,8 @@ pub fn receive(mut pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&
         }
         let start = Instant::now();
         // True while the pipe has nothing to say yet and the client still has time.
-        let idle = |result: &std::io::Result<usize>| {
-            let empty = matches!(result, Err(e) if e.raw_os_error() == Some(ERROR_NO_DATA as i32));
+        let idle = |result: &std::result::Result<usize, u32>| {
+            let empty = *result == Err(ERROR_NO_DATA);
             if empty && start.elapsed() < Duration::from_secs(1) {
                 sleep(Duration::from_millis(10));
                 return true;
@@ -187,7 +206,7 @@ pub fn receive(mut pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&
             false
         };
         let message = loop {
-            let result = pipe.read(&mut buffer);
+            let result = read(handle, &mut buffer);
             if !idle(&result) {
                 break match result {
                     Ok(n) if n > 0 => std::str::from_utf8(&buffer[..n]).ok().map(str::to_owned),
@@ -197,7 +216,7 @@ pub fn receive(mut pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&
         };
         // Disconnecting before the client has closed would fail its flush, although the
         // message arrived.
-        while idle(&pipe.read(&mut [0; 1])) {}
+        while idle(&read(handle, &mut [0; 1])) {}
         unsafe {
             DisconnectNamedPipe(handle);
         }
