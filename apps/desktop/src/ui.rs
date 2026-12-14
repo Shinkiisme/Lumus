@@ -1335,11 +1335,14 @@ impl App {
         let Some(reveal) = &self.reveal else {
             return self.screen();
         };
-        let old = image(reveal.picture.clone())
-            .width(Fill)
-            .height(Fill)
-            .content_fit(iced::ContentFit::Fill)
-            .filter_method(image::FilterMethod::Nearest);
+        let old = Column::with_children(reveal.strips.iter().map(|(strip, height)| {
+            image(strip.clone())
+                .width(Fill)
+                .height(*height)
+                .content_fit(iced::ContentFit::Fill)
+                .filter_method(image::FilterMethod::Nearest)
+                .into()
+        }));
         stack![self.screen(), old].into()
     }
     fn screen<'a>(&'a self) -> El<'a> {
