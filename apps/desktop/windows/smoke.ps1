@@ -3,14 +3,24 @@ $dir = "$env:LOCALAPPDATA\Programs\CourseFlow"
 $exe = "$dir\CourseFlow.exe"
 $task = "CourseFlow-$env:USERDOMAIN-$env:USERNAME"
 $keys = 'courseflow', 'moodlemobile', 'courseflow-notice', 'AppUserModelId\io.courseflow.Desktop'
-$silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+$silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="{0}"'
+
+trap {
+    foreach ($log in 'target\setup.log', 'target\uninstall.log') {
+        if (Test-Path $log) {
+            Write-Host "=== $log ==="
+            Get-Content $log | Write-Host
+        }
+    }
+    break
+}
 
 function Invoke-Checked($path, $arguments) {
     $process = Start-Process $path -ArgumentList $arguments -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "$path exited with $($process.ExitCode)" }
 }
 
-Invoke-Checked '.\target\CourseFlow-Setup.exe' $silent
+Invoke-Checked '.\target\CourseFlow-Setup.exe' ($silent -f "$PWD\target\setup.log")
 try {
     if (!(Test-Path $exe)) { throw 'Missing CourseFlow.exe' }
     foreach ($key in $keys) {
@@ -24,6 +34,11 @@ try {
     if (!(Test-Path $shortcut)) { throw 'Missing Start menu shortcut' }
     $job = Get-ScheduledTask -TaskName $task
     if ($job.Actions.Execute -ne $exe -or $job.Actions.Arguments -ne '--remind' -or
+        $job.Principal.LogonType -ne 'Interactive' -or $job.Principal.RunLevel -ne 'Limited' -or
+        $job.Settings.DisallowStartIfOnBatteries -or $job.Settings.StopIfGoingOnBatteries -or
+        !$job.Settings.StartWhenAvailable -or
+        'MSFT_TaskLogonTrigger' -notin $job.Triggers.CimClass.CimClassName -or
+        'MSFT_TaskTimeTrigger' -notin $job.Triggers.CimClass.CimClassName -or
         $job.Triggers.Count -ne 2 -or 'PT5M' -notin $job.Triggers.Repetition.Interval) {
         throw 'Unexpected reminder task'
     }
@@ -64,7 +79,7 @@ public class Capture {
         }
     }
 } finally {
-    Invoke-Checked "$dir\unins000.exe" $silent
+    Invoke-Checked "$dir\unins000.exe" ($silent -f "$PWD\target\uninstall.log")
 }
 if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { throw 'Task left behind' }
 foreach ($key in $keys) {

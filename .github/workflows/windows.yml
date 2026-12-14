@@ -29,6 +29,13 @@ jobs:
       - name: Smoke test
         run: ./windows/smoke.ps1
       - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: CourseFlow-installer-logs
+          path: |
+            apps/desktop/target/setup.log
+            apps/desktop/target/uninstall.log
+      - uses: actions/upload-artifact@v4
         with:
           name: CourseFlow-preview
           path: apps/desktop/target/preview.png

@@ -1,4 +1,5 @@
 ﻿#define AppIdName "io.courseflow.Desktop"
+#define ReminderTask "CourseFlow-{%USERDOMAIN}-{%USERNAME}"
 [Setup]
 AppId={#AppIdName}
 AppName=CourseFlow
@@ -30,45 +31,58 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: s
 Filename: "{app}\CourseFlow.exe"; Description: "Mở CourseFlow"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#ReminderTask}"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "CourseFlowReminders"
 Filename: "{app}\CourseFlow.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "CourseFlowProtocols"
 
 [Code]
-procedure Reminders(Remove: Boolean);
-var
-  Scheduler, Root, Network, Definition, Trigger, Action: Variant;
-  Account, TaskName: String;
+function XmlText(Value: String): String;
 begin
-  Network := CreateOleObject('WScript.Network');
-  Account := Network.UserDomain + '\' + Network.UserName;
-  TaskName := 'CourseFlow-' + Network.UserDomain + '-' + Network.UserName;
-  Scheduler := CreateOleObject('Schedule.Service');
-  Scheduler.Connect;
-  Root := Scheduler.GetFolder('\');
-  if Remove then begin
-    try
-      Root.DeleteTask(TaskName, 0);
-    except
-      Log(GetExceptionMessage);
-    end;
-    Exit;
-  end;
+  StringChangeEx(Value, '&', '&amp;', True);
+  StringChangeEx(Value, '<', '&lt;', True);
+  StringChangeEx(Value, '>', '&gt;', True);
+  Result := Value;
+end;
 
-  Definition := Scheduler.NewTask(0);
-  Definition.RegistrationInfo.Description := 'Kiểm tra hạn nộp bài trên Courses mỗi 5 phút.';
-  Definition.Settings.DisallowStartIfOnBatteries := False;
-  Definition.Settings.StopIfGoingOnBatteries := False;
-  Definition.Settings.StartWhenAvailable := True;
-  Definition.Principal.UserId := Account;
-  Definition.Principal.LogonType := 3;  { Interactive token }
-  Trigger := Definition.Triggers.Create(9);  { Logon }
-  Trigger.UserId := Account;
-  Trigger := Definition.Triggers.Create(1);  { Time, repeat indefinitely }
-  Trigger.StartBoundary := GetDateTimeString('yyyy-mm-dd', '-', ':') + 'T00:00:00';
-  Trigger.Repetition.Interval := 'PT5M';
-  Action := Definition.Actions.Create(0);
-  Action.Path := ExpandConstant('{app}\CourseFlow.exe');
-  Action.Arguments := '--remind';
-  Root.RegisterTaskDefinition(TaskName, Definition, 6, Account, '', 3);
+procedure RegisterReminders;
+var
+  Account, TaskFile, Definition, Params: String;
+  Code: Integer;
+begin
+  Account := XmlText(ExpandConstant('{%USERDOMAIN}\{%USERNAME}'));
+  TaskFile := ExpandConstant('{tmp}\reminders.xml');
+  Definition :=
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">' +
+      '<RegistrationInfo><Description>Kiểm tra hạn nộp bài trên Courses mỗi 5 phút.</Description></RegistrationInfo>' +
+      '<Triggers>' +
+        '<LogonTrigger><UserId>' + Account + '</UserId></LogonTrigger>' +
+        '<TimeTrigger>' +
+          '<StartBoundary>' + GetDateTimeString('yyyy-mm-dd', '-', ':') + 'T00:00:00</StartBoundary>' +
+          '<Repetition><Interval>PT5M</Interval></Repetition>' +
+        '</TimeTrigger>' +
+      '</Triggers>' +
+      '<Principals><Principal id="User">' +
+        '<UserId>' + Account + '</UserId>' +
+        '<LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>' +
+      '</Principal></Principals>' +
+      '<Settings>' +
+        '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>' +
+        '<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>' +
+        '<StartWhenAvailable>true</StartWhenAvailable>' +
+      '</Settings>' +
+      '<Actions Context="User"><Exec>' +
+        '<Command>' + XmlText(ExpandConstant('{app}\CourseFlow.exe')) + '</Command>' +
+        '<Arguments>--remind</Arguments>' +
+      '</Exec></Actions>' +
+    '</Task>';
+  if not SaveStringToFile(TaskFile, Utf8Encode(#$FEFF + Definition), False) then
+    RaiseException('Không ghi được cấu hình nhắc hạn.');
+  Params := ExpandConstant('/Create /TN "{#ReminderTask}" /F /XML "') + TaskFile + '"';
+  Log('Registering CourseFlow reminders with schtasks.exe');
+  if not Exec(ExpandConstant('{sys}\schtasks.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code)
+     or (Code <> 0) then
+    RaiseException(Format('Không tạo được tác vụ nhắc hạn (mã %d).', [Code]));
+  Log('Registered CourseFlow reminders');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -76,15 +90,10 @@ var
   Code: Integer;
 begin
   if CurStep = ssPostInstall then begin
+    Log('Registering CourseFlow protocols');
     if not Exec(ExpandConstant('{app}\CourseFlow.exe'), '--register', '', SW_HIDE, ewWaitUntilTerminated, Code)
        or (Code <> 0) then
       RaiseException('Không đăng ký được liên kết CourseFlow.');
-    Reminders(False);
+    RegisterReminders;
   end;
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if CurUninstallStep = usUninstall then
-    Reminders(True);
 end;
