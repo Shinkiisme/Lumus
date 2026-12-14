@@ -92,6 +92,7 @@ enum Group {
 struct Section(&'static str);
 const ASSIGNMENTS: Section = Section("assignments");
 const EXAMS: Section = Section("exams");
+const HEADER: f32 = 76.;
 const NO_MAJOR: &str = "Không chọn ngành";
 const SECTIONS: &[(Section, &str, &str)] = &[
     (ASSIGNMENTS, "draft", "Deadline"),
@@ -1579,7 +1580,7 @@ impl App {
             )
             .padding(0)
         };
-        let mut tabs = Row::new().spacing(4).height(Fill);
+        let mut tabs = Row::new().spacing(if small { 16 } else { 24 }).height(Fill);
         // The first run has nowhere else to go yet.
         if self.preview || self.ready() {
             for &(section, symbol, name) in SECTIONS {
@@ -1588,7 +1589,7 @@ impl App {
         }
         let bar = row![
             brand,
-            space().width(if small { 0 } else { 12 }),
+            space().width(if small { 4 } else { 24 }),
             tabs,
             gap(),
             mouse_area(field).on_press(Msg::Focus),
@@ -1599,40 +1600,46 @@ impl App {
         .spacing(10)
         .height(Fill)
         .align_y(Center);
-        container(container(bar).max_width(1176))
+        let ground = container(column![space().height(Fill), line(p.line)])
+            .width(Fill)
+            .height(HEADER)
+            .style(move |_| panel(p.bar, 0));
+        let bar = container(container(bar).max_width(1176))
             .padding([0, self.pad()])
             .center_x(Fill)
-            .center_y(75)
-            .style(move |_| panel(p.bar, 0))
-            .into()
+            .center_y(HEADER);
+        stack![ground, bar].into()
     }
     fn tab(&self, p: Colors, section: Section, symbol: &str, name: &'static str) -> El<'static> {
         let selected = self.base_page() == Page::Agenda && self.section == section;
         let ink = if selected { p.blue } else { p.muted };
-        let words = label(name, 14, ink).font(if selected { BOLD } else { FONT });
+        // The name takes the button's colour, which is how hovering shows.
+        let words = widget::text(name)
+            .size(14)
+            .font(if selected { BOLD } else { FONT });
         let content = row![icon(symbol, 16, ink), words]
             .spacing(8)
             .align_y(Center);
         let msg = Msg::Section(section);
-        let press = p
-            .btn(container(content).center_y(Fill), msg.clone(), CLEAR)
-            .padding([0, if self.width < 850. { 8 } else { 12 }])
+        let press = button(container(content).center_y(Fill))
+            .padding(0)
             .height(Fill)
-            .on_press_maybe((!selected).then_some(msg));
-        let underline = container(space())
-            .width(Fill)
-            .height(if selected { 3 } else { 1 })
-            .style(move |_| {
-                panel(
-                    if selected {
-                        p.blue
-                    } else {
-                        p.rule.scale_alpha(0.55)
-                    },
-                    0,
-                )
+            .on_press_maybe((!selected).then_some(msg))
+            .style(move |_, status| button::Style {
+                text_color: if selected
+                    || matches!(status, button::Status::Hovered | button::Status::Pressed)
+                {
+                    p.ink
+                } else {
+                    p.muted
+                },
+                ..Default::default()
             });
-        column![press, underline]
+        let marker = container(space())
+            .width(Fill)
+            .height(2)
+            .style(move |_| panel(if selected { p.blue } else { CLEAR }, 1));
+        column![press, marker]
             .width(iced::Length::Shrink)
             .height(Fill)
             .into()
@@ -1896,7 +1903,7 @@ impl App {
             .padding([0, self.pad().saturating_sub(4)]);
         // Keep the input in the same widget tree when suggestions appear.
         let mut page = stack![
-            container(column![self.header(p), line(p.line), body])
+            container(column![self.header(p), body])
                 .width(Fill)
                 .height(Fill)
                 .style(move |_| panel(p.paper, 0))
