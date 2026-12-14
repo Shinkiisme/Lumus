@@ -2,7 +2,6 @@ use super::*;
 use crate::{COURSES, INFO, account, check, client, login, request};
 use calamine::{Data, DataType, Range, Reader};
 use chrono::NaiveTime;
-use iced::widget::column;
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -754,9 +753,9 @@ impl App {
             )
             .padding(0)
             .on_press_maybe((!self.preview).then(|| Msg::Open(SOURCE.into())));
-        let mut header = row![source, gap()].align_y(Center);
+        let mut footer = row![source, gap()].align_y(Center);
         if !self.preview {
-            header = header.push(
+            footer = footer.push(
                 p.btn(
                     label(
                         if state.status.is_some() || state.loading {
@@ -773,27 +772,25 @@ impl App {
                 .on_press_maybe((!state.loading).then_some(Msg::Exam(Action::Retry))),
             );
         }
-        let mut list = column![header].spacing(12);
+        let mut list = Column::new().width(Fill);
         if state.loading {
             list = list.push(label("Đang tải lịch thi…", 14, p.muted))
         } else if let Some(e) = state.status {
             list = list.push(label(e, 14, p.muted))
         }
-        let mut pending = false;
-        let mut any = false;
-        for (i, (slot, exam)) in state.visible(self.now).into_iter().enumerate() {
-            if self
-                .day
-                .is_some_and(|d| exam.as_ref().is_none_or(|r| r.at.date() != d))
-            {
-                continue;
-            }
-            any = true;
+        if state.loading || state.status.is_some() {
+            list = list.push(space().height(12));
+        }
+        let mut visible = state.visible(self.now);
+        if let Some(day) = self.day {
+            visible.retain(|(_, exam)| exam.as_ref().is_some_and(|r| r.at.date() == day));
+        }
+        if visible.is_empty() && !state.loading && state.status.is_none() {
+            list = list.push(label("Không có lịch thi sắp tới.", 14, p.muted));
+        }
+        let scheduled = visible.partition_point(|(_, exam)| exam.is_some());
+        for (i, (slot, exam)) in visible.into_iter().enumerate() {
             let p = colors.fade(stage(t, 160 + i.min(8) as u64 * 55, 300));
-            if exam.is_none() && !pending {
-                list = list.push(label("Chưa có lịch", 17, p.ink).font(BOLD));
-                pending = true;
-            }
             let key = &slot.key;
             let editing = state.editing == *key;
             let separate = state.choices.get(key).is_some_and(|s| s.starts_with('@'));
@@ -807,44 +804,55 @@ impl App {
             } else {
                 key.clone()
             }));
-            let mut card = column![
-                row![
-                    label(&slot.name, 15, p.ink).font(BOLD).width(Fill),
-                    p.btn(
-                        label(
-                            if editing {
-                                "Đóng"
-                            } else if exam.is_some() {
-                                "Đổi"
-                            } else {
-                                "Chọn"
-                            },
-                            13,
-                            p.blue
-                        ),
-                        toggle,
-                        p.next
-                    )
-                ]
-                .align_y(Center)
-                .spacing(6)
-            ]
-            .spacing(7);
-            let details = if let Some(r) = exam {
-                let place = if r.place.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {}", r.place)
-                };
-                card = card.push(label(r.at.format(FORMAT).to_string(), 15, p.blue).font(BOLD));
-                format!("{kind} · {}{place}", r.class)
-            } else if separate {
-                format!("{kind} · Thi riêng")
+            if let Some(r) = exam {
+                let mut subtitle = format!("{kind} · {}", r.class);
+                if !r.place.is_empty() {
+                    subtitle.push_str(" · ");
+                    subtitle.push_str(&r.place);
+                }
+                list = list.push(self.timeline_row(
+                    p,
+                    TimelineRow {
+                        at: r.at,
+                        title: &slot.name,
+                        subtitle,
+                        remain: countdown(r.at.date(), self.now.date()),
+                        action: toggle,
+                        active: i == 0,
+                        prev: i > 0,
+                        next: i + 1 < scheduled,
+                    },
+                ));
             } else {
-                kind.into()
-            };
-            card = card.push(label(details, 13, p.muted));
+                if i == scheduled {
+                    if i > 0 {
+                        list = list.push(space().height(24));
+                    }
+                    list = list
+                        .push(label("Chưa có lịch", 15, p.muted).font(BOLD))
+                        .push(space().height(8));
+                }
+                let details = if separate {
+                    format!("{kind} · Thi riêng")
+                } else {
+                    kind.into()
+                };
+                list = list.push(
+                    row![
+                        label(&slot.name, 15, p.ink).width(Fill),
+                        label(details, 13, p.muted),
+                        p.btn(
+                            label(if editing { "Đóng" } else { "Chọn" }, 13, p.blue),
+                            toggle,
+                            CLEAR
+                        )
+                    ]
+                    .align_y(Center)
+                    .spacing(12),
+                );
+            }
             if editing {
+                let mut card = Column::new().spacing(8);
                 let choose = |s: String| Msg::Exam(Action::Choose(key.clone(), s));
                 for r in slot.rows.iter().filter(|r| r.at >= self.now) {
                     let info = format!(
@@ -868,14 +876,14 @@ impl App {
                             CLEAR
                         )
                     ]
-                    .spacing(4),
+                    .spacing(8),
                 );
                 if separate {
                     card = card.push(
                         row![
                             text_input("dd/mm/yyyy hh:mm", &state.input)
                                 .size(14)
-                                .padding([8, 10])
+                                .padding([8, 12])
                                 .style(move |_, status| {
                                     let focused =
                                         matches!(status, text_input::Status::Focused { .. });
@@ -896,7 +904,7 @@ impl App {
                                 .on_submit(Msg::Exam(Action::Save)),
                             p.btn(label("Lưu", 13, p.blue), Msg::Exam(Action::Save), p.next)
                         ]
-                        .spacing(6),
+                        .spacing(8),
                     );
                     if state.invalid {
                         card = card.push(label(
@@ -906,23 +914,36 @@ impl App {
                         ))
                     }
                 }
+                list = list.push(
+                    container(card)
+                        .padding(12)
+                        .width(Fill)
+                        .style(move |_| panel(p.sky, 12)),
+                );
             }
-            list = list.push(
-                container(card)
-                    .padding(12)
-                    .width(Fill)
-                    .style(move |_| panel(p.sky, 12)),
-            );
         }
-        if !any && !state.loading && state.status.is_none() {
-            list = list.push(label("Không có lịch thi sắp tới.", 14, p.muted))
-        }
-        list.into()
+        list.push(space().height(24)).push(footer).into()
+    }
+}
+fn countdown(at: NaiveDate, today: NaiveDate) -> String {
+    match (at - today).num_days() {
+        0 => "Hôm nay".into(),
+        days => format!("Còn {days} ngày"),
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn counts_calendar_days() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        assert_eq!(countdown(today, today), "Hôm nay");
+        assert_eq!(countdown(today + chrono::Days::new(1), today), "Còn 1 ngày");
+        assert_eq!(
+            countdown(today + chrono::Days::new(29), today),
+            "Còn 29 ngày"
+        );
+    }
     #[test]
     fn announcements() {
         let regular = normalize("Lịch thi cuối kỳ sớm HK1/26-27 chính quy tại LT và NVC");
