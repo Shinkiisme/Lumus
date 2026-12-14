@@ -125,7 +125,7 @@ fn theme_path() -> std::path::PathBuf {
     gio::glib::user_config_dir().join("courseflow/theme")
 }
 fn group_path() -> std::path::PathBuf {
-    platform::config_dir().join("group")
+    super::config_dir().join("group")
 }
 fn cache_path() -> std::path::PathBuf {
     reminders::data_dir().join("items.json")
