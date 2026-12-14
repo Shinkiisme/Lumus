@@ -358,10 +358,10 @@ type SavedExam = (String, String, String, String);
 type SavedSlot = (String, String, bool, Vec<String>, Vec<SavedExam>);
 type Cache = (String, i64, Vec<SavedSlot>);
 fn cache_path() -> std::path::PathBuf {
-    reminders::data_dir().join("exams.json")
+    platform::data_dir().join("exams.json")
 }
 fn choices_path() -> std::path::PathBuf {
-    crate::config_dir().join("exam-choices.json")
+    platform::config_dir().join("exam-choices.json")
 }
 // A pending background save must not recreate a directory after uninstall.
 static STOPPED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
@@ -392,7 +392,7 @@ fn queue_save(write: impl FnOnce() + Send + 'static) {
 fn save_choices(choices: Choices) {
     queue_save(move || {
         if let Ok(data) = serde_json::to_vec(&choices)
-            && (fs::create_dir_all(crate::config_dir()).is_err()
+            && (fs::create_dir_all(platform::config_dir()).is_err()
                 || reminders::save(&choices_path(), &data).is_err())
         {
             eprintln!("Không lưu được lựa chọn lịch thi.");
@@ -455,7 +455,7 @@ fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
         })
         .collect();
     if let Ok(bytes) = serde_json::to_vec(&(profile, stamp, rows))
-        && (fs::create_dir_all(reminders::data_dir()).is_err()
+        && (fs::create_dir_all(platform::data_dir()).is_err()
             || reminders::save(&cache_path(), &bytes).is_err())
     {
         eprintln!("Không lưu được lịch thi.");

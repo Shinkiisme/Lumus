@@ -144,7 +144,7 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
 }
 
 fn cache_path() -> std::path::PathBuf {
-    reminders::data_dir().join("news.json")
+    platform::data_dir().join("news.json")
 }
 
 fn parse(xml: &str) -> Result<Vec<Post>> {
@@ -556,7 +556,7 @@ impl App {
                 if !self.preview
                     && page <= INITIAL_PAGES
                     && (state.error.is_none() || (state.fresh > 0 && !cache_path().exists()))
-                    && (fs::create_dir_all(reminders::data_dir()).is_err()
+                    && (fs::create_dir_all(platform::data_dir()).is_err()
                         || reminders::save(&cache_path(), &pack(&state.posts)).is_err())
                 {
                     eprintln!("Không lưu được tin trường.");

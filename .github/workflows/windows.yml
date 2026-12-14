@@ -1,0 +1,47 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable test --locked
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable build --release --locked
+      - name: Build installer
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
+          & $compiler windows\courseflow.iss
+      - name: Smoke test
+        run: ./windows/smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: CourseFlow-installer-logs
+          path: |
+            apps/desktop/target/setup.log
+            apps/desktop/target/uninstall.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CourseFlow-preview
+          path: apps/desktop/target/preview.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CourseFlow-Setup
+          path: apps/desktop/target/CourseFlow-Setup.exe
+          if-no-files-found: error

@@ -1,0 +1,101 @@
+$ErrorActionPreference = 'Stop'
+$dir = "$env:LOCALAPPDATA\Programs\CourseFlow"
+$exe = "$dir\CourseFlow.exe"
+$task = "CourseFlow-$env:USERDOMAIN-$env:USERNAME"
+$keys = 'courseflow', 'moodlemobile', 'courseflow-notice', 'AppUserModelId\io.courseflow.Desktop'
+$silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="{0}"'
+
+trap {
+    foreach ($log in 'target\setup.log', 'target\uninstall.log') {
+        if (Test-Path $log) {
+            Write-Host "=== $log ==="
+            Get-Content $log | Write-Host
+        }
+    }
+    break
+}
+
+function Invoke-Checked($path, $arguments) {
+    $process = Start-Process $path -ArgumentList $arguments -PassThru -Wait
+    if ($process.ExitCode -ne 0) { throw "$path exited with $($process.ExitCode)" }
+}
+
+Invoke-Checked '.\target\CourseFlow-Setup.exe' ($silent -f "$PWD\target\setup.log")
+try {
+    if (!(Test-Path $exe)) { throw 'Missing CourseFlow.exe' }
+    # The build machine has the Visual C++ runtime, a user's Windows may not.
+    if ([IO.File]::ReadAllText($exe) -match 'vcruntime140') { throw 'Needs the Visual C++ runtime' }
+    foreach ($key in $keys) {
+        if (!(Test-Path "HKCU:\Software\Classes\$key")) { throw "Missing $key" }
+    }
+    foreach ($scheme in $keys[0..2]) {
+        $command = (Get-Item "HKCU:\Software\Classes\$scheme\shell\open\command").GetValue('')
+        if ($command -cne ('"{0}" --activate "%1"' -f $exe)) { throw "Incorrect command for $scheme" }
+    }
+    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'CourseFlow.lnk'
+    if (!(Test-Path $shortcut)) { throw 'Missing Start menu shortcut' }
+    $job = Get-ScheduledTask -TaskName $task
+    if ($job.Actions.Execute -ne $exe -or $job.Actions.Arguments -ne '--remind' -or
+        $job.Principal.LogonType -ne 'Interactive' -or $job.Principal.RunLevel -ne 'Limited' -or
+        $job.Settings.DisallowStartIfOnBatteries -or $job.Settings.StopIfGoingOnBatteries -or
+        !$job.Settings.StartWhenAvailable -or
+        'MSFT_TaskLogonTrigger' -notin $job.Triggers.CimClass.CimClassName -or
+        'MSFT_TaskTimeTrigger' -notin $job.Triggers.CimClass.CimClassName -or
+        $job.Triggers.Count -ne 2 -or 'PT5M' -notin $job.Triggers.Repetition.Interval) {
+        throw 'Unexpected reminder task'
+    }
+    Invoke-Checked $exe '--remind'
+
+    $app = Start-Process $exe -ArgumentList '--preview' -PassThru -RedirectStandardError "$PWD\target\preview.log"
+    try {
+        Start-Sleep -Seconds 6
+        $app.Refresh()
+        if ($app.HasExited -or !$app.MainWindowHandle.ToInt64()) { throw 'Preview did not stay open' }
+        Add-Type -AssemblyName System.Drawing
+        Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public struct Rect { public int Left, Top, Right, Bottom; }
+public class Capture {
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+}
+'@
+        $rect = [Rect]::new()
+        if (![Capture]::GetWindowRect($app.MainWindowHandle, [ref]$rect)) { throw 'Missing window' }
+        Add-Type -AssemblyName System.Windows.Forms
+        $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        Write-Host "Window $($rect.Left),$($rect.Top) to $($rect.Right),$($rect.Bottom) on $($screen.Width)x$($screen.Height)"
+        if ([Math]::Abs($rect.Left + $rect.Right - $screen.Width) -gt 40 -or
+            [Math]::Abs($rect.Top + $rect.Bottom - $screen.Height) -gt 60 -or
+            $rect.Bottom -gt [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom + 8) {
+            throw 'Window is not centered above the taskbar'
+        }
+        $image = [Drawing.Bitmap]::new(($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top))
+        $graphics = [Drawing.Graphics]::FromImage($image)
+        $dc = $graphics.GetHdc()
+        try {
+            if (![Capture]::PrintWindow($app.MainWindowHandle, $dc, 2)) { throw 'Capture failed' }
+        } finally {
+            $graphics.ReleaseHdc($dc)
+            $graphics.Dispose()
+        }
+        $image.Save("$PWD\target\preview.png", [Drawing.Imaging.ImageFormat]::Png)
+        $image.Dispose()
+    } finally {
+        if (!$app.HasExited) {
+            $null = $app.CloseMainWindow()
+            if (!$app.WaitForExit(5000)) { $app.Kill() }
+        }
+    }
+    # The build machine has no graphics card, so this is where the CPU fallback gets checked.
+    if (!(Select-String -Path target\preview.log -Pattern 'CPU' -Quiet)) { throw 'Software graphics card not avoided' }
+} finally {
+    Invoke-Checked "$dir\unins000.exe" ($silent -f "$PWD\target\uninstall.log")
+}
+if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { throw 'Task left behind' }
+foreach ($key in $keys) {
+    if (Test-Path "HKCU:\Software\Classes\$key") { throw "Leftover $key" }
+}
+if (Test-Path $exe) { throw 'Executable left behind' }
+if (!(Test-Path "$env:LOCALAPPDATA\CourseFlow\reminders.lock")) { throw 'User data removed' }

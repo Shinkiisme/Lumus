@@ -1,0 +1,381 @@
+#[path = "pipe.rs"]
+mod pipe;
+
+use crate::{Result, SITES, Site, login, reminders::Notice, ui};
+use std::{
+    env,
+    fs::File,
+    os::windows::process::CommandExt,
+    path::PathBuf,
+    process::Command,
+    ptr::{null, null_mut},
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
+use windows::{
+    Data::Xml::Dom::XmlDocument,
+    UI::Notifications::{ToastNotification, ToastNotificationManager},
+    core::{HRESULT, HSTRING},
+};
+use windows_registry::{CLASSES_ROOT, CURRENT_USER};
+use windows_sys::Win32::{
+    Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NOT_FOUND, GetLastError},
+    Security::Credentials::*,
+    System::Console::{ATTACH_PARENT_PROCESS, AttachConsole},
+    UI::{Shell::*, WindowsAndMessaging::*},
+};
+
+const APP: &str = "io.courseflow.Desktop";
+const WALLET: &str = "Không truy cập được Trình quản lý thông tin xác thực Windows.";
+const REG_ERROR: &str = "Không đăng ký được liên kết CourseFlow cho tài khoản Windows này.";
+const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
+const NOTICE: &str = "courseflow-notice";
+
+pub fn init() {
+    unsafe {
+        if matches!(
+            env::args().nth(1).as_deref(),
+            Some("--live" | "--login" | "--token" | "--help" | "--demo")
+        ) {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+        SetCurrentProcessExplicitAppUserModelID(HSTRING::from(APP).as_ptr());
+    }
+}
+
+pub fn config_dir() -> PathBuf {
+    PathBuf::from(env::var_os("APPDATA").expect("APPDATA")).join("CourseFlow")
+}
+
+pub fn data_dir() -> PathBuf {
+    PathBuf::from(env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA")).join("CourseFlow")
+}
+
+pub fn motion_allowed() -> bool {
+    let mut enabled = 1i32;
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut enabled as *mut i32).cast(),
+            0,
+        );
+    }
+    enabled != 0
+}
+
+pub fn open_url(link: &str) -> Result<()> {
+    const ERROR: &str = "Không mở được trình duyệt.";
+    let url = reqwest::Url::parse(link).map_err(|_| ERROR)?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(ERROR);
+    }
+    let result = unsafe {
+        // Associate the browser launch with the foreground CourseFlow window.
+        let window = GetForegroundWindow();
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        let owner = if pid == std::process::id() {
+            window
+        } else {
+            null_mut()
+        };
+        ShellExecuteW(
+            owner,
+            HSTRING::from("open").as_ptr(),
+            HSTRING::from(url.as_str()).as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if result as isize <= 32 {
+        Err(ERROR)
+    } else {
+        Ok(())
+    }
+}
+
+fn target(site: Site) -> HSTRING {
+    HSTRING::from(format!("CourseFlow/{}", site.url))
+}
+
+pub fn saved(site: Site) -> Result<Option<String>> {
+    unsafe {
+        let mut credential = null_mut();
+        if CredReadW(target(site).as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) == 0 {
+            return if GetLastError() == ERROR_NOT_FOUND {
+                Ok(None)
+            } else {
+                Err(WALLET)
+            };
+        }
+        let c = &*credential;
+        let result = if c.CredentialBlob.is_null() || c.CredentialBlobSize == 0 {
+            Err(WALLET)
+        } else {
+            let bytes = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
+            String::from_utf8(bytes.to_vec())
+                .map(Some)
+                .map_err(|_| WALLET)
+        };
+        CredFree(credential.cast());
+        result
+    }
+}
+
+pub fn save(site: Site, token: &str) -> Result<()> {
+    let name = target(site);
+    let credential = CREDENTIALW {
+        Type: CRED_TYPE_GENERIC,
+        TargetName: name.as_ptr().cast_mut(),
+        Persist: CRED_PERSIST_LOCAL_MACHINE,
+        CredentialBlobSize: token.len() as u32,
+        CredentialBlob: token.as_ptr().cast_mut(),
+        ..Default::default()
+    };
+    if unsafe { CredWriteW(&credential, 0) } == 0 {
+        Err(WALLET)
+    } else {
+        Ok(())
+    }
+}
+
+fn handler(scheme: &str, remove: bool) -> Result<()> {
+    let exe = env::current_exe().map_err(|_| REG_ERROR)?;
+    let command = format!(r#""{}" --activate "%1""#, exe.display());
+    let path = format!(r"Software\Classes\{scheme}");
+    let subkey = r"shell\open\command";
+    let missing = HRESULT::from_win32(ERROR_FILE_NOT_FOUND);
+    if remove {
+        return match CURRENT_USER
+            .open(&path)
+            .and_then(|key| key.open(subkey)?.get_string(""))
+        {
+            Ok(value) if value == command => CURRENT_USER.remove_tree(path).map_err(|_| REG_ERROR),
+            Ok(_) => Ok(()),
+            Err(e) if e.code() == missing => Ok(()),
+            Err(_) => Err(REG_ERROR),
+        };
+    }
+    // HKCR merges machine and user registrations. A UserChoice can override both.
+    let choice = format!(
+        r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{scheme}\UserChoice"
+    );
+    match CURRENT_USER.open(choice) {
+        Ok(key)
+            if key
+                .get_string("ProgId")
+                .is_ok_and(|id| id.eq_ignore_ascii_case(scheme)) => {}
+        Ok(_) => return Err(TAKEN),
+        Err(e) if e.code() == missing => (),
+        Err(_) => return Err(REG_ERROR),
+    }
+    match CLASSES_ROOT.open(scheme) {
+        Ok(key) => {
+            if !key
+                .open(subkey)
+                .and_then(|k| k.get_string(""))
+                .is_ok_and(|s| s == command)
+            {
+                return Err(TAKEN);
+            }
+        }
+        Err(e) if e.code() == missing => {
+            CURRENT_USER
+                .create(path)
+                .and_then(|key| {
+                    key.set_string("", "URL:CourseFlow")?;
+                    key.set_string("URL Protocol", "")?;
+                    key.create(subkey)?.set_string("", command)
+                })
+                .map_err(|_| REG_ERROR)?;
+        }
+        Err(_) => return Err(REG_ERROR),
+    }
+    Ok(())
+}
+
+pub fn protocols(remove: bool) -> Result<()> {
+    let mut status = Ok(());
+    for scheme in [NOTICE, SITES[0].scheme, SITES[1].scheme] {
+        match handler(scheme, remove) {
+            Err(TAKEN) if scheme != NOTICE => continue,
+            Err(e) if remove => status = Err(e),
+            result => result?,
+        }
+    }
+    status
+}
+
+pub fn uninstall() -> Vec<String> {
+    let mut errors = vec![];
+    for site in SITES {
+        unsafe {
+            if CredDeleteW(target(site).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
+                && GetLastError() != ERROR_NOT_FOUND
+            {
+                errors.push(format!("Không xoá được đăng nhập {}.", site.name));
+            }
+        }
+    }
+    crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
+    let uninstaller = env::current_exe().map(|exe| exe.with_file_name("unins000.exe"));
+    if let Ok(path) = uninstaller
+        && path.is_file()
+    {
+        // Inno needs this process to exit as soon as it starts.
+        if errors.is_empty() {
+            match Command::new(path)
+                .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+                .spawn()
+            {
+                Ok(_) => return errors,
+                Err(_) => errors.push("Không mở được trình gỡ CourseFlow.".into()),
+            }
+        } else {
+            errors.push("Ứng dụng vẫn còn trên máy. Hãy thử gỡ lại sau khi xử lý lỗi.".into());
+        }
+    } else {
+        errors.push("Hãy đóng CourseFlow rồi tự xoá tệp .exe.".into());
+    }
+    if protocols(true).is_err() {
+        errors.push("Không gỡ được liên kết CourseFlow.".into());
+    }
+    let task = env::var("USERDOMAIN")
+        .and_then(|domain| env::var("USERNAME").map(|user| format!("CourseFlow-{domain}-{user}")));
+    if !task.is_ok_and(|name| {
+        Command::new("schtasks.exe")
+            .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+            .args(["/Delete", "/TN", &name, "/F"])
+            .output()
+            .is_ok_and(|r| r.status.success())
+    }) {
+        errors.push("Không gỡ được tác vụ nhắc hạn.".into());
+    }
+    errors
+}
+
+pub fn connect(site: Site) -> Result<()> {
+    crate::authenticated(site, "--login")
+}
+
+pub fn browser(site: Site) -> Result<String> {
+    handler(site.scheme, false)?;
+    let pipe = pipe::bind("login")
+        .map_err(|_| "Không mở được phiên đăng nhập. Có thể một phiên khác đang chờ.")?;
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "Không tạo được mã phiên.")?;
+    let passport = format!("{:032x}", u128::from_le_bytes(bytes));
+    let expected = format!("{:x}", md5::compute(format!("{}{passport}", site.url)));
+    println!(
+        "Đăng nhập trên Courses {} và cho phép mở CourseFlow. Chờ tối đa 3 phút…",
+        site.name
+    );
+    open_url(&format!(
+        "{}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport={passport}&urlscheme={}",
+        site.url, site.scheme
+    ))?;
+    let mut token = None;
+    pipe::receive(
+        &pipe,
+        Some(Instant::now() + Duration::from_secs(180)),
+        |url| {
+            token = login::callback(url, site.scheme, &expected);
+            token.is_some()
+        },
+    );
+    token.ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho CourseFlow.")
+}
+
+static WINDOW: OnceLock<File> = OnceLock::new();
+
+pub fn single_instance(open: Option<&str>) -> Result<bool> {
+    if let Ok(pipe) = pipe::bind("window") {
+        let _ = WINDOW.set(pipe);
+        return Ok(true);
+    }
+    pipe::send(
+        "window",
+        &open
+            .map(|id| format!("open {id}"))
+            .unwrap_or_else(|| "focus".into()),
+    )?;
+    Ok(false)
+}
+
+pub fn listen(mut send: impl FnMut(Option<String>)) {
+    if let Some(pipe) = WINDOW.get() {
+        pipe::receive(pipe, None, |message| {
+            send(message.strip_prefix("open ").map(str::to_owned));
+            false
+        });
+    }
+}
+
+pub fn notice_id(notice: &Notice) -> String {
+    format!("{:x}", md5::compute(serde_json::to_vec(notice).unwrap()))
+}
+
+fn notice_selector(url: &str) -> Option<&str> {
+    let id = url.strip_prefix("courseflow-notice://open/")?;
+    (id.is_empty() || id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(id)
+}
+
+pub fn activate() -> Result<()> {
+    const INVALID: &str = "Liên kết CourseFlow không hợp lệ.";
+    let mut args = env::args_os().skip(2);
+    let arg = args.next().ok_or(INVALID)?;
+    let url = arg.to_str().ok_or(INVALID)?;
+    if args.next().is_some() || url.len() > 2048 {
+        return Err(INVALID);
+    }
+    if let Some(id) = notice_selector(url) {
+        return ui::run(false, Some(id.into()));
+    }
+    if url.starts_with("courseflow://token=") || url.starts_with("moodlemobile://token=") {
+        return pipe::send("login", url);
+    }
+    Err(INVALID)
+}
+
+pub fn notify(title: &str, body: &str, id: &str) -> Result<()> {
+    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    let escape = |text: &str| {
+        text.chars()
+            .filter(|c| !c.is_control() || *c == '\n')
+            .take(512)
+            .collect::<String>()
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let xml = format!(
+        r#"<toast activationType="protocol" launch="{NOTICE}://open/{id}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#,
+        escape(title),
+        escape(body)
+    );
+    let document = XmlDocument::new().map_err(|_| ERROR)?;
+    document.LoadXml(&HSTRING::from(xml)).map_err(|_| ERROR)?;
+    let toast = ToastNotification::CreateToastNotification(&document).map_err(|_| ERROR)?;
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP))
+        .and_then(|notifier| notifier.Show(&toast))
+        .map_err(|_| ERROR)
+}
+
+#[test]
+fn notice_activation_only_selects_local_history() {
+    let id = notice_id(&crate::preview::notices()[0]);
+    assert_eq!(
+        notice_selector(&format!("courseflow-notice://open/{id}")),
+        Some(id.as_str())
+    );
+    assert_eq!(notice_selector("courseflow-notice://open/"), Some(""));
+    for url in [
+        "courseflow-notice://open/https://example.org",
+        "courseflow-notice://open/--login",
+        "file:///test",
+    ] {
+        assert_eq!(notice_selector(url), None);
+    }
+}

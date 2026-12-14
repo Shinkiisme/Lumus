@@ -1,0 +1,36 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libssl-dev libglib2.0-dev
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable fmt --check
+      - run: cargo +stable test --locked
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable build --release --locked
+      - name: Check and package executable
+        run: |
+          ./target/release/courseflow-poc --help
+          tar -czf target/CourseFlow-Linux-x86_64.tar.gz -C target/release courseflow-poc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CourseFlow-Linux-x86_64
+          path: apps/desktop/target/CourseFlow-Linux-x86_64.tar.gz
+          if-no-files-found: error

@@ -1,10 +1,16 @@
 # CourseFlow Desktop
 
-CourseFlow dùng Rust stable và Iced. Bản Windows có [bộ cài trong GitHub Actions](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml?query=branch%3Awindows). Trên Linux, ứng dụng cần OpenSSL, GIO, D-Bus phiên người dùng và trình duyệt mặc định. Kho khóa cần hỗ trợ Secret Service và có `/usr/bin/secret-tool`.
+CourseFlow dùng Rust stable và Iced. Bản Windows có [bộ cài trong GitHub Actions](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml?query=branch%3Amain). Trên Linux, ứng dụng cần OpenSSL, GIO, D-Bus phiên người dùng và trình duyệt mặc định. Kho khóa cần hỗ trợ Secret Service và có `/usr/bin/secret-tool`.
+
+## Phát triển trên nhánh `main`
+
+Linux và Windows dùng chung giao diện, xử lý dữ liệu và lịch sử phiên bản. Rust chọn `src/platform/linux.rs` hoặc `src/platform/windows.rs` khi biên dịch. Mã giao tiếp qua named pipe trên Windows nằm trong `src/platform/pipe.rs`.
+
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và biên dịch bản phát hành cho cả hai hệ điều hành. [Linux](https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml) đóng gói tệp chạy vào **CourseFlow-Linux-x86_64**. [Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml) tạo và kiểm tra bộ cài **CourseFlow-Setup**.
 
 ## Giao diện
 
-Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
+Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Trên Linux, sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
 
 Chọn khoa khi mở CourseFlow lần đầu. Riêng sinh viên khoa Công nghệ Thông tin cần chọn thêm chương trình học trước khi đồng bộ, kể cả khi đã chọn khoa ở phiên bản trước.
 

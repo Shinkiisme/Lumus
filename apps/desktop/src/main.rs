@@ -1,6 +1,11 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod agenda;
 mod icons;
 mod login;
+#[cfg_attr(windows, path = "platform/windows.rs")]
+#[cfg_attr(target_os = "linux", path = "platform/linux.rs")]
+mod platform;
 mod preview;
 mod reminders;
 mod reveal;
@@ -173,10 +178,6 @@ impl Faculty {
     }
 }
 
-fn config_dir() -> std::path::PathBuf {
-    gio::glib::user_config_dir().join("courseflow")
-}
-
 fn sites_for(faculty: Option<Faculty>, program: Option<Program>) -> &'static [Site] {
     match faculty {
         Some(f) if f.key != FACULTIES[0].key => &SITES[1..2],
@@ -193,7 +194,7 @@ struct Studies {
 }
 impl Studies {
     fn saved() -> Self {
-        let dir = config_dir();
+        let dir = platform::config_dir();
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
         let key = read("faculty");
         let Some(faculty) = FACULTIES.into_iter().find(|f| f.key == key.trim()) else {
@@ -215,7 +216,7 @@ impl Studies {
 
 // Sites the user switched off, one key per line.
 fn off_path() -> std::path::PathBuf {
-    gio::glib::user_config_dir().join("courseflow/off")
+    platform::config_dir().join("off")
 }
 
 fn saved_off() -> Vec<Site> {
@@ -384,9 +385,16 @@ fn run() -> Result<()> {
         Some("--remind") => reminders::run(),
         None => ui::run(false, None),
         Some("--open") => ui::run(false, Some(env::args().nth(2).unwrap_or_default())),
+        #[cfg(windows)]
+        Some("--activate") => platform::activate(),
+        #[cfg(windows)]
+        Some("--register") => platform::protocols(false),
+        #[cfg(windows)]
+        Some("--unregister") => platform::protocols(true),
+        #[cfg(target_os = "linux")]
         Some("--popup") => {
             let arg = |n| env::args().nth(n).unwrap_or_default();
-            reminders::popup(&arg(2), &arg(3), &arg(4))
+            platform::popup(&arg(2), &arg(3), &arg(4))
         }
         Some("--preview") => ui::run(true, None),
         Some("--help") => {
@@ -448,6 +456,8 @@ fn main() -> ExitCode {
             unsafe { env::set_var(name, value) };
         }
     }
+    #[cfg(windows)]
+    platform::init();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

@@ -6,6 +6,7 @@ use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SITES, Site, Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
     icons::icon,
+    platform::{self, motion_allowed},
     preview,
     reminders::{self, Notice},
     reveal::{self, Reveal},
@@ -27,10 +28,6 @@ use iced::{
 use std::sync::LazyLock;
 use std::{
     fs,
-    io::{Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
-    process::Command,
-    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -206,7 +203,7 @@ struct App {
 }
 
 fn theme_path() -> std::path::PathBuf {
-    gio::glib::user_config_dir().join("courseflow/theme")
+    platform::config_dir().join("theme")
 }
 fn preferences(section: &str, group: &str) -> (Section, Group) {
     // Older versions stored the exam schedule as an assignment grouping.
@@ -227,56 +224,16 @@ fn preferences(section: &str, group: &str) -> (Section, Group) {
     (section, group)
 }
 fn cache_path() -> std::path::PathBuf {
-    reminders::data_dir().join("items.json")
+    platform::data_dir().join("items.json")
 }
-// The running window listens here, so a second launch hands over to it.
-static LISTENER: OnceLock<UnixListener> = OnceLock::new();
-
-// Some(link) shows that notification, or the list when the link is empty.
-fn single_instance(open: Option<&str>) -> bool {
-    let path = gio::glib::user_runtime_dir().join("courseflow.sock");
-    if let Ok(mut running) = UnixStream::connect(&path) {
-        let message = open.map(|link| format!("open {link}")).unwrap_or_default();
-        if running.write_all(message.as_bytes()).is_ok() {
-            focus_window();
-            return false;
-        }
-    }
-    let _ = fs::remove_file(&path);
-    if let Ok(listener) = UnixListener::bind(&path) {
-        let _ = LISTENER.set(listener);
-    }
-    true
-}
-
-// Wayland does not let a window raise itself, so ask the compositor.
-// shortcut: niri only; elsewhere the open window updates without coming forward.
-fn focus_window() {
-    if let Some(windows) = crate::login::niri_windows()
-        && let Some(id) = windows
-            .iter()
-            .find(|w| w["app_id"] == "io.courseflow.Desktop")
-            .and_then(|w| w["id"].as_u64())
-    {
-        crate::login::focus_window(id);
-    }
-}
-
 fn requests() -> impl iced::futures::Stream<Item = Msg> {
     iced::stream::channel(
         4,
         async |mut sender: iced::futures::channel::mpsc::Sender<Msg>| {
             std::thread::spawn(move || {
-                let Some(listener) = LISTENER.get() else {
-                    return;
-                };
-                for mut stream in listener.incoming().flatten() {
-                    let mut text = String::new();
-                    if stream.read_to_string(&mut text).is_ok() {
-                        let link = text.strip_prefix("open ").map(str::to_string);
-                        let _ = sender.try_send(Msg::External(link));
-                    }
-                }
+                platform::listen(|link| {
+                    let _ = sender.try_send(Msg::External(link));
+                });
             });
             std::future::pending::<()>().await
         },
@@ -304,7 +261,7 @@ fn avoid_software_gpu() {
 }
 
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
-    if !preview && !single_instance(open.as_deref()) {
+    if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
     }
     avoid_software_gpu();
@@ -326,8 +283,19 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .default_font(FONT)
         .theme(|app: &App| if app.dark { Theme::Dark } else { Theme::Light })
         .window(window::Settings {
-            size: Size::new(1256., 820.),
+            // Small enough to sit whole on a 1366x768 laptop, title bar and taskbar included.
+            size: Size::new(1000., 600.),
+            position: window::Position::Centered,
             min_size: Some(Size::new(640., 460.)),
+            // Without this Windows shows its generic program icon on the title bar.
+            #[cfg(windows)]
+            icon: window::icon::from_rgba(
+                include_bytes!("../assets/logo-64.rgba").to_vec(),
+                64,
+                64,
+            )
+            .ok(),
+            #[cfg(target_os = "linux")]
             platform_specific: window::settings::PlatformSpecific {
                 application_id: "io.courseflow.Desktop".into(),
                 ..Default::default()
@@ -418,15 +386,6 @@ fn glide(t: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-// Follow the desktop's "enable animations" setting where it exists.
-fn motion_allowed() -> bool {
-    const SCHEMA: &str = "org.gnome.desktop.interface";
-    gio::SettingsSchemaSource::default()
-        .and_then(|source| source.lookup(SCHEMA, true))
-        .is_none_or(|_| {
-            gio::prelude::SettingsExt::boolean(&gio::Settings::new(SCHEMA), "enable-animations")
-        })
-}
 fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
     if modifiers != keyboard::Modifiers::CTRL {
         return None;
@@ -562,7 +521,7 @@ impl App {
             if preview {
                 String::new()
             } else {
-                fs::read_to_string(super::config_dir().join(name)).unwrap_or_default()
+                fs::read_to_string(platform::config_dir().join(name)).unwrap_or_default()
             }
         };
         let (section, group) = preferences(&read("section"), &read("group"));
@@ -704,7 +663,7 @@ impl App {
         self.reading = self
             .notices
             .iter()
-            .find(|n| !link.is_empty() && n.3 == link)
+            .find(|n| !link.is_empty() && platform::notice_id(n) == link)
             .cloned();
     }
     fn site_error(&mut self, site: Site, error: &str) {
@@ -728,7 +687,7 @@ impl App {
     }
     fn save_cache(&self) {
         if let Some(synced) = self.synced.filter(|_| !self.preview)
-            && fs::create_dir_all(reminders::data_dir())
+            && fs::create_dir_all(platform::data_dir())
                 .map_err(|_| ())
                 .and_then(|_| {
                     let bytes = agenda::pack(synced, &self.items);
@@ -811,6 +770,10 @@ impl App {
                 if let Some(link) = link {
                     self.show(&link);
                 }
+                #[cfg(windows)]
+                return window::latest()
+                    .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
+                #[cfg(target_os = "linux")]
                 return window::latest().and_then(window::gain_focus);
             }
             Msg::Read(n) => {
@@ -820,8 +783,8 @@ impl App {
                 return Task::none();
             }
             Msg::Open(link) => {
-                let opened = agenda::browser_url(&link)
-                    .is_some_and(|url| crate::login::open_url(&url).is_ok());
+                let opened =
+                    agenda::browser_url(&link).is_some_and(|url| platform::open_url(&url).is_ok());
                 if self.page == Page::Agenda && self.section == NEWS {
                     self.news.failed_link = (!opened).then_some(link);
                 } else if !opened {
@@ -845,21 +808,8 @@ impl App {
             Msg::Connect(site) if !self.busy && !self.preview && self.ready() => {
                 self.busy = true;
                 self.connecting = Some(site);
-                // Each login gets its own GIO application and D-Bus registration.
                 return worker(
-                    move || {
-                        let exe =
-                            std::env::current_exe().map_err(|_| "Không tìm thấy CourseFlow.")?;
-                        if Command::new(exe)
-                            .args(["--login", site.key])
-                            .status()
-                            .is_ok_and(|s| s.success())
-                        {
-                            Ok(())
-                        } else {
-                            Err("Không đăng nhập được. Vui lòng thử lại.")
-                        }
-                    },
+                    move || platform::connect(site),
                     move |result| Msg::Connected(site, result),
                 );
             }
@@ -873,7 +823,7 @@ impl App {
                 self.picker = None;
                 let before = self.sites();
                 let profile = (self.studies.faculty, self.studies.program);
-                let dir = super::config_dir();
+                let dir = platform::config_dir();
                 match msg {
                     Msg::Faculty(f) if self.studies.faculty != Some(f) => {
                         self.studies = Studies {
@@ -1145,7 +1095,7 @@ impl App {
                         return worker(
                             || {
                                 exams::stop_saves();
-                                Ok(crate::login::uninstall())
+                                Ok(platform::uninstall())
                             },
                             Msg::Uninstalled,
                         );
@@ -1308,12 +1258,12 @@ impl App {
                     self.query.clear();
                 }
                 self.section = section;
-                self.save_setting(super::config_dir().join("section"), section.0);
+                self.save_setting(platform::config_dir().join("section"), section.0);
             }
             Msg::Group(group) => {
                 self.group = group;
                 self.save_setting(
-                    super::config_dir().join("group"),
+                    platform::config_dir().join("group"),
                     match group {
                         Group::Course => "course",
                         Group::Date => "date",

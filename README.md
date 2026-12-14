@@ -11,6 +11,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Linux-systemd-1d5fbf" alt="Linux, systemd">
+  <img src="https://img.shields.io/badge/Windows-x64-1d5fbf" alt="Windows x64">
   <img src="https://img.shields.io/badge/Rust-2024-1d5fbf?logo=rust&logoColor=white" alt="Rust 2024">
   <img src="https://img.shields.io/badge/GUI-Iced-1d5fbf" alt="Iced">
 </p>
@@ -50,9 +51,9 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
 
 ## Cài đặt
 
-**Windows 64-bit** — Mở [lịch sử build Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml?query=branch%3Awindows), chọn lần chạy thành công trên nhánh `windows` và tải **CourseFlow-Setup** trong mục **Artifacts**. Giải nén rồi chạy bộ cài.
+**Windows 64-bit** — Mở [lịch sử build Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml?query=branch%3Amain), chọn lần chạy thành công trên nhánh `main` và tải **CourseFlow-Setup** trong mục **Artifacts**. Giải nén rồi chạy bộ cài.
 
-**Linux**
+**Linux** — Chạy các lệnh sau để cài ứng dụng, lối tắt và tác vụ nhắc hạn.
 
 ```sh
 git clone https://github.com/Shinkiisme/courseflow
