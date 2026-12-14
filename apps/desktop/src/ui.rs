@@ -2,6 +2,7 @@ use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Result, SITES, Site,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
     icons::icon,
+    platform::{self, motion_allowed},
     preview,
     reminders::{self, Notice},
     reveal::Reveal,
@@ -21,10 +22,6 @@ use iced::{
 use std::sync::LazyLock;
 use std::{
     fs,
-    io::{Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
-    process::Command,
-    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -103,66 +100,16 @@ struct App {
 }
 
 fn theme_path() -> std::path::PathBuf {
-    gio::glib::user_config_dir().join("courseflow/theme")
+    platform::config_dir().join("theme")
 }
-// The running window listens here, so a second launch hands over to it.
-static LISTENER: OnceLock<UnixListener> = OnceLock::new();
-
-// Some(link) shows that notification, or the list when the link is empty.
-fn single_instance(open: Option<&str>) -> bool {
-    let path = gio::glib::user_runtime_dir().join("courseflow.sock");
-    if let Ok(mut running) = UnixStream::connect(&path) {
-        let message = open.map(|link| format!("open {link}")).unwrap_or_default();
-        if running.write_all(message.as_bytes()).is_ok() {
-            focus_window();
-            return false;
-        }
-    }
-    let _ = fs::remove_file(&path);
-    if let Ok(listener) = UnixListener::bind(&path) {
-        let _ = LISTENER.set(listener);
-    }
-    true
-}
-
-// Wayland does not let a window raise itself, so ask the compositor.
-// shortcut: niri only; elsewhere the open window updates without coming forward.
-fn focus_window() {
-    let Ok(out) = Command::new("niri")
-        .args(["msg", "--json", "windows"])
-        .output()
-    else {
-        return;
-    };
-    let windows: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
-    let id = windows
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|w| w["app_id"] == "io.courseflow.Desktop")
-        .and_then(|w| w["id"].as_u64());
-    if let Some(id) = id {
-        let _ = Command::new("niri")
-            .args(["msg", "action", "focus-window", "--id", &id.to_string()])
-            .status();
-    }
-}
-
 fn requests() -> impl iced::futures::Stream<Item = Msg> {
     iced::stream::channel(
         4,
         async |mut sender: iced::futures::channel::mpsc::Sender<Msg>| {
             std::thread::spawn(move || {
-                let Some(listener) = LISTENER.get() else {
-                    return;
-                };
-                for mut stream in listener.incoming().flatten() {
-                    let mut text = String::new();
-                    if stream.read_to_string(&mut text).is_ok() {
-                        let link = text.strip_prefix("open ").map(str::to_string);
-                        let _ = sender.try_send(Msg::External(link));
-                    }
-                }
+                platform::listen(|link| {
+                    let _ = sender.try_send(Msg::External(link));
+                });
             });
             std::future::pending::<()>().await
         },
@@ -170,7 +117,7 @@ fn requests() -> impl iced::futures::Stream<Item = Msg> {
 }
 
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
-    if !preview && !single_instance(open.as_deref()) {
+    if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
     }
     let boot = move || {
@@ -193,6 +140,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .window(window::Settings {
             size: Size::new(1256., 820.),
             min_size: Some(Size::new(640., 460.)),
+            #[cfg(target_os = "linux")]
             platform_specific: window::settings::PlatformSpecific {
                 application_id: "io.courseflow.Desktop".into(),
                 ..Default::default()
@@ -244,15 +192,6 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
 
 const ENTER: u64 = 900;
 
-// Follow the desktop's "enable animations" setting where it exists.
-fn motion_allowed() -> bool {
-    const SCHEMA: &str = "org.gnome.desktop.interface";
-    gio::SettingsSchemaSource::default()
-        .and_then(|source| source.lookup(SCHEMA, true))
-        .is_none_or(|_| {
-            gio::prelude::SettingsExt::boolean(&gio::Settings::new(SCHEMA), "enable-animations")
-        })
-}
 fn appear(at: Instant, millis: u64, easing: Easing) -> Animation<bool> {
     if !motion_allowed() {
         return Animation::new(true);
@@ -422,7 +361,7 @@ impl App {
         self.reading = self
             .notices
             .iter()
-            .find(|n| !link.is_empty() && n.3 == link)
+            .find(|n| !link.is_empty() && platform::notice_id(n) == link)
             .cloned();
     }
     fn site_error(&mut self, site: Site, error: &str) {
@@ -482,6 +421,10 @@ impl App {
                 if let Some(link) = link {
                     self.show(&link);
                 }
+                #[cfg(windows)]
+                return window::latest()
+                    .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
+                #[cfg(target_os = "linux")]
                 return window::latest().and_then(window::gain_focus);
             }
             Msg::Read(n) => {
@@ -489,8 +432,7 @@ impl App {
                 return Task::none();
             }
             Msg::Open(link) => {
-                let context = None::<&gio::AppLaunchContext>;
-                if gio::AppInfo::launch_default_for_uri(&link, context).is_err() {
+                if platform::open_url(&link).is_err() {
                     self.error = Some("Không mở được trình duyệt.".into());
                 }
                 return Task::none();
@@ -505,21 +447,8 @@ impl App {
             Msg::Connect(site) if !self.busy && !self.preview => {
                 self.busy = true;
                 self.connecting = Some(site);
-                // Each login gets its own GIO application and D-Bus registration.
                 return worker(
-                    move || {
-                        let exe =
-                            std::env::current_exe().map_err(|_| "Không tìm thấy CourseFlow.")?;
-                        if Command::new(exe)
-                            .args(["--login", site.key])
-                            .status()
-                            .is_ok_and(|s| s.success())
-                        {
-                            Ok(())
-                        } else {
-                            Err("Không đăng nhập được. Vui lòng thử lại.")
-                        }
-                    },
+                    move || platform::connect(site),
                     move |result| Msg::Connected(site, result),
                 );
             }
@@ -1950,7 +1879,7 @@ mod tests {
     fn transitions_finish() {
         let (mut app, _) = App::new(true);
         let _ = app.update(Msg::Inbox);
-        assert!(app.enter.is_animating(app.frame));
+        assert_eq!(app.enter.is_animating(app.frame), motion_allowed());
         let _ = app.update(Msg::Frame(app.frame + Duration::from_secs(1)));
         assert!(!app.enter.is_animating(app.frame));
         assert_eq!(app.enter.interpolate(0., 1., app.frame), 1.);

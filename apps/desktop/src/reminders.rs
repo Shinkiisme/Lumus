@@ -1,3 +1,4 @@
+use crate::platform::{data_dir, notify};
 use crate::{
     DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, STATUS, Site,
     agenda::{self, Status, night_note},
@@ -8,9 +9,7 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::{BufRead, BufReader, Write},
-    os::unix::process::CommandExt,
-    process::{Command, Stdio},
+    io::Write,
 };
 
 // Per account, store only assignment IDs, due timestamps and the last reminder window.
@@ -108,51 +107,6 @@ fn plan(previous: Option<(i64, i64)>, due: i64, now: i64) -> Option<&'static str
     }
 }
 
-// The popup waits for a click in its own unit, so it outlives the oneshot reminder service.
-fn notify(title: &str, body: &str, link: &str) -> Result<()> {
-    const ERROR: &str = "Không gửi được thông báo hệ thống.";
-    let mut child = Command::new("/usr/bin/systemd-run")
-        .args(["--user", "--collect", "--quiet", "--pipe"])
-        .args(["--expand-environment=no", "--"])
-        .arg(std::env::current_exe().map_err(|_| ERROR)?)
-        .args(["--popup", title, body, link])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|_| ERROR)?;
-    let mut id = String::new();
-    let read = BufReader::new(child.stdout.take().ok_or(ERROR)?).read_line(&mut id);
-    match read {
-        Ok(n) if n > 0 => Ok(()),
-        _ => Err(ERROR),
-    }
-}
-
-// Shows one popup, reports that it was sent, then opens the app if it gets clicked.
-pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
-    const ERROR: &str = "Không gửi được thông báo hệ thống.";
-    let mut child = Command::new("/usr/bin/notify-send")
-        .args(["-p", "-A", "default=Mở", "-a", "CourseFlow"])
-        .args(["-i", "io.courseflow.Desktop"])
-        .args(["--", title, &gio::glib::markup_escape_text(body)])
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|_| ERROR)?;
-    let mut lines = BufReader::new(child.stdout.take().ok_or(ERROR)?).lines();
-    let id = lines.next().and_then(|l| l.ok()).ok_or(ERROR)?;
-    println!("{id}");
-    let clicked = lines.map_while(|l| l.ok()).any(|l| l == "default");
-    let _ = child.wait();
-    if clicked {
-        // exec keeps the app inside this unit; a child would be killed when the unit ends.
-        let _ = Command::new(std::env::current_exe().map_err(|_| ERROR)?)
-            .args(["--open", link])
-            .exec();
-        return Err("Không mở được CourseFlow.");
-    }
-    Ok(())
-}
-
 // Assignments without a deadline to track are announced once; returns the new seen list.
 fn undated(
     site: Site,
@@ -204,10 +158,6 @@ fn summary(batch: &[Notice]) -> Option<(String, String)> {
             Some((format!("{} thông báo mới", batch.len()), lines.join("\n")))
         }
     }
-}
-
-fn data_dir() -> std::path::PathBuf {
-    gio::glib::user_data_dir().join("courseflow")
 }
 
 pub fn recent() -> Vec<Notice> {
@@ -270,12 +220,12 @@ pub fn run() -> Result<()> {
     // State is saved only after the popup, so a failed one is retried next run.
     if let Some((title, body)) = summary(&pending.notices) {
         // A single item opens itself; a group opens the notification list.
-        let link = match pending.notices.as_slice() {
-            [one] => one.3.as_str(),
-            _ => "",
+        let id = match pending.notices.as_slice() {
+            [one] => crate::platform::notice_id(one),
+            _ => String::new(),
         };
         // Moodle text may contain NUL, which cannot be passed as a process argument.
-        notify(&title, &body.replace('\0', "�"), link)?;
+        notify(&title, &body.replace('\0', "�"), &id)?;
     }
     for (path, bytes) in pending.files {
         if let Err(e) = save(&path, &bytes) {

@@ -1,6 +1,11 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod agenda;
 mod icons;
 mod login;
+#[cfg_attr(windows, path = "platform/windows.rs")]
+#[cfg_attr(target_os = "linux", path = "platform/linux.rs")]
+mod platform;
 mod preview;
 mod reminders;
 mod reveal;
@@ -69,7 +74,7 @@ fn sites_for(faculty: Option<Faculty>) -> &'static [Site] {
 }
 
 fn faculty_path() -> std::path::PathBuf {
-    gio::glib::user_config_dir().join("courseflow/faculty")
+    platform::config_dir().join("faculty")
 }
 
 fn saved_faculty() -> Option<Faculty> {
@@ -79,7 +84,7 @@ fn saved_faculty() -> Option<Faculty> {
 
 // Sites the user switched off, one key per line.
 fn off_path() -> std::path::PathBuf {
-    gio::glib::user_config_dir().join("courseflow/off")
+    platform::config_dir().join("off")
 }
 
 fn saved_off() -> Vec<Site> {
@@ -247,9 +252,16 @@ fn run() -> Result<()> {
         Some("--remind") => reminders::run(),
         None => ui::run(false, None),
         Some("--open") => ui::run(false, Some(env::args().nth(2).unwrap_or_default())),
+        #[cfg(windows)]
+        Some("--activate") => platform::activate(),
+        #[cfg(windows)]
+        Some("--register") => platform::protocols(false),
+        #[cfg(windows)]
+        Some("--unregister") => platform::protocols(true),
+        #[cfg(target_os = "linux")]
         Some("--popup") => {
             let arg = |n| env::args().nth(n).unwrap_or_default();
-            reminders::popup(&arg(2), &arg(3), &arg(4))
+            platform::popup(&arg(2), &arg(3), &arg(4))
         }
         Some("--preview") => ui::run(true, None),
         Some("--help") => {
@@ -263,6 +275,8 @@ fn run() -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    platform::init();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

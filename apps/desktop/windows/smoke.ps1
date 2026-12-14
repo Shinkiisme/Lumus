@@ -1,0 +1,74 @@
+$ErrorActionPreference = 'Stop'
+$dir = "$env:LOCALAPPDATA\Programs\CourseFlow"
+$exe = "$dir\CourseFlow.exe"
+$task = "CourseFlow-$env:USERDOMAIN-$env:USERNAME"
+$keys = 'courseflow', 'moodlemobile', 'courseflow-notice', 'AppUserModelId\io.courseflow.Desktop'
+$silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+
+function Invoke-Checked($path, $arguments) {
+    $process = Start-Process $path -ArgumentList $arguments -PassThru -Wait
+    if ($process.ExitCode -ne 0) { throw "$path exited with $($process.ExitCode)" }
+}
+
+Invoke-Checked '.\target\CourseFlow-Setup.exe' $silent
+try {
+    if (!(Test-Path $exe)) { throw 'Missing CourseFlow.exe' }
+    foreach ($key in $keys) {
+        if (!(Test-Path "HKCU:\Software\Classes\$key")) { throw "Missing $key" }
+    }
+    foreach ($scheme in $keys[0..2]) {
+        $command = (Get-Item "HKCU:\Software\Classes\$scheme\shell\open\command").GetValue('')
+        if ($command -cne ('"{0}" --activate "%1"' -f $exe)) { throw "Incorrect command for $scheme" }
+    }
+    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'CourseFlow.lnk'
+    if (!(Test-Path $shortcut)) { throw 'Missing Start menu shortcut' }
+    $job = Get-ScheduledTask -TaskName $task
+    if ($job.Actions.Execute -ne $exe -or $job.Actions.Arguments -ne '--remind' -or
+        $job.Triggers.Count -ne 2 -or 'PT5M' -notin $job.Triggers.Repetition.Interval) {
+        throw 'Unexpected reminder task'
+    }
+    Invoke-Checked $exe '--remind'
+
+    $app = Start-Process $exe -ArgumentList '--preview' -PassThru
+    try {
+        Start-Sleep -Seconds 6
+        $app.Refresh()
+        if ($app.HasExited -or !$app.MainWindowHandle.ToInt64()) { throw 'Preview did not stay open' }
+        Add-Type -AssemblyName System.Drawing
+        Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public struct Rect { public int Left, Top, Right, Bottom; }
+public class Capture {
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+}
+'@
+        $rect = [Rect]::new()
+        if (![Capture]::GetWindowRect($app.MainWindowHandle, [ref]$rect)) { throw 'Missing window' }
+        $image = [Drawing.Bitmap]::new(($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top))
+        $graphics = [Drawing.Graphics]::FromImage($image)
+        $dc = $graphics.GetHdc()
+        try {
+            if (![Capture]::PrintWindow($app.MainWindowHandle, $dc, 2)) { throw 'Capture failed' }
+        } finally {
+            $graphics.ReleaseHdc($dc)
+            $graphics.Dispose()
+        }
+        $image.Save("$PWD\target\preview.png", [Drawing.Imaging.ImageFormat]::Png)
+        $image.Dispose()
+    } finally {
+        if (!$app.HasExited) {
+            $null = $app.CloseMainWindow()
+            if (!$app.WaitForExit(5000)) { $app.Kill() }
+        }
+    }
+} finally {
+    Invoke-Checked "$dir\unins000.exe" $silent
+}
+if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { throw 'Task left behind' }
+foreach ($key in $keys) {
+    if (Test-Path "HKCU:\Software\Classes\$key") { throw "Leftover $key" }
+}
+if (Test-Path $exe) { throw 'Executable left behind' }
+if (!(Test-Path "$env:LOCALAPPDATA\CourseFlow\reminders.lock")) { throw 'User data removed' }
