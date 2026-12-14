@@ -5,7 +5,9 @@ use crate::{Result, SITES, Site, login, reminders::Notice, ui};
 use std::{
     env,
     fs::File,
+    os::windows::process::CommandExt,
     path::PathBuf,
+    process::Command,
     ptr::{null, null_mut},
     sync::OnceLock,
     time::{Duration, Instant},
@@ -135,22 +137,22 @@ fn handler(scheme: &str, remove: bool) -> Result<()> {
     let command = format!(r#""{}" --activate "%1""#, exe.display());
     let path = format!(r"Software\Classes\{scheme}");
     let subkey = r"shell\open\command";
+    let missing = HRESULT::from_win32(ERROR_FILE_NOT_FOUND);
     if remove {
-        if CURRENT_USER
+        return match CURRENT_USER
             .open(&path)
             .and_then(|key| key.open(subkey)?.get_string(""))
-            .as_deref()
-            == Ok(&command)
         {
-            CURRENT_USER.remove_tree(path).map_err(|_| REG_ERROR)?;
-        }
-        return Ok(());
+            Ok(value) if value == command => CURRENT_USER.remove_tree(path).map_err(|_| REG_ERROR),
+            Ok(_) => Ok(()),
+            Err(e) if e.code() == missing => Ok(()),
+            Err(_) => Err(REG_ERROR),
+        };
     }
     // HKCR merges machine and user registrations. A UserChoice can override both.
     let choice = format!(
         r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{scheme}\UserChoice"
     );
-    let missing = HRESULT::from_win32(ERROR_FILE_NOT_FOUND);
     match CURRENT_USER.open(choice) {
         Ok(key)
             if key
@@ -186,13 +188,63 @@ fn handler(scheme: &str, remove: bool) -> Result<()> {
 }
 
 pub fn protocols(remove: bool) -> Result<()> {
+    let mut status = Ok(());
     for scheme in [NOTICE, SITES[0].scheme, SITES[1].scheme] {
         match handler(scheme, remove) {
             Err(TAKEN) if scheme != NOTICE => continue,
+            Err(e) if remove => status = Err(e),
             result => result?,
         }
     }
-    Ok(())
+    status
+}
+
+pub fn uninstall() -> Vec<String> {
+    let mut errors = vec![];
+    for site in SITES {
+        unsafe {
+            if CredDeleteW(target(site).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
+                && GetLastError() != ERROR_NOT_FOUND
+            {
+                errors.push(format!("Không xoá được đăng nhập {}.", site.name));
+            }
+        }
+    }
+    crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
+    let uninstaller = env::current_exe().map(|exe| exe.with_file_name("unins000.exe"));
+    if let Ok(path) = uninstaller
+        && path.is_file()
+    {
+        // Inno needs this process to exit as soon as it starts.
+        if errors.is_empty() {
+            match Command::new(path)
+                .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+                .spawn()
+            {
+                Ok(_) => return errors,
+                Err(_) => errors.push("Không mở được trình gỡ CourseFlow.".into()),
+            }
+        } else {
+            errors.push("Ứng dụng vẫn còn trên máy. Hãy thử gỡ lại sau khi xử lý lỗi.".into());
+        }
+    } else {
+        errors.push("Hãy đóng CourseFlow rồi tự xoá tệp .exe.".into());
+    }
+    if protocols(true).is_err() {
+        errors.push("Không gỡ được liên kết CourseFlow.".into());
+    }
+    let task = env::var("USERDOMAIN")
+        .and_then(|domain| env::var("USERNAME").map(|user| format!("CourseFlow-{domain}-{user}")));
+    if !task.is_ok_and(|name| {
+        Command::new("schtasks.exe")
+            .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+            .args(["/Delete", "/TN", &name, "/F"])
+            .output()
+            .is_ok_and(|r| r.status.success())
+    }) {
+        errors.push("Không gỡ được tác vụ nhắc hạn.".into());
+    }
+    errors
 }
 
 pub fn connect(site: Site) -> Result<()> {
