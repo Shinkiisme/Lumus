@@ -144,8 +144,7 @@ pub fn browser(site: Site) -> Result<String> {
         "Đăng nhập trên Courses {} và cho phép mở CourseFlow. Chờ tối đa 3 phút…",
         site.name
     );
-    gio::AppInfo::launch_default_for_uri(&url, Some(&crate::launch_context()))
-        .map_err(|_| "Không mở được trình duyệt.")?;
+    open_url(&url)?;
     let timeout = main_loop.clone();
     let timer = glib::timeout_add_local_once(Duration::from_secs(180), move || timeout.quit());
     main_loop.run();
@@ -154,6 +153,94 @@ pub fn browser(site: Site) -> Result<String> {
         .ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho CourseFlow.")?;
     timer.remove();
     Ok(token)
+}
+
+pub(crate) fn niri_windows() -> Option<Vec<serde_json::Value>> {
+    std::env::var_os("NIRI_SOCKET")?;
+    let out = Command::new("niri")
+        .args(["msg", "--json", "windows"])
+        .output()
+        .ok()?;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+pub(crate) fn focus_window(id: u64) {
+    let _ = Command::new("niri")
+        .args(["msg", "action", "focus-window", "--id", &id.to_string()])
+        .status();
+}
+
+fn browser_window(
+    windows: &[serde_json::Value],
+    before: &[serde_json::Value],
+    ids: &[String],
+) -> Option<u64> {
+    windows
+        .iter()
+        .filter(|w| {
+            w["app_id"]
+                .as_str()
+                .is_some_and(|app| ids.iter().any(|id| id.eq_ignore_ascii_case(app)))
+        })
+        .max_by_key(|w| {
+            // A new window or tab title is a stronger signal than the last focus.
+            let changed = !before
+                .iter()
+                .any(|old| old["id"] == w["id"] && old["title"] == w["title"]);
+            let at = &w["focus_timestamp"];
+            (changed, at["secs"].as_u64(), at["nanos"].as_u64())
+        })
+        .and_then(|w| w["id"].as_u64())
+}
+
+fn focus_browser(before: Vec<serde_json::Value>, ids: Vec<String>) {
+    let focused = |ws: &[serde_json::Value]| {
+        ws.iter()
+            .find(|w| w["is_focused"] == true)
+            .and_then(|w| w["id"].as_u64())
+    };
+    let origin = focused(&before);
+    for _ in 0..12 {
+        std::thread::sleep(Duration::from_millis(150));
+        let Some(windows) = niri_windows() else {
+            return;
+        };
+        // A cold browser can take a moment. Never pull focus back after a user switches away.
+        if focused(&windows) != origin {
+            return;
+        }
+        if let Some(id) = browser_window(&windows, &before, &ids) {
+            if Some(id) != origin {
+                focus_window(id);
+            }
+            return;
+        }
+    }
+}
+
+pub fn open_url(link: &str) -> Result<()> {
+    let before = niri_windows();
+    gio::AppInfo::launch_default_for_uri(link, Some(&crate::launch_context()))
+        .map_err(|_| "Không mở được trình duyệt.")?;
+    if let Some(before) = before
+        && let Some((scheme, _)) = link.split_once(':')
+        && let Some(app) = gio::AppInfo::default_for_uri_scheme(scheme)
+    {
+        let mut ids = Vec::new();
+        if let Some(id) = app.id() {
+            ids.push(id.trim_end_matches(".desktop").to_owned());
+        }
+        if let Some(class) = app
+            .downcast_ref::<gio::DesktopAppInfo>()
+            .and_then(|a| a.startup_wm_class())
+        {
+            ids.push(class.to_string());
+        }
+        if !ids.is_empty() {
+            std::thread::spawn(move || focus_browser(before, ids));
+        }
+    }
+    Ok(())
 }
 
 fn remove_associations(path: &std::path::Path) -> std::io::Result<()> {
@@ -269,6 +356,22 @@ pub fn uninstall() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn focus_prefers_the_browser_receiving_the_link() {
+        use serde_json::json;
+        let ids = ["brave-browser".to_owned()];
+        let mut windows = vec![
+            json!({"id":1,"app_id":"other","is_focused":true}),
+            json!({"id":2,"app_id":"Brave-Browser","title":"A","focus_timestamp":{"secs":2}}),
+            json!({"id":3,"app_id":"brave-browser","title":"B","focus_timestamp":{"secs":1}}),
+        ];
+        assert_eq!(browser_window(&windows[..1], &[], &ids), None);
+        assert_eq!(browser_window(&windows, &windows, &ids), Some(2));
+        let before = windows.clone();
+        windows[2]["title"] = json!("New tab");
+        assert_eq!(browser_window(&windows, &before, &ids), Some(3));
+    }
+
     #[test]
     fn uninstall_only_removes_our_files_and_handlers() {
         let root =

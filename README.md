@@ -5,8 +5,8 @@
 <h1 align="center">CourseFlow</h1>
 
 <p align="center">
-  Mọi hạn nộp bài trên Courses HCMUS nằm trong một danh sách,<br>
-  và máy nhắc bạn trước khi trễ.
+  Theo dõi deadline, lịch thi và tin trường HCMUS trong một cửa sổ.<br>
+  CourseFlow nhắc bạn trước khi đến hạn nộp bài.
 </p>
 
 <p align="center">
@@ -22,14 +22,15 @@
   </picture>
 </p>
 
-CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
+CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
 
 ## Tính năng
 
 | | |
 |---|---|
-| 🗓️ **Một danh sách** | Bài sắp đến hạn xếp theo ngày, ẩn bài đã nộp, lọc theo lịch tháng, tìm không dấu. |
-| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký, chọn lại lớp hoặc tự nhập giờ thi riêng. Đối chiếu với thông báo của trường. |
+| 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, ẩn bài đã nộp, lọc theo lịch tháng, tìm không dấu. |
+| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký, chọn lại lớp hoặc tự nhập giờ thi riêng. Ẩn từng kỳ thi và khôi phục từ mục **Đã ẩn**. |
+| 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu và mở bài gốc trong trình duyệt. |
 | 🔔 **Nhắc hạn** | Báo khi có bài mới, khi đổi hạn và khi còn 24 giờ, kể cả lúc đã đóng ứng dụng. Bấm vào thông báo là mở đúng mục đó. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
@@ -48,6 +49,10 @@ CourseFlow là ứng dụng Linux lấy Assignment từ [FIT](https://courses.fi
 </table>
 
 ## Cài đặt
+
+**Windows 64-bit** — Mở [lịch sử build Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml?query=branch%3Awindows), chọn lần chạy thành công trên nhánh `windows` và tải **CourseFlow-Setup** trong mục **Artifacts**. Giải nén rồi chạy bộ cài.
+
+**Linux**
 
 ```sh
 git clone https://github.com/Shinkiisme/courseflow
@@ -70,9 +75,15 @@ Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust st
 
 1. Mở CourseFlow và **chọn khoa**. Nếu học khoa Công nghệ Thông tin, chọn thêm **chương trình học** để bắt đầu đồng bộ.
 2. Chọn **Kết nối** bên cạnh tên trang Courses rồi đăng nhập trên trình duyệt. Bạn có thể bật hoặc tắt từng trang dưới lịch tháng.
-3. Xong. Máy đang bật và bạn đã đăng nhập Linux thì CourseFlow kiểm tra Courses mỗi 5 phút.
+3. Trên Linux, khi máy đang bật và bạn đã đăng nhập, CourseFlow kiểm tra Courses mỗi 5 phút.
 
 Mở **Cài đặt** (biểu tượng bánh răng) để đổi khoa, chọn ngành (không bắt buộc) và chương trình học. Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại.
+
+Dùng **Ctrl+1** để mở Deadline, **Ctrl+2** để xem Lịch thi và **Ctrl+3** để đọc Tin trường. Bấm chuông để xem lại thông báo.
+
+Trong **Lịch thi**, bấm vào môn cần chỉnh rồi chọn **Ẩn thi giữa kỳ** hoặc **Ẩn thi cuối kỳ**. Muốn xem lại, mở **Đã ẩn** ở cuối danh sách và bấm **Hiện lại** bên cạnh môn. Nếu đang lọc theo ngày hoặc tìm kiếm, số trong ngoặc chỉ tính các mục khớp bộ lọc.
+
+Trong **Tin trường**, chuyển từ **Dành cho bạn** sang **Tất cả** để xem cả các tin ngoài nhóm gợi ý. Chọn chủ đề hoặc nhập từ khóa để thu hẹp danh sách.
 
 <details>
 <summary><b>Chi tiết về đồng bộ và thông báo</b></summary>

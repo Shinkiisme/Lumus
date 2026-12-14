@@ -370,28 +370,34 @@ pub(super) fn stop_saves() {
 }
 
 // Serialize saves so a quick second edit cannot be overwritten by the first.
-fn save_choices(choices: Choices) {
-    static SAVES: LazyLock<std::sync::mpsc::Sender<Choices>> = LazyLock::new(|| {
-        let (tx, rx) = std::sync::mpsc::channel::<Choices>();
+fn queue_save(write: impl FnOnce() + Send + 'static) {
+    type Write = Box<dyn FnOnce() + Send>;
+    static SAVES: LazyLock<std::sync::mpsc::Sender<Write>> = LazyLock::new(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Write>();
         std::thread::spawn(move || {
-            for choices in rx {
+            for write in rx {
                 let stopped = STOPPED.lock().unwrap();
                 if *stopped {
                     break;
                 }
-                if let Ok(data) = serde_json::to_vec(&choices)
-                    && (fs::create_dir_all(crate::config_dir()).is_err()
-                        || reminders::save(&choices_path(), &data).is_err())
-                {
-                    eprintln!("Không lưu được lựa chọn lịch thi.");
-                }
+                write();
             }
         });
         tx
     });
-    if SAVES.send(choices).is_err() {
-        eprintln!("Không lưu được lựa chọn lịch thi.")
+    if SAVES.send(Box::new(write)).is_err() {
+        eprintln!("Không lưu được dữ liệu lịch thi.")
     }
+}
+fn save_choices(choices: Choices) {
+    queue_save(move || {
+        if let Ok(data) = serde_json::to_vec(&choices)
+            && (fs::create_dir_all(crate::config_dir()).is_err()
+                || reminders::save(&choices_path(), &data).is_err())
+        {
+            eprintln!("Không lưu được lựa chọn lịch thi.");
+        }
+    });
 }
 fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
     let choices = fs::read(choices_path())
@@ -429,11 +435,7 @@ fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
         .collect();
     (choices, slots, stamp)
 }
-fn save_cache(profile: String, slots: &[Slot]) {
-    let stopped = STOPPED.lock().unwrap();
-    if *stopped {
-        return;
-    }
+fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
     let rows: Vec<_> = slots
         .iter()
         .map(|s| {
@@ -452,7 +454,7 @@ fn save_cache(profile: String, slots: &[Slot]) {
             (&s.key, &s.name, s.mid, &s.guesses, exams)
         })
         .collect();
-    if let Ok(bytes) = serde_json::to_vec(&(profile, Local::now().timestamp(), rows))
+    if let Ok(bytes) = serde_json::to_vec(&(profile, stamp, rows))
         && (fs::create_dir_all(reminders::data_dir()).is_err()
             || reminders::save(&cache_path(), &bytes).is_err())
     {
@@ -540,6 +542,7 @@ pub(super) enum Action {
     Retry,
     Edit(String),
     Choose(String, String),
+    ToggleHidden,
     Restore(String),
     Input(String),
     Save,
@@ -555,6 +558,7 @@ pub(super) struct State {
     status: Option<&'static str>,
     loading: bool,
     refreshed: i64,
+    cached_at: Option<i64>,
 }
 impl State {
     pub(super) fn preview() -> Self {
@@ -609,6 +613,56 @@ impl State {
         list.sort_by_key(|(_, e)| e.as_ref().map_or(NaiveDateTime::MAX, |r| r.at));
         list
     }
+    fn prune(&mut self, now: NaiveDateTime) -> bool {
+        let mut changed = false;
+        self.slots.retain_mut(|slot| {
+            let choice = self
+                .choices
+                .get(&slot.key)
+                .map(|s| s.strip_prefix('!').unwrap_or(s));
+            let expired = slot.rows.iter().any(|r| r.at < now);
+            if !expired && !choice.is_some_and(|s| s.starts_with('@')) {
+                return true;
+            }
+            // Resolve before removing rows so a finished exam cannot reappear as unassigned.
+            let selected = slot.selected(choice.filter(|s| !s.is_empty()));
+            if selected.as_ref().is_some_and(|r| r.at < now) {
+                changed = true;
+                return false;
+            }
+            if expired {
+                changed = true;
+                slot.rows.retain(|r| r.at >= now);
+                if selected.is_none() {
+                    // Dropping one of two possible times must not silently pick the other.
+                    slot.guesses.clear();
+                    return !slot.rows.is_empty() || choice == Some("@");
+                }
+            }
+            true
+        });
+        changed
+    }
+    fn prune_choices(&mut self, now: NaiveDateTime) -> bool {
+        let semester = |key: &str| {
+            let mut parts = key.split('-');
+            term(parts.next()?, parts.next()?)
+        };
+        let Some(current) = self.slots.first().and_then(|s| semester(&s.key)) else {
+            return false;
+        };
+        let before = self.choices.len();
+        self.choices.retain(|key, value| {
+            semester(key).is_none_or(|t| t >= current)
+                || value
+                    .strip_prefix('!')
+                    .unwrap_or(value)
+                    .strip_prefix('@')
+                    .and_then(manual)
+                    .is_some_and(|at| at >= now)
+        });
+        before != self.choices.len()
+    }
     pub(super) fn due(&self) -> bool {
         !self.loading
             && !(0..TTL).contains(&Local::now().timestamp().saturating_sub(self.refreshed))
@@ -627,6 +681,21 @@ impl App {
                 .join("-")
         )
     }
+    fn save_exam_cache(&self) {
+        // Expiry must never restart the 12-hour refresh interval or persist a partial load.
+        if !self.preview
+            && let Some(stamp) = self.exams.cached_at
+        {
+            let slots = self.exams.slots.clone();
+            let profile = self.exam_profile();
+            queue_save(move || save_cache(profile, stamp, &slots));
+        }
+    }
+    pub(super) fn expire_exams(&mut self) {
+        if self.exams.prune(self.now) {
+            self.save_exam_cache();
+        }
+    }
     pub(super) fn start_exams(&mut self, cache: bool) -> Task<Msg> {
         if self.preview {
             return Task::none();
@@ -634,6 +703,7 @@ impl App {
         self.exams.generation += 1;
         let generation = self.exams.generation;
         self.exams.slots.clear();
+        self.exams.cached_at = None;
         self.exams.editing.clear();
         if !self.ready() {
             return Task::none();
@@ -663,6 +733,23 @@ impl App {
     }
     pub(super) fn exam_action(&mut self, action: Action) -> Task<Msg> {
         let ready = self.ready();
+        if self.page == Page::Agenda && self.section == EXAMS {
+            match &action {
+                Action::Edit(key) | Action::Choose(key, _) | Action::Restore(key)
+                    if !key.is_empty() =>
+                {
+                    self.animate(Change::Exam(key.clone()));
+                }
+                Action::Cached(id, Ok((_, slots, _))) | Action::Loaded(id, Ok((slots, _)))
+                    if *id == self.exams.generation
+                        && self.exams.slots.is_empty()
+                        && !slots.is_empty() =>
+                {
+                    self.animate(Change::Rows(0));
+                }
+                _ => {}
+            }
+        }
         let state = &mut self.exams;
         match action {
             Action::Cached(id, result) if id == state.generation => {
@@ -675,7 +762,9 @@ impl App {
                 state.loading = false;
                 state.status = None;
                 state.refreshed = stamp;
-                if state.due() {
+                state.cached_at = (stamp > 0).then_some(stamp);
+                self.expire_exams();
+                if self.exams.due() {
                     return self.exam_action(Action::Retry);
                 }
             }
@@ -698,15 +787,20 @@ impl App {
                     Ok((slots, true)) => {
                         state.status = Some("Chưa tải được môn học từ một trang Courses.");
                         if state.slots.is_empty() {
-                            state.slots = slots
+                            state.slots = slots;
+                            state.cached_at = None;
+                            state.prune(self.now);
                         }
                     }
                     Ok((slots, false)) => {
                         state.slots = slots;
                         state.status = None;
-                        let slots = state.slots.clone();
-                        let profile = self.exam_profile();
-                        std::thread::spawn(move || save_cache(profile, &slots));
+                        state.cached_at = Some(state.refreshed);
+                        if state.prune_choices(self.now) && !self.preview {
+                            save_choices(state.choices.clone());
+                        }
+                        state.prune(self.now);
+                        self.save_exam_cache();
                     }
                     Err(e) => {
                         state.status = Some(e);
@@ -760,6 +854,11 @@ impl App {
                 if !self.preview {
                     save_choices(state.choices.clone())
                 }
+            }
+            Action::ToggleHidden => {
+                self.frame = Instant::now();
+                let open = !self.hidden_exams.value();
+                flip(&mut self.hidden_exams, open, self.frame);
             }
             Action::Restore(key) => {
                 let Some(prior) = state.choices.get(&key).and_then(|s| s.strip_prefix('!')) else {
@@ -820,7 +919,14 @@ impl App {
     }
     pub(super) fn exam_list(&self, colors: Colors, t: f32) -> El<'_> {
         let state = &self.exams;
-        let p = colors.fade(stage(t, 0, 250));
+        let p = colors.entrance(stage(t, 0));
+        let row_alpha = |i, key: &str| {
+            let mut alpha = self.row_alpha(t, i);
+            if matches!(&self.change, Some(Change::Exam(changed)) if changed == key) {
+                alpha = alpha.min(self.changed_alpha());
+            }
+            alpha
+        };
         let source = p
             .btn(
                 label("Đối chiếu lịch thi của trường ↗", 14, p.blue),
@@ -864,8 +970,10 @@ impl App {
             list = list.push(p.btn(label("Mở Cài đặt", 14, p.blue), Msg::Settings, p.next));
         }
         let scheduled = visible.partition_point(|(_, exam)| exam.is_some());
+        let visible_count = visible.len();
         for (i, (slot, exam)) in visible.into_iter().enumerate() {
-            let p = colors.fade(stage(t, 160 + i.min(8) as u64 * 55, 300));
+            let alpha = row_alpha(i, &slot.key);
+            let p = colors.fade(alpha);
             let key = &slot.key;
             let editing = state.editing == *key;
             let separate = state.choices.get(key).is_some_and(|s| s.starts_with('@'));
@@ -884,6 +992,7 @@ impl App {
                 list = list.push(self.timeline_row(
                     p,
                     TimelineRow {
+                        alpha,
                         at: r.at,
                         title: &slot.name,
                         subtitle,
@@ -995,37 +1104,56 @@ impl App {
                         ))
                     }
                 }
+                let lift = if matches!(&self.change, Some(Change::Exam(changed)) if changed == key)
+                {
+                    self.arriving.interpolate(8_f32, 0., self.frame).round()
+                } else {
+                    0.
+                };
                 list = list.push(space().height(8)).push(
                     container(card)
-                        .padding(12)
+                        .padding(iced::Padding::new(12.).top(12. + lift).bottom(12. - lift))
                         .width(Fill)
-                        .style(move |_| panel(p.sky, 12)),
+                        .style(move |_| panel(p.sky.scale_alpha(p.ink.a), 12)),
                 );
             }
         }
         if !hidden.is_empty() {
-            list = list
-                .push(space().height(20))
-                .push(
-                    row![label("Đã ẩn", 16, p.ink).font(BOLD), line(p.line)]
-                        .align_y(Center)
-                        .spacing(12),
-                )
-                .push(space().height(8));
-            for (slot, _) in hidden {
-                list = list.push(
+            let open = self.hidden_exams.interpolate(0., 1., self.frame);
+            let ink = colors.fade(self.row_alpha(t, visible_count));
+            let toggle = ink
+                .btn(
                     row![
-                        label(&slot.name, 14, p.ink).width(Fill),
-                        label(slot.kind(), 14, p.muted),
-                        p.btn(
-                            label("Hiện lại", 14, p.blue),
-                            Msg::Exam(Action::Restore(slot.key.clone())),
-                            CLEAR
-                        )
+                        crate::icons::rotated_icon("right", 16, ink.muted, (open * 90.).round()),
+                        label(format!("Đã ẩn ({})", hidden.len()), 16, ink.ink).font(BOLD),
+                        line(ink.line)
                     ]
                     .align_y(Center)
-                    .spacing(12),
-                );
+                    .spacing(8),
+                    Msg::Exam(Action::ToggleHidden),
+                    CLEAR,
+                )
+                .width(Fill)
+                .padding([8, 4]);
+            list = list.push(space().height(20)).push(toggle);
+            if open > 0. {
+                for (i, (slot, _)) in hidden.into_iter().enumerate() {
+                    let p = colors.fade(open * row_alpha(visible_count + i + 1, &slot.key));
+                    let restore = Msg::Exam(Action::Restore(slot.key.clone()));
+                    let entry = row![
+                        label(&slot.name, 14, p.ink).width(Fill),
+                        label(slot.kind(), 14, p.muted),
+                        p.btn(label("Hiện lại", 14, p.blue), restore.clone(), CLEAR)
+                            .on_press_maybe((open == 1.).then_some(restore))
+                    ]
+                    .align_y(Center)
+                    .spacing(12);
+                    let mut body = container(entry).width(Fill);
+                    if open < 1. {
+                        body = body.height(34. * open).clip(true);
+                    }
+                    list = list.push(body);
+                }
             }
         }
         list.push(space().height(24)).push(source).into()
@@ -1203,6 +1331,20 @@ mod tests {
     }
 
     #[test]
+    fn hidden_exams_start_closed_and_keep_their_state_until_restart() {
+        let mut app = App::new(true).0;
+        assert!(!app.hidden_exams.value());
+        let _ = app.update(Msg::Section(EXAMS));
+        let _ = app.update(Msg::Exam(Action::ToggleHidden));
+        let _ = app.update(Msg::Section(NEWS));
+        let _ = app.update(Msg::Section(EXAMS));
+        assert!(app.hidden_exams.value());
+        let _ = app.update(Msg::Exam(Action::ToggleHidden));
+        let _ = app.update(Msg::Frame(app.frame + Duration::from_secs(1)));
+        assert_eq!(app.hidden_exams.interpolate(0., 1., app.frame), 0.);
+    }
+
+    #[test]
     fn exam_search_uses_course_class_and_room_only_on_exam_tab() {
         let mut app = App::new(true).0;
         let _ = app.update(Msg::Section(EXAMS));
@@ -1235,7 +1377,68 @@ mod tests {
             slot.selected(Some(&slot.choice(second))).as_ref(),
             Some(second)
         );
+        let later = second.at;
+        assert!(state.prune(later));
+        assert!(state.slots[0].selected(None).is_none());
     }
+    #[test]
+    fn cleanup_keeps_future_manual_hidden_and_unscheduled_exams() {
+        let mut state = State::preview();
+        let now = manual("16/12/2026 09:55").unwrap();
+        assert!(!state.prune(now));
+        let mut unscheduled = state.slots[0].clone();
+        unscheduled.rows.clear();
+        unscheduled.key = "unscheduled".into();
+        state.slots.push(unscheduled);
+        let key = state.slots[1].key.clone();
+        state.choices.insert(key, "!@17/12/2026 09:00".into());
+        let later = now + chrono::Duration::minutes(1);
+        assert!(state.prune(later));
+        assert_eq!(state.slots.len(), 2);
+        assert!(state.slots.iter().all(|s| s.rows.is_empty()));
+        assert_eq!(state.filtered(later, "", true).len(), 1);
+        assert_eq!(state.filtered(later, "", false)[0].0.key, "unscheduled");
+        assert!(!state.prune(later));
+    }
+
+    #[test]
+    fn a_finished_class_does_not_turn_into_another_class_or_an_unassigned_exam() {
+        let mut state = State::preview();
+        let later = manual("17/12/2026 10:00").unwrap();
+        for slot in &mut state.slots {
+            slot.rows.push(Exam {
+                at: later,
+                class: "other".into(),
+                ..slot.rows[0].clone()
+            });
+        }
+        assert!(state.prune(later));
+        assert_eq!(state.slots.len(), 1);
+        assert_eq!(state.slots[0].key, "MTH00044");
+        assert_eq!(state.slots[0].rows.len(), 1);
+    }
+
+    #[test]
+    fn only_complete_new_term_prunes_old_choices() {
+        let mut app = App::new(true).0;
+        let old = "2526-3-CSC10004-true";
+        let hidden = "2627-1-CSC10004-true";
+        let private = "2526-3-MTH00044-true";
+        app.exams.choices = Choices::from([
+            (old.into(), "24TN".into()),
+            (hidden.into(), "!".into()),
+            (private.into(), "!@20/12/2026 09:00".into()),
+        ]);
+        let mut slot = app.exams.slots[0].clone();
+        slot.key = "2627-1-CSC10004-false".into();
+        let _ = app.exam_action(Action::Loaded(0, Ok((vec![slot.clone()], true))));
+        assert_eq!(app.exams.choices.len(), 3);
+        let _ = app.exam_action(Action::Loaded(0, Ok((vec![slot], false))));
+        assert!(!app.exams.choices.contains_key(old));
+        assert_eq!(app.exams.choices[hidden], "!");
+        assert_eq!(app.exams.choices[private], "!@20/12/2026 09:00");
+    }
+
     #[test]
     fn stale_updates_are_ignored() {
         let (mut app, _) = App::new(true);

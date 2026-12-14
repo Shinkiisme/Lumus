@@ -3,6 +3,11 @@ use iced::{
     widget::{Svg, svg},
 };
 pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
+    rotated_icon(name, size, color, 0.)
+}
+
+// Rotate inside the SVG so software rendering repaints the same bounds each frame.
+pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'static> {
     let path = match name {
         // The "settings" gear from Lucide (ISC).
         "gear" => {
@@ -41,6 +46,7 @@ pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
         "tick" => "M5 12.5 10 17.5 19 7",
         "left" => "m14 6-6 6 6 6",
         "right" => "m10 6 6 6-6 6",
+        "open" => "M6 18 18 6M6 6h12v12",
         "code" => "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
         "db" => "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
         "net" => "M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4m-7 4v-4h14v4",
@@ -54,7 +60,7 @@ pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
         _ => unreachable!(),
     };
     let xml = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate({degrees} 12 12)" d="{path}"/></svg>"#
     );
     svg(svg::Handle::from_memory(xml.into_bytes()))
         .width(size)

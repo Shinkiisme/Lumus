@@ -1,5 +1,7 @@
 #[path = "exams.rs"]
 mod exams;
+#[path = "news.rs"]
+mod news;
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SITES, Site, Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
@@ -71,6 +73,7 @@ enum Msg {
     SectionShortcut(Section),
     Group(Group),
     Exam(exams::Action),
+    News(news::Action),
     Search(String),
     MoveSuggestion(isize),
     ChooseSuggestion,
@@ -100,11 +103,13 @@ enum Group {
 struct Section(&'static str);
 const ASSIGNMENTS: Section = Section("assignments");
 const EXAMS: Section = Section("exams");
+const NEWS: Section = Section("news");
 const HEADER: f32 = 76.;
 const NO_MAJOR: &str = "Không chọn ngành";
 const SECTIONS: &[(Section, &str, &str)] = &[
     (ASSIGNMENTS, "draft", "Deadline"),
     (EXAMS, "clock", "Lịch thi"),
+    (NEWS, "globe", "Tin trường"),
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -128,6 +133,7 @@ enum Uninstall {
 }
 
 struct TimelineRow<'a> {
+    alpha: f32,
     at: NaiveDateTime,
     title: &'a str,
     subtitle: String,
@@ -137,14 +143,27 @@ struct TimelineRow<'a> {
     prev: bool,
     next: bool,
 }
+// Only the content affected by the latest interaction gets a second entrance.
+#[derive(Debug, PartialEq)]
+enum Change {
+    Rows(usize),
+    Submitted,
+    Sites(Vec<Site>),
+    Exam(String),
+    Calendar(i32),
+    Suggestions,
+}
+
 struct App {
     picker: Option<Picker>,
     uninstall: Option<Uninstall>,
     preview: bool,
     dark: bool,
     section: Section,
+    tab_from: f32,
     group: Group,
     exams: exams::State,
+    news: news::State,
     width: f32,
     now: NaiveDateTime,
     calendar_date: NaiveDate,
@@ -176,9 +195,10 @@ struct App {
     reading: Option<Notice>,
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
-    // One switch per site, and the rows of a site that has just arrived.
+    // Site switches animate independently of page and list changes.
+    hidden_exams: Animation<bool>,
     switches: [Animation<bool>; SITES.len()],
-    fresh: Vec<Site>,
+    change: Option<Change>,
     arriving: Animation<bool>,
     popup: Animation<bool>,
     reveal: Option<Reveal>,
@@ -232,23 +252,13 @@ fn single_instance(open: Option<&str>) -> bool {
 // Wayland does not let a window raise itself, so ask the compositor.
 // shortcut: niri only; elsewhere the open window updates without coming forward.
 fn focus_window() {
-    let Ok(out) = Command::new("niri")
-        .args(["msg", "--json", "windows"])
-        .output()
-    else {
-        return;
-    };
-    let windows: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
-    let id = windows
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|w| w["app_id"] == "io.courseflow.Desktop")
-        .and_then(|w| w["id"].as_u64());
-    if let Some(id) = id {
-        let _ = Command::new("niri")
-            .args(["msg", "action", "focus-window", "--id", &id.to_string()])
-            .status();
+    if let Some(windows) = crate::login::niri_windows()
+        && let Some(id) = windows
+            .iter()
+            .find(|w| w["app_id"] == "io.courseflow.Desktop")
+            .and_then(|w| w["id"].as_u64())
+    {
+        crate::login::focus_window(id);
     }
 }
 
@@ -335,6 +345,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
             let moving = app.reveal.is_some()
                 || app.enter.is_animating(app.frame)
                 || app.arriving.is_animating(app.frame)
+                || app.hidden_exams.is_animating(app.frame)
                 || app.switches.iter().any(|s| s.is_animating(app.frame))
                 || app.popup.is_animating(app.frame);
             Subscription::batch([
@@ -379,7 +390,33 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .map_err(|_| "Không mở được cửa sổ CourseFlow.")
 }
 
-const ENTER: u64 = 900;
+const FADE: u64 = 220;
+const ROW_DELAY: u64 = 55;
+const ROW_DURATION: u64 = 260;
+const ENTER: u64 = 100 + 8 * ROW_DELAY + ROW_DURATION;
+
+fn short_progress(t: f32) -> f32 {
+    (t * ENTER as f32 / 330.).min(1.)
+}
+
+// Shift content within its existing padding so the list never changes height.
+fn row_padding(vertical: f32, horizontal: f32, alpha: f32) -> iced::Padding {
+    let lift = ((1. - alpha) * vertical.min(12.)).round();
+    iced::Padding::new(horizontal)
+        .top(vertical + lift)
+        .bottom(vertical - lift)
+}
+
+fn tab_index(section: Section) -> f32 {
+    SECTIONS
+        .iter()
+        .position(|s| s.0 == section)
+        .unwrap_or_default() as f32
+}
+
+fn glide(t: f32) -> f32 {
+    t * t * (3. - 2. * t)
+}
 
 // Follow the desktop's "enable animations" setting where it exists.
 fn motion_allowed() -> bool {
@@ -397,6 +434,7 @@ fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
     match key {
         "1" => Some(Msg::SectionShortcut(ASSIGNMENTS)),
         "2" => Some(Msg::SectionShortcut(EXAMS)),
+        "3" => Some(Msg::SectionShortcut(NEWS)),
         "," => Some(Msg::Settings),
         _ => None,
     }
@@ -411,7 +449,7 @@ fn appear(at: Instant, millis: u64, easing: Easing) -> Animation<bool> {
         .easing(easing)
         .go(true, at)
 }
-// Moves a switch, at once when the desktop has animations off.
+// Reverse from the current position, or snap when desktop animations are off.
 fn flip(state: &mut Animation<bool>, on: bool, at: Instant) {
     if motion_allowed() {
         state.go_mut(on, at);
@@ -483,16 +521,16 @@ fn switch(on: bool) -> Animation<bool> {
 fn enter(at: Instant) -> Animation<bool> {
     appear(at, ENTER, Easing::Linear)
 }
-// Eased progress of one step inside the entrance, in milliseconds from its start.
-fn stage(t: f32, delay: u64, duration: u64) -> f32 {
-    let x = ((t * ENTER as f32 - delay as f32) / duration as f32).clamp(0., 1.);
-    1. - (1. - x).powi(3)
+// Keep text readable from the first frame. Delays never grow with a long list.
+fn stage(t: f32, delay: u64) -> f32 {
+    let x = ((t * ENTER as f32 - delay as f32) / FADE as f32).clamp(0., 1.);
+    1. - 0.32 * (1. - x).powi(3)
 }
 
-fn glide<'a>(content: impl Into<El<'a>>, progress: f32) -> El<'a> {
-    container(content)
-        .padding(iced::Padding::new(0.).left((1. - progress) * 24.))
-        .into()
+fn row_stage(t: f32, index: usize) -> f32 {
+    let delay = 100 + index.min(8) as u64 * ROW_DELAY;
+    let x = ((t * ENTER as f32 - delay as f32) / ROW_DURATION as f32).clamp(0., 1.);
+    1. - (1. - x).powi(3)
 }
 
 async fn background<T: Send + 'static>(
@@ -532,7 +570,9 @@ impl App {
             preview,
             dark: preview || fs::read_to_string(theme_path()).as_deref().ok() != Some("light"),
             section,
+            tab_from: tab_index(section),
             group,
+            news: news::State::default(),
             exams: if preview {
                 exams::State::preview()
             } else {
@@ -576,7 +616,8 @@ impl App {
             reading: None,
             enter: enter(Instant::now()),
             switches: SITES.map(|_| switch(true)),
-            fresh: vec![],
+            change: None,
+            hidden_exams: switch(false),
             arriving: Animation::new(true),
             popup: Animation::new(false),
             reveal: None,
@@ -596,21 +637,66 @@ impl App {
             {
                 app.synced = Some(synced);
                 app.items = items;
-                app.advance_clock(now);
+                app.expire_cached(now);
             }
             let reload = app.update(Msg::Reload);
-            Task::batch([reload, app.check_page(), app.start_exams(true)])
+            Task::batch([
+                reload,
+                app.check_page(),
+                app.start_exams(true),
+                app.start_news(),
+            ])
         };
         (app, task)
+    }
+    fn tab_position(&self) -> f32 {
+        let t = self.enter.interpolate(0., 1., self.frame);
+        self.tab_from
+            + (tab_index(self.section) - self.tab_from) * glide((short_progress(t) * 1.3).min(1.))
+    }
+    fn enter_page(&mut self) {
+        self.tab_from = tab_index(self.section);
+        self.frame = Instant::now();
+        self.enter = enter(self.frame);
+        self.change = None;
+        self.reveal = None;
+    }
+    fn animate(&mut self, change: Change) {
+        self.frame = Instant::now();
+        self.arriving = if matches!(change, Change::Rows(_)) {
+            enter(self.frame)
+        } else {
+            appear(self.frame, FADE, Easing::EaseOutCubic)
+        };
+        self.change = Some(change);
+    }
+    fn page_offset(&self) -> f32 {
+        let remaining = 1. - short_progress(self.enter.interpolate(0., 1., self.frame));
+        (18. * remaining.powi(3)).round()
+    }
+    fn changed_alpha(&self) -> f32 {
+        self.arriving.interpolate(0.68, 1., self.frame)
+    }
+    fn row_alpha(&self, t: f32, index: usize) -> f32 {
+        let alpha = row_stage(t, index);
+        if let Some(Change::Rows(first)) = self.change
+            && index >= first
+        {
+            alpha.min(row_stage(
+                self.arriving.interpolate(0., 1., self.frame),
+                index - first,
+            ))
+        } else {
+            alpha
+        }
     }
     fn show(&mut self, link: &str) {
         self.suggestion = None;
         if !self.preview {
             self.notices = reminders::recent();
         }
-        self.frame = Instant::now();
-        self.enter = enter(self.frame);
-        self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+        self.enter_page();
+        self.popup = appear(self.frame, FADE, Easing::EaseOutCubic);
         self.frost = None;
         self.picker = None;
         self.page = Page::Inbox;
@@ -668,11 +754,15 @@ impl App {
         if matches!(msg, Msg::SectionShortcut(_) | Msg::Settings)
             && (self.detail.is_some() || self.reading.is_some())
         {
-            return Task::none();
+            if self.popup.value() || !self.popup.is_animating(self.frame) {
+                return Task::none();
+            }
+            self.clear_popup();
         }
         if self.uninstall.is_some() && matches!(msg, Msg::Close | Msg::Escape) {
             if !matches!(self.uninstall, Some(Uninstall::Running)) {
                 self.uninstall = None;
+                self.enter_page();
             }
             return Task::none();
         }
@@ -696,20 +786,24 @@ impl App {
             return Task::none();
         }
         match msg {
-            Msg::Faculty(_) | Msg::Program(_) if self.page == Page::Settings => {}
+            Msg::Section(s) if self.page == Page::Agenda && s == self.section => {}
+            Msg::Section(_) if self.page == Page::Agenda => {
+                let from = self.tab_position();
+                self.enter_page();
+                self.tab_from = from;
+            }
+            Msg::Day(_) | Msg::Group(_) | Msg::Reset => self.animate(Change::Rows(0)),
+            Msg::ToggleMonth => self.animate(Change::Calendar(0)),
+            Msg::Shift(step) => self.animate(Change::Calendar(step.signum())),
             Msg::Settings
             | Msg::Inbox
-            | Msg::Day(_)
             | Msg::Section(_)
-            | Msg::Group(_)
-            | Msg::Reset
             | Msg::Faculty(_)
+            | Msg::Major(_)
             | Msg::Program(_)
-            | Msg::Back => {
-                self.frame = Instant::now();
-                self.enter = enter(self.frame);
-                self.fresh.clear();
-            }
+            | Msg::Back
+            | Msg::Pick(_)
+            | Msg::Uninstall => self.enter_page(),
             _ => {}
         }
         match msg {
@@ -726,17 +820,23 @@ impl App {
                 return Task::none();
             }
             Msg::Open(link) => {
-                let context = crate::launch_context();
-                let opened = agenda::browser_url(&link).is_some_and(|url| {
-                    gio::AppInfo::launch_default_for_uri(&url, Some(&context)).is_ok()
-                });
-                if !opened {
+                let opened = agenda::browser_url(&link)
+                    .is_some_and(|url| crate::login::open_url(&url).is_ok());
+                if self.page == Page::Agenda && self.section == NEWS {
+                    self.news.failed_link = (!opened).then_some(link);
+                } else if !opened {
                     self.error = Some("Không mở được trình duyệt.".into());
                 }
                 return Task::none();
             }
             Msg::Frame(at) => {
                 self.frame = at;
+                if !self.arriving.is_animating(at) {
+                    self.change = None;
+                }
+                if !self.popup.value() && !self.popup.is_animating(at) {
+                    self.clear_popup();
+                }
                 if self.reveal.as_mut().is_some_and(|r| !r.grow(at)) {
                     self.reveal = None;
                 }
@@ -806,7 +906,8 @@ impl App {
                     self.resync()
                 };
                 let reload = if profile != (self.studies.faculty, self.studies.program) {
-                    Task::batch([reload, self.start_exams(false)])
+                    self.news.invalidate_profile();
+                    Task::batch([reload, self.start_exams(false), self.start_news()])
                 } else {
                     reload
                 };
@@ -829,6 +930,7 @@ impl App {
                 }
                 let keys: Vec<_> = self.off.iter().map(|s| s.key).collect();
                 self.save_setting(crate::off_path(), &keys.join("\n"));
+                self.news.invalidate_profile();
                 return Task::batch([self.resync(), self.start_exams(false)]);
             }
             Msg::Connected(site, result) => {
@@ -838,7 +940,12 @@ impl App {
                     self.error = Some(format!("{}: {e}", site.name));
                     return Task::none();
                 }
-                return Task::batch([self.update(Msg::Reload), self.start_exams(false)]);
+                self.news.invalidate_profile();
+                return Task::batch([
+                    self.update(Msg::Reload),
+                    self.start_exams(false),
+                    self.start_news(),
+                ]);
             }
             Msg::Reload if !self.busy && !self.preview && self.ready() => {
                 self.busy = true;
@@ -874,16 +981,8 @@ impl App {
                     })
                     .map(|(site, _)| site)
                     .collect();
-                if self.page == Page::Agenda && !arrived.is_empty() {
-                    self.frame = Instant::now();
-                    // Rows already on screen stay put; only the new site's rows slide in.
-                    if self.items.is_empty() {
-                        self.enter = enter(self.frame);
-                        self.fresh.clear();
-                    } else {
-                        self.arriving = appear(self.frame, 350, Easing::EaseOutCubic);
-                        self.fresh = arrived;
-                    }
+                if self.page == Page::Agenda && self.section == ASSIGNMENTS && !arrived.is_empty() {
+                    self.animate(Change::Sites(arrived));
                 }
                 let old = std::mem::take(&mut self.items);
                 self.stale.clear();
@@ -947,30 +1046,57 @@ impl App {
             }
             Msg::Checked(site, Ok(states)) => {
                 self.busy = false;
+                let mut submitted = false;
+                let query = self.assignment_query();
                 for (id, status) in states {
                     self.stale.retain(|key| *key != (site, id));
-                    if let Some(item) = self.items.iter_mut().find(|i| i.key() == (site, id)) {
-                        item.status = status
+                    if let Some(idx) = self.items.iter().position(|i| i.key() == (site, id)) {
+                        let item = &self.items[idx];
+                        submitted |= status == Status::Submitted
+                            && matches!(item.status, Status::Open | Status::Draft)
+                            && self.loaded(item)
+                            && self.in_scope(item, &query);
+                        self.items[idx].status = status
                     }
+                }
+                if submitted
+                    && self.page == Page::Agenda
+                    && self.section == ASSIGNMENTS
+                    && motion_allowed()
+                {
+                    self.frame = Instant::now();
+                    self.arriving = appear(self.frame, 680, Easing::Linear);
+                    self.change = Some(Change::Submitted);
                 }
                 self.save_cache();
                 return self.check_page();
             }
             Msg::Resize(size) => {
+                self.reveal = None;
                 self.width = size.width;
                 self.height = size.height;
-                return self.check_page();
+                return Task::batch([self.check_page(), self.start_news()]);
             }
             Msg::Scroll(cursor, remaining) => {
                 if self.section != ASSIGNMENTS || remaining > 300. || self.through != Some(cursor) {
                     return Task::none();
                 }
+                let query = self.assignment_query();
+                let shown = self
+                    .items
+                    .iter()
+                    .take_while(|i| self.loaded(i))
+                    .filter(|i| self.in_scope(i, &query))
+                    .count();
                 self.extend_page();
+                if self.through != Some(cursor) {
+                    self.animate(Change::Rows(shown));
+                }
                 return self.check_page();
             }
             Msg::Tick => {
                 if !self.preview {
-                    self.advance_clock(Local::now().naive_local());
+                    self.expire_cached(Local::now().naive_local());
                     if self.page == Page::Inbox {
                         self.notices = reminders::recent();
                     }
@@ -1042,13 +1168,16 @@ impl App {
             }
             Msg::Close | Msg::Escape if self.picker.is_some() => {
                 self.picker = None;
+                self.enter_page();
                 return Task::none();
             }
             Msg::Close if self.page == Page::Settings => return self.update(Msg::Settings),
             Msg::Close => {
-                self.frost = None;
-                self.reading = None;
-                self.detail = None;
+                self.frame = Instant::now().max(self.frame);
+                flip(&mut self.popup, false, self.frame);
+                if !self.popup.is_animating(self.frame) {
+                    self.clear_popup();
+                }
                 return Task::none();
             }
             Msg::Escape if self.detail.is_some() || self.reading.is_some() => {
@@ -1074,12 +1203,13 @@ impl App {
                 };
             }
             // The picture of the old theme is taken before anything changes.
-            Msg::Toggle if motion_allowed() => {
+            Msg::Toggle if self.reveal.is_none() && motion_allowed() => {
                 return window::latest()
                     .and_then(window::screenshot)
                     .map(Msg::Snapshot);
             }
             Msg::Toggle => {
+                self.reveal = None;
                 self.switch_theme();
                 return Task::none();
             }
@@ -1089,7 +1219,12 @@ impl App {
                 let button = ((self.width + bar) / 2. - 70., 37.5);
                 self.switch_theme();
                 self.frame = Instant::now();
-                self.reveal = Some(Reveal::new(shot, button, self.frame));
+                if self.reveal.take().is_none()
+                    && (shot.size.width as f32 / shot.scale_factor - self.width).abs() <= 1.
+                    && (shot.size.height as f32 / shot.scale_factor - self.height).abs() <= 1.
+                {
+                    self.reveal = Some(Reveal::new(shot, button, self.frame));
+                }
                 return Task::none();
             }
             Msg::Frost(overlay, shot) => {
@@ -1098,7 +1233,7 @@ impl App {
                 }
                 self.suggestion = None;
                 self.frame = Instant::now();
-                self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+                self.popup = appear(self.frame, FADE, Easing::EaseOutCubic);
                 self.frost = shot.as_ref().map(reveal::frost);
                 match overlay {
                     Overlay::Detail(id) => {
@@ -1159,6 +1294,7 @@ impl App {
                 }
             }
             Msg::Exam(action) => return self.exam_action(action),
+            Msg::News(action) => return self.news_action(action),
             Msg::SectionShortcut(section) => {
                 if self.page != Page::Settings && !self.preview && !self.ready() {
                     return Task::none();
@@ -1192,8 +1328,11 @@ impl App {
             }
             Msg::Search(q) => {
                 self.page = Page::Agenda;
-                self.suggestion =
-                    (self.section == ASSIGNMENTS && !q.trim().is_empty()).then_some(0);
+                let suggest = self.section == ASSIGNMENTS && !q.trim().is_empty();
+                if suggest && self.suggestion.is_none() {
+                    self.animate(Change::Suggestions);
+                }
+                self.suggestion = suggest.then_some(0);
                 self.query = q;
             }
         }
@@ -1205,6 +1344,7 @@ impl App {
             self.frost = None;
         }
         self.through = None;
+        self.news.revealed = 0;
         let refresh = if self.section == EXAMS && self.page == Page::Agenda && self.exams.due() {
             self.exam_action(exams::Action::Retry)
         } else {
@@ -1212,12 +1352,19 @@ impl App {
         };
         Task::batch([
             refresh,
+            self.start_news(),
             self.check_page(),
             widget::operation::snap_to("book", widget::operation::RelativeOffset::START),
             widget::operation::snap_to("side", widget::operation::RelativeOffset::START),
         ])
     }
+    fn clear_popup(&mut self) {
+        self.frost = None;
+        self.reading = None;
+        self.detail = None;
+    }
     fn capture(&mut self, overlay: Overlay) -> Task<Msg> {
+        self.reveal = None;
         if self.preview {
             return self.update(Msg::Frost(overlay, None));
         }
@@ -1227,6 +1374,14 @@ impl App {
                 None => Task::done(None),
             })
             .map(move |shot| Msg::Frost(overlay.clone(), shot))
+    }
+    fn expire_cached(&mut self, now: NaiveDateTime) {
+        let before = self.items.len();
+        self.advance_clock(now);
+        if before != self.items.len() {
+            self.save_cache();
+        }
+        self.expire_exams();
     }
     fn advance_clock(&mut self, now: NaiveDateTime) {
         if self.day.is_none() && self.calendar_date == self.now.date() {
@@ -1466,6 +1621,17 @@ fn gap() -> widget::Space {
     space().width(Fill)
 }
 impl Colors {
+    fn entrance(self, t: f32) -> Self {
+        let mut p = self.fade(t);
+        // White paper washes out translucent glyphs much faster than dark paper.
+        if self.paper == LIGHT.paper {
+            p.ink = self.ink.scale_alpha(0.2 + 0.8 * t);
+            p.muted = self.muted.scale_alpha(0.9 + 0.1 * t);
+            p.blue = self.blue.scale_alpha(0.9 + 0.1 * t);
+            p.danger = self.danger.scale_alpha(0.9 + 0.1 * t);
+        }
+        p
+    }
     fn fade(mut self, t: f32) -> Self {
         for c in [
             &mut self.ink,
@@ -1497,7 +1663,9 @@ impl Colors {
             .padding([8, 12])
             .style(move |_, s| button::Style {
                 background: Some(
-                    if matches!(s, button::Status::Hovered | button::Status::Pressed) {
+                    if s == button::Status::Pressed {
+                        mix(self.hover, self.blue, 0.18)
+                    } else if s == button::Status::Hovered {
                         self.hover
                     } else {
                         bg
@@ -1654,7 +1822,7 @@ fn course_icon(n: usize) -> &'static str {
 }
 impl App {
     fn header(&self, p: Colors) -> El<'_> {
-        let small = self.width < 850.;
+        let small = self.width < 960.;
         let logo = svg(svg::Handle::from_memory(
             &include_bytes!("../assets/logo.svg")[..],
         ))
@@ -1666,7 +1834,9 @@ impl App {
             brand = brand.push(label("CourseFlow", 22, p.ink).font(BOLD));
         }
         // Say what it looks through: the narrow field has room for less.
-        let hint = if self.section == EXAMS {
+        let hint = if self.section == NEWS {
+            "Tìm tin trường"
+        } else if self.section == EXAMS {
             if small {
                 "Tìm ca thi"
             } else {
@@ -1722,10 +1892,10 @@ impl App {
         // The first run has nowhere else to go yet.
         if self.preview || self.ready() {
             for &(section, symbol, name) in SECTIONS {
-                let tip = if section == ASSIGNMENTS {
-                    "Ctrl+1"
-                } else {
-                    "Ctrl+2"
+                let tip = match section {
+                    ASSIGNMENTS => "Ctrl+1",
+                    EXAMS => "Ctrl+2",
+                    _ => "Ctrl+3",
                 };
                 // Centred outside the tooltip, so it opens under the tab and not under the header.
                 let tab = p.tip(self.tab(p, section, symbol, name), tip);
@@ -1770,6 +1940,13 @@ impl App {
     }
     fn tab(&self, p: Colors, section: Section, symbol: &str, name: &'static str) -> El<'static> {
         let selected = self.page == Page::Agenda && self.section == section;
+        let progress = short_progress(self.enter.interpolate(0., 1., self.frame));
+        let active_bg = mix(p.tint, p.hover, progress);
+        let symbol_color = if selected {
+            mix(p.muted, p.blue, progress)
+        } else {
+            p.muted
+        };
         // The name takes the button's colour, which is how hovering shows.
         let words = widget::text(name)
             .size(14)
@@ -1777,13 +1954,13 @@ impl App {
         // An invisible bold copy keeps the width, so choosing a tab moves nothing.
         let room = widget::text(name).size(14).font(BOLD).color(CLEAR);
         let content = row![
-            icon(symbol, 16, if selected { p.blue } else { p.muted }),
+            (self.width >= 740.).then(|| icon(symbol, 16, symbol_color)),
             stack![room, words]
         ]
         .spacing(8)
         .align_y(Center);
         let press = button(container(content).center_y(Fill))
-            .padding([0, 12])
+            .padding([0, if self.width < 740. { 6 } else { 12 }])
             .height(32)
             .on_press_maybe((!selected).then_some(Msg::Section(section)))
             .style(move |_, status| {
@@ -1791,9 +1968,13 @@ impl App {
                 button::Style {
                     background: (selected || hovered).then(|| {
                         if selected {
-                            p.hover
+                            active_bg
                         } else {
-                            p.hover.scale_alpha(0.6)
+                            if status == button::Status::Pressed {
+                                p.tint
+                            } else {
+                                p.hover.scale_alpha(0.6)
+                            }
                         }
                         .into()
                     }),
@@ -1802,19 +1983,44 @@ impl App {
                     ..Default::default()
                 }
             });
-        press.into()
+        // Each tab draws its share of the indicator, even at compact widths.
+        let x = self.tab_position() - tab_index(section) + 0.5;
+        let left = (x - 0.14).clamp(0., 1.);
+        let right = (x + 0.14).clamp(0., 1.);
+        if self.page != Page::Agenda || right <= left {
+            return press.into();
+        }
+        let portion = |w: f32| iced::Length::FillPortion((w * 1000.).round().max(1.) as u16);
+        let marker = container(space())
+            .height(3)
+            .width(portion(right - left))
+            .style(move |_| panel(p.blue, 2));
+        let track = row![
+            space().width(portion(left)),
+            marker,
+            space().width(portion(1. - right))
+        ];
+        stack![press, container(track).align_bottom(Fill)].into()
+    }
+    fn book_top(&self) -> f32 {
+        if self.width < 940. { 12. } else { 28. }
     }
     fn pad(&self) -> u16 {
         if self.width < 1024. { 16 } else { 40 }
     }
     fn field_width(&self) -> f32 {
-        if self.width < 850. { 150. } else { 230. }
+        if self.width < 960. { 150. } else { 230. }
     }
     fn field_left(&self) -> f32 {
         let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
         (self.width + bar) / 2. - self.field_width() - 3. * (40. + 10.)
     }
     fn search_menu(&self, p: Colors, index: usize) -> El<'_> {
+        let p = if self.change == Some(Change::Suggestions) {
+            p.entrance(self.changed_alpha())
+        } else {
+            p
+        };
         let rows = self.suggestions();
         let selected = index.min(rows.len().saturating_sub(1));
         let mut list = Column::new().spacing(4).width(Fill);
@@ -1854,8 +2060,13 @@ impl App {
         let strength = if self.dark { 0.55 } else { 0.2 };
         // Ends where the field ends.
         let left = self.field_left() + self.field_width() - SUGGEST;
+        let lift = if self.change == Some(Change::Suggestions) {
+            self.arriving.interpolate(6_f32, 0., self.frame).round()
+        } else {
+            0.
+        };
         let place = container(soft_shadow(opaque(card), shadow, strength))
-            .padding(padding::left(left - BLUR).top(62. - (BLUR - DROP)));
+            .padding(padding::left(left - BLUR).top(62. - (BLUR - DROP) - lift));
         // Leave the input accessible for cursor placement and text selection.
         let outside = || {
             opaque(mouse_area(space().width(Fill).height(Fill)).on_press(Msg::DismissSuggestions))
@@ -1905,8 +2116,8 @@ impl App {
             None => "Sắp đến hạn".into(),
         };
         let t = self.enter.interpolate(0., 1., self.frame);
-        let alpha = stage(t, 0, 250);
-        let faded = p.fade(alpha);
+        let alpha = stage(t, 0);
+        let faded = p.entrance(alpha);
         let mut heading =
             row![label(title, if self.width < 850. { 22 } else { 28 }, faded.ink).font(BOLD)]
                 .spacing(8)
@@ -1939,7 +2150,8 @@ impl App {
         }
         let compact = self.width < 940.;
         let choosing = self.page == Page::Agenda && !self.preview && !self.ready();
-        let agenda = self.page == Page::Agenda && !choosing;
+        let news = self.page == Page::Agenda && !choosing && self.section == NEWS;
+        let agenda = self.page == Page::Agenda && !choosing && !news;
         let assignments = agenda && self.section == ASSIGNMENTS;
         let connect_here = assignments
             && rows.is_empty()
@@ -1949,9 +2161,21 @@ impl App {
             && SITES.iter().any(|&site| self.waiting(site));
         let settings = self.page == Page::Settings;
         let short = (settings || choosing) && self.height < 560.;
+        let top_padding = if short { 12. } else { self.book_top() };
         let calendar = || {
+            let pad = if compact { 6. } else { 16. };
+            let mut inset = iced::Padding::new(pad);
+            if let Some(Change::Calendar(direction)) = self.change {
+                let travel = self.arriving.interpolate(pad, 0., self.frame).round();
+                if direction == 0 {
+                    inset = inset.top(pad + travel).bottom(pad - travel);
+                } else {
+                    let dx = direction as f32 * travel;
+                    inset = inset.left(pad + dx).right(pad - dx);
+                }
+            }
             container(self.calendar(p, &found, &upcoming))
-                .padding(if compact { 6 } else { 16 })
+                .padding(inset)
                 .style(move |_| panel(p.sky, 12))
         };
         let sync = || {
@@ -1962,7 +2186,19 @@ impl App {
             }
         };
         let agenda_head = |heading| {
-            let mut top = column![container(heading).center_y(48)].width(Fill);
+            let head = container(heading).center_y(48);
+            let mut head = stack![head];
+            if assignments && self.change == Some(Change::Submitted) {
+                let t = self.arriving.interpolate(0., 1., self.frame);
+                let width = 180. * (1. - (1. - t).powi(3));
+                let color = p.blue.scale_alpha((1. - t).powi(2));
+                let pulse = container(space())
+                    .width(width)
+                    .height(3)
+                    .style(move |_| panel(color, 2));
+                head = head.push(container(pulse).align_bottom(Fill));
+            }
+            let mut top = column![head].width(Fill);
             if compact {
                 top = top.push(space().height(6)).push(calendar()).push(sync());
             }
@@ -1980,6 +2216,8 @@ impl App {
             column![self.questions(p, t).max_width(760)]
                 .width(Fill)
                 .align_x(Center)
+        } else if self.section == NEWS {
+            self.news_list(p, t)
         } else if exams {
             agenda_head(heading).push(self.exam_list(p, t))
         } else {
@@ -2000,7 +2238,11 @@ impl App {
                 c.rounded_btn(
                     stack![room, words],
                     msg.clone(),
-                    if selected { faded.hover } else { CLEAR },
+                    if selected {
+                        faded.hover.scale_alpha(self.row_alpha(1., 0))
+                    } else {
+                        CLEAR
+                    },
                     8,
                 )
                 .padding([8, 12])
@@ -2025,7 +2267,11 @@ impl App {
                     .push(space().height(12));
             }
             if rows.is_empty() {
-                book.push(self.assignment_state(faded, connect_here, !query.is_empty()))
+                book.push(self.assignment_state(
+                    p.entrance(self.row_alpha(t, 0)),
+                    connect_here,
+                    !query.is_empty(),
+                ))
             } else {
                 if let Some(message) = self.error.as_deref() {
                     book = book
@@ -2040,8 +2286,15 @@ impl App {
             quiet_scroll(
                 container(content).center_x(Fill).padding(
                     iced::Padding::new(0.)
-                        .top(if short || compact { 12 } else { 28 })
-                        .bottom(if settings { 0 } else { 48 })
+                        // Slide vertically so titles keep their final line breaks.
+                        .top(top_padding + if id == "book" { self.page_offset() } else { 0. })
+                        .bottom(if settings {
+                            0
+                        } else if news {
+                            8
+                        } else {
+                            48
+                        })
                         .right(if agenda && !compact { 8 } else { 0 }),
                 ),
             )
@@ -2072,7 +2325,8 @@ impl App {
                 .style(move |_| panel(p.paper, 0))
         ];
         let t = self.popup.interpolate(0., 1., self.frame);
-        let faded = p.fade(t);
+        // Separate the two layers of text, even in preview without a blurred image.
+        let faded = p.fade((1.5 * t - 0.5).max(0.));
         let content = if let Some(notice) = &self.reading {
             self.reader(faded, notice)
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
@@ -2098,7 +2352,7 @@ impl App {
     }
     // The first run's questions: the faculty, then the programme for those who are asked.
     fn questions(&self, p: Colors, t: f32) -> Column<'static, Msg> {
-        let faded = p.fade(stage(t, 0, 250));
+        let faded = p.entrance(stage(t, 0));
         let title = match self.studies.faculty {
             None => "Bạn học khoa nào?",
             Some(_) => "Bạn học chương trình nào?",
@@ -2117,7 +2371,7 @@ impl App {
                 .enumerate()
                 .map(|(n, f)| {
                     let note = format!("{} ngành", f.majors.len());
-                    let c = p.fade(stage(t, 60 + n as u64 / 2 * 40, 300));
+                    let c = p.entrance(row_stage(t, n / 2));
                     c.card(
                         height,
                         faculty_icon(f.key),
@@ -2138,7 +2392,7 @@ impl App {
                         .map(|site| site.name)
                         .collect();
                     let note = format!("Đồng bộ {}", sites.join(" và "));
-                    let c = p.fade(stage(t, 60 + n as u64 / 2 * 40, 300));
+                    let c = p.entrance(row_stage(t, n / 2));
                     c.card(
                         height,
                         program_icon(program.key),
@@ -2177,14 +2431,12 @@ impl App {
             .align_x(Center),
         );
         let mut cards = cards.into_iter().peekable();
-        let mut n = 0;
         while cards.peek().is_some() {
             let mut line = Row::new().spacing(if short { 6 } else { 12 });
             for _ in 0..2 {
                 line = line.push(cards.next().unwrap_or_else(|| gap().into()));
             }
-            list = list.push(glide(line, stage(t, 60 + n * 40, 300)));
-            n += 1;
+            list = list.push(line);
         }
         list
     }
@@ -2548,7 +2800,13 @@ impl App {
         column![head, grid].spacing(12)
     }
     fn layer<'a>(&self, content: El<'a>, t: f32) -> El<'a> {
-        let content = container(content).max_width(520);
+        let lift = 22. * (1. - t);
+        let scale = 1. - 0.055 * (1. - t).powi(2);
+        let t = (t * 3.).min(1.);
+        let content = widget::float(container(content).max_width(520))
+            .scale(scale)
+            .translate(move |_, _| iced::Vector::new(0., lift))
+            .style(|_| Default::default());
         let pad = if self.height < 560. { 12 } else { 32 };
         let body = quiet_scroll(container(opaque(content)).padding([pad, 24]).center_x(Fill));
         let shade = if self.dark {
@@ -2572,9 +2830,7 @@ impl App {
                     .height(Fill),
             );
         }
-        let content = container(body)
-            .center(Fill)
-            .padding(padding::top((1. - t) * 32.));
+        let content = container(body).center(Fill);
         let layer = layer.push(veil).push(content);
         opaque(mouse_area(layer).on_press(Msg::Close))
     }
@@ -2627,7 +2883,7 @@ impl App {
         view.into()
     }
     fn recent(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
-        let p = colors.fade(stage(t, 0, 250));
+        let p = colors.entrance(stage(t, 0));
         let size = if self.width < 850. { 22 } else { 28 };
         let title = label("Thông báo gần đây", size, p.ink).font(BOLD);
         if self.notices.is_empty() {
@@ -2647,6 +2903,8 @@ impl App {
         let mut list = column![container(title).center_y(48)].width(Fill);
         let mut last = None;
         for (n, (at, kind, body, _, _)) in self.notices.iter().enumerate() {
+            let alpha = row_stage(t, n);
+            let p = colors.fade(alpha);
             let stamp = chrono::DateTime::from_timestamp(*at, 0).map(|t| t.with_timezone(&Local));
             let date = stamp.map(|t| t.date_naive());
             if let Some(day) = date.filter(|_| date != last) {
@@ -2666,8 +2924,6 @@ impl App {
             }
             last = date;
             let time = stamp.map_or_else(String::new, |t| t.format("%H:%M").to_string());
-            let s = stage(t, 80 + n.min(8) as u64 * 70, 300);
-            let p = colors.fade(s);
             let (title, source) = body.split_once('\n').unwrap_or((body, ""));
             let mut entry = column![
                 row![
@@ -2685,15 +2941,19 @@ impl App {
             let button = p
                 .rounded_btn(entry, Msg::Read(n), CLEAR, 12)
                 .width(Fill)
-                .padding(12);
-            list = list.push(glide(button, s));
+                .padding(row_padding(12., 12., alpha));
+            list = list.push(button);
         }
         list
     }
     fn timeline<'a>(&self, colors: Colors, rows: &[&'a Item], shown: usize, t: f32) -> El<'a> {
         let mut list = Column::new().width(Fill);
         for (idx, i) in rows.iter().take(shown).enumerate() {
-            let p = colors.fade(stage(t, 160 + idx.min(8) as u64 * 55, 300));
+            let mut alpha = self.row_alpha(t, idx);
+            if matches!(&self.change, Some(Change::Sites(sites)) if sites.contains(&i.site)) {
+                alpha = alpha.min(self.changed_alpha());
+            }
+            let p = colors.fade(alpha);
             let day = i.due.date();
             let same_section = |other: &Item| {
                 if self.group == Group::Course {
@@ -2745,6 +3005,7 @@ impl App {
             let row = self.timeline_row(
                 p,
                 TimelineRow {
+                    alpha,
                     at: i.due,
                     title: &i.title,
                     subtitle,
@@ -2755,12 +3016,7 @@ impl App {
                     next,
                 },
             );
-            let shown = if self.fresh.contains(&i.site) {
-                self.arriving.interpolate(0., 1., self.frame)
-            } else {
-                stage(t, 160 + idx.min(8) as u64 * 55, 300)
-            };
-            list = list.push(glide(row, shown))
+            list = list.push(row);
         }
         list.into()
     }
@@ -2819,6 +3075,7 @@ impl App {
     }
     fn timeline_row<'a>(&self, p: Colors, entry: TimelineRow<'a>) -> El<'a> {
         let TimelineRow {
+            alpha,
             at,
             title,
             subtitle,
@@ -2882,7 +3139,7 @@ impl App {
         let mut content = row![
             when,
             rail,
-            container(info).padding([if narrow { 10 } else { 16 }, 0])
+            container(info).padding(row_padding(if narrow { 10. } else { 16. }, 0., alpha))
         ]
         .spacing(spacing)
         .align_y(Center)
@@ -2950,6 +3207,11 @@ impl App {
             );
         }
         grid = grid.push(names);
+        let p = if matches!(self.change, Some(Change::Calendar(_))) {
+            p.entrance(self.changed_alpha())
+        } else {
+            p
+        };
         let offset = if weekly {
             0
         } else {
@@ -3230,7 +3492,11 @@ mod tests {
         assert!(matches!(shortcut(",", ctrl), Some(Msg::Settings)));
         assert!(shortcut("1", Modifiers::empty()).is_none());
         assert!(shortcut("2", ctrl | Modifiers::SHIFT).is_none());
-        assert!(shortcut("3", ctrl).is_none());
+        assert!(matches!(
+            shortcut("3", ctrl),
+            Some(Msg::SectionShortcut(NEWS))
+        ));
+        assert!(shortcut("4", ctrl).is_none());
         let mut app = many_items();
         app.detail = Some(app.items[0].key());
         let _ = app.update(shortcut("2", ctrl).unwrap());
@@ -3369,7 +3635,7 @@ mod tests {
             Ok(Some(vec![other])),
             Ok(None),
         ])));
-        assert_eq!(app.fresh, [SITES[1]]);
+        assert_eq!(app.change, Some(Change::Sites(vec![SITES[1]])));
     }
 
     #[test]
@@ -3717,6 +3983,21 @@ mod tests {
         assert_eq!(app.through.unwrap().1, 17);
     }
     #[test]
+    fn offline_cleanup_keeps_submitted_status_until_due_and_preserves_sync_time() {
+        let mut app = App::new(true).0;
+        let mut item = app.items[0].clone();
+        let synced = app.now;
+        item.due = synced + chrono::Duration::minutes(1);
+        item.status = Status::Submitted;
+        app.synced = Some(synced);
+        app.items = vec![item.clone()];
+        app.expire_cached(item.due - chrono::Duration::seconds(1));
+        assert_eq!(app.items[0].status, Status::Submitted);
+        app.expire_cached(item.due);
+        assert!(app.items.is_empty());
+        assert_eq!(app.synced, Some(synced));
+    }
+    #[test]
     fn expiration_closes_details_and_removes_drafts() {
         let (mut app, _) = App::new(true);
         let draft = app
@@ -3735,16 +4016,115 @@ mod tests {
         assert_eq!(app.items.len(), 7);
     }
     #[test]
+    fn tab_motion_continues_from_interrupted_position() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Section(NEWS));
+        let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(90)));
+        let midway = app.tab_position();
+        if motion_allowed() {
+            assert!(midway > 0. && midway < 2.);
+        }
+        let _ = app.update(Msg::Section(EXAMS));
+        if motion_allowed() {
+            assert_eq!(app.tab_position(), midway);
+        }
+        let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(ENTER)));
+        assert_eq!(app.tab_position(), tab_index(EXAMS));
+    }
+    #[test]
+    fn submission_feedback_requires_a_known_unsubmitted_assignment() {
+        for status in [
+            Status::Pending,
+            Status::Open,
+            Status::Draft,
+            Status::Submitted,
+        ] {
+            let mut app = many_items();
+            app.items[0].status = status;
+            let (site, id) = app.items[0].key();
+            let _ = app.update(Msg::Checked(site, Ok(vec![(id, Status::Submitted)])));
+            assert_eq!(
+                app.change == Some(Change::Submitted),
+                motion_allowed() && matches!(status, Status::Open | Status::Draft)
+            );
+            let _ = app.update(Msg::Frame(app.frame + Duration::from_secs(1)));
+            assert_eq!(app.change, None);
+        }
+    }
+    #[test]
     fn entrance_stages() {
-        assert_eq!((stage(0., 100, 200), stage(1., 600, 300)), (0., 1.));
+        assert_eq!(row_stage(0., usize::MAX), 0.);
+        assert_eq!(row_stage(0.1, 0), 0.);
+        assert_eq!(row_stage(0.3, 5), 0.);
+        assert!(row_stage(0.3, 0) > row_stage(0.3, 5));
+        assert_eq!(row_stage(1., usize::MAX), 1.);
+    }
+    #[test]
+    fn dismissing_a_popup_releases_it_even_when_interrupted() {
+        for elapsed in [40, 250] {
+            let mut app = many_items();
+            let _ = app.update(Msg::Detail(app.items[0].key()));
+            let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(elapsed)));
+            let opening = app.popup.interpolate(0., 1., app.frame);
+            let _ = app.update(Msg::Escape);
+            assert!(!app.popup.value());
+            let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(60)));
+            assert!(app.popup.interpolate(0., 1., app.frame) < opening);
+            let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(FADE)));
+            assert!(app.detail.is_none() && app.frost.is_none());
+            let _ = app.update(Msg::Inbox);
+            let _ = app.update(Msg::Read(0));
+            let _ = app.update(Msg::Close);
+            let _ = app.update(Msg::SectionShortcut(NEWS));
+            assert_eq!(app.section, NEWS);
+            assert!(app.reading.is_none());
+        }
+    }
+    #[test]
+    fn background_deadlines_do_not_replay_another_page() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Section(NEWS));
+        let _ = app.update(Msg::Frame(app.frame + Duration::from_secs(1)));
+        let mut item = app.items.pop().unwrap();
+        item.due = Local::now().naive_local() + chrono::Duration::days(1);
+        app.items.clear();
+        let _ = app.update(Msg::Loaded(Ok([Ok(Some(vec![item])), Ok(None), Ok(None)])));
+        assert!(!app.enter.is_animating(app.frame));
+        assert!(app.change.is_none());
+    }
+    #[test]
+    fn theme_reveal_drops_an_outdated_picture() {
+        let mut app = many_items();
+        app.width = 640.;
+        app.height = 460.;
+        let dark = app.dark;
+        let shot = window::Screenshot::new(vec![0; 640 * 460 * 4], Size::new(640, 460), 1.);
+        let _ = app.update(Msg::Snapshot(shot.clone()));
+        assert!(app.reveal.is_some());
+        let _ = app.update(Msg::Toggle);
+        assert!(app.reveal.is_none());
+        assert_eq!(app.dark, dark);
+        let _ = app.update(Msg::Snapshot(shot.clone()));
+        let _ = app.update(Msg::Resize(Size::new(900., 600.)));
+        assert!(app.reveal.is_none());
+        let _ = app.update(Msg::Snapshot(shot));
+        assert!(app.reveal.is_none());
+        assert_eq!(app.dark, dark);
     }
     #[test]
     fn transitions_finish() {
         let (mut app, _) = App::new(true);
         let _ = app.update(Msg::Inbox);
-        assert!(app.enter.is_animating(app.frame));
+        assert_eq!(app.enter.is_animating(app.frame), motion_allowed());
+        let start = app.page_offset();
+        assert_eq!(start, if motion_allowed() { 18. } else { 0. });
+        let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(80)));
+        if motion_allowed() {
+            assert!(app.page_offset() > 0. && app.page_offset() < start);
+        }
         let _ = app.update(Msg::Frame(app.frame + Duration::from_secs(1)));
         assert!(!app.enter.is_animating(app.frame));
+        assert_eq!(app.page_offset(), 0.);
         assert_eq!(app.enter.interpolate(0., 1., app.frame), 1.);
     }
     #[test]
