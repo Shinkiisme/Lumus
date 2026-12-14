@@ -1,4 +1,4 @@
-use crate::{LIST, Result, STATUS, authenticated, check, probe, request};
+use crate::{LIST, Result, STATUS, Site, check, request};
 use chrono::{DateTime, Local, NaiveDateTime};
 use serde_json::Value;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
@@ -24,6 +24,7 @@ impl Status {
 }
 #[derive(Clone, Debug)]
 pub struct Item {
+    pub site: Site,
     pub id: u64,
     pub title: String,
     pub course: String,
@@ -31,11 +32,14 @@ pub struct Item {
     pub status: Status,
 }
 
-pub type Cursor = (NaiveDateTime, u64);
+pub type Cursor = (NaiveDateTime, u64, Site);
 
 impl Item {
+    pub fn key(&self) -> (Site, u64) {
+        (self.site, self.id)
+    }
     pub fn cursor(&self) -> Cursor {
-        (self.due, self.id)
+        (self.due, self.id, self.site)
     }
 }
 
@@ -49,8 +53,9 @@ pub fn normalize(value: &str) -> String {
         .replace('đ', "d")
 }
 
-pub(crate) fn parse(data: &Value) -> Result<Vec<Item>> {
+pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
     let mut items = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     for course in data["courses"]
         .as_array()
         .ok_or("Thiếu danh sách môn học.")?
@@ -63,6 +68,13 @@ pub(crate) fn parse(data: &Value) -> Result<Vec<Item>> {
             if timestamp == 0 || a["nosubmissions"] == 1 {
                 continue;
             }
+            let id = a["id"]
+                .as_u64()
+                .filter(|id| *id > 0)
+                .ok_or("Mã bài không hợp lệ.")?;
+            if !seen.insert(id) {
+                continue;
+            }
             let due = i64::try_from(timestamp)
                 .ok()
                 .and_then(|t| DateTime::from_timestamp(t, 0))
@@ -70,10 +82,8 @@ pub(crate) fn parse(data: &Value) -> Result<Vec<Item>> {
                 .with_timezone(&Local)
                 .naive_local();
             items.push(Item {
-                id: a["id"]
-                    .as_u64()
-                    .filter(|id| *id > 0)
-                    .ok_or("Mã bài không hợp lệ.")?,
+                site,
+                id,
                 title: a["name"].as_str().ok_or("Thiếu tên bài.")?.into(),
                 course: course["fullname"]
                     .as_str()
@@ -93,22 +103,13 @@ pub(crate) fn parse(data: &Value) -> Result<Vec<Item>> {
     Ok(items)
 }
 
-pub fn load() -> Result<Vec<Item>> {
-    authenticated("--live", |client, token, new_login| {
-        let data = request(client, token, LIST, None)?;
-        check(&data)?;
-        let items = parse(&data)?;
-        if new_login {
-            probe(|method, id| {
-                if method == LIST {
-                    Ok(data.clone())
-                } else {
-                    request(client, token, method, id)
-                }
-            })?;
-        }
-        Ok(items)
-    })
+pub fn load(site: Site) -> Result<Option<Vec<Item>>> {
+    let Some(token) = crate::login::saved(site)? else {
+        return Ok(None);
+    };
+    let data = request(site, &crate::client()?, &token, LIST, None)?;
+    check(&data)?;
+    parse(site, &data).map(Some)
 }
 
 pub(crate) fn status(data: &Value) -> Status {
@@ -120,12 +121,12 @@ pub(crate) fn status(data: &Value) -> Status {
     }
 }
 
-pub fn statuses(ids: Vec<u64>) -> Result<Vec<(u64, Status)>> {
-    let token = crate::login::saved()?.ok_or("Cần kết nối lại Courses.")?;
+pub fn statuses(site: Site, ids: Vec<u64>) -> Result<Vec<(u64, Status)>> {
+    let token = crate::login::saved(site)?.ok_or(crate::INVALID_TOKEN)?;
     let client = crate::client()?;
     let mut updates = vec![];
     for id in ids {
-        let data = request(&client, &token, STATUS, Some(id))?;
+        let data = request(site, &client, &token, STATUS, Some(id))?;
         let state = match check(&data) {
             Ok(()) => status(&data),
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
@@ -147,9 +148,10 @@ mod tests {
     fn local_deadlines_and_team_status() {
         let data = json!({"courses":[{"fullname":"Hệ điều hành","assignments":[
             {"id":1,"duedate":0},{"id":2,"duedate":500,"nosubmissions":1},
+            {"id":3,"cmid":123,"name":"Lab","duedate":1800000000,"nosubmissions":0,"teamsubmission":1},
             {"id":3,"cmid":123,"name":"Lab","duedate":1800000000,"nosubmissions":0,"teamsubmission":1}
         ]}]});
-        let list = parse(&data).unwrap();
+        let list = parse(crate::SITES[0], &data).unwrap();
         assert_eq!(list.len(), 1);
         let item = &list[0];
         assert_eq!(item.id, 3);
@@ -166,10 +168,17 @@ mod tests {
 #[test]
 #[ignore = "requires an existing Courses session"]
 fn live_read_only() {
-    let token = crate::login::saved().unwrap().unwrap();
-    let data = request(&crate::client().unwrap(), &token, LIST, None).unwrap();
+    let token = crate::login::saved(crate::SITES[0]).unwrap().unwrap();
+    let data = request(
+        crate::SITES[0],
+        &crate::client().unwrap(),
+        &token,
+        LIST,
+        None,
+    )
+    .unwrap();
     check(&data).unwrap();
-    let items = parse(&data).unwrap();
+    let items = parse(crate::SITES[0], &data).unwrap();
     let now = Local::now().naive_local();
     let future = items.iter().filter(|i| i.due >= now).count();
     let recent = items
@@ -185,7 +194,7 @@ fn live_read_only() {
         .filter(|i| i.status == Status::Pending && i.due >= now)
         .map(|i| i.id)
         .collect();
-    let updates = statuses(ids).unwrap();
+    let updates = statuses(crate::SITES[0], ids).unwrap();
     let confirmed = updates
         .iter()
         .filter(|(_, s)| *s != Status::Unknown)

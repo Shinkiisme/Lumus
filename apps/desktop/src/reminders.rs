@@ -1,5 +1,5 @@
 use crate::{
-    DISCUSSIONS, FORUMS, LIST, Result, STATUS,
+    DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, STATUS, Site,
     agenda::{self, Status},
     check, client, login, request,
 };
@@ -17,7 +17,20 @@ use std::{
 type History = BTreeMap<u64, (i64, i64)>;
 // Sent notifications, newest first: (unix seconds, kind, body, Courses link, content).
 pub type Notice = (i64, String, String, String, String);
-const SITE: &str = "https://courses.fit.hcmus.edu.vn/";
+type State = (std::path::PathBuf, Vec<u8>);
+#[derive(Default)]
+struct Pending {
+    notices: Vec<Notice>,
+    files: Vec<State>,
+}
+
+fn filename(site: Site, kind: &str, account: u64) -> String {
+    if site == SITES[0] {
+        format!("{kind}-{account}.json")
+    } else {
+        format!("{kind}-{}-{account}.json", site.key)
+    }
+}
 const KEPT: usize = 5;
 const UNNOTIFIED: i64 = 25;
 const STATE_ERROR: &str = "Không đọc hoặc ghi được lịch sử nhắc hạn.";
@@ -63,7 +76,7 @@ fn html_text(html: &str) -> String {
 }
 
 // (page link, description). Assignment pages use the course module ID, not the assignment ID.
-fn assign_page(list: &Value, id: u64) -> (String, String) {
+fn assign_page(site: Site, list: &Value, id: u64) -> (String, String) {
     let found = list["courses"]
         .as_array()
         .into_iter()
@@ -73,7 +86,7 @@ fn assign_page(list: &Value, id: u64) -> (String, String) {
         .find(|a| a["id"].as_u64() == Some(id));
     let link = found
         .and_then(|a| a["cmid"].as_u64())
-        .map(|cmid| format!("{SITE}mod/assign/view.php?id={cmid}"))
+        .map(|cmid| format!("{}/mod/assign/view.php?id={cmid}", site.url))
         .unwrap_or_default();
     let intro = found.and_then(|a| a["intro"].as_str()).unwrap_or_default();
     (link, html_text(intro))
@@ -141,7 +154,12 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
 }
 
 // Assignments without a deadline to track are announced once; returns the new seen list.
-fn undated(list: &Value, seen: Option<&BTreeSet<u64>>, batch: &mut Vec<Notice>) -> BTreeSet<u64> {
+fn undated(
+    site: Site,
+    list: &Value,
+    seen: Option<&BTreeSet<u64>>,
+    batch: &mut Vec<Notice>,
+) -> BTreeSet<u64> {
     let mut ids = seen.cloned().unwrap_or_default();
     for course in list["courses"].as_array().into_iter().flatten() {
         let name = course["fullname"].as_str().unwrap_or_default();
@@ -154,7 +172,7 @@ fn undated(list: &Value, seen: Option<&BTreeSet<u64>>, batch: &mut Vec<Notice>) 
                 .as_i64()
                 .is_some_and(|due| due != 0 && due <= chrono::Utc::now().timestamp());
             if ids.insert(id) && seen.is_some() && !past {
-                let (link, intro) = assign_page(list, id);
+                let (link, intro) = assign_page(site, list, id);
                 batch.push((
                     chrono::Utc::now().timestamp(),
                     "Bài tập mới".into(),
@@ -231,24 +249,91 @@ pub fn run() -> Result<()> {
         .open(dir.join("reminders.lock"))
         .map_err(|_| STATE_ERROR)?;
     lock.try_lock().map_err(|_| "Đang kiểm tra nhắc hạn.")?;
-    let result = match login::saved()? {
-        Some(token) => sync(&dir, &token),
-        None => Err(crate::INVALID_TOKEN),
-    };
-    // A persistent byte suppresses repeated sign-in prompts until a successful sync.
-    if result == Err(crate::INVALID_TOKEN) {
-        if lock.metadata().map_err(|_| STATE_ERROR)?.len() == 0 {
-            notify(
-                "Cần đăng nhập lại",
-                "Mở CourseFlow để tiếp tục nhận nhắc hạn.",
-                "",
-            )?;
-            lock.set_len(1).map_err(|_| STATE_ERROR)?;
+    let mut mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
+    let mut pending = Pending::default();
+    let mut result = Ok(());
+    let active = crate::synced_sites(crate::saved_faculty(), &crate::saved_off());
+    for (index, site) in SITES.into_iter().enumerate() {
+        if !active.contains(&site) {
+            continue;
         }
-    } else if result.is_ok() {
-        lock.set_len(0).map_err(|_| STATE_ERROR)?;
+        let sync_result = login::saved(site)
+            .and_then(|token| token.map(|token| sync(&dir, site, &token)).transpose());
+        if let Err(e) = pending.collect(index, sync_result, &mut mask, notify) {
+            eprintln!("{}: {e}", site.name);
+            result = Err(e);
+        }
+    }
+    if lock.set_len(mask).is_err() {
+        result = Err(STATE_ERROR);
+    }
+    // State is saved only after the popup, so a failed one is retried next run.
+    if let Some((title, body)) = summary(&pending.notices) {
+        // A single item opens itself; a group opens the notification list.
+        let link = match pending.notices.as_slice() {
+            [one] => one.3.as_str(),
+            _ => "",
+        };
+        // Moodle text may contain NUL, which cannot be passed as a process argument.
+        notify(&title, &body.replace('\0', "�"), link)?;
+    }
+    for (path, bytes) in pending.files {
+        if let Err(e) = save(&path, &bytes) {
+            result = Err(e);
+        }
+    }
+    if !pending.notices.is_empty() {
+        println!("Đã gộp {} thông báo.", pending.notices.len());
+    }
+    for notice in pending.notices {
+        if let Err(e) = record(&dir.join("notices.json"), notice) {
+            eprintln!("{e}");
+        }
     }
     result
+}
+
+impl Pending {
+    fn collect(
+        &mut self,
+        index: usize,
+        result: Result<Option<Pending>>,
+        mask: &mut u64,
+        send: impl FnOnce(&str, &str, &str) -> Result<()>,
+    ) -> Result<()> {
+        // Lock length 1 retains the original FIT sign-in warning.
+        let bit = 1 << index;
+        match result {
+            Ok(Some(data)) => {
+                for (at, kind, body, link, content) in data.notices {
+                    self.notices.push((
+                        at,
+                        kind,
+                        format!("{} · {body}", SITES[index].name),
+                        link,
+                        content,
+                    ));
+                }
+                self.files.extend(data.files);
+                *mask &= !bit;
+            }
+            Ok(None) => *mask &= !bit,
+            Err(INVALID_TOKEN) if *mask & bit == 0 => {
+                send(
+                    "Cần đăng nhập lại",
+                    &format!(
+                        "Mở CourseFlow để đăng nhập lại {} và tiếp tục nhận nhắc hạn.",
+                        SITES[index].name
+                    ),
+                    "",
+                )?;
+                *mask |= bit;
+                return Err(INVALID_TOKEN);
+            }
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
 }
 
 // (discussion id, title, author) of unseen topics created after `since`; replies are ignored.
@@ -267,13 +352,14 @@ fn fresh(data: &Value, since: i64, seen: &BTreeSet<u64>) -> Vec<(u64, String, St
 }
 
 fn forums(
+    site: Site,
     dir: &std::path::Path,
     account: u64,
     courses: &Value,
     fetch: impl Fn(&str, Option<u64>) -> Result<Value>,
     batch: &mut Vec<Notice>,
-) -> Result<(std::path::PathBuf, Vec<u8>)> {
-    let path = dir.join(format!("forums-{account}.json"));
+) -> Result<State> {
+    let path = dir.join(filename(site, "forums", account));
     let (since, mut seen): (i64, BTreeSet<u64>) = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
         // The first run reaches back one day instead of announcing every old topic.
@@ -322,7 +408,7 @@ fn forums(
                 chrono::Utc::now().timestamp(),
                 "Bài mới trên diễn đàn".into(),
                 format!("{title}\n{course} · {author}"),
-                format!("{SITE}mod/forum/discuss.php?d={topic}"),
+                format!("{}/mod/forum/discuss.php?d={topic}", site.url),
                 html_text(message),
             ));
             seen.insert(topic);
@@ -332,26 +418,23 @@ fn forums(
     Ok((path, bytes))
 }
 
-fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
+fn sync(dir: &std::path::Path, site: Site, token: &str) -> Result<Pending> {
     let client = client()?;
     let fetch = |method: &str, id| {
-        let data = request(&client, token, method, id)?;
+        let data = request(site, &client, token, method, id)?;
         // The forum list is a bare array, which carries no error fields.
         if !data.is_array() {
             check(&data)?;
         }
         Ok::<_, &'static str>(data)
     };
-    let account = fetch("core_webservice_get_site_info", None)?["userid"]
-        .as_u64()
-        .filter(|id| *id > 0)
-        .ok_or("Không xác định được tài khoản Moodle.")?;
-    let path = dir.join(format!("reminders-{account}.json"));
+    let account = crate::account(&fetch(crate::INFO, None)?)?;
+    let path = dir.join(filename(site, "reminders", account));
     let list = fetch(LIST, None)?;
-    let items = agenda::parse(&list)?;
+    let items = agenda::parse(site, &list)?;
     let mut batch = Vec::new();
     // Forum trouble must not stop deadline reminders.
-    let forum_state = match forums(dir, account, &list, fetch, &mut batch) {
+    let forum_state = match forums(site, dir, account, &list, fetch, &mut batch) {
         Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
         Err(e) => {
             eprintln!("Diễn đàn: {e}");
@@ -359,13 +442,13 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
         }
         Ok(state) => Some(state),
     };
-    let undated_path = dir.join(format!("assigns-{account}.json"));
+    let undated_path = dir.join(filename(site, "assigns", account));
     let seen: Option<BTreeSet<u64>> = match fs::read(&undated_path) {
         Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err(STATE_ERROR),
     };
-    let seen = undated(&list, seen.as_ref(), &mut batch);
+    let seen = undated(site, &list, seen.as_ref(), &mut batch);
     let mut fresh_items = items;
     let mut history: History = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
@@ -422,7 +505,7 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
                 item.due.format("%H:%M ngày %d/%m"),
                 note
             );
-            let (link, intro) = assign_page(&list, item.id);
+            let (link, intro) = assign_page(site, &list, item.id);
             batch.push((
                 chrono::Utc::now().timestamp(),
                 kind.to_string(),
@@ -435,38 +518,70 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
         }
         history.insert(item.id, (due, mark));
     }
-    // State is saved only after the popup, so a failed one is retried next run.
-    if let Some((title, body)) = summary(&batch) {
-        // A single item opens itself; a group opens the notification list.
-        let link = match batch.as_slice() {
-            [one] => one.3.as_str(),
-            _ => "",
-        };
-        notify(&title, &body, link)?;
-    }
-    save(
-        &path,
-        &serde_json::to_vec(&history).map_err(|_| STATE_ERROR)?,
-    )?;
-    save(
-        &undated_path,
-        &serde_json::to_vec(&seen).map_err(|_| STATE_ERROR)?,
-    )?;
-    if let Some((path, bytes)) = forum_state {
-        save(&path, &bytes)?;
-    }
-    println!("Đã gộp {} thông báo.", batch.len());
-    for notice in batch {
-        if let Err(e) = record(&dir.join("notices.json"), notice) {
-            eprintln!("{e}");
-        }
-    }
-    Ok(())
+    let mut files = vec![
+        (path, serde_json::to_vec(&history).map_err(|_| STATE_ERROR)?),
+        (
+            undated_path,
+            serde_json::to_vec(&seen).map_err(|_| STATE_ERROR)?,
+        ),
+    ];
+    files.extend(forum_state);
+    Ok(Pending {
+        notices: batch,
+        files,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn state_files_keep_fit_names() {
+        for kind in ["reminders", "forums", "assigns"] {
+            assert_eq!(filename(SITES[0], kind, 7), format!("{kind}-7.json"));
+            assert_eq!(filename(SITES[1], kind, 7), format!("{kind}-hcmus-7.json"));
+        }
+    }
+
+    #[test]
+    fn expiry_and_failures_are_isolated() {
+        let mut pending = Pending::default();
+        let mut mask = 1;
+        let mut alerts = vec![];
+        for index in [0, 1, 1] {
+            assert_eq!(
+                pending.collect(index, Err(INVALID_TOKEN), &mut mask, |_, body, _| {
+                    alerts.push(body.to_string());
+                    Ok(())
+                }),
+                Err(INVALID_TOKEN)
+            );
+        }
+        assert_eq!(mask, 3);
+        assert_eq!(alerts.len(), 1);
+        assert!(alerts[0].contains("HCMUS"));
+        let success = Pending {
+            notices: vec![(0, "New".into(), "Lab".into(), "".into(), "".into())],
+            files: vec![("fit.json".into(), vec![1])],
+        };
+        pending
+            .collect(0, Ok(Some(success)), &mut mask, |_, _, _| panic!())
+            .unwrap();
+        assert!(
+            pending
+                .collect(1, Err("offline"), &mut mask, |_, _, _| panic!())
+                .is_err()
+        );
+        assert_eq!(mask, 2);
+        assert_eq!(pending.files.len(), 1);
+        assert_eq!(pending.notices.len(), 1);
+        assert!(pending.notices[0].2.starts_with("FIT · "));
+        pending
+            .collect(1, Ok(None), &mut mask, |_, _, _| panic!())
+            .unwrap();
+        assert_eq!(mask, 0);
+    }
+
     #[test]
     fn undated_assignments_are_announced_once() {
         let list = serde_json::json!({"courses":[{"fullname":"OS","assignments":[
@@ -474,11 +589,11 @@ mod tests {
             {"id":2,"duedate":1800000000,"nosubmissions":0}
         ]}]});
         let mut batch = Vec::new();
-        let first = undated(&list, None, &mut batch);
+        let first = undated(SITES[0], &list, None, &mut batch);
         assert!(batch.is_empty() && first.contains(&1) && !first.contains(&2));
-        let seen = undated(&list, Some(&BTreeSet::new()), &mut batch);
+        let seen = undated(SITES[0], &list, Some(&BTreeSet::new()), &mut batch);
         assert_eq!(batch.len(), 1);
-        undated(&list, Some(&seen), &mut batch);
+        undated(SITES[0], &list, Some(&seen), &mut batch);
         assert_eq!(batch.len(), 1);
     }
 
@@ -498,8 +613,11 @@ mod tests {
         let list = serde_json::json!({"courses": [{"assignments": [
             {"id": 7, "cmid": 42, "intro": "<p>Nộp&nbsp;A &amp;lt; B</p>\n<ul><li>một</li></ul><br/>hết"}
         ]}]});
-        let (link, text) = assign_page(&list, 7);
-        assert!(link.ends_with("mod/assign/view.php?id=42"));
+        let (link, text) = assign_page(SITES[1], &list, 7);
+        assert_eq!(
+            link,
+            "https://courses.hcmus.edu.vn/mod/assign/view.php?id=42"
+        );
         assert_eq!(text, "Nộp A &lt; B\n\n• một\nhết");
         assert_eq!(html_text("a < b"), "a < b");
     }

@@ -47,11 +47,6 @@ Categories=Education;
 Keywords=Moodle;HCMUS;Courses;Assignment;Deadline;
 EOF
 
-# Sign in before the timer starts, so it does not ask for it in a popup.
-if ! secret-tool lookup application io.courseflow.Login site https://courses.fit.hcmus.edu.vn >/dev/null; then
-    "$bin" --live || echo "Chưa đăng nhập được. Mở CourseFlow để thử lại." >&2
-fi
-
 install -Dm644 systemd/courseflow-reminders.service "$units/courseflow-reminders.service"
 install -Dm644 systemd/courseflow-reminders.timer "$units/courseflow-reminders.timer"
 systemctl --user daemon-reload
@@ -59,3 +54,12 @@ systemctl --user enable --now courseflow-reminders.timer
 systemctl --user start --no-block courseflow-reminders.service
 
 echo "Đã cài xong. Mở CourseFlow từ menu ứng dụng."
+
+signed_in() {
+    secret-tool lookup application io.courseflow.Login site "https://$1" >/dev/null
+}
+# Open the app when it still needs the faculty or a sign-in.
+if [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/courseflow/faculty" ] ||
+   { ! signed_in courses.fit.hcmus.edu.vn && ! signed_in courses.hcmus.edu.vn; }; then
+    nohup "$bin" </dev/null >/dev/null 2>&1 &
+fi

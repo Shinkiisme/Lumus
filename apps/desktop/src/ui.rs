@@ -1,5 +1,5 @@
 use crate::{
-    Result,
+    FACULTIES, Faculty, INVALID_TOKEN, Result, SITES, Site,
     agenda::{self, Cursor, Item, Status, normalize},
     icons::icon,
     preview,
@@ -12,8 +12,8 @@ use iced::{
     animation::Easing,
     border, color, event, font, keyboard,
     widget::{
-        self, Column, Row, button, column, container, mouse_area, opaque, row, scrollable, space,
-        stack, svg, text, text_input,
+        self, Column, Row, button, column, container, mouse_area, opaque, overlay::menu, pick_list,
+        row, scrollable, space, stack, svg, text, text_input, toggler,
     },
     window,
 };
@@ -38,15 +38,19 @@ type El<'a> = Element<'a, Msg>;
 enum Msg {
     External(Option<String>),
     Reload,
-    Loaded(Result<Vec<Item>>),
-    Checked(Result<Vec<(u64, Status)>>),
+    Connect(Site),
+    Faculty(Faculty),
+    Sync(Site, bool),
+    Connected(Site, Result<()>),
+    Loaded(Result<[Result<Option<Vec<Item>>>; 2]>),
+    Checked(Site, Result<Vec<(u64, Status)>>),
     Shift(i32),
     Day(NaiveDate),
     Search(String),
     Focus,
     Escape,
     Reset,
-    Detail(u64),
+    Detail((Site, u64)),
     Close,
     Toggle,
     Inbox,
@@ -65,12 +69,19 @@ struct App {
     month: NaiveDate,
     day: Option<NaiveDate>,
     query: String,
-    detail: Option<u64>,
+    detail: Option<(Site, u64)>,
     items: Vec<Item>,
     through: Option<Cursor>,
     height: f32,
     busy: bool,
-    error: Option<&'static str>,
+    connecting: Option<Site>,
+    faculty: Option<Faculty>,
+    off: Vec<Site>,
+    // The choice of sites changed during a sync, so that result is out of date.
+    again: bool,
+    error: Option<String>,
+    disconnected: Vec<Site>,
+    expired: Vec<Site>,
     synced: Option<NaiveDateTime>,
     notices: Vec<Notice>,
     inbox: bool,
@@ -245,18 +256,20 @@ fn stage(t: f32, delay: u64, duration: u64) -> f32 {
     1. - (1. - x).powi(3)
 }
 
+async fn background<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    // A plain thread: closing the window must not wait for a job, such as a 3-minute login.
+    let (done, result) = iced::futures::channel::oneshot::channel();
+    std::thread::spawn(move || done.send(job()));
+    result.await.unwrap_or(Err("Tác vụ đồng bộ bị gián đoạn."))
+}
+
 fn worker<T: Send + 'static>(
     job: impl FnOnce() -> Result<T> + Send + 'static,
-    msg: fn(Result<T>) -> Msg,
+    msg: impl Fn(Result<T>) -> Msg + Send + 'static,
 ) -> Task<Msg> {
-    Task::perform(
-        async move {
-            tokio::task::spawn_blocking(job)
-                .await
-                .unwrap_or(Err("Tác vụ đồng bộ bị gián đoạn."))
-        },
-        msg,
-    )
+    Task::perform(background(job), msg)
 }
 impl App {
     fn new(preview: bool) -> (Self, Task<Msg>) {
@@ -281,7 +294,17 @@ impl App {
             through: None,
             height: 820.,
             busy: false,
+            connecting: None,
+            faculty: if preview {
+                None
+            } else {
+                crate::saved_faculty()
+            },
+            off: if preview { vec![] } else { crate::saved_off() },
+            again: false,
             error: None,
+            disconnected: vec![],
+            expired: vec![],
             synced: None,
             notices: if preview {
                 preview::notices()
@@ -319,7 +342,37 @@ impl App {
             .find(|n| !link.is_empty() && n.3 == link)
             .cloned();
     }
+    fn site_error(&mut self, site: Site, error: &str) {
+        if error == INVALID_TOKEN {
+            self.expired.push(site);
+        }
+        let message = self.error.get_or_insert_with(String::new);
+        if !message.is_empty() {
+            message.push('\n');
+        }
+        message.push_str(&format!("{}: {error}", site.name));
+    }
+    fn save_setting(&self, path: std::path::PathBuf, value: &str) {
+        if !self.preview
+            && fs::create_dir_all(path.parent().unwrap())
+                .and_then(|_| fs::write(path, value))
+                .is_err()
+        {
+            eprintln!("Không lưu được cài đặt.")
+        }
+    }
+    // Applies a new choice of sites; hidden rows go at once, missing ones after the sync.
+    fn resync(&mut self) -> Task<Msg> {
+        self.detail = None;
+        self.through = None;
+        let reload = self.update(Msg::Reload);
+        Task::batch([reload, self.check_page()])
+    }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if self.again && matches!(msg, Msg::Loaded(_) | Msg::Checked(..)) {
+            self.busy = false;
+            return self.update(Msg::Reload);
+        }
         if (self.detail.is_some() || self.reading.is_some())
             && matches!(msg, Msg::Focus | Msg::Search(_))
         {
@@ -350,7 +403,7 @@ impl App {
             Msg::Open(link) => {
                 let context = None::<&gio::AppLaunchContext>;
                 if gio::AppInfo::launch_default_for_uri(&link, context).is_err() {
-                    self.error = Some("Không mở được trình duyệt.");
+                    self.error = Some("Không mở được trình duyệt.".into());
                 }
                 return Task::none();
             }
@@ -358,33 +411,129 @@ impl App {
                 self.frame = at;
                 return Task::none();
             }
-            Msg::Reload if !self.busy && !self.preview => {
+            Msg::Connect(site) if !self.busy && !self.preview => {
                 self.busy = true;
-                self.error = None;
-                return worker(agenda::load, Msg::Loaded);
+                self.connecting = Some(site);
+                // Each login gets its own GIO application and D-Bus registration.
+                return worker(
+                    move || {
+                        let exe =
+                            std::env::current_exe().map_err(|_| "Không tìm thấy CourseFlow.")?;
+                        if Command::new(exe)
+                            .args(["--login", site.key])
+                            .status()
+                            .is_ok_and(|s| s.success())
+                        {
+                            Ok(())
+                        } else {
+                            Err("Không đăng nhập được. Vui lòng thử lại.")
+                        }
+                    },
+                    move |result| Msg::Connected(site, result),
+                );
             }
-            Msg::Reload => return Task::none(),
-            Msg::Loaded(Ok(items)) => {
+            Msg::Connect(_) => return Task::none(),
+            Msg::Faculty(faculty) => {
+                self.faculty = Some(faculty);
+                self.save_setting(crate::faculty_path(), faculty.key);
+                return self.resync();
+            }
+            Msg::Sync(site, on) => {
+                self.off.retain(|s| *s != site);
+                if !on {
+                    self.off.push(site);
+                }
+                let keys: Vec<_> = self.off.iter().map(|s| s.key).collect();
+                self.save_setting(crate::off_path(), &keys.join("\n"));
+                return self.resync();
+            }
+            Msg::Connected(site, result) => {
+                self.busy = false;
+                self.connecting = None;
+                if let Err(e) = result {
+                    self.error = Some(format!("{}: {e}", site.name));
+                    return Task::none();
+                }
+                return self.update(Msg::Reload);
+            }
+            Msg::Reload if !self.busy && !self.preview && self.faculty.is_some() => {
+                self.busy = true;
+                self.again = false;
+                self.error = None;
+                let used = SITES.map(|site| self.uses(site));
+                return worker(
+                    move || {
+                        Ok(std::array::from_fn(|n| {
+                            if used[n] {
+                                agenda::load(SITES[n])
+                            } else {
+                                Ok(None)
+                            }
+                        }))
+                    },
+                    Msg::Loaded,
+                );
+            }
+            Msg::Reload => {
+                self.again = self.busy;
+                return Task::none();
+            }
+            Msg::Loaded(Ok(results)) => {
                 // Animate the first load only; a refresh must not flash the list.
                 if self.items.is_empty() {
                     self.frame = Instant::now();
                     self.enter = enter(self.frame);
                 }
-                self.items = items;
+                let old = std::mem::take(&mut self.items);
+                self.disconnected.clear();
+                self.expired.clear();
+                for (site, result) in SITES.into_iter().zip(results) {
+                    match result {
+                        Ok(Some(items)) => {
+                            self.items.extend(items);
+                            self.synced = Some(Local::now().naive_local());
+                        }
+                        Ok(None) => {
+                            if self.uses(site) {
+                                self.disconnected.push(site)
+                            }
+                        }
+                        Err(e) => {
+                            // A failed refresh keeps what that site already showed.
+                            if e != INVALID_TOKEN {
+                                self.items
+                                    .extend(old.iter().filter(|i| i.site == site).cloned());
+                            }
+                            if self.uses(site) {
+                                self.site_error(site, e);
+                            }
+                        }
+                    }
+                }
+                self.items.sort_by_key(Item::cursor);
                 self.busy = false;
                 self.advance_clock(Local::now().naive_local());
-                self.synced = Some(self.now);
                 self.detail = None;
             }
-            Msg::Loaded(Err(e)) | Msg::Checked(Err(e)) => {
-                self.error = Some(e);
+            Msg::Loaded(Err(e)) => {
+                self.error = Some(e.into());
                 self.busy = false;
                 return Task::none();
             }
-            Msg::Checked(Ok(states)) => {
+            Msg::Checked(site, Err(e)) => {
+                self.busy = false;
+                self.site_error(site, e);
+                for item in &mut self.items {
+                    if item.site == site && item.status == Status::Pending {
+                        item.status = Status::Unknown;
+                    }
+                }
+                return self.check_page();
+            }
+            Msg::Checked(site, Ok(states)) => {
                 self.busy = false;
                 for (id, status) in states {
-                    if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
+                    if let Some(item) = self.items.iter_mut().find(|i| i.key() == (site, id)) {
                         item.status = status
                     }
                 }
@@ -432,15 +581,7 @@ impl App {
             Msg::Focus => return widget::operation::focus("search"),
             Msg::Toggle => {
                 self.dark = !self.dark;
-                if !self.preview {
-                    let path = theme_path();
-                    if fs::create_dir_all(path.parent().unwrap())
-                        .and_then(|_| fs::write(path, if self.dark { "dark" } else { "light" }))
-                        .is_err()
-                    {
-                        eprintln!("Không lưu được giao diện.")
-                    }
-                }
+                self.save_setting(theme_path(), if self.dark { "dark" } else { "light" });
                 return Task::none();
             }
             Msg::Inbox => {
@@ -492,7 +633,7 @@ impl App {
         self.items.retain(|i| i.due > now);
         self.detail = self
             .detail
-            .filter(|id| self.items.iter().any(|i| i.id == *id));
+            .filter(|id| self.items.iter().any(|i| i.key() == *id));
     }
     fn in_scope(&self, item: &Item, query: &str) -> bool {
         self.day.is_none_or(|day| day == item.due.date()) && self.matches(item, query)
@@ -526,7 +667,7 @@ impl App {
             .last()
             .map(Item::cursor);
         self.through = self.through.max(minimum);
-        if self.busy || self.error.is_some() || self.preview {
+        if self.busy || self.preview {
             return Task::none();
         }
         let mut pending: Vec<_> = self
@@ -535,16 +676,29 @@ impl App {
             .take_while(|i| self.loaded(i))
             .filter(|i| i.status == Status::Pending && self.in_scope(i, &query))
             .collect();
-        pending.sort_by_key(|i| Some(i.id) != self.detail);
+        pending.sort_by_key(|i| Some(i.key()) != self.detail);
         if pending.is_empty() {
             return Task::none();
         }
-        let ids = pending.into_iter().take(4).map(|i| i.id).collect();
+        let site = pending[0].site;
+        let ids = pending
+            .into_iter()
+            .filter(|i| i.site == site)
+            .take(4)
+            .map(|i| i.id)
+            .collect();
         self.busy = true;
-        worker(move || agenda::statuses(ids), Msg::Checked)
+        worker(
+            move || agenda::statuses(site, ids),
+            move |result| Msg::Checked(site, result),
+        )
+    }
+    fn uses(&self, site: Site) -> bool {
+        crate::sites_for(self.faculty).contains(&site) && !self.off.contains(&site)
     }
     fn matches(&self, i: &Item, q: &str) -> bool {
-        i.status != Status::Submitted
+        self.uses(i.site)
+            && i.status != Status::Submitted
             && (q.is_empty() || normalize(&i.title).contains(q) || normalize(&i.course).contains(q))
     }
 }
@@ -699,9 +853,11 @@ impl App {
         .style(move |_, _| svg::Style {
             color: Some(p.blue),
         });
-        let brand = row![logo, label("CourseFlow", 21, p.ink).font(BOLD)]
-            .spacing(9)
-            .align_y(Center);
+        // The narrowest windows keep the logo only, to leave room for the faculty list.
+        let mut brand = row![logo].spacing(9).align_y(Center);
+        if self.width >= 760. {
+            brand = brand.push(label("CourseFlow", 21, p.ink).font(BOLD));
+        }
         let search = text_input("Tìm kiếm", &self.query)
             .on_input(Msg::Search)
             .id("search")
@@ -735,20 +891,24 @@ impl App {
             .padding([1, 10])
             .width(if small { 150 } else { 190 })
             .style(move |_| panel(p.sky, 8).border(border::rounded(8).width(1).color(p.line)));
-        let bar = row![
-            brand,
-            gap(),
-            field,
-            space().width(10),
-            p.btn(
-                container(icon("bell", 20, if self.inbox { p.blue } else { p.ink })).center(40),
-                Msg::Inbox,
-                if self.inbox { p.tint } else { CLEAR }
-            )
-            .padding(0),
-            p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle)
-        ]
-        .align_y(Center);
+        let mut bar = row![brand, gap()];
+        if !self.preview && self.faculty.is_some() {
+            bar = bar.push(self.faculty_picker(p)).push(space().width(10));
+        }
+        let bar = bar
+            .extend([
+                field.into(),
+                space().width(10).into(),
+                p.btn(
+                    container(icon("bell", 20, if self.inbox { p.blue } else { p.ink })).center(40),
+                    Msg::Inbox,
+                    if self.inbox { p.tint } else { CLEAR },
+                )
+                .padding(0)
+                .into(),
+                p.square(if self.dark { "sun" } else { "moon" }, Msg::Toggle),
+            ])
+            .align_y(Center);
         container(container(bar).max_width(1176))
             .padding([0, self.pad()])
             .center_x(Fill)
@@ -758,6 +918,34 @@ impl App {
     }
     fn pad(&self) -> u16 {
         if self.width < 1024. { 16 } else { 40 }
+    }
+    fn faculty_picker<'a>(&self, p: Colors) -> El<'a> {
+        let selected = self.faculty;
+        // iced's software renderer repaints only the lower half of this label when it changes
+        // (its damage box ignores vertical centring), so the box changes with it, invisibly.
+        let shown = FACULTIES.iter().position(|f| Some(*f) == selected);
+        let radius = 8. + shown.map_or(0., |n| (n + 1) as f32 * 0.001);
+        pick_list(FACULTIES, selected, Msg::Faculty)
+            .placeholder("Chọn khoa")
+            .text_size(13)
+            .padding([8, 12])
+            .width(if self.width < 850. { 220 } else { 260 })
+            .style(move |_, _| pick_list::Style {
+                text_color: p.ink,
+                placeholder_color: p.muted,
+                handle_color: p.muted,
+                background: p.next.into(),
+                border: border::rounded(radius),
+            })
+            .menu_style(move |_| menu::Style {
+                background: p.paper.into(),
+                border: border::rounded(8).width(1).color(p.rule),
+                text_color: p.ink,
+                selected_text_color: p.ink,
+                selected_background: p.hover.into(),
+                shadow: Default::default(),
+            })
+            .into()
     }
     fn view<'a>(&'a self) -> El<'a> {
         let p = if self.dark { DARK } else { LIGHT };
@@ -795,14 +983,68 @@ impl App {
                 .padding(if self.width < 940. { 10 } else { 20 })
                 .style(move |_| panel(p.sky, 14)),
         );
+        let choosing = !self.preview && !self.inbox && self.faculty.is_none();
         if self.inbox {
             book = self.recent(faded);
+        } else if choosing {
+            let mut list = column![
+                label("Chọn khoa của bạn", 23, faded.ink).font(BOLD),
+                label(
+                    "Chọn xong app mới đồng bộ. Có thể đổi ở thanh trên cùng.",
+                    14,
+                    faded.muted
+                ),
+                space().height(10),
+            ]
+            .spacing(8)
+            .width(Fill);
+            for faculty in FACULTIES {
+                list = list.push(
+                    faded
+                        .btn(
+                            label(faculty.name, 15, faded.ink),
+                            Msg::Faculty(faculty),
+                            faded.next,
+                        )
+                        .padding([10, 14])
+                        .width(Fill),
+                );
+            }
+            book = list;
         } else {
             book = book.push(self.timeline(p, &rows, shown, t));
         }
-        if rows.is_empty() && !self.inbox {
-            let info = if let Some(e) = self.error {
+        let mut connections = Column::new().spacing(8);
+        // A first run asks for the faculty before offering any site.
+        let waiting = |site: &Site| {
+            self.uses(*site) && (self.expired.contains(site) || self.disconnected.contains(site))
+        };
+        for site in SITES.into_iter().filter(waiting) {
+            let action = if self.expired.contains(&site) {
+                "Đăng nhập lại"
+            } else if self.disconnected.contains(&site) {
+                "Kết nối"
+            } else {
+                continue;
+            };
+            let msg = Msg::Connect(site);
+            let color = if self.busy { p.muted } else { p.blue };
+            connections = connections.push(
+                p.btn(
+                    label(format!("{action} {}", site.name), 14, color).font(BOLD),
+                    msg.clone(),
+                    p.next,
+                )
+                .on_press_maybe((!self.busy).then_some(msg)),
+            );
+        }
+        let unconnected = SITES.iter().any(waiting);
+        let connect_here = !self.preview && !self.inbox && self.synced.is_none() && unconnected;
+        if rows.is_empty() && !self.inbox && !connect_here && !choosing {
+            let info = if let Some(e) = self.error.as_deref() {
                 e
+            } else if !self.preview && !SITES.iter().any(|s| self.uses(*s)) {
+                "Bạn đang tắt đồng bộ mọi trang"
             } else if self.busy {
                 "Đang đồng bộ với Courses…"
             } else if self.day.is_none() && query.is_empty() {
@@ -815,6 +1057,8 @@ impl App {
         let compact = self.width < 940.;
         let status = if self.preview {
             "Dữ liệu mẫu · 18:30".into()
+        } else if let Some(site) = self.connecting {
+            format!("Đang chờ bạn đăng nhập {} trên trình duyệt…", site.name)
         } else if self.busy {
             "Đang đồng bộ…".into()
         } else if let Some(time) = self.synced {
@@ -823,13 +1067,13 @@ impl App {
             "Chưa đồng bộ".into()
         };
         let source = column![
-            label("Courses HCMUS", 14, p.ink).font(BOLD),
+            label("Courses", 14, p.ink).font(BOLD),
             label(status, 12, p.muted)
         ]
         .spacing(4)
         .width(Fill);
         let mut sync = row![source].align_y(Center).spacing(6);
-        if !self.preview && !self.busy {
+        if !self.preview && !self.busy && self.faculty.is_some() {
             let mut action = Row::new().align_y(Center).spacing(7);
             if !compact {
                 action = action.push(icon("refresh", 15, p.blue))
@@ -849,7 +1093,53 @@ impl App {
             );
         }
         let mut note = column![sync].spacing(14);
-        if let Some(message) = self.error {
+        if !self.preview && self.faculty.is_some() {
+            for &site in crate::sites_for(self.faculty) {
+                note = note.push(
+                    toggler(!self.off.contains(&site))
+                        .label(format!("Đồng bộ {}", site.name))
+                        .text_size(13)
+                        .size(18)
+                        .width(Fill)
+                        .on_toggle(move |on| Msg::Sync(site, on))
+                        .style(move |_, status| {
+                            let on = matches!(
+                                status,
+                                toggler::Status::Active { is_toggled: true }
+                                    | toggler::Status::Hovered { is_toggled: true }
+                            );
+                            toggler::Style {
+                                background: if on { p.blue } else { p.hover }.into(),
+                                background_border_width: 0.,
+                                background_border_color: CLEAR,
+                                foreground: if on { p.paper } else { p.muted }.into(),
+                                foreground_border_width: 0.,
+                                foreground_border_color: CLEAR,
+                                text_color: Some(p.ink),
+                                border_radius: None,
+                                padding_ratio: 0.15,
+                            }
+                        }),
+                );
+            }
+        }
+        if connect_here {
+            book = book
+                .push(label(
+                    if self.busy {
+                        "Đang chờ bạn đăng nhập trên trình duyệt…"
+                    } else {
+                        "Chọn trang Courses để xem lịch nộp"
+                    },
+                    16,
+                    p.ink,
+                ))
+                .push(space().height(16))
+                .push(connections);
+        } else if unconnected {
+            note = note.push(connections);
+        }
+        if let Some(message) = self.error.as_deref() {
             let amber = if self.dark {
                 color!(0xeac28b)
             } else {
@@ -914,7 +1204,7 @@ impl App {
         };
         if let Some(notice) = &self.reading {
             stack![page, modal(self.reader(p.fade(t), notice))].into()
-        } else if let Some(i) = self.items.iter().find(|i| Some(i.id) == self.detail) {
+        } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             let mut courses: Vec<&String> = vec![];
             for i in &self.items {
                 if !courses.contains(&&i.course) {
@@ -1017,7 +1307,11 @@ impl App {
                 .width(10)
                 .height(Fill)
                 .align_x(Center);
-            let mut subtitle = i.course.clone();
+            let mut subtitle = if self.preview {
+                i.course.clone()
+            } else {
+                format!("{} · {}", i.site.name, i.course)
+            };
             if !matches!(i.status, Status::Open | Status::Submitted) {
                 subtitle.push_str("  ·  ");
                 subtitle.push_str(i.status.label().1)
@@ -1055,7 +1349,7 @@ impl App {
                 )
             }
             list = list.push(
-                p.btn(content, Msg::Detail(i.id), bg)
+                p.btn(content, Msg::Detail(i.key()), bg)
                     .width(Fill)
                     .padding([0, if narrow { 4 } else { 12 }]),
             )
@@ -1251,7 +1545,7 @@ impl App {
                     if self.preview {
                         "Dữ liệu mẫu"
                     } else {
-                        "Courses HCMUS"
+                        i.site.name
                     },
                     13,
                     p.muted
@@ -1290,6 +1584,106 @@ mod tests {
         app
     }
     #[test]
+    fn closing_does_not_wait_for_background_jobs() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.spawn(background(|| {
+            std::thread::sleep(Duration::from_secs(5));
+            Ok(())
+        }));
+        runtime.block_on(tokio::task::yield_now());
+        let closing = Instant::now();
+        drop(runtime);
+        assert!(closing.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_switched_off_site_is_hidden() {
+        // The preview rows all belong to FIT, and preview writes no settings.
+        let mut app = many_items();
+        let _ = app.update(Msg::Sync(SITES[0], false));
+        assert!(!app.items.iter().any(|i| app.matches(i, "")));
+        let _ = app.update(Msg::Sync(SITES[0], true));
+        assert!(app.items.iter().any(|i| app.matches(i, "")));
+    }
+
+    #[test]
+    fn a_choice_made_during_a_sync_syncs_again() {
+        let mut app = many_items();
+        app.preview = false;
+        app.faculty = Some(FACULTIES[0]);
+        app.busy = true;
+        let _ = app.update(Msg::Reload);
+        assert!(app.again);
+        let rows = app.items.len();
+        // The outdated result is dropped; the new tasks are never run.
+        let _ = app.update(Msg::Loaded(Ok([Ok(None), Ok(None)])));
+        assert!(app.busy && !app.again);
+        assert_eq!(app.items.len(), rows);
+    }
+
+    #[test]
+    fn nothing_syncs_before_a_faculty_is_chosen() {
+        let mut app = many_items();
+        app.preview = false;
+        app.faculty = None;
+        app.busy = false;
+        let _ = app.update(Msg::Reload);
+        assert!(!app.busy);
+        app.faculty = Some(FACULTIES[0]);
+        // The task is dropped unrun, so this touches no network or keyring.
+        let _ = app.update(Msg::Reload);
+        assert!(app.busy);
+    }
+
+    #[test]
+    fn only_the_it_faculty_sees_the_fit_site() {
+        assert_eq!(crate::sites_for(None).len(), 2);
+        assert_eq!(crate::sites_for(Some(FACULTIES[0])).len(), 2);
+        assert_eq!(crate::sites_for(Some(FACULTIES[1])), [SITES[1]]);
+        // The preview rows all belong to FIT.
+        let mut app = many_items();
+        let _ = app.update(Msg::Faculty(FACULTIES[1]));
+        assert!(!app.items.iter().any(|i| app.matches(i, "")));
+        let _ = app.update(Msg::Faculty(FACULTIES[0]));
+        assert!(app.items.iter().any(|i| app.matches(i, "")));
+    }
+
+    #[test]
+    fn same_id_on_both_sites_has_independent_status() {
+        let mut app = many_items();
+        let mut fit = app.items[0].clone();
+        fit.due = Local::now().naive_local() + chrono::Duration::days(2);
+        let other = Item {
+            site: SITES[1],
+            ..fit.clone()
+        };
+        let _ = app.update(Msg::Loaded(Ok([
+            Ok(Some(vec![fit.clone()])),
+            Ok(Some(vec![other.clone()])),
+        ])));
+        assert_eq!(app.items.len(), 2);
+        assert!(app.items[0].cursor() < app.items[1].cursor());
+        let _ = app.update(Msg::Checked(
+            other.site,
+            Ok(vec![(other.id, Status::Submitted)]),
+        ));
+        assert_eq!(app.items[0].status, Status::Pending);
+        assert_eq!(app.items[1].status, Status::Submitted);
+        let _ = app.update(Msg::Loaded(Ok([
+            Err(INVALID_TOKEN),
+            Ok(Some(vec![other.clone()])),
+        ])));
+        assert_eq!(app.items[0].key(), other.key());
+        assert_eq!(app.expired, [fit.site]);
+        assert!(app.error.as_deref().unwrap().contains("FIT"));
+        let _ = app.update(Msg::Loaded(Ok([Ok(None), Err("offline")])));
+        assert_eq!(app.items.len(), 1);
+        assert_eq!(app.items[0].key(), other.key());
+    }
+
+    #[test]
     fn cursor_breaks_deadline_ties_and_ignores_duplicate_scrolls() {
         let mut app = many_items();
         let first = app.through.unwrap();
@@ -1311,7 +1705,7 @@ mod tests {
     #[test]
     fn submitted_cursor_is_replaced_without_skipping_the_next_row() {
         let mut app = many_items();
-        let _ = app.update(Msg::Checked(Ok(vec![(16, Status::Submitted)])));
+        let _ = app.update(Msg::Checked(SITES[0], Ok(vec![(16, Status::Submitted)])));
         assert_eq!(app.through.unwrap().1, 17);
         let _ = app.update(Msg::Scroll(app.through.unwrap(), 50.));
         let ids: Vec<_> = app
@@ -1334,9 +1728,9 @@ mod tests {
             .unwrap()
             .clone();
         app.day = Some(draft.due.date());
-        app.detail = Some(draft.id);
+        app.detail = Some(draft.key());
         app.advance_clock(draft.due - chrono::Duration::seconds(1));
-        assert_eq!(app.detail, Some(draft.id));
+        assert_eq!(app.detail, Some(draft.key()));
         app.advance_clock(draft.due);
         assert_eq!(app.detail, None);
         assert!(!app.items.iter().any(|i| app.matches(i, "truy van sql")));

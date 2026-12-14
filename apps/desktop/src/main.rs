@@ -9,7 +9,93 @@ use reqwest::{blocking::Client, redirect::Policy};
 use serde_json::{Value, json};
 use std::{env, process::ExitCode, time::Duration};
 
-const ENDPOINT: &str = "https://courses.fit.hcmus.edu.vn/webservice/rest/server.php";
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Site {
+    key: &'static str,
+    url: &'static str,
+    name: &'static str,
+    // Link scheme the site sends the token back with; some sites ignore `urlscheme`.
+    scheme: &'static str,
+}
+const SITES: [Site; 2] = [
+    Site {
+        key: "fit",
+        url: "https://courses.fit.hcmus.edu.vn",
+        name: "FIT",
+        scheme: "courseflow",
+    },
+    Site {
+        key: "hcmus",
+        url: "https://courses.hcmus.edu.vn",
+        name: "HCMUS",
+        scheme: "moodlemobile",
+    },
+];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Faculty {
+    key: &'static str,
+    name: &'static str,
+}
+impl std::fmt::Display for Faculty {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name)
+    }
+}
+const fn faculty(key: &'static str, name: &'static str) -> Faculty {
+    Faculty { key, name }
+}
+// Faculties as listed on https://hcmus.edu.vn/khoa-vien/.
+const FACULTIES: [Faculty; 10] = [
+    faculty("cntt", "Công nghệ Thông tin"),
+    faculty("vatly", "Vật lý – Vật lý Kỹ thuật"),
+    faculty("diachat", "Địa chất"),
+    faculty("toan", "Toán – Tin học"),
+    faculty("dtvt", "Điện tử – Viễn thông"),
+    faculty("vatlieu", "Khoa học và Công nghệ Vật liệu"),
+    faculty("hoa", "Hóa học"),
+    faculty("sinh", "Sinh học – Công nghệ Sinh học"),
+    faculty("moitruong", "Môi trường"),
+    faculty("liennganh", "Khoa học Liên ngành"),
+];
+
+// Only the IT faculty also has its own Courses site. No choice yet means both.
+fn sites_for(faculty: Option<Faculty>) -> &'static [Site] {
+    let all: &'static [Site] = &SITES;
+    match faculty {
+        Some(f) if f != FACULTIES[0] => &all[1..],
+        _ => all,
+    }
+}
+
+fn faculty_path() -> std::path::PathBuf {
+    gio::glib::user_config_dir().join("courseflow/faculty")
+}
+
+fn saved_faculty() -> Option<Faculty> {
+    let key = std::fs::read_to_string(faculty_path()).ok()?;
+    FACULTIES.into_iter().find(|f| f.key == key.trim())
+}
+
+// Sites the user switched off, one key per line.
+fn off_path() -> std::path::PathBuf {
+    gio::glib::user_config_dir().join("courseflow/off")
+}
+
+fn saved_off() -> Vec<Site> {
+    let text = std::fs::read_to_string(off_path()).unwrap_or_default();
+    SITES
+        .into_iter()
+        .filter(|s| text.lines().any(|line| line == s.key))
+        .collect()
+}
+
+fn synced_sites(faculty: Option<Faculty>, off: &[Site]) -> Vec<Site> {
+    let mut sites = sites_for(faculty).to_vec();
+    sites.retain(|s| !off.contains(s));
+    sites
+}
+
+const INFO: &str = "core_webservice_get_site_info";
 const INVALID_TOKEN: &str = "Token không hợp lệ hoặc đã hết hạn.";
 const LIST: &str = "mod_assign_get_assignments";
 const STATUS: &str = "mod_assign_get_submission_status";
@@ -17,7 +103,13 @@ const FORUMS: &str = "mod_forum_get_forums_by_courses";
 const DISCUSSIONS: &str = "mod_forum_get_forum_discussions";
 type Result<T> = std::result::Result<T, &'static str>;
 
-fn request(client: &Client, token: &str, method: &str, id: Option<u64>) -> Result<Value> {
+fn request(
+    site: Site,
+    client: &Client,
+    token: &str,
+    method: &str,
+    id: Option<u64>,
+) -> Result<Value> {
     let mut form = vec![
         ("wstoken", token),
         ("wsfunction", method),
@@ -34,7 +126,7 @@ fn request(client: &Client, token: &str, method: &str, id: Option<u64>) -> Resul
         form.push((key, &assignid));
     }
     let response = client
-        .post(ENDPOINT)
+        .post(format!("{}/webservice/rest/server.php", site.url))
         .form(&form)
         .send()
         .map_err(|_| "Không kết nối được Courses.")?;
@@ -144,9 +236,12 @@ fn run() -> Result<()> {
             probe(demo)
         }
         Some(mode @ ("--live" | "--login" | "--token")) => {
-            authenticated(mode, |client, token, _| {
-                probe(|method, id| request(client, token, method, id))
-            })
+            let key = env::args().nth(2).unwrap_or_else(|| SITES[0].key.into());
+            let site = SITES
+                .into_iter()
+                .find(|s| s.key == key)
+                .ok_or("Chọn fit hoặc hcmus.")?;
+            authenticated(site, mode)
         }
         Some("--remind") => reminders::run(),
         None => ui::run(false, None),
@@ -158,7 +253,7 @@ fn run() -> Result<()> {
         Some("--preview") => ui::run(true, None),
         Some("--help") => {
             println!(
-                "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\n--login Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live  Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token Nhập token thủ công cho một lần chạy"
+                "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus], mặc định fit.\n--login [fit|hcmus] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus] Nhập token thủ công cho một lần chạy"
             );
             Ok(())
         }
@@ -183,22 +278,46 @@ fn client() -> Result<Client> {
         .build()
         .map_err(|_| "Không tạo được HTTPS client.")
 }
-fn authenticated<T>(mode: &str, verify: impl Fn(&Client, &str, bool) -> Result<T>) -> Result<T> {
+fn account(info: &Value) -> Result<u64> {
+    info["userid"]
+        .as_u64()
+        .filter(|id| *id > 0)
+        .ok_or("Không xác định được tài khoản Moodle.")
+}
+
+fn verify(fetch: impl Fn(&str) -> Result<Value>) -> Result<()> {
+    let info = fetch(INFO)?;
+    check(&info)?;
+    account(&info)?;
+    let list = fetch(LIST)?;
+    check(&list)?;
+    let courses = list["courses"]
+        .as_array()
+        .ok_or("Thiếu danh sách môn học.")?;
+    if courses.iter().any(|c| !c["assignments"].is_array()) {
+        return Err("Thiếu danh sách bài tập.");
+    }
+    println!("Đọc được danh sách bài tập của {} môn.", courses.len());
+    Ok(())
+}
+
+fn authenticated(site: Site, mode: &str) -> Result<()> {
     let client = client()?;
+    let verify_token = |token: &str| verify(|method| request(site, &client, token, method, None));
     if mode == "--live"
-        && let Some(token) = login::saved()?
+        && let Some(token) = login::saved(site)?
     {
-        match verify(&client, &token, false) {
+        match verify_token(&token) {
             Err(INVALID_TOKEN) => println!("Phiên đã hết hạn. Đang kết nối lại…"),
             result => return result,
         }
     }
     if mode != "--token" {
-        let token = login::browser()?;
-        let result = verify(&client, &token, true)?;
-        login::save(&token)?;
+        let token = login::browser(site)?;
+        verify_token(&token)?;
+        login::save(site, &token)?;
         println!("Đã kiểm tra quyền và lưu vào kho khóa hệ thống.");
-        return Ok(result);
+        return Ok(());
     }
     let token =
         rpassword::prompt_password("Token Web Services được cấp cho CourseFlow (nhập ẩn): ")
@@ -206,11 +325,25 @@ fn authenticated<T>(mode: &str, verify: impl Fn(&Client, &str, bool) -> Result<T
     if token.trim().is_empty() {
         return Err("Chưa nhập token.");
     }
-    verify(&client, token.trim(), false)
+    verify_token(token.trim())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn verification_accepts_empty_and_team_only_accounts() {
+        for list in [
+            json!({"courses":[]}),
+            json!({"courses":[{"assignments":[{"teamsubmission":1}]}]}),
+        ] {
+            verify(|method| match method {
+                INFO => Ok(json!({"userid":7})),
+                LIST => Ok(list.clone()),
+                _ => panic!(),
+            })
+            .unwrap();
+        }
+    }
     #[test]
     fn uses_individual_assignment_instance() {
         probe(demo).unwrap();

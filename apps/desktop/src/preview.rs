@@ -65,6 +65,7 @@ pub fn items() -> Vec<Item> {
         (12, 23, 59, 0, "Lab 04 · Danh sách liên kết", Submitted),
     ] {
         items.push(Item {
+            site: crate::SITES[0],
             id: items.len() as u64 + 1,
             course: COURSES[c].into(),
             title: title.into(),
