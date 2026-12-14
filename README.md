@@ -17,8 +17,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png">
-    <img src="docs/screenshot.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và hai công tắc đồng bộ (dữ liệu mẫu)">
+    <source media="(prefers-color-scheme: light)" srcset="docs/home-light.png">
+    <img src="docs/home-dark.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và hai công tắc đồng bộ (dữ liệu mẫu)">
   </picture>
 </p>
 
