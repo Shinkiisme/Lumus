@@ -49,6 +49,7 @@ pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
         "draft" => "M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15Z",
         "clock" => "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
         "check" => "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3v.1",
+        "trash" => "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
         "close" => "M6 6l12 12M18 6 6 18",
         _ => unreachable!(),
     };

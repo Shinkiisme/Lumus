@@ -2088,11 +2088,7 @@ impl App {
             "Chưa đồng bộ".into()
         };
         let source = column![
-            label("Đồng bộ", if inline { 14 } else { 16 }, p.ink).font(if inline {
-                FONT
-            } else {
-                BOLD
-            }),
+            label("Đồng bộ", if inline { 14 } else { 16 }, p.ink).font(BOLD),
             label(status, 12, p.muted)
         ]
         .spacing(4)
@@ -2179,63 +2175,71 @@ impl App {
     fn settings(&self, p: Colors, t: f32) -> Column<'_, Msg> {
         let c = p.fade(stage(t, 0, 250));
         let compact = self.height < 560.;
-        // Rows of a group share one solid surface, which keeps the blur out of them.
-        let surface = if self.dark { c.sky } else { c.paper }.scale_alpha(c.ink.a);
-        let group = move |rows: Column<'static, Msg>| {
-            container(rows)
-                .width(Fill)
-                .padding(4)
-                .style(move |_| panel(surface, 16))
+        let gutter = if compact { 8. } else { 12. };
+        // Borderless translucent tiles lift the settings off the blurred page.
+        // Colours mix in linear light, where a little white already shows a lot on dark.
+        let (rest, over) = if self.dark {
+            (0.018, 0.035)
+        } else {
+            (0.72, 1.)
         };
-        // The whole row opens its list; the current choice sits at the right.
-        let choice = |title: &'static str,
-                      symbol: &'static str,
-                      value: &'static str,
-                      picker: Picker|
-         -> El<'static> {
-            let content = row![
-                label(title, 14, c.ink).width(Fill),
-                icon(symbol, 16, c.blue),
-                label(value, 14, c.muted),
-                icon("right", 16, c.muted)
+        let glass = move |alpha: f32| Color::WHITE.scale_alpha(alpha * c.ink.a);
+        // The whole tile opens its list.
+        let tile = move |title: &'static str,
+                         symbol: &'static str,
+                         value: &'static str,
+                         picker: Picker|
+              -> El<'static> {
+            let content = column![
+                icon(symbol, 22, c.blue),
+                space().height(Fill),
+                label(title, 12, c.muted),
+                label(value, 15, c.ink).font(BOLD)
             ]
-            .spacing(8)
-            .align_y(Center);
-            c.rounded_btn(
-                container(content).center_y(Fill),
-                Msg::Pick(picker),
-                CLEAR,
-                12,
-            )
-            .width(Fill)
-            .height(if compact { 44 } else { 48 })
-            .padding([0, 12])
-            .into()
+            .spacing(2);
+            button(content)
+                .on_press(Msg::Pick(picker))
+                .width(Fill)
+                // Room for a name that wraps, so neighbours stay level.
+                .height(if compact { 104 } else { 112 })
+                .padding(if compact { 12 } else { 16 })
+                .style(move |_, status| {
+                    let hovered =
+                        matches!(status, button::Status::Hovered | button::Status::Pressed);
+                    button::Style {
+                        background: Some(glass(if hovered { over } else { rest }).into()),
+                        text_color: c.ink,
+                        border: border::rounded(16),
+                        ..Default::default()
+                    }
+                })
+                .into()
         };
-        let rule = || container(line(c.line)).padding([0, 12]);
-        let mut choices = column![choice(
+        let faculty = tile(
             "Khoa",
             self.studies.faculty.map_or("cap", |f| faculty_icon(f.key)),
             self.studies.faculty.map_or("Chọn khoa", |f| f.name),
             Picker::Faculty,
-        )];
+        );
+        let mut choices = column![].spacing(gutter);
         if self.studies.faculty.is_some() {
             let program = self.studies.program;
+            let major = tile(
+                "Ngành",
+                "cap",
+                self.studies.major.map_or(NO_MAJOR, |m| m.0),
+                Picker::Major,
+            );
             choices = choices
-                .push(rule())
-                .push(choice(
-                    "Ngành",
-                    "circles",
-                    self.studies.major.map_or(NO_MAJOR, |m| m.0),
-                    Picker::Major,
-                ))
-                .push(rule())
-                .push(choice(
+                .push(row![faculty, major].spacing(gutter))
+                .push(tile(
                     "Chương trình học",
                     program.map_or("cap", |p| program_icon(p.key)),
                     program.map_or("Chọn chương trình", |p| p.name),
                     Picker::Program,
                 ));
+        } else {
+            choices = choices.push(faculty);
         }
         let head = row![
             label("Cài đặt", 22, c.ink).font(BOLD).width(Fill),
@@ -2244,17 +2248,18 @@ impl App {
         .align_y(Center);
         let sync = container(self.sync_panel(c, true, true))
             .width(Fill)
-            .padding([8, 16])
-            .style(move |_| panel(surface, 16));
-        let uninstall = c.btn(label("Gỡ CourseFlow…", 13, c.danger), Msg::Uninstall, CLEAR);
-        let list = column![
-            head,
-            group(choices),
-            sync,
-            container(uninstall).center_x(Fill)
+            .padding([12, 16])
+            .style(move |_| panel(glass(rest), 16));
+        let remove = row![
+            icon("trash", 14, c.danger),
+            label("Gỡ CourseFlow…", 13, c.danger)
         ]
-        .spacing(12)
-        .max_width(520);
+        .spacing(8)
+        .align_y(Center);
+        let uninstall = c.btn(remove, Msg::Uninstall, CLEAR);
+        let list = column![head, choices, sync, container(uninstall).center_x(Fill)]
+            .spacing(gutter)
+            .max_width(520);
         column![list].width(Fill).align_x(Center)
     }
     fn picker_list(&self, p: Colors, picker: Picker) -> El<'static> {
