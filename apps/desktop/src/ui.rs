@@ -1601,6 +1601,10 @@ impl Colors {
     fn btn<'a>(self, content: impl Into<El<'a>>, msg: Msg, bg: Color) -> widget::Button<'a, Msg> {
         self.rounded_btn(content, msg, bg, 8)
     }
+    fn text_action<'a>(mut self, content: impl Into<El<'a>>, msg: Msg) -> widget::Button<'a, Msg> {
+        self.hover = self.hover.scale_alpha(0.7);
+        self.btn(content, msg, CLEAR).padding([6, 10])
+    }
     fn rounded_btn<'a>(
         self,
         content: impl Into<El<'a>>,
@@ -2092,11 +2096,7 @@ impl App {
             first(self.calendar_date) != first(self.now.date())
         };
         if !self.query.trim().is_empty() || self.day.is_some() || away {
-            heading = heading.push(
-                faded
-                    .btn(label("Đặt lại", 14, faded.blue), Msg::Reset, CLEAR)
-                    .padding([8, 4]),
-            )
+            heading = heading.push(faded.text_action(label("Đặt lại", 14, faded.blue), Msg::Reset))
         }
         let compact = self.width < 940.;
         let choosing = self.page == Page::Agenda && !self.preview && !self.ready();

@@ -928,12 +928,15 @@ impl App {
             alpha
         };
         let source = p
-            .btn(
-                label("Đối chiếu lịch thi của trường ↗", 14, p.blue),
+            .text_action(
+                row![
+                    label("Xem lịch thi gốc", 14, p.blue),
+                    icon("open", 14, p.blue)
+                ]
+                .align_y(Center)
+                .spacing(6),
                 Msg::Open(SOURCE.into()),
-                CLEAR,
             )
-            .padding(0)
             .on_press_maybe((!self.preview).then(|| Msg::Open(SOURCE.into())));
         let on_day = |exam: &Option<Exam>| {
             self.day
@@ -1122,7 +1125,7 @@ impl App {
             let open = self.hidden_exams.interpolate(0., 1., self.frame);
             let ink = colors.fade(self.row_alpha(t, visible_count));
             let toggle = ink
-                .btn(
+                .text_action(
                     row![
                         crate::icons::rotated_icon("right", 16, ink.muted, (open * 90.).round()),
                         label(format!("Đã ẩn ({})", hidden.len()), 16, ink.ink).font(BOLD),
@@ -1131,10 +1134,8 @@ impl App {
                     .align_y(Center)
                     .spacing(8),
                     Msg::Exam(Action::ToggleHidden),
-                    CLEAR,
                 )
-                .width(Fill)
-                .padding([8, 4]);
+                .width(Fill);
             list = list.push(space().height(20)).push(toggle);
             if open > 0. {
                 for (i, (slot, _)) in hidden.into_iter().enumerate() {
