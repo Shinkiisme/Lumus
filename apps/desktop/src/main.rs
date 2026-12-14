@@ -149,8 +149,13 @@ fn run() -> Result<()> {
             })
         }
         Some("--remind") => reminders::run(),
-        None => ui::run(false),
-        Some("--preview") => ui::run(true),
+        None => ui::run(false, None),
+        Some("--open") => ui::run(false, Some(env::args().nth(2).unwrap_or_default())),
+        Some("--popup") => {
+            let arg = |n| env::args().nth(n).unwrap_or_default();
+            reminders::popup(&arg(2), &arg(3), &arg(4))
+        }
+        Some("--preview") => ui::run(true, None),
         Some("--help") => {
             println!(
                 "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\n--login Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live  Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token Nhập token thủ công cho một lần chạy"

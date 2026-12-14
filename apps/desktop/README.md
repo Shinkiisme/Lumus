@@ -4,11 +4,13 @@
 
 ## Giao diện
 
-Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Sau khi sửa mã, dùng `cargo build --release --locked` để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
+Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
 
 - **Lịch nộp** chỉ hiện bài còn hạn và ẩn bài đã xác nhận nộp. Cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lần chạy đầu báo các chủ đề đăng trong 24 giờ trước đó.
 - Mỗi lần kiểm tra chỉ hiện **một** thông báo nổi; nhiều mục mới thì gộp chung.
+- Bấm vào thông báo nổi để mở ứng dụng: một mục thì hiện luôn nội dung, nhiều mục thì mở danh sách. Nếu ứng dụng đang mở thì dùng lại cửa sổ đó; việc đưa cửa sổ lên trước hiện chỉ làm được trên niri. Cần `notify-send` 0.8 trở lên.
+- Bài tập mới không đặt hạn nộp cũng được báo một lần.
 - Nút chuông mở **Thông báo gần đây**, liệt kê 5 thông báo mới nhất mà tác vụ nhắc hạn đã gửi, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng.
 - Chọn ngày trên lịch nhỏ bên phải để lọc bài. Chọn lại ngày đó để bỏ lọc.
 - Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng chi tiết hoặc xóa tìm kiếm.

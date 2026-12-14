@@ -19,6 +19,10 @@ use iced::{
 };
 use std::{
     fs,
+    io::{Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+    process::Command,
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -32,6 +36,7 @@ const CLEAR: Color = Color::TRANSPARENT;
 type El<'a> = Element<'a, Msg>;
 #[derive(Clone, Debug)]
 enum Msg {
+    External(Option<String>),
     Reload,
     Loaded(Result<Vec<Item>>),
     Checked(Result<Vec<(u64, Status)>>),
@@ -79,8 +84,82 @@ struct App {
 fn theme_path() -> std::path::PathBuf {
     gio::glib::user_config_dir().join("courseflow/theme")
 }
-pub fn run(preview: bool) -> Result<()> {
-    iced::application(move || App::new(preview), App::update, App::view)
+// The running window listens here, so a second launch hands over to it.
+static LISTENER: OnceLock<UnixListener> = OnceLock::new();
+
+// Some(link) shows that notification, or the list when the link is empty.
+fn single_instance(open: Option<&str>) -> bool {
+    let path = gio::glib::user_runtime_dir().join("courseflow.sock");
+    if let Ok(mut running) = UnixStream::connect(&path) {
+        let message = open.map(|link| format!("open {link}")).unwrap_or_default();
+        if running.write_all(message.as_bytes()).is_ok() {
+            focus_window();
+            return false;
+        }
+    }
+    let _ = fs::remove_file(&path);
+    if let Ok(listener) = UnixListener::bind(&path) {
+        let _ = LISTENER.set(listener);
+    }
+    true
+}
+
+// Wayland does not let a window raise itself, so ask the compositor.
+// shortcut: niri only; elsewhere the open window updates without coming forward.
+fn focus_window() {
+    let Ok(out) = Command::new("niri")
+        .args(["msg", "--json", "windows"])
+        .output()
+    else {
+        return;
+    };
+    let windows: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+    let id = windows
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|w| w["app_id"] == "io.courseflow.Desktop")
+        .and_then(|w| w["id"].as_u64());
+    if let Some(id) = id {
+        let _ = Command::new("niri")
+            .args(["msg", "action", "focus-window", "--id", &id.to_string()])
+            .status();
+    }
+}
+
+fn requests() -> impl iced::futures::Stream<Item = Msg> {
+    iced::stream::channel(
+        4,
+        async |mut sender: iced::futures::channel::mpsc::Sender<Msg>| {
+            std::thread::spawn(move || {
+                let Some(listener) = LISTENER.get() else {
+                    return;
+                };
+                for mut stream in listener.incoming().flatten() {
+                    let mut text = String::new();
+                    if stream.read_to_string(&mut text).is_ok() {
+                        let link = text.strip_prefix("open ").map(str::to_string);
+                        let _ = sender.try_send(Msg::External(link));
+                    }
+                }
+            });
+            std::future::pending::<()>().await
+        },
+    )
+}
+
+pub fn run(preview: bool, open: Option<String>) -> Result<()> {
+    if !preview && !single_instance(open.as_deref()) {
+        return Ok(());
+    }
+    let boot = move || {
+        let (mut app, task) = App::new(preview);
+        if let Some(link) = &open {
+            app.show(link);
+        }
+        (app, task)
+    };
+    iced::application(boot, App::update, App::view)
         .title(if preview {
             "CourseFlow · Dữ liệu mẫu"
         } else {
@@ -109,6 +188,7 @@ pub fn run(preview: bool) -> Result<()> {
                 .clamp(Duration::from_millis(100), minute);
             let moving = app.enter.is_animating(app.frame) || app.popup.is_animating(app.frame);
             Subscription::batch([
+                Subscription::run(requests),
                 if moving {
                     window::frames().map(Msg::Frame)
                 } else {
@@ -224,6 +304,21 @@ impl App {
         };
         (app, task)
     }
+    fn show(&mut self, link: &str) {
+        if !self.preview {
+            self.notices = reminders::recent();
+        }
+        self.frame = Instant::now();
+        self.enter = enter(self.frame);
+        self.popup = appear(self.frame, 220, Easing::EaseOutCubic);
+        self.inbox = true;
+        self.detail = None;
+        self.reading = self
+            .notices
+            .iter()
+            .find(|n| !link.is_empty() && n.3 == link)
+            .cloned();
+    }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         if (self.detail.is_some() || self.reading.is_some())
             && matches!(msg, Msg::Focus | Msg::Search(_))
@@ -242,6 +337,12 @@ impl App {
             _ => {}
         }
         match msg {
+            Msg::External(link) => {
+                if let Some(link) = link {
+                    self.show(&link);
+                }
+                return window::latest().and_then(window::gain_focus);
+            }
             Msg::Read(n) => {
                 self.reading = self.notices.get(n).cloned();
                 return Task::none();

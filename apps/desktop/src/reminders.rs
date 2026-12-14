@@ -8,8 +8,9 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::Write,
-    process::Command,
+    io::{BufRead, BufReader, Write},
+    os::unix::process::CommandExt,
+    process::{Command, Stdio},
 };
 
 // Per account, store only assignment IDs, due timestamps and the last reminder window.
@@ -94,20 +95,77 @@ fn plan(previous: Option<(i64, i64)>, due: i64, now: i64) -> Option<&'static str
     }
 }
 
-fn notify(title: &str, body: &str) -> Result<()> {
-    let icon =
-        gio::glib::user_data_dir().join("icons/hicolor/128x128/apps/io.courseflow.Desktop.png");
-    let ok = Command::new("/usr/bin/notify-send")
-        .args(["-a", "CourseFlow", "-i"])
-        .arg(icon)
-        .args(["--", title, &gio::glib::markup_escape_text(body)])
-        .status()
-        .is_ok_and(|s| s.success());
-    if ok {
-        Ok(())
-    } else {
-        Err("Không gửi được thông báo hệ thống.")
+// The popup waits for a click in its own unit, so it outlives the oneshot reminder service.
+fn notify(title: &str, body: &str, link: &str) -> Result<()> {
+    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    let mut child = Command::new("/usr/bin/systemd-run")
+        .args(["--user", "--collect", "--quiet", "--pipe"])
+        .args(["--expand-environment=no", "--"])
+        .arg(std::env::current_exe().map_err(|_| ERROR)?)
+        .args(["--popup", title, body, link])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| ERROR)?;
+    let mut id = String::new();
+    let read = BufReader::new(child.stdout.take().ok_or(ERROR)?).read_line(&mut id);
+    match read {
+        Ok(n) if n > 0 => Ok(()),
+        _ => Err(ERROR),
     }
+}
+
+// Shows one popup, reports that it was sent, then opens the app if it gets clicked.
+pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
+    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    let mut child = Command::new("/usr/bin/notify-send")
+        .args(["-p", "-A", "default=Mở", "-a", "CourseFlow"])
+        .args(["-i", "io.courseflow.Desktop"])
+        .args(["--", title, &gio::glib::markup_escape_text(body)])
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| ERROR)?;
+    let mut lines = BufReader::new(child.stdout.take().ok_or(ERROR)?).lines();
+    let id = lines.next().and_then(|l| l.ok()).ok_or(ERROR)?;
+    println!("{id}");
+    let clicked = lines.map_while(|l| l.ok()).any(|l| l == "default");
+    let _ = child.wait();
+    if clicked {
+        // exec keeps the app inside this unit; a child would be killed when the unit ends.
+        let _ = Command::new(std::env::current_exe().map_err(|_| ERROR)?)
+            .args(["--open", link])
+            .exec();
+        return Err("Không mở được CourseFlow.");
+    }
+    Ok(())
+}
+
+// Assignments without a deadline to track are announced once; returns the new seen list.
+fn undated(list: &Value, seen: Option<&BTreeSet<u64>>, batch: &mut Vec<Notice>) -> BTreeSet<u64> {
+    let mut ids = seen.cloned().unwrap_or_default();
+    for course in list["courses"].as_array().into_iter().flatten() {
+        let name = course["fullname"].as_str().unwrap_or_default();
+        for a in course["assignments"].as_array().into_iter().flatten() {
+            let Some(id) = a["id"].as_u64() else { continue };
+            if a["duedate"] != 0 && a["nosubmissions"] != 1 {
+                continue;
+            }
+            let past = a["duedate"]
+                .as_i64()
+                .is_some_and(|due| due != 0 && due <= chrono::Utc::now().timestamp());
+            if ids.insert(id) && seen.is_some() && !past {
+                let (link, intro) = assign_page(list, id);
+                batch.push((
+                    chrono::Utc::now().timestamp(),
+                    "Bài tập mới".into(),
+                    format!("{}\n{name}", a["name"].as_str().unwrap_or_default()),
+                    link,
+                    intro,
+                ));
+            }
+        }
+    }
+    ids
 }
 
 // One popup per run, however many items it found.
@@ -183,6 +241,7 @@ pub fn run() -> Result<()> {
             notify(
                 "Cần đăng nhập lại",
                 "Mở CourseFlow để tiếp tục nhận nhắc hạn.",
+                "",
             )?;
             lock.set_len(1).map_err(|_| STATE_ERROR)?;
         }
@@ -300,6 +359,13 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
         }
         Ok(state) => Some(state),
     };
+    let undated_path = dir.join(format!("assigns-{account}.json"));
+    let seen: Option<BTreeSet<u64>> = match fs::read(&undated_path) {
+        Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(STATE_ERROR),
+    };
+    let seen = undated(&list, seen.as_ref(), &mut batch);
     let mut fresh_items = items;
     let mut history: History = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
@@ -371,11 +437,20 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
     }
     // State is saved only after the popup, so a failed one is retried next run.
     if let Some((title, body)) = summary(&batch) {
-        notify(&title, &body)?;
+        // A single item opens itself; a group opens the notification list.
+        let link = match batch.as_slice() {
+            [one] => one.3.as_str(),
+            _ => "",
+        };
+        notify(&title, &body, link)?;
     }
     save(
         &path,
         &serde_json::to_vec(&history).map_err(|_| STATE_ERROR)?,
+    )?;
+    save(
+        &undated_path,
+        &serde_json::to_vec(&seen).map_err(|_| STATE_ERROR)?,
     )?;
     if let Some((path, bytes)) = forum_state {
         save(&path, &bytes)?;
@@ -392,6 +467,21 @@ fn sync(dir: &std::path::Path, token: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn undated_assignments_are_announced_once() {
+        let list = serde_json::json!({"courses":[{"fullname":"OS","assignments":[
+            {"id":1,"cmid":9,"name":"Lab","duedate":0},
+            {"id":2,"duedate":1800000000,"nosubmissions":0}
+        ]}]});
+        let mut batch = Vec::new();
+        let first = undated(&list, None, &mut batch);
+        assert!(batch.is_empty() && first.contains(&1) && !first.contains(&2));
+        let seen = undated(&list, Some(&BTreeSet::new()), &mut batch);
+        assert_eq!(batch.len(), 1);
+        undated(&list, Some(&seen), &mut batch);
+        assert_eq!(batch.len(), 1);
+    }
+
     #[test]
     fn notices_keep_the_newest() {
         let path = std::env::temp_dir().join(format!("cf-notices-{}.json", std::process::id()));

@@ -14,32 +14,20 @@
 
 ## Cài đặt
 
-Cần Linux, Rust stable, OpenSSL, GIO, một kho khóa hỗ trợ Secret Service kèm `/usr/bin/secret-tool`, và `/usr/bin/notify-send`.
+Cần Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust stable, OpenSSL, GIO và một kho khóa hỗ trợ Secret Service.
 
 ```sh
 git clone https://github.com/Shinkiisme/courseflow
-cd courseflow/apps/desktop
-cargo build --release --locked
-./target/release/courseflow-poc --live   # đăng nhập Courses lần đầu
-./target/release/courseflow-poc          # mở ứng dụng
+cd courseflow
+./install.sh
 ```
 
-Xem thử bằng dữ liệu mẫu, không cần đăng nhập: `cargo run --locked -- --preview`.
+Script build ứng dụng, chép vào `~/.local/bin`, tạo biểu tượng trong menu, mở trình duyệt để đăng nhập Courses lần đầu và bật nhắc deadline. Thiếu thư viện nào thì script báo lệnh cần cài. Cài xong có thể xóa thư mục vừa clone.
 
-## Bật nhắc deadline
+Cập nhật: `git pull` rồi chạy lại `./install.sh`.
 
-Chạy trong `apps/desktop` sau khi đã đăng nhập:
+Hệ thống kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã đăng nhập Linux. Lần chạy đầu chỉ ghi nhận các bài đang có.
 
-```sh
-mkdir -p ~/.config/systemd/user
-cp systemd/courseflow-reminders.timer ~/.config/systemd/user/
-# ghi đúng đường dẫn bạn đã clone vào file service
-sed "s|%h/orca/courseflow/apps/desktop|$PWD|" systemd/courseflow-reminders.service \
-  > ~/.config/systemd/user/courseflow-reminders.service
-systemctl --user daemon-reload
-systemctl --user enable --now courseflow-reminders.timer
-```
-
-Hệ thống kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã đăng nhập Linux. Lần chạy đầu chỉ ghi nhận các bài đang có. Nếu chuyển thư mục source sang chỗ khác, chạy lại các lệnh trên.
+Xem thử bằng dữ liệu mẫu, không cài đặt: trong `apps/desktop` chạy `cargo run --locked -- --preview`.
 
 Chi tiết về đăng nhập, dữ liệu và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
