@@ -68,7 +68,9 @@ public class Capture {
         Write-Host "Window $($rect.Left),$($rect.Top) to $($rect.Right),$($rect.Bottom) on $($screen.Width)x$($screen.Height)"
         if ([Math]::Abs($rect.Left + $rect.Right - $screen.Width) -gt 40 -or
             [Math]::Abs($rect.Top + $rect.Bottom - $screen.Height) -gt 60 -or
-            $rect.Bottom -gt $screen.Height) { throw 'Window is not centered on the screen' }
+            $rect.Bottom -gt [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom + 8) {
+            throw 'Window is not centered above the taskbar'
+        }
         $image = [Drawing.Bitmap]::new(($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top))
         $graphics = [Drawing.Graphics]::FromImage($image)
         $dc = $graphics.GetHdc()

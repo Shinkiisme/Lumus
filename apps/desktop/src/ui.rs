@@ -144,7 +144,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .theme(|app: &App| if app.dark { Theme::Dark } else { Theme::Light })
         .window(window::Settings {
             // Small enough to sit whole on a 1366x768 laptop, title bar and taskbar included.
-            size: Size::new(1000., 640.),
+            size: Size::new(1000., 600.),
             position: window::Position::Centered,
             min_size: Some(Size::new(640., 460.)),
             // Without this Windows shows its generic program icon on the title bar.
