@@ -15,6 +15,7 @@ Mọi khoa đều dùng [HCMUS](https://courses.hcmus.edu.vn). Khoa Công nghệ
 Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và cho phép mở lại CourseFlow. Bạn có thể kết nối thêm trang kia dưới lịch tháng. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
 
 - **Lịch nộp** chỉ hiện bài còn hạn và ẩn bài đã xác nhận nộp. Chọn **Theo ngày** để xem theo ngày đến hạn hoặc **Theo môn** để nhóm bài theo từng môn trên mỗi trang Courses. Ở chế độ **Theo ngày**, cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
+- **Lịch thi** ghép lịch giữa kỳ và cuối kỳ của trường với các môn trên Courses. Chọn ngày trên lịch tháng để lọc. Nếu chưa khớp lớp, chọn lớp hoặc **Thi riêng** và nhập `dd/mm/yyyy hh:mm`. Luôn đối chiếu với [thông báo của trường](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky).
 - Bấm vào bài tập để đọc mô tả, mở tệp đính kèm và liên kết hoặc chọn **Mở trên Courses** để xem bài gốc.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lần chạy đầu báo các chủ đề đăng trong 24 giờ trước đó.
 - Mỗi lần kiểm tra chỉ hiện **một** thông báo nổi; các mục mới từ các trang được gộp chung. Mỗi trang hết phiên có một lời nhắc đăng nhập riêng.

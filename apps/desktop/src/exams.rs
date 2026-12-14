@@ -1,0 +1,1085 @@
+use super::*;
+use crate::{COURSES, INFO, account, check, client, login, request};
+use calamine::{Data, DataType, Range, Reader};
+use chrono::NaiveTime;
+use iced::widget::column;
+use reqwest::{Url, blocking::Client, redirect::Policy};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+};
+
+const SOURCE: &str = "https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky";
+const NETWORK: &str = "Không tải được lịch thi.";
+const NONE: &str = "Chưa có thông báo thi cho chương trình này.";
+const LOGIN: &str = "Hãy đăng nhập Courses để xem lịch thi.";
+const TTL: i64 = 12 * 60 * 60;
+const FORMAT: &str = "%d/%m/%Y %H:%M";
+type Term = (u16, u8);
+
+fn term(year: &str, hk: &str) -> Option<Term> {
+    if year.len() != 4 {
+        return None;
+    }
+    let year = year.parse::<u16>().ok()?;
+    let hk = hk.parse().ok()?;
+    (year % 100 == (year / 100 + 1) % 100 && (1..=3).contains(&hk)).then_some((year, hk))
+}
+fn title(s: &str) -> Option<Term> {
+    if s.contains("tu xa")
+        || s.contains("dttx")
+        || !(s.contains("giua ky") || s.contains("cuoi ky"))
+    {
+        return None;
+    }
+    let (_, tail) = s.split_once("hk")?;
+    let (hk, years) = tail.split_once('/')?;
+    let (a, b) = years.split_whitespace().next()?.split_once('-')?;
+    term(&format!("{a}{b}"), hk)
+}
+fn applies(s: &str, faculty: &str, program: &str) -> bool {
+    if !matches!(program, "tcta" | "tientien" | "clc" | "vietphap") {
+        return !s.contains("de an");
+    }
+    s.contains("de an cac khoa")
+        || (matches!(faculty, "cntt" | "hoa" | "sinh")
+            && s.contains(&format!("de an khoa {faculty}")))
+}
+fn links(html: &str) -> impl Iterator<Item = (Url, &str)> {
+    html.split("<a ").skip(1).filter_map(|tag| {
+        let (attrs, body) = tag.split_once('>')?;
+        let url = Url::parse(SOURCE).ok()?.join(agenda::href(attrs)?).ok()?;
+        Some((url, body.split_once('<')?.0.trim()))
+    })
+}
+fn trusted(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("ktdbcl.hcmus.edu.vn")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+fn download(http: &Client, url: Url) -> Result<Vec<u8>> {
+    const MAX: u64 = 5_000_000;
+    if !trusted(&url) {
+        return Err(NETWORK);
+    }
+    let response = http.get(url).send().map_err(|_| NETWORK)?;
+    if !response.status().is_success() || response.content_length().is_some_and(|n| n > MAX) {
+        return Err(NETWORK);
+    }
+    let mut bytes = vec![];
+    response
+        .take(MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| NETWORK)?;
+    if bytes.len() as u64 > MAX {
+        return Err(NETWORK);
+    }
+    Ok(bytes)
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Exam {
+    at: NaiveDateTime,
+    class: String,
+    place: String,
+    teacher: String,
+}
+impl Exam {
+    fn identity(&self) -> String {
+        format!("{}|{}|{}", self.class, self.at, self.place)
+    }
+}
+fn valid(code: &str) -> bool {
+    code.len() == 8
+        && code.as_bytes()[..3].iter().all(u8::is_ascii_uppercase)
+        && code.as_bytes()[3..].iter().all(u8::is_ascii_digit)
+}
+fn extract(sheet: &Range<Data>) -> Vec<(String, Exam)> {
+    let mut rows = sheet.rows();
+    let Some((code, class, date, time, teacher, place)) = rows.find_map(|row| {
+        let names: Vec<_> = row
+            .iter()
+            .map(|c| {
+                normalize(&c.to_string())
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let col = |s: &str| names.iter().position(|n| n == s);
+        Some((
+            col("ma mh")?,
+            col("ma lop")?,
+            col("ngay thi")?,
+            col("gio thi")?,
+            col("ho ten cbgd"),
+            col("dd").or_else(|| col("dia diem")),
+        ))
+    }) else {
+        return vec![];
+    };
+    rows.filter_map(|row| {
+        let field = |i: usize| {
+            row.get(i)
+                .and_then(Data::get_string)
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        };
+        let code = field(code);
+        let class = match row.get(class)? {
+            Data::Int(n) => n.to_string(),
+            Data::Float(n) if n.is_finite() => n.to_string(),
+            _ => field(class),
+        };
+        if !valid(&code) || class.is_empty() {
+            return None;
+        }
+        let day = row
+            .get(date)?
+            .as_date()
+            .or_else(|| NaiveDate::parse_from_str(&field(date), "%d/%m/%Y").ok())?;
+        let hour =
+            NaiveTime::parse_from_str(&field(time).replace(['g', 'h'], ":"), "%H:%M").ok()?;
+        Some((
+            code,
+            Exam {
+                at: day.and_time(hour),
+                class,
+                teacher: teacher.map(field).unwrap_or_default(),
+                place: place.map(field).unwrap_or_default(),
+            },
+        ))
+    })
+    .collect()
+}
+fn parse(bytes: &[u8]) -> Vec<(String, Exam)> {
+    std::panic::catch_unwind(|| {
+        let mut book = calamine::open_workbook_auto_from_rs(std::io::Cursor::new(bytes)).ok()?;
+        Some(extract(&book.worksheet_range_at(0)?.ok()?))
+    })
+    .ok()
+    .flatten()
+    .unwrap_or_default()
+}
+type Schedule = BTreeMap<(String, bool), Vec<Exam>>;
+fn public(faculty: &str, program: &str) -> Result<(Term, Schedule)> {
+    let http = Client::builder()
+        .timeout(Duration::from_secs(25))
+        .redirect(Policy::custom(|a| {
+            if trusted(a.url()) && a.previous().len() < 5 {
+                a.follow()
+            } else {
+                a.stop()
+            }
+        }))
+        .build()
+        .map_err(|_| NETWORK)?;
+    let html = |url| String::from_utf8(download(&http, url)?).map_err(|_| NETWORK);
+    let source = Url::parse(SOURCE).map_err(|_| NETWORK)?;
+    let prefix = format!("{}/", source.path());
+    let index = html(source)?;
+    let articles: Vec<_> = links(&index)
+        .filter_map(|(url, name)| {
+            if !trusted(&url) {
+                return None;
+            }
+            let id = url
+                .path()
+                .strip_prefix(&prefix)?
+                .split_once('-')?
+                .0
+                .parse::<u32>()
+                .ok()?;
+            let name = normalize(name);
+            Some((title(&name)?, name, url, id))
+        })
+        .collect();
+    let latest = articles.iter().map(|a| a.0).max().ok_or(NONE)?;
+    let mut schedule = Schedule::new();
+    let mut visited = BTreeSet::new();
+    for (semester, name, url, id) in articles {
+        if semester != latest || !applies(&name, faculty, program) || !visited.insert(id) {
+            continue;
+        }
+        let article = html(url)?;
+        let mut files = BTreeSet::new();
+        for (file, _) in links(&article) {
+            let path = file.path().to_lowercase();
+            if !trusted(&file)
+                || !path.starts_with(&format!("/attachments/article/{id}/"))
+                || !(path.ends_with(".xls") || path.ends_with(".xlsx"))
+                || !files.insert(file.clone())
+            {
+                continue;
+            }
+            let filename =
+                normalize(&percent_encoding::percent_decode_str(&path).decode_utf8_lossy())
+                    .replace('_', " ");
+            let mid = if name.contains("giua ky") && name.contains("cuoi ky") {
+                filename.contains("giua ky")
+            } else {
+                name.contains("giua ky")
+            };
+            let rows = parse(&download(&http, file)?);
+            #[cfg(test)]
+            println!("Article {id}, midterm {mid}, {} rows", rows.len());
+            for (code, row) in rows {
+                schedule.entry((code, mid)).or_default().push(row)
+            }
+        }
+    }
+    if schedule.is_empty() {
+        return Err(if visited.is_empty() { NONE } else { NETWORK });
+    }
+    for rows in schedule.values_mut() {
+        rows.sort();
+        rows.dedup()
+    }
+    Ok((latest, schedule))
+}
+
+fn course(short: &str) -> Option<(Term, &str, String)> {
+    let mut parts = short.split('_').map(str::trim);
+    let first = parts.next()?;
+    let (semester, code) = if let Some(fit) = first.strip_prefix("CQ") {
+        let (year, hk) = fit.split_once("HK")?;
+        (term(year, hk)?, parts.next()?)
+    } else {
+        let year = parts.next()?.trim_start_matches("NH");
+        let (year, hk) = if year.len() == 5 {
+            year.split_at_checked(4)?
+        } else {
+            (year, parts.next()?.trim_start_matches("HK"))
+        };
+        (term(year, hk)?, first)
+    };
+    if !valid(code) {
+        return None;
+    }
+    let class = parts.collect::<Vec<_>>().join("_").to_ascii_uppercase();
+    let guess = if let Some(y) = class.strip_prefix("CNTN20") {
+        format!("{y}TN")
+    } else if let Some(y) = class.strip_prefix("TTNT20") {
+        format!("{y}TNT")
+    } else if let Some((y, n)) = class.strip_prefix("CQ20").and_then(|s| s.split_once('/')) {
+        format!("{y}_{n}")
+    } else {
+        class
+    };
+    Some((semester, code, guess))
+}
+fn manual(input: &str) -> Option<NaiveDateTime> {
+    let at = NaiveDateTime::parse_from_str(input, FORMAT).ok()?;
+    (at.format(FORMAT).to_string() == input).then_some(at)
+}
+
+fn enrollment(short: &str, start: i64, now: i64, semester: Term) -> Option<(String, String)> {
+    if let Some((term, code, class)) = course(short) {
+        return (term == semester).then(|| (code.into(), class));
+    }
+    if !(now - 180 * 86400..=now).contains(&start) {
+        return None;
+    }
+    let code = short
+        .as_bytes()
+        .windows(8)
+        .filter_map(|w| std::str::from_utf8(w).ok())
+        .find(|s| valid(s))?;
+    Some((code.into(), String::new()))
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Slot {
+    key: String,
+    name: String,
+    mid: bool,
+    guesses: Vec<String>,
+    rows: Vec<Exam>,
+}
+impl Slot {
+    fn choice(&self, row: &Exam) -> String {
+        if self.rows.iter().any(|r| {
+            r.class.eq_ignore_ascii_case(&row.class) && (r.at, &r.place) != (row.at, &row.place)
+        }) {
+            row.identity()
+        } else {
+            row.class.clone()
+        }
+    }
+    fn selected(&self, choice: Option<&String>) -> Option<Exam> {
+        if let Some(input) = choice.and_then(|s| s.strip_prefix('@')) {
+            return Some(Exam {
+                at: manual(input)?,
+                class: "Thi riêng".into(),
+                teacher: String::new(),
+                place: String::new(),
+            });
+        }
+        let mut matches = self.rows.iter().filter(|r| match choice {
+            Some(class) => r.class.eq_ignore_ascii_case(class) || r.identity() == *class,
+            None => self
+                .guesses
+                .iter()
+                .any(|c| c.eq_ignore_ascii_case(&r.class)),
+        });
+        let row = matches.next()?;
+        matches
+            .all(|r| r.at == row.at && r.place == row.place)
+            .then(|| row.clone())
+    }
+}
+
+type Choices = BTreeMap<String, String>;
+type SavedExam = (String, String, String, String);
+type SavedSlot = (String, String, bool, Vec<String>, Vec<SavedExam>);
+type Cache = (String, i64, Vec<SavedSlot>);
+fn cache_path() -> std::path::PathBuf {
+    reminders::data_dir().join("exams.json")
+}
+fn choices_path() -> std::path::PathBuf {
+    crate::config_dir().join("exam-choices.json")
+}
+// Serialize saves so a quick second edit cannot be overwritten by the first.
+fn save_choices(choices: Choices) {
+    static SAVES: LazyLock<std::sync::mpsc::Sender<Choices>> = LazyLock::new(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Choices>();
+        std::thread::spawn(move || {
+            for choices in rx {
+                if let Ok(data) = serde_json::to_vec(&choices)
+                    && (fs::create_dir_all(crate::config_dir()).is_err()
+                        || reminders::save(&choices_path(), &data).is_err())
+                {
+                    eprintln!("Không lưu được lựa chọn lịch thi.");
+                }
+            }
+        });
+        tx
+    });
+    if SAVES.send(choices).is_err() {
+        eprintln!("Không lưu được lựa chọn lịch thi.")
+    }
+}
+fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
+    let choices = fs::read(choices_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let Some(profile) = profile else {
+        return (choices, vec![], 0);
+    };
+    let cache: Option<Cache> = fs::read(cache_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
+    let Some((_, stamp, list)) = cache.filter(|(key, ..)| *key == profile) else {
+        return (choices, vec![], 0);
+    };
+    let slots = list
+        .into_iter()
+        .map(|(key, name, mid, guesses, rows)| Slot {
+            key,
+            name,
+            mid,
+            guesses,
+            rows: rows
+                .into_iter()
+                .filter_map(|(date, class, place, teacher)| {
+                    Some(Exam {
+                        at: manual(&date)?,
+                        class,
+                        place,
+                        teacher,
+                    })
+                })
+                .collect(),
+        })
+        .collect();
+    (choices, slots, stamp)
+}
+fn save_cache(profile: String, slots: &[Slot]) {
+    let rows: Vec<_> = slots
+        .iter()
+        .map(|s| {
+            let exams: Vec<_> = s
+                .rows
+                .iter()
+                .map(|r| {
+                    (
+                        r.at.format(FORMAT).to_string(),
+                        &r.class,
+                        &r.place,
+                        &r.teacher,
+                    )
+                })
+                .collect();
+            (&s.key, &s.name, s.mid, &s.guesses, exams)
+        })
+        .collect();
+    if let Ok(bytes) = serde_json::to_vec(&(profile, Local::now().timestamp(), rows))
+        && (fs::create_dir_all(reminders::data_dir()).is_err()
+            || reminders::save(&cache_path(), &bytes).is_err())
+    {
+        eprintln!("Không lưu được lịch thi.");
+    }
+}
+fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bool)> {
+    let http = client()?;
+    let mut courses = vec![];
+    let mut signed = false;
+    let mut failed = false;
+    for site in sites {
+        let fetch = || -> Result<Option<Vec<serde_json::Value>>> {
+            let Some(token) = login::saved(site)? else {
+                return Ok(None);
+            };
+            let info = request(site, &http, &token, INFO, None)?;
+            check(&info)?;
+            let data = request(site, &http, &token, COURSES, Some(account(&info)?))?;
+            match data {
+                serde_json::Value::Array(list) => Ok(Some(list)),
+                _ => {
+                    check(&data)?;
+                    Err(NETWORK)
+                }
+            }
+        };
+        match fetch() {
+            Ok(Some(list)) => {
+                signed = true;
+                courses.extend(list)
+            }
+            Ok(None) | Err(INVALID_TOKEN) => (),
+            Err(_) => failed = true,
+        }
+    }
+    if !signed {
+        return Err(if failed { NETWORK } else { LOGIN });
+    }
+    let (semester, mut schedule) = public(faculty, program)?;
+    let now = Local::now();
+    let mut enrolled = BTreeMap::new();
+    for c in courses {
+        let Some((code, class)) = enrollment(
+            c["shortname"].as_str().unwrap_or_default(),
+            c["startdate"].as_i64().unwrap_or_default(),
+            now.timestamp(),
+            semester,
+        ) else {
+            continue;
+        };
+        let name = c["fullname"].as_str().unwrap_or(&code).to_owned();
+        let (_, guesses) = enrolled.entry(code).or_insert((name, vec![]));
+        if !class.is_empty() {
+            guesses.push(class)
+        }
+    }
+    let midterms = schedule
+        .iter()
+        .any(|((_, mid), rows)| *mid && rows.iter().any(|r| r.at >= now.naive_local()));
+    let mut slots = vec![];
+    for (code, (name, guesses)) in enrolled {
+        let key = format!("{}-{}-{code}", semester.0, semester.1);
+        for mid in [true, false] {
+            let rows = schedule.remove(&(code.clone(), mid)).unwrap_or_default();
+            if mid && !midterms {
+                continue;
+            }
+            slots.push(Slot {
+                key: format!("{key}-{mid}"),
+                name: name.clone(),
+                mid,
+                guesses: guesses.clone(),
+                rows,
+            });
+        }
+    }
+    Ok((slots, failed))
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum Action {
+    Cached(u64, Result<(Choices, Vec<Slot>, i64)>),
+    Loaded(u64, Result<(Vec<Slot>, bool)>),
+    Retry,
+    Edit(String),
+    Choose(String, String),
+    Input(String),
+    Save,
+}
+#[derive(Default)]
+pub(super) struct State {
+    generation: u64,
+    slots: Vec<Slot>,
+    choices: Choices,
+    editing: String,
+    input: String,
+    invalid: bool,
+    status: Option<&'static str>,
+    loading: bool,
+    refreshed: i64,
+}
+impl State {
+    pub(super) fn preview() -> Self {
+        let row = Exam {
+            at: manual("16/12/2026 09:55").unwrap(),
+            class: "24TN".into(),
+            teacher: "Nguyễn An".into(),
+            place: "LT".into(),
+        };
+        Self {
+            slots: vec![
+                Slot {
+                    key: "CSC10004".into(),
+                    name: "Cấu trúc dữ liệu".into(),
+                    mid: false,
+                    guesses: vec![row.class.clone()],
+                    rows: vec![row.clone()],
+                },
+                Slot {
+                    key: "MTH00044".into(),
+                    name: "Giải tích".into(),
+                    mid: true,
+                    guesses: vec![],
+                    rows: vec![Exam {
+                        class: "24_6".into(),
+                        ..row
+                    }],
+                },
+            ],
+            ..Self::default()
+        }
+    }
+    fn visible(&self, now: NaiveDateTime) -> Vec<(&Slot, Option<Exam>)> {
+        let mut list = vec![];
+        for slot in &self.slots {
+            let choice = self.choices.get(&slot.key);
+            if choice.is_some_and(|c| c == "!") {
+                continue;
+            }
+            let exam = slot.selected(choice);
+            if exam.as_ref().is_none_or(|r| r.at >= now) {
+                list.push((slot, exam))
+            }
+        }
+        list.sort_by_key(|(_, e)| e.as_ref().map_or(NaiveDateTime::MAX, |r| r.at));
+        list
+    }
+    pub(super) fn due(&self) -> bool {
+        !self.loading
+            && !(0..TTL).contains(&Local::now().timestamp().saturating_sub(self.refreshed))
+    }
+}
+impl App {
+    fn exam_profile(&self) -> String {
+        format!(
+            "{}-{}-{}",
+            self.studies.faculty.map_or("", |f| f.key),
+            self.studies.program.map_or("", |p| p.key),
+            crate::synced_sites(&self.studies, &self.off)
+                .iter()
+                .map(|s| s.key)
+                .collect::<Vec<_>>()
+                .join("-")
+        )
+    }
+    pub(super) fn start_exams(&mut self, cache: bool) -> Task<Msg> {
+        if self.preview {
+            return Task::none();
+        }
+        self.exams.generation += 1;
+        let generation = self.exams.generation;
+        self.exams.slots.clear();
+        self.exams.editing.clear();
+        if !self.ready() {
+            return Task::none();
+        }
+        self.exams.loading = true;
+        let profile = cache.then(|| self.exam_profile());
+        worker(
+            move || Ok(read_cache(profile)),
+            move |r| Msg::Exam(Action::Cached(generation, r)),
+        )
+    }
+    pub(super) fn check_exam_login(&mut self) {
+        if !self.preview
+            && self.ready()
+            && self
+                .sites()
+                .iter()
+                .filter(|s| self.uses(**s))
+                .all(|s| self.disconnected.contains(s) || self.expired.contains(s))
+        {
+            self.exams.generation += 1;
+            self.exams.slots.clear();
+            self.exams.loading = false;
+            self.exams.status = Some(LOGIN);
+            self.exams.refreshed = Local::now().timestamp();
+        }
+    }
+    pub(super) fn exam_action(&mut self, action: Action) -> Task<Msg> {
+        let ready = self.ready();
+        let state = &mut self.exams;
+        match action {
+            Action::Cached(id, result) if id == state.generation => {
+                let (choices, slots, stamp) = result.unwrap_or_default();
+                state.choices = choices
+                    .into_iter()
+                    .chain(std::mem::take(&mut state.choices))
+                    .collect();
+                state.slots = slots;
+                state.loading = false;
+                state.status = None;
+                state.refreshed = stamp;
+                if state.due() {
+                    return self.exam_action(Action::Retry);
+                }
+            }
+            Action::Retry if !self.preview && ready && !state.loading => {
+                self.exams.loading = true;
+                self.exams.generation += 1;
+                let id = self.exams.generation;
+                let sites = crate::synced_sites(&self.studies, &self.off);
+                let faculty = self.studies.faculty.map_or("", |f| f.key);
+                let program = self.studies.program.map_or("", |p| p.key);
+                return worker(
+                    move || load(sites, faculty, program),
+                    move |r| Msg::Exam(Action::Loaded(id, r)),
+                );
+            }
+            Action::Loaded(id, result) if id == state.generation => {
+                state.loading = false;
+                state.refreshed = Local::now().timestamp();
+                match result {
+                    Ok((slots, true)) => {
+                        state.status = Some("Chưa tải được môn học từ một trang Courses.");
+                        if state.slots.is_empty() {
+                            state.slots = slots
+                        }
+                    }
+                    Ok((slots, false)) => {
+                        state.slots = slots;
+                        state.status = None;
+                        let slots = state.slots.clone();
+                        let profile = self.exam_profile();
+                        std::thread::spawn(move || save_cache(profile, &slots));
+                    }
+                    Err(e) => {
+                        state.status = Some(e);
+                        if matches!(e, LOGIN | NONE) {
+                            state.slots.clear()
+                        }
+                    }
+                }
+            }
+            Action::Edit(key) => {
+                state.input = state
+                    .choices
+                    .get(&key)
+                    .and_then(|c| c.strip_prefix('@'))
+                    .unwrap_or_default()
+                    .into();
+                state.invalid = false;
+                state.editing = key;
+            }
+            Action::Input(input) => {
+                state.input = input;
+                state.invalid = false
+            }
+            Action::Save => {
+                if manual(&state.input).is_none() {
+                    state.invalid = true
+                } else {
+                    let choose = Action::Choose(state.editing.clone(), format!("@{}", state.input));
+                    return self.exam_action(choose);
+                }
+            }
+            Action::Choose(key, value) => {
+                state.editing = if value == "@" {
+                    self.day = None;
+                    key.clone()
+                } else {
+                    String::new()
+                };
+                if value == "!"
+                    && let Some((course, _)) = key.rsplit_once('-')
+                {
+                    for mid in [true, false] {
+                        state
+                            .choices
+                            .insert(format!("{course}-{mid}"), value.clone());
+                    }
+                } else {
+                    state.choices.insert(key, value);
+                }
+                if !self.preview {
+                    save_choices(state.choices.clone())
+                }
+            }
+            _ => (),
+        }
+        Task::none()
+    }
+}
+impl App {
+    pub(super) fn upcoming(&self) -> Vec<NaiveDateTime> {
+        self.exams
+            .visible(self.now)
+            .into_iter()
+            .filter_map(|(_, r)| r.map(|e| e.at))
+            .collect()
+    }
+    pub(super) fn exam_list(&self, colors: Colors, t: f32) -> El<'_> {
+        let state = &self.exams;
+        let p = colors.fade(stage(t, 0, 250));
+        let source = p
+            .btn(
+                label("Đối chiếu lịch thi của trường ↗", 13, p.blue),
+                Msg::Open(SOURCE.into()),
+                CLEAR,
+            )
+            .padding(0)
+            .on_press_maybe((!self.preview).then(|| Msg::Open(SOURCE.into())));
+        let mut header = row![source, gap()].align_y(Center);
+        if !self.preview {
+            header = header.push(
+                p.btn(
+                    label(
+                        if state.status.is_some() || state.loading {
+                            "Thử lại"
+                        } else {
+                            "Làm mới"
+                        },
+                        13,
+                        p.blue,
+                    ),
+                    Msg::Exam(Action::Retry),
+                    p.next,
+                )
+                .on_press_maybe((!state.loading).then_some(Msg::Exam(Action::Retry))),
+            );
+        }
+        let mut list = column![header].spacing(12);
+        if state.loading {
+            list = list.push(label("Đang tải lịch thi…", 14, p.muted))
+        } else if let Some(e) = state.status {
+            list = list.push(label(e, 14, p.muted))
+        }
+        let mut pending = false;
+        let mut any = false;
+        for (i, (slot, exam)) in state.visible(self.now).into_iter().enumerate() {
+            if self
+                .day
+                .is_some_and(|d| exam.as_ref().is_none_or(|r| r.at.date() != d))
+            {
+                continue;
+            }
+            any = true;
+            let p = colors.fade(stage(t, 160 + i.min(8) as u64 * 55, 300));
+            if exam.is_none() && !pending {
+                list = list.push(label("Chưa có lịch", 17, p.ink).font(BOLD));
+                pending = true;
+            }
+            let key = &slot.key;
+            let editing = state.editing == *key;
+            let separate = state.choices.get(key).is_some_and(|s| s.starts_with('@'));
+            let kind = if slot.mid {
+                "Giữa kỳ"
+            } else {
+                "Cuối kỳ"
+            };
+            let toggle = Msg::Exam(Action::Edit(if editing {
+                String::new()
+            } else {
+                key.clone()
+            }));
+            let mut card = column![
+                row![
+                    label(&slot.name, 15, p.ink).font(BOLD).width(Fill),
+                    p.btn(
+                        label(
+                            if editing {
+                                "Đóng"
+                            } else if exam.is_some() {
+                                "Đổi"
+                            } else {
+                                "Chọn"
+                            },
+                            13,
+                            p.blue
+                        ),
+                        toggle,
+                        p.next
+                    )
+                ]
+                .align_y(Center)
+                .spacing(6)
+            ]
+            .spacing(7);
+            let details = if let Some(r) = exam {
+                let place = if r.place.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · {}", r.place)
+                };
+                card = card.push(label(r.at.format(FORMAT).to_string(), 15, p.blue).font(BOLD));
+                format!("{kind} · {}{place}", r.class)
+            } else if separate {
+                format!("{kind} · Thi riêng")
+            } else {
+                kind.into()
+            };
+            card = card.push(label(details, 13, p.muted));
+            if editing {
+                let choose = |s: String| Msg::Exam(Action::Choose(key.clone(), s));
+                for r in slot.rows.iter().filter(|r| r.at >= self.now) {
+                    let info = format!(
+                        "{} · {}  {}  {}",
+                        r.class,
+                        r.at.format(FORMAT),
+                        r.place,
+                        r.teacher
+                    );
+                    card = card.push(
+                        p.btn(label(info, 13, p.ink), choose(slot.choice(r)), p.next)
+                            .width(Fill),
+                    );
+                }
+                card = card.push(
+                    row![
+                        p.btn(label("Thi riêng", 13, p.blue), choose("@".into()), p.next),
+                        p.btn(
+                            label("Không thi môn này", 13, p.muted),
+                            choose("!".into()),
+                            CLEAR
+                        )
+                    ]
+                    .spacing(4),
+                );
+                if separate {
+                    card = card.push(
+                        row![
+                            text_input("dd/mm/yyyy hh:mm", &state.input)
+                                .size(14)
+                                .padding([8, 10])
+                                .style(move |_, status| {
+                                    let focused =
+                                        matches!(status, text_input::Status::Focused { .. });
+                                    text_input::Style {
+                                        background: p.paper.into(),
+                                        border: border::rounded(8).width(1).color(if focused {
+                                            p.blue
+                                        } else {
+                                            p.line
+                                        }),
+                                        icon: p.muted,
+                                        placeholder: p.muted,
+                                        value: p.ink,
+                                        selection: p.tint,
+                                    }
+                                })
+                                .on_input(|s| Msg::Exam(Action::Input(s)))
+                                .on_submit(Msg::Exam(Action::Save)),
+                            p.btn(label("Lưu", 13, p.blue), Msg::Exam(Action::Save), p.next)
+                        ]
+                        .spacing(6),
+                    );
+                    if state.invalid {
+                        card = card.push(label(
+                            "Nhập ngày giờ hợp lệ, ví dụ 20/12/2026 09:55.",
+                            13,
+                            p.ink,
+                        ))
+                    }
+                }
+            }
+            list = list.push(
+                container(card)
+                    .padding(12)
+                    .width(Fill)
+                    .style(move |_| panel(p.sky, 12)),
+            );
+        }
+        if !any && !state.loading && state.status.is_none() {
+            list = list.push(label("Không có lịch thi sắp tới.", 14, p.muted))
+        }
+        list.into()
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn announcements() {
+        let regular = normalize("Lịch thi cuối kỳ sớm HK1/26-27 chính quy tại LT và NVC");
+        let all = normalize("Lịch thi giữa kỳ HK1/26-27 CT đề án các Khoa");
+        let it = normalize("Lịch thi cuối kỳ HK1/26-27 CT đề án khoa CNTT");
+        let chemistry = normalize("Lịch thi cuối kỳ HK1/26-27 CT đề án khoa Hóa (Cập nhật 02/12)");
+        assert_eq!(title(&regular), Some((2627, 1)));
+        assert!(title(&all) > title("lich thi giua ky hk3/25-26"));
+        assert!(title("lich thi giua ky hk2/26-27") > title(&all));
+        for distance in ["ĐTTX", "từ xa"] {
+            assert_eq!(title(&normalize(&format!("{regular} {distance}"))), None)
+        }
+        for p in ["chuan", "tainang", ""] {
+            assert!(applies(&regular, "cntt", p));
+            assert!(!applies(&all, "cntt", p));
+            assert!(!applies(&it, "cntt", p));
+        }
+        for p in ["tcta", "clc", "tientien", "vietphap"] {
+            assert!(!applies(&regular, "cntt", p));
+            assert!(applies(&all, "toan", p));
+            assert!(applies(&it, "cntt", p));
+            assert!(!applies(&it, "hoa", p));
+            assert!(applies(&chemistry, "hoa", p));
+            assert!(applies("de an khoa sinh", "sinh", p));
+        }
+    }
+    #[test]
+    fn sites_and_classes() {
+        for (name, term, guess) in [
+            ("CQ2627HK1_CSC14003_CNTN2024", (2627, 1), "24TN"),
+            ("CQ2526HK1_MTH00050_TTNT2024", (2526, 1), "24TNT"),
+            ("CQ2425HK2_CSC10004_CQ2024/5", (2425, 2), "24_5"),
+            ("BAA00104_25263_24_HE2", (2526, 3), "24_HE2"),
+            ("BAA00003_25262_24_6", (2526, 2), "24_6"),
+            ("BAA00102_NH2526_HK1_24TTH2", (2526, 1), "24TTH2"),
+            ("MTH00044_2526_1_24TNT1", (2526, 1), "24TNT1"),
+            ("PHY00002_2425_HK2_24SHH1", (2425, 2), "24SHH1"),
+            ("PHY00001_2425_HK2_24CTT5", (2425, 2), "24CTT5"),
+            ("MTH00036 _NH2425_HK1_24TNT5", (2425, 1), "24TNT5"),
+            ("MTH00036_NH2425_HK1_24VLH1_TN", (2425, 1), "24VLH1_TN"),
+        ] {
+            let (t, code, class) = course(name).unwrap();
+            assert_eq!(t, term);
+            assert!(name.contains(code));
+            assert_eq!(class, guess);
+        }
+        let now = 1_800_000_000;
+        let recent = |s, start| enrollment(s, start, now, (2627, 1));
+        assert!(recent("PHY00001_2425_HK2_24CTT5", now).is_none());
+        assert!(recent("unknown", now).is_none());
+        assert!(recent("PHY00001_unknown", now - 181 * 86400).is_none());
+        assert_eq!(
+            recent("PHY00001_unknown", now - 180 * 86400),
+            Some(("PHY00001".into(), String::new()))
+        );
+    }
+    #[test]
+    fn spreadsheet() {
+        use calamine::{ExcelDateTime, ExcelDateTimeType};
+        let mut cells = Range::new((0, 0), (4, 5));
+        for (i, values) in [
+            [
+                "Giờ thi",
+                "ĐĐ",
+                "Mã lớp",
+                "Ngày thi",
+                "Mã MH",
+                "Họ tên CBGD",
+            ],
+            ["09g55", "LT", "24_6", "16/12/2026", "CSC10004", "An"],
+            ["08g00", "NVC", "24TN", "", "CSC10004", "Bình"],
+            ["25g00", "", "24TN", "13/12/2026", "CSC10004", ""],
+        ]
+        .iter()
+        .enumerate()
+        {
+            for (j, s) in values.iter().enumerate() {
+                cells.set_value((i as u32 + 1, j as u32), Data::String(s.to_string()))
+            }
+        }
+        cells.set_value(
+            (3, 3),
+            Data::DateTime(ExcelDateTime::new(
+                45658.,
+                ExcelDateTimeType::DateTime,
+                false,
+            )),
+        );
+        let rows = extract(&cells);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].1.at, manual("16/12/2026 09:55").unwrap());
+        assert_eq!(rows[0].1.place, "LT");
+        assert_eq!(rows[1].1.at, manual("01/01/2025 08:00").unwrap());
+        assert!(parse(b"broken").is_empty());
+    }
+    #[test]
+    fn preview_choices() {
+        let (mut app, _) = App::new(true);
+        app.width = 640.;
+        let _ = app.update(Msg::Group(Group::Exams));
+        let _ = app.screen();
+        let mut state = State::preview();
+        state.slots[0].guesses = vec!["24tn".into()];
+        assert_eq!(state.visible(app.now)[0].1.as_ref().unwrap().class, "24TN");
+        assert!(state.visible(app.now)[1].1.is_none());
+        let key = state.slots[1].key.clone();
+        let _ = app.exam_action(Action::Choose(key.clone(), "24_6".into()));
+        assert_eq!(app.upcoming().len(), 2);
+        let _ = app.exam_action(Action::Choose(key, "@".into()));
+        for bad in ["31/02/2027 09:00", "17/12/2026 25:00", "1/1/2027 9:05"] {
+            let _ = app.exam_action(Action::Input(bad.into()));
+            let _ = app.exam_action(Action::Save);
+            assert!(app.exams.invalid);
+        }
+        let _ = app.exam_action(Action::Input("14/12/2026 07:30".into()));
+        let _ = app.exam_action(Action::Save);
+        assert_eq!(app.upcoming()[0], manual("14/12/2026 07:30").unwrap());
+        app.now = manual("15/12/2026 07:30").unwrap();
+        assert_eq!(app.upcoming().len(), 1);
+    }
+    #[test]
+    fn ambiguous_class_requires_an_explicit_choice() {
+        let mut state = State::preview();
+        let slot = &mut state.slots[0];
+        slot.rows.push(Exam {
+            at: manual("21/12/2026 10:00").unwrap(),
+            ..slot.rows[0].clone()
+        });
+        assert!(slot.selected(None).is_none());
+        let second = &slot.rows[1];
+        assert_eq!(
+            slot.selected(Some(&slot.choice(second))).as_ref(),
+            Some(second)
+        );
+    }
+    #[test]
+    fn stale_updates_are_ignored() {
+        let (mut app, _) = App::new(true);
+        app.exams.generation = 3;
+        let _ = app.exam_action(Action::Loaded(2, Err(LOGIN)));
+        assert_eq!(app.upcoming().len(), 1);
+        app.exams.refreshed = Local::now().timestamp() - TTL;
+        assert!(app.exams.due());
+        app.exams.refreshed = Local::now().timestamp();
+        assert!(!app.exams.due());
+    }
+    #[test]
+    fn public_urls() {
+        for bad in [
+            "http://ktdbcl.hcmus.edu.vn",
+            "https://ktdbcl.hcmus.edu.vn.example.com",
+            "https://name@ktdbcl.hcmus.edu.vn",
+        ] {
+            assert!(!trusted(&Url::parse(bad).unwrap()))
+        }
+        let (url, _) = links(r#"<a href="/attachments/article/970/THI HÓA.xls">xls</a>"#)
+            .next()
+            .unwrap();
+        assert!(trusted(&url));
+        assert!(url.path().ends_with("THI%20H%C3%93A.xls"));
+    }
+    #[test]
+    #[ignore]
+    fn live_public() {
+        for (faculty, program) in [("cntt", "chuan"), ("cntt", "clc"), ("hoa", "tcta")] {
+            let (semester, rows) = public(faculty, program).unwrap();
+            println!(
+                "{faculty} {program} {semester:?}: {} exams",
+                rows.values().map(Vec::len).sum::<usize>()
+            );
+            assert!(!rows.is_empty());
+        }
+    }
+}
