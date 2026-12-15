@@ -25,6 +25,7 @@ WizardStyle=modern
 Source: "..\..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\courseflow-poc.exe"; DestDir: "{app}"; DestName: "CourseFlow.exe"; Flags: ignoreversion
+Source: "..\target\release\courseflow-portal.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\CourseFlow"; Filename: "{app}\CourseFlow.exe"; AppUserModelID: "{#AppIdName}"

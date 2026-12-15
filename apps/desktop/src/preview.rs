@@ -56,7 +56,7 @@ pub const COURSES: [&str; 5] = [
 pub fn items() -> Vec<Item> {
     let mut items = vec![];
     for (day, hour, min, c, title, status) in [
-        (13, 21, 0, 0, "Lab 05 · Cây tìm kiếm nhị phân", Open),
+        (13, 21, 0, 0, "Lab 05: Cây tìm kiếm nhị phân", Open),
         (13, 23, 59, 1, "Truy vấn SQL nâng cao", Draft),
         (
             14,
@@ -68,9 +68,9 @@ pub fn items() -> Vec<Item> {
         ),
         (14, 23, 59, 3, "Cài đặt thuật toán A*", Open),
         (16, 22, 0, 4, "Báo cáo lập lịch CPU", Open),
-        (17, 23, 59, 0, "Đồ án nhóm · Kiểm thử chương trình", Unknown),
+        (17, 23, 59, 0, "Đồ án nhóm: Kiểm thử chương trình", Unknown),
         (18, 18, 0, 1, "Thiết kế lược đồ quan hệ", Open),
-        (21, 20, 30, 2, "Lab 04 · Định tuyến tĩnh", Submitted),
+        (21, 20, 30, 2, "Lab 04: Định tuyến tĩnh", Submitted),
         (24, 23, 59, 4, "Quản lý bộ nhớ ảo", Open),
         (
             6,
@@ -81,7 +81,7 @@ pub fn items() -> Vec<Item> {
             Submitted,
         ),
         (9, 17, 0, 1, "Mô hình thực thể liên kết", Submitted),
-        (12, 23, 59, 0, "Lab 04 · Danh sách liên kết", Submitted),
+        (12, 23, 59, 0, "Lab 04: Danh sách liên kết", Submitted),
     ] {
         let (description, links) = match c {
             1 => (

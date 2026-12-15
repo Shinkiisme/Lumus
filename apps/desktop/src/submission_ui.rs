@@ -524,7 +524,7 @@ impl Flow {
         };
         let checking = matches!(self.phase, Phase::Checking);
         let source = if preview {
-            "Mô phỏng · Không gửi lên Courses"
+            "Mô phỏng. Không gửi lên Courses"
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
         } else {
@@ -554,7 +554,7 @@ impl Flow {
         let mut card = column![
             column![
                 label(
-                    format!("{} · {}", self.item.site.name, self.item.course),
+                    format!("{}, {}", self.item.site.name, self.item.course),
                     14,
                     p.muted
                 ),
@@ -564,7 +564,7 @@ impl Flow {
             row![
                 column![
                     label(
-                        format!("Hạn {}", due.format("%H:%M · %d/%m/%Y")),
+                        format!("Hạn {}", due.format("%H:%M, %d/%m/%Y")),
                         14,
                         p.muted
                     ),
@@ -711,7 +711,7 @@ impl Flow {
             Done(_) => ("Kết quả", false),
         };
         let source = if preview {
-            "Mô phỏng · Không gửi lên Courses"
+            "Mô phỏng. Không gửi lên Courses"
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
         } else {
@@ -730,7 +730,7 @@ impl Flow {
         let site = if preview {
             "Dữ liệu mẫu".to_owned()
         } else if let Some(s) = &self.snapshot {
-            format!("{} · Tài khoản #{}", self.item.site.name, s.account)
+            format!("{}, tài khoản #{}", self.item.site.name, s.account)
         } else {
             self.item.site.name.to_owned()
         };
@@ -747,12 +747,12 @@ impl Flow {
             }
         }
         let mut content = column![
-            label(format!("{site} · {}", self.item.course), 14, p.muted),
+            label(format!("{site}, {}", self.item.course), 14, p.muted),
             label(&self.item.title, 22, p.ink).font(BOLD),
             row![
                 icon("clock", 16, p.muted),
                 label(
-                    format!("Hạn nộp {}", due.format("%H:%M · %d/%m/%Y")),
+                    format!("Hạn nộp {}", due.format("%H:%M, %d/%m/%Y")),
                     14,
                     p.muted
                 ),
@@ -792,10 +792,10 @@ impl Flow {
                 if s.max_files > 0 {
                     let mut rules = format!("Tối đa {} tệp", s.max_files);
                     if s.max_bytes > 0 {
-                        rules.push_str(&format!(" · {}/tệp", size(s.max_bytes)));
+                        rules.push_str(&format!(", {}/tệp", size(s.max_bytes)));
                     }
                     if !s.extensions.is_empty() {
-                        rules.push_str(&format!(" · {}", s.extensions));
+                        rules.push_str(&format!(", {}", s.extensions));
                     }
                     let mut files = column![
                         row![
@@ -828,7 +828,7 @@ impl Flow {
                         files = files.push(line(p.line)).push(
                             row![
                                 label(
-                                    format!("{} · {name}", if keep { "Giữ lại" } else { "Sẽ bỏ" }),
+                                    format!("{}: {name}", if keep { "Giữ lại" } else { "Sẽ bỏ" }),
                                     14,
                                     if keep { p.ink } else { p.danger }
                                 )
@@ -901,11 +901,11 @@ impl Flow {
                     } else {
                         ("Giữ", p.muted)
                     };
-                    changes = changes.push(label(format!("{change} · {name}"), 14, color));
+                    changes = changes.push(label(format!("{change}: {name}"), 14, color));
                 }
                 for (path, bytes) in self.draft.add.iter().zip(&review.sizes) {
                     changes = changes.push(label(
-                        format!("Thêm · {} · {}", path.display(), size(*bytes)),
+                        format!("Thêm: {}, {}", path.display(), size(*bytes)),
                         14,
                         p.ink,
                     ));
@@ -934,7 +934,7 @@ impl Flow {
                     content = content.push(
                         checkbox(self.consent.group)
                             .label(format!(
-                                "Tôi xác nhận thao tác này áp dụng cho cả nhóm {group}. · Alt+1"
+                                "Tôi xác nhận thao tác này áp dụng cho cả nhóm {group} (Alt+1)"
                             ))
                             .text_size(14)
                             .on_toggle(|_| msg(Action::ToggleConsent(1))),
@@ -943,7 +943,7 @@ impl Flow {
                 if review.overwrites {
                     content = content.push(
                         checkbox(self.consent.overwrite)
-                            .label("Tôi đồng ý thay đổi bài đã lưu trên Courses. · Alt+2")
+                            .label("Tôi đồng ý thay đổi bài đã lưu trên Courses (Alt+2)")
                             .text_size(14)
                             .on_toggle(|_| msg(Action::ToggleConsent(2))),
                     );
@@ -954,7 +954,7 @@ impl Flow {
                         .push(label(statement, 14, p.muted))
                         .push(
                             checkbox(self.consent.statement)
-                                .label("Tôi đồng ý với cam kết trên. · Alt+3")
+                                .label("Tôi đồng ý với cam kết trên (Alt+3)")
                                 .text_size(14)
                                 .on_toggle(|_| msg(Action::ToggleConsent(3))),
                         );
@@ -975,7 +975,7 @@ impl Flow {
                 }
                 content = content.push(
                     checkbox(self.consent.confirmed)
-                        .label("Tôi đã kiểm tra bài và nội dung sẽ gửi. · Alt+4")
+                        .label("Tôi đã kiểm tra bài và nội dung sẽ gửi (Alt+4)")
                         .text_size(14)
                         .on_toggle(|_| msg(Action::ToggleConsent(4))),
                 );

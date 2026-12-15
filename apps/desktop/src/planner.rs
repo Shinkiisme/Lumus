@@ -1,0 +1,768 @@
+// The calendar laid out by the hour: the small week beside the lists, and the planner that opens
+// over the page with the whole week or month, lessons, exams and deadlines together.
+use super::*;
+use chrono::{Days, NaiveTime};
+use iced::widget::{column, row};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Lesson,
+    Off,
+    Exam,
+}
+// One thing that takes time on a day.
+#[derive(Debug)]
+struct Block {
+    start: NaiveTime,
+    end: NaiveTime,
+    kind: Kind,
+    title: String,
+    detail: String,
+}
+
+// An exam's end is not known; this is how much of the grid it takes.
+const EXAM_HOURS: i64 = 1;
+
+// The hours to draw: the usual school day, stretched to whatever falls outside it.
+fn span(days: &[Vec<Block>]) -> (u32, u32) {
+    let blocks = days.iter().flatten();
+    let first = blocks.clone().map(|b| b.start.hour()).min().unwrap_or(7);
+    let last = blocks
+        .map(|b| b.end.hour() + u32::from(b.end.minute() > 0))
+        .max()
+        .unwrap_or(17);
+    (first.min(7), last.clamp(17, 24))
+}
+// Blocks that overlap sit side by side: each goes in the first lane free at its start.
+fn lanes(blocks: &[Block]) -> Vec<Vec<&Block>> {
+    let mut sorted: Vec<&Block> = blocks.iter().collect();
+    sorted.sort_by_key(|b| (b.start, b.end));
+    let mut lanes: Vec<Vec<&Block>> = vec![];
+    for b in sorted {
+        match lanes
+            .iter_mut()
+            .find(|l| l.last().is_some_and(|last| last.end <= b.start))
+        {
+            Some(lane) => lane.push(b),
+            None => lanes.push(vec![b]),
+        }
+    }
+    lanes
+}
+fn hours_of(t: NaiveTime) -> f32 {
+    t.hour() as f32 + t.minute() as f32 / 60.
+}
+pub(super) fn week_title(start: NaiveDate) -> String {
+    let end = start + Days::new(6);
+    if start.month() == end.month() {
+        format!("{} – {} tháng {}", start.day(), end.day(), end.month())
+    } else {
+        format!(
+            "{}/{} – {}/{}",
+            start.day(),
+            start.month(),
+            end.day(),
+            end.month()
+        )
+    }
+}
+const SHORT: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+
+impl App {
+    fn blocks(&self, day: NaiveDate) -> Vec<Block> {
+        let mut list: Vec<Block> = self
+            .lessons_on(day)
+            .into_iter()
+            .map(|l| {
+                let room = portal::place(l.room);
+                let detail = [l.note.unwrap_or(""), room.as_str()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                Block {
+                    start: l.start,
+                    end: l.end,
+                    kind: if l.off { Kind::Off } else { Kind::Lesson },
+                    title: l.name.to_owned(),
+                    detail,
+                }
+            })
+            .collect();
+        for (at, name, details) in self.exams_on(day) {
+            let end = at + chrono::Duration::hours(EXAM_HOURS);
+            list.push(Block {
+                start: at.time(),
+                end: if end.date() == day {
+                    end.time()
+                } else {
+                    NaiveTime::from_hms_opt(23, 59, 0).unwrap()
+                },
+                kind: Kind::Exam,
+                title: name.to_owned(),
+                detail: details,
+            });
+        }
+        list
+    }
+    fn week_days(&self) -> [NaiveDate; 7] {
+        let start = self.week_start();
+        std::array::from_fn(|d| start + Days::new(d as u64))
+    }
+    // Deadlines of a day, soonest first.
+    fn due_on<'a>(items: &[&'a Item], day: NaiveDate) -> Vec<&'a Item> {
+        let mut list: Vec<&Item> = items
+            .iter()
+            .copied()
+            .filter(|i| i.due.date() == day)
+            .collect();
+        list.sort_by_key(|i| i.due);
+        list
+    }
+    // The hours of one day: hour lines, its lessons and exams in lanes, and the time now.
+    fn day_column<'a>(
+        &self,
+        p: Colors,
+        day: NaiveDate,
+        blocks: &[Block],
+        span: (u32, u32),
+        hour: f32,
+        big: bool,
+    ) -> El<'a> {
+        let (from, to) = span;
+        let height = (to - from) as f32 * hour;
+        let y = |t: NaiveTime| ((hours_of(t) - from as f32) * hour).clamp(0., height);
+        let mut lines = Column::new().width(Fill);
+        for _ in from..to {
+            lines = lines
+                .push(line(p.line.scale_alpha(if big { 0.9 } else { 0.7 })))
+                .push(space().height(hour - 1.));
+        }
+        let mut lanes_row = Row::new().spacing(2).height(height).width(Fill);
+        for lane in lanes(blocks) {
+            let mut stack = widget::Stack::new().width(Fill).height(height);
+            for b in lane {
+                let top = y(b.start);
+                let h = (y(b.end) - top).max(if big { 22. } else { 6. });
+                stack = stack.push(column![space().height(top), self.block(p, b, h, big)]);
+            }
+            lanes_row = lanes_row.push(stack);
+        }
+        let mut layers = widget::Stack::new()
+            .width(Fill)
+            .height(height)
+            .push(lines)
+            .push(container(lanes_row).padding([0, if big { 3 } else { 1 }]));
+        let now = self.now;
+        if day == now.date() && (from as f32..to as f32).contains(&hours_of(now.time())) {
+            let mark = container(space())
+                .width(Fill)
+                .height(2)
+                .style(move |_| panel(p.danger, 1));
+            layers = layers.push(column![space().height(y(now.time()) - 1.), mark]);
+        }
+        layers.into()
+    }
+    fn block<'a>(&self, p: Colors, b: &Block, height: f32, big: bool) -> El<'a> {
+        // Solid fills, so the hour lines stop at a block instead of running through it.
+        let base = if big { p.paper } else { p.sky }.scale_alpha(p.ink.a);
+        let (bg, edge, ink, soft) = match b.kind {
+            Kind::Lesson => (
+                mix(base, p.blue, 0.16),
+                mix(base, p.blue, 0.42),
+                p.ink,
+                p.muted,
+            ),
+            Kind::Off => (base, p.rule.scale_alpha(0.6), p.muted, p.muted),
+            Kind::Exam => (p.ink, p.ink, p.paper, p.paper.scale_alpha(0.82)),
+        };
+        let time = format!(
+            "{}–{}",
+            b.start.format("%H:%M"),
+            if b.kind == Kind::Exam {
+                String::new()
+            } else {
+                b.end.format("%H:%M").to_string()
+            }
+        );
+        let time = time.trim_end_matches('–').to_owned();
+        let title = match b.kind {
+            Kind::Off => format!("Nghỉ: {}", b.title),
+            Kind::Exam => format!("Thi: {}", b.title),
+            Kind::Lesson => b.title.clone(),
+        };
+        let mut about = time.clone();
+        if !b.detail.is_empty() {
+            about.push_str(", ");
+            about.push_str(&b.detail);
+        }
+        let style = move |_: &Theme| {
+            panel(bg, if big { 6 } else { 3 }).border(
+                border::rounded(if big { 6 } else { 3 })
+                    .color(edge)
+                    .width(1),
+            )
+        };
+        let body: El = if big {
+            let mut words = column![
+                label(title.clone(), 12, ink)
+                    .font(BOLD)
+                    .wrapping(text::Wrapping::Word)
+            ]
+            .spacing(1);
+            if height >= 36. {
+                words = words.push(label(about.clone(), 11, soft).wrapping(text::Wrapping::None));
+            }
+            container(words)
+                .padding([3, 6])
+                .width(Fill)
+                .height(height)
+                .clip(true)
+                .style(style)
+                .into()
+        } else {
+            container(space())
+                .width(Fill)
+                .height(height)
+                .style(style)
+                .into()
+        };
+        let caption = container(column![
+            label(title, 13, p.ink).font(BOLD),
+            label(about, 12, p.muted)
+        ])
+        .padding([6, 10])
+        .max_width(260)
+        .style(move |_| p.surface(8));
+        // Screenshots for the README must not catch a tooltip under the resting pointer.
+        #[cfg(debug_assertions)]
+        if self.shots.is_some() {
+            return body;
+        }
+        widget::tooltip(body, caption, widget::tooltip::Position::Top)
+            .gap(4)
+            .into()
+    }
+    // The small week beside the lists: the timetable at a glance, deadlines as dots above it.
+    pub(super) fn mini_week<'a>(&self, p: Colors, items: &[&'a Item]) -> El<'a> {
+        const GUTTER: f32 = 18.;
+        const HOUR: f32 = 13.;
+        let days = self.week_days();
+        let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
+        let (from, to) = span(&blocks);
+        let mut head = Row::new().push(space().width(GUTTER));
+        let mut dots = Row::new().push(space().width(GUTTER)).height(MARK);
+        let mut grid = Row::new().width(Fill);
+        let mut gutter = Column::new().width(GUTTER);
+        for h in from..to {
+            let mark = if h % 2 == 1 || h == from {
+                label(h.to_string(), 10, p.muted)
+            } else {
+                label("", 10, p.muted)
+            };
+            gutter = gutter.push(container(mark).height(HOUR).align_top(HOUR));
+        }
+        grid = grid.push(container(gutter).padding(padding::top(-4.)));
+        let mut has = (false, false, false);
+        for (n, &day) in days.iter().enumerate() {
+            let today = day == self.now.date();
+            let selected = self.day == Some(day);
+            let number = label(
+                day.day().to_string(),
+                13,
+                if today { p.paper } else { p.ink },
+            )
+            .font(BOLD);
+            let pill = container(number)
+                .center(24)
+                .style(move |_| panel(if today { p.blue } else { CLEAR }, 12));
+            let cell = column![label(SHORT[n], 11, p.muted), pill]
+                .spacing(2)
+                .align_x(Center);
+            head = head.push(
+                button(container(cell).center_x(Fill))
+                    .width(Fill)
+                    .padding([4, 0])
+                    .on_press(Msg::Day(day))
+                    .style(move |_, s| button::Style {
+                        background: Some(
+                            if s == button::Status::Hovered || selected {
+                                p.hover
+                            } else {
+                                CLEAR
+                            }
+                            .into(),
+                        ),
+                        border: border::rounded(8),
+                        ..Default::default()
+                    }),
+            );
+            let due = Self::due_on(items, day);
+            has.0 |= !due.is_empty();
+            let mut marks = Row::new().spacing(3).align_y(Center);
+            for _ in due.iter().take(3) {
+                marks = marks.push(
+                    container(space())
+                        .width(MARK)
+                        .height(MARK)
+                        .style(move |_| panel(p.blue, MARK / 2)),
+                );
+            }
+            dots = dots.push(container(marks).center_x(Fill));
+            has.1 |= blocks[n].iter().any(|b| b.kind != Kind::Exam);
+            has.2 |= blocks[n].iter().any(|b| b.kind == Kind::Exam);
+            grid = grid.push(
+                container(self.day_column(p, day, &blocks[n], (from, to), HOUR, false))
+                    .padding([0, 1]),
+            );
+        }
+        let mut legend = Row::new().spacing(6).align_y(Center);
+        let swatch = |bg: Color, edge: Color, w: f32| {
+            container(space()).width(w).height(MARK).style(move |_| {
+                panel(bg, MARK / 2).border(border::rounded(MARK / 2).color(edge).width(1))
+            })
+        };
+        let mut first = true;
+        for (shown, mark, name) in [
+            (
+                has.1,
+                swatch(mix(p.sky, p.blue, 0.16), mix(p.sky, p.blue, 0.42), 12.),
+                "Buổi học",
+            ),
+            (has.2, swatch(p.ink, p.ink, 12.), "Ca thi"),
+            (has.0, swatch(p.blue, p.blue, MARK as f32), "Deadline"),
+        ] {
+            if shown {
+                if !first {
+                    legend = legend.push(space().width(6));
+                }
+                first = false;
+                legend = legend.push(mark).push(label(name, 12, p.muted));
+            }
+        }
+        let mut view = column![head, space().height(4), dots, space().height(8), grid].width(Fill);
+        if !first {
+            view = view.push(container(legend).padding(padding::top(10)).center_x(Fill));
+        } else {
+            view = view.push(
+                container(label("Tuần này chưa có lịch học", 12, p.muted))
+                    .padding(padding::top(10))
+                    .center_x(Fill),
+            );
+        }
+        view.into()
+    }
+
+    // The planner over the page: a week by the hour, or the whole month with what each day holds.
+    pub(super) fn planner_view(&self, p: Colors, width: f32, height: f32) -> El<'_> {
+        let week = self.calendar_week;
+        let compact = width < 760.;
+        let days = self.week_days();
+        let items: Vec<&Item> = self.items.iter().collect();
+        let (title, summary) = if week {
+            let mut lessons = 0;
+            let mut exams = 0;
+            for &d in &days {
+                for b in self.blocks(d) {
+                    match b.kind {
+                        Kind::Lesson => lessons += 1,
+                        Kind::Exam => exams += 1,
+                        Kind::Off => {}
+                    }
+                }
+            }
+            let due = days
+                .iter()
+                .map(|&d| Self::due_on(&items, d).len())
+                .sum::<usize>();
+            let mut parts = vec![];
+            if lessons > 0 {
+                parts.push(format!("{lessons} buổi học"));
+            }
+            if due > 0 {
+                parts.push(format!("{due} deadline"));
+            }
+            if exams > 0 {
+                parts.push(format!("{exams} ca thi"));
+            }
+            let summary = if parts.is_empty() {
+                "Tuần này trống".to_owned()
+            } else {
+                parts.join(", ")
+            };
+            (format!("Tuần {}", week_title(days[0])), summary)
+        } else {
+            let m = first(self.calendar_date);
+            let title = if m.year() == self.now.year() {
+                format!("Tháng {}", m.month())
+            } else {
+                format!("Tháng {}, {}", m.month(), m.year())
+            };
+            (title, String::new())
+        };
+        let away = if week {
+            !days.contains(&self.now.date())
+        } else {
+            first(self.calendar_date) != first(self.now.date())
+        };
+        let views = segmented(
+            p,
+            if compact { 48 } else { 60 },
+            vec![
+                ("Tuần".into(), week, Msg::CalendarView(true)),
+                ("Tháng".into(), !week, Msg::CalendarView(false)),
+            ],
+        );
+        let mut words =
+            column![label(title, if compact { 18 } else { 22 }, p.ink).font(BOLD)].spacing(2);
+        if !summary.is_empty() {
+            words = words.push(label(summary, 13, p.muted));
+        }
+        let header = row![
+            words.width(Fill),
+            away.then(|| p.text_action(
+                label("Hôm nay", 14, p.blue),
+                Msg::PlannerWeek(self.now.date())
+            )),
+            p.tip(
+                p.square("left", Msg::Shift(-1)),
+                if week {
+                    "Tuần trước"
+                } else {
+                    "Tháng trước"
+                }
+            ),
+            p.tip(
+                p.square("right", Msg::Shift(1)),
+                if week { "Tuần sau" } else { "Tháng sau" }
+            ),
+            views,
+            p.square("close", Msg::Close),
+        ]
+        .spacing(4)
+        .align_y(Center);
+        // Moving by a week or a month fades the new days in, as the small calendar does.
+        let q = if matches!(self.change, Some(Change::Calendar(_))) {
+            p.entrance(self.changed_alpha())
+        } else {
+            p
+        };
+        let body = if week {
+            self.planner_week(q, &items, compact, height)
+        } else {
+            self.planner_month(q, &items, height - 120., compact)
+        };
+        container(column![header, body].spacing(16))
+            .padding(if compact { 14 } else { 20 })
+            .width(width)
+            .height(height)
+            .style(move |_| {
+                panel(p.paper.scale_alpha(p.ink.a), 16)
+                    .border(border::rounded(16).color(p.line).width(1))
+            })
+            .into()
+    }
+    fn planner_week<'a>(
+        &self,
+        p: Colors,
+        items: &[&'a Item],
+        compact: bool,
+        height: f32,
+    ) -> El<'a> {
+        let gutter_w: f32 = if compact { 34. } else { 52. };
+        let days = self.week_days();
+        let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
+        let (from, to) = span(&blocks);
+        // The hours stretch to fill the planner, and scroll once they would be too thin to read.
+        let lane_rows = days
+            .iter()
+            .map(|&d| Self::due_on(items, d).len().min(4))
+            .max()
+            .unwrap_or(0) as f32;
+        let room = height - 200. - lane_rows * if compact { 26. } else { 44. };
+        let hour = (room / (to - from) as f32).clamp(40., 72.).floor();
+        let rule = || {
+            container(space())
+                .width(1)
+                .height(Fill)
+                .style(move |_| panel(p.line, 0))
+        };
+        let mut head = Row::new().push(space().width(gutter_w));
+        let mut lane = Row::new().push(
+            container(label("Hạn", 11, p.muted))
+                .width(gutter_w)
+                .padding(padding::top(4)),
+        );
+        let mut grid = Row::new().width(Fill);
+        let mut gutter = Column::new().width(gutter_w);
+        for h in from..to {
+            gutter = gutter.push(
+                container(label(
+                    if compact {
+                        format!("{h}")
+                    } else {
+                        format!("{h:02}:00")
+                    },
+                    11,
+                    p.muted,
+                ))
+                .height(hour),
+            );
+        }
+        grid = grid.push(container(gutter).padding(padding::top(-7.)));
+        for (n, &day) in days.iter().enumerate() {
+            let today = day == self.now.date();
+            let name = if compact { SHORT[n] } else { weekday(day) };
+            let pill = container(
+                label(
+                    day.day().to_string(),
+                    if compact { 15 } else { 20 },
+                    if today { p.paper } else { p.ink },
+                )
+                .font(BOLD),
+            )
+            .center(if compact { 28 } else { 36 })
+            .style(move |_| panel(if today { p.blue } else { CLEAR }, 18));
+            head = head.push(rule().height(52)).push(
+                container(
+                    column![label(name, 12, if today { p.blue } else { p.muted }), pill]
+                        .spacing(2)
+                        .align_x(Center),
+                )
+                .center_x(Fill),
+            );
+            let due = Self::due_on(items, day);
+            let mut chips = Column::new().spacing(2).width(Fill).padding([0, 3]);
+            for i in due.iter().take(3) {
+                chips = chips.push(self.due_chip(p, i, compact, !compact));
+            }
+            if due.len() > 3 {
+                chips = chips.push(
+                    p.text_action(
+                        label(format!("+{} việc", due.len() - 3), 11, p.blue),
+                        Msg::PlannerDay(day),
+                    )
+                    .padding([2, 6]),
+                );
+            }
+            lane = lane.push(rule().height(Fill)).push(chips);
+            let tint = if today {
+                p.blue.scale_alpha(0.035)
+            } else {
+                CLEAR
+            };
+            grid = grid.push(rule().height((to - from) as f32 * hour)).push(
+                container(self.day_column(p, day, &blocks[n], (from, to), hour, true))
+                    .width(Fill)
+                    .style(move |_| panel(tint, 0)),
+            );
+        }
+        let lane = container(lane.height(iced::Length::Shrink)).padding([6, 0]);
+        column![
+            head,
+            line(p.line),
+            lane,
+            line(p.line),
+            space().height(8),
+            quiet_scroll(container(grid).padding(padding::top(8).bottom(8))).height(Fill)
+        ]
+        .into()
+    }
+    // A deadline as a line that opens the work. In the week there is room to wrap the title.
+    fn due_chip<'a>(&self, p: Colors, i: &'a Item, compact: bool, wrap: bool) -> El<'a> {
+        let done = i.status == Status::Submitted;
+        let mark: El = if done {
+            icon("tick", 11, p.muted).into()
+        } else {
+            container(space())
+                .width(MARK)
+                .height(MARK)
+                .style(move |_| panel(p.blue, MARK / 2))
+                .into()
+        };
+        let words = if compact {
+            i.title.clone()
+        } else {
+            format!("{} {}", i.due.format("%H:%M"), i.title)
+        };
+        let words = label(words, 12, if done { p.muted } else { p.ink }).wrapping(if wrap {
+            text::Wrapping::Word
+        } else {
+            text::Wrapping::None
+        });
+        let mark = container(mark).padding(padding::top(if wrap { 5 } else { 0 }));
+        p.btn(
+            container(row![mark, words].spacing(5).align_y(if wrap {
+                iced::Alignment::Start
+            } else {
+                Center
+            }))
+            .clip(true),
+            Msg::Detail(i.key()),
+            CLEAR,
+        )
+        .padding([3, 4])
+        .width(Fill)
+        .into()
+    }
+    fn planner_month<'a>(&self, p: Colors, items: &[&'a Item], room: f32, compact: bool) -> El<'a> {
+        let m = first(self.calendar_date);
+        let start = m - Days::new(m.weekday().num_days_from_monday() as u64);
+        let next = m.checked_add_months(Months::new(1)).unwrap_or(m);
+        let weeks = ((next - start).num_days() + 6) / 7;
+        let cell = (room / weeks as f32 - 1.).max(if compact { 64. } else { 84. });
+        let lines_fit = (((cell - 30.) / 19.).floor() as usize).max(1);
+        let mut names = Row::new();
+        for (n, short) in SHORT.iter().enumerate() {
+            let name = if compact {
+                *short
+            } else {
+                weekday(start + Days::new(n as u64))
+            };
+            names = names.push(
+                container(label(name, 12, p.muted))
+                    .width(Fill)
+                    .padding([0, 8]),
+            );
+        }
+        let mut grid = column![names, space().height(6), line(p.line)];
+        for w in 0..weeks {
+            let mut row_ = Row::new().height(cell);
+            for d in 0..7 {
+                let day = start + Days::new((w * 7 + d) as u64);
+                let inside = day.month() == m.month();
+                let today = day == self.now.date();
+                let number = container(
+                    label(
+                        day.day().to_string(),
+                        13,
+                        if today {
+                            p.paper
+                        } else if inside {
+                            p.ink
+                        } else {
+                            p.muted.scale_alpha(0.6)
+                        },
+                    )
+                    .font(BOLD),
+                )
+                .center(24)
+                .style(move |_| panel(if today { p.blue } else { CLEAR }, 12));
+                let mut entries = Column::new().spacing(1).width(Fill);
+                let mut lines = vec![];
+                for (at, name, _) in self.exams_on(day) {
+                    let words = if compact {
+                        name.to_owned()
+                    } else {
+                        format!("{} {name}", at.format("%H:%M"))
+                    };
+                    lines.push(
+                        container(
+                            label(words, 11, p.paper)
+                                .font(BOLD)
+                                .wrapping(text::Wrapping::None),
+                        )
+                        .padding([2, 6])
+                        .width(Fill)
+                        .clip(true)
+                        .style(move |_| panel(p.ink, 4))
+                        .into(),
+                    );
+                }
+                for i in Self::due_on(items, day) {
+                    lines.push(self.due_chip(p, i, compact, false));
+                }
+                let held = self.lessons_on(day).iter().filter(|l| !l.off).count();
+                let total = lines.len();
+                let shown = if total > lines_fit {
+                    lines_fit - 1
+                } else {
+                    total
+                };
+                for l in lines.into_iter().take(shown) {
+                    entries = entries.push(l);
+                }
+                if total > shown {
+                    entries = entries.push(label(format!("+{} nữa", total - shown), 11, p.blue));
+                }
+                let mut top = row![number].align_y(Center).spacing(6);
+                if held > 0 && !compact {
+                    top = top.push(label(format!("{held} buổi học"), 11, p.muted));
+                } else if held > 0 {
+                    top = top.push(
+                        container(space())
+                            .width(12)
+                            .height(MARK)
+                            .style(move |_| panel(p.blue.scale_alpha(0.3), MARK / 2)),
+                    );
+                }
+                let body = column![top, entries].spacing(4).padding([5, 5]);
+                let faded = if inside { 1. } else { 0.55 };
+                row_ = row_.push(
+                    button(body)
+                        .width(Fill)
+                        .height(Fill)
+                        .padding(0)
+                        .on_press(Msg::PlannerWeek(day))
+                        .style(move |_, s| button::Style {
+                            background: Some(
+                                if s == button::Status::Hovered {
+                                    p.hover.scale_alpha(0.6)
+                                } else if inside {
+                                    CLEAR
+                                } else {
+                                    p.sky.scale_alpha(0.5 * faded)
+                                }
+                                .into(),
+                            ),
+                            border: border::rounded(0).color(p.line).width(0.5),
+                            text_color: p.ink,
+                            ..Default::default()
+                        }),
+                );
+            }
+            grid = grid.push(row_);
+        }
+        quiet_scroll(grid).height(Fill).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn at(h: u32, m: u32) -> NaiveTime {
+        NaiveTime::from_hms_opt(h, m, 0).unwrap()
+    }
+    fn block(start: NaiveTime, end: NaiveTime) -> Block {
+        Block {
+            start,
+            end,
+            kind: Kind::Lesson,
+            title: String::new(),
+            detail: String::new(),
+        }
+    }
+    #[test]
+    fn the_grid_covers_the_school_day_and_what_falls_outside_it() {
+        assert_eq!(span(&[]), (7, 17));
+        let late = vec![
+            vec![block(at(17, 30), at(20, 15))],
+            vec![block(at(6, 45), at(9, 0))],
+        ];
+        assert_eq!(span(&late), (6, 21));
+    }
+    #[test]
+    fn overlapping_lessons_sit_side_by_side() {
+        let day = vec![
+            block(at(7, 30), at(9, 50)),
+            block(at(9, 0), at(11, 0)),
+            block(at(10, 0), at(11, 30)),
+        ];
+        let lanes = lanes(&day);
+        let starts: Vec<Vec<u32>> = lanes
+            .iter()
+            .map(|l| l.iter().map(|b| b.start.hour()).collect())
+            .collect();
+        assert_eq!(starts, [vec![7, 10], vec![9]]);
+    }
+}

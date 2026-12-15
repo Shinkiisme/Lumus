@@ -130,8 +130,17 @@ fn purge(choice: Choice) -> Result<()> {
             "news-alerts.json",
             "news-saved.json",
             "news-ignored.json",
+            "portal.json",
+            "lesson-changes.json",
+            "intake.json",
+            "lesson-proposals.json",
         ] {
             clear(data.join(name))?;
+        }
+        // The Portal window's own browser profile, with its sign-in.
+        match fs::remove_dir_all(data.join("portal-webview")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
+            _ => {}
         }
         for name in [
             "read.json",

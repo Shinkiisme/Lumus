@@ -11,6 +11,8 @@ struct NewsDraft {
     date: String,
     time: String,
     url: String,
+    // The post's own title, kept so a later post about the same thing can be recognised.
+    topic: String,
     details: bool,
     scan: Option<Arc<()>>,
     progress: Option<String>,
@@ -49,6 +51,11 @@ pub(super) struct Entry {
     due: String,
     note: String,
     done: bool,
+    // The school news post the task was made from, and that post's title.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    source: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    topic: String,
 }
 
 #[derive(Default)]
@@ -121,6 +128,7 @@ impl App {
     ) -> Task<Msg> {
         let mut draft = NewsDraft {
             hints,
+            topic: title.clone(),
             url,
             ..Default::default()
         };
@@ -148,6 +156,7 @@ impl App {
         } else {
             "news-time"
         };
+        self.lift();
         self.editor = Some(Editor {
             entry: Entry {
                 title,
@@ -157,6 +166,57 @@ impl App {
             ..Default::default()
         });
         Task::batch([widget::operation::focus(focus), scan])
+    }
+    // The form floats over the page like the other dialogs.
+    fn lift(&mut self) {
+        self.suggestion = None;
+        self.frame = Instant::now();
+        self.popup = appear(self.frame, FADE, Easing::EaseOutCubic);
+    }
+    // Open tasks made from school news: id, title, due, post link and post title. Tasks saved
+    // before the link had its own field keep it at the end of the note.
+    pub(super) fn tasks_from_news(&self) -> Vec<(u64, &str, &str, &str, &str)> {
+        if self.personal_error {
+            return vec![];
+        }
+        self.personal
+            .iter()
+            .filter(|e| !e.done)
+            .filter_map(|e| {
+                let link = if e.source.is_empty() {
+                    e.note
+                        .split_whitespace()
+                        .rfind(|w| w.starts_with("https://"))?
+                } else {
+                    e.source.as_str()
+                };
+                Some((
+                    e.id,
+                    e.title.as_str(),
+                    e.due.as_str(),
+                    link,
+                    e.topic.as_str(),
+                ))
+            })
+            .collect()
+    }
+    // Moves a task's deadline and saves the list; false when it could not be saved.
+    pub(super) fn move_due(&mut self, id: u64, due: &str) -> bool {
+        let mut entries = self.personal.clone();
+        let Some(e) = entries.iter_mut().find(|e| e.id == id) else {
+            return false;
+        };
+        due.clone_into(&mut e.due);
+        if !self.preview
+            && (self.personal_error
+                || fs::create_dir_all(platform::data_dir()).is_err()
+                || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap()).is_err())
+        {
+            return false;
+        }
+        self.personal = entries;
+        self.personal_items();
+        true
     }
     pub(super) fn personal_items(&mut self) {
         self.items.retain(|i| i.site != PERSONAL);
@@ -178,6 +238,7 @@ impl App {
                     .max(self.now.date())
                     .format("23:59 %d/%m/%Y")
                     .to_string();
+                self.lift();
                 self.editor = Some(Editor {
                     entry: Entry {
                         due,
@@ -194,8 +255,9 @@ impl App {
                         ..Editor::default()
                     });
                     self.clear_popup();
+                    self.lift();
                 }
-                return top();
+                return Task::none();
             }
             Cancel => {
                 self.editor = None;
@@ -299,6 +361,8 @@ impl App {
                     if let Some(n) = &form.news
                         && !n.url.is_empty()
                     {
+                        saved.source.clone_from(&n.url);
+                        saved.topic.clone_from(&n.topic);
                         saved.note = if saved.note.trim().is_empty() {
                             n.url.clone()
                         } else {
@@ -361,7 +425,6 @@ impl App {
             .width(Fill)
         };
         let head = row![
-            p.square("left", msg(Cancel)),
             label(
                 if form.news.is_some() {
                     "Nhắc tôi về tin này"
@@ -383,7 +446,8 @@ impl App {
                         .spacing(6)
                         .align_y(Center),
                     Msg::Open(n.url.clone())
-                ))
+                )),
+            p.square("close", msg(Cancel))
         ]
         .align_y(Center)
         .spacing(8);
@@ -467,7 +531,13 @@ impl App {
                         .into()
                     };
                     let page = h.source.as_ref().map(|(name, link)| {
-                        let title = name.rsplit(" · ").next().unwrap_or("PDF").to_owned();
+                        // "CCCD, trang 1" shows as "Trang 1".
+                        let tail = name.rsplit(", ").next().unwrap_or("PDF");
+                        let mut chars = tail.chars();
+                        let title = chars
+                            .next()
+                            .map(|c| c.to_uppercase().chain(chars).collect::<String>())
+                            .unwrap_or_default();
                         let open = p.text_action(
                             row![label(title, 12, p.blue), icon("open", 13, p.blue)]
                                 .align_y(Center)
@@ -545,7 +615,7 @@ impl App {
                     course,
                     field(
                         "personal-date",
-                        "Hạn · hh:mm dd/mm/yyyy",
+                        "Hạn (hh:mm dd/mm/yyyy)",
                         "hh:mm dd/mm/yyyy",
                         &e.due,
                         Due
@@ -568,7 +638,7 @@ impl App {
                     ),
                     label(
                         if e.done {
-                            "Đã hoàn thành · Hoàn tác"
+                            "Đã hoàn thành (bấm để hoàn tác)"
                         } else {
                             "Đánh dấu hoàn thành"
                         },
@@ -584,9 +654,9 @@ impl App {
                 icon("bell", 15, p.muted),
                 label(
                     if self.preview {
-                        "Dữ liệu mẫu · Không lưu khi thoát"
+                        "Dữ liệu mẫu. Không lưu khi thoát"
                     } else {
-                        "Lưu trên máy này · Dùng mốc nhắc của Deadline"
+                        "Lưu trên máy này, dùng mốc nhắc của Deadline"
                     },
                     13,
                     p.muted
@@ -628,7 +698,14 @@ impl App {
         } else {
             18
         });
-        task_page(p, content)
+        container(content)
+            .width(Fill)
+            .padding(if self.height < 540. { 18 } else { 24 })
+            .style(move |_| {
+                panel(p.paper.scale_alpha(p.ink.a), 16)
+                    .border(border::rounded(16).color(p.line).width(1))
+            })
+            .into()
     }
 }
 
@@ -681,6 +758,32 @@ pub(crate) fn alerts(p: &Preferences, quiet: bool, pending: &mut reminders::Pend
         sent.insert(item.id, (due, mark));
     }
     pending.store(history, &sent)
+}
+
+#[test]
+fn tasks_from_news_keep_their_post_and_can_be_moved() {
+    let mut app = App::new(true).0;
+    app.personal = vec![
+        Entry {
+            id: 1,
+            title: "Học phí".into(),
+            due: "17:00 18/12/2099".into(),
+            note: "Nhớ mang thẻ https://hcmus.edu.vn/tin/".into(),
+            ..Default::default()
+        },
+        Entry {
+            id: 2,
+            title: "Tự đặt".into(),
+            due: "17:00 18/12/2099".into(),
+            ..Default::default()
+        },
+    ];
+    let tasks = app.tasks_from_news();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].3, "https://hcmus.edu.vn/tin/");
+    assert!(app.move_due(1, "17:00 23/12/2099"));
+    assert_eq!(app.personal[0].due, "17:00 23/12/2099");
+    assert!(!app.move_due(9, "17:00 23/12/2099"));
 }
 
 #[test]

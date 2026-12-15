@@ -20,7 +20,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libssl-dev libglib2.0-dev
+          sudo apt-get install -y pkg-config libssl-dev libglib2.0-dev libwebkit2gtk-4.1-dev
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
       - run: cargo +stable test --locked
@@ -31,7 +31,7 @@ jobs:
           ./target/release/courseflow-poc --help
           pkg=target/pkg/CourseFlow-Linux-x86_64
           mkdir -p $pkg/assets
-          cp target/release/courseflow-poc ../../install.sh ../../LICENSE ../../NOTICE $pkg/
+          cp target/release/courseflow-poc target/release/courseflow-portal ../../install.sh ../../LICENSE ../../NOTICE $pkg/
           cp assets/logo.svg $pkg/assets/
           cp -r systemd $pkg/
           tar -czf target/CourseFlow-Linux-x86_64.tar.gz -C target/pkg CourseFlow-Linux-x86_64

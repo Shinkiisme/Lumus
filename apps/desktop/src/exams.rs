@@ -223,7 +223,7 @@ impl Exam {
         format!("{}|{}|{}", self.class, self.at, self.place)
     }
 }
-fn valid(code: &str) -> bool {
+pub(super) fn valid(code: &str) -> bool {
     code.len() == 8
         && code.as_bytes()[..3].iter().all(u8::is_ascii_uppercase)
         && code.as_bytes()[3..].iter().all(u8::is_ascii_digit)
@@ -478,15 +478,23 @@ pub(super) struct Slot {
     rows: Vec<Exam>,
     // The school's announcement for this exam, or empty when it is not known.
     page: String,
+    // The student's own exam from the Portal, which wins over the public schedule.
+    portal: Option<Exam>,
+    // What a lecturer called an exam set in the course forum ("Vấn đáp"), else empty.
+    label: String,
 }
+// The page of a slot that holds an exam set in a course forum.
+const FORUM: &str = "forum";
 impl Slot {
     // Only a page on the school's own site is ever opened.
     fn page(&self) -> Option<&str> {
         let url = Url::parse(&self.page).ok()?;
         (trusted(&url) && self.page.starts_with(&format!("{SOURCE}/"))).then_some(&self.page)
     }
-    fn kind(&self) -> &'static str {
-        if self.mid {
+    fn kind(&self) -> &str {
+        if !self.label.is_empty() {
+            &self.label
+        } else if self.mid {
             "Giữa kỳ"
         } else {
             "Cuối kỳ"
@@ -518,6 +526,9 @@ impl Slot {
         }
     }
     fn selected(&self, choice: Option<&str>) -> Option<Exam> {
+        if let Some(exam) = &self.portal {
+            return Some(exam.clone());
+        }
         if let Some(input) = choice.and_then(|s| s.strip_prefix('@')) {
             return Some(Exam {
                 at: manual(input)?,
@@ -608,6 +619,8 @@ fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
             mid,
             guesses,
             page,
+            portal: None,
+            label: String::new(),
             rows: rows
                 .into_iter()
                 .filter_map(|(date, class, place, teacher)| {
@@ -626,6 +639,7 @@ fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
 fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
     let rows: Vec<_> = slots
         .iter()
+        .filter(|s| s.page != portal::ADDRESS && s.page != FORUM)
         .map(|s| {
             let exams: Vec<_> = s
                 .rows
@@ -649,8 +663,8 @@ fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
         eprintln!("Không lưu được lịch thi.");
     }
 }
-fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bool)> {
-    let http = client()?;
+// Every course on the signed-in Courses sites, whether any site was signed in, and whether one failed.
+fn courses(http: &Client, sites: Vec<Site>) -> (Vec<serde_json::Value>, bool, bool) {
     let mut courses = vec![];
     let mut signed = false;
     let mut failed = false;
@@ -659,9 +673,9 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
             let Some(token) = login::saved(site)? else {
                 return Ok(None);
             };
-            let info = request(site, &http, &token, INFO, None)?;
+            let info = request(site, http, &token, INFO, None)?;
             check(&info)?;
-            let data = request(site, &http, &token, COURSES, Some(account(&info)?))?;
+            let data = request(site, http, &token, COURSES, Some(account(&info)?))?;
             match data {
                 serde_json::Value::Array(list) => Ok(Some(list)),
                 _ => {
@@ -679,6 +693,34 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
             Err(_) => failed = true,
         }
     }
+    (courses, signed, failed)
+}
+// For each term, its course codes' first and last day on Courses, as Unix times.
+pub(super) fn course_dates(sites: Vec<Site>, terms: &[Term]) -> Vec<BTreeMap<String, (i64, i64)>> {
+    let mut dates = vec![BTreeMap::new(); terms.len()];
+    let Ok(http) = client() else {
+        return dates;
+    };
+    let now = Local::now().timestamp();
+    for c in courses(&http, sites).0 {
+        let short = c["shortname"].as_str().unwrap_or_default();
+        let start = c["startdate"].as_i64().unwrap_or_default();
+        let end = c["enddate"].as_i64().unwrap_or_default();
+        for (i, &term) in terms.iter().enumerate() {
+            // A name without its term is only guessed to be the current one.
+            if i > 0 && course(short).is_none() {
+                continue;
+            }
+            if let Some((code, _)) = enrollment(short, start, now, term) {
+                dates[i].insert(code, (start, end));
+            }
+        }
+    }
+    dates
+}
+fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bool)> {
+    let http = client()?;
+    let (courses, signed, failed) = courses(&http, sites);
     if !signed {
         return Err(if failed { NETWORK } else { LOGIN });
     }
@@ -719,6 +761,8 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
                 guesses: guesses.clone(),
                 rows,
                 page,
+                portal: None,
+                label: String::new(),
             });
         }
     }
@@ -752,6 +796,9 @@ pub(super) struct State {
     loading: bool,
     refreshed: i64,
     cached_at: Option<i64>,
+    pub(super) portal: Vec<portal::Exam>,
+    // Exams set in course forums, with what they are called.
+    pub(super) forum: Vec<(String, portal::Exam)>,
 }
 impl State {
     pub(super) fn preview() -> Self {
@@ -770,6 +817,8 @@ impl State {
                     guesses: vec![row.class.clone()],
                     rows: vec![row.clone()],
                     page: String::new(),
+                    portal: None,
+                    label: String::new(),
                 },
                 Slot {
                     key: "MTH00044".into(),
@@ -781,9 +830,72 @@ impl State {
                         ..row
                     }],
                     page: String::new(),
+                    portal: None,
+                    label: String::new(),
                 },
             ],
             ..Self::default()
+        }
+    }
+    pub(super) fn with_portal(data: &portal::Data) -> Self {
+        Self {
+            portal: data.exams.clone(),
+            ..Self::default()
+        }
+    }
+    // Puts the Portal's exams on their courses, and adds those Courses or the school did not list.
+    pub(super) fn merge_portal(&mut self) {
+        self.slots
+            .retain(|s| s.page != portal::ADDRESS && s.page != FORUM);
+        for slot in &mut self.slots {
+            slot.portal = None;
+        }
+        for e in &self.portal {
+            let suffix = format!("-{}-{}", e.code, e.mid);
+            let exam = Exam {
+                at: e.at,
+                class: e.class.clone(),
+                place: e.location(),
+                teacher: String::new(),
+            };
+            match self.slots.iter_mut().find(|s| s.key.ends_with(&suffix)) {
+                Some(slot) => slot.portal = Some(exam),
+                None => self.slots.push(Slot {
+                    key: format!("{}{suffix}", portal::Exam::term_key(&e.term)),
+                    name: e.name.clone(),
+                    mid: e.mid,
+                    guesses: vec![],
+                    rows: vec![],
+                    page: portal::ADDRESS.into(),
+                    portal: Some(exam),
+                    label: String::new(),
+                }),
+            }
+        }
+        for (label, e) in &self.forum {
+            let day = e.at.date();
+            // The school's or the Portal's listing of the same exam is already here.
+            let known = self.slots.iter().any(|s| {
+                s.key.contains(&format!("-{}-", e.code))
+                    && (s.portal.iter().chain(&s.rows)).any(|r| r.at.date() == day)
+            });
+            if !known {
+                self.slots.push(Slot {
+                    key: format!("forum-{}-{}", e.code, e.at.format("%Y%m%d%H%M")),
+                    name: e.name.clone(),
+                    mid: e.mid,
+                    guesses: vec![],
+                    rows: vec![],
+                    page: FORUM.into(),
+                    portal: Some(Exam {
+                        at: e.at,
+                        class: e.class.clone(),
+                        place: e.room.clone(),
+                        teacher: String::new(),
+                    }),
+                    label: label.clone(),
+                });
+            }
         }
     }
     // The page for the first shown exam that has one, then for any exam, else the archive.
@@ -957,6 +1069,7 @@ impl App {
                     .chain(std::mem::take(&mut state.choices))
                     .collect();
                 state.slots = slots;
+                state.merge_portal();
                 state.loading = false;
                 state.status = None;
                 state.refreshed = stamp;
@@ -986,12 +1099,14 @@ impl App {
                         state.status = Some("Chưa tải được môn học từ một trang Courses.");
                         if state.slots.is_empty() {
                             state.slots = slots;
+                            state.merge_portal();
                             state.cached_at = None;
                             state.prune(self.now);
                         }
                     }
                     Ok((slots, false)) => {
                         state.slots = slots;
+                        state.merge_portal();
                         state.status = None;
                         state.cached_at = Some(state.refreshed);
                         if state.prune_choices(self.now) && !self.preview {
@@ -1003,7 +1118,8 @@ impl App {
                     Err(e) => {
                         state.status = Some(e);
                         if matches!(e, LOGIN | NONE) {
-                            state.slots.clear()
+                            state.slots.clear();
+                            state.merge_portal();
                         }
                     }
                 }
@@ -1115,9 +1231,9 @@ impl App {
             .into_iter()
             .filter_map(|(slot, exam)| {
                 let r = exam.filter(|r| r.at.date() == day)?;
-                let mut details = format!("{} · {}", slot.kind(), r.class);
+                let mut details = format!("{}, {}", slot.kind(), r.class);
                 if !r.place.is_empty() {
-                    details.push_str(" · ");
+                    details.push_str(", ");
                     details.push_str(&r.place);
                 }
                 Some((r.at, slot.name.as_str(), details))
@@ -1237,9 +1353,9 @@ impl App {
                 key.clone()
             }));
             if let Some(r) = exam {
-                let mut subtitle = format!("{kind} · {}", r.class);
+                let mut subtitle = format!("{kind}, {}", r.class);
                 if !r.place.is_empty() {
-                    subtitle.push_str(" · ");
+                    subtitle.push_str(", ");
                     subtitle.push_str(&r.place);
                 }
                 list = list.push(self.timeline_row(
@@ -1272,7 +1388,7 @@ impl App {
                         .push(space().height(8));
                 }
                 let details = if separate {
-                    format!("{kind} · Thi riêng")
+                    format!("{kind}, thi riêng")
                 } else {
                     kind.into()
                 };
@@ -1327,12 +1443,12 @@ impl App {
                 let mut card = Column::new().spacing(8);
                 let choose = |s: String| Msg::Exam(Action::Choose(key.clone(), s));
                 for r in slot.rows.iter().filter(|r| r.at >= self.now) {
-                    let time = r.at.format("%H:%M · %d/%m/%Y").to_string();
+                    let time = r.at.format("%H:%M, %d/%m/%Y").to_string();
                     let details = [r.class.as_str(), &r.place, &r.teacher]
                         .into_iter()
                         .filter(|s| !s.is_empty())
                         .collect::<Vec<_>>()
-                        .join(" · ");
+                        .join(", ");
                     let info = row![
                         label(time, 14, p.ink).font(BOLD),
                         label(details, 14, p.muted).width(Fill).align_x(iced::Right)
@@ -1453,7 +1569,7 @@ impl App {
             .into()
     }
 }
-fn countdown(at: NaiveDate, today: NaiveDate) -> String {
+pub(super) fn countdown(at: NaiveDate, today: NaiveDate) -> String {
     match (at - today).num_days() {
         0 => "Hôm nay".into(),
         days => format!("Còn {days} ngày"),
@@ -1504,15 +1620,15 @@ fn exam_events(
             } else {
                 &exam.place
             };
-            let when = exam.at.format("%H:%M · %d/%m/%Y");
-            let mut content = format!("{} · {}\n{when}\n{place}", slot.kind(), exam.class);
+            let when = exam.at.format("%H:%M, %d/%m/%Y");
+            let mut content = format!("{}, {}\n{when}\n{place}", slot.kind(), exam.class);
             if changed
                 && let Some((old, room, _)) = prior
                 && let Some(old) = chrono::DateTime::from_timestamp(*old, 0)
             {
                 content.push_str(&format!(
-                    "\n\nTrước đây: {} · {room}",
-                    old.format("%H:%M · %d/%m/%Y")
+                    "\n\nTrước đây: {}, {room}",
+                    old.format("%H:%M, %d/%m/%Y")
                 ));
             }
             pending.queue(
@@ -1552,6 +1668,8 @@ pub(crate) fn alerts(
         .and_then(|b| serde_json::from_slice(&b).ok());
     let prev = prior.filter(|(profile, _)| *profile == key).map(|v| v.1);
     let (choices, mut slots, stamp) = read_cache(Some(key.clone()));
+    let portal = portal::load();
+    let none = stamp == 0 && portal.exams.is_empty();
     let now = Local::now();
     let retry = platform::data_dir().join("exam-check.json");
     let checked: Option<(String, i64)> = fs::read(&retry)
@@ -1568,17 +1686,20 @@ pub(crate) fn alerts(
         ) {
             slots = fresh;
             save_cache(key.clone(), now.timestamp(), &slots);
-        } else if stamp == 0 {
+        } else if none {
             return Ok(());
         }
-    } else if stamp == 0 {
+    } else if none {
         return Ok(());
     }
-    let state = State {
+    let mut state = State {
         slots,
         choices,
+        forum: super::adjust::forum_exams(&super::adjust::load(), &portal.classes),
+        portal: portal.exams,
         ..State::default()
     };
+    state.merge_portal();
     let history = exam_events(&state, prev.as_ref(), p, now.naive_local(), quiet, pending);
     if prev.as_ref() != Some(&history) {
         pending.store(path, &(key, history))?;
@@ -1884,6 +2005,44 @@ mod tests {
     }
 
     #[test]
+    fn portal_exams_win_keep_hidden_choices_and_are_not_cached() {
+        let mut state = State::preview();
+        state.slots[0].key = "2627-1-CSC10004-false".into();
+        state.slots[1].key = "2627-1-MTH00044-true".into();
+        state.choices.insert(state.slots[1].key.clone(), "!".into());
+        let exam = |code: &str, mid| portal::Exam {
+            term: "26-27/1".into(),
+            code: code.into(),
+            name: "Môn".into(),
+            class: "24TN".into(),
+            mid,
+            at: manual("18/12/2026 14:45").unwrap(),
+            room: "GD2_A".into(),
+            place: "NVC".into(),
+        };
+        state.portal = vec![
+            exam("CSC10004", false),
+            exam("MTH00044", true),
+            exam("CSC10007", true),
+        ];
+        state.merge_portal();
+        state.merge_portal();
+        let now = manual("15/12/2026 09:00").unwrap();
+        let shown = state.filtered(now, "", false);
+        assert_eq!(shown.len(), 2);
+        assert!(
+            shown
+                .iter()
+                .all(|(_, e)| e.as_ref().unwrap().place == "GD2_A, NVC")
+        );
+        assert!(shown.iter().any(|(s, _)| s.key == "2627-1-CSC10007-true"));
+        // "Không thi" still hides the course the Portal also lists.
+        assert_eq!(state.filtered(now, "", true).len(), 1);
+        // Merging twice adds the Portal-only course once; it is marked so the cache skips it.
+        assert_eq!(state.slots.len(), 3);
+        assert_eq!(state.slots[2].page, portal::ADDRESS);
+    }
+    #[test]
     fn hidden_exams_start_closed_and_keep_their_state_until_restart() {
         let mut app = App::new(true).0;
         assert!(!app.hidden_exams.value());
@@ -2019,6 +2178,34 @@ mod tests {
         assert!(url.path().ends_with("THI%20H%C3%93A.xls"));
     }
     #[test]
+    fn forum_exams_are_listed_unless_the_portal_has_that_day() {
+        let at = |d| manual(&format!("{d}/12/2026 08:00")).unwrap();
+        let exam = |code: &str, d| portal::Exam {
+            term: "2026-2027/1".into(),
+            code: code.into(),
+            name: code.into(),
+            class: "24TN".into(),
+            mid: true,
+            at: at(d),
+            room: "E201".into(),
+            place: String::new(),
+        };
+        let mut state = State {
+            portal: vec![exam("CSC10006", 18)],
+            forum: vec![
+                ("Thi giữa kỳ".into(), exam("CSC10006", 18)),
+                ("Vấn đáp".into(), exam("CSC10006", 22)),
+            ],
+            ..State::default()
+        };
+        state.merge_portal();
+        state.merge_portal();
+        assert_eq!(state.slots.len(), 2);
+        let forum = &state.slots[1];
+        assert_eq!((forum.kind(), forum.page.as_str()), ("Vấn đáp", FORUM));
+        assert_eq!(forum.selected(None).unwrap().at, at(22));
+    }
+    #[test]
     fn the_source_link_opens_the_announcement_of_the_first_exam() {
         let page = |id: &str| format!("{SOURCE}/{id}-lich-thi-cuoi-ky-hk1-2026-2027");
         let slot = |key: &str, page: String| Slot {
@@ -2028,6 +2215,8 @@ mod tests {
             guesses: vec![],
             rows: vec![],
             page,
+            portal: None,
+            label: String::new(),
         };
         let mut state = State {
             slots: vec![

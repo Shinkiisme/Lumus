@@ -18,16 +18,16 @@
 </p>
 
 <p align="center">
-  <a href="#tải-về"><b>Tải về</b></a> ·
-  <a href="#tính-năng">Tính năng</a> ·
-  <a href="#bắt-đầu">Bắt đầu</a> ·
-  <a href="#nộp-bài">Nộp bài</a> ·
-  <a href="#kết-nối-ai-mcp">Kết nối AI</a> ·
+  <a href="#tải-về"><b>Tải về</b></a> |
+  <a href="#tính-năng">Tính năng</a> |
+  <a href="#bắt-đầu">Bắt đầu</a> |
+  <a href="#nộp-bài">Nộp bài</a> |
+  <a href="#kết-nối-ai-mcp">Kết nối AI</a> |
   <a href="#quyền-riêng-tư-và-dữ-liệu">Quyền riêng tư</a>
 </p>
 
 <p align="center">
-  <img src="docs/today.png" alt="Trang Hôm nay: việc cần làm trong ngày, thông báo cần chú ý, việc ngày mai và lịch tháng (dữ liệu mẫu)">
+  <img src="docs/today.png" alt="Trang Hôm nay: việc cần làm trong ngày, thay đổi lịch, thông báo cần chú ý và thời khoá biểu tuần theo giờ (dữ liệu mẫu)">
 </p>
 
 CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
@@ -74,12 +74,14 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 | | |
 |---|---|
-| ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Sau 0 giờ, việc tới 5 giờ sáng vẫn tính cho hôm trước. |
+| ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Ngày đã xong việc thì hiện buổi học ngày mai kèm giờ và phòng, cùng mục **Làm trước cho tuần này**. Sau 0 giờ, việc tới 5 giờ sáng vẫn tính cho hôm trước. |
+| 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
+| 🏫 **Portal HCMUS** | Mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). App lấy thời khoá biểu và lịch thi của chính bạn: buổi học hiện ở **Hôm nay** và lịch tháng, ca thi Portal (có phòng và địa điểm) thay cho bước ghép ca thi. Tin diễn đàn và tin trường báo nghỉ học, học bù hay đổi phòng được đọc trên máy, còn lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn thành ca thi trong **Lịch thi**: tin rõ ràng tự cập nhật lịch (có **Hoàn tác**), tin chưa chắc chờ bạn xác nhận. Việc tạo từ **Nhắc tôi về tin này** cũng tự dời hạn khi trường đăng tin gia hạn hay điều chỉnh. Bật tắt từng phần trong **Thông báo → Tuỳ chỉnh → Thay đổi lịch**. |
 | 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** tự tìm bài kế hoạch giảng dạy và học tập mới nhất của trường (đại trà hoặc đề án, theo chương trình bạn chọn) rồi mở trên trình duyệt. |
-| 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. |
+| 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. **Dành cho bạn** ẩn tin của khoa, chương trình hay khóa khác (khóa lấy từ mã số sinh viên trên Courses), ví dụ tin tốt nghiệp khi bạn chưa tới năm cuối. |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
 | 📌 **Ghim và xoá thông báo** | Giữ thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. Xoá riêng từng thông báo khỏi **Gần đây** bằng biểu tượng thùng rác. |
 | 🔄 **Tự làm mới** | Khi cửa sổ đang mở, danh sách bài tự cập nhật sau 5, 10, 15, 30 hoặc 60 phút (chọn trong **Cài đặt → Đồng bộ**, mặc định 5). Tác vụ nhắc hạn nền cũng theo chu kỳ này. |
@@ -90,6 +92,8 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
 
 ![Trang Deadline: bài sắp đến hạn xếp theo ngày, lịch tháng và bộ lọc trạng thái (dữ liệu mẫu)](docs/home-light.png)
+
+![Lịch lớn theo tuần: buổi học theo giờ, ca thi giữa tuần và hàng Hạn ghi từng deadline (dữ liệu mẫu)](docs/planner.png)
 
 <table>
   <tr>
@@ -114,7 +118,7 @@ Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho 
 
 | Hướng dẫn sử dụng | Tuỳ chỉnh thông báo |
 | --- | --- |
-| ![Tám mục hướng dẫn theo ba nhóm](docs/guide.png) | ![Bốn nguồn thông báo và giờ yên lặng](docs/notifications.png) |
+| ![Tám mục hướng dẫn theo ba nhóm](docs/guide.png) | ![Năm nguồn thông báo, gồm Thay đổi lịch, và giờ yên lặng](docs/notifications.png) |
 
 ![Thông báo gần đây theo ngày, mỗi dòng có nút ghim và xoá, cùng nút Đánh dấu tất cả đã đọc](docs/inbox.png)
 
@@ -126,7 +130,7 @@ CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập 
 |---|---|
 | **Ctrl+1 / 2 / 3 / 4** | Mở Hôm nay, Deadline, Lịch thi, Tin trường |
 | **/** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
-| **Esc** | Đóng chi tiết, đóng Cài đặt hoặc xoá tìm kiếm |
+| **Esc** | Đóng chi tiết, lịch lớn, Cài đặt hoặc xoá tìm kiếm |
 | **Ctrl+O** | Chọn tệp khi nộp bài |
 | **Ctrl+L** | Nhập nội dung bài nộp |
 | **Ctrl+R / Ctrl+D** | Xem lại bài nộp / xem lại bản nháp |
@@ -141,6 +145,7 @@ CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập 
 - **Bộ nhớ đệm PDF**. Ứng dụng giữ chữ và thông tin nguồn trong `news-ocr.json` (tối đa 10 MB), dùng lại trong 7 ngày và loại dữ liệu cũ khi cập nhật. Không lưu PDF hoặc ảnh trang. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá bộ nhớ đệm.
 - **Tài khoản và dữ liệu** trong Cài đặt cho phép đăng xuất từng nguồn hoặc tất cả. Ứng dụng đóng sau khi xác nhận. Đăng xuất giữ việc cá nhân và tin đã lưu. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá cả hai mà vẫn giữ ứng dụng. Phiên trong trình duyệt không thay đổi.
 - **Thông báo** cho phép lọc theo nguồn, đánh dấu đã đọc, ghim và xoá từng thông báo khỏi Gần đây (bản đã ghim vẫn giữ). Chấm xanh báo còn tin chưa đọc.
+- **Lịch thi** nhận thêm ca giảng viên đặt trên diễn đàn môn học (vấn đáp, seminar, thuyết trình, thi riêng), hiện với tên riêng như "Vấn đáp". Bài có một ca thì tự thêm, bài chia ca theo nhóm thì chờ bạn chọn ca của mình ở **Hôm nay**.
 - **Lịch thi:** môn chưa khớp lớp nằm ở mục **Chưa xếp ca** với ba lựa chọn **Chọn ca thi**, **Thi riêng** và **Không thi**. Môn đã có ca thì bấm vào môn rồi chọn **Không thi giữa kỳ** hoặc **Không thi cuối kỳ**. Muốn xem lại, mở **Đã ẩn** ở cuối danh sách và bấm **Hiện lại**. Khi đang lọc theo ngày hoặc tìm kiếm, số trong ngoặc chỉ tính các mục khớp bộ lọc.
 - **Tin trường:** chuyển từ **Dành cho bạn** sang **Tất cả** để xem cả các tin ngoài nhóm gợi ý. Chọn chủ đề hoặc nhập từ khoá để thu hẹp danh sách.
 - Trang đã tắt bằng công tắc không được tải, không hiện bài và không nhắc hạn. Khi bật lại, các bài và chủ đề mới đăng trong lúc tắt được báo gộp.
@@ -181,6 +186,8 @@ CourseFlow có máy chủ [MCP](https://modelcontextprotocol.io) chạy trên m�
 | `list_assignments` | Liệt kê bài còn hạn: mã bài, môn, hạn, trạng thái gần nhất. |
 | `get_assignment` | Đọc yêu cầu của một bài. |
 | `prepare_submission` | Đề xuất nội dung và tên tệp. Bạn chọn tệp thật và xác nhận trong CourseFlow. Yêu cầu hết hiệu lực sau 5 phút. |
+| `list_schedule_notices` | Đọc thời khoá biểu Portal và tin diễn đàn lớp gần đây (liên kết bị ẩn). |
+| `propose_schedule_change` | Đề xuất một thay đổi lịch học (nghỉ, học bù, đổi phòng) hoặc một ca thi giảng viên đặt (vấn đáp, seminar…). Thay đổi chỉ hiện ở **Hôm nay** để bạn áp dụng hoặc bỏ qua. |
 
 Trong ứng dụng AI, thêm máy chủ dùng stdio. Giữ CourseFlow đang mở và thay đường dẫn bằng của bạn:
 
@@ -209,6 +216,9 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Kế hoạch năm học** và **Chương trình đào tạo** chỉ đọc các trang công khai của trường khi bạn bấm, rồi mở kết quả trên trình duyệt. Không gửi dữ liệu của bạn.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
+- **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `courseflow-portal`. CourseFlow không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Không tự đồng bộ hay giữ phiên.
+- **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
+- **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.
 
 ## Phát triển

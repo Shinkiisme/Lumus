@@ -148,16 +148,24 @@ fn undated(
 }
 
 // One popup per run, however many items it found.
+// Notices keep " · " between the parts of their second line, which other code reads back. Shown
+// to the student, those parts are separated by commas instead.
+pub(crate) fn tidy(text: &str) -> String {
+    text.replace(" · ", ", ")
+}
+
 fn summary(batch: &[Notice]) -> Option<(String, String)> {
     const LINES: usize = 4;
     match batch {
         [] => None,
-        [(_, kind, body, ..)] => Some((kind.clone(), body.clone())),
+        [(_, kind, body, ..)] => Some((kind.clone(), tidy(body))),
         _ => {
             let mut lines: Vec<String> = batch
                 .iter()
                 .take(LINES)
-                .map(|(_, kind, body, ..)| format!("{kind}: {}", body.lines().next().unwrap_or("")))
+                .map(|(_, kind, body, ..)| {
+                    format!("{kind}: {}", tidy(body.lines().next().unwrap_or("")))
+                })
                 .collect();
             if batch.len() > LINES {
                 lines.push(format!("và {} thông báo khác", batch.len() - LINES));
@@ -701,6 +709,11 @@ mod tests {
         assert_eq!(pending.files.len(), 1);
         assert_eq!(pending.notices.len(), 1);
         assert!(pending.notices[0].2.starts_with("FIT · "));
+        // The stored form keeps its separator; the student sees commas.
+        assert_eq!(
+            tidy("Lab\nFIT · Hạn 23:59 · Nháp"),
+            "Lab\nFIT, Hạn 23:59, Nháp"
+        );
         pending
             .collect(1, Ok(None), &mut mask, |_, _, _| panic!())
             .unwrap();

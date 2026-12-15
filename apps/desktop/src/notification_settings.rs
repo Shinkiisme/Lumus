@@ -18,8 +18,8 @@ pub(super) enum Action {
 use Action::*;
 pub(super) struct Panel {
     pub(super) editing: bool,
-    prefs: Preferences,
-    folds: [Animation<bool>; 4],
+    pub(super) prefs: Preferences,
+    folds: [Animation<bool>; 5],
     transitions: std::collections::BTreeMap<Flag, Animation<bool>>,
     error: Option<&'static str>,
 }
@@ -234,7 +234,7 @@ impl App {
                 p.muted,
             ));
         }
-        let mut modes = row![].spacing(4).align_y(Center);
+        let mut modes = Vec::new();
         let mut description = "Bạn đang dùng các lựa chọn riêng.";
         for (mode, name, hint) in [
             (
@@ -259,12 +259,14 @@ impl App {
             if active {
                 description = hint;
             }
-            modes = modes.push(chip(name, active, Preset(mode)));
+            modes.push((name.to_owned(), active, Msg::Alerts(Preset(mode))));
         }
         controls.push(
-            container(column![modes, label(description, 14, p.muted)].spacing(6))
-                .padding([10, 14])
-                .into(),
+            container(
+                column![segmented(p, 92, modes), label(description, 14, p.muted)].spacing(10),
+            )
+            .padding([12, 14])
+            .into(),
         );
         view = view
             .push(p.settings_group(controls))
@@ -274,6 +276,7 @@ impl App {
             (Deadline, "Deadline", "draft"),
             (Exams, "Lịch thi", "clock"),
             (News, "Tin trường", "globe"),
+            (Lessons, "Thay đổi lịch", "refresh"),
             (Quiet, "Giờ yên lặng", "moon"),
         ]
         .into_iter()
@@ -304,6 +307,12 @@ impl App {
                     TOPICS.iter().filter(|(f, _)| prefs.has(*f)).count()
                 ),
                 Quiet => format!("{:02}:00 – {:02}:00", prefs.start, prefs.end),
+                Lessons => if prefs.has(LessonsAuto) {
+                    "Tự cập nhật"
+                } else {
+                    "Hỏi trước"
+                }
+                .into(),
                 _ => {
                     let (due, hours) = if group == Exams {
                         (DueExam, &prefs.exam_hours)
@@ -322,7 +331,7 @@ impl App {
                                 }
                             })
                             .collect::<Vec<_>>()
-                            .join(" · ")
+                            .join(", ")
                     } else {
                         String::new()
                     }
@@ -358,11 +367,16 @@ impl App {
             let mut card = column![head];
             if open > 0. {
                 let mut body = column![line(p.line)].spacing(4);
+                // Anything that is not a switch lines up with the text of the switches.
+                let inset = |el: El<'static>| container(el).padding([0, 12]);
                 if !prefs.has(group) {
-                    body = body.push(label(
-                        "Nhóm đang tắt. Bật công tắc bên trên để nhận thông báo.",
-                        14,
-                        p.muted,
+                    body = body.push(inset(
+                        label(
+                            "Nhóm đang tắt. Bật công tắc bên trên để nhận thông báo.",
+                            14,
+                            p.muted,
+                        )
+                        .into(),
                     ));
                 }
                 match group {
@@ -406,33 +420,60 @@ impl App {
                                 };
                                 times = times.push(chip(title, on.contains(&h), Hour(exam, h)));
                             }
-                            body = body.push(times);
+                            body = body.push(inset(times.into()));
                         }
                     }
                     News => {
                         let all = prefs.has(AllStudents);
-                        let scope = |name, on| {
-                            chip(name, on, Toggle(AllStudents))
-                                .on_press_maybe((!on).then_some(Msg::Alerts(Toggle(AllStudents))))
-                        };
-                        body = body.push(
-                            row![scope("Dành cho bạn", !all), scope("Tất cả", all)].spacing(4),
-                        );
+                        let toggle = || Msg::Alerts(Toggle(AllStudents));
+                        body = body.push(inset(segmented(
+                            p,
+                            100,
+                            vec![
+                                ("Dành cho bạn".into(), !all, toggle()),
+                                ("Tất cả".into(), all, toggle()),
+                            ],
+                        )));
                         for (f, title) in TOPICS {
                             body = body.push(option(f, title));
                         }
                         body = body
-                            .push(label(
-                                "Ưu tiên từ khoá ngoài bộ lọc · Ngăn cách bằng dấu phẩy",
-                                14,
-                                p.muted,
+                            .push(inset(
+                                label(
+                                    "Từ khoá ưu tiên ngoài bộ lọc, ngăn cách bằng dấu phẩy",
+                                    14,
+                                    p.muted,
+                                )
+                                .into(),
                             ))
-                            .push(
+                            .push(inset(
                                 text_input("Học bổng, TOEIC, đăng ký học phần", &prefs.keywords)
                                     .size(14)
                                     .padding(10)
-                                    .on_input(|s| Msg::Alerts(Keywords(s))),
-                            );
+                                    .on_input(|s| Msg::Alerts(Keywords(s)))
+                                    .into(),
+                            ));
+                    }
+                    Lessons => {
+                        body = body
+                            .push(option(
+                                LessonsAuto,
+                                "Tự cập nhật lịch học khi thông báo rõ ràng",
+                            ))
+                            .push(option(Moves, "Dời hạn việc tạo từ tin trường"));
+                        if prefs.has(Moves) {
+                            body = body.push(option(MovesAuto, "Tự dời hạn khi tin rõ ràng"));
+                        }
+                        body = body
+                            .push(option(ChangeAlert, "Báo lên máy khi lịch hoặc hạn thay đổi"))
+                            .push(inset(
+                                label(
+                                    "Đọc tin nghỉ học, học bù, đổi phòng và tin gia hạn trên máy. Khi tắt tự cập nhật, mọi thay đổi chờ bạn xác nhận ở Hôm nay.",
+                                    14,
+                                    p.muted,
+                                )
+                                .into(),
+                            ));
                     }
                     Quiet => {
                         let clock = |start, h: u32| {
@@ -445,7 +486,7 @@ impl App {
                             .spacing(6)
                         };
                         body = body
-                            .push(
+                            .push(inset(
                                 row![
                                     label("Từ", 14, p.muted),
                                     clock(true, prefs.start),
@@ -453,16 +494,20 @@ impl App {
                                     clock(false, prefs.end)
                                 ]
                                 .spacing(12)
-                                .align_y(Center),
-                            )
+                                .align_y(Center)
+                                .into(),
+                            ))
                             .push(option(
                                 Urgent,
                                 "Vẫn báo hạn nộp còn ≤ 1 giờ và ca thi còn ≤ 2 giờ",
                             ))
-                            .push(label(
-                                "Các thông báo khác chỉ xuất hiện trong Gần đây.",
-                                14,
-                                p.muted,
+                            .push(inset(
+                                label(
+                                    "Các thông báo khác chỉ xuất hiện trong Gần đây.",
+                                    14,
+                                    p.muted,
+                                )
+                                .into(),
                             ));
                     }
                     _ => unreachable!(),
@@ -470,7 +515,13 @@ impl App {
                 let mut block = container(body).padding([8, 12]).width(Fill);
                 if open < 1. {
                     block = block
-                        .max_height(open * if group == News { 420. } else { 190. })
+                        .max_height(
+                            open * match group {
+                                News => 420.,
+                                Lessons => 300.,
+                                _ => 190.,
+                            },
+                        )
                         .clip(true);
                 }
                 card = card.push(block);

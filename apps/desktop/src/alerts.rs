@@ -25,7 +25,14 @@ pub enum Flag {
     Forum,
     Quiet,
     Urgent,
+    // Lesson changes and deadlines moved by later posts; they stay as they are when a preset is picked.
+    Lessons,
+    LessonsAuto,
+    Moves,
+    MovesAuto,
+    ChangeAlert,
 }
+const CHANGES: [Flag; 5] = [Lessons, LessonsAuto, Moves, MovesAuto, ChangeAlert];
 use Flag::*;
 pub const TOPICS: [(Flag, &str); 7] = [
     (Academic, "Học vụ"),
@@ -50,6 +57,9 @@ pub struct Preferences {
     pub keywords: String,
     pub start: u32,
     pub end: u32,
+    // 1 once the schedule-change switches exist, so older settings get them turned on.
+    #[serde(default)]
+    pub version: u8,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -60,14 +70,17 @@ impl Default for Preferences {
             keywords: String::new(),
             start: 23,
             end: 7,
+            version: 1,
         };
+        p.flags.extend(CHANGES);
         p.preset(Mode::Balanced);
         p
     }
 }
 impl Preferences {
     pub fn preset(&mut self, m: Mode) {
-        self.flags.retain(|f| matches!(f, Quiet | Urgent));
+        self.flags
+            .retain(|f| matches!(f, Quiet | Urgent) || CHANGES.contains(f));
         self.flags.extend([
             Enabled,
             Deadline,
@@ -91,6 +104,13 @@ impl Preferences {
             self.exam_hours.extend([168, 72]);
         }
     }
+    fn upgraded(mut self) -> Self {
+        if self.version < 1 {
+            self.flags.extend(CHANGES);
+            self.version = 1;
+        }
+        self
+    }
     pub fn has(&self, f: Flag) -> bool {
         self.flags.contains(&f)
     }
@@ -110,6 +130,7 @@ impl Preferences {
             Ok(bytes) => serde_json::from_slice::<Self>(&bytes)
                 .ok()
                 .filter(|p| p.start < 24 && p.end < 24)
+                .map(Self::upgraded)
                 .ok_or("Không đọc được tuỳ chỉnh thông báo."),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(_) => Err("Không đọc được tuỳ chỉnh thông báo."),
@@ -143,8 +164,17 @@ mod tests {
         let mut p = Preferences::default();
         p.flags.insert(Quiet);
         assert!(p.quiet(23) && p.quiet(6) && !p.quiet(7));
+        p.flags.remove(&MovesAuto);
         p.preset(Mode::Minimal);
         assert!(!p.has(News) && !p.has(Forum) && p.has(Quiet));
+        assert!(p.has(Lessons) && !p.has(MovesAuto));
+        // Settings saved before these switches existed get them on; a later choice is kept.
+        let old: Preferences = serde_json::from_str(
+            r#"{"flags":["Enabled"],"task_hours":[],"exam_hours":[],"keywords":"","start":23,"end":7}"#,
+        )
+        .unwrap();
+        assert!(old.upgraded().has(ChangeAlert));
+        assert!(!p.clone().upgraded().has(MovesAuto));
         p.preset(Mode::Full);
         assert_eq!(window(72 * 3600, &p.task_hours), 72);
         assert_eq!(window(3600, &p.task_hours), 1);

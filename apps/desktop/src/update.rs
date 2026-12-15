@@ -226,9 +226,7 @@ impl App {
             .settings_btn(now, Msg::Update(Action::Check))
             .on_press_maybe(press)
             .width(Fill);
-        let note = format!(
-            "Tự kiểm tra mỗi ngày một lần bằng cách hỏi GitHub bản mới nhất. Không gửi thông tin cá nhân. Đang dùng {CURRENT}."
-        );
+        let note = "Hỏi GitHub mỗi ngày một lần xem có bản mới. Không gửi thông tin cá nhân.";
         column![
             p.settings_group(vec![
                 p.settings_btn(auto, Msg::Update(Action::Toggle))

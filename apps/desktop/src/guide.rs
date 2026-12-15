@@ -62,12 +62,12 @@ const SLIDES: [(&str, &str); 3] = [
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim).\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext), và chỉ tìm kế hoạch năm học hoặc chương trình đào tạo khi bạn bấm vào đó. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. CourseFlow nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB, không lưu PDF hay ảnh trang. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext), và chỉ tìm kế hoạch năm học hoặc chương trình đào tạo khi bạn bấm vào đó. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, CourseFlow không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. CourseFlow nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB, không lưu PDF hay ảnh trang. Việc lọc tin theo từ khoá, theo khóa học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
@@ -89,22 +89,22 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "Trong Cài đặt, chọn Kết nối bên cạnh từng trang. Đăng nhập bằng trình duyệt và cho phép mở CourseFlow. Khi phiên hết hạn, chọn Đăng nhập lại. Tắt một trang sẽ ẩn bài và ngừng nhắc hạn từ trang đó. Cũng ở đây, mục Tự làm mới chọn sau bao nhiêu phút danh sách tự cập nhật khi cửa sổ đang mở (5 đến 60 phút). Tác vụ nhắc hạn nền theo cùng chu kỳ.",
+        "Trong Cài đặt, chọn Kết nối bên cạnh từng trang. Đăng nhập bằng trình duyệt và cho phép mở CourseFlow. Khi phiên hết hạn, chọn Đăng nhập lại. Tắt một trang sẽ ẩn bài và ngừng nhắc hạn từ trang đó. Cũng ở đây, mục Tự làm mới chọn sau bao nhiêu phút danh sách tự cập nhật khi cửa sổ đang mở (5 đến 60 phút). Tác vụ nhắc hạn nền theo cùng chu kỳ.\n\nMỗi học kỳ, bấm Lấy từ Portal một lần rồi đăng nhập Portal HCMUS trong cửa sổ mới (tự giải CAPTCHA). Thời khoá biểu và lịch thi của bạn sẽ hiện ở Hôm nay, lịch bên cạnh và Lịch thi. Chọn Tuần ở đầu lịch để xem thời khoá biểu theo giờ cùng deadline và ca thi, hoặc bấm nút phóng to ở góc lịch để mở lịch lớn giữa màn hình. Khi tin diễn đàn hoặc tin trường báo nghỉ học, học bù hay đổi phòng, Hôm nay sẽ hiện mục Thay đổi lịch: tin rõ ràng được áp dụng ngay và có nút Hoàn tác, tin chưa chắc chờ bạn bấm Áp dụng hoặc Bỏ qua. Lịch vấn đáp, seminar, thuyết trình hay thi riêng giảng viên đăng trên diễn đàn môn học cũng được thêm vào Lịch thi theo cách đó; bài chia nhiều ca theo nhóm thì bạn chọn Áp dụng cho ca của mình. Việc bạn tạo bằng Nhắc tôi về tin này cũng được dời hạn theo cách đó khi trường đăng tin gia hạn hoặc điều chỉnh. Bật tắt từng phần, kể cả việc tự cập nhật và thông báo khi lịch thay đổi, trong Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
         "Mở Cài đặt",
     ),
     (
         "Quản lý deadline",
-        "Hôm nay gom việc cần làm trong ngày (tính tới 5 giờ sáng hôm sau), bài đã quá hạn, ca thi hôm nay và ngày mai, thông báo chưa đọc và việc của ngày mai. Bấm một dòng để mở bài.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
+        "Hôm nay gom việc cần làm trong ngày (tính tới 5 giờ sáng hôm sau), bài đã quá hạn, buổi học còn lại, ca thi hôm nay và ngày mai, thông báo chưa đọc và việc của ngày mai. Buổi học đã xong tự ẩn. Khi hôm nay đã xong, trang cho xem buổi học ngày mai kèm giờ và phòng, cùng mục Làm trước cho tuần này. Bấm một dòng để mở bài.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
         "Mở Deadline",
     ),
     (
         "Thiết lập lịch thi",
-        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở bài kế hoạch giảng dạy và học tập mới nhất của trường.",
+        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học được thêm vào đây với tên riêng, ví dụ Vấn đáp. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở bài kế hoạch giảng dạy và học tập mới nhất của trường.",
         "Mở Lịch thi",
     ),
     (
         "Theo dõi tin trường",
-        "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
+        "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khóa khác; khóa lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
         "Mở Tin trường",
     ),
     (
@@ -126,7 +126,7 @@ const KEYS: [(&str, &[&str]); 8] = [
     ("Tin trường", &["Ctrl", "4"]),
     ("Cài đặt", &["Ctrl", ","]),
     ("Tìm kiếm", &["/"]),
-    ("Quay lại", &["Esc"]),
+    ("Quay lại hoặc đóng lịch lớn", &["Esc"]),
     ("Đổi trang trong phần giới thiệu", &["←", "→"]),
 ];
 fn keys(p: Colors) -> El<'static> {
@@ -416,7 +416,7 @@ impl App {
         let caption = |name| label(name, 14, c.muted).font(BOLD);
         let demo = match i {
             0 => column![
-                caption("Sắp đến hạn · Ví dụ"),
+                caption("Sắp đến hạn (ví dụ)"),
                 sample(0, "draft", "Nộp bài thực hành", "Hôm nay"),
                 line(p.line),
                 sample(3, "clock", "Thi Cơ sở dữ liệu", "Ngày mai")
@@ -436,8 +436,8 @@ impl App {
                 .padding(row_padding(9., 0., row_stage(t, 3)))
             ],
             _ => column![
-                caption("Hôm nay · Ví dụ"),
-                sample(0, "draft", "Lab 05 · Cây nhị phân", "21:00"),
+                caption("Hôm nay (ví dụ)"),
+                sample(0, "draft", "Lab 05: Cây nhị phân", "21:00"),
                 line(p.line),
                 sample(3, "db", "Truy vấn SQL nâng cao", "23:59")
             ],

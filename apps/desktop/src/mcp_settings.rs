@@ -20,6 +20,7 @@ pub(super) enum Action {
     List,
     Details,
     Prepare,
+    Schedule,
 }
 #[derive(Default)]
 pub(super) struct Settings {
@@ -48,6 +49,7 @@ impl App {
             List => next.list = !next.list,
             Details => next.details = !next.details,
             Prepare => next.prepare = !next.prepare,
+            Schedule => next.schedule = !next.schedule,
         }
         if !self.preview
             && let Err(e) = next.save()
@@ -97,7 +99,7 @@ impl App {
         .spacing(16)
         .max_width(680);
         if self.preview {
-            page = page.push(label("Dữ liệu mẫu · Không mở kết nối thật.", 14, p.muted));
+            page = page.push(label("Dữ liệu mẫu. Không mở kết nối thật.", 14, p.muted));
         }
         if let Some(e) = self.ai.error {
             page = page.push(label(e, 14, p.danger))
@@ -107,8 +109,13 @@ impl App {
                 option("Xem danh sách bài tập và hạn nộp", a.list, List),
                 option("Đọc yêu cầu của bài tập", a.details, Details),
                 option("Chuẩn bị bài để tôi duyệt", a.prepare, Prepare),
+                option(
+                    "Đọc thông báo lớp và đề xuất đổi lịch học",
+                    a.schedule,
+                    Schedule,
+                ),
             ]);
-            let review = "Bạn chọn tệp và xác nhận trong CourseFlow trước khi gửi. Trợ lý không thể tự nộp bài.";
+            let review = "Bạn chọn tệp và xác nhận trong CourseFlow trước khi gửi. Trợ lý không thể tự nộp bài. Đề xuất đổi lịch học chỉ hiện ở trang Hôm nay để bạn áp dụng hoặc bỏ qua.";
             let instructions = "Giữ CourseFlow mở. Trong ứng dụng AI, thêm máy chủ MCP kiểu stdio với đường dẫn CourseFlow và đối số --mcp. Khởi động lại kết nối sau khi đổi quyền.";
             page = page
                 .push(column![label("Quyền của trợ lý", 16, p.ink).font(BOLD), options].spacing(8))

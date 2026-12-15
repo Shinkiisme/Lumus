@@ -374,7 +374,7 @@ pub fn add_quizzes(items: &mut Vec<Item>, site: Site, list: &Value, data: &Value
             site,
             id: id | QUIZ,
             team: false,
-            title: format!("Quiz · {title}"),
+            title: format!("Quiz: {title}"),
             course: course.into(),
             due: due.with_timezone(&Local).naive_local(),
             status: Status::Pending,

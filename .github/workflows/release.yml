@@ -48,7 +48,7 @@ jobs:
           NOTES: |
             **Windows 64-bit:** tải `CourseFlow-Setup.exe` rồi chạy. Đã kèm Tesseract và Poppler. Tệp `CourseFlow-Windows-PDF-Sources.zip` chỉ dành cho người cần mã nguồn của các thành phần bên thứ ba. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
-            **Linux x86_64:** cần glibc 2.39 trở lên (Ubuntu 24.04, Fedora 40, Arch), systemd 254, `notify-send` 0.8, OpenSSL 3 và một kho khóa Secret Service.
+            **Linux x86_64:** cần glibc 2.39 trở lên (Ubuntu 24.04, Fedora 40, Arch), systemd 254, `notify-send` 0.8, OpenSSL 3 và một kho khóa Secret Service. Lấy thời khoá biểu từ Portal cần thêm WebKitGTK 4.1 (`webkit2gtk-4.1`).
 
             ```sh
             tar -xzf CourseFlow-Linux-x86_64.tar.gz

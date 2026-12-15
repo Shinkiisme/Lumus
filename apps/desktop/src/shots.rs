@@ -11,7 +11,7 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 9] = [
+const SCENES: [&str; 10] = [
     "today",
     "home",
     "detail",
@@ -21,6 +21,7 @@ const SCENES: [&str; 9] = [
     "notifications",
     "submit-compose",
     "submit-review",
+    "planner",
 ];
 
 impl Run {
@@ -73,6 +74,10 @@ impl App {
         run.ready = true;
         let name = SCENES[run.scene];
         self.dark = false;
+        // Today shows the timetable by the hour; the planner opens on the week with an exam.
+        self.calendar_week = matches!(name, "today" | "planner");
+        self.calendar_date =
+            self.now.date() + chrono::Days::new(if name == "planner" { 1 } else { 0 });
         // Leave whatever the last screen opened.
         let mut tasks = vec![
             self.update(Msg::Guide(guide::Action::Close)),
@@ -83,6 +88,10 @@ impl App {
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
             "today" => send(self, Msg::Section(TODAY)),
+            "planner" => {
+                send(self, Msg::Section(TODAY));
+                send(self, Msg::Planner);
+            }
             "home" => send(self, Msg::Section(ASSIGNMENTS)),
             "detail" => send(self, Msg::Detail(key)),
             "inbox" => send(self, Msg::Inbox),

@@ -1,0 +1,1349 @@
+// Lesson changes read from forum posts and school news: a cancelled lesson, a make-up lesson or a
+// new room. Also new deadlines for tasks made from school news, when a later post moves them. A change that passes every check below applies on its own and can be undone; anything
+// less certain waits for the student to accept it.
+use super::*;
+use chrono::NaiveTime;
+use personal::Hint;
+use portal::Class;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Kind {
+    Off,
+    Makeup,
+    Room,
+    // A task made from school news gets the deadline `start` on `date`.
+    Due,
+    // An exam, oral exam or seminar a lecturer set in the course forum, at `start` on `date`.
+    Exam,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum State {
+    Pending,
+    Applied,
+    Dismissed,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct Adjust {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub kind: Kind,
+    pub date: NaiveDate,
+    // A room change from `date` on, rather than for that day only.
+    pub lasting: bool,
+    pub start: Option<NaiveTime>,
+    pub end: Option<NaiveTime>,
+    pub room: String,
+    pub quote: String,
+    pub link: String,
+    pub state: State,
+    // Applied without asking, so the student is told and offered an undo.
+    pub auto: bool,
+    // For a deadline: the task, and the deadline it had before ("hh:mm dd/mm/yyyy").
+    #[serde(default)]
+    pub task: u64,
+    #[serde(default)]
+    pub before: String,
+    // For an exam: what it is ("Vấn đáp", "Seminar"), and whether it is the midterm.
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub mid: bool,
+}
+// The text of one notice, and the course it was posted in when it came from a Courses forum.
+pub(super) struct Source<'a> {
+    pub title: &'a str,
+    pub text: &'a str,
+    pub course: Option<&'a str>,
+    pub link: &'a str,
+    pub day: NaiveDate,
+}
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Action {
+    Accept(usize),
+    Dismiss(usize),
+}
+
+fn path() -> std::path::PathBuf {
+    platform::data_dir().join("lesson-changes.json")
+}
+pub(super) fn load() -> Vec<Adjust> {
+    fs::read(path())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+pub(super) fn save(list: &[Adjust]) {
+    if let Ok(bytes) = serde_json::to_vec(list)
+        && (fs::create_dir_all(platform::data_dir()).is_err()
+            || reminders::save(&path(), &bytes).is_err())
+    {
+        eprintln!("Không lưu được thay đổi lịch học.");
+    }
+}
+
+const OFF: [&str; 10] = [
+    "nghi hoc",
+    "tam nghi",
+    "cho nghi",
+    "lop nghi",
+    "duoc nghi",
+    "se nghi",
+    "nghi buoi",
+    "nghi 1 buoi",
+    "nghi mot buoi",
+    "huy buoi",
+];
+const MAKEUP: [&str; 4] = ["hoc bu", "day bu", "bu buoi", "bu tiet"];
+const ROOM: [&str; 6] = [
+    "doi phong",
+    "chuyen phong",
+    "chuyen sang phong",
+    "chuyen qua phong",
+    "doi sang phong",
+    "phong hoc moi",
+];
+const ONLINE: [&str; 4] = [
+    "hoc online",
+    "hoc truc tuyen",
+    "day online",
+    "day truc tuyen",
+];
+
+// Lowercase without accents, one character for each character of the original.
+fn fold(s: &str) -> (Vec<char>, String) {
+    use unicode_normalization::UnicodeNormalization;
+    let original: Vec<char> = s.chars().collect();
+    let folded = original
+        .iter()
+        .map(|&c| match c {
+            'đ' | 'Đ' => 'd',
+            c => c
+                .to_string()
+                .nfd()
+                .next()
+                .unwrap_or(c)
+                .to_lowercase()
+                .next()
+                .unwrap_or(c),
+        })
+        .collect();
+    (original, folded)
+}
+fn regex(pattern: &str) -> regex_lite::Regex {
+    regex_lite::Regex::new(pattern).unwrap()
+}
+static DATE: LazyLock<regex_lite::Regex> = LazyLock::new(|| {
+    regex(r"(\d{1,2})\s*/\s*(\d{1,2})(?:\s*/\s*(\d{4}|\d{2}))?|(\d{1,2})[.-](\d{1,2})[.-](\d{4})")
+});
+static PERIODS: LazyLock<regex_lite::Regex> =
+    LazyLock::new(|| regex(r"tiet\s*(\d{1,2})\s*(?:-|den|toi|->)\s*(\d{1,2})"));
+static CLOCK: LazyLock<regex_lite::Regex> =
+    LazyLock::new(|| regex(r"\b(\d{1,2})(?:[hg](\d{2})?|:(\d{2}))\b"));
+static ROOM_AFTER: LazyLock<regex_lite::Regex> =
+    LazyLock::new(|| regex(r"phong\s+(?:hoc\s+)?(?:so\s+)?(?:la\s+)?(?:moi\s+)?(?:la\s+)?"));
+
+// Dates written in the sentence; a year left out is the one that puts the day nearest the post.
+fn dates(folded: &str, posted: NaiveDate) -> Vec<NaiveDate> {
+    dated(folded, posted).into_iter().map(|d| d.2).collect()
+}
+// The same, with where each is written.
+fn dated(folded: &str, posted: NaiveDate) -> Vec<(usize, usize, NaiveDate)> {
+    let mut found: Vec<(usize, usize, NaiveDate)> = vec![];
+    for c in DATE.captures_iter(folded) {
+        let whole = c.get(0).unwrap();
+        // "NĐH5.7" and "E2-07" are rooms, not days.
+        if folded[..whole.start()]
+            .chars()
+            .next_back()
+            .is_some_and(|p| p.is_alphanumeric() || p == '.')
+        {
+            continue;
+        }
+        let (d, m, y) = match c.get(1) {
+            Some(d) => (d, c.get(2).unwrap(), c.get(3)),
+            None => (c.get(4).unwrap(), c.get(5).unwrap(), c.get(6)),
+        };
+        let (Ok(d), Ok(m)) = (d.as_str().parse(), m.as_str().parse()) else {
+            continue;
+        };
+        let day = match y.and_then(|y| y.as_str().parse::<i32>().ok()) {
+            Some(y) => NaiveDate::from_ymd_opt(if y < 100 { 2000 + y } else { y }, m, d),
+            None => [posted.year(), posted.year() + 1]
+                .into_iter()
+                .filter_map(|y| NaiveDate::from_ymd_opt(y, m, d))
+                .find(|day| *day >= posted - chrono::Days::new(30)),
+        };
+        if let Some(day) = day
+            && !found.iter().any(|d| d.2 == day)
+        {
+            found.push((whole.start(), whole.end(), day));
+        }
+    }
+    found
+}
+fn room(original: &[char], folded: &str) -> Option<String> {
+    ROOM_AFTER.find_iter(folded).find_map(|m| {
+        let from = folded[..m.end()].chars().count();
+        let token: String = original[from..]
+            .iter()
+            .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'))
+            .collect();
+        let token = token.trim_end_matches(['.', ':', '-']);
+        (token.chars().any(|c| c.is_ascii_digit()) && token.len() <= 16).then(|| token.to_owned())
+    })
+}
+fn time(folded: &str, class: &Class) -> Option<(NaiveTime, NaiveTime)> {
+    if let Some(c) = PERIODS.captures(folded) {
+        return portal::hours(&class.room, c[1].parse().ok()?, c[2].parse().ok()?);
+    }
+    let start = clock(folded)?;
+    Some((start, start + (class.end - class.start)))
+}
+
+// What a notice says about the student's lessons. Nothing when it cannot be tied to one course.
+pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
+    let codes: BTreeSet<&str> = classes.iter().map(|c| c.code.as_str()).collect();
+    let text = format!("{}\n{}", source.title, source.text);
+    let in_post: Vec<&str> = match source.course {
+        // A forum post belongs to the Courses course it was posted in.
+        Some(course) => {
+            let course = normalize(course);
+            codes
+                .iter()
+                .copied()
+                .filter(|code| {
+                    course.contains(&code.to_lowercase())
+                        || classes
+                            .iter()
+                            .any(|c| c.code == *code && course.contains(&normalize(&c.name)))
+                })
+                .collect()
+        }
+        None => codes
+            .iter()
+            .copied()
+            .filter(|code| text.contains(code))
+            .collect(),
+    };
+    if in_post.is_empty() {
+        return vec![];
+    }
+    let mut found = vec![];
+    for sentence in text.split(['\n', ';']).flat_map(|line| line.split(". ")) {
+        let (original, folded) = fold(sentence);
+        let has = |words: &[&str]| words.iter().any(|w| folded.contains(w));
+        let first = |words: &[&str]| words.iter().filter_map(|w| folded.find(w)).min();
+        let makeup = first(&MAKEUP);
+        let moved = first(&ROOM).or(if makeup.is_none() {
+            first(&ONLINE)
+        } else {
+            None
+        });
+        let mut marks: Vec<(usize, Kind)> = [
+            (makeup, Kind::Makeup),
+            (moved, Kind::Room),
+            (first(&OFF), Kind::Off),
+        ]
+        .into_iter()
+        .filter_map(|(at, kind)| Some((at?, kind)))
+        .collect();
+        if marks.is_empty() {
+            continue;
+        }
+        marks.sort_by_key(|m| m.0);
+        // School news names its courses; a sentence naming one narrows the post down to it.
+        let named: Vec<&str> = in_post
+            .iter()
+            .copied()
+            .filter(|code| sentence.contains(code))
+            .collect();
+        let targets = if named.is_empty() { &in_post } else { &named };
+        let new_room = if has(&ONLINE) {
+            Some("Trực tuyến".to_owned())
+        } else {
+            room(&original, &folded)
+        };
+        let quote = sentence.trim().chars().take(240).collect::<String>();
+        for (i, &(at, kind)) in marks.iter().enumerate() {
+            // "Ngày 16/12 lớp nghỉ, học bù ngày 19/12": each kind takes the days written after it,
+            // or else those just before it.
+            let end = marks.get(i + 1).map_or(folded.len(), |m| m.0);
+            let begin = if i == 0 { 0 } else { marks[i - 1].0 };
+            let mut days = dates(&folded[at..end], source.day);
+            if days.is_empty() {
+                days = dates(&folded[begin..at], source.day);
+            }
+            for &code in targets {
+                let own: Vec<&Class> = classes.iter().filter(|c| c.code == code).collect();
+                let class = own[0];
+                // School news covers many classes of a course; it must name the student's own.
+                let group_ok = source.course.is_some()
+                    || own
+                        .iter()
+                        .any(|c| !c.group.is_empty() && sentence.contains(c.group.as_str()));
+                let sure = targets.len() == 1 && group_ok;
+                let mut add =
+                    |date, lasting, slot: Option<(NaiveTime, NaiveTime)>, room: &str, ok| {
+                        let id = format!("{}|{code}|{kind:?}|{date}", source.link);
+                        found.push(Adjust {
+                            id,
+                            code: code.into(),
+                            name: class.name.clone(),
+                            kind,
+                            date,
+                            lasting,
+                            start: slot.map(|s| s.0),
+                            end: slot.map(|s| s.1),
+                            room: room.into(),
+                            quote: quote.clone(),
+                            link: source.link.into(),
+                            state: if sure && ok {
+                                State::Applied
+                            } else {
+                                State::Pending
+                            },
+                            auto: sure && ok,
+                            task: 0,
+                            before: String::new(),
+                            label: String::new(),
+                            mid: false,
+                        });
+                    };
+                match kind {
+                    Kind::Off => {
+                        for &day in &days {
+                            let ok = own.iter().any(|c| c.on(day));
+                            add(day, false, None, "", ok);
+                        }
+                    }
+                    Kind::Makeup => {
+                        let Some(&day) = days.first() else { continue };
+                        let slot = time(&folded, class);
+                        let ok = days.len() == 1
+                            && slot.is_some()
+                            && new_room.is_some()
+                            && day >= class.from
+                            && day <= class.until + chrono::Days::new(21);
+                        add(day, false, slot, new_room.as_deref().unwrap_or(""), ok);
+                    }
+                    Kind::Room => {
+                        let Some(new_room) = &new_room else { continue };
+                        // "từ ngày 30/9" moves the room for good; "ngày 17/12" only that day.
+                        let lasting = days.is_empty() || folded.contains("tu ngay");
+                        let day = days.first().copied().unwrap_or(source.day);
+                        let ok = days.len() <= 1
+                            && if lasting {
+                                own.len() == 1
+                            } else {
+                                own.iter().filter(|c| c.on(day)).count() == 1
+                            };
+                        add(day, lasting, None, new_room, ok);
+                    }
+                    Kind::Due | Kind::Exam => {}
+                }
+            }
+        }
+    }
+    found.extend(exams(source, classes));
+    found
+}
+
+// What a forum post sets as an exam, and the name it goes by; the first that matches wins.
+const EXAM: [(&str, &str); 16] = [
+    ("van dap", "Vấn đáp"),
+    ("seminar", "Seminar"),
+    ("thuyet trinh", "Thuyết trình"),
+    ("bao ve do an", "Bảo vệ đồ án"),
+    ("bao cao do an", "Báo cáo đồ án"),
+    ("bao cao", "Báo cáo"),
+    ("thi thuc hanh", "Thi thực hành"),
+    ("kiem tra thuc hanh", "Thi thực hành"),
+    ("thi giua ky", "Thi giữa kỳ"),
+    ("kiem tra giua ky", "Thi giữa kỳ"),
+    ("thi cuoi ky", "Thi cuối kỳ"),
+    ("kiem tra cuoi ky", "Thi cuối kỳ"),
+    ("thi rieng", "Thi riêng"),
+    ("lich thi", "Thi riêng"),
+    ("bai kiem tra", "Kiểm tra"),
+    ("kiem tra tren lop", "Kiểm tra"),
+];
+// Lines about handing work in, not sitting an exam.
+const HAND_IN: [&str; 4] = ["han nop", "nop bai", "deadline", "nop truoc"];
+// Exams a lecturer announces in their course forum. Each line with a day and a time is one sitting;
+// a post with only one applies on its own, one with several (one per group) waits for the student.
+fn exams(source: &Source, classes: &[Class]) -> Vec<Adjust> {
+    let Some(course) = source.course else {
+        return vec![];
+    };
+    let course = normalize(course);
+    let own: Vec<&Class> = classes
+        .iter()
+        .filter(|c| course.contains(&c.code.to_lowercase()) || course.contains(&normalize(&c.name)))
+        .collect();
+    // A forum shared by two of the student's courses cannot say whose exam it is.
+    let Some(class) = own.first().filter(|c| own.iter().all(|o| o.code == c.code)) else {
+        return vec![];
+    };
+    let (_, title) = fold(source.title);
+    let (_, text) = fold(source.text);
+    let Some((word, name)) = EXAM
+        .iter()
+        .find(|(w, _)| title.contains(w))
+        .or_else(|| EXAM.iter().find(|(w, _)| text.contains(w)))
+    else {
+        return vec![];
+    };
+    let mut found: Vec<Adjust> = vec![];
+    for line in source.text.split(['\n', ';']).flat_map(|l| l.split(". ")) {
+        let (original, folded) = fold(line);
+        let named = EXAM.iter().any(|(w, _)| folded.contains(w));
+        let lesson = [&OFF[..], &MAKEUP, &ROOM, &ONLINE]
+            .concat()
+            .iter()
+            .any(|w| folded.contains(w));
+        // A make-up lesson in a post that also mentions the exams is still a lesson.
+        if HAND_IN.iter().any(|w| folded.contains(w)) || (lesson && !named) {
+            continue;
+        }
+        let days = dated(&folded, source.day);
+        for (i, &(from, to, day)) in days.iter().enumerate() {
+            // "ngày 18/12 lúc 8h" or "8h ngày 18/12": the time after the day, else the one before it.
+            let next = days.get(i + 1).map_or(folded.len(), |d| d.0);
+            let prev = if i == 0 { 0 } else { days[i - 1].1 };
+            let Some(start) = clock(&folded[to..next]).or_else(|| clock(&folded[prev..from]))
+            else {
+                continue;
+            };
+            if day < source.day
+                || found
+                    .iter()
+                    .any(|a| a.date == day && a.start == Some(start))
+            {
+                continue;
+            }
+            found.push(Adjust {
+                id: format!("{}|{}|Exam|{day}|{start}", source.link, class.code),
+                code: class.code.clone(),
+                name: class.name.clone(),
+                kind: Kind::Exam,
+                date: day,
+                lasting: false,
+                start: Some(start),
+                end: None,
+                room: room(&original, &folded).unwrap_or_default(),
+                quote: line.trim().chars().take(240).collect(),
+                link: source.link.into(),
+                // Applies alone only when the title or the line itself says it is an exam.
+                auto: named || title.contains(word),
+                state: State::Pending,
+                task: 0,
+                before: String::new(),
+                label: (*name).into(),
+                mid: word.contains("giua ky"),
+            });
+        }
+    }
+    match found.as_mut_slice() {
+        [one] if one.auto => one.state = State::Applied,
+        all => all.iter_mut().for_each(|a| a.auto = false),
+    }
+    found
+}
+fn clock(folded: &str) -> Option<NaiveTime> {
+    let c = CLOCK.captures(folded)?;
+    let minute = c
+        .get(2)
+        .or(c.get(3))
+        .map_or(Some(0), |m| m.as_str().parse().ok())?;
+    NaiveTime::from_hms_opt(c[1].parse().ok()?, minute, 0)
+}
+
+const UPDATE: [&str; 12] = [
+    "dieu chinh",
+    "gia han",
+    "lui han",
+    "doi han",
+    "thay doi",
+    "cap nhat",
+    "keo dai",
+    "dinh chinh",
+    "doi lich",
+    "doi thoi gian",
+    "lui thoi gian",
+    "bo sung thoi gian",
+];
+// Words that say nothing about what a post is about.
+const COMMON: [&str; 24] = [
+    "thong", "bao", "ve", "viec", "cua", "cho", "cac", "va", "nam", "hoc", "ky", "sinh", "vien",
+    "dieu", "chinh", "gia", "han", "thay", "doi", "cap", "nhat", "lan", "ke", "hoach",
+];
+fn words(title: &str) -> BTreeSet<String> {
+    normalize(title)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() > 1 && !COMMON.contains(w))
+        .map(str::to_owned)
+        .collect()
+}
+// A task made from school news, and the posts read since: (title, text, link, day posted).
+pub(super) type Post<'a> = (&'a str, &'a str, &'a str, NaiveDate);
+// The deadline a later post about the same thing gives a task made from news. It applies on its
+// own only when the new post's title nearly repeats the old one and says it changes something.
+pub(super) fn due_change(
+    (task, name, due, link, topic): (u64, &str, &str, &str, &str),
+    posts: &[Post],
+    now: NaiveDateTime,
+) -> Option<Adjust> {
+    let current = exams::typed(due)?;
+    let origin = posts.iter().find(|p| p.2 == link);
+    let topic = if !topic.is_empty() {
+        topic
+    } else {
+        origin.map_or(name, |p| p.0)
+    };
+    let topic = words(topic);
+    if topic.len() < 2 {
+        return None;
+    }
+    let mut best: Option<(NaiveDate, Adjust)> = None;
+    for &(title, text, post_link, day) in posts {
+        if post_link == link || origin.is_some_and(|o| day < o.3) {
+            continue;
+        }
+        let share = topic.intersection(&words(title)).count() as f32 / topic.len() as f32;
+        let head = normalize(title);
+        let lead: String = text.chars().take(3000).collect();
+        let says = |s: &str| UPDATE.iter().any(|w| s.contains(w));
+        if share < 0.5 || !(says(&head) || says(&normalize(&lead))) {
+            continue;
+        }
+        let hints: Vec<Hint> = personal::deadlines(title, text, now)
+            .into_iter()
+            .filter(|h| !h.expired)
+            .collect();
+        let days: BTreeSet<&str> = hints.iter().map(|h| h.date.as_str()).collect();
+        // The old deadline still stands, or the post names several and cannot be read alone.
+        if days.len() != 1 || days.contains(current.format("%d/%m/%Y").to_string().as_str()) {
+            continue;
+        }
+        let h = hints
+            .iter()
+            .find(|h| !h.time.is_empty())
+            .unwrap_or(&hints[0]);
+        let time = if h.time.is_empty() {
+            current.format("%H:%M").to_string()
+        } else {
+            h.time.clone()
+        };
+        let Some(at) = exams::typed(&format!("{time} {}", h.date)) else {
+            continue;
+        };
+        if best.as_ref().is_some_and(|(d, _)| *d >= day) {
+            continue;
+        }
+        let sure = share >= 0.8 && says(&head);
+        let new_due = format!("{time} {}", h.date);
+        best = Some((
+            day,
+            Adjust {
+                id: format!("due|{task}|{post_link}|{new_due}"),
+                code: String::new(),
+                name: name.to_owned(),
+                kind: Kind::Due,
+                date: at.date(),
+                lasting: false,
+                start: Some(at.time()),
+                end: None,
+                room: String::new(),
+                quote: h.quote.chars().take(240).collect(),
+                link: post_link.to_owned(),
+                state: if sure { State::Applied } else { State::Pending },
+                auto: sure,
+                task,
+                before: due.to_owned(),
+                label: String::new(),
+                mid: false,
+            },
+        ));
+    }
+    best.map(|(_, a)| a)
+}
+
+// One lesson as it now stands, after the changes that apply.
+pub(super) struct Lesson<'a> {
+    pub name: &'a str,
+    pub group: &'a str,
+    pub kind: &'a str,
+    pub room: &'a str,
+    pub start: NaiveTime,
+    pub end: NaiveTime,
+    pub off: bool,
+    pub note: Option<&'static str>,
+}
+pub(super) fn lessons<'a>(
+    classes: &'a [Class],
+    changes: &'a [Adjust],
+    day: NaiveDate,
+) -> Vec<Lesson<'a>> {
+    let applied = |kind: Kind| {
+        changes
+            .iter()
+            .filter(move |a| a.state == State::Applied && a.kind == kind)
+    };
+    let mut list: Vec<Lesson> = classes
+        .iter()
+        .filter(|c| c.on(day))
+        .map(|c| {
+            let off = applied(Kind::Off).any(|a| a.code == c.code && a.date == day);
+            let moved = applied(Kind::Room)
+                .filter(|a| a.code == c.code && (a.date == day || (a.lasting && a.date <= day)))
+                .max_by_key(|a| a.date);
+            Lesson {
+                name: &c.name,
+                group: &c.group,
+                kind: &c.kind,
+                room: moved.map_or(&c.room, |a| &a.room),
+                start: c.start,
+                end: c.end,
+                off,
+                note: if off {
+                    Some("Nghỉ")
+                } else {
+                    moved.map(|_| "Đổi phòng")
+                },
+            }
+        })
+        .collect();
+    for a in applied(Kind::Makeup).filter(|a| a.date == day) {
+        let (Some(start), Some(end)) = (a.start, a.end) else {
+            continue;
+        };
+        list.push(Lesson {
+            name: &a.name,
+            group: "",
+            kind: "",
+            room: &a.room,
+            start,
+            end,
+            off: false,
+            note: Some("Học bù"),
+        });
+    }
+    list.sort_by_key(|l| l.start);
+    list
+}
+impl Adjust {
+    // "Nghỉ 17/12", "Học bù 20/12, 07:30, E207", "Đổi phòng từ 30/09 → E207".
+    pub(super) fn summary(&self) -> String {
+        let day = self.date.format("%d/%m");
+        match self.kind {
+            Kind::Off => format!("Nghỉ {day}"),
+            Kind::Makeup | Kind::Exam => {
+                let mut s = match self.kind {
+                    Kind::Exam => format!("{} {day}", self.label),
+                    _ => format!("Học bù {day}"),
+                };
+                if let Some(start) = self.start {
+                    s.push_str(&format!(", {}", start.format("%H:%M")));
+                }
+                if !self.room.is_empty() {
+                    s.push_str(&format!(", {}", self.room));
+                }
+                s
+            }
+            Kind::Room if self.lasting => format!("Đổi phòng từ {day} → {}", self.room),
+            Kind::Room => format!("Đổi phòng ngày {day} → {}", self.room),
+            Kind::Due => {
+                let short = |due: &str| due.get(..11).unwrap_or(due).to_owned();
+                format!(
+                    "Hạn mới {} (trước đó {})",
+                    short(&self.due()),
+                    short(&self.before)
+                )
+            }
+        }
+    }
+    // The new deadline, written as tasks keep it.
+    pub(super) fn due(&self) -> String {
+        let time = self.start.unwrap_or_default().format("%H:%M");
+        format!("{time} {}", self.date.format("%d/%m/%Y"))
+    }
+    // The last day this change still matters.
+    fn last(&self, classes: &[Class]) -> NaiveDate {
+        if self.lasting {
+            classes
+                .iter()
+                .filter(|c| c.code == self.code)
+                .map(|c| c.until)
+                .max()
+                .unwrap_or(self.date)
+        } else {
+            self.date
+        }
+    }
+}
+
+// The exams lecturers set in course forums that stand, for the exam list.
+pub(super) fn forum_exams(changes: &[Adjust], classes: &[Class]) -> Vec<(String, portal::Exam)> {
+    changes
+        .iter()
+        .filter(|a| a.kind == Kind::Exam && a.state == State::Applied)
+        .filter_map(|a| {
+            Some((
+                a.label.clone(),
+                portal::Exam {
+                    term: String::new(),
+                    code: a.code.clone(),
+                    name: a.name.clone(),
+                    class: classes
+                        .iter()
+                        .find(|c| c.code == a.code && !c.group.is_empty())
+                        .map_or("Diễn đàn".into(), |c| c.group.clone()),
+                    mid: a.mid,
+                    at: a.date.and_time(a.start?),
+                    room: a.room.clone(),
+                    place: String::new(),
+                },
+            ))
+        })
+        .collect()
+}
+
+// Sample changes for the preview: today's first lesson moved, and a make-up lesson to confirm.
+pub(super) fn preview(data: &portal::Data, now: NaiveDateTime) -> Vec<Adjust> {
+    let mut list = vec![];
+    let today = now.date();
+    let sample = |c: &Class, kind, date, room: &str, quote: &str, state| Adjust {
+        id: format!("preview|{}|{kind:?}", c.code),
+        code: c.code.clone(),
+        name: c.name.clone(),
+        kind,
+        date,
+        lasting: false,
+        start: (kind == Kind::Makeup).then_some(c.start),
+        end: (kind == Kind::Makeup).then_some(c.end),
+        room: room.into(),
+        quote: quote.into(),
+        link: String::new(),
+        state,
+        auto: state == State::Applied,
+        task: 0,
+        before: String::new(),
+        label: String::new(),
+        mid: false,
+    };
+    if let Some(c) = data.classes.iter().find(|c| c.on(today)) {
+        list.push(sample(
+            c,
+            Kind::Room,
+            today,
+            "E202",
+            "Buổi học hôm nay đổi phòng E202 do phòng cũ bảo trì máy chiếu.",
+            State::Applied,
+        ));
+    }
+    if let Some(c) = data.classes.iter().find(|c| !c.on(today)) {
+        let date = today + chrono::Days::new(2);
+        list.push(sample(
+            c,
+            Kind::Makeup,
+            date,
+            "F104",
+            &format!(
+                "Lớp học bù ngày {} ở phòng F104, giờ như buổi chính.",
+                date.format("%d/%m")
+            ),
+            State::Pending,
+        ));
+    }
+    list
+}
+
+// Changes the AI assistant suggested through MCP, taken out of their queue to wait for the student.
+fn take_proposals(classes: &[Class]) -> Vec<Adjust> {
+    let path = platform::data_dir().join(crate::mcp::PROPOSALS);
+    // Renaming first keeps a suggestion written meanwhile for the next round.
+    let taking = path.with_extension("taking");
+    if fs::rename(&path, &taking).is_err() {
+        return vec![];
+    }
+    let list: Vec<(crate::mcp::LessonChange, String)> = fs::read(&taking)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let _ = fs::remove_file(&taking);
+    let time = |s: &str| NaiveTime::parse_from_str(s, "%H:%M").ok();
+    list.into_iter()
+        .filter_map(|(c, link)| {
+            let class = classes.iter().find(|k| k.code == c.code)?;
+            let kind = match c.kind.as_str() {
+                "off" => Kind::Off,
+                "makeup" => Kind::Makeup,
+                "room" => Kind::Room,
+                "exam" => Kind::Exam,
+                _ => return None,
+            };
+            let date = NaiveDate::parse_from_str(&c.date, "%Y-%m-%d").ok()?;
+            Some(Adjust {
+                id: format!("ai|{link}|{}|{kind:?}|{date}", c.code),
+                code: c.code,
+                name: class.name.clone(),
+                kind,
+                date,
+                lasting: c.lasting && kind == Kind::Room,
+                start: time(&c.start),
+                end: time(&c.end),
+                room: c.room.trim().to_owned(),
+                quote: c.quote.chars().take(240).collect(),
+                link,
+                state: State::Pending,
+                auto: false,
+                task: 0,
+                before: String::new(),
+                label: if kind == Kind::Exam {
+                    c.label.trim().chars().take(30).collect()
+                } else {
+                    String::new()
+                },
+                mid: false,
+            })
+        })
+        .collect()
+}
+
+impl App {
+    // Reads notices not read before, keeps what they say, and drops changes whose day has passed.
+    pub(super) fn scan_changes(&mut self) {
+        use crate::alerts::Flag::*;
+        let prefs = &self.alerts.prefs;
+        // The group switch turns off both readers.
+        let lessons = prefs.has(Lessons);
+        let moves = lessons && prefs.has(Moves);
+        let (lessons_auto, moves_auto) = (prefs.has(LessonsAuto), prefs.has(MovesAuto));
+        let mut sources = vec![];
+        // While reading is off, nothing is marked read, so turning it on reads what came meanwhile.
+        if lessons {
+            for (at, kind, body, link, content) in &self.notices {
+                if kind != "Bài mới trên diễn đàn" || self.scanned.contains(link) {
+                    continue;
+                }
+                let (title, about) = body.split_once('\n').unwrap_or((body, ""));
+                let course = about.rsplit_once(" · ").map_or(about, |(c, _)| c);
+                let day = chrono::DateTime::from_timestamp(*at, 0)
+                    .map_or(self.now.date(), |t| t.with_timezone(&Local).date_naive());
+                sources.push((title, content.as_str(), Some(course), link.as_str(), day));
+            }
+            for post in &self.news.posts {
+                let (title, text, link, day) = post.change_source();
+                if !self.scanned.contains(link) {
+                    sources.push((title, text, None, link, day));
+                }
+            }
+        }
+        // Suggestions the student asked their assistant for are always listed.
+        let mut fresh = if self.preview {
+            vec![]
+        } else {
+            take_proposals(&self.portal.classes)
+        };
+        let mut seen = vec![];
+        for (title, text, course, link, day) in sources {
+            seen.push(link.to_owned());
+            let source = Source {
+                title,
+                text,
+                course,
+                link,
+                day,
+            };
+            for mut a in detect(&source, &self.portal.classes) {
+                if a.last(&self.portal.classes) >= self.now.date() {
+                    if !lessons_auto {
+                        a.state = State::Pending;
+                        a.auto = false;
+                    }
+                    fresh.push(a);
+                }
+            }
+        }
+        self.scanned.extend(seen);
+        if moves {
+            let posts: Vec<Post> = self.news.posts.iter().map(|p| p.change_source()).collect();
+            for t in self.tasks_from_news() {
+                if let Some(mut a) = due_change(t, &posts, self.now) {
+                    if !moves_auto {
+                        a.state = State::Pending;
+                        a.auto = false;
+                    }
+                    fresh.push(a);
+                }
+            }
+        }
+        fresh.retain(|a| !self.changes.iter().any(|b| b.id == a.id));
+        let mut unique = BTreeSet::new();
+        fresh.retain(|a| unique.insert(a.id.clone()));
+        let mut changed = !fresh.is_empty();
+        for a in &mut fresh {
+            if a.kind == Kind::Due && a.state == State::Applied && !self.move_due(a.task, &a.due())
+            {
+                a.state = State::Pending;
+                a.auto = false;
+            }
+        }
+        self.alert_changes(&fresh);
+        self.changes.extend(fresh);
+        let today = self.now.date();
+        let classes = &self.portal.classes;
+        let before = self.changes.len();
+        self.changes.retain(|a| a.last(classes) >= today);
+        changed |= before != self.changes.len();
+        if changed && !self.preview {
+            save(&self.changes);
+        }
+        self.show_forum_exams();
+    }
+    pub(super) fn show_forum_exams(&mut self) {
+        self.exams.forum = forum_exams(&self.changes, &self.portal.classes);
+        self.exams.merge_portal();
+    }
+    // One system notification for the changes just found, when the student wants them.
+    fn alert_changes(&self, fresh: &[Adjust]) {
+        use crate::alerts::Flag::*;
+        let prefs = &self.alerts.prefs;
+        let Some(first) = fresh.first() else { return };
+        if self.preview
+            || !prefs.has(Enabled)
+            || !prefs.has(ChangeAlert)
+            || prefs.quiet(self.now.hour())
+        {
+            return;
+        }
+        let title = if fresh.iter().all(|a| a.state == State::Pending) {
+            "Lịch có thể đã thay đổi"
+        } else {
+            "Lịch đã được cập nhật"
+        };
+        let mut body = format!("{}: {}", first.name, first.summary());
+        if fresh.len() > 1 {
+            body.push_str(&format!(" và {} thay đổi khác", fresh.len() - 1));
+        }
+        std::thread::spawn(move || {
+            if let Err(e) = platform::notify(title, &body, "") {
+                eprintln!("{e}");
+            }
+        });
+    }
+    pub(super) fn adjust_action(&mut self, action: Action) -> Task<Msg> {
+        let (Action::Accept(i) | Action::Dismiss(i)) = action;
+        let Some(a) = self.changes.get(i) else {
+            return Task::none();
+        };
+        if a.kind == Kind::Due {
+            let (task, new, before) = (a.task, a.due(), a.before.clone());
+            let now_due = self
+                .tasks_from_news()
+                .into_iter()
+                .find(|t| t.0 == task)
+                .map(|t| t.2.to_owned());
+            let target = match action {
+                Action::Accept(_) => Some(new),
+                // Undo puts the old deadline back, unless the student has changed it since.
+                Action::Dismiss(_) if a.state == State::Applied && now_due == Some(new) => {
+                    Some(before)
+                }
+                Action::Dismiss(_) => None,
+            };
+            if let Some(due) = target
+                && !self.move_due(task, &due)
+            {
+                return Task::none();
+            }
+        }
+        let a = &mut self.changes[i];
+        a.state = match action {
+            Action::Accept(_) => State::Applied,
+            Action::Dismiss(_) => State::Dismissed,
+        };
+        if !self.preview {
+            save(&self.changes);
+        }
+        self.show_forum_exams();
+        Task::none()
+    }
+    pub(super) fn lessons_on(&self, day: NaiveDate) -> Vec<Lesson<'_>> {
+        lessons(&self.portal.classes, &self.changes, day)
+    }
+    // Changes to ask about, and those applied on their own, for the Today page.
+    pub(super) fn changes_to_show(&self) -> Vec<(usize, &Adjust)> {
+        self.changes
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.state == State::Pending || (a.auto && a.state == State::Applied))
+            .filter(|(_, a)| a.last(&self.portal.classes) >= self.now.date())
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn day(m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, d).unwrap()
+    }
+    fn sample() -> Vec<Class> {
+        let lesson = |code: &str, name: &str, group: &str, room: &str, weekday, first, last| {
+            let (start, end) = portal::hours(room, first, last).unwrap();
+            Class {
+                code: code.into(),
+                name: name.into(),
+                group: group.into(),
+                kind: String::new(),
+                room: room.into(),
+                day: weekday,
+                start,
+                end,
+                from: day(9, 14),
+                until: day(12, 31),
+            }
+        };
+        vec![
+            // Wednesdays and Saturdays.
+            lesson(
+                "CSC10006",
+                "Cơ sở dữ liệu",
+                "24TNT1TN/1",
+                "cs2:E207",
+                2,
+                1,
+                4,
+            ),
+            lesson(
+                "CSC10006",
+                "Cơ sở dữ liệu",
+                "24TNT1TN/1",
+                "cs2:F104",
+                5,
+                6,
+                9,
+            ),
+            lesson(
+                "MTH00051",
+                "Toán ứng dụng và thống kê",
+                "24TNT1TN",
+                "cs2:E203",
+                0,
+                3,
+                5,
+            ),
+        ]
+    }
+    fn forum<'a>(title: &'a str, text: &'a str, course: &'a str) -> Source<'a> {
+        Source {
+            title,
+            text,
+            course: Some(course),
+            link: "https://courses/discuss.php?d=1",
+            day: day(12, 14),
+        }
+    }
+    #[test]
+    fn a_clear_cancellation_applies_and_a_wrong_weekday_waits() {
+        let classes = sample();
+        let list = detect(
+            &forum(
+                "Thông báo nghỉ học",
+                "Lớp nghỉ học ngày 16/12 do thầy đi công tác.",
+                "Cơ sở dữ liệu - 24TN",
+            ),
+            &sample(),
+        );
+        assert_eq!(list.len(), 1);
+        assert_eq!(
+            (list[0].kind, list[0].date, list[0].state),
+            (Kind::Off, day(12, 16), State::Applied)
+        );
+        let lessons = lessons(&classes, &list, day(12, 16));
+        assert!(lessons[0].off && lessons[0].note == Some("Nghỉ"));
+        // 17/12 is a Thursday, when this course has no lesson.
+        let list = detect(
+            &forum(
+                "Nghỉ",
+                "Tuần này lớp tạm nghỉ 17/12.",
+                "Cơ sở dữ liệu - 24TN",
+            ),
+            &sample(),
+        );
+        assert_eq!(list[0].state, State::Pending);
+    }
+    #[test]
+    fn make_up_lessons_and_room_changes() {
+        let classes = sample();
+        let list = detect(
+            &forum(
+                "Học bù",
+                "Lớp học bù ngày 19/12, tiết 1-4, phòng E301.",
+                "Cơ sở dữ liệu - 24TN",
+            ),
+            &sample(),
+        );
+        assert_eq!(list[0].summary(), "Học bù 19/12, 07:30, E301");
+        assert_eq!(list[0].state, State::Applied);
+        let added = lessons(&classes, &list, day(12, 19));
+        assert!(
+            added
+                .iter()
+                .any(|l| l.note == Some("Học bù") && l.room == "E301")
+        );
+        // The course meets twice a week, so a lasting move must say which lesson it means.
+        let moved = detect(
+            &forum(
+                "Đổi phòng",
+                "Từ ngày 16/12 lớp chuyển sang phòng NĐH5.7.",
+                "Cơ sở dữ liệu - 24TN",
+            ),
+            &sample(),
+        );
+        assert_eq!(
+            (moved[0].room.as_str(), moved[0].lasting, moved[0].state),
+            ("NĐH5.7", true, State::Pending)
+        );
+        let once = detect(
+            &forum(
+                "Đổi phòng",
+                "Buổi học ngày 16/12 đổi phòng E202.",
+                "Cơ sở dữ liệu - 24TN",
+            ),
+            &sample(),
+        );
+        assert_eq!((once[0].lasting, once[0].state), (false, State::Applied));
+        let now = lessons(&classes, &once, day(12, 16));
+        assert_eq!((now[0].room, now[0].note), ("E202", Some("Đổi phòng")));
+        assert_eq!(lessons(&classes, &once, day(12, 23))[0].room, "cs2:E207");
+    }
+    #[test]
+    fn school_news_must_name_the_students_own_class() {
+        let news = |text: &'static str| Source {
+            title: "Thông báo thay đổi phòng học (các môn MTH00051, GEO00002)",
+            text,
+            course: None,
+            link: "https://hcmus.edu.vn/doi-phong",
+            day: day(12, 14),
+        };
+        let other = detect(
+            &news("Môn MTH00051 lớp 24_3 chuyển sang phòng F301 từ ngày 21/12."),
+            &sample(),
+        );
+        assert_eq!(other[0].state, State::Pending);
+        let own = detect(
+            &news("Môn MTH00051 lớp 24TNT1TN chuyển sang phòng F301 từ ngày 21/12."),
+            &sample(),
+        );
+        assert_eq!(
+            (own[0].room.as_str(), own[0].state),
+            ("F301", State::Applied)
+        );
+        assert!(detect(&news("Lịch học không đổi."), &sample()).is_empty());
+        // Courses the student does not take are ignored.
+        let unknown = Source {
+            title: "Đổi phòng GEO00002",
+            ..news("Chuyển sang phòng F301.")
+        };
+        assert!(detect(&unknown, &[]).is_empty());
+    }
+    #[test]
+    fn one_sentence_can_cancel_and_make_up() {
+        let list = detect(
+            &forum(
+                "Thông báo",
+                "Ngày 16/12 lớp nghỉ, học bù ngày 19/12 tiết 1-4 phòng E301.",
+                "Cơ sở dữ liệu - 24TN",
+            ),
+            &sample(),
+        );
+        let got: Vec<_> = list.iter().map(|a| (a.kind, a.date, a.state)).collect();
+        assert_eq!(
+            got,
+            [
+                (Kind::Off, day(12, 16), State::Applied),
+                (Kind::Makeup, day(12, 19), State::Applied)
+            ]
+        );
+    }
+    #[test]
+    fn a_later_post_moves_a_deadline_made_from_news() {
+        let now = exams::typed("10:00 14/12/2026").unwrap();
+        let origin = (
+            "Thông báo nộp hồ sơ xét học bổng khuyến khích học tập HK1",
+            "Sinh viên nộp hồ sơ, hạn nộp đến 17h00 ngày 18/12/2026.",
+            "https://hcmus.edu.vn/a",
+            day(12, 1),
+        );
+        let task = (
+            7,
+            "Nộp hồ sơ học bổng",
+            "17:00 18/12/2026",
+            "https://hcmus.edu.vn/a",
+            origin.0,
+        );
+        let extended = (
+            "Thông báo gia hạn nộp hồ sơ xét học bổng khuyến khích học tập HK1",
+            "Phòng Công tác sinh viên gia hạn, hạn nộp đến 17h00 ngày 23/12/2026.",
+            "https://hcmus.edu.vn/b",
+            day(12, 10),
+        );
+        let fees = (
+            "Thông báo gia hạn đóng học phí",
+            "Hạn đóng đến 17h00 ngày 25/12/2026.",
+            "https://hcmus.edu.vn/c",
+            day(12, 12),
+        );
+        let a = due_change(task, &[fees, extended, origin], now).unwrap();
+        assert_eq!(
+            (a.due().as_str(), a.state, a.task),
+            ("17:00 23/12/2026", State::Applied, 7)
+        );
+        assert_eq!(a.summary(), "Hạn mới 17:00 23/12 (trước đó 17:00 18/12)");
+        // A post that only partly repeats the title waits for the student.
+        let partly = (
+            "Nộp hồ sơ xét học bổng HK1 đợt bổ sung",
+            "Nhà trường gia hạn, hạn nộp đến 17h00 ngày 23/12/2026.",
+            "https://hcmus.edu.vn/d",
+            day(12, 10),
+        );
+        assert_eq!(
+            due_change(task, &[partly, origin], now).unwrap().state,
+            State::Pending
+        );
+        // Unrelated posts, and posts that keep the old deadline, change nothing.
+        assert!(due_change(task, &[fees, origin], now).is_none());
+        let same = (
+            extended.0,
+            "Cập nhật danh sách, hạn nộp vẫn đến 17h00 ngày 18/12/2026.",
+            extended.2,
+            extended.3,
+        );
+        assert!(due_change(task, &[same, origin], now).is_none());
+    }
+    #[test]
+    fn notification_switches_decide_what_is_read_and_applied() {
+        use crate::alerts::Flag::*;
+        let mut app = App::new(true).0;
+        app.changes.clear();
+        // The preview's "Cơ sở dữ liệu" meets on Mondays.
+        let mut monday = app.now.date() + chrono::Days::new(1);
+        while monday.weekday() != chrono::Weekday::Mon {
+            monday = monday + chrono::Days::new(1);
+        }
+        let at = app.now.and_utc().timestamp();
+        let notice = |link: &str| {
+            (
+                at,
+                "Bài mới trên diễn đàn".to_owned(),
+                "Nghỉ học\nCơ sở dữ liệu - 24TN · Thầy A".to_owned(),
+                link.to_owned(),
+                format!("Lớp nghỉ học ngày {}.", monday.format("%d/%m/%Y")),
+            )
+        };
+        app.notices = vec![notice("https://courses/1")];
+        app.alerts.prefs.flags.remove(&Lessons);
+        app.scan_changes();
+        assert!(app.changes.is_empty() && app.scanned.is_empty());
+        app.alerts.prefs.flags.extend([Lessons]);
+        app.alerts.prefs.flags.remove(&LessonsAuto);
+        app.scan_changes();
+        assert_eq!(app.changes.len(), 1);
+        assert_eq!(
+            (app.changes[0].state, app.changes[0].date),
+            (State::Pending, monday)
+        );
+        app.alerts.prefs.flags.insert(LessonsAuto);
+        app.notices.push(notice("https://courses/2"));
+        app.scan_changes();
+        assert_eq!(app.changes[1].state, State::Applied);
+        assert!(app.lessons_on(monday).iter().any(|l| l.off));
+    }
+    #[test]
+    fn rooms_and_periods_are_not_read_as_days() {
+        let (_, folded) = fold("Phòng NĐH5.7, tiết 1-4, ngày 20/12");
+        assert_eq!(dates(&folded, day(12, 14)), [day(12, 20)]);
+        assert_eq!(
+            dates("ngay 5/1", day(12, 14)),
+            [NaiveDate::from_ymd_opt(2027, 1, 5).unwrap()]
+        );
+    }
+    #[test]
+    fn exams_set_in_the_forum_become_exams() {
+        let classes = sample();
+        let at = |h, m| NaiveTime::from_hms_opt(h, m, 0);
+        // One sitting applies on its own and goes to the exam list.
+        let one = detect(
+            &forum(
+                "Lịch vấn đáp",
+                "Lớp vấn đáp đồ án vào 8h30 ngày 18/12 tại phòng E201.\nHạn nộp báo cáo 17/12 lúc 23h59.",
+                "Cơ sở dữ liệu - 24TN",
+            ),
+            &classes,
+        );
+        assert_eq!(one.len(), 1);
+        let a = &one[0];
+        assert_eq!(
+            (
+                a.kind,
+                a.date,
+                a.start,
+                a.room.as_str(),
+                a.label.as_str(),
+                a.state
+            ),
+            (
+                Kind::Exam,
+                day(12, 18),
+                at(8, 30),
+                "E201",
+                "Vấn đáp",
+                State::Applied
+            )
+        );
+        assert_eq!(a.summary(), "Vấn đáp 18/12, 08:30, E201");
+        let list = forum_exams(&one, &classes);
+        assert_eq!(list[0].1.at, day(12, 18).and_time(at(8, 30).unwrap()));
+        assert_eq!(list[0].1.class, "24TNT1TN/1");
+        // One sitting per group waits for the student to pick theirs.
+        let groups = detect(
+            &forum(
+                "Lịch thi giữa kỳ",
+                "Nhóm 1: ngày 19/12 lúc 7g30\nNhóm 2: 14h ngày 20/12",
+                "Cơ sở dữ liệu",
+            ),
+            &classes,
+        );
+        let got: Vec<_> = groups
+            .iter()
+            .map(|a| (a.date, a.start, a.state, a.mid))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (day(12, 19), at(7, 30), State::Pending, true),
+                (day(12, 20), at(14, 0), State::Pending, true)
+            ]
+        );
+        // A day without a time, or a past day, says nothing.
+        let vague = forum(
+            "Seminar",
+            "Seminar ngày 21/12, giờ sẽ báo sau. Buổi 10/12 lúc 8h đã xong.",
+            "Cơ sở dữ liệu",
+        );
+        assert!(detect(&vague, &classes).is_empty());
+        // A make-up lesson in a post that points to the exam schedule stays a lesson.
+        let makeup = forum(
+            "Thông báo",
+            "Các bạn xem lịch thi trên Portal. Lớp học bù ngày 19/12 lúc 7h30 tại phòng E301.",
+            "Cơ sở dữ liệu",
+        );
+        let kinds: Vec<_> = detect(&makeup, &classes).iter().map(|a| a.kind).collect();
+        assert_eq!(kinds, [Kind::Makeup]);
+    }
+}

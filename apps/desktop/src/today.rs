@@ -80,6 +80,20 @@ impl App {
         let plan = plan(&self.items, &self.notices, &self.read, now, since);
         let exams_today = self.exams_on(day);
         let exams_tomorrow = self.exams_on(next_day);
+        // A lesson that has ended is no longer news.
+        let lessons: Vec<_> = self
+            .lessons_on(day)
+            .into_iter()
+            .filter(|l| day.and_time(l.end) > now)
+            .collect();
+        let held = lessons.iter().filter(|l| !l.off).count();
+        let tomorrow_lessons: Vec<_> = self
+            .lessons_on(next_day)
+            .into_iter()
+            .filter(|l| !l.off)
+            .collect();
+        let lessons_tomorrow = tomorrow_lessons.len();
+        let changes = self.changes_to_show();
 
         let mut parts = vec![if plan.today.is_empty() {
             "Hôm nay không còn việc nào".to_owned()
@@ -92,6 +106,9 @@ impl App {
         if plan.drafts > 0 {
             parts.push(format!("{} bản nháp", plan.drafts));
         }
+        if held > 0 {
+            parts.push(format!("{held} buổi học"));
+        }
         if !exams_today.is_empty() {
             parts.push(format!("{} ca thi", exams_today.len()));
         }
@@ -99,7 +116,7 @@ impl App {
         let mut page = column![
             container(label(title, if self.width < 850. { 22 } else { 28 }, p.ink).font(BOLD))
                 .center_y(48),
-            label(parts.join(" · "), 16, p.muted),
+            label(parts.join(", "), 16, p.muted),
         ]
         .width(Fill);
         if self.width < 940. {
@@ -125,7 +142,101 @@ impl App {
         if !plan.today.is_empty() {
             page = page
                 .push(heading("Cần làm hôm nay", p))
-                .push(self.today_rows(colors, &plan.today, &mut next_alpha, true));
+                .push(self.today_rows(colors, &plan.today, &mut next_alpha, true, false));
+        }
+
+        if !lessons.is_empty() {
+            page = page.push(heading("Lịch học", p));
+            for (n, c) in lessons.iter().enumerate() {
+                let alpha = next_alpha();
+                let start = day.and_time(c.start);
+                let end = day.and_time(c.end);
+                let remain = if c.off {
+                    "Nghỉ".to_owned()
+                } else if now >= start {
+                    "Đang học".to_owned()
+                } else {
+                    format!("đến {}", c.end.format("%H:%M"))
+                };
+                let room = portal::place(c.room);
+                let details = [c.note.unwrap_or(""), c.kind, c.group, room.as_str()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                page = page.push(self.timeline_row(
+                    colors.fade(alpha),
+                    TimelineRow {
+                        alpha,
+                        at: start,
+                        title: c.name,
+                        subtitle: details,
+                        remain,
+                        action: Msg::Section(TODAY),
+                        active: !c.off && now >= start && now < end,
+                        prev: n > 0,
+                        next: n + 1 < lessons.len(),
+                    },
+                ));
+            }
+        }
+
+        if !changes.is_empty() {
+            let mut rows = Vec::new();
+            for (i, a) in changes {
+                let alpha = next_alpha();
+                let p = colors.fade(alpha);
+                let pending = a.state == adjust::State::Pending;
+                let mut actions = row![].spacing(4);
+                if pending {
+                    actions = actions
+                        .push(p.text_action(
+                            label("Áp dụng", 14, p.blue).font(BOLD),
+                            Msg::Adjust(adjust::Action::Accept(i)),
+                        ))
+                        .push(p.text_action(
+                            label("Bỏ qua", 14, p.muted),
+                            Msg::Adjust(adjust::Action::Dismiss(i)),
+                        ));
+                } else {
+                    actions = actions.push(p.text_action(
+                        label("Hoàn tác", 14, p.blue),
+                        Msg::Adjust(adjust::Action::Dismiss(i)),
+                    ));
+                }
+                if !a.link.is_empty() {
+                    actions = actions.push(
+                        p.text_action(label("Bài gốc", 14, p.muted), Msg::Open(a.link.clone())),
+                    );
+                }
+                rows.push(
+                    container(
+                        column![
+                            label(
+                                if pending {
+                                    "Cần xác nhận"
+                                } else {
+                                    "Đã tự cập nhật"
+                                },
+                                12,
+                                p.muted
+                            )
+                            .font(BOLD),
+                            label(&a.name, 16, p.ink).font(BOLD),
+                            label(a.summary(), 14, p.ink),
+                            label(format!("“{}”", a.quote), 13, p.muted),
+                            actions,
+                        ]
+                        .spacing(4)
+                        .width(Fill),
+                    )
+                    .padding(row_padding(13., 14., alpha))
+                    .into(),
+                );
+            }
+            page = page
+                .push(heading("Thay đổi lịch", p))
+                .push(p.settings_group(rows));
         }
 
         let exams: Vec<_> = exams_today
@@ -160,18 +271,19 @@ impl App {
                 let alpha = next_alpha();
                 let p = colors.fade(alpha);
                 let (at, kind, body, _, _) = &self.notices[n];
-                let (title, source) = body.split_once('\n').unwrap_or((body, ""));
+                let body = reminders::tidy(body);
+                let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
                 let time = chrono::DateTime::from_timestamp(*at, 0)
                     .map(|t| t.with_timezone(&Local).format("%H:%M").to_string())
                     .unwrap_or_default();
                 let mut entry = column![
                     label(kind, 12, p.muted).font(BOLD),
-                    label(title, 16, p.ink).font(BOLD)
+                    label(title.to_owned(), 16, p.ink).font(BOLD)
                 ]
                 .spacing(4)
                 .width(Fill);
                 if !source.is_empty() {
-                    entry = entry.push(label(source, 14, p.muted));
+                    entry = entry.push(label(source.to_owned(), 14, p.muted));
                 }
                 rows.push(
                     p.settings_btn(
@@ -200,6 +312,9 @@ impl App {
         if !plan.tomorrow.is_empty() {
             tomorrow.push(format!("{} việc", plan.tomorrow.len()));
         }
+        if lessons_tomorrow > 0 {
+            tomorrow.push(format!("{lessons_tomorrow} buổi học"));
+        }
         if !exams_tomorrow.is_empty() {
             tomorrow.push(format!("{} ca thi", exams_tomorrow.len()));
         }
@@ -207,19 +322,47 @@ impl App {
             if tomorrow.is_empty() {
                 "Ngày mai chưa có việc nào".to_owned()
             } else {
-                tomorrow.join(" · ")
+                tomorrow.join(", ")
             },
             14,
             p.muted,
         ));
+        // With today done, tomorrow's lessons are what to get ready for: where and when.
+        let free = plan.today.is_empty() && lessons.is_empty() && exams_today.is_empty();
+        if free && !tomorrow_lessons.is_empty() {
+            page = page.push(space().height(10));
+            for (n, c) in tomorrow_lessons.iter().enumerate() {
+                let alpha = next_alpha();
+                let room = portal::place(c.room);
+                let details = [c.note.unwrap_or(""), c.kind, room.as_str()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                page = page.push(self.timeline_row(
+                    colors.fade(alpha),
+                    TimelineRow {
+                        alpha,
+                        at: next_day.and_time(c.start),
+                        title: c.name,
+                        subtitle: details,
+                        remain: format!("đến {}", c.end.format("%H:%M")),
+                        action: Msg::Section(TODAY),
+                        active: false,
+                        prev: n > 0,
+                        next: n + 1 < tomorrow_lessons.len() || !plan.tomorrow.is_empty(),
+                    },
+                ));
+            }
+        }
         if !plan.tomorrow.is_empty() {
             let shown = &plan.tomorrow[..plan.tomorrow.len().min(TOMORROW_ROWS)];
-            page = page.push(space().height(10)).push(self.today_rows(
-                colors,
-                shown,
-                &mut next_alpha,
-                false,
-            ));
+            let joined = free && !tomorrow_lessons.is_empty();
+            let mut rows = self.today_rows(colors, shown, &mut next_alpha, false, joined);
+            if !joined {
+                rows = column![space().height(10), rows];
+            }
+            page = page.push(rows);
             if plan.tomorrow.len() > TOMORROW_ROWS {
                 page = page.push(p.text_action(
                     label(
@@ -231,6 +374,50 @@ impl App {
                 ));
             }
         }
+        // A free day is the time to start what is due later in the week.
+        if free {
+            let ahead = upcoming(&self.items, now);
+            let exam = (2..=14)
+                .map(|d| day + chrono::Days::new(d))
+                .find_map(|d| self.exams_on(d).into_iter().next());
+            // The exam and the work in one line of time, each with how many days are left.
+            let mut rows: Vec<(NaiveDateTime, &str, String, Msg)> = ahead
+                .iter()
+                .map(|i| {
+                    (
+                        i.due,
+                        i.title.as_str(),
+                        i.course.clone(),
+                        Msg::Detail(i.key()),
+                    )
+                })
+                .collect();
+            if let Some((at, name, details)) = exam {
+                rows.push((at, name, details, Msg::Section(EXAMS)));
+            }
+            rows.sort_by_key(|r| r.0);
+            if !rows.is_empty() {
+                page = page.push(heading("Làm trước cho tuần này", p));
+            }
+            let count = rows.len();
+            for (n, (at, title, subtitle, action)) in rows.into_iter().enumerate() {
+                let alpha = next_alpha();
+                page = page.push(self.timeline_row(
+                    colors.fade(alpha),
+                    TimelineRow {
+                        alpha,
+                        at,
+                        title,
+                        subtitle,
+                        remain: exams::countdown(study_day(at), day),
+                        action,
+                        active: false,
+                        prev: n > 0,
+                        next: n + 1 < count,
+                    },
+                ));
+            }
+        }
         page.max_width(680)
     }
     fn today_rows<'a>(
@@ -239,6 +426,8 @@ impl App {
         rows: &[&'a Item],
         alpha: &mut dyn FnMut() -> f32,
         first_active: bool,
+        // The line continues from rows above, such as tomorrow's lessons.
+        joined: bool,
     ) -> Column<'a, Msg> {
         let now = self.now;
         let mut list = Column::new().width(Fill);
@@ -254,7 +443,7 @@ impl App {
             };
             if i.status != Status::Open {
                 if !subtitle.is_empty() {
-                    subtitle.push_str("  ·  ");
+                    subtitle.push_str(", ");
                 }
                 subtitle.push_str(task_label(i).1);
             }
@@ -272,7 +461,7 @@ impl App {
                     },
                     action: Msg::Detail(i.key()),
                     active: active && !late,
-                    prev: n > 0,
+                    prev: n > 0 || joined,
                     next: n + 1 < rows.len(),
                 },
             ));
@@ -281,6 +470,19 @@ impl App {
         }
         list
     }
+}
+
+// Open work due after tomorrow and within the week, soonest first.
+fn upcoming(items: &[Item], now: NaiveDateTime) -> Vec<&Item> {
+    let day = study_day(now);
+    let mut list: Vec<&Item> = items
+        .iter()
+        .filter(|i| i.status != Status::Submitted)
+        .filter(|i| (2..=7).contains(&(study_day(i.due) - day).num_days()))
+        .collect();
+    list.sort_by_key(|i| i.due);
+    list.truncate(TOMORROW_ROWS);
+    list
 }
 
 #[cfg(test)]

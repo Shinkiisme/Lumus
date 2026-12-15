@@ -12,7 +12,7 @@ else
     cd apps/desktop
     built=
     tools="cargo cc pkg-config secret-tool notify-send systemctl"
-    libs="openssl gio-2.0"
+    libs="openssl gio-2.0 webkit2gtk-4.1"
 fi
 
 missing=
@@ -32,9 +32,9 @@ if [ -n "$missing" ]; then
         echo "Ubuntu: sudo apt install libsecret-tools libnotify-bin" >&2
         exit 1
     fi
-    echo "Arch:   sudo pacman -S --needed base-devel rustup openssl glib2 libsecret libnotify && rustup default stable" >&2
-    echo "Fedora: sudo dnf install cargo gcc pkgconf-pkg-config openssl-devel glib2-devel libsecret libnotify" >&2
-    echo "Ubuntu: sudo apt install build-essential pkg-config libssl-dev libglib2.0-dev libsecret-tools libnotify-bin" >&2
+    echo "Arch:   sudo pacman -S --needed base-devel rustup openssl glib2 webkit2gtk-4.1 libsecret libnotify && rustup default stable" >&2
+    echo "Fedora: sudo dnf install cargo gcc pkgconf-pkg-config openssl-devel glib2-devel webkit2gtk4.1-devel libsecret libnotify" >&2
+    echo "Ubuntu: sudo apt install build-essential pkg-config libssl-dev libglib2.0-dev libwebkit2gtk-4.1-dev libsecret-tools libnotify-bin" >&2
     echo "        và cài Rust tại https://rustup.rs" >&2
     exit 1
 fi
@@ -57,6 +57,8 @@ units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 bin=$HOME/.local/bin/courseflow-poc
 
 install -Dm755 "$built" "$bin"
+# The Portal window is its own program, so CourseFlow still starts without WebKitGTK.
+install -Dm755 "$(dirname "$built")/courseflow-portal" "$(dirname "$bin")/courseflow-portal"
 install -Dm644 assets/logo.svg "$data/icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"
 mkdir -p "$data/applications"
 cat >"$data/applications/io.courseflow.Desktop.desktop" <<EOF

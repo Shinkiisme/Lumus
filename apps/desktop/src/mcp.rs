@@ -29,6 +29,14 @@ mod tests {
         assert!(p.allows("prepare_submission"));
         assert!(!p.allows("get_assignment"));
         assert!(!p.allows("submit"));
+        assert!(!p.allows("propose_schedule_change"));
+        p.schedule = true;
+        assert!(p.allows("list_schedule_notices") && p.allows("propose_schedule_change"));
+        // Settings saved before the schedule permission existed still load.
+        let old: Permissions =
+            serde_json::from_str(r#"{"enabled":true,"list":true,"details":false,"prepare":false}"#)
+                .unwrap();
+        assert!(!old.schedule);
     }
     #[test]
     fn filter_links_and_bind_assignment_ids() {
@@ -99,7 +107,13 @@ static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0
 fn epoch() -> u64 {
     EPOCH.load(std::sync::atomic::Ordering::SeqCst)
 }
-pub const TOOLS: [&str; 3] = ["list_assignments", "get_assignment", "prepare_submission"];
+pub const TOOLS: [&str; 5] = [
+    "list_assignments",
+    "get_assignment",
+    "prepare_submission",
+    "list_schedule_notices",
+    "propose_schedule_change",
+];
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
@@ -107,6 +121,9 @@ pub struct Permissions {
     pub list: bool,
     pub details: bool,
     pub prepare: bool,
+    // Read class notices and the timetable, and suggest lesson changes for the student to accept.
+    #[serde(default)]
+    pub schedule: bool,
 }
 impl Permissions {
     pub fn load() -> Self {
@@ -131,6 +148,7 @@ impl Permissions {
                 "list_assignments" => self.list,
                 "get_assignment" => self.details,
                 "prepare_submission" => self.prepare,
+                "list_schedule_notices" | "propose_schedule_change" => self.schedule,
                 _ => false,
             }
     }
@@ -325,6 +343,9 @@ impl Server {
             return Err("Chưa cấp quyền trong Cài đặt → Kết nối AI.");
         }
         let args = req.args.as_object().ok_or("Thiếu tham số.")?;
+        if tool == TOOLS[3] || tool == TOOLS[4] {
+            return schedule(tool, &req.args);
+        }
         if tool == TOOLS[2]
             && args.len() == 1
             && let Some(id) = args.get("request_id")
@@ -384,6 +405,117 @@ impl Server {
         }
         Ok(json!({"assignments":list,"unavailable_sites":unavailable}))
     }
+}
+// A lesson change suggested by the assistant. CourseFlow only lists it for the student to accept.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LessonChange {
+    pub code: String,
+    // "off", "makeup", "room" or "exam".
+    pub kind: String,
+    // YYYY-MM-DD.
+    pub date: String,
+    #[serde(default)]
+    pub start: String,
+    #[serde(default)]
+    pub end: String,
+    #[serde(default)]
+    pub room: String,
+    #[serde(default)]
+    pub lasting: bool,
+    pub quote: String,
+    #[serde(default)]
+    pub notice_id: String,
+    // For an exam: "Vấn đáp", "Seminar" and the like.
+    #[serde(default)]
+    pub label: String,
+}
+pub const PROPOSALS: &str = "lesson-proposals.json";
+const NOTICE_KIND: &str = "Bài mới trên diễn đàn";
+fn notice_id(link: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(link))[..16].to_owned()
+}
+fn schedule(tool: &str, args: &Value) -> Result<Value> {
+    let portal: Value = std::fs::read(platform::data_dir().join("portal.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let classes = portal["classes"].as_array().cloned().unwrap_or_default();
+    if classes.is_empty() {
+        return Err("Chưa lấy thời khoá biểu từ Portal trong CourseFlow.");
+    }
+    let notices: Vec<_> = crate::reminders::recent()
+        .into_iter()
+        .filter(|n| n.1 == NOTICE_KIND)
+        .take(30)
+        .collect();
+    if tool == TOOLS[3] {
+        if args.as_object().is_none_or(|a| !a.is_empty()) {
+            return Err("Tham số không hợp lệ.");
+        }
+        let classes: Vec<_> = classes
+            .iter()
+            .map(|c| json!({"code":c["code"],"name":c["name"],"group":c["group"],"weekday_from_monday":c["day"],"start":c["start"],"end":c["end"],"room":c["room"],"from":c["from"],"until":c["until"]}))
+            .collect();
+        let notices: Vec<_> = notices
+            .iter()
+            .map(|(at, _, body, link, content)| {
+                let text: String = content.chars().take(2000).collect();
+                json!({"notice_id":notice_id(link),"posted":chrono::DateTime::from_timestamp(*at, 0).map(|t| t.to_rfc3339()),"title":clean(body),"text":clean(&text)})
+            })
+            .collect();
+        return Ok(json!({"classes":classes,"notices":notices}));
+    }
+    let change: LessonChange =
+        serde_json::from_value(args.clone()).map_err(|_| "Tham số không hợp lệ.")?;
+    let time = |s: &str| chrono::NaiveTime::parse_from_str(s, "%H:%M").ok();
+    let link = notices
+        .iter()
+        .find(|n| !change.notice_id.is_empty() && notice_id(&n.3) == change.notice_id)
+        .map(|n| n.3.clone());
+    let valid = classes.iter().any(|c| c["code"] == change.code.as_str())
+        && chrono::NaiveDate::parse_from_str(&change.date, "%Y-%m-%d").is_ok()
+        && change.room.chars().count() <= 24
+        && !change.room.chars().any(char::is_control)
+        && !change.quote.trim().is_empty()
+        && change.quote.chars().count() <= 400
+        && (change.notice_id.is_empty() || link.is_some())
+        && match change.kind.as_str() {
+            "off" => true,
+            "room" => !change.room.trim().is_empty(),
+            "makeup" => {
+                matches!((time(&change.start), time(&change.end)), (Some(a), Some(b)) if a < b)
+            }
+            "exam" => {
+                time(&change.start).is_some()
+                    && !change.label.trim().is_empty()
+                    && change.label.chars().count() <= 30
+                    && !change.label.chars().any(char::is_control)
+            }
+            _ => false,
+        };
+    if !valid {
+        return Err(
+            "Đề xuất không hợp lệ: cần mã môn có trong thời khoá biểu, ngày YYYY-MM-DD, loại off/makeup/room, trích dẫn, và giờ HH:MM cho buổi học bù.",
+        );
+    }
+    let path = platform::data_dir().join(PROPOSALS);
+    let mut list: Vec<(LessonChange, String)> = std::fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    if list.len() >= 50 {
+        return Err("Đã có nhiều đề xuất chờ xác nhận trong CourseFlow.");
+    }
+    list.push((change, link.unwrap_or_default()));
+    crate::reminders::save(
+        &path,
+        &serde_json::to_vec(&list).map_err(|_| "Không lưu được đề xuất.")?,
+    )?;
+    Ok(
+        json!({"status":"pending","message":"Đã gửi vào CourseFlow. Sinh viên xác nhận ở trang Hôm nay."}),
+    )
 }
 pub fn listen(mut send: impl FnMut(Incoming) -> bool) {
     let mut server = Server::default();

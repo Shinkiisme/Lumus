@@ -1,5 +1,7 @@
 #[path = "accounts.rs"]
 mod accounts;
+#[path = "adjust.rs"]
+mod adjust;
 #[path = "exams.rs"]
 pub(crate) mod exams;
 #[path = "feedback.rs"]
@@ -16,6 +18,10 @@ mod notification_settings;
 pub(crate) mod personal;
 #[path = "pins.rs"]
 mod pins;
+#[path = "planner.rs"]
+mod planner;
+#[path = "portal.rs"]
+mod portal;
 #[cfg(debug_assertions)]
 #[path = "shots.rs"]
 mod shots;
@@ -67,6 +73,7 @@ type El<'a> = Element<'a, Msg>;
 enum Overlay {
     Detail((Site, u64)),
     Reader(Notice),
+    Calendar,
 }
 #[derive(Clone, Debug)]
 enum Msg {
@@ -78,6 +85,9 @@ enum Msg {
     Pins(pins::Action),
     ReadPinned(usize),
     SyncEvery(u32),
+    // None opens the Portal window; Some carries what it read.
+    Portal(Option<Result<portal::Data>>),
+    Adjust(adjust::Action),
     #[cfg(debug_assertions)]
     Shot(Option<window::Screenshot>),
     // Delete the n-th notice of the recent list, leaving any pinned copy.
@@ -104,6 +114,13 @@ enum Msg {
     Shift(i32),
     ToggleMonth,
     Day(NaiveDate),
+    // The calendar by the week (true) or the month.
+    CalendarView(bool),
+    // Open the large calendar over the page.
+    Planner,
+    // In the large calendar: show the week of a day, or that day's work in the list.
+    PlannerWeek(NaiveDate),
+    PlannerDay(NaiveDate),
     Section(Section),
     SectionShortcut(Section),
     Group(Group),
@@ -216,6 +233,9 @@ struct App {
     now: NaiveDateTime,
     calendar_date: NaiveDate,
     show_month: bool,
+    // Beside the lists and in the large calendar: the week by the hour instead of the month.
+    calendar_week: bool,
+    planner: bool,
     day: Option<NaiveDate>,
     query: String,
     suggestion: Option<usize>,
@@ -238,6 +258,13 @@ struct App {
     // The background reminder check, which refreshes no list shown here.
     checked: Option<NaiveDateTime>,
     sync_minutes: u32,
+    // The timetable and exams last read from the Portal, a read in progress, and its error.
+    portal: portal::Data,
+    portal_busy: bool,
+    portal_error: Option<&'static str>,
+    // Lesson changes read from notices, and the notices already read for them this session.
+    changes: Vec<adjust::Adjust>,
+    scanned: std::collections::HashSet<String>,
     #[cfg(debug_assertions)]
     shots: Option<shots::Run>,
     // When the window last asked Courses on its own, so a failure is not retried every minute.
@@ -343,7 +370,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     };
     iced::application(boot, App::update, App::view)
         .title(if preview {
-            "CourseFlow · Dữ liệu mẫu"
+            "CourseFlow - Dữ liệu mẫu"
         } else {
             "CourseFlow"
         })
@@ -563,6 +590,8 @@ fn soft_shadow<'a>(card: impl Into<El<'a>>, shadow: &image::Handle, strength: f3
         .push_under(picture)
         .into()
 }
+// Height of the dots under a calendar day.
+const MARK: u32 = 6;
 fn mix(a: Color, b: Color, k: f32) -> Color {
     let at = |x: f32, y: f32| x + (y - x) * k;
     Color::from_rgba(at(a.r, b.r), at(a.g, b.g), at(a.b, b.b), at(a.a, b.a))
@@ -638,6 +667,11 @@ impl App {
         } else {
             personal::load()
         };
+        let portal = if preview {
+            portal::Data::preview(now)
+        } else {
+            portal::load()
+        };
         let mut app = Self {
             personal_error: personal.is_err(),
             personal: personal.unwrap_or_default(),
@@ -658,12 +692,25 @@ impl App {
             exams: if preview {
                 exams::State::preview()
             } else {
-                exams::State::default()
+                exams::State::with_portal(&portal)
             },
+            changes: if preview {
+                adjust::preview(&portal, now)
+            } else {
+                adjust::load()
+            },
+            scanned: Default::default(),
+            portal,
+            portal_busy: false,
+            portal_error: None,
             width: 1256.,
             now,
             calendar_date: now.date(),
             show_month: false,
+            calendar_week: !preview
+                && fs::read_to_string(platform::config_dir().join("calendar-view"))
+                    .is_ok_and(|v| v == "week"),
+            planner: false,
             day: None,
             query: String::new(),
             suggestion: None,
@@ -722,6 +769,10 @@ impl App {
             reveal: None,
             frame: Instant::now(),
         };
+        // The year read from the student number last time, until the accounts answer again.
+        if !preview {
+            app.news.year = news::saved_intake();
+        }
         app.switches = SITES.map(|site| switch(!app.off.contains(&site)));
         let task = if preview {
             app.items = preview::items();
@@ -739,11 +790,16 @@ impl App {
                 app.expire_cached(now);
             }
             app.personal_items();
+            if app.news.posts.is_empty() {
+                app.news.posts = news::cached();
+            }
+            app.scan_changes();
             let reload = app.update(Msg::Reload);
             Task::batch([
                 reload,
                 app.check_page(),
                 app.start_exams(true),
+                app.detect_intake(),
                 app.start_news(),
                 app.start_update_check(),
             ])
@@ -907,8 +963,10 @@ impl App {
         }
         if self.editor.is_some() {
             match msg {
-                Msg::Escape | Msg::Close => return self.personal_action(personal::Action::Cancel),
-                Msg::Settings
+                Msg::Escape => return self.personal_action(personal::Action::Cancel),
+                // A stray click beside the form must not throw away what was typed.
+                Msg::Close
+                | Msg::Settings
                 | Msg::SectionShortcut(_)
                 | Msg::ChooseSuggestion
                 | Msg::Focus
@@ -975,9 +1033,7 @@ impl App {
                 _ => {}
             }
         }
-        if matches!(msg, Msg::SectionShortcut(_) | Msg::Settings)
-            && (self.detail.is_some() || self.reading.is_some())
-        {
+        if matches!(msg, Msg::SectionShortcut(_) | Msg::Settings) && self.overlaid() {
             if self.popup.value() || !self.popup.is_animating(self.frame) {
                 return Task::none();
             }
@@ -1004,9 +1060,7 @@ impl App {
             self.busy = false;
             return self.update(Msg::Reload);
         }
-        if (self.detail.is_some() || self.reading.is_some())
-            && matches!(msg, Msg::Focus | Msg::Search(_))
-        {
+        if self.overlaid() && matches!(msg, Msg::Focus | Msg::Search(_)) {
             return Task::none();
         }
         match msg {
@@ -1017,7 +1071,9 @@ impl App {
                 self.tab_from = from;
             }
             Msg::Day(_) | Msg::Group(_) | Msg::Reset => self.animate(Change::Rows(0)),
-            Msg::ToggleMonth => self.animate(Change::Calendar(0)),
+            Msg::ToggleMonth | Msg::CalendarView(_) | Msg::PlannerWeek(_) => {
+                self.animate(Change::Calendar(0))
+            }
             Msg::Shift(step) => self.animate(Change::Calendar(step.signum())),
             Msg::Settings
             | Msg::Inbox
@@ -1383,6 +1439,7 @@ impl App {
                     self.expire_cached(Local::now().naive_local());
                     self.notices = reminders::recent();
                     self.checked = reminders::last_check();
+                    self.scan_changes();
                     if self.refresh_due() {
                         self.refreshed = Some(Local::now().naive_local());
                         tasks.push(self.update(Msg::Reload));
@@ -1396,6 +1453,39 @@ impl App {
             }
             #[cfg(debug_assertions)]
             Msg::Shot(shot) => return self.shot(shot),
+            Msg::Portal(None) => {
+                if self.preview || self.portal_busy {
+                    return Task::none();
+                }
+                self.portal_busy = true;
+                self.portal_error = None;
+                let sites = crate::synced_sites(&self.studies, &self.off);
+                let now = self.now;
+                return worker(
+                    move || {
+                        let data = portal::fetch(sites, now)?;
+                        portal::save(&data)?;
+                        Ok(data)
+                    },
+                    |r| Msg::Portal(Some(r)),
+                );
+            }
+            Msg::Adjust(action) => return self.adjust_action(action),
+            Msg::Portal(Some(result)) => {
+                self.portal_busy = false;
+                match result {
+                    Ok(data) => {
+                        self.exams.portal = data.exams.clone();
+                        self.exams.merge_portal();
+                        self.portal = data;
+                        // Classes changed, so every notice is read again against them.
+                        self.scanned.clear();
+                        self.scan_changes();
+                    }
+                    Err(e) => self.portal_error = Some(e),
+                }
+                return Task::none();
+            }
             Msg::SyncEvery(minutes) => {
                 if reminders::SYNC_CHOICES.contains(&minutes) {
                     self.sync_minutes = minutes;
@@ -1425,6 +1515,12 @@ impl App {
             Msg::DismissSuggestions => {
                 self.suggestion = None;
                 return Task::none();
+            }
+            // From the large calendar the work opens in its place, over the same veil.
+            Msg::Detail(id) if self.planner => {
+                self.planner = false;
+                self.detail = Some(id);
+                return self.check_page();
             }
             Msg::Detail(id) => return self.capture(Overlay::Detail(id)),
             Msg::Uninstall => {
@@ -1478,7 +1574,7 @@ impl App {
                 }
                 return Task::none();
             }
-            Msg::Escape if self.detail.is_some() || self.reading.is_some() => {
+            Msg::Escape if self.overlaid() => {
                 return self.update(Msg::Close);
             }
             Msg::Escape if self.page == Page::Settings => return self.update(Msg::Settings),
@@ -1526,7 +1622,7 @@ impl App {
                 return Task::none();
             }
             Msg::Frost(overlay, shot) => {
-                if self.page == Page::Settings || self.detail.is_some() || self.reading.is_some() {
+                if self.page == Page::Settings || self.overlaid() {
                     return Task::none();
                 }
                 self.suggestion = None;
@@ -1539,6 +1635,7 @@ impl App {
                         return self.check_page();
                     }
                     Overlay::Reader(notice) => self.reading = Some(notice),
+                    Overlay::Calendar => self.planner = true,
                 }
                 return Task::none();
             }
@@ -1575,6 +1672,24 @@ impl App {
                 self.day = None;
             }
             Msg::ToggleMonth => self.show_month = !self.show_month,
+            Msg::CalendarView(week) => {
+                self.calendar_week = week;
+                self.save_setting(
+                    platform::config_dir().join("calendar-view"),
+                    if week { "week" } else { "month" },
+                );
+            }
+            Msg::Planner => return self.capture(Overlay::Calendar),
+            Msg::PlannerWeek(day) => {
+                self.calendar_date = day;
+                if !self.calendar_week {
+                    return self.update(Msg::CalendarView(true));
+                }
+            }
+            Msg::PlannerDay(day) => {
+                let close = self.update(Msg::Close);
+                return Task::batch([close, self.update(Msg::Day(day))]);
+            }
             Msg::Shift(n) => {
                 let next = if self.week_mode() {
                     self.calendar_date
@@ -1668,7 +1783,11 @@ impl App {
             widget::operation::snap_to("side", widget::operation::RelativeOffset::START),
         ])
     }
+    fn overlaid(&self) -> bool {
+        self.detail.is_some() || self.reading.is_some() || self.planner
+    }
     fn clear_popup(&mut self) {
+        self.planner = false;
         self.frost = None;
         self.reading = None;
         self.detail = None;
@@ -1867,6 +1986,39 @@ fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> widget::Button<
         if on { p.next } else { CLEAR },
     )
     .padding([6, 8])
+}
+// Choices in one pill, the chosen one raised. Each segment has the same width, so choosing moves
+// nothing.
+fn segmented(p: Colors, width: u32, choices: Vec<(String, bool, Msg)>) -> El<'static> {
+    segmented_sized(p, width, 13, choices)
+}
+// A smaller switch fits a header line: shorter segments, smaller words.
+fn segmented_sized(
+    p: Colors,
+    width: u32,
+    size: u32,
+    choices: Vec<(String, bool, Msg)>,
+) -> El<'static> {
+    let small = size < 13;
+    let mut track = Row::new().spacing(2);
+    for (name, on, msg) in choices {
+        let words =
+            label(name, size, if on { p.ink } else { p.muted }).font(if on { BOLD } else { FONT });
+        track = track.push(
+            p.rounded_btn(
+                container(words).center_x(width),
+                msg.clone(),
+                if on { p.hover } else { CLEAR },
+                if small { 6 } else { 8 },
+            )
+            .padding([if small { 4 } else { 6 }, 0])
+            .on_press_maybe((!on).then_some(msg)),
+        );
+    }
+    container(track)
+        .padding(if small { 2 } else { 3 })
+        .style(move |_| p.surface(if small { 8 } else { 11 }))
+        .into()
 }
 fn first(date: NaiveDate) -> NaiveDate {
     date.with_day(1).unwrap()
@@ -2152,6 +2304,11 @@ impl Colors {
             .gap(4)
             .into()
     }
+    fn small_square(self, name: &str, msg: Msg) -> El<'static> {
+        self.btn(container(icon(name, 16, self.ink)).center(30), msg, CLEAR)
+            .padding(0)
+            .into()
+    }
     fn square(self, name: &str, msg: Msg) -> El<'static> {
         self.btn(container(icon(name, 20, self.ink)).center(40), msg, CLEAR)
             .padding(0)
@@ -2319,7 +2476,7 @@ impl App {
             ),
             p.tip(
                 page_button("gear", Msg::Settings, self.page == Page::Settings),
-                "Cài đặt · Ctrl+,"
+                "Cài đặt (Ctrl+,)"
             ),
         ]
         .spacing(10)
@@ -2498,9 +2655,6 @@ impl App {
         let p = if self.dark { DARK } else { LIGHT };
         if let Some(panel) = &self.accounts {
             return panel.view(p, self.busy);
-        }
-        if let Some(form) = &self.editor {
-            return self.personal_view(p, form);
         }
         if let Some(flow) = self.submission.as_ref().filter(|f| !f.quiet()) {
             return flow.view(p, self.preview, self.height < 540., self.now);
@@ -2745,7 +2899,7 @@ impl App {
             }
             if rows.is_empty() && self.filter.is_some() {
                 book.push(faded.text_action(
-                    label("Không có bài phù hợp · Đặt lại", 14, faded.blue),
+                    label("Không có bài phù hợp. Đặt lại bộ lọc", 14, faded.blue),
                     Msg::Reset,
                 ))
             } else if rows.is_empty() {
@@ -2819,7 +2973,14 @@ impl App {
         let t = self.popup.interpolate(0., 1., self.frame);
         // Separate the two layers of text, even in preview without a blurred image.
         let faded = p.fade((1.5 * t - 0.5).max(0.));
-        let content = if let Some(notice) = &self.reading {
+        let mut wide = 552.;
+        let content = if let Some(form) = &self.editor {
+            self.personal_view(faded, form)
+        } else if self.planner {
+            let pad = if self.height < 560. { 24. } else { 64. };
+            wide = (self.width - 32.).min(1180.);
+            self.planner_view(faded, wide, (self.height - pad).max(320.))
+        } else if let Some(notice) = &self.reading {
             self.reader(faded, notice)
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             let mut courses: Vec<&String> = vec![];
@@ -2840,7 +3001,7 @@ impl App {
         } else {
             return page.into();
         };
-        page.push(self.layer(content, t)).into()
+        page.push(self.layer(content, t, wide)).into()
     }
     // The first run's questions: the faculty, then the programme for those who are asked.
     fn questions(&self, p: Colors, t: f32) -> Column<'static, Msg> {
@@ -3080,7 +3241,7 @@ impl App {
     fn assignment_sync(&self, p: Colors) -> El<'static> {
         let enabled = self.sites().iter().any(|s| !self.off.contains(s));
         let status = if self.preview {
-            "Dữ liệu mẫu · 18:30".into()
+            "Dữ liệu mẫu, 18:30".into()
         } else if let Some(site) = self.connecting {
             format!("Đang chờ bạn đăng nhập {} trên trình duyệt…", site.name)
         } else if self.busy {
@@ -3091,7 +3252,7 @@ impl App {
             let mut status = self.updated(time);
             if let Some(check) = self.checked.filter(|c| *c > time) {
                 status.push_str(&format!(
-                    " · Nhắc hạn kiểm tra lúc {}",
+                    ", nhắc hạn kiểm tra lúc {}",
                     check.format("%H:%M")
                 ));
             }
@@ -3125,49 +3286,126 @@ impl App {
         container(sync).center_y(34).into()
     }
     fn sync_panel(&self, p: Colors) -> Column<'_, Msg> {
-        let mut switches = Vec::new();
-        if !self.preview && self.ready() {
+        let live = !self.preview && self.ready();
+        let pad = if self.height < 560. { 6 } else { 12 };
+        // Courses: which sites to follow, and how often, in one card.
+        let mut rows: Vec<El<'static>> = Vec::new();
+        if live {
             for &site in self.sites() {
                 let n = SITES.iter().position(|s| *s == site).unwrap_or(0);
                 let k = self.switches[n].interpolate(0., 1., self.frame);
                 let on = !self.off.contains(&site);
-                let track = toggle(p, k);
-                let name = label(site.name, 14, p.ink);
-                let content = row![name, gap(), track].spacing(8).align_y(Center);
-                let msg = Msg::Sync(site, !on);
-                let control = p
-                    .settings_btn(content, msg)
-                    .padding([if self.height < 560. { 6 } else { 12 }, 14]);
-                switches.push(control.width(Fill).into());
+                let content = row![label(site.name, 14, p.ink), gap(), toggle(p, k)]
+                    .spacing(8)
+                    .align_y(Center);
+                rows.push(
+                    p.settings_btn(content, Msg::Sync(site, !on))
+                        .padding([pad, 14])
+                        .width(Fill)
+                        .into(),
+                );
             }
+            let every = segmented(
+                p,
+                34,
+                reminders::SYNC_CHOICES
+                    .into_iter()
+                    .map(|m| (m.to_string(), self.sync_minutes == m, Msg::SyncEvery(m)))
+                    .collect(),
+            );
+            rows.push(
+                container(
+                    row![
+                        label("Tự làm mới", 14, p.ink),
+                        gap(),
+                        every,
+                        label("phút", 13, p.muted)
+                    ]
+                    .spacing(8)
+                    .align_y(Center),
+                )
+                .padding([pad.min(8), 14])
+                .width(Fill)
+                .into(),
+            );
         }
         let mut note = column![self.assignment_sync(p)].spacing(6);
-        if !switches.is_empty() {
-            note = note.push(p.settings_group(switches));
+        if !rows.is_empty() {
+            note = note.push(p.settings_group(rows));
         }
-        if !self.preview && self.ready() {
-            let mut every = Row::new().spacing(4);
-            for m in reminders::SYNC_CHOICES {
-                every = every.push(filter_button(
-                    p,
-                    m.to_string(),
-                    self.sync_minutes == m,
-                    Msg::SyncEvery(m),
-                ));
-            }
-            note = note.push(
-                row![
-                    label("Tự làm mới mỗi (phút)", 14, p.ink),
-                    container(every.wrap()).width(Fill).align_x(iced::Right)
-                ]
-                .spacing(10)
-                .align_y(Center),
-            );
+        if live {
+            note = note
+                .push(space().height(14))
+                .push(self.portal_section(p, pad));
         }
         if SITES.into_iter().any(|site| self.waiting(site)) {
             note = note.push(Row::with_children(self.connect_buttons(p)).spacing(8));
         }
         note
+    }
+    // The timetable and exams from the Portal: what was read and when, and the button to read again.
+    fn portal_section(&self, p: Colors, pad: u16) -> El<'static> {
+        let (first, second, bad) = if let Some(e) = self.portal_error {
+            (e.to_owned(), None, true)
+        } else if self.portal_busy {
+            (
+                "Đăng nhập trong cửa sổ Portal vừa mở.".to_owned(),
+                None,
+                false,
+            )
+        } else if self.portal.terms.is_empty() {
+            (
+                "Thời khoá biểu và lịch thi của bạn, lấy một lần mỗi học kỳ.".to_owned(),
+                None,
+                false,
+            )
+        } else {
+            let at = chrono::DateTime::from_timestamp(self.portal.fetched, 0)
+                // Stored as local wall time labelled UTC, as the exam cache is.
+                .map(|t| t.format("%H:%M ngày %d/%m").to_string())
+                .unwrap_or_default();
+            (
+                format!(
+                    "HK {}: {} buổi học, {} ca thi",
+                    self.portal.terms.join(", "),
+                    self.portal.classes.len(),
+                    self.portal.exams.len()
+                ),
+                Some(format!("Lấy lúc {at}")),
+                false,
+            )
+        };
+        let action = if self.portal_busy {
+            p.btn(label("Đang mở…", 14, p.muted), Msg::Portal(None), p.next)
+        } else {
+            let name = if bad {
+                "Thử lại"
+            } else if self.portal.terms.is_empty() {
+                "Lấy từ Portal"
+            } else {
+                "Lấy lại"
+            };
+            p.btn(
+                label(name, 14, p.blue).font(BOLD),
+                Msg::Portal(None),
+                p.next,
+            )
+        };
+        let mut words = column![label(first, 14, if bad { p.danger } else { p.ink })].spacing(3);
+        if let Some(detail) = second {
+            words = words.push(label(detail, 12, p.muted));
+        }
+        column![
+            label("Portal HCMUS", 16, p.ink).font(BOLD),
+            p.settings_group(vec![
+                container(row![words.width(Fill), action].spacing(12).align_y(Center))
+                    .padding([pad, 14])
+                    .width(Fill)
+                    .into()
+            ])
+        ]
+        .spacing(if pad < 12 { 6 } else { 10 })
+        .into()
     }
     fn settings(&self, c: Colors) -> Column<'_, Msg> {
         let short = self.height < 560.;
@@ -3224,13 +3462,6 @@ impl App {
             column![label(title, 16, c.ink).font(BOLD), group].spacing(if short { 6 } else { 10 })
         };
         let studies = section("Thông tin học tập", c.settings_group(choices));
-        let remove = row![
-            icon("trash", 14, c.danger),
-            label("Gỡ CourseFlow…", 14, c.danger)
-        ]
-        .spacing(8)
-        .align_y(Center);
-        let uninstall = c.btn(remove, Msg::Uninstall, CLEAR);
         let links = c.settings_group(vec![
             c.settings_btn(
                 row![
@@ -3256,6 +3487,19 @@ impl App {
                 .align_y(Center)
                 .spacing(8),
                 Msg::AiSettings(mcp_settings::Action::Open),
+            )
+            .width(Fill)
+            .into(),
+            c.settings_btn(
+                row![
+                    icon("db", 16, c.muted),
+                    label("Tài khoản và dữ liệu", 14, c.ink),
+                    gap(),
+                    icon("right", 16, c.muted)
+                ]
+                .align_y(Center)
+                .spacing(8),
+                Msg::Accounts(accounts::Action::Open),
             )
             .width(Fill)
             .into(),
@@ -3307,18 +3551,9 @@ impl App {
             10
         };
         let error = self.error.as_deref().map(|message| self.notice(c, message));
-        let uninstall = row![
-            c.text_action(
-                label("Tài khoản và dữ liệu", 14, c.blue),
-                Msg::Accounts(accounts::Action::Open)
-            ),
-            gap(),
-            uninstall.padding([8, 10])
-        ]
-        .align_y(Center);
         // A wide window shows the two halves side by side so Settings fits without scrolling.
         if self.width >= 900. {
-            let left = column![studies, self.sync_panel(c), uninstall]
+            let left = column![studies, self.sync_panel(c)]
                 .spacing(spacing)
                 .width(Fill);
             let links = section("Ứng dụng", links);
@@ -3336,35 +3571,55 @@ impl App {
             self.sync_panel(c),
             links,
             self.update_setting(c),
-            uninstall,
             self.about(c)
         ]
         .spacing(spacing)
         .max_width(680)
     }
-    // Who made the app, at the foot of Settings.
+    // Who made the app, and the two things nobody opens often: the source and the uninstaller.
     fn about(&self, p: Colors) -> El<'static> {
-        column![
-            label(
-                format!("CourseFlow {} · © 2026 {AUTHOR}", env!("CARGO_PKG_VERSION")),
-                13,
-                p.muted
-            ),
-            p.btn(
+        let logo = svg(svg::Handle::from_memory(
+            &include_bytes!("../assets/logo.svg")[..],
+        ))
+        .width(32)
+        .height(32);
+        let name = column![
+            row![
+                label("CourseFlow", 14, p.ink).font(BOLD),
+                label(env!("CARGO_PKG_VERSION"), 14, p.muted)
+            ]
+            .spacing(6),
+            label(format!("© 2026 {AUTHOR}"), 12, p.muted)
+        ]
+        .spacing(2);
+        let link = |words: El<'static>, msg| p.btn(words, msg, CLEAR).padding([4, 0]);
+        let actions = row![
+            link(
                 row![
                     label("Mã nguồn trên GitHub", 13, p.blue),
                     icon("open", 13, p.blue)
                 ]
                 .spacing(6)
-                .align_y(Center),
+                .align_y(Center)
+                .into(),
                 Msg::Open("https://github.com/Shinkiisme/courseflow".into()),
-                CLEAR
+            ),
+            link(
+                row![
+                    icon("trash", 13, p.danger),
+                    label("Gỡ CourseFlow…", 13, p.danger)
+                ]
+                .spacing(6)
+                .align_y(Center)
+                .into(),
+                Msg::Uninstall,
             )
-            .padding([4, 0])
         ]
-        .spacing(4)
-        .padding([0, 10])
-        .into()
+        .spacing(20);
+        column![row![logo, name].spacing(10).align_y(Center), actions]
+            .spacing(8)
+            .padding([0, 14])
+            .into()
     }
     fn picker_list(&self, p: Colors, picker: Picker) -> Column<'static, Msg> {
         let height = if self.height < 560. { 56 } else { 64 };
@@ -3444,11 +3699,11 @@ impl App {
             .height(iced::Length::Shrink);
         column![head, grid].spacing(12)
     }
-    fn layer<'a>(&self, content: El<'a>, t: f32) -> El<'a> {
+    fn layer<'a>(&self, content: El<'a>, t: f32, width: f32) -> El<'a> {
         let lift = 22. * (1. - t);
         let scale = 1. - 0.055 * (1. - t).powi(2);
         let t = (t * 3.).min(1.);
-        let content = widget::float(container(content).max_width(552))
+        let content = widget::float(container(content).max_width(width))
             .scale(scale)
             .translate(move |_, _| iced::Vector::new(0., lift))
             .style(|_| Default::default());
@@ -3647,12 +3902,13 @@ impl App {
                 let alpha = row_stage(t, index);
                 let p = colors.fade(alpha);
                 let time = stamp(*at).map_or_else(String::new, |t| t.format("%H:%M").to_string());
-                let (title, source) = body.split_once('\n').unwrap_or((body, ""));
-                let mut entry = column![label(title, 16, p.ink).font(BOLD)]
+                let body = reminders::tidy(body);
+                let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
+                let mut entry = column![label(title.to_owned(), 16, p.ink).font(BOLD)]
                     .spacing(4)
                     .width(Fill);
                 if !source.is_empty() {
-                    entry = entry.push(label(source, 14, p.muted));
+                    entry = entry.push(label(source.to_owned(), 14, p.muted));
                 }
                 let mut item = Column::new().spacing(7);
                 if rows.is_empty() || day[i - 1].1 != *kind {
@@ -3767,7 +4023,7 @@ impl App {
                 } else {
                     row![
                         label(day_name(day, self.now.date()), 16, p.ink).font(BOLD),
-                        label(format!("{date} · {count} {unit}"), 12, p.muted),
+                        label(format!("{date}, {count} {unit}"), 12, p.muted),
                         line(p.line)
                     ]
                 };
@@ -3780,11 +4036,11 @@ impl App {
                 (true, true) => String::new(),
                 (true, false) => i.course.clone(),
                 (false, true) => i.site.name.to_owned(),
-                (false, false) => format!("{} · {}", i.site.name, i.course),
+                (false, false) => format!("{}, {}", i.site.name, i.course),
             };
             if i.status != Status::Open {
                 if !subtitle.is_empty() {
-                    subtitle.push_str("  ·  ");
+                    subtitle.push_str(", ");
                 }
                 subtitle.push_str(task_label(i).1)
             }
@@ -3957,7 +4213,11 @@ impl App {
         .into()
     }
     fn week_mode(&self) -> bool {
-        self.width < 940. && !self.show_month
+        if self.planner || self.width >= 940. {
+            self.calendar_week
+        } else {
+            !self.show_month
+        }
     }
     fn week_start(&self) -> NaiveDate {
         self.calendar_date
@@ -3971,19 +4231,87 @@ impl App {
         } else {
             first(self.calendar_date)
         };
-        let cell_height = if narrow { 32 } else { 40 };
+        let cell_height = if narrow { 34 } else { 44 };
         let mut grid = Column::new().width(Fill);
-        if !weekly {
+        if !narrow {
+            // One line: what is shown, the week or month switch, then moving and enlarging.
+            let end = m + chrono::Days::new(6);
+            let title = if weekly && m.month() == end.month() {
+                format!("{}–{}/{}", m.day(), end.day(), m.month())
+            } else if weekly {
+                format!("{}/{}–{}/{}", m.day(), m.month(), end.day(), end.month())
+            } else if m.year() == self.now.year() {
+                format!("Tháng {}", m.month())
+            } else {
+                format!("Tháng {}/{}", m.month(), m.year())
+            };
+            let (back, ahead) = if weekly {
+                ("Tuần trước", "Tuần sau")
+            } else {
+                ("Tháng trước", "Tháng sau")
+            };
+            let views = segmented_sized(
+                p,
+                44,
+                12,
+                vec![
+                    ("Tuần".into(), weekly, Msg::CalendarView(true)),
+                    ("Tháng".into(), !weekly, Msg::CalendarView(false)),
+                ],
+            );
+            let header = row![
+                label(title, 15, p.ink)
+                    .font(BOLD)
+                    .wrapping(text::Wrapping::None),
+                gap(),
+                views,
+                space().width(4),
+                p.tip(p.small_square("left", Msg::Shift(-1)), back),
+                p.tip(p.small_square("right", Msg::Shift(1)), ahead),
+                p.tip(p.small_square("expand", Msg::Planner), "Phóng to lịch"),
+            ]
+            .spacing(2)
+            .align_y(Center);
+            grid = grid.push(header).push(space().height(8));
+        } else if !weekly {
             let header = row![
                 label(format!("Tháng {}, {}", m.month(), m.year()), 16, p.ink).font(BOLD),
                 gap(),
-                narrow.then(|| p.btn(label("Xem tuần", 14, p.blue), Msg::ToggleMonth, CLEAR)),
+                p.btn(label("Xem tuần", 14, p.blue), Msg::ToggleMonth, CLEAR),
                 p.tip(p.square("left", Msg::Shift(-1)), "Tháng trước"),
-                p.tip(p.square("right", Msg::Shift(1)), "Tháng sau")
+                p.tip(p.square("right", Msg::Shift(1)), "Tháng sau"),
+                p.tip(p.square("expand", Msg::Planner), "Phóng to lịch"),
             ]
             .align_y(Center);
             grid = grid.push(header).push(space().height(6));
         }
+        if !narrow {
+            let body = if weekly {
+                let p = if matches!(self.change, Some(Change::Calendar(_))) {
+                    p.entrance(self.changed_alpha())
+                } else {
+                    p
+                };
+                self.mini_week(p, items)
+            } else {
+                self.month_grid(p, items, upcoming, m, cell_height)
+            };
+            return grid.push(body).into();
+        }
+        grid.push(self.month_grid(p, items, upcoming, m, cell_height))
+            .into()
+    }
+    fn month_grid<'a>(
+        &self,
+        p: Colors,
+        items: &[&'a Item],
+        upcoming: &[NaiveDateTime],
+        m: NaiveDate,
+        cell_height: u32,
+    ) -> El<'a> {
+        let narrow = self.width < 940.;
+        let weekly = self.week_mode() && narrow;
+        let mut grid = Column::new().width(Fill);
         let mut names = Row::new();
         for s in ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] {
             names = names.push(
@@ -4007,10 +4335,11 @@ impl App {
         let marker = |width, color| {
             container(space())
                 .width(width)
-                .height(4)
-                .style(move |_| panel(color, 2))
+                .height(MARK)
+                .style(move |_| panel(color, MARK / 2))
         };
         let mut has_exam = false;
+        let mut has_lesson = false;
         let mut day = m;
         while day.month() == m.month() {
             let mut week = Row::new().width(Fill);
@@ -4024,13 +4353,16 @@ impl App {
                 let today = day == self.now.date();
                 let selected = self.day == Some(day);
                 let exam = upcoming.iter().any(|at| at.date() == day);
+                let lesson = self.lessons_on(day).iter().any(|l| !l.off);
                 let empty = events.is_empty() && !exam;
+                // Only what is due is marked. Classes come most days, so they show as the figure
+                // itself: bright on a day with classes, dim on a free one.
                 let color = if today {
                     p.paper
-                } else if empty {
-                    p.muted
-                } else {
+                } else if lesson || !empty {
                     p.ink
+                } else {
+                    p.muted
                 };
                 let num = label(day.day().to_string(), 14, color).font(if empty && !today {
                     FONT
@@ -4038,13 +4370,14 @@ impl App {
                     BOLD
                 });
                 let content: El = {
-                    let mut dots = Row::new().spacing(4).height(4);
+                    let mut dots = Row::new().spacing(3).height(MARK).align_y(Center);
+                    has_lesson |= lesson;
                     if exam {
                         has_exam = true;
-                        dots = dots.push(marker(8, if today { p.paper } else { p.ink }));
+                        dots = dots.push(marker(MARK * 2, if today { p.paper } else { p.ink }));
                     }
-                    for _ in events.iter().take(if exam { 2 } else { 3 }) {
-                        dots = dots.push(marker(4, if today { p.paper } else { p.blue }));
+                    for _ in events.iter().take(3 - usize::from(exam)) {
+                        dots = dots.push(marker(MARK, if today { p.paper } else { p.blue }));
                     }
                     // The dots lie over the circle's foot, so the number stays in the middle.
                     let size = cell_height - 4;
@@ -4121,7 +4454,8 @@ impl App {
                     p.btn(toggle, Msg::ToggleMonth, CLEAR),
                     p.tip(p.square("left", Msg::Shift(-1)), "Tuần trước"),
                     grid,
-                    p.tip(p.square("right", Msg::Shift(1)), "Tuần sau")
+                    p.tip(p.square("right", Msg::Shift(1)), "Tuần sau"),
+                    p.tip(p.square("expand", Msg::Planner), "Phóng to lịch")
                 ]
                 .align_y(Center)
                 .width(Fill);
@@ -4129,24 +4463,29 @@ impl App {
                 break;
             }
         }
-        if has_exam {
-            let legend = row![
-                marker(4, p.blue),
-                label("Deadline", 12, p.muted),
-                space().width(8),
-                marker(8, p.ink),
-                label("Ca thi", 12, p.muted)
-            ]
-            .spacing(6)
-            .align_y(Center);
-            grid = grid.push(container(legend).padding(padding::top(8)).center_x(Fill));
+        if has_exam || has_lesson {
+            let mut legend = row![marker(MARK, p.blue), label("Deadline", 12, p.muted)]
+                .spacing(6)
+                .align_y(Center);
+            if has_exam {
+                legend = legend
+                    .push(space().width(10))
+                    .push(marker(MARK * 2, p.ink))
+                    .push(label("Ca thi", 12, p.muted));
+            }
+            let mut key = column![legend].spacing(4).align_x(Center);
+            if has_lesson {
+                key = key.push(label("Số mờ là ngày không có buổi học", 12, p.muted));
+            }
+            grid = grid.push(container(key).padding(padding::top(8)).center_x(Fill));
         }
         grid.into()
     }
     fn reader<'a>(&self, p: Colors, notice: &'a Notice) -> El<'a> {
         let (_, kind, body, link, content) = notice;
         let pinned = self.pins.has(notice);
-        let (title, source) = body.split_once('\n').unwrap_or((body, ""));
+        let body = reminders::tidy(body);
+        let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
         let text = if content.is_empty() {
             "Không có nội dung."
         } else {
@@ -4154,7 +4493,7 @@ impl App {
         };
         let header = p.heading(
             column![
-                label(title, 22, p.ink).font(BOLD),
+                label(title.to_owned(), 22, p.ink).font(BOLD),
                 row![
                     icon("bell", 16, p.muted),
                     label(kind, 14, p.muted),
@@ -4178,7 +4517,7 @@ impl App {
             .spacing(8),
         );
         let body = column![
-            (!source.is_empty()).then(|| label(source, 14, p.muted)),
+            (!source.is_empty()).then(|| label(source.to_owned(), 14, p.muted)),
             label(text, 16, p.ink)
         ]
         .spacing(12);
@@ -4265,7 +4604,7 @@ impl App {
                     } else {
                         i.site.name
                     };
-                    format!("{}  ·  {source}", i.course)
+                    format!("{}, {source}", i.course)
                 },
                 14,
                 p.muted
@@ -4275,7 +4614,7 @@ impl App {
         .align_y(Center);
         let header = p.heading(column![label(&i.title, 22, p.ink).font(BOLD), course].spacing(8));
         let date = format!(
-            "{} · {}",
+            "{}, {}",
             day_name(i.due.date(), self.now.date()),
             i.due.format("%d/%m/%Y")
         );

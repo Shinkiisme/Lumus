@@ -415,6 +415,7 @@ fn remove_files(
         config.join("systemd/user/courseflow-reminders.timer"),
         config.join("systemd/user/courseflow-reminders.service"),
         home.join(".local/bin/courseflow-poc"),
+        home.join(".local/bin/courseflow-portal"),
         data.join("applications/io.courseflow.Desktop.desktop"),
         data.join("applications/io.courseflow.Login.desktop"),
         data.join("icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"),
@@ -500,6 +501,7 @@ mod tests {
             ["home", "config", "data", "runtime"].map(|name| root.join(name));
         let files = [
             home.join(".local/bin/courseflow-poc"),
+            home.join(".local/bin/courseflow-portal"),
             config.join("systemd/user/courseflow-reminders.timer"),
             config.join("systemd/user/courseflow-reminders.service"),
             data.join("applications/io.courseflow.Login.desktop"),

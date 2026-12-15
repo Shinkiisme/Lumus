@@ -11,7 +11,7 @@ const LIMIT: usize = 256 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(60);
 const UNAVAILABLE: &str = "Không kết nối được. Hãy mở CourseFlow và bật Kết nối AI (MCP).";
 
-fn tools() -> [Value; 3] {
+fn tools() -> [Value; 5] {
     [
         json!({"name":"list_assignments","description":"List assignments available in CourseFlow.",
             "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}),
@@ -19,6 +19,10 @@ fn tools() -> [Value; 3] {
             "inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}}),
         json!({"name":"prepare_submission","description":"Request review in CourseFlow using id, text and suggested filenames only. No submission is sent by this tool. To check status, send only request_id.",
             "inputSchema":{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"request_id":{"type":"string"}},"additionalProperties":false}}),
+        json!({"name":"list_schedule_notices","description":"List the student's weekly classes from the HCMUS Portal timetable and recent class forum notices, to find cancelled lessons, make-up lessons and room changes.",
+            "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}),
+        json!({"name":"propose_schedule_change","description":"Suggest one lesson change read from a notice. It is only listed in CourseFlow for the student to accept; nothing changes until they do. kind is off (lesson cancelled that date), makeup (extra lesson, needs start and end as HH:MM) or room (new room; lasting=true when it holds from that date on) or exam (an exam, oral exam, seminar or presentation the lecturer set; needs start as HH:MM and label naming it, such as Vấn đáp or Seminar).",
+            "inputSchema":{"type":"object","properties":{"code":{"type":"string"},"kind":{"type":"string","enum":["off","makeup","room","exam"]},"date":{"type":"string","description":"YYYY-MM-DD"},"start":{"type":"string"},"end":{"type":"string"},"room":{"type":"string"},"lasting":{"type":"boolean"},"quote":{"type":"string","description":"The sentence of the notice that says so."},"notice_id":{"type":"string"},"label":{"type":"string"}},"required":["code","kind","date","quote"],"additionalProperties":false}}),
     ]
 }
 

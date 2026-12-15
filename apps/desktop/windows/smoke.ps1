@@ -23,6 +23,7 @@ function Invoke-Checked($path, $arguments) {
 Invoke-Checked '.\target\CourseFlow-Setup.exe' ($silent -f "$PWD\target\setup.log")
 try {
     if (!(Test-Path $exe)) { throw 'Missing CourseFlow.exe' }
+    if (!(Test-Path "$dir\courseflow-portal.exe")) { throw 'Missing courseflow-portal.exe' }
     python windows/smoke-pdf.py $dir
     if ($LASTEXITCODE -ne 0) { throw 'Installed PDF tools failed' }
     # The build machine has the Visual C++ runtime, a user's Windows may not.

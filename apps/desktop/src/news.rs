@@ -300,6 +300,10 @@ fn ignored() -> std::collections::BTreeSet<String> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
+// The posts kept from the last visit, for reading lesson and deadline changes at startup.
+pub(super) fn cached() -> Vec<Post> {
+    fs::read(cache_path()).map_or_else(|_| vec![], |b| unpack(&b))
+}
 fn cache_path() -> std::path::PathBuf {
     platform::data_dir().join("news.json")
 }
@@ -466,6 +470,16 @@ fn intake(info: &serde_json::Value) -> Option<i32> {
     None
 }
 
+fn intake_path() -> std::path::PathBuf {
+    platform::data_dir().join("intake.json")
+}
+// The intake year last read from the student number, so it is known before the accounts answer.
+pub(super) fn saved_intake() -> Option<i32> {
+    fs::read(intake_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+}
+// The intake year from the student number ("24123456" is 2024) the Courses accounts sign in with.
 pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
     let client = crate::client()?;
     let mut year = None;
@@ -485,10 +499,21 @@ pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
             year = Some(found);
         }
     }
+    if let Some(year) = year
+        && saved_intake() != Some(year)
+        && (fs::create_dir_all(platform::data_dir()).is_err()
+            || reminders::save(&intake_path(), year.to_string().as_bytes()).is_err())
+    {
+        eprintln!("Không lưu được khoá học.");
+    }
     Ok(year)
 }
 
 impl Post {
+    // What the lesson-change reader needs: title, original text, link and the day it was posted.
+    pub(super) fn change_source(&self) -> (&str, &str, &str, NaiveDate) {
+        (&self.title, &self.source, &self.link, self.date)
+    }
     fn classify(&mut self) {
         if self.topic == "Tin chung" {
             self.tags.push(' ');
@@ -620,7 +645,10 @@ impl Post {
                 }
                 return Some("Khóa khác");
             }
-            if has("tan sinh vien") && year < self.date.year() - 1 {
+            // Freshman news is for the first year only, which ends the August after the intake.
+            if has("tan sinh vien")
+                && NaiveDate::from_ymd_opt(year + 1, 8, 1).is_some_and(|d| self.date >= d)
+            {
                 return Some("Tân sinh viên");
             }
             // Year 4 starts each September; that covers graduating early at 3.5 years.
@@ -685,7 +713,7 @@ struct NewsPage<'a> {
 
 #[derive(Default)]
 pub(super) struct State {
-    posts: Vec<Post>,
+    pub(super) posts: Vec<Post>,
     pub(super) revealed: usize,
     // Only the prefix has been confirmed in this refresh. Keep the rest while offline.
     fresh: usize,
@@ -797,7 +825,7 @@ impl App {
         intake
     }
 
-    fn detect_intake(&mut self) -> Task<Msg> {
+    pub(super) fn detect_intake(&mut self) -> Task<Msg> {
         let sites = crate::synced_sites(&self.studies, &self.off);
         let state = &mut self.news;
         state.checked = true;
@@ -836,7 +864,7 @@ impl App {
                 let copy = "Đây là tin minh hoạ. Khi bạn dùng tài khoản thật, chọn một tin để mở bài gốc trên trang trường.";
                 return self.capture(Overlay::Reader((
                     0,
-                    "Tin trường · Dữ liệu mẫu".into(),
+                    "Tin trường (dữ liệu mẫu)".into(),
                     title,
                     String::new(),
                     copy.into(),
@@ -924,7 +952,8 @@ impl App {
             Action::Intake(generation, result) => {
                 if generation == state.generation {
                     state.detecting = false;
-                    state.year = result.unwrap_or_default();
+                    // A failed check keeps the year already known.
+                    state.year = result.ok().flatten().or(state.year);
                     return self.start_news();
                 }
                 return Task::none();
@@ -1236,9 +1265,9 @@ impl App {
             .spacing(6)
             .align_y(Center);
             if let Some(why) = reason {
-                meta = meta.push(label(format!("· {why}"), 12, p.muted));
+                meta = meta.push(label(format!("({why})"), 12, p.muted));
             } else if let Some(why) = post.reason(&self.studies, state.year) {
-                meta = meta.push(label(format!("· {why}"), 12, p.muted));
+                meta = meta.push(label(format!("({why})"), 12, p.muted));
             }
             let row = row![date, content.push(meta), icon("open", ARROW, accent)]
                 .spacing(ENTRY_GAP)
@@ -1403,7 +1432,7 @@ pub(crate) fn alerts(
             .filter(|post| !seen.contains(&post.link))
             .collect();
         let year = if !new.is_empty() && !p.has(AllStudents) {
-            detect(sites.to_vec()).ok().flatten()
+            detect(sites.to_vec()).ok().flatten().or_else(saved_intake)
         } else {
             None
         };
@@ -1682,6 +1711,14 @@ mod tests {
             graduation.hidden(&studies, Some(2023)),
             Some("Chưa tới năm cuối")
         );
+
+        // Freshman news stays until the August after the intake.
+        let mut freshman = post("Hướng dẫn cho tân sinh viên", "");
+        freshman.date = NaiveDate::from_ymd_opt(2025, 7, 20).unwrap();
+        assert_eq!(freshman.hidden(&studies, Some(2024)), None);
+        freshman.date = NaiveDate::from_ymd_opt(2025, 9, 5).unwrap();
+        assert_eq!(freshman.hidden(&studies, Some(2024)), Some("Tân sinh viên"));
+        assert_eq!(freshman.hidden(&studies, Some(2025)), None);
     }
 
     #[test]

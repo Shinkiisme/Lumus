@@ -150,7 +150,7 @@ fn links(html: &str) -> Vec<(String, String)> {
             .join(" ");
         let name = if link.starts_with("https://drive.google.com/") {
             if label.is_empty() || label.starts_with("http") {
-                format!("Google Drive · PDF {}", out.len() + 1)
+                format!("Google Drive, PDF {}", out.len() + 1)
             } else {
                 label
             }
@@ -370,7 +370,7 @@ impl Scan {
                     return Err(PARTIAL);
                 }
                 self.progress(format!(
-                    "PDF {}/{} · Đang đọc trang {}/{}",
+                    "PDF {}/{}, đang đọc trang {}/{}",
                     i + 1,
                     files.len(),
                     j + 1,
@@ -454,7 +454,7 @@ fn hints(docs: Vec<Document>, now: NaiveDateTime) -> Vec<Hint> {
             let mut found = personal::deadlines("", text, now);
             registration_rows(text, now, &mut found);
             for mut hint in found {
-                hint.source = Some((format!("{} · Trang {page}", doc.name), link.clone()));
+                hint.source = Some((format!("{}, trang {page}", doc.name), link.clone()));
                 result.push(hint);
             }
         }
