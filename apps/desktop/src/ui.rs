@@ -47,8 +47,6 @@ use std::{
 
 const PAGE_SIZE: usize = 16;
 const AUTHOR: &str = "Shinkii";
-// People who tested before release, shown in Settings and the README.
-const TESTERS: &[&str] = &[];
 const FONT: Font = Font::with_name("Geist");
 const BOLD: Font = Font {
     weight: font::Weight::Semibold,
@@ -2971,23 +2969,14 @@ impl App {
         .spacing(spacing)
         .max_width(680)
     }
-    // Who made the app and who helped test it, at the foot of Settings.
+    // Who made the app, at the foot of Settings.
     fn about(&self, p: Colors) -> El<'static> {
-        let thanks = if TESTERS.is_empty() {
-            "Cảm ơn các bạn đã dùng thử và góp ý để CourseFlow tốt hơn.".to_owned()
-        } else {
-            format!(
-                "Cảm ơn các bạn đã dùng thử và góp ý: {}.",
-                TESTERS.join(", ")
-            )
-        };
         column![
             label(
                 format!("CourseFlow {} · © 2026 {AUTHOR}", env!("CARGO_PKG_VERSION")),
                 13,
                 p.muted
             ),
-            label(thanks, 13, p.muted),
             p.btn(
                 row![
                     label("Mã nguồn trên GitHub", 13, p.blue),

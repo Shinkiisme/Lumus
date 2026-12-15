@@ -214,11 +214,9 @@ cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && car
 
 Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux và Windows. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả hai hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/courseflow/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
 
-## Tác giả và lời cảm ơn
+## Tác giả
 
 CourseFlow do **Shinkii** ([@Shinkiisme](https://github.com/Shinkiisme)) viết và duy trì. Bản quyền © 2026 Shinkii, phát hành theo giấy phép Apache 2.0.
-
-Cảm ơn tất cả những bạn đã dùng thử, báo lỗi và góp ý trong quá trình phát triển. Nhờ các bạn mà CourseFlow tốt lên từng ngày. Bạn cũng có thể góp ý ngay trong app, ở **Cài đặt → Góp ý và báo lỗi**.
 
 ## Giấy phép
 
