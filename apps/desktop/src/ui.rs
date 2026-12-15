@@ -1,5 +1,7 @@
 #[path = "exams.rs"]
 pub(crate) mod exams;
+#[path = "feedback.rs"]
+mod feedback;
 #[path = "guide.rs"]
 mod guide;
 #[path = "mcp_settings.rs"]
@@ -61,6 +63,7 @@ enum Msg {
     Submit(submission_ui::Action),
     Guide(guide::Action),
     Update(update::Action),
+    Feedback(feedback::Action),
     Alerts(notification_settings::Action),
     External(Option<String>),
     Reload,
@@ -171,6 +174,7 @@ struct App {
     submission: Option<submission_ui::Flow>,
     guide: guide::Guide,
     update: update::State,
+    feedback: feedback::State,
     ai: mcp_settings::Settings,
     picker: Option<Picker>,
     uninstall: Option<Uninstall>,
@@ -581,6 +585,7 @@ impl App {
         let mut app = Self {
             guide: guide::Guide::new(preview),
             update: update::State::new(preview),
+            feedback: feedback::State::default(),
             ai: mcp_settings::Settings::default(),
             submission: None,
             preview,
@@ -771,6 +776,21 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if self.feedback.open {
+            match msg {
+                Msg::Escape | Msg::Close => {
+                    return self.feedback_action(feedback::Action::Close);
+                }
+                Msg::External(_) => self.feedback.open = false,
+                Msg::SectionShortcut(_)
+                | Msg::Settings
+                | Msg::ChooseSuggestion
+                | Msg::Focus
+                | Msg::MoveSuggestion(_)
+                | Msg::Search(_) => return Task::none(),
+                _ => {}
+            }
+        }
         if self.ai.open {
             match msg {
                 Msg::Escape | Msg::Close => return self.ai_action(mcp_settings::Action::Close),
@@ -871,6 +891,7 @@ impl App {
         match msg {
             Msg::AiSettings(action) => return self.ai_action(action),
             Msg::Update(action) => return self.update_action(action),
+            Msg::Feedback(action) => return self.feedback_action(action),
             Msg::Ai(request) => {
                 if self.guide.visible() || self.preview || !request.ticket.valid() {
                     request.ticket.finish("blocked");
@@ -2199,6 +2220,9 @@ impl App {
         if self.ai.open {
             return self.ai_view(p);
         }
+        if self.feedback.open {
+            return self.feedback_view(p);
+        }
         if let Some(guide) = self.guide_view(p) {
             return guide;
         }
@@ -2853,6 +2877,19 @@ impl App {
                     .align_y(Center)
                     .spacing(8),
                     Msg::Guide(guide::Action::Privacy),
+                )
+                .width(Fill)
+                .into(),
+                c.settings_btn(
+                    row![
+                        icon("forum", 16, c.muted),
+                        label("Góp ý và báo lỗi", 14, c.ink),
+                        gap(),
+                        icon("right", 16, c.muted)
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                    Msg::Feedback(feedback::Action::Open),
                 )
                 .width(Fill)
                 .into(),

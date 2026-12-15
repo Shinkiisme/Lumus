@@ -488,8 +488,16 @@ pub(super) fn when_ready(
     ready: bool,
     on_press: Action,
 ) -> widget::Button<'static, Msg> {
+    when(p, action, ready, msg(on_press))
+}
+pub(super) fn when(
+    p: Colors,
+    action: &'static str,
+    ready: bool,
+    on_press: Msg,
+) -> widget::Button<'static, Msg> {
     if ready {
-        primary(p, action, msg(on_press))
+        primary(p, action, on_press)
     } else {
         button(label(action, 14, p.muted).font(BOLD))
             .padding([10, 16])

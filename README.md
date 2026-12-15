@@ -196,6 +196,7 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow
 - **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
 - **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt và 5 thông báo gần nhất. Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Kiểm tra bản mới** là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
+- **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy.
 
 ## Phát triển
