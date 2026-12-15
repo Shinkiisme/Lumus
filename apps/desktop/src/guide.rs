@@ -74,22 +74,22 @@ const SLIDES: [(&str, &str); 6] = [
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn và 5 thông báo gần nhất.\n\nNgười dùng chung tài khoản máy tính có thể đọc các tệp này. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn và 5 thông báo gần nhất.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Ứng dụng tải lịch thi và tin công khai từ trang của trường. Việc lọc tin theo từ khoá diễn ra trên máy.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.",
+        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT, tệp có thể được tải lên ngay khi chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.",
         "",
     ),
     (
         "CourseFlow có giữ mật khẩu của tôi không?",
-        "Bạn nhập mật khẩu trên trang đăng nhập trong trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần.\n\nChỉ cho phép mở CourseFlow khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
+        "Bạn đăng nhập trên trang của trường. Cửa sổ FIT trong ứng dụng giữ phiên web riêng theo tài khoản trên máy. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần.\n\nChỉ cho phép mở CourseFlow khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
         "",
     ),
     (
         "Làm sao xoá dữ liệu trên máy?",
-        "Tắt đồng bộ vẫn giữ mã đăng nhập. Để xoá dữ liệu và mã đã lưu, vào Cài đặt → Gỡ CourseFlow… rồi xác nhận. Thao tác này cũng gỡ ứng dụng và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
+        "Tắt đồng bộ vẫn giữ mã đăng nhập và phiên web FIT. Để xoá dữ liệu và mã đã lưu, vào Cài đặt → Gỡ CourseFlow… rồi xác nhận. Thao tác này cũng gỡ ứng dụng và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
         "",
     ),
 ];
@@ -106,7 +106,7 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Quản lý deadline",
-        "Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Bạn nộp bài trên Courses.",
+        "Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
         "Mở Deadline",
     ),
     (

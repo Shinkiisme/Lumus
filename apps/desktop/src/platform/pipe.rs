@@ -59,6 +59,10 @@ fn name(channel: &str, sid: &str) -> String {
 }
 
 pub fn bind(channel: &str) -> Result<File> {
+    create(channel, PIPE_ACCESS_INBOUND, LIMIT, 0)
+}
+
+fn create(channel: &str, access: u32, input: usize, output: usize) -> Result<File> {
     unsafe {
         let sid = user(GetCurrentProcess())?;
         let mut descriptor = null_mut();
@@ -79,11 +83,11 @@ pub fn bind(channel: &str) -> Result<File> {
         };
         let pipe = CreateNamedPipeW(
             HSTRING::from(name(channel, &sid)).as_ptr(),
-            PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+            access | FILE_FLAG_FIRST_PIPE_INSTANCE,
             PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS | PIPE_NOWAIT,
             1,
-            0,
-            LIMIT as u32,
+            output as u32,
+            input as u32,
             0,
             &security,
         );
@@ -96,10 +100,15 @@ pub fn bind(channel: &str) -> Result<File> {
 }
 
 // Never trust the name alone. A squatter must not receive a callback or impersonate the client.
-fn verify(pipe: HANDLE, sid: &str) -> Result<u32> {
+fn verify(pipe: HANDLE, sid: &str, server: bool) -> Result<u32> {
     unsafe {
         let mut pid = 0;
-        if GetNamedPipeServerProcessId(pipe, &mut pid) == 0 {
+        let query = if server {
+            GetNamedPipeServerProcessId
+        } else {
+            GetNamedPipeClientProcessId
+        };
+        if query(pipe, &mut pid) == 0 {
             return Err(ERROR);
         }
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
@@ -121,15 +130,16 @@ fn verify(pipe: HANDLE, sid: &str) -> Result<u32> {
     }
 }
 
-pub fn send(channel: &str, message: &str) -> Result<()> {
+fn connect(channel: &str, duplex: bool) -> Result<File> {
     let sid = user(unsafe { GetCurrentProcess() })?;
     let path = name(channel, &sid);
     let mut options = File::options();
     options
+        .read(duplex)
         .write(true)
         .security_qos_flags(SECURITY_IDENTIFICATION);
     let start = Instant::now();
-    let mut pipe = loop {
+    let pipe = loop {
         match options.open(&path) {
             Ok(file) => break file,
             Err(e)
@@ -141,12 +151,17 @@ pub fn send(channel: &str, message: &str) -> Result<()> {
             Err(_) => return Err(ERROR),
         }
     };
-    let pid = verify(pipe.as_raw_handle(), &sid)?;
-    if channel == "window" {
+    let pid = verify(pipe.as_raw_handle(), &sid, true)?;
+    if matches!(channel, "window" | "mcp") {
         unsafe {
             AllowSetForegroundWindow(pid);
         }
     }
+    Ok(pipe)
+}
+
+pub fn send(channel: &str, message: &str) -> Result<()> {
+    let mut pipe = connect(channel, false)?;
     pipe.write_all(message.as_bytes())
         .and_then(|_| pipe.sync_all())
         .map_err(|_| ERROR)
@@ -250,4 +265,77 @@ fn first_instance_accepts_successive_messages() {
         send(&channel, message).unwrap();
     }
     assert_eq!(receiver.join().unwrap(), sent);
+}
+
+const MCP_LIMIT: usize = 256 * 1024;
+
+// Nonblocking message-mode reads preserve frame boundaries and bound both waits.
+fn wait_message(pipe: HANDLE, buffer: &mut [u8], timeout: Duration) -> Result<usize> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match read(pipe, buffer) {
+            Ok(n) if n > 0 => return Ok(n),
+            Err(ERROR_NO_DATA) if Instant::now() < deadline => sleep(Duration::from_millis(10)),
+            _ => return Err(ERROR),
+        }
+    }
+}
+
+pub fn mcp_call(request: &[u8]) -> Result<Vec<u8>> {
+    let mut pipe = connect("mcp", true)?;
+    let handle = pipe.as_raw_handle();
+    unsafe {
+        if SetNamedPipeHandleState(
+            handle,
+            &(PIPE_READMODE_MESSAGE | PIPE_NOWAIT),
+            null_mut(),
+            null_mut(),
+        ) == 0
+        {
+            return Err(ERROR);
+        }
+    }
+    pipe.write_all(request).map_err(|_| ERROR)?;
+    let mut reply = vec![0; MCP_LIMIT];
+    let n = wait_message(handle, &mut reply, Duration::from_secs(62))?;
+    reply.truncate(n);
+    // Acknowledge receipt before the server disconnects and discards buffered data.
+    let _ = pipe.write_all(&[1]);
+    Ok(reply)
+}
+
+pub fn mcp_listen(mut respond: impl FnMut(&[u8]) -> Result<Vec<u8>>) {
+    let Ok(mut pipe) = create("mcp", PIPE_ACCESS_DUPLEX, MCP_LIMIT, MCP_LIMIT) else {
+        return;
+    };
+    let Ok(sid) = user(unsafe { GetCurrentProcess() }) else {
+        return;
+    };
+    let handle = pipe.as_raw_handle();
+    let mut buffer = vec![0; MCP_LIMIT];
+    loop {
+        if unsafe { ConnectNamedPipe(handle, null_mut()) } != 0 {
+            continue;
+        }
+        match unsafe { GetLastError() } {
+            ERROR_PIPE_LISTENING => {
+                sleep(Duration::from_millis(20));
+                continue;
+            }
+            ERROR_PIPE_CONNECTED => {
+                if verify(handle, &sid, false).is_ok()
+                    && let Ok(n) = wait_message(handle, &mut buffer, Duration::from_secs(2))
+                    && let Ok(reply) = respond(&buffer[..n])
+                    && pipe.write_all(&reply).is_ok()
+                {
+                    let _ = wait_message(handle, &mut [0; 1], Duration::from_secs(2));
+                }
+            }
+            ERROR_NO_DATA => (),
+            _ => break,
+        }
+        unsafe {
+            DisconnectNamedPipe(handle);
+        }
+    }
 }

@@ -2,10 +2,14 @@
 pub(crate) mod exams;
 #[path = "guide.rs"]
 mod guide;
+#[path = "mcp_settings.rs"]
+mod mcp_settings;
 #[path = "news.rs"]
 pub(crate) mod news;
 #[path = "notification_settings.rs"]
 mod notification_settings;
+#[path = "submission_ui.rs"]
+mod submission_ui;
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SITES, Site, Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
@@ -50,6 +54,9 @@ enum Overlay {
 }
 #[derive(Clone, Debug)]
 enum Msg {
+    Ai(crate::mcp::Incoming),
+    AiSettings(mcp_settings::Action),
+    Submit(submission_ui::Action),
     Guide(guide::Action),
     Alerts(notification_settings::Action),
     External(Option<String>),
@@ -158,7 +165,9 @@ enum Change {
 }
 
 struct App {
+    submission: Option<submission_ui::Flow>,
     guide: guide::Guide,
+    ai: mcp_settings::Settings,
     picker: Option<Picker>,
     uninstall: Option<Uninstall>,
     preview: bool,
@@ -330,6 +339,11 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 || app.popup.is_animating(app.frame);
             Subscription::batch([
                 Subscription::run(requests),
+                if app.preview {
+                    Subscription::none()
+                } else {
+                    Subscription::run(mcp_settings::requests)
+                },
                 if moving {
                     window::frames().map(Msg::Frame)
                 } else {
@@ -337,6 +351,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 },
                 iced::time::every(interval).map(|_| Msg::Tick),
                 event::listen_with(|e, status, _| match e {
+                    iced::Event::Window(window::Event::FileDropped(path)) => {
+                        Some(Msg::Submit(submission_ui::Action::Drop(path)))
+                    }
                     iced::Event::Window(
                         window::Event::Opened { size, .. } | window::Event::Resized(size),
                     ) => Some(Msg::Resize(size)),
@@ -365,7 +382,8 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                         keyboard::Key::Character("/") if status == event::Status::Ignored => {
                             Some(Msg::Focus)
                         }
-                        keyboard::Key::Character(key) if !repeat => shortcut(key, modifiers),
+                        keyboard::Key::Character(key) if !repeat => shortcut(key, modifiers)
+                            .or_else(|| submission_ui::shortcut(key, modifiers)),
                         _ => None,
                     },
                     _ => None,
@@ -545,6 +563,8 @@ impl App {
         let (section, group) = preferences(&read("section"), &read("group"));
         let mut app = Self {
             guide: guide::Guide::new(preview),
+            ai: mcp_settings::Settings::default(),
+            submission: None,
             preview,
             dark: preview || fs::read_to_string(theme_path()).as_deref().ok() != Some("light"),
             section,
@@ -732,6 +752,38 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if self.ai.open {
+            match msg {
+                Msg::Escape | Msg::Close => return self.ai_action(mcp_settings::Action::Close),
+                Msg::External(_) => self.ai.open = false,
+                Msg::SectionShortcut(_)
+                | Msg::Settings
+                | Msg::ChooseSuggestion
+                | Msg::Focus
+                | Msg::MoveSuggestion(_)
+                | Msg::Search(_) => return Task::none(),
+                _ => {}
+            }
+        }
+        if let Some(quiet) = self.submission.as_ref().map(submission_ui::Flow::quiet) {
+            match msg {
+                // The detail dialog is still up, so closing it abandons the request.
+                Msg::Escape | Msg::Close if quiet => self.submission = None,
+                Msg::Escape | Msg::Close => return self.submit_action(submission_ui::Action::Back),
+                Msg::SectionShortcut(_)
+                | Msg::Settings
+                | Msg::ChooseSuggestion
+                | Msg::Focus
+                | Msg::MoveSuggestion(_)
+                | Msg::External(_)
+                | Msg::Guide(_)
+                | Msg::Search(_)
+                | Msg::Frost(..)
+                | Msg::Snapshot(_)
+                | Msg::Reload => return Task::none(),
+                _ => {}
+            }
+        }
         if self.guide.visible() {
             match msg {
                 Msg::Escape | Msg::Close => return self.guide_action(guide::Action::Close),
@@ -798,6 +850,20 @@ impl App {
             _ => {}
         }
         match msg {
+            Msg::AiSettings(action) => return self.ai_action(action),
+            Msg::Ai(request) => {
+                if self.guide.visible() || self.preview || !request.ticket.valid() {
+                    request.ticket.finish("blocked");
+                    return Task::none();
+                }
+                let open = self.begin_ai(request.key, request.text, request.files, request.ticket);
+                if self.submission.is_some() {
+                    self.ai.open = false;
+                    return Task::batch([open, window::latest().and_then(window::gain_focus)]);
+                }
+                return open;
+            }
+            Msg::Submit(action) => return self.submit_action(action),
             Msg::External(link) => {
                 if let Some(link) = link {
                     self.show(&link);
@@ -1426,7 +1492,7 @@ impl App {
             .last()
             .map(Item::cursor);
         self.through = self.through.max(minimum);
-        if self.busy || self.preview {
+        if self.busy || self.preview || self.submission.is_some() {
             return Task::none();
         }
         let mut pending: Vec<_> = self
@@ -2107,6 +2173,12 @@ impl App {
     }
     fn screen<'a>(&'a self) -> El<'a> {
         let p = if self.dark { DARK } else { LIGHT };
+        if let Some(flow) = self.submission.as_ref().filter(|f| !f.quiet()) {
+            return flow.view(p, self.preview, self.height < 540., self.now);
+        }
+        if self.ai.open {
+            return self.ai_view(p);
+        }
         if let Some(guide) = self.guide_view(p) {
             return guide;
         }
@@ -2738,6 +2810,19 @@ impl App {
                     .align_y(Center)
                     .spacing(8),
                     Msg::Alerts(notification_settings::Action::Tab(true)),
+                )
+                .width(Fill)
+                .into(),
+                c.settings_btn(
+                    row![
+                        icon("code", 16, c.muted),
+                        label("Kết nối AI (MCP)", 14, c.ink),
+                        gap(),
+                        icon("right", 16, c.muted)
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                    Msg::AiSettings(mcp_settings::Action::Open),
                 )
                 .width(Fill)
                 .into(),
@@ -3444,9 +3529,16 @@ impl App {
             label(text, 16, p.ink)
         ]
         .spacing(12);
-        self.article(p, header, body.into(), link)
+        self.article(p, header, body.into(), link, None)
     }
-    fn article<'a>(&self, p: Colors, header: El<'a>, body: El<'a>, link: &str) -> El<'a> {
+    fn article<'a>(
+        &self,
+        p: Colors,
+        header: El<'a>,
+        body: El<'a>,
+        link: &str,
+        submit: Option<(Site, u64)>,
+    ) -> El<'a> {
         let short = self.height < 560.;
         let mut view = column![
             header,
@@ -3455,7 +3547,7 @@ impl App {
                 .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
         ]
         .spacing(if short { 12 } else { 18 });
-        if !link.is_empty() {
+        if !link.is_empty() || submit.is_some() {
             let name = if link.starts_with("https://hcmus.edu.vn/")
                 || link.starts_with("https://ktdbcl.hcmus.edu.vn/")
             {
@@ -3463,35 +3555,30 @@ impl App {
             } else {
                 "Mở trên Courses"
             };
-            let action = p
-                .btn(
-                    row![
-                        label(name, 14, p.paper).font(BOLD),
-                        icon("open", 15, p.paper)
-                    ]
-                    .spacing(10)
-                    .align_y(Center),
-                    Msg::Open(link.to_owned()),
-                    p.blue,
-                )
-                .padding([10, 16])
-                .style(move |_, status| button::Style {
-                    background: Some(
-                        mix(
-                            p.blue,
-                            p.ink,
-                            match status {
-                                button::Status::Pressed => 0.25,
-                                button::Status::Hovered => 0.13,
-                                _ => 0.,
-                            },
-                        )
-                        .into(),
-                    ),
-                    border: border::rounded(8),
-                    ..Default::default()
-                });
-            view = view.push(row![gap(), action]);
+            let mut actions = row![gap()].align_y(Center).spacing(10);
+            if let Some(key) = submit {
+                if !link.is_empty() {
+                    actions = actions.push(
+                        p.text_action(
+                            row![label(name, 14, p.blue), icon("open", 15, p.blue)]
+                                .spacing(8)
+                                .align_y(Center),
+                            Msg::Open(link.to_owned()),
+                        ),
+                    );
+                }
+                // Only a quiet load leaves this dialog on screen with a request open.
+                let ready = self.submission.is_none();
+                actions = actions.push(submission_ui::when_ready(
+                    p,
+                    if ready { "Nộp bài" } else { "Đang mở…" },
+                    ready,
+                    submission_ui::Action::Start(key),
+                ));
+            } else {
+                actions = actions.push(submission_ui::primary(p, name, Msg::Open(link.to_owned())));
+            }
+            view = view.push(actions);
         }
         container(view)
             .width(Fill)
@@ -3573,7 +3660,7 @@ impl App {
             &i.description
         };
         body = body.push(label(text, 16, p.ink));
-        self.article(p, header, body.into(), &i.page)
+        self.article(p, header, body.into(), &i.page, Some(i.key()))
     }
 }
 

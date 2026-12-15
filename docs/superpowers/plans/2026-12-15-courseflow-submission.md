@@ -158,3 +158,17 @@ git diff --check
 
 - [ ] Kiểm tra riêng trên Linux và Windows bằng dữ liệu giả. Mở bản cài, chọn tệp, từ chối ghi đè, thử bài nhóm, thử MCP tắt và bật, xác nhận trong app và đọc lại kết quả. Kiểm tra đăng nhập, liên kết thông báo và tiến trình nhắc việc vẫn hoạt động độc lập.
 - [ ] Ghi rõ nền tảng đã chạy thực tế, phần chỉ kiểm tra chéo, tình huống chưa xác minh và giới hạn khi Moodle không đủ dữ liệu. Không coi kiểm thử giả là bằng chứng nộp được trên một lớp thật.
+
+## Nhật ký triển khai từ 2168206
+
+- [x] A1–A3. Đọc trạng thái Moodle, kiểm tra nội dung, cam kết và quyền. Thử bằng phản hồi giả. Ca đổi cam kết giữa lưu và nộp đã tái hiện lỗi trước khi sửa và đạt sau sửa.
+- [x] A4–A5. Xem trước trên Linux với dữ liệu mẫu, hai giao diện và hai kích thước. Đã kiểm tra Enter, xác nhận, kết quả mô phỏng và hồi quy giữ bài đã nộp tới hạn.
+- [x] B1–B3. Đã kiểm tra stdio và IPC trên Linux bằng cấu hình riêng với các trang tắt. Không có công cụ khi chưa bật quyền, có ba công cụ khi bật đủ. Từ chối tham số tự xác nhận. Thử chuyển đề xuất và huỷ bằng kiểm thử đơn vị.
+- [ ] B4. Đã cập nhật tài liệu, kiểm tra định dạng, Clippy Linux và đích Windows GNU, biên dịch Linux release. 117 kiểm thử đạt, 2 bỏ qua. Chưa chạy bản cài Windows, chưa kiểm tra truyền tệp qua máy chủ Moodle thử nghiệm. Không dùng bài thật.
+
+Quyết định triển khai
+
+- Giữ hàm đọc tệp và dữ liệu kiểm thử nhỏ trong các mô-đun tương ứng. Dùng bản chụp trong bộ nhớ để tránh ghi thêm bản sao lên đĩa, giới hạn 128 MiB cho tổng dung lượng tệp.
+- MCP truy vấn lại theo đúng phiên. Giới hạn tra cứu trạng thái chi tiết ở 16 bài cá nhân mỗi trang trong khoảng 7 giây để tránh quá thời gian chờ. Các bài chưa kiểm tra giữ trạng thái tương ứng.
+- Nút kiểm tra lại chỉ đọc trạng thái hiện tại trên Courses. Khi chưa xác minh được lần ghi đè, người dùng cần đối chiếu nội dung thật.
+- Không tự cài đặt, commit hoặc push trong bước triển khai.

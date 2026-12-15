@@ -44,6 +44,23 @@ try {
         $job.Triggers.Count -ne 2 -or 'PT5M' -notin $job.Triggers.Repetition.Interval) {
         throw 'Unexpected reminder task'
     }
+    # The GUI executable also needs to support redirected MCP stdio.
+    $start = [Diagnostics.ProcessStartInfo]::new($exe, '--mcp')
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $mcp = [Diagnostics.Process]::Start($start)
+    try {
+        $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}')
+        $mcp.StandardInput.Close()
+        if (!$mcp.WaitForExit(10000)) { throw 'MCP did not exit on EOF' }
+        $reply = $mcp.StandardOutput.ReadToEnd() | ConvertFrom-Json
+        if ($mcp.ExitCode -ne 0 -or $reply.result.serverInfo.name -ne 'courseflow') { throw 'Invalid MCP handshake' }
+    } finally {
+        if (!$mcp.HasExited) { $mcp.Kill() }
+        $mcp.Dispose()
+    }
+
     Invoke-Checked $exe '--remind'
 
     $app = Start-Process $exe -ArgumentList '--preview' -PassThru -RedirectStandardError "$PWD\target\preview.log"

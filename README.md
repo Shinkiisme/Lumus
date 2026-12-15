@@ -30,6 +30,8 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
 | | |
 |---|---|
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
+| **Nộp bài** | Chọn tệp, nhập văn bản, xem lại và xác nhận gửi lên Courses. Hỗ trợ lưu nháp khi bài cho phép. |
+| **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
 | 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký, chọn lại lớp hoặc tự nhập giờ thi riêng. Ẩn từng kỳ thi và khôi phục từ mục **Đã ẩn**. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu và mở bài gốc trong trình duyệt. |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. |
@@ -71,6 +73,14 @@ Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust st
 **Cập nhật:** `git pull` rồi chạy lại `./install.sh`.
 
 Để gỡ ứng dụng, vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận **Gỡ CourseFlow**. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Chế độ xem trước không xoá gì.
+
+## Nộp bài và kết nối AI
+
+Trong **Deadline**, mở bài → **Nộp bài**. Chọn tệp hoặc nhập nội dung theo yêu cầu. Kiểm tra môn, hạn, tệp và nội dung cũ trước khi xác nhận. Với bài nhóm có ghi đè, bạn phải xác nhận riêng cả hai thay đổi. Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trước khi thử lại.
+
+Với bài FIT cần chọn cá nhân hoặc nhóm, **Nộp bài** mở thẳng [biểu mẫu trong trình duyệt](apps/desktop/README.md#biểu-mẫu-fit).
+
+Muốn dùng trợ lý AI, xem [cách bật MCP và giới hạn quyền](apps/desktop/README.md#kết-nối-ai-mcp). Dữ liệu bạn cho phép đọc có thể được gửi tới nhà cung cấp AI.
 
 ## Quyền riêng tư và dữ liệu
 

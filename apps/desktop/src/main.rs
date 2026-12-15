@@ -4,6 +4,7 @@ mod agenda;
 mod alerts;
 mod icons;
 mod login;
+mod mcp;
 #[cfg_attr(windows, path = "platform/windows.rs")]
 #[cfg_attr(target_os = "linux", path = "platform/linux.rs")]
 mod platform;
@@ -11,6 +12,7 @@ mod preview;
 mod reminders;
 mod reveal;
 mod search;
+mod submission;
 mod ui;
 
 use reqwest::{blocking::Client, redirect::Policy};
@@ -255,6 +257,9 @@ fn request(
         ("wsfunction", method),
         ("moodlewsrestformat", "json"),
     ];
+    if method == STATUS {
+        form.push(("moodlewssettingraw", "1"));
+    }
     let assignid;
     if let Some(id) = id {
         assignid = id.to_string();
@@ -371,6 +376,7 @@ fn demo(method: &str, id: Option<u64>) -> Result<Value> {
 
 fn run() -> Result<()> {
     match env::args().nth(1).as_deref() {
+        Some("--mcp") => mcp::bridge::run(),
         Some("--demo") => {
             println!("MÔ PHỎNG NGOẠI TUYẾN • Dữ liệu giả lập");
             probe(demo)
@@ -400,7 +406,7 @@ fn run() -> Result<()> {
         Some("--preview") => ui::run(true, None),
         Some("--help") => {
             println!(
-                "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"
+                "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--mcp       Kết nối trợ lý AI qua stdio (cần mở ứng dụng)\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"
             );
             Ok(())
         }
@@ -469,9 +475,12 @@ fn main() -> ExitCode {
 }
 
 fn client() -> Result<Client> {
+    client_with_timeout(Duration::from_secs(25))
+}
+fn client_with_timeout(timeout: Duration) -> Result<Client> {
     Client::builder()
         .redirect(Policy::none())
-        .timeout(Duration::from_secs(25))
+        .timeout(timeout)
         .build()
         .map_err(|_| "Không tạo được HTTPS client.")
 }

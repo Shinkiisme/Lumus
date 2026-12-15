@@ -87,3 +87,47 @@ Trang `courses.hcmus.edu.vn` bỏ qua `courseflow://` và luôn trả về `mood
 Luồng đăng nhập phụ thuộc vào cấu hình Moodle tại trường. Nếu Moodle chỉ cho phép ứng dụng chính thức, không chuyển tiếp liên kết thủ công và không đặt lại khóa của điện thoại. Liên hệ quản trị viên để hỏi về quyền Web Services cho ứng dụng riêng.
 
 CourseFlow không đọc dữ liệu hồ sơ Brave. Moodle trả khóa qua URI nên trình duyệt và hệ thống mở liên kết có thể xử lý dữ liệu nhạy cảm. Ứng dụng không in URI, token hoặc nội dung bài tập. Yêu cầu REST chỉ gửi tới courses.fit.hcmus.edu.vn, courses.hcmus.edu.vn hoặc courses.ctda.hcmus.edu.vn qua HTTPS và không theo chuyển hướng.
+
+## Nộp bài
+
+1. Trong **Deadline**, mở bài cần nộp rồi chọn **Nộp bài**. CourseFlow kiểm tra phiên đăng nhập và quyền của bài trên Courses.
+2. Chọn tệp trên máy, kéo thả nếu hệ thống hỗ trợ hoặc nhập nội dung. Có thể dán liên kết vào ô văn bản khi giảng viên cho phép. Tổng dung lượng tệp tối đa 128 MiB, tính cả tệp giữ lại. Giới hạn của bài có thể thấp hơn.
+3. Xem lại nội dung, tệp cũ, tệp mới và tệp sẽ bỏ. Đọc cam kết nếu có. Bài nhóm thay đổi nội dung đã lưu cần hai xác nhận riêng. Nếu mỗi thành viên phải xác nhận, bạn chỉ xác nhận cho mình.
+4. Lưu nháp khi được phép hoặc nộp chính thức. Với bài không có bản nháp, lưu có thể nộp ngay. Nếu mạng gián đoạn, tệp tạm hoặc bản nháp có thể đã lên Courses. Kiểm tra lại trước khi thử lần nữa.
+
+Chọn **Mở trên Courses** nếu bài dùng tiện ích chưa hỗ trợ, tệp nhúng, giới hạn thời gian làm bài hoặc yêu cầu cam kết mà ứng dụng không thể gửi. Thành viên khác có thể sửa bài nhóm cùng lúc. Hãy đối chiếu bản cuối trên Courses.
+
+Dùng `--preview` để thử màn soạn và duyệt bằng dữ liệu mẫu. Chế độ này không gửi bài.
+
+### Biểu mẫu FIT
+
+Với bài dùng `fitnhom` (chọn cá nhân hoặc nhóm), bấm **Nộp bài** sẽ mở thẳng biểu mẫu trong trình duyệt, dùng phiên đăng nhập sẵn có của trình duyệt. Trên Courses, chọn **Em làm một mình** hoặc **Bài nhóm**, đính kèm bài và xác nhận cam kết. Với bài nhóm, tìm từng thành viên bằng MSSV hoặc họ tên. FIT có thể tải tệp lên ngay khi bạn chọn. Sau khi nộp, đồng bộ lại CourseFlow để cập nhật trạng thái.
+
+Bài yêu cầu cam kết ngay khi lưu cũng làm trên Courses, qua nút **Mở biểu mẫu nộp bài**. Nếu AI đã chuẩn bị bài, CourseFlow không tự mở trình duyệt mà hiển thị tên tệp gợi ý và cho bạn sao chép nội dung trước. MCP trả trạng thái `requires_courses` cho các trường hợp này. Các bài dùng được API, kể cả HCMUS, giữ nguyên cách nộp.
+
+## Kết nối AI (MCP)
+
+Mở CourseFlow bình thường và giữ cửa sổ đang chạy. Trong **Cài đặt → Kết nối AI (MCP)**, bật kết nối và chọn từng quyền. Mặc định mọi quyền đều tắt. Mỗi ứng dụng AI chạy dưới tài khoản máy tính của bạn có thể sử dụng các quyền này qua CourseFlow. Nhà cung cấp AI có thể xử lý dữ liệu trả về. Chỉ bật những quyền cần thiết.
+
+Trong ứng dụng AI, thêm máy chủ MCP dùng stdio. Ví dụ cấu hình Linux dưới đây cần thay đường dẫn bằng đường dẫn tuyệt đối tới bản CourseFlow đang mở. Trên Windows, chọn tệp CourseFlow.exe trong thư mục Programs/CourseFlow của LocalAppData.
+
+```json
+{
+  "mcpServers": {
+    "courseflow": {
+      "command": "/home/USERNAME/.local/bin/courseflow-poc",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+| Công cụ | Quyền |
+| --- | --- |
+| `list_assignments` | Liệt kê bài còn hạn trên các trang đang bật, kèm mã bài, môn, hạn và trạng thái gần nhất. |
+| `get_assignment` | Đọc yêu cầu bằng mã `id` từ danh sách. |
+| `prepare_submission` | Đề xuất nội dung `text` và tên tệp `files` cho bài có mã `id`. Bạn chọn tệp thật và xác nhận trong CourseFlow. |
+
+Chỉ mở một yêu cầu duyệt tại một thời điểm. Yêu cầu có hiệu lực 5 phút, tối đa 256 KiB. Trạng thái `pending` nghĩa là đang chờ bạn duyệt. Để tra cứu yêu cầu gần nhất trong cùng phiên, gọi `prepare_submission` chỉ với `request_id` đã nhận. Nếu kết quả là `unverified`, mở bài trên Courses để kiểm tra.
+
+Tắt quyền trong Cài đặt để ngăn yêu cầu mới. Thao tác đã gửi tới trường không thể thu hồi bằng công tắc này. Khởi động lại kết nối trong ứng dụng AI nếu danh sách công cụ chưa cập nhật. Không dán mật khẩu hoặc mã đăng nhập vào cấu hình AI.

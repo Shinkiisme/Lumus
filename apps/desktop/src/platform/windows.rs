@@ -1,5 +1,5 @@
 #[path = "pipe.rs"]
-mod pipe;
+pub(crate) mod pipe;
 
 use crate::{Result, SITES, Site, login, reminders::Notice, ui};
 use std::{
