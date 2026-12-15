@@ -10,6 +10,7 @@ getrandom = "0.4"
 sha2 = "0.10"
 rfd = "0.15"
 chrono = "0.4"
+regex-lite = "0.1"
 calamine = { version = "0.31", features = ["dates"] }
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "svg", "image-without-codecs", "wayland", "x11", "tokio", "advanced-shaping", "advanced", "crisp"] }
 tokio = { version = "1", features = ["rt"] }

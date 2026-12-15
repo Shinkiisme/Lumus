@@ -24,6 +24,7 @@ impl Status {
 }
 #[derive(Clone, Debug)]
 pub struct Item {
+    pub team: bool,
     pub site: Site,
     pub id: u64,
     pub title: String,
@@ -37,7 +38,16 @@ pub struct Item {
 
 pub type Cursor = (NaiveDateTime, u64, Site);
 
+// Moodle assignment and quiz IDs are separate sequences. Keep existing assignment keys.
+const QUIZ: u64 = 1 << 63;
 impl Item {
+    pub fn quiz(&self) -> bool {
+        self.id & QUIZ != 0
+    }
+    pub fn assignment(&self) -> bool {
+        !self.quiz() && self.site != PERSONAL
+    }
+
     pub fn key(&self) -> (Site, u64) {
         (self.site, self.id)
     }
@@ -47,7 +57,15 @@ impl Item {
 }
 
 // The last synced list, kept so that the window has something to show while it syncs again.
-type Row = (
+pub const PERSONAL: Site = Site {
+    key: "personal",
+    name: "Cá nhân",
+    url: "",
+    scheme: "",
+};
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Row(
     String,
     u64,
     String,
@@ -57,6 +75,7 @@ type Row = (
     String,
     String,
     Vec<(String, String)>,
+    #[serde(default)] bool,
 );
 const STATUSES: [Status; 5] = [
     Status::Pending,
@@ -69,8 +88,9 @@ const STATUSES: [Status; 5] = [
 pub fn pack(synced: NaiveDateTime, items: &[Item]) -> Vec<u8> {
     let rows: Vec<Row> = items
         .iter()
+        .filter(|i| i.site != PERSONAL)
         .map(|i| {
-            (
+            Row(
                 i.site.key.into(),
                 i.id,
                 i.title.clone(),
@@ -80,6 +100,7 @@ pub fn pack(synced: NaiveDateTime, items: &[Item]) -> Vec<u8> {
                 i.description.clone(),
                 i.page.clone(),
                 i.links.clone(),
+                i.team,
             )
         })
         .collect();
@@ -92,8 +113,9 @@ pub fn unpack(bytes: &[u8]) -> Option<(NaiveDateTime, Vec<Item>)> {
     let items = rows
         .into_iter()
         .filter_map(
-            |(key, id, title, course, due, status, description, page, links)| {
+            |Row(key, id, title, course, due, status, description, page, links, team)| {
                 Some(Item {
+                    team,
                     site: SITES.into_iter().find(|s| s.key == key)?,
                     id,
                     title,
@@ -247,8 +269,12 @@ pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
                 .ok_or("Hạn nộp không hợp lệ.")?
                 .with_timezone(&Local)
                 .naive_local();
+            if id >= QUIZ {
+                return Err("Mã bài không hợp lệ.");
+            }
             let (page, description) = reminders::assign_page(site, a);
             items.push(Item {
+                team: a["teamsubmission"] == 1,
                 page,
                 description,
                 links: assignment_links(site, a),
@@ -261,7 +287,9 @@ pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
                     .ok_or("Thiếu tên môn.")?
                     .into(),
                 due,
-                status: if a["teamsubmission"] == 0 && a["nosubmissions"] == 0 {
+                status: if (a["teamsubmission"] == 0 || a["teamsubmission"] == 1)
+                    && a["nosubmissions"] == 0
+                {
                     Status::Pending
                 } else {
                     Status::Unknown
@@ -273,17 +301,126 @@ pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
     Ok(items)
 }
 
-pub fn load(site: Site) -> Result<Option<Vec<Item>>> {
+#[derive(Clone, Debug)]
+pub struct Loaded {
+    pub items: Vec<Item>,
+    pub quiz_missing: bool,
+}
+pub fn load(site: Site) -> Result<Option<Loaded>> {
     let Some(token) = crate::login::saved(site)? else {
         return Ok(None);
     };
-    let data = request(site, &crate::client()?, &token, LIST, None)?;
+    let client = crate::client()?;
+    let data = request(site, &client, &token, LIST, None)?;
     check(&data)?;
-    parse(site, &data).map(Some)
+    let mut items = parse(site, &data)?;
+    let quiz_missing = match request(site, &client, &token, crate::QUIZZES, None).and_then(|q| {
+        check(&q)?;
+        Ok(q)
+    }) {
+        Ok(q) if q["quizzes"].is_array() => {
+            add_quizzes(&mut items, site, &data, &q);
+            false
+        }
+        Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
+        _ => true,
+    };
+    Ok(Some(Loaded {
+        items,
+        quiz_missing,
+    }))
 }
 
-pub(crate) fn status(data: &Value) -> Status {
-    match data["lastattempt"]["submission"]["status"].as_str() {
+pub fn add_quizzes(items: &mut Vec<Item>, site: Site, list: &Value, data: &Value) {
+    for q in data["quizzes"].as_array().into_iter().flatten() {
+        let (Some(id), Some(cm), Some(title), Some(due)) = (
+            q["id"].as_u64().filter(|i| (1..QUIZ).contains(i)),
+            q["coursemodule"].as_u64().filter(|i| *i > 0),
+            q["name"].as_str(),
+            q["timeclose"]
+                .as_i64()
+                .filter(|t| *t > 0)
+                .and_then(|t| DateTime::from_timestamp(t, 0)),
+        ) else {
+            continue;
+        };
+        let course = list["courses"]
+            .as_array()
+            .and_then(|cs| cs.iter().find(|c| c["id"] == q["course"]))
+            .and_then(|c| c["fullname"].as_str())
+            .unwrap_or("Quiz");
+        let mut description = Vec::new();
+        if let Some(open) = q["timeopen"]
+            .as_i64()
+            .filter(|t| *t > 0)
+            .and_then(|t| DateTime::from_timestamp(t, 0))
+        {
+            description.push(format!(
+                "Mở lúc {}",
+                open.with_timezone(&Local).format("%H:%M %d/%m/%Y")
+            ));
+        }
+        if let Some(limit) = q["timelimit"].as_u64().filter(|t| *t > 0) {
+            description.push(format!(
+                "Thời lượng {} phút {} giây",
+                limit / 60,
+                limit % 60
+            ));
+        }
+        description.push(reminders::html_text(
+            q["intro"].as_str().unwrap_or_default(),
+        ));
+        items.push(Item {
+            site,
+            id: id | QUIZ,
+            team: false,
+            title: format!("Quiz · {title}"),
+            course: course.into(),
+            due: due.with_timezone(&Local).naive_local(),
+            status: Status::Pending,
+            description: description.join("\n"),
+            page: format!("{}/mod/quiz/view.php?id={cm}", site.url),
+            links: vec![],
+        });
+    }
+}
+
+pub fn lookup(
+    id: u64,
+    team: bool,
+    fetch: impl FnOnce(&str, Option<u64>) -> Result<Value>,
+) -> Result<Status> {
+    let quiz = id & QUIZ != 0;
+    let data = fetch(
+        if quiz { crate::ATTEMPTS } else { STATUS },
+        Some(id & !QUIZ),
+    )?;
+    check(&data)?;
+    if quiz {
+        return Ok(match data["attempts"].as_array() {
+            Some(attempts) if attempts.iter().any(|a| a["state"] == "finished") => {
+                Status::Submitted
+            }
+            Some(a)
+                if a.is_empty() && !data["warnings"].as_array().is_some_and(|w| !w.is_empty()) =>
+            {
+                Status::Open
+            }
+            _ => Status::Unknown,
+        });
+    }
+    Ok(status(&data, team))
+}
+pub(crate) fn status(data: &Value, team: bool) -> Status {
+    let last = &data["lastattempt"];
+    if team
+        && last["submissiongroupmemberswhoneedtosubmit"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty())
+    {
+        return Status::Unknown;
+    }
+    match last[if team { "teamsubmission" } else { "submission" }]["status"].as_str() {
         Some("submitted") => Status::Submitted,
         Some("draft") => Status::Draft,
         Some("new" | "reopened") => Status::Open,
@@ -291,14 +428,15 @@ pub(crate) fn status(data: &Value) -> Status {
     }
 }
 
-pub fn statuses(site: Site, ids: Vec<u64>) -> Result<Vec<(u64, Status)>> {
+pub fn statuses(site: Site, ids: Vec<(u64, bool)>) -> Result<Vec<(u64, Status)>> {
     let token = crate::login::saved(site)?.ok_or(crate::INVALID_TOKEN)?;
     let client = crate::client()?;
     let mut updates = vec![];
-    for id in ids {
-        let data = request(site, &client, &token, STATUS, Some(id))?;
-        let state = match check(&data) {
-            Ok(()) => status(&data),
+    for (id, team) in ids {
+        let state = match lookup(id, team, |method, arg| {
+            request(site, &client, &token, method, arg)
+        }) {
+            Ok(s) => s,
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
             Err(e) => {
                 eprintln!("{e}");
@@ -365,6 +503,45 @@ mod tests {
     }
 
     #[test]
+    fn quiz_keys_are_independent_and_do_not_allow_submissions() {
+        let site = SITES[0];
+        let list = json!({"courses":[{"id":1,"fullname":"SQL","assignments":[{"id":7,"name":"Lab","duedate":1800000000,"nosubmissions":0,"teamsubmission":0}]}]});
+        let mut items = parse(site, &list).unwrap();
+        add_quizzes(
+            &mut items,
+            site,
+            &list,
+            &json!({"quizzes":[{"id":7,"course":1,"coursemodule":23,"name":"SQL","timeclose":1800000000,"timelimit":1200},{"id":8,"name":"No close","coursemodule":9,"timeclose":0}]}),
+        );
+        assert_eq!(items.len(), 2);
+        assert_ne!(items[0].key(), items[1].key());
+        assert!(!items[1].assignment() && items[1].page.ends_with("/quiz/view.php?id=23"));
+        assert_eq!(
+            lookup(items[1].id, false, |m, id| {
+                assert_eq!((m, id), (crate::ATTEMPTS, Some(7)));
+                Ok(json!({"attempts":[{"state":"finished"}]}))
+            })
+            .unwrap(),
+            Status::Submitted
+        );
+        assert_eq!(
+            status(
+                &json!({"lastattempt":{"teamsubmission":{"status":"submitted"},"submissiongroupmemberswhoneedtosubmit":[99]}}),
+                true
+            ),
+            Status::Unknown
+        );
+        let mut cache: Value = serde_json::from_slice(&pack(items[0].due, &items)).unwrap();
+        cache[1][0].as_array_mut().unwrap().pop();
+        assert_eq!(
+            unpack(&serde_json::to_vec(&cache).unwrap())
+                .unwrap()
+                .1
+                .len(),
+            2
+        );
+    }
+    #[test]
     fn local_deadlines_and_team_status() {
         let data = json!({"courses":[{"fullname":"Hệ điều hành","assignments":[
             {"id":1,"duedate":0},{"id":2,"duedate":500,"nosubmissions":1},
@@ -375,13 +552,21 @@ mod tests {
         assert_eq!(list.len(), 1);
         let item = &list[0];
         assert_eq!(item.id, 3);
-        assert_eq!(item.status, Status::Unknown);
+        assert_eq!(item.status, Status::Pending);
+        assert!(item.team);
+        assert_eq!(
+            status(
+                &json!({"lastattempt":{"submission":{"status":"new"},"teamsubmission":{"status":"submitted"}}}),
+                true
+            ),
+            Status::Submitted
+        );
         assert_eq!(
             item.due.and_local_timezone(Local).unwrap().timestamp(),
             1800000000
         );
         assert_eq!(normalize(&item.course), "he dieu hanh");
-        assert_eq!(status(&json!({})), Status::Unknown);
+        assert_eq!(status(&json!({}), false), Status::Unknown);
     }
 }
 
@@ -412,7 +597,7 @@ fn live_read_only() {
     let ids: Vec<_> = items
         .iter()
         .filter(|i| i.status == Status::Pending && i.due >= now)
-        .map(|i| i.id)
+        .map(|i| (i.id, i.team))
         .collect();
     let updates = statuses(crate::SITES[0], ids).unwrap();
     let confirmed = updates

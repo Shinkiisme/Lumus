@@ -1,3 +1,5 @@
+#[path = "accounts.rs"]
+mod accounts;
 #[path = "exams.rs"]
 pub(crate) mod exams;
 #[path = "feedback.rs"]
@@ -10,6 +12,8 @@ mod mcp_settings;
 pub(crate) mod news;
 #[path = "notification_settings.rs"]
 mod notification_settings;
+#[path = "personal.rs"]
+pub(crate) mod personal;
 #[path = "pins.rs"]
 mod pins;
 #[path = "submission_ui.rs"]
@@ -85,7 +89,7 @@ enum Msg {
     Exit,
     Sync(Site, bool),
     Connected(Site, Result<()>),
-    Loaded(Result<[Result<Option<Vec<Item>>>; SITES.len()]>),
+    Loaded(Result<[Result<Option<agenda::Loaded>>; SITES.len()]>),
     Checked(Site, Result<Vec<(u64, Status)>>),
     Shift(i32),
     ToggleMonth,
@@ -110,6 +114,11 @@ enum Msg {
     Inbox,
     Open(String),
     Read(usize),
+    Accounts(accounts::Action),
+    Personal(personal::Action),
+    ReadAll,
+    Source(&'static str),
+    Filter(Status),
     Tick,
     Resize(Size),
     Frame(Instant),
@@ -216,6 +225,13 @@ struct App {
     synced: Option<NaiveDateTime>,
     alerts: notification_settings::Panel,
     notices: Vec<Notice>,
+    read: std::collections::BTreeSet<String>,
+    source: &'static str,
+    filter: Option<Status>,
+    personal: Vec<personal::Entry>,
+    personal_error: bool,
+    editor: Option<personal::Editor>,
+    accounts: Option<accounts::Panel>,
     page: Page,
     // Return here when Settings closes via Escape or the gear.
     under: Page,
@@ -377,6 +393,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                         repeat,
                         ..
                     }) => match key.as_ref() {
+                        keyboard::Key::Named(keyboard::key::Named::Tab) => {
+                            Some(Msg::Personal(personal::Action::Tab(modifiers.shift())))
+                        }
                         keyboard::Key::Named(keyboard::key::Named::ArrowLeft) if !repeat => {
                             Some(Msg::Guide(guide::Action::Prev))
                         }
@@ -588,7 +607,16 @@ impl App {
             }
         };
         let (section, group) = preferences(&read("section"), &read("group"));
+        let personal = if preview {
+            Ok(vec![])
+        } else {
+            personal::load()
+        };
         let mut app = Self {
+            personal_error: personal.is_err(),
+            personal: personal.unwrap_or_default(),
+            editor: None,
+            accounts: None,
             guide: guide::Guide::new(preview),
             update: update::State::new(preview),
             pins: pins::State::new(preview),
@@ -600,7 +628,7 @@ impl App {
             section,
             tab_from: tab_index(section),
             group,
-            news: news::State::default(),
+            news: news::State::new(preview),
             exams: if preview {
                 exams::State::preview()
             } else {
@@ -632,6 +660,9 @@ impl App {
             expired: vec![],
             synced: None,
             alerts: notification_settings::Panel::new(preview),
+            filter: None,
+            source: "Tất cả",
+            read: serde_json::from_str(&read("read.json")).unwrap_or_default(),
             notices: if preview {
                 preview::notices()
             } else {
@@ -668,6 +699,7 @@ impl App {
                 app.items = items;
                 app.expire_cached(now);
             }
+            app.personal_items();
             let reload = app.update(Msg::Reload);
             Task::batch([
                 reload,
@@ -733,12 +765,30 @@ impl App {
         self.alerts.editing = false;
         self.page = Page::Inbox;
         self.pins.show = false;
+        self.source = "Tất cả";
         self.detail = None;
         self.reading = self
             .notices
             .iter()
             .find(|n| !link.is_empty() && platform::notice_id(n) == link)
             .cloned();
+        if let Some(n) = &self.reading {
+            self.mark_read(vec![notice_key(n)]);
+        }
+    }
+    fn mark_read(&mut self, keys: Vec<String>) {
+        self.read.extend(keys);
+        let known: std::collections::BTreeSet<_> = self
+            .notices
+            .iter()
+            .chain(self.pins.list())
+            .map(notice_key)
+            .collect();
+        self.read.retain(|k| known.contains(k));
+        self.save_setting(
+            platform::config_dir().join("read.json"),
+            &serde_json::to_string(&self.read).unwrap_or_default(),
+        );
     }
     fn site_error(&mut self, site: Site, error: &str) {
         if error == INVALID_TOKEN {
@@ -784,6 +834,37 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if let Some(panel) = &self.accounts {
+            match msg {
+                Msg::Accounts(_) => {}
+                _ if panel.locked() => return Task::none(),
+                Msg::Escape | Msg::Close => {
+                    self.accounts = None;
+                    return Task::none();
+                }
+                Msg::Settings
+                | Msg::SectionShortcut(_)
+                | Msg::ChooseSuggestion
+                | Msg::Focus
+                | Msg::MoveSuggestion(_)
+                | Msg::Search(_)
+                | Msg::External(_) => return Task::none(),
+                _ => {}
+            }
+        }
+        if self.editor.is_some() {
+            match msg {
+                Msg::Escape | Msg::Close => return self.personal_action(personal::Action::Cancel),
+                Msg::Settings
+                | Msg::SectionShortcut(_)
+                | Msg::ChooseSuggestion
+                | Msg::Focus
+                | Msg::MoveSuggestion(_)
+                | Msg::Search(_)
+                | Msg::External(_) => return Task::none(),
+                _ => {}
+            }
+        }
         if self.feedback.open {
             match msg {
                 Msg::Escape | Msg::Close => {
@@ -902,7 +983,12 @@ impl App {
             Msg::Pins(action) => return self.pin_action(action),
             Msg::Feedback(action) => return self.feedback_action(action),
             Msg::Ai(request) => {
-                if self.guide.visible() || self.preview || !request.ticket.valid() {
+                if self.accounts.is_some()
+                    || self.editor.is_some()
+                    || self.guide.visible()
+                    || self.preview
+                    || !request.ticket.valid()
+                {
                     request.ticket.finish("blocked");
                     return Task::none();
                 }
@@ -923,6 +1009,23 @@ impl App {
                     .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
                 #[cfg(target_os = "linux")]
                 return window::latest().and_then(window::gain_focus);
+            }
+            Msg::Accounts(a) => return self.account_action(a),
+            Msg::Personal(a) => return self.personal_action(a),
+            Msg::ReadAll => {
+                self.mark_read(self.notices.iter().map(notice_key).collect());
+                return Task::none();
+            }
+            Msg::Source(s) => {
+                self.source = s;
+                return top();
+            }
+            Msg::Filter(status) => {
+                self.filter = if self.filter == Some(status) {
+                    None
+                } else {
+                    Some(status)
+                };
             }
             Msg::Read(n) => {
                 if let Some(notice) = self.notices.get(n) {
@@ -1080,7 +1183,7 @@ impl App {
                     .into_iter()
                     .zip(&results)
                     .filter(|(site, result)| {
-                        matches!(result, Ok(Some(items)) if items.iter().any(|i| i.due > now))
+                        matches!(result, Ok(Some(data)) if data.items.iter().any(|i| i.due > now))
                             && !self.items.iter().any(|i| i.site == *site)
                     })
                     .map(|(site, _)| site)
@@ -1094,7 +1197,16 @@ impl App {
                 self.expired.clear();
                 for (site, result) in SITES.into_iter().zip(results) {
                     match result {
-                        Ok(Some(mut items)) => {
+                        Ok(Some(agenda::Loaded {
+                            mut items,
+                            quiz_missing,
+                        })) => {
+                            if quiz_missing && self.uses(site) {
+                                self.site_error(site, "Chưa tải được Quiz. Kiểm tra trên Courses.");
+                                items.extend(
+                                    old.iter().filter(|i| i.site == site && i.quiz()).cloned(),
+                                );
+                            }
                             // Keep the known status on screen until the new check finishes.
                             for item in items.iter_mut().filter(|i| i.status == Status::Pending) {
                                 if let Some(last) = old.iter().find(|o| o.key() == item.key())
@@ -1124,7 +1236,7 @@ impl App {
                         }
                     }
                 }
-                self.items.sort_by_key(Item::cursor);
+                self.personal_items();
                 self.check_exam_login();
                 self.busy = false;
                 self.advance_clock(Local::now().naive_local());
@@ -1201,9 +1313,7 @@ impl App {
             Msg::Tick => {
                 if !self.preview {
                     self.expire_cached(Local::now().naive_local());
-                    if self.page == Page::Inbox {
-                        self.notices = reminders::recent();
-                    }
+                    self.notices = reminders::recent();
                 }
                 if !self.preview && self.ready() && self.exams.due() {
                     return Task::batch([
@@ -1374,6 +1484,7 @@ impl App {
                 };
             }
             Msg::Reset => {
+                self.filter = None;
                 self.page = Page::Agenda;
                 self.query.clear();
                 self.suggestion = None;
@@ -1474,6 +1585,9 @@ impl App {
     }
     fn capture(&mut self, overlay: Overlay) -> Task<Msg> {
         self.reveal = None;
+        if let Overlay::Reader(n) = &overlay {
+            self.mark_read(vec![notice_key(n)]);
+        }
         if self.preview {
             return self.update(Msg::Frost(overlay, None));
         }
@@ -1536,7 +1650,9 @@ impl App {
     fn check_page(&mut self) -> Task<Msg> {
         let query = self.assignment_query();
         // Fill tall windows and replace rows removed by status updates or expiry.
-        let min_rows = if self.section == ASSIGNMENTS && self.group == Group::Course {
+        let min_rows = if self.section == ASSIGNMENTS
+            && (self.group == Group::Course || self.filter.is_some())
+        {
             self.items.len()
         } else {
             PAGE_SIZE.max((self.height / 64.).ceil() as usize)
@@ -1570,7 +1686,7 @@ impl App {
             .into_iter()
             .filter(|i| i.site == site)
             .take(4)
-            .map(|i| i.id)
+            .map(|i| (i.id, i.team))
             .collect();
         self.busy = true;
         worker(
@@ -1594,7 +1710,7 @@ impl App {
         self.sites().contains(&site) && !self.off.contains(&site)
     }
     fn visible(&self, i: &Item) -> bool {
-        self.uses(i.site) && i.due > self.now
+        (i.site == agenda::PERSONAL || self.uses(i.site)) && i.due > self.now
     }
     fn rank(&self, i: &Item, q: &str) -> Option<u8> {
         self.visible(i)
@@ -1625,6 +1741,43 @@ impl App {
     }
 }
 
+fn notice_key(n: &Notice) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(serde_json::to_vec(n).unwrap()))
+}
+fn source(n: &Notice) -> &'static str {
+    if n.1 == "Tin trường" {
+        "Tin trường"
+    } else if n.1.contains("diễn đàn") {
+        "Diễn đàn"
+    } else if n.1.contains("thi") {
+        "Lịch thi"
+    } else {
+        "Deadline"
+    }
+}
+fn task_label(i: &Item) -> (&'static str, &'static str) {
+    match (i.site, i.status) {
+        (agenda::PERSONAL, Status::Submitted) => ("done", "Đã hoàn thành"),
+        (agenda::PERSONAL, _) => ("clock", "Chưa hoàn thành"),
+        _ => i.status.label(),
+    }
+}
+fn bucket(i: &Item) -> Status {
+    if i.status == Status::Pending {
+        Status::Unknown
+    } else {
+        i.status
+    }
+}
+fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> widget::Button<'static, Msg> {
+    p.btn(
+        label(name, 13, if on { p.blue } else { p.muted }).font(if on { BOLD } else { FONT }),
+        msg,
+        if on { p.next } else { CLEAR },
+    )
+    .padding([6, 8])
+}
 fn first(date: NaiveDate) -> NaiveDate {
     date.with_day(1).unwrap()
 }
@@ -1940,6 +2093,17 @@ fn program_icon(key: &str) -> &'static str {
     }
 }
 // Scrolls with the wheel or touchpad; no bar is drawn.
+fn task_page<'a>(p: Colors, content: Column<'a, Msg>) -> El<'a> {
+    container(quiet_scroll(
+        container(content.max_width(620))
+            .padding([18, 24])
+            .center_x(Fill),
+    ))
+    .width(Fill)
+    .height(Fill)
+    .style(move |_| panel(p.paper, 0))
+    .into()
+}
 fn quiet_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
     let hidden = scrollable::Scrollbar::hidden();
     scrollable(content).direction(scrollable::Direction::Vertical(hidden))
@@ -2040,7 +2204,19 @@ impl App {
             gap(),
             (self.preview || self.ready()).then(|| mouse_area(field).on_press(Msg::Focus)),
             p.tip(
-                page_button("bell", Msg::Inbox, self.page == Page::Inbox),
+                stack![
+                    page_button("bell", Msg::Inbox, self.page == Page::Inbox),
+                    self.notices
+                        .iter()
+                        .any(|n| !self.read.contains(&notice_key(n)))
+                        .then(|| container(
+                            container(space())
+                                .width(7)
+                                .height(7)
+                                .style(move |_| panel(p.blue, 4))
+                        )
+                        .padding(padding::left(26).top(7)))
+                ],
                 "Thông báo"
             ),
             p.tip(
@@ -2230,6 +2406,12 @@ impl App {
     }
     fn screen<'a>(&'a self) -> El<'a> {
         let p = if self.dark { DARK } else { LIGHT };
+        if let Some(panel) = &self.accounts {
+            return panel.view(p, self.busy);
+        }
+        if let Some(form) = &self.editor {
+            return self.personal_view(p, form);
+        }
         if let Some(flow) = self.submission.as_ref().filter(|f| !f.quiet()) {
             return flow.view(p, self.preview, self.height < 540., self.now);
         }
@@ -2250,6 +2432,40 @@ impl App {
             .collect();
         let on_day = |i: &&Item| self.day.is_none_or(|d| i.due.date() == d);
         let mut rows: Vec<_> = found.iter().copied().filter(on_day).collect();
+        let mut filters = Row::new().spacing(4).align_y(Center);
+        let personal = rows.iter().any(|i| i.site == agenda::PERSONAL);
+        if self.section == ASSIGNMENTS {
+            for (status, title) in [
+                (
+                    Status::Open,
+                    if personal {
+                        "Cần làm"
+                    } else {
+                        "Chưa nộp"
+                    },
+                ),
+                (Status::Draft, "Bản nháp"),
+                (
+                    Status::Submitted,
+                    if personal { "Đã xong" } else { "Đã nộp" },
+                ),
+                (Status::Unknown, "Cần kiểm tra"),
+            ] {
+                let count = rows.iter().filter(|i| bucket(i) == status).count();
+                let active = self.filter == Some(status);
+                if count > 0 || active {
+                    filters = filters.push(filter_button(
+                        p,
+                        format!("{count} {}", title.to_lowercase()),
+                        active,
+                        Msg::Filter(status),
+                    ));
+                }
+            }
+            if let Some(status) = self.filter {
+                rows.retain(|i| bucket(i) == status);
+            }
+        }
         let shown = rows.partition_point(|i| self.loaded(i));
         let exams = self.section == EXAMS;
         let upcoming = self.upcoming();
@@ -2274,7 +2490,7 @@ impl App {
                 "ca thi",
             )
         } else {
-            (rows.len(), "bài")
+            (rows.len(), if personal { "việc" } else { "bài" })
         };
         if count > 0 {
             heading = heading.push(label(format!("{count} {unit}"), 14, faded.muted));
@@ -2284,7 +2500,11 @@ impl App {
         } else {
             first(self.calendar_date) != first(self.now.date())
         };
-        if !self.query.trim().is_empty() || self.day.is_some() || away {
+        if !self.query.trim().is_empty()
+            || self.day.is_some()
+            || away
+            || (self.filter.is_some() && !exams)
+        {
             heading = heading.push(faded.text_action(label("Đặt lại", 14, faded.blue), Msg::Reset))
         }
         let compact = self.width < 940.;
@@ -2341,7 +2561,7 @@ impl App {
             if compact {
                 top = top.push(space().height(6)).push(calendar()).push(sync());
             }
-            top.push(space().height(if compact { 8 } else { 20 }))
+            top.push(space().height(if compact || assignments { 8 } else { 20 }))
         };
         let book = if let Some(state) = &self.uninstall {
             column![self.uninstall_dialog(faded, state)].max_width(520)
@@ -2404,12 +2624,39 @@ impl App {
                     .border(border::rounded(12).width(1).color(faded.line))
             });
             let mut book = agenda_head(heading.push(gap()).push(track));
+            let add = p
+                .btn(
+                    row![
+                        icon("plus", 16, p.blue),
+                        label("Thêm việc", 14, p.blue).font(BOLD)
+                    ]
+                    .spacing(6)
+                    .align_y(Center),
+                    Msg::Personal(personal::Action::New),
+                    p.next,
+                )
+                .padding([7, 12]);
+            if self.personal_error {
+                book = book.push(label("Không đọc được việc cá nhân.", 14, p.danger));
+            }
+            book = book
+                .push(
+                    row![container(filters.wrap()).width(Fill), add]
+                        .align_y(Center)
+                        .spacing(6),
+                )
+                .push(space().height(16));
             if !connect_here && SITES.into_iter().any(|site| self.waiting(site)) {
                 book = book
                     .push(Row::with_children(self.connect_buttons(faded)).spacing(8))
                     .push(space().height(12));
             }
-            if rows.is_empty() {
+            if rows.is_empty() && self.filter.is_some() {
+                book.push(faded.text_action(
+                    label("Không có bài phù hợp · Đặt lại", 14, faded.blue),
+                    Msg::Reset,
+                ))
+            } else if rows.is_empty() {
                 book.push(self.assignment_state(
                     p.entrance(self.row_alpha(t, 0)),
                     connect_here,
@@ -2855,11 +3102,10 @@ impl App {
                 .into(),
             );
         }
-        let studies = column![
-            label("Thông tin học tập", 16, c.ink).font(BOLD),
-            c.settings_group(choices)
-        ]
-        .spacing(if short { 6 } else { 10 });
+        let section = |title: &'static str, group: El<'static>| {
+            column![label(title, 16, c.ink).font(BOLD), group].spacing(if short { 6 } else { 10 })
+        };
+        let studies = section("Thông tin học tập", c.settings_group(choices));
         let remove = row![
             icon("trash", 14, c.danger),
             label("Gỡ CourseFlow…", 14, c.danger)
@@ -2943,12 +3189,21 @@ impl App {
             10
         };
         let error = self.error.as_deref().map(|message| self.notice(c, message));
-        let uninstall = uninstall.padding([8, 10]);
+        let uninstall = row![
+            c.text_action(
+                label("Tài khoản và dữ liệu", 14, c.blue),
+                Msg::Accounts(accounts::Action::Open)
+            ),
+            gap(),
+            uninstall.padding([8, 10])
+        ]
+        .align_y(Center);
         // A wide window shows the two halves side by side so Settings fits without scrolling.
         if self.width >= 900. {
             let left = column![studies, self.sync_panel(c), uninstall]
                 .spacing(spacing)
                 .width(Fill);
+            let links = section("Ứng dụng", links);
             let right = column![links, self.update_setting(c), self.about(c)]
                 .spacing(spacing)
                 .width(Fill);
@@ -3195,6 +3450,42 @@ impl App {
                 p.muted,
             ));
         }
+        if !pinned {
+            let mut bar = Row::new().spacing(4);
+            for s in ["Tất cả", "Deadline", "Lịch thi", "Tin trường", "Diễn đàn"] {
+                bar = bar.push(filter_button(
+                    p,
+                    s.to_string(),
+                    self.source == s,
+                    Msg::Source(s),
+                ));
+            }
+            let mark_all = list
+                .iter()
+                .any(|n| !self.read.contains(&notice_key(n)))
+                .then(|| {
+                    p.text_action(
+                        row![
+                            icon("tick", 15, p.blue),
+                            label("Đánh dấu tất cả đã đọc", 13, p.blue)
+                        ]
+                        .spacing(5)
+                        .align_y(Center),
+                        Msg::ReadAll,
+                    )
+                });
+            page = page.push(space().height(8)).push(
+                row![container(bar.wrap()).width(Fill), mark_all]
+                    .spacing(4)
+                    .align_y(Center),
+            );
+            if !list
+                .iter()
+                .any(|n| self.source == "Tất cả" || source(n) == self.source)
+            {
+                page = page.push(label("Chưa có thông báo từ nguồn này", 14, p.muted));
+            }
+        }
         let read: fn(usize) -> Msg = if pinned { Msg::ReadPinned } else { Msg::Read };
         let pin: fn(usize) -> pins::Action = if pinned {
             pins::Action::Unpin
@@ -3228,6 +3519,10 @@ impl App {
             );
             let mut rows = Vec::new();
             for (i, notice) in day.iter().enumerate() {
+                if !self.pins.show && self.source != "Tất cả" && source(notice) != self.source {
+                    index += 1;
+                    continue;
+                }
                 let (at, kind, body, _, _) = notice;
                 let alpha = row_stage(t, index);
                 let p = colors.fade(alpha);
@@ -3240,7 +3535,7 @@ impl App {
                     entry = entry.push(label(source, 14, p.muted));
                 }
                 let mut item = Column::new().spacing(7);
-                if i == 0 || day[i - 1].1 != *kind {
+                if rows.is_empty() || day[i - 1].1 != *kind {
                     item = item.push(label(kind, 12, p.muted).font(BOLD));
                 }
                 let pinned = self.pins.has(notice);
@@ -3255,9 +3550,16 @@ impl App {
                 );
                 let content = row![
                     entry,
-                    row![label(time, 14, p.muted), pin]
-                        .spacing(8)
-                        .align_y(Center)
+                    row![
+                        (!self.read.contains(&notice_key(notice))).then(|| container(space())
+                            .width(7)
+                            .height(7)
+                            .style(move |_| panel(p.blue, 4))),
+                        label(time, 14, p.muted),
+                        pin
+                    ]
+                    .spacing(8)
+                    .align_y(Center)
                 ]
                 .spacing(16);
                 rows.push(
@@ -3267,6 +3569,9 @@ impl App {
                         .into(),
                 );
                 index += 1;
+            }
+            if rows.is_empty() {
+                continue;
             }
             page = page
                 .push(space().height(18))
@@ -3308,15 +3613,33 @@ impl App {
                     list = list.push(space().height(24))
                 }
                 let count = rows[idx..].iter().take_while(|i| same_section(i)).count();
+                let unit = if rows[idx..idx + count]
+                    .iter()
+                    .any(|i| i.site == agenda::PERSONAL)
+                {
+                    "việc"
+                } else {
+                    "bài"
+                };
                 let header = if self.group == Group::Course {
                     row![
-                        label(&i.course, 16, p.ink).font(BOLD).width(Fill),
-                        label(format!("{count} bài"), 12, p.muted)
+                        label(
+                            if i.course.is_empty() {
+                                i.site.name
+                            } else {
+                                &i.course
+                            },
+                            16,
+                            p.ink
+                        )
+                        .font(BOLD)
+                        .width(Fill),
+                        label(format!("{count} {unit}"), 12, p.muted)
                     ]
                 } else {
                     row![
                         label(day_name(day, self.now.date()), 16, p.ink).font(BOLD),
-                        label(format!("{date} · {count} bài"), 12, p.muted),
+                        label(format!("{date} · {count} {unit}"), 12, p.muted),
                         line(p.line)
                     ]
                 };
@@ -3325,6 +3648,7 @@ impl App {
                     .push(space().height(12))
             }
             let mut subtitle = match (self.preview, self.group == Group::Course) {
+                _ if i.site == agenda::PERSONAL && i.course.is_empty() => "Cá nhân".into(),
                 (true, true) => String::new(),
                 (true, false) => i.course.clone(),
                 (false, true) => i.site.name.to_owned(),
@@ -3334,7 +3658,7 @@ impl App {
                 if !subtitle.is_empty() {
                     subtitle.push_str("  ·  ");
                 }
-                subtitle.push_str(i.status.label().1)
+                subtitle.push_str(task_label(i).1)
             }
             let row = self.timeline_row(
                 p,
@@ -3730,7 +4054,17 @@ impl App {
             label(text, 16, p.ink)
         ]
         .spacing(12);
-        self.article(p, header, body.into(), link, None)
+        self.article(
+            p,
+            header,
+            body.into(),
+            if link.starts_with("personal-") {
+                ""
+            } else {
+                link
+            },
+            None,
+        )
     }
     fn article<'a>(
         &self,
@@ -3791,19 +4125,20 @@ impl App {
             .into()
     }
     fn dialog<'a>(&self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
-        let (symbol, state) = i.status.label();
+        let (symbol, state) = task_label(i);
         let course = row![
             icon(course_icon(idx), 16, p.muted),
             label(
-                format!(
-                    "{}  ·  {}",
-                    i.course,
-                    if self.preview {
+                if i.course.is_empty() {
+                    i.site.name.to_string()
+                } else {
+                    let source = if self.preview && i.site != agenda::PERSONAL {
                         "Dữ liệu mẫu"
                     } else {
                         i.site.name
-                    }
-                ),
+                    };
+                    format!("{}  ·  {source}", i.course)
+                },
                 14,
                 p.muted
             )
@@ -3817,7 +4152,15 @@ impl App {
             i.due.format("%d/%m/%Y")
         );
         let mut due = column![
-            label("Hạn nộp", 14, p.muted),
+            label(
+                if i.quiz() {
+                    "Đóng Quiz"
+                } else {
+                    "Hạn nộp"
+                },
+                14,
+                p.muted
+            ),
             row![
                 label(i.due.format("%H:%M").to_string(), 22, p.ink).font(BOLD),
                 label(date, 14, p.ink)
@@ -3860,14 +4203,36 @@ impl App {
         } else {
             &i.description
         };
+        if i.site == agenda::PERSONAL {
+            body = body.push(p.btn(
+                label("Chỉnh sửa / Hoàn thành", 14, p.blue),
+                Msg::Personal(personal::Action::Edit(i.id)),
+                p.next,
+            ));
+            if let Some(url) = agenda::browser_url(text) {
+                body = body.push(p.text_action(label("Mở liên kết", 14, p.blue), Msg::Open(url)));
+            }
+        }
         body = body.push(label(text, 16, p.ink));
-        self.article(p, header, body.into(), &i.page, Some(i.key()))
+        self.article(
+            p,
+            header,
+            body.into(),
+            &i.page,
+            i.assignment().then_some(i.key()),
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn loaded(items: Vec<Item>) -> Result<Option<agenda::Loaded>> {
+        Ok(Some(agenda::Loaded {
+            items,
+            quiz_missing: false,
+        }))
+    }
     fn many_items() -> App {
         let (mut app, _) = App::new(true);
         let template = app.items[0].clone();
@@ -3881,6 +4246,22 @@ mod tests {
             .collect();
         let _ = app.update(Msg::Reset);
         app
+    }
+    #[test]
+    fn read_and_filter_do_not_mix_notices_with_matching_links() {
+        let mut app = App::new(true).0;
+        let mut n = app.notices[0].clone();
+        n.0 += 1;
+        app.notices.push(n.clone());
+        let _ = app.update(Msg::Read(0));
+        assert!(!app.read.contains(&notice_key(&n)));
+        let _ = app.update(Msg::ReadAll);
+        assert!(app.read.contains(&notice_key(&n)));
+        let _ = app.update(Msg::Close);
+        let _ = app.update(Msg::Filter(Status::Draft));
+        assert_eq!(app.filter, Some(Status::Draft));
+        let _ = app.update(Msg::Reset);
+        assert_eq!(app.filter, None);
     }
     #[test]
     fn page_shortcuts() {
@@ -4036,8 +4417,8 @@ mod tests {
         other.site = SITES[1];
         other.due = Local::now().naive_local() + chrono::Duration::days(1);
         let _ = app.update(Msg::Loaded(Ok([
-            Ok(Some(app.items.clone())),
-            Ok(Some(vec![other])),
+            loaded(app.items.clone()),
+            loaded(vec![other]),
             Ok(None),
         ])));
         assert_eq!(app.change, Some(Change::Sites(vec![SITES[1]])));
@@ -4196,7 +4577,7 @@ mod tests {
         );
         app.items = cached;
         let _ = app.update(Msg::Loaded(Ok([
-            Ok(Some(vec![item.clone()])),
+            loaded(vec![item.clone()]),
             Ok(None),
             Ok(None),
         ])));
@@ -4265,8 +4646,8 @@ mod tests {
             ..fit.clone()
         };
         let _ = app.update(Msg::Loaded(Ok([
-            Ok(Some(vec![fit.clone()])),
-            Ok(Some(vec![other.clone()])),
+            loaded(vec![fit.clone()]),
+            loaded(vec![other.clone()]),
             Ok(None),
         ])));
         assert_eq!(app.items.len(), 2);
@@ -4279,7 +4660,7 @@ mod tests {
         assert_eq!(app.items[1].status, Status::Submitted);
         let _ = app.update(Msg::Loaded(Ok([
             Err(INVALID_TOKEN),
-            Ok(Some(vec![other.clone()])),
+            loaded(vec![other.clone()]),
             Ok(None),
         ])));
         assert_eq!(app.items[0].key(), other.key());
@@ -4495,7 +4876,7 @@ mod tests {
         let mut item = app.items.pop().unwrap();
         item.due = Local::now().naive_local() + chrono::Duration::days(1);
         app.items.clear();
-        let _ = app.update(Msg::Loaded(Ok([Ok(Some(vec![item])), Ok(None), Ok(None)])));
+        let _ = app.update(Msg::Loaded(Ok([loaded(vec![item]), Ok(None), Ok(None)])));
         assert!(!app.enter.is_animating(app.frame));
         assert!(app.change.is_none());
     }

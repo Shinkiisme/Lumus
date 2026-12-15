@@ -1,0 +1,782 @@
+use super::*;
+use news::pdf;
+use std::sync::{Arc, Weak};
+#[path = "news_deadlines.rs"]
+mod news_deadlines;
+pub(super) use news_deadlines::{Hint, deadlines};
+
+#[derive(Default)]
+struct NewsDraft {
+    hints: Vec<Hint>,
+    date: String,
+    time: String,
+    url: String,
+    details: bool,
+    scan: Option<Arc<()>>,
+    progress: Option<String>,
+    touched: bool,
+}
+impl NewsDraft {
+    fn select(&mut self, index: usize) {
+        if let Some(h) = self.hints.get(index) {
+            self.date.clone_from(&h.date);
+            self.time.clone_from(&h.time);
+        }
+    }
+}
+
+use crate::alerts::{Flag::*, NONE, Preferences, window};
+use agenda::PERSONAL;
+use iced::widget::column;
+
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
+pub(super) struct Entry {
+    id: u64,
+    title: String,
+    course: String,
+    due: String,
+    note: String,
+    done: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Editor {
+    entry: Entry,
+    news: Option<NewsDraft>,
+    error: Option<&'static str>,
+    deleting: bool,
+}
+#[derive(Clone, Debug)]
+pub(super) enum Action {
+    Pdf(Weak<()>, pdf::Update),
+    New,
+    Edit(u64),
+    Title(String),
+    Course(String),
+    Due(String),
+    Date(String),
+    Time(String),
+    Select(usize),
+    Details,
+    Tab(bool),
+    Note(String),
+    Done,
+    Save,
+    Delete,
+    Cancel,
+}
+fn path() -> std::path::PathBuf {
+    platform::data_dir().join("personal.json")
+}
+const ERROR: &str = "Không đọc hoặc lưu được việc cá nhân. Dữ liệu cũ được giữ nguyên.";
+pub(super) fn load() -> Result<Vec<Entry>> {
+    match fs::read(path()) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| ERROR),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(_) => Err(ERROR),
+    }
+}
+impl Entry {
+    fn item(&self) -> Option<Item> {
+        Some(Item {
+            site: PERSONAL,
+            team: false,
+            id: self.id,
+            title: self.title.clone(),
+            course: self.course.clone(),
+            due: exams::typed(&self.due)?,
+            status: if self.done {
+                Status::Submitted
+            } else {
+                Status::Open
+            },
+            description: self.note.clone(),
+            page: String::new(),
+            links: vec![],
+        })
+    }
+}
+
+fn msg(a: Action) -> Msg {
+    Msg::Personal(a)
+}
+impl App {
+    pub(super) fn remind_news(
+        &mut self,
+        title: String,
+        url: String,
+        hints: Vec<Hint>,
+    ) -> Task<Msg> {
+        let mut draft = NewsDraft {
+            hints,
+            url,
+            ..Default::default()
+        };
+        if draft.hints.len() == 1 {
+            draft.select(0);
+        }
+        let scan = if self.preview || draft.url.is_empty() {
+            Task::none()
+        } else {
+            let id = Arc::new(());
+            let task = pdf::start(
+                draft.url.clone(),
+                Arc::downgrade(&id),
+                self.now,
+                pdf::Audience {
+                    program: self.studies.program,
+                    year: self.news.year,
+                },
+            );
+            draft.scan = Some(id);
+            draft.progress = Some("Đang kiểm tra tệp đính kèm…".to_owned());
+            task
+        };
+        let focus = if draft.date.is_empty() {
+            "news-date"
+        } else {
+            "news-time"
+        };
+        self.editor = Some(Editor {
+            entry: Entry {
+                title,
+                ..Default::default()
+            },
+            news: Some(draft),
+            ..Default::default()
+        });
+        Task::batch([widget::operation::focus(focus), scan])
+    }
+    pub(super) fn personal_items(&mut self) {
+        self.items.retain(|i| i.site != PERSONAL);
+        self.items.extend(
+            self.personal
+                .iter()
+                .filter_map(Entry::item)
+                .filter(|i| i.due > self.now),
+        );
+        self.items.sort_by_key(Item::cursor);
+    }
+    pub(super) fn personal_action(&mut self, a: Action) -> Task<Msg> {
+        use Action::*;
+        match a {
+            New => {
+                let due = self
+                    .day
+                    .unwrap_or(self.now.date())
+                    .max(self.now.date())
+                    .format("23:59 %d/%m/%Y")
+                    .to_string();
+                self.editor = Some(Editor {
+                    entry: Entry {
+                        due,
+                        ..Entry::default()
+                    },
+                    ..Editor::default()
+                });
+                return widget::operation::focus("personal-title");
+            }
+            Edit(id) => {
+                if let Some(entry) = self.personal.iter().find(|e| e.id == id) {
+                    self.editor = Some(Editor {
+                        entry: entry.clone(),
+                        ..Editor::default()
+                    });
+                    self.clear_popup();
+                }
+                return top();
+            }
+            Cancel => {
+                self.editor = None;
+                return Task::none();
+            }
+            _ => {}
+        }
+        let Some(form) = &mut self.editor else {
+            return Task::none();
+        };
+        if let Pdf(id, update) = a {
+            if let Some(n) = &mut form.news
+                && n.scan
+                    .as_ref()
+                    .is_some_and(|s| id.ptr_eq(&Arc::downgrade(s)))
+            {
+                match update {
+                    pdf::Update::Progress(s) => n.progress = Some(s),
+                    pdf::Update::Finished(hints, notice) => {
+                        n.scan = None;
+                        n.progress = notice.map(str::to_owned);
+                        for h in hints {
+                            if !n
+                                .hints
+                                .iter()
+                                .any(|old| old.date == h.date && old.time == h.time)
+                            {
+                                n.hints.push(h);
+                            }
+                        }
+                        if !n.touched {
+                            if n.hints.len() == 1 {
+                                n.select(0)
+                            } else if n.hints.len() > 1 {
+                                n.date.clear();
+                                n.time.clear();
+                            }
+                        }
+                    }
+                }
+            }
+            return Task::none();
+        }
+        if let Tab(reverse) = a {
+            return if reverse {
+                widget::operation::focus_previous()
+            } else {
+                widget::operation::focus_next()
+            };
+        }
+        form.error = None;
+        let e = &mut form.entry;
+        if let Some(n) = &mut form.news {
+            n.touched |= matches!(a, Date(_) | Time(_) | Select(_));
+            match &a {
+                Date(s) => {
+                    n.date = exams::mask_digits(&n.date, s, 8, &[(2, '/'), (4, '/')]);
+                    return exams::after_mask("news-date", s, &n.date);
+                }
+                Time(s) => {
+                    n.time = exams::mask_digits(&n.time, s, 4, &[(2, ':')]);
+                    return exams::after_mask("news-time", s, &n.time);
+                }
+                Details => n.details = !n.details,
+                Select(i) => {
+                    n.select(*i);
+                    return widget::operation::focus("news-time");
+                }
+                Save => {
+                    e.due = format!("{} {}", n.time, n.date);
+                    if n.date.is_empty() {
+                        form.error = Some("Chọn hoặc nhập ngày đến hạn.");
+                        return Task::none();
+                    }
+                    if n.time.is_empty() {
+                        form.error = Some("Nhập giờ đến hạn theo dạng hh:mm.");
+                        return Task::none();
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !matches!(a, Delete) {
+            form.deleting = false;
+        }
+        match a {
+            Title(s) => e.title = s,
+            Course(s) => e.course = s,
+            Note(s) => e.note = s,
+            Due(s) => {
+                e.due = exams::mask(&e.due, &s);
+                return exams::after_mask("personal-date", &s, &e.due);
+            }
+            Done => e.done = !e.done,
+            Delete if !form.deleting => form.deleting = true,
+            Delete | Save => {
+                if !self.preview && self.personal_error {
+                    form.error = Some(ERROR);
+                    return Task::none();
+                }
+                let mut entries = self.personal.clone();
+                entries.retain(|x| x.id != e.id);
+                if matches!(a, Save) {
+                    e.title = e.title.trim().to_owned();
+                    if e.title.is_empty() || exams::typed(&e.due).is_none_or(|d| d <= self.now) {
+                        form.error =
+                            Some("Nhập tên việc và hạn trong tương lai theo hh:mm dd/mm/yyyy.");
+                        return Task::none();
+                    }
+                    if e.id == 0 {
+                        e.id = Local::now().timestamp_micros() as u64;
+                    }
+                    let mut saved = e.clone();
+                    if let Some(n) = &form.news
+                        && !n.url.is_empty()
+                    {
+                        saved.note = if saved.note.trim().is_empty() {
+                            n.url.clone()
+                        } else {
+                            format!("{} {}", saved.note.trim(), n.url)
+                        };
+                    }
+                    entries.push(saved);
+                }
+                if !self.preview
+                    && (fs::create_dir_all(platform::data_dir()).is_err()
+                        || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap())
+                            .is_err())
+                {
+                    form.error = Some(ERROR);
+                    return Task::none();
+                }
+                self.personal = entries;
+                self.editor = None;
+                self.personal_items();
+                if self.section == ASSIGNMENTS {
+                    return self.update(Msg::Reset);
+                }
+                return top();
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+    pub(super) fn personal_view<'a>(&self, p: Colors, form: &'a Editor) -> El<'a> {
+        use Action::*;
+        let e = &form.entry;
+        let field = |id: &'static str,
+                     name: &'static str,
+                     hint: &'static str,
+                     value: &'a str,
+                     action: fn(String) -> Action| {
+            column![
+                label(name, 14, p.ink).font(BOLD),
+                text_input(hint, value)
+                    .id(id)
+                    .size(15)
+                    .padding([10, 12])
+                    .on_input(move |s| msg(action(s)))
+                    .style(move |_, status| text_input::Style {
+                        background: p.sky.into(),
+                        border: border::rounded(10).width(1).color(
+                            if matches!(status, text_input::Status::Focused { .. }) {
+                                p.blue
+                            } else {
+                                p.line
+                            }
+                        ),
+                        value: p.ink,
+                        placeholder: p.muted,
+                        icon: p.muted,
+                        selection: p.tint,
+                    })
+            ]
+            .spacing(6)
+            .width(Fill)
+        };
+        let head = row![
+            p.square("left", msg(Cancel)),
+            label(
+                if form.news.is_some() {
+                    "Nhắc tôi về tin này"
+                } else if e.id == 0 {
+                    "Thêm việc cá nhân"
+                } else {
+                    "Việc cá nhân"
+                },
+                22,
+                p.ink
+            )
+            .font(BOLD),
+            gap(),
+            form.news
+                .as_ref()
+                .filter(|n| !n.url.is_empty())
+                .map(|n| p.text_action(
+                    row![label("Xem tin gốc", 14, p.blue), icon("open", 14, p.blue)]
+                        .spacing(6)
+                        .align_y(Center),
+                    Msg::Open(n.url.clone())
+                ))
+        ]
+        .align_y(Center)
+        .spacing(8);
+        let title = field(
+            "personal-title",
+            "Tên việc",
+            "Ví dụ: Nộp báo cáo nhóm",
+            &e.title,
+            Title,
+        );
+        let course = field(
+            "personal-course",
+            "Môn học",
+            "Không bắt buộc",
+            &e.course,
+            Course,
+        );
+        let note = field(
+            "personal-note",
+            "Ghi chú hoặc liên kết",
+            "Không bắt buộc",
+            &e.note,
+            Note,
+        );
+        let fields = if let Some(n) = &form.news {
+            let mut fields = column![title].spacing(if n.hints.len() > 1 { 9 } else { 14 });
+            if let Some(status) = &n.progress {
+                fields = fields.push(
+                    row![icon("clock", 14, p.muted), label(status, 13, p.muted)]
+                        .align_y(Center)
+                        .spacing(7),
+                );
+            }
+            let source = |h: &Hint| {
+                h.source.as_ref().map(|(name, link)| {
+                    p.text_action(
+                        row![label(name.clone(), 13, p.blue), icon("open", 13, p.blue)]
+                            .align_y(Center)
+                            .spacing(6),
+                        Msg::Open(link.clone()),
+                    )
+                    .padding([3, 0])
+                })
+            };
+            if n.hints.len() > 1 {
+                fields = fields.push(label("Chọn hạn trong tin", 14, p.ink).font(BOLD));
+                let mut choices = column![].spacing(4);
+                for (i, h) in n.hints.iter().enumerate() {
+                    let selected = n.date == h.date && (h.time.is_empty() || n.time == h.time);
+                    let at = column![
+                        label(&h.date, 13, if selected { p.blue } else { p.ink }).font(BOLD),
+                        (!h.time.is_empty()).then(|| label(&h.time, 12, p.muted))
+                    ]
+                    .width(84);
+                    let choose = p
+                        .btn(
+                            row![
+                                at,
+                                label(&h.quote, 13, p.ink).width(Fill),
+                                selected.then(|| icon("tick", 15, p.blue))
+                            ]
+                            .align_y(Center)
+                            .spacing(6),
+                            msg(Select(i)),
+                            if selected { p.next } else { p.sky },
+                        )
+                        .padding([6, 10])
+                        .width(Fill);
+                    let page = h.source.as_ref().map(|(name, link)| {
+                        let title = name.rsplit(" · ").next().unwrap_or("PDF").to_owned();
+                        let open = p.text_action(
+                            row![label(title, 12, p.blue), icon("open", 13, p.blue)]
+                                .align_y(Center)
+                                .spacing(4),
+                            Msg::Open(link.clone()),
+                        );
+                        let caption = container(label(name.clone(), 12, p.ink))
+                            .padding([4, 8])
+                            .style(move |_| p.surface(8));
+                        widget::tooltip(open, caption, widget::tooltip::Position::Top).padding(0)
+                    });
+                    choices = choices.push(row![choose, page].align_y(Center));
+                }
+                fields = fields.push(
+                    container(scrollable(container(choices).padding(padding::right(14))))
+                        .max_height(210),
+                );
+            }
+            fields = fields.push(
+                row![
+                    field("news-date", "Ngày đến hạn", "dd/mm/yyyy", &n.date, Date),
+                    field("news-time", "Giờ đến hạn", "hh:mm", &n.time, Time)
+                ]
+                .spacing(14),
+            );
+            if let [h] = n.hints.as_slice() {
+                fields = fields.push(label(format!("“{}”", h.quote), 14, p.muted));
+                if let Some(button) = source(h) {
+                    fields = fields.push(button);
+                }
+            } else if n.hints.is_empty() && n.scan.is_none() {
+                fields = fields.push(label(
+                    "Chưa tìm thấy hạn rõ ràng. Bạn nhập ngày và giờ ở trên.",
+                    13,
+                    p.muted,
+                ));
+            }
+            if n.hints.len() == 1
+                && !n.date.is_empty()
+                && n.time.is_empty()
+                && n.hints
+                    .iter()
+                    .any(|h| h.date == n.date && h.time.is_empty())
+            {
+                fields = fields.push(label(
+                    "Chưa xác định được giờ. Bạn nhập thêm giờ đến hạn.",
+                    13,
+                    p.blue,
+                ));
+            }
+            fields = fields.push(
+                p.text_action(
+                    label(
+                        if n.details {
+                            "Ẩn chi tiết"
+                        } else {
+                            "Thêm chi tiết"
+                        },
+                        14,
+                        p.blue,
+                    ),
+                    msg(Details),
+                )
+                .padding([4, 0]),
+            );
+            if n.details {
+                fields = fields.push(course).push(note);
+            }
+            fields
+        } else {
+            column![
+                title,
+                row![
+                    course,
+                    field(
+                        "personal-date",
+                        "Hạn · hh:mm dd/mm/yyyy",
+                        "hh:mm dd/mm/yyyy",
+                        &e.due,
+                        Due
+                    )
+                ]
+                .spacing(16),
+                note
+            ]
+            .spacing(14)
+        };
+        let content = column![
+            head,
+            fields,
+            (e.id != 0).then(|| p.text_action(
+                row![
+                    icon(
+                        if e.done { "done" } else { "clock" },
+                        16,
+                        if e.done { p.blue } else { p.muted }
+                    ),
+                    label(
+                        if e.done {
+                            "Đã hoàn thành · Hoàn tác"
+                        } else {
+                            "Đánh dấu hoàn thành"
+                        },
+                        14,
+                        p.ink
+                    )
+                ]
+                .align_y(Center)
+                .spacing(8),
+                msg(Done)
+            )),
+            row![
+                icon("bell", 15, p.muted),
+                label(
+                    if self.preview {
+                        "Dữ liệu mẫu · Không lưu khi thoát"
+                    } else {
+                        "Lưu trên máy này · Dùng mốc nhắc của Deadline"
+                    },
+                    13,
+                    p.muted
+                )
+            ]
+            .align_y(Center)
+            .spacing(8),
+            form.error.map(|s| label(s, 14, p.danger)),
+            row![
+                (e.id != 0).then(|| p.text_action(
+                    label(
+                        if form.deleting {
+                            "Xác nhận xoá"
+                        } else {
+                            "Xoá"
+                        },
+                        14,
+                        p.danger
+                    ),
+                    msg(Delete)
+                )),
+                gap(),
+                p.text_action(label("Huỷ", 14, p.muted), msg(Cancel)),
+                submission_ui::primary(
+                    p,
+                    if e.id == 0 {
+                        "Thêm việc"
+                    } else {
+                        "Lưu thay đổi"
+                    },
+                    msg(Save)
+                )
+            ]
+            .align_y(Center)
+            .spacing(10)
+        ]
+        .spacing(if self.height < 540. || form.news.is_some() {
+            10
+        } else {
+            18
+        });
+        task_page(p, content)
+    }
+}
+
+pub(crate) fn alerts(p: &Preferences, quiet: bool, pending: &mut reminders::Pending) -> Result<()> {
+    if !p.allows(Deadline, DueTask) {
+        return Ok(());
+    }
+    let history = platform::data_dir().join("personal-alerts.json");
+    let mut sent: std::collections::BTreeMap<u64, (i64, i64)> = fs::read(&history)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let now = Local::now();
+    let entries = load()?;
+    sent.retain(|id, _| entries.iter().any(|e| e.id == *id));
+    for item in entries.iter().filter_map(Entry::item) {
+        let left = (item.due - now.naive_local()).num_seconds();
+        if left <= 0 || item.status == Status::Submitted {
+            sent.remove(&item.id);
+            continue;
+        }
+        let due = item.due.and_utc().timestamp();
+        let mark = window(left, &p.task_hours);
+        if mark
+            < sent
+                .get(&item.id)
+                .filter(|(d, _)| *d == due)
+                .map_or(NONE, |(_, m)| *m)
+        {
+            pending.queue(
+                (
+                    now.timestamp(),
+                    "Sắp đến hạn".into(),
+                    format!(
+                        "{}\n{} · {}",
+                        item.title,
+                        if item.course.is_empty() {
+                            "Cá nhân"
+                        } else {
+                            &item.course
+                        },
+                        item.due.format("%H:%M %d/%m")
+                    ),
+                    format!("personal-{}", item.id),
+                    item.description,
+                ),
+                quiet && !(p.has(Urgent) && left <= 3600),
+            );
+        }
+        sent.insert(item.id, (due, mark));
+    }
+    pending.store(history, &sent)
+}
+
+#[test]
+fn preview_personal_items_survive_reload_and_never_become_assignments() {
+    use Action::*;
+    let mut app = App::new(true).0;
+    let run = |a: &mut App, v| {
+        let _ = a.update(msg(v));
+    };
+    run(&mut app, New);
+    run(&mut app, Title("Lab".into()));
+    run(&mut app, Due("12".into()));
+    run(&mut app, Save);
+    assert!(app.personal.is_empty());
+    run(&mut app, Due("194514122026".into()));
+    run(&mut app, Save);
+    app.personal_items();
+    let item = app.items.iter().find(|i| i.site == PERSONAL).unwrap();
+    let id = item.id;
+    assert!(!item.assignment());
+    assert!(
+        !agenda::unpack(&agenda::pack(app.now, &app.items))
+            .unwrap()
+            .1
+            .iter()
+            .any(|i| i.site == PERSONAL)
+    );
+    run(&mut app, Edit(id));
+    run(&mut app, Done);
+    run(&mut app, Save);
+    assert!(app.personal[0].done);
+    run(&mut app, Edit(id));
+    run(&mut app, Delete);
+    assert_eq!(app.personal.len(), 1);
+    run(&mut app, Delete);
+    assert!(app.personal.is_empty());
+}
+
+#[test]
+fn news_requires_time_and_saves_the_link_only_after_confirmation() {
+    use Action::*;
+    let mut app = App::new(true).0;
+    let url = "https://hcmus.edu.vn/tin/";
+    let hints = deadlines("", "Hạn nộp ngày 25/12/2026", app.now);
+    let _ = app.remind_news("Học phí".into(), url.into(), hints);
+    let draft = app.editor.as_ref().unwrap().news.as_ref().unwrap();
+    assert_eq!(draft.date, "25/12/2026");
+    assert!(draft.time.is_empty());
+    let _ = app.personal_action(Save);
+    assert!(app.personal.is_empty());
+    let _ = app.personal_action(Time("1630".into()));
+    let _ = app.personal_action(Save);
+    assert_eq!(app.personal[0].due, "16:30 25/12/2026");
+    assert_eq!(app.personal[0].note, url);
+    let hints = deadlines(
+        "",
+        "Hạn nộp 22/12/2026. Hạn bổ sung đến 17h ngày 24/12/2026.",
+        app.now,
+    );
+    let _ = app.remind_news("Hồ sơ".into(), url.into(), hints);
+    assert!(
+        app.editor
+            .as_ref()
+            .unwrap()
+            .news
+            .as_ref()
+            .unwrap()
+            .date
+            .is_empty()
+    );
+    let _ = app.personal_action(Select(1));
+    let _ = app.personal_action(Save);
+    assert_eq!(app.personal[1].due, "17:00 24/12/2026");
+}
+
+#[test]
+fn pdf_results_belong_to_the_open_draft_and_preserve_manual_input() {
+    use Action::*;
+    let mut app = App::new(true).0;
+    let open = |app: &mut App| {
+        let _ = app.remind_news("PDF".into(), String::new(), vec![]);
+        let draft = app.editor.as_mut().unwrap().news.as_mut().unwrap();
+        let id = draft.scan.insert(Arc::new(()));
+        Arc::downgrade(id)
+    };
+    let old = open(&mut app);
+    let _ = app.personal_action(Cancel);
+    assert!(old.upgrade().is_none());
+    let current = open(&mut app);
+    let found = deadlines("Hạn nộp ngày 21/12/2026", "", app.now);
+    let _ = app.personal_action(Pdf(old, pdf::Update::Finished(found.clone(), None)));
+    assert!(
+        app.editor
+            .as_ref()
+            .unwrap()
+            .news
+            .as_ref()
+            .unwrap()
+            .hints
+            .is_empty()
+    );
+    let _ = app.personal_action(Date("24122026".into()));
+    let _ = app.personal_action(Time("0930".into()));
+    let _ = app.personal_action(Pdf(
+        current,
+        pdf::Update::Finished([found.clone(), found].concat(), None),
+    ));
+    let draft = app.editor.as_ref().unwrap().news.as_ref().unwrap();
+    assert_eq!(draft.hints.len(), 1);
+    assert_eq!(draft.time, "09:30");
+    assert_eq!(draft.date, "24/12/2026");
+}

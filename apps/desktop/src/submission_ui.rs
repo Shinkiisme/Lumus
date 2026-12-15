@@ -175,7 +175,7 @@ impl App {
         let item = self
             .items
             .iter()
-            .find(|i| i.key() == key && self.visible(i));
+            .find(|i| i.key() == key && i.assignment() && self.visible(i));
         let Some(item) = item.filter(|_| {
             self.submission.is_none()
                 && self.uninstall.is_none()

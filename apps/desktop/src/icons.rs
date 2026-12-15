@@ -48,6 +48,9 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
         }
         "moon" => "M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z",
         "done" => "M21 12a9 9 0 1 1-9-9q3 0 5 1M8 11l4 4 10-10",
+        "bookmark" => "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z",
+        "minus" => "M4 12a8 8 0 1 1 16 0a8 8 0 1 1-16 0M8 12h8",
+        "plus" => "M5 12h14M12 5v14",
         "tick" => "M5 12.5 10 17.5 19 7",
         "command" => "M3 5h18v14H3zM6 9h1m3 0h1m3 0h1m2 0h1M6 12h1m3 0h1m3 0h1m2 0h1M8 15h8",
         "help" => {

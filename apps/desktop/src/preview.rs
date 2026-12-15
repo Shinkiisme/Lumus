@@ -70,7 +70,7 @@ pub fn items() -> Vec<Item> {
         (16, 22, 0, 4, "Báo cáo lập lịch CPU", Open),
         (17, 23, 59, 0, "Đồ án nhóm · Kiểm thử chương trình", Unknown),
         (18, 18, 0, 1, "Thiết kế lược đồ quan hệ", Open),
-        (21, 20, 30, 2, "Lab 04 · Định tuyến tĩnh", Open),
+        (21, 20, 30, 2, "Lab 04 · Định tuyến tĩnh", Submitted),
         (24, 23, 59, 4, "Quản lý bộ nhớ ảo", Open),
         (
             6,
@@ -95,6 +95,7 @@ pub fn items() -> Vec<Item> {
             _ => ("", vec![]),
         };
         items.push(Item {
+            team: false,
             description: description.into(),
             links,
             page: String::new(),

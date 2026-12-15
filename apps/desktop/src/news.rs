@@ -1,4 +1,6 @@
 use super::*;
+#[path = "news_pdf.rs"]
+pub(super) mod pdf;
 use crate::{ADVANCED, CLC, ENGLISH, STANDARD, TALENT, VIET_PHAP};
 use iced::widget::column;
 use reqwest::Url;
@@ -33,8 +35,11 @@ pub(super) struct Post {
     tags: String,
     // Search words from the article text and the names of its attached files.
     body: String,
+    // Preserve punctuation and accents for deadline suggestions and quotes.
+    source: String,
     // Words of the attached files' names, which often say which cohort a list is for.
     files: String,
+    fetched: i64,
 }
 
 const BODY_LIMIT: usize = 6000;
@@ -61,19 +66,21 @@ fn plain(html: &str) -> String {
         .collect()
 }
 
-// The attached files' words, then those followed by what the article says (for searching).
-fn article_words(html: &str) -> (String, String) {
+fn content(html: &str) -> &str {
     let start = html
         .find("entry-content")
         .and_then(|i| Some(i + html[i..].find('>')? + 1))
         .unwrap_or(0);
     // The view counter and the tags under the article would match every post.
-    let article = html[start..]
+    html[start..]
         .split("</article>")
         .next()
         .and_then(|a| a.split("<footer").next())
         .and_then(|a| a.split("class=\"post-views").next())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+fn article_words(html: &str) -> (String, String) {
+    let article = content(html);
     let files: Vec<_> = article
         .split("href=\"")
         .skip(1)
@@ -112,6 +119,32 @@ fn cohorts(files: &str) -> String {
     out.join(" ")
 }
 
+fn pdf_link(html: &str) -> Option<String> {
+    content(html)
+        .split("href=\"")
+        .skip(1)
+        .filter_map(|s| school_link(s.split('"').next()?))
+        .find(|s| {
+            s.starts_with("https://hcmus.edu.vn/wp-content/uploads/")
+                && s.to_ascii_lowercase().ends_with(".pdf")
+        })
+}
+
+// Keep the optional parser out of the desktop process and never pass it a URL.
+fn pdf_text(input: Vec<u8>, program: &std::path::Path) -> Option<String> {
+    let bytes = pdf::run(
+        std::process::Command::new(program).args(["-l", "8", "-enc", "UTF-8", "-", "-"]),
+        &input,
+        128 * 1024,
+    )?;
+    Some(words(&String::from_utf8_lossy(&bytes)))
+}
+fn pdf_words(html: &str) -> Option<String> {
+    let url = pdf_link(html)?;
+    let program = pdf::tool("pdftotext")?;
+    let bytes = pdf::download(&url, 3 * 1024 * 1024, 5)?;
+    pdf_text(bytes, &program)
+}
 fn article(link: &str) -> Option<String> {
     let response = crate::client_with_timeout(Duration::from_secs(8))
         .ok()?
@@ -220,6 +253,8 @@ fn pack(posts: &[Post]) -> Vec<u8> {
                 p.topic,
                 p.body.as_str(),
                 p.files.as_str(),
+                &p.fetched.to_string(),
+                p.source.as_str(),
             ]
             .map(str::to_owned)
         })
@@ -245,6 +280,8 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
                 tags: String::new(),
                 body: row.get(4).cloned().unwrap_or_default(),
                 files: row.get(5).cloned().unwrap_or_default(),
+                source: row.get(7).cloned().unwrap_or_default(),
+                fetched: row.get(6).and_then(|s| s.parse().ok()).unwrap_or(0),
                 title: title.clone(),
                 link: school_link(link)?,
                 date: date.parse().ok()?,
@@ -257,6 +294,12 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
         .collect()
 }
 
+fn ignored() -> std::collections::BTreeSet<String> {
+    fs::read(platform::data_dir().join("news-ignored.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
 fn cache_path() -> std::path::PathBuf {
     platform::data_dir().join("news.json")
 }
@@ -303,7 +346,9 @@ fn parse(xml: &str) -> Result<Vec<Post>> {
             title,
             words,
             body: excerpt,
+            source: String::new(),
             files: String::new(),
+            fetched: 0,
             link,
             date: published.with_timezone(&Local).date_naive(),
             topic: topic(&tags),
@@ -338,26 +383,54 @@ fn fetch(page: u32) -> Result<Vec<Post>> {
         return Err(INVALID);
     }
     let mut posts = parse(&xml)?;
-    let known = fs::read(cache_path()).map_or_else(|_| vec![], |bytes| unpack(&bytes));
+    let known: Vec<_> = [cache_path(), platform::data_dir().join("news-front.json")]
+        .into_iter()
+        .filter_map(|p| fs::read(p).ok())
+        .flat_map(|b| unpack(&b))
+        .collect();
+    posts.truncate(CACHE_LIMIT);
     // Articles are read side by side; one that fails keeps its title and excerpt.
     std::thread::scope(|scope| {
         for post in &mut posts {
-            if let Some(old) = known
+            let old = known
                 .iter()
-                .find(|k| k.link == post.link && !k.body.is_empty())
-            {
-                post.body.clone_from(&old.body);
-                post.files.clone_from(&old.files);
-                continue;
-            }
-            scope.spawn(|| {
-                if let Some((files, body)) = article(&post.link).map(|html| article_words(&html)) {
+                .filter(|k| k.link == post.link && !k.body.is_empty())
+                .max_by_key(|k| k.fetched);
+            scope.spawn(move || {
+                let now = Local::now().timestamp();
+                let recent = old.is_some_and(|k| {
+                    !k.source.is_empty()
+                        && k.title == post.title
+                        && (0..21600).contains(&(now.saturating_sub(k.fetched)))
+                });
+                if !recent
+                    && let Some((files, body, source)) = article(&post.link)
+                        .map(|html| {
+                            let (files, mut body) = article_words(&html);
+                            if let Some(extra) = pdf_words(&html) {
+                                body.push(' ');
+                                body.extend(extra.chars().take(BODY_LIMIT));
+                            }
+                            let source = plain(content(&html))
+                                .replace("&nbsp;", " ")
+                                .chars()
+                                .take(BODY_LIMIT)
+                                .collect();
+                            (files, body, source)
+                        })
+                        .filter(|(_, b, _)| !b.is_empty())
+                {
                     post.files = files;
+                    post.source = source;
                     post.body = body;
+                    post.fetched = now;
+                } else if let Some(k) = old {
+                    post.source.clone_from(&k.source);
+                    post.body.clone_from(&k.body);
+                    post.files.clone_from(&k.files);
+                    post.fetched = k.fetched;
                 }
-                if post.topic == "Tin chung" {
-                    post.topic = topic(&post.body.chars().take(LEAD).collect::<String>());
-                }
+                post.classify();
             });
         }
     });
@@ -416,6 +489,43 @@ pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
 }
 
 impl Post {
+    fn classify(&mut self) {
+        if self.topic == "Tin chung" {
+            self.tags.push(' ');
+            self.tags.extend(self.body.chars().take(LEAD));
+            self.topic = topic(&self.tags);
+        }
+    }
+    fn matches(&self, q: &str) -> bool {
+        q.split_whitespace()
+            .all(|w| self.words.contains(w) || self.body.contains(w) || self.files.contains(w))
+    }
+    fn relevance(&self, q: &str) -> (bool, usize, usize) {
+        (
+            self.words.contains(q),
+            q.split_whitespace()
+                .filter(|w| self.words.contains(w))
+                .count(),
+            q.split_whitespace()
+                .filter(|w| self.files.contains(w))
+                .count(),
+        )
+    }
+    fn reason(&self, studies: &Studies, year: Option<i32>) -> Option<String> {
+        if let Some(y) = year {
+            if cohorts(&self.files).contains(&format!("khoa {y}")) {
+                return Some(format!("Tệp có khóa {y}"));
+            }
+            if self.words.contains(&format!("khoa {y}")) {
+                return Some(format!("Đúng khóa {y}"));
+            }
+        }
+        studies
+            .faculty
+            .filter(|f| self.words.contains(&words(f.name)))
+            .map(|f| f.name.to_string())
+    }
+
     fn topic_icon(&self) -> &'static str {
         match self.topic {
             "Học vụ" => "draft",
@@ -531,12 +641,16 @@ impl Post {
 
 #[derive(Clone, Debug)]
 pub(super) enum Action {
+    Remind(String),
     Sample(String),
     More { shown: usize, fetch: bool },
     Fetch(u32),
     Loaded(u32, Result<Vec<Post>>),
     Intake(u64, Result<Option<i32>>),
     Audience(bool),
+    Saved,
+    Bookmark(String),
+    Ignore(String),
     Topic(Option<&'static str>),
     Reset,
 }
@@ -559,8 +673,12 @@ pub(super) struct State {
     end: bool,
     error: Option<&'static str>,
     retry: u32,
+    preference_error: Option<&'static str>,
     pub(super) failed_link: Option<String>,
     all: bool,
+    saved_only: bool,
+    saved: Vec<Post>,
+    ignored: std::collections::BTreeSet<String>,
     topic: Option<&'static str>,
     pub(super) year: Option<i32>,
     generation: u64,
@@ -569,6 +687,18 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn new(preview: bool) -> Self {
+        if preview {
+            return Self::default();
+        }
+        let saved = fs::read(platform::data_dir().join("news-saved.json"))
+            .map_or_else(|_| vec![], |b| unpack(&b));
+        Self {
+            saved,
+            ignored: ignored(),
+            ..Self::default()
+        }
+    }
     pub(super) fn samples(today: NaiveDate) -> Self {
         let posts = [
             "Đăng ký học phần học kỳ 2",
@@ -583,13 +713,20 @@ impl State {
             let words = words(title);
             Post {
                 title: title.into(),
-                link: String::new(),
+                link: format!("preview-{i}"),
                 date: today - chrono::Days::new(i as u64),
                 topic: topic(&words),
                 words,
                 tags: String::new(),
                 body: String::new(),
+                source: match i {
+                    0 => "Hạn đăng ký đến 17h00 ngày 22/12/2026.".into(),
+                    1 => "Hạn nộp hồ sơ ngày 25/12/2026.".into(),
+                    2 => "Hạn nộp đơn 20/12/2026. Hạn bổ sung hồ sơ 28/12/2026.".into(),
+                    _ => String::new(),
+                },
                 files: String::new(),
+                fetched: 0,
             }
         })
         .collect();
@@ -626,7 +763,8 @@ impl App {
         };
         // A sparse topic may need older pages. Typing a search should never scan the archive.
         let state = &self.news;
-        if state.page >= INITIAL_PAGES
+        if !state.saved_only
+            && state.page >= INITIAL_PAGES
             && !state.loading
             && !state.end
             && state.error.is_none()
@@ -659,7 +797,30 @@ impl App {
             .then(|| self.news_rows().posts.len());
         let state = &mut self.news;
         match action {
-            Action::Sample(title)=>return self.capture(Overlay::Reader((0,"Tin trường · Dữ liệu mẫu".into(),title,String::new(),"Đây là tin minh hoạ. Khi bạn dùng tài khoản thật, chọn một tin để mở bài gốc trên trang trường.".into()))),
+            Action::Remind(link) => {
+                if let Some(post) = state
+                    .posts
+                    .iter()
+                    .chain(&state.saved)
+                    .find(|p| p.link == link)
+                {
+                    let title = post.title.clone();
+                    let hints = personal::deadlines(&title, &post.source, self.now);
+                    let url = if self.preview { String::new() } else { link };
+                    return self.remind_news(title, url, hints);
+                }
+                return Task::none();
+            }
+            Action::Sample(title) => {
+                let copy = "Đây là tin minh hoạ. Khi bạn dùng tài khoản thật, chọn một tin để mở bài gốc trên trang trường.";
+                return self.capture(Overlay::Reader((
+                    0,
+                    "Tin trường · Dữ liệu mẫu".into(),
+                    title,
+                    String::new(),
+                    copy.into(),
+                )));
+            }
             Action::More { shown, fetch } => {
                 state.revealed = shown;
                 if fetch {
@@ -747,9 +908,55 @@ impl App {
                 }
                 return Task::none();
             }
-            Action::Audience(all) if state.all == all => return Task::none(),
+            Action::Saved => state.saved_only = true,
+            Action::Bookmark(link) => {
+                let mut saved = state.saved.clone();
+                if let Some(idx) = saved.iter().position(|p| p.link == link) {
+                    saved.remove(idx);
+                } else if let Some(post) = state.posts.iter().find(|p| p.link == link) {
+                    if saved.len() >= CACHE_LIMIT {
+                        state.preference_error =
+                            Some("Đã lưu 30 tin. Bỏ lưu một tin trước khi thêm.");
+                        return Task::none();
+                    }
+                    saved.insert(0, post.clone());
+                }
+                if !self.preview
+                    && reminders::save(&platform::data_dir().join("news-saved.json"), &pack(&saved))
+                        .is_err()
+                {
+                    state.preference_error = Some("Không lưu được tin.");
+                    return Task::none();
+                }
+                state.preference_error = None;
+                state.saved = saved;
+                return Task::none();
+            }
+            Action::Ignore(link) => {
+                let mut hidden = state.ignored.clone();
+                if !hidden.remove(&link) {
+                    hidden.insert(link);
+                }
+                if !self.preview
+                    && reminders::save(
+                        &platform::data_dir().join("news-ignored.json"),
+                        &serde_json::to_vec(&hidden).unwrap(),
+                    )
+                    .is_err()
+                {
+                    state.preference_error = Some("Không lưu được lựa chọn.");
+                    return Task::none();
+                }
+                state.preference_error = None;
+                state.ignored = hidden;
+                return Task::none();
+            }
+            Action::Audience(all) if state.all == all && !state.saved_only => return Task::none(),
             Action::Topic(topic) if state.topic == topic => return Task::none(),
-            Action::Audience(all) => state.all = all,
+            Action::Audience(all) => {
+                state.all = all;
+                state.saved_only = false;
+            }
             Action::Topic(topic) => state.topic = topic,
             Action::Reset => {
                 state.topic = None;
@@ -765,20 +972,25 @@ impl App {
         use iced::advanced::text::{self, Paragraph};
         let state = &self.news;
         let query = words(&self.query);
-        let mut posts: Vec<_> = state
-            .posts
-            .iter()
-            .filter(|post| {
-                state.topic.is_none_or(|t| post.topic == t)
-                    && query
-                        .split_whitespace()
-                        .all(|w| post.words.contains(w) || post.body.contains(w))
-            })
-            .filter_map(|post| {
-                let why = post.hidden(&self.studies, state.year);
-                (state.all || why.is_none()).then_some((post, why))
-            })
-            .collect();
+        let mut posts: Vec<_> = (if state.saved_only {
+            &state.saved
+        } else {
+            &state.posts
+        })
+        .iter()
+        .filter(|post| state.topic.is_none_or(|t| post.topic == t) && post.matches(&query))
+        .filter_map(|post| {
+            let why = if state.ignored.contains(&post.link) {
+                Some("Không quan tâm")
+            } else {
+                post.hidden(&self.studies, state.year)
+            };
+            (state.saved_only || state.all || why.is_none()).then_some((post, why))
+        })
+        .collect();
+        if !query.is_empty() {
+            posts.sort_by_key(|(p, _)| std::cmp::Reverse(p.relevance(&query)));
+        }
         let total = posts.len();
         let featured = posts.iter().position(|(_, reason)| reason.is_none());
         let start = state.revealed.min(total);
@@ -794,11 +1006,11 @@ impl App {
             }
         }
         let width = (self.width - 2. * (f32::from(self.pad()) - 4.)).min(LIST_WIDTH);
-        let title_width = width - (2 * ENTRY_PAD + DATE_WIDTH + 2 * ENTRY_GAP + ARROW) as f32;
+        let title_width = width - (2 * ENTRY_PAD + DATE_WIDTH + 2 * ENTRY_GAP + ARROW + 114) as f32;
         let row_padding = 2. * 8. + 2. * 8. + 1.;
         let date_height = line(22.) + line(12.);
         let mut shown = start;
-        for (post, reason) in &posts[start..] {
+        for (post, _) in &posts[start..] {
             // Match the title's font, wrapping, padding, arrow and gap below.
             let title = <iced::Renderer as text::Renderer>::Paragraph::with_text(text::Text {
                 content: &post.title,
@@ -811,10 +1023,7 @@ impl App {
                 shaping: Default::default(),
                 wrapping: text::Wrapping::WordOrGlyph,
             });
-            let mut content_height = title.min_height();
-            if state.topic.is_none() || reason.is_some() {
-                content_height += 4. + 16.;
-            }
+            let mut content_height = title.min_height() + 20.;
             if state.failed_link.as_ref() == Some(&post.link) {
                 content_height += 4. + line(14.);
             }
@@ -905,10 +1114,19 @@ impl App {
                 .map_or_else(|| "Chưa lọc theo khóa".into(), |y| format!("Khóa {y}"))
         };
         let audience = row![
-            filter("Dành cho bạn", !state.all, Action::Audience(false)),
-            filter("Tất cả", state.all, Action::Audience(true)),
+            filter(
+                "Dành cho bạn",
+                !state.all && !state.saved_only,
+                Action::Audience(false)
+            ),
+            filter(
+                "Tất cả",
+                state.all && !state.saved_only,
+                Action::Audience(true)
+            ),
+            filter("Đã lưu", state.saved_only, Action::Saved),
             gap(),
-            (!state.all).then(|| label(year, 12, p.muted))
+            (!state.all && !state.saved_only).then(|| label(year, 12, p.muted))
         ]
         .align_y(Center)
         .spacing(4);
@@ -929,6 +1147,9 @@ impl App {
             .width(Fill)
             .max_width(LIST_WIDTH)
             .spacing(8);
+        if let Some(error) = state.preference_error {
+            list = list.push(self.notice(p, error));
+        }
         if let Some(error) = state.error {
             let message = if !state.posts.is_empty() && state.retry <= INITIAL_PAGES {
                 "Không cập nhật được tin trường. Đang hiển thị các tin đã tải."
@@ -941,6 +1162,8 @@ impl App {
             let p = colors.entrance(self.row_alpha(t, 0));
             let (message, action) = if state.topic.is_some() || !self.query.trim().is_empty() {
                 ("Không có tin phù hợp", Some(("Xoá bộ lọc", Action::Reset)))
+            } else if state.saved_only {
+                ("Chưa có tin đã lưu", None)
             } else if !state.all && !state.posts.is_empty() {
                 (
                     "Các tin đã tải dành cho nhóm khác",
@@ -978,19 +1201,6 @@ impl App {
             let mut content = column![label(&post.title, 16, title_color).font(weight).width(Fill)]
                 .width(Fill)
                 .spacing(4);
-            if state.topic.is_none() || reason.is_some() {
-                let mut meta = row![].spacing(8).align_y(Center);
-                if state.topic.is_none() {
-                    meta = meta
-                        .push(icon(post.topic_icon(), 16, accent))
-                        .push(label(post.topic, 12, accent))
-                        .push(gap());
-                }
-                if let Some(why) = reason {
-                    meta = meta.push(label(format!("Đã lọc · {why}"), 12, accent));
-                }
-                content = content.push(meta);
-            }
             if state.failed_link.as_ref() == Some(&post.link) {
                 content = content.push(label(
                     "Không mở được trình duyệt. Bấm vào bài để thử lại.",
@@ -998,7 +1208,18 @@ impl App {
                     p.danger,
                 ));
             }
-            let row = row![date, content, icon("open", ARROW, accent)]
+            let mut meta = row![
+                icon(post.topic_icon(), 16, accent),
+                label(post.topic, 12, accent)
+            ]
+            .spacing(6)
+            .align_y(Center);
+            if let Some(why) = reason {
+                meta = meta.push(label(format!("· {why}"), 12, p.muted));
+            } else if let Some(why) = post.reason(&self.studies, state.year) {
+                meta = meta.push(label(format!("· {why}"), 12, p.muted));
+            }
+            let row = row![date, content.push(meta), icon("open", ARROW, accent)]
                 .spacing(ENTRY_GAP)
                 .align_y(Center);
             // Move only newly revealed stories without shifting the rows below.
@@ -1017,10 +1238,50 @@ impl App {
                 .padding(row_padding(8., ENTRY_PAD as f32, alpha));
             let divider = container(line(p.line))
                 .padding(padding::left(ENTRY_PAD + DATE_WIDTH + ENTRY_GAP).right(ENTRY_PAD));
-            list = list.push(entry).push(divider);
+            let saved = state.saved.iter().any(|s| s.link == post.link);
+            let hidden = state.ignored.contains(&post.link);
+            let action = |name, hint, on: bool, msg| {
+                p.tip(
+                    p.btn(
+                        container(icon(name, 16, if on { p.blue } else { p.muted })).center(34),
+                        msg,
+                        if on { p.tint } else { CLEAR },
+                    )
+                    .padding(0),
+                    hint,
+                )
+            };
+            let actions = row![
+                action(
+                    "bookmark",
+                    if saved { "Bỏ lưu" } else { "Lưu tin" },
+                    saved,
+                    Msg::News(Action::Bookmark(post.link.clone()))
+                ),
+                action(
+                    "bell",
+                    "Nhắc tôi",
+                    false,
+                    Msg::News(Action::Remind(post.link.clone()))
+                ),
+                action(
+                    if hidden { "refresh" } else { "minus" },
+                    if hidden {
+                        "Hiện lại"
+                    } else {
+                        "Không quan tâm"
+                    },
+                    hidden,
+                    Msg::News(Action::Ignore(post.link.clone()))
+                ),
+            ]
+            .spacing(3);
+            list = list
+                .push(row![entry, actions].align_y(Center).spacing(6))
+                .push(divider);
         }
         let fetch = shown == total;
-        if !fetch || (state.page > 0 && !state.end) {
+        if !fetch || (!state.saved_only && state.page > 0 && !state.end) {
             let busy = fetch && state.loading;
             let next = Msg::News(Action::More { shown, fetch });
             let more = p
@@ -1059,7 +1320,7 @@ fn wanted(
     if p.keywords
         .split([',', ';'])
         .map(words)
-        .any(|k| !k.is_empty() && post.words.contains(&k))
+        .any(|k| !k.is_empty() && post.matches(&k))
     {
         return true;
     }
@@ -1111,6 +1372,9 @@ pub(crate) fn alerts(
     }
     let mut unique = std::collections::BTreeSet::new();
     posts.retain(|post| unique.insert(post.link.clone()));
+    if reminders::save(&platform::data_dir().join("news-front.json"), &pack(&posts)).is_err() {
+        eprintln!("Không lưu được nội dung tin trường.");
+    }
     let mut links: Vec<_> = posts.iter().map(|post| post.link.clone()).collect();
     if let Some((_, seen)) = previous {
         let new: Vec<_> = posts
@@ -1122,10 +1386,11 @@ pub(crate) fn alerts(
         } else {
             None
         };
+        let hidden = ignored();
         for post in new
             .into_iter()
             .rev()
-            .filter(|post| wanted(post, p, studies, year))
+            .filter(|post| !hidden.contains(&post.link) && wanted(post, p, studies, year))
         {
             pending.queue(
                 (
@@ -1164,6 +1429,64 @@ mod tests {
         <category><![CDATA[Học bổng]]></category>
     </item></channel></rss>"#;
 
+    #[test]
+    fn optional_pdf_reader_can_extract_text() {
+        let path = std::path::Path::new("/usr/bin/pdftotext");
+        if !path.is_file() {
+            return;
+        }
+        let data=b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >> endobj\n4 0 obj << /Length 44 >> stream\nBT /F1 15 Tf 40 700 Td (Hoc bong) Tj ET\nendstream\nendobj\n5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\ntrailer << /Root 1 0 R /Size 6 >>\n%%EOF\n";
+        assert_eq!(pdf_text(data.to_vec(), path).as_deref(), Some("hoc bong"));
+    }
+    #[test]
+    fn demo_bookmarks_are_independent() {
+        let mut app = App::new(true).0;
+        app.news = State::samples(app.now.date());
+        let link = app.news.posts[0].link.clone();
+        let _ = app.news_action(Action::Bookmark(link.clone()));
+        assert_eq!(app.news.posts.iter().filter(|p| p.link == link).count(), 1);
+        let _ = app.news_action(Action::Ignore(link));
+        assert_eq!(app.news_rows().total, 4);
+    }
+    #[test]
+    fn only_direct_school_pdfs_are_eligible() {
+        let url = "https://hcmus.edu.vn/wp-content/uploads/abc.pdf";
+        let html =
+            format!(r#"<a href="https://other.com/file.pdf">ignore</a><a href="{url}">ok</a>"#);
+        assert_eq!(pdf_link(&html).as_deref(), Some(url));
+        assert!(
+            pdf_link(&html.replace("https://hcmus.edu.vn", "https://hcmus.edu.vn.example.org"))
+                .is_none()
+        );
+    }
+    #[test]
+    fn cached_text_drives_topics_keywords_and_ranking() {
+        let mut body = parse(&SAMPLE.replace("Học bổng", "Khác"))
+            .unwrap()
+            .remove(0);
+        body.body = "hoc bong dac biet k2024".into();
+        let mut cached = unpack(&pack(&[body])).remove(0);
+        cached.tags = cached.words.clone();
+        cached.classify();
+        assert_eq!(cached.topic, TOPICS[1]);
+        let mut prefs = crate::alerts::Preferences::default();
+        prefs.flags.remove(&crate::alerts::Flag::Scholarship);
+        prefs.keywords = "k2024 dac biet".into();
+        assert!(wanted(&cached, &prefs, &Studies::default(), None));
+        let mut app = App::new(true).0;
+        let exact = parse(&SAMPLE.replace("FIT", "K2024").replace("/tin/", "/other/"))
+            .unwrap()
+            .remove(0);
+        let link = exact.link.clone();
+        app.news.posts = vec![cached, exact];
+        app.query = "k2024".into();
+        assert_eq!(app.news_rows().posts[0].0.link, link);
+        let _ = app.news_action(Action::Bookmark(link.clone()));
+        let _ = app.news_action(Action::Ignore(link.clone()));
+        assert_eq!(app.news_rows().total, 1);
+        let _ = app.news_action(Action::Saved);
+        assert_eq!(app.news_rows().posts[0].0.link, link);
+    }
     #[test]
     fn topic_and_keyword_rules_respect_group_and_master_switches() {
         use crate::alerts::{Flag::*, Preferences};
@@ -1302,6 +1625,8 @@ mod tests {
     #[test]
     fn the_cache_keeps_the_body_and_still_reads_the_old_four_columns() {
         let mut posts = parse(SAMPLE).unwrap();
+        posts[0].source = "Hạn chót 20/12/2026".into();
+        assert_eq!(unpack(&pack(&posts))[0].source, posts[0].source);
         posts[0].body = "danh sach k2024".into();
         assert_eq!(unpack(&pack(&posts))[0].body, "danh sach k2024");
         let old = format!(
@@ -1311,6 +1636,7 @@ mod tests {
         let saved = unpack(old.as_bytes());
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].body, "");
+        assert!(saved[0].source.is_empty());
     }
 
     #[test]
@@ -1347,6 +1673,12 @@ mod tests {
             );
         }
         assert!(posts.iter().any(|p| p.body.len() > 200));
+        assert!(posts.iter().any(|p| !p.source.is_empty()));
+        for post in &posts {
+            for hint in personal::deadlines(&post.title, &post.source, Local::now().naive_local()) {
+                println!("{} {} · {}", hint.date, hint.time, hint.quote);
+            }
+        }
     }
 
     #[test]

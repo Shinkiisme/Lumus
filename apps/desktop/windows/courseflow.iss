@@ -21,6 +21,9 @@ ChangesAssociations=yes
 WizardStyle=modern
 
 [Files]
+#include "..\target\pdf-tools.iss"
+Source: "..\..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\courseflow-poc.exe"; DestDir: "{app}"; DestName: "CourseFlow.exe"; Flags: ignoreversion
 
 [Icons]

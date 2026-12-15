@@ -1,7 +1,7 @@
 use crate::alerts::{Flag::*, NONE, Preferences, window};
 use crate::platform::{data_dir, notify};
 use crate::{
-    DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, STATUS, Site,
+    DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, Site,
     agenda::{self, Status, night_note},
     check, client, login, request,
 };
@@ -32,7 +32,7 @@ fn filename(site: Site, kind: &str, account: u64) -> String {
         format!("{kind}-{}-{account}.json", site.key)
     }
 }
-const KEPT: usize = 5;
+const KEPT: usize = 200;
 
 const STATE_ERROR: &str = "Không đọc hoặc ghi được lịch sử nhắc hạn.";
 
@@ -210,7 +210,7 @@ pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
         .map_err(|_| STATE_ERROR)
 }
 
-pub fn run() -> Result<()> {
+pub(crate) fn lock() -> Result<File> {
     let dir = data_dir();
     fs::create_dir_all(&dir).map_err(|_| STATE_ERROR)?;
     let lock = File::options()
@@ -220,6 +220,11 @@ pub fn run() -> Result<()> {
         .open(dir.join("reminders.lock"))
         .map_err(|_| STATE_ERROR)?;
     lock.try_lock().map_err(|_| "Đang kiểm tra nhắc hạn.")?;
+    Ok(lock)
+}
+pub fn run() -> Result<()> {
+    let dir = data_dir();
+    let lock = lock()?;
     let original_mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
     let mut mask = original_mask;
     let mut pending = Pending::default();
@@ -228,6 +233,9 @@ pub fn run() -> Result<()> {
     let studies = crate::Studies::saved();
     let active = crate::synced_sites(&studies, &crate::saved_off());
     let quiet = prefs.quiet(Local::now().hour());
+    if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
+        eprintln!("{e}");
+    }
     for (index, site) in SITES.into_iter().enumerate() {
         if !active.contains(&site) {
             continue;
@@ -461,7 +469,10 @@ fn sync(
     let account = crate::account(&fetch(crate::INFO, None)?)?;
     let path = dir.join(filename(site, "reminders", account));
     let list = fetch(LIST, None)?;
-    let items = agenda::parse(site, &list)?;
+    let mut items = agenda::parse(site, &list)?;
+    if let Ok(data) = fetch(crate::QUIZZES, None) {
+        agenda::add_quizzes(&mut items, site, &list, &data);
+    }
     let mut batch = Vec::new();
     // Forum trouble must not stop deadline reminders.
     let forum_state = match forums(site, dir, account, &list, fetch, &mut batch) {
@@ -515,8 +526,8 @@ fn sync(
             continue;
         };
         let status = if item.status == Status::Pending {
-            match fetch(STATUS, Some(item.id)) {
-                Ok(data) => agenda::status(&data),
+            match agenda::lookup(item.id, item.team, fetch) {
+                Ok(state) => state,
                 Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
                 Err(e) => {
                     eprintln!("{e}");
@@ -531,9 +542,6 @@ fn sync(
             continue;
         }
         let mut mark = window(left, &prefs.task_hours);
-        if status == Status::Unknown && old.is_some_and(|(date, _)| date == due) {
-            continue;
-        }
         let event = match old {
             None => NewTask,
             Some((d, _)) if d != due => ChangedTask,
@@ -649,13 +657,16 @@ mod tests {
     #[test]
     fn notices_keep_the_newest() {
         let path = std::env::temp_dir().join(format!("cf-notices-{}.json", std::process::id()));
-        for at in 0..12 {
+        for at in 0..KEPT as i64 + 2 {
             let notice = (at, "Bài tập mới".into(), "Lab".into(), "".into(), "".into());
             record(&path, notice).unwrap();
         }
         let all = read_notices(&path);
         fs::remove_file(&path).unwrap();
-        assert_eq!((all.len(), all[0].0, all[4].0), (5, 11, 7));
+        assert_eq!(
+            (all.len(), all[0].0, all[4].0),
+            (KEPT, KEPT as i64 + 1, KEPT as i64 - 3)
+        );
     }
     #[test]
     fn pinned_notices_round_trip_and_ignore_the_recent_limit() {

@@ -8,13 +8,21 @@ Linux và Windows dùng chung giao diện, xử lý dữ liệu và lịch sử 
 
 Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và biên dịch bản phát hành cho cả hai hệ điều hành. [Linux](https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml) đóng gói tệp chạy, script cài và tác vụ nhắc hạn vào **CourseFlow-Linux-x86_64**. [Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml) tạo và kiểm tra bộ cài **CourseFlow-Setup**.
 
+### Đóng gói Windows x64
+
+Trong `apps/desktop`, dùng Python 3.14, Rust stable và Inno Setup 6 để chạy lần lượt `cargo build --release --locked`, `python windows/pdf-tools.py` và `ISCC.exe windows/courseflow.iss`. Chỉ máy đóng gói cần Python. Script tải gói MSYS2 UCRT64 và mã nguồn tương ứng, kiểm tra SHA-256 theo `windows/pdf-tools.lock.json` rồi tạo danh sách tệp cho Inno Setup. Khi nâng phiên bản, rà lại các DLL phụ thuộc, giấy phép và mã băm trong tệp khóa.
+
+Phát hành `target/CourseFlow-Setup.exe` cùng `target/CourseFlow-Windows-PDF-Sources.zip`. Người dùng chỉ cần bộ cài. Tệp ZIP chứa các gói nguồn và hướng dẫn build của các thành phần được liệt kê với `srcsha` trong tệp khóa. Danh mục nguồn và giấy phép nằm trong `pdf-tools/licenses` sau khi cài. Quy trình Windows kiểm tra cả đọc chữ và OCR với một PDF mẫu, sau đó kiểm tra gỡ cài đặt.
+
+### Phát hành
+
 Để phát hành, chạy `./release.sh` ở thư mục gốc. Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `windows/courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/courseflow/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả hai hệ điều hành build và kiểm thử đạt.
 
 ## Giao diện
 
 Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Trên Linux, sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
 
-Lần đầu mở ứng dụng, bạn có thể xem sáu bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá CourseFlow trong cửa sổ riêng mà không cần đăng nhập. Chọn **Bỏ qua** để đến bước chọn khoa.
+Lần đầu mở ứng dụng, bạn có thể xem ba bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá CourseFlow trong cửa sổ riêng mà không cần đăng nhập. Chọn **Bỏ qua** để đến bước chọn khoa.
 
 Vào **Cài đặt → Hướng dẫn sử dụng** để tra cứu từng tính năng hoặc chọn **Xem lại giới thiệu**.
 
@@ -31,7 +39,7 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 - **Deadline** hiện cả bài đã nộp với nhãn **Đã nộp** cho đến khi hết hạn. Chọn **Theo ngày** để xem theo ngày đến hạn hoặc **Theo môn** để nhóm bài theo từng môn trên mỗi trang Courses. Ở chế độ **Theo ngày**, cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
 - **Lịch thi** ghép lịch giữa kỳ và cuối kỳ của trường với các môn trên Courses. Chọn ngày trên lịch tháng để lọc. Môn chưa khớp lớp nằm ở mục **Chưa xếp ca** với ba lựa chọn: **Chọn ca thi**, **Thi riêng** (nhập `hh:mm dd/mm/yyyy` (app tự thêm `:`, dấu cách và `/`)) hoặc **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi, còn **Kế hoạch năm học** tìm trên trang thẻ `ke-hoach-giang-day` của trường bài mới nhất cho chương trình đã chọn (đại trà, hoặc đề án với Tăng cường tiếng Anh, Tiên tiến, Chất lượng cao, Việt – Pháp) rồi mở trên trình duyệt. Nếu không tìm được, nút mở cả trang thẻ. Luôn đối chiếu với [thông báo của trường](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky).
   - Để ẩn một kỳ thi đã có ca, mở môn rồi chọn **Không thi giữa kỳ** hoặc **Không thi cuối kỳ**. Mở **Đã ẩn** và chọn **Hiện lại** để khôi phục lựa chọn ca thi trước đó. Mục này thu gọn khi khởi động và nhớ trạng thái đóng mở trong phiên.
-- **Tin trường** lấy tin từ [HCMUS](https://hcmus.edu.vn/category/dao-tao/dai-hoc/thong-tin-danh-cho-sinh-vien/). Chọn **Dành cho bạn** hoặc **Tất cả**, lọc chủ đề và tìm theo tiêu đề, nội dung bài hoặc tên tệp đính kèm. Mỗi tin mới được mở một lần để lấy chữ trong bài và tên tệp (tin chỉ có tiêu đề chung chung được xếp chủ đề theo phần đầu bài). Ô tìm kiếm khớp khi mọi từ bạn gõ có mặt ở đâu đó trong tiêu đề hoặc bài, không cần liền nhau. Bộ lọc **Dành cho bạn** dựa vào tiêu đề và tên tệp đính kèm (tên như `K2024` hay `K.2024` được hiểu là khóa 2024), chứ không dựa vào nội dung bài vì bài thường nhắc nhiều khoa và khóa. Ứng dụng lưu tối đa 30 tin, kèm tối đa 6000 ký tự chữ tìm kiếm cho mỗi tin, trong `news.json` để xem lại khi mất mạng.
+- **Tin trường** lấy tin từ [HCMUS](https://hcmus.edu.vn/category/dao-tao/dai-hoc/thong-tin-danh-cho-sinh-vien/). Chọn **Dành cho bạn** hoặc **Tất cả**, lọc chủ đề và tìm theo tiêu đề, nội dung bài hoặc tên tệp đính kèm. Ứng dụng đọc tin mới và kiểm tra lại nội dung sau 6 giờ khi tải tin để lấy chữ trong bài và tên tệp (tin chỉ có tiêu đề chung chung được xếp chủ đề theo phần đầu bài). Ô tìm kiếm khớp khi mọi từ bạn gõ có mặt ở đâu đó trong tiêu đề hoặc bài, không cần liền nhau. Bộ lọc **Dành cho bạn** dựa vào tiêu đề và tên tệp đính kèm (tên như `K2024` hay `K.2024` được hiểu là khóa 2024), chứ không dựa vào nội dung bài vì bài thường nhắc nhiều khoa và khóa. Ứng dụng lưu tối đa 30 tin, kèm tối đa 6000 ký tự nội dung và 6000 ký tự trích từ PDF cho mỗi tin, trong `news.json` để xem lại khi mất mạng.
 - **Ctrl+1**, **Ctrl+2** và **Ctrl+3** lần lượt mở Deadline, Lịch thi và Tin trường. Khi chuyển trang, các dòng hiện dần từ trên xuống. Tắt hiệu ứng chuyển động trong hệ điều hành để hiện ngay toàn bộ danh sách.
 - Bấm vào bài tập để đọc mô tả, mở tệp đính kèm và liên kết hoặc chọn **Mở trên Courses** để xem bài gốc.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lần chạy đầu báo các chủ đề đăng trong 24 giờ trước đó.
@@ -40,7 +48,7 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 - Bài tập mới không đặt hạn nộp cũng được báo một lần.
 - Mở ứng dụng là thấy ngay danh sách của lần đồng bộ gần nhất, rồi được cập nhật ngầm. Danh sách (tên bài, môn, hạn, trạng thái nộp, mô tả và liên kết; không có khóa đăng nhập) lưu tại `items.json` trong cùng thư mục với `notices.json`.
 - Ô tìm kiếm tìm theo tên bài hoặc môn, không cần dấu, không cần đúng thứ tự từ, gõ tắt chữ đầu được (`csdl` ra Cơ sở dữ liệu) và bỏ qua lỗi gõ nhỏ khi không có gì khớp đúng. Gợi ý hiện bên dưới, chọn bằng chuột hoặc phím ↑ ↓ Enter.
-- Nút chuông mở **Thông báo → Gần đây**, nhóm 5 thông báo mới nhất theo ngày, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng. Bấm biểu tượng ghim ở một thông báo để thêm nó vào **Đã ghim**, lưu riêng tại `~/.local/share/courseflow/pinned.json` (tối đa 50) và giữ nguyên dù thông báo đã rời khỏi danh sách gần đây. Bỏ ghim thì xoá khỏi tệp.
+- Nút chuông mở **Thông báo → Gần đây**, nhóm tối đa 200 thông báo mới nhất theo ngày, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng. Bấm biểu tượng ghim ở một thông báo để thêm nó vào **Đã ghim**, lưu riêng tại `~/.local/share/courseflow/pinned.json` (tối đa 50) và giữ nguyên dù thông báo đã rời khỏi danh sách gần đây. Bỏ ghim thì xoá khỏi tệp.
 - **Cài đặt → Tự kiểm tra bản mới** hỏi GitHub một lần mỗi ngày (chỉ một yêu cầu công khai, không gửi dữ liệu cá nhân) và hiện banner khi có bản mới; ứng dụng không tự tải hay cài. Nút **Kiểm tra ngay** hỏi ngay. Trạng thái lưu trong hai tệp `update` và `update-off` ở thư mục cấu hình.
 - **Cài đặt → Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung, cách liên hệ (nếu điền), phiên bản và hệ điều hành, qua Google Forms.
 - Chọn ngày trên lịch nhỏ bên phải để lọc bài. Chọn lại ngày đó để bỏ lọc.
@@ -48,7 +56,16 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 - Hạn từ 00:00 đến 04:59 được chú thích thuộc đêm hôm trước, trong danh sách, hộp chi tiết và thông báo nhắc hạn.
 - Ứng dụng mặc định dùng giao diện tối. Nút mặt trời hoặc mặt trăng lưu lựa chọn vào thư mục cấu hình người dùng tại `courseflow/theme`.
 
-Ứng dụng lấy dữ liệu khi mở hoặc khi chọn **Làm mới**. Hạn nộp dùng giờ địa phương và trường `duedate` của bài, chưa tính gia hạn riêng. Bài không có hạn hoặc không nhận bài nộp được bỏ qua. Moodle trả danh sách bài trong một lần gọi. CourseFlow phân trang trên máy theo hạn nộp, mã bài và trang Courses. Ứng dụng chỉ kiểm tra trạng thái cho các bài đã nạp trong Lịch nộp. Bài nhóm hoặc kết quả không rõ được đánh dấu **Cần kiểm tra**. Khi có cảnh báo, hãy đối chiếu trực tiếp trên Courses.
+Ứng dụng lấy dữ liệu khi mở hoặc khi chọn **Làm mới**. Hạn nộp dùng giờ địa phương và trường `duedate` của bài, chưa tính gia hạn riêng. Bài không có hạn hoặc không nhận bài nộp được bỏ qua. Moodle trả danh sách bài trong một lần gọi. CourseFlow phân trang trên máy theo hạn nộp, mã bài và trang Courses. Ứng dụng chỉ kiểm tra trạng thái cho các bài đã nạp trong Lịch nộp. Ứng dụng kiểm tra bài nhóm theo kết quả chung của nhóm. Nếu chưa xác minh được, ứng dụng vẫn nhắc theo mốc đã chọn và đánh dấu **Cần kiểm tra**. Khi có cảnh báo, hãy đối chiếu trực tiếp trên Courses.
+
+- **Deadline** có bộ lọc theo trạng thái. Bấm **Thêm việc** để đặt hạn cá nhân, mở lại việc để sửa, đánh dấu hoàn thành hoặc xoá. Việc cá nhân lưu trên máy, dùng chung mốc nhắc Deadline và không gửi lên Courses. Quiz có giờ đóng hiện khi Courses cấp quyền. Bấm để xem giờ mở, thời lượng nếu có và mở Quiz trong trình duyệt.
+- **Tin trường** ưu tiên kết quả khớp tiêu đề, sau đó đến tên tệp. Dùng biểu tượng đánh dấu để lưu tối đa 30 tin, chuông để tạo nhắc việc và dấu trừ để ẩn tin. Vào **Tất cả** để hiện lại. Khi bấm chuông, app gợi ý hạn còn hiệu lực từ tiêu đề và 6.000 ký tự đầu của nội dung bài, kèm trích dẫn. Nếu có nhiều hạn, chọn một mốc. Nếu tin chỉ ghi ngày, nhập thêm giờ. Kiểm tra với **Xem tin gốc** rồi bấm **Thêm việc** để lưu. Để tìm kiếm khi đồng bộ, ứng dụng dùng `pdftotext` nếu có và chỉ đọc lớp chữ của 8 trang đầu trong PDF đầu tiên trên máy chủ trường (tối đa 3 MiB).
+- **Hạn trong PDF**. Khi bấm chuông, CourseFlow kiểm tra tối đa 4 tệp công khai của trường hoặc Google Drive, mỗi tệp tối đa 12 MiB và 8 trang đầu. Ứng dụng ưu tiên tên tệp khớp chương trình hoặc khóa khi có thông tin, bỏ qua thư mục Drive và không yêu cầu đăng nhập Google. Nếu lớp chữ thiếu hoặc bị lỗi, Tesseract đọc từng trang bằng tiếng Việt trên máy. Mở liên kết bên cạnh gợi ý để đối chiếu ngày, giờ và đối tượng áp dụng, nhất là với bảng hoặc bản quét. OCR có thể đọc sai. Không có gợi ý thì nhập hạn thủ công.
+- **Bộ nhớ đệm PDF**. Ứng dụng giữ chữ và thông tin nguồn trong `news-ocr.json` (tối đa 10 MB), dùng lại trong 6 giờ và loại dữ liệu cũ khi cập nhật. Không lưu PDF hoặc ảnh trang. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá bộ nhớ đệm.
+- **Tài khoản và dữ liệu** trong Cài đặt cho phép đăng xuất từng nguồn hoặc tất cả. Ứng dụng đóng sau khi xác nhận. Đăng xuất giữ việc cá nhân và tin đã lưu. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá cả hai mà vẫn giữ ứng dụng. Phiên trong trình duyệt không thay đổi.
+- **Thông báo** cho phép lọc theo nguồn, đánh dấu đã đọc và ghim. Chấm xanh báo còn tin chưa đọc.
+
+Đọc PDF là tuỳ chọn. CourseFlow kèm mô hình tiếng Việt của [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) và ghi `vie.traineddata` vào thư mục dữ liệu lần đầu cần OCR. Trên Linux, ứng dụng tìm `pdftotext`, `pdftoppm` và `tesseract` trong `/usr/bin` (gói `poppler-utils` và `tesseract-ocr` trên Ubuntu, `poppler` và `tesseract` trên Arch). Bộ cài Windows chứa Tesseract, Poppler và các DLL cần thiết trong `pdf-tools` cạnh `CourseFlow.exe`. Ứng dụng ưu tiên bản đi kèm, không yêu cầu người dùng sửa PATH hoặc cài thêm phần mềm. Tác vụ nền lưu nội dung trang tin đầu trong `news-front.json` để không tải lại khi mở ứng dụng.
 
 ## Tuỳ chỉnh thông báo
 
@@ -56,7 +73,7 @@ Bấm **chuông → Tuỳ chỉnh** hoặc **Cài đặt → Thông báo**. Bấ
 
 - **Cân bằng** là mặc định. Nhắc hạn nộp trước 24 giờ, nhắc thi trước 24 giờ và 2 giờ, báo chủ đề diễn đàn mới và tin học vụ, học bổng, học phí, tốt nghiệp trong **Dành cho bạn**.
 - **Tối giản** chỉ bật Deadline và Lịch thi. **Đầy đủ** bật cả bốn nguồn, tất cả chủ đề và mọi mốc nhắc. Có thể chọn nhiều mốc. Muốn bỏ mốc cuối cùng, tắt **Sắp đến hạn** hoặc **Sắp đến giờ thi**.
-- **Tin trường** kiểm tra trang tin mới nhất mỗi 30 phút khi tác vụ nền chạy. Lần đầu chỉ ghi nhận các tin đã có. Từ khoá trong tiêu đề được so khớp không dấu, phân cách bằng dấu phẩy. Tin khớp một từ khoá được báo kể cả ngoài bộ lọc, miễn là nhóm Tin trường đang bật.
+- **Tin trường** kiểm tra trang tin mới nhất mỗi 30 phút khi tác vụ nền chạy. Lần đầu chỉ ghi nhận các tin đã có. Từ khoá trong tiêu đề, nội dung đã lập chỉ mục và tên tệp được so khớp không dấu, phân cách bằng dấu phẩy. Tin khớp một từ khoá được báo kể cả ngoài bộ lọc, miễn là nhóm Tin trường đang bật.
 - **Lịch thi** dùng ca đã xác định hoặc giờ thi riêng và bỏ qua các kỳ thi đã ẩn. Tác vụ nền dùng lại lịch đã lưu, kiểm tra nguồn khi lịch quá 12 giờ. Khi mới bật, các ca có sẵn chỉ được nhắc nếu đến mốc đã chọn.
 - **Giờ yên lặng** mặc định tắt. Khi bật, thông báo chỉ vào **Gần đây**. Tuỳ chọn ngoại lệ cho phép hiện thông báo đã chọn khi còn tối đa 1 giờ trước hạn nộp hoặc 2 giờ trước ca thi. Ngoại lệ không tự thêm mốc nhắc.
 

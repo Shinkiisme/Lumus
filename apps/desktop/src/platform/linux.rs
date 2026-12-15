@@ -39,6 +39,21 @@ pub fn saved(site: Site) -> Result<Option<String>> {
     Ok(Some(value.trim().to_owned()))
 }
 
+pub fn logout(site: Site) -> Result<()> {
+    let out = Command::new("/usr/bin/secret-tool")
+        .arg("clear")
+        .args(key(site))
+        .output()
+        .map_err(|_| WALLET_ERROR)?;
+    if out.status.success()
+        || (out.status.code() == Some(1) && out.stderr.is_empty() && saved(site)?.is_none())
+    {
+        Ok(())
+    } else {
+        Err(WALLET_ERROR)
+    }
+}
+
 pub fn save(site: Site, token: &str) -> Result<()> {
     let mut child = Command::new("/usr/bin/secret-tool")
         .arg("store")

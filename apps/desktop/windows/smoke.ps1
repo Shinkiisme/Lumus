@@ -23,6 +23,8 @@ function Invoke-Checked($path, $arguments) {
 Invoke-Checked '.\target\CourseFlow-Setup.exe' ($silent -f "$PWD\target\setup.log")
 try {
     if (!(Test-Path $exe)) { throw 'Missing CourseFlow.exe' }
+    python windows/smoke-pdf.py $dir
+    if ($LASTEXITCODE -ne 0) { throw 'Installed PDF tools failed' }
     # The build machine has the Visual C++ runtime, a user's Windows may not.
     if ([IO.File]::ReadAllText($exe) -match 'vcruntime140') { throw 'Needs the Visual C++ runtime' }
     foreach ($key in $keys) {
@@ -115,4 +117,5 @@ foreach ($key in $keys) {
     if (Test-Path "HKCU:\Software\Classes\$key") { throw "Leftover $key" }
 }
 if (Test-Path $exe) { throw 'Executable left behind' }
+if (Test-Path "$dir\pdf-tools") { throw 'PDF tools left behind' }
 if (!(Test-Path "$env:LOCALAPPDATA\CourseFlow\reminders.lock")) { throw 'User data removed' }

@@ -256,7 +256,7 @@ fn assignments(site: Site, with_status: bool) -> Result<(u64, Vec<agenda::Item>)
                 break;
             };
             if crate::check(&value).is_ok() {
-                item.status = agenda::status(&value);
+                item.status = agenda::status(&value, item.team);
             }
         }
     }

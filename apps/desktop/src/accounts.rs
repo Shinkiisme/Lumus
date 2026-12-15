@@ -1,0 +1,378 @@
+use super::*;
+use iced::widget::column;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Choice {
+    Site(Site),
+    All,
+    Clear,
+}
+impl Choice {
+    fn name(self) -> String {
+        match self {
+            Self::Site(s) => format!("Đăng xuất {}", s.name),
+            Self::All => "Đăng xuất tất cả".into(),
+            Self::Clear => "Đăng xuất và xoá dữ liệu trên máy".into(),
+        }
+    }
+    fn includes(self, site: Site) -> bool {
+        self == Self::Site(site) || !matches!(self, Self::Site(_))
+    }
+}
+#[derive(Clone, Debug)]
+pub(super) enum Action {
+    Open,
+    Loaded(Result<Vec<(Site, String)>>),
+    Ask(Choice),
+    Cancel,
+    Confirm,
+    Finished(Result<()>),
+    Close,
+}
+
+#[derive(Default)]
+pub(super) struct Panel {
+    labels: Option<Vec<(Site, String)>>,
+    choice: Option<Choice>,
+    running: bool,
+    error: Option<&'static str>,
+}
+fn msg(a: Action) -> Msg {
+    Msg::Accounts(a)
+}
+fn masked(info: &serde_json::Value) -> String {
+    for field in ["idnumber", "username", "userid"] {
+        let id = info[field]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| info[field].as_u64().map(|n| n.to_string()))
+            .unwrap_or_default();
+        let id = id.split('@').next().unwrap_or_default();
+        if id.len() >= 6 && id.bytes().all(|b| b.is_ascii_digit()) {
+            return format!("••••{}", &id[id.len() - 3..]);
+        }
+    }
+    "Đã kết nối".into()
+}
+
+fn labels(active: Vec<Site>) -> Result<Vec<(Site, String)>> {
+    let mut rows = vec![];
+    for site in SITES {
+        let name = match platform::saved(site) {
+            Ok(None) => continue,
+            Err(_) => "Không đọc được khoá".into(),
+            Ok(Some(_)) if !active.contains(&site) => "Đã tắt đồng bộ".into(),
+            Ok(Some(token)) => crate::client_with_timeout(Duration::from_secs(5))
+                .and_then(|c| crate::request(site, &c, &token, crate::INFO, None))
+                .and_then(|v| {
+                    crate::check(&v)?;
+                    Ok(masked(&v))
+                })
+                .unwrap_or_else(|_| "Chưa xác minh".into()),
+        };
+        rows.push((site, name));
+    }
+    Ok(rows)
+}
+
+fn purge(choice: Choice) -> Result<()> {
+    let _lock = reminders::lock()?;
+    exams::stop_saves();
+    let data = platform::data_dir();
+    let config = platform::config_dir();
+    let mut failed = false;
+    for site in SITES.into_iter().filter(|s| choice.includes(*s)) {
+        failed |= platform::logout(site).is_err();
+    }
+    const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và thử lại.";
+    let clear = |path: std::path::PathBuf| -> Result<()> {
+        match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(ERROR),
+        }
+    };
+    // The exam snapshot combines courses from multiple sites.
+    for file in [
+        "items.json",
+        "exams.json",
+        "exam-check.json",
+        "exam-alerts.json",
+    ] {
+        clear(data.join(file))?;
+    }
+    if !matches!(choice, Choice::Site(_)) {
+        clear(config.join("exam-choices.json"))?;
+        crate::mcp::Permissions::default().save()?;
+    }
+    for file in ["notices.json", "pinned.json"] {
+        let path = data.join(file);
+        if choice == Choice::Clear {
+            clear(path)?;
+            continue;
+        }
+        if !path.try_exists().map_err(|_| ERROR)? {
+            continue;
+        }
+        let mut notes: Vec<Notice> =
+            serde_json::from_slice(&fs::read(&path).map_err(|_| ERROR)?).map_err(|_| ERROR)?;
+        notes.retain(|n| !belongs(n, choice));
+        reminders::save(&path, &serde_json::to_vec(&notes).map_err(|_| ERROR)?)?;
+    }
+    if choice == Choice::Clear {
+        for name in [
+            "personal.json",
+            "personal-alerts.json",
+            "news.json",
+            "news-ocr.json",
+            "news-front.json",
+            "news-alerts.json",
+            "news-saved.json",
+            "news-ignored.json",
+        ] {
+            clear(data.join(name))?;
+        }
+        for name in [
+            "read.json",
+            "faculty",
+            "major",
+            "program",
+            "alerts.json",
+            "off",
+        ] {
+            clear(config.join(name))?;
+        }
+        for entry in fs::read_dir(&data).map_err(|_| ERROR)? {
+            let entry = entry.map_err(|_| ERROR)?;
+            if history_file(&entry.file_name().to_string_lossy()) {
+                clear(entry.path())?;
+            }
+        }
+    }
+    if failed {
+        return Err("Không xoá được một hoặc nhiều mã đăng nhập. Kiểm tra kho khoá hệ điều hành.");
+    }
+    Ok(())
+}
+
+fn belongs(n: &Notice, choice: Choice) -> bool {
+    source(n) == "Lịch thi"
+        || SITES.iter().any(|s| {
+            choice.includes(*s)
+                && (n.3.starts_with(&format!("{}/", s.url))
+                    || n.2.starts_with(&format!("{} · ", s.name)))
+        })
+}
+fn history_file(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".json") else {
+        return false;
+    };
+    let Some((prefix, id)) = stem.rsplit_once('-') else {
+        return false;
+    };
+    id.parse::<u64>().is_ok()
+        && ["reminders", "assigns", "forums"].iter().any(|k| {
+            prefix == *k || prefix == format!("{k}-ctda") || prefix == format!("{k}-hcmus")
+        })
+}
+impl App {
+    pub(super) fn account_action(&mut self, a: Action) -> Task<Msg> {
+        use Action::*;
+        if matches!(a, Open) && self.page == Page::Settings && self.accounts.is_none() {
+            self.accounts = Some(Panel::default());
+            if self.preview {
+                return self.account_action(Loaded(Ok(vec![(SITES[0], "••••123".into())])));
+            }
+            let active = crate::synced_sites(&self.studies, &self.off);
+            return worker(move || labels(active), |r| msg(Loaded(r)));
+        }
+        let Some(panel) = &mut self.accounts else {
+            return Task::none();
+        };
+        match a {
+            Finished(Ok(())) if panel.running => return iced::exit(),
+            Finished(Err(e)) if panel.running => panel.error = Some(e),
+            Close if panel.error.is_some() => return iced::exit(),
+            _ if panel.running => {}
+            Loaded(result) => panel.labels = Some(result.unwrap_or_default()),
+            Ask(c) => panel.choice = Some(c),
+            Cancel => panel.choice = None,
+            Close => self.accounts = None,
+            Confirm
+                if !self.busy
+                    && !self.preview
+                    && let Some(choice) = panel.choice =>
+            {
+                panel.running = true;
+                return worker(move || purge(choice), |r| msg(Finished(r)));
+            }
+            Confirm if self.preview => self.accounts = None,
+            _ => {}
+        }
+        Task::none()
+    }
+}
+impl Panel {
+    pub(super) fn locked(&self) -> bool {
+        self.running
+    }
+    pub(super) fn view(&self, p: Colors, busy: bool) -> El<'static> {
+        use Action::*;
+        let mut body = column![
+            row![
+                (!self.running).then(|| p.square(
+                    "left",
+                    msg(if self.choice.is_some() { Cancel } else { Close })
+                )),
+                label("Tài khoản và dữ liệu", 22, p.ink).font(BOLD)
+            ]
+            .spacing(8)
+            .align_y(Center)
+        ]
+        .spacing(16);
+        if let Some(e) = self.error {
+            body = body.push(label(e, 15, p.danger)).push(p.btn(
+                label("Thoát", 14, p.ink),
+                msg(Close),
+                p.next,
+            ));
+        } else if self.running {
+            body = body.push(label("Đang đăng xuất…", 15, p.muted));
+        } else if let Some(c) = self.choice {
+            let detail = match c {
+                Choice::Clear => {
+                    "Xoá tất cả phiên Courses, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu và lựa chọn đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
+                }
+                Choice::All => {
+                    "Xoá mọi phiên Courses, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ việc cá nhân và tin trường."
+                }
+                Choice::Site(_) => {
+                    "Xoá phiên đã chọn và thông báo liên quan. Bộ nhớ đệm bài tập và lịch thi dùng chung sẽ được tải lại từ các nguồn còn kết nối khi mở lại."
+                }
+            };
+            body = body
+                .push(label(c.name(), 16, p.ink).font(BOLD))
+                .push(label(detail, 15, p.ink))
+                .push(label(
+                    "CourseFlow sẽ đóng. Phiên trình duyệt và bài trên Courses vẫn còn.",
+                    14,
+                    p.muted,
+                ))
+                .push(row![
+                    p.text_action(label("Huỷ", 14, p.ink), msg(Cancel)),
+                    gap(),
+                    p.btn(
+                        label(
+                            if busy {
+                                "Đang đồng bộ…"
+                            } else {
+                                "Xác nhận và đóng"
+                            },
+                            14,
+                            if busy {
+                                p.muted
+                            } else if c == Choice::Clear {
+                                p.danger
+                            } else {
+                                p.blue
+                            }
+                        ),
+                        msg(Confirm),
+                        if c == Choice::Clear { p.sky } else { p.next }
+                    )
+                    .on_press_maybe((!busy).then_some(msg(Confirm)))
+                ]);
+        } else {
+            body = body.push(label("Trang Courses đã kết nối", 16, p.ink).font(BOLD));
+            if let Some(rows) = &self.labels {
+                if rows.is_empty() {
+                    body = body.push(label(
+                        "Chưa kết nối trang nào. Chọn Kết nối trong Cài đặt để đăng nhập.",
+                        14,
+                        p.muted,
+                    ));
+                } else {
+                    let connections = rows
+                        .iter()
+                        .map(|(s, id)| {
+                            let content = row![
+                                icon("globe", 16, p.muted),
+                                label(s.name, 15, p.ink).font(BOLD),
+                                label(id.clone(), 14, p.muted),
+                                gap(),
+                                label("Đăng xuất", 14, p.blue)
+                            ]
+                            .align_y(Center)
+                            .spacing(10);
+                            p.settings_btn(content, msg(Ask(Choice::Site(*s))))
+                                .padding([14, 16])
+                                .width(Fill)
+                                .into()
+                        })
+                        .collect();
+                    body = body.push(p.settings_group(connections));
+                }
+            } else {
+                body = body.push(label("Đang kiểm tra tài khoản…", 14, p.muted));
+            }
+            let actions = [
+                (Choice::All, "shield", "Giữ việc cá nhân và tin đã lưu."),
+                (
+                    Choice::Clear,
+                    "trash",
+                    "Xoá cả việc cá nhân và tin đã lưu. Giữ lại ứng dụng.",
+                ),
+            ]
+            .into_iter()
+            .map(|(c, symbol, detail)| {
+                let color = if c == Choice::Clear { p.danger } else { p.ink };
+                let content = row![
+                    icon(symbol, 17, color),
+                    column![
+                        label(c.name(), 14, color).font(BOLD),
+                        label(detail, 13, p.muted)
+                    ]
+                    .width(Fill)
+                    .spacing(4),
+                    icon("right", 16, p.muted)
+                ]
+                .spacing(10)
+                .align_y(Center);
+                p.settings_btn(content, msg(Ask(c)))
+                    .padding([12, 16])
+                    .width(Fill)
+                    .into()
+            })
+            .collect();
+            body = body
+                .push(label("Trên máy này", 16, p.ink).font(BOLD))
+                .push(p.settings_group(actions));
+        }
+        task_page(p, body)
+    }
+}
+
+#[test]
+fn account_actions_are_scoped_and_preview_never_logs_out() {
+    assert_eq!(
+        masked(&serde_json::json!({"username":"24123456@example.org"})),
+        "••••456"
+    );
+    assert!(history_file("reminders-hcmus-123.json"));
+    assert!(!history_file("personal-123.json"));
+    let n = (
+        0,
+        "Lab".into(),
+        String::new(),
+        format!("{}/mod/assign/", SITES[0].url),
+        String::new(),
+    );
+    assert!(belongs(&n, Choice::Site(SITES[0])));
+    assert!(!belongs(&n, Choice::Site(SITES[1])));
+    let mut app = App::new(true).0;
+    app.page = Page::Settings;
+    for a in [Action::Open, Action::Ask(Choice::Clear), Action::Confirm] {
+        let _ = app.update(msg(a));
+    }
+    assert!(app.accounts.is_none());
+}

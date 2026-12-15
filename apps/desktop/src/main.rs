@@ -240,6 +240,8 @@ const INFO: &str = "core_webservice_get_site_info";
 const INVALID_TOKEN: &str = "Token không hợp lệ hoặc đã hết hạn.";
 const COURSES: &str = "core_enrol_get_users_courses";
 const LIST: &str = "mod_assign_get_assignments";
+const QUIZZES: &str = "mod_quiz_get_quizzes_by_courses";
+const ATTEMPTS: &str = "mod_quiz_get_user_attempts";
 const STATUS: &str = "mod_assign_get_submission_status";
 const FORUMS: &str = "mod_forum_get_forums_by_courses";
 const DISCUSSIONS: &str = "mod_forum_get_forum_discussions";
@@ -265,6 +267,7 @@ fn request(
         assignid = id.to_string();
         let key = match method {
             DISCUSSIONS => "forumid",
+            ATTEMPTS => "quizid",
             COURSES => "userid",
             _ => "assignid",
         };

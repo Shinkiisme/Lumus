@@ -208,15 +208,22 @@ pub fn protocols(remove: bool) -> Result<()> {
     status
 }
 
+pub fn logout(site: Site) -> Result<()> {
+    unsafe {
+        if CredDeleteW(target(site).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
+            && GetLastError() != ERROR_NOT_FOUND
+        {
+            return Err("Không xoá được đăng nhập trong Credential Manager.");
+        }
+    }
+    Ok(())
+}
+
 pub fn uninstall() -> Vec<String> {
     let mut errors = vec![];
     for site in SITES {
-        unsafe {
-            if CredDeleteW(target(site).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
-                && GetLastError() != ERROR_NOT_FOUND
-            {
-                errors.push(format!("Không xoá được đăng nhập {}.", site.name));
-            }
+        if logout(site).is_err() {
+            errors.push(format!("Không xoá được đăng nhập {}.", site.name));
         }
     }
     crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);

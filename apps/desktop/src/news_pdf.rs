@@ -1,0 +1,618 @@
+// Public news attachments only. The renderer and OCR process never receive a URL.
+use super::*;
+use personal::Hint;
+use serde::{Deserialize, Serialize};
+use std::{
+    io::Write,
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{Mutex, Weak},
+};
+
+const MAX_CACHE: usize = 10_000_000;
+const MAX_FILES: usize = 4;
+const MAX_PAGES: usize = 8;
+const PARTIAL: &str = "Chưa đọc hết PDF. Kiểm tra thêm trong tin gốc.";
+const TOOLS: &str = "Cần Poppler và Tesseract để đọc bản quét. Bạn vẫn có thể nhập hạn.";
+
+pub(super) fn tool(name: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "linux")]
+    let path = PathBuf::from("/usr/bin").join(name);
+    #[cfg(windows)]
+    let path = {
+        let local = std::env::current_exe()
+            .ok()?
+            .with_file_name(format!("{name}.exe"));
+        let bundled = local
+            .with_file_name("pdf-tools")
+            .join(format!("{name}.exe"));
+        if bundled.is_file() {
+            bundled
+        } else if name == "tesseract" && !local.is_file() {
+            PathBuf::from(std::env::var_os("ProgramFiles")?).join("Tesseract-OCR/tesseract.exe")
+        } else {
+            local
+        }
+    };
+    path.is_file().then_some(path)
+}
+
+pub(super) fn run(cmd: &mut Command, input: &[u8], limit: usize) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
+    let mut child = cmd
+        .env("OMP_THREAD_LIMIT", "1")
+        .env("LC_ALL", "C")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdin = child.stdin.take()?;
+    let stdout = child.stdout.take()?;
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let _ = stdin.write_all(input);
+        });
+        let read = scope.spawn(move || {
+            let mut result = Vec::new();
+            stdout
+                .take(limit as u64 + 1)
+                .read_to_end(&mut result)
+                .ok()?;
+            (result.len() <= limit).then_some(result)
+        });
+        let start = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => break,
+                Ok(Some(_)) => return None,
+                Ok(None) if start.elapsed() < Duration::from_secs(8) => {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+            }
+        }
+        read.join().ok()?
+    })
+}
+
+pub(super) fn download(url: &str, limit: u64, seconds: u64) -> Option<Vec<u8>> {
+    let res = crate::client_with_timeout(Duration::from_secs(seconds))
+        .ok()?
+        .get(url)
+        .send()
+        .ok()?;
+    if !res.status().is_success() || res.content_length().is_some_and(|n| n > limit) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    res.take(limit + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= limit && bytes.starts_with(b"%PDF-")).then_some(bytes)
+}
+
+fn target(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+    {
+        return None;
+    }
+    match url.host_str()? {
+        "hcmus.edu.vn"
+            if url.path().starts_with("/wp-content/uploads/")
+                && url.path().to_ascii_lowercase().ends_with(".pdf") =>
+        {
+            Some(url.into())
+        }
+        "drive.google.com" => {
+            let id = url.path().strip_prefix("/file/d/")?.strip_suffix("/view")?;
+            if !(10..=128).contains(&id.len())
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            {
+                return None;
+            }
+            Some(format!(
+                "https://drive.usercontent.google.com/download?id={id}&export=download"
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn links(html: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for anchor in content(html).split("<a ").skip(1) {
+        let Some((attrs, body)) = anchor.split_once('>') else {
+            continue;
+        };
+        let Some(raw) = agenda::href(attrs) else {
+            continue;
+        };
+        let link = raw.replace("&amp;", "&");
+        if target(&link).is_none() || out.iter().any(|(l, _)| l == &link) {
+            continue;
+        }
+        let label = plain(body.split("</a>").next().unwrap_or_default())
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let name = if link.starts_with("https://drive.google.com/") {
+            if label.is_empty() || label.starts_with("http") {
+                format!("Google Drive · PDF {}", out.len() + 1)
+            } else {
+                label
+            }
+        } else {
+            let base = link
+                .split(['?', '#'])
+                .next()
+                .unwrap_or_default()
+                .rsplit('/')
+                .next()
+                .unwrap_or_default();
+            percent_encoding::percent_decode_str(base)
+                .decode_utf8_lossy()
+                .into_owned()
+        };
+        out.push((link, name.chars().take(96).collect()));
+    }
+    out
+}
+
+fn needs_ocr(text: &str) -> bool {
+    // The school's scanned notices often have a corrupt text layer with digits inside words.
+    let letters = text.chars().filter(|c| c.is_alphabetic()).count();
+    let garbled = text
+        .split_whitespace()
+        .filter(|word| {
+            word.as_bytes().windows(3).any(|w| {
+                w[0].is_ascii_alphabetic() && w[1].is_ascii_digit() && w[2].is_ascii_alphabetic()
+            })
+        })
+        .take(3)
+        .count();
+    letters < 40 || garbled >= 3 || text.contains('�')
+}
+
+fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String> {
+    let renderer = tool("pdftoppm").ok_or(TOOLS)?;
+    let engine = tool("tesseract").ok_or(TOOLS)?;
+    let model = dir.join("vie.traineddata");
+    let data = include_bytes!("../assets/vie.traineddata");
+    if fs::read(&model).ok().as_deref() != Some(data.as_slice()) {
+        fs::create_dir_all(dir).map_err(|_| PARTIAL)?;
+        reminders::save(&model, data)?;
+    }
+    // A bounded grayscale page stays in memory. No PDF or page image is saved.
+    let image = run(
+        Command::new(renderer).args([
+            "-singlefile",
+            "-gray",
+            "-scale-to",
+            "3508",
+            "-f",
+            &page.to_string(),
+            "-",
+        ]),
+        bytes,
+        13_000_000,
+    )
+    .ok_or(PARTIAL)?;
+    let text = run(
+        Command::new(engine)
+            .args(["stdin", "stdout", "--tessdata-dir"])
+            .arg(dir)
+            .args(["-l", "vie"]),
+        &image,
+        128 * 1024,
+    )
+    .ok_or(PARTIAL)?;
+    String::from_utf8(text).map_err(|_| PARTIAL)
+}
+
+#[derive(Serialize, Deserialize)]
+struct Document {
+    link: String,
+    name: String,
+    pages: Vec<String>,
+}
+#[derive(Serialize, Deserialize)]
+struct Cached {
+    article: String,
+    at: i64,
+    docs: Vec<Document>,
+    truncated: bool,
+}
+fn encode(cache: &[Cached], limit: usize) -> Vec<u8> {
+    let mut bytes = vec![b'['];
+    for entry in cache.iter().rev() {
+        let row = serde_json::to_vec(entry).unwrap();
+        if bytes.len() + row.len() + 2 > limit {
+            break;
+        }
+        if bytes.len() > 1 {
+            bytes.push(b',')
+        }
+        bytes.extend(row);
+    }
+    bytes.push(b']');
+    bytes
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::ui) enum Update {
+    Progress(String),
+    Finished(Vec<Hint>, Option<&'static str>),
+}
+
+#[derive(Default, Clone, Copy)]
+pub(in crate::ui) struct Audience {
+    pub(in crate::ui) program: Option<crate::Program>,
+    pub(in crate::ui) year: Option<i32>,
+}
+
+impl Audience {
+    fn rank(&self, label: &str) -> (bool, bool, bool) {
+        let name = words(label);
+        let matching = match self.program {
+            Some(TALENT) => name.contains("tai nang") || name.contains("dai tra"),
+            Some(STANDARD) => name.contains("dai tra") || name.contains("ct chuan"),
+            Some(ENGLISH) => name.contains("tang cuong tieng anh") || name.contains("tcta"),
+            Some(ADVANCED) => {
+                name.contains("tien tien") || name.contains("cttt") || name.contains("apcs")
+            }
+            Some(CLC) => name.contains("chat luong cao") || name.contains("clc"),
+            Some(VIET_PHAP) => name.contains("viet phap") || name.contains("ctvp"),
+            _ => false,
+        };
+        let cohort = self
+            .year
+            .is_some_and(|year| cohorts(&name).contains(&format!("khoa {year}")));
+        (
+            !matching,
+            !cohort,
+            !name.starts_with("tb") && !name.contains("thong bao"),
+        )
+    }
+}
+
+struct Scan {
+    audience: Audience,
+    active: Weak<()>,
+    send: iced::futures::channel::mpsc::UnboundedSender<Update>,
+}
+impl Scan {
+    fn active(&self) -> bool {
+        self.active.strong_count() > 0 && !self.send.is_closed()
+    }
+    fn progress(&self, s: String) {
+        let _ = self.send.unbounded_send(Update::Progress(s));
+    }
+    fn read(
+        &self,
+        url: &str,
+        dir: &std::path::Path,
+    ) -> Result<(Vec<Document>, Option<&'static str>)> {
+        let path = dir.join("news-ocr.json");
+        let now = Local::now().timestamp();
+        let mut cache: Vec<Cached> = fs::metadata(&path)
+            .ok()
+            .filter(|m| m.len() <= MAX_CACHE as u64)
+            .and_then(|_| fs::read(&path).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        cache.retain(|e| (0..21600).contains(&now.saturating_sub(e.at)));
+        if let Some(index) = cache.iter().position(|e| e.article == url) {
+            let hit = cache.swap_remove(index);
+            return Ok((hit.docs, hit.truncated.then_some(PARTIAL)));
+        }
+        cache.reverse();
+        let html = article(&school_link(url).ok_or(PARTIAL)?).ok_or(PARTIAL)?;
+        let mut files = links(&html);
+        files.sort_by_key(|(_, name)| self.audience.rank(name));
+        let mut truncated = files.len() > MAX_FILES;
+        files.truncate(MAX_FILES);
+        let mut issue = None;
+        let mut docs = Vec::new();
+        for (i, (link, name)) in files.iter().enumerate() {
+            if !self.active() {
+                return Err(PARTIAL);
+            }
+            let extractor = tool("pdftotext").ok_or(TOOLS)?;
+            self.progress(format!("Đang tải PDF {}/{}", i + 1, files.len()));
+            let Some(bytes) = download(&target(link).ok_or(PARTIAL)?, 12 * 1024 * 1024, 15) else {
+                issue = Some(PARTIAL);
+                continue;
+            };
+            let Some(raw) = run(
+                Command::new(extractor).args([
+                    "-layout",
+                    "-l",
+                    &(MAX_PAGES + 1).to_string(),
+                    "-enc",
+                    "UTF-8",
+                    "-",
+                    "-",
+                ]),
+                &bytes,
+                512 * 1024,
+            ) else {
+                issue = Some(PARTIAL);
+                continue;
+            };
+            let text = String::from_utf8_lossy(&raw);
+            let mut pages: Vec<_> = text.split_terminator('\x0c').collect();
+            truncated |= pages.len() > MAX_PAGES;
+            pages.truncate(MAX_PAGES);
+            if pages.is_empty() {
+                issue = Some(PARTIAL);
+                continue;
+            }
+            let mut doc = Document {
+                link: link.clone(),
+                name: name.clone(),
+                pages: Vec::new(),
+            };
+            for (j, layer) in pages.iter().enumerate() {
+                if !self.active() {
+                    return Err(PARTIAL);
+                }
+                self.progress(format!(
+                    "PDF {}/{} · Đang đọc trang {}/{}",
+                    i + 1,
+                    files.len(),
+                    j + 1,
+                    pages.len()
+                ));
+                let mut text = layer.to_string();
+                if needs_ocr(layer) {
+                    match recognize(&bytes, j + 1, dir) {
+                        Ok(s) if !s.trim().is_empty() => text = s,
+                        Ok(_) => {}
+                        Err(e) => issue = Some(e),
+                    }
+                }
+                doc.pages.push(text);
+            }
+            docs.push(doc);
+        }
+        if self.active() && issue.is_none() {
+            cache.push(Cached {
+                article: url.to_owned(),
+                at: now,
+                docs,
+                truncated,
+            });
+            if fs::create_dir_all(dir).is_ok() {
+                let _ = reminders::save(&path, &encode(&cache, MAX_CACHE));
+            }
+            docs = cache.pop().unwrap().docs;
+        }
+        Ok((docs, issue.or(truncated.then_some(PARTIAL))))
+    }
+}
+
+// Accept only rows with two complete dates and an explicit registration label.
+// OCR often damages the hour in the column heading, so leave it for confirmation.
+fn registration_rows(text: &str, now: NaiveDateTime, out: &mut Vec<Hint>) {
+    static ROW: LazyLock<regex_lite::Regex> = LazyLock::new(|| {
+        regex_lite::Regex::new(r"\b(\d{2}/\d{2}/20\d\d)\s*[|]?\s+(\d{2}/\d{2}/20\d\d)\b").unwrap()
+    });
+    for line in text.lines() {
+        let Some(c) = ROW.captures(line) else {
+            continue;
+        };
+        let name = words(line);
+        if !name.contains("dkhp") && !name.contains("dang ky hoc phan") {
+            continue;
+        }
+        let parse = |v: &str| NaiveDate::parse_from_str(v, "%d/%m/%Y").ok();
+        if let (Some(start), Some(end)) = (parse(&c[1]), parse(&c[2]))
+            && start <= end
+            && end >= now.date()
+        {
+            out.push(Hint {
+                date: c[2].to_owned(),
+                time: String::new(),
+                quote: line
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(150)
+                    .collect(),
+                source: None,
+            });
+        }
+    }
+}
+
+fn hints(docs: Vec<Document>, now: NaiveDateTime) -> Vec<Hint> {
+    let mut result = Vec::new();
+    for doc in docs {
+        if target(&doc.link).is_none() {
+            continue;
+        }
+        for (i, text) in doc.pages.iter().enumerate() {
+            let page = i + 1;
+            let mut link = doc.link.split('#').next().unwrap_or_default().to_owned();
+            if link.starts_with("https://hcmus.edu.vn/") {
+                link.push_str(&format!("#page={page}"))
+            }
+            let mut found = personal::deadlines("", text, now);
+            registration_rows(text, now, &mut found);
+            for mut hint in found {
+                hint.source = Some((format!("{} · Trang {page}", doc.name), link.clone()));
+                result.push(hint);
+            }
+        }
+    }
+    result
+}
+
+pub(in crate::ui) fn start(
+    url: String,
+    active: Weak<()>,
+    now: NaiveDateTime,
+    audience: Audience,
+) -> Task<Msg> {
+    let (send, recv) = iced::futures::channel::mpsc::unbounded();
+    let scan = Scan {
+        audience,
+        active: active.clone(),
+        send,
+    };
+    std::thread::spawn(move || {
+        // Keep requests serial even if another reminder opens while a page is finishing.
+        static LOCK: Mutex<()> = Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if !scan.active() {
+            return;
+        }
+        let (mut found, notice) = match scan.read(&url, &platform::data_dir()) {
+            Ok((docs, note)) => (hints(docs, now), note),
+            Err(e) => (vec![], Some(e)),
+        };
+        found.sort_by_key(|h| audience.rank(&h.quote));
+        let _ = scan.send.unbounded_send(Update::Finished(found, notice));
+    });
+    Task::run(recv, move |update| {
+        Msg::Personal(personal::Action::Pdf(active.clone(), update))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_public_school_and_drive_files_are_downloaded() {
+        let files = links(
+            r#"<a href='https://drive.google.com/drive/folders/abcdefghijk'>Photos</a>
+<a href="https://drive.google.com/file/d/abcDEF_12345/view?usp=sharing">Học phí</a>
+<a href="https://hcmus.edu.vn/wp-content/uploads/Hoc%20phi.pdf">x</a>
+<a href="https://hcmus.edu.vn/wp-content/uploads/Hoc%20phi.pdf">x</a>"#,
+        );
+        assert_eq!(files.len(), 2);
+        assert_eq!(
+            target(&files[0].0).unwrap(),
+            "https://drive.usercontent.google.com/download?id=abcDEF_12345&export=download"
+        );
+        assert_eq!(files[1].1, "Hoc phi.pdf");
+        for bad in [
+            "https://hcmus.edu.vn.evil.invalid/wp-content/uploads/a.pdf",
+            "https://drive.google.com/file/d/0123456789%26foo/view",
+            "http://hcmus.edu.vn/wp-content/uploads/a.pdf",
+            "https://drive.google.com@other.invalid/file/d/0123456789/view",
+        ] {
+            assert!(target(bad).is_none());
+        }
+    }
+    #[test]
+    fn scanned_text_and_bounded_cache() {
+        assert!(needs_ocr(" "));
+        assert!(needs_ocr(
+            "Khoa h0c th0ng ba0 th0i gian l0p h0c hoc phi truong dai hoc hoc ky"
+        ));
+        assert!(!needs_ocr(
+            "Sinh viên đăng ký và hoàn tất học phí trước ngày 20/12/2026. Vui lòng kiểm tra lại."
+        ));
+        let entries: Vec<_> = (0..4)
+            .map(|i| Cached {
+                article: i.to_string(),
+                at: 0,
+                docs: vec![],
+                truncated: false,
+            })
+            .collect();
+        let limit = encode(&entries[..2], 1024).len() + 1;
+        let bytes = encode(&entries, limit);
+        assert!(bytes.len() <= limit);
+        let kept: Vec<Cached> = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[0].article, "3");
+    }
+
+    #[test]
+    #[ignore = "reads two public HCMUS notices, requires Poppler and Tesseract"]
+    fn live_pdf_deadlines() {
+        let (send, mut rx) = iced::futures::channel::mpsc::unbounded();
+        let active = std::sync::Arc::new(());
+        let scan = Scan {
+            audience: Audience::default(),
+            active: std::sync::Arc::downgrade(&active),
+            send,
+        };
+        let dir = PathBuf::from("target").join(format!("ocr-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let now = exams::typed("08:00 01/10/2026").unwrap();
+        for (slug, expected) in [
+            (
+                "thong-bao-nop-don-xet-hoan-tat-chuong-trinh-dot-thang-12-nam-2026",
+                "16/12/2026",
+            ),
+            (
+                "thong-bao-nop-hoc-phi-hoc-ky-1-2026-2027-chuong-trinh-de-an",
+                "25/11/2026",
+            ),
+        ] {
+            let url = format!("https://hcmus.edu.vn/{slug}/");
+            let (docs, notice) = scan.read(&url, &dir).unwrap();
+            assert_eq!(notice, None);
+            let found = hints(docs, now);
+            println!(
+                "{slug}: {:?}",
+                found
+                    .iter()
+                    .map(|h| (&h.date, &h.time, &h.quote))
+                    .collect::<Vec<_>>()
+            );
+            assert!(
+                found
+                    .iter()
+                    .any(|h| h.date == expected && h.source.is_some())
+            );
+            while rx.try_recv().is_ok() {}
+            assert_eq!(
+                hints(scan.read(&url, &dir).unwrap().0, now).len(),
+                found.len()
+            );
+            assert!(rx.try_recv().is_err());
+        }
+        for file in ["news-ocr.json", "vie.traineddata"] {
+            fs::remove_file(dir.join(file)).unwrap();
+        }
+        fs::remove_dir(dir).unwrap();
+    }
+}
+
+#[test]
+fn table_rows_keep_the_cohort_and_require_a_valid_end_date() {
+    let now = exams::typed("10:00 15/12/2026").unwrap();
+    let mut rows = Vec::new();
+    registration_rows(
+        "Từ 9h | Đến 21n\n05/01/2027 | 05/01/2027 K2025 ĐKHP\n07/01/2027 08/01/2027 Tất cả Điều chỉnh ĐKHP\n01/01/2027 099/01/2027 ĐKHP",
+        now,
+        &mut rows,
+    );
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].date, "05/01/2027");
+    assert!(rows[0].time.is_empty());
+    let audience = Audience {
+        program: Some(TALENT),
+        year: Some(2025),
+    };
+    assert!(audience.rank(&rows[0].quote) < audience.rank(&rows[1].quote));
+    assert!(audience.rank("Đại trà và Tài năng") < audience.rank("Chất lượng cao"));
+}

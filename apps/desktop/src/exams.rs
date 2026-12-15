@@ -409,28 +409,45 @@ fn course(short: &str) -> Option<(Term, &str, String)> {
     };
     Some((semester, code, guess))
 }
-fn typed(input: &str) -> Option<NaiveDateTime> {
+pub(super) fn typed(input: &str) -> Option<NaiveDateTime> {
     let at = NaiveDateTime::parse_from_str(input, TYPED).ok()?;
     (at.format(TYPED).to_string() == input).then_some(at)
 }
 // Keeps only the digits and lays them out as hh:mm dd/mm/yyyy, adding each separator as soon
 // as its group is full. Backspacing over a separator also drops the digit before it.
-fn mask(old: &str, new: &str) -> String {
-    let mut digits: Vec<char> = new.chars().filter(char::is_ascii_digit).take(12).collect();
+pub(super) fn mask(old: &str, new: &str) -> String {
+    mask_digits(old, new, 12, &[(2, ':'), (4, ' '), (6, '/'), (8, '/')])
+}
+pub(super) fn mask_digits(
+    old: &str,
+    new: &str,
+    limit: usize,
+    separators: &[(usize, char)],
+) -> String {
+    let mut digits: Vec<char> = new
+        .chars()
+        .filter(char::is_ascii_digit)
+        .take(limit)
+        .collect();
     if new.len() < old.len() && digits.len() == old.chars().filter(char::is_ascii_digit).count() {
         digits.pop();
     }
     let mut out = String::new();
     for (i, digit) in digits.iter().enumerate() {
         out.push(*digit);
-        match i + 1 {
-            2 => out.push(':'),
-            4 => out.push(' '),
-            6 | 8 => out.push('/'),
-            _ => {}
+        if let Some((_, sep)) = separators.iter().find(|(pos, _)| *pos == i + 1) {
+            out.push(*sep);
         }
     }
     out
+}
+// Iced advances by the typed digit only. Skip separators inserted by the mask.
+pub(super) fn after_mask(id: &'static str, input: &str, formatted: &str) -> Task<Msg> {
+    if formatted.len() > input.len() {
+        widget::operation::move_cursor_to(id, formatted.len())
+    } else {
+        Task::none()
+    }
 }
 fn manual(input: &str) -> Option<NaiveDateTime> {
     let at = NaiveDateTime::parse_from_str(input, FORMAT).ok()?;
@@ -1003,7 +1020,8 @@ impl App {
             }
             Action::Input(input) => {
                 state.input = mask(&state.input, &input);
-                state.invalid = false
+                state.invalid = false;
+                return after_mask("exam-date", &input, &state.input);
             }
             Action::Plan => {
                 let program = self.studies.program.map_or("", |p| p.key);
@@ -1330,6 +1348,7 @@ impl App {
                     card = card.push(
                         row![
                             text_input("hh:mm dd/mm/yyyy", &state.input)
+                                .id("exam-date")
                                 .size(14)
                                 .padding([8, 12])
                                 .style(move |_, status| {

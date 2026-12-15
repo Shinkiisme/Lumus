@@ -22,6 +22,11 @@ jobs:
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable build --release --locked
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Stage verified PDF and OCR tools
+        run: python windows/pdf-tools.py
       - name: Build installer
         run: |
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -44,5 +49,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: CourseFlow-Setup
-          path: apps/desktop/target/CourseFlow-Setup.exe
+          path: |
+            apps/desktop/target/CourseFlow-Setup.exe
+            apps/desktop/target/CourseFlow-Windows-PDF-Sources.zip
           if-no-files-found: error

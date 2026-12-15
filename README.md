@@ -29,7 +29,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/home-light.png">
-    <img src="docs/home-dark.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và hai công tắc đồng bộ (dữ liệu mẫu)">
+    <img src="docs/home-dark.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và bộ lọc trạng thái (dữ liệu mẫu)">
   </picture>
 </p>
 
@@ -42,7 +42,7 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
 | **Windows 10/11 64-bit** | [CourseFlow-Setup.exe](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe) | Không cần quyền quản trị |
 | **Linux x86_64** | [CourseFlow-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
 
-**Windows:** chạy bộ cài. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
+**Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `CourseFlow-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
 
 **Linux:**
@@ -103,7 +103,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 ## Bắt đầu
 
-Lần đầu mở CourseFlow, bạn có thể xem sáu bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá mà không cần đăng nhập. Chọn **Bỏ qua** để vào phần thiết lập ngay.
+Lần đầu mở CourseFlow, bạn có thể xem ba bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá mà không cần đăng nhập. Chọn **Bỏ qua** để vào phần thiết lập ngay.
 
 1. **Chọn khoa.** Khoa Công nghệ Thông tin chọn thêm **chương trình học** để bắt đầu đồng bộ.
 2. **Kết nối** bên cạnh tên trang Courses rồi đăng nhập trên trình duyệt. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
@@ -132,11 +132,17 @@ CourseFlow kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã 
 <details>
 <summary><b>Lịch thi, Tin trường và đồng bộ</b></summary>
 
+- **Deadline** có bộ lọc theo trạng thái. Bấm **Thêm việc** để đặt hạn cá nhân, mở lại việc để sửa, đánh dấu hoàn thành hoặc xoá. Việc cá nhân lưu trên máy, dùng chung mốc nhắc Deadline và không gửi lên Courses. Quiz có giờ đóng hiện khi Courses cấp quyền. Bấm để xem giờ mở, thời lượng nếu có và mở Quiz trong trình duyệt.
+- **Tin trường** ưu tiên kết quả khớp tiêu đề, sau đó đến tên tệp. Dùng biểu tượng đánh dấu để lưu tối đa 30 tin, chuông để tạo nhắc việc và dấu trừ để ẩn tin. Vào **Tất cả** để hiện lại. Khi bấm chuông, app gợi ý hạn còn hiệu lực từ tiêu đề và 6.000 ký tự đầu của nội dung bài, kèm trích dẫn. Nếu có nhiều hạn, chọn một mốc. Nếu tin chỉ ghi ngày, nhập thêm giờ. Kiểm tra với **Xem tin gốc** rồi bấm **Thêm việc** để lưu. Để tìm kiếm khi đồng bộ, ứng dụng dùng `pdftotext` nếu có và chỉ đọc lớp chữ của 8 trang đầu trong PDF đầu tiên trên máy chủ trường (tối đa 3 MiB).
+- **Hạn trong PDF**. Khi bấm chuông, CourseFlow kiểm tra tối đa 4 tệp công khai của trường hoặc Google Drive, mỗi tệp tối đa 12 MiB và 8 trang đầu. Ứng dụng ưu tiên tên tệp khớp chương trình hoặc khóa khi có thông tin, bỏ qua thư mục Drive và không yêu cầu đăng nhập Google. Nếu lớp chữ thiếu hoặc bị lỗi, Tesseract đọc từng trang bằng tiếng Việt trên máy. Mở liên kết bên cạnh gợi ý để đối chiếu ngày, giờ và đối tượng áp dụng, nhất là với bảng hoặc bản quét. OCR có thể đọc sai. Không có gợi ý thì nhập hạn thủ công.
+- **Bộ nhớ đệm PDF**. Ứng dụng giữ chữ và thông tin nguồn trong `news-ocr.json` (tối đa 10 MB), dùng lại trong 6 giờ và loại dữ liệu cũ khi cập nhật. Không lưu PDF hoặc ảnh trang. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá bộ nhớ đệm.
+- **Tài khoản và dữ liệu** trong Cài đặt cho phép đăng xuất từng nguồn hoặc tất cả. Ứng dụng đóng sau khi xác nhận. Đăng xuất giữ việc cá nhân và tin đã lưu. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá cả hai mà vẫn giữ ứng dụng. Phiên trong trình duyệt không thay đổi.
+- **Thông báo** cho phép lọc theo nguồn, đánh dấu đã đọc và ghim. Chấm xanh báo còn tin chưa đọc.
 - **Lịch thi:** môn chưa khớp lớp nằm ở mục **Chưa xếp ca** với ba lựa chọn **Chọn ca thi**, **Thi riêng** và **Không thi**. Môn đã có ca thì bấm vào môn rồi chọn **Không thi giữa kỳ** hoặc **Không thi cuối kỳ**. Muốn xem lại, mở **Đã ẩn** ở cuối danh sách và bấm **Hiện lại**. Khi đang lọc theo ngày hoặc tìm kiếm, số trong ngoặc chỉ tính các mục khớp bộ lọc.
 - **Tin trường:** chuyển từ **Dành cho bạn** sang **Tất cả** để xem cả các tin ngoài nhóm gợi ý. Chọn chủ đề hoặc nhập từ khoá để thu hẹp danh sách.
 - Trang đã tắt bằng công tắc không được tải, không hiện bài và không nhắc hạn. Khi bật lại, các bài và chủ đề mới đăng trong lúc tắt được báo gộp.
 - Lần chạy đầu trên mỗi trang chỉ ghi nhận các bài đang có.
-- Nút chuông xem lại 5 thông báo gần nhất. Bấm biểu tượng ghim để giữ thông báo quan trọng ở mục **Đã ghim**, nó ở lại trên máy cho đến khi bạn bỏ ghim.
+- Nút chuông xem lại tối đa 200 thông báo gần nhất. Bấm biểu tượng ghim để giữ thông báo quan trọng ở mục **Đã ghim**, nó ở lại trên máy cho đến khi bạn bỏ ghim.
 
 </details>
 
@@ -196,11 +202,11 @@ Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Cou
 Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow lưu gì trên máy và cách xoá dữ liệu.
 
 - **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
-- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt, 5 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Kế hoạch năm học** và **Chương trình đào tạo** chỉ đọc các trang công khai của trường khi bạn bấm, rồi mở kết quả trên trình duyệt. Không gửi dữ liệu của bạn.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
-- **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy.
+- **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.
 
 ## Phát triển
 

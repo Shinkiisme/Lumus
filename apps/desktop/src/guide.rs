@@ -45,7 +45,7 @@ impl Guide {
     }
 }
 
-const SLIDES: [(&str, &str); 6] = [
+const SLIDES: [(&str, &str); 3] = [
     (
         "Chào bạn đến với CourseFlow",
         "Xem việc cần làm tiếp theo, lịch thi và tin từ trường trong cùng một cửa sổ. Bạn có thể thử trước bằng dữ liệu mẫu.",
@@ -58,28 +58,16 @@ const SLIDES: [(&str, &str); 6] = [
         "Biết bài nào cần nộp trước",
         "Chọn ngày trên lịch để lọc bài. Bấm vào bài để xem hạn, đọc yêu cầu và mở bài gốc trên Courses.",
     ),
-    (
-        "Chọn đúng ca thi",
-        "Bấm vào môn để chọn lớp, nhập giờ thi riêng hoặc chọn Không thi. Luôn đối chiếu thời gian và phòng thi với lịch của trường.",
-    ),
-    (
-        "Tìm tin phù hợp với bạn",
-        "Chọn Dành cho bạn để lọc theo thông tin học tập. Chuyển sang Tất cả để xem thêm tin ngoài nhóm gợi ý.",
-    ),
-    (
-        "Nhận nhắc nhở đúng lúc",
-        "Mở chuông rồi chọn Tuỳ chỉnh để đặt mốc nhắc, chọn chủ đề tin và giờ yên lặng. Bạn có thể thay đổi bất cứ lúc nào.",
-    ),
 ];
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn, 5 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim).\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim).\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (mở từng tin mới một lần để tìm kiếm theo nội dung), và chỉ tìm kế hoạch năm học hoặc chương trình đào tạo khi bạn bấm vào đó. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext), và chỉ tìm kế hoạch năm học hoặc chương trình đào tạo khi bạn bấm vào đó. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. CourseFlow nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB, không lưu PDF hay ảnh trang. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
@@ -89,7 +77,7 @@ const PRIVACY: [(&str, &str, &str); 4] = [
     ),
     (
         "Làm sao xoá dữ liệu trên máy?",
-        "Tắt đồng bộ vẫn giữ mã đăng nhập. Để xoá dữ liệu và mã đã lưu, vào Cài đặt → Gỡ CourseFlow… rồi xác nhận. Thao tác này cũng gỡ ứng dụng và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
+        "Tắt đồng bộ vẫn giữ mã đăng nhập. Vào Cài đặt → Tài khoản và dữ liệu để đăng xuất từng trang, đăng xuất tất cả hoặc xoá cả dữ liệu học tập trên máy. Muốn gỡ ứng dụng và dừng nhắc việc, chọn Gỡ CourseFlow… rồi xác nhận.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
         "",
     ),
 ];
@@ -106,7 +94,7 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Quản lý deadline",
-        "Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
+        "Bấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
         "Mở Deadline",
     ),
     (
@@ -116,12 +104,12 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Theo dõi tin trường",
-        "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Chọn một tin để đọc bài gốc trên trang trường.",
+        "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
         "Mở Tin trường",
     ),
     (
         "Tuỳ chỉnh thông báo",
-        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Trong giờ yên lặng, mở Gần đây để đọc lại thông báo. Bấm biểu tượng ghim để giữ thông báo quan trọng trong Đã ghim cho đến khi bạn bỏ ghim.",
+        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Mở Gần đây để lọc theo nguồn và đọc lại thông báo trong giờ yên lặng. Chấm xanh chỉ tin chưa đọc. Bấm biểu tượng ghim để giữ thông báo quan trọng trong Đã ghim cho đến khi bạn bỏ ghim.",
         "Mở Tuỳ chỉnh",
     ),
     ("Phím tắt", "", ""),
@@ -446,53 +434,11 @@ impl App {
                 .spacing(8)
                 .padding(row_padding(9., 0., row_stage(t, 3)))
             ],
-            2 => column![
+            _ => column![
                 caption("Hôm nay · Ví dụ"),
                 sample(0, "draft", "Lab 05 · Cây nhị phân", "21:00"),
                 line(p.line),
                 sample(3, "db", "Truy vấn SQL nâng cao", "23:59")
-            ],
-            3 => column![
-                caption("Cấu trúc dữ liệu · Ví dụ"),
-                row![
-                    column![
-                        label("16", 28, accent).font(BOLD),
-                        label("Tháng 12", 14, p.muted)
-                    ],
-                    column![
-                        label("09:55", 22, p.ink).font(BOLD),
-                        label(
-                            "Lớp 24TN · Phòng LT",
-                            14,
-                            p.muted.scale_alpha(row_stage(t, 3))
-                        )
-                    ]
-                    .spacing(4)
-                ]
-                .align_y(Center)
-                .spacing(24)
-                .padding(row_padding(12., 0., row_stage(t, 0)))
-            ],
-            4 => column![
-                row![
-                    label("Dành cho bạn", 14, accent).font(BOLD),
-                    label("Tất cả", 14, p.muted)
-                ]
-                .spacing(18),
-                space().height(6),
-                line(p.line),
-                column![
-                    label("Thông báo xét học bổng", 16, p.ink).font(BOLD),
-                    label("Học phí và học bổng", 14, p.muted)
-                ]
-                .spacing(5)
-                .padding(row_padding(8., 0., row_stage(t, 2)))
-            ],
-            _ => column![
-                caption("Nhắc trước · Ví dụ"),
-                sample(0, "bell", "Hạn nộp bài", "24 giờ"),
-                line(p.line),
-                sample(3, "clock", "Lịch thi", "24 giờ · 2 giờ")
             ],
         }
         .spacing(4)
@@ -526,7 +472,12 @@ impl App {
             );
         }
         let back = if i == 0 {
-            p.text_action(label("Thử dữ liệu mẫu", 14, p.blue), Msg::Guide(Demo))
+            p.btn(
+                label("Thử dữ liệu mẫu", 14, p.blue).font(BOLD),
+                Msg::Guide(Demo),
+                p.tint,
+            )
+            .padding([10, 14])
         } else {
             p.text_action(label("Quay lại", 14, p.ink), Msg::Guide(Prev))
         };
