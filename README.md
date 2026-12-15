@@ -89,12 +89,12 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 <table>
   <tr>
-    <td width="37%" valign="top"><img src="docs/faculty.png" alt="Danh sách chọn khoa"></td>
-    <td width="63%" valign="top"><img src="docs/detail.png" alt="Chi tiết một bài có hạn lúc 00:00, ghi rõ là 24:00 hôm trước"></td>
+    <td width="50%" valign="top"><img src="docs/faculty.png" alt="Danh sách chọn khoa"></td>
+    <td width="50%" valign="top"><img src="docs/detail.png" alt="Chi tiết bài với hạn nộp, tài liệu và nút Nộp bài"></td>
   </tr>
   <tr>
     <td align="center">Chọn khoa trong Cài đặt</td>
-    <td align="center">Hạn nửa đêm được giải thích rõ</td>
+    <td align="center">Chi tiết bài: hạn, tài liệu và nút Nộp bài</td>
   </tr>
 </table>
 
