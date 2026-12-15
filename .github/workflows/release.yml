@@ -8,9 +8,24 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # The tag is the version users see and the app compares against, so all copies must agree.
+      - run: |
+          want="${GITHUB_REF_NAME#v}"
+          toml=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/Cargo.toml | head -1)
+          lock=$(awk '$0 == "name = \"courseflow-poc\"" { getline; gsub(/version = |"/, ""); print; exit }' apps/desktop/Cargo.lock)
+          iss=$(sed -n 's/^AppVersion=\(.*\)/\1/p' apps/desktop/windows/courseflow.iss | tr -d '\r')
+          echo "tag=$want Cargo.toml=$toml Cargo.lock=$lock courseflow.iss=$iss"
+          [ "$toml" = "$want" ] && [ "$lock" = "$want" ] && [ "$iss" = "$want" ] \
+            || { echo "::error::Phiên bản trong tag không khớp các tệp. Dùng ./release.sh để phát hành."; exit 1; }
   linux:
+    needs: version
     uses: ./.github/workflows/linux.yml
   windows:
+    needs: version
     uses: ./.github/workflows/windows.yml
   release:
     needs: [linux, windows]
