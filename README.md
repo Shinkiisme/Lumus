@@ -81,7 +81,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
 | 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** tự tìm bài kế hoạch giảng dạy và học tập mới nhất của trường (đại trà hoặc đề án, theo chương trình bạn chọn) rồi mở trên trình duyệt. |
-| 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu và mở bài gốc trong trình duyệt. |
+| 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
 | 📌 **Ghim thông báo** | Giữ lại thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |

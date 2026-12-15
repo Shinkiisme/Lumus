@@ -31,6 +31,103 @@ pub(super) struct Post {
     topic: &'static str,
     words: String,
     tags: String,
+    // Search words from the article text and the names of its attached files.
+    body: String,
+    // Words of the attached files' names, which often say which cohort a list is for.
+    files: String,
+}
+
+const BODY_LIMIT: usize = 6000;
+// The topic may also come from the start of the article when the title says too little.
+const LEAD: usize = 300;
+const FILES: [&str; 10] = [
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "zip", "rar", "csv",
+];
+
+fn plain(html: &str) -> String {
+    let mut inside = false;
+    html.chars()
+        .filter_map(|c| match c {
+            '<' => {
+                inside = true;
+                Some(' ')
+            }
+            '>' if inside => {
+                inside = false;
+                None
+            }
+            _ => (!inside).then_some(c),
+        })
+        .collect()
+}
+
+// The attached files' words, then those followed by what the article says (for searching).
+fn article_words(html: &str) -> (String, String) {
+    let start = html
+        .find("entry-content")
+        .and_then(|i| Some(i + html[i..].find('>')? + 1))
+        .unwrap_or(0);
+    // The view counter and the tags under the article would match every post.
+    let article = html[start..]
+        .split("</article>")
+        .next()
+        .and_then(|a| a.split("<footer").next())
+        .and_then(|a| a.split("class=\"post-views").next())
+        .unwrap_or_default();
+    let files: Vec<_> = article
+        .split("href=\"")
+        .skip(1)
+        .filter_map(|rest| {
+            let name = rest.split('"').next()?.split(['?', '#']).next()?;
+            let name = name.rsplit('/').next()?;
+            let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+            FILES.contains(&ext.as_str()).then(|| {
+                percent_encoding::percent_decode_str(name)
+                    .decode_utf8_lossy()
+                    .into_owned()
+            })
+        })
+        .collect();
+    let files = words(&files.join(" "));
+    let body = words(&format!("{files} {}", plain(article)))
+        .chars()
+        .take(BODY_LIMIT)
+        .collect();
+    (files, body)
+}
+
+// "K2024", "K.2024" and "Khoa-2024" in a file name read like "khoa 2024" in a title.
+fn cohorts(files: &str) -> String {
+    let mut out = Vec::new();
+    let mut tokens = files.split_whitespace().peekable();
+    while let Some(token) = tokens.next() {
+        let year =
+            |t: &str| t.len() == 4 && t.starts_with("20") && t.bytes().all(|b| b.is_ascii_digit());
+        match token.strip_prefix("khoa").or(token.strip_prefix('k')) {
+            Some(rest) if year(rest) => out.extend(["khoa", rest]),
+            Some("") if tokens.peek().is_some_and(|t| year(t)) => out.push("khoa"),
+            _ => out.push(token),
+        }
+    }
+    out.join(" ")
+}
+
+fn article(link: &str) -> Option<String> {
+    let response = crate::client_with_timeout(Duration::from_secs(8))
+        .ok()?
+        .get(link)
+        .send()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let mut html = String::new();
+    response
+        .take(1_500_001)
+        .read_to_string(&mut html)
+        .ok()
+        .filter(|n| *n <= 1_500_000)?;
+    Some(html)
 }
 
 fn words(text: &str) -> String {
@@ -115,30 +212,45 @@ fn pack(posts: &[Post]) -> Vec<u8> {
     let rows: Vec<_> = posts
         .iter()
         .take(CACHE_LIMIT)
-        .map(|p| (&p.title, &p.link, p.date.to_string(), p.topic))
+        .map(|p| {
+            [
+                p.title.as_str(),
+                p.link.as_str(),
+                &p.date.to_string(),
+                p.topic,
+                p.body.as_str(),
+                p.files.as_str(),
+            ]
+            .map(str::to_owned)
+        })
         .collect();
     serde_json::to_vec(&rows).unwrap_or_default()
 }
 
 fn unpack(bytes: &[u8]) -> Vec<Post> {
-    type Row = (String, String, String, String);
-    serde_json::from_slice::<Vec<Row>>(bytes)
+    // Older caches have four columns and no body.
+    serde_json::from_slice::<Vec<Vec<String>>>(bytes)
         .unwrap_or_default()
         .into_iter()
         .take(CACHE_LIMIT)
-        .filter_map(|(title, link, date, topic)| {
+        .filter_map(|row| {
+            let [title, link, date, topic] = row.get(..4)? else {
+                return None;
+            };
             if title.trim().is_empty() {
                 return None;
             }
             Some(Post {
-                words: words(&title),
+                words: words(title),
                 tags: String::new(),
-                title,
-                link: school_link(&link)?,
+                body: row.get(4).cloned().unwrap_or_default(),
+                files: row.get(5).cloned().unwrap_or_default(),
+                title: title.clone(),
+                link: school_link(link)?,
                 date: date.parse().ok()?,
                 topic: TOPICS
                     .into_iter()
-                    .find(|&t| t == topic)
+                    .find(|t| t == topic)
                     .unwrap_or("Tin chung"),
             })
         })
@@ -176,6 +288,7 @@ fn parse(xml: &str) -> Result<Vec<Post>> {
             continue;
         };
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let excerpt = field("description").map_or_else(String::new, |d| words(&plain(d)));
         let words = words(&title);
         let mut tags = words.clone();
         for tag in item
@@ -189,6 +302,8 @@ fn parse(xml: &str) -> Result<Vec<Post>> {
         posts.push(Post {
             title,
             words,
+            body: excerpt,
+            files: String::new(),
             link,
             date: published.with_timezone(&Local).date_naive(),
             topic: topic(&tags),
@@ -222,7 +337,31 @@ fn fetch(page: u32) -> Result<Vec<Post>> {
     if xml.len() > 1_000_000 {
         return Err(INVALID);
     }
-    parse(&xml)
+    let mut posts = parse(&xml)?;
+    let known = fs::read(cache_path()).map_or_else(|_| vec![], |bytes| unpack(&bytes));
+    // Articles are read side by side; one that fails keeps its title and excerpt.
+    std::thread::scope(|scope| {
+        for post in &mut posts {
+            if let Some(old) = known
+                .iter()
+                .find(|k| k.link == post.link && !k.body.is_empty())
+            {
+                post.body.clone_from(&old.body);
+                post.files.clone_from(&old.files);
+                continue;
+            }
+            scope.spawn(|| {
+                if let Some((files, body)) = article(&post.link).map(|html| article_words(&html)) {
+                    post.files = files;
+                    post.body = body;
+                }
+                if post.topic == "Tin chung" {
+                    post.topic = topic(&post.body.chars().take(LEAD).collect::<String>());
+                }
+            });
+        }
+    });
+    Ok(posts)
 }
 
 // Moodle's internal userid is unrelated to the student number.
@@ -346,7 +485,8 @@ impl Post {
         }
         if let Some(year) = year {
             let mut specified = false;
-            for rest in text.split("khoa ").skip(1) {
+            let with_files = format!("{text} {}", cohorts(&self.files));
+            for rest in with_files.split("khoa ").skip(1) {
                 let rest = rest
                     .strip_prefix("tuyen ")
                     .or_else(|| rest.strip_prefix("nam "))
@@ -448,6 +588,8 @@ impl State {
                 topic: topic(&words),
                 words,
                 tags: String::new(),
+                body: String::new(),
+                files: String::new(),
             }
         })
         .collect();
@@ -627,7 +769,10 @@ impl App {
             .posts
             .iter()
             .filter(|post| {
-                state.topic.is_none_or(|t| post.topic == t) && post.words.contains(&query)
+                state.topic.is_none_or(|t| post.topic == t)
+                    && query
+                        .split_whitespace()
+                        .all(|w| post.words.contains(w) || post.body.contains(w))
             })
             .filter_map(|post| {
                 let why = post.hidden(&self.studies, state.year);
@@ -1109,6 +1254,102 @@ mod tests {
     }
 
     #[test]
+    fn an_article_is_searchable_by_its_text_and_its_file_names() {
+        let html = r#"<head><a href="/x.pdf">ignored: before the article</a></head>
+            <div class="entry-content"><p>Sinh viên nộp <b>đơn xin</b> hoãn thi &amp; phúc khảo.</p>
+            <a href="https://hcmus.edu.vn/wp-content/uploads/2026/12/Danh-sach-K2024_CNTT%20final.pdf?x=1">Tải về</a>
+            <a href="https://hcmus.edu.vn/lien-he/">Liên hệ</a></div></article><footer>bình luận</footer>"#;
+        let (files, body) = article_words(html);
+        assert_eq!(files, "danh sach k2024 cntt final pdf");
+        assert!(body.starts_with("danh sach k2024 cntt final pdf"), "{body}");
+        assert!(body.contains("don xin hoan thi"));
+        assert!(body.contains("phuc khao"));
+        assert!(!body.contains("ignored") && !body.contains("binh luan"));
+        assert!(!body.contains("lien he lien he"));
+        let tail = r#"<div class="entry-content"><p>Nội dung</p><div class="post-views">Views: 30</div></div><footer>Thẻ: Phòng Đào tạo</footer></article>"#;
+        assert_eq!(article_words(tail).1, "noi dung");
+        let long = format!("{}<p>{}</p>", "entry-content", "chu ".repeat(5000));
+        assert!(article_words(&long).1.chars().count() <= BODY_LIMIT);
+    }
+
+    #[test]
+    fn file_names_say_which_cohort_a_post_is_for() {
+        let studies = Studies {
+            faculty: Some(FACULTIES[0]),
+            program: None,
+            major: None,
+        };
+        let reason = |files: &str, year| {
+            let mut post = parse(SAMPLE).unwrap().remove(0);
+            post.words = words("Danh sách sinh viên");
+            post.files = words(files);
+            post.hidden(&studies, year)
+        };
+        assert_eq!(
+            cohorts("ds k2024 cntt k 2025 khoa2026 khoa 2027 k24"),
+            "ds khoa 2024 cntt khoa 2025 khoa 2026 khoa 2027 k24"
+        );
+        assert_eq!(reason("Danh-sach-K2022.pdf", Some(2024)), Some("Khóa khác"));
+        assert_eq!(reason("Danh-sach-K2024.pdf", Some(2024)), None);
+        assert_eq!(reason("DS_K.2024_CNTT.xlsx", Some(2024)), None);
+        assert_eq!(reason("K2023.pdf K2025.pdf", Some(2024)), Some("Khóa khác"));
+        assert_eq!(reason("K2023.pdf K2024.pdf", Some(2024)), None);
+        assert_eq!(reason("DS_K2023-2025.pdf", Some(2024)), None);
+        assert_eq!(reason("Danh-sach-K2022.pdf", None), None);
+        assert_eq!(reason("Mau-don.docx", Some(2024)), None);
+    }
+
+    #[test]
+    fn the_cache_keeps_the_body_and_still_reads_the_old_four_columns() {
+        let mut posts = parse(SAMPLE).unwrap();
+        posts[0].body = "danh sach k2024".into();
+        assert_eq!(unpack(&pack(&posts))[0].body, "danh sach k2024");
+        let old = format!(
+            r#"[["{}","{}","{}","{}"]]"#,
+            posts[0].title, posts[0].link, posts[0].date, posts[0].topic
+        );
+        let saved = unpack(old.as_bytes());
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].body, "");
+    }
+
+    #[test]
+    #[ignore = "reads the school site"]
+    fn live_audience() {
+        let studies = Studies {
+            faculty: Some(FACULTIES[0]),
+            program: Some(STANDARD),
+            major: None,
+        };
+        for page in 1..=3 {
+            for post in fetch(page).unwrap() {
+                println!(
+                    "{:?} | {} | {} | files: {}",
+                    post.hidden(&studies, Some(2024)),
+                    post.topic,
+                    post.title.chars().take(60).collect::<String>(),
+                    post.files.chars().take(70).collect::<String>()
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "reads the school site"]
+    fn live_article_body() {
+        let posts = fetch(1).unwrap();
+        for post in posts.iter().take(5) {
+            println!(
+                "{} | {} | {} chars",
+                post.title,
+                post.topic,
+                post.body.len()
+            );
+        }
+        assert!(posts.iter().any(|p| p.body.len() > 200));
+    }
+
+    #[test]
     fn cache_restores_public_fields_and_rechecks_links() {
         let posts = parse(SAMPLE).unwrap();
         let bytes = pack(&posts);
@@ -1208,6 +1449,25 @@ mod tests {
         assert!(!app.news.loading);
         let _ = app.update(Msg::Search("dac biet".into()));
         assert_eq!(app.news_rows().posts[0].0.title, "Thông tin đặc biệt");
+        // A word that is only in the article text or in an attached file's name still finds it.
+        let special = app
+            .news
+            .posts
+            .iter_mut()
+            .find(|p| p.title == "Thông tin đặc biệt")
+            .unwrap();
+        special.body = "danh sach k2024 cntt pdf hoan thi".into();
+        for query in [
+            "k2024 cntt",
+            "hoãn thi",
+            "hoan  thi pdf",
+            "cntt k2024",
+            "đặc biệt cntt",
+        ] {
+            let _ = app.update(Msg::Search(query.into()));
+            assert_eq!(app.news_rows().posts.len(), 1, "{query}");
+            assert_eq!(app.news_rows().posts[0].0.title, "Thông tin đặc biệt");
+        }
         let _ = app.update(Msg::Search(String::new()));
         assert_eq!(app.news_rows().posts.len(), shown);
         let _ = app.news_action(Action::More {

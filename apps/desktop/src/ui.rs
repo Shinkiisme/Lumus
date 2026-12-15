@@ -2869,90 +2869,106 @@ impl App {
         .spacing(8)
         .align_y(Center);
         let uninstall = c.btn(remove, Msg::Uninstall, CLEAR);
-        column![
-            head,
-            self.error.as_deref().map(|message| self.notice(c, message)),
-            studies,
-            self.sync_panel(c),
-            c.settings_group(vec![
-                c.settings_btn(
-                    row![
-                        icon("bell", 16, c.muted),
-                        label("Thông báo", 14, c.ink),
-                        gap(),
-                        label("Tuỳ chỉnh", 14, c.muted),
-                        icon("right", 16, c.muted)
-                    ]
-                    .align_y(Center)
-                    .spacing(8),
-                    Msg::Alerts(notification_settings::Action::Tab(true)),
-                )
-                .width(Fill)
-                .into(),
-                c.settings_btn(
-                    row![
-                        icon("code", 16, c.muted),
-                        label("Kết nối AI (MCP)", 14, c.ink),
-                        gap(),
-                        icon("right", 16, c.muted)
-                    ]
-                    .align_y(Center)
-                    .spacing(8),
-                    Msg::AiSettings(mcp_settings::Action::Open),
-                )
-                .width(Fill)
-                .into(),
-                c.settings_btn(
-                    row![
-                        icon("shield", 16, c.muted),
-                        label("Quyền riêng tư và dữ liệu", 14, c.ink),
-                        gap(),
-                        icon("right", 16, c.muted)
-                    ]
-                    .align_y(Center)
-                    .spacing(8),
-                    Msg::Guide(guide::Action::Privacy),
-                )
-                .width(Fill)
-                .into(),
-                c.settings_btn(
-                    row![
-                        icon("forum", 16, c.muted),
-                        label("Góp ý và báo lỗi", 14, c.ink),
-                        gap(),
-                        icon("right", 16, c.muted)
-                    ]
-                    .align_y(Center)
-                    .spacing(8),
-                    Msg::Feedback(feedback::Action::Open),
-                )
-                .width(Fill)
-                .into(),
-                c.settings_btn(
-                    row![
-                        icon("help", 16, c.muted),
-                        label("Hướng dẫn sử dụng", 14, c.ink),
-                        gap(),
-                        icon("right", 16, c.muted)
-                    ]
-                    .align_y(Center)
-                    .spacing(8),
-                    Msg::Guide(guide::Action::Help),
-                )
-                .width(Fill)
-                .into()
-            ]),
-            self.update_setting(c),
-            uninstall.padding([8, 10]),
-            self.about(c)
-        ]
-        .spacing(if !short {
+        let links = c.settings_group(vec![
+            c.settings_btn(
+                row![
+                    icon("bell", 16, c.muted),
+                    label("Thông báo", 14, c.ink),
+                    gap(),
+                    label("Tuỳ chỉnh", 14, c.muted),
+                    icon("right", 16, c.muted)
+                ]
+                .align_y(Center)
+                .spacing(8),
+                Msg::Alerts(notification_settings::Action::Tab(true)),
+            )
+            .width(Fill)
+            .into(),
+            c.settings_btn(
+                row![
+                    icon("code", 16, c.muted),
+                    label("Kết nối AI (MCP)", 14, c.ink),
+                    gap(),
+                    icon("right", 16, c.muted)
+                ]
+                .align_y(Center)
+                .spacing(8),
+                Msg::AiSettings(mcp_settings::Action::Open),
+            )
+            .width(Fill)
+            .into(),
+            c.settings_btn(
+                row![
+                    icon("shield", 16, c.muted),
+                    label("Quyền riêng tư và dữ liệu", 14, c.ink),
+                    gap(),
+                    icon("right", 16, c.muted)
+                ]
+                .align_y(Center)
+                .spacing(8),
+                Msg::Guide(guide::Action::Privacy),
+            )
+            .width(Fill)
+            .into(),
+            c.settings_btn(
+                row![
+                    icon("forum", 16, c.muted),
+                    label("Góp ý và báo lỗi", 14, c.ink),
+                    gap(),
+                    icon("right", 16, c.muted)
+                ]
+                .align_y(Center)
+                .spacing(8),
+                Msg::Feedback(feedback::Action::Open),
+            )
+            .width(Fill)
+            .into(),
+            c.settings_btn(
+                row![
+                    icon("help", 16, c.muted),
+                    label("Hướng dẫn sử dụng", 14, c.ink),
+                    gap(),
+                    icon("right", 16, c.muted)
+                ]
+                .align_y(Center)
+                .spacing(8),
+                Msg::Guide(guide::Action::Help),
+            )
+            .width(Fill)
+            .into(),
+        ]);
+        let spacing = if !short {
             20
         } else if self.error.is_some() || SITES.into_iter().any(|site| self.waiting(site)) {
             5
         } else {
             10
-        })
+        };
+        let error = self.error.as_deref().map(|message| self.notice(c, message));
+        let uninstall = uninstall.padding([8, 10]);
+        // A wide window shows the two halves side by side so Settings fits without scrolling.
+        if self.width >= 900. {
+            let left = column![studies, self.sync_panel(c), uninstall]
+                .spacing(spacing)
+                .width(Fill);
+            let right = column![links, self.update_setting(c), self.about(c)]
+                .spacing(spacing)
+                .width(Fill);
+            return column![head, error, row![left, right].spacing(28)]
+                .spacing(spacing)
+                .max_width(960);
+        }
+        column![
+            head,
+            error,
+            studies,
+            self.sync_panel(c),
+            links,
+            self.update_setting(c),
+            uninstall,
+            self.about(c)
+        ]
+        .spacing(spacing)
         .max_width(680)
     }
     // Who made the app and who helped test it, at the foot of Settings.
