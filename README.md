@@ -80,13 +80,13 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
-| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu. |
+| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** tự tìm bài kế hoạch giảng dạy và học tập mới nhất của trường (đại trà hoặc đề án, theo chương trình bạn chọn) rồi mở trên trình duyệt. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu và mở bài gốc trong trình duyệt. |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
 | 📌 **Ghim thông báo** | Giữ lại thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
-| 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. |
+| 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. Dòng **Chương trình đào tạo** mở tệp của ngành và khóa bạn trên trang của trường. |
 | 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
 | 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
 
@@ -198,6 +198,7 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow
 - **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
 - **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt, 5 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
+- **Kế hoạch năm học** và **Chương trình đào tạo** chỉ đọc các trang công khai của trường khi bạn bấm, rồi mở kết quả trên trình duyệt. Không gửi dữ liệu của bạn.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy.
 

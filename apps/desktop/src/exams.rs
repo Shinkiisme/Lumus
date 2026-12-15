@@ -14,6 +14,8 @@ const NETWORK: &str = "Không tải được lịch thi.";
 const NONE: &str = "Chưa có thông báo thi cho chương trình này.";
 const LOGIN: &str = "Hãy đăng nhập Courses để xem lịch thi.";
 const TTL: i64 = 12 * 60 * 60;
+// Every "Kế hoạch giảng dạy, học tập" post of the school, newest first.
+const PLANS: &str = "https://hcmus.edu.vn/tag/ke-hoach-giang-day/";
 // How times are stored and cached.
 const FORMAT: &str = "%d/%m/%Y %H:%M";
 // How the user types a private exam time: the hour first, then the date.
@@ -47,6 +49,134 @@ fn applies(s: &str, faculty: &str, program: &str) -> bool {
     s.contains("de an cac khoa")
         || (matches!(faculty, "cntt" | "hoa" | "sinh")
             && s.contains(&format!("de an khoa {faculty}")))
+}
+// The newest plan post for the programme (programmes under "đề án" have their own), else None.
+fn pick_plan(html: &str, program: &str) -> Option<String> {
+    let base = Url::parse(PLANS).ok()?;
+    html.split("<a ").skip(1).find_map(|tag| {
+        let (attrs, body) = tag.split_once('>')?;
+        let name = normalize(body.split_once('<')?.0);
+        let url = base.join(agenda::href(attrs)?).ok()?;
+        (name.starts_with("ke hoach")
+            && name.contains("nam hoc")
+            && name.contains("de an")
+                == matches!(program, "tcta" | "tientien" | "clc" | "vietphap")
+            && url.scheme() == "https"
+            && url.host_str() == base.host_str()
+            && url.port().is_none()
+            && url.username().is_empty()
+            && url.path().len() > 1
+            && !url.path().starts_with("/tag/"))
+        .then(|| url.into())
+    })
+}
+// Falls back to the list of plans, which is still the right place to look.
+fn plan_link(program: &str) -> String {
+    school_page(PLANS)
+        .ok()
+        .and_then(|html| pick_plan(&html, program))
+        .unwrap_or_else(|| PLANS.into())
+}
+fn school_page(url: &str) -> Result<String> {
+    let response = crate::client()?.get(url).send().map_err(|_| NETWORK)?;
+    if !response.status().is_success() {
+        return Err(NETWORK);
+    }
+    let mut html = String::new();
+    response
+        .take(2_000_001)
+        .read_to_string(&mut html)
+        .map_err(|_| NETWORK)?;
+    Ok(html)
+}
+// Every "Chương trình đào tạo" post of the school: one per intake year, newest first.
+const CURRICULA: &str = "https://hcmus.edu.vn/tag/chuong-trinh-dao-tao/";
+fn school_url(base: &Url, raw: &str) -> Option<Url> {
+    let url = base.join(raw).ok()?;
+    (url.scheme() == "https"
+        && url.host_str() == base.host_str()
+        && url.port().is_none()
+        && url.username().is_empty())
+    .then_some(url)
+}
+// The post of the student's intake year, or the newest one when the year is not known.
+fn pick_curriculum_post(html: &str, year: Option<i32>) -> Option<String> {
+    let base = Url::parse(CURRICULA).ok()?;
+    let want = year.map(|y| format!("khoa {y}"));
+    html.split("<a ").skip(1).find_map(|tag| {
+        let (attrs, body) = tag.split_once('>')?;
+        let name = normalize(body.split_once('<')?.0);
+        let url = school_url(&base, agenda::href(attrs)?)?;
+        (name.starts_with("chuong trinh dao tao")
+            && want
+                .as_ref()
+                .map_or(name.contains("khoa "), |w| name.contains(w))
+            && !url.path().starts_with("/tag/"))
+        .then(|| url.into())
+    })
+}
+fn plain(html: &str) -> String {
+    let mut depth = 0;
+    html.chars()
+        .filter(|c| match c {
+            '<' => {
+                depth += 1;
+                false
+            }
+            '>' => {
+                depth -= 1;
+                false
+            }
+            _ => depth == 0,
+        })
+        .collect()
+}
+// Words the posts use for a programme; the standard programme has none of them.
+const PROGRAMMES: [(&str, &str); 5] = [
+    ("tainang", "tai nang"),
+    ("tientien", "tien tien"),
+    ("clc", "chat luong cao"),
+    ("vietphap", "viet phap"),
+    ("tcta", "tang cuong tieng anh"),
+];
+// One paragraph of the post is one major. The first link in it is the right file (a stray link
+// sometimes sits on the word "ngành"), and the shortest match is the closest name.
+fn pick_curriculum_pdf(html: &str, major: &str, program: &str) -> Option<String> {
+    let base = Url::parse(CURRICULA).ok()?;
+    let major = normalize(major);
+    if major.is_empty() {
+        return None;
+    }
+    let word = PROGRAMMES.iter().find(|p| p.0 == program).map(|p| p.1);
+    html.split("<p>")
+        .skip(1)
+        .filter_map(|paragraph| {
+            let paragraph = paragraph.split("</p>").next()?;
+            let text = normalize(&plain(paragraph));
+            let attrs = paragraph.split_once("<a ")?.1.split_once('>')?.0;
+            let url = school_url(&base, agenda::href(attrs)?)?;
+            let right_programme = match word {
+                Some(word) => text.contains(word),
+                None => PROGRAMMES.iter().all(|p| !text.contains(p.1)),
+            };
+            (url.path().ends_with(".pdf") && text.contains(&major) && right_programme)
+                .then(|| (text.len(), url.into()))
+        })
+        .min_by_key(|(len, _)| *len)
+        .map(|(_, url)| url)
+}
+// The major's own file, else the intake year's post, else the list of posts.
+fn curriculum_link(major: &str, program: &str, year: Option<i32>) -> String {
+    let Some(post) = school_page(CURRICULA)
+        .ok()
+        .and_then(|html| pick_curriculum_post(&html, year))
+    else {
+        return CURRICULA.into();
+    };
+    school_page(&post)
+        .ok()
+        .and_then(|html| pick_curriculum_pdf(&html, major, program))
+        .unwrap_or(post)
 }
 fn links(html: &str) -> impl Iterator<Item = (Url, &str)> {
     html.split("<a ").skip(1).filter_map(|tag| {
@@ -589,6 +719,9 @@ pub(super) enum Action {
     Restore(String),
     Input(String),
     Save,
+    Plan,
+    Curriculum,
+    PlanFound(String),
 }
 #[derive(Default)]
 pub(super) struct State {
@@ -872,6 +1005,28 @@ impl App {
                 state.input = mask(&state.input, &input);
                 state.invalid = false
             }
+            Action::Plan => {
+                let program = self.studies.program.map_or("", |p| p.key);
+                return worker(
+                    move || Ok(plan_link(program)),
+                    |r| Msg::Exam(Action::PlanFound(r.unwrap_or_else(|_| PLANS.into()))),
+                );
+            }
+            Action::Curriculum if !self.preview => {
+                let program = self.studies.program.map_or("", |p| p.key);
+                let major = self.studies.major.map_or("", |m| m.0);
+                let year = self.news.year;
+                let sites = crate::synced_sites(&self.studies, &self.off);
+                return worker(
+                    move || {
+                        let year = year.or_else(|| news::detect(sites).ok().flatten());
+                        Ok(curriculum_link(major, program, year))
+                    },
+                    |r| Msg::Exam(Action::PlanFound(r.unwrap_or_else(|_| CURRICULA.into()))),
+                );
+            }
+            Action::Curriculum => {}
+            Action::PlanFound(link) => return self.update(Msg::Open(link)),
             Action::Save => {
                 if let Some(at) = typed(&state.input) {
                     let choose =
@@ -996,6 +1151,17 @@ impl App {
                 Msg::Open(link.into()),
             )
             .on_press_maybe((!self.preview).then(|| Msg::Open(link.into())));
+        let plan = p
+            .text_action(
+                row![
+                    label("Kế hoạch năm học", 14, p.blue),
+                    icon("open", 14, p.blue)
+                ]
+                .align_y(Center)
+                .spacing(6),
+                Msg::Exam(Action::Plan),
+            )
+            .on_press_maybe((!self.preview).then_some(Msg::Exam(Action::Plan)));
         let mut list = Column::new().width(Fill);
         if let Some(message) = state.status {
             list = list.push(self.notice(p, message)).push(space().height(12));
@@ -1247,7 +1413,9 @@ impl App {
                 }
             }
         }
-        list.push(space().height(24)).push(source).into()
+        list.push(space().height(24))
+            .push(row![source, plan].spacing(20))
+            .into()
     }
 }
 fn countdown(at: NaiveDate, today: NaiveDate) -> String {
@@ -1552,6 +1720,81 @@ mod tests {
         assert_eq!(app.upcoming()[0], manual("14/12/2026 07:30").unwrap());
         app.now = manual("15/12/2026 07:30").unwrap();
         assert_eq!(app.upcoming().len(), 1);
+    }
+    #[test]
+    fn the_year_plan_is_the_newest_post_for_the_programme() {
+        let page = r#"<a href="/tag/ke-hoach-giang-day/">Kế hoạch giảng dạy</a>
+            <a href="https://hcmus.edu.vn/kh-2026-dai-tra/">Kế hoạch giảng dạy, học tập năm học 2026-2027 – Chương trình đại trà</a>
+            <a href="https://hcmus.edu.vn/kh-2026-de-an/">Kế hoạch giảng dạy, học tập năm học 2026-2027 – Chương trình đề án</a>
+            <a href="https://hcmus.edu.vn/kh-2025/">Kế hoạch học tập – giảng dạy năm học 2025-2026</a>"#;
+        let pick = |program| pick_plan(page, program).unwrap();
+        assert_eq!(pick(""), "https://hcmus.edu.vn/kh-2026-dai-tra/");
+        assert_eq!(pick("fit"), "https://hcmus.edu.vn/kh-2026-dai-tra/");
+        assert_eq!(pick("clc"), "https://hcmus.edu.vn/kh-2026-de-an/");
+        assert_eq!(pick("tientien"), "https://hcmus.edu.vn/kh-2026-de-an/");
+        let elsewhere = page.replace("https://hcmus.edu.vn", "https://example.org");
+        assert_eq!(pick_plan(&elsewhere, ""), None);
+        assert_eq!(pick_plan("<a href=\"/x/\">Tin khác</a>", ""), None);
+    }
+    #[test]
+    fn the_curriculum_is_the_majors_own_file_in_the_intake_years_post() {
+        let tag = r#"<a href="/tag/chuong-trinh-dao-tao/">Chương trình đào tạo</a>
+            <h2><a href="https://hcmus.edu.vn/ct-2026/">Chương trình đào tạo Khóa 2026 (Tiên tiến)</a></h2>
+            <h2><a href="https://hcmus.edu.vn/ct-2025/">Chương trình đào tạo trình độ đại học khóa 2025</a></h2>
+            <h2><a href="https://hcmus.edu.vn/ct-2024/">Chương trình đào tạo trình độ đại học Khóa 2024</a></h2>"#;
+        assert_eq!(
+            pick_curriculum_post(tag, Some(2025)).unwrap(),
+            "https://hcmus.edu.vn/ct-2025/"
+        );
+        assert_eq!(
+            pick_curriculum_post(tag, None).unwrap(),
+            "https://hcmus.edu.vn/ct-2026/"
+        );
+        assert_eq!(pick_curriculum_post(tag, Some(2019)), None);
+        let post = r#"<p><a href="https://hcmus.edu.vn/u/HTTT.pdf">CTDT ngành Hệ thống thông tin 2025</a></p>
+            <p><a href="https://hcmus.edu.vn/u/KHMT.pdf">CTDT </a><a href="https://hcmus.edu.vn/u/HTTT.pdf">ngành</a><a href="https://hcmus.edu.vn/u/KHMT.pdf"> Khoa học máy tính 2025</a></p>
+            <p><a href="https://hcmus.edu.vn/u/APCS.pdf">CTDT ngành Khoa học máy tính – chương trình tiên tiến 2025</a></p>
+            <p><a href="https://hcmus.edu.vn/u/CNTT.pdf">CTDT ngành Công nghệ thông tin 2025</a></p>
+            <p><a href="https://hcmus.edu.vn/u/TN-CNTT.pdf">CTDT ngành Công nghệ thông tin – Tài năng 2025</a></p>
+            <p><a href="https://hcmus.edu.vn/u/CNKTHH.pdf">CTDT ngành Công nghệ kỹ thuật hóa học 2025</a></p>
+            <p><a href="https://hcmus.edu.vn/u/HOA.pdf">CTDT ngành Hóa học 2025</a></p>
+            <p><a href="https://example.org/u/EVIL.pdf">CTDT ngành Thống kê 2025</a></p>"#;
+        let pdf = |major, program| pick_curriculum_pdf(post, major, program);
+        let site = |name: &str| Some(format!("https://hcmus.edu.vn/u/{name}.pdf"));
+        assert_eq!(pdf("Khoa học máy tính", "chuan"), site("KHMT"));
+        assert_eq!(pdf("Khoa học máy tính", "tientien"), site("APCS"));
+        assert_eq!(pdf("Công nghệ thông tin", "chuan"), site("CNTT"));
+        assert_eq!(pdf("Công nghệ thông tin", "tainang"), site("TN-CNTT"));
+        assert_eq!(pdf("Hóa học", "chuan"), site("HOA"));
+        assert_eq!(pdf("Hệ thống thông tin", ""), site("HTTT"));
+        assert_eq!(pdf("Hệ thống thông tin", "clc"), None);
+        assert_eq!(pdf("Thống kê", "chuan"), None);
+        assert_eq!(pdf("Toán học", "chuan"), None);
+        assert_eq!(pdf("", "chuan"), None);
+    }
+    #[test]
+    #[ignore = "reads the school site"]
+    fn live_curriculum() {
+        for (major, program, year) in [
+            ("Khoa học máy tính", "chuan", Some(2025)),
+            ("Công nghệ thông tin", "tainang", Some(2025)),
+            ("Hóa học", "chuan", Some(2024)),
+            ("", "chuan", None),
+        ] {
+            println!(
+                "{major:?} {program} {year:?} -> {}",
+                curriculum_link(major, program, year)
+            );
+        }
+    }
+    #[test]
+    #[ignore = "reads the school site"]
+    fn live_year_plan() {
+        for program in ["", "clc"] {
+            let link = plan_link(program);
+            println!("{program:?} -> {link}");
+            assert_ne!(link, PLANS);
+        }
     }
     #[test]
     fn typing_a_private_time_adds_the_separators_itself() {

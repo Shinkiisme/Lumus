@@ -2839,6 +2839,23 @@ impl App {
                 self.studies.program.map_or("Chọn chương trình", |p| p.name),
                 Picker::Program,
             ));
+            choices.push(
+                c.settings_btn(
+                    row![
+                        label("Chương trình đào tạo", 14, c.ink),
+                        label("Mở trên trình duyệt", 14, c.muted)
+                            .width(Fill)
+                            .align_x(iced::Right),
+                        icon("open", 16, c.muted)
+                    ]
+                    .spacing(10)
+                    .align_y(Center),
+                    Msg::Exam(exams::Action::Curriculum),
+                )
+                .padding([if short { 7 } else { 13 }, 14])
+                .width(Fill)
+                .into(),
+            );
         }
         let studies = column![
             label("Thông tin học tập", 16, c.ink).font(BOLD),

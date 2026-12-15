@@ -79,7 +79,7 @@ const PRIVACY: [(&str, &str, &str); 4] = [
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường, và chỉ tìm kế hoạch năm học hoặc chương trình đào tạo khi bạn bấm vào đó. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
@@ -96,7 +96,7 @@ const PRIVACY: [(&str, &str, &str); 4] = [
 const HELP: [(&str, &str, &str); 8] = [
     (
         "Chọn khoa và chương trình học",
-        "Chọn khoa trong Cài đặt. Nếu học Công nghệ Thông tin, chọn thêm chương trình. Bạn có thể bỏ qua ngành. Muốn xem thử trước khi đăng nhập, hãy mở cửa sổ dữ liệu mẫu.",
+        "Chọn khoa trong Cài đặt. Nếu học Công nghệ Thông tin, chọn thêm chương trình. Bạn có thể bỏ qua ngành. Dòng Chương trình đào tạo trong Cài đặt mở tệp chương trình đào tạo của ngành và khóa bạn trên trang của trường. Muốn xem thử trước khi đăng nhập, hãy mở cửa sổ dữ liệu mẫu.",
         "Thử dữ liệu mẫu",
     ),
     (
@@ -111,7 +111,7 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Thiết lập lịch thi",
-        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Muốn xem lại, mở Đã ẩn và chọn Hiện lại.",
+        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở bài kế hoạch giảng dạy và học tập mới nhất của trường.",
         "Mở Lịch thi",
     ),
     (

@@ -254,7 +254,7 @@ fn intake(info: &serde_json::Value) -> Option<i32> {
     None
 }
 
-fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
+pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
     let client = crate::client()?;
     let mut year = None;
     for site in sites {
@@ -422,7 +422,7 @@ pub(super) struct State {
     pub(super) failed_link: Option<String>,
     all: bool,
     topic: Option<&'static str>,
-    year: Option<i32>,
+    pub(super) year: Option<i32>,
     generation: u64,
     detecting: bool,
     checked: bool,
