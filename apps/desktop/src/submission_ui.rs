@@ -1029,6 +1029,16 @@ impl Flow {
     }
 }
 
+#[cfg(debug_assertions)]
+impl Flow {
+    // For the README pictures made by shots.rs.
+    pub(super) fn sample_text(&mut self, text: &str) {
+        self.editor.perform(widget::text_editor::Action::Edit(
+            widget::text_editor::Edit::Paste(Arc::new(text.into())),
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

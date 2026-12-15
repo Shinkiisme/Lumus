@@ -20,7 +20,7 @@ Phát hành `target/CourseFlow-Setup.exe` cùng `target/CourseFlow-Windows-PDF-S
 
 ## Giao diện
 
-Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Trên Linux, sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026.
+Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Trên Linux, sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026. Ảnh trong `docs/` chụp từ bản debug bằng `COURSEFLOW_SHOTS=<thư mục> cargo run -- --preview`: app tự dựng từng màn ở giao diện sáng, ghi ảnh PPM vào thư mục rồi thoát. Chế độ này chỉ có khi biên dịch debug. Chuyển sang PNG bằng ImageMagick và cắt phần trắng thừa trước khi đưa vào `docs/`.
 
 Lần đầu mở ứng dụng, bạn có thể xem ba bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá CourseFlow trong cửa sổ riêng mà không cần đăng nhập. Chọn **Bỏ qua** để đến bước chọn khoa.
 

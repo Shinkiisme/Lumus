@@ -1,0 +1,109 @@
+// Development only. `COURSEFLOW_SHOTS=<dir> cargo run -- --preview` walks the screens of the
+// README in the light theme, writes each as a PPM file into <dir> and exits.
+use super::*;
+use std::path::PathBuf;
+
+pub(super) struct Run {
+    dir: PathBuf,
+    scene: usize,
+    ready: bool,
+    // Ticks to wait first, while the script resizes the window.
+    warmup: u8,
+}
+
+const SCENES: [&str; 8] = [
+    "home",
+    "detail",
+    "inbox",
+    "faculty",
+    "guide",
+    "notifications",
+    "submit-compose",
+    "submit-review",
+];
+
+impl Run {
+    pub(super) fn from_env(preview: bool) -> Option<Self> {
+        let dir = std::env::var_os("COURSEFLOW_SHOTS")?;
+        preview.then(|| Self {
+            dir: dir.into(),
+            scene: 0,
+            ready: false,
+            warmup: 5,
+        })
+    }
+}
+
+impl App {
+    // Every tick either builds the next screen or photographs the one on show.
+    pub(super) fn shot(&mut self, taken: Option<window::Screenshot>) -> Task<Msg> {
+        let Some(run) = self.shots.as_mut() else {
+            return Task::none();
+        };
+        if run.warmup > 0 {
+            run.warmup -= 1;
+            return Task::none();
+        }
+        if let Some(shot) = taken {
+            let name = SCENES[run.scene];
+            let mut ppm =
+                format!("P6\n{} {}\n255\n", shot.size.width, shot.size.height).into_bytes();
+            ppm.extend(
+                shot.rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| [p[0], p[1], p[2]]),
+            );
+            let _ = fs::create_dir_all(&run.dir);
+            let _ = fs::write(run.dir.join(format!("{name}.ppm")), ppm);
+            run.scene += 1;
+            run.ready = false;
+            if run.scene == SCENES.len() {
+                return iced::exit();
+            }
+            return Task::none();
+        }
+        if run.ready {
+            return window::latest()
+                .and_then(window::screenshot)
+                .map(|shot| Msg::Shot(Some(shot)));
+        }
+        run.ready = true;
+        let name = SCENES[run.scene];
+        self.dark = false;
+        // Leave whatever the last screen opened.
+        let mut tasks = vec![
+            self.update(Msg::Guide(guide::Action::Close)),
+            self.update(Msg::Escape),
+            self.update(Msg::Escape),
+        ];
+        let key = self.items[0].key();
+        let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
+        match name {
+            "detail" => send(self, Msg::Detail(key)),
+            "inbox" => send(self, Msg::Inbox),
+            "faculty" => {
+                send(self, Msg::Settings);
+                send(self, Msg::Pick(Picker::Faculty));
+            }
+            "guide" => send(self, Msg::Guide(guide::Action::Help)),
+            "notifications" => {
+                send(self, Msg::Settings);
+                send(self, Msg::Alerts(notification_settings::Action::Tab(true)));
+            }
+            "submit-compose" | "submit-review" => {
+                send(self, Msg::Detail(key));
+                send(self, Msg::Submit(submission_ui::Action::Start(key)));
+            }
+            _ => {}
+        }
+        if name == "submit-review"
+            && let Some(flow) = self.submission.as_mut()
+        {
+            flow.sample_text("Em gửi bài làm của nhóm em. Cảm ơn thầy cô.");
+            tasks.push(self.update(Msg::Submit(submission_ui::Action::Review(false))));
+        }
+        Task::batch(tasks)
+    }
+}

@@ -27,10 +27,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/home-light.png">
-    <img src="docs/home-dark.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và bộ lọc trạng thái (dữ liệu mẫu)">
-  </picture>
+  <img src="docs/home-light.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và bộ lọc trạng thái (dữ liệu mẫu)">
 </p>
 
 CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
@@ -83,7 +80,8 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** tự tìm bài kế hoạch giảng dạy và học tập mới nhất của trường (đại trà hoặc đề án, theo chương trình bạn chọn) rồi mở trên trình duyệt. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
-| 📌 **Ghim thông báo** | Giữ lại thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. |
+| 📌 **Ghim và xoá thông báo** | Giữ thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. Xoá riêng từng thông báo khỏi **Gần đây** bằng biểu tượng thùng rác. |
+| 🔄 **Tự làm mới** | Khi cửa sổ đang mở, danh sách bài tự cập nhật sau 5, 10, 15, 30 hoặc 60 phút (chọn trong **Cài đặt → Đồng bộ**, mặc định 5). Tác vụ nhắc hạn nền cũng theo chu kỳ này. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
 | 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. Dòng **Chương trình đào tạo** mở tệp của ngành và khóa bạn trên trang của trường. |
@@ -115,7 +113,9 @@ Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho 
 | --- | --- |
 | ![Tám mục hướng dẫn theo ba nhóm](docs/guide.png) | ![Bốn nguồn thông báo và giờ yên lặng](docs/notifications.png) |
 
-CourseFlow kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows). Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
+![Thông báo gần đây theo ngày, mỗi dòng có nút ghim và xoá, cùng nút Đánh dấu tất cả đã đọc](docs/inbox.png)
+
+CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows). Tác vụ nền thức dậy mỗi 5 phút, nhưng chỉ hỏi Courses khi đủ chu kỳ bạn chọn trong **Cài đặt → Đồng bộ → Tự làm mới mỗi (phút)**. Thanh đồng bộ cho biết lần cập nhật danh sách và lần nhắc hạn nền chạy xong gần nhất. Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
 
 ### Phím tắt
 

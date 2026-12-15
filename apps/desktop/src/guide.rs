@@ -89,7 +89,7 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "Trong Cài đặt, chọn Kết nối bên cạnh từng trang. Đăng nhập bằng trình duyệt và cho phép mở CourseFlow. Khi phiên hết hạn, chọn Đăng nhập lại. Tắt một trang sẽ ẩn bài và ngừng nhắc hạn từ trang đó.",
+        "Trong Cài đặt, chọn Kết nối bên cạnh từng trang. Đăng nhập bằng trình duyệt và cho phép mở CourseFlow. Khi phiên hết hạn, chọn Đăng nhập lại. Tắt một trang sẽ ẩn bài và ngừng nhắc hạn từ trang đó. Cũng ở đây, mục Tự làm mới chọn sau bao nhiêu phút danh sách tự cập nhật khi cửa sổ đang mở (5 đến 60 phút). Tác vụ nhắc hạn nền theo cùng chu kỳ.",
         "Mở Cài đặt",
     ),
     (

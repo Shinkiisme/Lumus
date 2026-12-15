@@ -16,6 +16,9 @@ mod notification_settings;
 pub(crate) mod personal;
 #[path = "pins.rs"]
 mod pins;
+#[cfg(debug_assertions)]
+#[path = "shots.rs"]
+mod shots;
 #[path = "submission_ui.rs"]
 mod submission_ui;
 #[path = "update.rs"]
@@ -73,6 +76,8 @@ enum Msg {
     Pins(pins::Action),
     ReadPinned(usize),
     SyncEvery(u32),
+    #[cfg(debug_assertions)]
+    Shot(Option<window::Screenshot>),
     // Delete the n-th notice of the recent list, leaving any pinned copy.
     Forget(usize),
     Feedback(feedback::Action),
@@ -229,6 +234,8 @@ struct App {
     // The background reminder check, which refreshes no list shown here.
     checked: Option<NaiveDateTime>,
     sync_minutes: u32,
+    #[cfg(debug_assertions)]
+    shots: Option<shots::Run>,
     // When the window last asked Courses on its own, so a failure is not retried every minute.
     refreshed: Option<NaiveDateTime>,
     alerts: notification_settings::Panel,
@@ -388,6 +395,12 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                     Subscription::none()
                 },
                 iced::time::every(interval).map(|_| Msg::Tick),
+                #[cfg(debug_assertions)]
+                if app.shots.is_some() {
+                    iced::time::every(Duration::from_millis(1500)).map(|_| Msg::Shot(None))
+                } else {
+                    Subscription::none()
+                },
                 event::listen_with(|e, status, _| match e {
                     iced::Event::Window(window::Event::FileDropped(path)) => {
                         Some(Msg::Submit(submission_ui::Action::Drop(path)))
@@ -678,6 +691,8 @@ impl App {
                 reminders::sync_minutes()
             },
             refreshed: None,
+            #[cfg(debug_assertions)]
+            shots: shots::Run::from_env(preview),
             alerts: notification_settings::Panel::new(preview),
             filter: None,
             source: "Tất cả",
@@ -1374,6 +1389,8 @@ impl App {
                 }
                 return Task::batch(tasks);
             }
+            #[cfg(debug_assertions)]
+            Msg::Shot(shot) => return self.shot(shot),
             Msg::SyncEvery(minutes) => {
                 if reminders::SYNC_CHOICES.contains(&minutes) {
                     self.sync_minutes = minutes;
