@@ -16,10 +16,22 @@ pub(super) enum Action {
     Found(Result<Option<String>>),
     Hide,
     Toggle,
+    Check,
+    Checked(Result<Option<String>>),
+}
+// The answer to a check the user asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Manual {
+    Idle,
+    Checking,
+    Latest,
+    Found(String),
+    Failed,
 }
 pub(super) struct State {
     on: bool,
     hidden: bool,
+    manual: Manual,
     // The version without its leading "v", when it is newer than this one.
     latest: Option<String>,
 }
@@ -29,6 +41,7 @@ impl State {
         Self {
             on,
             hidden: false,
+            manual: Manual::Idle,
             latest: if on { saved_latest() } else { None },
         }
     }
@@ -102,6 +115,23 @@ impl App {
                 }
             }
             Action::Hide => self.update.hidden = true,
+            Action::Check if self.preview || self.update.manual == Manual::Checking => {}
+            Action::Check => {
+                self.update.manual = Manual::Checking;
+                return worker(check, |found| Msg::Update(Action::Checked(found)));
+            }
+            Action::Checked(found) => match found {
+                Ok(Some(version)) => {
+                    // Automatic checks may be off, but the user asked, so say so here.
+                    if self.update.on {
+                        self.update.latest = Some(version.clone());
+                        self.update.hidden = false;
+                    }
+                    self.update.manual = Manual::Found(version)
+                }
+                Ok(None) => self.update.manual = Manual::Latest,
+                Err(_) => self.update.manual = Manual::Failed,
+            },
             Action::Toggle if self.preview => {}
             Action::Toggle => {
                 let on = !self.update.on;
@@ -144,22 +174,67 @@ impl App {
         )
     }
     pub(super) fn update_setting(&self, p: Colors) -> El<'static> {
-        let row = row![
-            icon("refresh", 16, p.muted),
-            label("Kiểm tra bản mới", 14, p.ink),
+        let auto = row![
+            icon("clock", 16, p.muted),
+            label("Tự kiểm tra bản mới", 14, p.ink),
             gap(),
             toggle(p, if self.update.on { 1. } else { 0. })
         ]
         .spacing(8)
         .align_y(Center);
+        let (name, state, color, on_press) = match &self.update.manual {
+            Manual::Idle => ("Kiểm tra ngay", String::new(), p.muted, Some(Action::Check)),
+            Manual::Checking => ("Kiểm tra ngay", "Đang kiểm tra…".into(), p.muted, None),
+            Manual::Latest => (
+                "Kiểm tra ngay",
+                format!("Bạn đang dùng bản mới nhất ({CURRENT})"),
+                p.muted,
+                Some(Action::Check),
+            ),
+            Manual::Failed => (
+                "Kiểm tra ngay",
+                "Không kiểm tra được, thử lại".into(),
+                p.danger,
+                Some(Action::Check),
+            ),
+            Manual::Found(version) => (
+                "Mở trang tải",
+                format!("Có bản mới {version}"),
+                p.blue,
+                None,
+            ),
+        };
+        let found = matches!(self.update.manual, Manual::Found(_));
+        let now = row![
+            icon(
+                if found { "open" } else { "refresh" },
+                16,
+                if found { p.blue } else { p.muted }
+            ),
+            label(name, 14, if found { p.blue } else { p.ink }),
+            gap(),
+            label(state, 14, color)
+        ]
+        .spacing(8)
+        .align_y(Center);
+        let press = if found {
+            Some(Msg::Open(PAGE.into()))
+        } else {
+            on_press.map(Msg::Update)
+        };
+        let check = p
+            .settings_btn(now, Msg::Update(Action::Check))
+            .on_press_maybe(press)
+            .width(Fill);
         let note = format!(
-            "Mỗi ngày một lần, app hỏi GitHub xem có bản mới không. Không gửi thông tin cá nhân. Đang dùng {CURRENT}."
+            "Tự kiểm tra mỗi ngày một lần bằng cách hỏi GitHub bản mới nhất. Không gửi thông tin cá nhân. Đang dùng {CURRENT}."
         );
         column![
             p.settings_group(vec![
-                p.settings_btn(row, Msg::Update(Action::Toggle))
+                p.settings_btn(auto, Msg::Update(Action::Toggle))
                     .width(Fill)
-                    .into()
+                    .into(),
+                check.into()
             ]),
             container(label(note, 12, p.muted)).padding([0, 14])
         ]
@@ -185,5 +260,24 @@ mod tests {
         assert!(!newer(CURRENT));
         assert!(!newer("0.0.1"));
         assert!(!newer("latest"));
+    }
+
+    #[test]
+    fn a_check_the_user_asks_for_shows_its_answer() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update_action(Action::Check);
+        // The preview never reaches the network.
+        assert_eq!(app.update.manual, Manual::Idle);
+        let _ = app.update_action(Action::Checked(Ok(None)));
+        assert_eq!(app.update.manual, Manual::Latest);
+        let _ = app.update_action(Action::Checked(Err("lỗi")));
+        assert_eq!(app.update.manual, Manual::Failed);
+        // With automatic checks off, the answer shows in Settings but not as a banner.
+        let _ = app.update_action(Action::Checked(Ok(Some("9.9.9".into()))));
+        assert_eq!(app.update.manual, Manual::Found("9.9.9".into()));
+        assert!(app.update.latest.is_none());
+        app.update.on = true;
+        let _ = app.update_action(Action::Checked(Ok(Some("9.9.9".into()))));
+        assert_eq!(app.update.latest.as_deref(), Some("9.9.9"));
     }
 }
