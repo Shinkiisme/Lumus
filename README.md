@@ -44,6 +44,8 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
 
 **Windows:** chạy bộ cài. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Hiện bộ cài chưa được ký, đã nộp đơn xin ký số và sẽ áp dụng khi được duyệt.
+
 **Linux:**
 
 ```sh
