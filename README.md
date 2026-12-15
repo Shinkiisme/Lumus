@@ -5,15 +5,25 @@
 <h1 align="center">CourseFlow</h1>
 
 <p align="center">
-  Theo dõi deadline, lịch thi và tin trường HCMUS trong một cửa sổ.<br>
-  Chọn thời điểm nhắc hạn nộp bài, ca thi và những chủ đề bạn muốn theo dõi.
+  Deadline, lịch thi và tin trường HCMUS trong một cửa sổ.<br>
+  Nhắc đúng lúc, nộp bài ngay trong ứng dụng, và để trợ lý AI giúp bạn chuẩn bị mà vẫn do bạn quyết định.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Linux-systemd-1d5fbf" alt="Linux, systemd">
-  <img src="https://img.shields.io/badge/Windows-x64-1d5fbf" alt="Windows x64">
+  <a href="https://github.com/Shinkiisme/courseflow/releases/latest"><img src="https://img.shields.io/github/v/release/Shinkiisme/courseflow?color=1d5fbf&label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t" alt="Bản mới nhất"></a>
+  <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/linux.yml?branch=main&label=Linux&color=1d5fbf" alt="Trạng thái build Linux"></a>
+  <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/windows.yml?branch=main&label=Windows&color=1d5fbf" alt="Trạng thái build Windows"></a>
   <img src="https://img.shields.io/badge/Rust-2024-1d5fbf?logo=rust&logoColor=white" alt="Rust 2024">
   <img src="https://img.shields.io/badge/GUI-Iced-1d5fbf" alt="Iced">
+</p>
+
+<p align="center">
+  <a href="#tải-về"><b>Tải về</b></a> ·
+  <a href="#tính-năng">Tính năng</a> ·
+  <a href="#bắt-đầu">Bắt đầu</a> ·
+  <a href="#nộp-bài">Nộp bài</a> ·
+  <a href="#kết-nối-ai-mcp">Kết nối AI</a> ·
+  <a href="#quyền-riêng-tư-và-dữ-liệu">Quyền riêng tư</a>
 </p>
 
 <p align="center">
@@ -25,16 +35,53 @@
 
 CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
 
+## Tải về
+
+| Hệ điều hành | Tệp | Cần |
+|---|---|---|
+| **Windows 10/11 64-bit** | [CourseFlow-Setup.exe](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe) | Không cần quyền quản trị |
+| **Linux x86_64** | [CourseFlow-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
+
+**Windows:** chạy bộ cài. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
+
+**Linux:**
+
+```sh
+tar -xzf CourseFlow-Linux-x86_64.tar.gz
+./CourseFlow-Linux-x86_64/install.sh
+```
+
+Script chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Thiếu lệnh nào thì script báo cách cài.
+
+<details>
+<summary><b>Build từ mã nguồn (Linux)</b></summary>
+
+Cần thêm Rust stable, OpenSSL và GIO.
+
+```sh
+git clone https://github.com/Shinkiisme/courseflow
+cd courseflow
+./install.sh
+```
+
+Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng chép sang máy khác. Cập nhật bằng `git pull` rồi chạy lại `./install.sh`.
+
+</details>
+
+**Cập nhật:** tải bản mới rồi cài đè.
+
+**Gỡ cài đặt:** vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì.
+
 ## Tính năng
 
 | | |
 |---|---|
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
-| **Nộp bài** | Chọn tệp, nhập văn bản, xem lại và xác nhận gửi lên Courses. Hỗ trợ lưu nháp khi bài cho phép. |
-| **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
+| 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
+| 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
 | 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký, chọn lại lớp hoặc tự nhập giờ thi riêng. Ẩn từng kỳ thi và khôi phục từ mục **Đã ẩn**. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu và mở bài gốc trong trình duyệt. |
-| 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. |
+| 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
 | 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. |
@@ -51,86 +98,115 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
   </tr>
 </table>
 
-## Cài đặt
-
-**Windows 64-bit** — Tải [CourseFlow-Setup.exe](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe) rồi chạy. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
-
-**Linux x86_64** — Tải [bản phát hành mới nhất](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz) rồi cài ứng dụng, lối tắt và tác vụ nhắc hạn. Cần glibc 2.39 trở lên.
-
-```sh
-tar -xzf CourseFlow-Linux-x86_64.tar.gz
-./CourseFlow-Linux-x86_64/install.sh
-```
-
-Hoặc build từ mã nguồn, cần thêm Rust stable và thư viện OpenSSL, GIO. Thiếu gì thì script báo lệnh cần cài:
-
-```sh
-git clone https://github.com/Shinkiisme/courseflow
-cd courseflow
-./install.sh
-```
-
-Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên và một kho khóa hỗ trợ Secret Service.
-
-> [!NOTE]
-> Bản build từ mã nguồn được tối ưu riêng cho CPU của máy đang cài, nên đừng chép nó sang máy khác. Bản tải từ Releases thì dùng được trên máy khác.
-
-**Cập nhật:** tải bản mới rồi cài đè. Với bản build từ mã nguồn, `git pull` rồi chạy lại `./install.sh`.
-
-Để gỡ ứng dụng, vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận **Gỡ CourseFlow**. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Chế độ xem trước không xoá gì.
-
-## Nộp bài và kết nối AI
-
-Trong **Deadline**, mở bài → **Nộp bài**. Chọn tệp hoặc nhập nội dung theo yêu cầu. Kiểm tra môn, hạn, tệp và nội dung cũ trước khi xác nhận. Với bài nhóm có ghi đè, bạn phải xác nhận riêng cả hai thay đổi. Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trước khi thử lại.
-
-Với bài FIT cần chọn cá nhân hoặc nhóm, **Nộp bài** mở thẳng [biểu mẫu trong trình duyệt](apps/desktop/README.md#biểu-mẫu-fit).
-
-Muốn dùng trợ lý AI, xem [cách bật MCP và giới hạn quyền](apps/desktop/README.md#kết-nối-ai-mcp). Dữ liệu bạn cho phép đọc có thể được gửi tới nhà cung cấp AI.
-
-## Quyền riêng tư và dữ liệu
-
-Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow lưu gì trên máy và cách xoá dữ liệu.
-
-- **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
-- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt và 5 thông báo gần nhất. Người dùng chung tài khoản máy tính có thể đọc các tệp này.
-- **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn.
-
 ## Bắt đầu
 
-Lần đầu mở CourseFlow, bạn có thể xem sáu bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá ứng dụng mà không cần đăng nhập. Chọn **Bỏ qua** để vào phần thiết lập ngay.
+Lần đầu mở CourseFlow, bạn có thể xem sáu bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá mà không cần đăng nhập. Chọn **Bỏ qua** để vào phần thiết lập ngay.
 
-1. **Chọn khoa**. Nếu học khoa Công nghệ Thông tin, chọn thêm **chương trình học** để bắt đầu đồng bộ.
-2. Chọn **Kết nối** bên cạnh tên trang Courses rồi đăng nhập trên trình duyệt. Bạn có thể bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
-3. Mở **Cài đặt → Thông báo** để chọn chế độ **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Các lựa chọn được lưu tự động.
+1. **Chọn khoa.** Khoa Công nghệ Thông tin chọn thêm **chương trình học** để bắt đầu đồng bộ.
+2. **Kết nối** bên cạnh tên trang Courses rồi đăng nhập trên trình duyệt. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
+3. Mở **Cài đặt → Thông báo** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
 
-Vào **Cài đặt → Hướng dẫn sử dụng** để tra cứu theo chủ đề hoặc chọn **Xem lại giới thiệu**.
+Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại. Tra cứu từng tính năng trong **Cài đặt → Hướng dẫn sử dụng**.
 
 | Hướng dẫn sử dụng | Tuỳ chỉnh thông báo |
 | --- | --- |
 | ![Tám mục hướng dẫn theo ba nhóm](docs/guide.png) | ![Bốn nguồn thông báo và giờ yên lặng](docs/notifications.png) |
 
-Trên Linux, khi máy đang bật và bạn đã đăng nhập, CourseFlow kiểm tra Courses mỗi 5 phút.
+CourseFlow kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows). Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
 
-Mở **Cài đặt** (biểu tượng bánh răng) để đổi khoa, chọn ngành (không bắt buộc) và chương trình học. Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại.
+### Phím tắt
 
-Dùng **Ctrl+1** để mở Deadline, **Ctrl+2** để xem Lịch thi và **Ctrl+3** để đọc Tin trường. Bấm chuông để xem lại thông báo. Trong [**Tuỳ chỉnh**](apps/desktop/README.md#tuỳ-chỉnh-thông-báo), chọn mốc nhắc deadline và lịch thi, chủ đề tin trường, từ khoá và giờ yên lặng.
-
-Trong **Lịch thi**, bấm vào môn cần chỉnh rồi chọn **Ẩn thi giữa kỳ** hoặc **Ẩn thi cuối kỳ**. Muốn xem lại, mở **Đã ẩn** ở cuối danh sách và bấm **Hiện lại** bên cạnh môn. Nếu đang lọc theo ngày hoặc tìm kiếm, số trong ngoặc chỉ tính các mục khớp bộ lọc.
-
-Trong **Tin trường**, chuyển từ **Dành cho bạn** sang **Tất cả** để xem cả các tin ngoài nhóm gợi ý. Chọn chủ đề hoặc nhập từ khóa để thu hẹp danh sách.
+| Phím | Việc |
+|---|---|
+| **Ctrl+1 / 2 / 3** | Mở Deadline, Lịch thi, Tin trường |
+| **/** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
+| **Esc** | Đóng chi tiết, đóng Cài đặt hoặc xoá tìm kiếm |
+| **Ctrl+O** | Chọn tệp khi nộp bài |
+| **Ctrl+L** | Nhập nội dung bài nộp |
+| **Ctrl+R / Ctrl+D** | Xem lại bài nộp / xem lại bản nháp |
+| **Alt+1 … 4** | Tích các xác nhận trước khi gửi |
 
 <details>
-<summary><b>Chi tiết về đồng bộ và thông báo</b></summary>
+<summary><b>Lịch thi, Tin trường và đồng bộ</b></summary>
 
+- **Lịch thi:** bấm vào môn cần chỉnh rồi chọn **Ẩn thi giữa kỳ** hoặc **Ẩn thi cuối kỳ**. Muốn xem lại, mở **Đã ẩn** ở cuối danh sách và bấm **Hiện lại**. Khi đang lọc theo ngày hoặc tìm kiếm, số trong ngoặc chỉ tính các mục khớp bộ lọc.
+- **Tin trường:** chuyển từ **Dành cho bạn** sang **Tất cả** để xem cả các tin ngoài nhóm gợi ý. Chọn chủ đề hoặc nhập từ khoá để thu hẹp danh sách.
 - Trang đã tắt bằng công tắc không được tải, không hiện bài và không nhắc hạn. Khi bật lại, các bài và chủ đề mới đăng trong lúc tắt được báo gộp.
 - Lần chạy đầu trên mỗi trang chỉ ghi nhận các bài đang có.
 - Nút chuông xem lại 5 thông báo gần nhất.
 
 </details>
 
-Xem thử bằng dữ liệu mẫu, không cài đặt: trong `apps/desktop` chạy `cargo run --locked -- --preview`.
+## Nộp bài
 
-Về đăng nhập, dữ liệu và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+Trong **Deadline**, mở bài rồi chọn **Nộp bài**. CourseFlow kiểm tra quyền của bạn trên Courses trước, rồi tuỳ loại bài mà đi một trong ba đường.
+
+| Loại bài | Điều xảy ra |
+|---|---|
+| **Bài thường** (HCMUS, FIT, CTĐA) | Chọn tệp hoặc nhập nội dung, xem lại, rồi xác nhận gửi hoặc lưu nháp. Bài nhóm hoặc ghi đè bài đã nộp cần xác nhận riêng từng thay đổi. |
+| **Bài FIT chọn cá nhân hoặc nhóm** | Trình duyệt mở thẳng biểu mẫu trên Courses, dùng phiên đăng nhập sẵn có. Dịch vụ của FIT không nhận lựa chọn này qua API. Nộp xong, bấm đồng bộ để cập nhật trạng thái. |
+| **Bài do AI chuẩn bị** | Nội dung chỉ hiện trong CourseFlow để bạn duyệt. AI không thể xác nhận hay gửi thay bạn. |
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/submit-compose.png" alt="Màn soạn bài nộp: chọn tệp và nhập nội dung (dữ liệu mẫu)"></td>
+    <td width="50%" valign="top"><img src="docs/submit-review.png" alt="Màn xem lại trước khi gửi, có ô xác nhận (dữ liệu mẫu)"></td>
+  </tr>
+  <tr>
+    <td align="center">Soạn bài nộp</td>
+    <td align="center">Xem lại và xác nhận trước khi gửi</td>
+  </tr>
+</table>
+
+Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trước khi thử lại. Chi tiết về giới hạn tệp, bài nhóm và biểu mẫu FIT: [apps/desktop/README.md](apps/desktop/README.md#nộp-bài).
+
+## Kết nối AI (MCP)
+
+CourseFlow có máy chủ [MCP](https://modelcontextprotocol.io) chạy trên máy bạn. Mặc định **mọi quyền đều tắt**. Bật trong **Cài đặt → Kết nối AI (MCP)** và chọn từng quyền.
+
+| Công cụ | Làm được gì |
+|---|---|
+| `list_assignments` | Liệt kê bài còn hạn: mã bài, môn, hạn, trạng thái gần nhất. |
+| `get_assignment` | Đọc yêu cầu của một bài. |
+| `prepare_submission` | Đề xuất nội dung và tên tệp. Bạn chọn tệp thật và xác nhận trong CourseFlow. Yêu cầu hết hiệu lực sau 5 phút. |
+
+Trong ứng dụng AI, thêm máy chủ dùng stdio. Giữ CourseFlow đang mở và thay đường dẫn bằng của bạn:
+
+```json
+{
+  "mcpServers": {
+    "courseflow": {
+      "command": "/home/USERNAME/.local/bin/courseflow-poc",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\CourseFlow\\CourseFlow.exe`.
+
+> [!WARNING]
+> Dữ liệu bạn cho phép đọc có thể được nhà cung cấp AI xử lý. Chỉ bật những quyền cần thiết và đừng dán mật khẩu hay mã đăng nhập vào cấu hình AI. Xem [giới hạn quyền](apps/desktop/README.md#kết-nối-ai-mcp).
+
+## Quyền riêng tư và dữ liệu
+
+Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow lưu gì trên máy và cách xoá dữ liệu.
+
+- **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
+- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt và 5 thông báo gần nhất. Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy.
+
+## Phát triển
+
+Trong `apps/desktop`:
+
+```sh
+cargo run --locked -- --preview   # xem dữ liệu mẫu ngoại tuyến, không đăng nhập, không gửi gì
+cargo run --locked                # chạy thật
+cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
+```
+
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux và Windows. Để phát hành: tăng phiên bản trong `apps/desktop/Cargo.toml` và `apps/desktop/windows/courseflow.iss`, rồi đẩy tag `vX.Y.Z`. Workflow **Release** build cả hai hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/courseflow/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
 
 ## Giấy phép
 

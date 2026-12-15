@@ -1,12 +1,14 @@
 # CourseFlow Desktop
 
-CourseFlow dùng Rust stable và Iced. Bản Windows có [bộ cài trong GitHub Actions](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml?query=branch%3Amain). Trên Linux, ứng dụng cần OpenSSL, GIO, D-Bus phiên người dùng và trình duyệt mặc định. Kho khóa cần hỗ trợ Secret Service và có `/usr/bin/secret-tool`.
+CourseFlow dùng Rust stable và Iced. Bộ cài Windows và gói Linux có sẵn trên [GitHub Releases](https://github.com/Shinkiisme/courseflow/releases/latest). Trên Linux, ứng dụng cần OpenSSL, GIO, D-Bus phiên người dùng và trình duyệt mặc định. Kho khóa cần hỗ trợ Secret Service và có `/usr/bin/secret-tool`.
 
 ## Phát triển trên nhánh `main`
 
 Linux và Windows dùng chung giao diện, xử lý dữ liệu và lịch sử phiên bản. Rust chọn `src/platform/linux.rs` hoặc `src/platform/windows.rs` khi biên dịch. Mã giao tiếp qua named pipe trên Windows nằm trong `src/platform/pipe.rs`.
 
-Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và biên dịch bản phát hành cho cả hai hệ điều hành. [Linux](https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml) đóng gói tệp chạy vào **CourseFlow-Linux-x86_64**. [Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml) tạo và kiểm tra bộ cài **CourseFlow-Setup**.
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và biên dịch bản phát hành cho cả hai hệ điều hành. [Linux](https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml) đóng gói tệp chạy, script cài và tác vụ nhắc hạn vào **CourseFlow-Linux-x86_64**. [Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml) tạo và kiểm tra bộ cài **CourseFlow-Setup**.
+
+Để phát hành, tăng phiên bản trong `Cargo.toml` và `windows/courseflow.iss`, rồi đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/courseflow/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả hai hệ điều hành build và kiểm thử đạt.
 
 ## Giao diện
 
