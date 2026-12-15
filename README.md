@@ -80,13 +80,15 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
-| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký, chọn lại lớp hoặc tự nhập giờ thi riêng. Ẩn từng kỳ thi và khôi phục từ mục **Đã ẩn**. |
+| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu và mở bài gốc trong trình duyệt. |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
+| 📌 **Ghim thông báo** | Giữ lại thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
 | 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. |
 | 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
+| 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
 
 <table>
   <tr>
@@ -130,11 +132,11 @@ CourseFlow kiểm tra Courses mỗi 5 phút khi máy đang bật và bạn đã 
 <details>
 <summary><b>Lịch thi, Tin trường và đồng bộ</b></summary>
 
-- **Lịch thi:** bấm vào môn cần chỉnh rồi chọn **Ẩn thi giữa kỳ** hoặc **Ẩn thi cuối kỳ**. Muốn xem lại, mở **Đã ẩn** ở cuối danh sách và bấm **Hiện lại**. Khi đang lọc theo ngày hoặc tìm kiếm, số trong ngoặc chỉ tính các mục khớp bộ lọc.
+- **Lịch thi:** môn chưa khớp lớp nằm ở mục **Chưa xếp ca** với ba lựa chọn **Chọn ca thi**, **Thi riêng** và **Không thi**. Môn đã có ca thì bấm vào môn rồi chọn **Không thi giữa kỳ** hoặc **Không thi cuối kỳ**. Muốn xem lại, mở **Đã ẩn** ở cuối danh sách và bấm **Hiện lại**. Khi đang lọc theo ngày hoặc tìm kiếm, số trong ngoặc chỉ tính các mục khớp bộ lọc.
 - **Tin trường:** chuyển từ **Dành cho bạn** sang **Tất cả** để xem cả các tin ngoài nhóm gợi ý. Chọn chủ đề hoặc nhập từ khoá để thu hẹp danh sách.
 - Trang đã tắt bằng công tắc không được tải, không hiện bài và không nhắc hạn. Khi bật lại, các bài và chủ đề mới đăng trong lúc tắt được báo gộp.
 - Lần chạy đầu trên mỗi trang chỉ ghi nhận các bài đang có.
-- Nút chuông xem lại 5 thông báo gần nhất.
+- Nút chuông xem lại 5 thông báo gần nhất. Bấm biểu tượng ghim để giữ thông báo quan trọng ở mục **Đã ghim**, nó ở lại trên máy cho đến khi bạn bỏ ghim.
 
 </details>
 
@@ -194,7 +196,7 @@ Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Cou
 Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow lưu gì trên máy và cách xoá dữ liệu.
 
 - **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
-- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt và 5 thông báo gần nhất. Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt, 5 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy.
@@ -209,7 +211,13 @@ cargo run --locked                # chạy thật
 cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
 ```
 
-Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux và Windows. Để phát hành: tăng phiên bản trong `apps/desktop/Cargo.toml` và `apps/desktop/windows/courseflow.iss`, rồi đẩy tag `vX.Y.Z`. Workflow **Release** build cả hai hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/courseflow/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux và Windows. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả hai hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/courseflow/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+
+## Tác giả và lời cảm ơn
+
+CourseFlow do **Shinkii** ([@Shinkiisme](https://github.com/Shinkiisme)) viết và duy trì. Bản quyền © 2026 Shinkii, phát hành theo giấy phép Apache 2.0.
+
+Cảm ơn tất cả những bạn đã dùng thử, báo lỗi và góp ý trong quá trình phát triển. Nhờ các bạn mà CourseFlow tốt lên từng ngày. Bạn cũng có thể góp ý ngay trong app, ở **Cài đặt → Góp ý và báo lỗi**.
 
 ## Giấy phép
 

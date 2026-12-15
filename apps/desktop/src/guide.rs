@@ -60,7 +60,7 @@ const SLIDES: [(&str, &str); 6] = [
     ),
     (
         "Chọn đúng ca thi",
-        "Bấm vào môn để chọn lớp hoặc nhập giờ thi riêng. Luôn đối chiếu thời gian và phòng thi với lịch của trường.",
+        "Bấm vào môn để chọn lớp, nhập giờ thi riêng hoặc chọn Không thi. Luôn đối chiếu thời gian và phòng thi với lịch của trường.",
     ),
     (
         "Tìm tin phù hợp với bạn",
@@ -74,22 +74,22 @@ const SLIDES: [(&str, &str); 6] = [
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn và 5 thông báo gần nhất.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn, 5 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim).\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT, tệp có thể được tải lên ngay khi chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường. Việc lọc tin theo từ khoá diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
         "CourseFlow có giữ mật khẩu của tôi không?",
-        "Bạn đăng nhập trên trang của trường. Cửa sổ FIT trong ứng dụng giữ phiên web riêng theo tài khoản trên máy. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần.\n\nChỉ cho phép mở CourseFlow khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
+        "Bạn đăng nhập trên trang của trường, trong trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần.\n\nChỉ cho phép mở CourseFlow khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
         "",
     ),
     (
         "Làm sao xoá dữ liệu trên máy?",
-        "Tắt đồng bộ vẫn giữ mã đăng nhập và phiên web FIT. Để xoá dữ liệu và mã đã lưu, vào Cài đặt → Gỡ CourseFlow… rồi xác nhận. Thao tác này cũng gỡ ứng dụng và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
+        "Tắt đồng bộ vẫn giữ mã đăng nhập. Để xoá dữ liệu và mã đã lưu, vào Cài đặt → Gỡ CourseFlow… rồi xác nhận. Thao tác này cũng gỡ ứng dụng và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
         "",
     ),
 ];
@@ -111,7 +111,7 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Thiết lập lịch thi",
-        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập ngày và giờ theo mẫu 20/12/2026 09:00. Để khôi phục ca đã ẩn, mở Đã ẩn và chọn Hiện lại.",
+        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Muốn xem lại, mở Đã ẩn và chọn Hiện lại.",
         "Mở Lịch thi",
     ),
     (
@@ -121,27 +121,58 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Tuỳ chỉnh thông báo",
-        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Trong giờ yên lặng, mở Gần đây để đọc lại thông báo.",
+        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Trong giờ yên lặng, mở Gần đây để đọc lại thông báo. Bấm biểu tượng ghim để giữ thông báo quan trọng trong Đã ghim cho đến khi bạn bỏ ghim.",
         "Mở Tuỳ chỉnh",
     ),
-    (
-        "Phím tắt",
-        "Ctrl+1   Deadline       Ctrl+2   Lịch thi       Ctrl+3   Tin trường\nCtrl+,   Cài đặt          /   Tìm kiếm          Esc   Quay lại\nTrong hướng dẫn ban đầu, dùng hai phím mũi tên trái và phải để đổi trang.",
-        "",
-    ),
+    ("Phím tắt", "", ""),
     (
         "Câu hỏi thường gặp",
         "Thiếu bài tập? Kiểm tra trang Courses đang bật, bỏ bộ lọc ngày và bấm Làm mới.\n\nKhông thấy lời nhắc? Kiểm tra quyền thông báo của hệ điều hành, công tắc Nhận thông báo và giờ yên lặng.\n\nChưa thấy ca thi? Chọn đúng lớp, xem mục Đã ẩn và đối chiếu lịch gốc.",
         "Mở Cài đặt",
     ),
 ];
+const KEYS: [(&str, &[&str]); 7] = [
+    ("Deadline", &["Ctrl", "1"]),
+    ("Lịch thi", &["Ctrl", "2"]),
+    ("Tin trường", &["Ctrl", "3"]),
+    ("Cài đặt", &["Ctrl", ","]),
+    ("Tìm kiếm", &["/"]),
+    ("Quay lại", &["Esc"]),
+    ("Đổi trang trong phần giới thiệu", &["←", "→"]),
+];
+fn keys(p: Colors) -> El<'static> {
+    let mut list = Column::new();
+    for (i, (name, caps)) in KEYS.into_iter().enumerate() {
+        let mut row = Row::new().spacing(4).align_y(Center);
+        for cap in caps {
+            row = row.push(
+                container(label(*cap, 12, p.ink).font(BOLD))
+                    .padding([3, 8])
+                    .center_x(if cap.chars().count() == 1 {
+                        iced::Length::Fixed(26.)
+                    } else {
+                        iced::Length::Shrink
+                    })
+                    .style(move |_| panel(p.line, 6)),
+            );
+        }
+        if i > 0 {
+            list = list.push(line(p.line));
+        }
+        list = list.push(
+            row![label(name, 14, p.ink).width(Fill), row]
+                .align_y(Center)
+                .padding([10, 0]),
+        );
+    }
+    list.into()
+}
 impl App {
     pub(super) fn guide_action(&mut self, action: Action) -> Task<Msg> {
         match action {
             Help => self.guide.help = true,
             Privacy => {
                 self.guide.privacy = true;
-                self.guide.expanded = Some(0);
             }
             Replay => self.guide.slide = Some(0),
             Next | Prev | Close => {
@@ -303,7 +334,12 @@ impl App {
                         .width(Fill);
                     let mut topic = column![toggle];
                     if expanded {
-                        let mut answer = column![label(copy, 14, p.muted)].spacing(10);
+                        let mut answer = column![].spacing(10);
+                        answer = if copy.is_empty() {
+                            answer.push(keys(p))
+                        } else {
+                            answer.push(label(copy, 14, p.muted))
+                        };
                         if !action.is_empty() {
                             let action = if (2..=4).contains(&i) && !self.ready() && !self.preview {
                                 "Thiết lập thông tin học tập"
@@ -554,7 +590,7 @@ mod tests {
         let _ = app.update(Msg::Settings);
         let _ = app.update(Msg::Guide(Privacy));
         assert!(app.guide.visible());
-        assert_eq!(app.guide.expanded, Some(0));
+        assert_eq!(app.guide.expanded, None);
         let _ = app.update(Msg::Guide(Topic(3)));
         assert_eq!(app.guide.expanded, Some(3));
         let _ = app.update(Msg::Escape);

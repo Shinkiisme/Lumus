@@ -57,6 +57,7 @@ impl App {
         match action {
             Tab(editing) => {
                 settings.editing = editing;
+                self.pins.show = false;
                 if !editing && !self.preview {
                     self.notices = reminders::recent();
                 }
@@ -117,24 +118,39 @@ impl App {
         Task::none()
     }
     pub(super) fn inbox_header(&self, p: Colors) -> El<'static> {
-        let tab = |name: &'static str, editing: bool| {
-            let on = editing == self.alerts.editing;
+        let tab = |name: String, on: bool, msg: Msg| {
             p.btn(
                 label(name, 14, if on { p.blue } else { p.muted }).font(if on {
                     BOLD
                 } else {
                     FONT
                 }),
-                Msg::Alerts(Tab(editing)),
+                msg,
                 if on { p.tint } else { CLEAR },
             )
         };
+        let editing = self.alerts.editing;
+        let pinned = self.pins.show && !editing;
+        let count = self.pins.list().len();
 
         row![
             label("Thông báo", if self.width < 850. { 22 } else { 28 }, p.ink).font(BOLD),
             gap(),
-            tab("Gần đây", false),
-            tab("Tuỳ chỉnh", true)
+            tab(
+                "Gần đây".into(),
+                !editing && !pinned,
+                Msg::Alerts(Tab(false))
+            ),
+            tab(
+                if count == 0 {
+                    "Đã ghim".into()
+                } else {
+                    format!("Đã ghim {count}")
+                },
+                pinned,
+                Msg::Pins(pins::Action::Show(true))
+            ),
+            tab("Tuỳ chỉnh".into(), editing, Msg::Alerts(Tab(true)))
         ]
         .spacing(4)
         .align_y(Center)

@@ -8,7 +8,7 @@ Linux và Windows dùng chung giao diện, xử lý dữ liệu và lịch sử 
 
 Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và biên dịch bản phát hành cho cả hai hệ điều hành. [Linux](https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml) đóng gói tệp chạy, script cài và tác vụ nhắc hạn vào **CourseFlow-Linux-x86_64**. [Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml) tạo và kiểm tra bộ cài **CourseFlow-Setup**.
 
-Để phát hành, tăng phiên bản trong `Cargo.toml` và `windows/courseflow.iss`, rồi đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/courseflow/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả hai hệ điều hành build và kiểm thử đạt.
+Để phát hành, chạy `./release.sh` ở thư mục gốc. Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `windows/courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/courseflow/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả hai hệ điều hành build và kiểm thử đạt.
 
 ## Giao diện
 
@@ -29,8 +29,8 @@ Mọi khoa đều dùng [HCMUS](https://courses.hcmus.edu.vn). Khoa Công nghệ
 Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và cho phép mở lại CourseFlow. Bạn có thể kết nối thêm trang trong **Cài đặt → Đồng bộ**. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
 
 - **Deadline** hiện cả bài đã nộp với nhãn **Đã nộp** cho đến khi hết hạn. Chọn **Theo ngày** để xem theo ngày đến hạn hoặc **Theo môn** để nhóm bài theo từng môn trên mỗi trang Courses. Ở chế độ **Theo ngày**, cuộn gần cuối để tự động nạp thêm 16 bài. Đổi ngày, tìm kiếm hoặc làm mới sẽ đưa danh sách về đầu.
-- **Lịch thi** ghép lịch giữa kỳ và cuối kỳ của trường với các môn trên Courses. Chọn ngày trên lịch tháng để lọc. Nếu chưa khớp lớp, chọn lớp hoặc **Thi riêng** và nhập `dd/mm/yyyy hh:mm`. Luôn đối chiếu với [thông báo của trường](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky).
-  - Để ẩn một kỳ thi, mở môn rồi chọn **Ẩn thi giữa kỳ** hoặc **Ẩn thi cuối kỳ**. Mở **Đã ẩn** và chọn **Hiện lại** để khôi phục lựa chọn ca thi trước đó. Mục này thu gọn khi khởi động và nhớ trạng thái đóng mở trong phiên.
+- **Lịch thi** ghép lịch giữa kỳ và cuối kỳ của trường với các môn trên Courses. Chọn ngày trên lịch tháng để lọc. Môn chưa khớp lớp nằm ở mục **Chưa xếp ca** với ba lựa chọn: **Chọn ca thi**, **Thi riêng** (nhập `hh:mm dd/mm/yyyy` (app tự thêm `:`, dấu cách và `/`)) hoặc **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi. Luôn đối chiếu với [thông báo của trường](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky).
+  - Để ẩn một kỳ thi đã có ca, mở môn rồi chọn **Không thi giữa kỳ** hoặc **Không thi cuối kỳ**. Mở **Đã ẩn** và chọn **Hiện lại** để khôi phục lựa chọn ca thi trước đó. Mục này thu gọn khi khởi động và nhớ trạng thái đóng mở trong phiên.
 - **Tin trường** lấy tin từ [HCMUS](https://hcmus.edu.vn/category/dao-tao/dai-hoc/thong-tin-danh-cho-sinh-vien/). Chọn **Dành cho bạn** hoặc **Tất cả**, lọc chủ đề và tìm theo tiêu đề. Ứng dụng lưu tối đa 30 tin trong `news.json` để xem lại khi mất mạng.
 - **Ctrl+1**, **Ctrl+2** và **Ctrl+3** lần lượt mở Deadline, Lịch thi và Tin trường. Khi chuyển trang, các dòng hiện dần từ trên xuống. Tắt hiệu ứng chuyển động trong hệ điều hành để hiện ngay toàn bộ danh sách.
 - Bấm vào bài tập để đọc mô tả, mở tệp đính kèm và liên kết hoặc chọn **Mở trên Courses** để xem bài gốc.
@@ -40,7 +40,9 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 - Bài tập mới không đặt hạn nộp cũng được báo một lần.
 - Mở ứng dụng là thấy ngay danh sách của lần đồng bộ gần nhất, rồi được cập nhật ngầm. Danh sách (tên bài, môn, hạn, trạng thái nộp, mô tả và liên kết; không có khóa đăng nhập) lưu tại `items.json` trong cùng thư mục với `notices.json`.
 - Ô tìm kiếm tìm theo tên bài hoặc môn, không cần dấu, không cần đúng thứ tự từ, gõ tắt chữ đầu được (`csdl` ra Cơ sở dữ liệu) và bỏ qua lỗi gõ nhỏ khi không có gì khớp đúng. Gợi ý hiện bên dưới, chọn bằng chuột hoặc phím ↑ ↓ Enter.
-- Nút chuông mở **Thông báo → Gần đây**, nhóm 5 thông báo mới nhất theo ngày, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng.
+- Nút chuông mở **Thông báo → Gần đây**, nhóm 5 thông báo mới nhất theo ngày, lưu tại `~/.local/share/courseflow/notices.json`. Bấm vào một thông báo để đọc nội dung ngay trong ứng dụng. Bấm biểu tượng ghim ở một thông báo để thêm nó vào **Đã ghim**, lưu riêng tại `~/.local/share/courseflow/pinned.json` (tối đa 50) và giữ nguyên dù thông báo đã rời khỏi danh sách gần đây. Bỏ ghim thì xoá khỏi tệp.
+- **Cài đặt → Tự kiểm tra bản mới** hỏi GitHub một lần mỗi ngày (chỉ một yêu cầu công khai, không gửi dữ liệu cá nhân) và hiện banner khi có bản mới; ứng dụng không tự tải hay cài. Nút **Kiểm tra ngay** hỏi ngay. Trạng thái lưu trong hai tệp `update` và `update-off` ở thư mục cấu hình.
+- **Cài đặt → Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung, cách liên hệ (nếu điền), phiên bản và hệ điều hành, qua Google Forms.
 - Chọn ngày trên lịch nhỏ bên phải để lọc bài. Chọn lại ngày đó để bỏ lọc.
 - Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng chi tiết, đóng Cài đặt hoặc xóa tìm kiếm.
 - Hạn từ 00:00 đến 04:59 được chú thích thuộc đêm hôm trước, trong danh sách, hộp chi tiết và thông báo nhắc hạn.

@@ -3,6 +3,8 @@
 [Setup]
 AppId={#AppIdName}
 AppName=CourseFlow
+AppPublisher=Shinkii
+AppCopyright=Copyright (C) 2026 Shinkii
 AppVersion=0.2.1
 DefaultDirName={localappdata}\Programs\CourseFlow
 DisableDirPage=yes

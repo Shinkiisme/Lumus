@@ -2,6 +2,7 @@ use super::*;
 use crate::{COURSES, INFO, account, check, client, login, request};
 use calamine::{Data, DataType, Range, Reader};
 use chrono::NaiveTime;
+use iced::widget::column;
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -13,7 +14,10 @@ const NETWORK: &str = "Không tải được lịch thi.";
 const NONE: &str = "Chưa có thông báo thi cho chương trình này.";
 const LOGIN: &str = "Hãy đăng nhập Courses để xem lịch thi.";
 const TTL: i64 = 12 * 60 * 60;
+// How times are stored and cached.
 const FORMAT: &str = "%d/%m/%Y %H:%M";
+// How the user types a private exam time: the hour first, then the date.
+const TYPED: &str = "%H:%M %d/%m/%Y";
 type Term = (u16, u8);
 
 fn term(year: &str, hk: &str) -> Option<Term> {
@@ -274,6 +278,29 @@ fn course(short: &str) -> Option<(Term, &str, String)> {
         class
     };
     Some((semester, code, guess))
+}
+fn typed(input: &str) -> Option<NaiveDateTime> {
+    let at = NaiveDateTime::parse_from_str(input, TYPED).ok()?;
+    (at.format(TYPED).to_string() == input).then_some(at)
+}
+// Keeps only the digits and lays them out as hh:mm dd/mm/yyyy, adding each separator as soon
+// as its group is full. Backspacing over a separator also drops the digit before it.
+fn mask(old: &str, new: &str) -> String {
+    let mut digits: Vec<char> = new.chars().filter(char::is_ascii_digit).take(12).collect();
+    if new.len() < old.len() && digits.len() == old.chars().filter(char::is_ascii_digit).count() {
+        digits.pop();
+    }
+    let mut out = String::new();
+    for (i, digit) in digits.iter().enumerate() {
+        out.push(*digit);
+        match i + 1 {
+            2 => out.push(':'),
+            4 => out.push(' '),
+            6 | 8 => out.push('/'),
+            _ => {}
+        }
+    }
+    out
 }
 fn manual(input: &str) -> Option<NaiveDateTime> {
     let at = NaiveDateTime::parse_from_str(input, FORMAT).ok()?;
@@ -835,23 +862,23 @@ impl App {
                 state.input = state
                     .choices
                     .get(&key)
-                    .and_then(|c| c.strip_prefix('@'))
-                    .unwrap_or_default()
-                    .into();
+                    .and_then(|c| manual(c.strip_prefix('@')?))
+                    .map(|at| at.format(TYPED).to_string())
+                    .unwrap_or_default();
                 state.invalid = false;
                 state.editing = key;
             }
             Action::Input(input) => {
-                state.input = input;
+                state.input = mask(&state.input, &input);
                 state.invalid = false
             }
             Action::Save => {
-                if manual(&state.input).is_none() {
-                    state.invalid = true
-                } else {
-                    let choose = Action::Choose(state.editing.clone(), format!("@{}", state.input));
+                if let Some(at) = typed(&state.input) {
+                    let choose =
+                        Action::Choose(state.editing.clone(), format!("@{}", at.format(FORMAT)));
                     return self.exam_action(choose);
                 }
+                state.invalid = true
             }
             Action::Choose(key, value) => {
                 state.editing = if value == "@" {
@@ -1036,6 +1063,12 @@ impl App {
                     }
                     list = list
                         .push(label("Chưa xếp ca", 16, p.ink).font(BOLD))
+                        .push(space().height(4))
+                        .push(label(
+                            "Chọn ca thi, nhập giờ thi riêng, hoặc chọn Không thi nếu môn không có thi (xem lại ở mục Đã ẩn).",
+                            14,
+                            p.muted,
+                        ))
                         .push(space().height(8));
                 }
                 let details = if separate {
@@ -1043,19 +1076,52 @@ impl App {
                 } else {
                     kind.into()
                 };
+                // The three ways out are shown at once, since each one is easy to miss behind
+                // a single button.
+                let choices = slot.rows.iter().any(|r| r.at >= self.now);
+                let action = |name: &'static str, color: Color, msg: Msg| {
+                    p.btn(label(name, 14, color), msg, CLEAR).padding([3, 8])
+                };
+                let mut actions = Row::new().spacing(4).align_y(Center);
+                if editing {
+                    actions = actions.push(action("Đóng", p.blue, toggle.clone()));
+                } else {
+                    if choices {
+                        actions = actions.push(action("Chọn ca thi", p.blue, toggle.clone()));
+                    }
+                    actions = actions
+                        .push(if separate {
+                            action("Nhập giờ thi riêng", p.blue, toggle.clone())
+                        } else {
+                            action(
+                                "Thi riêng",
+                                p.blue,
+                                Msg::Exam(Action::Choose(key.clone(), "@".into())),
+                            )
+                        })
+                        .push(action(
+                            "Không thi",
+                            p.muted,
+                            Msg::Exam(Action::Choose(key.clone(), "!".into())),
+                        ));
+                }
                 list = list.push(
-                    row![
-                        label(&slot.name, 16, p.ink).width(Fill),
-                        label(details, 14, p.muted),
-                        p.btn(
-                            label(if editing { "Đóng" } else { "Chọn ca thi" }, 14, p.blue),
-                            toggle,
-                            CLEAR
-                        )
+                    column![
+                        row![
+                            label(&slot.name, 16, p.ink).width(Fill),
+                            label(details, 14, p.muted)
+                        ]
+                        .align_y(Center)
+                        .spacing(12)
+                        // Line the label up with the text of the buttons below it.
+                        .padding(padding::right(8)),
+                        row![gap(), actions]
                     ]
-                    .align_y(Center)
-                    .spacing(12),
+                    .spacing(0),
                 );
+                if !editing {
+                    list = list.push(space().height(14));
+                }
             }
             if editing {
                 let mut card = Column::new().spacing(8);
@@ -1081,9 +1147,9 @@ impl App {
                         p.btn(
                             label(
                                 if slot.mid {
-                                    "Ẩn thi giữa kỳ"
+                                    "Không thi giữa kỳ"
                                 } else {
-                                    "Ẩn thi cuối kỳ"
+                                    "Không thi cuối kỳ"
                                 },
                                 14,
                                 p.muted
@@ -1097,7 +1163,7 @@ impl App {
                 if separate {
                     card = card.push(
                         row![
-                            text_input("dd/mm/yyyy hh:mm", &state.input)
+                            text_input("hh:mm dd/mm/yyyy", &state.input)
                                 .size(14)
                                 .padding([8, 12])
                                 .style(move |_, status| {
@@ -1124,7 +1190,7 @@ impl App {
                     );
                     if state.invalid {
                         card = card.push(label(
-                            "Nhập ngày giờ hợp lệ, ví dụ 20/12/2026 09:55.",
+                            "Nhập giờ và ngày hợp lệ, ví dụ 09:55 20/12/2026.",
                             14,
                             p.ink,
                         ))
@@ -1142,6 +1208,7 @@ impl App {
                         .width(Fill)
                         .style(move |_| panel(p.sky.scale_alpha(p.ink.a), 12)),
                 );
+                list = list.push(space().height(14));
             }
         }
         if !hidden.is_empty() {
@@ -1475,16 +1542,43 @@ mod tests {
         let _ = app.exam_action(Action::Choose(key.clone(), "24_6".into()));
         assert_eq!(app.upcoming().len(), 2);
         let _ = app.exam_action(Action::Choose(key, "@".into()));
-        for bad in ["31/02/2027 09:00", "17/12/2026 25:00", "1/1/2027 9:05"] {
+        for bad in ["09:00 31/02/2027", "25:00 17/12/2026", "9:05 1/1/2027"] {
             let _ = app.exam_action(Action::Input(bad.into()));
             let _ = app.exam_action(Action::Save);
             assert!(app.exams.invalid);
         }
-        let _ = app.exam_action(Action::Input("14/12/2026 07:30".into()));
+        let _ = app.exam_action(Action::Input("07:30 14/12/2026".into()));
         let _ = app.exam_action(Action::Save);
         assert_eq!(app.upcoming()[0], manual("14/12/2026 07:30").unwrap());
         app.now = manual("15/12/2026 07:30").unwrap();
         assert_eq!(app.upcoming().len(), 1);
+    }
+    #[test]
+    fn typing_a_private_time_adds_the_separators_itself() {
+        let typed = |old: &str, new: &str| mask(old, new);
+        assert_eq!(typed("", "0"), "0");
+        assert_eq!(typed("0", "03"), "03:");
+        assert_eq!(typed("03:", "03:0"), "03:0");
+        assert_eq!(typed("03:0", "03:05"), "03:05 ");
+        assert_eq!(typed("03:05 ", "03:05 12"), "03:05 12/");
+        assert_eq!(typed("03:05 12/", "03:05 12/03"), "03:05 12/03/");
+        assert_eq!(typed("", "030512032027"), "03:05 12/03/2027");
+        assert_eq!(
+            typed("03:05 12/03/2027", "03:05 12/03/20271"),
+            "03:05 12/03/2027"
+        );
+        // Backspace over a separator removes the digit in front of it too.
+        assert_eq!(typed("03:", "03"), "0");
+        assert_eq!(typed("03:05 ", "03:05"), "03:0");
+        assert_eq!(typed("03:05", "03:0"), "03:0");
+        assert_eq!(
+            typed("03:05 12/03/2027", "03:05 12/03/202"),
+            "03:05 12/03/202"
+        );
+        assert_eq!(typed("", "ab 7!"), "7");
+        assert_eq!(typed("", "07:30 14/12/2026").len(), 16);
+        assert!(super::typed("07:30 14/12/2026").is_some());
+        assert!(super::typed("14/12/2026 07:30").is_none());
     }
     #[test]
     fn hide_and_restore_one_exam_including_legacy_choices() {

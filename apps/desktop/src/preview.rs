@@ -27,6 +27,25 @@ pub fn notices() -> Vec<crate::reminders::Notice> {
         ),
     ]
 }
+// Two pinned notices: one still in the recent list and one that has already left it.
+pub fn pinned() -> Vec<crate::reminders::Notice> {
+    let mut list = notices();
+    list.truncate(1);
+    list.push((
+        NaiveDate::from_ymd_opt(2026, 12, 8)
+            .unwrap()
+            .and_hms_opt(20, 0, 0)
+            .unwrap()
+            .and_local_timezone(chrono::Local)
+            .unwrap()
+            .timestamp(),
+        "Bài tập mới".into(),
+        "Báo cáo thực hành số 3\nMạng máy tính · 23:59 ngày 20/12".into(),
+        "".into(),
+        "Nộp báo cáo PDF kèm ảnh chụp kết quả.".into(),
+    ));
+    list
+}
 pub const COURSES: [&str; 5] = [
     "Lập trình nâng cao",
     "Cơ sở dữ liệu",

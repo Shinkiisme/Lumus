@@ -1,0 +1,138 @@
+// Notices the user pinned. The recent list keeps only the last few, so a pinned notice is
+// stored on its own and stays on this machine until it is unpinned.
+use super::*;
+use crate::reminders::Notice;
+
+const MAX: usize = 50;
+
+#[derive(Clone, Debug)]
+pub(super) enum Action {
+    // Pin or unpin the n-th notice of the recent list.
+    Recent(usize),
+    // Unpin the n-th pinned notice.
+    Unpin(usize),
+    // Pin or unpin the notice open in the reader.
+    Reading,
+    Show(bool),
+}
+pub(super) struct State {
+    list: Vec<Notice>,
+    pub show: bool,
+}
+impl State {
+    pub(super) fn new(preview: bool) -> Self {
+        Self {
+            list: if preview {
+                preview::pinned()
+            } else {
+                reminders::pinned()
+            },
+            show: false,
+        }
+    }
+    pub(super) fn list(&self) -> &[Notice] {
+        &self.list
+    }
+    pub(super) fn has(&self, notice: &Notice) -> bool {
+        self.list.contains(notice)
+    }
+}
+
+impl App {
+    pub(super) fn pin_action(&mut self, action: Action) -> Task<Msg> {
+        let notice = match action {
+            Action::Show(on) => {
+                self.pins.show = on;
+                self.alerts.editing = false;
+                self.page = Page::Inbox;
+                self.suggestion = None;
+                self.picker = None;
+                self.enter_page();
+                return widget::operation::snap_to(
+                    "book",
+                    widget::operation::RelativeOffset::START,
+                );
+            }
+            Action::Recent(n) => self.notices.get(n).cloned(),
+            Action::Unpin(n) => self.pins.list.get(n).cloned(),
+            Action::Reading => self.reading.clone(),
+        };
+        if let Some(notice) = notice {
+            self.toggle_pin(notice)
+        }
+        Task::none()
+    }
+    fn toggle_pin(&mut self, notice: Notice) {
+        let mut next = self.pins.list.clone();
+        if let Some(i) = next.iter().position(|n| *n == notice) {
+            next.remove(i);
+        } else if next.len() >= MAX {
+            self.error = Some(format!(
+                "Chỉ ghim được tối đa {MAX} thông báo. Hãy bỏ ghim bớt."
+            ));
+            return;
+        } else {
+            next.push(notice);
+            // Newest first, like the recent list.
+            next.sort_by_key(|n| std::cmp::Reverse(n.0));
+        }
+        if !self.preview
+            && let Err(error) = reminders::save_pinned(&next)
+        {
+            self.error = Some(error.into());
+            return;
+        }
+        self.error = None;
+        self.pins.list = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> App {
+        let (mut app, _) = App::new(true);
+        app.pins.list.clear();
+        app.notices = preview::notices();
+        app
+    }
+
+    #[test]
+    fn a_pinned_notice_outlives_the_recent_list_until_it_is_unpinned() {
+        let mut app = app();
+        let _ = app.pin_action(Action::Recent(1));
+        let _ = app.pin_action(Action::Recent(0));
+        // Newest first, whatever the order of pinning.
+        let times: Vec<_> = app.pins.list().iter().map(|n| n.0).collect();
+        assert!(times[0] > times[1]);
+        let kept = app.notices[0].clone();
+        app.notices.clear();
+        assert!(app.pins.has(&kept) && app.pins.list().len() == 2);
+        let _ = app.pin_action(Action::Unpin(0));
+        assert!(!app.pins.has(&kept) && app.pins.list().len() == 1);
+    }
+
+    #[test]
+    fn the_reader_and_the_recent_list_toggle_the_same_pin() {
+        let mut app = app();
+        app.reading = Some(app.notices[0].clone());
+        let _ = app.pin_action(Action::Reading);
+        assert!(app.pins.has(&app.notices[0]));
+        let _ = app.pin_action(Action::Recent(0));
+        assert!(app.pins.list().is_empty());
+    }
+
+    #[test]
+    fn pinning_stops_at_the_limit_and_says_so() {
+        let mut app = app();
+        app.notices = (0..=MAX as i64)
+            .map(|at| (at, "Bài tập mới".into(), "Lab".into(), "".into(), "".into()))
+            .collect();
+        for n in 0..=MAX {
+            let _ = app.pin_action(Action::Recent(n));
+        }
+        assert_eq!(app.pins.list().len(), MAX);
+        assert!(app.error.is_some());
+    }
+}

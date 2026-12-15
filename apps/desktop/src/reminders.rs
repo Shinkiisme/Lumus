@@ -167,6 +167,19 @@ fn summary(batch: &[Notice]) -> Option<(String, String)> {
     }
 }
 
+pub fn pinned() -> Vec<Notice> {
+    read_notices(&data_dir().join("pinned.json"))
+}
+pub(crate) fn save_pinned(list: &[Notice]) -> Result<()> {
+    write_notices(&data_dir().join("pinned.json"), list)
+}
+fn write_notices(path: &std::path::Path, list: &[Notice]) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|_| STATE_ERROR)?;
+    }
+    save(path, &serde_json::to_vec(list).map_err(|_| STATE_ERROR)?)
+}
+
 pub fn recent() -> Vec<Notice> {
     read_notices(&data_dir().join("notices.json"))
 }
@@ -643,6 +656,26 @@ mod tests {
         let all = read_notices(&path);
         fs::remove_file(&path).unwrap();
         assert_eq!((all.len(), all[0].0, all[4].0), (5, 11, 7));
+    }
+    #[test]
+    fn pinned_notices_round_trip_and_ignore_the_recent_limit() {
+        let dir = std::env::temp_dir().join(format!("cf-pins-{}", std::process::id()));
+        let path = dir.join("pinned.json");
+        let list: Vec<Notice> = (0..KEPT as i64 + 3)
+            .map(|at| {
+                (
+                    at,
+                    "Sắp đến hạn".into(),
+                    "Lab".into(),
+                    "".into(),
+                    "Nội dung".into(),
+                )
+            })
+            .collect();
+        write_notices(&path, &list).unwrap();
+        let read = read_notices(&path);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(read, list);
     }
     #[test]
     fn notice_content() {

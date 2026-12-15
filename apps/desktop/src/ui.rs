@@ -10,6 +10,8 @@ mod mcp_settings;
 pub(crate) mod news;
 #[path = "notification_settings.rs"]
 mod notification_settings;
+#[path = "pins.rs"]
+mod pins;
 #[path = "submission_ui.rs"]
 mod submission_ui;
 #[path = "update.rs"]
@@ -44,6 +46,9 @@ use std::{
 };
 
 const PAGE_SIZE: usize = 16;
+const AUTHOR: &str = "Shinkii";
+// People who tested before release, shown in Settings and the README.
+const TESTERS: &[&str] = &[];
 const FONT: Font = Font::with_name("Geist");
 const BOLD: Font = Font {
     weight: font::Weight::Semibold,
@@ -63,6 +68,8 @@ enum Msg {
     Submit(submission_ui::Action),
     Guide(guide::Action),
     Update(update::Action),
+    Pins(pins::Action),
+    ReadPinned(usize),
     Feedback(feedback::Action),
     Alerts(notification_settings::Action),
     External(Option<String>),
@@ -174,6 +181,7 @@ struct App {
     submission: Option<submission_ui::Flow>,
     guide: guide::Guide,
     update: update::State,
+    pins: pins::State,
     feedback: feedback::State,
     ai: mcp_settings::Settings,
     picker: Option<Picker>,
@@ -585,6 +593,7 @@ impl App {
         let mut app = Self {
             guide: guide::Guide::new(preview),
             update: update::State::new(preview),
+            pins: pins::State::new(preview),
             feedback: feedback::State::default(),
             ai: mcp_settings::Settings::default(),
             submission: None,
@@ -725,6 +734,7 @@ impl App {
         self.picker = None;
         self.alerts.editing = false;
         self.page = Page::Inbox;
+        self.pins.show = false;
         self.detail = None;
         self.reading = self
             .notices
@@ -891,6 +901,7 @@ impl App {
         match msg {
             Msg::AiSettings(action) => return self.ai_action(action),
             Msg::Update(action) => return self.update_action(action),
+            Msg::Pins(action) => return self.pin_action(action),
             Msg::Feedback(action) => return self.feedback_action(action),
             Msg::Ai(request) => {
                 if self.guide.visible() || self.preview || !request.ticket.valid() {
@@ -917,6 +928,12 @@ impl App {
             }
             Msg::Read(n) => {
                 if let Some(notice) = self.notices.get(n) {
+                    return self.capture(Overlay::Reader(notice.clone()));
+                }
+                return Task::none();
+            }
+            Msg::ReadPinned(n) => {
+                if let Some(notice) = self.pins.list().get(n) {
                     return self.capture(Overlay::Reader(notice.clone()));
                 }
                 return Task::none();
@@ -1345,6 +1362,7 @@ impl App {
             }
             Msg::Inbox => {
                 self.alerts.editing = false;
+                self.pins.show = false;
                 self.suggestion = None;
                 self.page = if self.page == Page::Inbox {
                     Page::Agenda
@@ -2908,7 +2926,8 @@ impl App {
                 .into()
             ]),
             self.update_setting(c),
-            uninstall.padding([8, 10])
+            uninstall.padding([8, 10]),
+            self.about(c)
         ]
         .spacing(if !short {
             20
@@ -2918,6 +2937,39 @@ impl App {
             10
         })
         .max_width(680)
+    }
+    // Who made the app and who helped test it, at the foot of Settings.
+    fn about(&self, p: Colors) -> El<'static> {
+        let thanks = if TESTERS.is_empty() {
+            "Cảm ơn các bạn đã dùng thử và góp ý để CourseFlow tốt hơn.".to_owned()
+        } else {
+            format!(
+                "Cảm ơn các bạn đã dùng thử và góp ý: {}.",
+                TESTERS.join(", ")
+            )
+        };
+        column![
+            label(
+                format!("CourseFlow {} · © 2026 {AUTHOR}", env!("CARGO_PKG_VERSION")),
+                13,
+                p.muted
+            ),
+            label(thanks, 13, p.muted),
+            p.btn(
+                row![
+                    label("Mã nguồn trên GitHub", 13, p.blue),
+                    icon("open", 13, p.blue)
+                ]
+                .spacing(6)
+                .align_y(Center),
+                Msg::Open("https://github.com/Shinkiisme/courseflow".into()),
+                CLEAR
+            )
+            .padding([4, 0])
+        ]
+        .spacing(4)
+        .padding([0, 10])
+        .into()
     }
     fn picker_list(&self, p: Colors, picker: Picker) -> Column<'static, Msg> {
         let height = if self.height < 560. { 56 } else { 64 };
@@ -3083,25 +3135,67 @@ impl App {
     fn recent(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.entrance(stage(t, 0));
         let title = self.inbox_header(p);
-        if self.notices.is_empty() {
+        let pinned = self.pins.show;
+        let list = if pinned {
+            self.pins.list()
+        } else {
+            &self.notices
+        };
+        if list.is_empty() {
+            let (symbol, heading, hint) = if pinned {
+                (
+                    "pin",
+                    "Chưa ghim thông báo nào",
+                    "Bấm biểu tượng ghim ở thông báo quan trọng để giữ lại trên máy.",
+                )
+            } else {
+                (
+                    "bell",
+                    "Chưa có thông báo nào",
+                    "Nhắc hạn và bài mới sẽ hiện ở đây",
+                )
+            };
             return column![
                 container(title).center_y(48),
                 space().height(20),
-                self.state_block(
-                    p,
-                    "bell",
-                    "Chưa có thông báo nào",
-                    Some("Nhắc hạn và bài mới sẽ hiện ở đây".into()),
-                    None
-                )
+                self.state_block(p, symbol, heading, Some(hint.into()), None)
             ]
             .width(Fill);
         }
-        let mut list = column![container(title).center_y(48)].width(Fill);
+        let mut page = column![container(title).center_y(48)].width(Fill);
+        if let Some(message) = self.error.as_deref() {
+            page = page.push(space().height(8)).push(self.notice(p, message));
+        }
+        if pinned {
+            page = page.push(space().height(4)).push(label(
+                "Lưu trên máy cho đến khi bạn bỏ ghim.",
+                14,
+                p.muted,
+            ));
+        }
+        let read: fn(usize) -> Msg = if pinned { Msg::ReadPinned } else { Msg::Read };
+        let pin: fn(usize) -> pins::Action = if pinned {
+            pins::Action::Unpin
+        } else {
+            pins::Action::Recent
+        };
+        page.push(self.notice_groups(colors, t, list, read, pin))
+    }
+    // The notices of each day, every row opening the reader and carrying its pin.
+    fn notice_groups<'a>(
+        &self,
+        colors: Colors,
+        t: f32,
+        list: &'a [Notice],
+        read: fn(usize) -> Msg,
+        pin: fn(usize) -> pins::Action,
+    ) -> Column<'a, Msg> {
+        let p = colors.entrance(stage(t, 0));
+        let mut page = Column::new().width(Fill);
         let stamp = |at| chrono::DateTime::from_timestamp(at, 0).map(|t| t.with_timezone(&Local));
         let date = |at| stamp(at).map(|t| t.date_naive());
         let mut index = 0;
-        for day in self.notices.chunk_by(|a, b| date(a.0) == date(b.0)) {
+        for day in list.chunk_by(|a, b| date(a.0) == date(b.0)) {
             let name = date(day[0].0).map_or_else(
                 || "Khác".into(),
                 |day| match (self.now.date() - day).num_days() {
@@ -3111,7 +3205,8 @@ impl App {
                 },
             );
             let mut rows = Vec::new();
-            for (i, (at, kind, body, _, _)) in day.iter().enumerate() {
+            for (i, notice) in day.iter().enumerate() {
+                let (at, kind, body, _, _) = notice;
                 let alpha = row_stage(t, index);
                 let p = colors.fade(alpha);
                 let time = stamp(*at).map_or_else(String::new, |t| t.format("%H:%M").to_string());
@@ -3126,26 +3221,38 @@ impl App {
                 if i == 0 || day[i - 1].1 != *kind {
                     item = item.push(label(kind, 12, p.muted).font(BOLD));
                 }
+                let pinned = self.pins.has(notice);
+                let pin = p.tip(
+                    p.btn(
+                        icon("pin", 16, if pinned { p.blue } else { p.muted }),
+                        Msg::Pins(pin(index)),
+                        CLEAR,
+                    )
+                    .padding([4, 6]),
+                    if pinned { "Bỏ ghim" } else { "Ghim" },
+                );
                 let content = row![
                     entry,
-                    container(label(time, 14, p.muted)).padding(padding::top(1))
+                    row![label(time, 14, p.muted), pin]
+                        .spacing(8)
+                        .align_y(Center)
                 ]
                 .spacing(16);
                 rows.push(
-                    p.settings_btn(item.push(content), Msg::Read(index))
+                    p.settings_btn(item.push(content), read(index))
                         .width(Fill)
                         .padding(row_padding(13., 14., alpha))
                         .into(),
                 );
                 index += 1;
             }
-            list = list
+            page = page
                 .push(space().height(18))
                 .push(label(name, 16, p.ink).font(BOLD))
                 .push(space().height(8))
                 .push(p.settings_group(rows));
         }
-        list
+        page
     }
     fn timeline<'a>(&self, colors: Colors, rows: &[&'a Item], shown: usize, t: f32) -> El<'a> {
         let mut list = Column::new().width(Fill);
@@ -3564,6 +3671,7 @@ impl App {
     }
     fn reader<'a>(&self, p: Colors, notice: &'a Notice) -> El<'a> {
         let (_, kind, body, link, content) = notice;
+        let pinned = self.pins.has(notice);
         let (title, source) = body.split_once('\n').unwrap_or((body, ""));
         let text = if content.is_empty() {
             "Không có nội dung."
@@ -3573,9 +3681,25 @@ impl App {
         let header = p.heading(
             column![
                 label(title, 22, p.ink).font(BOLD),
-                row![icon("bell", 16, p.muted), label(kind, 14, p.muted)]
-                    .spacing(8)
-                    .align_y(Center)
+                row![
+                    icon("bell", 16, p.muted),
+                    label(kind, 14, p.muted),
+                    p.text_action(
+                        row![
+                            icon("pin", 14, if pinned { p.blue } else { p.muted }),
+                            label(
+                                if pinned { "Bỏ ghim" } else { "Ghim" },
+                                14,
+                                if pinned { p.blue } else { p.muted }
+                            )
+                        ]
+                        .spacing(6)
+                        .align_y(Center),
+                        Msg::Pins(pins::Action::Reading)
+                    )
+                ]
+                .spacing(8)
+                .align_y(Center)
             ]
             .spacing(8),
         );
