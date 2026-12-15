@@ -163,7 +163,9 @@ fn parse(bytes: &[u8]) -> Vec<(String, Exam)> {
     .unwrap_or_default()
 }
 type Schedule = BTreeMap<(String, bool), Vec<Exam>>;
-fn public(faculty: &str, program: &str) -> Result<(Term, Schedule)> {
+// The announcement page that listed each course's exam, by course code and midterm flag.
+type Pages = BTreeMap<(String, bool), String>;
+fn public(faculty: &str, program: &str) -> Result<(Term, Schedule, Pages)> {
     let http = Client::builder()
         .timeout(Duration::from_secs(25))
         .redirect(Policy::custom(|a| {
@@ -197,12 +199,13 @@ fn public(faculty: &str, program: &str) -> Result<(Term, Schedule)> {
         .collect();
     let latest = articles.iter().map(|a| a.0).max().ok_or(NONE)?;
     let mut schedule = Schedule::new();
+    let mut pages = Pages::new();
     let mut visited = BTreeSet::new();
     for (semester, name, url, id) in articles {
         if semester != latest || !applies(&name, faculty, program) || !visited.insert(id) {
             continue;
         }
-        let article = html(url)?;
+        let article = html(url.clone())?;
         let mut files = BTreeSet::new();
         for (file, _) in links(&article) {
             let path = file.path().to_lowercase();
@@ -225,6 +228,9 @@ fn public(faculty: &str, program: &str) -> Result<(Term, Schedule)> {
             #[cfg(test)]
             println!("Article {id}, midterm {mid}, {} rows", rows.len());
             for (code, row) in rows {
+                pages
+                    .entry((code.clone(), mid))
+                    .or_insert_with(|| url.to_string());
                 schedule.entry((code, mid)).or_default().push(row)
             }
         }
@@ -236,7 +242,7 @@ fn public(faculty: &str, program: &str) -> Result<(Term, Schedule)> {
         rows.sort();
         rows.dedup()
     }
-    Ok((latest, schedule))
+    Ok((latest, schedule, pages))
 }
 
 fn course(short: &str) -> Option<(Term, &str, String)> {
@@ -296,8 +302,15 @@ pub(super) struct Slot {
     mid: bool,
     guesses: Vec<String>,
     rows: Vec<Exam>,
+    // The school's announcement for this exam, or empty when it is not known.
+    page: String,
 }
 impl Slot {
+    // Only a page on the school's own site is ever opened.
+    fn page(&self) -> Option<&str> {
+        let url = Url::parse(&self.page).ok()?;
+        (trusted(&url) && self.page.starts_with(&format!("{SOURCE}/"))).then_some(&self.page)
+    }
     fn kind(&self) -> &'static str {
         if self.mid {
             "Giữa kỳ"
@@ -355,7 +368,7 @@ impl Slot {
 
 type Choices = BTreeMap<String, String>;
 type SavedExam = (String, String, String, String);
-type SavedSlot = (String, String, bool, Vec<String>, Vec<SavedExam>);
+type SavedSlot = (String, String, bool, Vec<String>, Vec<SavedExam>, String);
 type Cache = (String, i64, Vec<SavedSlot>);
 fn cache_path() -> std::path::PathBuf {
     platform::data_dir().join("exams.json")
@@ -415,11 +428,12 @@ fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
     };
     let slots = list
         .into_iter()
-        .map(|(key, name, mid, guesses, rows)| Slot {
+        .map(|(key, name, mid, guesses, rows, page)| Slot {
             key,
             name,
             mid,
             guesses,
+            page,
             rows: rows
                 .into_iter()
                 .filter_map(|(date, class, place, teacher)| {
@@ -451,7 +465,7 @@ fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
                     )
                 })
                 .collect();
-            (&s.key, &s.name, s.mid, &s.guesses, exams)
+            (&s.key, &s.name, s.mid, &s.guesses, exams, &s.page)
         })
         .collect();
     if let Ok(bytes) = serde_json::to_vec(&(profile, stamp, rows))
@@ -494,7 +508,7 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
     if !signed {
         return Err(if failed { NETWORK } else { LOGIN });
     }
-    let (semester, mut schedule) = public(faculty, program)?;
+    let (semester, mut schedule, mut pages) = public(faculty, program)?;
     let now = Local::now();
     let mut enrolled = BTreeMap::new();
     for c in courses {
@@ -520,6 +534,7 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
         let key = format!("{}-{}-{code}", semester.0, semester.1);
         for mid in [true, false] {
             let rows = schedule.remove(&(code.clone(), mid)).unwrap_or_default();
+            let page = pages.remove(&(code.clone(), mid)).unwrap_or_default();
             if mid && !midterms {
                 continue;
             }
@@ -529,6 +544,7 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
                 mid,
                 guesses: guesses.clone(),
                 rows,
+                page,
             });
         }
     }
@@ -576,6 +592,7 @@ impl State {
                     mid: false,
                     guesses: vec![row.class.clone()],
                     rows: vec![row.clone()],
+                    page: String::new(),
                 },
                 Slot {
                     key: "MTH00044".into(),
@@ -586,10 +603,20 @@ impl State {
                         class: "24_6".into(),
                         ..row
                     }],
+                    page: String::new(),
                 },
             ],
             ..Self::default()
         }
+    }
+    // The page for the first shown exam that has one, then for any exam, else the archive.
+    fn page_for<'a>(&'a self, shown: &[(&'a Slot, Option<Exam>)]) -> &'a str {
+        shown
+            .iter()
+            .map(|(slot, _)| *slot)
+            .chain(&self.slots)
+            .find_map(Slot::page)
+            .unwrap_or(SOURCE)
     }
     fn filtered(
         &self,
@@ -921,17 +948,6 @@ impl App {
             }
             alpha
         };
-        let source = p
-            .text_action(
-                row![
-                    label("Xem lịch thi gốc", 14, p.blue),
-                    icon("open", 14, p.blue)
-                ]
-                .align_y(Center)
-                .spacing(6),
-                Msg::Open(SOURCE.into()),
-            )
-            .on_press_maybe((!self.preview).then(|| Msg::Open(SOURCE.into())));
         let on_day = |exam: &Option<Exam>| {
             self.day
                 .is_none_or(|day| exam.as_ref().is_some_and(|r| r.at.date() == day))
@@ -940,6 +956,19 @@ impl App {
         visible.retain(|(_, exam)| on_day(exam));
         let mut hidden = self.matching_exams(true);
         hidden.retain(|(_, exam)| on_day(exam));
+        // Open the announcement of the exam the list leads with, not the school's whole archive.
+        let link = state.page_for(&visible);
+        let source = p
+            .text_action(
+                row![
+                    label("Xem lịch thi gốc", 14, p.blue),
+                    icon("open", 14, p.blue)
+                ]
+                .align_y(Center)
+                .spacing(6),
+                Msg::Open(link.into()),
+            )
+            .on_press_maybe((!self.preview).then(|| Msg::Open(link.into())));
         let mut list = Column::new().width(Fill);
         if let Some(message) = state.status {
             list = list.push(self.notice(p, message)).push(space().height(12));
@@ -1221,7 +1250,7 @@ fn exam_events(
                     Local::now().timestamp(),
                     kind.into(),
                     format!("{} · {}\n{when} · {place}", slot.name, slot.kind()),
-                    format!("{SOURCE}#{}", slot.key),
+                    format!("{}#{}", slot.page().unwrap_or(SOURCE), slot.key),
                     content,
                 ),
                 quiet && !(p.has(Urgent) && left <= 7200),
@@ -1618,15 +1647,54 @@ mod tests {
         assert!(url.path().ends_with("THI%20H%C3%93A.xls"));
     }
     #[test]
+    fn the_source_link_opens_the_announcement_of_the_first_exam() {
+        let page = |id: &str| format!("{SOURCE}/{id}-lich-thi-cuoi-ky-hk1-2026-2027");
+        let slot = |key: &str, page: String| Slot {
+            key: key.into(),
+            name: key.into(),
+            mid: false,
+            guesses: vec![],
+            rows: vec![],
+            page,
+        };
+        let mut state = State {
+            slots: vec![
+                slot("a", String::new()),
+                slot("b", page("970")),
+                slot("c", page("971")),
+            ],
+            ..State::default()
+        };
+        let shown = |names: &[usize]| -> Vec<(&Slot, Option<Exam>)> {
+            names.iter().map(|&i| (&state.slots[i], None)).collect()
+        };
+        assert_eq!(state.page_for(&shown(&[2, 1])), page("971"));
+        // A shown exam without a page falls back to another that has one.
+        assert_eq!(state.page_for(&shown(&[0])), page("970"));
+        assert_eq!(state.page_for(&[]), page("970"));
+        // Nothing known, or a page outside the school's site, opens the archive.
+        state.slots = vec![
+            slot("a", String::new()),
+            slot("b", "https://example.com/970".into()),
+            slot("c", "http://ktdbcl.hcmus.edu.vn/x".into()),
+            slot(
+                "d",
+                format!("https://ktdbcl.hcmus.edu.vn.evil.com/{SOURCE}/1"),
+            ),
+        ];
+        assert_eq!(state.page_for(&[]), SOURCE);
+    }
+    #[test]
     #[ignore]
     fn live_public() {
         for (faculty, program) in [("cntt", "chuan"), ("cntt", "clc"), ("hoa", "tcta")] {
-            let (semester, rows) = public(faculty, program).unwrap();
+            let (semester, rows, pages) = public(faculty, program).unwrap();
             println!(
                 "{faculty} {program} {semester:?}: {} exams",
                 rows.values().map(Vec::len).sum::<usize>()
             );
             assert!(!rows.is_empty());
+            assert!(pages.values().all(|p| p.starts_with(SOURCE)));
         }
     }
 }
