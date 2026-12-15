@@ -85,12 +85,6 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 String::new()
             };
             let date = day.format("%d/%m/%Y").to_string();
-            if hints
-                .iter()
-                .any(|h: &Hint| h.date == date && h.time == time)
-            {
-                continue;
-            }
             // Map normalized word positions back to the original accented text.
             let start = text[..m.start() - context.len()].split_whitespace().count();
             let stop = text[..end].split_whitespace().count();
@@ -107,16 +101,37 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 start
             };
             let quote = tokens[start..stop].join(" ");
-            hints.push(Hint {
-                expired,
-                date,
-                time,
-                quote,
-                source: None,
-            });
+            merge(
+                &mut hints,
+                Hint {
+                    expired,
+                    date,
+                    time,
+                    quote,
+                    source: None,
+                },
+            );
         }
     }
     hints
+}
+
+// A date without an hour is the same deadline as that date with one: OCR often
+// misreads the hour ("l1 giờ 30"), so keep the hour from one copy and the page from the other.
+pub(in crate::ui) fn merge(hints: &mut Vec<Hint>, h: Hint) {
+    let same = |old: &&mut Hint| {
+        old.date == h.date && (old.time == h.time || old.time.is_empty() || h.time.is_empty())
+    };
+    let Some(old) = hints.iter_mut().find(same) else {
+        return hints.push(h);
+    };
+    if old.time.is_empty() && !h.time.is_empty() {
+        old.time = h.time;
+        old.expired = h.expired;
+    }
+    if old.source.is_none() {
+        old.source = h.source;
+    }
 }
 
 #[test]
@@ -139,8 +154,31 @@ fn detects_end_dates_and_preserves_missing_hours() {
         "Hạn nộp 14/12/2026. Hạn nộp 14h ngày 15/12/2026. Lễ trao giải 20/12/2026. Hạn cuối 15/12/2026.",
         now,
     );
-    assert_eq!(hits.len(), 3);
-    assert!(hits[0].expired && hits[1].expired && !hits[2].expired);
+    assert_eq!(hits.len(), 2);
+    assert!(hits[0].expired && hits[1].expired);
+    assert_eq!(hits[1].time, "14:00");
+}
+
+#[test]
+fn an_unread_hour_merges_into_the_same_date() {
+    let now = exams::typed("14:00 15/12/2026").unwrap();
+    let mut hints = deadlines(
+        "",
+        "Thời hạn thực hiện: trước 11 giờ 30, ngày 17/11/2026.",
+        now,
+    );
+    for mut h in deadlines(
+        "",
+        "Thời hạn thực hiện: trước l1 giờ 30, ngày 17/11/2026.",
+        now,
+    ) {
+        assert!(h.time.is_empty());
+        h.source = Some(("CCCD · Trang 1".into(), "https://example.com".into()));
+        merge(&mut hints, h);
+    }
+    assert_eq!(hints.len(), 1);
+    assert_eq!(hints[0].time, "11:30");
+    assert!(hints[0].source.is_some());
 }
 
 #[test]

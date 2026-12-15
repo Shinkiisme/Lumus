@@ -543,25 +543,14 @@ impl Post {
         if (has("sau dai hoc") || has("cao hoc")) && !has("sinh vien") && !has("bac dai hoc") {
             return Some("Sau đại học");
         }
-        if let Some(program) = studies.program
-            && !has("cac chuong trinh")
-        {
-            let standard = has("dai tra") || has("chuong trinh chuan") || has("ct chuan");
-            let project = has("chuong trinh de an") || has("ct de an") || has("ctda");
-            let named = [
-                (
-                    TALENT,
-                    has("chuong trinh tai nang") || has("cu nhan tai nang") || has("ct tai nang"),
-                ),
-                (CLC, has("chat luong cao") || has("clc")),
-                (ADVANCED, has("tien tien") || has("apcs")),
-                (ENGLISH, has("tang cuong tieng anh") || has("tcta")),
-                (VIET_PHAP, has("viet phap")),
-            ];
-            let matches = (standard && matches!(program, STANDARD | TALENT))
-                || (project && !matches!(program, STANDARD | TALENT))
-                || named.iter().any(|&(p, found)| found && p == program);
-            if !matches && (standard || project || named.iter().any(|&(_, found)| found)) {
+        if let Some(program) = studies.program {
+            // A title for "các chương trình" or no program at all: the attachments
+            // often name the programs instead (mức thu học phí CTVP, CTTT, CLCAO…).
+            let named = (!has("cac chuong trinh"))
+                .then(|| for_program(text, program))
+                .flatten()
+                .or_else(|| for_program(&self.files, program));
+            if named == Some(false) {
                 return Some("Chương trình khác");
             }
         }
@@ -634,9 +623,41 @@ impl Post {
             if has("tan sinh vien") && year < self.date.year() - 1 {
                 return Some("Tân sinh viên");
             }
+            // Year 4 starts each September; that covers graduating early at 3.5 years.
+            if self.topic == "Tốt nghiệp"
+                && NaiveDate::from_ymd_opt(year + 3, 9, 1).is_some_and(|d| self.date < d)
+            {
+                return Some("Chưa tới năm cuối");
+            }
         }
         None
     }
+}
+
+// Some(true) when the text names the student's program, Some(false) when it
+// names only others, None when it names none.
+fn for_program(text: &str, program: crate::Program) -> Option<bool> {
+    let has = |key: &str| text.contains(key);
+    let standard = has("dai tra") || has("chuong trinh chuan") || has("ct chuan");
+    let project = has("chuong trinh de an") || has("ct de an") || has("ctda");
+    let named = [
+        (
+            TALENT,
+            has("chuong trinh tai nang") || has("cu nhan tai nang") || has("ct tai nang"),
+        ),
+        (CLC, has("chat luong cao") || has("clc")),
+        (ADVANCED, has("tien tien") || has("apcs") || has("cttt")),
+        (ENGLISH, has("tang cuong tieng anh") || has("tcta")),
+        (VIET_PHAP, has("viet phap") || has("ctvp")),
+    ];
+    if !standard && !project && !named.iter().any(|&(_, found)| found) {
+        return None;
+    }
+    Some(
+        (standard && matches!(program, STANDARD | TALENT))
+            || (project && !matches!(program, STANDARD | TALENT))
+            || named.iter().any(|&(p, found)| found && p == program),
+    )
 }
 
 #[derive(Clone, Debug)]
@@ -1620,6 +1641,47 @@ mod tests {
         assert_eq!(reason("DS_K2023-2025.pdf", Some(2024)), None);
         assert_eq!(reason("Danh-sach-K2022.pdf", None), None);
         assert_eq!(reason("Mau-don.docx", Some(2024)), None);
+    }
+
+    #[test]
+    fn attachments_name_the_program_and_graduation_waits_for_year_four() {
+        let studies = Studies {
+            faculty: Some(FACULTIES[0]),
+            program: Some(TALENT),
+            major: None,
+        };
+        let post = |title: &str, files: &str| {
+            let mut post = parse(SAMPLE).unwrap().remove(0);
+            post.words = words(title);
+            post.files = words(files);
+            post
+        };
+        let fees = "Muc-thu-hoc-phi-CTVP.pdf Muc-thu-hoc-phi-CTTT.pdf Muc-thu-hoc-phi-CT-CLCAO.pdf";
+        let all = "Mức thu học phí các chương trình năm học 2026-2027";
+        assert_eq!(
+            post(all, fees).hidden(&studies, None),
+            Some("Chương trình khác")
+        );
+        let with_ours = format!("{fees} Muc-thu-hoc-phi-dai-tra.pdf");
+        assert_eq!(post(all, &with_ours).hidden(&studies, None), None);
+        assert_eq!(post(all, "").hidden(&studies, None), None);
+        // The title outranks a file named after one program.
+        assert_eq!(post("Học phí đại trà", fees).hidden(&studies, None), None);
+
+        let mut graduation = post("Nộp đơn xét hoàn tất chương trình", "");
+        graduation.topic = "Tốt nghiệp";
+        graduation.date = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+        assert_eq!(
+            graduation.hidden(&studies, Some(2024)),
+            Some("Chưa tới năm cuối")
+        );
+        assert_eq!(graduation.hidden(&studies, Some(2023)), None);
+        assert_eq!(graduation.hidden(&studies, None), None);
+        graduation.date = NaiveDate::from_ymd_opt(2026, 8, 31).unwrap();
+        assert_eq!(
+            graduation.hidden(&studies, Some(2023)),
+            Some("Chưa tới năm cuối")
+        );
     }
 
     #[test]

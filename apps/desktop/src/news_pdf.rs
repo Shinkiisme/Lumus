@@ -313,7 +313,7 @@ impl Scan {
             .and_then(|_| fs::read(&path).ok())
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        cache.retain(|e| (0..21600).contains(&now.saturating_sub(e.at)));
+        cache.retain(|e| (0..7 * 24 * 3600).contains(&now.saturating_sub(e.at)));
         if let Some(index) = cache.iter().position(|e| e.article == url) {
             let hit = cache.swap_remove(index);
             return Ok((hit.docs, hit.truncated.then_some(PARTIAL)));

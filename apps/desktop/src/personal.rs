@@ -125,7 +125,8 @@ impl App {
             ..Default::default()
         };
         draft.refresh_hints();
-        let scan = if self.preview || draft.url.is_empty() {
+        // The article already names its deadline, so skip downloading and OCR of attachments.
+        let scan = if self.preview || draft.url.is_empty() || !draft.hints.is_empty() {
             Task::none()
         } else {
             let id = Arc::new(());
@@ -217,13 +218,7 @@ impl App {
                         n.scan = None;
                         n.progress = notice.map(str::to_owned);
                         for h in hints {
-                            if !n
-                                .hints
-                                .iter()
-                                .any(|old| old.date == h.date && old.time == h.time)
-                            {
-                                n.hints.push(h);
-                            }
+                            news_deadlines::merge(&mut n.hints, h);
                         }
                         n.refresh_hints();
                     }
