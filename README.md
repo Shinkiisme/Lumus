@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/home-light.png" alt="Danh sách bài sắp đến hạn xếp theo ngày, lịch tháng và bộ lọc trạng thái (dữ liệu mẫu)">
+  <img src="docs/today.png" alt="Trang Hôm nay: việc cần làm trong ngày, thông báo cần chú ý, việc ngày mai và lịch tháng (dữ liệu mẫu)">
 </p>
 
 CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
@@ -74,6 +74,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 | | |
 |---|---|
+| ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Sau 0 giờ, việc tới 5 giờ sáng vẫn tính cho hôm trước. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
@@ -87,6 +88,8 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. Dòng **Chương trình đào tạo** mở tệp của ngành và khóa bạn trên trang của trường. |
 | 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
 | 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
+
+![Trang Deadline: bài sắp đến hạn xếp theo ngày, lịch tháng và bộ lọc trạng thái (dữ liệu mẫu)](docs/home-light.png)
 
 <table>
   <tr>
@@ -121,7 +124,7 @@ CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập 
 
 | Phím | Việc |
 |---|---|
-| **Ctrl+1 / 2 / 3** | Mở Deadline, Lịch thi, Tin trường |
+| **Ctrl+1 / 2 / 3 / 4** | Mở Hôm nay, Deadline, Lịch thi, Tin trường |
 | **/** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
 | **Esc** | Đóng chi tiết, đóng Cài đặt hoặc xoá tìm kiếm |
 | **Ctrl+O** | Chọn tệp khi nộp bài |

@@ -21,6 +21,8 @@ mod pins;
 mod shots;
 #[path = "submission_ui.rs"]
 mod submission_ui;
+#[path = "today.rs"]
+mod today;
 #[path = "update.rs"]
 mod update;
 use crate::{
@@ -139,12 +141,14 @@ enum Group {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Section(&'static str);
+const TODAY: Section = Section("today");
 const ASSIGNMENTS: Section = Section("assignments");
 const EXAMS: Section = Section("exams");
 const NEWS: Section = Section("news");
 const HEADER: f32 = 76.;
 const NO_MAJOR: &str = "Không chọn ngành";
 const SECTIONS: &[(Section, &str, &str)] = &[
+    (TODAY, "today", "Hôm nay"),
     (ASSIGNMENTS, "draft", "Deadline"),
     (EXAMS, "clock", "Lịch thi"),
     (NEWS, "globe", "Tin trường"),
@@ -277,7 +281,7 @@ fn preferences(section: &str, group: &str) -> (Section, Group) {
     let section = SECTIONS
         .iter()
         .find_map(|&(id, _, _)| (id.0 == key).then_some(id))
-        .unwrap_or(ASSIGNMENTS);
+        .unwrap_or(TODAY);
     let group = if group == "course" {
         Group::Course
     } else {
@@ -481,9 +485,10 @@ fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
         return None;
     }
     match key {
-        "1" => Some(Msg::SectionShortcut(ASSIGNMENTS)),
-        "2" => Some(Msg::SectionShortcut(EXAMS)),
-        "3" => Some(Msg::SectionShortcut(NEWS)),
+        "1" => Some(Msg::SectionShortcut(TODAY)),
+        "2" => Some(Msg::SectionShortcut(ASSIGNMENTS)),
+        "3" => Some(Msg::SectionShortcut(EXAMS)),
+        "4" => Some(Msg::SectionShortcut(NEWS)),
         "," => Some(Msg::Settings),
         _ => None,
     }
@@ -1620,12 +1625,19 @@ impl App {
             }
             Msg::Day(d) => {
                 self.page = Page::Agenda;
+                if self.section == TODAY {
+                    self.section = ASSIGNMENTS;
+                }
                 self.day = (self.day != Some(d)).then_some(d);
                 self.calendar_date = d;
                 self.show_month = false;
             }
             Msg::Search(q) => {
                 self.page = Page::Agenda;
+                // Search looks through assignments, so typing on Today moves there.
+                if self.section == TODAY && !q.trim().is_empty() {
+                    self.section = ASSIGNMENTS;
+                }
                 let suggest = self.section == ASSIGNMENTS && !q.trim().is_empty();
                 if suggest && self.suggestion.is_none() {
                     self.animate(Change::Suggestions);
@@ -2657,6 +2669,8 @@ impl App {
             column![self.questions(p, t).max_width(760)]
                 .width(Fill)
                 .align_x(Center)
+        } else if self.section == TODAY {
+            self.today_page(p, t)
         } else if self.section == NEWS {
             self.news_list(p, t)
         } else if exams {
@@ -4349,6 +4363,7 @@ mod tests {
     }
     fn many_items() -> App {
         let (mut app, _) = App::new(true);
+        app.section = ASSIGNMENTS;
         let template = app.items[0].clone();
         app.items = (1..=39)
             .map(|id| Item {
@@ -4403,23 +4418,27 @@ mod tests {
         let ctrl = Modifiers::CTRL;
         assert!(matches!(
             shortcut("1", ctrl),
-            Some(Msg::SectionShortcut(ASSIGNMENTS))
+            Some(Msg::SectionShortcut(TODAY))
         ));
         assert!(matches!(
             shortcut("2", ctrl),
-            Some(Msg::SectionShortcut(EXAMS))
+            Some(Msg::SectionShortcut(ASSIGNMENTS))
+        ));
+        assert!(matches!(
+            shortcut("4", ctrl),
+            Some(Msg::SectionShortcut(NEWS))
         ));
         assert!(matches!(shortcut(",", ctrl), Some(Msg::Settings)));
         assert!(shortcut("1", Modifiers::empty()).is_none());
         assert!(shortcut("2", ctrl | Modifiers::SHIFT).is_none());
         assert!(matches!(
             shortcut("3", ctrl),
-            Some(Msg::SectionShortcut(NEWS))
+            Some(Msg::SectionShortcut(EXAMS))
         ));
-        assert!(shortcut("4", ctrl).is_none());
+        assert!(shortcut("5", ctrl).is_none());
         let mut app = many_items();
         app.detail = Some(app.items[0].key());
-        let _ = app.update(shortcut("2", ctrl).unwrap());
+        let _ = app.update(shortcut("3", ctrl).unwrap());
         let _ = app.update(shortcut(",", ctrl).unwrap());
         assert_eq!(app.section, ASSIGNMENTS);
         assert_eq!(app.page, Page::Agenda);
@@ -4433,7 +4452,7 @@ mod tests {
         assert!(app.picker.is_none());
         let _ = app.update(Msg::Settings);
         let _ = app.update(Msg::Pick(Picker::Faculty));
-        let _ = app.update(shortcut("2", ctrl).unwrap());
+        let _ = app.update(shortcut("3", ctrl).unwrap());
         assert_eq!(app.section, EXAMS);
         assert!(app.picker.is_none());
         assert_eq!(app.page, Page::Agenda);

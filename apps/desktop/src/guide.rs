@@ -94,7 +94,7 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Quản lý deadline",
-        "Bấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
+        "Hôm nay gom việc cần làm trong ngày (tính tới 5 giờ sáng hôm sau), bài đã quá hạn, ca thi hôm nay và ngày mai, thông báo chưa đọc và việc của ngày mai. Bấm một dòng để mở bài.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
         "Mở Deadline",
     ),
     (
@@ -119,10 +119,11 @@ const HELP: [(&str, &str, &str); 8] = [
         "Mở Cài đặt",
     ),
 ];
-const KEYS: [(&str, &[&str]); 7] = [
-    ("Deadline", &["Ctrl", "1"]),
-    ("Lịch thi", &["Ctrl", "2"]),
-    ("Tin trường", &["Ctrl", "3"]),
+const KEYS: [(&str, &[&str]); 8] = [
+    ("Hôm nay", &["Ctrl", "1"]),
+    ("Deadline", &["Ctrl", "2"]),
+    ("Lịch thi", &["Ctrl", "3"]),
+    ("Tin trường", &["Ctrl", "4"]),
     ("Cài đặt", &["Ctrl", ","]),
     ("Tìm kiếm", &["/"]),
     ("Quay lại", &["Esc"]),
@@ -190,7 +191,7 @@ impl App {
                     return self.update(Msg::Alerts(notification_settings::Action::Tab(true)));
                 }
                 if (2..=4).contains(&i) && (self.ready() || self.preview) {
-                    return self.update(Msg::Section(SECTIONS[i - 2].0));
+                    return self.update(Msg::Section([ASSIGNMENTS, EXAMS, NEWS][i - 2]));
                 }
             }
             Dismiss => {

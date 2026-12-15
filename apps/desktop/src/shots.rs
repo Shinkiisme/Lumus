@@ -11,7 +11,8 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 8] = [
+const SCENES: [&str; 9] = [
+    "today",
     "home",
     "detail",
     "inbox",
@@ -81,6 +82,8 @@ impl App {
         let key = self.items[0].key();
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
+            "today" => send(self, Msg::Section(TODAY)),
+            "home" => send(self, Msg::Section(ASSIGNMENTS)),
             "detail" => send(self, Msg::Detail(key)),
             "inbox" => send(self, Msg::Inbox),
             "faculty" => {

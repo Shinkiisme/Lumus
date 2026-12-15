@@ -1108,6 +1108,22 @@ impl App {
         };
         self.exams.filtered(self.now, &query, hidden)
     }
+    // Scheduled exams on one day for the Today page: time, subject and details.
+    pub(super) fn exams_on(&self, day: NaiveDate) -> Vec<(NaiveDateTime, &str, String)> {
+        self.exams
+            .filtered(self.now, "", false)
+            .into_iter()
+            .filter_map(|(slot, exam)| {
+                let r = exam.filter(|r| r.at.date() == day)?;
+                let mut details = format!("{} · {}", slot.kind(), r.class);
+                if !r.place.is_empty() {
+                    details.push_str(" · ");
+                    details.push_str(&r.place);
+                }
+                Some((r.at, slot.name.as_str(), details))
+            })
+            .collect()
+    }
     pub(super) fn upcoming(&self) -> Vec<NaiveDateTime> {
         self.matching_exams(false)
             .into_iter()
