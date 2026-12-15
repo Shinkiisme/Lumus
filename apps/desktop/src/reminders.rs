@@ -192,6 +192,19 @@ fn read_notices(path: &std::path::Path) -> Vec<Notice> {
         .unwrap_or_default()
 }
 
+// Drop one notice from the recent list. Hold the reminder lock so a running check
+// cannot write the old list back over this change.
+pub(crate) fn forget(notice: &Notice) -> Result<()> {
+    let _lock = lock()?;
+    let path = data_dir().join("notices.json");
+    let mut all = read_notices(&path);
+    if let Some(i) = all.iter().position(|n| n == notice) {
+        all.remove(i);
+        write_notices(&path, &all)?;
+    }
+    Ok(())
+}
+
 fn record(path: &std::path::Path, notice: Notice) -> Result<()> {
     let mut all = read_notices(path);
     all.insert(0, notice);
@@ -236,8 +249,14 @@ pub fn run() -> Result<()> {
     if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
         eprintln!("{e}");
     }
+    // The timer fires every five minutes; Courses is asked once per chosen interval.
+    let due = sync_due(
+        last_check_seconds(),
+        Local::now().timestamp(),
+        sync_minutes(),
+    );
     for (index, site) in SITES.into_iter().enumerate() {
-        if !active.contains(&site) {
+        if !due || !active.contains(&site) {
             continue;
         }
         let sync_result = login::saved(site).and_then(|token| {
@@ -296,7 +315,56 @@ pub fn run() -> Result<()> {
             eprintln!("{e}");
         }
     }
+    if due && result.is_ok() {
+        // Only a clean run counts, so a stale time in the app points at trouble.
+        let _ = save(
+            &dir.join("last-check"),
+            Local::now().timestamp().to_string().as_bytes(),
+        );
+    }
     result
+}
+
+fn last_check_seconds() -> Option<i64> {
+    fs::read_to_string(data_dir().join("last-check"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+// When the background reminder check last finished cleanly.
+pub fn last_check() -> Option<chrono::NaiveDateTime> {
+    Some(
+        chrono::DateTime::from_timestamp(last_check_seconds()?, 0)?
+            .with_timezone(&Local)
+            .naive_local(),
+    )
+}
+
+// Minutes between Courses refreshes, for the window and the background check alike.
+pub const SYNC_CHOICES: [u32; 5] = [5, 10, 15, 30, 60];
+pub fn sync_minutes() -> u32 {
+    fs::read_to_string(crate::platform::config_dir().join("sync-minutes"))
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .filter(|m| SYNC_CHOICES.contains(m))
+        .unwrap_or(SYNC_CHOICES[0])
+}
+
+// The 90 seconds absorb the timer's drift and the length of the previous run.
+fn sync_due(last: Option<i64>, now: i64, minutes: u32) -> bool {
+    last.is_none_or(|t| t > now || now - t + 90 >= i64::from(minutes) * 60)
+}
+
+#[test]
+fn courses_are_asked_once_per_chosen_interval() {
+    assert!(sync_due(None, 1000, 60));
+    assert!(sync_due(Some(1000 - 295), 1000, 5));
+    assert!(!sync_due(Some(1000 - 295), 1000, 10));
+    assert!(sync_due(Some(1000 - 595), 1000, 10));
+    assert!(!sync_due(Some(1000 - 1800), 1000, 60));
+    assert!(sync_due(Some(2000), 1000, 60));
 }
 
 impl Pending {

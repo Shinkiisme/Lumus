@@ -109,7 +109,7 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Tuỳ chỉnh thông báo",
-        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Mở Gần đây để lọc theo nguồn và đọc lại thông báo trong giờ yên lặng. Chấm xanh chỉ tin chưa đọc. Bấm biểu tượng ghim để giữ thông báo quan trọng trong Đã ghim cho đến khi bạn bỏ ghim.",
+        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Mở Gần đây để lọc theo nguồn và đọc lại thông báo trong giờ yên lặng. Chấm xanh chỉ tin chưa đọc. Bấm biểu tượng thùng rác để xoá riêng một thông báo khỏi Gần đây (bản đã ghim vẫn còn). Bấm biểu tượng ghim để giữ thông báo quan trọng trong Đã ghim cho đến khi bạn bỏ ghim.",
         "Mở Tuỳ chỉnh",
     ),
     ("Phím tắt", "", ""),

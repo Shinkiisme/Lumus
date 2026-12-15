@@ -98,6 +98,7 @@ fn purge(choice: Choice) -> Result<()> {
         "exams.json",
         "exam-check.json",
         "exam-alerts.json",
+        "last-check",
     ] {
         clear(data.join(file))?;
     }
@@ -139,6 +140,7 @@ fn purge(choice: Choice) -> Result<()> {
             "program",
             "alerts.json",
             "off",
+            "sync-minutes",
         ] {
             clear(config.join(name))?;
         }

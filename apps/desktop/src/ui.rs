@@ -72,6 +72,9 @@ enum Msg {
     Update(update::Action),
     Pins(pins::Action),
     ReadPinned(usize),
+    SyncEvery(u32),
+    // Delete the n-th notice of the recent list, leaving any pinned copy.
+    Forget(usize),
     Feedback(feedback::Action),
     Alerts(notification_settings::Action),
     External(Option<String>),
@@ -223,6 +226,11 @@ struct App {
     disconnected: Vec<Site>,
     expired: Vec<Site>,
     synced: Option<NaiveDateTime>,
+    // The background reminder check, which refreshes no list shown here.
+    checked: Option<NaiveDateTime>,
+    sync_minutes: u32,
+    // When the window last asked Courses on its own, so a failure is not retried every minute.
+    refreshed: Option<NaiveDateTime>,
     alerts: notification_settings::Panel,
     notices: Vec<Notice>,
     read: std::collections::BTreeSet<String>,
@@ -659,6 +667,17 @@ impl App {
             disconnected: vec![],
             expired: vec![],
             synced: None,
+            checked: if preview {
+                None
+            } else {
+                reminders::last_check()
+            },
+            sync_minutes: if preview {
+                5
+            } else {
+                reminders::sync_minutes()
+            },
+            refreshed: None,
             alerts: notification_settings::Panel::new(preview),
             filter: None,
             source: "Tất cả",
@@ -826,6 +845,20 @@ impl App {
     fn switch_theme(&mut self) {
         self.dark = !self.dark;
         self.save_setting(theme_path(), if self.dark { "dark" } else { "light" });
+    }
+    // An open window refreshes the list itself, unless the person is in the middle of something.
+    fn refresh_due(&self) -> bool {
+        let now = Local::now().naive_local();
+        let wait = chrono::Duration::minutes(self.sync_minutes.into());
+        let idle = !self.busy
+            && self.ready()
+            && self.submission.is_none()
+            && self.editor.is_none()
+            && self.connecting.is_none()
+            && self.uninstall.is_none();
+        idle && self.sites().iter().any(|s| !self.off.contains(s))
+            && self.synced.is_some_and(|t| now - t >= wait)
+            && self.refreshed.is_none_or(|t| now - t >= wait)
     }
     fn resync(&mut self) -> Task<Msg> {
         self.detail = None;
@@ -1030,6 +1063,20 @@ impl App {
             Msg::Read(n) => {
                 if let Some(notice) = self.notices.get(n) {
                     return self.capture(Overlay::Reader(notice.clone()));
+                }
+                return Task::none();
+            }
+            Msg::Forget(n) => {
+                if let Some(notice) = self.notices.get(n) {
+                    if !self.preview
+                        && let Err(e) = reminders::forget(notice)
+                    {
+                        self.error = Some(e.into());
+                        return Task::none();
+                    }
+                    self.error = None;
+                    self.notices.remove(n);
+                    self.mark_read(vec![]);
                 }
                 return Task::none();
             }
@@ -1311,17 +1358,31 @@ impl App {
                 return self.check_page();
             }
             Msg::Tick => {
+                let mut tasks = vec![];
                 if !self.preview {
                     self.expire_cached(Local::now().naive_local());
                     self.notices = reminders::recent();
+                    self.checked = reminders::last_check();
+                    if self.refresh_due() {
+                        self.refreshed = Some(Local::now().naive_local());
+                        tasks.push(self.update(Msg::Reload));
+                    }
                 }
+                tasks.push(self.check_page());
                 if !self.preview && self.ready() && self.exams.due() {
-                    return Task::batch([
-                        self.check_page(),
-                        self.exam_action(exams::Action::Retry),
-                    ]);
+                    tasks.push(self.exam_action(exams::Action::Retry));
                 }
-                return self.check_page();
+                return Task::batch(tasks);
+            }
+            Msg::SyncEvery(minutes) => {
+                if reminders::SYNC_CHOICES.contains(&minutes) {
+                    self.sync_minutes = minutes;
+                    self.save_setting(
+                        platform::config_dir().join("sync-minutes"),
+                        &minutes.to_string(),
+                    );
+                }
+                return Task::none();
             }
             Msg::MoveSuggestion(step) => {
                 if let Some(index) = self.suggestion {
@@ -2996,7 +3057,14 @@ impl App {
         } else if self.ready() && !enabled {
             "Đã tắt đồng bộ".into()
         } else if let Some(time) = self.synced {
-            self.updated(time)
+            let mut status = self.updated(time);
+            if let Some(check) = self.checked.filter(|c| *c > time) {
+                status.push_str(&format!(
+                    " · Nhắc hạn kiểm tra lúc {}",
+                    check.format("%H:%M")
+                ));
+            }
+            status
         } else {
             "Chưa đồng bộ".into()
         };
@@ -3045,6 +3113,25 @@ impl App {
         let mut note = column![self.assignment_sync(p)].spacing(6);
         if !switches.is_empty() {
             note = note.push(p.settings_group(switches));
+        }
+        if !self.preview && self.ready() {
+            let mut every = Row::new().spacing(4);
+            for m in reminders::SYNC_CHOICES {
+                every = every.push(filter_button(
+                    p,
+                    m.to_string(),
+                    self.sync_minutes == m,
+                    Msg::SyncEvery(m),
+                ));
+            }
+            note = note.push(
+                row![
+                    label("Tự làm mới mỗi (phút)", 14, p.ink),
+                    container(every.wrap()).width(Fill).align_x(iced::Right)
+                ]
+                .spacing(10)
+                .align_y(Center),
+            );
         }
         if SITES.into_iter().any(|site| self.waiting(site)) {
             note = note.push(Row::with_children(self.connect_buttons(p)).spacing(8));
@@ -3466,7 +3553,7 @@ impl App {
                 .then(|| {
                     p.text_action(
                         row![
-                            icon("tick", 15, p.blue),
+                            icon("tick", 16, p.blue),
                             label("Đánh dấu tất cả đã đọc", 13, p.blue)
                         ]
                         .spacing(5)
@@ -3492,7 +3579,8 @@ impl App {
         } else {
             pins::Action::Recent
         };
-        page.push(self.notice_groups(colors, t, list, read, pin))
+        let forget: Option<fn(usize) -> Msg> = (!pinned).then_some(Msg::Forget);
+        page.push(self.notice_groups(colors, t, list, read, pin, forget))
     }
     // The notices of each day, every row opening the reader and carrying its pin.
     fn notice_groups<'a>(
@@ -3502,6 +3590,7 @@ impl App {
         list: &'a [Notice],
         read: fn(usize) -> Msg,
         pin: fn(usize) -> pins::Action,
+        forget: Option<fn(usize) -> Msg>,
     ) -> Column<'a, Msg> {
         let p = colors.entrance(stage(t, 0));
         let mut page = Column::new().width(Fill);
@@ -3548,6 +3637,13 @@ impl App {
                     .padding([4, 6]),
                     if pinned { "Bỏ ghim" } else { "Ghim" },
                 );
+                let forget = forget.map(|forget| {
+                    p.tip(
+                        p.btn(icon("trash", 16, p.muted), forget(index), CLEAR)
+                            .padding([4, 6]),
+                        "Xoá thông báo này",
+                    )
+                });
                 let content = row![
                     entry,
                     row![
@@ -3556,7 +3652,8 @@ impl App {
                             .height(7)
                             .style(move |_| panel(p.blue, 4))),
                         label(time, 14, p.muted),
-                        pin
+                        pin,
+                        forget
                     ]
                     .spacing(8)
                     .align_y(Center)
@@ -4262,6 +4359,26 @@ mod tests {
         assert_eq!(app.filter, Some(Status::Draft));
         let _ = app.update(Msg::Reset);
         assert_eq!(app.filter, None);
+    }
+    #[test]
+    fn only_listed_refresh_intervals_are_accepted() {
+        let mut app = App::new(true).0;
+        let _ = app.update(Msg::SyncEvery(15));
+        assert_eq!(app.sync_minutes, 15);
+        let _ = app.update(Msg::SyncEvery(7));
+        assert_eq!(app.sync_minutes, 15);
+    }
+    #[test]
+    fn forgetting_one_notice_keeps_the_others() {
+        let mut app = App::new(true).0;
+        let (first, second) = (app.notices[0].clone(), app.notices[1].clone());
+        let before = app.notices.len();
+        let _ = app.update(Msg::Forget(0));
+        assert_eq!(app.notices.len(), before - 1);
+        assert_eq!(app.notices[0], second);
+        assert!(!app.notices.contains(&first));
+        let _ = app.update(Msg::Forget(before));
+        assert_eq!(app.notices.len(), before - 1);
     }
     #[test]
     fn page_shortcuts() {
