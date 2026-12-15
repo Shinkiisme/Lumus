@@ -421,9 +421,9 @@ fn registration_rows(text: &str, now: NaiveDateTime, out: &mut Vec<Hint>) {
         let parse = |v: &str| NaiveDate::parse_from_str(v, "%d/%m/%Y").ok();
         if let (Some(start), Some(end)) = (parse(&c[1]), parse(&c[2]))
             && start <= end
-            && end >= now.date()
         {
             out.push(Hint {
+                expired: end < now.date(),
                 date: c[2].to_owned(),
                 time: String::new(),
                 quote: line
@@ -602,11 +602,12 @@ fn table_rows_keep_the_cohort_and_require_a_valid_end_date() {
     let now = exams::typed("10:00 15/12/2026").unwrap();
     let mut rows = Vec::new();
     registration_rows(
-        "Từ 9h | Đến 21n\n05/01/2027 | 05/01/2027 K2025 ĐKHP\n07/01/2027 08/01/2027 Tất cả Điều chỉnh ĐKHP\n01/01/2027 099/01/2027 ĐKHP",
+        "Từ 9h | Đến 21n\n05/01/2027 | 05/01/2027 K2025 ĐKHP\n07/01/2027 08/01/2027 Tất cả Điều chỉnh ĐKHP\n01/01/2027 099/01/2027 ĐKHP\n01/11/2026 06/11/2026 ĐKHP",
         now,
         &mut rows,
     );
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
+    assert!(rows[2].expired);
     assert_eq!(rows[0].date, "05/01/2027");
     assert!(rows[0].time.is_empty());
     let audience = Audience {

@@ -17,8 +17,20 @@ struct NewsDraft {
     touched: bool,
 }
 impl NewsDraft {
+    fn refresh_hints(&mut self) {
+        self.hints.sort_by_key(|h| h.expired);
+        if !self.touched {
+            if self.hints.iter().filter(|h| !h.expired).count() == 1 {
+                self.select(0);
+            } else {
+                self.date.clear();
+                self.time.clear();
+            }
+        }
+    }
+
     fn select(&mut self, index: usize) {
-        if let Some(h) = self.hints.get(index) {
+        if let Some(h) = self.hints.get(index).filter(|h| !h.expired) {
             self.date.clone_from(&h.date);
             self.time.clone_from(&h.time);
         }
@@ -112,9 +124,7 @@ impl App {
             url,
             ..Default::default()
         };
-        if draft.hints.len() == 1 {
-            draft.select(0);
-        }
+        draft.refresh_hints();
         let scan = if self.preview || draft.url.is_empty() {
             Task::none()
         } else {
@@ -215,14 +225,7 @@ impl App {
                                 n.hints.push(h);
                             }
                         }
-                        if !n.touched {
-                            if n.hints.len() == 1 {
-                                n.select(0)
-                            } else if n.hints.len() > 1 {
-                                n.date.clear();
-                                n.time.clear();
-                            }
-                        }
+                        n.refresh_hints();
                     }
                 }
             }
@@ -430,30 +433,44 @@ impl App {
                     .padding([3, 0])
                 })
             };
-            if n.hints.len() > 1 {
-                fields = fields.push(label("Chọn hạn trong tin", 14, p.ink).font(BOLD));
+            if n.hints.len() > 1 || n.hints.first().is_some_and(|h| h.expired) {
                 let mut choices = column![].spacing(4);
                 for (i, h) in n.hints.iter().enumerate() {
-                    let selected = n.date == h.date && (h.time.is_empty() || n.time == h.time);
+                    if i == 0 || h.expired != n.hints[i - 1].expired {
+                        let heading = if h.expired {
+                            label("Đã hết hạn", 14, p.muted)
+                        } else {
+                            label("Chọn hạn trong tin", 14, p.ink)
+                        };
+                        choices = choices.push(heading.font(BOLD));
+                    }
+                    let selected =
+                        !h.expired && n.date == h.date && (h.time.is_empty() || n.time == h.time);
+                    let ink = if h.expired { p.muted } else { p.ink };
                     let at = column![
-                        label(&h.date, 13, if selected { p.blue } else { p.ink }).font(BOLD),
+                        label(&h.date, 13, if selected { p.blue } else { ink }).font(BOLD),
                         (!h.time.is_empty()).then(|| label(&h.time, 12, p.muted))
                     ]
                     .width(84);
-                    let choose = p
-                        .btn(
-                            row![
-                                at,
-                                label(&h.quote, 13, p.ink).width(Fill),
-                                selected.then(|| icon("tick", 15, p.blue))
-                            ]
-                            .align_y(Center)
-                            .spacing(6),
+                    let content = row![
+                        at,
+                        label(&h.quote, 13, ink).width(Fill),
+                        selected.then(|| icon("tick", 15, p.blue))
+                    ]
+                    .align_y(Center)
+                    .spacing(6);
+                    let choose: El<'_> = if h.expired {
+                        container(content).padding([6, 10]).width(Fill).into()
+                    } else {
+                        p.btn(
+                            content,
                             msg(Select(i)),
                             if selected { p.next } else { p.sky },
                         )
                         .padding([6, 10])
-                        .width(Fill);
+                        .width(Fill)
+                        .into()
+                    };
                     let page = h.source.as_ref().map(|(name, link)| {
                         let title = name.rsplit(" · ").next().unwrap_or("PDF").to_owned();
                         let open = p.text_action(
@@ -481,7 +498,9 @@ impl App {
                 ]
                 .spacing(14),
             );
-            if let [h] = n.hints.as_slice() {
+            if let [h] = n.hints.as_slice()
+                && !h.expired
+            {
                 fields = fields.push(label(format!("“{}”", h.quote), 14, p.muted));
                 if let Some(button) = source(h) {
                     fields = fields.push(button);
@@ -493,12 +512,11 @@ impl App {
                     p.muted,
                 ));
             }
-            if n.hints.len() == 1
-                && !n.date.is_empty()
+            if !n.date.is_empty()
                 && n.time.is_empty()
                 && n.hints
                     .iter()
-                    .any(|h| h.date == n.date && h.time.is_empty())
+                    .any(|h| !h.expired && h.date == n.date && h.time.is_empty())
             {
                 fields = fields.push(label(
                     "Chưa xác định được giờ. Bạn nhập thêm giờ đến hạn.",
@@ -779,4 +797,28 @@ fn pdf_results_belong_to_the_open_draft_and_preserve_manual_input() {
     assert_eq!(draft.hints.len(), 1);
     assert_eq!(draft.time, "09:30");
     assert_eq!(draft.date, "24/12/2026");
+}
+
+#[test]
+fn expired_hints_are_visible_but_never_selected() {
+    let now = exams::typed("14:00 15/12/2026").unwrap();
+    let mut draft = NewsDraft {
+        hints: deadlines(
+            "",
+            "Tra cứu học phí đến ngày 06/11/2026. Đóng học phí đến ngày 10/12/2026.",
+            now,
+        ),
+        ..Default::default()
+    };
+    draft.refresh_hints();
+    assert_eq!(draft.hints.len(), 2);
+    assert!(draft.date.is_empty());
+    draft
+        .hints
+        .extend(deadlines("", "Hạn nộp 17h ngày 20/12/2026", now));
+    draft.refresh_hints();
+    assert!(!draft.hints[0].expired);
+    draft.select(1);
+    assert_eq!(draft.date, "20/12/2026");
+    assert_eq!(draft.time, "17:00");
 }

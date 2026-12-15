@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Hint {
     pub(in crate::ui) source: Option<(String, String)>,
+    pub(in crate::ui) expired: bool,
     pub(in crate::ui) date: String,
     pub(in crate::ui) time: String,
     pub(in crate::ui) quote: String,
@@ -49,7 +50,10 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 continue;
             };
             let context = &before[cue.start()..];
-            if context.len() > 100 || context.split_whitespace().any(|w| w == "tu") {
+            if context.len() > 100
+                || context.contains("quyet dinh so ")
+                || context.split_whitespace().any(|w| w == "tu")
+            {
                 continue;
             }
             let Some(day) = NaiveDate::from_ymd_opt(
@@ -59,9 +63,7 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
             ) else {
                 continue;
             };
-            if day < now.date() {
-                continue;
-            }
+            let mut expired = day < now.date();
             let time = BEFORE
                 .captures(before)
                 .or_else(|| AFTER.captures(&text[m.end()..]));
@@ -74,9 +76,7 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 ) else {
                     continue;
                 };
-                if clock <= now {
-                    continue;
-                }
+                expired = clock <= now;
                 if let Some(tail) = AFTER.find(&text[end..]) {
                     end += tail.end();
                 }
@@ -108,6 +108,7 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
             };
             let quote = tokens[start..stop].join(" ");
             hints.push(Hint {
+                expired,
                 date,
                 time,
                 quote,
@@ -132,12 +133,23 @@ fn detects_end_dates_and_preserves_missing_hours() {
     assert_eq!(hits[1].date, "22/12/2026");
     assert!(hits[1].time.is_empty());
     assert_eq!(hits[2].time, "09:15");
-    assert!(
-        deadlines(
-            "Hạn nộp 31/02/2027",
-            "Hạn nộp 14/12/2026. Hạn nộp 13h ngày 15/12/2026. Lễ trao giải 20/12/2026.",
-            now
-        )
-        .is_empty()
+    assert!(hits.iter().all(|h| !h.expired));
+    let hits = deadlines(
+        "Hạn nộp 31/02/2027",
+        "Hạn nộp 14/12/2026. Hạn nộp 14h ngày 15/12/2026. Lễ trao giải 20/12/2026. Hạn cuối 15/12/2026.",
+        now,
     );
+    assert_eq!(hits.len(), 3);
+    assert!(hits[0].expired && hits[1].expired && !hits[2].expired);
+}
+
+#[test]
+fn tuition_deadline_excludes_the_cited_decision_date() {
+    let hits = deadlines(
+        "",
+        "Hạn đóng học phí theo Quyết định số 2165/QĐ-KHTN ngày 26/10/2023 đến ngày 10/12/2026.",
+        exams::typed("14:00 15/12/2026").unwrap(),
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].date, "10/12/2026");
 }
