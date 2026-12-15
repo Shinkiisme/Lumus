@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -28,7 +29,12 @@ jobs:
       - name: Check and package executable
         run: |
           ./target/release/courseflow-poc --help
-          tar -czf target/CourseFlow-Linux-x86_64.tar.gz -C target/release courseflow-poc
+          pkg=target/pkg/CourseFlow-Linux-x86_64
+          mkdir -p $pkg/assets
+          cp target/release/courseflow-poc ../../install.sh ../../LICENSE ../../NOTICE $pkg/
+          cp assets/logo.svg $pkg/assets/
+          cp -r systemd $pkg/
+          tar -czf target/CourseFlow-Linux-x86_64.tar.gz -C target/pkg CourseFlow-Linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: CourseFlow-Linux-x86_64

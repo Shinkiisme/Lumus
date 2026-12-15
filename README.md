@@ -53,9 +53,16 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
 
 ## Cài đặt
 
-**Windows 64-bit** — Mở [lịch sử build Windows](https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml?query=branch%3Amain), chọn lần chạy thành công trên nhánh `main` và tải **CourseFlow-Setup** trong mục **Artifacts**. Giải nén rồi chạy bộ cài.
+**Windows 64-bit** — Tải [CourseFlow-Setup.exe](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe) rồi chạy. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
-**Linux** — Chạy các lệnh sau để cài ứng dụng, lối tắt và tác vụ nhắc hạn.
+**Linux x86_64** — Tải [bản phát hành mới nhất](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz) rồi cài ứng dụng, lối tắt và tác vụ nhắc hạn. Cần glibc 2.39 trở lên.
+
+```sh
+tar -xzf CourseFlow-Linux-x86_64.tar.gz
+./CourseFlow-Linux-x86_64/install.sh
+```
+
+Hoặc build từ mã nguồn, cần thêm Rust stable và thư viện OpenSSL, GIO. Thiếu gì thì script báo lệnh cần cài:
 
 ```sh
 git clone https://github.com/Shinkiisme/courseflow
@@ -63,14 +70,12 @@ cd courseflow
 ./install.sh
 ```
 
-Script build ứng dụng, chép vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Thiếu thư viện nào thì script báo lệnh cần cài. Cài xong có thể xóa thư mục vừa clone.
-
-Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên, Rust stable, OpenSSL, GIO và một kho khóa hỗ trợ Secret Service.
+Cần: Linux dùng systemd 254 trở lên, `notify-send` 0.8 trở lên và một kho khóa hỗ trợ Secret Service.
 
 > [!NOTE]
-> File chạy được build riêng cho CPU của máy đang cài, nên đừng chép nó sang máy khác. Trên máy khác hãy chạy lại `./install.sh`.
+> Bản build từ mã nguồn được tối ưu riêng cho CPU của máy đang cài, nên đừng chép nó sang máy khác. Bản tải từ Releases thì dùng được trên máy khác.
 
-**Cập nhật:** `git pull` rồi chạy lại `./install.sh`.
+**Cập nhật:** tải bản mới rồi cài đè. Với bản build từ mã nguồn, `git pull` rồi chạy lại `./install.sh`.
 
 Để gỡ ứng dụng, vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận **Gỡ CourseFlow**. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Chế độ xem trước không xoá gì.
 

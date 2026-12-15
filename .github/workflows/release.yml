@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/linux.yml
+  windows:
+    uses: ./.github/workflows/windows.yml
+  release:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CourseFlow-Linux-x86_64
+      - uses: actions/download-artifact@v4
+        with:
+          name: CourseFlow-Setup
+      - run: >
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "CourseFlow ${GITHUB_REF_NAME#v}" --notes "$NOTES" --generate-notes
+          CourseFlow-Setup.exe CourseFlow-Linux-x86_64.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            **Windows 64-bit:** tải `CourseFlow-Setup.exe` rồi chạy. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
+
+            **Linux x86_64:** cần glibc 2.39 trở lên (Ubuntu 24.04, Fedora 40, Arch), systemd 254, `notify-send` 0.8, OpenSSL 3 và một kho khóa Secret Service.
+
+            ```sh
+            tar -xzf CourseFlow-Linux-x86_64.tar.gz
+            ./CourseFlow-Linux-x86_64/install.sh
+            ```
