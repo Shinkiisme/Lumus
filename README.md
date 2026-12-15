@@ -69,7 +69,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 </details>
 
-**Cập nhật:** tải bản mới rồi cài đè.
+**Cập nhật:** CourseFlow mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Ứng dụng không tự tải hay tự cài. Tắt ở **Cài đặt → Kiểm tra bản mới**.
 
 **Gỡ cài đặt:** vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì.
 
@@ -195,6 +195,7 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow
 
 - **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
 - **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt và 5 thông báo gần nhất. Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Kiểm tra bản mới** là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Dùng **Cài đặt → Gỡ CourseFlow…** để gỡ ứng dụng và xoá dữ liệu đã lưu trên máy.
 
 ## Phát triển

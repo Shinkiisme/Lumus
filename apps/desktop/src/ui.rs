@@ -10,6 +10,8 @@ pub(crate) mod news;
 mod notification_settings;
 #[path = "submission_ui.rs"]
 mod submission_ui;
+#[path = "update.rs"]
+mod update;
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SITES, Site, Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
@@ -58,6 +60,7 @@ enum Msg {
     AiSettings(mcp_settings::Action),
     Submit(submission_ui::Action),
     Guide(guide::Action),
+    Update(update::Action),
     Alerts(notification_settings::Action),
     External(Option<String>),
     Reload,
@@ -167,6 +170,7 @@ enum Change {
 struct App {
     submission: Option<submission_ui::Flow>,
     guide: guide::Guide,
+    update: update::State,
     ai: mcp_settings::Settings,
     picker: Option<Picker>,
     uninstall: Option<Uninstall>,
@@ -508,6 +512,19 @@ fn mix(a: Color, b: Color, k: f32) -> Color {
     let at = |x: f32, y: f32| x + (y - x) * k;
     Color::from_rgba(at(a.r, b.r), at(a.g, b.g), at(a.b, b.b), at(a.a, b.a))
 }
+// The track and knob of an on/off control, `k` running from 0 (off) to 1 (on).
+fn toggle(p: Colors, k: f32) -> El<'static> {
+    let knob = container(space())
+        .width(16)
+        .height(16)
+        .style(move |_| panel(mix(p.muted, p.paper, k), 8));
+    container(knob)
+        .width(36)
+        .height(20)
+        .padding(padding::left(2. + 16. * k).top(2))
+        .style(move |_| panel(mix(p.hover, p.blue, k), 10))
+        .into()
+}
 fn switch(on: bool) -> Animation<bool> {
     Animation::new(on)
         .duration(Duration::from_millis(180))
@@ -563,6 +580,7 @@ impl App {
         let (section, group) = preferences(&read("section"), &read("group"));
         let mut app = Self {
             guide: guide::Guide::new(preview),
+            update: update::State::new(preview),
             ai: mcp_settings::Settings::default(),
             submission: None,
             preview,
@@ -644,6 +662,7 @@ impl App {
                 app.check_page(),
                 app.start_exams(true),
                 app.start_news(),
+                app.start_update_check(),
             ])
         };
         (app, task)
@@ -851,6 +870,7 @@ impl App {
         }
         match msg {
             Msg::AiSettings(action) => return self.ai_action(action),
+            Msg::Update(action) => return self.update_action(action),
             Msg::Ai(request) => {
                 if self.guide.visible() || self.preview || !request.ticket.valid() {
                     request.ticket.finish("blocked");
@@ -2384,6 +2404,11 @@ impl App {
             .id(id)
             .height(Fill)
         };
+        let book = if let Some(note) = self.update_notice(p) {
+            column![note, book].spacing(12)
+        } else {
+            book
+        };
         let book = if let Some(tip) = self.current_tip(p) {
             column![tip, book].spacing(12)
         } else {
@@ -2720,15 +2745,7 @@ impl App {
                 let n = SITES.iter().position(|s| *s == site).unwrap_or(0);
                 let k = self.switches[n].interpolate(0., 1., self.frame);
                 let on = !self.off.contains(&site);
-                let knob = container(space())
-                    .width(16)
-                    .height(16)
-                    .style(move |_| panel(mix(p.muted, p.paper, k), 8));
-                let track = container(knob)
-                    .width(36)
-                    .height(20)
-                    .padding(padding::left(2. + 16. * k).top(2))
-                    .style(move |_| panel(mix(p.hover, p.blue, k), 10));
+                let track = toggle(p, k);
                 let name = label(site.name, 14, p.ink);
                 let content = row![name, gap(), track].spacing(8).align_y(Center);
                 let msg = Msg::Sync(site, !on);
@@ -2853,6 +2870,7 @@ impl App {
                 .width(Fill)
                 .into()
             ]),
+            self.update_setting(c),
             uninstall.padding([8, 10])
         ]
         .spacing(if !short {
