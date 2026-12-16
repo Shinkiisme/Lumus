@@ -103,6 +103,9 @@ pub(super) fn download(url: &str, limit: u64, seconds: u64) -> Option<Vec<u8>> {
         .get(url)
         .send()
         .ok()?;
+    read_pdf(res, limit)
+}
+pub(in crate::ui) fn read_pdf(res: reqwest::blocking::Response, limit: u64) -> Option<Vec<u8>> {
     if !res.status().is_success() || res.content_length().is_some_and(|n| n > limit) {
         return None;
     }
@@ -111,7 +114,7 @@ pub(super) fn download(url: &str, limit: u64, seconds: u64) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= limit && bytes.starts_with(b"%PDF-")).then_some(bytes)
 }
 
-fn target(link: &str) -> Option<String> {
+pub(in crate::ui) fn target(link: &str) -> Option<String> {
     let url = Url::parse(link).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -144,7 +147,7 @@ fn target(link: &str) -> Option<String> {
     }
 }
 
-fn links(html: &str) -> Vec<(String, String)> {
+pub(in crate::ui) fn links(html: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for anchor in content(html).split("<a ").skip(1) {
         let Some((attrs, body)) = anchor.split_once('>') else {

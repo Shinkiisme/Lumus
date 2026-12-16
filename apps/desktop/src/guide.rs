@@ -1,4 +1,8 @@
 use super::*;
+use iced::advanced::widget::{
+    Id, Operation,
+    operation::{Outcome, Scrollable},
+};
 use iced::widget::column;
 
 #[derive(Clone, Copy, Debug)]
@@ -6,10 +10,17 @@ pub(super) enum Action {
     Help,
     Privacy,
     Replay,
+    Start,
+    RevealStep,
+    ScrollTo(u8, f32, f32),
+    Forward,
+    Back,
+    Skip,
     Close,
     Next,
     Prev,
     Topic(usize),
+    ListScroll(f32),
     Go(usize),
     Demo,
     Dismiss,
@@ -17,18 +28,39 @@ pub(super) enum Action {
 use Action::*;
 #[derive(Default)]
 pub(super) struct Guide {
+    pub(super) step: u8,
+    previous: u8,
+    transition: Option<Animation<bool>>,
+    scroll: Option<(f32, f32, Animation<bool>)>,
     help: bool,
     privacy: bool,
     slide: Option<usize>,
     expanded: Option<usize>,
+    list_y: f32,
     tip: Option<Section>,
     error: Option<&'static str>,
 }
 impl Guide {
+    fn saved_step(value: &str) -> u8 {
+        value
+            .strip_prefix("step-")
+            .and_then(|n| n.parse().ok())
+            .filter(|n| (1..=6).contains(n))
+            .unwrap_or(0)
+    }
     pub(super) fn new(preview: bool) -> Self {
         let dir = platform::config_dir();
         let first = !preview && !dir.join("faculty").exists() && !dir.join("welcome-seen").exists();
+        let step = if preview {
+            0
+        } else {
+            fs::read_to_string(dir.join("welcome-seen"))
+                .ok()
+                .map(|s| Self::saved_step(&s))
+                .unwrap_or(0)
+        };
         Self {
+            step,
             slide: first.then_some(0),
             ..Self::default()
         }
@@ -37,41 +69,38 @@ impl Guide {
         self.help || self.privacy || self.slide.is_some()
     }
     pub(super) fn close(&mut self) {
+        self.step = 0;
+        self.previous = 0;
+        self.transition = None;
+        self.scroll = None;
         self.help = false;
         self.privacy = false;
         self.expanded = None;
+        self.list_y = 0.;
         self.slide = None;
         self.error = None;
     }
 }
 
-const SLIDES: [(&str, &str); 4] = [
+const SLIDES: [(&str, &str); 2] = [
     (
         "Chào bạn đến với CourseFlow",
         "CourseFlow gom deadline trên Courses, thời khoá biểu, lịch thi và tin trường vào một cửa sổ, rồi nhắc bạn trước hạn. Muốn xem trước mà chưa đăng nhập, bấm Thử dữ liệu mẫu.",
     ),
     (
-        "Bước 1: Kết nối Courses",
-        "Mở Cài đặt (bánh răng góc trên bên phải) và chọn khoa. Bấm Kết nối ở trang Courses bạn học. Đăng nhập trên trình duyệt, khi được hỏi có mở CourseFlow không thì chọn Mở.",
-    ),
-    (
-        "Bước 2: Lấy thời khoá biểu",
-        "Mỗi học kỳ, bấm Lấy từ Portal trong Cài đặt một lần rồi đăng nhập Portal HCMUS. Cửa sổ Portal tự ẩn khi xong. Buổi học và ca thi của bạn hiện ở Hôm nay và Lịch thi.",
-    ),
-    (
-        "Mỗi ngày dùng thế nào",
-        "Hôm nay cho biết việc cần làm trong ngày. Bấm một bài để xem hạn và nộp bài. CourseFlow vẫn nhắc hạn khi cửa sổ đã đóng. Chọn lúc nhắc ở biểu tượng chuông, mục Tuỳ chỉnh.",
+        "Thiết lập cùng CourseFlow",
+        "Bắt đầu bằng việc chọn khoa. Sau đó, bạn có thể kết nối Courses để lấy bài tập và Portal để xem lịch học. Bạn có thể đăng nhập sau.",
     ),
 ];
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn bấm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Bạn có thể xoá bản lưu trong từng môn hoặc trong Tài khoản và dữ liệu. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext), và chỉ tìm kế hoạch năm học hoặc chương trình đào tạo khi bạn bấm vào đó. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, CourseFlow không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. CourseFlow nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB, không lưu PDF hay ảnh trang. Việc lọc tin theo từ khoá, theo khóa học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext). Khi đồng bộ, ứng dụng tải PDF kế hoạch năm học và chương trình đào tạo từ trang trường hoặc Google Drive để bạn mở ngoại tuyến. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, CourseFlow không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. Riêng với tệp đính kèm tin trường, CourseFlow nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB rồi bỏ PDF và ảnh trang. Việc lọc tin theo từ khoá, theo khóa học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch CourseFlow trong tài khoản Google của bạn; CourseFlow không đọc được lịch khác.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
@@ -85,15 +114,17 @@ const PRIVACY: [(&str, &str, &str); 4] = [
         "",
     ),
 ];
-const HELP: [(&str, &str, &str); 8] = [
+const SPLIT: f32 = 900.;
+const HELP_TABS: [Section; 4] = [ASSIGNMENTS, EXAMS, NEWS, SUBJECTS];
+const HELP: [(&str, &str, &str); 12] = [
     (
         "Chọn khoa và chương trình học",
-        "Chọn khoa trong Cài đặt. Nếu học Công nghệ Thông tin, chọn thêm chương trình. Bạn có thể bỏ qua ngành. Dòng Chương trình đào tạo trong Cài đặt mở tệp chương trình đào tạo của ngành và khóa bạn trên trang của trường. Muốn xem thử trước khi đăng nhập, hãy mở cửa sổ dữ liệu mẫu.",
+        "1. Mở Cài đặt và chọn khoa bạn đang học. Nếu học tại khoa Công nghệ Thông tin, chọn thêm chương trình học.\n\n2. Chọn ngành nếu bạn muốn tải chương trình đào tạo. Bạn có thể bổ sung ngành sau.\n\n3. Kết nối Courses để CourseFlow xác định khoá nhập học. Khi có PDF phù hợp, bấm Chương trình đào tạo trong Cài đặt để mở bản trên máy.\n\nBạn có thể xem trước giao diện bằng dữ liệu mẫu trước khi đăng nhập.",
         "Thử dữ liệu mẫu",
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "Trong Cài đặt, chọn Kết nối bên cạnh từng trang. Đăng nhập bằng trình duyệt và cho phép mở CourseFlow. Khi phiên hết hạn, chọn Đăng nhập lại. Tắt một trang sẽ ẩn bài và ngừng nhắc hạn từ trang đó. Cũng ở đây, mục Tự làm mới chọn sau bao nhiêu phút danh sách tự cập nhật khi cửa sổ đang mở (5 đến 60 phút). Tác vụ nhắc hạn nền theo cùng chu kỳ.\n\nMỗi học kỳ, bấm Lấy từ Portal một lần rồi đăng nhập Portal HCMUS trong cửa sổ mới (tự giải CAPTCHA). Thời khoá biểu và lịch thi của bạn sẽ hiện ở Hôm nay, lịch bên cạnh và Lịch thi. Chọn Tuần ở đầu lịch để xem thời khoá biểu theo giờ cùng deadline và ca thi, hoặc bấm nút phóng to ở góc lịch để mở lịch lớn giữa màn hình. Khi tin diễn đàn hoặc tin trường báo nghỉ học, học bù hay đổi phòng, Hôm nay sẽ hiện mục Thay đổi lịch: tin rõ ràng được áp dụng ngay và có nút Hoàn tác, tin chưa chắc chờ bạn bấm Áp dụng hoặc Bỏ qua. Lịch vấn đáp, seminar, thuyết trình hay thi riêng giảng viên đăng trên diễn đàn môn học cũng được thêm vào Lịch thi theo cách đó; bài chia nhiều ca theo nhóm thì bạn chọn Áp dụng cho ca của mình. Việc bạn tạo bằng Nhắc tôi về tin này cũng được dời hạn theo cách đó khi trường đăng tin gia hạn hoặc điều chỉnh. Bật tắt từng phần, kể cả việc tự cập nhật và thông báo khi lịch thay đổi, trong Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
+        "1. Mở Cài đặt → Đồng bộ. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở CourseFlow. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Mỗi học kỳ, chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Kiểm tra lịch ở Hôm nay và Lịch thi. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
         "Mở Cài đặt",
     ),
     (
@@ -103,13 +134,33 @@ const HELP: [(&str, &str, &str); 8] = [
     ),
     (
         "Thiết lập lịch thi",
-        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học được thêm vào đây với tên riêng, ví dụ Vấn đáp. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở bài kế hoạch giảng dạy và học tập mới nhất của trường.",
+        "Chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học được thêm vào đây với tên riêng, ví dụ Vấn đáp. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở PDF kế hoạch giảng dạy và học tập đã tải về máy. Khi có bản mới, ứng dụng tự thay bản cũ sau khi tải thành công.",
         "Mở Lịch thi",
     ),
     (
         "Theo dõi tin trường",
         "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khóa khác; khóa lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
         "Mở Tin trường",
+    ),
+    (
+        "Tìm môn và tải tài liệu",
+        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. CourseFlow chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Với liên kết, tệp trên 512 MiB hoặc nội dung không có nút tải, chọn Mở trên Courses.",
+        "Mở Môn học",
+    ),
+    (
+        "Dung lượng và tài liệu kỳ cũ",
+        "Xoá một tệp trong Môn học bằng cách bấm Xoá rồi Xoá trên máy. Bạn có thể tải lại nếu Courses vẫn cho phép. Để xem dung lượng, mở Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải. Nút Xoá tất cả bên cạnh một môn chỉ xoá các tệp của môn đó sau khi bạn xác nhận.\n\nKhi sang kỳ mới, nếu còn tệp của các kỳ trước, chọn Giữ lại để tắt lời nhắc đến kỳ sau. Hoặc chọn Xem và xoá, kiểm tra năm học, đánh dấu từng môn rồi xác nhận số tệp và dung lượng. Không môn nào được chọn sẵn. Tệp chưa rõ kỳ và tệp của kỳ hiện tại hoặc tương lai được giữ lại. Bản trên Courses không thay đổi.",
+        "Mở Tài khoản và dữ liệu",
+    ),
+    (
+        "Chương trình đào tạo và kế hoạch năm học",
+        "Trong Cài đặt, chọn ngành và chương trình học nếu được yêu cầu. Kết nối Courses để CourseFlow xác định khoá nhập học. Khi đủ thông tin, bấm Chương trình đào tạo để mở PDF đúng ngành và khoá.\n\nỞ cuối Lịch thi, bấm Kế hoạch năm học để xem kế hoạch giảng dạy. Tệp này được tải theo chương trình học ngay cả khi chưa biết ngành hoặc khoá.\n\nHai PDF tự tải khi đồng bộ. Khi mất mạng, bấm vào mục tương ứng để mở bản đã lưu. Bản mới chỉ thay bản cũ sau khi tải và kiểm tra xong. Nếu chưa có tệp, kiểm tra mạng rồi bấm lại. Nếu tệp đã tải nhưng không mở được, chọn ứng dụng đọc PDF mặc định trên máy.",
+        "Mở Cài đặt",
+    ),
+    (
+        "Đồng bộ Google Calendar",
+        "1. Trong Cài đặt, tìm Google Calendar và bấm Kết nối. Đăng nhập trong trình duyệt và cấp quyền. Nếu đã đóng trang đăng nhập, bấm Hủy rồi thử lại. Chưa thấy mục này? Hãy hoàn tất chọn khoa và chương trình học, rồi kiểm tra bản CourseFlow có hỗ trợ Google Calendar không.\n\n2. Mở Google Calendar và bật hiển thị lịch CourseFlow. Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới. Thiếu buổi học? Vào Cài đặt → Đồng bộ, chọn Lấy từ Portal hoặc Lấy lại.\n\n3. Các buổi cùng tên môn dùng cùng màu. Có 8 màu cho môn học, nhiều hơn 8 môn có thể trùng màu. Ca thi màu đỏ, hạn nộp màu cam, việc cá nhân màu xám.\n\nĐồng bộ một chiều từ CourseFlow. Sửa sự kiện trên Google có thể bị ghi đè. Nếu quyền Google hết hạn, bấm Kết nối lại. Khi ngắt kết nối, chọn Ngắt và giữ lịch để giữ các sự kiện. Chọn xoá lịch sẽ xoá cả sự kiện bạn tự thêm vào lịch CourseFlow.",
+        "Mở Cài đặt",
     ),
     (
         "Tuỳ chỉnh thông báo",
@@ -128,17 +179,18 @@ const CMD: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl"
 };
-const KEYS: [(&str, &[&str]); 8] = [
+const KEYS: [(&str, &[&str]); 9] = [
     ("Hôm nay", &[CMD, "1"]),
     ("Deadline", &[CMD, "2"]),
     ("Lịch thi", &[CMD, "3"]),
     ("Tin trường", &[CMD, "4"]),
+    ("Môn học", &[CMD, "5"]),
     ("Cài đặt", &[CMD, ","]),
     ("Tìm kiếm", &["/"]),
     ("Quay lại hoặc đóng lịch lớn", &["Esc"]),
     ("Đổi trang trong phần giới thiệu", &["←", "→"]),
 ];
-fn keys(p: Colors) -> El<'static> {
+fn keys(p: Colors, short: bool) -> El<'static> {
     let mut list = Column::new();
     for (i, (name, caps)) in KEYS.into_iter().enumerate() {
         let mut row = Row::new().spacing(4).align_y(Center);
@@ -160,14 +212,274 @@ fn keys(p: Colors) -> El<'static> {
         list = list.push(
             row![label(name, 14, p.ink).width(Fill), row]
                 .align_y(Center)
-                .padding([10, 0]),
+                .padding([if short { 5 } else { 10 }, 0]),
         );
     }
     list.into()
 }
+// Measure after layout so wrapped text and the one-column settings page scroll correctly.
+#[derive(Default)]
+struct RevealTarget {
+    step: u8,
+    current: f32,
+    limit: f32,
+    viewport: Option<iced::Rectangle>,
+    target: Option<iced::Rectangle>,
+}
+impl RevealTarget {
+    fn offset(&self) -> Option<f32> {
+        let (page, target) = (self.viewport?, self.target?);
+        let margin = ((page.height - target.height) / 2.).max(8.);
+        Some((target.y - page.y - margin).max(0.))
+    }
+}
+impl Operation<Msg> for RevealTarget {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation<Msg>)) {
+        visit(self);
+    }
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: iced::Rectangle,
+        content: iced::Rectangle,
+        translation: iced::Vector,
+        _: &mut dyn Scrollable,
+    ) {
+        if id == Some(&Id::new("book")) {
+            self.viewport = Some(bounds);
+            self.current = translation.y;
+            self.limit = (content.height - bounds.height).max(0.);
+        }
+    }
+    fn container(&mut self, id: Option<&Id>, bounds: iced::Rectangle) {
+        if id == Some(&Id::new("setup")) {
+            self.target = Some(bounds);
+        }
+    }
+    fn finish(&self) -> Outcome<Msg> {
+        let Some(y) = self.offset() else {
+            return Outcome::None;
+        };
+        Outcome::Some(Msg::Guide(ScrollTo(
+            self.step,
+            self.current,
+            y.min(self.limit),
+        )))
+    }
+}
+
+impl Guide {
+    pub(super) fn scrolling(&self) -> bool {
+        self.scroll.is_some()
+    }
+
+    pub(super) fn scroll_frame(&mut self, at: Instant) -> Task<Msg> {
+        let Some((from, to, animation)) = &self.scroll else {
+            return Task::none();
+        };
+        let y = animation.interpolate(*from, *to, at);
+        if !animation.is_animating(at) {
+            self.scroll = None;
+        }
+        widget::operation::scroll_to(
+            "book",
+            widget::operation::AbsoluteOffset {
+                x: None,
+                y: Some(y),
+            },
+        )
+    }
+}
+
 impl App {
+    pub(super) fn step_progress(&self) -> f32 {
+        self.guide
+            .transition
+            .as_ref()
+            .map_or(1., |a| a.interpolate(0., 1., self.frame))
+    }
+
+    pub(super) fn setup_page(&mut self) {
+        if !self.ready() && !self.preview {
+            self.guide.step = 1;
+        }
+        if self.guide.step == 4 && !gcal::available() {
+            self.guide.step = 5;
+        }
+        self.page = match self.guide.step {
+            1..=4 => Page::Settings,
+            6 => Page::Inbox,
+            _ => Page::Agenda,
+        };
+        self.alerts.editing = self.guide.step == 6;
+        if self.guide.step == 5 {
+            self.section = TODAY;
+        }
+    }
+
+    fn set_step(&mut self, mut step: u8) -> Task<Msg> {
+        if step == 4 && self.guide.step == 5 && !gcal::available() {
+            step = 3;
+        }
+        if self.guide.step == 4 && self.google_waiting.is_some() {
+            let _ = self.google_action(gcal::Action::Cancel);
+        }
+        let previous = self.guide.step;
+        let page = self.page;
+        self.guide.close();
+        self.guide.tip = None;
+        self.picker = None;
+        self.guide.step = if step > 6 { 0 } else { step };
+        if self.guide.step == 0 {
+            self.page = Page::Agenda;
+            self.alerts.editing = false;
+        } else {
+            self.setup_page();
+        }
+        let seen = if self.guide.step == 0 {
+            "1".to_owned()
+        } else {
+            format!("step-{}", self.guide.step)
+        };
+        self.save_setting(platform::config_dir().join("welcome-seen"), &seen);
+        self.enter_page();
+        self.guide.transition = Some(appear(self.frame, 330, Easing::EaseInOutCubic));
+        if page == self.page && self.page == Page::Settings && previous != 0 {
+            self.guide.previous = previous;
+            Task::none()
+        } else {
+            Task::batch([top(), self.ensure_subjects()])
+        }
+    }
+
+    // Keep the real widget in its page, including its normal messages and hit area.
+    pub(super) fn guided<'a>(&self, p: Colors, step: u8, content: impl Into<El<'a>>) -> El<'a> {
+        let content = content.into();
+        if self.guide.step == 0 {
+            return content;
+        }
+        let t = self.step_progress();
+        if self.guide.step != step {
+            let leaving = step != 0 && self.guide.previous == step;
+            let opacity = if leaving { t } else { 1. };
+            let veil = container(space()).width(Fill).height(Fill).style(move |_| {
+                panel(p.paper.scale_alpha(0.55 * opacity), 12).border(
+                    border::rounded(12)
+                        .width(2)
+                        .color(p.blue.scale_alpha(1. - opacity)),
+                )
+            });
+            return stack![content, opaque(veil)].into();
+        }
+        let target = container(content).padding(4).width(Fill).style(move |_| {
+            panel(p.tint.scale_alpha(t), 14)
+                .border(border::rounded(14).color(p.blue.scale_alpha(t)).width(2))
+        });
+        let group = container(column![target, self.setup_hint(p)].spacing(6)).id("setup");
+        widget::sensor(group)
+            .key((step, self.height as u32))
+            .anticipate(f32::MAX)
+            .on_show(|_| Msg::Guide(RevealStep))
+            .on_resize(|_| Msg::Guide(RevealStep))
+            .into()
+    }
+
+    pub(super) fn setup_hint(&self, p: Colors) -> El<'static> {
+        let step = self.guide.step;
+        let p = p.fade(self.step_progress());
+        let count = if gcal::available() { 6 } else { 5 };
+        let number = if step > 4 { step + count - 6 } else { step };
+        let waiting = SITES.into_iter().any(|s| self.waiting(s));
+        let hint = match step {
+            1 if self.studies.faculty.is_none() => "Bấm Khoa để chọn khoa bạn đang học.",
+            1 if !self.ready() => "Chọn chương trình học. Bạn có thể chọn ngành sau.",
+            1 => "Chọn ngành để tự tải chương trình đào tạo khi xác định được khoá.",
+            2 if self.busy => {
+                "Đang chờ Courses. Nếu trình duyệt mở, hãy đăng nhập và cho phép mở lại CourseFlow."
+            }
+            2 if waiting => "Bấm Kết nối ở trang bạn học, rồi đăng nhập trong trình duyệt.",
+            2 if self.error.is_some() => "Chưa tải được bài tập. Bạn có thể thử lại sau.",
+            2 => "Các trang Courses đang bật đã được kiểm tra.",
+            3 if self.portal.terms.is_empty() => {
+                "Bấm Lấy từ Portal rồi đăng nhập để xem lịch học và lịch thi."
+            }
+            3 => "Kiểm tra học kỳ. Khi sang học kỳ mới, bấm Lấy lại.",
+            4 if self.google_busy => {
+                "Hoàn tất đăng nhập trong trình duyệt hoặc bấm Hủy để thử lại."
+            }
+            4 if self.google.is_some() => {
+                "Đã kết nối. Mở Google Calendar và bật hiển thị lịch CourseFlow."
+            }
+            4 => "Bấm Kết nối nếu bạn muốn xem lịch trên Google Calendar.",
+            5 => match self.section {
+                TODAY => {
+                    "Hôm nay tổng hợp việc sắp tới. Bấm các mục trên thanh điều hướng để xem thử."
+                }
+                SUBJECTS => {
+                    "Chọn môn để xem giảng viên và tải tài liệu. Dùng mũi tên để đổi năm học."
+                }
+                ASSIGNMENTS => "Deadline cho biết bài nào sắp đến hạn và trạng thái nộp.",
+                EXAMS => "Chọn môn để xem ca thi. Kế hoạch năm học nằm cuối trang.",
+                _ => "Tin trường cho phép lọc tin theo chủ đề và tạo lời nhắc.",
+            },
+            _ => "Bật nhận thông báo và chọn chế độ nhắc phù hợp. Thay đổi được lưu tự động.",
+        };
+        let next = match step {
+            2 if waiting || self.busy || self.error.is_some() => "Để sau",
+            3 if self.portal.terms.is_empty() => "Để sau",
+            4 if self.google.is_none() => "Để sau",
+            6 => "Hoàn tất",
+            _ => "Tiếp theo",
+        };
+        let actions = row![
+            (step > 1).then(|| p.text_action(label("Quay lại", 14, p.ink), Msg::Guide(Back))),
+            p.text_action(label("Bỏ qua hướng dẫn", 14, p.muted), Msg::Guide(Skip)),
+            gap(),
+            (step != 1 || self.ready()).then(|| p.btn(
+                label(next, 14, p.blue).font(BOLD),
+                Msg::Guide(Forward),
+                p.tint
+            ))
+        ]
+        .spacing(8)
+        .align_y(Center);
+        column![
+            row![
+                label(format!("Bước {number}/{count}"), 14, p.blue).font(BOLD),
+                label(hint, 14, p.ink).width(Fill)
+            ]
+            .spacing(10),
+            actions
+        ]
+        .spacing(6)
+        .padding([4, if step == 5 { 0 } else { 6 }])
+        .into()
+    }
+
     pub(super) fn guide_action(&mut self, action: Action) -> Task<Msg> {
         match action {
+            RevealStep => {
+                return iced::advanced::widget::operate(RevealTarget {
+                    step: self.guide.step,
+                    ..Default::default()
+                });
+            }
+            ScrollTo(step, from, to) => {
+                if step == self.guide.step && step != 0 && self.picker.is_none() {
+                    self.guide.scroll = None;
+                    if (from - to).abs() >= 1. {
+                        let now = Instant::now();
+                        self.guide.scroll =
+                            Some((from, to, appear(now, 330, Easing::EaseInOutCubic)));
+                        return self.guide.scroll_frame(now);
+                    }
+                }
+                return Task::none();
+            }
+            Start => return self.set_step(1),
+            Skip => return self.set_step(0),
+            Forward => return self.set_step(self.guide.step + 1),
+            Back => return self.set_step(self.guide.step.saturating_sub(1)),
             Help => self.guide.help = true,
             Privacy => {
                 self.guide.privacy = true;
@@ -179,28 +491,54 @@ impl App {
                         Prev if i == 0 => return Task::none(),
                         Prev => self.guide.slide = Some(i - 1),
                         Next if i + 1 < SLIDES.len() => self.guide.slide = Some(i + 1),
+                        Next if !self.guide.help && !self.preview => return self.set_step(1),
                         _ => {
                             self.guide.slide = None;
                             self.save_setting(platform::config_dir().join("welcome-seen"), "1");
                         }
                     }
                 } else if matches!(action, Close) {
+                    if self.width < SPLIT && self.guide.expanded.take().is_some() {
+                        self.animate(Change::Article);
+                        return widget::operation::scroll_to(
+                            "guide-list",
+                            widget::operation::AbsoluteOffset {
+                                x: None,
+                                y: Some(self.guide.list_y),
+                            },
+                        );
+                    }
                     self.guide.close()
                 } else {
                     return Task::none();
                 }
             }
-            Topic(i) => {
-                self.guide.expanded = (self.guide.expanded != Some(i)).then_some(i);
+            ListScroll(y) => {
+                self.guide.list_y = y;
                 return Task::none();
+            }
+            Topic(i) => {
+                self.guide.expanded = Some(i);
+                self.animate(Change::Article);
+                return widget::operation::snap_to(
+                    "guide-article",
+                    widget::operation::RelativeOffset::START,
+                );
             }
             Go(i) => {
                 self.guide.close();
-                if i == 5 {
+                if i == 6 {
+                    return self.update(Msg::Accounts(accounts::Action::Open));
+                }
+                if i == 9 {
                     return self.update(Msg::Alerts(notification_settings::Action::Tab(true)));
                 }
-                if (2..=4).contains(&i) && (self.ready() || self.preview) {
-                    return self.update(Msg::Section([ASSIGNMENTS, EXAMS, NEWS][i - 2]));
+                if (2..=5).contains(&i) && (self.ready() || self.preview) {
+                    let section = HELP_TABS[i - 2];
+                    if section == SUBJECTS && self.subjects.selected() {
+                        let _ = self.subject_action(subjects::Action::Back);
+                    }
+                    return self.update(Msg::Section(section));
                 }
             }
             Dismiss => {
@@ -224,7 +562,7 @@ impl App {
     }
     pub(super) fn section_tip(&mut self, section: Section) {
         self.guide.tip = None;
-        if self.preview || !matches!(section, EXAMS | NEWS) {
+        if self.preview || !matches!(section, EXAMS | NEWS | SUBJECTS) {
             return;
         }
         let path = platform::config_dir().join(format!("tip-{}", section.0));
@@ -237,7 +575,9 @@ impl App {
         if self.page != Page::Agenda || self.guide.tip != Some(self.section) || !self.ready() {
             return None;
         }
-        let hint = if self.section == EXAMS {
+        let hint = if self.section == SUBJECTS {
+            "Đổi năm học bằng mũi tên, chọn học kỳ rồi mở môn để tải tài liệu."
+        } else if self.section == EXAMS {
             "Bấm vào môn để chọn lớp, nhập giờ thi riêng hoặc ẩn kỳ thi."
         } else {
             "Chọn chủ đề để lọc tin. Chuyển sang Tất cả để xem cả tin ngoài nhóm gợi ý."
@@ -262,128 +602,209 @@ impl App {
             return None;
         }
         let t = self.enter.interpolate(0., 1., self.frame);
-        let mut content = if let Some(i) = self.guide.slide {
-            self.walkthrough(p, i, t)
-        } else {
-            let privacy = self.guide.privacy;
-            let mut help = column![
-                row![
-                    p.square("left", Msg::Guide(Close)),
-                    label(
-                        if privacy {
-                            "Quyền riêng tư và dữ liệu"
-                        } else {
-                            "Hướng dẫn sử dụng"
-                        },
-                        if self.width < 850. { 22 } else { 28 },
-                        p.ink
-                    )
-                    .font(BOLD)
-                    .width(Fill),
-                    (!privacy).then(|| p
-                        .text_action(label("Xem lại giới thiệu", 14, p.blue), Msg::Guide(Replay)))
-                ]
-                .align_y(Center)
-                .spacing(8),
-            ]
-            .spacing(if self.height < 560. { 12 } else { 18 });
-            let (entries, icons, groups): (_, &[&str], &[_]) = if privacy {
-                help = help.push(label("CourseFlow lấy thông tin từ trường và lưu một bản trên máy này. Bạn có thể tắt đồng bộ từng trang trong Cài đặt.",16,p.muted));
-                (
-                    &PRIVACY[..],
-                    &["db", "globe", "shield", "trash"],
-                    &[
-                        ("Dữ liệu học tập", 0..2),
-                        ("Đăng nhập và xoá dữ liệu", 2..4),
-                    ],
-                )
-            } else {
-                (
-                    &HELP[..],
-                    &[
-                        "cap",
-                        "refresh",
-                        "hourglass",
-                        "exam",
-                        "news",
-                        "bell",
-                        "command",
-                        "help",
-                    ],
-                    &[("Bắt đầu", 0..2), ("Học tập", 2..6), ("Trợ giúp", 6..8)],
-                )
-            };
-            for (heading, topics) in groups.iter().cloned() {
-                let mut rows = Vec::new();
-                for i in topics {
-                    let (name, copy, action) = entries[i];
-                    let expanded = self.guide.expanded == Some(i);
-                    let accent = if expanded { p.blue } else { p.muted };
-                    let toggle = p
-                        .settings_btn(
-                            row![
-                                icon(icons[i], 16, accent),
-                                label(name, 16, if expanded { p.blue } else { p.ink }).width(Fill),
-                                crate::icons::rotated_icon(
-                                    "right",
-                                    16,
-                                    accent,
-                                    if expanded { 90. } else { 0. }
-                                )
-                            ]
-                            .align_y(Center)
-                            .spacing(12),
-                            Msg::Guide(Topic(i)),
-                        )
-                        .padding([if self.height < 560. { 9 } else { 11 }, 14])
-                        .width(Fill);
-                    let mut topic = column![toggle];
-                    if expanded {
-                        let mut answer = column![].spacing(10);
-                        answer = if copy.is_empty() {
-                            answer.push(keys(p))
-                        } else {
-                            answer.push(label(copy, 14, p.muted))
-                        };
-                        if !action.is_empty() {
-                            let action = if (2..=4).contains(&i) && !self.ready() && !self.preview {
-                                "Thiết lập thông tin học tập"
-                            } else {
-                                action
-                            };
-                            answer = answer.push(p.btn(
-                                label(action, 14, p.blue).font(BOLD),
-                                Msg::Guide(if i == 0 { Demo } else { Go(i) }),
-                                p.tint,
-                            ));
-                        }
-                        topic = topic.push(
-                            container(answer).padding(padding::left(42).right(28).bottom(14)),
-                        );
-                    }
-                    rows.push(topic.into());
-                }
-                help = help.push(
-                    column![
-                        label(heading, 14, p.muted).font(BOLD),
-                        p.settings_group(rows)
-                    ]
-                    .spacing(6),
-                );
+        if let Some(i) = self.guide.slide {
+            let mut content = self.walkthrough(p, i, t);
+            if let Some(error) = self.guide.error {
+                content = content.push(label(error, 14, p.danger));
             }
-            help.max_width(680)
-        };
-        if let Some(error) = self.guide.error {
-            content = content.push(label(error, 14, p.danger));
+            let view = container(content).padding([20, 28]).center_x(Fill);
+            return Some(
+                container(quiet_scroll(view).id("guide"))
+                    .center(Fill)
+                    .style(move |_| panel(p.paper, 0))
+                    .into(),
+            );
         }
-        let view = container(content).padding([20, 28]).center_x(Fill);
-        let page = container(quiet_scroll(view).id("guide"));
-        let page = if self.guide.slide.is_some() {
-            page.center(Fill)
+
+        let privacy = self.guide.privacy;
+        let split = self.width >= SPLIT;
+        let short = self.height < 570.;
+        let compact_list = self.height < 820.;
+        let (entries, icons, groups): (_, &[&str], &[_]) = if privacy {
+            (
+                &PRIVACY[..],
+                &["db", "globe", "shield", "trash"],
+                &[
+                    ("Dữ liệu học tập", 0..2),
+                    ("Đăng nhập và xoá dữ liệu", 2..4),
+                ],
+            )
         } else {
-            page.width(Fill).height(Fill)
+            (
+                &HELP[..],
+                &[
+                    "cap",
+                    "refresh",
+                    "hourglass",
+                    "exam",
+                    "news",
+                    "book",
+                    "db",
+                    "file",
+                    "today",
+                    "bell",
+                    "command",
+                    "help",
+                ],
+                &[
+                    ("Bắt đầu", 0..2),
+                    ("Học tập", 2..5),
+                    ("Môn học và tài liệu", 5..8),
+                    ("Lịch và thông báo", 8..10),
+                    ("Trợ giúp", 10..HELP.len()),
+                ],
+            )
         };
-        Some(page.style(move |_| panel(p.paper, 0)).into())
+        let active = self
+            .guide
+            .expanded
+            .filter(|i| *i < entries.len())
+            .or(split.then_some(0));
+        let title = if privacy {
+            "Quyền riêng tư và dữ liệu"
+        } else {
+            "Hướng dẫn sử dụng"
+        };
+        let mut header = row![
+            p.square("left", Msg::Guide(Close)),
+            label(title, if split { 26 } else { 22 }, p.ink)
+                .font(BOLD)
+                .width(Fill),
+        ]
+        .align_y(Center)
+        .spacing(8);
+        let mut topics = Column::new()
+            .spacing(if compact_list { 10 } else { 15 })
+            .width(Fill);
+        if !privacy && (split || active.is_none()) {
+            let actions = row![
+                p.text_action(label("Xem lại giới thiệu", 14, p.blue), Msg::Guide(Replay)),
+                (!self.preview).then(|| p.btn(
+                    label("Hướng dẫn từng bước", 14, p.blue).font(BOLD),
+                    Msg::Guide(Start),
+                    p.tint
+                ))
+            ]
+            .spacing(6)
+            .align_y(Center);
+            if split {
+                header = header.push(actions);
+            } else {
+                topics = topics.push(actions);
+            }
+        }
+        let progress = self
+            .transition(Change::Article)
+            .min(glide(short_progress(t)));
+        let c = p.fade(0.35 + 0.65 * progress);
+        let mut panes = row![].spacing(24).height(Fill);
+        if split || active.is_none() {
+            let nav = if split { p } else { c };
+            for (heading, range) in groups.iter().cloned() {
+                let mut list =
+                    column![container(label(heading, 13, nav.muted).font(BOLD)).padding([3, 10])]
+                        .spacing(2);
+                for i in range {
+                    let selected = active == Some(i);
+                    let ink = if selected { nav.blue } else { nav.ink };
+                    let accent = if selected { nav.blue } else { nav.muted };
+                    let row = row![
+                        icon(icons[i], 16, accent),
+                        label(entries[i].0, 15, ink).width(Fill).font(if selected {
+                            BOLD
+                        } else {
+                            FONT
+                        }),
+                        (!split).then(|| icon("right", 14, nav.muted))
+                    ]
+                    .spacing(10)
+                    .align_y(Center);
+                    list = list.push(
+                        nav.btn(
+                            row,
+                            Msg::Guide(Topic(i)),
+                            if selected { nav.tint } else { CLEAR },
+                        )
+                        .padding([
+                            if short {
+                                7
+                            } else if compact_list {
+                                6
+                            } else {
+                                9
+                            },
+                            10,
+                        ])
+                        .width(Fill),
+                    );
+                }
+                topics = topics.push(list);
+            }
+            let list = vertical_scroll(p, container(topics).padding(padding::right(14).bottom(14)))
+                .id("guide-list")
+                .height(Fill)
+                .on_scroll(|v| Msg::Guide(ListScroll(v.absolute_offset().y)));
+            panes = panes.push(if split {
+                list.width(320)
+            } else {
+                list.width(Fill)
+            });
+        }
+        if split {
+            panes = panes.push(
+                container(space())
+                    .width(1)
+                    .height(Fill)
+                    .style(move |_| panel(p.line, 0)),
+            );
+        }
+        if let Some(i) = active {
+            let (name, copy, action) = entries[i];
+            let mut article = column![label(name, if short { 20 } else { 22 }, c.ink).font(BOLD)]
+                .spacing(16)
+                .width(Fill);
+            if copy.is_empty() {
+                article = article.push(keys(c, short));
+            } else {
+                for paragraph in copy.split("\n\n") {
+                    article = article.push(label(paragraph, 16, c.ink).width(Fill));
+                }
+            }
+            if !action.is_empty() {
+                let action = if (2..=5).contains(&i) && !self.ready() && !self.preview {
+                    "Thiết lập thông tin học tập"
+                } else {
+                    action
+                };
+                article = article.push(c.btn(
+                    label(action, 14, c.blue).font(BOLD),
+                    Msg::Guide(if i == 0 { Demo } else { Go(i) }),
+                    c.tint,
+                ));
+            }
+            let shift = (10. * (1. - progress)).round();
+            let body = container(article)
+                .padding(padding::left(shift).right(24. - shift).top(4).bottom(20))
+                .width(Fill);
+            panes = panes.push(
+                vertical_scroll(p, body)
+                    .id("guide-article")
+                    .height(Fill)
+                    .width(Fill),
+            );
+        }
+        let content = column![header, line(p.line), panes]
+            .spacing(if short { 10 } else { 18 })
+            .height(Fill)
+            .max_width(1060);
+        Some(
+            container(content)
+                .padding([if short { 12 } else { 20 }, if split { 28 } else { 16 }])
+                .center_x(Fill)
+                .height(Fill)
+                .style(move |_| panel(p.paper, 0))
+                .into(),
+        )
     }
     fn walkthrough(&self, p: Colors, i: usize, t: f32) -> Column<'static, Msg> {
         let (title, copy) = SLIDES[i];
@@ -437,7 +858,7 @@ impl App {
                 line(p.line),
                 sample(3, "exam", "Thi Cơ sở dữ liệu", "Ngày mai")
             ],
-            1 => column![
+            _ => column![
                 caption("Ví dụ sau khi đăng nhập"),
                 sample(0, "cap", "Khoa", "Toán – Tin học"),
                 line(p.line),
@@ -450,18 +871,6 @@ impl App {
                 .align_y(Center)
                 .spacing(8)
                 .padding(row_padding(9., 0., row_stage(t, 3)))
-            ],
-            2 => column![
-                caption("Hôm nay (ví dụ)"),
-                sample(0, "today", "Cấu trúc dữ liệu, phòng I92", "07:30"),
-                line(p.line),
-                sample(3, "exam", "Thi Cơ sở dữ liệu", "Thứ Sáu")
-            ],
-            _ => column![
-                caption("Nhắc hạn (ví dụ)"),
-                sample(0, "hourglass", "Lab 05: Cây nhị phân", "21:00"),
-                line(p.line),
-                sample(3, "bell", "Nhắc trước", "1 giờ")
             ],
         }
         .spacing(4)
@@ -513,7 +922,7 @@ impl App {
                         } else if self.guide.help {
                             "Hoàn tất"
                         } else {
-                            "Bắt đầu sử dụng"
+                            "Bắt đầu thiết lập"
                         },
                         14,
                         p.blue
@@ -559,6 +968,103 @@ impl App {
 mod tests {
     use super::*;
     #[test]
+    fn guide_centres_offscreen_controls_without_scrolling_past_the_top() {
+        let mut reveal = RevealTarget::default();
+        assert_eq!(reveal.offset(), None);
+        reveal.viewport = Some(iced::Rectangle {
+            y: 76.,
+            height: 400.,
+            ..Default::default()
+        });
+        for (y, height, expected) in [(96., 100., 0.), (676., 100., 450.), (676., 500., 592.)] {
+            reveal.target = Some(iced::Rectangle {
+                y,
+                height,
+                ..Default::default()
+            });
+            assert_eq!(reveal.offset(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn step_scroll_animates_and_stale_measurements_are_ignored() {
+        let (mut app, _) = App::new(true);
+        let _ = app.guide_action(Start);
+        let _ = app.guide_action(Forward);
+        assert_eq!(app.guide.previous, 1);
+        let _ = app.guide_action(ScrollTo(1, 30., 280.));
+        assert!(!app.guide.scrolling());
+        let _ = app.guide_action(ScrollTo(2, 30., 280.));
+        assert_eq!(app.guide.scrolling(), motion_allowed());
+        let now = Instant::now();
+        if let Some((from, to, animation)) = &app.guide.scroll {
+            let y = animation.interpolate(*from, *to, now + Duration::from_millis(150));
+            assert!(y > *from && y < *to);
+        }
+        let _ = app.update(Msg::Frame(now + Duration::from_secs(1)));
+        assert!(!app.guide.scrolling());
+        assert_eq!(app.step_progress(), 1.);
+    }
+
+    #[test]
+    fn setup_can_resume_go_back_skip_and_finish() {
+        assert_eq!(Guide::saved_step("1"), 0);
+        assert_eq!(Guide::saved_step("step-7"), 0);
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Guide(Start));
+        assert_eq!((app.guide.step, app.page), (1, Page::Settings));
+        let _ = app.update(Msg::Pick(Picker::Faculty));
+        let _ = app.update(Msg::Escape);
+        assert_eq!(app.guide.step, 1);
+        let _ = app.update(Msg::Guide(Forward));
+        let _ = app.update(Msg::Guide(Forward));
+        assert_eq!(app.guide.step, 3);
+        let _ = app.update(Msg::Guide(Forward));
+        if gcal::available() {
+            assert_eq!(app.guide.step, 4);
+            let _ = app.update(Msg::Guide(Forward));
+        }
+        assert_eq!((app.guide.step, app.page), (5, Page::Agenda));
+        let _ = app.update(Msg::Guide(Back));
+        assert_eq!(app.guide.step, if gcal::available() { 4 } else { 3 });
+        let _ = app.update(Msg::Guide(Skip));
+        assert_eq!(app.guide.step, 0);
+        app.guide.step = Guide::saved_step("step-6");
+        app.setup_page();
+        assert!(app.alerts.editing);
+        let _ = app.update(Msg::Guide(Forward));
+        assert_eq!((app.guide.step, app.page), (0, Page::Agenda));
+        assert!(!app.alerts.editing);
+    }
+
+    #[test]
+    fn compact_help_keeps_the_list_position_and_back_returns_to_the_list() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Settings);
+        let _ = app.update(Msg::Resize(Size::new(640., 460.)));
+        let _ = app.update(Msg::Guide(Help));
+        let _ = app.update(Msg::Guide(ListScroll(156.)));
+        for i in [1, 10, 11] {
+            let _ = app.update(Msg::Guide(Topic(i)));
+            assert_eq!(app.guide.expanded, Some(i));
+            assert_eq!(app.transition(Change::Article) < 1., motion_allowed());
+            let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(300)));
+            assert_eq!(app.transition(Change::Article), 1.);
+            assert!(app.guide_view(DARK).is_some());
+            let _ = app.update(Msg::Resize(Size::new(SPLIT, 460.)));
+            assert!(app.guide_view(LIGHT).is_some());
+            let _ = app.update(Msg::Resize(Size::new(SPLIT - 1., 460.)));
+            assert_eq!(app.guide.expanded, Some(i));
+            let _ = app.update(Msg::Escape);
+            assert!(app.guide.help && app.guide.expanded.is_none());
+            assert_eq!(app.guide.list_y, 156.);
+        }
+        let _ = app.update(Msg::Escape);
+        assert!(!app.guide.visible());
+        assert_eq!(app.guide.list_y, 0.);
+    }
+
+    #[test]
     fn privacy_returns_to_settings_without_expanding_help() {
         let (mut app, _) = App::new(true);
         let _ = app.update(Msg::Settings);
@@ -597,7 +1103,7 @@ mod tests {
     #[test]
     fn help_links_and_external_notices_leave_the_guide() {
         let (mut app, _) = App::new(true);
-        for (i, section) in [ASSIGNMENTS, EXAMS, NEWS].into_iter().enumerate() {
+        for (i, section) in [ASSIGNMENTS, EXAMS, NEWS, SUBJECTS].into_iter().enumerate() {
             let _ = app.update(Msg::Settings);
             let _ = app.update(Msg::Guide(Help));
             let _ = app.update(Msg::Guide(Topic(i + 2)));
@@ -605,7 +1111,25 @@ mod tests {
             assert_eq!((app.page, app.section), (Page::Agenda, section));
             assert!(!app.guide.visible());
         }
-        let _ = app.update(Msg::Guide(Go(5)));
+        let _ = app.update(Msg::Settings);
+        for i in 0..HELP.len() {
+            let _ = app.update(Msg::Guide(Help));
+            let _ = app.update(Msg::Guide(Topic(i)));
+            assert!(app.guide_view(LIGHT).is_some());
+            let _ = app.update(Msg::Guide(Close));
+        }
+        let _ = app.update(Msg::Guide(Help));
+        let _ = app.update(Msg::Guide(Go(6)));
+        assert!(app.accounts.is_some() && !app.guide.visible());
+        let _ = app.update(Msg::Escape);
+        for i in [7, 8] {
+            let _ = app.update(Msg::Guide(Help));
+            let _ = app.update(Msg::Guide(Go(i)));
+            assert_eq!(app.page, Page::Settings);
+            assert!(!app.guide.visible());
+        }
+        let _ = app.update(Msg::Guide(Help));
+        let _ = app.update(Msg::Guide(Go(9)));
         assert_eq!(app.page, Page::Inbox);
         assert!(app.alerts.editing);
         app.guide.slide = Some(2);

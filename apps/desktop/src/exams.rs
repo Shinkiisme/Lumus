@@ -65,17 +65,18 @@ fn pick_plan(html: &str, program: &str) -> Option<String> {
             && url.host_str() == base.host_str()
             && url.port().is_none()
             && url.username().is_empty()
+            && url.password().is_none()
             && url.path().len() > 1
             && !url.path().starts_with("/tag/"))
         .then(|| url.into())
     })
 }
-// Falls back to the list of plans, which is still the right place to look.
-fn plan_link(program: &str) -> String {
-    school_page(PLANS)
-        .ok()
-        .and_then(|html| pick_plan(&html, program))
-        .unwrap_or_else(|| PLANS.into())
+pub(super) fn plan_link(program: &str) -> Option<String> {
+    let post = pick_plan(&school_page(PLANS).ok()?, program)?;
+    let html = school_page(&post).ok()?;
+    news::pdf::links(&html)
+        .first()
+        .and_then(|(link, _)| news::pdf::target(link))
 }
 fn school_page(url: &str) -> Result<String> {
     let response = crate::client()?.get(url).send().map_err(|_| NETWORK)?;
@@ -96,21 +97,20 @@ fn school_url(base: &Url, raw: &str) -> Option<Url> {
     (url.scheme() == "https"
         && url.host_str() == base.host_str()
         && url.port().is_none()
-        && url.username().is_empty())
+        && url.username().is_empty()
+        && url.password().is_none())
     .then_some(url)
 }
-// The post of the student's intake year, or the newest one when the year is not known.
-fn pick_curriculum_post(html: &str, year: Option<i32>) -> Option<String> {
+// Only the student’s own intake.
+fn pick_curriculum_post(html: &str, year: i32) -> Option<String> {
     let base = Url::parse(CURRICULA).ok()?;
-    let want = year.map(|y| format!("khoa {y}"));
+    let want = format!("khoa {year}");
     html.split("<a ").skip(1).find_map(|tag| {
         let (attrs, body) = tag.split_once('>')?;
         let name = normalize(body.split_once('<')?.0);
         let url = school_url(&base, agenda::href(attrs)?)?;
         (name.starts_with("chuong trinh dao tao")
-            && want
-                .as_ref()
-                .map_or(name.contains("khoa "), |w| name.contains(w))
+            && name.contains(&want)
             && !url.path().starts_with("/tag/"))
         .then(|| url.into())
     })
@@ -148,11 +148,28 @@ fn pick_curriculum_pdf(html: &str, major: &str, program: &str) -> Option<String>
         return None;
     }
     let word = PROGRAMMES.iter().find(|p| p.0 == program).map(|p| p.1);
+    // "Sinh học" must not match the file for "Công nghệ sinh học".
+    let longer: Vec<_> = FACULTIES
+        .iter()
+        .flat_map(|f| f.majors)
+        .map(|m| normalize(m.0))
+        .filter(|name| name != &major && name.contains(&major))
+        .collect();
     html.split("<p>")
         .skip(1)
         .filter_map(|paragraph| {
             let paragraph = paragraph.split("</p>").next()?;
-            let text = normalize(&plain(paragraph));
+            let text = normalize(&plain(paragraph))
+                .replace(['_', '-'], " ")
+                .replace("cn ", "cong nghe ")
+                .replace("kh ", "khoa hoc ")
+                .replace("kt ", "ky thuat ")
+                .replace("cntt ", "cong nghe thong tin ")
+                .replace(" apcs ", " tien tien ")
+                .replace(" dkd ", " tang cuong tieng anh ");
+            if longer.iter().any(|name| text.contains(name)) {
+                return None;
+            }
             let attrs = paragraph.split_once("<a ")?.1.split_once('>')?.0;
             let url = school_url(&base, agenda::href(attrs)?)?;
             let right_programme = match word {
@@ -165,18 +182,10 @@ fn pick_curriculum_pdf(html: &str, major: &str, program: &str) -> Option<String>
         .min_by_key(|(len, _)| *len)
         .map(|(_, url)| url)
 }
-// The major's own file, else the intake year's post, else the list of posts.
-fn curriculum_link(major: &str, program: &str, year: Option<i32>) -> String {
-    let Some(post) = school_page(CURRICULA)
-        .ok()
-        .and_then(|html| pick_curriculum_post(&html, year))
-    else {
-        return CURRICULA.into();
-    };
-    school_page(&post)
-        .ok()
-        .and_then(|html| pick_curriculum_pdf(&html, major, program))
-        .unwrap_or(post)
+pub(super) fn curriculum_link(major: &str, program: &str, year: i32) -> Option<String> {
+    let post = pick_curriculum_post(&school_page(CURRICULA).ok()?, year)?;
+    let link = pick_curriculum_pdf(&school_page(&post).ok()?, major, program)?;
+    news::pdf::target(&link)
 }
 fn links(html: &str) -> impl Iterator<Item = (Url, &str)> {
     html.split("<a ").skip(1).filter_map(|tag| {
@@ -379,7 +388,7 @@ fn public(faculty: &str, program: &str) -> Result<(Term, Schedule, Pages)> {
     Ok((latest, schedule, pages))
 }
 
-fn course(short: &str) -> Option<(Term, &str, String)> {
+pub(super) fn course(short: &str) -> Option<(Term, &str, String)> {
     let mut parts = short.split('_').map(str::trim);
     let first = parts.next()?;
     let (semester, code) = if let Some(fit) = first.strip_prefix("CQ") {
@@ -562,7 +571,7 @@ fn choices_path() -> std::path::PathBuf {
     platform::config_dir().join("exam-choices.json")
 }
 // A pending background save must not recreate a directory after uninstall.
-static STOPPED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+pub(super) static STOPPED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 pub(super) fn stop_saves() {
     *STOPPED.lock().unwrap() = true;
 }
@@ -593,23 +602,21 @@ fn save_choices(choices: Choices) {
             && (fs::create_dir_all(platform::config_dir()).is_err()
                 || reminders::save(&choices_path(), &data).is_err())
         {
-            eprintln!("Không lưu được lựa chọn lịch thi.");
+            super::SAVE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     });
 }
 fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
-    let choices = fs::read(choices_path())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
+    checked_cache(profile).unwrap_or_default()
+}
+fn checked_cache(profile: Option<String>) -> Result<(Choices, Vec<Slot>, i64)> {
+    let choices = super::read_optional(choices_path())?.unwrap_or_default();
     let Some(profile) = profile else {
-        return (choices, vec![], 0);
+        return Ok((choices, vec![], 0));
     };
-    let cache: Option<Cache> = fs::read(cache_path())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok());
+    let cache: Option<Cache> = super::read_optional(cache_path())?;
     let Some((_, stamp, list)) = cache.filter(|(key, ..)| *key == profile) else {
-        return (choices, vec![], 0);
+        return Ok((choices, vec![], 0));
     };
     let slots = list
         .into_iter()
@@ -634,7 +641,7 @@ fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
                 .collect(),
         })
         .collect();
-    (choices, slots, stamp)
+    Ok((choices, slots, stamp))
 }
 fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
     let rows: Vec<_> = slots
@@ -782,9 +789,6 @@ pub(super) enum Action {
     Reset(String),
     Input(String),
     Save,
-    Plan,
-    Curriculum,
-    PlanFound(String),
 }
 #[derive(Default)]
 pub(super) struct State {
@@ -1144,28 +1148,6 @@ impl App {
                 state.invalid = false;
                 return after_mask("exam-date", &input, &state.input);
             }
-            Action::Plan => {
-                let program = self.studies.program.map_or("", |p| p.key);
-                return worker(
-                    move || Ok(plan_link(program)),
-                    |r| Msg::Exam(Action::PlanFound(r.unwrap_or_else(|_| PLANS.into()))),
-                );
-            }
-            Action::Curriculum if !self.preview => {
-                let program = self.studies.program.map_or("", |p| p.key);
-                let major = self.studies.major.map_or("", |m| m.0);
-                let year = self.news.year;
-                let sites = crate::synced_sites(&self.studies, &self.off);
-                return worker(
-                    move || {
-                        let year = year.or_else(|| news::detect(sites).ok().flatten());
-                        Ok(curriculum_link(major, program, year))
-                    },
-                    |r| Msg::Exam(Action::PlanFound(r.unwrap_or_else(|_| CURRICULA.into()))),
-                );
-            }
-            Action::Curriculum => {}
-            Action::PlanFound(link) => return self.update(Msg::Open(link)),
             Action::Save => {
                 if let Some(at) = typed(&state.input) {
                     let choose =
@@ -1316,13 +1298,13 @@ impl App {
             .text_action(
                 row![
                     label("Kế hoạch năm học", 14, p.blue),
-                    icon("open", 14, p.blue)
+                    icon("file", 14, p.blue)
                 ]
                 .align_y(Center)
                 .spacing(6),
-                Msg::Exam(Action::Plan),
+                school::Kind::Plan.open(),
             )
-            .on_press_maybe((!self.preview).then_some(Msg::Exam(Action::Plan)));
+            .on_press_maybe((!self.preview).then_some(school::Kind::Plan.open()));
         let mut list = Column::new().width(Fill);
         if let Some(message) = state.status {
             list = list.push(self.notice(p, message)).push(space().height(12));
@@ -1625,9 +1607,15 @@ impl App {
                 }
             }
         }
-        list.push(space().height(24))
-            .push(row![source, plan].spacing(20))
-            .into()
+        let mut list = list
+            .push(space().height(24))
+            .push(row![source, plan].spacing(20).wrap());
+        // "Mở PDF" repeats what the button's file icon already says.
+        let status = self.school_status(school::Kind::Plan);
+        if status != "Mở PDF" {
+            list = list.push(label(status, 13, p.muted));
+        }
+        list.into()
     }
 }
 pub(super) fn countdown(at: NaiveDate, today: NaiveDate) -> String {
@@ -1768,6 +1756,36 @@ pub(crate) fn alerts(
         pending.store(path, &(key, history))?;
     }
     Ok(())
+}
+
+// The exams the student sits, as the Exam list shows them, from the saved files only:
+// key, time, subject, then kind and class, then the room.
+type Scheduled = (String, NaiveDateTime, String, String, String);
+pub(super) fn scheduled(
+    studies: &Studies,
+    sites: &[Site],
+    now: NaiveDateTime,
+    portal: &portal::Data,
+    changes: &[super::adjust::Adjust],
+) -> Result<Vec<Scheduled>> {
+    let (choices, slots, _) = checked_cache(Some(profile(studies, sites)))?;
+    let mut state = State {
+        slots,
+        choices,
+        forum: super::adjust::forum_exams(changes, &portal.classes),
+        portal: portal.exams.clone(),
+        ..State::default()
+    };
+    state.merge_portal();
+    Ok(state
+        .filtered(now, "", false)
+        .into_iter()
+        .filter_map(|(slot, exam)| {
+            let r = exam?;
+            let detail = format!("{}, {}", slot.kind(), r.class);
+            Some((slot.key.clone(), r.at, slot.name.clone(), detail, r.place))
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -1965,14 +1983,14 @@ mod tests {
             <h2><a href="https://hcmus.edu.vn/ct-2025/">Chương trình đào tạo trình độ đại học khóa 2025</a></h2>
             <h2><a href="https://hcmus.edu.vn/ct-2024/">Chương trình đào tạo trình độ đại học Khóa 2024</a></h2>"#;
         assert_eq!(
-            pick_curriculum_post(tag, Some(2025)).unwrap(),
+            pick_curriculum_post(tag, 2025).unwrap(),
             "https://hcmus.edu.vn/ct-2025/"
         );
         assert_eq!(
-            pick_curriculum_post(tag, None).unwrap(),
+            pick_curriculum_post(tag, 2026).unwrap(),
             "https://hcmus.edu.vn/ct-2026/"
         );
-        assert_eq!(pick_curriculum_post(tag, Some(2019)), None);
+        assert_eq!(pick_curriculum_post(tag, 2019), None);
         let post = r#"<p><a href="https://hcmus.edu.vn/u/HTTT.pdf">CTDT ngành Hệ thống thông tin 2025</a></p>
             <p><a href="https://hcmus.edu.vn/u/KHMT.pdf">CTDT </a><a href="https://hcmus.edu.vn/u/HTTT.pdf">ngành</a><a href="https://hcmus.edu.vn/u/KHMT.pdf"> Khoa học máy tính 2025</a></p>
             <p><a href="https://hcmus.edu.vn/u/APCS.pdf">CTDT ngành Khoa học máy tính – chương trình tiên tiến 2025</a></p>
@@ -1993,29 +2011,48 @@ mod tests {
         assert_eq!(pdf("Thống kê", "chuan"), None);
         assert_eq!(pdf("Toán học", "chuan"), None);
         assert_eq!(pdf("", "chuan"), None);
+        // The 2024 post abbreviates the major in the file name of the talented programme.
+        let abbreviated = r#"<p><a href="/u/CNTT.pdf">CTDT_K2024_Cong nghe thong tin</a></p>
+            <p><a href="/u/TN.pdf">CTDT_CNTT_Tai nang 2024</a></p>
+            <p><a href="/u/HTTT.pdf">CTDT_K2024_He thong thong tin</a></p>"#;
+        let tn = pick_curriculum_pdf(abbreviated, "Công nghệ thông tin", "tainang");
+        assert_eq!(tn, Some("https://hcmus.edu.vn/u/TN.pdf".into()));
+        let standard = pick_curriculum_pdf(abbreviated, "Công nghệ thông tin", "chuan");
+        assert_eq!(standard, Some("https://hcmus.edu.vn/u/CNTT.pdf".into()));
+        let advanced = r#"<p><a href="/u/KHMT.pdf">CTDT_2026_APCS_KH MAY TINH</a></p>"#;
+        assert_eq!(
+            pick_curriculum_pdf(advanced, "Khoa học máy tính", "tientien"),
+            site("KHMT")
+        );
+        assert_eq!(
+            pick_curriculum_pdf(advanced, "Khoa học máy tính", "chuan"),
+            None
+        );
+        let similar = r#"<p><a href="/u/CN.pdf">Công nghệ sinh học</a></p>"#;
+        assert_eq!(pick_curriculum_pdf(similar, "Sinh học", "chuan"), None);
+        let named = r#"<p><a href="/u/CT.pdf">CTDT_2026_DKD_CN THONG TIN</a></p>"#;
+        assert_eq!(
+            pick_curriculum_pdf(named, "Công nghệ thông tin", "chuan"),
+            None
+        );
+        assert_eq!(
+            pick_curriculum_pdf(named, "Công nghệ thông tin", "tcta"),
+            site("CT")
+        );
     }
     #[test]
     #[ignore = "reads the school site"]
     fn live_curriculum() {
-        for (major, program, year) in [
-            ("Khoa học máy tính", "chuan", Some(2025)),
-            ("Công nghệ thông tin", "tainang", Some(2025)),
-            ("Hóa học", "chuan", Some(2024)),
-            ("", "chuan", None),
-        ] {
-            println!(
-                "{major:?} {program} {year:?} -> {}",
-                curriculum_link(major, program, year)
-            );
-        }
+        let link = curriculum_link("Khoa học máy tính", "chuan", 2025).unwrap();
+        assert!(link.ends_with(".pdf"));
+        let talented = curriculum_link("Công nghệ thông tin", "tainang", 2024).unwrap();
+        assert!(talented.contains("TN-2024"), "{talented}");
     }
     #[test]
     #[ignore = "reads the school site"]
     fn live_year_plan() {
         for program in ["", "clc"] {
-            let link = plan_link(program);
-            println!("{program:?} -> {link}");
-            assert_ne!(link, PLANS);
+            assert!(plan_link(program).is_some());
         }
     }
     #[test]

@@ -59,8 +59,8 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
         "help" => {
             "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.83Q12 12.3 12 14M12 17v.1"
         }
-        "left" => "m14 6-6 6 6 6",
-        "right" => "m10 6 6 6-6 6",
+        "left" => "m15 6-6 6 6 6",
+        "right" => "m9 6 6 6-6 6",
         "open" => "M6 18 18 6M6 6h12v12",
         // "maximize-2" from Lucide (ISC).
         "expand" => "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",

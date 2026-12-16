@@ -80,7 +80,7 @@ pub(super) fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg>
     };
     Some(msg(action))
 }
-fn size(n: u64) -> String {
+pub(super) fn size(n: u64) -> String {
     if n >= 1_048_576 {
         format!("{:.1} MiB", n as f64 / 1_048_576.)
     } else if n >= 1024 {
@@ -672,7 +672,8 @@ impl Flow {
         let body = column![
             topbar,
             line(p.line),
-            container(scrollable(container(card).center_x(Fill)).id("submission")).center_y(Fill),
+            container(vertical_scroll(p, container(card).center_x(Fill)).id("submission"))
+                .center_y(Fill),
             self.error.map(|e| label(e, 14, p.danger)),
         ]
         .max_width(680)
@@ -1014,7 +1015,7 @@ impl Flow {
         let body = column![
             topbar,
             line(p.line),
-            scrollable(container(content).padding(padding::right(12)))
+            vertical_scroll(p, container(content).padding(padding::right(16)))
                 .id("submission")
                 .height(Fill),
             self.error.map(|e| label(e, 14, p.danger)),

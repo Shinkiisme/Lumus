@@ -325,7 +325,11 @@ pub fn motion_allowed() -> bool {
 
 pub fn open_url(link: &str) -> Result<()> {
     let before = niri_windows();
-    gio::AppInfo::launch_default_for_uri(link, Some(&crate::launch_context()))
+    let context = crate::launch_context();
+    if let Some(token) = activation_token() {
+        context.setenv("XDG_ACTIVATION_TOKEN", token);
+    }
+    gio::AppInfo::launch_default_for_uri(link, Some(&context))
         .map_err(|_| "Không mở được trình duyệt.")?;
     if let Some(before) = before
         && let Some((scheme, _)) = link.split_once(':')
@@ -472,6 +476,225 @@ pub fn uninstall() -> Vec<String> {
     }
     errors
 }
+
+// GNOME and KDE raise the browser only with a token from our window that names a recent
+// click or key press in it, and winit keeps its own, so watch the same input on a second queue.
+mod activation {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU32, Ordering},
+    };
+    use wayland_backend::sys::client::{Backend, ObjectId};
+    use wayland_client::{
+        Connection, Dispatch, Proxy, QueueHandle, WEnum,
+        protocol::{wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_surface::WlSurface},
+    };
+    use wayland_protocols::xdg::activation::v1::client::{
+        xdg_activation_token_v1::{self, XdgActivationTokenV1},
+        xdg_activation_v1::{self, XdgActivationV1},
+    };
+
+    struct Window {
+        conn: Connection,
+        surface: WlSurface,
+        seat: wl_seat::WlSeat,
+        activation: XdgActivationV1,
+    }
+    static WINDOW: OnceLock<Window> = OnceLock::new();
+    static SERIAL: AtomicU32 = AtomicU32::new(0);
+
+    #[derive(Default)]
+    struct Input {
+        seat: Option<wl_seat::WlSeat>,
+        activation: Option<XdgActivationV1>,
+        pointer: Option<wl_pointer::WlPointer>,
+        keyboard: Option<wl_keyboard::WlKeyboard>,
+    }
+
+    pub fn watch(window: &dyn iced::window::Window) {
+        use iced::window::raw_window_handle::{RawDisplayHandle, RawWindowHandle};
+        let (Ok(display), Ok(handle)) = (window.display_handle(), window.window_handle()) else {
+            return;
+        };
+        let (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(handle)) =
+            (display.as_raw(), handle.as_raw())
+        else {
+            return;
+        };
+        // SAFETY: winit keeps the display and surface until the window closes, which ends the app.
+        let conn = Connection::from_backend(unsafe {
+            Backend::from_foreign_display(display.display.as_ptr().cast())
+        });
+        let Ok(id) =
+            (unsafe { ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()) })
+        else {
+            return;
+        };
+        let Ok(surface) = WlSurface::from_id(&conn, id) else {
+            return;
+        };
+        let mut queue = conn.new_event_queue();
+        let mut input = Input::default();
+        conn.display().get_registry(&queue.handle(), ());
+        if queue.roundtrip(&mut input).is_err() {
+            return;
+        }
+        let (Some(seat), Some(activation)) = (input.seat.clone(), input.activation.clone()) else {
+            return;
+        };
+        if WINDOW
+            .set(Window {
+                conn,
+                surface,
+                seat,
+                activation,
+            })
+            .is_ok()
+        {
+            std::thread::spawn(move || while queue.blocking_dispatch(&mut input).is_ok() {});
+        }
+    }
+
+    pub fn token() -> Option<String> {
+        let window = WINDOW.get()?;
+        let mut queue = window.conn.new_event_queue();
+        let request = window.activation.get_activation_token(&queue.handle(), ());
+        match SERIAL.load(Ordering::Relaxed) {
+            0 => {}
+            serial => request.set_serial(serial, &window.seat),
+        }
+        request.set_surface(&window.surface);
+        request.commit();
+        let mut token = Token(None);
+        let done = queue.roundtrip(&mut token);
+        request.destroy();
+        done.ok().and(token.0)
+    }
+
+    struct Token(Option<String>);
+
+    impl Dispatch<XdgActivationTokenV1, ()> for Token {
+        fn event(
+            token: &mut Self,
+            _: &XdgActivationTokenV1,
+            event: xdg_activation_token_v1::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let xdg_activation_token_v1::Event::Done { token: value } = event {
+                token.0 = Some(value);
+            }
+        }
+    }
+
+    impl Dispatch<wl_registry::WlRegistry, ()> for Input {
+        fn event(
+            input: &mut Self,
+            registry: &wl_registry::WlRegistry,
+            event: wl_registry::Event,
+            _: &(),
+            _: &Connection,
+            queue: &QueueHandle<Self>,
+        ) {
+            let wl_registry::Event::Global {
+                name,
+                interface,
+                version,
+            } = event
+            else {
+                return;
+            };
+            match interface.as_str() {
+                "wl_seat" if input.seat.is_none() => {
+                    input.seat = Some(registry.bind(name, version.min(5), queue, ()));
+                }
+                "xdg_activation_v1" => {
+                    input.activation = Some(registry.bind(name, 1, queue, ()));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    impl Dispatch<wl_seat::WlSeat, ()> for Input {
+        fn event(
+            input: &mut Self,
+            seat: &wl_seat::WlSeat,
+            event: wl_seat::Event,
+            _: &(),
+            _: &Connection,
+            queue: &QueueHandle<Self>,
+        ) {
+            let wl_seat::Event::Capabilities {
+                capabilities: WEnum::Value(caps),
+            } = event
+            else {
+                return;
+            };
+            if caps.contains(wl_seat::Capability::Pointer) && input.pointer.is_none() {
+                input.pointer = Some(seat.get_pointer(queue, ()));
+            }
+            if caps.contains(wl_seat::Capability::Keyboard) && input.keyboard.is_none() {
+                input.keyboard = Some(seat.get_keyboard(queue, ()));
+            }
+        }
+    }
+
+    impl Dispatch<wl_pointer::WlPointer, ()> for Input {
+        fn event(
+            _: &mut Self,
+            _: &wl_pointer::WlPointer,
+            event: wl_pointer::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let wl_pointer::Event::Button {
+                serial,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } = event
+            {
+                SERIAL.store(serial, Ordering::Relaxed);
+            }
+        }
+    }
+
+    impl Dispatch<wl_keyboard::WlKeyboard, ()> for Input {
+        fn event(
+            _: &mut Self,
+            _: &wl_keyboard::WlKeyboard,
+            event: wl_keyboard::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let wl_keyboard::Event::Key {
+                serial,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } = event
+            {
+                SERIAL.store(serial, Ordering::Relaxed);
+            }
+        }
+    }
+
+    impl Dispatch<XdgActivationV1, ()> for Input {
+        fn event(
+            _: &mut Self,
+            _: &XdgActivationV1,
+            _: xdg_activation_v1::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+    }
+}
+use activation::token as activation_token;
+pub use activation::watch as watch_input;
 
 #[cfg(test)]
 mod tests {

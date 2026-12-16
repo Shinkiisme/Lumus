@@ -64,12 +64,20 @@ pub fn motion_allowed() -> bool {
     enabled != 0
 }
 
+// Windows lets the browser opened from the focused window come forward on its own.
+pub fn watch_input(_: &dyn iced::window::Window) {}
+
 pub fn open_url(link: &str) -> Result<()> {
     const ERROR: &str = "Không mở được trình duyệt.";
     let url = reqwest::Url::parse(link).map_err(|_| ERROR)?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return Err(ERROR);
     }
+    open_target(url.as_str())
+}
+
+pub fn open_target(target: &str) -> Result<()> {
+    const ERROR: &str = "Không mở được tệp hoặc liên kết.";
     let result = unsafe {
         // Associate the browser launch with the foreground CourseFlow window.
         let window = GetForegroundWindow();
@@ -83,7 +91,7 @@ pub fn open_url(link: &str) -> Result<()> {
         ShellExecuteW(
             owner,
             HSTRING::from("open").as_ptr(),
-            HSTRING::from(url.as_str()).as_ptr(),
+            HSTRING::from(target).as_ptr(),
             null(),
             null(),
             SW_SHOWNORMAL,
@@ -226,6 +234,9 @@ pub fn forget() -> Vec<String> {
         if logout(site).is_err() {
             errors.push(format!("Không xoá được đăng nhập {}.", site.name));
         }
+    }
+    if logout(crate::ui::gcal::ACCOUNT).is_err() {
+        errors.push("Không xoá được đăng nhập Google Calendar.".into());
     }
     crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
     errors

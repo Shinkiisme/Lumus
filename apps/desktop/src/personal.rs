@@ -88,6 +88,10 @@ fn path() -> std::path::PathBuf {
     platform::data_dir().join("personal.json")
 }
 const ERROR: &str = "Không đọc hoặc lưu được việc cá nhân. Dữ liệu cũ được giữ nguyên.";
+// The student's own tasks as list items.
+pub(super) fn items() -> Result<Vec<Item>> {
+    load()?.iter().map(|e| e.item().ok_or(ERROR)).collect()
+}
 pub(super) fn load() -> Result<Vec<Entry>> {
     match fs::read(path()) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| ERROR),
@@ -224,7 +228,7 @@ impl App {
             self.personal
                 .iter()
                 .filter_map(Entry::item)
-                .filter(|i| i.due > self.now),
+                .filter(|i| today::keep(i, self.now)),
         );
         self.items.sort_by_key(Item::cursor);
     }
@@ -552,8 +556,11 @@ impl App {
                     choices = choices.push(row![choose, page].align_y(Center));
                 }
                 fields = fields.push(
-                    container(scrollable(container(choices).padding(padding::right(14))))
-                        .max_height(210),
+                    container(vertical_scroll(
+                        p,
+                        container(choices).padding(padding::right(14)),
+                    ))
+                    .max_height(210),
                 );
             }
             fields = fields.push(

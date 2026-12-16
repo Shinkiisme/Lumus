@@ -23,6 +23,7 @@ pub(crate) struct Pending {
     silent: Vec<Notice>,
     notices: Vec<Notice>,
     files: Vec<State>,
+    courses: Vec<(Site, agenda::Loaded)>,
 }
 
 fn filename(site: Site, kind: &str, account: u64) -> String {
@@ -300,6 +301,8 @@ pub fn run() -> Result<()> {
     if lock.set_len(mask).is_err() {
         result = Err(STATE_ERROR);
     }
+    // Before the popup, whose failure ends the run; a calendar error never stops reminders.
+    crate::ui::gcal::background(pending.courses);
     // State is saved only after the popup, so a failed one is retried next run.
     if let Some((title, body)) = summary(&pending.notices) {
         // A single item opens itself; a group opens the notification list.
@@ -329,6 +332,13 @@ pub fn run() -> Result<()> {
             &dir.join("last-check"),
             Local::now().timestamp().to_string().as_bytes(),
         );
+    }
+    if due
+        && studies
+            .faculty
+            .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some())
+    {
+        crate::ui::school::background(&studies);
     }
     result
 }
@@ -423,6 +433,7 @@ impl Pending {
                     }
                 }
                 self.files.extend(data.files);
+                self.courses.extend(data.courses);
                 *mask &= !bit;
             }
             Ok(None) => *mask &= !bit,
@@ -546,9 +557,13 @@ fn sync(
     let path = dir.join(filename(site, "reminders", account));
     let list = fetch(LIST, None)?;
     let mut items = agenda::parse(site, &list)?;
-    if let Ok(data) = fetch(crate::QUIZZES, None) {
-        agenda::add_quizzes(&mut items, site, &list, &data);
-    }
+    let quiz_missing = match fetch(crate::QUIZZES, None) {
+        Ok(data) if data["quizzes"].is_array() => {
+            agenda::add_quizzes(&mut items, site, &list, &data);
+            false
+        }
+        _ => true,
+    };
     let mut batch = Vec::new();
     // Forum trouble must not stop deadline reminders.
     let forum_state = match forums(site, dir, account, &list, fetch, &mut batch) {
@@ -578,7 +593,7 @@ fn sync(
             pending.queue(n, quiet);
         }
     }
-    let mut fresh_items = items;
+    let mut fresh_items = items.clone();
     let mut history: History = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -613,6 +628,9 @@ fn sync(
         } else {
             item.status
         };
+        if let Some(row) = items.iter_mut().find(|row| row.id == item.id) {
+            row.status = status;
+        }
         let left = (item.due - Local::now().naive_local()).num_seconds();
         if left <= 0 {
             continue;
@@ -660,6 +678,13 @@ fn sync(
     ];
     files.extend(forum_state);
     pending.files = files;
+    pending.courses.push((
+        site,
+        agenda::Loaded {
+            items,
+            quiz_missing,
+        },
+    ));
     Ok(pending)
 }
 
@@ -693,6 +718,7 @@ mod tests {
         assert_eq!(alerts.len(), 1);
         assert!(alerts[0].contains("HCMUS"));
         let success = Pending {
+            courses: vec![],
             silent: vec![],
             notices: vec![(0, "New".into(), "Lab".into(), "".into(), "".into())],
             files: vec![("fit.json".into(), vec![1])],

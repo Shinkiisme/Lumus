@@ -26,6 +26,10 @@ jobs:
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable build --release --locked
+        # Empty when the secrets are not set, which hides Google Calendar in the build.
+        env:
+          COURSEFLOW_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          COURSEFLOW_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Check and package executable
         run: |
           ./target/release/courseflow-poc --help

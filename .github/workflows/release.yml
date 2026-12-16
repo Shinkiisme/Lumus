@@ -24,12 +24,15 @@ jobs:
   linux:
     needs: version
     uses: ./.github/workflows/linux.yml
+    secrets: inherit
   windows:
     needs: version
     uses: ./.github/workflows/windows.yml
+    secrets: inherit
   macos:
     needs: version
     uses: ./.github/workflows/macos.yml
+    secrets: inherit
   release:
     needs: [linux, windows, macos]
     runs-on: ubuntu-24.04
@@ -65,6 +68,7 @@ jobs:
             **Linux x86_64:** cần glibc 2.39 trở lên (Ubuntu 24.04, Fedora 40, Arch), systemd 254, `notify-send` 0.8, OpenSSL 3 và một kho khóa Secret Service. Lấy thời khoá biểu từ Portal cần thêm WebKitGTK 4.1 (`webkit2gtk-4.1`).
 
             ```sh
-            tar -xzf CourseFlow-Linux-x86_64.tar.gz
-            ./CourseFlow-Linux-x86_64/install.sh
+            curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install.sh | sh
             ```
+
+            Chạy ở thư mục nào cũng được, script tự tải bản mới nhất. Đọc PDF và bản scan trong tin trường cần thêm Poppler và Tesseract, script sẽ nhắc nếu máy chưa có.

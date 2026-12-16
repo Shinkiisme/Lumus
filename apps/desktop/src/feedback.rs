@@ -101,7 +101,10 @@ impl App {
         let f = &mut self.feedback;
         match action {
             Action::Open => f.open = true,
-            Action::Close => f.open = false,
+            Action::Close => {
+                f.open = false;
+                self.enter_page();
+            }
             Action::Kind(kind) => f.kind = kind,
             Action::Edit(edit) => {
                 if too_long(&edit, f.editor.text().chars().count()) {

@@ -67,6 +67,9 @@ pub fn forget() -> Vec<String> {
             errors.push(format!("Không xoá được đăng nhập {}.", site.name));
         }
     }
+    if logout(crate::ui::gcal::ACCOUNT).is_err() {
+        errors.push("Không xoá được đăng nhập Google Calendar.".into());
+    }
     crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
     errors
 }
@@ -371,6 +374,9 @@ pub fn listen(mut send: impl FnMut(Option<String>)) {
 pub fn motion_allowed() -> bool {
     !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
+
+// macOS lets the browser opened from the focused window come forward on its own.
+pub fn watch_input(_: &dyn iced::window::Window) {}
 
 pub fn open_url(link: &str) -> Result<()> {
     // `open` also starts programs and files, so only web links go through.

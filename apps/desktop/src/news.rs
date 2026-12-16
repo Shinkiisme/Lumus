@@ -956,7 +956,14 @@ impl App {
                 if generation == state.generation {
                     state.detecting = false;
                     // A failed check keeps the year already known.
-                    state.year = result.ok().flatten().or(state.year);
+                    let before = state.year;
+                    state.year = result.ok().flatten().or(before);
+                    if state.year != before {
+                        return Task::batch([
+                            self.start_news(),
+                            self.fetch_school(school::Kind::Curriculum),
+                        ]);
+                    }
                     return self.start_news();
                 }
                 return Task::none();

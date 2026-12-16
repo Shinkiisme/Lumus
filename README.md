@@ -54,11 +54,10 @@ Script tải bản mới nhất, chép CourseFlow vào `/Applications` (hoặc `
 **Linux:**
 
 ```sh
-tar -xzf CourseFlow-Linux-x86_64.tar.gz
-./CourseFlow-Linux-x86_64/install.sh
+curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install.sh | sh
 ```
 
-Script chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Thiếu lệnh nào thì script báo cách cài.
+Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Thiếu gói nào thì script báo lệnh cài cho Arch, Fedora và Ubuntu. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu những gói này thì app vẫn chạy, script chỉ nhắc. Nếu đã tải `CourseFlow-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
 
 <details>
 <summary><b>Build từ mã nguồn (Linux)</b></summary>
@@ -75,7 +74,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 </details>
 
-**Cập nhật:** CourseFlow mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
+**Cập nhật:** CourseFlow mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Trên Linux và macOS, chạy lại lệnh cài ở trên là xong. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
 
 **Gỡ cài đặt:** vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì. Nếu gỡ trong **Cài đặt → Ứng dụng** của Windows, bộ gỡ sẽ hỏi có xoá cả cài đặt, dữ liệu và đăng nhập không. Chọn **Không** thì lần cài sau vẫn nhận ra bạn. Trên macOS, CourseFlow.app được chuyển vào Thùng rác.
 
@@ -83,20 +82,22 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 | | |
 |---|---|
-| ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Ngày đã xong việc thì hiện buổi học ngày mai kèm giờ và phòng, cùng mục **Làm trước cho tuần này**. Sau 0 giờ, việc tới 5 giờ sáng vẫn tính cho hôm trước. |
-| 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tuần lớn tự co giãn để vừa cửa sổ, thẻ buổi học hiện tên, giờ và phòng tùy chỗ trống. Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Ở lịch tháng nhỏ, ngày có buổi học có nền xanh nhạt. |
+| ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Ngày đã xong việc thì hiện buổi học ngày mai kèm giờ và phòng, cùng mục **Làm trước cho tuần này**. Việc chưa hoàn thành vẫn hiện sau khi quá hạn đến 5 giờ sáng hôm sau. |
+| 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tuần lớn tự co giãn để vừa cửa sổ, thẻ buổi học hiện tên, giờ và phòng tùy chỗ trống. Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Ở lịch tháng nhỏ, các chấm màu dưới ngày cho biết loại sự kiện. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
 | 🏫 **Portal HCMUS** | Mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). App lấy thời khoá biểu và lịch thi của chính bạn: buổi học hiện ở **Hôm nay** và lịch tháng, ca thi Portal (có phòng và địa điểm) thay cho bước ghép ca thi. Tin diễn đàn và tin trường báo nghỉ học, học bù hay đổi phòng được đọc trên máy, còn lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn thành ca thi trong **Lịch thi**: tin rõ ràng tự cập nhật lịch (có **Hoàn tác**), tin chưa chắc chờ bạn xác nhận. Việc tạo từ **Nhắc tôi về tin này** cũng tự dời hạn khi trường đăng tin gia hạn hay điều chỉnh. Bật tắt từng phần trong **Thông báo → Tuỳ chỉnh → Thay đổi lịch**. |
-| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. Khi đổi lớp, ca app tự khớp ban đầu được đánh dấu, và **Về ca tự khớp** bỏ lựa chọn đã sửa. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** tự tìm bài kế hoạch giảng dạy và học tập mới nhất của trường (đại trà hoặc đề án, theo chương trình bạn chọn) rồi mở trên trình duyệt. |
+| 📚 **[Môn học](#môn-học-và-tài-liệu)** | Chọn học kỳ và năm học, tìm môn theo tên hoặc mã, xem liên hệ giảng viên và tải từng tài liệu để mở ngoại tuyến. |
+| 📆 **Google Calendar** | Trong **Cài đặt → Google Calendar**, bấm **Kết nối** để chép lịch một chiều từ CourseFlow. Buổi học có màu riêng theo môn. Xem [cách kết nối và đọc màu lịch](#đồng-bộ-google-calendar). |
+| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. Khi đổi lớp, ca app tự khớp ban đầu được đánh dấu, và **Về ca tự khớp** bỏ lựa chọn đã sửa. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** mở PDF đã tải về máy theo chương trình đại trà hoặc đề án. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. **Dành cho bạn** ẩn tin của khoa, chương trình hay khóa khác (khóa lấy từ mã số sinh viên trên Courses), ví dụ tin tốt nghiệp khi bạn chưa tới năm cuối (lúc đó chủ đề **Tốt nghiệp** cũng được ẩn). |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
 | 📌 **Ghim và xoá thông báo** | Giữ thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. Xoá riêng từng thông báo khỏi **Gần đây** bằng biểu tượng thùng rác. |
 | 🔄 **Tự làm mới** | Khi cửa sổ đang mở, danh sách bài tự cập nhật sau 5, 10, 15, 30 hoặc 60 phút (chọn trong **Cài đặt → Đồng bộ**, mặc định 5). Tác vụ nhắc hạn nền cũng theo chu kỳ này. |
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
-| 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. Dòng **Chương trình đào tạo** mở tệp của ngành và khóa bạn trên trang của trường. |
+| 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. Dòng **Chương trình đào tạo** mở PDF đã lưu trên máy khi đã chọn ngành và xác định được khoá nhập học từ Courses. |
 | 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
 | 📋 **Chép chữ** | Bôi đen nội dung thông báo hoặc mô tả bài tập rồi bấm Ctrl+C (⌘C trên macOS) để chép. |
 | 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
@@ -118,22 +119,36 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 ## Bắt đầu
 
-Lần đầu mở CourseFlow, bốn trang giới thiệu chỉ cho bạn từng bước. Bấm **Thử dữ liệu mẫu** để xem trước mà chưa cần đăng nhập, hoặc **Bỏ qua** để vào thẳng ứng dụng. Muốn xem lại, mở **Cài đặt → Hướng dẫn sử dụng → Xem lại giới thiệu**.
+Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. CourseFlow sẽ tô sáng từng vùng cần thao tác. Bạn có thể **Thử dữ liệu mẫu** trước khi đăng nhập hoặc **Bỏ qua hướng dẫn**. Để làm lại, mở **Cài đặt → Hướng dẫn sử dụng → Hướng dẫn từng bước**. Nút **Xem lại giới thiệu** chỉ phát lại hai màn đầu.
 
-<p align="center"><img src="docs/welcome.png" width="720" alt="Trang giới thiệu Bước 1: Kết nối Courses, kèm ví dụ khoa và trang đã kết nối"></p>
+<p align="center"><img src="docs/welcome.png" width="720" alt="Màn giới thiệu với ví dụ thông tin học tập và nút Bắt đầu thiết lập"></p>
 
 1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
 2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường. Đăng nhập xong, khi trình duyệt hỏi có mở CourseFlow không, chọn **Mở**. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
 3. **Lấy thời khoá biểu.** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Buổi học và ca thi hiện ở **Hôm nay** và **Lịch thi**.
-4. **Chọn cách nhắc.** Bấm biểu tượng chuông rồi **Tuỳ chỉnh** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
+4. **Đồng bộ Google Calendar nếu muốn.** Nếu bản cài có mục này, bấm **Kết nối** hoặc **Để sau**.
+5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch thi** để xem ca thi và kế hoạch năm học.
+6. **Chọn cách nhắc.** Bấm biểu tượng chuông rồi **Tuỳ chỉnh** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
 
 Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại. Tra cứu từng tính năng trong **Cài đặt → Hướng dẫn sử dụng**.
 
-| Hướng dẫn sử dụng | Tuỳ chỉnh thông báo |
-| --- | --- |
-| ![Tám mục hướng dẫn theo ba nhóm](docs/guide.png) | ![Năm nguồn thông báo, gồm Thay đổi lịch, và giờ yên lặng](docs/notifications.png) |
+### Tra cứu hướng dẫn
 
-![Thông báo gần đây theo ngày, mỗi dòng có nút ghim và xoá, cùng nút Đánh dấu tất cả đã đọc](docs/inbox.png)
+Trong **Cài đặt → Hướng dẫn sử dụng**, chọn một trong 12 chủ đề. Trên cửa sổ rộng, chọn mục ở cột trái để đọc ở cột phải. Bạn có thể cuộn từng cột riêng. Ví dụ, cuối bài **Tìm môn và tải tài liệu**, bấm **Mở Môn học** để đến thẳng danh sách môn.
+
+![Danh sách chủ đề bên trái và nội dung hướng dẫn bên phải](docs/guide.png)
+
+Khi thu hẹp cửa sổ, bấm tên mục để mở bài. Cuộn bài dài ngay dưới thanh tiêu đề. Bấm nút quay lại ở đầu trang hoặc nhấn **Esc** để trở về vị trí cũ trong danh sách. Bấm lần nữa để về **Cài đặt**. Mục **Quyền riêng tư và dữ liệu** cũng dùng cách điều hướng này.
+
+| Danh sách trên cửa sổ nhỏ | Đọc một bài dài |
+| --- | --- |
+| ![Các nhóm hướng dẫn trong cửa sổ hẹp](docs/guide-compact.png) | ![Bài hướng dẫn trên cửa sổ hẹp với nút quay lại cố định](docs/guide-article.png) |
+
+### Thông báo
+
+| Tuỳ chỉnh thông báo | Thông báo gần đây |
+| --- | --- |
+| ![Năm nguồn thông báo và giờ yên lặng](docs/notifications.png) | ![Ghim, xoá và đánh dấu đã đọc](docs/inbox.png) |
 
 CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows, LaunchAgent trên macOS). Tác vụ nền thức dậy mỗi 5 phút, nhưng chỉ hỏi Courses khi đủ chu kỳ bạn chọn trong **Cài đặt → Đồng bộ → Tự làm mới mỗi (phút)**. Thanh đồng bộ cho biết lần cập nhật danh sách và lần nhắc hạn nền chạy xong gần nhất. Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
 
@@ -141,9 +156,9 @@ CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập 
 
 | Phím | Việc |
 |---|---|
-| **Ctrl+1 / 2 / 3 / 4** | Mở Hôm nay, Deadline, Lịch thi, Tin trường |
+| **Ctrl+1 / 2 / 3 / 4 / 5** | Mở Hôm nay, Deadline, Lịch thi, Tin trường, Môn học |
 | **/** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
-| **Esc** | Đóng chi tiết, lịch lớn, Cài đặt hoặc xoá tìm kiếm |
+| **Esc** | Quay lại từ bài hướng dẫn, đóng chi tiết, lịch lớn, Cài đặt hoặc xoá tìm kiếm |
 | **Ctrl+O** | Chọn tệp khi nộp bài |
 | **Ctrl+L** | Nhập nội dung bài nộp |
 | **Ctrl+R / Ctrl+D** | Xem lại bài nộp / xem lại bản nháp |
@@ -168,6 +183,53 @@ Trên macOS dùng **⌘** thay cho **Ctrl** và **Option** thay cho **Alt**, ví
 - Nút chuông xem lại tối đa 200 thông báo gần nhất. Bấm biểu tượng ghim để giữ thông báo quan trọng ở mục **Đã ghim**, nó ở lại trên máy cho đến khi bạn bỏ ghim.
 
 </details>
+
+## Môn học và tài liệu
+
+1. Mở **Môn học** bằng **Ctrl+5** hoặc **⌘5**. Trang mặc định hiển thị kỳ hiện tại, kể cả môn chưa có deadline.
+2. Dùng mũi tên cạnh năm học, rồi chọn **HK 1**, **HK 2** hoặc **Hè**. Bấm **Kỳ hiện tại** để quay về. Nếu thiếu môn, thử **Chưa rõ kỳ** khi có, kiểm tra nguồn Courses trong **Cài đặt** và bấm **Làm mới**.
+3. Tìm theo tên hoặc mã môn. Mở môn để xem **Giảng viên** và **Tài liệu môn học**. Nếu Courses cung cấp email, bấm địa chỉ để soạn thư hoặc **Sao chép** để lấy địa chỉ.
+4. Tìm tệp theo tuần hoặc chủ đề, xem dung lượng rồi bấm **Tải về**. Sau đó bấm **Mở** để xem bản trên máy, kể cả khi mất mạng. Với liên kết hoặc tệp lớn hơn 512 MiB, chọn **Mở trên Courses**.
+
+Courses trả về danh sách môn chung cho các học kỳ. Ứng dụng lọc danh sách theo kỳ, chỉ lấy thông tin giảng viên và danh mục tài liệu khi bạn mở môn. Tệp môn học chỉ được tải khi bạn bấm **Tải về**. Nếu một tệp cùng tên trong cùng chủ đề có phiên bản khác, **Bản lưu trước** chỉ tệp đã tải và **Bản trên Courses** chỉ tệp hiện có trên trang môn học.
+
+| Chọn năm học và học kỳ | Xem giảng viên và tải tệp |
+| --- | --- |
+| ![Môn học trong học kỳ đã chọn](docs/subjects.png) | ![Chi tiết môn với liên hệ giảng viên và tài liệu từng tuần](docs/subject.png) |
+
+### Giải phóng dung lượng
+
+- **Một tệp** — Trong môn, chọn **Xoá → Xoá trên máy**. Bạn có thể tải lại nếu Courses vẫn cho phép.
+- **Một môn** — Vào **Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải** để xem dung lượng. Chọn **Xoá tất cả** bên cạnh môn rồi xác nhận **Xoá các tệp trên máy**.
+- **Khi sang kỳ mới** — Nếu có tệp cũ, chọn **Giữ lại** để tắt lời nhắc đến kỳ sau. Chọn **Xem và xoá** để xem tất cả các kỳ trước. Ban đầu không môn nào được chọn. Kiểm tra năm học, chọn môn, xem số tệp và dung lượng rồi mới xác nhận. Tệp của kỳ hiện tại, kỳ tương lai và môn chưa rõ kỳ được giữ lại.
+
+Các thao tác này chỉ xoá bản trên máy. **Đăng xuất tất cả** vẫn giữ tài liệu. Nếu dùng máy chung, xem kỹ danh sách dữ liệu sẽ mất trước khi chọn **Đăng xuất và xoá dữ liệu trên máy**.
+
+### Hai PDF tự tải khi đồng bộ
+
+| Muốn xem | Mở ở đâu | Khi nào có tệp |
+| --- | --- | --- |
+| Chương trình đào tạo | **Cài đặt → Chương trình đào tạo** | Chọn ngành và chương trình phù hợp. Kết nối Courses để ứng dụng xác định khoá nhập học. Trường cần có PDF khớp với lựa chọn đó. |
+| Kế hoạch giảng dạy | **Lịch thi → Kế hoạch năm học** ở cuối trang | Theo chương trình đại trà hoặc đề án, kể cả khi chưa biết ngành hoặc khoá. |
+
+Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định trên máy. Nếu thấy **Mở PDF đã lưu**, bạn vẫn có thể xem bản cũ khi mất mạng. Khi đã có tệp, CourseFlow chờ 12 giờ sau lần kiểm tra thành công trước khi kiểm tra lại. App chỉ thay bản cũ sau khi tải và kiểm tra bản mới. Nếu chưa có tệp, kiểm tra mạng và bấm lại để thử tải. Nếu không mở được tệp đã lưu, hãy chọn trình đọc PDF mặc định trên máy.
+
+## Đồng bộ Google Calendar
+
+1. Mở **Cài đặt → Google Calendar → Kết nối**. Nếu không thấy mục này, hãy hoàn tất chọn khoa và chương trình học. Bản cài cũng cần có cấu hình Google Calendar.
+2. Đăng nhập trong trình duyệt, cấp quyền rồi quay lại CourseFlow. Nếu đã đóng trang đăng nhập hoặc Google từ chối, bấm **Hủy** trong app nếu nút còn hiện, rồi kết nối lại sau khi xử lý lỗi.
+3. Kiểm tra số sự kiện và lần cập nhật gần nhất trong **Cài đặt**. Trên Google Calendar, bật hiển thị lịch **CourseFlow** của đúng tài khoản.
+
+Lịch được chép **một chiều** từ hôm qua đến 35 ngày tới. Nếu thiếu buổi học, vào **Cài đặt → Đồng bộ → Lấy từ Portal** hoặc **Lấy lại** khi sang kỳ mới. Với ca thi, kiểm tra lớp đã chọn trong **Lịch thi**. Hạn của bài đã nộp sẽ được gỡ khi đồng bộ.
+
+| Màu trên lịch CourseFlow | Ý nghĩa |
+| --- | --- |
+| 8 màu dành cho môn học | Các buổi cùng tên môn dùng cùng màu. Khi có hơn 8 môn trong khoảng đồng bộ, một số môn sẽ trùng màu. |
+| Đỏ | Ca thi. Giờ kết thúc được ước tính sau giờ bắt đầu 90 phút. |
+| Cam | Hạn nộp. Sự kiện kết thúc đúng giờ đến hạn. |
+| Xám | Việc cá nhân. |
+
+Sửa sự kiện trên Google có thể bị ghi đè. Nếu Google thu hồi quyền, chọn **Kết nối lại** bằng tài khoản cũ. Khi bấm **Ngắt kết nối**, chọn **Ngắt và giữ lịch** để giữ mọi sự kiện hoặc **Ngắt và xoá lịch trên Google** để xoá cả lịch CourseFlow, kể cả sự kiện tự thêm. Nếu mất mạng lúc ngắt, hãy kiểm tra lại lịch và quyền truy cập trong tài khoản Google.
 
 ## Nộp bài
 
@@ -240,9 +302,10 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow
 - **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
 - **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/CourseFlow`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
-- **Kế hoạch năm học** và **Chương trình đào tạo** chỉ đọc các trang công khai của trường khi bạn bấm, rồi mở kết quả trên trình duyệt. Không gửi dữ liệu của bạn.
+- **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
 - **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `courseflow-portal`. CourseFlow không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên.
+- **Google Calendar** chỉ chạy khi bạn bấm **Kết nối**. CourseFlow chỉ xin quyền với các lịch do nó tạo, không đọc được lịch khác của bạn. Tên môn, giờ, phòng, tên bài và tên việc cá nhân được gửi lên Google. Mã làm mới do Google cấp nằm trong kho bảo mật của hệ điều hành. **Ngắt kết nối** yêu cầu thu hồi quyền rồi xoá thông tin kết nối trên máy. Chỉ xoá lịch trên Google khi bạn chọn rõ thao tác đó. Xoá dữ liệu hoặc gỡ ứng dụng chỉ làm máy quên đăng nhập, lịch trên Google vẫn còn.
 - **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
 - **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.
@@ -252,8 +315,8 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow
 Trong `apps/desktop`:
 
 ```sh
-cargo run --locked -- --preview   # xem dữ liệu mẫu ngoại tuyến, không đăng nhập, không gửi gì
-cargo run --locked                # chạy thật
+cargo run --locked --bin courseflow-poc -- --preview   # xem dữ liệu mẫu ngoại tuyến, không đăng nhập, không gửi gì
+cargo run --locked --bin courseflow-poc                # chạy thật
 cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
 ```
 

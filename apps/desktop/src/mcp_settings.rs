@@ -12,7 +12,7 @@ pub(super) fn requests() -> impl iced::futures::Stream<Item = Msg> {
     )
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Action {
     Open,
     Close,
@@ -59,6 +59,7 @@ impl App {
                 return Task::none();
             }
             Close => {
+                self.enter_page();
                 self.ai.open = false;
                 return Task::none();
             }
@@ -77,21 +78,17 @@ impl App {
         }
         self.ai.error = None;
         self.ai.perms = next;
+        self.animate(Change::Permission(action));
         Task::none()
     }
     pub(super) fn ai_view(&self, p: Colors) -> El<'static> {
         use Action::*;
         let a = self.ai.perms;
-        let option = |title: &'static str, on: bool, action| {
-            let knob = container(space())
-                .width(16)
-                .height(16)
-                .style(move |_| panel(if on { p.paper } else { p.muted }, 8));
-            let track = container(knob)
-                .width(36)
-                .height(20)
-                .padding(padding::left(if on { 18 } else { 2 }).top(2))
-                .style(move |_| panel(if on { p.blue } else { p.hover }, 10));
+        let option = |title: &'static str, on: bool, action: Action| {
+            let track = toggle(
+                p,
+                self.switch_progress(Change::Permission(action.clone()), on),
+            );
             p.settings_btn(
                 row![label(title, 16, p.ink).width(Fill), track]
                     .spacing(12)

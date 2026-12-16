@@ -112,7 +112,7 @@ pub fn unpack(bytes: &[u8]) -> Option<(NaiveDateTime, Vec<Item>)> {
     let (synced, rows): (i64, Vec<Row>) = serde_json::from_slice(bytes).ok()?;
     let items = rows
         .into_iter()
-        .filter_map(
+        .map(
             |Row(key, id, title, course, due, status, description, page, links, team)| {
                 Some(Item {
                     team,
@@ -128,7 +128,7 @@ pub fn unpack(bytes: &[u8]) -> Option<(NaiveDateTime, Vec<Item>)> {
                 })
             },
         )
-        .collect();
+        .collect::<Option<Vec<_>>>()?;
     Some((time(synced)?, items))
 }
 

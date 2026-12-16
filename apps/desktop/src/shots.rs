@@ -1,5 +1,5 @@
-// Development only. `COURSEFLOW_SHOTS=<dir> cargo run -- --preview` walks the screens of the
-// README in the light theme, writes each as a PPM file into <dir> and exits.
+// Development only. `COURSEFLOW_SHOTS=<dir> cargo run --bin courseflow-poc -- --preview` walks the screens of the
+// README, writes each as a PPM file into <dir> and exits.
 use super::*;
 use std::path::PathBuf;
 
@@ -11,9 +11,13 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 14] = [
+const SCENES: [&str; 21] = [
     "today",
+    "exams",
+    "news",
     "planner-month",
+    "subjects",
+    "subject",
     "settings",
     "mcp",
     "home",
@@ -22,6 +26,9 @@ const SCENES: [&str; 14] = [
     "welcome",
     "faculty",
     "guide",
+    "guide-article",
+    "guide-article-dark",
+    "guide-keys",
     "notifications",
     "submit-compose",
     "submit-review",
@@ -77,7 +84,7 @@ impl App {
         }
         run.ready = true;
         let name = SCENES[run.scene];
-        self.dark = false;
+        self.dark = name.ends_with("-dark");
         // Today shows the timetable by the hour; the planner opens on the week with an exam.
         self.calendar_week = matches!(name, "today" | "planner");
         self.calendar_date =
@@ -97,12 +104,16 @@ impl App {
                 send(self, Msg::Planner);
             }
             "home" => send(self, Msg::Section(ASSIGNMENTS)),
+            "exams" => send(self, Msg::Section(EXAMS)),
+            "news" => send(self, Msg::Section(NEWS)),
             "detail" => send(self, Msg::Detail(key)),
             "inbox" => send(self, Msg::Inbox),
             "faculty" => {
                 send(self, Msg::Settings);
                 send(self, Msg::Pick(Picker::Faculty));
             }
+            "subjects" => send(self, Msg::Section(SUBJECTS)),
+            "subject" => send(self, Msg::Subjects(subjects::Action::Select(0))),
             "settings" => send(self, Msg::Settings),
             "mcp" => {
                 send(self, Msg::Settings);
@@ -115,7 +126,19 @@ impl App {
                 send(self, Msg::Guide(guide::Action::Replay));
                 send(self, Msg::Guide(guide::Action::Next));
             }
-            "guide" => send(self, Msg::Guide(guide::Action::Help)),
+            "guide" | "guide-article" | "guide-article-dark" | "guide-keys" => {
+                send(self, Msg::Guide(guide::Action::Help));
+                if name != "guide" {
+                    send(
+                        self,
+                        Msg::Guide(guide::Action::Topic(if name == "guide-keys" {
+                            10
+                        } else {
+                            1
+                        })),
+                    );
+                }
+            }
             "notifications" => {
                 send(self, Msg::Settings);
                 send(self, Msg::Alerts(notification_settings::Action::Tab(true)));

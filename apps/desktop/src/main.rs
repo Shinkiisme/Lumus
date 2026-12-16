@@ -255,14 +255,7 @@ fn request(
     method: &str,
     id: Option<u64>,
 ) -> Result<Value> {
-    let mut form = vec![
-        ("wstoken", token),
-        ("wsfunction", method),
-        ("moodlewsrestformat", "json"),
-    ];
-    if method == STATUS {
-        form.push(("moodlewssettingraw", "1"));
-    }
+    let mut form = Vec::new();
     let assignid;
     if let Some(id) = id {
         assignid = id.to_string();
@@ -272,8 +265,27 @@ fn request(
             COURSES => "userid",
             _ => "assignid",
         };
-        form.push((key, &assignid));
+        form.push((key, assignid.as_str()));
     }
+    request_fields(site, client, token, method, &form)
+}
+
+fn request_fields(
+    site: Site,
+    client: &Client,
+    token: &str,
+    method: &str,
+    fields: &[(&str, &str)],
+) -> Result<Value> {
+    let mut form = vec![
+        ("wstoken", token),
+        ("wsfunction", method),
+        ("moodlewsrestformat", "json"),
+    ];
+    if method == STATUS {
+        form.push(("moodlewssettingraw", "1"));
+    }
+    form.extend_from_slice(fields);
     let response = client
         .post(format!("{}/webservice/rest/server.php", site.url))
         .form(&form)

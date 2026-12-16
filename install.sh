@@ -1,8 +1,28 @@
 #!/bin/sh
 # Install CourseFlow for the current user. A release archive ships the program; a clone builds it.
+# Anywhere else, including through a pipe, it fetches the latest release first:
+#   curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install.sh | sh
 # Run again to update.
 set -eu
-cd "$(dirname "$0")"
+
+here=$(dirname "$0")
+# Piped, $0 is the shell, not this file.
+if [ ! -f "$0" ] || { [ ! -f "$here/courseflow-poc" ] && [ ! -f "$here/apps/desktop/Cargo.toml" ]; }; then
+    if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != x86_64 ]; then
+        echo "Bản phát hành chỉ chạy trên Linux x86_64. Trên máy Mac dùng install-macos.sh." >&2
+        exit 1
+    fi
+    command -v curl >/dev/null || { echo "Máy còn thiếu: curl" >&2; exit 1; }
+    url=${COURSEFLOW_TARBALL:-https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz}
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    echo "Đang tải CourseFlow…"
+    curl -fL --progress-bar -o "$tmp/courseflow.tar.gz" "$url"
+    tar -xzf "$tmp/courseflow.tar.gz" -C "$tmp"
+    sh "$tmp/CourseFlow-Linux-x86_64/install.sh"
+    exit
+fi
+cd "$here"
 
 if [ -f courseflow-poc ]; then
     built=$PWD/courseflow-poc
@@ -47,9 +67,17 @@ if [ -z "$built" ]; then
     # Built here for this machine, so let the software renderer use everything its CPU has.
     RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=native" cargo build --release --locked
     built=${CARGO_TARGET_DIR:-target}/release/courseflow-poc
-elif ! "$built" --help >/dev/null; then
-    echo "File chạy không hợp với máy này. Hãy build từ mã nguồn: git clone rồi ./install.sh" >&2
-    exit 1
+else
+    libs=$(ldd "$built" 2>/dev/null | awk '$2 == "=>" && $3 == "not" {print $1}' | tr '\n' ' ')
+    if [ -n "$libs" ]; then
+        echo "Máy còn thiếu thư viện: $libs" >&2
+        echo "CourseFlow cần OpenSSL 3 và GLib. Cài các gói chứa thư viện trên rồi chạy lại." >&2
+        exit 1
+    fi
+    if ! "$built" --help >/dev/null; then
+        echo "File chạy không hợp với máy này (cần glibc 2.39 trở lên). Hãy build từ mã nguồn: git clone rồi ./install.sh" >&2
+        exit 1
+    fi
 fi
 
 data=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -81,6 +109,22 @@ systemctl --user enable --now courseflow-reminders.timer
 systemctl --user start --no-block courseflow-reminders.service
 
 echo "Đã cài xong. Mở CourseFlow từ menu ứng dụng."
+
+# Optional parts: the app runs without them and says what is missing when they are needed.
+if ldd "$(dirname "$bin")/courseflow-portal" 2>/dev/null | grep -q "=> not found"; then
+    echo
+    echo "Để lấy thời khoá biểu từ Portal, cài WebKitGTK 4.1:"
+    echo "  Arch:   sudo pacman -S --needed webkit2gtk-4.1"
+    echo "  Fedora: sudo dnf install webkit2gtk4.1"
+    echo "  Ubuntu: sudo apt install libwebkit2gtk-4.1-0"
+fi
+if [ ! -x /usr/bin/pdftotext ] || [ ! -x /usr/bin/pdftoppm ] || [ ! -x /usr/bin/tesseract ]; then
+    echo
+    echo "Để đọc PDF và bản scan đính kèm tin trường, cài Poppler và Tesseract:"
+    echo "  Arch:   sudo pacman -S --needed poppler tesseract"
+    echo "  Fedora: sudo dnf install poppler-utils tesseract"
+    echo "  Ubuntu: sudo apt install poppler-utils tesseract-ocr"
+fi
 
 signed_in() {
     secret-tool lookup application io.courseflow.Login site "https://$1" >/dev/null

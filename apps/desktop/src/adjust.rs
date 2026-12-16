@@ -70,17 +70,17 @@ fn path() -> std::path::PathBuf {
     platform::data_dir().join("lesson-changes.json")
 }
 pub(super) fn load() -> Vec<Adjust> {
-    fs::read(path())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    strict_load().unwrap_or_default()
+}
+pub(super) fn strict_load() -> Result<Vec<Adjust>> {
+    Ok(super::read_optional(path())?.unwrap_or_default())
 }
 pub(super) fn save(list: &[Adjust]) {
     if let Ok(bytes) = serde_json::to_vec(list)
         && (fs::create_dir_all(platform::data_dir()).is_err()
             || reminders::save(&path(), &bytes).is_err())
     {
-        eprintln!("Không lưu được thay đổi lịch học.");
+        super::SAVE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

@@ -17,6 +17,9 @@ fn study_day(at: NaiveDateTime) -> NaiveDate {
     }
 }
 
+pub(super) fn keep(item: &Item, now: NaiveDateTime) -> bool {
+    item.due > now || (item.status != Status::Submitted && study_day(item.due) == study_day(now))
+}
 #[derive(Default)]
 pub(super) struct Plan<'a> {
     // Not submitted, due today, including ones already past.

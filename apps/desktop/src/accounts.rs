@@ -83,6 +83,9 @@ fn purge(choice: Choice) -> Result<()> {
     let mut failed = false;
     for site in SITES.into_iter().filter(|s| choice.includes(*s)) {
         failed |= platform::logout(site).is_err();
+        if choice == Choice::Clear {
+            failed |= subjects::clear(site).is_err();
+        }
     }
     const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và thử lại.";
     let clear = |path: std::path::PathBuf| -> Result<()> {
@@ -103,6 +106,8 @@ fn purge(choice: Choice) -> Result<()> {
         clear(data.join(file))?;
     }
     if !matches!(choice, Choice::Site(_)) {
+        // The calendar on Google stays; only this computer forgets the sign-in.
+        failed |= gcal::forget().is_err();
         clear(config.join("exam-choices.json"))?;
         crate::mcp::Permissions::default().save()?;
     }
@@ -136,6 +141,10 @@ fn purge(choice: Choice) -> Result<()> {
             "lesson-proposals.json",
         ] {
             clear(data.join(name))?;
+        }
+        match fs::remove_dir_all(data.join("school")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
+            _ => {}
         }
         // The Portal window's own browser profile, with its sign-in.
         match fs::remove_dir_all(data.join("portal-webview")) {
@@ -195,7 +204,10 @@ impl App {
                 return self.account_action(Loaded(Ok(vec![(SITES[0], "••••123".into())])));
             }
             let active = crate::synced_sites(&self.studies, &self.off);
-            return worker(move || labels(active), |r| msg(Loaded(r)));
+            return Task::batch([
+                self.load_subjects(false),
+                worker(move || labels(active), |r| msg(Loaded(r))),
+            ]);
         }
         let Some(panel) = &mut self.accounts else {
             return Task::none();
@@ -208,9 +220,13 @@ impl App {
             Loaded(result) => panel.labels = Some(result.unwrap_or_default()),
             Ask(c) => panel.choice = Some(c),
             Cancel => panel.choice = None,
-            Close => self.accounts = None,
+            Close => {
+                self.accounts = None;
+                return self.subject_action(subjects::Action::Cancel);
+            }
             Confirm
                 if !self.busy
+                    && !self.subjects.downloading()
                     && !self.preview
                     && let Some(choice) = panel.choice =>
             {
@@ -227,7 +243,7 @@ impl Panel {
     pub(super) fn locked(&self) -> bool {
         self.running
     }
-    pub(super) fn view(&self, p: Colors, busy: bool) -> El<'static> {
+    pub(super) fn view(&self, p: Colors, busy: bool, materials: &subjects::State) -> El<'static> {
         use Action::*;
         let mut body = column![
             row![
@@ -252,10 +268,10 @@ impl Panel {
         } else if let Some(c) = self.choice {
             let detail = match c {
                 Choice::Clear => {
-                    "Xoá tất cả phiên Courses, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu và lựa chọn đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
+                    "Xoá tất cả phiên Courses, tài liệu đã tải, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu và lựa chọn đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
                 }
                 Choice::All => {
-                    "Xoá mọi phiên Courses, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ việc cá nhân và tin trường."
+                    "Xoá mọi phiên Courses, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
                 }
                 Choice::Site(_) => {
                     "Xoá phiên đã chọn và thông báo liên quan. Bộ nhớ đệm bài tập và lịch thi dùng chung sẽ được tải lại từ các nguồn còn kết nối khi mở lại."
@@ -356,6 +372,7 @@ impl Panel {
             })
             .collect();
             body = body
+                .push(materials.storage(p))
                 .push(label("Trên máy này", 16, p.ink).font(BOLD))
                 .push(p.settings_group(actions));
         }

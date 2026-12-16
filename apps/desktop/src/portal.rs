@@ -151,10 +151,10 @@ fn path() -> std::path::PathBuf {
     platform::data_dir().join("portal.json")
 }
 pub(super) fn load() -> Data {
-    fs::read(path())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    strict_load().unwrap_or_default()
+}
+pub(super) fn strict_load() -> Result<Data> {
+    Ok(super::read_optional(path())?.unwrap_or_default())
 }
 pub(super) fn save(data: &Data) -> Result<()> {
     fs::create_dir_all(platform::data_dir()).map_err(|_| READ)?;
@@ -162,7 +162,7 @@ pub(super) fn save(data: &Data) -> Result<()> {
 }
 
 // The term on now (HK1 from September, HK2 from February, HK3 from July) and the one after it.
-fn terms(day: NaiveDate) -> [(i32, u8); 2] {
+pub(super) fn terms(day: NaiveDate) -> [(i32, u8); 2] {
     let y = day.year();
     let now = match day.month() {
         9..=12 => (y, 1),

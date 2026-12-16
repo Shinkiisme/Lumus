@@ -198,7 +198,7 @@ impl App {
             .width(Fill)
             .padding([8, 12])
         };
-        let mut view = column![self.inbox_header(p)]
+        let mut view = column![self.guided(p, 0, self.inbox_header(p))]
             .spacing(12)
             .width(Fill)
             .max_width(680);
@@ -228,11 +228,13 @@ impl App {
             .width(Fill);
         let mut controls = vec![master.into()];
         if !prefs.has(Enabled) {
-            return view.push(p.settings_group(controls)).push(label(
-                "Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu.",
-                14,
-                p.muted,
-            ));
+            return view
+                .push(self.guided(p, 6, p.settings_group(controls)))
+                .push(label(
+                    "Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu.",
+                    14,
+                    p.muted,
+                ));
         }
         let mut modes = Vec::new();
         let mut description = "Bạn đang dùng các lựa chọn riêng.";
@@ -269,7 +271,7 @@ impl App {
             .into(),
         );
         view = view
-            .push(p.settings_group(controls))
+            .push(self.guided(p, 6, p.settings_group(controls)))
             .push(label("Nguồn thông báo", 14, p.muted).font(BOLD));
         let mut sources = Vec::new();
         for (i, (group, name, symbol)) in [
@@ -298,7 +300,7 @@ impl App {
                     .padding([11, 14])
                     .into(),
                 );
-                view = view.push(p.settings_group(std::mem::take(&mut sources)));
+                view = view.push(self.guided(p, 0, p.settings_group(std::mem::take(&mut sources))));
             }
             let open = settings.folds[i].interpolate(0., 1., self.frame);
             let summary = match group {
@@ -527,7 +529,7 @@ impl App {
                 card = card.push(block);
             }
             if group == Quiet {
-                view = view.push(p.settings_group(vec![card.into()]));
+                view = view.push(self.guided(p, 0, p.settings_group(vec![card.into()])));
             } else {
                 sources.push(card.into());
             }
