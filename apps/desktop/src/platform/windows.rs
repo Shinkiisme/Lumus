@@ -1,3 +1,4 @@
+pub use crate::login::{logout, saved};
 #[path = "pipe.rs"]
 pub(crate) mod pipe;
 
@@ -25,11 +26,11 @@ use windows_sys::Win32::{
     UI::{Shell::*, WindowsAndMessaging::*},
 };
 
-const APP: &str = "io.courseflow.Desktop";
+const APP: &str = "io.lumus.Desktop";
 const WALLET: &str = "Không truy cập được Trình quản lý thông tin xác thực Windows.";
 const REG_ERROR: &str = "Không đăng ký được liên kết Lumus cho tài khoản Windows này.";
 const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
-const NOTICE: &str = "courseflow-notice";
+const NOTICE: &str = "lumus-notice";
 
 pub fn init() {
     unsafe {
@@ -44,11 +45,11 @@ pub fn init() {
 }
 
 pub fn config_dir() -> PathBuf {
-    PathBuf::from(env::var_os("APPDATA").expect("APPDATA")).join("CourseFlow")
+    PathBuf::from(env::var_os("APPDATA").expect("APPDATA")).join("Lumus")
 }
 
 pub fn data_dir() -> PathBuf {
-    PathBuf::from(env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA")).join("CourseFlow")
+    PathBuf::from(env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA")).join("Lumus")
 }
 
 pub fn motion_allowed() -> bool {
@@ -104,14 +105,21 @@ pub fn open_target(target: &str) -> Result<()> {
     }
 }
 
-fn target(site: Site) -> HSTRING {
-    HSTRING::from(format!("CourseFlow/{}", site.url))
+fn target(site: Site, legacy: bool) -> HSTRING {
+    let name = if legacy { "CourseFlow" } else { "Lumus" };
+    HSTRING::from(format!("{name}/{}", site.url))
 }
 
-pub fn saved(site: Site) -> Result<Option<String>> {
+pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
     unsafe {
         let mut credential = null_mut();
-        if CredReadW(target(site).as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) == 0 {
+        if CredReadW(
+            target(site, legacy).as_ptr(),
+            CRED_TYPE_GENERIC,
+            0,
+            &mut credential,
+        ) == 0
+        {
             return if GetLastError() == ERROR_NOT_FOUND {
                 Ok(None)
             } else {
@@ -133,7 +141,7 @@ pub fn saved(site: Site) -> Result<Option<String>> {
 }
 
 pub fn save(site: Site, token: &str) -> Result<()> {
-    let name = target(site);
+    let name = target(site, false);
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
         TargetName: name.as_ptr().cast_mut(),
@@ -193,7 +201,7 @@ fn handler(scheme: &str, remove: bool) -> Result<()> {
             CURRENT_USER
                 .create(path)
                 .and_then(|key| {
-                    key.set_string("", "URL:CourseFlow")?;
+                    key.set_string("", "URL:Lumus")?;
                     key.set_string("URL Protocol", "")?;
                     key.create(subkey)?.set_string("", command)
                 })
@@ -216,9 +224,9 @@ pub fn protocols(remove: bool) -> Result<()> {
     status
 }
 
-pub fn logout(site: Site) -> Result<()> {
+pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
     unsafe {
-        if CredDeleteW(target(site).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
+        if CredDeleteW(target(site, legacy).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
             && GetLastError() != ERROR_NOT_FOUND
         {
             return Err("Không xoá được đăng nhập trong Credential Manager.");
@@ -267,7 +275,7 @@ pub fn uninstall() -> Vec<String> {
         errors.push("Không gỡ được liên kết Lumus.".into());
     }
     let task = env::var("USERDOMAIN")
-        .and_then(|domain| env::var("USERNAME").map(|user| format!("CourseFlow-{domain}-{user}")));
+        .and_then(|domain| env::var("USERNAME").map(|user| format!("Lumus-{domain}-{user}")));
     if !task.is_ok_and(|name| {
         Command::new("schtasks.exe")
             .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
@@ -342,7 +350,7 @@ pub fn notice_id(notice: &Notice) -> String {
 }
 
 fn notice_selector(url: &str) -> Option<&str> {
-    let id = url.strip_prefix("courseflow-notice://open/")?;
+    let id = url.strip_prefix("lumus-notice://open/")?;
     (id.is_empty() || id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(id)
 }
 
@@ -357,7 +365,7 @@ pub fn activate() -> Result<()> {
     if let Some(id) = notice_selector(url) {
         return ui::run(false, Some(id.into()));
     }
-    if url.starts_with("courseflow://token=") || url.starts_with("moodlemobile://token=") {
+    if url.starts_with("lumus://token=") || url.starts_with("moodlemobile://token=") {
         return pipe::send("login", url);
     }
     Err(INVALID)
@@ -391,13 +399,13 @@ pub fn notify(title: &str, body: &str, id: &str) -> Result<()> {
 fn notice_activation_only_selects_local_history() {
     let id = notice_id(&crate::preview::notices()[0]);
     assert_eq!(
-        notice_selector(&format!("courseflow-notice://open/{id}")),
+        notice_selector(&format!("lumus-notice://open/{id}")),
         Some(id.as_str())
     );
-    assert_eq!(notice_selector("courseflow-notice://open/"), Some(""));
+    assert_eq!(notice_selector("lumus-notice://open/"), Some(""));
     for url in [
-        "courseflow-notice://open/https://example.org",
-        "courseflow-notice://open/--login",
+        "lumus-notice://open/https://example.org",
+        "lumus-notice://open/--login",
         "file:///test",
     ] {
         assert_eq!(notice_selector(url), None);

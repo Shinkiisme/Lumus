@@ -1,18 +1,18 @@
-﻿#define AppIdName "io.courseflow.Desktop"
-#define ReminderTask "CourseFlow-{%USERDOMAIN}-{%USERNAME}"
+﻿#define AppIdName "io.lumus.Desktop"
+#define ReminderTask "Lumus-{%USERDOMAIN}-{%USERNAME}"
 [Setup]
 AppId={#AppIdName}
 AppName=Lumus
 AppPublisher=Shinkii
 AppCopyright=Copyright (C) 2026 Shinkii
-AppVersion=0.6.0
-DefaultDirName={localappdata}\Programs\CourseFlow
+AppVersion=0.6.1
+DefaultDirName={localappdata}\Programs\Lumus
 DisableDirPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 SetupIconFile=..\assets\logo.ico
-UninstallDisplayIcon={app}\CourseFlow.exe
+UninstallDisplayIcon={app}\Lumus.exe
 OutputDir=..\target
 OutputBaseFilename=Lumus-Setup
 CloseApplications=force
@@ -24,24 +24,24 @@ WizardStyle=modern
 #include "..\target\pdf-tools.iss"
 Source: "..\..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\target\release\courseflow-poc.exe"; DestDir: "{app}"; DestName: "CourseFlow.exe"; Flags: ignoreversion
-Source: "..\target\release\courseflow-portal.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\lumus.exe"; DestDir: "{app}"; DestName: "Lumus.exe"; Flags: ignoreversion
+Source: "..\target\release\lumus-portal.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 Type: files; Name: "{userprograms}\CourseFlow.lnk"
 
 [Icons]
-Name: "{userprograms}\Lumus"; Filename: "{app}\CourseFlow.exe"; AppUserModelID: "{#AppIdName}"
+Name: "{userprograms}\Lumus"; Filename: "{app}\Lumus.exe"; AppUserModelID: "{#AppIdName}"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: string; ValueName: "DisplayName"; ValueData: "Lumus"; Flags: uninsdeletekey
 
 [Run]
-Filename: "{app}\CourseFlow.exe"; Description: "Mở Lumus"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Lumus.exe"; Description: "Mở Lumus"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#ReminderTask}"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "CourseFlowReminders"
-Filename: "{app}\CourseFlow.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "CourseFlowProtocols"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#ReminderTask}"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "LumusReminders"
+Filename: "{app}\Lumus.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "LumusProtocols"
 
 [Code]
 function XmlText(Value: String): String;
@@ -88,19 +88,19 @@ begin
         '<StartWhenAvailable>true</StartWhenAvailable>' +
       '</Settings>' +
       '<Actions Context="User"><Exec>' +
-        '<Command>' + XmlText(ExpandConstant('{app}\CourseFlow.exe')) + '</Command>' +
+        '<Command>' + XmlText(ExpandConstant('{app}\Lumus.exe')) + '</Command>' +
         '<Arguments>--remind</Arguments>' +
       '</Exec></Actions>' +
     '</Task>';
   if not SaveStringToFile(TaskFile, AnsiString(Definition), False) then
     RaiseException('Không ghi được cấu hình nhắc hạn.');
   Params := ExpandConstant('/Create /TN "{#ReminderTask}" /F /XML "') + TaskFile + '"';
-  Log('Registering CourseFlow reminders with schtasks.exe');
+  Log('Registering Lumus reminders with schtasks.exe');
   { Its own words go to the setup log, to explain a failure. }
   if not ExecAndLogOutput(ExpandConstant('{sys}\schtasks.exe'), Params, '', SW_HIDE,
      ewWaitUntilTerminated, Code, nil) or (Code <> 0) then
     RaiseException(Format('Không tạo được tác vụ nhắc hạn (mã %d).', [Code]));
-  Log('Registered CourseFlow reminders');
+  Log('Registered Lumus reminders');
 end;
 
 { Settings, saved data and sign-ins live outside the app folder, so a reinstall would find them. }
@@ -111,10 +111,33 @@ begin
   if (CurUninstallStep = usUninstall) and not UninstallSilent and
      (MsgBox('Xoá cả cài đặt, dữ liệu và đăng nhập của Lumus trên máy này?' + #13#10 +
        'Chọn Không để giữ lại cho lần cài sau.', mbConfirmation, MB_YESNO) = IDYES) then
-    if not Exec(ExpandConstant('{app}\CourseFlow.exe'), '--forget', '', SW_HIDE,
+    if not Exec(ExpandConstant('{app}\Lumus.exe'), '--forget', '', SW_HIDE,
        ewWaitUntilTerminated, Code) or (Code <> 0) then
-      MsgBox('Chưa xoá hết dữ liệu Lumus. Có thể xoá tay thư mục CourseFlow trong %APPDATA% và %LOCALAPPDATA%.',
+      MsgBox('Chưa xoá hết dữ liệu Lumus. Có thể xoá tay thư mục Lumus trong %APPDATA% và %LOCALAPPDATA%.',
         mbError, MB_OK);
+end;
+
+{ The previous per-user Inno uninstaller keeps profiles and credentials in silent mode.
+  Run before installing shortcuts, since 0.6.0 owns the same Lumus.lnk. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Previous, OldDir: String;
+  Code: Integer;
+begin
+  Result := '';
+  OldDir := ExpandConstant('{localappdata}\Programs\CourseFlow');
+  if not RegQueryStringValue(HKCU,
+      'Software\Microsoft\Windows\CurrentVersion\Uninstall\io.courseflow.Desktop_is1',
+      'UninstallString', Previous) then exit;
+  Previous := RemoveQuotes(Previous);
+  if (CompareText(Previous, OldDir + '\unins000.exe') <> 0) or
+     not FileExists(OldDir + '\CourseFlow.exe') then begin
+    Result := 'Hãy gỡ bản cũ, chọn giữ dữ liệu rồi cài lại Lumus.';
+    exit;
+  end;
+  if not Exec(Previous, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', OldDir,
+      SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Result := 'Đóng phiên bản cũ rồi thử cài lại Lumus.';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -122,8 +145,8 @@ var
   Code: Integer;
 begin
   if CurStep = ssPostInstall then begin
-    Log('Registering CourseFlow protocols');
-    if not Exec(ExpandConstant('{app}\CourseFlow.exe'), '--register', '', SW_HIDE, ewWaitUntilTerminated, Code)
+    Log('Registering Lumus protocols');
+    if not Exec(ExpandConstant('{app}\Lumus.exe'), '--register', '', SW_HIDE, ewWaitUntilTerminated, Code)
        or (Code <> 0) then
       RaiseException('Không đăng ký được liên kết Lumus.');
     RegisterReminders;

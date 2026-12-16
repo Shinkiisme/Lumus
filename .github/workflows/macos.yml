@@ -25,15 +25,15 @@ jobs:
       - run: cargo +stable build --release --locked
         # Empty when the secrets are not set, which hides Google Calendar in the build.
         env:
-          COURSEFLOW_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          COURSEFLOW_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          LUMUS_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Build app and disk image
         run: ./macos/bundle.sh
       - name: Smoke test
         run: |
-          app=target/macos/CourseFlow.app
-          "$app/Contents/MacOS/CourseFlow" --help
-          file "$app/Contents/MacOS/CourseFlow" | grep -q arm64
+          app=target/macos/Lumus.app
+          "$app/Contents/MacOS/Lumus" --help
+          file "$app/Contents/MacOS/Lumus" | grep -q arm64
           # The bundled reader must turn a PDF into text without Poppler.
           python3 - <<'PY'
           objs = [
@@ -53,10 +53,10 @@ jobs:
           out += b"trailer << /Root 1 0 R /Size %d >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
           open("target/sample.pdf", "wb").write(out)
           PY
-          "$app/Contents/MacOS/CourseFlow" --pdftotext -l 8 - - <target/sample.pdf | tee target/sample.txt
+          "$app/Contents/MacOS/Lumus" --pdftotext -l 8 - - <target/sample.pdf | tee target/sample.txt
           grep -q "Hoc bong" target/sample.txt
           hdiutil attach -nobrowse -readonly -mountpoint target/mnt target/Lumus-macOS.dmg
-          codesign --verify --deep --strict target/mnt/CourseFlow.app
+          codesign --verify --deep --strict target/mnt/Lumus.app
           hdiutil detach target/mnt
       - uses: actions/upload-artifact@v7
         with:

@@ -20,10 +20,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-// Set when Lumus is built: `COURSEFLOW_GOOGLE_CLIENT_ID=… COURSEFLOW_GOOGLE_CLIENT_SECRET=… cargo build`.
+// Set when Lumus is built: `LUMUS_GOOGLE_CLIENT_ID=… LUMUS_GOOGLE_CLIENT_SECRET=… cargo build`.
 // Google treats the secret of a desktop app as public; it only names the app.
-const CLIENT_ID: Option<&str> = option_env!("COURSEFLOW_GOOGLE_CLIENT_ID");
-const CLIENT_SECRET: Option<&str> = option_env!("COURSEFLOW_GOOGLE_CLIENT_SECRET");
+const CLIENT_ID: Option<&str> = option_env!("LUMUS_GOOGLE_CLIENT_ID");
+const CLIENT_SECRET: Option<&str> = option_env!("LUMUS_GOOGLE_CLIENT_SECRET");
 // Only calendars this app made, never the student's other calendars.
 const SCOPE: &str = "https://www.googleapis.com/auth/calendar.app.created";
 const API: &str = "https://www.googleapis.com/calendar/v3";
@@ -137,7 +137,7 @@ impl Event {
             "description": self.description,
             "start": time(&self.start),
             "end": time(&self.end),
-            "extendedProperties": {"private": {"courseflow": self.hash()}},
+            "extendedProperties": {"private": {"lumus": self.hash()}},
         })
     }
 }
@@ -381,7 +381,9 @@ fn existing(
             // Events the student added by hand carry no mark and are left alone.
             if let (Some(id), Some(hash)) = (
                 item["id"].as_str(),
-                item["extendedProperties"]["private"]["courseflow"].as_str(),
+                item["extendedProperties"]["private"]["lumus"]
+                    .as_str()
+                    .or_else(|| item["extendedProperties"]["private"]["courseflow"].as_str()),
             ) {
                 found.insert(id.to_owned(), (hash.to_owned(), ongoing_exam(item, now)));
             }
@@ -1026,10 +1028,7 @@ mod tests {
         let body = e.body();
         assert_eq!(body["colorId"], "3");
         assert_eq!(body["id"], e.id);
-        assert_eq!(
-            body["extendedProperties"]["private"]["courseflow"],
-            e.hash()
-        );
+        assert_eq!(body["extendedProperties"]["private"]["lumus"], e.hash());
         assert!(
             body["start"]["dateTime"]
                 .as_str()

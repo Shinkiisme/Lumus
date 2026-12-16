@@ -27,7 +27,7 @@ pub(super) enum Action {
 fn config(preview: bool) -> String {
     // Sample data shows a typical path instead of this machine's folders.
     let exe = if preview {
-        "/home/USERNAME/.local/bin/courseflow-poc".to_owned()
+        "/home/USERNAME/.local/bin/lumus".to_owned()
     } else {
         std::env::current_exe()
             .map(|p| p.to_string_lossy().into_owned())

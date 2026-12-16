@@ -7,11 +7,11 @@
 	<key>CFBundleDisplayName</key>
 	<string>Lumus</string>
 	<key>CFBundleExecutable</key>
-	<string>CourseFlow</string>
+	<string>Lumus</string>
 	<key>CFBundleIconFile</key>
 	<string>logo</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.courseflow.Desktop</string>
+	<string>io.lumus.Desktop</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

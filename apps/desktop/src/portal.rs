@@ -1,4 +1,4 @@
-// The student's own timetable and exams, read once a term from the HCMUS Portal by `courseflow-portal`.
+// The student's own timetable and exams, read once a term from the HCMUS Portal by `lumus-portal`.
 use super::*;
 use chrono::{NaiveTime, Weekday};
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 // Marks exam slots that exist only because the Portal listed them.
 pub(super) const ADDRESS: &str = "https://new-portal4.hcmus.edu.vn/";
 const WEBKIT: &str = "Máy chưa có WebKitGTK 4.1 để mở Portal. Cài gói webkit2gtk-4.1 rồi thử lại.";
-const MISSING: &str = "Không tìm thấy courseflow-portal. Hãy cài lại Lumus.";
+const MISSING: &str = "Không tìm thấy lumus-portal. Hãy cài lại Lumus.";
 const CLOSED: &str = "Đã đóng cửa sổ Portal trước khi lấy xong.";
 const TERM: &str = "Portal chưa có học kỳ hiện tại.";
 const READ: &str = "Không đọc được dữ liệu từ Portal.";
@@ -196,9 +196,9 @@ pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
     let exe = std::env::current_exe()
         .map_err(|_| MISSING)?
         .with_file_name(if cfg!(windows) {
-            "courseflow-portal.exe"
+            "lumus-portal.exe"
         } else {
-            "courseflow-portal"
+            "lumus-portal"
         });
     if !exe.is_file() {
         return Err(MISSING);

@@ -24,8 +24,8 @@ jobs:
       - run: cargo +stable build --release --locked
         # Empty when the secrets are not set, which hides Google Calendar in the build.
         env:
-          COURSEFLOW_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          COURSEFLOW_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          LUMUS_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
@@ -35,7 +35,7 @@ jobs:
         run: |
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
-          & $compiler windows\courseflow.iss
+          & $compiler windows\lumus.iss
       - name: Smoke test
         run: ./windows/smoke.ps1
       - uses: actions/upload-artifact@v7

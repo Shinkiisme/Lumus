@@ -17,7 +17,7 @@ fn main() {
         platform::macos::{ActivationPolicy, EventLoopExtMacOS},
     };
     let socket = PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-        .join("Library/Application Support/CourseFlow/login.sock");
+        .join("Library/Application Support/Lumus/login.sock");
     let mut event_loop = EventLoop::new();
     event_loop.set_activation_policy(ActivationPolicy::Prohibited);
     // Opened without a link, for example from Finder, there is nothing to wait for.
@@ -27,7 +27,7 @@ fn main() {
         match event {
             Event::Opened { urls } => {
                 for url in urls {
-                    if matches!(url.scheme(), "courseflow" | "moodlemobile")
+                    if matches!(url.scheme(), "lumus" | "moodlemobile")
                         && let Ok(mut app) = UnixStream::connect(&socket)
                     {
                         let _ = app.write_all(url.as_str().as_bytes());

@@ -1,4 +1,4 @@
-// Development only. `COURSEFLOW_SHOTS=<dir> cargo run --bin courseflow-poc -- --preview` walks the screens of the
+// Development only. `LUMUS_SHOTS=<dir> cargo run --bin lumus -- --preview` walks the screens of the
 // README, writes each as a PPM file into <dir> and exits.
 use super::*;
 use std::path::PathBuf;
@@ -38,7 +38,7 @@ const SCENES: [&str; 21] = [
 
 impl Run {
     pub(super) fn from_env(preview: bool) -> Option<Self> {
-        let dir = std::env::var_os("COURSEFLOW_SHOTS")?;
+        let dir = std::env::var_os("LUMUS_SHOTS")?;
         preview.then(|| Self {
             dir: dir.into(),
             scene: 0,

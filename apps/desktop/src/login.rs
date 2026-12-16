@@ -1,5 +1,26 @@
-pub use crate::platform::{browser, save, saved};
+pub use crate::platform::{browser, save};
+use crate::{Result, Site, platform};
 use base64::{Engine, engine::general_purpose::STANDARD};
+
+pub fn saved(site: Site) -> Result<Option<String>> {
+    if let Some(token) = platform::read_login(site, false)? {
+        return Ok(Some(token));
+    }
+    let old = platform::read_login(site, true)?;
+    // Only retire the old key after reading the new one back successfully.
+    if let Some(token) = &old
+        && save(site, token).is_ok()
+        && platform::read_login(site, false)? == old
+    {
+        let _ = platform::clear_login(site, true);
+    }
+    Ok(old)
+}
+
+pub fn logout(site: Site) -> Result<()> {
+    platform::clear_login(site, true)?;
+    platform::clear_login(site, false)
+}
 
 pub(crate) fn callback(uri: &str, scheme: &str, expected: &str) -> Option<String> {
     if uri.len() > 2048 {
@@ -30,38 +51,28 @@ mod tests {
     fn callback_is_bound_to_this_login() {
         let token = "a".repeat(32);
         let encoded = STANDARD.encode(format!("expected:::{token}:::ignored"));
-        let uri = format!("courseflow://token={encoded}");
-        let escaped = format!("courseflow://token={}", encoded.replace('=', "%3D"));
+        let uri = format!("lumus://token={encoded}");
+        let escaped = format!("lumus://token={}", encoded.replace('=', "%3D"));
         for value in [uri.clone(), format!("{uri}/"), escaped] {
-            assert_eq!(
-                callback(&value, "courseflow", "expected").as_ref(),
-                Some(&token)
-            );
+            assert_eq!(callback(&value, "lumus", "expected").as_ref(), Some(&token));
         }
-        assert_eq!(callback(&uri, "courseflow", "different"), None);
+        assert_eq!(callback(&uri, "lumus", "different"), None);
         // A site with a forced scheme answers with moodlemobile:// instead.
-        let forced = uri.replace("courseflow:", "moodlemobile:");
+        let forced = uri.replace("lumus:", "moodlemobile:");
         assert_eq!(
             callback(&forced, "moodlemobile", "expected").as_ref(),
             Some(&token)
         );
-        assert_eq!(callback(&forced, "courseflow", "expected"), None);
+        assert_eq!(callback(&forced, "lumus", "expected"), None);
         assert_eq!(
-            callback(
-                &uri.replace("courseflow:", "other:"),
-                "courseflow",
-                "expected"
-            ),
+            callback(&uri.replace("lumus:", "other:"), "lumus", "expected"),
             None
         );
-        assert_eq!(
-            callback("courseflow://token=invalid", "courseflow", "expected"),
-            None
-        );
+        assert_eq!(callback("lumus://token=invalid", "lumus", "expected"), None);
         assert_eq!(
             callback(
-                &format!("courseflow://token={}", STANDARD.encode("expected:::bad")),
-                "courseflow",
+                &format!("lumus://token={}", STANDARD.encode("expected:::bad")),
+                "lumus",
                 "expected"
             ),
             None

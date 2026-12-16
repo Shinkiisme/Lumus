@@ -28,14 +28,14 @@ jobs:
       - run: cargo +stable build --release --locked
         # Empty when the secrets are not set, which hides Google Calendar in the build.
         env:
-          COURSEFLOW_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          COURSEFLOW_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          LUMUS_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Check and package executable
         run: |
-          ./target/release/courseflow-poc --help
+          ./target/release/lumus --help
           pkg=target/pkg/Lumus-Linux-x86_64
           mkdir -p $pkg/assets
-          cp target/release/courseflow-poc target/release/courseflow-portal ../../install.sh ../../LICENSE ../../NOTICE $pkg/
+          cp target/release/lumus target/release/lumus-portal ../../install.sh ../../LICENSE ../../NOTICE $pkg/
           cp assets/logo.svg $pkg/assets/
           cp -r systemd $pkg/
           tar -czf target/Lumus-Linux-x86_64.tar.gz -C target/pkg Lumus-Linux-x86_64

@@ -3,6 +3,6 @@ Description=Lumus deadline notifications
 
 [Service]
 Type=oneshot
-ExecStart="%h/.local/bin/courseflow-poc" --remind
+ExecStart="%h/.local/bin/lumus" --remind
 TimeoutStartSec=3min
 UMask=0077

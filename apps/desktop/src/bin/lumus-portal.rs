@@ -30,7 +30,7 @@ fn term(term: &str) -> bool {
 // Debug builds can try another page script, to look at the Portal's forms while fixing a read.
 fn script() -> String {
     #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("COURSEFLOW_PORTAL_SCRIPT") {
+    if let Some(path) = std::env::var_os("LUMUS_PORTAL_SCRIPT") {
         return std::fs::read_to_string(path).unwrap_or_default();
     }
     SCRIPT.to_owned()
@@ -39,7 +39,7 @@ fn script() -> String {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((profile, terms)) = args.split_first() else {
-        eprintln!("usage: courseflow-portal <profile-dir> <yy-yy/n>...");
+        eprintln!("usage: lumus-portal <profile-dir> <yy-yy/n>...");
         std::process::exit(2);
     };
     if terms.is_empty() || !terms.iter().all(|t| term(t)) {

@@ -839,8 +839,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "courseflow-poc"
-version = "0.6.0"
+name = "lumus"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",

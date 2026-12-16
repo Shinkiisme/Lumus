@@ -457,7 +457,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
             .ok(),
             #[cfg(target_os = "linux")]
             platform_specific: window::settings::PlatformSpecific {
-                application_id: "io.courseflow.Desktop".into(),
+                application_id: "io.lumus.Desktop".into(),
                 ..Default::default()
             },
             ..Default::default()

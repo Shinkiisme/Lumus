@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
-$dir = "$env:LOCALAPPDATA\Programs\CourseFlow"
-$exe = "$dir\CourseFlow.exe"
-$task = "CourseFlow-$env:USERDOMAIN-$env:USERNAME"
-$keys = 'courseflow', 'moodlemobile', 'courseflow-notice', 'AppUserModelId\io.courseflow.Desktop'
+$dir = "$env:LOCALAPPDATA\Programs\Lumus"
+$exe = "$dir\Lumus.exe"
+$task = "Lumus-$env:USERDOMAIN-$env:USERNAME"
+$keys = 'lumus', 'moodlemobile', 'lumus-notice', 'AppUserModelId\io.lumus.Desktop'
 $silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="{0}"'
 
 trap {
@@ -22,8 +22,8 @@ function Invoke-Checked($path, $arguments) {
 
 Invoke-Checked '.\target\Lumus-Setup.exe' ($silent -f "$PWD\target\setup.log")
 try {
-    if (!(Test-Path $exe)) { throw 'Missing CourseFlow.exe' }
-    if (!(Test-Path "$dir\courseflow-portal.exe")) { throw 'Missing courseflow-portal.exe' }
+    if (!(Test-Path $exe)) { throw 'Missing Lumus.exe' }
+    if (!(Test-Path "$dir\lumus-portal.exe")) { throw 'Missing lumus-portal.exe' }
     python windows/smoke-pdf.py $dir
     if ($LASTEXITCODE -ne 0) { throw 'Installed PDF tools failed' }
     # The build machine has the Visual C++ runtime, a user's Windows may not.
@@ -52,11 +52,24 @@ try {
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
+    # Exercise an upgrade against isolated roaming and local folders.
+    $profileRoot = Join-Path $PWD 'target\upgrade-profile'
+    foreach ($key in @('APPDATA', 'LOCALAPPDATA')) {
+        $root = Join-Path $profileRoot $key
+        $start.EnvironmentVariables[$key] = $root
+        New-Item -Path "$root\CourseFlow" -ItemType Directory -Force | Out-Null
+        Set-Content "$root\CourseFlow\sentinel" 'preserved'
+    }
     $mcp = [Diagnostics.Process]::Start($start)
     try {
         $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}')
         $mcp.StandardInput.Close()
         if (!$mcp.WaitForExit(10000)) { throw 'MCP did not exit on EOF' }
+        foreach ($key in @('APPDATA', 'LOCALAPPDATA')) {
+            if ((Get-Content "$profileRoot\$key\Lumus\sentinel") -ne 'preserved') {
+                throw "Upgrade lost $key data"
+            }
+        }
         $reply = $mcp.StandardOutput.ReadToEnd() | ConvertFrom-Json
         if ($mcp.ExitCode -ne 0 -or $reply.result.serverInfo.name -ne 'lumus') { throw 'Invalid MCP handshake' }
     } finally {
@@ -119,4 +132,4 @@ foreach ($key in $keys) {
 }
 if (Test-Path $exe) { throw 'Executable left behind' }
 if (Test-Path "$dir\pdf-tools") { throw 'PDF tools left behind' }
-if (!(Test-Path "$env:LOCALAPPDATA\CourseFlow\reminders.lock")) { throw 'User data removed' }
+if (!(Test-Path "$env:LOCALAPPDATA\Lumus\reminders.lock")) { throw 'User data removed' }

@@ -257,7 +257,7 @@ mod transport {
         if !dir.is_absolute() || !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
             return Err(UNAVAILABLE);
         }
-        Ok(dir.join("courseflow-mcp.sock"))
+        Ok(dir.join("lumus-mcp.sock"))
     }
 
     // Only another process running this executable as the same user may use the channel.

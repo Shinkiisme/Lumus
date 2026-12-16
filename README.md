@@ -36,6 +36,8 @@ Lumus tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCM
 
 ## Tải về
 
+Lumus 0.6.1 dùng tên Lumus cho tệp chạy, thư mục dữ liệu và tác vụ nhắc nền. Đóng bản cũ trước khi cập nhật. Lần chạy đầu tự chuyển dữ liệu nếu chưa có thư mục mới. Nếu đã cấu hình MCP, hãy chép lại đường dẫn từ Cài đặt. Kiểm tra quyền thông báo của Lumus sau khi nâng cấp.
+
 | Hệ điều hành | Tệp | Cần |
 |---|---|---|
 | **Windows 10/11 64-bit** | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) | Không cần quyền quản trị |
@@ -77,7 +79,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 **Cập nhật:** Lumus mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Trên Linux và macOS, chạy lại lệnh cài ở trên là xong. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
 
-**Gỡ cài đặt:** vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì. Nếu gỡ trong **Cài đặt → Ứng dụng** của Windows, bộ gỡ sẽ hỏi có xoá cả cài đặt, dữ liệu và đăng nhập không. Chọn **Không** thì lần cài sau vẫn nhận ra bạn. Trên macOS, CourseFlow.app được chuyển vào Thùng rác.
+**Gỡ cài đặt:** vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì. Nếu gỡ trong **Cài đặt → Ứng dụng** của Windows, bộ gỡ sẽ hỏi có xoá cả cài đặt, dữ liệu và đăng nhập không. Chọn **Không** thì lần cài sau vẫn nhận ra bạn. Trên macOS, Lumus.app được chuyển vào Thùng rác.
 
 ## Tính năng
 
@@ -286,14 +288,14 @@ Trợ lý chỉ dùng được những việc sau, mỗi việc ứng với mộ
 {
   "mcpServers": {
     "lumus": {
-      "command": "/home/USERNAME/.local/bin/courseflow-poc",
+      "command": "/home/USERNAME/.local/bin/lumus",
       "args": ["--mcp"]
     }
   }
 }
 ```
 
-Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\CourseFlow\\CourseFlow.exe`. Trên macOS là `/Applications/CourseFlow.app/Contents/MacOS/CourseFlow`.
+Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Lumus\\Lumus.exe`. Trên macOS là `/Applications/Lumus.app/Contents/MacOS/Lumus`.
 
 > [!WARNING]
 > Dữ liệu bạn cho phép đọc có thể được nhà cung cấp AI xử lý. Chỉ bật những quyền cần thiết và đừng dán mật khẩu hay mã đăng nhập vào cấu hình AI. Xem [giới hạn quyền](apps/desktop/README.md#kết-nối-ai-mcp).
@@ -303,11 +305,11 @@ Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Cou
 Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu gì trên máy và cách xoá dữ liệu.
 
 - **Đăng nhập** qua trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
-- **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/CourseFlow`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/Lumus`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
-- **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `courseflow-portal`. Lumus không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên.
+- **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `lumus-portal`. Lumus không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên.
 - **Google Calendar** chỉ chạy khi bạn bấm **Kết nối**. Lumus chỉ xin quyền với các lịch do nó tạo, không đọc được lịch khác của bạn. Tên môn, giờ, phòng, tên bài và tên việc cá nhân được gửi lên Google. Mã làm mới do Google cấp nằm trong kho bảo mật của hệ điều hành. **Ngắt kết nối** yêu cầu thu hồi quyền rồi xoá thông tin kết nối trên máy. Chỉ xoá lịch trên Google khi bạn chọn rõ thao tác đó. Xoá dữ liệu hoặc gỡ ứng dụng chỉ làm máy quên đăng nhập, lịch trên Google vẫn còn.
 - **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
 - **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
@@ -318,12 +320,12 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu
 Trong `apps/desktop`:
 
 ```sh
-cargo run --locked --bin courseflow-poc -- --preview   # xem dữ liệu mẫu ngoại tuyến, không đăng nhập, không gửi gì
-cargo run --locked --bin courseflow-poc                # chạy thật
+cargo run --locked --bin lumus -- --preview   # xem dữ liệu mẫu ngoại tuyến, không đăng nhập, không gửi gì
+cargo run --locked --bin lumus                # chạy thật
 cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
 ```
 
-Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/Lumus/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/Lumus/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
 
 ## Tác giả
 

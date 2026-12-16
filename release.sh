@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 toml=apps/desktop/Cargo.toml
 lock=apps/desktop/Cargo.lock
-iss=apps/desktop/windows/courseflow.iss
+iss=apps/desktop/windows/lumus.iss
 die() { echo "Lỗi: $*" >&2; exit 1; }
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "còn thay đổi chưa commit."
@@ -47,7 +47,7 @@ trap 'restore' ERR
 sed -i "0,/^version = \".*\"/s//version = \"$version\"/" "$toml"
 sed -i "s/^AppVersion=.*/AppVersion=$version/" "$iss"
 awk -v v="$version" '
-  $0 == "name = \"courseflow-poc\"" { hit = 1 }
+  $0 == "name = \"lumus\"" { hit = 1 }
   hit && /^version = / { $0 = "version = \"" v "\""; hit = 0 }
   { print }' "$lock" >"$lock.new" && mv "$lock.new" "$lock"
 

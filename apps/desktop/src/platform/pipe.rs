@@ -55,7 +55,7 @@ fn user(process: HANDLE) -> Result<String> {
 }
 
 fn name(channel: &str, sid: &str) -> String {
-    format!(r"\\.\pipe\CourseFlow.{sid}.{channel}")
+    format!(r"\\.\pipe\Lumus.{sid}.{channel}")
 }
 
 pub fn bind(channel: &str) -> Result<File> {

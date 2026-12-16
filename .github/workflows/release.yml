@@ -16,9 +16,9 @@ jobs:
       - run: |
           want="${GITHUB_REF_NAME#v}"
           toml=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/Cargo.toml | head -1)
-          lock=$(awk '$0 == "name = \"courseflow-poc\"" { getline; gsub(/version = |"/, ""); print; exit }' apps/desktop/Cargo.lock)
-          iss=$(sed -n 's/^AppVersion=\(.*\)/\1/p' apps/desktop/windows/courseflow.iss | tr -d '\r')
-          echo "tag=$want Cargo.toml=$toml Cargo.lock=$lock courseflow.iss=$iss"
+          lock=$(awk '$0 == "name = \"lumus\"" { getline; gsub(/version = |"/, ""); print; exit }' apps/desktop/Cargo.lock)
+          iss=$(sed -n 's/^AppVersion=\(.*\)/\1/p' apps/desktop/windows/lumus.iss | tr -d '\r')
+          echo "tag=$want Cargo.toml=$toml Cargo.lock=$lock lumus.iss=$iss"
           [ "$toml" = "$want" ] && [ "$lock" = "$want" ] && [ "$iss" = "$want" ] \
             || { echo "::error::Phiên bản trong tag không khớp các tệp. Dùng ./release.sh để phát hành."; exit 1; }
   linux:
@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            Lumus có logo Prism mới. Trong Môn học, bạn có thể đánh dấu môn đã kết thúc để gỡ các buổi học từ hôm nay khỏi thời khoá biểu và Google Calendar, vẫn giữ lịch thi và hạn nộp. Có thể mở lại môn bất cứ lúc nào.
+            Lumus 0.6.1 dùng tên Lumus cho tệp chạy, thư mục dữ liệu và tác vụ nhắc nền. Đóng bản cũ trước khi cập nhật. Lần chạy đầu tự chuyển dữ liệu nếu chưa có thư mục mới. Nếu đã cấu hình MCP, hãy chép lại đường dẫn từ Cài đặt. Kiểm tra quyền thông báo của Lumus sau khi nâng cấp.
 
             **Windows 64-bit:** tải `Lumus-Setup.exe` rồi chạy. Đã kèm Tesseract và Poppler. Tệp `Lumus-Windows-PDF-Sources.zip` chỉ dành cho người cần mã nguồn của các thành phần bên thứ ba. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 

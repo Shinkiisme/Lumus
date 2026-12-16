@@ -1,3 +1,4 @@
+pub use crate::login::{logout, saved};
 use crate::{Result, Site};
 
 use gio::{glib, prelude::*};
@@ -15,18 +16,23 @@ use std::{
     time::Duration,
 };
 
-const APP: &str = "io.courseflow.Login";
-fn key(site: Site) -> [&'static str; 4] {
-    ["application", APP, "site", site.url]
+const APP: &str = "io.lumus.Login";
+fn key(site: Site, legacy: bool) -> [&'static str; 4] {
+    [
+        "application",
+        if legacy { "io.courseflow.Login" } else { APP },
+        "site",
+        site.url,
+    ]
 }
 const WALLET_ERROR: &str = "Không truy cập được Secret Service. Kiểm tra kho khóa và secret-tool.";
 const REG_ERROR: &str = "Không đăng ký được liên kết đăng nhập cho tài khoản Linux này.";
 const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
 
-pub fn saved(site: Site) -> Result<Option<String>> {
+pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
     let output = Command::new("/usr/bin/secret-tool")
         .arg("lookup")
-        .args(key(site))
+        .args(key(site, legacy))
         .output()
         .map_err(|_| WALLET_ERROR)?;
     if output.status.code() == Some(1) && output.stderr.is_empty() && output.stdout.is_empty() {
@@ -39,14 +45,16 @@ pub fn saved(site: Site) -> Result<Option<String>> {
     Ok(Some(value.trim().to_owned()))
 }
 
-pub fn logout(site: Site) -> Result<()> {
+pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
     let out = Command::new("/usr/bin/secret-tool")
         .arg("clear")
-        .args(key(site))
+        .args(key(site, legacy))
         .output()
         .map_err(|_| WALLET_ERROR)?;
     if out.status.success()
-        || (out.status.code() == Some(1) && out.stderr.is_empty() && saved(site)?.is_none())
+        || (out.status.code() == Some(1)
+            && out.stderr.is_empty()
+            && read_login(site, legacy)?.is_none())
     {
         Ok(())
     } else {
@@ -58,7 +66,7 @@ pub fn save(site: Site, token: &str) -> Result<()> {
     let mut child = Command::new("/usr/bin/secret-tool")
         .arg("store")
         .arg(format!("--label=Lumus ({})", site.name))
-        .args(key(site))
+        .args(key(site, false))
         .stdin(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -80,20 +88,17 @@ fn register_handler(scheme: &str) -> Result<()> {
     let dir = glib::user_data_dir().join("applications");
     let path = dir.join(&filename);
     let current = gio::AppInfo::default_for_uri_scheme(scheme);
-    if current.is_some_and(|info| info.id().as_deref() != Some(filename.as_str())) {
+    if current.is_some_and(|info| {
+        info.id().as_deref() != Some(filename.as_str())
+            && info.id().as_deref() != Some("io.courseflow.Login.desktop")
+    }) {
         return Err(TAKEN);
     }
-    // Earlier versions registered only courseflow://.
-    let old = format!(
-        "[Desktop Entry]\nType=Application\nName=CourseFlow\nNoDisplay=true\nDBusActivatable=true\nExec=/usr/bin/gapplication launch {APP} %u\nMimeType=x-scheme-handler/courseflow;\n"
+    let entry = format!(
+        "[Desktop Entry]\nType=Application\nName=Lumus\nNoDisplay=true\nDBusActivatable=true\nExec=/usr/bin/gapplication launch {APP} %u\nMimeType=x-scheme-handler/lumus;x-scheme-handler/moodlemobile;\n"
     );
-    let previous = format!("{}x-scheme-handler/moodlemobile;\n", old.trim_end());
-    let entry = previous.replace("Name=CourseFlow", "Name=Lumus");
     match fs::read_to_string(&path) {
         Ok(found) if found == entry => (),
-        Ok(found) if found == old || found == previous => {
-            fs::write(&path, &entry).map_err(|_| REG_ERROR)?
-        }
         Ok(_) => return Err(TAKEN),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             fs::create_dir_all(&dir).map_err(|_| REG_ERROR)?;
@@ -185,7 +190,7 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
     const ERROR: &str = "Không gửi được thông báo hệ thống.";
     let mut child = Command::new("/usr/bin/notify-send")
         .args(["-p", "-A", "default=Mở", "-a", "Lumus"])
-        .args(["-i", "io.courseflow.Desktop"])
+        .args(["-i", "io.lumus.Desktop"])
         .args(["--", title, &gio::glib::markup_escape_text(body)])
         .stdout(Stdio::piped())
         .spawn()
@@ -206,10 +211,10 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
 }
 
 pub fn config_dir() -> std::path::PathBuf {
-    glib::user_config_dir().join("courseflow")
+    glib::user_config_dir().join("lumus")
 }
 pub fn data_dir() -> std::path::PathBuf {
-    gio::glib::user_data_dir().join("courseflow")
+    gio::glib::user_data_dir().join("lumus")
 }
 
 // The running window listens here, so a second launch hands over to it.
@@ -217,14 +222,14 @@ static LISTENER: OnceLock<UnixListener> = OnceLock::new();
 
 // Some(link) shows that notification, or the list when the link is empty.
 pub fn single_instance(open: Option<&str>) -> Result<bool> {
-    let path = gio::glib::user_runtime_dir().join("courseflow.sock");
+    let path = gio::glib::user_runtime_dir().join("lumus.sock");
     if let Ok(mut running) = UnixStream::connect(&path) {
         let message = open.map(|link| format!("open {link}")).unwrap_or_default();
         if running.write_all(message.as_bytes()).is_ok() {
             if let Some(windows) = niri_windows()
                 && let Some(id) = windows
                     .iter()
-                    .find(|w| w["app_id"] == "io.courseflow.Desktop")
+                    .find(|w| w["app_id"] == "io.lumus.Desktop")
                     .and_then(|w| w["id"].as_u64())
             {
                 focus_window(id);
@@ -399,16 +404,16 @@ fn remove_associations(path: &std::path::Path) -> std::io::Result<()> {
         if let Some((key, value)) = line.split_once('=')
             && matches!(
                 key.trim(),
-                "x-scheme-handler/courseflow" | "x-scheme-handler/moodlemobile"
+                "x-scheme-handler/lumus" | "x-scheme-handler/moodlemobile"
             )
             && value
                 .split(';')
-                .any(|id| id.trim() == "io.courseflow.Login.desktop")
+                .any(|id| id.trim() == "io.lumus.Login.desktop")
         {
             let others = value
                 .split(';')
                 .map(str::trim)
-                .filter(|id| !id.is_empty() && *id != "io.courseflow.Login.desktop")
+                .filter(|id| !id.is_empty() && *id != "io.lumus.Login.desktop")
                 .collect::<Vec<_>>();
             if !others.is_empty() {
                 updated.push_str(&format!("{key}={};\n", others.join(";")));
@@ -441,14 +446,14 @@ fn remove_files(
         }
     }
     for path in [
-        config.join("systemd/user/courseflow-reminders.timer"),
-        config.join("systemd/user/courseflow-reminders.service"),
-        home.join(".local/bin/courseflow-poc"),
-        home.join(".local/bin/courseflow-portal"),
-        data.join("applications/io.courseflow.Desktop.desktop"),
-        data.join("applications/io.courseflow.Login.desktop"),
-        data.join("icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"),
-        runtime.join("courseflow.sock"),
+        config.join("systemd/user/lumus-reminders.timer"),
+        config.join("systemd/user/lumus-reminders.service"),
+        home.join(".local/bin/lumus"),
+        home.join(".local/bin/lumus-portal"),
+        data.join("applications/io.lumus.Desktop.desktop"),
+        data.join("applications/io.lumus.Login.desktop"),
+        data.join("icons/hicolor/scalable/apps/io.lumus.Desktop.svg"),
+        runtime.join("lumus.sock"),
     ] {
         if !path.is_absolute()
             || fs::remove_file(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
@@ -456,7 +461,13 @@ fn remove_files(
             errors.push(format!("Không xoá được {}.", path.display()));
         }
     }
-    crate::remove_user_dirs(&config.join("courseflow"), &data.join("courseflow"), errors);
+    let old = home.join(".local/bin/courseflow-poc");
+    if fs::read_link(&old).is_ok_and(|to| to == std::path::Path::new("lumus"))
+        && fs::remove_file(&old).is_err()
+    {
+        errors.push("Không gỡ được liên kết tương thích MCP.".into());
+    }
+    crate::remove_user_dirs(&config.join("lumus"), &data.join("lumus"), errors);
 }
 
 pub fn uninstall() -> Vec<String> {
@@ -465,12 +476,12 @@ pub fn uninstall() -> Vec<String> {
     let systemctl = |args: &[&str]| Command::new("systemctl").arg("--user").args(args).output();
     for (unit, result) in [
         (
-            "courseflow-reminders.timer",
-            systemctl(&["disable", "--now", "courseflow-reminders.timer"]),
+            "lumus-reminders.timer",
+            systemctl(&["disable", "--now", "lumus-reminders.timer"]),
         ),
         (
-            "courseflow-reminders.service",
-            systemctl(&["stop", "courseflow-reminders.service"]),
+            "lumus-reminders.service",
+            systemctl(&["stop", "lumus-reminders.service"]),
         ),
     ] {
         if !result.is_ok_and(|r| r.status.success())
@@ -492,12 +503,16 @@ pub fn uninstall() -> Vec<String> {
     if !systemctl(&["daemon-reload"]).is_ok_and(|r| r.status.success()) {
         errors.push("Không tải lại được cấu hình systemd.".into());
     }
-    if !Command::new("/usr/bin/secret-tool")
-        .args(["clear", "application", APP])
-        .output()
-        .is_ok_and(|r| r.status.success() || (r.status.code() == Some(1) && r.stderr.is_empty()))
-    {
-        errors.push("Không xoá được đăng nhập Courses.".into());
+    for service in [APP, "io.courseflow.Login"] {
+        if !Command::new("/usr/bin/secret-tool")
+            .args(["clear", "application", service])
+            .output()
+            .is_ok_and(|r| {
+                r.status.success() || (r.status.code() == Some(1) && r.stderr.is_empty())
+            })
+        {
+            errors.push("Không xoá được đăng nhập Courses.".into());
+        }
     }
     errors
 }
@@ -742,22 +757,21 @@ mod tests {
 
     #[test]
     fn uninstall_only_removes_our_files_and_handlers() {
-        let root =
-            std::env::temp_dir().join(format!("courseflow-uninstall-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("lumus-uninstall-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let [home, config, data, runtime] =
             ["home", "config", "data", "runtime"].map(|name| root.join(name));
         let files = [
-            home.join(".local/bin/courseflow-poc"),
-            home.join(".local/bin/courseflow-portal"),
-            config.join("systemd/user/courseflow-reminders.timer"),
-            config.join("systemd/user/courseflow-reminders.service"),
-            data.join("applications/io.courseflow.Login.desktop"),
-            data.join("applications/io.courseflow.Desktop.desktop"),
-            data.join("icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"),
-            runtime.join("courseflow.sock"),
-            config.join("courseflow/theme"),
-            data.join("courseflow/subdir/cache"),
+            home.join(".local/bin/lumus"),
+            home.join(".local/bin/lumus-portal"),
+            config.join("systemd/user/lumus-reminders.timer"),
+            config.join("systemd/user/lumus-reminders.service"),
+            data.join("applications/io.lumus.Login.desktop"),
+            data.join("applications/io.lumus.Desktop.desktop"),
+            data.join("icons/hicolor/scalable/apps/io.lumus.Desktop.svg"),
+            runtime.join("lumus.sock"),
+            config.join("lumus/theme"),
+            data.join("lumus/subdir/cache"),
         ];
         for file in &files {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -768,22 +782,22 @@ mod tests {
             config.join("systemd/user/other.timer"),
             data.join("applications/other.desktop"),
             runtime.join("other.sock"),
-            data.join("courseflow-backup"),
+            data.join("lumus-backup"),
             config.join("other"),
         ];
         for path in &neighbours {
             fs::write(path, "keep").unwrap();
         }
-        std::os::unix::fs::symlink(&home, data.join("courseflow/link")).unwrap();
+        std::os::unix::fs::symlink(&home, data.join("lumus/link")).unwrap();
         let mime = config.join("mimeapps.list");
-        fs::write(&mime, "[Default Applications]\nx-scheme-handler/courseflow=io.courseflow.Login.desktop;\nx-scheme-handler/moodlemobile=other.desktop;\n[Added Associations]\nx-scheme-handler/moodlemobile=other.desktop;io.courseflow.Login.desktop;\n").unwrap();
+        fs::write(&mime, "[Default Applications]\nx-scheme-handler/lumus=io.lumus.Login.desktop;\nx-scheme-handler/moodlemobile=other.desktop;\n[Added Associations]\nx-scheme-handler/moodlemobile=other.desktop;io.lumus.Login.desktop;\n").unwrap();
         for _ in 0..2 {
             let mut errors = vec![];
             remove_files(&home, &config, &data, &runtime, &mut errors);
             assert!(errors.is_empty(), "{errors:?}");
             assert!(files.iter().all(|p| !p.exists()));
-            assert!(!config.join("courseflow").exists());
-            assert!(!data.join("courseflow").exists());
+            assert!(!config.join("lumus").exists());
+            assert!(!data.join("lumus").exists());
             for path in &neighbours {
                 assert_eq!(fs::read_to_string(path).unwrap(), "keep");
             }
@@ -792,26 +806,30 @@ mod tests {
                 "[Default Applications]\nx-scheme-handler/moodlemobile=other.desktop;\n[Added Associations]\nx-scheme-handler/moodlemobile=other.desktop;\n"
             );
         }
-        fs::create_dir(home.join(".local/bin/courseflow-poc")).unwrap();
-        fs::write(runtime.join("courseflow.sock"), "").unwrap();
+        fs::create_dir(home.join(".local/bin/lumus")).unwrap();
+        fs::write(runtime.join("lumus.sock"), "").unwrap();
         let mut errors = vec![];
         remove_files(&home, &config, &data, &runtime, &mut errors);
         assert_eq!(errors.len(), 1);
-        assert!(!runtime.join("courseflow.sock").exists());
+        assert!(!runtime.join("lumus.sock").exists());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn fit_key_is_unchanged() {
+    fn fit_key_migration() {
+        assert_eq!(key(crate::SITES[0], true)[1], "io.courseflow.Login");
         assert_eq!(
-            key(crate::SITES[0]),
+            key(crate::SITES[0], false),
             [
                 "application",
-                "io.courseflow.Login",
+                "io.lumus.Login",
                 "site",
                 "https://courses.fit.hcmus.edu.vn"
             ]
         );
-        assert_eq!(key(crate::SITES[1])[3], "https://courses.hcmus.edu.vn");
+        assert_eq!(
+            key(crate::SITES[1], false)[3],
+            "https://courses.hcmus.edu.vn"
+        );
     }
 }

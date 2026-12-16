@@ -1,3 +1,4 @@
+pub use crate::login::{logout, saved};
 use crate::{Result, SITES, Site};
 
 use block2::{DynBlock, RcBlock};
@@ -31,25 +32,39 @@ use std::{
     time::{Duration, Instant},
 };
 
-const SERVICE: &str = "io.courseflow.Login";
-const HELPER: &str = "io.courseflow.Login";
-const APP: &str = "io.courseflow.Desktop";
-const AGENT: &str = "io.courseflow.reminders";
+const SERVICE: &str = "io.lumus.Login";
+const HELPER: &str = "io.lumus.Login";
+const APP: &str = "io.lumus.Desktop";
+const AGENT: &str = "io.lumus.reminders";
 const WALLET_ERROR: &str = "Không truy cập được Keychain. Mở lại Lumus và cho phép truy cập.";
 const REG_ERROR: &str = "Không đăng ký được liên kết đăng nhập trên máy Mac này.";
 const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
 const NOT_FOUND: i32 = -25300; // errSecItemNotFound
 
-pub fn saved(site: Site) -> Result<Option<String>> {
-    match security_framework::passwords::get_generic_password(SERVICE, site.url) {
+pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
+    match security_framework::passwords::get_generic_password(
+        if legacy {
+            "io.courseflow.Login"
+        } else {
+            SERVICE
+        },
+        site.url,
+    ) {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| WALLET_ERROR),
         Err(e) if e.code() == NOT_FOUND => Ok(None),
         Err(_) => Err(WALLET_ERROR),
     }
 }
 
-pub fn logout(site: Site) -> Result<()> {
-    match security_framework::passwords::delete_generic_password(SERVICE, site.url) {
+pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
+    match security_framework::passwords::delete_generic_password(
+        if legacy {
+            "io.courseflow.Login"
+        } else {
+            SERVICE
+        },
+        site.url,
+    ) {
         Err(e) if e.code() != NOT_FOUND => Err(WALLET_ERROR),
         _ => Ok(()),
     }
@@ -79,13 +94,13 @@ fn home() -> PathBuf {
 }
 // macOS keeps settings and data of an app in one folder.
 pub fn config_dir() -> PathBuf {
-    home().join("Library/Application Support/CourseFlow")
+    home().join("Library/Application Support/Lumus")
 }
 pub fn data_dir() -> PathBuf {
     config_dir()
 }
 
-// CourseFlow.app when this program runs from inside one.
+// Lumus.app when this program runs from inside one.
 fn bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let app = exe.parent()?.parent()?.parent()?;
@@ -113,11 +128,12 @@ fn register_handler(helper: &Path, scheme: &str) -> Result<()> {
     let current = unsafe { LSCopyDefaultHandlerForURLScheme(scheme.as_concrete_TypeRef()) };
     if !current.is_null() {
         let current = unsafe { CFString::wrap_under_create_rule(current) }.to_string();
-        return if current.eq_ignore_ascii_case(HELPER) {
-            Ok(())
-        } else {
-            Err(TAKEN)
-        };
+        if current.eq_ignore_ascii_case(HELPER) {
+            return Ok(());
+        }
+        if !current.eq_ignore_ascii_case("io.courseflow.Login") {
+            return Err(TAKEN);
+        }
     }
     let id = CFString::new(HELPER);
     match unsafe {
@@ -136,9 +152,9 @@ fn login_socket() -> PathBuf {
 pub fn browser(site: Site) -> Result<String> {
     let helper = bundle()
         .ok_or("Mở Lumus từ thư mục Applications để đăng nhập.")?
-        .join("Contents/Helpers/CourseFlow Login.app");
+        .join("Contents/Helpers/Lumus Login.app");
     if !helper.is_dir() {
-        return Err("Thiếu CourseFlow Login.app. Cài lại Lumus.");
+        return Err("Thiếu Lumus Login.app. Cài lại Lumus.");
     }
     register_handler(&helper, site.scheme)?;
     let path = login_socket();
@@ -243,7 +259,7 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let id = NSString::from_str(&format!("courseflow-{nanos}"));
+        let id = NSString::from_str(&format!("lumus-{nanos}"));
         let request =
             UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
         let (send, receive) = mpsc::channel();
@@ -272,7 +288,7 @@ fn events() -> &'static Events {
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and this class does not implement Drop.
     #[unsafe(super(NSObject))]
-    #[name = "CourseFlowNotices"]
+    #[name = "LumusNotices"]
     struct Notices;
 
     unsafe impl NSObjectProtocol for Notices {}
@@ -331,7 +347,7 @@ pub fn prepare() {
 
 static LISTENER: OnceLock<UnixListener> = OnceLock::new();
 fn app_socket() -> PathBuf {
-    data_dir().join("courseflow.sock")
+    data_dir().join("lumus.sock")
 }
 
 // Some(link) shows that notification, or the list when the link is empty.
@@ -440,6 +456,14 @@ fn ensure_agent() -> Result<()> {
         return Ok(());
     }
     let exe = std::env::current_exe().map_err(|_| ERROR)?;
+    let old = home().join("Library/LaunchAgents/io.courseflow.reminders.plist");
+    if old.is_file() {
+        let label = format!("{}/io.courseflow.reminders", domain());
+        if launchctl(&["print", &label]) && !launchctl(&["bootout", &label]) {
+            return Err(ERROR);
+        }
+        fs::remove_file(old).map_err(|_| ERROR)?;
+    }
     let plist = agent_plist(&exe.to_string_lossy());
     let path = agent_file();
     if fs::read_to_string(&path).is_ok_and(|found| found == plist) {
@@ -671,10 +695,8 @@ mod tests {
 
     #[test]
     fn agent_runs_the_reminder_every_five_minutes() {
-        let plist = agent_plist("/Applications/A&B.app/Contents/MacOS/CourseFlow");
-        assert!(
-            plist.contains("<string>/Applications/A&amp;B.app/Contents/MacOS/CourseFlow</string>")
-        );
+        let plist = agent_plist("/Applications/A&B.app/Contents/MacOS/Lumus");
+        assert!(plist.contains("<string>/Applications/A&amp;B.app/Contents/MacOS/Lumus</string>"));
         assert!(plist.contains("<integer>300</integer>"));
         assert!(plist.contains("<string>--remind</string>"));
     }

@@ -1,6 +1,6 @@
 [package]
-name = "courseflow-poc"
-version = "0.6.0"
+name = "lumus"
+version = "0.6.1"
 edition = "2024"
 publish = false
 license = "Apache-2.0"

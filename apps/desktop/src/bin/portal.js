@@ -5,8 +5,8 @@
   const ORIGIN = 'https://new-portal4.hcmus.edu.vn';
   const TERMS = __TERMS__;
   const signIn = path => /\/login\.aspx$/i.test(path);
-  if (location.origin !== ORIGIN || signIn(location.pathname) || window.__courseflow) return;
-  window.__courseflow = true;
+  if (location.origin !== ORIGIN || signIn(location.pathname) || window.__lumus) return;
+  window.__lumus = true;
 
   const page = async (path, body) => {
     const response = await fetch(ORIGIN + path, {
@@ -96,7 +96,7 @@
       // Still signing in: wait for the next page.
       if (error === 'login') {
         window.ipc.postMessage('show');
-        window.__courseflow = false;
+        window.__lumus = false;
         return;
       }
       window.ipc.postMessage(JSON.stringify({ error: String(error) }));
