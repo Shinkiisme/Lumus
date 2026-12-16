@@ -189,7 +189,7 @@ Trên macOS dùng **⌘** thay cho **Ctrl** và **Option** thay cho **Alt**, ví
 1. Mở **Môn học** bằng **Ctrl+5** hoặc **⌘5**. Trang mặc định hiển thị kỳ hiện tại, kể cả môn chưa có deadline.
 2. Dùng mũi tên cạnh năm học, rồi chọn **HK 1**, **HK 2** hoặc **Hè**. Bấm **Kỳ hiện tại** để quay về. Nếu thiếu môn, thử **Chưa rõ kỳ** khi có, kiểm tra nguồn Courses trong **Cài đặt** và bấm **Làm mới**.
 3. Tìm theo tên hoặc mã môn. Mở môn để xem **Giảng viên** và **Tài liệu môn học**. Nếu Courses cung cấp email, bấm địa chỉ để soạn thư hoặc **Sao chép** để lấy địa chỉ.
-4. Tìm tệp theo tuần hoặc chủ đề, xem dung lượng rồi bấm **Tải về**. Sau đó bấm **Mở** để xem bản trên máy, kể cả khi mất mạng. Với liên kết hoặc tệp lớn hơn 512 MiB, chọn **Mở trên Courses**.
+4. Tìm tệp theo tuần hoặc chủ đề, xem dung lượng rồi bấm **Tải về**. Sau đó bấm **Mở** để xem bản trên máy, kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, Google Docs, OneDrive, tệp PDF hay Office…) nằm cùng tuần, bấm **Mở** để xem trong trình duyệt. Liên kết chỉ mở, không tải về hay lưu ngoại tuyến. Với tệp lớn hơn 512 MiB, chọn **Mở trên Courses**.
 
 Courses trả về danh sách môn chung cho các học kỳ. Ứng dụng lọc danh sách theo kỳ, chỉ lấy thông tin giảng viên và danh mục tài liệu khi bạn mở môn. Tệp môn học chỉ được tải khi bạn bấm **Tải về**. Nếu một tệp cùng tên trong cùng chủ đề có phiên bản khác, **Bản lưu trước** chỉ tệp đã tải và **Bản trên Courses** chỉ tệp hiện có trên trang môn học.
 

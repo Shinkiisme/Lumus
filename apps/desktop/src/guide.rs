@@ -144,7 +144,7 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Tìm môn và tải tài liệu",
-        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. CourseFlow chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Với liên kết, tệp trên 512 MiB hoặc nội dung không có nút tải, chọn Mở trên Courses.",
+        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. CourseFlow chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, PDF…) nằm cùng tuần, bấm Mở để xem trong trình duyệt; liên kết không được lưu ngoại tuyến. Với tệp trên 512 MiB hoặc nội dung không có nút tải, chọn Mở trên Courses.",
         "Mở Môn học",
     ),
     (
