@@ -96,8 +96,14 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
         }
         _ => unreachable!(),
     };
+    // Short diagonals look ragged at 1.8 on a scaled screen, so the chevrons are drawn bolder.
+    let width = if matches!(name, "left" | "right") {
+        2.2
+    } else {
+        1.8
+    };
     let xml = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate({degrees} 12 12)" d="{path}"/></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate({degrees} 12 12)" d="{path}"/></svg>"#
     );
     svg(svg::Handle::from_memory(xml.into_bytes()))
         .width(size)

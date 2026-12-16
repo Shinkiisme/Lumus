@@ -545,14 +545,15 @@ fn remove_copy(doc: &Doc, dir: &Path) -> Result<()> {
 pub(super) fn launch(target: &str) -> Result<()> {
     #[cfg(windows)]
     return platform::open_target(target);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return if target.starts_with('/') {
+        platform::open_file(target)
+    } else {
+        platform::open_url(target)
+    };
+    #[cfg(target_os = "macos")]
     {
-        let command = if cfg!(target_os = "macos") {
-            "/usr/bin/open"
-        } else {
-            "xdg-open"
-        };
-        if std::process::Command::new(command)
+        if std::process::Command::new("/usr/bin/open")
             .arg(target)
             .status()
             .is_ok_and(|s| s.success())

@@ -323,17 +323,17 @@ pub fn motion_allowed() -> bool {
         })
 }
 
-pub fn open_url(link: &str) -> Result<()> {
+// Opens the link or file, then brings the app that took it to the front.
+fn open_with(uri: &str, app: Option<gio::AppInfo>) -> Result<()> {
     let before = niri_windows();
     let context = crate::launch_context();
     if let Some(token) = activation_token() {
         context.setenv("XDG_ACTIVATION_TOKEN", token);
     }
-    gio::AppInfo::launch_default_for_uri(link, Some(&context))
-        .map_err(|_| "Không mở được trình duyệt.")?;
+    gio::AppInfo::launch_default_for_uri(uri, Some(&context))
+        .map_err(|_| "Không mở được tệp hoặc liên kết.")?;
     if let Some(before) = before
-        && let Some((scheme, _)) = link.split_once(':')
-        && let Some(app) = gio::AppInfo::default_for_uri_scheme(scheme)
+        && let Some(app) = app
     {
         let mut ids = Vec::new();
         if let Some(id) = app.id() {
@@ -350,6 +350,28 @@ pub fn open_url(link: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub fn open_url(link: &str) -> Result<()> {
+    let app = link
+        .split_once(':')
+        .and_then(|(scheme, _)| gio::AppInfo::default_for_uri_scheme(scheme));
+    open_with(link, app)
+}
+
+// A downloaded PDF often opens in the browser, which then should come forward like a link does.
+pub fn open_file(path: &str) -> Result<()> {
+    let file = gio::File::for_path(path);
+    let app = file
+        .query_info(
+            "standard::content-type",
+            gio::FileQueryInfoFlags::NONE,
+            gio::Cancellable::NONE,
+        )
+        .ok()
+        .and_then(|info| info.content_type())
+        .and_then(|kind| gio::AppInfo::default_for_type(&kind, false));
+    open_with(&file.uri(), app)
 }
 
 pub fn connect(site: Site) -> Result<()> {
