@@ -39,6 +39,28 @@
   followHash();
   addEventListener("hashchange", followHash);
 
+  const viewer = document.querySelector(".viewer");
+  if (viewer?.showModal) {
+    const image = viewer.querySelector("img");
+    const scale = image.parentElement;
+    document.querySelectorAll(".zoom, .shot").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        image.src = link.href;
+        image.alt = link.querySelector("img").alt;
+        scale.setAttribute("aria-pressed", "false");
+        viewer.showModal();
+      });
+    });
+    scale.addEventListener("click", () => {
+      scale.setAttribute("aria-pressed", String(scale.getAttribute("aria-pressed") !== "true"));
+    });
+    viewer.addEventListener("click", (event) => {
+      if (event.target === viewer) viewer.close();
+    });
+  }
+
   const watch = document.querySelector(".watch");
   watch?.addEventListener("click", () => {
     const video = document.querySelector(".player video");
