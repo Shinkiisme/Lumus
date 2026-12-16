@@ -1340,7 +1340,7 @@ impl App {
             };
             list = list.push(self.state_block(
                 p,
-                "clock",
+                "exam",
                 title,
                 None,
                 action.map(|name| row![p.btn(label(name, 14, p.blue), Msg::Reset, p.next)]),

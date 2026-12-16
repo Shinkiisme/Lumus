@@ -273,9 +273,9 @@ impl App {
             .push(label("Nguồn thông báo", 14, p.muted).font(BOLD));
         let mut sources = Vec::new();
         for (i, (group, name, symbol)) in [
-            (Deadline, "Deadline", "draft"),
-            (Exams, "Lịch thi", "clock"),
-            (News, "Tin trường", "globe"),
+            (Deadline, "Deadline", "hourglass"),
+            (Exams, "Lịch thi", "exam"),
+            (News, "Tin trường", "news"),
             (Lessons, "Thay đổi lịch", "refresh"),
             (Quiet, "Giờ yên lặng", "moon"),
         ]

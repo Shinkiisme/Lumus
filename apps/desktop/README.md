@@ -26,7 +26,7 @@ Phát hành `target/CourseFlow-Setup.exe` cùng `target/CourseFlow-Windows-PDF-S
 
 ## Giao diện
 
-Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Trên Linux, sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026. Ảnh trong `docs/` chụp từ bản debug bằng `COURSEFLOW_SHOTS=<thư mục> cargo run -- --preview` với cửa sổ 1100×740: app tự dựng từng màn ở giao diện sáng (Hôm nay với lịch tuần, Deadline với lịch tháng, chi tiết bài, thông báo, chọn khoa, hướng dẫn, tuỳ chỉnh thông báo, soạn và xem lại bài nộp, lịch lớn), ghi ảnh PPM vào thư mục rồi thoát. Ảnh `home.ppm` dùng cho `home-light.png`. Chế độ này chỉ có khi biên dịch debug. Chuyển sang PNG bằng ImageMagick và cắt phần trắng thừa trước khi đưa vào `docs/`.
+Trong thư mục `apps/desktop`, chạy `cargo run --locked` để mở ứng dụng. Trên Linux, sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked -- --preview` để xem dữ liệu mẫu ngoại tuyến ngày 13/12/2026. Ảnh trong `docs/` chụp từ bản debug bằng `COURSEFLOW_SHOTS=<thư mục> cargo run -- --preview` với cửa sổ 1100×740: app tự dựng từng màn ở giao diện sáng (Hôm nay với lịch tuần, Deadline với lịch tháng, Cài đặt, Kết nối AI, chi tiết bài, thông báo, trang giới thiệu, chọn khoa, hướng dẫn, tuỳ chỉnh thông báo, soạn và xem lại bài nộp, lịch lớn), ghi ảnh PPM vào thư mục rồi thoát. Ảnh `home.ppm` dùng cho `home-light.png`, `welcome.ppm` được cắt phần trắng thừa. Chế độ này chỉ có khi biên dịch debug. Chuyển sang PNG bằng ImageMagick và cắt phần trắng thừa trước khi đưa vào `docs/`.
 
 Lần đầu mở ứng dụng, bạn có thể xem ba bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá CourseFlow trong cửa sổ riêng mà không cần đăng nhập. Chọn **Bỏ qua** để đến bước chọn khoa.
 
@@ -141,7 +141,7 @@ Bài yêu cầu cam kết ngay khi lưu cũng làm trên Courses, qua nút **M�
 
 Mở CourseFlow bình thường và giữ cửa sổ đang chạy. Trong **Cài đặt → Kết nối AI (MCP)**, bật kết nối và chọn từng quyền. Mặc định mọi quyền đều tắt. Mỗi ứng dụng AI chạy dưới tài khoản máy tính của bạn có thể sử dụng các quyền này qua CourseFlow. Nhà cung cấp AI có thể xử lý dữ liệu trả về. Chỉ bật những quyền cần thiết.
 
-Trong ứng dụng AI, thêm máy chủ MCP dùng stdio. Ví dụ cấu hình Linux dưới đây cần thay đường dẫn bằng đường dẫn tuyệt đối tới bản CourseFlow đang mở. Trên Windows, chọn tệp CourseFlow.exe trong thư mục Programs/CourseFlow của LocalAppData. Trên macOS, dùng `/Applications/CourseFlow.app/Contents/MacOS/CourseFlow`.
+Nút **Chép cấu hình** trên trang đó chép đoạn cấu hình đã điền sẵn đường dẫn tới bản CourseFlow đang chạy. Dán vào phần máy chủ MCP của ứng dụng AI (Claude Desktop: Settings → Developer → Edit Config) rồi khởi động lại ứng dụng AI. Nếu tự viết, máy chủ là kiểu stdio với đối số `--mcp`, như ví dụ Linux dưới đây. Trên Windows, chọn tệp CourseFlow.exe trong thư mục Programs/CourseFlow của LocalAppData. Trên macOS, dùng `/Applications/CourseFlow.app/Contents/MacOS/CourseFlow`.
 
 ```json
 {

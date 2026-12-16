@@ -118,11 +118,14 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 ## Bắt đầu
 
-Lần đầu mở CourseFlow, bạn có thể xem ba bước giới thiệu hoặc chọn **Thử dữ liệu mẫu** để khám phá mà không cần đăng nhập. Chọn **Bỏ qua** để vào phần thiết lập ngay.
+Lần đầu mở CourseFlow, bốn trang giới thiệu chỉ cho bạn từng bước. Bấm **Thử dữ liệu mẫu** để xem trước mà chưa cần đăng nhập, hoặc **Bỏ qua** để vào thẳng ứng dụng. Muốn xem lại, mở **Cài đặt → Hướng dẫn sử dụng → Xem lại giới thiệu**.
 
-1. **Chọn khoa.** Khoa Công nghệ Thông tin chọn thêm **chương trình học** để bắt đầu đồng bộ.
-2. **Kết nối** bên cạnh tên trang Courses rồi đăng nhập trên trình duyệt. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
-3. Mở **Cài đặt → Thông báo** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
+<p align="center"><img src="docs/welcome.png" width="720" alt="Trang giới thiệu Bước 1: Kết nối Courses, kèm ví dụ khoa và trang đã kết nối"></p>
+
+1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
+2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường. Đăng nhập xong, khi trình duyệt hỏi có mở CourseFlow không, chọn **Mở**. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
+3. **Lấy thời khoá biểu.** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Buổi học và ca thi hiện ở **Hôm nay** và **Lịch thi**.
+4. **Chọn cách nhắc.** Bấm biểu tượng chuông rồi **Tuỳ chỉnh** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
 
 Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại. Tra cứu từng tính năng trong **Cài đặt → Hướng dẫn sử dụng**.
 
@@ -191,7 +194,18 @@ Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trư�
 
 ## Kết nối AI (MCP)
 
-CourseFlow có máy chủ [MCP](https://modelcontextprotocol.io) chạy trên máy bạn. Mặc định **mọi quyền đều tắt**. Bật trong **Cài đặt → Kết nối AI (MCP)** và chọn từng quyền.
+MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi CourseFlow về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ CourseFlow rồi trả lời. Mọi thứ đi qua CourseFlow đang mở trên máy bạn, trợ lý không cần mật khẩu hay mã đăng nhập Courses.
+
+**Cách kết nối:**
+
+1. Mở **Cài đặt → Kết nối AI (MCP)**, bật **Cho phép kết nối AI** rồi bật những quyền trợ lý cần. Mặc định mọi quyền đều tắt.
+2. Bấm **Chép cấu hình**. CourseFlow chép sẵn đoạn cấu hình có đúng đường dẫn trên máy bạn.
+3. Trong ứng dụng AI, mở phần máy chủ MCP (với Claude Desktop: **Settings → Developer → Edit Config**) và dán vào.
+4. Khởi động lại ứng dụng AI. Giữ CourseFlow mở trong lúc hỏi trợ lý. Sau mỗi lần đổi quyền, khởi động lại ứng dụng AI.
+
+<p align="center"><img src="docs/mcp.png" width="720" alt="Trang Kết nối AI (MCP): giải thích, công tắc cho phép, bốn quyền của trợ lý và các bước kết nối"></p>
+
+Trợ lý chỉ dùng được những việc sau, mỗi việc ứng với một quyền:
 
 | Công cụ | Làm được gì |
 |---|---|
@@ -201,7 +215,7 @@ CourseFlow có máy chủ [MCP](https://modelcontextprotocol.io) chạy trên m�
 | `list_schedule_notices` | Đọc thời khoá biểu Portal và tin diễn đàn lớp gần đây (liên kết bị ẩn). |
 | `propose_schedule_change` | Đề xuất một thay đổi lịch học (nghỉ, học bù, đổi phòng) hoặc một ca thi giảng viên đặt (vấn đáp, seminar…). Thay đổi chỉ hiện ở **Hôm nay** để bạn áp dụng hoặc bỏ qua. |
 
-Trong ứng dụng AI, thêm máy chủ dùng stdio. Giữ CourseFlow đang mở và thay đường dẫn bằng của bạn:
+Đoạn cấu hình có dạng như dưới đây (máy chủ kiểu stdio, đối số `--mcp`). Nếu tự gõ, hãy thay đường dẫn bằng của bạn:
 
 ```json
 {

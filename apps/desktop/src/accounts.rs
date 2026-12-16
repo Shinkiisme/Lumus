@@ -307,7 +307,7 @@ impl Panel {
                         .iter()
                         .map(|(s, id)| {
                             let content = row![
-                                icon("globe", 16, p.muted),
+                                icon("user", 16, p.muted),
                                 label(s.name, 15, p.ink).font(BOLD),
                                 label(id.clone(), 14, p.muted),
                                 gap(),
@@ -327,7 +327,7 @@ impl Panel {
                 body = body.push(label("Đang kiểm tra tài khoản…", 14, p.muted));
             }
             let actions = [
-                (Choice::All, "shield", "Giữ việc cá nhân và tin đã lưu."),
+                (Choice::All, "logout", "Giữ việc cá nhân và tin đã lưu."),
                 (
                     Choice::Clear,
                     "trash",

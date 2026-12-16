@@ -226,7 +226,7 @@ impl App {
         let left = f.editor.text().chars().count();
         let status: Option<El<'static>> = match f.phase {
             Phase::Sent => Some(note("tick", "Đã gửi, cảm ơn bạn.".into(), p.blue)),
-            Phase::Failed(error) => Some(note("check", error.into(), p.danger)),
+            Phase::Failed(error) => Some(note("alert", error.into(), p.danger)),
             _ if self.preview => Some(label("Dữ liệu mẫu. Không gửi thật.", 14, p.muted).into()),
             _ if left + 200 >= MAX_TEXT => Some(
                 label(

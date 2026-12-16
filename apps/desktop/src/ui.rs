@@ -181,9 +181,9 @@ const HEADER: f32 = 76.;
 const NO_MAJOR: &str = "Không chọn ngành";
 const SECTIONS: &[(Section, &str, &str)] = &[
     (TODAY, "today", "Hôm nay"),
-    (ASSIGNMENTS, "draft", "Deadline"),
-    (EXAMS, "clock", "Lịch thi"),
-    (NEWS, "globe", "Tin trường"),
+    (ASSIGNMENTS, "hourglass", "Deadline"),
+    (EXAMS, "exam", "Lịch thi"),
+    (NEWS, "news", "Tin trường"),
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -2446,9 +2446,6 @@ fn quiet_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
 fn top() -> Task<Msg> {
     widget::operation::snap_to("book", widget::operation::RelativeOffset::START)
 }
-fn course_icon(n: usize) -> &'static str {
-    ["code", "db", "net", "chart", "cpu"][n % 5]
-}
 impl App {
     fn header(&self, p: Colors) -> El<'_> {
         let small = self.width < 960.;
@@ -3094,19 +3091,7 @@ impl App {
         } else if let Some(notice) = &self.reading {
             self.reader(faded, notice)
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
-            let mut courses: Vec<&String> = vec![];
-            for i in &self.items {
-                if !courses.contains(&&i.course) {
-                    courses.push(&i.course)
-                }
-            }
-            if self.preview {
-                courses.sort_by_key(|c| preview::COURSES.iter().position(|name| name == c))
-            } else {
-                courses.sort_by_key(|c| !found.iter().any(|i| &i.course == *c));
-            }
-            let idx = courses.iter().position(|c| *c == &i.course).unwrap_or(0);
-            self.dialog(faded, i, idx)
+            self.dialog(faded, i)
         } else if let Some(index) = self.suggestion {
             return page.push(self.search_menu(p, index)).into();
         } else {
@@ -3229,7 +3214,7 @@ impl App {
         let amber = self.amber();
         let wash = self.amber_wash();
         let notice = row![
-            icon("check", 16, amber),
+            icon("alert", 16, amber),
             label(message, 14, p.ink).width(Fill)
         ]
         .align_y(Center)
@@ -3247,7 +3232,7 @@ impl App {
         description: Option<String>,
         actions: Option<Row<'a, Msg>>,
     ) -> El<'a> {
-        let (ink, bg) = if symbol == "check" {
+        let (ink, bg) = if symbol == "alert" {
             (self.amber(), self.amber_wash())
         } else {
             (p.muted, p.hover)
@@ -3282,7 +3267,7 @@ impl App {
             };
             self.state_block(
                 p,
-                "refresh",
+                "user",
                 "Đăng nhập Courses để lấy deadline",
                 Some(description.into()),
                 Some(Row::with_children(self.connect_buttons(p))),
@@ -3296,7 +3281,7 @@ impl App {
                 action("Mở Cài đặt", Msg::Settings),
             )
         } else if let Some(message) = &self.error {
-            self.state_block(p, "check", "Chưa đồng bộ được", Some(message.clone()), None)
+            self.state_block(p, "alert", "Chưa đồng bộ được", Some(message.clone()), None)
         } else if self.busy {
             self.skeleton(p)
         } else if searching {
@@ -3310,7 +3295,7 @@ impl App {
         } else if let Some(day) = self.day {
             self.state_block(
                 p,
-                "clock",
+                "today",
                 format!("Ngày {} không có bài nào", day.format("%d/%m")),
                 None,
                 action("Xem tất cả", Msg::Reset),
@@ -3594,7 +3579,7 @@ impl App {
             .into(),
             c.settings_btn(
                 row![
-                    icon("code", 16, c.muted),
+                    icon("plug", 16, c.muted),
                     label("Kết nối AI (MCP)", 14, c.ink),
                     gap(),
                     icon("right", 16, c.muted)
@@ -3607,7 +3592,7 @@ impl App {
             .into(),
             c.settings_btn(
                 row![
-                    icon("db", 16, c.muted),
+                    icon("user", 16, c.muted),
                     label("Tài khoản và dữ liệu", 14, c.ink),
                     gap(),
                     icon("right", 16, c.muted)
@@ -4727,10 +4712,18 @@ impl App {
             })
             .into()
     }
-    fn dialog<'a>(&'a self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
+    fn dialog<'a>(&'a self, p: Colors, i: &'a Item) -> El<'a> {
         let (symbol, state) = task_label(i);
         let course = row![
-            icon(course_icon(idx), 16, p.muted),
+            icon(
+                if i.site == agenda::PERSONAL {
+                    "user"
+                } else {
+                    "book"
+                },
+                16,
+                p.muted
+            ),
             label(
                 if i.course.is_empty() {
                     i.site.name.to_string()

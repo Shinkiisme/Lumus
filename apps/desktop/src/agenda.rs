@@ -15,7 +15,7 @@ impl Status {
     pub fn label(self) -> (&'static str, &'static str) {
         match self {
             Self::Pending => ("clock", "Chưa kiểm tra"),
-            Self::Unknown => ("check", "Cần kiểm tra"),
+            Self::Unknown => ("alert", "Cần kiểm tra"),
             Self::Open => ("clock", "Chưa nộp"),
             Self::Draft => ("draft", "Bản nháp"),
             Self::Submitted => ("done", "Đã nộp"),

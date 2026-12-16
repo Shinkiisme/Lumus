@@ -21,6 +21,21 @@ pub(super) enum Action {
     Details,
     Prepare,
     Schedule,
+    Copy,
+}
+// What to paste into the AI app, with this copy of CourseFlow as the server.
+fn config(preview: bool) -> String {
+    // Sample data shows a typical path instead of this machine's folders.
+    let exe = if preview {
+        "/home/USERNAME/.local/bin/courseflow-poc".to_owned()
+    } else {
+        std::env::current_exe()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let value =
+        serde_json::json!({"mcpServers": {"courseflow": {"command": exe, "args": ["--mcp"]}}});
+    serde_json::to_string_pretty(&value).unwrap_or_default()
 }
 #[derive(Default)]
 pub(super) struct Settings {
@@ -50,6 +65,7 @@ impl App {
             Details => next.details = !next.details,
             Prepare => next.prepare = !next.prepare,
             Schedule => next.schedule = !next.schedule,
+            Copy => return iced::clipboard::write(config(self.preview)),
         }
         if !self.preview
             && let Err(e) = next.save()
@@ -90,9 +106,11 @@ impl App {
         ]
         .spacing(8)
         .align_y(Center);
-        let notice = "Khi bật, các ứng dụng chạy cùng tài khoản máy tính có thể dùng những quyền bạn chọn. Trợ lý AI có thể gửi dữ liệu cho nhà cung cấp của họ.";
+        let about = "MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi CourseFlow về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ CourseFlow rồi trả lời.";
+        let notice = "Chỉ bật khi bạn dùng trợ lý AI. Mọi ứng dụng chạy trên tài khoản máy tính này đều dùng được những quyền bạn bật, và trợ lý có thể gửi dữ liệu đó tới máy chủ của hãng AI.";
         let mut page = column![
             header,
+            label(about, 16, p.ink),
             label(notice, 14, p.muted),
             p.settings_group(vec![option("Cho phép kết nối AI", a.enabled, Enable)])
         ]
@@ -116,12 +134,42 @@ impl App {
                 ),
             ]);
             let review = "Bạn chọn tệp và xác nhận trong CourseFlow trước khi gửi. Trợ lý không thể tự nộp bài. Đề xuất đổi lịch học chỉ hiện ở trang Hôm nay để bạn áp dụng hoặc bỏ qua.";
-            let instructions = "Giữ CourseFlow mở. Trong ứng dụng AI, thêm máy chủ MCP kiểu stdio với đường dẫn CourseFlow và đối số --mcp. Khởi động lại kết nối sau khi đổi quyền.";
+            let steps = [
+                "Bật những quyền trợ lý cần ở trên. Quyền nào tắt thì trợ lý không thấy phần đó.",
+                "Mở phần máy chủ MCP trong ứng dụng AI (với Claude Desktop: Settings, Developer, Edit Config) rồi dán đoạn cấu hình bên dưới.",
+                "Khởi động lại ứng dụng AI. Giữ CourseFlow mở trong lúc hỏi trợ lý. Sau mỗi lần đổi quyền, khởi động lại ứng dụng AI.",
+            ];
+            let mut how = column![label("Cách kết nối", 16, p.ink).font(BOLD)].spacing(10);
+            for (n, step) in steps.into_iter().enumerate() {
+                how = how.push(
+                    row![
+                        label(format!("{}.", n + 1), 14, p.blue)
+                            .font(BOLD)
+                            .width(18),
+                        label(step, 14, p.ink).width(Fill)
+                    ]
+                    .spacing(6),
+                );
+            }
+            let snippet =
+                container(label(config(self.preview), 13, p.ink).font(iced::Font::MONOSPACE))
+                    .padding([12, 14])
+                    .width(Fill)
+                    .style(move |_| p.surface(10));
             page = page
                 .push(column![label("Quyền của trợ lý", 16, p.ink).font(BOLD), options].spacing(8))
                 .push(label(review, 14, p.muted))
-                .push(label("Cách kết nối", 16, p.ink).font(BOLD))
-                .push(label(instructions, 14, p.muted));
+                .push(how)
+                .push(snippet)
+                .push(row![
+                    gap(),
+                    p.btn(
+                        label("Chép cấu hình", 14, p.blue).font(BOLD),
+                        Msg::AiSettings(Copy),
+                        p.tint
+                    )
+                    .padding([8, 14])
+                ]);
         }
         container(quiet_scroll(
             container(page).padding([20, 28]).center_x(Fill),

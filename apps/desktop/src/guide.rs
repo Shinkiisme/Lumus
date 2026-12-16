@@ -45,18 +45,22 @@ impl Guide {
     }
 }
 
-const SLIDES: [(&str, &str); 3] = [
+const SLIDES: [(&str, &str); 4] = [
     (
         "Chào bạn đến với CourseFlow",
-        "Xem việc cần làm tiếp theo, lịch thi và tin từ trường trong cùng một cửa sổ. Bạn có thể thử trước bằng dữ liệu mẫu.",
+        "CourseFlow gom deadline trên Courses, thời khoá biểu, lịch thi và tin trường vào một cửa sổ, rồi nhắc bạn trước hạn. Muốn xem trước mà chưa đăng nhập, bấm Thử dữ liệu mẫu.",
     ),
     (
-        "Kết nối với Courses",
-        "Chọn khoa và chương trình nếu được hỏi. Bấm Kết nối, đăng nhập trên trình duyệt rồi cho phép mở lại CourseFlow.",
+        "Bước 1: Kết nối Courses",
+        "Mở Cài đặt (bánh răng góc trên bên phải) và chọn khoa. Bấm Kết nối ở trang Courses bạn học. Đăng nhập trên trình duyệt, khi được hỏi có mở CourseFlow không thì chọn Mở.",
     ),
     (
-        "Biết bài nào cần nộp trước",
-        "Chọn ngày trên lịch để lọc bài. Bấm vào bài để xem hạn, đọc yêu cầu và mở bài gốc trên Courses.",
+        "Bước 2: Lấy thời khoá biểu",
+        "Mỗi học kỳ, bấm Lấy từ Portal trong Cài đặt một lần rồi đăng nhập Portal HCMUS. Cửa sổ Portal tự ẩn khi xong. Buổi học và ca thi của bạn hiện ở Hôm nay và Lịch thi.",
+    ),
+    (
+        "Mỗi ngày dùng thế nào",
+        "Hôm nay cho biết việc cần làm trong ngày. Bấm một bài để xem hạn và nộp bài. CourseFlow vẫn nhắc hạn khi cửa sổ đã đóng. Chọn lúc nhắc ở biểu tượng chuông, mục Tuỳ chỉnh.",
     ),
 ];
 const PRIVACY: [(&str, &str, &str); 4] = [
@@ -297,7 +301,14 @@ impl App {
                 (
                     &HELP[..],
                     &[
-                        "cap", "refresh", "draft", "clock", "globe", "bell", "command", "help",
+                        "cap",
+                        "refresh",
+                        "hourglass",
+                        "exam",
+                        "news",
+                        "bell",
+                        "command",
+                        "help",
                     ],
                     &[("Bắt đầu", 0..2), ("Học tập", 2..6), ("Trợ giúp", 6..8)],
                 )
@@ -422,16 +433,16 @@ impl App {
         let demo = match i {
             0 => column![
                 caption("Sắp đến hạn (ví dụ)"),
-                sample(0, "draft", "Nộp bài thực hành", "Hôm nay"),
+                sample(0, "hourglass", "Nộp bài thực hành", "Hôm nay"),
                 line(p.line),
-                sample(3, "clock", "Thi Cơ sở dữ liệu", "Ngày mai")
+                sample(3, "exam", "Thi Cơ sở dữ liệu", "Ngày mai")
             ],
             1 => column![
                 caption("Ví dụ sau khi đăng nhập"),
                 sample(0, "cap", "Khoa", "Toán – Tin học"),
                 line(p.line),
                 row![
-                    icon("globe", 16, p.muted),
+                    icon("user", 16, p.muted),
                     label("Courses HCMUS", 14, p.ink).width(Fill),
                     icon("tick", 16, accent.scale_alpha(row_stage(t, 3))),
                     label("Đã kết nối", 14, accent.scale_alpha(row_stage(t, 3))).font(BOLD)
@@ -440,11 +451,17 @@ impl App {
                 .spacing(8)
                 .padding(row_padding(9., 0., row_stage(t, 3)))
             ],
-            _ => column![
+            2 => column![
                 caption("Hôm nay (ví dụ)"),
-                sample(0, "draft", "Lab 05: Cây nhị phân", "21:00"),
+                sample(0, "today", "Cấu trúc dữ liệu, phòng I92", "07:30"),
                 line(p.line),
-                sample(3, "db", "Truy vấn SQL nâng cao", "23:59")
+                sample(3, "exam", "Thi Cơ sở dữ liệu", "Thứ Sáu")
+            ],
+            _ => column![
+                caption("Nhắc hạn (ví dụ)"),
+                sample(0, "hourglass", "Lab 05: Cây nhị phân", "21:00"),
+                line(p.line),
+                sample(3, "bell", "Nhắc trước", "1 giờ")
             ],
         }
         .spacing(4)

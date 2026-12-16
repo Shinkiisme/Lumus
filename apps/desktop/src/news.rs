@@ -553,11 +553,11 @@ impl Post {
 
     fn topic_icon(&self) -> &'static str {
         match self.topic {
-            "Học vụ" => "draft",
-            "Học phí & học bổng" => "medal",
+            "Học vụ" => "book",
+            "Học phí & học bổng" => "wallet",
             "Tốt nghiệp" => "cap",
-            "Rèn luyện & hành chính" => "done",
-            "Sự kiện" => "star",
+            "Rèn luyện & hành chính" => "file",
+            "Sự kiện" => "ticket",
             _ => "bell",
         }
     }
@@ -1236,7 +1236,7 @@ impl App {
             };
             list = list.push(self.state_block(
                 p,
-                "globe",
+                "news",
                 message,
                 None,
                 action.map(|(name, a)| row![p.btn(label(name, 14, p.blue), Msg::News(a), p.next)]),

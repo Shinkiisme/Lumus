@@ -11,13 +11,15 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 12] = [
+const SCENES: [&str; 14] = [
     "today",
     "planner-month",
     "settings",
+    "mcp",
     "home",
     "detail",
     "inbox",
+    "welcome",
     "faculty",
     "guide",
     "notifications",
@@ -102,6 +104,17 @@ impl App {
                 send(self, Msg::Pick(Picker::Faculty));
             }
             "settings" => send(self, Msg::Settings),
+            "mcp" => {
+                send(self, Msg::Settings);
+                send(self, Msg::AiSettings(mcp_settings::Action::Open));
+                send(self, Msg::AiSettings(mcp_settings::Action::Enable));
+                send(self, Msg::AiSettings(mcp_settings::Action::List));
+                send(self, Msg::AiSettings(mcp_settings::Action::Details));
+            }
+            "welcome" => {
+                send(self, Msg::Guide(guide::Action::Replay));
+                send(self, Msg::Guide(guide::Action::Next));
+            }
             "guide" => send(self, Msg::Guide(guide::Action::Help)),
             "notifications" => {
                 send(self, Msg::Settings);
