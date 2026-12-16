@@ -16,7 +16,7 @@ jobs:
       run:
         working-directory: apps/desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -35,7 +35,7 @@ jobs:
           cp assets/logo.svg $pkg/assets/
           cp -r systemd $pkg/
           tar -czf target/CourseFlow-Linux-x86_64.tar.gz -C target/pkg CourseFlow-Linux-x86_64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: CourseFlow-Linux-x86_64
           path: apps/desktop/target/CourseFlow-Linux-x86_64.tar.gz

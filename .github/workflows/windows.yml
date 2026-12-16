@@ -17,12 +17,12 @@ jobs:
         working-directory: apps/desktop
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable build --release --locked
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
       - name: Stage verified PDF and OCR tools
@@ -34,19 +34,19 @@ jobs:
           & $compiler windows\courseflow.iss
       - name: Smoke test
         run: ./windows/smoke.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: CourseFlow-installer-logs
           path: |
             apps/desktop/target/setup.log
             apps/desktop/target/uninstall.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: CourseFlow-preview
           path: apps/desktop/target/preview.png
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: CourseFlow-Setup
           path: |
