@@ -18,8 +18,8 @@ pub fn saved(site: Site) -> Result<Option<String>> {
 }
 
 pub fn logout(site: Site) -> Result<()> {
-    platform::clear_login(site, true)?;
-    platform::clear_login(site, false)
+    let old = platform::clear_login(site, true);
+    old.and(platform::clear_login(site, false))
 }
 
 pub(crate) fn callback(uri: &str, scheme: &str, expected: &str) -> Option<String> {

@@ -214,6 +214,9 @@ mod transport {
 }
 
 #[cfg(unix)]
+pub(crate) use transport::remove_sockets;
+
+#[cfg(unix)]
 mod transport {
     use super::*;
     use std::{
@@ -258,6 +261,17 @@ mod transport {
             return Err(UNAVAILABLE);
         }
         Ok(dir.join("lumus-mcp.sock"))
+    }
+
+    pub(crate) fn remove_sockets(errors: &mut Vec<String>) {
+        let Ok(current) = path() else { return };
+        for file in [current.with_file_name("courseflow-mcp.sock"), current] {
+            if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_socket())
+                && fs::remove_file(&file).is_err_and(|e| e.kind() != io::ErrorKind::NotFound)
+            {
+                errors.push(format!("Không xoá được {}.", file.display()));
+            }
+        }
     }
 
     // Only another process running this executable as the same user may use the channel.

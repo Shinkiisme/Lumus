@@ -53,7 +53,7 @@ Chọn khoa khi mở Lumus lần đầu. Riêng sinh viên khoa Công nghệ Th�
 
 Trong **Cài đặt** (biểu tượng bánh răng), chọn **Khoa** → **Ngành** (không bắt buộc) → **Chương trình học**. Nếu bỏ qua ngành, bạn thấy tất cả chương trình của khoa. Ứng dụng tự lưu lựa chọn. Dòng **Chương trình đào tạo** mở PDF đã lưu trên máy. Lumus tự tải tệp khớp với ngành và chương trình đã chọn sau khi nhận được khoá nhập học từ mã số sinh viên trên Courses. Đổi khoa sẽ xóa lựa chọn ngành và chương trình. Đổi ngành chỉ xóa chương trình nếu ngành mới không có chương trình đó.
 
-Để gỡ ứng dụng, vào **Cài đặt → Gỡ Lumus…** rồi xác nhận **Gỡ Lumus**. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Chế độ xem trước không xoá gì.
+**Gỡ cài đặt** — Vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Lumus xoá ứng dụng, tác vụ nền, thông tin đăng nhập, thiết lập, tài liệu và dữ liệu cục bộ của Lumus và CourseFlow cho người dùng hiện tại. Gỡ qua **Cài đặt → Ứng dụng** trên Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong ứng dụng xoá vĩnh viễn Lumus.app. Bài đã nộp trên Courses, lịch trên Google và tệp bạn tự lưu ngoài thư mục ứng dụng vẫn còn. Chế độ xem trước không xoá gì.
 
 Mọi khoa đều dùng [HCMUS](https://courses.hcmus.edu.vn). Khoa Công nghệ Thông tin dùng thêm [FIT](https://courses.fit.hcmus.edu.vn) cho Chính quy đại trà và Cử nhân tài năng, hoặc [CTĐA](https://courses.ctda.hcmus.edu.vn) cho Tăng cường tiếng Anh, Tiên tiến, Chất lượng cao và Việt – Pháp.
 

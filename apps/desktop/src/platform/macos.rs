@@ -14,8 +14,7 @@ use objc2::{
 };
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{
-    NSArray, NSBundle, NSData, NSDictionary, NSError, NSFileManager, NSHomeDirectory, NSSize,
-    NSString, NSURL, ns_string,
+    NSArray, NSBundle, NSData, NSDictionary, NSError, NSHomeDirectory, NSSize, NSString, ns_string,
 };
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
@@ -481,43 +480,52 @@ fn ensure_agent() -> Result<()> {
 }
 
 pub fn uninstall() -> Vec<String> {
-    let mut errors = forget();
-    let agent = agent_file();
-    let loaded = launchctl(&["print", &format!("{}/{AGENT}", domain())]);
-    if loaded && !launchctl(&["bootout", &format!("{}/{AGENT}", domain())]) {
-        errors.push("Không dừng được lịch nhắc nền.".into());
-    }
+    let mut errors = vec![];
+    crate::mcp::bridge::remove_sockets(&mut errors);
     let library = home().join("Library");
-    for path in [
-        agent.clone(),
-        library.join(format!("Preferences/{APP}.plist")),
-    ] {
+    for name in [AGENT, "io.courseflow.reminders"] {
+        let job = format!("{}/{name}", domain());
+        if launchctl(&["print", &job]) && !launchctl(&["bootout", &job]) {
+            errors.push("Không dừng được lịch nhắc nền.".into());
+        }
+        let path = library.join(format!("LaunchAgents/{name}.plist"));
         if fs::remove_file(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
             errors.push(format!("Không xoá được {}.", path.display()));
         }
     }
-    for path in [
-        format!("Caches/{APP}"),
-        format!("HTTPStorages/{APP}"),
-        format!("WebKit/{APP}"),
-        format!("Saved Application State/{APP}.savedState"),
-    ] {
-        let path = library.join(path);
-        if fs::remove_dir_all(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
-            errors.push(format!("Không xoá được {}.", path.display()));
+    errors.extend(forget());
+    for id in [APP, HELPER, "io.courseflow.Desktop", "io.courseflow.Login"] {
+        let prefs = library.join(format!("Preferences/{id}.plist"));
+        if fs::remove_file(&prefs).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
+            errors.push(format!("Không xoá được {}.", prefs.display()));
+        }
+        for folder in [
+            "Caches",
+            "HTTPStorages",
+            "WebKit",
+            "Saved Application State",
+        ] {
+            let path = if folder == "Saved Application State" {
+                library.join(folder).join(format!("{id}.savedState"))
+            } else {
+                library.join(folder).join(id)
+            };
+            if fs::remove_dir_all(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
+                errors.push(format!("Không xoá được {}.", path.display()));
+            }
         }
     }
-    if let Some(app) = bundle() {
-        let url = NSURL::fileURLWithPath(&NSString::from_str(&app.to_string_lossy()));
-        if NSFileManager::defaultManager()
-            .trashItemAtURL_resultingItemURL_error(&url, None)
-            .is_err()
-        {
-            errors.push(format!(
-                "Không chuyển được {} vào Thùng rác.",
-                app.display()
-            ));
+    if let Some(app) = bundle()
+        && app.ends_with("Lumus.app")
+        && NSBundle::mainBundle()
+            .bundleIdentifier()
+            .is_some_and(|id| id.to_string() == APP)
+    {
+        if errors.is_empty() && fs::remove_dir_all(&app).is_err() {
+            errors.push(format!("Không xoá được {}.", app.display()));
         }
+    } else {
+        errors.push("Hãy đóng và gỡ bản ứng dụng này trong Finder.".into());
     }
     errors
 }

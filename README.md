@@ -36,7 +36,7 @@ Lumus tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCM
 
 ## Tải về
 
-Lumus 0.6.1 dùng tên Lumus cho tệp chạy, thư mục dữ liệu và tác vụ nhắc nền. Đóng bản cũ trước khi cập nhật. Lần chạy đầu tự chuyển dữ liệu nếu chưa có thư mục mới. Nếu đã cấu hình MCP, hãy chép lại đường dẫn từ Cài đặt. Kiểm tra quyền thông báo của Lumus sau khi nâng cấp.
+Từ phiên bản 0.6.1, ứng dụng dùng tên Lumus cho tệp chạy, thư mục dữ liệu và tác vụ nhắc nền. Đóng bản cũ trước khi cập nhật. Lần chạy đầu tự chuyển dữ liệu nếu chưa có thư mục mới. Nếu đã cấu hình MCP, hãy chép lại đường dẫn từ Cài đặt. Kiểm tra quyền thông báo của Lumus sau khi nâng cấp.
 
 | Hệ điều hành | Tệp | Cần |
 |---|---|---|
@@ -79,7 +79,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 **Cập nhật:** Lumus mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Trên Linux và macOS, chạy lại lệnh cài ở trên là xong. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
 
-**Gỡ cài đặt:** vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì. Nếu gỡ trong **Cài đặt → Ứng dụng** của Windows, bộ gỡ sẽ hỏi có xoá cả cài đặt, dữ liệu và đăng nhập không. Chọn **Không** thì lần cài sau vẫn nhận ra bạn. Trên macOS, Lumus.app được chuyển vào Thùng rác.
+**Gỡ cài đặt** — Vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Lumus xoá ứng dụng, tác vụ nền, thông tin đăng nhập, thiết lập, tài liệu và dữ liệu cục bộ của Lumus và CourseFlow cho người dùng hiện tại. Gỡ qua **Cài đặt → Ứng dụng** trên Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong ứng dụng xoá vĩnh viễn Lumus.app. Bài đã nộp trên Courses, lịch trên Google và tệp bạn tự lưu ngoài thư mục ứng dụng vẫn còn. Chế độ xem trước không xoá gì.
 
 ## Tính năng
 

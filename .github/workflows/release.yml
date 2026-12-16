@@ -55,7 +55,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            Lumus 0.6.1 dùng tên Lumus cho tệp chạy, thư mục dữ liệu và tác vụ nhắc nền. Đóng bản cũ trước khi cập nhật. Lần chạy đầu tự chuyển dữ liệu nếu chưa có thư mục mới. Nếu đã cấu hình MCP, hãy chép lại đường dẫn từ Cài đặt. Kiểm tra quyền thông báo của Lumus sau khi nâng cấp.
+            **Lumus 0.6.2** dọn dữ liệu cục bộ khi gỡ ứng dụng, kể cả hồ sơ CourseFlow cũ. Gỡ qua Cài đặt Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong Lumus xoá vĩnh viễn Lumus.app. Bài trên Courses và lịch trên Google vẫn được giữ.
+
+            **Để cập nhật**, đóng Lumus và cài đè bản mới. Đừng gỡ trước nếu bạn muốn giữ đăng nhập, cài đặt và tài liệu đã tải.
 
             **Windows 64-bit:** tải `Lumus-Setup.exe` rồi chạy. Đã kèm Tesseract và Poppler. Tệp `Lumus-Windows-PDF-Sources.zip` chỉ dành cho người cần mã nguồn của các thành phần bên thứ ba. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 

@@ -5,7 +5,7 @@ AppId={#AppIdName}
 AppName=Lumus
 AppPublisher=Shinkii
 AppCopyright=Copyright (C) 2026 Shinkii
-AppVersion=0.6.1
+AppVersion=0.6.2
 DefaultDirName={localappdata}\Programs\Lumus
 DisableDirPage=yes
 PrivilegesRequired=lowest
@@ -19,6 +19,9 @@ CloseApplications=force
 RestartApplications=no
 ChangesAssociations=yes
 WizardStyle=modern
+
+[Messages]
+ConfirmUninstall=Gỡ %1 và xoá toàn bộ dữ liệu, tài liệu và đăng nhập đã lưu trên máy này? Bài trên Courses và lịch trên Google vẫn được giữ.
 
 [Files]
 #include "..\target\pdf-tools.iss"
@@ -40,7 +43,6 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: s
 Filename: "{app}\Lumus.exe"; Description: "Mở Lumus"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#ReminderTask}"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "LumusReminders"
 Filename: "{app}\Lumus.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "LumusProtocols"
 
 [Code]
@@ -103,18 +105,20 @@ begin
   Log('Registered Lumus reminders');
 end;
 
-{ Settings, saved data and sign-ins live outside the app folder, so a reinstall would find them. }
+{ The old installer is only invoked for upgrades. This one always clears local data. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
 begin
-  if (CurUninstallStep = usUninstall) and not UninstallSilent and
-     (MsgBox('Xoá cả cài đặt, dữ liệu và đăng nhập của Lumus trên máy này?' + #13#10 +
-       'Chọn Không để giữ lại cho lần cài sau.', mbConfirmation, MB_YESNO) = IDYES) then
-    if not Exec(ExpandConstant('{app}\Lumus.exe'), '--forget', '', SW_HIDE,
-       ewWaitUntilTerminated, Code) or (Code <> 0) then
-      MsgBox('Chưa xoá hết dữ liệu Lumus. Có thể xoá tay thư mục Lumus trong %APPDATA% và %LOCALAPPDATA%.',
-        mbError, MB_OK);
+  if CurUninstallStep <> usUninstall then exit;
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "{#ReminderTask}" /F',
+       '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if not Exec(ExpandConstant('{app}\Lumus.exe'), '--forget', '', SW_HIDE,
+       ewWaitUntilTerminated, Code) or (Code <> 0) then begin
+    Log('Lumus profile cleanup failed');
+    SuppressibleMsgBox('Chưa xoá hết dữ liệu hoặc đăng nhập. Hãy đóng Lumus và kiểm tra lại.',
+        mbError, MB_OK, IDOK);
+  end;
 end;
 
 { The previous per-user Inno uninstaller keeps profiles and credentials in silent mode.

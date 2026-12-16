@@ -399,21 +399,22 @@ pub fn connect(site: Site) -> Result<()> {
 fn remove_associations(path: &std::path::Path) -> std::io::Result<()> {
     let path = path.canonicalize()?;
     let contents = fs::read_to_string(&path)?;
+    let handlers = ["io.lumus.Login.desktop", "io.courseflow.Login.desktop"];
     let mut updated = String::new();
     for line in contents.split_inclusive('\n') {
         if let Some((key, value)) = line.split_once('=')
             && matches!(
                 key.trim(),
-                "x-scheme-handler/lumus" | "x-scheme-handler/moodlemobile"
+                "x-scheme-handler/lumus"
+                    | "x-scheme-handler/courseflow"
+                    | "x-scheme-handler/moodlemobile"
             )
-            && value
-                .split(';')
-                .any(|id| id.trim() == "io.lumus.Login.desktop")
+            && value.split(';').any(|id| handlers.contains(&id.trim()))
         {
             let others = value
                 .split(';')
                 .map(str::trim)
-                .filter(|id| !id.is_empty() && *id != "io.lumus.Login.desktop")
+                .filter(|id| !id.is_empty() && !handlers.contains(id))
                 .collect::<Vec<_>>();
             if !others.is_empty() {
                 updated.push_str(&format!("{key}={};\n", others.join(";")));
@@ -446,6 +447,8 @@ fn remove_files(
         }
     }
     for path in [
+        config.join("systemd/user/courseflow-reminders.timer"),
+        config.join("systemd/user/courseflow-reminders.service"),
         config.join("systemd/user/lumus-reminders.timer"),
         config.join("systemd/user/lumus-reminders.service"),
         home.join(".local/bin/lumus"),
@@ -454,6 +457,10 @@ fn remove_files(
         data.join("applications/io.lumus.Login.desktop"),
         data.join("icons/hicolor/scalable/apps/io.lumus.Desktop.svg"),
         runtime.join("lumus.sock"),
+        runtime.join("courseflow.sock"),
+        data.join("applications/io.courseflow.Login.desktop"),
+        data.join("applications/io.courseflow.Desktop.desktop"),
+        data.join("icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"),
     ] {
         if !path.is_absolute()
             || fs::remove_file(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
@@ -472,24 +479,27 @@ fn remove_files(
 
 pub fn uninstall() -> Vec<String> {
     let mut errors = vec![];
+    crate::mcp::bridge::remove_sockets(&mut errors);
     let config = glib::user_config_dir();
     let systemctl = |args: &[&str]| Command::new("systemctl").arg("--user").args(args).output();
-    for (unit, result) in [
-        (
-            "lumus-reminders.timer",
-            systemctl(&["disable", "--now", "lumus-reminders.timer"]),
-        ),
-        (
-            "lumus-reminders.service",
-            systemctl(&["stop", "lumus-reminders.service"]),
-        ),
+    for unit in [
+        "lumus-reminders.timer",
+        "lumus-reminders.service",
+        "courseflow-reminders.timer",
+        "courseflow-reminders.service",
     ] {
-        if !result.is_ok_and(|r| r.status.success())
-            && !matches!(
-                config.join("systemd/user").join(unit).try_exists(),
-                Ok(false)
-            )
-        {
+        if matches!(
+            config.join("systemd/user").join(unit).try_exists(),
+            Ok(false)
+        ) {
+            continue;
+        }
+        let result = if unit.ends_with(".timer") {
+            systemctl(&["disable", "--now", unit])
+        } else {
+            systemctl(&["stop", unit])
+        };
+        if !result.is_ok_and(|r| r.status.success()) {
             errors.push(format!("Không dừng được {unit}."));
         }
     }
@@ -764,12 +774,20 @@ mod tests {
         let files = [
             home.join(".local/bin/lumus"),
             home.join(".local/bin/lumus-portal"),
+            config.join("systemd/user/courseflow-reminders.timer"),
+            config.join("systemd/user/courseflow-reminders.service"),
             config.join("systemd/user/lumus-reminders.timer"),
             config.join("systemd/user/lumus-reminders.service"),
             data.join("applications/io.lumus.Login.desktop"),
             data.join("applications/io.lumus.Desktop.desktop"),
             data.join("icons/hicolor/scalable/apps/io.lumus.Desktop.svg"),
             runtime.join("lumus.sock"),
+            runtime.join("courseflow.sock"),
+            data.join("applications/io.courseflow.Login.desktop"),
+            data.join("applications/io.courseflow.Desktop.desktop"),
+            data.join("icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"),
+            config.join("courseflow/theme"),
+            data.join("courseflow/portal-webview/session"),
             config.join("lumus/theme"),
             data.join("lumus/subdir/cache"),
         ];
@@ -790,7 +808,7 @@ mod tests {
         }
         std::os::unix::fs::symlink(&home, data.join("lumus/link")).unwrap();
         let mime = config.join("mimeapps.list");
-        fs::write(&mime, "[Default Applications]\nx-scheme-handler/lumus=io.lumus.Login.desktop;\nx-scheme-handler/moodlemobile=other.desktop;\n[Added Associations]\nx-scheme-handler/moodlemobile=other.desktop;io.lumus.Login.desktop;\n").unwrap();
+        fs::write(&mime, "[Default Applications]\nx-scheme-handler/lumus=io.lumus.Login.desktop;\nx-scheme-handler/courseflow=io.courseflow.Login.desktop;\nx-scheme-handler/moodlemobile=other.desktop;\n[Added Associations]\nx-scheme-handler/moodlemobile=other.desktop;io.lumus.Login.desktop;\n").unwrap();
         for _ in 0..2 {
             let mut errors = vec![];
             remove_files(&home, &config, &data, &runtime, &mut errors);

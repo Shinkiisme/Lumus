@@ -37,6 +37,8 @@ jobs:
           if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
           & $compiler windows\lumus.iss
       - name: Smoke test
+        env:
+          LUMUS_TEST_RUNNER: ${{ runner.environment }}
         run: ./windows/smoke.ps1
       - uses: actions/upload-artifact@v7
         if: failure()

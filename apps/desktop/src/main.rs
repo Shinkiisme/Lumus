@@ -392,11 +392,7 @@ fn demo(method: &str, id: Option<u64>) -> Result<Value> {
 
 fn migrate_dir(dest: &std::path::Path) -> std::io::Result<()> {
     use std::fs;
-    let old = dest.with_file_name(if dest.ends_with("lumus") {
-        "courseflow"
-    } else {
-        "CourseFlow"
-    });
+    let old = legacy_dir(dest);
     if dest.try_exists()? || !old.try_exists()? {
         return Ok(());
     }
@@ -412,9 +408,7 @@ fn migrate_dir(dest: &std::path::Path) -> std::io::Result<()> {
 fn run() -> Result<()> {
     if matches!(
         env::args().nth(1).as_deref(),
-        None | Some(
-            "--live" | "--login" | "--activate" | "--open" | "--remind" | "--mcp" | "--forget"
-        )
+        None | Some("--live" | "--login" | "--activate" | "--open" | "--remind" | "--mcp")
     ) {
         for path in [platform::config_dir(), platform::data_dir()] {
             migrate_dir(&path).map_err(
@@ -602,6 +596,14 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
     verify_token(token.trim())
 }
 
+fn legacy_dir(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.with_file_name(if dir.ends_with("lumus") {
+        "courseflow"
+    } else {
+        "CourseFlow"
+    })
+}
+
 fn remove_user_dirs(config: &std::path::Path, data: &std::path::Path, errors: &mut Vec<String>) {
     for dir in [config, data] {
         if !dir.is_absolute()
@@ -609,9 +611,16 @@ fn remove_user_dirs(config: &std::path::Path, data: &std::path::Path, errors: &m
                 dir.file_name().and_then(|n| n.to_str()),
                 Some("lumus" | "Lumus")
             )
-            || std::fs::remove_dir_all(dir).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
         {
             errors.push(format!("Không xoá được {}.", dir.display()));
+            continue;
+        }
+        for path in [dir, &legacy_dir(dir)] {
+            if std::fs::remove_dir_all(path)
+                .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+            {
+                errors.push(format!("Không xoá được {}.", path.display()));
+            }
         }
     }
 }
@@ -637,8 +646,10 @@ mod tests {
             migrate_dir(&new).unwrap();
             assert_eq!(fs::read_to_string(new.join("faculty")).unwrap(), "cntt");
             assert!(old.join("faculty").exists());
-            fs::remove_dir_all(old).unwrap();
-            fs::remove_dir_all(new).unwrap();
+            let mut errors = vec![];
+            remove_user_dirs(&new, &new, &mut errors);
+            assert!(errors.is_empty(), "{errors:?}");
+            assert!(!old.exists() && !new.exists());
         }
         fs::remove_dir(root).unwrap();
     }

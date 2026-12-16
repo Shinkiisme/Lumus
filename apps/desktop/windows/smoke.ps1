@@ -1,4 +1,7 @@
 $ErrorActionPreference = 'Stop'
+if ($env:LUMUS_TEST_RUNNER -ne 'github-hosted' -and $env:LUMUS_DISPOSABLE_PROFILE -ne '1') {
+    throw 'Use a disposable Windows user and set LUMUS_DISPOSABLE_PROFILE=1. This test deletes local app data and credentials.'
+}
 $dir = "$env:LOCALAPPDATA\Programs\Lumus"
 $exe = "$dir\Lumus.exe"
 $task = "Lumus-$env:USERDOMAIN-$env:USERNAME"
@@ -78,6 +81,13 @@ try {
     }
 
     Invoke-Checked $exe '--remind'
+    foreach ($base in @($env:APPDATA, $env:LOCALAPPDATA)) {
+        foreach ($name in @('Lumus', 'CourseFlow')) {
+            $folder = Join-Path $base $name
+            New-Item -Path $folder -ItemType Directory -Force | Out-Null
+            Set-Content "$folder\uninstall-test" 'must be removed'
+        }
+    }
 
     $app = Start-Process $exe -ArgumentList '--preview' -PassThru -RedirectStandardError "$PWD\target\preview.log"
     try {
@@ -132,4 +142,9 @@ foreach ($key in $keys) {
 }
 if (Test-Path $exe) { throw 'Executable left behind' }
 if (Test-Path "$dir\pdf-tools") { throw 'PDF tools left behind' }
-if (!(Test-Path "$env:LOCALAPPDATA\Lumus\reminders.lock")) { throw 'User data removed' }
+foreach ($base in @($env:APPDATA, $env:LOCALAPPDATA)) {
+    foreach ($name in @('Lumus', 'CourseFlow')) {
+        if (Test-Path (Join-Path $base $name)) { throw "Profile left behind in $base" }
+    }
+}
+if (Select-String -Path target\uninstall.log -Pattern 'Lumus profile cleanup failed' -Quiet) { throw 'Cleanup failed' }

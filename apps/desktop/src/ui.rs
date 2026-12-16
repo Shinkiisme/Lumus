@@ -4216,11 +4216,16 @@ impl App {
                 let mut card = column![
                     label("Các mục sau sẽ bị xoá khỏi máy này", 16, p.ink),
                     label(if cfg!(target_os = "macos") {
-                        "•  Ứng dụng, chuyển vào Thùng rác\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses trong Keychain\n•  Cài đặt và dữ liệu đã lưu"
+                        "•  Xoá vĩnh viễn Lumus.app\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses và Google trong Keychain\n•  Cài đặt, tài liệu và dữ liệu Lumus, kể cả bản cũ"
                     } else {
-                        "•  Ứng dụng và mục trong menu\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses\n•  Cài đặt và dữ liệu đã lưu"
+                        "•  Ứng dụng và mục trong menu\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses và Google\n•  Cài đặt, tài liệu và dữ liệu Lumus, kể cả bản cũ"
                     }, 16, p.ink)
                 ].spacing(16);
+                card = card.push(label(
+                    "Bài trên Courses và lịch trên Google vẫn được giữ.",
+                    14,
+                    p.muted,
+                ));
                 if self.preview {
                     card = card.push(label("Chế độ xem trước sẽ không xoá gì.", 14, p.muted));
                 } else if self.connecting.is_some() {
