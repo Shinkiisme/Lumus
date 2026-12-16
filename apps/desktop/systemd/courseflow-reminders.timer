@@ -1,5 +1,5 @@
 [Unit]
-Description=Check CourseFlow deadlines every five minutes
+Description=Check Lumus deadlines every five minutes
 
 [Timer]
 OnStartupSec=45s

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-16T11:08:26+00:00",
-  "title": "Design System: CourseFlow website",
+  "title": "Design System: Lumus website",
   "extensions": {
     "colorMeta": {
       "blue": {
@@ -56,7 +56,7 @@
       },
       "sun": {
         "role": "secondary",
-        "displayName": "Logo Sun",
+        "displayName": "Sun",
         "canonical": "#ffbf57",
         "oklch": "oklch(84.4% 0.140 77)",
         "tonalRamp": [
@@ -69,7 +69,7 @@
           "#eac287",
           "#ffe9bb"
         ],
-        "source": "apps/desktop/assets/logo.svg"
+        "source": "site/styles.css"
       },
       "ink": {
         "role": "neutral",
@@ -286,7 +286,7 @@
       {
         "name": "chrome-fold",
         "value": "0.7s per pill, 90ms stagger, from 0.9s; title appears at 1.55s",
-        "purpose": "Hero chrome: five site pills fold into one CourseFlow title, once."
+        "purpose": "Hero chrome: five site pills fold into one Lumus title, once."
       },
       {
         "name": "hover",
@@ -323,7 +323,7 @@
       "kind": "button",
       "refersTo": "button-light",
       "description": "White button used only on the blue download band.",
-      "html": "<div class=\"ds-band\"><a class=\"ds-btn-light\" href=\"#\">CourseFlow-Setup.exe</a></div>",
+      "html": "<div class=\"ds-band\"><a class=\"ds-btn-light\" href=\"#\">Lumus-Setup.exe</a></div>",
       "css": ".ds-band{background:#1d5fbf;padding:24px}.ds-btn-light{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:12px;background:#fff;color:#1d5fbf;font:600 17px Geist,system-ui,sans-serif;text-decoration:none;transition:background .2s}.ds-btn-light:hover{background:#eaf3ff;color:#174c99}.ds-btn-light:focus-visible{outline:2px solid #fff;outline-offset:3px}"
     },
     {
@@ -339,21 +339,21 @@
       "kind": "card",
       "refersTo": "window-frame",
       "description": "Holds a real app screenshot: sky chrome, lifted frame, sample-data caption.",
-      "html": "<figure class=\"ds-win\"><div class=\"ds-chrome\">CourseFlow</div><div class=\"ds-screen\"></div><figcaption class=\"ds-cap\">Ảnh chụp ứng dụng thật, dùng dữ liệu mẫu.</figcaption></figure>",
+      "html": "<figure class=\"ds-win\"><div class=\"ds-chrome\">Lumus</div><div class=\"ds-screen\"></div><figcaption class=\"ds-cap\">Ảnh chụp ứng dụng thật, dùng dữ liệu mẫu.</figcaption></figure>",
       "css": ".ds-win{margin:0;max-width:520px;border:1px solid #e6e7ea;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgb(22 23 25/.06),0 28px 60px -28px rgb(22 23 25/.32);font-family:Geist,system-ui,sans-serif}.ds-chrome{height:40px;display:flex;align-items:center;justify-content:center;background:#f7f8f9;border-bottom:1px solid #e6e7ea;font-weight:600;font-size:14px;color:#161719}.ds-screen{aspect-ratio:1375/925;background:#fff}.ds-cap{padding:10px 16px;border-top:1px solid #e6e7ea;font-size:14px;color:#64676e}"
     },
     {
       "name": "Notice to Change Pair",
       "kind": "custom",
       "refersTo": "notice-card",
-      "description": "The school's words in sky, the arrow, and the change CourseFlow made in tint.",
+      "description": "The school's words in sky, the arrow, and the change Lumus made in tint.",
       "html": "<div class=\"ds-pair\"><div class=\"ds-notice\"><small>Tin trên diễn đàn môn học</small><blockquote>“Buổi học hôm nay đổi phòng E202.”</blockquote></div><svg class=\"ds-arrow\" viewBox=\"0 0 24 24\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg><div class=\"ds-change\"><small>Đã tự cập nhật</small><b>Kỹ năng mềm</b><span>Đổi phòng ngày 13/12 → E202</span><a href=\"#\">Hoàn tác</a></div></div>",
       "css": ".ds-pair{display:grid;grid-template-columns:1fr 56px 1fr;align-items:center;font:400 16px/1.5 Geist,system-ui,sans-serif;color:#161719}.ds-notice,.ds-change{border-radius:16px;padding:22px 24px}.ds-notice{background:#f7f8f9;border:1px solid #e6e7ea}.ds-change{background:#eaf3ff}.ds-pair small{display:block;font-size:14px;font-weight:600;color:#64676e}.ds-notice blockquote{margin:10px 0 0;font-size:19px;line-height:1.45}.ds-change b{display:block;margin-top:8px;font-size:21px;font-weight:600}.ds-change span{display:block;margin-top:4px;font-variant-numeric:tabular-nums}.ds-change a{display:inline-block;margin-top:12px;font-weight:600;color:#1d5fbf;text-decoration:none}.ds-change a:hover{color:#174c99}.ds-change a:focus-visible{outline:2px solid #1d5fbf;outline-offset:3px;border-radius:8px}.ds-arrow{justify-self:center;width:28px;height:28px;fill:none;stroke:#c9cbd0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}"
     },
     {
       "name": "Ruled List with Sun Dots",
       "kind": "custom",
-      "description": "Hairline-ruled list, items marked with the logo's sun dot.",
+      "description": "Hairline-ruled list, items marked with a yellow dot.",
       "html": "<ul class=\"ds-ruled\"><li>Chọn nhiều mốc nhắc trước hạn nộp và giờ thi</li><li>Giờ yên lặng cho lúc bạn không muốn bị làm phiền</li><li>Bấm vào thông báo để mở đúng bài</li></ul>",
       "css": ".ds-ruled{margin:0;padding:0;list-style:none;border-top:1px solid #e6e7ea;font:400 16px/1.55 Geist,system-ui,sans-serif;color:#161719}.ds-ruled li{display:flex;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid #e6e7ea}.ds-ruled li::before{content:\"\";flex:none;width:7px;height:7px;border-radius:50%;background:#ffbf57;translate:0 -2px}"
     },
@@ -362,7 +362,7 @@
       "kind": "custom",
       "refersTo": "download-band",
       "description": "The page's one field of blue: sun-dotted headline, OS rows, command strip.",
-      "html": "<section class=\"ds-dl\"><h2>Tải CourseFlow</h2><div class=\"ds-cmd\"><code>curl -fsSL …/install.sh | sh</code><button type=\"button\">Chép</button></div></section>",
+      "html": "<section class=\"ds-dl\"><h2>Tải Lumus</h2><div class=\"ds-cmd\"><code>curl -fsSL …/install.sh | sh</code><button type=\"button\">Chép</button></div></section>",
       "css": ".ds-dl{background:#1d5fbf;color:#fff;padding:48px 32px;font-family:Geist,system-ui,sans-serif}.ds-dl h2{margin:0;font-size:44px;font-weight:600;letter-spacing:-.035em;line-height:1.02}.ds-dl h2::after{content:\"\";display:inline-block;width:.22em;height:.22em;margin-left:.08em;border-radius:50%;background:#ffbf57;vertical-align:.06em}.ds-cmd{margin-top:24px;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:12px;background:rgb(0 0 0/.2)}.ds-cmd code{flex:1;font:14.5px ui-monospace,Menlo,Consolas,monospace;color:#fff;white-space:nowrap}.ds-cmd button{font:600 14px Geist,sans-serif;color:#1d5fbf;background:#fff;border:0;border-radius:8px;padding:7px 12px;cursor:pointer}.ds-cmd button:hover{background:#eaf3ff}.ds-cmd button:focus-visible{outline:2px solid #fff;outline-offset:3px}"
     },
     {
@@ -376,11 +376,11 @@
   ],
   "narrative": {
     "northStar": "The Window Itself",
-    "overview": "\n**Creative North Star: \"The Window Itself\"**\n\nThe website is a CourseFlow window. The top bar is the app's own tab bar, the hero is the real Hôm nay screen in a framed window, and scrolling the page plays the app's tab switch: the tab lights, the underline slides, the picture in the window crossfades. Visitors learn the app's navigation before they install it.\n\nThe world is the app's light theme and nothing more: white paper, near-black ink, one working blue, a pale blue tint for things the app has done for you, hairline rules, and the logo's sun-yellow used only as dots. Density is calm and roomy, with an 18px reading body, display headlines tracked tight, ruled lists where another site would use cards. The only depth on the page belongs to the app windows. Everything else is flat and separated by tone or a 1px line.\n\nThe legal pages are the same world in Read mode. They have no tour, a sticky side column with a language switch and a table of contents for each language, and a 68ch measure.",
+    "overview": "\n**Creative North Star: \"The Window Itself\"**\n\nThe website is a Lumus window. The top bar is the app's own tab bar, the hero is the real Hôm nay screen in a framed window, and scrolling the page plays the app's tab switch: the tab lights, the underline slides, the picture in the window crossfades. Visitors learn the app's navigation before they install it.\n\nThe world is the app's light theme and nothing more: white paper, near-black ink, one working blue, a pale blue tint for things the app has done for you, hairline rules, and sun-yellow used only as dots. Density is calm and roomy, with an 18px reading body, display headlines tracked tight, ruled lists where another site would use cards. The only depth on the page belongs to the app windows. Everything else is flat and separated by tone or a 1px line.\n\nThe legal pages are the same world in Read mode. They have no tour, a sticky side column with a language switch and a table of contents for each language, and a 68ch measure.",
     "keyCharacteristics": [
       "The app's tab bar, with one sliding blue underline, is the site navigation.",
       "Real app screenshots in rounded, softly lifted window frames, always captioned as sample data.",
-      "Flat tonal surfaces: sky for what the school said, tint for what CourseFlow did.",
+      "Flat tonal surfaces: sky for what the school said, tint for what Lumus did.",
       "Ruled lists with hairline dividers, bulleted with sun dots.",
       "One full field of blue, the download band, near the end of the page.",
       "Geist in two weights only, 400 and 600."

@@ -57,7 +57,7 @@ pub fn logout(site: Site) -> Result<()> {
 pub fn save(site: Site, token: &str) -> Result<()> {
     let mut child = Command::new("/usr/bin/secret-tool")
         .arg("store")
-        .arg(format!("--label=CourseFlow ({})", site.name))
+        .arg(format!("--label=Lumus ({})", site.name))
         .args(key(site))
         .stdin(Stdio::piped())
         .stderr(Stdio::null())
@@ -87,10 +87,13 @@ fn register_handler(scheme: &str) -> Result<()> {
     let old = format!(
         "[Desktop Entry]\nType=Application\nName=CourseFlow\nNoDisplay=true\nDBusActivatable=true\nExec=/usr/bin/gapplication launch {APP} %u\nMimeType=x-scheme-handler/courseflow;\n"
     );
-    let entry = format!("{}x-scheme-handler/moodlemobile;\n", old.trim_end());
+    let previous = format!("{}x-scheme-handler/moodlemobile;\n", old.trim_end());
+    let entry = previous.replace("Name=CourseFlow", "Name=Lumus");
     match fs::read_to_string(&path) {
         Ok(found) if found == entry => (),
-        Ok(found) if found == old => fs::write(&path, &entry).map_err(|_| REG_ERROR)?,
+        Ok(found) if found == old || found == previous => {
+            fs::write(&path, &entry).map_err(|_| REG_ERROR)?
+        }
         Ok(_) => return Err(TAKEN),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             fs::create_dir_all(&dir).map_err(|_| REG_ERROR)?;
@@ -139,7 +142,7 @@ pub fn browser(site: Site) -> Result<String> {
         }
     });
     println!(
-        "Đăng nhập trên Courses {} và cho phép mở CourseFlow. Chờ tối đa 3 phút…",
+        "Đăng nhập trên Courses {} và cho phép mở Lumus. Chờ tối đa 3 phút…",
         site.name
     );
     open_url(&url)?;
@@ -148,7 +151,7 @@ pub fn browser(site: Site) -> Result<String> {
     main_loop.run();
     let token = result
         .take()
-        .ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho CourseFlow.")?;
+        .ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
     timer.remove();
     Ok(token)
 }
@@ -181,7 +184,7 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
 pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
     const ERROR: &str = "Không gửi được thông báo hệ thống.";
     let mut child = Command::new("/usr/bin/notify-send")
-        .args(["-p", "-A", "default=Mở", "-a", "CourseFlow"])
+        .args(["-p", "-A", "default=Mở", "-a", "Lumus"])
         .args(["-i", "io.courseflow.Desktop"])
         .args(["--", title, &gio::glib::markup_escape_text(body)])
         .stdout(Stdio::piped())
@@ -197,7 +200,7 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
         let _ = Command::new(std::env::current_exe().map_err(|_| ERROR)?)
             .args(["--open", link])
             .exec();
-        return Err("Không mở được CourseFlow.");
+        return Err("Không mở được Lumus.");
     }
     Ok(())
 }
@@ -376,7 +379,7 @@ pub fn open_file(path: &str) -> Result<()> {
 
 pub fn connect(site: Site) -> Result<()> {
     // Each login gets its own GIO application and D-Bus registration.
-    let exe = std::env::current_exe().map_err(|_| "Không tìm thấy CourseFlow.")?;
+    let exe = std::env::current_exe().map_err(|_| "Không tìm thấy Lumus.")?;
     if Command::new(exe)
         .args(["--login", site.key])
         .status()

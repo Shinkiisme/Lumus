@@ -20,7 +20,7 @@ function Invoke-Checked($path, $arguments) {
     if ($process.ExitCode -ne 0) { throw "$path exited with $($process.ExitCode)" }
 }
 
-Invoke-Checked '.\target\CourseFlow-Setup.exe' ($silent -f "$PWD\target\setup.log")
+Invoke-Checked '.\target\Lumus-Setup.exe' ($silent -f "$PWD\target\setup.log")
 try {
     if (!(Test-Path $exe)) { throw 'Missing CourseFlow.exe' }
     if (!(Test-Path "$dir\courseflow-portal.exe")) { throw 'Missing courseflow-portal.exe' }
@@ -35,7 +35,7 @@ try {
         $command = (Get-Item "HKCU:\Software\Classes\$scheme\shell\open\command").GetValue('')
         if ($command -cne ('"{0}" --activate "%1"' -f $exe)) { throw "Incorrect command for $scheme" }
     }
-    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'CourseFlow.lnk'
+    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lumus.lnk'
     if (!(Test-Path $shortcut)) { throw 'Missing Start menu shortcut' }
     $job = Get-ScheduledTask -TaskName $task
     if ($job.Actions.Execute -ne $exe -or $job.Actions.Arguments -ne '--remind' -or
@@ -58,7 +58,7 @@ try {
         $mcp.StandardInput.Close()
         if (!$mcp.WaitForExit(10000)) { throw 'MCP did not exit on EOF' }
         $reply = $mcp.StandardOutput.ReadToEnd() | ConvertFrom-Json
-        if ($mcp.ExitCode -ne 0 -or $reply.result.serverInfo.name -ne 'courseflow') { throw 'Invalid MCP handshake' }
+        if ($mcp.ExitCode -ne 0 -or $reply.result.serverInfo.name -ne 'lumus') { throw 'Invalid MCP handshake' }
     } finally {
         if (!$mcp.HasExited) { $mcp.Kill() }
         $mcp.Dispose()

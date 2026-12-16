@@ -55,6 +55,6 @@ awk -v v="$version" '
 
 git add "$toml" "$lock" "$iss"
 git commit -q -m "Release $version"
-git tag -a "v$version" -m "CourseFlow $version"
+git tag -a "v$version" -m "Lumus $version"
 git push --atomic origin main "v$version"
-echo "Đã đẩy v$version. Theo dõi tại https://github.com/Shinkiisme/courseflow/actions"
+echo "Đã đẩy v$version. Theo dõi tại https://github.com/Shinkiisme/Lumus/actions"

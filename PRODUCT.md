@@ -16,7 +16,7 @@ Sinh viên HCMUS học trên Courses (FIT, HCMUS, CTĐA). Họ có nhiều môn,
 
 ## Product Purpose
 
-CourseFlow là ứng dụng desktop (Windows, macOS, Linux) gom deadline, lịch thi, thời khoá biểu và tin trường HCMUS vào một cửa sổ, nhắc đúng lúc, cho nộp bài ngay trong app. Thành công: sinh viên không lỡ hạn và không phải mở năm trang web mỗi ngày.
+Lumus là ứng dụng desktop (Windows, macOS, Linux) gom deadline, lịch thi, thời khoá biểu và tin trường HCMUS vào một cửa sổ, nhắc đúng lúc, cho nộp bài ngay trong app. Thành công: sinh viên không lỡ hạn và không phải mở năm trang web mỗi ngày.
 
 ## Positioning
 
@@ -29,22 +29,22 @@ App chạy trên máy sinh viên, đăng nhập Courses qua trình duyệt, mã 
 ## Capabilities and Constraints
 
 - Hôm nay, Deadline, Lịch tuần/tháng, Lịch thi, Tin trường, Môn học và tài liệu, Nộp bài, Nhắc hạn, Portal HCMUS, Google Calendar (một chiều), Kết nối AI qua MCP (mặc định tắt), Góp ý.
-- Google Calendar dùng duy nhất scope `https://www.googleapis.com/auth/calendar.app.created`: chỉ tạo và sửa lịch do CourseFlow tạo, không đọc lịch khác. Gửi lên Google: tên môn, giờ, phòng, tên bài, tên việc cá nhân. Refresh token nằm trong kho khóa hệ điều hành.
-- Không có máy chủ CourseFlow, không phân tích, không quảng cáo. Góp ý đi qua Google Forms khi người dùng bấm Gửi. Kiểm tra bản mới là yêu cầu công khai tới GitHub.
+- Google Calendar dùng duy nhất scope `https://www.googleapis.com/auth/calendar.app.created`: chỉ tạo và sửa lịch do Lumus tạo, không đọc lịch khác. Gửi lên Google: tên môn, giờ, phòng, tên bài, tên việc cá nhân. Refresh token nằm trong kho khóa hệ điều hành.
+- Không có máy chủ Lumus, không phân tích, không quảng cáo. Góp ý đi qua Google Forms khi người dùng bấm Gửi. Kiểm tra bản mới là yêu cầu công khai tới GitHub.
 - Giấy phép Apache 2.0, tác giả Shinkii. Không phải sản phẩm chính thức của HCMUS.
 - Bộ cài chưa ký số (SmartScreen, Gatekeeper sẽ cảnh báo).
 
 ## Brand Commitments
 
-- Tên CourseFlow, logo `apps/desktop/assets/logo.svg` (ô xanh `#1d5fbf`, nét chữ C trắng, nét xanh nhạt, chấm vàng `#ffbf57`).
+- Tên Lumus, logo Prism `apps/desktop/assets/logo.svg` gồm ba dải trắng và xanh nhạt trên nền xanh chuyển sắc.
 - Giọng: tiếng Việt, câu ngắn, nói thẳng việc người dùng làm, không quảng cáo thổi phồng.
 - Trang chủ tiếng Việt. Privacy và Terms song ngữ Việt/Anh.
-- Liên hệ công khai duy nhất: GitHub Issues `https://github.com/Shinkiisme/courseflow/issues`. Không công khai email.
+- Liên hệ công khai duy nhất: GitHub Issues `https://github.com/Shinkiisme/Lumus/issues`. Không công khai email.
 
 ## Evidence on Hand
 
 - Ảnh chụp app với dữ liệu mẫu trong `docs/` (today, home-light, planner, detail, subjects, subject, notifications, inbox, guide, mcp, submit-compose, submit-review, welcome).
-- Link tải: `https://github.com/Shinkiisme/courseflow/releases/latest/download/` + `CourseFlow-Setup.exe`, `CourseFlow-macOS.dmg`, `CourseFlow-Linux-x86_64.tar.gz`.
+- Link tải: `https://github.com/Shinkiisme/Lumus/releases/latest/download/` + `Lumus-Setup.exe`, `Lumus-macOS.dmg`, `Lumus-Linux-x86_64.tar.gz`.
 - Không có số người dùng, đánh giá hay lời chứng thực. Không được bịa.
 
 ## Product Principles

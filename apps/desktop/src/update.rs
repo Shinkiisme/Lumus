@@ -5,8 +5,8 @@ use crate::{client_with_timeout, platform};
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const API: &str = "https://api.github.com/repos/Shinkiisme/courseflow/releases/latest";
-const PAGE: &str = "https://github.com/Shinkiisme/courseflow/releases/latest";
+const API: &str = "https://api.github.com/repos/Shinkiisme/Lumus/releases/latest";
+const PAGE: &str = "https://github.com/Shinkiisme/Lumus/releases/latest";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 86_400;
 
@@ -81,10 +81,7 @@ fn check() -> Result<Option<String>> {
     const FAILED: &str = "Không kiểm tra được bản mới.";
     let release: Value = client_with_timeout(Duration::from_secs(10))?
         .get(API)
-        .header(
-            "User-Agent",
-            concat!("CourseFlow/", env!("CARGO_PKG_VERSION")),
-        )
+        .header("User-Agent", concat!("Lumus/", env!("CARGO_PKG_VERSION")))
         .header("Accept", "application/vnd.github+json")
         .send()
         .and_then(|r| r.error_for_status())
@@ -155,7 +152,7 @@ impl App {
             .latest
             .as_ref()
             .filter(|_| !self.update.hidden && self.page == Page::Agenda)?;
-        let message = format!("CourseFlow {version} đã có, bạn đang dùng {CURRENT}.");
+        let message = format!("Lumus {version} đã có, bạn đang dùng {CURRENT}.");
         Some(
             container(
                 row![

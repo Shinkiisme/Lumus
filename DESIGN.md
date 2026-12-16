@@ -1,6 +1,6 @@
 ---
-name: CourseFlow website
-description: The public site for CourseFlow, drawn in the desktop app's own light world.
+name: Lumus website
+description: The public site for Lumus, drawn in the desktop app's own light world.
 colors:
   blue: "#1d5fbf"
   blue-deep: "#174c99"
@@ -174,7 +174,7 @@ components:
     padding: "10px 12px 10px 16px"
 ---
 
-# Design System: CourseFlow website
+# Design System: Lumus website
 
 Scope: the static website in `site/` (home, `/privacy`, `/terms`). The desktop app in `apps/desktop` is native Iced and is out of scope here, but the two share their tokens: every colour above except `blue-deep` and `band-text` is the app's light theme from `apps/desktop/src/ui.rs`, and `sun` comes from the logo. Geist is the same face the app ships. If a shared token changes, change it in the app first and then copy it here.
 
@@ -182,16 +182,16 @@ Scope: the static website in `site/` (home, `/privacy`, `/terms`). The desktop a
 
 **Creative North Star: "The Window Itself"**
 
-The website is a CourseFlow window. The top bar is the app's own tab bar, the hero is the real Hôm nay screen in a framed window, and scrolling the page plays the app's tab switch: the tab lights, the underline slides, the picture in the window crossfades. Visitors learn the app's navigation before they install it.
+The website is a Lumus window. The top bar is the app's own tab bar, the hero is the real Hôm nay screen in a framed window, and scrolling the page plays the app's tab switch: the tab lights, the underline slides, the picture in the window crossfades. Visitors learn the app's navigation before they install it.
 
-The world is the app's light theme and nothing more: white paper, near-black ink, one working blue, a pale blue tint for things the app has done for you, hairline rules, and the logo's sun-yellow used only as dots. Density is calm and roomy, with an 18px reading body, display headlines tracked tight, ruled lists where another site would use cards. The only depth on the page belongs to the app windows. Everything else is flat and separated by tone or a 1px line.
+The world is the app's light theme and nothing more: white paper, near-black ink, one working blue, a pale blue tint for things the app has done for you, hairline rules, and sun-yellow used only as dots. Density is calm and roomy, with an 18px reading body, display headlines tracked tight, ruled lists where another site would use cards. The only depth on the page belongs to the app windows. Everything else is flat and separated by tone or a 1px line.
 
 The legal pages are the same world in Read mode. They have no tour, a sticky side column with a language switch and a table of contents for each language, and a 68ch measure.
 
 **Key Characteristics:**
 - The app's tab bar, with one sliding blue underline, is the site navigation.
 - Real app screenshots in rounded, softly lifted window frames, always captioned as sample data.
-- Flat tonal surfaces: sky for what the school said, tint for what CourseFlow did.
+- Flat tonal surfaces: sky for what the school said, tint for what Lumus did.
 - Ruled lists with hairline dividers, bulleted with sun dots.
 - One full field of blue, the download band, near the end of the page.
 - Geist in two weights only, 400 and 600.
@@ -203,10 +203,10 @@ Cool, quiet neutrals with one confident blue and a single warm accent that never
 ### Primary
 - **Courses Blue** (`blue`): the action colour. Primary buttons, links, the active tab's icon, the sliding tab underline, focus rings, the emphasised half of the hero headline, and the download band's field.
 - **Pressed Blue** (`blue-deep`): hover state for blue buttons and links. Site-only, because the app has no hover-darkened link.
-- **Done-For-You Tint** (`tint`): the background for things CourseFlow produced or summarised, such as an applied schedule change, the legal summary panel, and text selection. Also the hover state of light buttons.
+- **Done-For-You Tint** (`tint`): the background for things Lumus produced or summarised, such as an applied schedule change, the legal summary panel, and text selection. Also the hover state of light buttons.
 
 ### Secondary
-- **Logo Sun** (`sun`): taken from the logo's dot. Used only as small round marks: ruled-list bullets (7px), the period-dot after the download headline (0.22em), and the logo itself.
+- **Sun** (`sun`): Used only as small round marks: ruled-list bullets (7px), the period-dot after the download headline (0.22em), and the logo itself.
 
 ### Neutral
 - **Ink** (`ink`): all body and heading text, the tooltip background.
@@ -295,7 +295,7 @@ Solid, compact, and unadorned, matching the app's buttons.
 
 ### Window Frame (signature)
 - A paper body, 18px radius, a hairline border, and the window lift. Above the image is a 40px sky chrome strip. Below it is a hairline-topped caption in 14px muted that always states the shot is the real app with sample data.
-- On the hero, the chrome starts as five URL pills (the five school sites). They fold away one by one (0.7s each, 90ms stagger), and the centred "CourseFlow" title appears. This plays once and is skipped with reduced motion.
+- On the hero, the chrome starts as five URL pills (the five school sites). They fold away one by one (0.7s each, 90ms stagger), and the centred "Lumus" title appears. This plays once and is skipped with reduced motion.
 - In the tour window, the screenshots stack and crossfade (opacity plus a 6px rise, 0.45s) as the active tab changes.
 
 ### Notice to Change Pair (signature)

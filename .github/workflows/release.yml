@@ -41,34 +41,36 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: CourseFlow-Linux-x86_64
+          name: Lumus-Linux-x86_64
       - uses: actions/download-artifact@v8
         with:
-          name: CourseFlow-Setup
+          name: Lumus-Setup
       - uses: actions/download-artifact@v8
         with:
-          name: CourseFlow-macOS
+          name: Lumus-macOS
       - run: >
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
-          --title "CourseFlow ${GITHUB_REF_NAME#v}" --notes "$NOTES" --generate-notes
-          CourseFlow-Setup.exe CourseFlow-macOS.dmg CourseFlow-Linux-x86_64.tar.gz CourseFlow-Windows-PDF-Sources.zip
+          --title "Lumus ${GITHUB_REF_NAME#v}" --notes "$NOTES" --generate-notes
+          Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Windows-PDF-Sources.zip
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Windows 64-bit:** tải `CourseFlow-Setup.exe` rồi chạy. Đã kèm Tesseract và Poppler. Tệp `CourseFlow-Windows-PDF-Sources.zip` chỉ dành cho người cần mã nguồn của các thành phần bên thứ ba. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
+            Lumus có logo Prism mới. Trong Môn học, bạn có thể đánh dấu môn đã kết thúc để gỡ các buổi học từ hôm nay khỏi thời khoá biểu và Google Calendar, vẫn giữ lịch thi và hạn nộp. Có thể mở lại môn bất cứ lúc nào.
+
+            **Windows 64-bit:** tải `Lumus-Setup.exe` rồi chạy. Đã kèm Tesseract và Poppler. Tệp `Lumus-Windows-PDF-Sources.zip` chỉ dành cho người cần mã nguồn của các thành phần bên thứ ba. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
             **macOS (chip Apple, macOS 12 trở lên):** mở Terminal và chạy
 
             ```sh
-            curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install-macos.sh | sh
+            curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install-macos.sh | sh
             ```
 
-            Hoặc tải `CourseFlow-macOS.dmg`, kéo CourseFlow vào Applications. Ứng dụng chỉ ký ad-hoc, nên lần đầu mở từ DMG tải bằng trình duyệt, macOS sẽ chặn. Khi đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Đọc PDF scan cần macOS có nhận dạng chữ tiếng Việt.
+            Hoặc tải `Lumus-macOS.dmg`, kéo Lumus vào Applications. Ứng dụng chỉ ký ad-hoc, nên lần đầu mở từ DMG tải bằng trình duyệt, macOS sẽ chặn. Khi đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Đọc PDF scan cần macOS có nhận dạng chữ tiếng Việt.
 
             **Linux x86_64:** cần glibc 2.39 trở lên (Ubuntu 24.04, Fedora 40, Arch), systemd 254, `notify-send` 0.8, OpenSSL 3 và một kho khóa Secret Service. Lấy thời khoá biểu từ Portal cần thêm WebKitGTK 4.1 (`webkit2gtk-4.1`).
 
             ```sh
-            curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install.sh | sh
+            curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
             ```
 
             Chạy ở thư mục nào cũng được, script tự tải bản mới nhất. Đọc PDF và bản scan trong tin trường cần thêm Poppler và Tesseract, script sẽ nhắc nếu máy chưa có.

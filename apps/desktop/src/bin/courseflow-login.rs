@@ -1,5 +1,5 @@
 // macOS opens this small helper app for the login link the browser receives from Moodle.
-// It hands the link to the CourseFlow that is waiting for it, then quits.
+// It hands the link to the Lumus that is waiting for it, then quits.
 #[cfg(not(target_os = "macos"))]
 fn main() {}
 

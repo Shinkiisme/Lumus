@@ -1,4 +1,4 @@
-# CourseFlow Desktop
+# Lumus Desktop
 
 Một sinh viên FIT HCMUS mở ứng dụng trên Linux để tìm bài cần nộp tiếp theo và kiểm tra lịch trong tuần. Ngôn ngữ chính là tiếng Việt. Bản desktop dùng Rust và Iced. Luồng đăng nhập hiện tại dùng trình duyệt và Secret Service.
 

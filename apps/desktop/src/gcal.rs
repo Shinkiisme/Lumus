@@ -1,5 +1,5 @@
-// Copies lessons, exams and deadlines into a "CourseFlow" calendar in the student's Google account.
-// One way only: that calendar is a mirror, so each run makes it match what CourseFlow shows.
+// Copies lessons, exams and deadlines into a "Lumus" calendar in the student's Google account.
+// One way only: that calendar is a mirror, so each run makes it match what Lumus shows.
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration as Span, Local, NaiveDateTime, TimeZone};
@@ -20,7 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-// Set when CourseFlow is built: `COURSEFLOW_GOOGLE_CLIENT_ID=… COURSEFLOW_GOOGLE_CLIENT_SECRET=… cargo build`.
+// Set when Lumus is built: `COURSEFLOW_GOOGLE_CLIENT_ID=… COURSEFLOW_GOOGLE_CLIENT_SECRET=… cargo build`.
 // Google treats the secret of a desktop app as public; it only names the app.
 const CLIENT_ID: Option<&str> = option_env!("COURSEFLOW_GOOGLE_CLIENT_ID");
 const CLIENT_SECRET: Option<&str> = option_env!("COURSEFLOW_GOOGLE_CLIENT_SECRET");
@@ -46,7 +46,7 @@ const DEADLINE_MINUTES: i64 = 30;
 
 const OFFLINE: &str = "Không kết nối được Google. Thử lại sau.";
 const REVOKED: &str = "Google đã thu hồi quyền. Kết nối lại Google Calendar.";
-const NOT_SET: &str = "Bản CourseFlow này chưa có mã ứng dụng Google.";
+const NOT_SET: &str = "Bản Lumus này chưa có mã ứng dụng Google.";
 
 fn credentials() -> Option<(&'static str, &'static str)> {
     Some((CLIENT_ID?, CLIENT_SECRET?)).filter(|(id, secret)| !id.is_empty() && !secret.is_empty())
@@ -164,10 +164,11 @@ fn wanted(now: NaiveDateTime, colors: &mut BTreeMap<String, u8>) -> Result<Vec<E
     let mut events = vec![];
     let portal = portal::strict_load()?;
     let classes = &portal.classes;
+    let ended = subjects::Ended::load()?;
     let changes = adjust::strict_load()?;
     let mut lessons = Vec::new();
     for day in from.iter_days().take_while(|d| *d <= to) {
-        for lesson in adjust::lessons(classes, &changes, day) {
+        for lesson in adjust::lessons(classes, &changes, day, &ended) {
             if !lesson.off {
                 lessons.push((day, lesson));
             }
@@ -286,8 +287,8 @@ fn call(
 fn ok(status: u16) -> Result<()> {
     match status {
         200..=299 => Ok(()),
-        403 | 429 => Err("Google đang giới hạn số lần gọi. CourseFlow sẽ thử lại sau."),
-        _ => Err("Google từ chối cập nhật lịch. CourseFlow sẽ thử lại sau."),
+        403 | 429 => Err("Google đang giới hạn số lần gọi. Lumus sẽ thử lại sau."),
+        _ => Err("Google từ chối cập nhật lịch. Lumus sẽ thử lại sau."),
     }
 }
 
@@ -314,7 +315,7 @@ fn access_token(http: &Client) -> Result<String> {
         .ok_or(OFFLINE)
 }
 
-// The CourseFlow calendar, made again when the student deleted it.
+// The Lumus calendar, made again when the student deleted it.
 fn calendar(http: &Client, token: &str, state: &mut State) -> Result<String> {
     if !state.calendar.is_empty() {
         let url = format!("{API}/calendars/{}", state.calendar);
@@ -325,8 +326,8 @@ fn calendar(http: &Client, token: &str, state: &mut State) -> Result<String> {
         }
     }
     let body = json!({
-        "summary": "CourseFlow",
-        "description": "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật. Sửa ở đây sẽ bị ghi đè.",
+        "summary": "Lumus",
+        "description": "Lịch học, lịch thi và hạn nộp do Lumus tự cập nhật. Sửa ở đây sẽ bị ghi đè.",
         "timeZone": "Asia/Ho_Chi_Minh",
     });
     let (status, value) = call(
@@ -343,7 +344,7 @@ fn calendar(http: &Client, token: &str, state: &mut State) -> Result<String> {
     Ok(state.calendar.clone())
 }
 
-// Events CourseFlow wrote in the window, by id, with the hash they were written with.
+// Events Lumus wrote in the window, by id, with the hash they were written with.
 fn existing(
     http: &Client,
     token: &str,
@@ -451,7 +452,7 @@ fn push(state: &mut State, events: &[Event], now: NaiveDateTime) -> Result<()> {
     Ok(())
 }
 
-// Brings the Google calendar in line with CourseFlow. Without `force` it does nothing when the
+// Brings the Google calendar in line with Lumus. Without `force` it does nothing when the
 // events did not change, and waits a while after a failure.
 fn lock() -> Result<fs::File> {
     let dir = platform::data_dir();
@@ -557,7 +558,7 @@ fn random(bytes: usize) -> Result<String> {
 
 fn reply(mut stream: &TcpStream, title: &str, text: &str) {
     let page = format!(
-        "<!doctype html><meta charset=\"utf-8\"><title>CourseFlow</title><body style=\"font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem\"><h2>{title}</h2><p>{text}</p>"
+        "<!doctype html><meta charset=\"utf-8\"><title>Lumus</title><body style=\"font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem\"><h2>{title}</h2><p>{text}</p>"
     );
     let _ = write!(
         stream,
@@ -616,16 +617,16 @@ fn wait_for_code(listener: &TcpListener, expected: &str, waiting: &AtomicBool) -
             reply(
                 &stream,
                 "Đã kết nối Google Calendar",
-                "Bạn có thể đóng thẻ này và quay lại CourseFlow.",
+                "Bạn có thể đóng thẻ này và quay lại Lumus.",
             );
             return Ok(code);
         }
         reply(
             &stream,
             "Chưa kết nối",
-            "Bạn chưa cho phép CourseFlow. Đóng thẻ này và thử lại trong CourseFlow nếu muốn.",
+            "Bạn chưa cho phép Lumus. Đóng thẻ này và thử lại trong Lumus nếu muốn.",
         );
-        return Err("Bạn chưa cho phép CourseFlow dùng Google Calendar.");
+        return Err("Bạn chưa cho phép Lumus dùng Google Calendar.");
     }
 }
 
@@ -674,7 +675,7 @@ fn connect(waiting: &AtomicBool) -> Result<State> {
         .as_str()
         .is_some_and(|s| s.split(' ').any(|s| s == SCOPE))
     {
-        return Err("Cần cho phép CourseFlow tạo và quản lý lịch riêng của nó.");
+        return Err("Cần cho phép Lumus tạo và quản lý lịch riêng của nó.");
     }
     let refresh = value["refresh_token"].as_str().ok_or(OFFLINE)?;
     let _guard = lock()?;
@@ -718,7 +719,7 @@ fn disconnect(delete: bool) -> Result<()> {
     }
     forget_locked()
 }
-// Local part only, also used when CourseFlow data is cleared or the app is removed.
+// Local part only, also used when Lumus data is cleared or the app is removed.
 pub(crate) fn forget() -> Result<()> {
     let _guard = lock()?;
     forget_locked()
@@ -820,7 +821,7 @@ impl App {
             return column![
                 label("Ngắt kết nối Google Calendar?", 16, p.ink),
                 label(
-                    "Xoá lịch sẽ xoá cả sự kiện bạn tự thêm vào lịch CourseFlow.",
+                    "Xoá lịch sẽ xoá cả sự kiện bạn tự thêm vào lịch này.",
                     14,
                     p.muted
                 ),
@@ -868,17 +869,15 @@ impl App {
                         })
                         .unwrap_or_default();
                     (
-                        format!("Lịch CourseFlow có {} sự kiện", s.events),
-                        Some(format!(
-                            "Cập nhật lúc {at}. Đồng bộ một chiều từ CourseFlow."
-                        )),
+                        format!("Đã đồng bộ {} sự kiện", s.events),
+                        Some(format!("Cập nhật lúc {at}. Đồng bộ một chiều từ Lumus.")),
                         false,
                     )
                 }
             }
         } else {
             (
-                "Tự chép lịch học, lịch thi và hạn nộp vào lịch CourseFlow trên Google.".to_owned(),
+                "Tự chép lịch học, lịch thi và hạn nộp vào lịch Lumus trên Google.".to_owned(),
                 None,
                 false,
             )

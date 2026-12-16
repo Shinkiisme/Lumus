@@ -716,7 +716,7 @@ impl Flow {
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
         } else {
-            "CourseFlow"
+            "Lumus"
         };
         let back = (!locked).then(|| p.square("left", msg(Action::Back)));
         let topbar = row![

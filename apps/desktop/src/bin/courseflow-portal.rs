@@ -1,7 +1,7 @@
 // A window on the official HCMUS Portal. The student signs in there (CAPTCHA included); the page then
-// reads one term's timetable and exams and this program prints them for CourseFlow, then exits.
+// reads one term's timetable and exams and this program prints them for Lumus, then exits.
 // The window hides as soon as the sign-in is done, and comes back if the Portal asks again.
-// It is a separate program so CourseFlow itself still starts on machines without a system web view.
+// It is a separate program so Lumus itself still starts on machines without a system web view.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use std::io::Write;
 use tao::{
@@ -48,7 +48,7 @@ fn main() {
     let event_loop = EventLoopBuilder::<String>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let window = WindowBuilder::new()
-        .with_title("Đăng nhập Portal HCMUS - CourseFlow")
+        .with_title("Đăng nhập Portal HCMUS - Lumus")
         .with_inner_size(LogicalSize::new(1040.0, 780.0))
         .build(&event_loop)
         .expect("window");

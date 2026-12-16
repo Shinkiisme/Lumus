@@ -2,10 +2,10 @@
 #define ReminderTask "CourseFlow-{%USERDOMAIN}-{%USERNAME}"
 [Setup]
 AppId={#AppIdName}
-AppName=CourseFlow
+AppName=Lumus
 AppPublisher=Shinkii
 AppCopyright=Copyright (C) 2026 Shinkii
-AppVersion=0.5.1
+AppVersion=0.6.0
 DefaultDirName={localappdata}\Programs\CourseFlow
 DisableDirPage=yes
 PrivilegesRequired=lowest
@@ -14,7 +14,7 @@ MinVersion=10.0
 SetupIconFile=..\assets\logo.ico
 UninstallDisplayIcon={app}\CourseFlow.exe
 OutputDir=..\target
-OutputBaseFilename=CourseFlow-Setup
+OutputBaseFilename=Lumus-Setup
 CloseApplications=force
 RestartApplications=no
 ChangesAssociations=yes
@@ -27,14 +27,17 @@ Source: "..\..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\courseflow-poc.exe"; DestDir: "{app}"; DestName: "CourseFlow.exe"; Flags: ignoreversion
 Source: "..\target\release\courseflow-portal.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+Type: files; Name: "{userprograms}\CourseFlow.lnk"
+
 [Icons]
-Name: "{userprograms}\CourseFlow"; Filename: "{app}\CourseFlow.exe"; AppUserModelID: "{#AppIdName}"
+Name: "{userprograms}\Lumus"; Filename: "{app}\CourseFlow.exe"; AppUserModelID: "{#AppIdName}"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: string; ValueName: "DisplayName"; ValueData: "CourseFlow"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: string; ValueName: "DisplayName"; ValueData: "Lumus"; Flags: uninsdeletekey
 
 [Run]
-Filename: "{app}\CourseFlow.exe"; Description: "Mở CourseFlow"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CourseFlow.exe"; Description: "Mở Lumus"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#ReminderTask}"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "CourseFlowReminders"
@@ -106,11 +109,11 @@ var
   Code: Integer;
 begin
   if (CurUninstallStep = usUninstall) and not UninstallSilent and
-     (MsgBox('Xoá cả cài đặt, dữ liệu và đăng nhập của CourseFlow trên máy này?' + #13#10 +
+     (MsgBox('Xoá cả cài đặt, dữ liệu và đăng nhập của Lumus trên máy này?' + #13#10 +
        'Chọn Không để giữ lại cho lần cài sau.', mbConfirmation, MB_YESNO) = IDYES) then
     if not Exec(ExpandConstant('{app}\CourseFlow.exe'), '--forget', '', SW_HIDE,
        ewWaitUntilTerminated, Code) or (Code <> 0) then
-      MsgBox('Chưa xoá hết dữ liệu CourseFlow. Có thể xoá tay thư mục CourseFlow trong %APPDATA% và %LOCALAPPDATA%.',
+      MsgBox('Chưa xoá hết dữ liệu Lumus. Có thể xoá tay thư mục CourseFlow trong %APPDATA% và %LOCALAPPDATA%.',
         mbError, MB_OK);
 end;
 
@@ -122,7 +125,7 @@ begin
     Log('Registering CourseFlow protocols');
     if not Exec(ExpandConstant('{app}\CourseFlow.exe'), '--register', '', SW_HIDE, ewWaitUntilTerminated, Code)
        or (Code <> 0) then
-      RaiseException('Không đăng ký được liên kết CourseFlow.');
+      RaiseException('Không đăng ký được liên kết Lumus.');
     RegisterReminders;
   end;
 end;

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Install CourseFlow for the current user. A release archive ships the program; a clone builds it.
+# Install Lumus for the current user. A release archive ships the program; a clone builds it.
 # Anywhere else, including through a pipe, it fetches the latest release first:
-#   curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
 # Run again to update.
 set -eu
 
@@ -13,13 +13,13 @@ if [ ! -f "$0" ] || { [ ! -f "$here/courseflow-poc" ] && [ ! -f "$here/apps/desk
         exit 1
     fi
     command -v curl >/dev/null || { echo "Máy còn thiếu: curl" >&2; exit 1; }
-    url=${COURSEFLOW_TARBALL:-https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz}
+    url=${COURSEFLOW_TARBALL:-https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz}
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    echo "Đang tải CourseFlow…"
-    curl -fL --progress-bar -o "$tmp/courseflow.tar.gz" "$url"
-    tar -xzf "$tmp/courseflow.tar.gz" -C "$tmp"
-    sh "$tmp/CourseFlow-Linux-x86_64/install.sh"
+    echo "Đang tải Lumus…"
+    curl -fL --progress-bar -o "$tmp/lumus.tar.gz" "$url"
+    tar -xzf "$tmp/lumus.tar.gz" -C "$tmp"
+    sh "$tmp/Lumus-Linux-x86_64/install.sh"
     exit
 fi
 cd "$here"
@@ -71,7 +71,7 @@ else
     libs=$(ldd "$built" 2>/dev/null | awk '$2 == "=>" && $3 == "not" {print $1}' | tr '\n' ' ')
     if [ -n "$libs" ]; then
         echo "Máy còn thiếu thư viện: $libs" >&2
-        echo "CourseFlow cần OpenSSL 3 và GLib. Cài các gói chứa thư viện trên rồi chạy lại." >&2
+        echo "Lumus cần OpenSSL 3 và GLib. Cài các gói chứa thư viện trên rồi chạy lại." >&2
         exit 1
     fi
     if ! "$built" --help >/dev/null; then
@@ -85,14 +85,14 @@ units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 bin=$HOME/.local/bin/courseflow-poc
 
 install -Dm755 "$built" "$bin"
-# The Portal window is its own program, so CourseFlow still starts without WebKitGTK.
+# The Portal window is its own program, so Lumus still starts without WebKitGTK.
 install -Dm755 "$(dirname "$built")/courseflow-portal" "$(dirname "$bin")/courseflow-portal"
 install -Dm644 assets/logo.svg "$data/icons/hicolor/scalable/apps/io.courseflow.Desktop.svg"
 mkdir -p "$data/applications"
 cat >"$data/applications/io.courseflow.Desktop.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=CourseFlow
+Name=Lumus
 Comment=Check Courses HCMUS assignment deadlines
 Comment[vi]=Kiểm tra hạn nộp bài trên Courses HCMUS
 Exec="$bin"
@@ -108,7 +108,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now courseflow-reminders.timer
 systemctl --user start --no-block courseflow-reminders.service
 
-echo "Đã cài xong. Mở CourseFlow từ menu ứng dụng."
+echo "Đã cài Lumus. Mở Lumus từ menu ứng dụng."
 
 # Optional parts: the app runs without them and says what is missing when they are needed.
 if ldd "$(dirname "$bin")/courseflow-portal" 2>/dev/null | grep -q "=> not found"; then

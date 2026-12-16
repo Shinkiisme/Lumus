@@ -24,6 +24,63 @@ struct Course {
     short: String,
     term: Option<Term>,
 }
+impl Course {
+    fn schedule(&self) -> Option<(String, &str)> {
+        let term = portal::names(self.term?).0;
+        let code = exams::course(&self.short)
+            .map(|(_, code, _)| code)
+            .or_else(|| {
+                self.short
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .find(|code| exams::valid(code))
+            })?;
+        Some((term, code))
+    }
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(super) struct Ended(Vec<(String, String, NaiveDate)>);
+impl Ended {
+    pub(super) fn load() -> Result<Self> {
+        Ok(read_optional(platform::data_dir().join("ended.json"))?.unwrap_or_default())
+    }
+    fn contains(&self, term: &str, code: &str) -> bool {
+        self.0.iter().any(|(t, c, _)| t == term && c == code)
+    }
+    pub(super) fn hidden(&self, term: &str, code: &str, day: NaiveDate) -> bool {
+        // Older Portal snapshots did not keep the term on each class.
+        self.0.iter().any(|(t, c, from)| {
+            c == code
+                && day >= *from
+                && if term.is_empty() {
+                    *t == portal::names(portal::terms(day)[0]).0
+                } else {
+                    t == term
+                }
+        })
+    }
+    fn toggle(&mut self, term: String, code: &str, day: NaiveDate, preview: bool) -> Result<()> {
+        let mut next = if preview { self.clone() } else { Self::load()? };
+        if next.contains(&term, code) != self.contains(&term, code) {
+            return Err("Trạng thái môn đã thay đổi. Hãy mở lại ứng dụng.");
+        }
+        if next.contains(&term, code) {
+            next.0.retain(|(t, c, _)| t != &term || c != code);
+        } else {
+            next.0.push((term, code.into(), day));
+        }
+        if !preview {
+            let dir = platform::data_dir();
+            fs::create_dir_all(&dir).map_err(|_| DISK)?;
+            reminders::save(
+                &dir.join("ended.json"),
+                &serde_json::to_vec(&next).map_err(|_| DISK)?,
+            )?;
+        }
+        *self = next;
+        Ok(())
+    }
+}
 // The numeric user id survives a new login. Offline, require the same keychain session.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Owner {
@@ -37,6 +94,13 @@ struct Subject {
     course: Course,
 }
 impl Subject {
+    fn end_key(&self) -> (String, &str) {
+        // Without a timetable code we can mark this Courses entry only.
+        self.course
+            .schedule()
+            .unwrap_or_else(|| (format!("{}:{}", self.site.key, self.course.id), ""))
+    }
+
     fn same(&self, other: &Self) -> bool {
         self.site == other.site && self.owner == other.owner && self.course.id == other.course.id
     }
@@ -597,6 +661,8 @@ pub(super) enum Action {
     Loaded(u64, bool, Result<Catalog>),
     Term(Option<Term>),
     Select(usize),
+    AskEnd(bool),
+    ConfirmEnd,
     Back,
     Details(u64, Result<Detail>),
     Contacts(u64, Result<Detail>),
@@ -630,6 +696,7 @@ pub(super) struct State {
     loading: bool,
     generation: u64,
     selected: Option<usize>,
+    ask_end: bool,
     detail: Detail,
     transfer: Option<(Saved, u64)>,
     contacts_loading: bool,
@@ -817,7 +884,26 @@ impl App {
                 self.query.clear();
                 return top();
             }
+            AskEnd(ask) => state.ask_end = ask,
+            ConfirmEnd if state.ask_end => {
+                state.ask_end = false;
+                let Some((term, code)) = state
+                    .selected
+                    .and_then(|i| state.data.subjects.get(i))
+                    .map(Subject::end_key)
+                else {
+                    return Task::none();
+                };
+                if let Err(e) = self.ended.toggle(term, code, self.now.date(), self.preview) {
+                    state.message = Some(e.into());
+                    return Task::none();
+                }
+                state.message = None;
+                self.google_checked = None;
+                return self.google_tick();
+            }
             Select(i) => {
+                state.ask_end = false;
                 let Some(s) = state.data.subjects.get(i).cloned() else {
                     return Task::none();
                 };
@@ -866,6 +952,7 @@ impl App {
                 ]);
             }
             Back => {
+                state.ask_end = false;
                 state.selected = None;
                 state.generation += 1;
                 state.loading = false;
@@ -1069,7 +1156,7 @@ impl State {
         }
         body.into()
     }
-    fn course_view(&self, p: Colors, s: &Subject) -> Column<'static, Msg> {
+    fn course_view(&self, p: Colors, s: &Subject, ended: &Ended) -> Column<'static, Msg> {
         let mut body = column![
             row![
                 p.square("left", msg(Back)),
@@ -1091,6 +1178,39 @@ impl State {
         .width(Fill)
         .max_width(820)
         .spacing(14);
+        let (term, code) = s.end_key();
+        let done = ended.contains(&term, code);
+        let action = if done {
+            "Mở lại môn"
+        } else {
+            "Đánh dấu đã kết thúc"
+        };
+        if self.ask_end {
+            let question = if code.is_empty() {
+                "Chưa xác định được mã môn hoặc học kỳ. Chỉ đổi trạng thái trong Môn học và giữ nguyên lịch?"
+            } else if done {
+                "Hiện lại các buổi học trên thời khoá biểu và đồng bộ lại với Google Calendar nếu đã kết nối?"
+            } else {
+                "Gỡ các buổi học từ hôm nay khỏi thời khoá biểu và Google Calendar nếu đã kết nối? Lịch thi, hạn nộp và tài liệu vẫn được giữ."
+            };
+            body = body.push(label(question, 14, p.ink)).push(
+                row![
+                    p.btn(label(action, 14, p.blue), msg(ConfirmEnd), p.tint),
+                    p.text_action(label("Huỷ", 14, p.muted), msg(AskEnd(false)))
+                ]
+                .spacing(12)
+                .align_y(Center),
+            );
+        } else {
+            body = body.push(
+                row![
+                    done.then(|| label("Đã kết thúc", 14, p.muted)),
+                    p.text_action(label(action, 14, p.blue), msg(AskEnd(true)))
+                ]
+                .spacing(12)
+                .align_y(Center),
+            );
+        }
         if let Some(e) = &self.message {
             body = body.push(label(e.clone(), 14, p.ink))
         }
@@ -1367,7 +1487,7 @@ impl App {
         let slide = padding::left(inset).right(20. - inset);
         let p = p.fade(0.6 + 0.4 * t);
         if let Some(s) = detail {
-            return state.course_view(p, s).padding(slide);
+            return state.course_view(p, s, &self.ended).padding(slide);
         }
         let current = portal::terms(self.now.date())[0];
         let (year, hk) = state.term.unwrap_or(current);
@@ -1445,6 +1565,7 @@ impl App {
                 .iter()
                 .filter(|r| r.subject.same(s))
                 .count();
+            let (term, code) = s.end_key();
             rows.push(
                 p.settings_btn(
                     row![
@@ -1455,6 +1576,9 @@ impl App {
                         ]
                         .width(Fill)
                         .spacing(4),
+                        self.ended
+                            .contains(&term, code)
+                            .then(|| label("Đã kết thúc", 13, p.muted)),
                         (count > 0).then(|| label(format!("{count} tệp trên máy"), 13, p.muted)),
                         icon("right", 16, p.muted)
                     ]
@@ -1651,6 +1775,29 @@ mod tests {
         assert!(file_url(SITES[1], &url).is_err());
         assert!(email("name+tag@example.edu"));
         assert!(!email("a@x.edu?bcc=b@x.edu"));
+    }
+    #[test]
+    fn ending_a_subject_only_hides_its_lessons_from_today_until_reopened() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Section(SUBJECTS));
+        let _ = app.subject_action(Select(0));
+        let day = app.now.date().succ_opt().unwrap();
+        let before = app.lessons_on(day).len();
+        assert!(before > 0);
+        let _ = app.subject_action(ConfirmEnd);
+        assert_eq!(app.lessons_on(day).len(), before);
+        let _ = app.subject_action(AskEnd(true));
+        let _ = app.subject_action(ConfirmEnd);
+        assert_eq!(app.lessons_on(day).len(), before - 1);
+        let ended: Ended =
+            serde_json::from_slice(&serde_json::to_vec(&app.ended).unwrap()).unwrap();
+        assert!(ended.hidden("26-27/1", "CSC10006", day));
+        assert!(!ended.hidden("26-27/2", "CSC10006", day));
+        assert!(!ended.hidden("26-27/1", "CSC10009", day));
+        assert!(!ended.hidden("26-27/1", "CSC10006", day - chrono::Days::new(7)));
+        let _ = app.subject_action(AskEnd(true));
+        let _ = app.subject_action(ConfirmEnd);
+        assert_eq!(app.lessons_on(day).len(), before);
     }
     #[test]
     fn changing_term_and_leaving_detail_ignore_late_results() {

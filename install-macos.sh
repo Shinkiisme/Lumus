@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs or updates CourseFlow on a Mac with Apple silicon:
-#   curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install-macos.sh | sh
+# Installs or updates Lumus on a Mac with Apple silicon:
+#   curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install-macos.sh | sh
 set -eu
 
 if [ "$(uname -s)" != Darwin ]; then
@@ -8,18 +8,18 @@ if [ "$(uname -s)" != Darwin ]; then
     exit 1
 fi
 if [ "$(uname -m)" != arm64 ]; then
-    echo "CourseFlow cho macOS cần máy Mac chip Apple (M1 trở lên)." >&2
+    echo "Lumus cho macOS cần máy Mac chip Apple (M1 trở lên)." >&2
     exit 1
 fi
 
-url=${COURSEFLOW_DMG:-https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-macOS.dmg}
+url=${COURSEFLOW_DMG:-https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg}
 tmp=$(mktemp -d)
 mnt=$tmp/mnt
 trap 'hdiutil detach -quiet "$mnt" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 
-echo "Đang tải CourseFlow…"
-curl -fL --progress-bar -o "$tmp/CourseFlow.dmg" "$url"
-hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" "$tmp/CourseFlow.dmg"
+echo "Đang tải Lumus…"
+curl -fL --progress-bar -o "$tmp/Lumus.dmg" "$url"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" "$tmp/Lumus.dmg"
 [ -d "$mnt/CourseFlow.app" ] || { echo "Tệp tải về không có CourseFlow.app." >&2; exit 1; }
 
 dest=/Applications
@@ -38,5 +38,5 @@ ditto "$mnt/CourseFlow.app" "$dest/CourseFlow.app"
 # curl sets no quarantine flag; this clears one left by a DMG opened from a browser download.
 xattr -dr com.apple.quarantine "$dest/CourseFlow.app" 2>/dev/null || true
 
-echo "Đã cài CourseFlow vào $dest/CourseFlow.app."
+echo "Đã cài Lumus vào $dest/CourseFlow.app."
 open "$dest/CourseFlow.app"

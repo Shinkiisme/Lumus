@@ -441,7 +441,7 @@ impl Pending {
                 send(
                     "Cần đăng nhập lại",
                     &format!(
-                        "Mở CourseFlow để đăng nhập lại {} và tiếp tục nhận nhắc hạn.",
+                        "Mở Lumus để đăng nhập lại {} và tiếp tục nhận nhắc hạn.",
                         SITES[index].name
                     ),
                     "",

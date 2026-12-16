@@ -1,6 +1,6 @@
 // Runs inside the official Portal page, with the session the user signed in with.
 // Reads the timetable and the exam schedule of each asked term the Portal lists, and hands the raw
-// tables to CourseFlow.
+// tables to Lumus.
 (() => {
   const ORIGIN = 'https://new-portal4.hcmus.edu.vn';
   const TERMS = __TERMS__;

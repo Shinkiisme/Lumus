@@ -33,14 +33,14 @@ jobs:
       - name: Check and package executable
         run: |
           ./target/release/courseflow-poc --help
-          pkg=target/pkg/CourseFlow-Linux-x86_64
+          pkg=target/pkg/Lumus-Linux-x86_64
           mkdir -p $pkg/assets
           cp target/release/courseflow-poc target/release/courseflow-portal ../../install.sh ../../LICENSE ../../NOTICE $pkg/
           cp assets/logo.svg $pkg/assets/
           cp -r systemd $pkg/
-          tar -czf target/CourseFlow-Linux-x86_64.tar.gz -C target/pkg CourseFlow-Linux-x86_64
+          tar -czf target/Lumus-Linux-x86_64.tar.gz -C target/pkg Lumus-Linux-x86_64
       - uses: actions/upload-artifact@v7
         with:
-          name: CourseFlow-Linux-x86_64
-          path: apps/desktop/target/CourseFlow-Linux-x86_64.tar.gz
+          name: Lumus-Linux-x86_64
+          path: apps/desktop/target/Lumus-Linux-x86_64.tar.gz
           if-no-files-found: error

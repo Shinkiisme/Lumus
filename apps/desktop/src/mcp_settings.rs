@@ -23,7 +23,7 @@ pub(super) enum Action {
     Schedule,
     Copy,
 }
-// What to paste into the AI app, with this copy of CourseFlow as the server.
+// What to paste into the AI app, with this copy of Lumus as the server.
 fn config(preview: bool) -> String {
     // Sample data shows a typical path instead of this machine's folders.
     let exe = if preview {
@@ -36,7 +36,7 @@ fn config(preview: bool) -> String {
     // Written by hand: serde_json would sort "args" before "command".
     let exe = serde_json::to_string(&exe).unwrap_or_default();
     format!(
-        "{{\n  \"mcpServers\": {{\n    \"courseflow\": {{\n      \"command\": {exe},\n      \"args\": [\"--mcp\"]\n    }}\n  }}\n}}"
+        "{{\n  \"mcpServers\": {{\n    \"lumus\": {{\n      \"command\": {exe},\n      \"args\": [\"--mcp\"]\n    }}\n  }}\n}}"
     )
 }
 #[derive(Default)]
@@ -105,7 +105,7 @@ impl App {
         ]
         .spacing(8)
         .align_y(Center);
-        let about = "MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi CourseFlow về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ CourseFlow rồi trả lời.";
+        let about = "MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi Lumus về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ Lumus rồi trả lời.";
         let notice = "Chỉ bật khi bạn dùng trợ lý AI. Mọi ứng dụng chạy trên tài khoản máy tính này đều dùng được những quyền bạn bật, và trợ lý có thể gửi dữ liệu đó tới máy chủ của hãng AI.";
         let mut page = column![
             header,
@@ -132,11 +132,11 @@ impl App {
                     Schedule,
                 ),
             ]);
-            let review = "Bạn chọn tệp và xác nhận trong CourseFlow trước khi gửi. Trợ lý không thể tự nộp bài. Đề xuất đổi lịch học chỉ hiện ở trang Hôm nay để bạn áp dụng hoặc bỏ qua.";
+            let review = "Bạn chọn tệp và xác nhận trong Lumus trước khi gửi. Trợ lý không thể tự nộp bài. Đề xuất đổi lịch học chỉ hiện ở trang Hôm nay để bạn áp dụng hoặc bỏ qua.";
             let steps = [
                 "Bật những quyền trợ lý cần ở trên. Quyền nào tắt thì trợ lý không thấy phần đó.",
                 "Mở phần máy chủ MCP trong ứng dụng AI (với Claude Desktop: Settings, Developer, Edit Config) rồi dán đoạn cấu hình bên dưới.",
-                "Khởi động lại ứng dụng AI. Giữ CourseFlow mở trong lúc hỏi trợ lý. Sau mỗi lần đổi quyền, khởi động lại ứng dụng AI.",
+                "Khởi động lại ứng dụng AI. Giữ Lumus mở trong lúc hỏi trợ lý. Sau mỗi lần đổi quyền, khởi động lại ứng dụng AI.",
             ];
             let mut how = column![label("Cách kết nối", 16, p.ink).font(BOLD)].spacing(10);
             for (n, step) in steps.into_iter().enumerate() {
@@ -186,7 +186,7 @@ mod tests {
     fn config_is_json_with_command_first() {
         let text = super::config(true);
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(value["mcpServers"]["courseflow"]["args"][0], "--mcp");
+        assert_eq!(value["mcpServers"]["lumus"]["args"][0], "--mcp");
         assert!(text.find("command").unwrap() < text.find("args").unwrap());
     }
 }

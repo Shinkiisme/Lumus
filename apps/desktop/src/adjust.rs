@@ -586,6 +586,7 @@ pub(super) fn lessons<'a>(
     classes: &'a [Class],
     changes: &'a [Adjust],
     day: NaiveDate,
+    ended: &subjects::Ended,
 ) -> Vec<Lesson<'a>> {
     let applied = |kind: Kind| {
         changes
@@ -594,7 +595,7 @@ pub(super) fn lessons<'a>(
     };
     let mut list: Vec<Lesson> = classes
         .iter()
-        .filter(|c| c.on(day))
+        .filter(|c| c.on(day) && !ended.hidden(&c.term, &c.code, day))
         .map(|c| {
             let off = applied(Kind::Off).any(|a| a.code == c.code && a.date == day);
             let moved = applied(Kind::Room)
@@ -617,6 +618,13 @@ pub(super) fn lessons<'a>(
         })
         .collect();
     for a in applied(Kind::Makeup).filter(|a| a.date == day) {
+        let term = classes
+            .iter()
+            .find(|c| c.code == a.code && (c.from..=c.until).contains(&day))
+            .map_or("", |c| c.term.as_str());
+        if ended.hidden(term, &a.code, day) {
+            continue;
+        }
         let (Some(start), Some(end)) = (a.start, a.end) else {
             continue;
         };
@@ -978,7 +986,7 @@ impl App {
         Task::none()
     }
     pub(super) fn lessons_on(&self, day: NaiveDate) -> Vec<Lesson<'_>> {
-        lessons(&self.portal.classes, &self.changes, day)
+        lessons(&self.portal.classes, &self.changes, day, &self.ended)
     }
     // Changes to ask about, and those applied on their own, for the Today page.
     pub(super) fn changes_to_show(&self) -> Vec<(usize, &Adjust)> {
@@ -1001,6 +1009,7 @@ mod tests {
         let lesson = |code: &str, name: &str, group: &str, room: &str, weekday, first, last| {
             let (start, end) = portal::hours(room, first, last).unwrap();
             Class {
+                term: "26-27/1".into(),
                 code: code.into(),
                 name: name.into(),
                 group: group.into(),
@@ -1069,7 +1078,7 @@ mod tests {
             (list[0].kind, list[0].date, list[0].state),
             (Kind::Off, day(12, 16), State::Applied)
         );
-        let lessons = lessons(&classes, &list, day(12, 16));
+        let lessons = lessons(&classes, &list, day(12, 16), &Default::default());
         assert!(lessons[0].off && lessons[0].note == Some("Nghỉ"));
         // 17/12 is a Thursday, when this course has no lesson.
         let list = detect(
@@ -1095,11 +1104,17 @@ mod tests {
         );
         assert_eq!(list[0].summary(), "Học bù 19/12, 07:30, E301");
         assert_eq!(list[0].state, State::Applied);
-        let added = lessons(&classes, &list, day(12, 19));
+        let added = lessons(&classes, &list, day(12, 19), &Default::default());
         assert!(
             added
                 .iter()
                 .any(|l| l.note == Some("Học bù") && l.room == "E301")
+        );
+        let ended = serde_json::from_str(r#"[["26-27/1","CSC10006","2026-12-18"]]"#).unwrap();
+        assert!(
+            !lessons(&classes, &list, day(12, 19), &ended)
+                .iter()
+                .any(|l| l.note == Some("Học bù"))
         );
         // The course meets twice a week, so a lasting move must say which lesson it means.
         let moved = detect(
@@ -1123,9 +1138,12 @@ mod tests {
             &sample(),
         );
         assert_eq!((once[0].lasting, once[0].state), (false, State::Applied));
-        let now = lessons(&classes, &once, day(12, 16));
+        let now = lessons(&classes, &once, day(12, 16), &Default::default());
         assert_eq!((now[0].room, now[0].note), ("E202", Some("Đổi phòng")));
-        assert_eq!(lessons(&classes, &once, day(12, 23))[0].room, "cs2:E207");
+        assert_eq!(
+            lessons(&classes, &once, day(12, 23), &Default::default())[0].room,
+            "cs2:E207"
+        );
     }
     #[test]
     fn school_news_must_name_the_students_own_class() {

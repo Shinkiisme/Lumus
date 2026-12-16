@@ -7,6 +7,7 @@ pub(super) struct Run {
     dir: PathBuf,
     scene: usize,
     ready: bool,
+    pending: bool,
     // Ticks to wait first, while the script resizes the window.
     warmup: u8,
 }
@@ -42,6 +43,7 @@ impl Run {
             dir: dir.into(),
             scene: 0,
             ready: false,
+            pending: false,
             warmup: 5,
         })
     }
@@ -53,6 +55,9 @@ impl App {
         let Some(run) = self.shots.as_mut() else {
             return Task::none();
         };
+        if run.scene == SCENES.len() || (run.pending && taken.is_none()) {
+            return Task::none();
+        }
         if run.warmup > 0 {
             run.warmup -= 1;
             return Task::none();
@@ -72,12 +77,14 @@ impl App {
             let _ = fs::write(run.dir.join(format!("{name}.ppm")), ppm);
             run.scene += 1;
             run.ready = false;
+            run.pending = false;
             if run.scene == SCENES.len() {
                 return iced::exit();
             }
             return Task::none();
         }
         if run.ready {
+            run.pending = true;
             return window::latest()
                 .and_then(window::screenshot)
                 .map(|shot| Msg::Shot(Some(shot)));

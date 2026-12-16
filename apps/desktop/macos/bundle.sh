@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds target/macos/CourseFlow.app and target/CourseFlow-macOS.dmg from a release build.
+# Builds target/macos/CourseFlow.app and target/Lumus-macOS.dmg from a release build.
 # Run on macOS after `cargo build --release`.
 set -eu
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ out=target/macos
 app=$out/CourseFlow.app
 helper="$app/Contents/Helpers/CourseFlow Login.app"
 
-rm -rf "$out" target/CourseFlow-macOS.dmg
+rm -rf "$out" target/Lumus-macOS.dmg
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" \
     "$helper/Contents/MacOS" "$helper/Contents/Resources"
 sed "s/@VERSION@/$version/g" macos/Info.plist >"$app/Contents/Info.plist"
@@ -35,6 +35,6 @@ stage=$out/dmg
 mkdir -p "$stage"
 ditto "$app" "$stage/CourseFlow.app"
 ln -s /Applications "$stage/Applications"
-hdiutil create -quiet -volname CourseFlow -srcfolder "$stage" -ov -format UDZO \
-    target/CourseFlow-macOS.dmg
-echo "target/CourseFlow-macOS.dmg"
+hdiutil create -quiet -volname Lumus -srcfolder "$stage" -ov -format UDZO \
+    target/Lumus-macOS.dmg
+echo "target/Lumus-macOS.dmg"

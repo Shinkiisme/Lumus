@@ -35,7 +35,7 @@ const SERVICE: &str = "io.courseflow.Login";
 const HELPER: &str = "io.courseflow.Login";
 const APP: &str = "io.courseflow.Desktop";
 const AGENT: &str = "io.courseflow.reminders";
-const WALLET_ERROR: &str = "Không truy cập được Keychain. Mở lại CourseFlow và cho phép truy cập.";
+const WALLET_ERROR: &str = "Không truy cập được Keychain. Mở lại Lumus và cho phép truy cập.";
 const REG_ERROR: &str = "Không đăng ký được liên kết đăng nhập trên máy Mac này.";
 const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
 const NOT_FOUND: i32 = -25300; // errSecItemNotFound
@@ -135,10 +135,10 @@ fn login_socket() -> PathBuf {
 
 pub fn browser(site: Site) -> Result<String> {
     let helper = bundle()
-        .ok_or("Mở CourseFlow từ thư mục Applications để đăng nhập.")?
+        .ok_or("Mở Lumus từ thư mục Applications để đăng nhập.")?
         .join("Contents/Helpers/CourseFlow Login.app");
     if !helper.is_dir() {
-        return Err("Thiếu CourseFlow Login.app. Cài lại CourseFlow.");
+        return Err("Thiếu CourseFlow Login.app. Cài lại Lumus.");
     }
     register_handler(&helper, site.scheme)?;
     let path = login_socket();
@@ -158,7 +158,7 @@ pub fn browser(site: Site) -> Result<String> {
         site.url, site.scheme
     );
     println!(
-        "Đăng nhập trên Courses {} và cho phép mở CourseFlow. Chờ tối đa 3 phút…",
+        "Đăng nhập trên Courses {} và cho phép mở Lumus. Chờ tối đa 3 phút…",
         site.name
     );
     let (send, links) = mpsc::channel();
@@ -177,9 +177,9 @@ pub fn browser(site: Site) -> Result<String> {
         let deadline = Instant::now() + Duration::from_secs(180);
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let link = links.recv_timeout(left).map_err(
-                |_| "Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho CourseFlow.",
-            )?;
+            let link = links
+                .recv_timeout(left)
+                .map_err(|_| "Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
             if let Some(token) = crate::login::callback(link.trim(), site.scheme, &expected) {
                 return Ok(token);
             }
@@ -230,7 +230,7 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
         let center = UNUserNotificationCenter::currentNotificationCenter();
         if !allowed(&center) {
             return Err(
-                "CourseFlow chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo.",
+                "Lumus chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo.",
             );
         }
         let content = UNMutableNotificationContent::new();
@@ -435,7 +435,7 @@ fn agent_plist(exe: &str) -> String {
 
 // Checks deadlines every five minutes while the user is logged in, like the Linux timer.
 fn ensure_agent() -> Result<()> {
-    const ERROR: &str = "Không cài được lịch nhắc nền của CourseFlow.";
+    const ERROR: &str = "Không cài được lịch nhắc nền của Lumus.";
     if bundle().is_none() {
         return Ok(());
     }

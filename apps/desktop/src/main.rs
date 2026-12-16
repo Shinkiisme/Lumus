@@ -427,7 +427,7 @@ fn run() -> Result<()> {
             if errors.is_empty() {
                 Ok(())
             } else {
-                Err("Chưa xoá hết dữ liệu CourseFlow.")
+                Err("Chưa xoá hết dữ liệu Lumus.")
             }
         }
         #[cfg(target_os = "linux")]
@@ -438,7 +438,7 @@ fn run() -> Result<()> {
         Some("--preview") => ui::run(true, None),
         Some("--help") => {
             println!(
-                "Không tham số   Mở CourseFlow\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--mcp       Kết nối trợ lý AI qua stdio (cần mở ứng dụng)\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"
+                "Không tham số   Mở Lumus\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--mcp       Kết nối trợ lý AI qua stdio (cần mở ứng dụng)\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"
             );
             Ok(())
         }
@@ -563,9 +563,8 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
         println!("Đã kiểm tra quyền và lưu vào kho khóa hệ thống.");
         return Ok(());
     }
-    let token =
-        rpassword::prompt_password("Token Web Services được cấp cho CourseFlow (nhập ẩn): ")
-            .map_err(|_| "Cần terminal tương tác.")?;
+    let token = rpassword::prompt_password("Token Web Services được cấp cho Lumus (nhập ẩn): ")
+        .map_err(|_| "Cần terminal tương tác.")?;
     if token.trim().is_empty() {
         return Err("Chưa nhập token.");
     }

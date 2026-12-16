@@ -1,14 +1,14 @@
-# Nộp bài trên CourseFlow và qua MCP
+# Nộp bài trên Lumus và qua MCP
 
 ## Mục tiêu
 
-Sinh viên có thể nộp tệp, văn bản hoặc liên kết từ chi tiết bài tập trên Linux và Windows. Trợ lý AI có thể chuẩn bị yêu cầu qua MCP. Người dùng luôn quyết định trong cửa sổ CourseFlow trước khi ứng dụng gửi tệp, ghi bản nháp hay nộp bài. Không thay đổi cách đồng bộ, nhắc hạn và đọc bài hiện có.
+Sinh viên có thể nộp tệp, văn bản hoặc liên kết từ chi tiết bài tập trên Linux và Windows. Trợ lý AI có thể chuẩn bị yêu cầu qua MCP. Người dùng luôn quyết định trong cửa sổ Lumus trước khi ứng dụng gửi tệp, ghi bản nháp hay nộp bài. Không thay đổi cách đồng bộ, nhắc hạn và đọc bài hiện có.
 
 ## Màn hình duyệt chung
 
 Từ chi tiết bài, chọn **Nộp bài** hoặc tiếp tục dùng **Mở trên Courses**. Màn soạn hiển thị trang Courses, môn, tên bài, hạn nộp theo giờ địa phương và trạng thái hiện tại. Chỉ hiện cách nộp mà bài hỗ trợ. Cho chọn nhiều tệp qua hộp thoại hệ thống, kéo thả, bỏ từng tệp và nhập văn bản hoặc liên kết dưới dạng văn bản. Hiện dung lượng, số tệp và giới hạn do trường cung cấp. Báo lỗi ngay tại mục cần sửa.
 
-**Xem lại** mở bản duyệt có nguồn yêu cầu, danh sách tệp, đường dẫn trên máy, dung lượng và toàn bộ văn bản. Nội dung cũ, phần giữ lại và phần sẽ thay thế phải phân biệt được bằng chữ. Trên cửa sổ hẹp, xếp dọc và cho cuộn phần dài. Giữ phong cách CourseFlow, màu nhấn vừa phải và vùng rê chuột nhỏ. Nút quay lại bảo toàn nội dung đang soạn. Huỷ trước khi gửi không làm thay đổi bài trên trường.
+**Xem lại** mở bản duyệt có nguồn yêu cầu, danh sách tệp, đường dẫn trên máy, dung lượng và toàn bộ văn bản. Nội dung cũ, phần giữ lại và phần sẽ thay thế phải phân biệt được bằng chữ. Trên cửa sổ hẹp, xếp dọc và cho cuộn phần dài. Giữ phong cách Lumus, màu nhấn vừa phải và vùng rê chuột nhỏ. Nút quay lại bảo toàn nội dung đang soạn. Huỷ trước khi gửi không làm thay đổi bài trên trường.
 
 - **Bài nhóm** hiện nhóm và phạm vi tác động. Người dùng phải xác nhận riêng việc thay đổi bài chung. Nếu cần từng thành viên xác nhận, chỉ xác nhận cho người đang đăng nhập. Hiện trạng thái còn chờ sau khi gửi.
 - **Bài có nội dung** hiển thị những gì đang có, kể cả bản nháp. Mặc định giữ nội dung cũ. Chỉ thay hoặc bỏ khi đã chọn rõ và xác nhận riêng. Nếu vừa là bài nhóm vừa ghi đè, cần cả hai xác nhận. Không thay âm thầm nội dung có định dạng hoặc tệp nhúng mà ứng dụng không thể bảo toàn.

@@ -84,33 +84,33 @@ impl Guide {
 
 const SLIDES: [(&str, &str); 2] = [
     (
-        "Chào bạn đến với CourseFlow",
-        "CourseFlow gom deadline trên Courses, thời khoá biểu, lịch thi và tin trường vào một cửa sổ, rồi nhắc bạn trước hạn. Muốn xem trước mà chưa đăng nhập, bấm Thử dữ liệu mẫu.",
+        "Chào bạn đến với Lumus",
+        "Lumus gom deadline trên Courses, thời khoá biểu, lịch thi và tin trường vào một cửa sổ, rồi nhắc bạn trước hạn. Muốn xem trước mà chưa đăng nhập, bấm Thử dữ liệu mẫu.",
     ),
     (
-        "Thiết lập cùng CourseFlow",
+        "Thiết lập cùng Lumus",
         "Bắt đầu bằng việc chọn khoa. Sau đó, bạn có thể kết nối Courses để lấy bài tập và Portal để xem lịch học. Bạn có thể đăng nhập sau.",
     ),
 ];
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, CourseFlow lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn bấm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Bạn có thể xoá bản lưu trong từng môn hoặc trong Tài khoản và dữ liệu. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn bấm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Bạn có thể xoá bản lưu trong từng môn hoặc trong Tài khoản và dữ liệu. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, CourseFlow gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext). Khi đồng bộ, ứng dụng tải PDF kế hoạch năm học và chương trình đào tạo từ trang trường hoặc Google Drive để bạn mở ngoại tuyến. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, CourseFlow không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. Riêng với tệp đính kèm tin trường, CourseFlow nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB rồi bỏ PDF và ảnh trang. Việc lọc tin theo từ khoá, theo khóa học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch CourseFlow trong tài khoản Google của bạn; CourseFlow không đọc được lịch khác.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, CourseFlow hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext). Khi đồng bộ, ứng dụng tải PDF kế hoạch năm học và chương trình đào tạo từ trang trường hoặc Google Drive để bạn mở ngoại tuyến. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. Riêng với tệp đính kèm tin trường, Lumus nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB rồi bỏ PDF và ảnh trang. Việc lọc tin theo từ khoá, theo khóa học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch Lumus trong tài khoản Google của bạn; Lumus không đọc được lịch khác.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
-        "CourseFlow có giữ mật khẩu của tôi không?",
-        "Bạn đăng nhập trên trang của trường, trong trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần.\n\nChỉ cho phép mở CourseFlow khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
+        "Lumus có giữ mật khẩu của tôi không?",
+        "Bạn đăng nhập trên trang của trường, trong trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần.\n\nChỉ cho phép mở Lumus khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
         "",
     ),
     (
         "Làm sao xoá dữ liệu trên máy?",
-        "Tắt đồng bộ vẫn giữ mã đăng nhập. Vào Cài đặt → Tài khoản và dữ liệu để đăng xuất từng trang, đăng xuất tất cả hoặc xoá cả dữ liệu học tập trên máy. Muốn gỡ ứng dụng và dừng nhắc việc, chọn Gỡ CourseFlow… rồi xác nhận.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
+        "Tắt đồng bộ vẫn giữ mã đăng nhập. Vào Cài đặt → Tài khoản và dữ liệu để đăng xuất từng trang, đăng xuất tất cả hoặc xoá cả dữ liệu học tập trên máy. Muốn gỡ ứng dụng và dừng nhắc việc, chọn Gỡ Lumus… rồi xác nhận.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
         "",
     ),
 ];
@@ -119,12 +119,12 @@ const HELP_TABS: [Section; 4] = [ASSIGNMENTS, EXAMS, NEWS, SUBJECTS];
 const HELP: [(&str, &str, &str); 12] = [
     (
         "Chọn khoa và chương trình học",
-        "1. Mở Cài đặt và chọn khoa bạn đang học. Nếu học tại khoa Công nghệ Thông tin, chọn thêm chương trình học.\n\n2. Chọn ngành nếu bạn muốn tải chương trình đào tạo. Bạn có thể bổ sung ngành sau.\n\n3. Kết nối Courses để CourseFlow xác định khoá nhập học. Khi có PDF phù hợp, bấm Chương trình đào tạo trong Cài đặt để mở bản trên máy.\n\nBạn có thể xem trước giao diện bằng dữ liệu mẫu trước khi đăng nhập.",
+        "1. Mở Cài đặt và chọn khoa bạn đang học. Nếu học tại khoa Công nghệ Thông tin, chọn thêm chương trình học.\n\n2. Chọn ngành nếu bạn muốn tải chương trình đào tạo. Bạn có thể bổ sung ngành sau.\n\n3. Kết nối Courses để Lumus xác định khoá nhập học. Khi có PDF phù hợp, bấm Chương trình đào tạo trong Cài đặt để mở bản trên máy.\n\nBạn có thể xem trước giao diện bằng dữ liệu mẫu trước khi đăng nhập.",
         "Thử dữ liệu mẫu",
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "1. Mở Cài đặt → Đồng bộ. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở CourseFlow. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Mỗi học kỳ, chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Kiểm tra lịch ở Hôm nay và Lịch thi. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
+        "1. Mở Cài đặt → Đồng bộ. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Mỗi học kỳ, chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Kiểm tra lịch ở Hôm nay và Lịch thi. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
         "Mở Cài đặt",
     ),
     (
@@ -144,7 +144,7 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Tìm môn và tải tài liệu",
-        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. CourseFlow chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, PDF…) nằm cùng tuần, bấm Mở để xem trong trình duyệt; liên kết không được lưu ngoại tuyến. Với tệp trên 512 MiB hoặc nội dung không có nút tải, chọn Mở trên Courses.",
+        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, PDF…) nằm cùng tuần, bấm Mở để xem trong trình duyệt; liên kết không được lưu ngoại tuyến. Với tệp trên 512 MiB hoặc nội dung không có nút tải, chọn Mở trên Courses.\n\n4. Trong Môn học, mở môn, bấm Đánh dấu đã kết thúc rồi xác nhận. Lumus ẩn các buổi học và học bù từ hôm nay của đúng mã môn và học kỳ. Khi đồng bộ thành công, các buổi này cũng được gỡ khỏi lịch do Lumus tạo trên Google Calendar. Lịch thi, hạn nộp, tài liệu và sự kiện tự tạo vẫn được giữ. Chọn Mở lại môn để khôi phục lịch trong khoảng đồng bộ. Nếu thiếu mã môn hoặc học kỳ, ứng dụng chỉ đổi trạng thái trong danh sách.",
         "Mở Môn học",
     ),
     (
@@ -154,12 +154,12 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Chương trình đào tạo và kế hoạch năm học",
-        "Trong Cài đặt, chọn ngành và chương trình học nếu được yêu cầu. Kết nối Courses để CourseFlow xác định khoá nhập học. Khi đủ thông tin, bấm Chương trình đào tạo để mở PDF đúng ngành và khoá.\n\nỞ cuối Lịch thi, bấm Kế hoạch năm học để xem kế hoạch giảng dạy. Tệp này được tải theo chương trình học ngay cả khi chưa biết ngành hoặc khoá.\n\nHai PDF tự tải khi đồng bộ. Khi mất mạng, bấm vào mục tương ứng để mở bản đã lưu. Bản mới chỉ thay bản cũ sau khi tải và kiểm tra xong. Nếu chưa có tệp, kiểm tra mạng rồi bấm lại. Nếu tệp đã tải nhưng không mở được, chọn ứng dụng đọc PDF mặc định trên máy.",
+        "Trong Cài đặt, chọn ngành và chương trình học nếu được yêu cầu. Kết nối Courses để Lumus xác định khoá nhập học. Khi đủ thông tin, bấm Chương trình đào tạo để mở PDF đúng ngành và khoá.\n\nỞ cuối Lịch thi, bấm Kế hoạch năm học để xem kế hoạch giảng dạy. Tệp này được tải theo chương trình học ngay cả khi chưa biết ngành hoặc khoá.\n\nHai PDF tự tải khi đồng bộ. Khi mất mạng, bấm vào mục tương ứng để mở bản đã lưu. Bản mới chỉ thay bản cũ sau khi tải và kiểm tra xong. Nếu chưa có tệp, kiểm tra mạng rồi bấm lại. Nếu tệp đã tải nhưng không mở được, chọn ứng dụng đọc PDF mặc định trên máy.",
         "Mở Cài đặt",
     ),
     (
         "Đồng bộ Google Calendar",
-        "1. Trong Cài đặt, tìm Google Calendar và bấm Kết nối. Đăng nhập trong trình duyệt và cấp quyền. Nếu đã đóng trang đăng nhập, bấm Hủy rồi thử lại. Chưa thấy mục này? Hãy hoàn tất chọn khoa và chương trình học, rồi kiểm tra bản CourseFlow có hỗ trợ Google Calendar không.\n\n2. Mở Google Calendar và bật hiển thị lịch CourseFlow. Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới. Thiếu buổi học? Vào Cài đặt → Đồng bộ, chọn Lấy từ Portal hoặc Lấy lại.\n\n3. Các buổi cùng tên môn dùng cùng màu. Có 8 màu cho môn học, nhiều hơn 8 môn có thể trùng màu. Ca thi màu đỏ, hạn nộp màu cam, việc cá nhân màu xám.\n\nĐồng bộ một chiều từ CourseFlow. Sửa sự kiện trên Google có thể bị ghi đè. Nếu quyền Google hết hạn, bấm Kết nối lại. Khi ngắt kết nối, chọn Ngắt và giữ lịch để giữ các sự kiện. Chọn xoá lịch sẽ xoá cả sự kiện bạn tự thêm vào lịch CourseFlow.",
+        "1. Trong Cài đặt, tìm Google Calendar và bấm Kết nối. Đăng nhập trong trình duyệt và cấp quyền. Nếu đã đóng trang đăng nhập, bấm Hủy rồi thử lại. Chưa thấy mục này? Hãy hoàn tất chọn khoa và chương trình học, rồi kiểm tra bản Lumus có hỗ trợ Google Calendar không.\n\n2. Mở Google Calendar và bật hiển thị lịch Lumus (lịch cũ có thể mang tên CourseFlow). Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới. Thiếu buổi học? Vào Cài đặt → Đồng bộ, chọn Lấy từ Portal hoặc Lấy lại.\n\n3. Các buổi cùng tên môn dùng cùng màu. Có 8 màu cho môn học, nhiều hơn 8 môn có thể trùng màu. Ca thi màu đỏ, hạn nộp màu cam, việc cá nhân màu xám.\n\nĐồng bộ một chiều từ Lumus. Sửa sự kiện trên Google có thể bị ghi đè. Nếu quyền Google hết hạn, bấm Kết nối lại. Khi ngắt kết nối, chọn Ngắt và giữ lịch để giữ các sự kiện. Chọn xoá lịch sẽ xoá cả sự kiện bạn tự thêm vào lịch Lumus.",
         "Mở Cài đặt",
     ),
     (
@@ -395,7 +395,7 @@ impl App {
             1 if !self.ready() => "Chọn chương trình học. Bạn có thể chọn ngành sau.",
             1 => "Chọn ngành để tự tải chương trình đào tạo khi xác định được khoá.",
             2 if self.busy => {
-                "Đang chờ Courses. Nếu trình duyệt mở, hãy đăng nhập và cho phép mở lại CourseFlow."
+                "Đang chờ Courses. Nếu trình duyệt mở, hãy đăng nhập và cho phép mở lại Lumus."
             }
             2 if waiting => "Bấm Kết nối ở trang bạn học, rồi đăng nhập trong trình duyệt.",
             2 if self.error.is_some() => "Chưa tải được bài tập. Bạn có thể thử lại sau.",
@@ -408,7 +408,7 @@ impl App {
                 "Hoàn tất đăng nhập trong trình duyệt hoặc bấm Hủy để thử lại."
             }
             4 if self.google.is_some() => {
-                "Đã kết nối. Mở Google Calendar và bật hiển thị lịch CourseFlow."
+                "Đã kết nối. Mở Google Calendar và bật hiển thị lịch Lumus (lịch cũ có thể mang tên CourseFlow)."
             }
             4 => "Bấm Kết nối nếu bạn muốn xem lịch trên Google Calendar.",
             5 => match self.section {
@@ -816,7 +816,7 @@ impl App {
         .height(26);
         let head = row![
             logo,
-            label("CourseFlow", 16, p.ink).font(BOLD),
+            label("Lumus", 16, p.ink).font(BOLD),
             gap(),
             p.text_action(
                 label(

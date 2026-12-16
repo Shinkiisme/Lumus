@@ -20,7 +20,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::AllowSetForegroundWindow,
 };
 
-const ERROR: &str = "Không kết nối được với phiên CourseFlow của bạn.";
+const ERROR: &str = "Không kết nối được với phiên Lumus của bạn.";
 const LIMIT: usize = 2048;
 
 fn user(process: HANDLE) -> Result<String> {

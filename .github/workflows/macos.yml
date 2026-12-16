@@ -55,11 +55,11 @@ jobs:
           PY
           "$app/Contents/MacOS/CourseFlow" --pdftotext -l 8 - - <target/sample.pdf | tee target/sample.txt
           grep -q "Hoc bong" target/sample.txt
-          hdiutil attach -nobrowse -readonly -mountpoint target/mnt target/CourseFlow-macOS.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint target/mnt target/Lumus-macOS.dmg
           codesign --verify --deep --strict target/mnt/CourseFlow.app
           hdiutil detach target/mnt
       - uses: actions/upload-artifact@v7
         with:
-          name: CourseFlow-macOS
-          path: apps/desktop/target/CourseFlow-macOS.dmg
+          name: Lumus-macOS
+          path: apps/desktop/target/Lumus-macOS.dmg
           if-no-files-found: error

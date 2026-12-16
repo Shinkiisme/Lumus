@@ -180,7 +180,7 @@ impl App {
         .align_y(Center);
         let hint = match f.kind {
             Kind::Bug => "Bạn đang làm gì và điều gì đã xảy ra?",
-            Kind::Idea => "Bạn muốn CourseFlow làm thêm hoặc làm khác đi điều gì?",
+            Kind::Idea => "Bạn muốn Lumus làm thêm hoặc làm khác đi điều gì?",
         };
         let editor = text_editor(&f.editor)
             .height(if self.height < 620. { 110 } else { 180 })

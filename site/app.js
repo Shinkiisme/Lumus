@@ -36,7 +36,7 @@
       e.preventDefault();
       const frame = document.createElement("iframe");
       frame.src = `https://www.youtube-nocookie.com/embed/${a.dataset.video}?autoplay=1&rel=0&cc_load_policy=1&hl=vi`;
-      frame.title = "Video giới thiệu CourseFlow";
+      frame.title = "Video giới thiệu Lumus";
       frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
       frame.referrerPolicy = "strict-origin-when-cross-origin";
       frame.allowFullscreen = true;

@@ -27,7 +27,7 @@ use windows_sys::Win32::{
 
 const APP: &str = "io.courseflow.Desktop";
 const WALLET: &str = "Không truy cập được Trình quản lý thông tin xác thực Windows.";
-const REG_ERROR: &str = "Không đăng ký được liên kết CourseFlow cho tài khoản Windows này.";
+const REG_ERROR: &str = "Không đăng ký được liên kết Lumus cho tài khoản Windows này.";
 const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
 const NOTICE: &str = "courseflow-notice";
 
@@ -79,7 +79,7 @@ pub fn open_url(link: &str) -> Result<()> {
 pub fn open_target(target: &str) -> Result<()> {
     const ERROR: &str = "Không mở được tệp hoặc liên kết.";
     let result = unsafe {
-        // Associate the browser launch with the foreground CourseFlow window.
+        // Associate the browser launch with the foreground Lumus window.
         let window = GetForegroundWindow();
         let mut pid = 0;
         GetWindowThreadProcessId(window, &mut pid);
@@ -255,16 +255,16 @@ pub fn uninstall() -> Vec<String> {
                 .spawn()
             {
                 Ok(_) => return errors,
-                Err(_) => errors.push("Không mở được trình gỡ CourseFlow.".into()),
+                Err(_) => errors.push("Không mở được trình gỡ Lumus.".into()),
             }
         } else {
             errors.push("Ứng dụng vẫn còn trên máy. Hãy thử gỡ lại sau khi xử lý lỗi.".into());
         }
     } else {
-        errors.push("Hãy đóng CourseFlow rồi tự xoá tệp .exe.".into());
+        errors.push("Hãy đóng Lumus rồi tự xoá tệp .exe.".into());
     }
     if protocols(true).is_err() {
-        errors.push("Không gỡ được liên kết CourseFlow.".into());
+        errors.push("Không gỡ được liên kết Lumus.".into());
     }
     let task = env::var("USERDOMAIN")
         .and_then(|domain| env::var("USERNAME").map(|user| format!("CourseFlow-{domain}-{user}")));
@@ -293,7 +293,7 @@ pub fn browser(site: Site) -> Result<String> {
     let passport = format!("{:032x}", u128::from_le_bytes(bytes));
     let expected = format!("{:x}", md5::compute(format!("{}{passport}", site.url)));
     println!(
-        "Đăng nhập trên Courses {} và cho phép mở CourseFlow. Chờ tối đa 3 phút…",
+        "Đăng nhập trên Courses {} và cho phép mở Lumus. Chờ tối đa 3 phút…",
         site.name
     );
     open_url(&format!(
@@ -309,7 +309,7 @@ pub fn browser(site: Site) -> Result<String> {
             token.is_some()
         },
     );
-    token.ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho CourseFlow.")
+    token.ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.")
 }
 
 static WINDOW: OnceLock<File> = OnceLock::new();
@@ -347,7 +347,7 @@ fn notice_selector(url: &str) -> Option<&str> {
 }
 
 pub fn activate() -> Result<()> {
-    const INVALID: &str = "Liên kết CourseFlow không hợp lệ.";
+    const INVALID: &str = "Liên kết Lumus không hợp lệ.";
     let mut args = env::args_os().skip(2);
     let arg = args.next().ok_or(INVALID)?;
     let url = arg.to_str().ok_or(INVALID)?;

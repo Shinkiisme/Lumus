@@ -1,10 +1,10 @@
-# CourseFlow Submission Implementation Plan
+# Lumus Submission Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Sinh viên xem lại và nộp bài cá nhân hoặc bài nhóm từ CourseFlow, kể cả khi trợ lý AI chuẩn bị yêu cầu.
+**Goal:** Sinh viên xem lại và nộp bài cá nhân hoặc bài nhóm từ Lumus, kể cả khi trợ lý AI chuẩn bị yêu cầu.
 
-**Architecture:** Cửa sổ CourseFlow sở hữu phiên đăng nhập, bản duyệt và thao tác gửi. Tiến trình MCP chỉ chuyển yêu cầu và nhận kết quả giới hạn qua kênh cục bộ. Phần A chạy được độc lập. Phần B phụ thuộc vào màn duyệt và hợp đồng dữ liệu của phần A.
+**Architecture:** Cửa sổ Lumus sở hữu phiên đăng nhập, bản duyệt và thao tác gửi. Tiến trình MCP chỉ chuyển yêu cầu và nhận kết quả giới hạn qua kênh cục bộ. Phần A chạy được độc lập. Phần B phụ thuộc vào màn duyệt và hợp đồng dữ liệu của phần A.
 
 **Tech Stack:** Rust 2024, Iced 0.14, reqwest 0.12 blocking, serde, Moodle Web Services, MCP stdio, Linux và Windows x64.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- “Người dùng luôn quyết định trong cửa sổ CourseFlow trước khi ứng dụng gửi tệp, ghi bản nháp hay nộp bài.”
+- “Người dùng luôn quyết định trong cửa sổ Lumus trước khi ứng dụng gửi tệp, ghi bản nháp hay nộp bài.”
 - “Nếu vừa là bài nhóm vừa ghi đè, cần cả hai xác nhận.” Cam kết của trường là bước riêng.
 - “Không tự gửi lại khi mất kết nối.” “Không dùng bài thật để thử ghi dữ liệu.”
 - “Không ghi nội dung bài hay thông tin đăng nhập vào nhật ký.” Đường dẫn tệp và URL có thông tin đăng nhập cũng thuộc phạm vi này.
@@ -45,7 +45,7 @@ Tạo các mô-đun dưới đây. Đăng ký trong `src/main.rs` hoặc trong m
 
 Các chữ ký dưới đây là hợp đồng dự kiến. Dùng `std::result::Result<T, E>` khi cần kiểu lỗi riêng vì `crate::Result<T>` hiện chỉ mang chuỗi tĩnh.
 
-## A. Nộp bài trong CourseFlow
+## A. Nộp bài trong Lumus
 
 ### A1. Đọc đúng cấu hình và quyền từng bài
 

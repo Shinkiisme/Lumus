@@ -41,19 +41,19 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: CourseFlow-installer-logs
+          name: Lumus-installer-logs
           path: |
             apps/desktop/target/setup.log
             apps/desktop/target/uninstall.log
       - uses: actions/upload-artifact@v7
         with:
-          name: CourseFlow-preview
+          name: Lumus-preview
           path: apps/desktop/target/preview.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          name: CourseFlow-Setup
+          name: Lumus-Setup
           path: |
-            apps/desktop/target/CourseFlow-Setup.exe
-            apps/desktop/target/CourseFlow-Windows-PDF-Sources.zip
+            apps/desktop/target/Lumus-Setup.exe
+            apps/desktop/target/Lumus-Windows-PDF-Sources.zip
           if-no-files-found: error

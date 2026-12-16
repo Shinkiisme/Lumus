@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 // Marks exam slots that exist only because the Portal listed them.
 pub(super) const ADDRESS: &str = "https://new-portal4.hcmus.edu.vn/";
 const WEBKIT: &str = "Máy chưa có WebKitGTK 4.1 để mở Portal. Cài gói webkit2gtk-4.1 rồi thử lại.";
-const MISSING: &str = "Không tìm thấy courseflow-portal. Hãy cài lại CourseFlow.";
+const MISSING: &str = "Không tìm thấy courseflow-portal. Hãy cài lại Lumus.";
 const CLOSED: &str = "Đã đóng cửa sổ Portal trước khi lấy xong.";
 const TERM: &str = "Portal chưa có học kỳ hiện tại.";
 const READ: &str = "Không đọc được dữ liệu từ Portal.";
@@ -56,6 +56,8 @@ pub(super) struct Data {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Class {
+    #[serde(default)]
+    pub term: String,
     pub code: String,
     pub name: String,
     pub group: String,
@@ -85,6 +87,7 @@ impl Data {
         let lesson = |code: &str, name: &str, room: &str, day, first, last| {
             let (start, end) = hours(room, first, last).unwrap();
             Class {
+                term: names(terms(now.date())[0]).0,
                 code: code.into(),
                 name: name.into(),
                 group: "24TN".into(),
@@ -178,7 +181,7 @@ pub(super) fn terms(day: NaiveDate) -> [(i32, u8); 2] {
     [now, next]
 }
 // "26-27/1" for the Portal; 2627 and 1 for Courses.
-fn names(term: (i32, u8)) -> (String, (u16, u8)) {
+pub(super) fn names(term: (i32, u8)) -> (String, (u16, u8)) {
     let (a, b) = (term.0 % 100, (term.0 + 1) % 100);
     (
         format!("{a:02}-{b:02}/{}", term.1),
@@ -291,7 +294,7 @@ fn parse_term(
     };
     let mut classes: Vec<Class> = vec![];
     for table in lessons {
-        for mut class in class_rows(table) {
+        for mut class in class_rows(table, &found.term) {
             let (start, end) = dates.get(&class.code).copied().unwrap_or_default();
             if class.from == NaiveDate::MIN {
                 let known = (if start > 0 { Some(start) } else { usual }).and_then(day);
@@ -339,7 +342,7 @@ fn column(head: &[String], test: impl Fn(&str) -> bool) -> Option<usize> {
 fn date(s: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(s.trim(), "%d/%m/%Y").ok()
 }
-fn class_rows(table: &Table) -> Vec<Class> {
+fn class_rows(table: &Table, term: &str) -> Vec<Class> {
     let head = &table.head;
     let (Some(code), Some(schedule)) = (
         column(head, |h| h.starts_with("ma m")),
@@ -368,6 +371,7 @@ fn class_rows(table: &Table) -> Vec<Class> {
                 continue;
             };
             list.push(Class {
+                term: term.into(),
                 code: code.clone(),
                 name: cell(row, name),
                 group: cell(row, group),

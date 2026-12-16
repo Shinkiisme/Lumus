@@ -406,7 +406,7 @@ impl Server {
         Ok(json!({"assignments":list,"unavailable_sites":unavailable}))
     }
 }
-// A lesson change suggested by the assistant. CourseFlow only lists it for the student to accept.
+// A lesson change suggested by the assistant. Lumus only lists it for the student to accept.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LessonChange {
@@ -443,7 +443,7 @@ fn schedule(tool: &str, args: &Value) -> Result<Value> {
         .unwrap_or_default();
     let classes = portal["classes"].as_array().cloned().unwrap_or_default();
     if classes.is_empty() {
-        return Err("Chưa lấy thời khoá biểu từ Portal trong CourseFlow.");
+        return Err("Chưa lấy thời khoá biểu từ Portal trong Lumus.");
     }
     let notices: Vec<_> = crate::reminders::recent()
         .into_iter()
@@ -506,7 +506,7 @@ fn schedule(tool: &str, args: &Value) -> Result<Value> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     if list.len() >= 50 {
-        return Err("Đã có nhiều đề xuất chờ xác nhận trong CourseFlow.");
+        return Err("Đã có nhiều đề xuất chờ xác nhận trong Lumus.");
     }
     list.push((change, link.unwrap_or_default()));
     crate::reminders::save(
@@ -514,7 +514,7 @@ fn schedule(tool: &str, args: &Value) -> Result<Value> {
         &serde_json::to_vec(&list).map_err(|_| "Không lưu được đề xuất.")?,
     )?;
     Ok(
-        json!({"status":"pending","message":"Đã gửi vào CourseFlow. Sinh viên xác nhận ở trang Hôm nay."}),
+        json!({"status":"pending","message":"Đã gửi vào Lumus. Sinh viên xác nhận ở trang Hôm nay."}),
     )
 }
 pub fn listen(mut send: impl FnMut(Incoming) -> bool) {

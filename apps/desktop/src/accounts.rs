@@ -136,6 +136,7 @@ fn purge(choice: Choice) -> Result<()> {
             "news-saved.json",
             "news-ignored.json",
             "portal.json",
+            "ended.json",
             "lesson-changes.json",
             "intake.json",
             "lesson-proposals.json",
@@ -281,7 +282,7 @@ impl Panel {
                 .push(label(c.name(), 16, p.ink).font(BOLD))
                 .push(label(detail, 15, p.ink))
                 .push(label(
-                    "CourseFlow sẽ đóng. Phiên trình duyệt và bài trên Courses vẫn còn.",
+                    "Lumus sẽ đóng. Phiên trình duyệt và bài trên Courses vẫn còn.",
                     14,
                     p.muted,
                 ))

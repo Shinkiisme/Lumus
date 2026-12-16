@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 TARGET = HERE.parent / "target"
 CACHE = TARGET / "pdf-build"
 REPO = "https://repo.msys2.org/mingw/"
-SOURCES = "CourseFlow-Windows-PDF-Sources.zip"
+SOURCES = "Lumus-Windows-PDF-Sources.zip"
 PACKAGES = json.loads((HERE / "pdf-tools.lock.json").read_text(encoding="utf-8"))
 
 

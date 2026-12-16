@@ -266,6 +266,7 @@ struct App {
     school: [school::State; 2],
     news: news::State,
     subjects: subjects::State,
+    ended: subjects::Ended,
     width: f32,
     now: NaiveDateTime,
     calendar_date: NaiveDate,
@@ -433,9 +434,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     };
     iced::application(boot, update, App::view)
         .title(if preview {
-            "CourseFlow - Dữ liệu mẫu"
+            "Lumus - Dữ liệu mẫu"
         } else {
-            "CourseFlow"
+            "Lumus"
         })
         .font(&include_bytes!("../assets/Geist-Regular.ttf")[..])
         .font(&include_bytes!("../assets/Geist-SemiBold.ttf")[..])
@@ -542,7 +543,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
             ])
         })
         .run()
-        .map_err(|_| "Không mở được cửa sổ CourseFlow.")
+        .map_err(|_| "Không mở được cửa sổ Lumus.")
 }
 
 const FADE: u64 = 220;
@@ -783,6 +784,11 @@ impl App {
             group,
             news: news::State::new(preview),
             subjects: subjects::State::default(),
+            ended: if preview {
+                Default::default()
+            } else {
+                subjects::Ended::load().unwrap_or_default()
+            },
             school: Default::default(),
             exams: if preview {
                 exams::State::preview()
@@ -2712,7 +2718,7 @@ impl App {
         // A narrow header gives the name's room to the section tabs.
         let mut brand = row![logo].spacing(9).align_y(Center);
         if !small {
-            brand = brand.push(label("CourseFlow", 22, p.ink).font(BOLD));
+            brand = brand.push(label("Lumus", 22, p.ink).font(BOLD));
         }
         // Say what it looks through: the narrow field has room for less.
         let hint = if self.section == SUBJECTS {
@@ -3595,7 +3601,7 @@ impl App {
             let description = if self.busy {
                 "Đang chờ bạn đăng nhập trên trình duyệt…"
             } else {
-                "CourseFlow mở trình duyệt để bạn đăng nhập từng trang"
+                "Lumus mở trình duyệt để bạn đăng nhập từng trang"
             };
             self.state_block(
                 p,
@@ -4053,7 +4059,7 @@ impl App {
         .height(32);
         let name = column![
             row![
-                label("CourseFlow", 14, p.ink).font(BOLD),
+                label("Lumus", 14, p.ink).font(BOLD),
                 label(env!("CARGO_PKG_VERSION"), 14, p.muted)
             ]
             .spacing(6),
@@ -4070,12 +4076,12 @@ impl App {
                 .spacing(6)
                 .align_y(Center)
                 .into(),
-                Msg::Open("https://github.com/Shinkiisme/courseflow".into()),
+                Msg::Open("https://github.com/Shinkiisme/Lumus".into()),
             ),
             link(
                 row![
                     icon("trash", 13, p.danger),
-                    label("Gỡ CourseFlow…", 13, p.danger)
+                    label("Gỡ Lumus…", 13, p.danger)
                 ]
                 .spacing(6)
                 .align_y(Center)
@@ -4221,14 +4227,14 @@ impl App {
                     card = card.push(label("Vui lòng chờ đăng nhập kết thúc.", 14, p.muted));
                 }
                 view = view
-                    .push(p.heading(label("Gỡ CourseFlow?", 22, p.ink).font(BOLD)))
+                    .push(p.heading(label("Gỡ Lumus?", 22, p.ink).font(BOLD)))
                     .push(p.body(card))
                     .push(
                         row![
                             gap(),
                             p.btn(label("Huỷ", 14, p.ink), Msg::Close, bg),
                             p.btn(
-                                label("Gỡ CourseFlow", 14, p.danger).font(BOLD),
+                                label("Gỡ Lumus", 14, p.danger).font(BOLD),
                                 Msg::ConfirmUninstall,
                                 bg
                             )
@@ -4239,10 +4245,10 @@ impl App {
                         .spacing(12),
                     );
             }
-            Uninstall::Running => view = view.push(p.body(label("Đang gỡ CourseFlow…", 16, p.ink))),
+            Uninstall::Running => view = view.push(p.body(label("Đang gỡ Lumus…", 16, p.ink))),
             Uninstall::Failed(errors) => {
                 view = view
-                    .push(p.heading(label("Chưa gỡ xong CourseFlow", 22, p.danger).font(BOLD)))
+                    .push(p.heading(label("Chưa gỡ xong Lumus", 22, p.danger).font(BOLD)))
                     .push(
                         p.body(
                             container(quiet_scroll(label(errors.as_str(), 16, p.ink)))

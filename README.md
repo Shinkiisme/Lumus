@@ -1,19 +1,20 @@
 <p align="center">
-  <img src="apps/desktop/assets/logo.svg" width="96" height="96" alt="Logo CourseFlow">
+  <img src="apps/desktop/assets/logo.svg" width="96" height="96" alt="Logo Lumus">
 </p>
 
-<h1 align="center">CourseFlow</h1>
+<h1 align="center">Lumus</h1>
 
 <p align="center">
+  <a href="https://lumus-app.vercel.app">Lumus</a> dành cho sinh viên HCMUS.<br>
   Deadline, lịch thi và tin trường HCMUS trong một cửa sổ.<br>
   Nhắc đúng lúc, nộp bài ngay trong ứng dụng, và để trợ lý AI giúp bạn chuẩn bị mà vẫn do bạn quyết định.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Shinkiisme/courseflow/releases/latest"><img src="https://img.shields.io/github/v/release/Shinkiisme/courseflow?color=1d5fbf&label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t" alt="Bản mới nhất"></a>
-  <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/linux.yml?branch=main&label=Linux&color=1d5fbf" alt="Trạng thái build Linux"></a>
-  <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/windows.yml?branch=main&label=Windows&color=1d5fbf" alt="Trạng thái build Windows"></a>
-  <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/macos.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/macos.yml?branch=main&label=macOS&color=1d5fbf" alt="Trạng thái build macOS"></a>
+  <a href="https://github.com/Shinkiisme/Lumus/releases/latest"><img src="https://img.shields.io/github/v/release/Shinkiisme/Lumus?color=1d5fbf&label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t" alt="Bản mới nhất"></a>
+  <a href="https://github.com/Shinkiisme/Lumus/actions/workflows/linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/Lumus/linux.yml?branch=main&label=Linux&color=1d5fbf" alt="Trạng thái build Linux"></a>
+  <a href="https://github.com/Shinkiisme/Lumus/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/Lumus/windows.yml?branch=main&label=Windows&color=1d5fbf" alt="Trạng thái build Windows"></a>
+  <a href="https://github.com/Shinkiisme/Lumus/actions/workflows/macos.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/Lumus/macos.yml?branch=main&label=macOS&color=1d5fbf" alt="Trạng thái build macOS"></a>
   <img src="https://img.shields.io/badge/Rust-2024-1d5fbf?logo=rust&logoColor=white" alt="Rust 2024">
   <img src="https://img.shields.io/badge/GUI-Iced-1d5fbf" alt="Iced">
 </p>
@@ -31,33 +32,33 @@
   <img src="docs/today.png" alt="Trang Hôm nay: việc cần làm trong ngày, thay đổi lịch, thông báo cần chú ý và thời khoá biểu tuần theo giờ (dữ liệu mẫu)">
 </p>
 
-CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
+Lumus tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
 
 ## Tải về
 
 | Hệ điều hành | Tệp | Cần |
 |---|---|---|
-| **Windows 10/11 64-bit** | [CourseFlow-Setup.exe](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe) | Không cần quyền quản trị |
-| **macOS 12+ (chip Apple)** | [CourseFlow-macOS.dmg](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-macOS.dmg) | Máy Mac M1 trở lên |
-| **Linux x86_64** | [CourseFlow-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
+| **Windows 10/11 64-bit** | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) | Không cần quyền quản trị |
+| **macOS 12+ (chip Apple)** | [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
+| **Linux x86_64** | [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
 
-**Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `CourseFlow-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
+**Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
 **macOS:** mở Terminal và chạy
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install-macos.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install-macos.sh | sh
 ```
 
-Script tải bản mới nhất, chép CourseFlow vào `/Applications` (hoặc `~/Applications` nếu không có quyền ghi) rồi mở ứng dụng. Chạy lại để cập nhật. Cũng có thể tải `CourseFlow-macOS.dmg` rồi kéo CourseFlow vào Applications. Ứng dụng chỉ ký ad-hoc, chưa qua Apple, nên khi mở bản tải bằng trình duyệt lần đầu, macOS sẽ chặn. Lúc đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Lần đầu mở, macOS hỏi quyền gửi thông báo. Sau mỗi lần cập nhật, Keychain có thể hỏi lại quyền đọc mã đăng nhập, hãy chọn **Luôn cho phép**. PDF có lớp chữ được đọc bằng PDFKit, bản scan được đọc bằng nhận dạng chữ có sẵn của macOS, nên không cần cài thêm gì. Nếu macOS của bạn chưa nhận dạng được chữ tiếng Việt, bạn vẫn có thể tự nhập hạn.
+Script tải bản mới nhất, chép Lumus vào `/Applications` (hoặc `~/Applications` nếu không có quyền ghi) rồi mở ứng dụng. Chạy lại để cập nhật. Cũng có thể tải `Lumus-macOS.dmg` rồi kéo Lumus vào Applications. Ứng dụng chỉ ký ad-hoc, chưa qua Apple, nên khi mở bản tải bằng trình duyệt lần đầu, macOS sẽ chặn. Lúc đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Lần đầu mở, macOS hỏi quyền gửi thông báo. Sau mỗi lần cập nhật, Keychain có thể hỏi lại quyền đọc mã đăng nhập, hãy chọn **Luôn cho phép**. PDF có lớp chữ được đọc bằng PDFKit, bản scan được đọc bằng nhận dạng chữ có sẵn của macOS, nên không cần cài thêm gì. Nếu macOS của bạn chưa nhận dạng được chữ tiếng Việt, bạn vẫn có thể tự nhập hạn.
 
 **Linux:**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
 ```
 
-Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Thiếu gói nào thì script báo lệnh cài cho Arch, Fedora và Ubuntu. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu những gói này thì app vẫn chạy, script chỉ nhắc. Nếu đã tải `CourseFlow-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
+Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Thiếu gói nào thì script báo lệnh cài cho Arch, Fedora và Ubuntu. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu những gói này thì app vẫn chạy, script chỉ nhắc. Nếu đã tải `Lumus-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
 
 <details>
 <summary><b>Build từ mã nguồn (Linux)</b></summary>
@@ -65,8 +66,8 @@ Chạy ở thư mục nào cũng được. Script tải bản mới nhất, ché
 Cần thêm Rust stable, OpenSSL và GIO.
 
 ```sh
-git clone https://github.com/Shinkiisme/courseflow
-cd courseflow
+git clone https://github.com/Shinkiisme/Lumus
+cd Lumus
 ./install.sh
 ```
 
@@ -74,9 +75,9 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 </details>
 
-**Cập nhật:** CourseFlow mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Trên Linux và macOS, chạy lại lệnh cài ở trên là xong. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
+**Cập nhật:** Lumus mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Trên Linux và macOS, chạy lại lệnh cài ở trên là xong. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
 
-**Gỡ cài đặt:** vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì. Nếu gỡ trong **Cài đặt → Ứng dụng** của Windows, bộ gỡ sẽ hỏi có xoá cả cài đặt, dữ liệu và đăng nhập không. Chọn **Không** thì lần cài sau vẫn nhận ra bạn. Trên macOS, CourseFlow.app được chuyển vào Thùng rác.
+**Gỡ cài đặt:** vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì. Nếu gỡ trong **Cài đặt → Ứng dụng** của Windows, bộ gỡ sẽ hỏi có xoá cả cài đặt, dữ liệu và đăng nhập không. Chọn **Không** thì lần cài sau vẫn nhận ra bạn. Trên macOS, CourseFlow.app được chuyển vào Thùng rác.
 
 ## Tính năng
 
@@ -86,10 +87,10 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tuần lớn tự co giãn để vừa cửa sổ, thẻ buổi học hiện tên, giờ và phòng tùy chỗ trống. Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Ở lịch tháng nhỏ, các chấm màu dưới ngày cho biết loại sự kiện. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
-| 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
+| 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong Lumus. Mặc định tắt. |
 | 🏫 **Portal HCMUS** | Mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). App lấy thời khoá biểu và lịch thi của chính bạn: buổi học hiện ở **Hôm nay** và lịch tháng, ca thi Portal (có phòng và địa điểm) thay cho bước ghép ca thi. Tin diễn đàn và tin trường báo nghỉ học, học bù hay đổi phòng được đọc trên máy, còn lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn thành ca thi trong **Lịch thi**: tin rõ ràng tự cập nhật lịch (có **Hoàn tác**), tin chưa chắc chờ bạn xác nhận. Việc tạo từ **Nhắc tôi về tin này** cũng tự dời hạn khi trường đăng tin gia hạn hay điều chỉnh. Bật tắt từng phần trong **Thông báo → Tuỳ chỉnh → Thay đổi lịch**. |
 | 📚 **[Môn học](#môn-học-và-tài-liệu)** | Chọn học kỳ và năm học, tìm môn theo tên hoặc mã, xem liên hệ giảng viên và tải từng tài liệu để mở ngoại tuyến. |
-| 📆 **Google Calendar** | Trong **Cài đặt → Google Calendar**, bấm **Kết nối** để chép lịch một chiều từ CourseFlow. Buổi học có màu riêng theo môn. Xem [cách kết nối và đọc màu lịch](#đồng-bộ-google-calendar). |
+| 📆 **Google Calendar** | Trong **Cài đặt → Google Calendar**, bấm **Kết nối** để chép lịch một chiều từ Lumus. Buổi học có màu riêng theo môn. Xem [cách kết nối và đọc màu lịch](#đồng-bộ-google-calendar). |
 | 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. Khi đổi lớp, ca app tự khớp ban đầu được đánh dấu, và **Về ca tự khớp** bỏ lựa chọn đã sửa. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** mở PDF đã tải về máy theo chương trình đại trà hoặc đề án. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. **Dành cho bạn** ẩn tin của khoa, chương trình hay khóa khác (khóa lấy từ mã số sinh viên trên Courses), ví dụ tin tốt nghiệp khi bạn chưa tới năm cuối (lúc đó chủ đề **Tốt nghiệp** cũng được ẩn). |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
@@ -119,12 +120,12 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 ## Bắt đầu
 
-Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. CourseFlow sẽ tô sáng từng vùng cần thao tác. Bạn có thể **Thử dữ liệu mẫu** trước khi đăng nhập hoặc **Bỏ qua hướng dẫn**. Để làm lại, mở **Cài đặt → Hướng dẫn sử dụng → Hướng dẫn từng bước**. Nút **Xem lại giới thiệu** chỉ phát lại hai màn đầu.
+Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. Lumus sẽ tô sáng từng vùng cần thao tác. Bạn có thể **Thử dữ liệu mẫu** trước khi đăng nhập hoặc **Bỏ qua hướng dẫn**. Để làm lại, mở **Cài đặt → Hướng dẫn sử dụng → Hướng dẫn từng bước**. Nút **Xem lại giới thiệu** chỉ phát lại hai màn đầu.
 
 <p align="center"><img src="docs/welcome.png" width="720" alt="Màn giới thiệu với ví dụ thông tin học tập và nút Bắt đầu thiết lập"></p>
 
 1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
-2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường. Đăng nhập xong, khi trình duyệt hỏi có mở CourseFlow không, chọn **Mở**. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
+2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường. Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở**. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
 3. **Lấy thời khoá biểu.** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Buổi học và ca thi hiện ở **Hôm nay** và **Lịch thi**.
 4. **Đồng bộ Google Calendar nếu muốn.** Nếu bản cài có mục này, bấm **Kết nối** hoặc **Để sau**.
 5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch thi** để xem ca thi và kế hoạch năm học.
@@ -150,7 +151,7 @@ Khi thu hẹp cửa sổ, bấm tên mục để mở bài. Cuộn bài dài nga
 | --- | --- |
 | ![Năm nguồn thông báo và giờ yên lặng](docs/notifications.png) | ![Ghim, xoá và đánh dấu đã đọc](docs/inbox.png) |
 
-CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows, LaunchAgent trên macOS). Tác vụ nền thức dậy mỗi 5 phút, nhưng chỉ hỏi Courses khi đủ chu kỳ bạn chọn trong **Cài đặt → Đồng bộ → Tự làm mới mỗi (phút)**. Thanh đồng bộ cho biết lần cập nhật danh sách và lần nhắc hạn nền chạy xong gần nhất. Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
+Lumus kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows, LaunchAgent trên macOS). Tác vụ nền thức dậy mỗi 5 phút, nhưng chỉ hỏi Courses khi đủ chu kỳ bạn chọn trong **Cài đặt → Đồng bộ → Tự làm mới mỗi (phút)**. Thanh đồng bộ cho biết lần cập nhật danh sách và lần nhắc hạn nền chạy xong gần nhất. Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
 
 ### Phím tắt
 
@@ -171,7 +172,7 @@ Trên macOS dùng **⌘** thay cho **Ctrl** và **Option** thay cho **Alt**, ví
 
 - **Deadline** có bộ lọc theo trạng thái. Bấm **Thêm việc** để đặt hạn cá nhân, mở lại việc để sửa, đánh dấu hoàn thành hoặc xoá. Việc cá nhân lưu trên máy, dùng chung mốc nhắc Deadline và không gửi lên Courses. Quiz có giờ đóng hiện khi Courses cấp quyền. Bấm để xem giờ mở, thời lượng nếu có và mở Quiz trong trình duyệt.
 - **Tin trường** ưu tiên kết quả khớp tiêu đề, sau đó đến tên tệp. Dùng biểu tượng đánh dấu để lưu tối đa 30 tin, chuông để tạo nhắc việc và dấu trừ để ẩn tin. Vào **Tất cả** để hiện lại. Khi bấm chuông, app gợi ý hạn còn hiệu lực từ tiêu đề và 6.000 ký tự đầu của nội dung bài, kèm trích dẫn. Nếu có nhiều hạn, chọn một mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Nếu tin chỉ ghi ngày, nhập thêm giờ. Kiểm tra với **Xem tin gốc** rồi bấm **Thêm việc** để lưu. Để tìm kiếm khi đồng bộ, ứng dụng dùng `pdftotext` nếu có và chỉ đọc lớp chữ của 8 trang đầu trong PDF đầu tiên trên máy chủ trường (tối đa 3 MiB).
-- **Hạn trong PDF**. Khi bấm chuông, CourseFlow kiểm tra tối đa 4 tệp công khai của trường hoặc Google Drive, mỗi tệp tối đa 12 MiB và 8 trang đầu. Ứng dụng ưu tiên tên tệp khớp chương trình hoặc khóa khi có thông tin, bỏ qua thư mục Drive và không yêu cầu đăng nhập Google. Nếu lớp chữ thiếu hoặc bị lỗi, Tesseract đọc từng trang bằng tiếng Việt trên máy. Mở liên kết bên cạnh gợi ý để đối chiếu ngày, giờ và đối tượng áp dụng, nhất là với bảng hoặc bản quét. OCR có thể đọc sai. Không có gợi ý thì nhập hạn thủ công.
+- **Hạn trong PDF**. Khi bấm chuông, Lumus kiểm tra tối đa 4 tệp công khai của trường hoặc Google Drive, mỗi tệp tối đa 12 MiB và 8 trang đầu. Ứng dụng ưu tiên tên tệp khớp chương trình hoặc khóa khi có thông tin, bỏ qua thư mục Drive và không yêu cầu đăng nhập Google. Nếu lớp chữ thiếu hoặc bị lỗi, Tesseract đọc từng trang bằng tiếng Việt trên máy. Mở liên kết bên cạnh gợi ý để đối chiếu ngày, giờ và đối tượng áp dụng, nhất là với bảng hoặc bản quét. OCR có thể đọc sai. Không có gợi ý thì nhập hạn thủ công.
 - **Bộ nhớ đệm PDF**. Ứng dụng giữ chữ và thông tin nguồn trong `news-ocr.json` (tối đa 10 MB), dùng lại trong 7 ngày và loại dữ liệu cũ khi cập nhật. Không lưu PDF hoặc ảnh trang. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá bộ nhớ đệm.
 - **Tài khoản và dữ liệu** trong Cài đặt cho phép đăng xuất từng nguồn hoặc tất cả. Ứng dụng đóng sau khi xác nhận. Đăng xuất giữ việc cá nhân và tin đã lưu. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá cả hai mà vẫn giữ ứng dụng. Phiên trong trình duyệt không thay đổi.
 - **Thông báo** cho phép lọc theo nguồn, đánh dấu đã đọc, ghim và xoá từng thông báo khỏi Gần đây (bản đã ghim vẫn giữ). Chấm xanh báo còn tin chưa đọc.
@@ -185,6 +186,8 @@ Trên macOS dùng **⌘** thay cho **Ctrl** và **Option** thay cho **Alt**, ví
 </details>
 
 ## Môn học và tài liệu
+
+Trong **Môn học**, mở môn, bấm **Đánh dấu đã kết thúc** rồi xác nhận. Lumus ẩn các buổi học và học bù từ hôm nay của đúng mã môn và học kỳ. Khi đồng bộ thành công, các buổi này cũng được gỡ khỏi lịch do Lumus tạo trên Google Calendar. Lịch thi, hạn nộp, tài liệu và sự kiện tự tạo vẫn được giữ. Chọn **Mở lại môn** để khôi phục lịch trong khoảng đồng bộ. Nếu thiếu mã môn hoặc học kỳ, ứng dụng chỉ đổi trạng thái trong danh sách.
 
 1. Mở **Môn học** bằng **Ctrl+5** hoặc **⌘5**. Trang mặc định hiển thị kỳ hiện tại, kể cả môn chưa có deadline.
 2. Dùng mũi tên cạnh năm học, rồi chọn **HK 1**, **HK 2** hoặc **Hè**. Bấm **Kỳ hiện tại** để quay về. Nếu thiếu môn, thử **Chưa rõ kỳ** khi có, kiểm tra nguồn Courses trong **Cài đặt** và bấm **Làm mới**.
@@ -212,34 +215,34 @@ Các thao tác này chỉ xoá bản trên máy. **Đăng xuất tất cả** v�
 | Chương trình đào tạo | **Cài đặt → Chương trình đào tạo** | Chọn ngành và chương trình phù hợp. Kết nối Courses để ứng dụng xác định khoá nhập học. Trường cần có PDF khớp với lựa chọn đó. |
 | Kế hoạch giảng dạy | **Lịch thi → Kế hoạch năm học** ở cuối trang | Theo chương trình đại trà hoặc đề án, kể cả khi chưa biết ngành hoặc khoá. |
 
-Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định trên máy. Nếu thấy **Mở PDF đã lưu**, bạn vẫn có thể xem bản cũ khi mất mạng. Khi đã có tệp, CourseFlow chờ 12 giờ sau lần kiểm tra thành công trước khi kiểm tra lại. App chỉ thay bản cũ sau khi tải và kiểm tra bản mới. Nếu chưa có tệp, kiểm tra mạng và bấm lại để thử tải. Nếu không mở được tệp đã lưu, hãy chọn trình đọc PDF mặc định trên máy.
+Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định trên máy. Nếu thấy **Mở PDF đã lưu**, bạn vẫn có thể xem bản cũ khi mất mạng. Khi đã có tệp, Lumus chờ 12 giờ sau lần kiểm tra thành công trước khi kiểm tra lại. App chỉ thay bản cũ sau khi tải và kiểm tra bản mới. Nếu chưa có tệp, kiểm tra mạng và bấm lại để thử tải. Nếu không mở được tệp đã lưu, hãy chọn trình đọc PDF mặc định trên máy.
 
 ## Đồng bộ Google Calendar
 
 1. Mở **Cài đặt → Google Calendar → Kết nối**. Nếu không thấy mục này, hãy hoàn tất chọn khoa và chương trình học. Bản cài cũng cần có cấu hình Google Calendar.
-2. Đăng nhập trong trình duyệt, cấp quyền rồi quay lại CourseFlow. Nếu đã đóng trang đăng nhập hoặc Google từ chối, bấm **Hủy** trong app nếu nút còn hiện, rồi kết nối lại sau khi xử lý lỗi.
-3. Kiểm tra số sự kiện và lần cập nhật gần nhất trong **Cài đặt**. Trên Google Calendar, bật hiển thị lịch **CourseFlow** của đúng tài khoản.
+2. Đăng nhập trong trình duyệt, cấp quyền rồi quay lại Lumus. Nếu đã đóng trang đăng nhập hoặc Google từ chối, bấm **Hủy** trong app nếu nút còn hiện, rồi kết nối lại sau khi xử lý lỗi.
+3. Kiểm tra số sự kiện và lần cập nhật gần nhất trong **Cài đặt**. Trên Google Calendar, bật hiển thị lịch **Lumus** (lịch cũ có thể mang tên CourseFlow) của đúng tài khoản.
 
 Lịch được chép **một chiều** từ hôm qua đến 35 ngày tới. Nếu thiếu buổi học, vào **Cài đặt → Đồng bộ → Lấy từ Portal** hoặc **Lấy lại** khi sang kỳ mới. Với ca thi, kiểm tra lớp đã chọn trong **Lịch thi**. Hạn của bài đã nộp sẽ được gỡ khi đồng bộ.
 
-| Màu trên lịch CourseFlow | Ý nghĩa |
+| Màu trên lịch Lumus | Ý nghĩa |
 | --- | --- |
 | 8 màu dành cho môn học | Các buổi cùng tên môn dùng cùng màu. Khi có hơn 8 môn trong khoảng đồng bộ, một số môn sẽ trùng màu. |
 | Đỏ | Ca thi. Giờ kết thúc được ước tính sau giờ bắt đầu 90 phút. |
 | Cam | Hạn nộp. Sự kiện kết thúc đúng giờ đến hạn. |
 | Xám | Việc cá nhân. |
 
-Sửa sự kiện trên Google có thể bị ghi đè. Nếu Google thu hồi quyền, chọn **Kết nối lại** bằng tài khoản cũ. Khi bấm **Ngắt kết nối**, chọn **Ngắt và giữ lịch** để giữ mọi sự kiện hoặc **Ngắt và xoá lịch trên Google** để xoá cả lịch CourseFlow, kể cả sự kiện tự thêm. Nếu mất mạng lúc ngắt, hãy kiểm tra lại lịch và quyền truy cập trong tài khoản Google.
+Sửa sự kiện trên Google có thể bị ghi đè. Nếu Google thu hồi quyền, chọn **Kết nối lại** bằng tài khoản cũ. Khi bấm **Ngắt kết nối**, chọn **Ngắt và giữ lịch** để giữ mọi sự kiện hoặc **Ngắt và xoá lịch trên Google** để xoá cả lịch Lumus, kể cả sự kiện tự thêm. Nếu mất mạng lúc ngắt, hãy kiểm tra lại lịch và quyền truy cập trong tài khoản Google.
 
 ## Nộp bài
 
-Trong **Deadline**, mở bài rồi chọn **Nộp bài**. CourseFlow kiểm tra quyền của bạn trên Courses trước, rồi tuỳ loại bài mà đi một trong ba đường.
+Trong **Deadline**, mở bài rồi chọn **Nộp bài**. Lumus kiểm tra quyền của bạn trên Courses trước, rồi tuỳ loại bài mà đi một trong ba đường.
 
 | Loại bài | Điều xảy ra |
 |---|---|
 | **Bài thường** (HCMUS, FIT, CTĐA) | Chọn tệp hoặc nhập nội dung, xem lại, rồi xác nhận gửi hoặc lưu nháp. Bài nhóm hoặc ghi đè bài đã nộp cần xác nhận riêng từng thay đổi. |
 | **Bài FIT chọn cá nhân hoặc nhóm** | Trình duyệt mở thẳng biểu mẫu trên Courses, dùng phiên đăng nhập sẵn có. Dịch vụ của FIT không nhận lựa chọn này qua API. Nộp xong, bấm đồng bộ để cập nhật trạng thái. |
-| **Bài do AI chuẩn bị** | Nội dung chỉ hiện trong CourseFlow để bạn duyệt. AI không thể xác nhận hay gửi thay bạn. |
+| **Bài do AI chuẩn bị** | Nội dung chỉ hiện trong Lumus để bạn duyệt. AI không thể xác nhận hay gửi thay bạn. |
 
 <table>
   <tr>
@@ -256,14 +259,14 @@ Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trư�
 
 ## Kết nối AI (MCP)
 
-MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi CourseFlow về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ CourseFlow rồi trả lời. Mọi thứ đi qua CourseFlow đang mở trên máy bạn, trợ lý không cần mật khẩu hay mã đăng nhập Courses.
+MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi Lumus về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ Lumus rồi trả lời. Mọi thứ đi qua Lumus đang mở trên máy bạn, trợ lý không cần mật khẩu hay mã đăng nhập Courses.
 
 **Cách kết nối:**
 
 1. Mở **Cài đặt → Kết nối AI (MCP)**, bật **Cho phép kết nối AI** rồi bật những quyền trợ lý cần. Mặc định mọi quyền đều tắt.
-2. Bấm **Chép cấu hình**. CourseFlow chép sẵn đoạn cấu hình có đúng đường dẫn trên máy bạn.
+2. Bấm **Chép cấu hình**. Lumus chép sẵn đoạn cấu hình có đúng đường dẫn trên máy bạn.
 3. Trong ứng dụng AI, mở phần máy chủ MCP (với Claude Desktop: **Settings → Developer → Edit Config**) và dán vào.
-4. Khởi động lại ứng dụng AI. Giữ CourseFlow mở trong lúc hỏi trợ lý. Sau mỗi lần đổi quyền, khởi động lại ứng dụng AI.
+4. Khởi động lại ứng dụng AI. Giữ Lumus mở trong lúc hỏi trợ lý. Sau mỗi lần đổi quyền, khởi động lại ứng dụng AI.
 
 <p align="center"><img src="docs/mcp.png" width="720" alt="Trang Kết nối AI (MCP): giải thích, công tắc cho phép, bốn quyền của trợ lý và các bước kết nối"></p>
 
@@ -273,7 +276,7 @@ Trợ lý chỉ dùng được những việc sau, mỗi việc ứng với mộ
 |---|---|
 | `list_assignments` | Liệt kê bài còn hạn: mã bài, môn, hạn, trạng thái gần nhất. |
 | `get_assignment` | Đọc yêu cầu của một bài. |
-| `prepare_submission` | Đề xuất nội dung và tên tệp. Bạn chọn tệp thật và xác nhận trong CourseFlow. Yêu cầu hết hiệu lực sau 5 phút. |
+| `prepare_submission` | Đề xuất nội dung và tên tệp. Bạn chọn tệp thật và xác nhận trong Lumus. Yêu cầu hết hiệu lực sau 5 phút. |
 | `list_schedule_notices` | Đọc thời khoá biểu Portal và tin diễn đàn lớp gần đây (liên kết bị ẩn). |
 | `propose_schedule_change` | Đề xuất một thay đổi lịch học (nghỉ, học bù, đổi phòng) hoặc một ca thi giảng viên đặt (vấn đáp, seminar…). Thay đổi chỉ hiện ở **Hôm nay** để bạn áp dụng hoặc bỏ qua. |
 
@@ -282,7 +285,7 @@ Trợ lý chỉ dùng được những việc sau, mỗi việc ứng với mộ
 ```json
 {
   "mcpServers": {
-    "courseflow": {
+    "lumus": {
       "command": "/home/USERNAME/.local/bin/courseflow-poc",
       "args": ["--mcp"]
     }
@@ -297,15 +300,15 @@ Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Cou
 
 ## Quyền riêng tư và dữ liệu
 
-Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow lưu gì trên máy và cách xoá dữ liệu.
+Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu gì trên máy và cách xoá dữ liệu.
 
-- **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
+- **Đăng nhập** qua trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
 - **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/CourseFlow`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
-- **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `courseflow-portal`. CourseFlow không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên.
-- **Google Calendar** chỉ chạy khi bạn bấm **Kết nối**. CourseFlow chỉ xin quyền với các lịch do nó tạo, không đọc được lịch khác của bạn. Tên môn, giờ, phòng, tên bài và tên việc cá nhân được gửi lên Google. Mã làm mới do Google cấp nằm trong kho bảo mật của hệ điều hành. **Ngắt kết nối** yêu cầu thu hồi quyền rồi xoá thông tin kết nối trên máy. Chỉ xoá lịch trên Google khi bạn chọn rõ thao tác đó. Xoá dữ liệu hoặc gỡ ứng dụng chỉ làm máy quên đăng nhập, lịch trên Google vẫn còn.
+- **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `courseflow-portal`. Lumus không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên.
+- **Google Calendar** chỉ chạy khi bạn bấm **Kết nối**. Lumus chỉ xin quyền với các lịch do nó tạo, không đọc được lịch khác của bạn. Tên môn, giờ, phòng, tên bài và tên việc cá nhân được gửi lên Google. Mã làm mới do Google cấp nằm trong kho bảo mật của hệ điều hành. **Ngắt kết nối** yêu cầu thu hồi quyền rồi xoá thông tin kết nối trên máy. Chỉ xoá lịch trên Google khi bạn chọn rõ thao tác đó. Xoá dữ liệu hoặc gỡ ứng dụng chỉ làm máy quên đăng nhập, lịch trên Google vẫn còn.
 - **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
 - **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.
@@ -320,11 +323,11 @@ cargo run --locked --bin courseflow-poc                # chạy thật
 cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
 ```
 
-Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/courseflow/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/Lumus/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
 
 ## Tác giả
 
-CourseFlow do **Shinkii** ([@Shinkiisme](https://github.com/Shinkiisme)) viết và duy trì. Bản quyền © 2026 Shinkii, phát hành theo giấy phép Apache 2.0.
+Lumus do **Shinkii** ([@Shinkiisme](https://github.com/Shinkiisme)) viết và duy trì. Bản quyền © 2026 Shinkii, phát hành theo giấy phép Apache 2.0.
 
 ## Giấy phép
 
