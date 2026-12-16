@@ -111,7 +111,7 @@ var
   Code: Integer;
 begin
   if CurUninstallStep <> usUninstall then exit;
-  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "{#ReminderTask}" /F',
+  Exec(ExpandConstant('{sys}\schtasks.exe'), ExpandConstant('/Delete /TN "{#ReminderTask}" /F'),
        '', SW_HIDE, ewWaitUntilTerminated, Code);
   if not Exec(ExpandConstant('{app}\Lumus.exe'), '--forget', '', SW_HIDE,
        ewWaitUntilTerminated, Code) or (Code <> 0) then begin
