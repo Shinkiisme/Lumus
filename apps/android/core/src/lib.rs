@@ -1,0 +1,26 @@
+// The Lumus core for Android: the desktop's Moodle, deadline and reminder code, behind UniFFI.
+uniffi::setup_scaffolding!();
+
+// Desktop code Android does not call yet stays compiled, so allow it to sit unused.
+#[allow(dead_code, unused_imports)]
+#[path = "../../../desktop/src/agenda.rs"]
+mod agenda;
+#[allow(dead_code, unused_imports)]
+#[path = "../../../desktop/src/alerts.rs"]
+mod alerts;
+#[allow(dead_code, unused_imports)]
+#[path = "../../../desktop/src/login.rs"]
+mod login;
+mod platform;
+#[allow(dead_code, unused_imports)]
+#[path = "../../../desktop/src/reminders.rs"]
+mod reminders;
+#[allow(dead_code, unused_imports)]
+#[path = "../../../desktop/src/shared.rs"]
+mod shared;
+
+use shared::*;
+
+mod api;
+pub use api::*;
+pub use platform::Host;

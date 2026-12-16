@@ -1,0 +1,336 @@
+// Shared by the desktop app and the Android core: sites, studies and Moodle requests.
+use crate::platform;
+use reqwest::{blocking::Client, redirect::Policy};
+use serde_json::Value;
+use std::time::Duration;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Site {
+    pub(crate) key: &'static str,
+    pub(crate) url: &'static str,
+    pub(crate) name: &'static str,
+    // Link scheme the site sends the token back with; some sites ignore `urlscheme`.
+    pub(crate) scheme: &'static str,
+}
+pub(crate) const SITES: [Site; 3] = [
+    Site {
+        key: "fit",
+        url: "https://courses.fit.hcmus.edu.vn",
+        name: "FIT",
+        scheme: "lumus",
+    },
+    Site {
+        key: "hcmus",
+        url: "https://courses.hcmus.edu.vn",
+        name: "HCMUS",
+        scheme: "moodlemobile",
+    },
+    Site {
+        key: "ctda",
+        url: "https://courses.ctda.hcmus.edu.vn",
+        name: "CTĐA",
+        scheme: "moodlemobile",
+    },
+];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Program {
+    pub(crate) key: &'static str,
+    pub(crate) name: &'static str,
+}
+pub(crate) const fn program(key: &'static str, name: &'static str) -> Program {
+    Program { key, name }
+}
+pub(crate) const STANDARD: Program = program("chuan", "Chính quy đại trà");
+pub(crate) const ENGLISH: Program = program("tcta", "Tăng cường tiếng Anh");
+pub(crate) const ADVANCED: Program = program("tientien", "Tiên tiến");
+pub(crate) const TALENT: Program = program("tainang", "Cử nhân tài năng");
+pub(crate) const CLC: Program = program("clc", "Chất lượng cao");
+pub(crate) const VIET_PHAP: Program = program("vietphap", "Việt – Pháp");
+pub(crate) const PROGRAMS: [Program; 6] = [STANDARD, ENGLISH, ADVANCED, TALENT, CLC, VIET_PHAP];
+
+pub(crate) type Major = (&'static str, &'static [Program]);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Faculty {
+    pub(crate) key: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) majors: &'static [Major],
+}
+pub(crate) const fn faculty(key: &'static str, name: &'static str, majors: &'static [Major]) -> Faculty {
+    Faculty { key, name, majors }
+}
+// 2026 admissions (tuyensinh.hcmus.edu.vn), plus CLC and Việt – Pháp for older cohorts.
+pub(crate) const FACULTIES: [Faculty; 10] = [
+    faculty(
+        "cntt",
+        "Công nghệ Thông tin",
+        &[
+            (
+                "Công nghệ thông tin",
+                &[STANDARD, ENGLISH, TALENT, CLC, VIET_PHAP],
+            ),
+            ("Kỹ thuật phần mềm", &[STANDARD, CLC]),
+            ("Hệ thống thông tin", &[STANDARD, CLC]),
+            ("Khoa học máy tính", &[STANDARD, ADVANCED, CLC]),
+            ("Trí tuệ nhân tạo", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "toan",
+        "Toán – Tin học",
+        &[
+            ("Toán học", &[STANDARD, TALENT]),
+            ("Toán ứng dụng", &[STANDARD, ENGLISH]),
+            ("Toán tin", &[STANDARD, ENGLISH]),
+            ("Khoa học dữ liệu", &[STANDARD, ENGLISH]),
+            ("Thống kê", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "vatly",
+        "Vật lý – Vật lý Kỹ thuật",
+        &[
+            ("Vật lý học", &[STANDARD, ENGLISH, TALENT]),
+            ("Công nghệ vật lý điện tử và tin học", &[STANDARD, ENGLISH]),
+            ("Công nghệ bán dẫn", &[STANDARD, TALENT]),
+            ("Kỹ thuật hạt nhân", &[STANDARD]),
+            ("Vật lý y khoa", &[STANDARD, ENGLISH]),
+            ("Hải dương học", &[STANDARD, ENGLISH]),
+        ],
+    ),
+    faculty(
+        "dtvt",
+        "Điện tử – Viễn thông",
+        &[
+            ("Kỹ thuật điện tử – viễn thông", &[STANDARD, ENGLISH]),
+            ("Thiết kế vi mạch", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "vatlieu",
+        "Khoa học và Công nghệ Vật liệu",
+        &[
+            ("Khoa học vật liệu", &[STANDARD, ENGLISH]),
+            ("Công nghệ vật liệu", &[STANDARD, ENGLISH]),
+        ],
+    ),
+    faculty(
+        "hoa",
+        "Hóa học",
+        &[
+            ("Hóa học", &[STANDARD, ENGLISH, TALENT]),
+            ("Công nghệ kỹ thuật hóa học", &[ENGLISH]),
+        ],
+    ),
+    faculty(
+        "sinh",
+        "Sinh học – Công nghệ Sinh học",
+        &[
+            ("Sinh học", &[STANDARD, ENGLISH]),
+            ("Công nghệ sinh học", &[STANDARD, ENGLISH]),
+        ],
+    ),
+    faculty(
+        "diachat",
+        "Địa chất",
+        &[
+            ("Địa chất học", &[STANDARD]),
+            ("Kinh tế đất đai", &[STANDARD]),
+            ("Kỹ thuật địa chất", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "moitruong",
+        "Môi trường",
+        &[
+            ("Khoa học môi trường", &[STANDARD, ENGLISH]),
+            ("Quản lý tài nguyên và môi trường", &[STANDARD]),
+            ("Công nghệ kỹ thuật môi trường", &[STANDARD]),
+        ],
+    ),
+    faculty(
+        "liennganh",
+        "Khoa học Liên ngành",
+        &[("Công nghệ giáo dục", &[STANDARD])],
+    ),
+];
+
+impl Faculty {
+    pub(crate) fn offers(self, major: Option<Major>, program: Program) -> bool {
+        match major {
+            Some((_, programs)) => programs.contains(&program),
+            None => self
+                .majors
+                .iter()
+                .any(|(_, programs)| programs.contains(&program)),
+        }
+    }
+}
+
+pub(crate) fn sites_for(faculty: Option<Faculty>, program: Option<Program>) -> &'static [Site] {
+    match faculty {
+        Some(f) if f.key != FACULTIES[0].key => &SITES[1..2],
+        Some(_) if matches!(program, Some(ENGLISH | ADVANCED | CLC | VIET_PHAP)) => &SITES[1..],
+        _ => &SITES[..2],
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Studies {
+    pub(crate) faculty: Option<Faculty>,
+    pub(crate) major: Option<Major>,
+    pub(crate) program: Option<Program>,
+}
+impl Studies {
+    pub(crate) fn saved() -> Self {
+        let dir = platform::config_dir();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let key = read("faculty");
+        let Some(faculty) = FACULTIES.into_iter().find(|f| f.key == key.trim()) else {
+            return Self::default();
+        };
+        let name = read("major");
+        let major = faculty.majors.iter().copied().find(|m| m.0 == name.trim());
+        let key = read("program");
+        let program = PROGRAMS
+            .into_iter()
+            .find(|p| p.key == key.trim() && faculty.offers(major, *p));
+        Self {
+            faculty: Some(faculty),
+            major,
+            program,
+        }
+    }
+}
+
+// Sites the user switched off, one key per line.
+pub(crate) fn off_path() -> std::path::PathBuf {
+    platform::config_dir().join("off")
+}
+
+pub(crate) fn saved_off() -> Vec<Site> {
+    let text = std::fs::read_to_string(off_path()).unwrap_or_default();
+    SITES
+        .into_iter()
+        .filter(|s| text.lines().any(|line| line == s.key))
+        .collect()
+}
+
+pub(crate) fn synced_sites(studies: &Studies, off: &[Site]) -> Vec<Site> {
+    let mut sites = sites_for(studies.faculty, studies.program).to_vec();
+    sites.retain(|s| !off.contains(s));
+    sites
+}
+
+pub(crate) const INFO: &str = "core_webservice_get_site_info";
+pub(crate) const INVALID_TOKEN: &str = "Token không hợp lệ hoặc đã hết hạn.";
+pub(crate) const COURSES: &str = "core_enrol_get_users_courses";
+pub(crate) const LIST: &str = "mod_assign_get_assignments";
+pub(crate) const QUIZZES: &str = "mod_quiz_get_quizzes_by_courses";
+pub(crate) const ATTEMPTS: &str = "mod_quiz_get_user_attempts";
+pub(crate) const STATUS: &str = "mod_assign_get_submission_status";
+pub(crate) const FORUMS: &str = "mod_forum_get_forums_by_courses";
+pub(crate) const DISCUSSIONS: &str = "mod_forum_get_forum_discussions";
+pub(crate) type Result<T> = std::result::Result<T, &'static str>;
+
+pub(crate) fn request(
+    site: Site,
+    client: &Client,
+    token: &str,
+    method: &str,
+    id: Option<u64>,
+) -> Result<Value> {
+    let mut form = Vec::new();
+    let assignid;
+    if let Some(id) = id {
+        assignid = id.to_string();
+        let key = match method {
+            DISCUSSIONS => "forumid",
+            ATTEMPTS => "quizid",
+            COURSES => "userid",
+            _ => "assignid",
+        };
+        form.push((key, assignid.as_str()));
+    }
+    request_fields(site, client, token, method, &form)
+}
+
+pub(crate) fn request_fields(
+    site: Site,
+    client: &Client,
+    token: &str,
+    method: &str,
+    fields: &[(&str, &str)],
+) -> Result<Value> {
+    let mut form = vec![
+        ("wstoken", token),
+        ("wsfunction", method),
+        ("moodlewsrestformat", "json"),
+    ];
+    if method == STATUS {
+        form.push(("moodlewssettingraw", "1"));
+    }
+    form.extend_from_slice(fields);
+    let response = client
+        .post(format!("{}/webservice/rest/server.php", site.url))
+        .form(&form)
+        .send()
+        .map_err(|_| "Không kết nối được Courses.")?;
+    if !response.status().is_success() {
+        eprintln!("{method} HTTP {}", response.status());
+        return Err("Courses không trả về kết quả thành công.");
+    }
+    response
+        .json()
+        .map_err(|_| "Phản hồi không phải JSON Moodle.")
+}
+
+pub(crate) fn check(data: &Value) -> Result<()> {
+    if !data.is_object() {
+        return Err("Sai định dạng Moodle.");
+    }
+    if data.get("exception").is_some() || data.get("errorcode").is_some() {
+        return Err(match data["errorcode"].as_str() {
+            Some("invalidtoken") => INVALID_TOKEN,
+            Some("accessexception") => "Moodle từ chối quyền truy cập.",
+            _ => "Moodle trả về lỗi.",
+        });
+    }
+    if let Some(warnings) = data.get("warnings") {
+        let warnings = warnings.as_array().ok_or("Sai định dạng cảnh báo.")?;
+        if !warnings.is_empty() {
+            let mut courses = 0;
+            let mut modules = 0;
+            for warning in warnings {
+                match (warning["item"].as_str(), warning["warningcode"].as_str()) {
+                    (Some("course"), Some("1" | "2")) => courses += 1,
+                    (Some("module"), Some("1")) => modules += 1,
+                    _ => (),
+                }
+            }
+            eprintln!(
+                "Có {} cảnh báo Moodle, dữ liệu có thể thiếu. Cảnh báo quyền truy cập ở cấp môn học: {courses}, cấp hoạt động: {modules}.",
+                warnings.len()
+            );
+        }
+    }
+    Ok(())
+}
+
+
+pub(crate) fn client() -> Result<Client> {
+    client_with_timeout(Duration::from_secs(25))
+}
+pub(crate) fn client_with_timeout(timeout: Duration) -> Result<Client> {
+    Client::builder()
+        .redirect(Policy::none())
+        .timeout(timeout)
+        .build()
+        .map_err(|_| "Không tạo được HTTPS client.")
+}
+pub(crate) fn account(info: &Value) -> Result<u64> {
+    info["userid"]
+        .as_u64()
+        .filter(|id| *id > 0)
+        .ok_or("Không xác định được tài khoản Moodle.")
+}
+

@@ -1,0 +1,455 @@
+// What the Kotlin app calls. Every call blocks, so the app runs them off the main thread.
+use crate::agenda::{self, Item, Status};
+use crate::{FACULTIES, INFO, PROGRAMS, SITES, Site, Studies, check, client, login, platform};
+use chrono::{Local, NaiveDateTime, TimeZone};
+use std::{fmt, fs, path::PathBuf, sync::Arc};
+
+// Flat, so Kotlin sees the Vietnamese text as the exception message.
+#[derive(Debug, uniffi::Error)]
+#[uniffi(flat_error)]
+pub enum LumusError {
+    Failed(String),
+}
+impl fmt::Display for LumusError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self::Failed(message) = self;
+        f.write_str(message)
+    }
+}
+impl std::error::Error for LumusError {}
+impl From<&'static str> for LumusError {
+    fn from(message: &'static str) -> Self {
+        Self::Failed(message.into())
+    }
+}
+type Result<T> = std::result::Result<T, LumusError>;
+
+#[uniffi::export]
+pub fn init(config_dir: String, data_dir: String, host: Arc<dyn platform::Host>) {
+    platform::init(PathBuf::from(config_dir), PathBuf::from(data_dir), host);
+}
+
+#[derive(uniffi::Record)]
+pub struct ProgramInfo {
+    pub key: String,
+    pub name: String,
+}
+#[derive(uniffi::Record)]
+pub struct MajorInfo {
+    pub name: String,
+    pub programs: Vec<ProgramInfo>,
+}
+#[derive(uniffi::Record)]
+pub struct FacultyInfo {
+    pub key: String,
+    pub name: String,
+    pub majors: Vec<MajorInfo>,
+}
+#[derive(uniffi::Record)]
+pub struct StudiesInfo {
+    pub faculty: Option<String>,
+    pub major: Option<String>,
+    pub program: Option<String>,
+    /// The choice is complete enough to know which Courses sites apply.
+    pub ready: bool,
+}
+
+#[uniffi::export]
+pub fn faculties() -> Vec<FacultyInfo> {
+    FACULTIES
+        .iter()
+        .map(|f| FacultyInfo {
+            key: f.key.into(),
+            name: f.name.into(),
+            majors: f
+                .majors
+                .iter()
+                .map(|(name, programs)| MajorInfo {
+                    name: (*name).into(),
+                    programs: programs
+                        .iter()
+                        .map(|p| ProgramInfo {
+                            key: p.key.into(),
+                            name: p.name.into(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn ready(studies: &Studies) -> bool {
+    studies
+        .faculty
+        .is_some_and(|f| f.key != FACULTIES[0].key || studies.program.is_some())
+}
+
+#[uniffi::export]
+pub fn studies() -> StudiesInfo {
+    let s = Studies::saved();
+    StudiesInfo {
+        faculty: s.faculty.map(|f| f.key.into()),
+        major: s.major.map(|m| m.0.into()),
+        program: s.program.map(|p| p.key.into()),
+        ready: ready(&s),
+    }
+}
+
+/// Saves the same three files as the desktop settings.
+#[uniffi::export]
+pub fn save_studies(faculty: String, major: Option<String>, program: Option<String>) -> Result<()> {
+    const INVALID: &str = "Lựa chọn khoa, ngành hoặc chương trình không hợp lệ.";
+    let f = FACULTIES
+        .into_iter()
+        .find(|f| f.key == faculty)
+        .ok_or(INVALID)?;
+    let m = match &major {
+        Some(name) => Some(f.majors.iter().copied().find(|m| m.0 == name).ok_or(INVALID)?),
+        None => None,
+    };
+    let p = match &program {
+        Some(key) => Some(
+            PROGRAMS
+                .into_iter()
+                .find(|p| p.key == key && f.offers(m, *p))
+                .ok_or(INVALID)?,
+        ),
+        None => None,
+    };
+    let dir = platform::config_dir();
+    let error = "Không lưu được lựa chọn khoa.";
+    fs::create_dir_all(&dir).map_err(|_| error)?;
+    for (name, value) in [
+        ("faculty", f.key),
+        ("major", m.map_or("", |m| m.0)),
+        ("program", p.map_or("", |p| p.key)),
+    ] {
+        crate::reminders::save(&dir.join(name), value.as_bytes()).map_err(|_| error)?;
+    }
+    Ok(())
+}
+
+#[derive(uniffi::Record)]
+pub struct SiteInfo {
+    pub key: String,
+    pub name: String,
+    pub url: String,
+    pub signed_in: bool,
+}
+
+/// The Courses sites that apply to the saved studies.
+#[uniffi::export]
+pub fn sites() -> Result<Vec<SiteInfo>> {
+    let studies = Studies::saved();
+    crate::synced_sites(&studies, &crate::saved_off())
+        .into_iter()
+        .map(|s| {
+            Ok(SiteInfo {
+                key: s.key.into(),
+                name: s.name.into(),
+                url: s.url.into(),
+                signed_in: login::saved(s)?.is_some(),
+            })
+        })
+        .collect()
+}
+
+fn site(key: &str) -> Result<Site> {
+    SITES
+        .into_iter()
+        .find(|s| s.key == key)
+        .ok_or_else(|| "Không có trang Courses này.".into())
+}
+
+#[derive(uniffi::Record)]
+pub struct LoginRequest {
+    /// Open this in a WebView.
+    pub url: String,
+    /// Catch the navigation to `<scheme>://token=…` and pass it to `finish_login`.
+    pub scheme: String,
+    pub expected: String,
+}
+
+#[uniffi::export]
+pub fn begin_login(site_key: String) -> Result<LoginRequest> {
+    let site = site(&site_key)?;
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "Không tạo được mã phiên.")?;
+    let passport: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    // Moodle launch.php defines the response identifier as MD5(wwwroot + passport).
+    let expected = format!("{:x}", md5::compute(format!("{}{passport}", site.url)));
+    Ok(LoginRequest {
+        url: format!(
+            "{}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport={passport}&urlscheme={}",
+            site.url, site.scheme
+        ),
+        scheme: site.scheme.into(),
+        expected,
+    })
+}
+
+/// Checks the token with Moodle before keeping it.
+#[uniffi::export]
+pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<()> {
+    let site = site(&site_key)?;
+    let token = login::callback(&uri, site.scheme, &expected)
+        .ok_or("Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
+    let info = crate::request(site, &client()?, &token, INFO, None)?;
+    check(&info)?;
+    crate::account(&info)?;
+    login::save(site, &token)?;
+    Ok(())
+}
+
+#[uniffi::export]
+pub fn logout(site_key: String) -> Result<()> {
+    Ok(login::logout(site(&site_key)?)?)
+}
+
+#[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DeadlineStatus {
+    /// Not asked yet; call `statuses`.
+    Pending,
+    Open,
+    Draft,
+    Submitted,
+    Unknown,
+}
+impl From<Status> for DeadlineStatus {
+    fn from(s: Status) -> Self {
+        match s {
+            Status::Pending => Self::Pending,
+            Status::Open => Self::Open,
+            Status::Draft => Self::Draft,
+            Status::Submitted => Self::Submitted,
+            Status::Unknown => Self::Unknown,
+        }
+    }
+}
+#[derive(uniffi::Record)]
+pub struct Link {
+    pub name: String,
+    pub url: String,
+}
+#[derive(uniffi::Record)]
+pub struct Deadline {
+    pub site: String,
+    pub id: u64,
+    pub team: bool,
+    pub quiz: bool,
+    pub title: String,
+    pub course: String,
+    /// Unix seconds.
+    pub due: i64,
+    pub status: DeadlineStatus,
+    pub description: String,
+    /// The Courses page, also the link a reminder carries.
+    pub page: String,
+    pub links: Vec<Link>,
+}
+#[derive(uniffi::Record)]
+pub struct SiteFailure {
+    pub site: String,
+    pub message: String,
+}
+#[derive(uniffi::Record)]
+pub struct Deadlines {
+    /// Unix seconds of the sync these items came from.
+    pub synced: i64,
+    pub items: Vec<Deadline>,
+    pub failures: Vec<SiteFailure>,
+    /// A site did not answer for quizzes, so the list may lack them.
+    pub quiz_missing: bool,
+}
+
+// Moodle times are wall-clock local time in the desktop code.
+fn unix(t: NaiveDateTime) -> i64 {
+    Local
+        .from_local_datetime(&t)
+        .earliest()
+        .map_or_else(|| t.and_utc().timestamp(), |t| t.timestamp())
+}
+fn deadline(i: Item) -> Deadline {
+    Deadline {
+        site: i.site.key.into(),
+        id: i.id,
+        team: i.team,
+        quiz: i.quiz(),
+        due: unix(i.due),
+        status: i.status.into(),
+        title: i.title,
+        course: i.course,
+        description: i.description,
+        page: i.page,
+        links: i
+            .links
+            .into_iter()
+            .map(|(name, url)| Link { name, url })
+            .collect(),
+    }
+}
+fn cache_path() -> PathBuf {
+    platform::data_dir().join("agenda.json")
+}
+
+/// Loads every signed-in site that applies, and keeps the result for `cached_deadlines`.
+#[uniffi::export]
+pub fn deadlines() -> Result<Deadlines> {
+    let studies = Studies::saved();
+    let mut items = vec![];
+    let mut failures = vec![];
+    let mut quiz_missing = false;
+    for site in crate::synced_sites(&studies, &crate::saved_off()) {
+        match agenda::load(site) {
+            Ok(Some(loaded)) => {
+                quiz_missing |= loaded.quiz_missing;
+                items.extend(loaded.items);
+            }
+            Ok(None) => {}
+            Err(message) => failures.push(SiteFailure {
+                site: site.key.into(),
+                message: message.into(),
+            }),
+        }
+    }
+    items.sort_by_key(Item::cursor);
+    let now = Local::now().naive_local();
+    // A failed site keeps nothing, so only cache a complete answer.
+    if failures.is_empty() {
+        let dir = platform::data_dir();
+        let _ = fs::create_dir_all(&dir);
+        let _ = crate::reminders::save(&cache_path(), &agenda::pack(now, &items));
+    }
+    Ok(Deadlines {
+        synced: unix(now),
+        items: items.into_iter().map(deadline).collect(),
+        failures,
+        quiz_missing,
+    })
+}
+
+#[uniffi::export]
+pub fn cached_deadlines() -> Option<Deadlines> {
+    let (synced, items) = agenda::unpack(&fs::read(cache_path()).ok()?)?;
+    Some(Deadlines {
+        synced: unix(synced),
+        items: items.into_iter().map(deadline).collect(),
+        failures: vec![],
+        quiz_missing: false,
+    })
+}
+
+#[derive(uniffi::Record)]
+pub struct StatusRequest {
+    pub id: u64,
+    pub team: bool,
+}
+#[derive(uniffi::Record)]
+pub struct StatusUpdate {
+    pub id: u64,
+    pub status: DeadlineStatus,
+}
+
+/// Asks Moodle whether these items of one site were submitted. Send a few at a time.
+#[uniffi::export]
+pub fn statuses(site_key: String, ids: Vec<StatusRequest>) -> Result<Vec<StatusUpdate>> {
+    let site = site(&site_key)?;
+    let ids = ids.into_iter().map(|r| (r.id, r.team)).collect();
+    Ok(agenda::statuses(site, ids)?
+        .into_iter()
+        .map(|(id, s)| StatusUpdate {
+            id,
+            status: s.into(),
+        })
+        .collect())
+}
+
+/// One reminder pass, as the desktop timer runs every five minutes. Notifies through `Host`.
+#[uniffi::export]
+pub fn run_reminders() -> Result<()> {
+    Ok(crate::reminders::run()?)
+}
+
+#[derive(uniffi::Record)]
+pub struct NoticeInfo {
+    /// Unix seconds.
+    pub at: i64,
+    pub kind: String,
+    pub body: String,
+    pub link: String,
+    pub content: String,
+}
+
+/// Notices already sent, newest first.
+#[uniffi::export]
+pub fn notices() -> Vec<NoticeInfo> {
+    crate::reminders::recent()
+        .into_iter()
+        .map(|(at, kind, body, link, content)| NoticeInfo {
+            at,
+            kind,
+            body,
+            link,
+            content,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct Fake(Mutex<Vec<(String, String)>>);
+    impl platform::Host for Fake {
+        fn read_login(&self, site: String) -> Option<String> {
+            let logins = self.0.lock().unwrap();
+            logins.iter().find(|(s, _)| *s == site).map(|(_, t)| t.clone())
+        }
+        fn save_login(&self, site: String, token: String) -> bool {
+            self.0.lock().unwrap().push((site, token));
+            true
+        }
+        fn clear_login(&self, site: String) -> bool {
+            self.0.lock().unwrap().retain(|(s, _)| *s != site);
+            true
+        }
+        fn notify(&self, _: String, _: String, _: String) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn studies_login_and_sites_go_through_the_host() {
+        let dir = std::env::temp_dir().join(format!("lumus-core-{}", std::process::id()));
+        init(
+            dir.join("config").display().to_string(),
+            dir.join("data").display().to_string(),
+            Arc::new(Fake(Mutex::new(vec![]))),
+        );
+        assert!(!studies().ready);
+        assert!(save_studies("cntt".into(), None, Some("bogus".into())).is_err());
+        // An IT student needs a program before the sites are known.
+        save_studies("cntt".into(), None, None).unwrap();
+        assert!(!studies().ready);
+        save_studies("cntt".into(), Some("Khoa học máy tính".into()), Some("clc".into())).unwrap();
+        let chosen = studies();
+        assert!(chosen.ready);
+        assert_eq!(chosen.program.as_deref(), Some("clc"));
+        let keys: Vec<_> = sites().unwrap().into_iter().map(|s| s.key).collect();
+        // CLC is taught on HCMUS and CTĐA, not FIT.
+        assert_eq!(keys, ["hcmus", "ctda"]);
+
+        let request = begin_login("hcmus".into()).unwrap();
+        assert_eq!(request.scheme, "moodlemobile");
+        let passport = request.url.split("passport=").nth(1).unwrap().split('&').next().unwrap();
+        let expected = format!("{:x}", md5::compute(format!("https://courses.hcmus.edu.vn{passport}")));
+        assert_eq!(request.expected, expected);
+        // A callback for another login is refused before any network call.
+        assert!(finish_login("hcmus".into(), "moodlemobile://token=xyz".into(), expected).is_err());
+        assert!(sites().unwrap().iter().all(|s| !s.signed_in));
+        assert!(begin_login("nope".into()).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+}

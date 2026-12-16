@@ -1,0 +1,77 @@
+// What the shared desktop modules expect from `crate::platform`, answered by the Android app.
+use crate::{Result, Site};
+use std::{path::PathBuf, sync::Arc, sync::OnceLock};
+
+/// Implemented in Kotlin: the login store (Android Keystore) and system notifications.
+#[uniffi::export(with_foreign)]
+pub trait Host: Send + Sync {
+    fn read_login(&self, site: String) -> Option<String>;
+    fn save_login(&self, site: String, token: String) -> bool;
+    fn clear_login(&self, site: String) -> bool;
+    /// `link` is the Courses link of one notice, or empty for a group.
+    fn notify(&self, title: String, body: String, link: String) -> bool;
+}
+
+struct Setup {
+    config: PathBuf,
+    data: PathBuf,
+    host: Arc<dyn Host>,
+}
+static SETUP: OnceLock<Setup> = OnceLock::new();
+
+pub(crate) fn init(config: PathBuf, data: PathBuf, host: Arc<dyn Host>) {
+    // A second init from a restarted activity keeps the first; both point at the same app.
+    let _ = SETUP.set(Setup { config, data, host });
+}
+fn setup() -> &'static Setup {
+    SETUP.get().expect("lumus_core::init was not called")
+}
+fn host() -> &'static dyn Host {
+    setup().host.as_ref()
+}
+
+pub fn config_dir() -> PathBuf {
+    setup().config.clone()
+}
+pub fn data_dir() -> PathBuf {
+    setup().data.clone()
+}
+
+const STORE_ERROR: &str = "Không truy cập được kho đăng nhập của Android.";
+// There is no CourseFlow profile on Android, so the legacy key is always empty.
+pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
+    Ok(if legacy {
+        None
+    } else {
+        host().read_login(site.key.into())
+    })
+}
+pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
+    if legacy || host().clear_login(site.key.into()) {
+        Ok(())
+    } else {
+        Err(STORE_ERROR)
+    }
+}
+pub fn save(site: Site, token: &str) -> Result<()> {
+    if host().save_login(site.key.into(), token.into()) {
+        Ok(())
+    } else {
+        Err(STORE_ERROR)
+    }
+}
+// The app opens the login page in its own WebView and hands the callback to `finish_login`.
+pub fn browser(_site: Site) -> Result<String> {
+    Err("Trên Android, đăng nhập trong ứng dụng.")
+}
+
+pub fn notice_id(notice: &crate::reminders::Notice) -> String {
+    notice.3.clone()
+}
+pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
+    if host().notify(title.into(), body.into(), link.into()) {
+        Ok(())
+    } else {
+        Err("Không gửi được thông báo.")
+    }
+}

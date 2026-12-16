@@ -255,6 +255,8 @@ pub fn run() -> Result<()> {
     let studies = crate::Studies::saved();
     let active = crate::synced_sites(&studies, &crate::saved_off());
     let quiet = prefs.quiet(Local::now().hour());
+    // Exams, news, personal items, Google Calendar and timetables live in the desktop UI for now.
+    #[cfg(not(lumus_mobile))]
     if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
         eprintln!("{e}");
     }
@@ -287,6 +289,7 @@ pub fn run() -> Result<()> {
     if !prefs.has(Enabled) || quiet {
         mask = original_mask;
     }
+    #[cfg(not(lumus_mobile))]
     if studies
         .faculty
         .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some())
@@ -302,6 +305,7 @@ pub fn run() -> Result<()> {
         result = Err(STATE_ERROR);
     }
     // Before the popup, whose failure ends the run; a calendar error never stops reminders.
+    #[cfg(not(lumus_mobile))]
     crate::ui::gcal::background(pending.courses);
     // State is saved only after the popup, so a failed one is retried next run.
     if let Some((title, body)) = summary(&pending.notices) {
@@ -333,6 +337,7 @@ pub fn run() -> Result<()> {
             Local::now().timestamp().to_string().as_bytes(),
         );
     }
+    #[cfg(not(lumus_mobile))]
     if due
         && studies
             .faculty
