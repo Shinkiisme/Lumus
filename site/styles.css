@@ -149,16 +149,40 @@ details[open] .expand { transform: rotate(45deg) scale(.7); }
 .no-js .shot { margin-top: 18px; }
 
 html:has(.viewer[open]) { overflow: hidden; }
-.viewer { background: transparent; border: 0; padding: 0; max-width: none; max-height: none; }
+.viewer {
+  --fit: min(94vw, (100dvh - 96px) * 1375 / 925);
+  /* Centre the close icon in the empty end of the 76px app toolbar. */
+  --inset: max(14px, var(--fit) * 38 / 1375);
+  background: transparent; border: 0; padding: 0; max-width: none; max-height: none;
+}
+.zoom:focus, .shot:focus, .viewer :focus { outline: none; }
+.zoom:focus-visible .icon, .viewer button:focus-visible .icon { color: var(--ink); stroke-width: 2.6; }
+.shot:focus-visible img, .remind .zoom:focus-visible img, .viewer button:focus-visible img { filter: brightness(.96); }
 .viewer::backdrop { background: rgb(6 16 40 / 82%); backdrop-filter: blur(7px); }
 .viewer button { display: block; border: 0; padding: 0; background: transparent; cursor: zoom-in; }
-.viewer form button { margin: 0 0 8px auto; width: 44px; height: 44px; border-radius: 50%; color: white; background: #213253; font: 28px/1 Geist, sans-serif; cursor: pointer; }
-.viewer form button:hover { background: var(--blue); }
-.viewer button:focus-visible { outline: 3px solid #68bcff; outline-offset: -3px; }
-.viewer div { max-width: 96vw; max-height: calc(96dvh - 52px); overflow: auto; border-radius: 12px; }
-.viewer img { width: min(96vw, (96dvh - 52px) * 1375 / 925); max-width: none; }
+.viewer form { position: absolute; top: 0; right: 0; z-index: 1; }
+.viewer form button {
+  display: grid; place-items: center; width: 44px; height: 44px; color: var(--ink); cursor: pointer;
+  --offset: calc(var(--inset) - 22px);
+  margin: max(0px, var(--offset)) max(0px, var(--offset)) 0 0;
+}
+.viewer form .icon {
+  width: clamp(16px, var(--fit) * .026, 22px); height: auto; border-radius: 5px; background: white;
+  translate: max(0px, -1 * var(--offset)) min(0px, var(--offset));
+}
+.viewer form button:hover .icon { color: var(--blue); background: var(--tint); }
+.viewer div { max-width: 94vw; max-height: calc(100dvh - 96px); overflow: auto; border-radius: 12px 12px 0 0; }
+.viewer img { width: var(--fit); max-width: none; }
 .viewer [aria-pressed="true"] { cursor: zoom-out; }
 .viewer [aria-pressed="true"] img { width: max(1100px, 150vw); }
+
+.viewer nav {
+  display: flex; justify-content: center; align-items: center; height: 48px;
+  background: white; border-radius: 0 0 12px 12px; color: var(--ink);
+}
+.viewer nav button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: inherit; cursor: pointer; }
+.viewer nav button:hover { background: var(--tint); color: var(--blue); }
+.viewer output { min-width: 62px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
 
 figcaption {font-size:14px;color:var(--muted);margin-top:22px;text-align:center}
 .demo { color: white; background: #09183d; padding: clamp(66px,8vw,112px) 0; }

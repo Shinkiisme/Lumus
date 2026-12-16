@@ -41,15 +41,36 @@
 
   const viewer = document.querySelector(".viewer");
   if (viewer?.showModal) {
+    viewer.addEventListener("close", () => {
+      if (document.activeElement.matches(".zoom, .shot")) document.activeElement.blur();
+    });
     const image = viewer.querySelector("img");
     const scale = image.parentElement;
+    const shots = [...document.querySelectorAll(".shot, .remind .zoom")];
+    const [previous, next] = viewer.querySelectorAll("nav button");
+    const position = viewer.querySelector("output");
+    let current = 0;
+    const show = (index) => {
+      current = (index + shots.length) % shots.length;
+      const shot = shots[current];
+      scale.setAttribute("aria-pressed", "false");
+      image.src = shot.href;
+      image.alt = shot.querySelector("img").alt;
+      position.value = `${current + 1} / ${shots.length}`;
+    };
+    previous.addEventListener("click", () => show(current - 1));
+    next.addEventListener("click", () => show(current + 1));
+    viewer.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      show(current + (event.key === "ArrowLeft" ? -1 : 1));
+    });
     document.querySelectorAll(".zoom, .shot").forEach((link) => {
       link.addEventListener("click", (event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        image.src = link.href;
-        image.alt = link.querySelector("img").alt;
-        scale.setAttribute("aria-pressed", "false");
+        show(shots.findIndex((shot) => shot.href === link.href));
         viewer.showModal();
       });
     });

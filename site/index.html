@@ -263,8 +263,17 @@
 </main>
 
 <dialog class="viewer" aria-label="Ảnh chụp Lumus">
-  <form method="dialog"><button aria-label="Đóng ảnh" autofocus>×</button></form>
+  <form method="dialog" tabindex="-1" autofocus>
+    <button aria-label="Đóng ảnh">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </form>
   <div><button type="button" aria-label="Phóng to" aria-pressed="false"><img alt=""></button></div>
+  <nav aria-label="Chuyển ảnh">
+    <button type="button" aria-label="Ảnh trước"><svg class="icon" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <output aria-label="Vị trí ảnh"></output>
+    <button type="button" aria-label="Ảnh tiếp theo"><svg class="icon" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </nav>
 </dialog>
 
 <footer class="foot">
