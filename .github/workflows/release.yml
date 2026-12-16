@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus 0.6.3** kiểm tra tác vụ nhắc hạn khi mở ứng dụng và khi gỡ. Windows nhận diện tác vụ trùng sau khi đổi tên máy hoặc tài khoản. Linux và macOS kiểm tra cả tác vụ còn chạy dù đã mất tệp cấu hình. Khi gỡ, Lumus kiểm tra lại hồ sơ và đăng nhập của người dùng hiện tại. Gỡ qua Cài đặt Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong Lumus xoá vĩnh viễn Lumus.app. Bài trên Courses và lịch trên Google vẫn được giữ.
+            **Lumus 0.6.4** khi cài đè trên Linux, tự dọn tiến trình thông báo, socket và liên kết `courseflow`, `moodlemobile` còn sót của bản CourseFlow cũ. Gỡ qua Cài đặt Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong Lumus xoá vĩnh viễn Lumus.app. Bài trên Courses và lịch trên Google vẫn được giữ.
 
             Khi nâng cấp, Lumus dọn tác vụ nhắc CourseFlow cũ và chuyển hồ sơ nếu chưa có hồ sơ Lumus. Nếu có cả hai, chỉ các tệp cũ trùng đường dẫn và nội dung mới bị xoá. Trên macOS, hãy mở Lumus sau khi chép vào Applications.
 

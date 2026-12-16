@@ -121,6 +121,17 @@ if [ ! -e "$units/courseflow-reminders.service" ] &&
     systemctl --user disable --now courseflow-reminders.timer
     rm -f "$units/courseflow-reminders.timer"
 fi
+# Leftovers of the old app: notification waiters running a deleted binary, dead sockets, dead handlers.
+pkill -u "$(id -u)" -f "^$HOME/.local/bin/courseflow-poc --popup " || true
+if ! pgrep -u "$(id -u)" -f "courseflow-poc" >/dev/null; then
+    rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/courseflow.sock" "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/courseflow-mcp.sock"
+fi
+rm -f "$data/systemd/timers/stamp-courseflow-reminders.timer"
+if [ ! -e "$data/applications/io.courseflow.Login.desktop" ]; then
+    for list in "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" "$data/applications/mimeapps.list"; do
+        [ -f "$list" ] && sed -i '/^x-scheme-handler\/\(courseflow\|moodlemobile\)=io\.courseflow\.Login\.desktop;\{0,1\}$/d' "$list"
+    done
+fi
 "$bin" --migrate
 install -Dm644 systemd/lumus-reminders.service "$units/lumus-reminders.service"
 install -Dm644 systemd/lumus-reminders.timer "$units/lumus-reminders.timer"
