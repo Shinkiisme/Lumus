@@ -1,4 +1,4 @@
-// The tab bar that follows the tour, the legal pages' language switch, copy buttons.
+// The tab bar that follows the tour, the demo player, the legal pages' language switch, copy buttons.
 (() => {
   const top = document.querySelector(".top");
   const onScroll = () => top.classList.toggle("scrolled", scrollY > 8);
@@ -29,6 +29,21 @@
     addEventListener("resize", slide);
     document.fonts?.ready.then(slide);
   }
+
+  // The YouTube player loads only once the poster is clicked, from the no-cookie domain.
+  document.querySelectorAll("a.play[data-video]").forEach((a) => {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const frame = document.createElement("iframe");
+      frame.src = `https://www.youtube-nocookie.com/embed/${a.dataset.video}?autoplay=1&rel=0&cc_load_policy=1&hl=vi`;
+      frame.title = "Video giới thiệu CourseFlow";
+      frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      frame.allowFullscreen = true;
+      a.replaceWith(frame);
+      frame.focus();
+    });
+  });
 
   const langs = [...document.querySelectorAll(".lang a")];
   if (langs.length) {
