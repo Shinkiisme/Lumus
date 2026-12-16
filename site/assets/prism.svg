@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 840" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="light" cx=".88" cy=".64" r=".8">
+      <stop stop-color="#b3d6ff"/><stop offset=".56" stop-color="#e2efff"/><stop offset="1" stop-color="#f9fbff"/>
+    </radialGradient>
+    <linearGradient id="ice" x1=".42" y1=".15" x2=".58" y2=".8">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".41" stop-color="#a0d7ff" stop-opacity=".6"/><stop offset=".63" stop-color="#538aff"/><stop offset=".91" stop-color="#1859ef"/><stop offset="1" stop-color="#1448d0"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".09" y2="1">
+      <stop stop-color="#447afa"/><stop offset=".22" stop-color="#b8fcff"/><stop offset=".42" stop-color="#f6ffff"/><stop offset=".8" stop-color="#6fbfff"/><stop offset="1" stop-color="#86eaff"/>
+    </linearGradient>
+    <linearGradient id="end" x2="1" y2=".1">
+      <stop stop-color="#f5faff"/><stop offset=".37" stop-color="#f5faff" stop-opacity=".86"/><stop offset=".76" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur" x="-35%" y="-40%" width="170%" height="180%"><feGaussianBlur stdDeviation="25"/></filter>
+    <path id="wave" d="M-150 780 Q850 1030 1780 28"/>
+  </defs>
+  <path fill="url(#light)" d="M0 0h1600v840H0z"/>
+  <path fill="#8ec2ff" opacity=".65" filter="url(#blur)" d="M150 -42C900 16 1260 260 1670 824V650Q1170 115 150-42"/>
+  <path fill="#fff" opacity=".5" d="M480 0Q1180 100 1600 555V420C1334 223 1170 116 480 0"/>
+  <path fill="url(#ice)" d="M0 793 C850 915 1140 289 1600 93V840H0Z"/>
+  <path fill="url(#edge)" d="M35 803 Q930 975 1640 140Q1050 965 35 803" opacity=".75"/>
+  <path fill="url(#ice)" d="M0 775Q900 1045 1640 216V844H0Z"/>
+  <g fill="none" stroke="white">
+    <use href="#wave" opacity=".65"/>
+    <use href="#wave" transform="translate(15 32)" opacity=".54"/>
+    <use href="#wave" transform="translate(40 65)" opacity=".4"/>
+    <use href="#wave" transform="translate(85 106)" opacity=".4"/>
+  </g>
+  <path fill="url(#edge)" d="M130 839Q1170 960 1640 287Q1230 994 130 839" opacity=".6"/>
+  <path fill="#fff" d="M0 0H1600L850 360Z" opacity=".22"/>
+  <path fill="url(#end)" d="M0 0h1600v840H0z"/>
+</svg>

@@ -17,127 +17,144 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-today" viewBox="0 0 24 24"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M10.5 15.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/></symbol>
   <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M6 2h12M6 22h12M7 2v4a5 5 0 0 0 10 0V2M7 22v-4a5 5 0 0 1 10 0v4"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
   <symbol id="i-exam" viewBox="0 0 24 24"><path d="M9 3h6v3H9zM9 4.5H6a1 1 0 0 0-1 1V21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-3M9 11h6M9 15h6M9 19h3"/></symbol>
   <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2M18 14h-8M15 18h-5M10 6h8v4h-8V6Z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
-  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 4h2"/></symbol>
-  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
 </svg>
 <a class="skip" href="#main">Bỏ qua tới nội dung</a>
 
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/" aria-label="Lumus, trang chủ"><img src="/assets/logo.svg?v=prism" alt="" width="36" height="36"><span>Lumus</span></a>
-    <nav class="tabbar" aria-label="Các trang trong Lumus">
-      <ul class="tabs">
-        <li><a href="#hom-nay" aria-label="Hôm nay" aria-current="true"><svg class="icon"><use href="#i-today"/></svg><span>Hôm nay</span></a></li>
-        <li><a href="#deadline" aria-label="Deadline"><svg class="icon"><use href="#i-hourglass"/></svg><span>Deadline</span></a></li>
-        <li><a href="#mon-hoc" aria-label="Môn học"><svg class="icon"><use href="#i-book"/></svg><span>Môn học</span></a></li>
-        <li><a href="#lich-thi" aria-label="Lịch thi"><svg class="icon"><use href="#i-exam"/></svg><span>Lịch thi</span></a></li>
-        <li><a href="#tin-truong" aria-label="Tin trường"><svg class="icon"><use href="#i-news"/></svg><span>Tin trường</span></a></li>
-      </ul>
-      <span class="ink" aria-hidden="true"></span>
+    <nav class="links" aria-label="Điều hướng chính">
+      <a href="#tinh-nang">Tính năng</a>
+      <a href="#demo">Video</a>
+      <a href="#du-lieu">Quyền riêng tư</a>
+      <a href="https://github.com/Shinkiisme/Lumus">GitHub <svg class="icon up"><use href="#i-arrow"/></svg></a>
     </nav>
-    <a class="button get" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe" aria-label="Tải Lumus cho Windows"><svg class="icon"><use href="#i-download"/></svg><span>Tải cho Windows</span></a>
+    <a class="button get" href="#tai-ve"><svg class="icon"><use href="#i-download"/></svg>Tải Lumus</a>
   </div>
 </header>
-
 <main id="main">
-  <section class="hero" id="hom-nay" aria-labelledby="h-hero">
+  <section class="hero" aria-labelledby="h-hero">
     <div class="wrap">
-      <h1 id="h-hero">Bạn lo học,<br><em>Lumus lo&nbsp;nhớ.</em></h1>
       <div class="intro">
-        <p class="lede">Deadline từ Courses FIT, HCMUS và CTĐA, thời khoá biểu và lịch thi từ Portal, tin trường HCMUS. Lumus gom tất cả về máy bạn và nhắc đúng lúc.</p>
+        <h1 id="h-hero"><span>Bạn lo học,</span> <em>Lumus lo nhớ.</em></h1>
+        <p class="lede">Lumus gom lịch học, lịch thi, deadline và tin trường HCMUS vào một chỗ, rồi nhắc bạn trước hạn.</p>
         <div class="act">
-          <a class="button big" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe"><svg class="icon"><use href="#i-download"/></svg><span>Tải cho Windows</span></a>
-          <p class="also">Miễn phí, mã nguồn mở. Dùng máy khác? <a href="#os-macos">macOS</a> · <a href="#os-linux">Linux</a></p>
+          <a class="button big" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>
+            Tải cho Windows
+          </a>
+          <a href="#demo" class="watch"><svg class="icon"><circle cx="12" cy="12" r="10"/><path d="M10 8.5l5 3.5-5 3.5Z" fill="currentColor" stroke="none"/></svg> Xem video</a>
+        </div>
+        <p class="also">Miễn phí, mã nguồn mở <span>·</span> <a href="#os-macos">macOS</a> <span>·</span> <a href="#os-linux">Linux</a></p>
+      </div>
+      <div class="example" data-ui role="group" aria-label="Thử cập nhật lịch với dữ liệu mẫu">
+        <div class="planner">
+          <div class="planner-top">
+            <b><svg class="icon"><use href="#i-calendar"/></svg> Lịch tuần</b>
+            <span>Tháng 12, 2026</span>
+          </div>
+          <div class="week">
+            <div class="days">
+              <span>T2 <b>14</b></span><span>T3 <b>15</b></span><span>T4 <b>16</b></span><span>T5 <b>17</b></span><span>T6 <b>18</b></span>
+            </div>
+            <div class="times" aria-hidden="true"><span>07:30</span><span>09:30</span><span>11:30</span><span>13:30</span></div>
+            <div class="classes" role="list">
+              <div class="class db" role="listitem" aria-label="Thứ Hai, 7 giờ 30, Cơ sở dữ liệu, phòng E207">Cơ sở<br>dữ liệu<small>E207</small></div>
+              <div class="class extra" role="listitem" aria-label="Thứ Ba, 7 giờ 30, học bù Cơ sở dữ liệu, phòng F104" hidden>Học bù<br>CSDL<small>F104</small></div>
+              <div class="class exam" role="listitem" aria-label="Thứ Tư, 9 giờ 55, thi cuối kỳ">Thi cuối kỳ<small>09:55</small></div>
+              <div class="class code" role="listitem" aria-label="Thứ Năm, 7 giờ 30, Lập trình nâng cao, phòng I.41">Lập trình<br>nâng cao<small>I.41</small></div>
+              <div class="class skills" role="listitem" aria-label="Thứ Sáu, 10 giờ 30, Kỹ năng mềm, phòng E202">Kỹ năng<br>mềm<small>E202</small></div>
+            </div>
+          </div>
+          <span class="sample">Dữ liệu mẫu</span>
+        </div>
+        <div class="update">
+          <img src="/assets/logo.svg?v=prism" alt="" width="42" height="42">
+          <div aria-live="polite" aria-atomic="true">
+            <b>Học bù môn Cơ sở dữ liệu</b>
+            <p>Thứ Ba, 15/12 · 07:30 · F104</p>
+          </div>
+          <button type="button" hidden>Áp dụng</button>
         </div>
       </div>
-      <figure class="window wide">
-        <div class="chrome" aria-hidden="true">
-          <span class="site" style="--i:0"><i></i>courses.fit.hcmus.edu.vn</span>
-          <span class="site" style="--i:1"><i></i>courses.hcmus.edu.vn</span>
-          <span class="site" style="--i:2"><i></i>courses.ctda.hcmus.edu.vn</span>
-          <span class="site" style="--i:3"><i></i>portal4.hcmus.edu.vn</span>
-          <span class="site" style="--i:4"><i></i>hcmus.edu.vn/tin</span>
-          <span class="name"><img src="/assets/logo.svg?v=prism" alt="">Lumus</span>
-        </div>
-        <div class="screens"><img class="on" src="/assets/app/today.webp?v=lumus" width="1375" height="925" alt="Trang Hôm nay: hai bài cần nộp tối nay, thay đổi lịch và thời khoá biểu tuần"></div>
-        <figcaption class="caption">Hôm nay: bài phải nộp, buổi học còn lại, ca thi và thay đổi lịch. Ảnh chụp ứng dụng thật, dùng dữ liệu mẫu.</figcaption>
-      </figure>
     </div>
   </section>
 
-  <section class="section demo" id="demo" aria-labelledby="h-demo">
-    <div class="wrap">
-      <div class="head">
-        <h2 id="h-demo">Xem thử trước khi cài.</h2>
-        <p>Một phút rưỡi, quay từ ứng dụng thật với dữ liệu mẫu: từ trang Hôm nay đến nộp bài, tài liệu, lịch thi và nhắc hạn.</p>
+  <section class="wrap features" id="tinh-nang" aria-labelledby="h-tour">
+    <h2 id="h-tour">Một cửa sổ cho cả học kỳ.</h2>
+    <div class="tour">
+      <div class="topics">
+        <details id="hom-nay" name="features" open>
+          <summary><svg class="icon"><use href="#i-calendar"/></svg>Hôm nay<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Sáng nay học phòng nào? Tối nay nộp bài gì? Mở Lumus để xem buổi học tiếp theo, ca thi, hạn nộp và những thay đổi trong lịch.</p>
+            <a href="/assets/app/today.webp?v=lumus" target="_blank" rel="noopener" class="shot"><img src="/assets/app/today.webp?v=lumus" width="1375" height="925" alt="Trang Hôm nay của Lumus" loading="lazy"></a>
+          </div>
+        </details>
+        <details id="deadline" name="features">
+          <summary><svg class="icon"><use href="#i-hourglass"/></svg>Deadline<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Xem bài từ Courses FIT, HCMUS và CTĐA theo ngày hoặc môn. Tìm không dấu, lọc theo lịch tháng và thêm việc cá nhân.</p>
+            <p>Chọn tệp, xem lại và xác nhận nộp ngay trong Lumus. Bài đã nộp vẫn hiện trong danh sách đến khi hết hạn.</p>
+            <a href="/assets/app/home.webp?v=lumus" target="_blank" rel="noopener" class="shot"><img src="/assets/app/home.webp?v=lumus" width="1375" height="925" alt="Trang Deadline của Lumus" loading="lazy"></a>
+          </div>
+        </details>
+        <details id="mon-hoc" name="features">
+          <summary><svg class="icon"><use href="#i-book"/></svg>Môn học<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Chọn năm học và học kỳ, tìm môn theo tên hoặc mã. Xem email giảng viên, tải tài liệu về máy và nhận báo khi có bản mới trên Courses.</p>
+            <p>Đánh dấu môn đã kết thúc để gỡ các buổi học từ hôm nay khỏi thời khoá biểu và Google Calendar. Lịch thi và hạn nộp vẫn được giữ.</p>
+            <a href="/assets/app/subject.webp?v=lumus" target="_blank" rel="noopener" class="shot"><img src="/assets/app/subject.webp?v=lumus" width="1375" height="925" alt="Chi tiết môn học trong Lumus" loading="lazy"></a>
+          </div>
+        </details>
+        <details id="lich-thi" name="features">
+          <summary><svg class="icon"><use href="#i-exam"/></svg>Lịch thi<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Lấy thời khoá biểu và lịch thi từ Portal HCMUS mỗi học kỳ một lần. Vấn đáp, seminar hay thi riêng mà giảng viên đăng trên diễn đàn cũng vào lịch.</p>
+            <p>Nếu chưa khớp lớp, bạn có thể mở thông báo gốc để đối chiếu rồi tự chọn ca hoặc nhập giờ thi.</p>
+            <a href="/assets/app/exams.webp?v=lumus" target="_blank" rel="noopener" class="shot"><img src="/assets/app/exams.webp?v=lumus" width="1375" height="925" alt="Trang Lịch thi của Lumus" loading="lazy"></a>
+          </div>
+        </details>
+        <details id="tin-truong" name="features">
+          <summary><svg class="icon"><use href="#i-news"/></svg>Tin trường<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Ẩn tin của khoa, chương trình hay khóa khác. Tìm cả trong tệp đính kèm. Bấm chuông để biến hạn trong tin thành một việc cần nhắc.</p>
+            <a href="/assets/app/news.webp?v=lumus" target="_blank" rel="noopener" class="shot"><img src="/assets/app/news.webp?v=lumus" width="1375" height="925" alt="Trang Tin trường của Lumus" loading="lazy"></a>
+          </div>
+        </details>
       </div>
-      <figure class="player">
-        <a class="play" href="https://youtu.be/neYHUSnfYcQ" data-video="neYHUSnfYcQ" aria-label="Phát video giới thiệu Lumus, 1 phút 28 giây">
-          <img src="/assets/app/demo.webp?v=lumus" width="1280" height="720" alt="" loading="lazy">
-          <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 5v14l12.5-7Z"/></svg></span>
-          <span class="len" aria-hidden="true">1:28</span>
+      <figure class="window" aria-label="Ảnh chụp Lumus">
+        <a class="zoom" target="_blank" rel="noopener" href="/assets/app/today.webp?v=lumus" aria-label="Mở ảnh lớn trong thẻ mới">
+          <img src="/assets/app/today.webp?v=lumus" alt="Trang Hôm nay của Lumus" width="1375" height="925" loading="lazy">
+          <svg class="icon"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
         </a>
-        <figcaption class="caption">Video có phụ đề tiếng Việt và được quay trước khi ứng dụng đổi tên thành Lumus. Chỉ khi bạn bấm phát, trang mới tải trình phát của YouTube. <a href="https://youtu.be/neYHUSnfYcQ" rel="noopener">Xem trên YouTube</a></figcaption>
+        <figcaption>Ảnh chụp Lumus với dữ liệu mẫu. Bấm vào ảnh để phóng to.</figcaption>
       </figure>
     </div>
   </section>
 
-  <div class="wrap tour">
-    <figure class="window sticky" aria-label="Cửa sổ Lumus">
-      <div class="chrome" aria-hidden="true"><span class="name shown"><img src="/assets/logo.svg?v=prism" alt="">Lumus</span></div>
-      <div class="screens">
-        <img class="on" data-for="deadline" src="/assets/app/home.webp?v=lumus" width="1375" height="925" alt="Trang Deadline: bài xếp theo ngày, lịch tháng và bộ lọc trạng thái" loading="lazy">
-        <img data-for="mon-hoc" src="/assets/app/subject.webp?v=lumus" width="1375" height="925" alt="Chi tiết môn học: giảng viên và tài liệu từng tuần" loading="lazy">
-        <img data-for="lich-thi" src="/assets/app/exams.webp?v=lumus" width="1375" height="925" alt="Trang Lịch thi: ca thi cuối kỳ, môn chưa xếp ca và lịch tháng" loading="lazy">
-        <img data-for="tin-truong" src="/assets/app/news.webp?v=lumus" width="1375" height="925" alt="Trang Tin trường: tin dành cho bạn, lọc theo chủ đề" loading="lazy">
+  <section class="demo" id="demo" aria-labelledby="h-demo">
+    <div class="wrap">
+      <div>
+        <h2 id="h-demo">Một phút cùng Lumus.</h2>
+        <p>Xem cách tìm phòng học mới, nộp bài và dọn lịch khi kết thúc môn.</p>
+        <p class="note">Dùng dữ liệu mẫu. Có phụ đề tiếng Việt.</p>
       </div>
-      <figcaption class="caption">Ảnh chụp ứng dụng thật, dùng dữ liệu mẫu.</figcaption>
-    </figure>
-
-    <section class="chapter" id="deadline" aria-labelledby="h-deadline">
-      <h2 id="h-deadline">Bài tập của cả ba trang Courses, một danh sách.</h2>
-      <p>Xếp theo ngày hoặc theo môn, lọc theo lịch tháng, tìm không cần gõ dấu. Thêm việc cá nhân với hạn riêng của bạn.</p>
-      <ul>
-        <li>Nộp bài ngay trong app: chọn tệp, xem lại, xác nhận</li>
-        <li>Giữ bài đã nộp đến khi hết hạn</li>
-      </ul>
-      <img class="shot" src="/assets/app/home.webp?v=lumus" width="1375" height="925" alt="Trang Deadline của Lumus" loading="lazy">
-    </section>
-
-    <section class="chapter" id="mon-hoc" aria-labelledby="h-mon-hoc">
-      <h2 id="h-mon-hoc">Tài liệu từng tuần, mở được cả khi mất mạng.</h2>
-      <p>Chọn năm học và học kỳ, tìm môn theo tên hoặc mã. Xem email giảng viên, tải tệp về máy rồi mở bất cứ lúc nào.</p>
-      <ul>
-        <li>Đánh dấu môn đã kết thúc để gỡ các buổi học từ hôm nay khỏi thời khoá biểu và Google Calendar. Lịch thi và hạn nộp vẫn được giữ.</li>
-        <li>Biết khi tệp đã tải có bản mới trên Courses</li>
-      </ul>
-      <img class="shot" src="/assets/app/subject.webp?v=lumus" width="1375" height="925" alt="Chi tiết môn học trong Lumus" loading="lazy">
-    </section>
-
-    <section class="chapter" id="lich-thi" aria-labelledby="h-lich-thi">
-      <h2 id="h-lich-thi">Ca thi của đúng lớp bạn, có phòng.</h2>
-      <p>Lấy thời khoá biểu và lịch thi từ Portal HCMUS mỗi học kỳ một lần. Vấn đáp, seminar hay thi riêng mà giảng viên đăng trên diễn đàn cũng vào lịch.</p>
-      <ul>
-        <li>Môn chưa khớp lớp thì tự chọn ca hoặc nhập giờ</li>
-        <li>Mở lại đúng thông báo gốc để đối chiếu</li>
-      </ul>
-      <img class="shot" src="/assets/app/exams.webp?v=lumus" width="1375" height="925" alt="Trang Lịch thi của Lumus" loading="lazy">
-    </section>
-
-    <section class="chapter" id="tin-truong" aria-labelledby="h-tin-truong">
-      <h2 id="h-tin-truong">Chỉ những tin dành cho bạn.</h2>
-      <p>Ẩn tin của khoa, chương trình hay khóa khác. Tìm cả trong tệp đính kèm. Bấm chuông để biến hạn trong tin thành một việc cần nhắc.</p>
-      <img class="shot" src="/assets/app/news.webp?v=lumus" width="1375" height="925" alt="Trang Tin trường của Lumus" loading="lazy">
-    </section>
-  </div>
+      <div class="player">
+        <video aria-label="Video giới thiệu Lumus" controls preload="none" playsinline poster="/assets/app/demo.webp?v=prism-film" src="/assets/lumus.mp4">
+          <track kind="captions" src="/assets/lumus.vi.vtt" srclang="vi" label="Tiếng Việt">
+          <a href="/assets/lumus.mp4">Tải video</a>
+        </video>
+      </div>
+    </div>
+  </section>
 
   <section class="section" aria-labelledby="h-changes">
     <div class="wrap">
@@ -155,8 +172,7 @@
           <div class="change">
             <small>Đã tự cập nhật</small>
             <b>Kỹ năng mềm</b>
-            <span>Đổi phòng ngày 13/12 → E202</span>
-            <div class="acts" aria-hidden="true"><span>Hoàn tác</span></div>
+            <span>Chuyển sang phòng E202 ngày 18/12</span>
           </div>
         </div>
         <div class="pair">
@@ -169,41 +185,39 @@
             <small>Cần xác nhận</small>
             <b>Cơ sở dữ liệu</b>
             <span>Học bù 15/12, 07:30, F104</span>
-            <div class="acts" aria-hidden="true"><span>Áp dụng</span><span class="no">Bỏ qua</span></div>
           </div>
         </div>
       </div>
       <p class="note">Ví dụ lấy từ dữ liệu mẫu trong ứng dụng.</p>
-
     </div>
   </section>
 
-  <section class="section" aria-labelledby="h-remind">
+  <section class="section reminders" aria-labelledby="h-remind">
     <div class="wrap remind">
       <div>
-        <h2 id="h-remind">Nhắc đúng lúc, kể cả khi đã đóng cửa sổ.</h2>
+        <h2 id="h-remind">Đóng cửa sổ, vẫn nhận lời nhắc.</h2>
         <ul>
           <li>Chọn nhiều mốc nhắc trước hạn nộp và giờ thi</li>
           <li>Báo khi có bài mới, đổi hạn hay đổi lịch thi</li>
           <li>Giờ yên lặng cho lúc bạn không muốn bị làm phiền</li>
           <li>Bấm vào thông báo để mở đúng bài</li>
-          <li>Hạn lúc nửa đêm ghi rõ thuộc đêm nào, ví dụ “tức 24:00 Chủ nhật”</li>
-          <li>Chép lịch sang Google Calendar nếu muốn, một chiều, chỉ lịch do Lumus tạo</li>
+          <li>Ghi rõ hạn nửa đêm thuộc đêm nào</li>
+          <li>Đồng bộ một chiều sang Google Calendar. Lumus chỉ sửa các sự kiện do ứng dụng tạo.</li>
           <li>Cho trợ lý AI chuẩn bị bài qua MCP, mặc định tắt và luôn chờ bạn duyệt</li>
         </ul>
       </div>
       <figure class="window">
-        <div class="screens"><img class="on" src="/assets/app/notifications.webp?v=lumus" width="1375" height="925" alt="Tuỳ chỉnh thông báo: năm nguồn, mốc nhắc và giờ yên lặng" loading="lazy"></div>
+        <a class="zoom" href="/assets/app/notifications.webp?v=lumus" target="_blank" rel="noopener"><img src="/assets/app/notifications.webp?v=lumus" width="1375" height="925" alt="Tuỳ chỉnh thông báo: năm nguồn, mốc nhắc và giờ yên lặng" loading="lazy"></a>
         <figcaption class="caption">Tuỳ chỉnh thông báo trong Cài đặt. Dữ liệu mẫu.</figcaption>
       </figure>
     </div>
   </section>
 
-  <section class="section" aria-labelledby="h-data">
+  <section class="section" id="du-lieu" aria-labelledby="h-data">
     <div class="wrap">
       <div class="head">
         <h2 id="h-data">Dữ liệu ở trên máy bạn.</h2>
-        <p>Lumus không có máy chủ riêng, không quảng cáo, không theo dõi. Mã đăng nhập nằm trong kho khóa của hệ điều hành. Đây là mọi lúc ứng dụng kết nối ra ngoài.</p>
+        <p>Lumus không có máy chủ riêng, không quảng cáo, không theo dõi. Mã đăng nhập nằm trong kho khóa của hệ điều hành. Bảng dưới đây cho biết ứng dụng gửi gì khi kết nối ra ngoài.</p>
       </div>
       <table class="flows">
         <thead><tr><th scope="col">Nơi nhận</th><th scope="col">Khi nào</th><th scope="col">Gửi gì</th></tr></thead>
@@ -223,7 +237,7 @@
   <section class="download" id="tai-ve" aria-labelledby="h-download">
     <div class="wrap">
       <h2 id="h-download">Tải Lumus</h2>
-      <p class="lede">Ứng dụng tự báo khi có bản mới, không tự tải hay tự cài.</p>
+      <p class="lede"><a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.6.0">Có gì mới trong v0.6.0?</a> Lumus sẽ báo khi có bản mới để bạn tự chọn lúc cập nhật.</p>
       <div class="os">
         <div id="os-windows">
           <h3>Windows 10/11</h3>
@@ -243,7 +257,7 @@
           <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh</code><button type="button" data-copy>Chép</button></div>
         </div>
       </div>
-      <p class="fine">Bộ cài chưa được ký số. Nếu Windows SmartScreen chặn, chọn <b>More info → Run anyway</b>. Trên macOS, lần đầu mở vào <b>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật</b> và chọn <b>Vẫn mở</b>. Lumus là dự án cá nhân, không phải sản phẩm chính thức của Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.</p>
+      <p class="fine">Bộ cài chưa được ký số. Nếu Windows SmartScreen chặn, chọn <b>More info → Run anyway</b>. Trên macOS, lần đầu mở vào <b>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật</b> và chọn <b>Vẫn mở</b>. Lumus là dự án cá nhân độc lập với Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.</p>
     </div>
   </section>
 </main>
