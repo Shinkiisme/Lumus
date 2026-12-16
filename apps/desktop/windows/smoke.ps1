@@ -23,8 +23,16 @@ function Invoke-Checked($path, $arguments) {
     if ($process.ExitCode -ne 0) { throw "$path exited with $($process.ExitCode)" }
 }
 
+$legacyTask = "CourseFlow-$env:USERDOMAIN-$env:USERNAME"
+$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument '/c exit'
+Register-ScheduledTask -TaskName $legacyTask -Action $action | Out-Null
+New-Item "$env:APPDATA\CourseFlow" -ItemType Directory -Force | Out-Null
+Set-Content "$env:APPDATA\CourseFlow\upgrade-test" 'keep'
 Invoke-Checked '.\target\Lumus-Setup.exe' ($silent -f "$PWD\target\setup.log")
 try {
+    if (Get-ScheduledTask -TaskName $legacyTask -ErrorAction SilentlyContinue) { throw 'Legacy task left behind' }
+    if ((Get-Content "$env:APPDATA\Lumus\upgrade-test") -ne 'keep' -or
+        (Test-Path "$env:APPDATA\CourseFlow\upgrade-test")) { throw 'Profile migration failed' }
     if (!(Test-Path $exe)) { throw 'Missing Lumus.exe' }
     if (!(Test-Path "$dir\lumus-portal.exe")) { throw 'Missing lumus-portal.exe' }
     python windows/smoke-pdf.py $dir

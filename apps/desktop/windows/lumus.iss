@@ -149,6 +149,12 @@ var
   Code: Integer;
 begin
   if CurStep = ssPostInstall then begin
+    Exec(ExpandConstant('{sys}\schtasks.exe'),
+         ExpandConstant('/Delete /TN "CourseFlow-{%USERDOMAIN}-{%USERNAME}" /F'),
+         '', SW_HIDE, ewWaitUntilTerminated, Code);
+    if not Exec(ExpandConstant('{app}\Lumus.exe'), '--migrate', '', SW_HIDE, ewWaitUntilTerminated, Code)
+       or (Code <> 0) then
+      RaiseException('Không chuyển được hồ sơ CourseFlow. Đóng bản cũ và thử lại.');
     Log('Registering Lumus protocols');
     if not Exec(ExpandConstant('{app}\Lumus.exe'), '--register', '', SW_HIDE, ewWaitUntilTerminated, Code)
        or (Code <> 0) then

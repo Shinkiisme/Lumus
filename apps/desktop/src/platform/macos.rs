@@ -456,16 +456,20 @@ fn ensure_agent() -> Result<()> {
     }
     let exe = std::env::current_exe().map_err(|_| ERROR)?;
     let old = home().join("Library/LaunchAgents/io.courseflow.reminders.plist");
+    let label = format!("{}/io.courseflow.reminders", domain());
+    if launchctl(&["print", &label]) && !launchctl(&["bootout", &label]) {
+        return Err(ERROR);
+    }
     if old.is_file() {
-        let label = format!("{}/io.courseflow.reminders", domain());
-        if launchctl(&["print", &label]) && !launchctl(&["bootout", &label]) {
-            return Err(ERROR);
-        }
         fs::remove_file(old).map_err(|_| ERROR)?;
     }
+    let profile = config_dir();
+    let _ = crate::prune_duplicate(&crate::legacy_dir(&profile), &profile);
     let plist = agent_plist(&exe.to_string_lossy());
     let path = agent_file();
-    if fs::read_to_string(&path).is_ok_and(|found| found == plist) {
+    if fs::read_to_string(&path).is_ok_and(|found| found == plist)
+        && launchctl(&["print", &format!("{}/{AGENT}", domain())])
+    {
         return Ok(());
     }
     fs::create_dir_all(path.parent().ok_or(ERROR)?).map_err(|_| ERROR)?;

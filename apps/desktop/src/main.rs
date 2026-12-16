@@ -405,6 +405,45 @@ fn migrate_dir(dest: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
+// Only prune matching paths. Never descend through links or Windows junctions.
+fn prune_duplicate(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<()> {
+    use std::{fs, io::Read};
+    let a = old.symlink_metadata()?;
+    let b = new.symlink_metadata()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if (a.file_attributes() | b.file_attributes()) & 0x400 != 0 {
+            return Ok(());
+        }
+    }
+    if a.is_dir() && b.is_dir() {
+        for entry in fs::read_dir(old)?.flatten() {
+            let _ = prune_duplicate(&entry.path(), &new.join(entry.file_name()));
+        }
+        // Fails safely if any unique or unreadable files remain.
+        fs::remove_dir(old)?;
+    } else if a.is_file() && b.is_file() && a.len() == b.len() {
+        let mut left = fs::File::open(old)?;
+        let mut right = fs::File::open(new)?;
+        let (mut x, mut y) = ([0; 8192], [0; 8192]);
+        loop {
+            let n = left.read(&mut x)?;
+            right.read_exact(&mut y[..n])?;
+            if x[..n] != y[..n] {
+                return Ok(());
+            }
+            if n == 0 {
+                if right.read(&mut y)? == 0 {
+                    fs::remove_file(old)?;
+                }
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run() -> Result<()> {
     if matches!(
         env::args().nth(1).as_deref(),
@@ -417,6 +456,14 @@ fn run() -> Result<()> {
         }
     }
     match env::args().nth(1).as_deref() {
+        #[cfg(any(windows, target_os = "linux"))]
+        Some("--migrate") => {
+            for path in [platform::config_dir(), platform::data_dir()] {
+                migrate_dir(&path).map_err(|_| "Không chuyển được hồ sơ CourseFlow.")?;
+                let _ = prune_duplicate(&legacy_dir(&path), &path);
+            }
+            Ok(())
+        }
         Some("--mcp") => mcp::bridge::run(),
         Some("--demo") => {
             println!("MÔ PHỎNG NGOẠI TUYẾN • Dữ liệu giả lập");
@@ -645,7 +692,17 @@ mod tests {
             fs::write(old.join("faculty"), "other").unwrap();
             migrate_dir(&new).unwrap();
             assert_eq!(fs::read_to_string(new.join("faculty")).unwrap(), "cntt");
-            assert!(old.join("faculty").exists());
+            for dir in [&old, &new] {
+                fs::create_dir(dir.join("docs")).unwrap();
+                fs::write(dir.join("docs/copy"), [1; 9000]).unwrap();
+            }
+            fs::write(old.join("unique"), "keep").unwrap();
+            fs::write(old.join("faculty"), "math").unwrap();
+            let _ = prune_duplicate(&old, &new);
+            assert!(!old.join("docs").exists());
+            assert!(new.join("docs/copy").exists());
+            assert!(old.join("unique").exists());
+            assert_eq!(fs::read_to_string(old.join("faculty")).unwrap(), "math");
             let mut errors = vec![];
             remove_user_dirs(&new, &new, &mut errors);
             assert!(errors.is_empty(), "{errors:?}");

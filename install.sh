@@ -105,7 +105,9 @@ EOF
 # Retire only files installed by the old per-user package.
 if [ -f "$units/courseflow-reminders.service" ] &&
    grep -Fq '/.local/bin/courseflow-poc" --remind' "$units/courseflow-reminders.service"; then
-    systemctl --user disable --now courseflow-reminders.timer
+    if [ -f "$units/courseflow-reminders.timer" ]; then
+        systemctl --user disable --now courseflow-reminders.timer
+    fi
     systemctl --user stop courseflow-reminders.service
     rm -f "$units/courseflow-reminders.timer" "$units/courseflow-reminders.service" \
         "$data/applications/io.courseflow.Desktop.desktop" "$data/applications/io.courseflow.Login.desktop" \
@@ -113,6 +115,13 @@ if [ -f "$units/courseflow-reminders.service" ] &&
     # Older MCP clients may still launch this path.
     ln -sfn lumus "$HOME/.local/bin/courseflow-poc"
 fi
+if [ ! -e "$units/courseflow-reminders.service" ] &&
+   [ -f "$units/courseflow-reminders.timer" ] &&
+   grep -Eq '^Description=Check (CourseFlow|Lumus) deadlines every five minutes$' "$units/courseflow-reminders.timer"; then
+    systemctl --user disable --now courseflow-reminders.timer
+    rm -f "$units/courseflow-reminders.timer"
+fi
+"$bin" --migrate
 install -Dm644 systemd/lumus-reminders.service "$units/lumus-reminders.service"
 install -Dm644 systemd/lumus-reminders.timer "$units/lumus-reminders.timer"
 systemctl --user daemon-reload
