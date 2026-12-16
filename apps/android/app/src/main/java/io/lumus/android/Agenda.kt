@@ -7,6 +7,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
+import uniffi.lumus_core.PersonalTask
 
 /** A titled run of deadlines on the home list. */
 data class Section(val title: String, val items: List<Deadline>)
@@ -63,6 +64,44 @@ fun sections(items: List<Deadline>, now: Long, zone: ZoneId = ZoneId.systemDefau
     }
     return result
 }
+
+const val PERSONAL = "personal"
+private val typedDue = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")
+
+/** When a personal task is due, as typed (hh:mm dd/mm/yyyy), or null when it does not parse. */
+fun parseDue(text: String, zone: ZoneId = ZoneId.systemDefault()): Long? = try {
+    java.time.LocalDateTime.parse(text, typedDue).atZone(zone).toEpochSecond()
+} catch (_: java.time.format.DateTimeParseException) {
+    null
+}
+
+/** Personal tasks join the deadline list the way the desktop shows them. */
+fun asDeadline(t: PersonalTask): Deadline? = parseDue(t.due)?.let { due ->
+    Deadline(
+        site = PERSONAL, id = t.id, team = false, quiz = false, title = t.title, course = t.course,
+        due = due, status = if (t.done) DeadlineStatus.SUBMITTED else DeadlineStatus.OPEN,
+        description = t.note, page = "", links = emptyList(),
+    )
+}
+
+/** A deadline before 05:00 belongs to the night before, as on the desktop. */
+fun studyDay(at: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate {
+    val t = Instant.ofEpochSecond(at).atZone(zone)
+    return if (t.hour < 5) t.toLocalDate().minusDays(1) else t.toLocalDate()
+}
+
+fun countdown(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(
+        Instant.ofEpochSecond(now).atZone(zone).toLocalDate(),
+        Instant.ofEpochSecond(at).atZone(zone).toLocalDate(),
+    )
+    return if (days == 0L) "Hôm nay" else "Còn $days ngày"
+}
+
+fun clockText(at: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    Instant.ofEpochSecond(at).atZone(zone).format(clock)
+
+fun longDay(d: LocalDate): String = "${weekdays.getValue(d.dayOfWeek)}, ${d.dayOfMonth} tháng ${d.monthValue}"
 
 /** The next few items of one site whose submission state has not been asked yet. */
 fun unchecked(items: List<Deadline>, now: Long, limit: Int = 4): Map<String, List<Deadline>> =

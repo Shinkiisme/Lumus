@@ -1,0 +1,33 @@
+// What the desktop `ui` module hands its children through `use super::*`, without Iced.
+// The children are the desktop files themselves; their Iced parts are behind cfg(not(lumus_mobile)).
+#![allow(dead_code, unused_imports)]
+
+use crate::{
+    FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SAVE_FAILED, SITES, Site,
+    Studies,
+    agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
+    platform, read_optional,
+    reminders::{self, Notice},
+    sites_for,
+};
+use chrono::{Datelike, Local, Months, NaiveDate, NaiveDateTime, Timelike};
+use std::sync::LazyLock;
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
+
+#[path = "../../../desktop/src/adjust.rs"]
+pub(crate) mod adjust;
+#[path = "../../../desktop/src/exams.rs"]
+pub(crate) mod exams;
+#[path = "../../../desktop/src/news.rs"]
+pub(crate) mod news;
+#[path = "../../../desktop/src/personal.rs"]
+pub(crate) mod personal;
+#[path = "../../../desktop/src/portal.rs"]
+pub(crate) mod portal;
+#[path = "../../../desktop/src/school.rs"]
+pub(crate) mod school;
+#[path = "../../../desktop/src/subjects.rs"]
+pub(crate) mod subjects;

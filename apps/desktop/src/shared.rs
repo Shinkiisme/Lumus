@@ -55,7 +55,11 @@ pub(crate) struct Faculty {
     pub(crate) name: &'static str,
     pub(crate) majors: &'static [Major],
 }
-pub(crate) const fn faculty(key: &'static str, name: &'static str, majors: &'static [Major]) -> Faculty {
+pub(crate) const fn faculty(
+    key: &'static str,
+    name: &'static str,
+    majors: &'static [Major],
+) -> Faculty {
     Faculty { key, name, majors }
 }
 // 2026 admissions (tuyensinh.hcmus.edu.vn), plus CLC and Việt – Pháp for older cohorts.
@@ -316,12 +320,13 @@ pub(crate) fn check(data: &Value) -> Result<()> {
     Ok(())
 }
 
-
 pub(crate) fn client() -> Result<Client> {
     client_with_timeout(Duration::from_secs(25))
 }
 pub(crate) fn client_with_timeout(timeout: Duration) -> Result<Client> {
     Client::builder()
+        // hcmus.edu.vn skips its page cache for requests without one, ~3 s instead of 0.1 s.
+        .user_agent(concat!("Lumus/", env!("CARGO_PKG_VERSION")))
         .redirect(Policy::none())
         .timeout(timeout)
         .build()
@@ -334,3 +339,15 @@ pub(crate) fn account(info: &Value) -> Result<u64> {
         .ok_or("Không xác định được tài khoản Moodle.")
 }
 
+pub(crate) fn read_optional<T: serde::de::DeserializeOwned>(
+    path: std::path::PathBuf,
+) -> Result<Option<T>> {
+    const ERR: &str = "Không đọc được dữ liệu đã lưu. Tạm dừng đồng bộ lịch.";
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| ERR),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(ERR),
+    }
+}
+pub(crate) static SAVE_FAILED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);

@@ -41,6 +41,7 @@ impl NewsDraft {
 
 use crate::alerts::{Flag::*, NONE, Preferences, window};
 use agenda::PERSONAL;
+#[cfg(not(lumus_mobile))]
 use iced::widget::column;
 
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
@@ -84,6 +85,11 @@ pub(super) enum Action {
     Delete,
     Cancel,
 }
+// Android edits the same tasks through plain calls.
+#[cfg(lumus_mobile)]
+#[path = "../../android/core/src/book/personal.rs"]
+pub(crate) mod mobile;
+
 fn path() -> std::path::PathBuf {
     platform::data_dir().join("personal.json")
 }
@@ -120,9 +126,11 @@ impl Entry {
     }
 }
 
+#[cfg(not(lumus_mobile))]
 fn msg(a: Action) -> Msg {
     Msg::Personal(a)
 }
+#[cfg(not(lumus_mobile))]
 impl App {
     pub(super) fn remind_news(
         &mut self,
@@ -767,6 +775,7 @@ pub(crate) fn alerts(p: &Preferences, quiet: bool, pending: &mut reminders::Pend
     pending.store(history, &sent)
 }
 
+#[cfg(not(lumus_mobile))]
 #[test]
 fn tasks_from_news_keep_their_post_and_can_be_moved() {
     let mut app = App::new(true).0;
@@ -793,6 +802,7 @@ fn tasks_from_news_keep_their_post_and_can_be_moved() {
     assert!(!app.move_due(9, "17:00 23/12/2099"));
 }
 
+#[cfg(not(lumus_mobile))]
 #[test]
 fn preview_personal_items_survive_reload_and_never_become_assignments() {
     use Action::*;
@@ -829,6 +839,7 @@ fn preview_personal_items_survive_reload_and_never_become_assignments() {
     assert!(app.personal.is_empty());
 }
 
+#[cfg(not(lumus_mobile))]
 #[test]
 fn news_requires_time_and_saves_the_link_only_after_confirmation() {
     use Action::*;
@@ -866,6 +877,7 @@ fn news_requires_time_and_saves_the_link_only_after_confirmation() {
     assert_eq!(app.personal[1].due, "17:00 24/12/2026");
 }
 
+#[cfg(not(lumus_mobile))]
 #[test]
 fn pdf_results_belong_to_the_open_draft_and_preserve_manual_input() {
     use Action::*;

@@ -1,5 +1,6 @@
 // Moodle enrolments are a single index. Only opening a course fetches its contents.
 use super::*;
+#[cfg(not(lumus_mobile))]
 use iced::widget::column;
 use reqwest::{Url, blocking::Client};
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,6 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
 };
-use submission_ui::size;
 
 type Term = (i32, u8);
 const READ: &str = "Không đọc được thông tin môn học.";
@@ -142,7 +142,7 @@ fn course(v: &Value) -> Option<Course> {
         });
     Some(Course {
         id: v["id"].as_u64()?,
-        name: v["fullname"].as_str()?.trim().to_owned(),
+        name: reminders::html_text(v["fullname"].as_str()?),
         short,
         term,
     })
@@ -606,6 +606,7 @@ fn remove_copy(doc: &Doc, dir: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(lumus_mobile))]
 pub(super) fn launch(target: &str) -> Result<()> {
     #[cfg(windows)]
     return platform::open_target(target);
@@ -628,6 +629,7 @@ pub(super) fn launch(target: &str) -> Result<()> {
         }
     }
 }
+#[cfg(not(lumus_mobile))]
 fn open(item: &Saved) -> Result<()> {
     let dir = item.doc.dir(&item.subject);
     let path = item.doc.file(&dir);
@@ -655,6 +657,11 @@ pub(super) fn clear(site: Site) -> Result<()> {
     }
 }
 
+// Android drives this tab through plain calls instead of the Iced state machine.
+#[cfg(lumus_mobile)]
+#[path = "../../android/core/src/book/subjects.rs"]
+pub(crate) mod mobile;
+
 #[derive(Debug, Clone)]
 pub(super) enum Action {
     Reload,
@@ -681,6 +688,16 @@ pub(super) enum Action {
     Delete,
 }
 use Action::*;
+pub(super) fn size(n: u64) -> String {
+    if n >= 1_048_576 {
+        format!("{:.1} MiB", n as f64 / 1_048_576.)
+    } else if n >= 1024 {
+        format!("{:.1} KiB", n as f64 / 1024.)
+    } else {
+        format!("{n} byte")
+    }
+}
+#[cfg(not(lumus_mobile))]
 fn msg(a: Action) -> Msg {
     Msg::Subjects(a)
 }
@@ -787,6 +804,7 @@ impl State {
         }
     }
 }
+#[cfg(not(lumus_mobile))]
 impl App {
     pub(super) fn ensure_subjects(&mut self) -> Task<Msg> {
         if self.page != Page::Agenda || self.guide.step != 0 || !(self.ready() || self.preview) {
@@ -1080,6 +1098,7 @@ impl App {
     }
 }
 
+#[cfg(not(lumus_mobile))]
 impl State {
     fn remove_button(&self, p: Colors, i: usize, all: bool) -> El<'static> {
         if self.confirm == Some((i, all)) {
@@ -1358,6 +1377,7 @@ impl State {
         body
     }
 }
+#[cfg(not(lumus_mobile))]
 impl App {
     pub(super) fn term_notice(&self, p: Colors) -> Option<El<'static>> {
         let state = &self.subjects;
@@ -1609,7 +1629,7 @@ impl App {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(lumus_mobile)))]
 mod tests {
     use super::*;
     use serde_json::json;

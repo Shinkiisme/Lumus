@@ -769,6 +769,7 @@ pub(super) fn preview(data: &portal::Data, now: NaiveDateTime) -> Vec<Adjust> {
     list
 }
 
+#[cfg(not(lumus_mobile))]
 // Changes the AI assistant suggested through MCP, taken out of their queue to wait for the student.
 fn take_proposals(classes: &[Class]) -> Vec<Adjust> {
     let path = platform::data_dir().join(crate::mcp::PROPOSALS);
@@ -821,6 +822,7 @@ fn take_proposals(classes: &[Class]) -> Vec<Adjust> {
         .collect()
 }
 
+#[cfg(not(lumus_mobile))]
 impl App {
     // Reads notices not read before, keeps what they say, and drops changes whose day has passed.
     pub(super) fn scan_changes(&mut self) {
@@ -999,7 +1001,7 @@ impl App {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(lumus_mobile)))]
 mod tests {
     use super::*;
     fn day(m: u32, d: u32) -> NaiveDate {

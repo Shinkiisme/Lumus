@@ -33,6 +33,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -86,11 +88,14 @@ fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
         return
     }
     val (title, actions) = when (screen) {
-        Screen.Home -> "Lumus" to true
+        Screen.Home -> ui.tab.label to true
         Screen.Setup -> "Khoa và chương trình" to false
         Screen.Notices -> "Đã thông báo" to false
         Screen.Settings -> "Cài đặt" to false
+        Screen.Alerts -> "Thông báo" to false
         is Screen.Detail -> "Chi tiết" to false
+        is Screen.Task -> (if (screen.task.id == 0uL) "Thêm việc" else "Việc cá nhân") to false
+        is Screen.Subject -> "Môn học" to false
         is Screen.Login -> "" to false
     }
     Scaffold(
@@ -110,14 +115,38 @@ fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
                 },
             )
         },
+        bottomBar = {
+            if (screen == Screen.Home) NavigationBar {
+                for (tab in Tab.entries) {
+                    NavigationBarItem(
+                        selected = ui.tab == tab,
+                        onClick = { model.selectTab(tab) },
+                        icon = { androidx.compose.material3.Icon(tabIcon(tab), contentDescription = null) },
+                        label = { Text(tab.label, maxLines = 1) },
+                    )
+                }
+            }
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         val inner = Modifier.padding(padding).fillMaxSize()
         when (screen) {
             Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
-            Screen.Home -> HomeScreen(ui, inner, model)
+            Screen.Home -> {
+                AskForNotifications()
+                when (ui.tab) {
+                    Tab.TODAY -> TodayTab(ui, inner, model)
+                    Tab.DEADLINES -> DeadlinesTab(ui, inner, model)
+                    Tab.SUBJECTS -> SubjectsTab(ui, inner, model)
+                    Tab.EXAMS -> ExamsTab(ui, inner, model)
+                    Tab.NEWS -> NewsTab(ui, inner, model)
+                }
+            }
             Screen.Notices -> NoticesScreen(ui, inner, model)
             Screen.Settings -> SettingsScreen(ui, inner, model)
+            Screen.Alerts -> AlertsScreen(ui, inner, model)
+            is Screen.Task -> TaskScreen(screen.task, screen.reminder, ui, inner, model)
+            is Screen.Subject -> SubjectScreen(screen.info, ui, inner, model)
             is Screen.Detail -> DetailScreen(
                 ui.agenda?.items?.firstOrNull { it.site == screen.item.site && it.id == screen.item.id } ?: screen.item,
                 inner,
@@ -188,50 +217,6 @@ fun SetupScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
-    AskForNotifications()
-    val now = System.currentTimeMillis() / 1000
-    val list = remember(ui.agenda, now / 60) { sections(ui.agenda?.items.orEmpty(), now) }
-    PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh() }, modifier = modifier) {
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val missing = ui.sites.filter { !it.signedIn }
-            items(missing, key = { "site-" + it.key }) { site ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Courses ${site.name}", fontWeight = FontWeight.SemiBold)
-                        Text("Chưa đăng nhập. Đăng nhập để Lumus đọc hạn nộp và nhắc bạn.")
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { model.startLogin(site) }) { Text("Đăng nhập") }
-                    }
-                }
-            }
-            ui.agenda?.let { agenda ->
-                item(key = "synced") {
-                    Text(
-                        "Cập nhật lúc ${dueText(agenda.synced)}" +
-                            if (agenda.quizMissing) ". Có trang chưa trả về bài kiểm tra." else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (list.isEmpty() && missing.size < ui.sites.size && !ui.loading) {
-                item(key = "empty") { Text("Không có hạn nộp nào sắp tới.", Modifier.padding(vertical = 24.dp)) }
-            }
-            for (section in list) {
-                item(key = "h-" + section.title) {
-                    Text(section.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-                }
-                items(section.items, key = { it.site + "-" + it.id }) { d ->
-                    DeadlineRow(d) { model.go(Screen.Detail(d)) }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun AskForNotifications() {
     if (Build.VERSION.SDK_INT < 33) return
@@ -244,35 +229,7 @@ private fun AskForNotifications() {
     }
 }
 
-@Composable
-private fun DeadlineRow(d: Deadline, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(d.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(d.course, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(dueText(d.due), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                StatusLabel(d)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusLabel(d: Deadline) {
-    val color = when (d.status) {
-        DeadlineStatus.SUBMITTED -> MaterialTheme.colorScheme.primary
-        DeadlineStatus.UNKNOWN -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Text(
-        (if (d.quiz) "Bài kiểm tra · " else "") + statusText(d.status),
-        style = MaterialTheme.typography.labelMedium,
-        color = color,
-    )
-}
-
-private fun openLink(context: android.content.Context, url: String) {
+fun openLink(context: android.content.Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: android.content.ActivityNotFoundException) {
@@ -350,11 +307,9 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
         }
-        Heading("Nhắc hạn")
-        Text(
-            "Lumus kiểm tra Courses ở chế độ nền khoảng 15 phút một lần khi có mạng. " +
-                "Android có thể kiểm tra thưa hơn khi máy đang tiết kiệm pin.",
-        )
+        Heading("Thông báo")
+        Text("Chọn nguồn thông báo, mốc nhắc trước, giờ yên lặng và khoảng tự cập nhật.")
+        OutlinedButton(onClick = { model.go(Screen.Alerts) }) { Text("Tuỳ chỉnh thông báo") }
     }
 }
 
@@ -398,3 +353,4 @@ fun LoginScreen(site: SiteInfo, request: LoginRequest, onBack: () -> Unit, onTok
         )
     }
 }
+

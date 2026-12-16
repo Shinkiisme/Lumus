@@ -21,6 +21,7 @@ pub(super) struct Document {
     intake: Option<(&'static str, i32)>,
 }
 impl Kind {
+    #[cfg(not(lumus_mobile))]
     pub(super) fn open(self) -> Msg {
         Msg::School(Action::Open(self))
     }
@@ -194,6 +195,7 @@ pub(super) struct State {
     error: Option<&'static str>,
     open_after: bool,
 }
+#[cfg(not(lumus_mobile))]
 impl App {
     fn document(&self, kind: Kind) -> Result<Document> {
         if !self.ready() {

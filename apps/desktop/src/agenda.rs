@@ -280,12 +280,14 @@ pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
                 links: assignment_links(site, a),
                 site,
                 id,
-                title: a["name"].as_str().ok_or("Thiếu tên bài.")?.into(),
-                course: course["fullname"]
-                    .as_str()
-                    .or(course["shortname"].as_str())
-                    .ok_or("Thiếu tên môn.")?
-                    .into(),
+                // Moodle sends names HTML-escaped, so "=>" arrives as "=&gt;".
+                title: reminders::html_text(a["name"].as_str().ok_or("Thiếu tên bài.")?),
+                course: reminders::html_text(
+                    course["fullname"]
+                        .as_str()
+                        .or(course["shortname"].as_str())
+                        .ok_or("Thiếu tên môn.")?,
+                ),
                 due,
                 status: if (a["teamsubmission"] == 0 || a["teamsubmission"] == 1)
                     && a["nosubmissions"] == 0
@@ -374,8 +376,8 @@ pub fn add_quizzes(items: &mut Vec<Item>, site: Site, list: &Value, data: &Value
             site,
             id: id | QUIZ,
             team: false,
-            title: format!("Quiz: {title}"),
-            course: course.into(),
+            title: format!("Quiz: {}", reminders::html_text(title)),
+            course: reminders::html_text(course),
             due: due.with_timezone(&Local).naive_local(),
             status: Status::Pending,
             description: description.join("\n"),
@@ -500,6 +502,26 @@ mod tests {
     fn old_cache_is_ignored() {
         let old = json!([1, [[SITES[0].key, 1, "Lab", "SQL", 2, 0]]]);
         assert!(unpack(&serde_json::to_vec(&old).unwrap()).is_none());
+    }
+
+    #[test]
+    fn names_arrive_html_escaped_and_are_shown_as_text() {
+        let list = json!({"courses":[{"id":1,"fullname":"CSDL &amp; SQL","assignments":[{"id":7,"name":"Lab 1 =&gt; nộp","duedate":1800000000,"nosubmissions":0,"teamsubmission":0}]}]});
+        let mut items = parse(SITES[0], &list).unwrap();
+        add_quizzes(
+            &mut items,
+            SITES[0],
+            &list,
+            &json!({"quizzes":[{"id":7,"course":1,"coursemodule":23,"name":"Ôn &lt;1&gt;","timeclose":1800000000}]}),
+        );
+        assert_eq!(
+            (items[0].title.as_str(), items[0].course.as_str()),
+            ("Lab 1 => nộp", "CSDL & SQL")
+        );
+        assert_eq!(
+            (items[1].title.as_str(), items[1].course.as_str()),
+            ("Quiz: Ôn <1>", "CSDL & SQL")
+        );
     }
 
     #[test]

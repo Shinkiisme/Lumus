@@ -2,6 +2,7 @@ use super::*;
 use crate::{COURSES, INFO, account, check, client, login, request};
 use calamine::{Data, DataType, Range, Reader};
 use chrono::NaiveTime;
+#[cfg(not(lumus_mobile))]
 use iced::widget::column;
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use std::{
@@ -450,6 +451,7 @@ pub(super) fn mask_digits(
     }
     out
 }
+#[cfg(not(lumus_mobile))]
 // Iced advances by the typed digit only. Skip separators inserted by the mask.
 pub(super) fn after_mask(id: &'static str, input: &str, formatted: &str) -> Task<Msg> {
     if formatted.len() > input.len() {
@@ -743,7 +745,7 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
         ) else {
             continue;
         };
-        let name = c["fullname"].as_str().unwrap_or(&code).to_owned();
+        let name = reminders::html_text(c["fullname"].as_str().unwrap_or(&code));
         let (_, guesses) = enrolled.entry(code).or_insert((name, vec![]));
         if !class.is_empty() {
             guesses.push(class)
@@ -775,6 +777,11 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
     }
     Ok((slots, failed))
 }
+
+// Android drives this tab through plain calls instead of the Iced state machine.
+#[cfg(lumus_mobile)]
+#[path = "../../android/core/src/book/exams.rs"]
+pub(crate) mod mobile;
 
 #[derive(Clone, Debug)]
 pub(super) enum Action {
@@ -990,6 +997,7 @@ impl State {
             && !(0..TTL).contains(&Local::now().timestamp().saturating_sub(self.refreshed))
     }
 }
+#[cfg(not(lumus_mobile))]
 impl App {
     fn exam_profile(&self) -> String {
         profile(
@@ -1208,6 +1216,7 @@ impl App {
         Task::none()
     }
 }
+#[cfg(not(lumus_mobile))]
 impl App {
     fn matching_exams(&self, hidden: bool) -> Vec<(&Slot, Option<Exam>)> {
         let query = if self.section == EXAMS {
@@ -1788,7 +1797,7 @@ pub(super) fn scheduled(
         .collect())
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(lumus_mobile)))]
 mod tests {
     use super::*;
     #[test]

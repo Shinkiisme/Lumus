@@ -2,6 +2,7 @@ use super::*;
 #[path = "news_pdf.rs"]
 pub(super) mod pdf;
 use crate::{ADVANCED, CLC, ENGLISH, STANDARD, TALENT, VIET_PHAP};
+#[cfg(not(lumus_mobile))]
 use iced::widget::column;
 use reqwest::Url;
 use std::io::Read;
@@ -691,6 +692,11 @@ fn for_program(text: &str, program: crate::Program) -> Option<bool> {
     )
 }
 
+// Android drives this tab through plain calls instead of the Iced state machine.
+#[cfg(lumus_mobile)]
+#[path = "../../android/core/src/book/news.rs"]
+pub(crate) mod mobile;
+
 #[derive(Clone, Debug)]
 pub(super) enum Action {
     Remind(String),
@@ -797,6 +803,7 @@ impl State {
     }
 }
 
+#[cfg(not(lumus_mobile))]
 impl App {
     pub(super) fn start_news(&mut self) -> Task<Msg> {
         if self.section != NEWS || self.page != Page::Agenda || !self.ready() || self.preview {
@@ -1487,7 +1494,7 @@ pub(crate) fn alerts(
     pending.store(path, &(now, links))
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(lumus_mobile)))]
 mod tests {
     use super::*;
 

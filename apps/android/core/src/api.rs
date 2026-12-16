@@ -79,7 +79,7 @@ pub fn faculties() -> Vec<FacultyInfo> {
         .collect()
 }
 
-fn ready(studies: &Studies) -> bool {
+pub(crate) fn ready(studies: &Studies) -> bool {
     studies
         .faculty
         .is_some_and(|f| f.key != FACULTIES[0].key || studies.program.is_some())
@@ -105,7 +105,13 @@ pub fn save_studies(faculty: String, major: Option<String>, program: Option<Stri
         .find(|f| f.key == faculty)
         .ok_or(INVALID)?;
     let m = match &major {
-        Some(name) => Some(f.majors.iter().copied().find(|m| m.0 == name).ok_or(INVALID)?),
+        Some(name) => Some(
+            f.majors
+                .iter()
+                .copied()
+                .find(|m| m.0 == name)
+                .ok_or(INVALID)?,
+        ),
         None => None,
     };
     let p = match &program {
@@ -264,7 +270,7 @@ pub struct Deadlines {
 }
 
 // Moodle times are wall-clock local time in the desktop code.
-fn unix(t: NaiveDateTime) -> i64 {
+pub(crate) fn unix(t: NaiveDateTime) -> i64 {
     Local
         .from_local_datetime(&t)
         .earliest()
@@ -405,7 +411,10 @@ mod tests {
     impl platform::Host for Fake {
         fn read_login(&self, site: String) -> Option<String> {
             let logins = self.0.lock().unwrap();
-            logins.iter().find(|(s, _)| *s == site).map(|(_, t)| t.clone())
+            logins
+                .iter()
+                .find(|(s, _)| *s == site)
+                .map(|(_, t)| t.clone())
         }
         fn save_login(&self, site: String, token: String) -> bool {
             self.0.lock().unwrap().push((site, token));
@@ -417,6 +426,12 @@ mod tests {
         }
         fn notify(&self, _: String, _: String, _: String) -> bool {
             true
+        }
+        fn pdf_text(&self, _: Vec<u8>, _: u32) -> Option<String> {
+            None
+        }
+        fn ocr_page(&self, _: Vec<u8>, _: u32, _: String) -> Option<String> {
+            None
         }
     }
 
@@ -433,7 +448,12 @@ mod tests {
         // An IT student needs a program before the sites are known.
         save_studies("cntt".into(), None, None).unwrap();
         assert!(!studies().ready);
-        save_studies("cntt".into(), Some("Khoa học máy tính".into()), Some("clc".into())).unwrap();
+        save_studies(
+            "cntt".into(),
+            Some("Khoa học máy tính".into()),
+            Some("clc".into()),
+        )
+        .unwrap();
         let chosen = studies();
         assert!(chosen.ready);
         assert_eq!(chosen.program.as_deref(), Some("clc"));
@@ -443,8 +463,18 @@ mod tests {
 
         let request = begin_login("hcmus".into()).unwrap();
         assert_eq!(request.scheme, "moodlemobile");
-        let passport = request.url.split("passport=").nth(1).unwrap().split('&').next().unwrap();
-        let expected = format!("{:x}", md5::compute(format!("https://courses.hcmus.edu.vn{passport}")));
+        let passport = request
+            .url
+            .split("passport=")
+            .nth(1)
+            .unwrap()
+            .split('&')
+            .next()
+            .unwrap();
+        let expected = format!(
+            "{:x}",
+            md5::compute(format!("https://courses.hcmus.edu.vn{passport}"))
+        );
         assert_eq!(request.expected, expected);
         // A callback for another login is refused before any network call.
         assert!(finish_login("hcmus".into(), "moodlemobile://token=xyz".into(), expected).is_err());

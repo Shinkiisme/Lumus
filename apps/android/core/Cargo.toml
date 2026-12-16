@@ -16,14 +16,18 @@ required-features = ["uniffi/cli"]
 
 [dependencies]
 base64 = "0.22"
+calamine = { version = "0.31", features = ["dates"] }
 chrono = { version = "0.4", features = ["serde"] }
 getrandom = "0.4"
 md5 = "0.8"
 percent-encoding = "2"
+regex-lite = "0.1"
 # rustls, so the Android build needs no OpenSSL.
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+roxmltree = "0.21"
+sha2 = "0.10"
 uniffi = "0.33"
 unicode-normalization = "0.1"
 

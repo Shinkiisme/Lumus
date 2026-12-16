@@ -5,6 +5,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -13,6 +17,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -92,6 +98,55 @@ class AndroidHost(context: Context) : Host {
         } catch (e: SecurityException) {
             Log.w(TAG, "Notification refused", e)
             false
+        }
+    }
+
+    // PdfRenderer needs a seekable file; it lives in the app's cache only while one call runs.
+    private fun <T> withPdf(pdf: ByteArray, read: (PdfRenderer) -> T): T? {
+        val file = File.createTempFile("attachment", ".pdf", app.cacheDir)
+        return try {
+            file.writeBytes(pdf)
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use(read)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "PDF not readable", e)
+            null
+        } finally {
+            file.delete()
+        }
+    }
+
+    override fun pdfText(pdf: ByteArray, pages: UInt): String? = withPdf(pdf) { doc ->
+        (0 until minOf(doc.pageCount, pages.toInt())).joinToString("") { i ->
+            // Text layers can be read from Android 15; older phones go straight to OCR.
+            val text = if (Build.VERSION.SDK_INT >= 35) {
+                doc.openPage(i).use { page -> page.textContents.joinToString("\n") { it.text } }
+            } else {
+                ""
+            }
+            text + "\u000c"
+        }
+    }
+
+    override fun ocrPage(pdf: ByteArray, page: UInt, data: String): String? = withPdf(pdf) { doc ->
+        val index = page.toInt() - 1
+        if (index !in 0 until doc.pageCount) return@withPdf null
+        doc.openPage(index).use { p ->
+            // The long side at 3508 px, as the desktop renders for Tesseract, on white paper.
+            val scale = 3508f / maxOf(p.width, p.height)
+            val bitmap = Bitmap.createBitmap((p.width * scale).toInt(), (p.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.WHITE)
+            p.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+            val tess = TessBaseAPI()
+            try {
+                if (!tess.init(data, "vie")) return@use null
+                tess.setImage(bitmap)
+                tess.getUTF8Text()
+            } finally {
+                tess.recycle()
+                bitmap.recycle()
+            }
         }
     }
 

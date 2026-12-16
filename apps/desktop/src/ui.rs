@@ -52,11 +52,12 @@ mod today;
 #[path = "update.rs"]
 mod update;
 use crate::{
-    FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SITES, Site, Studies,
+    FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SAVE_FAILED, SITES, Site,
+    Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
     icons::icon,
     platform::{self, motion_allowed},
-    preview,
+    preview, read_optional,
     reminders::{self, Notice},
     reveal::{self, Reveal},
     search::{TYPO, score},
@@ -745,15 +746,6 @@ async fn background<T: Send + 'static>(
     result.await.unwrap_or(Err("Tác vụ đồng bộ bị gián đoạn."))
 }
 
-fn read_optional<T: serde::de::DeserializeOwned>(path: std::path::PathBuf) -> Result<Option<T>> {
-    const ERR: &str = "Không đọc được dữ liệu đã lưu. Tạm dừng đồng bộ lịch.";
-    match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| ERR),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(ERR),
-    }
-}
-static SAVE_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn worker<T: Send + 'static>(
     job: impl FnOnce() -> Result<T> + Send + 'static,
     msg: impl Fn(Result<T>) -> Msg + Send + 'static,

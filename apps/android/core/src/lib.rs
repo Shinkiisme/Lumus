@@ -22,5 +22,7 @@ mod shared;
 use shared::*;
 
 mod api;
+mod settings;
+mod ui;
 pub use api::*;
 pub use platform::Host;

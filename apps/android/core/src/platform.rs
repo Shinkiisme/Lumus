@@ -1,8 +1,9 @@
 // What the shared desktop modules expect from `crate::platform`, answered by the Android app.
+pub use crate::login::saved;
 use crate::{Result, Site};
 use std::{path::PathBuf, sync::Arc, sync::OnceLock};
 
-/// Implemented in Kotlin: the login store (Android Keystore) and system notifications.
+/// Implemented in Kotlin: the login store (Android Keystore), system notifications and PDF reading.
 #[uniffi::export(with_foreign)]
 pub trait Host: Send + Sync {
     fn read_login(&self, site: String) -> Option<String>;
@@ -10,6 +11,11 @@ pub trait Host: Send + Sync {
     fn clear_login(&self, site: String) -> bool;
     /// `link` is the Courses link of one notice, or empty for a group.
     fn notify(&self, title: String, body: String, link: String) -> bool;
+    /// The text layer of the first `pages` pages, each followed by a form feed; empty pages
+    /// when the phone cannot read text layers. None when the file is not a readable PDF.
+    fn pdf_text(&self, pdf: Vec<u8>, pages: u32) -> Option<String>;
+    /// Tesseract on page `page` (from 1), with `vie.traineddata` in `<data>/tessdata`.
+    fn ocr_page(&self, pdf: Vec<u8>, page: u32, data: String) -> Option<String>;
 }
 
 struct Setup {
@@ -74,4 +80,11 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
     } else {
         Err("Không gửi được thông báo.")
     }
+}
+
+pub fn pdf_text(pdf: &[u8], pages: u32) -> Option<String> {
+    host().pdf_text(pdf.to_vec(), pages)
+}
+pub fn ocr_page(pdf: &[u8], page: u32, data: &std::path::Path) -> Option<String> {
+    host().ocr_page(pdf.to_vec(), page, data.to_string_lossy().into_owned())
 }

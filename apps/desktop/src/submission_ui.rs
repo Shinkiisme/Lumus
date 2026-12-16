@@ -5,6 +5,7 @@ use crate::{
 };
 use iced::widget::{checkbox, column, text_editor};
 use std::{path::PathBuf, sync::Arc};
+use subjects::size;
 
 #[derive(Clone)]
 pub(super) enum Action {
@@ -79,15 +80,6 @@ pub(super) fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg>
         _ => return None,
     };
     Some(msg(action))
-}
-pub(super) fn size(n: u64) -> String {
-    if n >= 1_048_576 {
-        format!("{:.1} MiB", n as f64 / 1_048_576.)
-    } else if n >= 1024 {
-        format!("{:.1} KiB", n as f64 / 1024.)
-    } else {
-        format!("{n} byte")
-    }
 }
 impl Flow {
     // The group choice only exists on Courses. An AI request never opens the browser itself.

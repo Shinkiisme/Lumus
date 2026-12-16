@@ -28,7 +28,8 @@ pub(super) fn tool(name: &str) -> Option<Command> {
 
 #[cfg(not(target_os = "macos"))]
 pub(super) fn tool(name: &str) -> Option<Command> {
-    #[cfg(target_os = "linux")]
+    // Android has no such tools in /usr/bin, so PDFs there are read without them.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     let path = std::path::PathBuf::from("/usr/bin").join(name);
     #[cfg(windows)]
     let path = {
@@ -216,7 +217,7 @@ fn recognize(bytes: &[u8], page: usize, _: &std::path::Path) -> Result<String> {
     String::from_utf8(text).map_err(|_| PARTIAL)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(lumus_mobile)))]
 fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String> {
     let mut renderer = tool("pdftoppm").ok_or(TOOLS)?;
     let mut engine = tool("tesseract").ok_or(TOOLS)?;
@@ -251,6 +252,18 @@ fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String>
     )
     .ok_or(PARTIAL)?;
     String::from_utf8(text).map_err(|_| PARTIAL)
+}
+
+// Android renders the page and runs Tesseract in the app, with the same Vietnamese model.
+#[cfg(lumus_mobile)]
+fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String> {
+    let model = dir.join("tessdata").join("vie.traineddata");
+    let data = include_bytes!("../assets/vie.traineddata");
+    if fs::read(&model).ok().as_deref() != Some(data.as_slice()) {
+        fs::create_dir_all(dir.join("tessdata")).map_err(|_| PARTIAL)?;
+        reminders::save(&model, data)?;
+    }
+    platform::ocr_page(bytes, page as u32, dir).ok_or(PARTIAL)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -322,14 +335,26 @@ impl Audience {
 struct Scan {
     audience: Audience,
     active: Weak<()>,
+    #[cfg(not(lumus_mobile))]
     send: iced::futures::channel::mpsc::UnboundedSender<Update>,
 }
 impl Scan {
+    #[cfg(not(lumus_mobile))]
     fn active(&self) -> bool {
         self.active.strong_count() > 0 && !self.send.is_closed()
     }
+    #[cfg(not(lumus_mobile))]
     fn progress(&self, s: String) {
         let _ = self.send.unbounded_send(Update::Progress(s));
+    }
+    #[cfg(lumus_mobile)]
+    fn active(&self) -> bool {
+        self.active.strong_count() > 0
+    }
+    // The app polls this while the attachments are read.
+    #[cfg(lumus_mobile)]
+    fn progress(&self, s: String) {
+        *super::mobile::SCAN.lock().unwrap_or_else(|e| e.into_inner()) = s;
     }
     fn read(
         &self,
@@ -361,13 +386,15 @@ impl Scan {
             if !self.active() {
                 return Err(PARTIAL);
             }
+            #[cfg(not(lumus_mobile))]
             let mut extractor = tool("pdftotext").ok_or(TOOLS)?;
             self.progress(format!("Đang tải PDF {}/{}", i + 1, files.len()));
             let Some(bytes) = download(&target(link).ok_or(PARTIAL)?, 12 * 1024 * 1024, 15) else {
                 issue = Some(PARTIAL);
                 continue;
             };
-            let Some(raw) = run(
+            #[cfg(not(lumus_mobile))]
+            let raw = run(
                 extractor.args([
                     "-layout",
                     "-l",
@@ -379,7 +406,11 @@ impl Scan {
                 ]),
                 &bytes,
                 512 * 1024,
-            ) else {
+            );
+            // Pages end with a form feed, as pdftotext prints them.
+            #[cfg(lumus_mobile)]
+            let raw = platform::pdf_text(&bytes, (MAX_PAGES + 1) as u32).map(String::into_bytes);
+            let Some(raw) = raw else {
                 issue = Some(PARTIAL);
                 continue;
             };
@@ -433,6 +464,39 @@ impl Scan {
         }
         Ok((docs, issue.or(truncated.then_some(PARTIAL))))
     }
+}
+
+impl Scan {
+    // None when the reminder was closed before its turn came.
+    fn hints(&self, url: &str, now: NaiveDateTime) -> Option<(Vec<Hint>, Option<&'static str>)> {
+        // Keep requests serial even if another reminder opens while a page is finishing.
+        static LOCK: Mutex<()> = Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.active() {
+            return None;
+        }
+        let (mut found, notice) = match self.read(url, &platform::data_dir()) {
+            Ok((docs, note)) => (hints(docs, now), note),
+            Err(e) => (vec![], Some(e)),
+        };
+        found.sort_by_key(|h| self.audience.rank(&h.quote));
+        Some((found, notice))
+    }
+}
+
+// Reads a post's PDF attachments on the calling thread, for Android.
+#[cfg(lumus_mobile)]
+pub(in crate::ui) fn scan(
+    url: &str,
+    now: NaiveDateTime,
+    audience: Audience,
+) -> (Vec<Hint>, Option<&'static str>) {
+    let keep = std::sync::Arc::new(());
+    let scan = Scan {
+        audience,
+        active: std::sync::Arc::downgrade(&keep),
+    };
+    scan.hints(url, now).unwrap_or_default()
 }
 
 // Accept only rows with two complete dates and an explicit registration label.
@@ -493,6 +557,7 @@ fn hints(docs: Vec<Document>, now: NaiveDateTime) -> Vec<Hint> {
     result
 }
 
+#[cfg(not(lumus_mobile))]
 pub(in crate::ui) fn start(
     url: String,
     active: Weak<()>,
@@ -506,25 +571,16 @@ pub(in crate::ui) fn start(
         send,
     };
     std::thread::spawn(move || {
-        // Keep requests serial even if another reminder opens while a page is finishing.
-        static LOCK: Mutex<()> = Mutex::new(());
-        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        if !scan.active() {
-            return;
+        if let Some((found, notice)) = scan.hints(&url, now) {
+            let _ = scan.send.unbounded_send(Update::Finished(found, notice));
         }
-        let (mut found, notice) = match scan.read(&url, &platform::data_dir()) {
-            Ok((docs, note)) => (hints(docs, now), note),
-            Err(e) => (vec![], Some(e)),
-        };
-        found.sort_by_key(|h| audience.rank(&h.quote));
-        let _ = scan.send.unbounded_send(Update::Finished(found, notice));
     });
     Task::run(recv, move |update| {
         Msg::Personal(personal::Action::Pdf(active.clone(), update))
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(lumus_mobile)))]
 mod tests {
     use super::*;
     #[test]
