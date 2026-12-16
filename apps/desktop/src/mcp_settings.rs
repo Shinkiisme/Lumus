@@ -33,9 +33,11 @@ fn config(preview: bool) -> String {
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
-    let value =
-        serde_json::json!({"mcpServers": {"courseflow": {"command": exe, "args": ["--mcp"]}}});
-    serde_json::to_string_pretty(&value).unwrap_or_default()
+    // Written by hand: serde_json would sort "args" before "command".
+    let exe = serde_json::to_string(&exe).unwrap_or_default();
+    format!(
+        "{{\n  \"mcpServers\": {{\n    \"courseflow\": {{\n      \"command\": {exe},\n      \"args\": [\"--mcp\"]\n    }}\n  }}\n}}"
+    )
 }
 #[derive(Default)]
 pub(super) struct Settings {
@@ -178,5 +180,16 @@ impl App {
         .height(Fill)
         .style(move |_| panel(p.paper, 0))
         .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn config_is_json_with_command_first() {
+        let text = super::config(true);
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["mcpServers"]["courseflow"]["args"][0], "--mcp");
+        assert!(text.find("command").unwrap() < text.find("args").unwrap());
     }
 }
