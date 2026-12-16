@@ -912,6 +912,11 @@ impl App {
     fn alert_changes(&self, fresh: &[Adjust]) {
         use crate::alerts::Flag::*;
         let prefs = &self.alerts.prefs;
+        // Exam times the app filled in by itself are not worth a ping.
+        let fresh: Vec<&Adjust> = fresh
+            .iter()
+            .filter(|a| !(a.kind == Kind::Exam && a.state == State::Applied))
+            .collect();
         let Some(first) = fresh.first() else { return };
         if self.preview
             || !prefs.has(Enabled)

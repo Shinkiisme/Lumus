@@ -100,6 +100,20 @@ begin
   Log('Registered CourseFlow reminders');
 end;
 
+{ Settings, saved data and sign-ins live outside the app folder, so a reinstall would find them. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
+begin
+  if (CurUninstallStep = usUninstall) and not UninstallSilent and
+     (MsgBox('Xoá cả cài đặt, dữ liệu và đăng nhập của CourseFlow trên máy này?' + #13#10 +
+       'Chọn Không để giữ lại cho lần cài sau.', mbConfirmation, MB_YESNO) = IDYES) then
+    if not Exec(ExpandConstant('{app}\CourseFlow.exe'), '--forget', '', SW_HIDE,
+       ewWaitUntilTerminated, Code) or (Code <> 0) then
+      MsgBox('Chưa xoá hết dữ liệu CourseFlow. Có thể xoá tay thư mục CourseFlow trong %APPDATA% và %LOCALAPPDATA%.',
+        mbError, MB_OK);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;

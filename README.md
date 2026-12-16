@@ -13,6 +13,7 @@
   <a href="https://github.com/Shinkiisme/courseflow/releases/latest"><img src="https://img.shields.io/github/v/release/Shinkiisme/courseflow?color=1d5fbf&label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t" alt="Bản mới nhất"></a>
   <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/linux.yml?branch=main&label=Linux&color=1d5fbf" alt="Trạng thái build Linux"></a>
   <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/windows.yml?branch=main&label=Windows&color=1d5fbf" alt="Trạng thái build Windows"></a>
+  <a href="https://github.com/Shinkiisme/courseflow/actions/workflows/macos.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/courseflow/macos.yml?branch=main&label=macOS&color=1d5fbf" alt="Trạng thái build macOS"></a>
   <img src="https://img.shields.io/badge/Rust-2024-1d5fbf?logo=rust&logoColor=white" alt="Rust 2024">
   <img src="https://img.shields.io/badge/GUI-Iced-1d5fbf" alt="Iced">
 </p>
@@ -37,10 +38,18 @@ CourseFlow tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn),
 | Hệ điều hành | Tệp | Cần |
 |---|---|---|
 | **Windows 10/11 64-bit** | [CourseFlow-Setup.exe](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe) | Không cần quyền quản trị |
+| **macOS 12+ (chip Apple)** | [CourseFlow-macOS.dmg](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-macOS.dmg) | Máy Mac M1 trở lên |
 | **Linux x86_64** | [CourseFlow-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
 
 **Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `CourseFlow-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
+**macOS:** mở Terminal và chạy
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install-macos.sh | sh
+```
+
+Script tải bản mới nhất, chép CourseFlow vào `/Applications` (hoặc `~/Applications` nếu không có quyền ghi) rồi mở ứng dụng. Chạy lại để cập nhật. Cũng có thể tải `CourseFlow-macOS.dmg` rồi kéo CourseFlow vào Applications. Ứng dụng chỉ ký ad-hoc, chưa qua Apple, nên khi mở bản tải bằng trình duyệt lần đầu, macOS sẽ chặn. Lúc đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Lần đầu mở, macOS hỏi quyền gửi thông báo. Sau mỗi lần cập nhật, Keychain có thể hỏi lại quyền đọc mã đăng nhập, hãy chọn **Luôn cho phép**. PDF có lớp chữ được đọc bằng PDFKit, bản scan được đọc bằng nhận dạng chữ có sẵn của macOS, nên không cần cài thêm gì. Nếu macOS của bạn chưa nhận dạng được chữ tiếng Việt, bạn vẫn có thể tự nhập hạn.
 
 **Linux:**
 
@@ -68,20 +77,20 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 **Cập nhật:** CourseFlow mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
 
-**Gỡ cài đặt:** vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì.
+**Gỡ cài đặt:** vào **Cài đặt → Gỡ CourseFlow…** rồi xác nhận. Thao tác này cũng xoá tác vụ nhắc hạn, thông tin đăng nhập Courses, cài đặt và dữ liệu đã lưu trên máy. Bài đã nộp trên Courses vẫn còn. Chế độ xem trước không xoá gì. Nếu gỡ trong **Cài đặt → Ứng dụng** của Windows, bộ gỡ sẽ hỏi có xoá cả cài đặt, dữ liệu và đăng nhập không. Chọn **Không** thì lần cài sau vẫn nhận ra bạn. Trên macOS, CourseFlow.app được chuyển vào Thùng rác.
 
 ## Tính năng
 
 | | |
 |---|---|
 | ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Ngày đã xong việc thì hiện buổi học ngày mai kèm giờ và phòng, cùng mục **Làm trước cho tuần này**. Sau 0 giờ, việc tới 5 giờ sáng vẫn tính cho hôm trước. |
-| 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài. |
+| 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tuần lớn tự co giãn để vừa cửa sổ, thẻ buổi học hiện tên, giờ và phòng tùy chỗ trống. Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Ở lịch tháng nhỏ, ngày có buổi học có nền xanh nhạt. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong CourseFlow. Mặc định tắt. |
 | 🏫 **Portal HCMUS** | Mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). App lấy thời khoá biểu và lịch thi của chính bạn: buổi học hiện ở **Hôm nay** và lịch tháng, ca thi Portal (có phòng và địa điểm) thay cho bước ghép ca thi. Tin diễn đàn và tin trường báo nghỉ học, học bù hay đổi phòng được đọc trên máy, còn lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn thành ca thi trong **Lịch thi**: tin rõ ràng tự cập nhật lịch (có **Hoàn tác**), tin chưa chắc chờ bạn xác nhận. Việc tạo từ **Nhắc tôi về tin này** cũng tự dời hạn khi trường đăng tin gia hạn hay điều chỉnh. Bật tắt từng phần trong **Thông báo → Tuỳ chỉnh → Thay đổi lịch**. |
-| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** tự tìm bài kế hoạch giảng dạy và học tập mới nhất của trường (đại trà hoặc đề án, theo chương trình bạn chọn) rồi mở trên trình duyệt. |
-| 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. **Dành cho bạn** ẩn tin của khoa, chương trình hay khóa khác (khóa lấy từ mã số sinh viên trên Courses), ví dụ tin tốt nghiệp khi bạn chưa tới năm cuối. |
+| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. Khi đổi lớp, ca app tự khớp ban đầu được đánh dấu, và **Về ca tự khớp** bỏ lựa chọn đã sửa. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** tự tìm bài kế hoạch giảng dạy và học tập mới nhất của trường (đại trà hoặc đề án, theo chương trình bạn chọn) rồi mở trên trình duyệt. |
+| 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. **Dành cho bạn** ẩn tin của khoa, chương trình hay khóa khác (khóa lấy từ mã số sinh viên trên Courses), ví dụ tin tốt nghiệp khi bạn chưa tới năm cuối (lúc đó chủ đề **Tốt nghiệp** cũng được ẩn). |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
 | 📌 **Ghim và xoá thông báo** | Giữ thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. Xoá riêng từng thông báo khỏi **Gần đây** bằng biểu tượng thùng rác. |
 | 🔄 **Tự làm mới** | Khi cửa sổ đang mở, danh sách bài tự cập nhật sau 5, 10, 15, 30 hoặc 60 phút (chọn trong **Cài đặt → Đồng bộ**, mặc định 5). Tác vụ nhắc hạn nền cũng theo chu kỳ này. |
@@ -89,6 +98,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
 | 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt**. Dòng **Chương trình đào tạo** mở tệp của ngành và khóa bạn trên trang của trường. |
 | 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
+| 📋 **Chép chữ** | Bôi đen nội dung thông báo hoặc mô tả bài tập rồi bấm Ctrl+C (⌘C trên macOS) để chép. |
 | 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
 
 ![Trang Deadline: bài sắp đến hạn xếp theo ngày, lịch tháng và bộ lọc trạng thái (dữ liệu mẫu)](docs/home-light.png)
@@ -122,7 +132,7 @@ Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho 
 
 ![Thông báo gần đây theo ngày, mỗi dòng có nút ghim và xoá, cùng nút Đánh dấu tất cả đã đọc](docs/inbox.png)
 
-CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows). Tác vụ nền thức dậy mỗi 5 phút, nhưng chỉ hỏi Courses khi đủ chu kỳ bạn chọn trong **Cài đặt → Đồng bộ → Tự làm mới mỗi (phút)**. Thanh đồng bộ cho biết lần cập nhật danh sách và lần nhắc hạn nền chạy xong gần nhất. Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
+CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (systemd timer trên Linux, Task Scheduler trên Windows, LaunchAgent trên macOS). Tác vụ nền thức dậy mỗi 5 phút, nhưng chỉ hỏi Courses khi đủ chu kỳ bạn chọn trong **Cài đặt → Đồng bộ → Tự làm mới mỗi (phút)**. Thanh đồng bộ cho biết lần cập nhật danh sách và lần nhắc hạn nền chạy xong gần nhất. Xem thêm cách [tuỳ chỉnh thông báo](apps/desktop/README.md#tuỳ-chỉnh-thông-báo).
 
 ### Phím tắt
 
@@ -135,6 +145,8 @@ CourseFlow kiểm tra Courses khi máy đang bật và bạn đã đăng nhập 
 | **Ctrl+L** | Nhập nội dung bài nộp |
 | **Ctrl+R / Ctrl+D** | Xem lại bài nộp / xem lại bản nháp |
 | **Alt+1 … 4** | Tích các xác nhận trước khi gửi |
+
+Trên macOS dùng **⌘** thay cho **Ctrl** và **Option** thay cho **Alt**, ví dụ **⌘1** hoặc **⌘,**.
 
 <details>
 <summary><b>Lịch thi, Tin trường và đồng bộ</b></summary>
@@ -202,7 +214,7 @@ Trong ứng dụng AI, thêm máy chủ dùng stdio. Giữ CourseFlow đang mở
 }
 ```
 
-Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\CourseFlow\\CourseFlow.exe`.
+Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\CourseFlow\\CourseFlow.exe`. Trên macOS là `/Applications/CourseFlow.app/Contents/MacOS/CourseFlow`.
 
 > [!WARNING]
 > Dữ liệu bạn cho phép đọc có thể được nhà cung cấp AI xử lý. Chỉ bật những quyền cần thiết và đừng dán mật khẩu hay mã đăng nhập vào cấu hình AI. Xem [giới hạn quyền](apps/desktop/README.md#kết-nối-ai-mcp).
@@ -211,12 +223,12 @@ Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Cou
 
 Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem CourseFlow lưu gì trên máy và cách xoá dữ liệu.
 
-- **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
-- **Trên máy**, ứng dụng lưu thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Đăng nhập** qua trình duyệt. CourseFlow lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
+- **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/CourseFlow`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Kế hoạch năm học** và **Chương trình đào tạo** chỉ đọc các trang công khai của trường khi bạn bấm, rồi mở kết quả trên trình duyệt. Không gửi dữ liệu của bạn.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
-- **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `courseflow-portal`. CourseFlow không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Không tự đồng bộ hay giữ phiên.
+- **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `courseflow-portal`. CourseFlow không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên.
 - **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
 - **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.
@@ -231,7 +243,7 @@ cargo run --locked                # chạy thật
 cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
 ```
 
-Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux và Windows. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả hai hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/courseflow/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `courseflow.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/courseflow/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
 
 ## Tác giả
 

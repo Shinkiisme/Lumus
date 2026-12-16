@@ -1,0 +1,675 @@
+use crate::{Result, SITES, Site};
+
+use block2::{DynBlock, RcBlock};
+use core_foundation::{
+    base::TCFType,
+    string::{CFString, CFStringRef},
+    url::{CFURL, CFURLRef},
+};
+use objc2::{
+    AllocAnyThread, define_class, msg_send,
+    rc::{Retained, autoreleasepool},
+    runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject},
+};
+use objc2_app_kit::NSWorkspace;
+use objc2_foundation::{
+    NSArray, NSBundle, NSData, NSDictionary, NSError, NSFileManager, NSHomeDirectory, NSSize,
+    NSString, NSURL, ns_string,
+};
+use objc2_user_notifications::{
+    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
+    UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
+    UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+};
+use std::{
+    fs,
+    io::{Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Mutex, OnceLock, mpsc},
+    time::{Duration, Instant},
+};
+
+const SERVICE: &str = "io.courseflow.Login";
+const HELPER: &str = "io.courseflow.Login";
+const APP: &str = "io.courseflow.Desktop";
+const AGENT: &str = "io.courseflow.reminders";
+const WALLET_ERROR: &str = "Không truy cập được Keychain. Mở lại CourseFlow và cho phép truy cập.";
+const REG_ERROR: &str = "Không đăng ký được liên kết đăng nhập trên máy Mac này.";
+const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
+const NOT_FOUND: i32 = -25300; // errSecItemNotFound
+
+pub fn saved(site: Site) -> Result<Option<String>> {
+    match security_framework::passwords::get_generic_password(SERVICE, site.url) {
+        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| WALLET_ERROR),
+        Err(e) if e.code() == NOT_FOUND => Ok(None),
+        Err(_) => Err(WALLET_ERROR),
+    }
+}
+
+pub fn logout(site: Site) -> Result<()> {
+    match security_framework::passwords::delete_generic_password(SERVICE, site.url) {
+        Err(e) if e.code() != NOT_FOUND => Err(WALLET_ERROR),
+        _ => Ok(()),
+    }
+}
+
+pub fn save(site: Site, token: &str) -> Result<()> {
+    security_framework::passwords::set_generic_password(SERVICE, site.url, token.as_bytes())
+        .map_err(|_| WALLET_ERROR)
+}
+
+pub fn forget() -> Vec<String> {
+    let mut errors = vec![];
+    for site in SITES {
+        if logout(site).is_err() {
+            errors.push(format!("Không xoá được đăng nhập {}.", site.name));
+        }
+    }
+    crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
+    errors
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(NSHomeDirectory().to_string())
+}
+// macOS keeps settings and data of an app in one folder.
+pub fn config_dir() -> PathBuf {
+    home().join("Library/Application Support/CourseFlow")
+}
+pub fn data_dir() -> PathBuf {
+    config_dir()
+}
+
+// CourseFlow.app when this program runs from inside one.
+fn bundle() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let app = exe.parent()?.parent()?.parent()?;
+    (exe.parent()?.ends_with("Contents/MacOS")
+        && app.extension().is_some_and(|e| e == "app")
+        // A quarantined copy runs from a random read-only folder that disappears.
+        && !exe.to_string_lossy().contains("/AppTranslocation/"))
+    .then(|| app.to_owned())
+}
+
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn LSRegisterURL(url: CFURLRef, update: u8) -> i32;
+    fn LSCopyDefaultHandlerForURLScheme(scheme: CFStringRef) -> CFStringRef;
+    fn LSSetDefaultHandlerForURLScheme(scheme: CFStringRef, bundle: CFStringRef) -> i32;
+}
+
+// Claims the scheme for the login helper only when no other app owns it.
+fn register_handler(helper: &Path, scheme: &str) -> Result<()> {
+    let url = CFURL::from_path(helper, true).ok_or(REG_ERROR)?;
+    if unsafe { LSRegisterURL(url.as_concrete_TypeRef(), 1) } != 0 {
+        return Err(REG_ERROR);
+    }
+    let scheme = CFString::new(scheme);
+    let current = unsafe { LSCopyDefaultHandlerForURLScheme(scheme.as_concrete_TypeRef()) };
+    if !current.is_null() {
+        let current = unsafe { CFString::wrap_under_create_rule(current) }.to_string();
+        return if current.eq_ignore_ascii_case(HELPER) {
+            Ok(())
+        } else {
+            Err(TAKEN)
+        };
+    }
+    let id = CFString::new(HELPER);
+    match unsafe {
+        LSSetDefaultHandlerForURLScheme(scheme.as_concrete_TypeRef(), id.as_concrete_TypeRef())
+    } {
+        0 => Ok(()),
+        _ => Err(REG_ERROR),
+    }
+}
+
+// The helper app receives the link from the browser and passes it on through this socket.
+fn login_socket() -> PathBuf {
+    data_dir().join("login.sock")
+}
+
+pub fn browser(site: Site) -> Result<String> {
+    let helper = bundle()
+        .ok_or("Mở CourseFlow từ thư mục Applications để đăng nhập.")?
+        .join("Contents/Helpers/CourseFlow Login.app");
+    if !helper.is_dir() {
+        return Err("Thiếu CourseFlow Login.app. Cài lại CourseFlow.");
+    }
+    register_handler(&helper, site.scheme)?;
+    let path = login_socket();
+    if UnixStream::connect(&path).is_ok() {
+        return Err("Không mở được phiên đăng nhập. Có thể một phiên khác đang chờ.");
+    }
+    fs::create_dir_all(data_dir()).map_err(|_| REG_ERROR)?;
+    let _ = fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).map_err(|_| REG_ERROR)?;
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "Không tạo được mã phiên.")?;
+    let passport = format!("{:032x}", u128::from_le_bytes(bytes));
+    // Moodle launch.php defines the response identifier as MD5(wwwroot + passport).
+    let expected = format!("{:x}", md5::compute(format!("{}{passport}", site.url)));
+    let url = format!(
+        "{}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport={passport}&urlscheme={}",
+        site.url, site.scheme
+    );
+    println!(
+        "Đăng nhập trên Courses {} và cho phép mở CourseFlow. Chờ tối đa 3 phút…",
+        site.name
+    );
+    let (send, links) = mpsc::channel();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut text = String::new();
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            if (&mut stream).take(8192).read_to_string(&mut text).is_ok()
+                && send.send(text).is_err()
+            {
+                break;
+            }
+        }
+    });
+    let result = open_url(&url).and_then(|()| {
+        let deadline = Instant::now() + Duration::from_secs(180);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let link = links.recv_timeout(left).map_err(
+                |_| "Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho CourseFlow.",
+            )?;
+            if let Some(token) = crate::login::callback(link.trim(), site.scheme, &expected) {
+                return Ok(token);
+            }
+        }
+    });
+    // Wakes the accepting thread, so it sees the closed channel and ends.
+    let _ = UnixStream::connect(&path);
+    let _ = fs::remove_file(&path);
+    result
+}
+
+pub fn connect(site: Site) -> Result<()> {
+    crate::authenticated(site, "--login")
+}
+
+pub fn notice_id(notice: &crate::reminders::Notice) -> String {
+    notice.3.clone()
+}
+
+fn wait<T>(receive: &mpsc::Receiver<T>) -> Option<T> {
+    receive.recv_timeout(Duration::from_secs(15)).ok()
+}
+
+fn allowed(center: &UNUserNotificationCenter) -> bool {
+    let (send, receive) = mpsc::channel();
+    let done = RcBlock::new(move |granted: Bool, _: *mut NSError| {
+        let _ = send.send(granted.as_bool());
+    });
+    center.requestAuthorizationWithOptions_completionHandler(
+        UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+        &done,
+    );
+    wait(&receive).unwrap_or(false)
+}
+
+pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
+    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    // A program outside an app bundle cannot use the notification center.
+    if NSBundle::mainBundle().bundleIdentifier().is_none() {
+        let script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run";
+        let ok = Command::new("/usr/bin/osascript")
+            .args(["-e", script, title, body])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        return if ok { Ok(()) } else { Err(ERROR) };
+    }
+    autoreleasepool(|_| {
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        if !allowed(&center) {
+            return Err(
+                "CourseFlow chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo.",
+            );
+        }
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(title));
+        content.setBody(&NSString::from_str(body));
+        content.setSound(Some(&UNNotificationSound::defaultSound()));
+        let info = NSDictionary::from_slices(&[ns_string!("link")], &[&*NSString::from_str(link)]);
+        // SAFETY: the dictionary holds only strings, which notifications can store.
+        unsafe { content.setUserInfo(Retained::cast_unchecked::<NSDictionary>(info).as_ref()) };
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let id = NSString::from_str(&format!("courseflow-{nanos}"));
+        let request =
+            UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
+        let (send, receive) = mpsc::channel();
+        let done = RcBlock::new(move |error: *mut NSError| {
+            let _ = send.send(error.is_null());
+        });
+        center.addNotificationRequest_withCompletionHandler(&request, Some(&done));
+        match wait(&receive) {
+            Some(true) => Ok(()),
+            _ => Err(ERROR),
+        }
+    })
+}
+
+// Links from the notification list and from a second launch reach the window here.
+type Event = Option<String>;
+type Events = (mpsc::Sender<Event>, Mutex<Option<mpsc::Receiver<Event>>>);
+static EVENTS: OnceLock<Events> = OnceLock::new();
+fn events() -> &'static Events {
+    EVENTS.get_or_init(|| {
+        let (send, receive) = mpsc::channel();
+        (send, Mutex::new(Some(receive)))
+    })
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and this class does not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[name = "CourseFlowNotices"]
+    struct Notices;
+
+    unsafe impl NSObjectProtocol for Notices {}
+
+    unsafe impl UNUserNotificationCenterDelegate for Notices {
+        // Banners also show while the window is in front.
+        #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+        fn will_present(
+            &self,
+            _center: &UNUserNotificationCenter,
+            _notification: &UNNotification,
+            done: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+        ) {
+            done.call((UNNotificationPresentationOptions::Banner
+                | UNNotificationPresentationOptions::List
+                | UNNotificationPresentationOptions::Sound,));
+        }
+
+        #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
+        fn did_receive(
+            &self,
+            _center: &UNUserNotificationCenter,
+            response: &UNNotificationResponse,
+            done: &DynBlock<dyn Fn()>,
+        ) {
+            let info = response.notification().request().content().userInfo();
+            let link: Option<Retained<AnyObject>> =
+                unsafe { msg_send![&info, objectForKey: ns_string!("link")] };
+            let link = link
+                .and_then(|l| l.downcast::<NSString>().ok())
+                .map(|l| l.to_string())
+                .unwrap_or_default();
+            let _ = events().0.send(Some(link));
+            done.call(());
+        }
+    }
+);
+
+// Runs once when the window opens, before the notification that launched it is delivered.
+pub fn prepare() {
+    if NSBundle::mainBundle().bundleIdentifier().is_none() {
+        return;
+    }
+    let notices: Retained<Notices> = unsafe { msg_send![Notices::alloc(), init] };
+    let center = UNUserNotificationCenter::currentNotificationCenter();
+    center.setDelegate(Some(ProtocolObject::from_ref(&*notices)));
+    // The center keeps only a weak reference.
+    std::mem::forget(notices);
+    std::thread::spawn(move || {
+        allowed(&UNUserNotificationCenter::currentNotificationCenter());
+        if let Err(e) = ensure_agent() {
+            eprintln!("{e}");
+        }
+    });
+}
+
+static LISTENER: OnceLock<UnixListener> = OnceLock::new();
+fn app_socket() -> PathBuf {
+    data_dir().join("courseflow.sock")
+}
+
+// Some(link) shows that notification, or the list when the link is empty.
+pub fn single_instance(open: Option<&str>) -> Result<bool> {
+    let path = app_socket();
+    if let Ok(mut running) = UnixStream::connect(&path) {
+        let message = open.map(|link| format!("open {link}")).unwrap_or_default();
+        if running.write_all(message.as_bytes()).is_ok() {
+            return Ok(false);
+        }
+    }
+    let _ = fs::create_dir_all(data_dir());
+    let _ = fs::remove_file(&path);
+    if let Ok(listener) = UnixListener::bind(&path) {
+        let _ = LISTENER.set(listener);
+    }
+    Ok(true)
+}
+
+pub fn listen(mut send: impl FnMut(Option<String>)) {
+    let Some(receive) = events().1.lock().ok().and_then(|mut r| r.take()) else {
+        return;
+    };
+    if let Some(listener) = LISTENER.get() {
+        let forward = events().0.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut text = String::new();
+                if stream.read_to_string(&mut text).is_ok() {
+                    let _ = forward.send(text.strip_prefix("open ").map(str::to_string));
+                }
+            }
+        });
+    }
+    for link in receive {
+        send(link);
+    }
+}
+
+pub fn motion_allowed() -> bool {
+    !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+pub fn open_url(link: &str) -> Result<()> {
+    // `open` also starts programs and files, so only web links go through.
+    if !(link.starts_with("https://") || link.starts_with("http://")) {
+        return Err("Không mở được liên kết này.");
+    }
+    match Command::new("/usr/bin/open").arg(link).status() {
+        Ok(s) if s.success() => Ok(()),
+        _ => Err("Không mở được trình duyệt."),
+    }
+}
+
+fn agent_file() -> PathBuf {
+    home().join(format!("Library/LaunchAgents/{AGENT}.plist"))
+}
+fn launchctl(args: &[&str]) -> bool {
+    Command::new("/bin/launchctl")
+        .args(args)
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+fn domain() -> String {
+    format!("gui/{}", unsafe { libc::getuid() })
+}
+
+fn agent_plist(exe: &str) -> String {
+    let exe = exe
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>{AGENT}</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>{exe}</string>
+		<string>--remind</string>
+	</array>
+	<key>StartInterval</key>
+	<integer>300</integer>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>LowPriorityIO</key>
+	<true/>
+</dict>
+</plist>
+"#
+    )
+}
+
+// Checks deadlines every five minutes while the user is logged in, like the Linux timer.
+fn ensure_agent() -> Result<()> {
+    const ERROR: &str = "Không cài được lịch nhắc nền của CourseFlow.";
+    if bundle().is_none() {
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|_| ERROR)?;
+    let plist = agent_plist(&exe.to_string_lossy());
+    let path = agent_file();
+    if fs::read_to_string(&path).is_ok_and(|found| found == plist) {
+        return Ok(());
+    }
+    fs::create_dir_all(path.parent().ok_or(ERROR)?).map_err(|_| ERROR)?;
+    crate::reminders::save(&path, plist.as_bytes()).map_err(|_| ERROR)?;
+    let domain = domain();
+    launchctl(&["bootout", &format!("{domain}/{AGENT}")]);
+    if launchctl(&["bootstrap", &domain, &path.to_string_lossy()]) {
+        Ok(())
+    } else {
+        Err(ERROR)
+    }
+}
+
+pub fn uninstall() -> Vec<String> {
+    let mut errors = forget();
+    let agent = agent_file();
+    let loaded = launchctl(&["print", &format!("{}/{AGENT}", domain())]);
+    if loaded && !launchctl(&["bootout", &format!("{}/{AGENT}", domain())]) {
+        errors.push("Không dừng được lịch nhắc nền.".into());
+    }
+    let library = home().join("Library");
+    for path in [
+        agent.clone(),
+        library.join(format!("Preferences/{APP}.plist")),
+    ] {
+        if fs::remove_file(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
+            errors.push(format!("Không xoá được {}.", path.display()));
+        }
+    }
+    for path in [
+        format!("Caches/{APP}"),
+        format!("HTTPStorages/{APP}"),
+        format!("WebKit/{APP}"),
+        format!("Saved Application State/{APP}.savedState"),
+    ] {
+        let path = library.join(path);
+        if fs::remove_dir_all(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
+            errors.push(format!("Không xoá được {}.", path.display()));
+        }
+    }
+    if let Some(app) = bundle() {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&app.to_string_lossy()));
+        if NSFileManager::defaultManager()
+            .trashItemAtURL_resultingItemURL_error(&url, None)
+            .is_err()
+        {
+            errors.push(format!(
+                "Không chuyển được {} vào Thùng rác.",
+                app.display()
+            ));
+        }
+    }
+    errors
+}
+
+// PDFs are read in a child process, so a broken file cannot take the window down.
+const MAX_PDF: u64 = 12 * 1024 * 1024;
+const NO_PDF: &str = "Không đọc được PDF.";
+
+fn stdin_pdf() -> Result<Retained<objc2_pdf_kit::PDFDocument>> {
+    let mut bytes = Vec::new();
+    std::io::stdin()
+        .take(MAX_PDF + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| NO_PDF)?;
+    if bytes.len() as u64 > MAX_PDF {
+        return Err(NO_PDF);
+    }
+    let data = NSData::with_bytes(&bytes);
+    unsafe { objc2_pdf_kit::PDFDocument::initWithData(objc2_pdf_kit::PDFDocument::alloc(), &data) }
+        .ok_or(NO_PDF)
+}
+
+fn print(text: &str) -> Result<()> {
+    std::io::stdout()
+        .write_all(text.as_bytes())
+        .map_err(|_| NO_PDF)
+}
+
+// Text pieces placed on the page: (top, bottom, left, text), y grows upwards.
+type Piece = (f64, f64, f64, String);
+
+// Puts pieces that share a line side by side, like pdftotext -layout, so a table row stays whole.
+fn lines(mut pieces: Vec<Piece>) -> String {
+    pieces.sort_by(|a, b| (b.0 + b.1).total_cmp(&(a.0 + a.1)));
+    // Top and bottom of the first piece, then each piece with its left edge.
+    type Row = (f64, f64, Vec<(f64, String)>);
+    let mut rows: Vec<Row> = Vec::new();
+    for (top, bottom, left, text) in pieces {
+        let middle = (top + bottom) / 2.;
+        match rows.last_mut() {
+            Some((row_top, row_bottom, row)) if middle <= *row_top && middle >= *row_bottom => {
+                row.push((left, text));
+            }
+            _ => rows.push((top, bottom, vec![(left, text)])),
+        }
+    }
+    let mut out = String::new();
+    for (_, _, mut row) in rows {
+        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let row: Vec<_> = row.into_iter().map(|(_, text)| text).collect();
+        out.push_str(&row.join("   "));
+        out.push('\n');
+    }
+    out
+}
+
+// Same output as `pdftotext -l <last> - -`: each page ends with a form feed.
+pub fn pdftotext() -> Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let last = args
+        .iter()
+        .position(|a| a == "-l")
+        .and_then(|i| args.get(i + 1)?.parse::<usize>().ok())
+        .unwrap_or(usize::MAX);
+    autoreleasepool(|_| {
+        let doc = stdin_pdf()?;
+        let count = unsafe { doc.pageCount() }.min(last);
+        let mut out = String::new();
+        for i in 0..count {
+            let Some(page) = (unsafe { doc.pageAtIndex(i) }) else {
+                continue;
+            };
+            let bounds = unsafe { page.boundsForBox(objc2_pdf_kit::PDFDisplayBox::MediaBox) };
+            let mut pieces = Vec::new();
+            if let Some(all) = unsafe { page.selectionForRect(bounds) } {
+                for line in unsafe { all.selectionsByLine() } {
+                    let Some(text) = (unsafe { line.string() }) else {
+                        continue;
+                    };
+                    let r = unsafe { line.boundsForPage(&page) };
+                    let top = r.origin.y + r.size.height;
+                    pieces.push((top, r.origin.y, r.origin.x, text.to_string()));
+                }
+            }
+            out.push_str(&lines(pieces));
+            out.push('\x0c');
+        }
+        print(&out)
+    })
+}
+
+const VIETNAMESE: &str = "vi-VT";
+
+// Vision reads Vietnamese only on recent macOS versions.
+pub fn ocr_ready() -> bool {
+    autoreleasepool(|_| {
+        let request = objc2_vision::VNRecognizeTextRequest::new();
+        request.setRecognitionLevel(objc2_vision::VNRequestTextRecognitionLevel::Accurate);
+        unsafe { request.supportedRecognitionLanguagesAndReturnError() }
+            .is_ok_and(|list| list.iter().any(|l| l.to_string() == VIETNAMESE))
+    })
+}
+
+// Reads one page of a scanned PDF with Vision, the page number is 1-based.
+pub fn ocr() -> Result<()> {
+    use objc2_vision::{
+        VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel,
+    };
+    let page = std::env::args()
+        .nth(2)
+        .and_then(|p| p.parse::<usize>().ok())
+        .filter(|p| *p > 0)
+        .ok_or(NO_PDF)?;
+    autoreleasepool(|_| {
+        let doc = stdin_pdf()?;
+        let page = unsafe { doc.pageAtIndex(page - 1) }.ok_or(NO_PDF)?;
+        let bounds = unsafe { page.boundsForBox(objc2_pdf_kit::PDFDisplayBox::MediaBox) };
+        // About A4 at 300 dpi, the size the Tesseract path renders at.
+        let scale = 3508. / bounds.size.width.max(bounds.size.height).max(1.);
+        let size = NSSize::new(bounds.size.width * scale, bounds.size.height * scale);
+        let image =
+            unsafe { page.thumbnailOfSize_forBox(size, objc2_pdf_kit::PDFDisplayBox::MediaBox) };
+        let picture =
+            unsafe { image.CGImageForProposedRect_context_hints(std::ptr::null_mut(), None, None) }
+                .ok_or(NO_PDF)?;
+        let request = VNRecognizeTextRequest::new();
+        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+        request.setRecognitionLanguages(&NSArray::from_retained_slice(&[NSString::from_str(
+            VIETNAMESE,
+        )]));
+        request.setUsesLanguageCorrection(true);
+        let handler = unsafe {
+            VNImageRequestHandler::initWithCGImage_options(
+                VNImageRequestHandler::alloc(),
+                &picture,
+                &NSDictionary::new(),
+            )
+        };
+        let base: &VNRequest = &request;
+        let requests = NSArray::from_slice(&[base]);
+        handler
+            .performRequests_error(&requests)
+            .map_err(|_| NO_PDF)?;
+        let mut pieces = Vec::new();
+        for found in request.results().unwrap_or_default() {
+            let Some(best) = found.topCandidates(1).firstObject() else {
+                continue;
+            };
+            let r = unsafe { found.boundingBox() };
+            let top = r.origin.y + r.size.height;
+            pieces.push((top, r.origin.y, r.origin.x, best.string().to_string()));
+        }
+        print(&lines(pieces))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_rows_stay_on_one_line() {
+        let piece = |top: f64, left: f64, text: &str| (top, top - 10., left, text.to_owned());
+        let text = lines(vec![
+            piece(100., 300., "20/12/2026"),
+            piece(80., 0., "Hết hạn"),
+            piece(101., 0., "Đăng ký học phần"),
+            piece(99., 150., "15/12/2026"),
+        ]);
+        assert_eq!(
+            text,
+            "Đăng ký học phần   15/12/2026   20/12/2026\nHết hạn\n"
+        );
+    }
+
+    #[test]
+    fn agent_runs_the_reminder_every_five_minutes() {
+        let plist = agent_plist("/Applications/A&B.app/Contents/MacOS/CourseFlow");
+        assert!(
+            plist.contains("<string>/Applications/A&amp;B.app/Contents/MacOS/CourseFlow</string>")
+        );
+        assert!(plist.contains("<integer>300</integer>"));
+        assert!(plist.contains("<string>--remind</string>"));
+    }
+}

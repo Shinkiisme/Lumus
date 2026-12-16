@@ -49,6 +49,17 @@ fn lanes(blocks: &[Block]) -> Vec<Vec<&Block>> {
     }
     lanes
 }
+// "Lập trình hướng đối tượng - CQ2024/21" reads as the course; the class code is noise here.
+fn short_name(name: &str) -> &str {
+    match name.rsplit_once(" - ") {
+        Some((course, class))
+            if !class.contains(' ') && class.chars().any(|c| c.is_ascii_digit()) =>
+        {
+            course
+        }
+        _ => name,
+    }
+}
 fn hours_of(t: NaiveTime) -> f32 {
     t.hour() as f32 + t.minute() as f32 / 60.
 }
@@ -186,10 +197,11 @@ impl App {
             }
         );
         let time = time.trim_end_matches('–').to_owned();
+        let name = short_name(&b.title);
         let title = match b.kind {
-            Kind::Off => format!("Nghỉ: {}", b.title),
-            Kind::Exam => format!("Thi: {}", b.title),
-            Kind::Lesson => b.title.clone(),
+            Kind::Off => format!("Nghỉ: {name}"),
+            Kind::Exam => format!("Thi: {name}"),
+            Kind::Lesson => name.to_owned(),
         };
         let mut about = time.clone();
         if !b.detail.is_empty() {
@@ -204,17 +216,28 @@ impl App {
             )
         };
         let body: El = if big {
-            let mut words = column![
-                label(title.clone(), 12, ink)
-                    .font(BOLD)
-                    .wrapping(text::Wrapping::Word)
-            ]
-            .spacing(1);
-            if height >= 36. {
-                words = words.push(label(about.clone(), 11, soft).wrapping(text::Wrapping::None));
+            // As much as the block has room for: the name, then when and where, then all of it.
+            let one = text::Wrapping::None;
+            let words = if height < 30. {
+                column![label(title.clone(), 11, ink).font(BOLD).wrapping(one)]
+            } else if height < 50. {
+                column![
+                    label(title.clone(), 12, ink).font(BOLD).wrapping(one),
+                    label(about.clone(), 11, soft).wrapping(one)
+                ]
+            } else {
+                let mut words = column![
+                    label(title.clone(), 12, ink).font(BOLD),
+                    label(time, 11, soft)
+                ];
+                if !b.detail.is_empty() {
+                    words = words.push(label(b.detail.clone(), 11, soft));
+                }
+                words
             }
+            .spacing(1);
             container(words)
-                .padding([3, 6])
+                .padding([if height < 30. { 2 } else { 3 }, 6])
                 .width(Fill)
                 .height(height)
                 .clip(true)
@@ -228,7 +251,7 @@ impl App {
                 .into()
         };
         let caption = container(column![
-            label(title, 13, p.ink).font(BOLD),
+            label(title.replace(name, &b.title), 13, p.ink).font(BOLD),
             label(about, 12, p.muted)
         ])
         .padding([6, 10])
@@ -448,7 +471,7 @@ impl App {
             p
         };
         let body = if week {
-            self.planner_week(q, &items, compact, height)
+            self.planner_week(q, &items, compact)
         } else {
             self.planner_month(q, &items, height - 120., compact)
         };
@@ -462,26 +485,12 @@ impl App {
             })
             .into()
     }
-    fn planner_week<'a>(
-        &self,
-        p: Colors,
-        items: &[&'a Item],
-        compact: bool,
-        height: f32,
-    ) -> El<'a> {
+    fn planner_week<'a>(&'a self, p: Colors, items: &[&'a Item], compact: bool) -> El<'a> {
         let gutter_w: f32 = if compact { 34. } else { 52. };
         let days = self.week_days();
         let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
-        let (from, to) = span(&blocks);
-        // The hours stretch to fill the planner, and scroll once they would be too thin to read.
-        let lane_rows = days
-            .iter()
-            .map(|&d| Self::due_on(items, d).len().min(4))
-            .max()
-            .unwrap_or(0) as f32;
-        let room = height - 200. - lane_rows * if compact { 26. } else { 44. };
-        let hour = (room / (to - from) as f32).clamp(40., 72.).floor();
-        let rule = || {
+        let span = span(&blocks);
+        let rule = move || {
             container(space())
                 .width(1)
                 .height(Fill)
@@ -493,23 +502,6 @@ impl App {
                 .width(gutter_w)
                 .padding(padding::top(4)),
         );
-        let mut grid = Row::new().width(Fill);
-        let mut gutter = Column::new().width(gutter_w);
-        for h in from..to {
-            gutter = gutter.push(
-                container(label(
-                    if compact {
-                        format!("{h}")
-                    } else {
-                        format!("{h:02}:00")
-                    },
-                    11,
-                    p.muted,
-                ))
-                .height(hour),
-            );
-        }
-        grid = grid.push(container(gutter).padding(padding::top(-7.)));
         for (n, &day) in days.iter().enumerate() {
             let today = day == self.now.date();
             let name = if compact { SHORT[n] } else { weekday(day) };
@@ -546,25 +538,59 @@ impl App {
                 );
             }
             lane = lane.push(rule().height(Fill)).push(chips);
-            let tint = if today {
-                p.blue.scale_alpha(0.035)
-            } else {
-                CLEAR
-            };
-            grid = grid.push(rule().height((to - from) as f32 * hour)).push(
-                container(self.day_column(p, day, &blocks[n], (from, to), hour, true))
-                    .width(Fill)
-                    .style(move |_| panel(tint, 0)),
-            );
         }
         let lane = container(lane.height(iced::Length::Shrink)).padding([6, 0]);
+        // The hours share whatever height is left, so the week fits without scrolling
+        // until an hour would be too thin to read.
+        let grid = widget::responsive(move |size| {
+            const PAD: f32 = 8.;
+            let (from, to) = span;
+            let fit = ((size.height - 2. * PAD) / (to - from) as f32).floor();
+            let hour = fit.max(26.);
+            let mut gutter = Column::new().width(gutter_w);
+            for h in from..to {
+                gutter = gutter.push(
+                    container(label(
+                        if compact {
+                            format!("{h}")
+                        } else {
+                            format!("{h:02}:00")
+                        },
+                        11,
+                        p.muted,
+                    ))
+                    .height(hour),
+                );
+            }
+            let mut grid = Row::new()
+                .width(Fill)
+                .push(container(gutter).padding(padding::top(-7.)));
+            for (n, &day) in days.iter().enumerate() {
+                let tint = if day == self.now.date() {
+                    p.blue.scale_alpha(0.035)
+                } else {
+                    CLEAR
+                };
+                grid = grid.push(rule().height((to - from) as f32 * hour)).push(
+                    container(self.day_column(p, day, &blocks[n], span, hour, true))
+                        .width(Fill)
+                        .style(move |_| panel(tint, 0)),
+                );
+            }
+            let grid = container(grid).padding([PAD, 0.]);
+            if hour > fit {
+                quiet_scroll(grid).height(Fill).into()
+            } else {
+                grid.into()
+            }
+        });
         column![
             head,
             line(p.line),
             lane,
             line(p.line),
             space().height(8),
-            quiet_scroll(container(grid).padding(padding::top(8).bottom(8))).height(Fill)
+            grid
         ]
         .into()
     }
@@ -611,7 +637,13 @@ impl App {
         let next = m.checked_add_months(Months::new(1)).unwrap_or(m);
         let weeks = ((next - start).num_days() + 6) / 7;
         let cell = (room / weeks as f32 - 1.).max(if compact { 64. } else { 84. });
+        // Wide cells wrap and grow; narrow ones keep one line each and count the rest.
         let lines_fit = (((cell - 30.) / 19.).floor() as usize).max(1);
+        let wrap = if compact {
+            text::Wrapping::None
+        } else {
+            text::Wrapping::WordOrGlyph
+        };
         let mut names = Row::new();
         for (n, short) in SHORT.iter().enumerate() {
             let name = if compact {
@@ -627,7 +659,8 @@ impl App {
         }
         let mut grid = column![names, space().height(6), line(p.line)];
         for w in 0..weeks {
-            let mut row_ = Row::new().height(cell);
+            let mut row_ = Row::new().width(Fill);
+            let mut ground = Row::new().width(Fill).height(Fill);
             for d in 0..7 {
                 let day = start + Days::new((w * 7 + d) as u64);
                 let inside = day.month() == m.month();
@@ -651,30 +684,45 @@ impl App {
                 let mut entries = Column::new().spacing(1).width(Fill);
                 let mut lines = vec![];
                 for (at, name, _) in self.exams_on(day) {
+                    let name = short_name(name);
                     let words = if compact {
                         name.to_owned()
                     } else {
                         format!("{} {name}", at.format("%H:%M"))
                     };
                     lines.push(
-                        container(
-                            label(words, 11, p.paper)
-                                .font(BOLD)
-                                .wrapping(text::Wrapping::None),
-                        )
-                        .padding([2, 6])
-                        .width(Fill)
-                        .clip(true)
-                        .style(move |_| panel(p.ink, 4))
-                        .into(),
+                        container(label(words, 11, p.paper).font(BOLD).wrapping(wrap))
+                            .padding([2, 6])
+                            .width(Fill)
+                            .clip(true)
+                            .style(move |_| panel(p.ink, 4))
+                            .into(),
                     );
                 }
                 for i in Self::due_on(items, day) {
-                    lines.push(self.due_chip(p, i, compact, false));
+                    lines.push(self.due_chip(p, i, compact, !compact));
                 }
-                let held = self.lessons_on(day).iter().filter(|l| !l.off).count();
+                let lessons: Vec<_> = self
+                    .lessons_on(day)
+                    .into_iter()
+                    .filter(|l| !l.off)
+                    .collect();
+                let held = lessons.len();
+                // In a wide cell each lesson is named, in the lesson wash, after what is due.
+                if !compact {
+                    for l in &lessons {
+                        let words = format!("{} {}", l.start.format("%H:%M"), short_name(l.name));
+                        lines.push(
+                            container(label(words, 11, p.ink).wrapping(wrap))
+                                .padding([2, 6])
+                                .width(Fill)
+                                .style(move |_| panel(lesson_tint(p), 4))
+                                .into(),
+                        );
+                    }
+                }
                 let total = lines.len();
-                let shown = if total > lines_fit {
+                let shown = if compact && total > lines_fit {
                     lines_fit - 1
                 } else {
                     total
@@ -686,9 +734,7 @@ impl App {
                     entries = entries.push(label(format!("+{} nữa", total - shown), 11, p.blue));
                 }
                 let mut top = row![number].align_y(Center).spacing(6);
-                if held > 0 && !compact {
-                    top = top.push(label(format!("{held} buổi học"), 11, p.muted));
-                } else if held > 0 {
+                if held > 0 && compact {
                     top = top.push(
                         container(space())
                             .width(12)
@@ -696,10 +742,18 @@ impl App {
                             .style(move |_| panel(p.blue.scale_alpha(0.3), MARK / 2)),
                     );
                 }
-                let body = column![top, entries].spacing(4).padding([5, 5]);
-                let faded = if inside { 1. } else { 0.55 };
+                // At least the cell's share of the height; a full day makes its week taller.
                 row_ = row_.push(
-                    button(body)
+                    row![
+                        space().height(cell),
+                        column![top, entries].spacing(4).padding([5, 5]).width(Fill)
+                    ]
+                    .width(Fill),
+                );
+                // The day's ground sits under its contents and stretches to the week's height.
+                let faded = if inside { 1. } else { 0.55 };
+                ground = ground.push(
+                    button(space())
                         .width(Fill)
                         .height(Fill)
                         .padding(0)
@@ -721,7 +775,12 @@ impl App {
                         }),
                 );
             }
-            grid = grid.push(row_);
+            grid = grid.push(
+                widget::Stack::new()
+                    .width(Fill)
+                    .push(row_)
+                    .push_under(ground),
+            );
         }
         quiet_scroll(grid).height(Fill).into()
     }
@@ -750,6 +809,15 @@ mod tests {
             vec![block(at(6, 45), at(9, 0))],
         ];
         assert_eq!(span(&late), (6, 21));
+    }
+    #[test]
+    fn the_class_code_is_dropped_from_a_course_name() {
+        assert_eq!(short_name("Cơ sở dữ liệu - CQ2024/21"), "Cơ sở dữ liệu");
+        assert_eq!(short_name("Kỹ năng mềm"), "Kỹ năng mềm");
+        assert_eq!(
+            short_name("Toán - Tin học ứng dụng"),
+            "Toán - Tin học ứng dụng"
+        );
     }
     #[test]
     fn overlapping_lessons_sit_side_by_side() {

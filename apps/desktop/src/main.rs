@@ -7,6 +7,7 @@ mod login;
 mod mcp;
 #[cfg_attr(windows, path = "platform/windows.rs")]
 #[cfg_attr(target_os = "linux", path = "platform/linux.rs")]
+#[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 mod platform;
 mod preview;
 mod reminders;
@@ -401,6 +402,22 @@ fn run() -> Result<()> {
         Some("--register") => platform::protocols(false),
         #[cfg(windows)]
         Some("--unregister") => platform::protocols(true),
+        #[cfg(target_os = "macos")]
+        Some("--pdftotext") => platform::pdftotext(),
+        #[cfg(target_os = "macos")]
+        Some("--ocr") => platform::ocr(),
+        #[cfg(any(windows, target_os = "macos"))]
+        Some("--forget") => {
+            let errors = platform::forget();
+            for e in &errors {
+                eprintln!("{e}");
+            }
+            if errors.is_empty() {
+                Ok(())
+            } else {
+                Err("Chưa xoá hết dữ liệu CourseFlow.")
+            }
+        }
         #[cfg(target_os = "linux")]
         Some("--popup") => {
             let arg = |n| env::args().nth(n).unwrap_or_default();
@@ -453,7 +470,13 @@ fn launch_context() -> gio::AppLaunchContext {
 fn main() -> ExitCode {
     // One graphics API on the built-in GPU: probing them all costs memory, and a list of
     // deadlines does not need the second GPU. Without it the window is drawn on the CPU.
-    let api = if cfg!(windows) { "dx12" } else { "vulkan" };
+    let api = if cfg!(windows) {
+        "dx12"
+    } else if cfg!(target_os = "macos") {
+        "metal"
+    } else {
+        "vulkan"
+    };
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut defaults = vec![("WGPU_POWER_PREF", "low"), ("WGPU_BACKEND", api)];
     #[cfg(target_os = "linux")]

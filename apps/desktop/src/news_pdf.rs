@@ -4,7 +4,6 @@ use personal::Hint;
 use serde::{Deserialize, Serialize};
 use std::{
     io::Write,
-    path::PathBuf,
     process::{Command, Stdio},
     sync::{Mutex, Weak},
 };
@@ -13,11 +12,24 @@ const MAX_CACHE: usize = 10_000_000;
 const MAX_FILES: usize = 4;
 const MAX_PAGES: usize = 8;
 const PARTIAL: &str = "Chưa đọc hết PDF. Kiểm tra thêm trong tin gốc.";
+#[cfg(not(target_os = "macos"))]
 const TOOLS: &str = "Cần Poppler và Tesseract để đọc bản quét. Bạn vẫn có thể nhập hạn.";
+#[cfg(target_os = "macos")]
+const TOOLS: &str =
+    "Máy Mac này chưa đọc được chữ tiếng Việt trong bản quét. Bạn vẫn có thể nhập hạn.";
 
-pub(super) fn tool(name: &str) -> Option<PathBuf> {
+// On macOS this program reads PDFs itself with PDFKit and Vision, in a child process.
+#[cfg(target_os = "macos")]
+pub(super) fn tool(name: &str) -> Option<Command> {
+    let mut cmd = Command::new(std::env::current_exe().ok()?);
+    cmd.arg(format!("--{name}"));
+    Some(cmd)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn tool(name: &str) -> Option<Command> {
     #[cfg(target_os = "linux")]
-    let path = PathBuf::from("/usr/bin").join(name);
+    let path = std::path::PathBuf::from("/usr/bin").join(name);
     #[cfg(windows)]
     let path = {
         let local = std::env::current_exe()
@@ -29,12 +41,13 @@ pub(super) fn tool(name: &str) -> Option<PathBuf> {
         if bundled.is_file() {
             bundled
         } else if name == "tesseract" && !local.is_file() {
-            PathBuf::from(std::env::var_os("ProgramFiles")?).join("Tesseract-OCR/tesseract.exe")
+            std::path::PathBuf::from(std::env::var_os("ProgramFiles")?)
+                .join("Tesseract-OCR/tesseract.exe")
         } else {
             local
         }
     };
-    path.is_file().then_some(path)
+    path.is_file().then(|| Command::new(path))
 }
 
 pub(super) fn run(cmd: &mut Command, input: &[u8], limit: usize) -> Option<Vec<u8>> {
@@ -186,9 +199,24 @@ fn needs_ocr(text: &str) -> bool {
     letters < 40 || garbled >= 3 || text.contains('�')
 }
 
+#[cfg(target_os = "macos")]
+fn recognize(bytes: &[u8], page: usize, _: &std::path::Path) -> Result<String> {
+    if !crate::platform::ocr_ready() {
+        return Err(TOOLS);
+    }
+    let text = run(
+        tool("ocr").ok_or(TOOLS)?.arg(page.to_string()),
+        bytes,
+        128 * 1024,
+    )
+    .ok_or(PARTIAL)?;
+    String::from_utf8(text).map_err(|_| PARTIAL)
+}
+
+#[cfg(not(target_os = "macos"))]
 fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String> {
-    let renderer = tool("pdftoppm").ok_or(TOOLS)?;
-    let engine = tool("tesseract").ok_or(TOOLS)?;
+    let mut renderer = tool("pdftoppm").ok_or(TOOLS)?;
+    let mut engine = tool("tesseract").ok_or(TOOLS)?;
     let model = dir.join("vie.traineddata");
     let data = include_bytes!("../assets/vie.traineddata");
     if fs::read(&model).ok().as_deref() != Some(data.as_slice()) {
@@ -197,7 +225,7 @@ fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String>
     }
     // A bounded grayscale page stays in memory. No PDF or page image is saved.
     let image = run(
-        Command::new(renderer).args([
+        renderer.args([
             "-singlefile",
             "-gray",
             "-scale-to",
@@ -211,7 +239,7 @@ fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String>
     )
     .ok_or(PARTIAL)?;
     let text = run(
-        Command::new(engine)
+        engine
             .args(["stdin", "stdout", "--tessdata-dir"])
             .arg(dir)
             .args(["-l", "vie"]),
@@ -330,14 +358,14 @@ impl Scan {
             if !self.active() {
                 return Err(PARTIAL);
             }
-            let extractor = tool("pdftotext").ok_or(TOOLS)?;
+            let mut extractor = tool("pdftotext").ok_or(TOOLS)?;
             self.progress(format!("Đang tải PDF {}/{}", i + 1, files.len()));
             let Some(bytes) = download(&target(link).ok_or(PARTIAL)?, 12 * 1024 * 1024, 15) else {
                 issue = Some(PARTIAL);
                 continue;
             };
             let Some(raw) = run(
-                Command::new(extractor).args([
+                extractor.args([
                     "-layout",
                     "-l",
                     &(MAX_PAGES + 1).to_string(),
@@ -554,7 +582,8 @@ mod tests {
             active: std::sync::Arc::downgrade(&active),
             send,
         };
-        let dir = PathBuf::from("target").join(format!("ocr-test-{}", std::process::id()));
+        let dir =
+            std::path::PathBuf::from("target").join(format!("ocr-test-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let now = exams::typed("08:00 01/10/2026").unwrap();
         for (slug, expected) in [

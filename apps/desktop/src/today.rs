@@ -172,7 +172,8 @@ impl App {
                         title: c.name,
                         subtitle: details,
                         remain,
-                        action: Msg::Section(TODAY),
+                        // A lesson only says when; there is nothing to open.
+                        action: None,
                         active: !c.off && now >= start && now < end,
                         prev: n > 0,
                         next: n + 1 < lessons.len(),
@@ -256,7 +257,7 @@ impl App {
                         title: name,
                         subtitle: details.clone(),
                         remain: (*when).into(),
-                        action: Msg::Section(EXAMS),
+                        action: Some(Msg::Section(EXAMS)),
                         active: false,
                         prev: n > 0,
                         next: n + 1 < exams.len(),
@@ -347,7 +348,8 @@ impl App {
                         title: c.name,
                         subtitle: details,
                         remain: format!("đến {}", c.end.format("%H:%M")),
-                        action: Msg::Section(TODAY),
+                        // A lesson only says when; there is nothing to open.
+                        action: None,
                         active: false,
                         prev: n > 0,
                         next: n + 1 < tomorrow_lessons.len() || !plan.tomorrow.is_empty(),
@@ -410,7 +412,7 @@ impl App {
                         title,
                         subtitle,
                         remain: exams::countdown(study_day(at), day),
-                        action,
+                        action: Some(action),
                         active: false,
                         prev: n > 0,
                         next: n + 1 < count,
@@ -459,7 +461,7 @@ impl App {
                     } else {
                         remaining(i, now)
                     },
-                    action: Msg::Detail(i.key()),
+                    action: Some(Msg::Detail(i.key())),
                     active: active && !late,
                     prev: n > 0 || joined,
                     next: n + 1 < rows.len(),

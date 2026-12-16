@@ -219,7 +219,8 @@ pub fn logout(site: Site) -> Result<()> {
     Ok(())
 }
 
-pub fn uninstall() -> Vec<String> {
+// Sign-ins, settings and saved data; the uninstaller asks for this too.
+pub fn forget() -> Vec<String> {
     let mut errors = vec![];
     for site in SITES {
         if logout(site).is_err() {
@@ -227,6 +228,11 @@ pub fn uninstall() -> Vec<String> {
         }
     }
     crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
+    errors
+}
+
+pub fn uninstall() -> Vec<String> {
+    let mut errors = forget();
     let uninstaller = env::current_exe().map(|exe| exe.with_file_name("unins000.exe"));
     if let Ok(path) = uninstaller
         && path.is_file()

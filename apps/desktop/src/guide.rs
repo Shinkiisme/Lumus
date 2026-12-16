@@ -119,12 +119,17 @@ const HELP: [(&str, &str, &str); 8] = [
         "Mở Cài đặt",
     ),
 ];
+const CMD: &str = if cfg!(target_os = "macos") {
+    "⌘"
+} else {
+    "Ctrl"
+};
 const KEYS: [(&str, &[&str]); 8] = [
-    ("Hôm nay", &["Ctrl", "1"]),
-    ("Deadline", &["Ctrl", "2"]),
-    ("Lịch thi", &["Ctrl", "3"]),
-    ("Tin trường", &["Ctrl", "4"]),
-    ("Cài đặt", &["Ctrl", ","]),
+    ("Hôm nay", &[CMD, "1"]),
+    ("Deadline", &[CMD, "2"]),
+    ("Lịch thi", &[CMD, "3"]),
+    ("Tin trường", &[CMD, "4"]),
+    ("Cài đặt", &[CMD, ","]),
     ("Tìm kiếm", &["/"]),
     ("Quay lại hoặc đóng lịch lớn", &["Esc"]),
     ("Đổi trang trong phần giới thiệu", &["←", "→"]),

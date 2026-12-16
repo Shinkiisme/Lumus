@@ -1,5 +1,6 @@
 // A window on the official HCMUS Portal. The student signs in there (CAPTCHA included); the page then
 // reads one term's timetable and exams and this program prints them for CourseFlow, then exits.
+// The window hides as soon as the sign-in is done, and comes back if the Portal asks again.
 // It is a separate program so CourseFlow itself still starts on machines without a system web view.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use std::io::Write;
@@ -66,6 +67,9 @@ fn main() {
                 let _ = proxy.send_event(request.into_body());
             }
         });
+    // WKWebView ignores the profile folder, so keep nothing once the window closes.
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_incognito(true);
     #[cfg(target_os = "linux")]
     let webview = {
         use tao::platform::unix::WindowExtUnix;
@@ -75,10 +79,15 @@ fn main() {
     #[cfg(not(target_os = "linux"))]
     let webview = builder.build(&window);
     let webview = webview.expect("web view");
+    #[cfg(target_os = "macos")]
+    window.set_focus();
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         let _keep = (&webview, &window);
         match event {
+            Event::UserEvent(body) if body == "hide" || body == "show" => {
+                window.set_visible(body == "show");
+            }
             Event::UserEvent(body) => {
                 let mut out = std::io::stdout().lock();
                 let ok = out.write_all(body.as_bytes()).and_then(|_| out.flush());

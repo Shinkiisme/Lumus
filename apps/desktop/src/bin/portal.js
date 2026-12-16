@@ -18,6 +18,8 @@
     const url = new URL(response.url);
     if (url.origin !== ORIGIN || signIn(url.pathname)) throw 'login';
     if (!response.ok) throw 'network';
+    // Signed in: the window steps aside while the tables are read.
+    window.ipc.postMessage('hide');
     return new DOMParser().parseFromString(await response.text(), 'text/html');
   };
   // Obout combo boxes keep their choices in a list, not in a <select>.
@@ -93,6 +95,7 @@
     } catch (error) {
       // Still signing in: wait for the next page.
       if (error === 'login') {
+        window.ipc.postMessage('show');
         window.__courseflow = false;
         return;
       }

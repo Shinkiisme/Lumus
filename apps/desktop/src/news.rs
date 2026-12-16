@@ -131,9 +131,9 @@ fn pdf_link(html: &str) -> Option<String> {
 }
 
 // Keep the optional parser out of the desktop process and never pass it a URL.
-fn pdf_text(input: Vec<u8>, program: &std::path::Path) -> Option<String> {
+fn pdf_text(input: Vec<u8>, mut program: std::process::Command) -> Option<String> {
     let bytes = pdf::run(
-        std::process::Command::new(program).args(["-l", "8", "-enc", "UTF-8", "-", "-"]),
+        program.args(["-l", "8", "-enc", "UTF-8", "-", "-"]),
         &input,
         128 * 1024,
     )?;
@@ -143,7 +143,7 @@ fn pdf_words(html: &str) -> Option<String> {
     let url = pdf_link(html)?;
     let program = pdf::tool("pdftotext")?;
     let bytes = pdf::download(&url, 3 * 1024 * 1024, 5)?;
-    pdf_text(bytes, &program)
+    pdf_text(bytes, program)
 }
 fn article(link: &str) -> Option<String> {
     let response = crate::client_with_timeout(Duration::from_secs(8))
@@ -651,15 +651,18 @@ impl Post {
             {
                 return Some("Tân sinh viên");
             }
-            // Year 4 starts each September; that covers graduating early at 3.5 years.
-            if self.topic == "Tốt nghiệp"
-                && NaiveDate::from_ymd_opt(year + 3, 9, 1).is_some_and(|d| self.date < d)
-            {
+            if self.topic == TOPICS[2] && too_early(Some(year), self.date) {
                 return Some("Chưa tới năm cuối");
             }
         }
         None
     }
+}
+
+// Year 4 starts each September; that covers graduating early at 3.5 years.
+fn too_early(year: Option<i32>, day: NaiveDate) -> bool {
+    year.and_then(|y| NaiveDate::from_ymd_opt(y + 3, 9, 1))
+        .is_some_and(|d| day < d)
 }
 
 // Some(true) when the text names the student's program, Some(false) when it
@@ -1006,6 +1009,10 @@ impl App {
             Action::Audience(all) => {
                 state.all = all;
                 state.saved_only = false;
+                if !all && state.topic == Some(TOPICS[2]) && too_early(state.year, self.now.date())
+                {
+                    state.topic = None;
+                }
             }
             Action::Topic(topic) => state.topic = topic,
             Action::Reset => {
@@ -1186,7 +1193,12 @@ impl App {
             Action::Topic(None)
         )]
         .spacing(4);
+        // Graduation news means nothing before the final year, so its topic is not offered.
+        let early = !state.all && !state.saved_only && too_early(state.year, self.now.date());
         for topic in TOPICS {
+            if early && topic == TOPICS[2] {
+                continue;
+            }
             topics = topics.push(filter(
                 topic,
                 state.topic == Some(topic),
@@ -1486,7 +1498,11 @@ mod tests {
             return;
         }
         let data=b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >> endobj\n4 0 obj << /Length 44 >> stream\nBT /F1 15 Tf 40 700 Td (Hoc bong) Tj ET\nendstream\nendobj\n5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\ntrailer << /Root 1 0 R /Size 6 >>\n%%EOF\n";
-        assert_eq!(pdf_text(data.to_vec(), path).as_deref(), Some("hoc bong"));
+        let program = std::process::Command::new(path);
+        assert_eq!(
+            pdf_text(data.to_vec(), program).as_deref(),
+            Some("hoc bong")
+        );
     }
     #[test]
     fn demo_bookmarks_are_independent() {

@@ -70,12 +70,12 @@ fn top() -> Task<Msg> {
 pub(super) fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
     use keyboard::Modifiers as M;
     let action = match (modifiers, key) {
-        (M::CTRL, "o") => Action::Pick,
-        (M::CTRL, "l") => Action::FocusText,
-        (M::CTRL, "r") => Action::Review(false),
-        (M::CTRL, "d") => Action::Review(true),
+        (M::COMMAND, "o") => Action::Pick,
+        (M::COMMAND, "l") => Action::FocusText,
+        (M::COMMAND, "r") => Action::Review(false),
+        (M::COMMAND, "d") => Action::Review(true),
         (M::ALT, "1" | "2" | "3" | "4") => Action::ToggleConsent(key.as_bytes()[0] - b'0'),
-        (mods, "s" | "S") if mods == M::CTRL | M::SHIFT => Action::Confirm,
+        (mods, "s" | "S") if mods == M::COMMAND | M::SHIFT => Action::Confirm,
         _ => return None,
     };
     Some(msg(action))
@@ -810,7 +810,11 @@ impl Flow {
                         ]
                         .align_y(Center)
                         .spacing(10),
-                        (!compact).then(|| label("Kéo tệp vào đây hoặc dùng Ctrl+O.", 14, p.muted))
+                        (!compact).then(|| label(
+                            cmd!("Kéo tệp vào đây hoặc dùng ", "O", "."),
+                            14,
+                            p.muted
+                        ))
                     ]
                     .spacing(9);
                     if !self.suggested.is_empty() {

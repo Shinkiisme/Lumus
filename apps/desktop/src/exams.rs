@@ -778,6 +778,8 @@ pub(super) enum Action {
     Choose(String, String),
     ToggleHidden,
     Restore(String),
+    // Forget the student's pick, back to the class matched on its own.
+    Reset(String),
     Input(String),
     Save,
     Plan,
@@ -1045,7 +1047,10 @@ impl App {
         let ready = self.ready();
         if self.page == Page::Agenda && self.section == EXAMS {
             match &action {
-                Action::Edit(key) | Action::Choose(key, _) | Action::Restore(key)
+                Action::Edit(key)
+                | Action::Choose(key, _)
+                | Action::Restore(key)
+                | Action::Reset(key)
                     if !key.is_empty() =>
                 {
                     self.animate(Change::Exam(key.clone()));
@@ -1197,6 +1202,12 @@ impl App {
                 let open = !self.hidden_exams.value();
                 flip(&mut self.hidden_exams, open, self.frame);
             }
+            Action::Reset(key) => {
+                state.editing.clear();
+                if state.choices.remove(&key).is_some() && !self.preview {
+                    save_choices(state.choices.clone())
+                }
+            }
             Action::Restore(key) => {
                 let Some(prior) = state.choices.get(&key).and_then(|s| s.strip_prefix('!')) else {
                     return Task::none();
@@ -1346,6 +1357,7 @@ impl App {
             let key = &slot.key;
             let editing = state.editing == *key;
             let separate = state.choices.get(key).is_some_and(|s| s.starts_with('@'));
+            let current = exam.clone();
             let kind = slot.kind();
             let toggle = Msg::Exam(Action::Edit(if editing {
                 String::new()
@@ -1366,7 +1378,7 @@ impl App {
                         title: &slot.name,
                         subtitle,
                         remain: countdown(r.at.date(), self.now.date()),
-                        action: toggle,
+                        action: Some(toggle),
                         active: i == 0,
                         prev: i > 0,
                         next: i + 1 < scheduled,
@@ -1442,20 +1454,50 @@ impl App {
             if editing {
                 let mut card = Column::new().spacing(8);
                 let choose = |s: String| Msg::Exam(Action::Choose(key.clone(), s));
-                for r in slot.rows.iter().filter(|r| r.at >= self.now) {
+                // The class picked now is already shown above; the one matched first is marked.
+                let auto = slot.selected(None);
+                for r in slot
+                    .rows
+                    .iter()
+                    .filter(|r| r.at >= self.now && current.as_ref() != Some(*r))
+                {
+                    let first = auto.as_ref() == Some(r);
                     let time = r.at.format("%H:%M, %d/%m/%Y").to_string();
                     let details = [r.class.as_str(), &r.place, &r.teacher]
                         .into_iter()
                         .filter(|s| !s.is_empty())
                         .collect::<Vec<_>>()
                         .join(", ");
+                    // The class matched on its own stands out in solid blue from the rest.
                     let info = row![
-                        label(time, 14, p.ink).font(BOLD),
-                        label(details, 14, p.muted).width(Fill).align_x(iced::Right)
+                        label(time, 14, if first { p.blue } else { p.ink }).font(BOLD),
+                        first.then(|| {
+                            container(label("Tự khớp ban đầu", 12, p.paper).font(BOLD))
+                                .padding([2, 8])
+                                .style(move |_| panel(p.blue, 6))
+                        }),
+                        label(details, 14, if first { p.ink } else { p.muted })
+                            .width(Fill)
+                            .align_x(iced::Right)
                     ]
                     .align_y(Center)
                     .spacing(12);
-                    card = card.push(p.btn(info, choose(slot.choice(r)), p.next).width(Fill));
+                    let bg = if first {
+                        mix(p.next, p.blue, 0.14)
+                    } else {
+                        p.next
+                    };
+                    let button = p.btn(info, choose(slot.choice(r)), bg).width(Fill);
+                    card = card.push(if first {
+                        container(button)
+                            .padding(1.5)
+                            .style(move |_| {
+                                panel(p.blue, 9).border(border::rounded(9).width(1.5).color(p.blue))
+                            })
+                            .into()
+                    } else {
+                        El::from(button)
+                    });
                 }
                 card = card.push(
                     row![
@@ -1472,7 +1514,26 @@ impl App {
                             ),
                             choose("!".into()),
                             CLEAR
-                        )
+                        ),
+                        gap(),
+                        state.choices.contains_key(key).then(|| p.btn(
+                            row![
+                                icon("refresh", 14, p.blue),
+                                label(
+                                    if auto.is_some() {
+                                        "Về ca tự khớp"
+                                    } else {
+                                        "Bỏ lựa chọn"
+                                    },
+                                    14,
+                                    p.blue
+                                )
+                            ]
+                            .spacing(6)
+                            .align_y(Center),
+                            Msg::Exam(Action::Reset(key.clone())),
+                            CLEAR
+                        ))
                     ]
                     .spacing(8),
                 );
@@ -1605,9 +1666,11 @@ fn exam_events(
         let changed = prior.is_some_and(|(d, place, _)| *d != date || *place != exam.place);
         let mut sent = prior.filter(|(d, _, _)| *d == date).map_or(NONE, |v| v.2);
         let mark = window(left, &p.exam_hours);
-        let kind = if changed && p.has(ChangedExam) {
+        // Exams the app read from a course forum were already shown as a schedule change.
+        let forum = slot.page == FORUM;
+        let kind = if changed && !forum && p.has(ChangedExam) {
             Some("Lịch thi thay đổi")
-        } else if previous.is_some() && prior.is_none() && p.has(NewExam) {
+        } else if previous.is_some() && prior.is_none() && !forum && p.has(NewExam) {
             Some("Lịch thi mới")
         } else if mark < sent && p.has(DueExam) {
             Some("Sắp đến giờ thi")
@@ -1865,6 +1928,9 @@ mod tests {
         let key = state.slots[1].key.clone();
         let _ = app.exam_action(Action::Choose(key.clone(), "24_6".into()));
         assert_eq!(app.upcoming().len(), 2);
+        let _ = app.exam_action(Action::Reset(key.clone()));
+        assert_eq!(app.upcoming().len(), 1);
+        let _ = app.exam_action(Action::Choose(key.clone(), "24_6".into()));
         let _ = app.exam_action(Action::Choose(key, "@".into()));
         for bad in ["09:00 31/02/2027", "25:00 17/12/2026", "9:05 1/1/2027"] {
             let _ = app.exam_action(Action::Input(bad.into()));
@@ -2179,7 +2245,7 @@ mod tests {
     }
     #[test]
     fn forum_exams_are_listed_unless_the_portal_has_that_day() {
-        let at = |d| manual(&format!("{d}/12/2026 08:00")).unwrap();
+        let at = |d| manual(&format!("{d:02}/12/2026 08:00")).unwrap();
         let exam = |code: &str, d| portal::Exam {
             term: "2026-2027/1".into(),
             code: code.into(),
@@ -2204,6 +2270,19 @@ mod tests {
         let forum = &state.slots[1];
         assert_eq!((forum.kind(), forum.page.as_str()), ("Vấn đáp", FORUM));
         assert_eq!(forum.selected(None).unwrap().at, at(22));
+        // A forum exam is not announced again as new; a Portal one is.
+        let prefs = crate::alerts::Preferences::default();
+        let mut pending = reminders::Pending::default();
+        let early = at(1);
+        let before = exam_events(&state, None, &prefs, early, false, &mut pending);
+        state.forum.push(("Seminar".into(), exam("CSC10007", 23)));
+        state.merge_portal();
+        let after = exam_events(&state, Some(&before), &prefs, early, false, &mut pending);
+        assert_eq!(pending.counts(), (0, 0));
+        state.portal.push(exam("CSC10008", 24));
+        state.merge_portal();
+        exam_events(&state, Some(&after), &prefs, early, false, &mut pending);
+        assert_eq!(pending.counts(), (1, 0));
     }
     #[test]
     fn the_source_link_opens_the_announcement_of_the_first_exam() {

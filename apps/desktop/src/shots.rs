@@ -11,8 +11,10 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 10] = [
+const SCENES: [&str; 12] = [
     "today",
+    "planner-month",
+    "settings",
     "home",
     "detail",
     "inbox",
@@ -88,7 +90,7 @@ impl App {
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
             "today" => send(self, Msg::Section(TODAY)),
-            "planner" => {
+            "planner" | "planner-month" => {
                 send(self, Msg::Section(TODAY));
                 send(self, Msg::Planner);
             }
@@ -99,6 +101,7 @@ impl App {
                 send(self, Msg::Settings);
                 send(self, Msg::Pick(Picker::Faculty));
             }
+            "settings" => send(self, Msg::Settings),
             "guide" => send(self, Msg::Guide(guide::Action::Help)),
             "notifications" => {
                 send(self, Msg::Settings);

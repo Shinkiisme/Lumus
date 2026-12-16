@@ -1,3 +1,17 @@
+// A shortcut hint: Cmd shows as ⌘ on macOS, Ctrl elsewhere.
+macro_rules! cmd {
+    ($key:literal) => {
+        cmd!("", $key, "")
+    };
+    ($before:literal, $key:literal, $after:literal) => {
+        if cfg!(target_os = "macos") {
+            concat!($before, "⌘", $key, $after)
+        } else {
+            concat!($before, "Ctrl+", $key, $after)
+        }
+    };
+}
+
 #[path = "accounts.rs"]
 mod accounts;
 #[path = "adjust.rs"]
@@ -50,7 +64,7 @@ use iced::{
     border, color, event, font, keyboard, padding,
     widget::{
         self, Column, Row, button, column, container, image, mouse_area, opaque, row, scrollable,
-        space, stack, svg, text, text_input,
+        space, stack, svg, text, text_editor, text_input,
     },
     window,
 };
@@ -77,6 +91,7 @@ enum Overlay {
 }
 #[derive(Clone, Debug)]
 enum Msg {
+    CopyText(text_editor::Action),
     Ai(crate::mcp::Incoming),
     AiSettings(mcp_settings::Action),
     Submit(submission_ui::Action),
@@ -197,7 +212,7 @@ struct TimelineRow<'a> {
     title: &'a str,
     subtitle: String,
     remain: String,
-    action: Msg,
+    action: Option<Msg>,
     active: bool,
     prev: bool,
     next: bool,
@@ -236,6 +251,8 @@ struct App {
     // Beside the lists and in the large calendar: the week by the hour instead of the month.
     calendar_week: bool,
     planner: bool,
+    // Work opened from the large calendar goes back to it when closed.
+    planner_back: bool,
     day: Option<NaiveDate>,
     query: String,
     suggestion: Option<usize>,
@@ -283,6 +300,8 @@ struct App {
     under: Page,
     frost: Option<image::Handle>,
     reading: Option<Notice>,
+    // The open article's text, in a read-only editor so it can be selected and copied.
+    copy: (String, text_editor::Content),
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
     // Site switches animate independently of page and list changes.
@@ -357,6 +376,10 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
     }
+    #[cfg(target_os = "macos")]
+    if !preview {
+        platform::prepare();
+    }
     avoid_software_gpu();
     let boot = move || {
         let (mut app, task) = App::new(preview);
@@ -368,7 +391,12 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         }
         (app, task)
     };
-    iced::application(boot, App::update, App::view)
+    let update = |app: &mut App, msg: Msg| {
+        let task = app.update(msg);
+        app.sync_copy();
+        task
+    };
+    iced::application(boot, update, App::view)
         .title(if preview {
             "CourseFlow - Dữ liệu mẫu"
         } else {
@@ -508,7 +536,7 @@ fn glide(t: f32) -> f32 {
 }
 
 fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
-    if modifiers != keyboard::Modifiers::CTRL {
+    if modifiers != keyboard::Modifiers::COMMAND {
         return None;
     }
     match key {
@@ -597,6 +625,10 @@ fn mix(a: Color, b: Color, k: f32) -> Color {
     Color::from_rgba(at(a.r, b.r), at(a.g, b.g), at(a.b, b.b), at(a.a, b.a))
 }
 // The track and knob of an on/off control, `k` running from 0 (off) to 1 (on).
+// The same blue wash as a lesson block in the week view.
+fn lesson_tint(p: Colors) -> Color {
+    mix(p.sky, p.blue, 0.16)
+}
 fn toggle(p: Colors, k: f32) -> El<'static> {
     let knob = container(space())
         .width(16)
@@ -711,6 +743,7 @@ impl App {
                 && fs::read_to_string(platform::config_dir().join("calendar-view"))
                     .is_ok_and(|v| v == "week"),
             planner: false,
+            planner_back: false,
             day: None,
             query: String::new(),
             suggestion: None,
@@ -760,6 +793,7 @@ impl App {
             under: Page::Agenda,
             frost: None,
             reading: None,
+            copy: (String::new(), text_editor::Content::new()),
             enter: enter(Instant::now()),
             switches: SITES.map(|_| switch(true)),
             change: None,
@@ -1113,7 +1147,7 @@ impl App {
                 if let Some(link) = link {
                     self.show(&link);
                 }
-                #[cfg(windows)]
+                #[cfg(not(target_os = "linux"))]
                 return window::latest()
                     .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
                 #[cfg(target_os = "linux")]
@@ -1512,6 +1546,11 @@ impl App {
                 }
                 return Task::none();
             }
+            Msg::CopyText(action) => {
+                if !action.is_edit() {
+                    self.copy.1.perform(action);
+                }
+            }
             Msg::DismissSuggestions => {
                 self.suggestion = None;
                 return Task::none();
@@ -1519,6 +1558,7 @@ impl App {
             // From the large calendar the work opens in its place, over the same veil.
             Msg::Detail(id) if self.planner => {
                 self.planner = false;
+                self.planner_back = true;
                 self.detail = Some(id);
                 return self.check_page();
             }
@@ -1566,6 +1606,12 @@ impl App {
                 return Task::none();
             }
             Msg::Close if self.page == Page::Settings => return self.update(Msg::Settings),
+            Msg::Close if self.planner_back && self.detail.is_some() => {
+                self.planner_back = false;
+                self.detail = None;
+                self.planner = true;
+                return Task::none();
+            }
             Msg::Close => {
                 self.frame = Instant::now().max(self.frame);
                 flip(&mut self.popup, false, self.frame);
@@ -1783,11 +1829,52 @@ impl App {
             widget::operation::snap_to("side", widget::operation::RelativeOffset::START),
         ])
     }
+    fn article_text(&self) -> &str {
+        if let Some((.., content)) = &self.reading {
+            if content.is_empty() {
+                "Không có nội dung."
+            } else {
+                content
+            }
+        } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
+            if i.description.is_empty() {
+                "Không có mô tả."
+            } else {
+                &i.description
+            }
+        } else {
+            ""
+        }
+    }
+    fn sync_copy(&mut self) {
+        if self.copy.0 != self.article_text() {
+            let text = self.article_text().to_owned();
+            self.copy = (text.clone(), text_editor::Content::with_text(&text));
+        }
+    }
+    // Text that can be selected and copied but not changed.
+    fn copyable(&self, p: Colors) -> El<'_> {
+        text_editor(&self.copy.1)
+            .on_action(Msg::CopyText)
+            .size(16)
+            .padding(0)
+            // Inside a scrollable the room is endless, and the editor lays out nothing then.
+            .max_height(20_000.)
+            .style(move |_, _| text_editor::Style {
+                background: CLEAR.into(),
+                border: border::rounded(0),
+                placeholder: p.muted,
+                value: p.ink,
+                selection: p.tint,
+            })
+            .into()
+    }
     fn overlaid(&self) -> bool {
         self.detail.is_some() || self.reading.is_some() || self.planner
     }
     fn clear_popup(&mut self) {
         self.planner = false;
+        self.planner_back = false;
         self.frost = None;
         self.reading = None;
         self.detail = None;
@@ -2434,10 +2521,16 @@ impl App {
         // The first run has nowhere else to go yet.
         if self.preview || self.ready() {
             for &(section, symbol, name) in SECTIONS {
-                let tip = match section {
-                    ASSIGNMENTS => "Ctrl+1",
-                    EXAMS => "Ctrl+2",
-                    _ => "Ctrl+3",
+                // Icon-only tabs say their name in the tooltip.
+                let tip = match (section, self.compact_tabs()) {
+                    (TODAY, false) => cmd!("1"),
+                    (ASSIGNMENTS, false) => cmd!("2"),
+                    (EXAMS, false) => cmd!("3"),
+                    (_, false) => cmd!("4"),
+                    (TODAY, true) => cmd!("Hôm nay (", "1", ")"),
+                    (ASSIGNMENTS, true) => cmd!("Deadline (", "2", ")"),
+                    (EXAMS, true) => cmd!("Lịch thi (", "3", ")"),
+                    (_, true) => cmd!("Tin trường (", "4", ")"),
                 };
                 // Centred outside the tooltip, so it opens under the tab and not under the header.
                 let tab = p.tip(self.tab(p, section, symbol, name), tip);
@@ -2476,7 +2569,7 @@ impl App {
             ),
             p.tip(
                 page_button("gear", Msg::Settings, self.page == Page::Settings),
-                "Cài đặt (Ctrl+,)"
+                cmd!("Cài đặt (", ",", ")")
             ),
         ]
         .spacing(10)
@@ -2501,20 +2594,34 @@ impl App {
         } else {
             p.muted
         };
+        let compact = self.compact_tabs();
         // The name takes the button's colour, which is how hovering shows.
-        let words = widget::text(name)
+        let mut words = widget::text(name)
             .size(14)
             .font(if selected { BOLD } else { FONT });
+        if compact {
+            // Only the chosen tab is named here, and its name fades in.
+            words = words.color(p.ink.scale_alpha(progress));
+        }
         // An invisible bold copy keeps the width, so choosing a tab moves nothing.
         let room = widget::text(name).size(14).font(BOLD).color(CLEAR);
         let content = row![
             (self.width >= 740.).then(|| icon(symbol, 16, symbol_color)),
-            stack![room, words]
+            (selected || !compact).then(|| stack![room, words])
         ]
         .spacing(8)
         .align_y(Center);
         let press = button(container(content).center_y(Fill))
-            .padding([0, if self.width < 740. { 6 } else { 12 }])
+            .padding([
+                0,
+                if self.width < 740. {
+                    6
+                } else if compact && !selected {
+                    10
+                } else {
+                    12
+                },
+            ])
             .height(32)
             .on_press_maybe((!selected).then_some(Msg::Section(section)))
             .style(move |_, status| {
@@ -2555,6 +2662,10 @@ impl App {
             space().width(portion(1. - right))
         ];
         stack![press, container(track).align_bottom(Fill)].into()
+    }
+    // Between the narrow header and the full one, every tab name does not fit.
+    fn compact_tabs(&self) -> bool {
+        (740. ..1120.).contains(&self.width)
     }
     fn book_top(&self) -> f32 {
         if self.width < 940. { 12. } else { 28. }
@@ -3287,7 +3398,7 @@ impl App {
     }
     fn sync_panel(&self, p: Colors) -> Column<'_, Msg> {
         let live = !self.preview && self.ready();
-        let pad = if self.height < 560. { 6 } else { 12 };
+        let pad = if self.short_settings() { 6 } else { 12 };
         // Courses: which sites to follow, and how often, in one card.
         let mut rows: Vec<El<'static>> = Vec::new();
         if live {
@@ -3349,7 +3460,7 @@ impl App {
             (e.to_owned(), None, true)
         } else if self.portal_busy {
             (
-                "Đăng nhập trong cửa sổ Portal vừa mở.".to_owned(),
+                "Đăng nhập trong cửa sổ Portal vừa mở. Cửa sổ tự ẩn khi xong.".to_owned(),
                 None,
                 false,
             )
@@ -3407,8 +3518,12 @@ impl App {
         .spacing(if pad < 12 { 6 } else { 10 })
         .into()
     }
+    // Two columns on a laptop screen: rows tighten so both halves fit without scrolling.
+    fn short_settings(&self) -> bool {
+        self.height < 560. || (self.width >= 900. && self.height < 800.)
+    }
     fn settings(&self, c: Colors) -> Column<'_, Msg> {
-        let short = self.height < 560.;
+        let short = self.short_settings();
         let head = label("Cài đặt", if self.width < 850. { 22 } else { 28 }, c.ink).font(BOLD);
         let choice = |name: &'static str, value: &'static str, picker| {
             let content = row![
@@ -3545,6 +3660,8 @@ impl App {
         ]);
         let spacing = if !short {
             20
+        } else if self.height >= 560. {
+            16
         } else if self.error.is_some() || SITES.into_iter().any(|site| self.waiting(site)) {
             5
         } else {
@@ -3741,7 +3858,11 @@ impl App {
             Uninstall::Confirm => {
                 let mut card = column![
                     label("Các mục sau sẽ bị xoá khỏi máy này", 16, p.ink),
-                    label("•  Ứng dụng và mục trong menu\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses\n•  Cài đặt và dữ liệu đã lưu", 16, p.ink)
+                    label(if cfg!(target_os = "macos") {
+                        "•  Ứng dụng, chuyển vào Thùng rác\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses trong Keychain\n•  Cài đặt và dữ liệu đã lưu"
+                    } else {
+                        "•  Ứng dụng và mục trong menu\n•  Tác vụ nhắc hạn\n•  Đăng nhập Courses\n•  Cài đặt và dữ liệu đã lưu"
+                    }, 16, p.ink)
                 ].spacing(16);
                 if self.preview {
                     card = card.push(label("Chế độ xem trước sẽ không xoá gì.", 14, p.muted));
@@ -3856,7 +3977,11 @@ impl App {
                 .iter()
                 .any(|n| self.source == "Tất cả" || source(n) == self.source)
             {
-                page = page.push(label("Chưa có thông báo từ nguồn này", 14, p.muted));
+                page = page.push(space().height(12)).push(label(
+                    "Chưa có thông báo từ nguồn này",
+                    14,
+                    p.muted,
+                ));
             }
         }
         let read: fn(usize) -> Msg = if pinned { Msg::ReadPinned } else { Msg::Read };
@@ -4052,7 +4177,7 @@ impl App {
                     title: &i.title,
                     subtitle,
                     remain: remaining(i, self.now),
-                    action: Msg::Detail(i.key()),
+                    action: Some(Msg::Detail(i.key())),
                     active: next_task == Some(idx),
                     prev,
                     next,
@@ -4193,12 +4318,20 @@ impl App {
             let chevron: El<'static> = icon("right", 16, p.muted).into();
             content = content.push(chevron);
         }
-        let entry = p
-            .rounded_btn(content, action, bg, 12)
-            .width(Fill)
-            .padding([0, inset]);
+        let entry: El<'a> = match action {
+            Some(action) => p
+                .rounded_btn(content, action, bg, 12)
+                .width(Fill)
+                .padding([0, inset])
+                .into(),
+            None => container(content)
+                .width(Fill)
+                .padding([0, inset])
+                .style(move |_| panel(bg, 12))
+                .into(),
+        };
         if !next {
-            return entry.into();
+            return entry;
         }
         // Continue the timeline across the gap between hover backgrounds.
         let connector = container(space())
@@ -4355,8 +4488,7 @@ impl App {
                 let exam = upcoming.iter().any(|at| at.date() == day);
                 let lesson = self.lessons_on(day).iter().any(|l| !l.off);
                 let empty = events.is_empty() && !exam;
-                // Only what is due is marked. Classes come most days, so they show as the figure
-                // itself: bright on a day with classes, dim on a free one.
+                // What is due is marked with dots; a day with classes sits on a soft disc.
                 let color = if today {
                     p.paper
                 } else if lesson || !empty {
@@ -4397,6 +4529,8 @@ impl App {
                                 p.blue
                             } else if selected {
                                 p.hover
+                            } else if lesson {
+                                lesson_tint(p)
                             } else {
                                 CLEAR
                             },
@@ -4473,24 +4607,26 @@ impl App {
                     .push(marker(MARK * 2, p.ink))
                     .push(label("Ca thi", 12, p.muted));
             }
-            let mut key = column![legend].spacing(4).align_x(Center);
             if has_lesson {
-                key = key.push(label("Số mờ là ngày không có buổi học", 12, p.muted));
+                let disc = container(space())
+                    .width(12)
+                    .height(12)
+                    .style(move |_| panel(lesson_tint(p), 6));
+                legend = legend.push(space().width(10)).push(disc).push(label(
+                    "Có buổi học",
+                    12,
+                    p.muted,
+                ));
             }
-            grid = grid.push(container(key).padding(padding::top(8)).center_x(Fill));
+            grid = grid.push(container(legend).padding(padding::top(8)).center_x(Fill));
         }
         grid.into()
     }
-    fn reader<'a>(&self, p: Colors, notice: &'a Notice) -> El<'a> {
-        let (_, kind, body, link, content) = notice;
+    fn reader<'a>(&'a self, p: Colors, notice: &'a Notice) -> El<'a> {
+        let (_, kind, body, link, _) = notice;
         let pinned = self.pins.has(notice);
         let body = reminders::tidy(body);
         let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
-        let text = if content.is_empty() {
-            "Không có nội dung."
-        } else {
-            content
-        };
         let header = p.heading(
             column![
                 label(title.to_owned(), 22, p.ink).font(BOLD),
@@ -4518,7 +4654,7 @@ impl App {
         );
         let body = column![
             (!source.is_empty()).then(|| label(source.to_owned(), 14, p.muted)),
-            label(text, 16, p.ink)
+            self.copyable(p)
         ]
         .spacing(12);
         self.article(
@@ -4591,7 +4727,7 @@ impl App {
             })
             .into()
     }
-    fn dialog<'a>(&self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
+    fn dialog<'a>(&'a self, p: Colors, i: &'a Item, idx: usize) -> El<'a> {
         let (symbol, state) = task_label(i);
         let course = row![
             icon(course_icon(idx), 16, p.muted),
@@ -4680,7 +4816,7 @@ impl App {
                 body = body.push(p.text_action(label("Mở liên kết", 14, p.blue), Msg::Open(url)));
             }
         }
-        body = body.push(label(text, 16, p.ink));
+        body = body.push(self.copyable(p));
         self.article(
             p,
             header,
@@ -4754,7 +4890,7 @@ mod tests {
     #[test]
     fn page_shortcuts() {
         use keyboard::Modifiers;
-        let ctrl = Modifiers::CTRL;
+        let ctrl = Modifiers::COMMAND;
         assert!(matches!(
             shortcut("1", ctrl),
             Some(Msg::SectionShortcut(TODAY))
@@ -4965,6 +5101,18 @@ mod tests {
         let _ = app.update(Msg::Detail(id));
         assert_eq!(app.detail, Some(id));
         assert!(app.frost.is_none());
+        app.sync_copy();
+        assert_eq!(app.copy.1.text(), app.article_text());
+    }
+
+    #[test]
+    fn work_opened_from_the_large_calendar_returns_to_it() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Planner);
+        assert!(app.planner);
+        let _ = app.update(Msg::Detail(app.items[0].key()));
+        let _ = app.update(Msg::Escape);
+        assert!(app.planner && app.detail.is_none() && !app.planner_back);
     }
 
     #[test]

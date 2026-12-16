@@ -2,7 +2,6 @@
 // Nothing is downloaded or installed, and the request carries no personal data.
 use super::*;
 use crate::{client_with_timeout, platform};
-use iced::widget::column;
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -226,18 +225,12 @@ impl App {
             .settings_btn(now, Msg::Update(Action::Check))
             .on_press_maybe(press)
             .width(Fill);
-        let note = "Hỏi GitHub mỗi ngày một lần xem có bản mới. Không gửi thông tin cá nhân.";
-        column![
-            p.settings_group(vec![
-                p.settings_btn(auto, Msg::Update(Action::Toggle))
-                    .width(Fill)
-                    .into(),
-                check.into()
-            ]),
-            container(label(note, 12, p.muted)).padding([0, 14])
-        ]
-        .spacing(6)
-        .into()
+        p.settings_group(vec![
+            p.settings_btn(auto, Msg::Update(Action::Toggle))
+                .width(Fill)
+                .into(),
+            check.into(),
+        ])
     }
 }
 fn saved_latest() -> Option<String> {

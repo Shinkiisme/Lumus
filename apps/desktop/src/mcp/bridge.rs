@@ -213,7 +213,7 @@ mod transport {
     pub use crate::platform::pipe::{mcp_call as call, mcp_listen as listen};
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod transport {
     use super::*;
     use std::{
@@ -230,11 +230,29 @@ mod transport {
         path::PathBuf,
     };
 
+    #[cfg(target_os = "linux")]
+    fn runtime_dir(uid: libc::uid_t) -> PathBuf {
+        std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(format!("/run/user/{uid}")))
+    }
+    // The per-user temporary folder that macOS keeps private to this account.
+    #[cfg(target_os = "macos")]
+    fn runtime_dir(_: libc::uid_t) -> PathBuf {
+        use std::os::unix::ffi::OsStrExt;
+        let mut buf = [0 as libc::c_char; 1024];
+        let n =
+            unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, buf.as_mut_ptr(), buf.len()) };
+        if n == 0 || n > buf.len() {
+            return PathBuf::new();
+        }
+        let path = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
+        PathBuf::from(std::ffi::OsStr::from_bytes(path.to_bytes()))
+    }
+
     fn path() -> crate::Result<PathBuf> {
         let uid = unsafe { libc::geteuid() };
-        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(format!("/run/user/{uid}")));
+        let dir = runtime_dir(uid);
         let meta = fs::symlink_metadata(&dir).map_err(|_| UNAVAILABLE)?;
         if !dir.is_absolute() || !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
             return Err(UNAVAILABLE);
@@ -242,14 +260,15 @@ mod transport {
         Ok(dir.join("courseflow-mcp.sock"))
     }
 
-    fn check(stream: &UnixStream) -> crate::Result<()> {
+    // Only another process running this executable as the same user may use the channel.
+    #[cfg(target_os = "linux")]
+    fn same_program(stream: &UnixStream) -> crate::Result<()> {
         let mut cred = libc::ucred {
             pid: 0,
             uid: 0,
             gid: 0,
         };
         let mut len = size_of_val(&cred) as libc::socklen_t;
-        // Only another process running this executable as the same user may use the channel.
         if unsafe {
             libc::getsockopt(
                 stream.as_raw_fd(),
@@ -269,6 +288,48 @@ mod transport {
         if me.dev() != peer.dev() || me.ino() != peer.ino() {
             return Err(UNAVAILABLE);
         }
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    fn same_program(stream: &UnixStream) -> crate::Result<()> {
+        use std::os::unix::ffi::OsStrExt;
+        let fd = stream.as_raw_fd();
+        let (mut uid, mut gid) = (0, 0);
+        let mut pid: libc::pid_t = 0;
+        let mut len = size_of_val(&pid) as libc::socklen_t;
+        if unsafe { libc::getpeereid(fd, &mut uid, &mut gid) } != 0
+            || uid != unsafe { libc::geteuid() }
+            || unsafe {
+                libc::getsockopt(
+                    fd,
+                    libc::SOL_LOCAL,
+                    libc::LOCAL_PEERPID,
+                    (&mut pid as *mut libc::pid_t).cast(),
+                    &mut len,
+                )
+            } != 0
+            || len as usize != size_of_val(&pid)
+        {
+            return Err(UNAVAILABLE);
+        }
+        let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
+        if n <= 0 {
+            return Err(UNAVAILABLE);
+        }
+        buf.truncate(n as usize);
+        let me = std::env::current_exe()
+            .and_then(fs::metadata)
+            .map_err(|_| UNAVAILABLE)?;
+        let peer = fs::metadata(std::ffi::OsStr::from_bytes(&buf)).map_err(|_| UNAVAILABLE)?;
+        if me.dev() != peer.dev() || me.ino() != peer.ino() {
+            return Err(UNAVAILABLE);
+        }
+        Ok(())
+    }
+
+    fn check(stream: &UnixStream) -> crate::Result<()> {
+        same_program(stream)?;
         stream
             .set_read_timeout(Some(TIMEOUT + Duration::from_secs(2)))
             .map_err(|_| UNAVAILABLE)?;

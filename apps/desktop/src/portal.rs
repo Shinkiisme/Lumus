@@ -208,7 +208,7 @@ pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
         .map_err(|_| MISSING)?;
     if !out.status.success() {
         let error = String::from_utf8_lossy(&out.stderr).to_lowercase();
-        return Err(if error.contains("webkit") {
+        return Err(if cfg!(target_os = "linux") && error.contains("webkit") {
             WEBKIT
         } else {
             CLOSED
