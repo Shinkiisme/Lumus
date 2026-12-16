@@ -408,6 +408,9 @@ fn migrate_dir(dest: &std::path::Path) -> std::io::Result<()> {
 // Only prune matching paths. Never descend through links or Windows junctions.
 fn prune_duplicate(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<()> {
     use std::{fs, io::Read};
+    if !old.try_exists()? || !new.try_exists()? {
+        return Ok(());
+    }
     let a = old.symlink_metadata()?;
     let b = new.symlink_metadata()?;
     #[cfg(windows)]
@@ -418,11 +421,13 @@ fn prune_duplicate(old: &std::path::Path, new: &std::path::Path) -> std::io::Res
         }
     }
     if a.is_dir() && b.is_dir() {
-        for entry in fs::read_dir(old)?.flatten() {
-            let _ = prune_duplicate(&entry.path(), &new.join(entry.file_name()));
+        for entry in fs::read_dir(old)? {
+            let entry = entry?;
+            prune_duplicate(&entry.path(), &new.join(entry.file_name()))?;
         }
-        // Fails safely if any unique or unreadable files remain.
-        fs::remove_dir(old)?;
+        if fs::read_dir(old)?.next().is_none() {
+            fs::remove_dir(old)?;
+        }
     } else if a.is_file() && b.is_file() && a.len() == b.len() {
         let mut left = fs::File::open(old)?;
         let mut right = fs::File::open(new)?;
@@ -444,6 +449,16 @@ fn prune_duplicate(old: &std::path::Path, new: &std::path::Path) -> std::io::Res
     Ok(())
 }
 
+fn prune_profiles() -> Result<()> {
+    let config = platform::config_dir();
+    let data = platform::data_dir();
+    for dir in std::iter::once(&config).chain((config != data).then_some(&data)) {
+        prune_duplicate(&legacy_dir(dir), dir)
+            .map_err(|_| "Không dọn được tệp trùng trong hồ sơ CourseFlow.")?;
+    }
+    Ok(())
+}
+
 fn run() -> Result<()> {
     if matches!(
         env::args().nth(1).as_deref(),
@@ -460,9 +475,10 @@ fn run() -> Result<()> {
         Some("--migrate") => {
             for path in [platform::config_dir(), platform::data_dir()] {
                 migrate_dir(&path).map_err(|_| "Không chuyển được hồ sơ CourseFlow.")?;
-                let _ = prune_duplicate(&legacy_dir(&path), &path);
             }
-            Ok(())
+            #[cfg(target_os = "linux")]
+            platform::maintain()?;
+            prune_profiles()
         }
         Some("--mcp") => mcp::bridge::run(),
         Some("--demo") => {
@@ -482,6 +498,8 @@ fn run() -> Result<()> {
         Some("--open") => ui::run(false, Some(env::args().nth(2).unwrap_or_default())),
         #[cfg(windows)]
         Some("--activate") => platform::activate(),
+        #[cfg(windows)]
+        Some("--check-reminders") => platform::check_reminders("install"),
         #[cfg(windows)]
         Some("--register") => platform::protocols(false),
         #[cfg(windows)]
@@ -651,6 +669,20 @@ fn legacy_dir(dir: &std::path::Path) -> std::path::PathBuf {
     })
 }
 
+fn verify_logout(errors: &mut Vec<String>) {
+    for site in SITES.into_iter().chain([ui::gcal::ACCOUNT]) {
+        if [true, false]
+            .into_iter()
+            .any(|old| !matches!(platform::read_login(site, old), Ok(None)))
+        {
+            errors.push(format!(
+                "Không xác nhận được đã xoá đăng nhập {}.",
+                site.name
+            ));
+        }
+    }
+}
+
 fn remove_user_dirs(config: &std::path::Path, data: &std::path::Path, errors: &mut Vec<String>) {
     for dir in [config, data] {
         if !dir.is_absolute()
@@ -665,6 +697,7 @@ fn remove_user_dirs(config: &std::path::Path, data: &std::path::Path, errors: &m
         for path in [dir, &legacy_dir(dir)] {
             if std::fs::remove_dir_all(path)
                 .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+                || !matches!(path.try_exists(), Ok(false))
             {
                 errors.push(format!("Không xoá được {}.", path.display()));
             }
@@ -698,7 +731,10 @@ mod tests {
             }
             fs::write(old.join("unique"), "keep").unwrap();
             fs::write(old.join("faculty"), "math").unwrap();
-            let _ = prune_duplicate(&old, &new);
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&new, old.join("linked")).unwrap();
+            prune_duplicate(&old, &new).unwrap();
+            prune_duplicate(&old, &new).unwrap();
             assert!(!old.join("docs").exists());
             assert!(new.join("docs/copy").exists());
             assert!(old.join("unique").exists());

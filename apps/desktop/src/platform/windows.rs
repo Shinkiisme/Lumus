@@ -235,9 +235,38 @@ pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
     Ok(())
 }
 
+pub fn check_reminders(mode: &str) -> Result<()> {
+    const ERROR: &str = "Chưa kiểm tra hoặc dọn được tác vụ nhắc hạn trong Task Scheduler.";
+    let shell = PathBuf::from(env::var_os("SystemRoot").ok_or(ERROR)?)
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let result = Command::new(shell)
+        .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .env("LUMUS_EXE", env::current_exe().map_err(|_| ERROR)?)
+        .env("LUMUS_MODE", mode)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            include_str!("../../windows/reminders.ps1"),
+        ])
+        .output();
+    if result.is_ok_and(|r| r.status.success()) {
+        Ok(())
+    } else {
+        Err(ERROR)
+    }
+}
+
+pub fn maintain() -> Result<()> {
+    check_reminders("startup")
+}
+
 // Sign-ins, settings and saved data; the uninstaller asks for this too.
 pub fn forget() -> Vec<String> {
     let mut errors = vec![];
+    if let Err(error) = check_reminders("remove") {
+        errors.push(error.into());
+    }
     for site in SITES {
         if logout(site).is_err() {
             errors.push(format!("Không xoá được đăng nhập {}.", site.name));
@@ -247,6 +276,7 @@ pub fn forget() -> Vec<String> {
         errors.push("Không xoá được đăng nhập Google Calendar.".into());
     }
     crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
+    crate::verify_logout(&mut errors);
     errors
 }
 
@@ -273,17 +303,6 @@ pub fn uninstall() -> Vec<String> {
     }
     if protocols(true).is_err() {
         errors.push("Không gỡ được liên kết Lumus.".into());
-    }
-    let task = env::var("USERDOMAIN")
-        .and_then(|domain| env::var("USERNAME").map(|user| format!("Lumus-{domain}-{user}")));
-    if !task.is_ok_and(|name| {
-        Command::new("schtasks.exe")
-            .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
-            .args(["/Delete", "/TN", &name, "/F"])
-            .output()
-            .is_ok_and(|r| r.status.success())
-    }) {
-        errors.push("Không gỡ được tác vụ nhắc hạn.".into());
     }
     errors
 }

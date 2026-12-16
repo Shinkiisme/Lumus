@@ -85,6 +85,7 @@ pub fn forget() -> Vec<String> {
         errors.push("Không xoá được đăng nhập Google Calendar.".into());
     }
     crate::remove_user_dirs(&config_dir(), &data_dir(), &mut errors);
+    crate::verify_logout(&mut errors);
     errors
 }
 
@@ -338,9 +339,6 @@ pub fn prepare() {
     std::mem::forget(notices);
     std::thread::spawn(move || {
         allowed(&UNUserNotificationCenter::currentNotificationCenter());
-        if let Err(e) = ensure_agent() {
-            eprintln!("{e}");
-        }
     });
 }
 
@@ -448,8 +446,15 @@ fn agent_plist(exe: &str) -> String {
     )
 }
 
+fn stop_agent(label: &str) -> bool {
+    if launchctl(&["print", label]) {
+        launchctl(&["bootout", label]);
+    }
+    !launchctl(&["print", label]) && launchctl(&["print", &domain()])
+}
+
 // Checks deadlines every five minutes while the user is logged in, like the Linux timer.
-fn ensure_agent() -> Result<()> {
+pub fn maintain() -> Result<()> {
     const ERROR: &str = "Không cài được lịch nhắc nền của Lumus.";
     if bundle().is_none() {
         return Ok(());
@@ -457,14 +462,12 @@ fn ensure_agent() -> Result<()> {
     let exe = std::env::current_exe().map_err(|_| ERROR)?;
     let old = home().join("Library/LaunchAgents/io.courseflow.reminders.plist");
     let label = format!("{}/io.courseflow.reminders", domain());
-    if launchctl(&["print", &label]) && !launchctl(&["bootout", &label]) {
+    if !stop_agent(&label) {
         return Err(ERROR);
     }
     if old.is_file() {
         fs::remove_file(old).map_err(|_| ERROR)?;
     }
-    let profile = config_dir();
-    let _ = crate::prune_duplicate(&crate::legacy_dir(&profile), &profile);
     let plist = agent_plist(&exe.to_string_lossy());
     let path = agent_file();
     if fs::read_to_string(&path).is_ok_and(|found| found == plist)
@@ -475,8 +478,11 @@ fn ensure_agent() -> Result<()> {
     fs::create_dir_all(path.parent().ok_or(ERROR)?).map_err(|_| ERROR)?;
     crate::reminders::save(&path, plist.as_bytes()).map_err(|_| ERROR)?;
     let domain = domain();
-    launchctl(&["bootout", &format!("{domain}/{AGENT}")]);
-    if launchctl(&["bootstrap", &domain, &path.to_string_lossy()]) {
+    let label = format!("{domain}/{AGENT}");
+    if stop_agent(&label)
+        && launchctl(&["bootstrap", &domain, &path.to_string_lossy()])
+        && launchctl(&["print", &label])
+    {
         Ok(())
     } else {
         Err(ERROR)
@@ -489,7 +495,7 @@ pub fn uninstall() -> Vec<String> {
     let library = home().join("Library");
     for name in [AGENT, "io.courseflow.reminders"] {
         let job = format!("{}/{name}", domain());
-        if launchctl(&["print", &job]) && !launchctl(&["bootout", &job]) {
+        if !stop_agent(&job) {
             errors.push("Không dừng được lịch nhắc nền.".into());
         }
         let path = library.join(format!("LaunchAgents/{name}.plist"));

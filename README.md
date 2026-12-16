@@ -79,6 +79,8 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 **Cập nhật:** Lumus mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Bạn bấm **Mở trang tải**, tải bản mới rồi cài đè. Trên Linux và macOS, chạy lại lệnh cài ở trên là xong. Ứng dụng không tự tải hay tự cài. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
 
+**Khi cập nhật**, đóng Lumus rồi cài đè để giữ dữ liệu. Khi mở, ứng dụng kiểm tra tác vụ nhắc hạn và dọn các tệp CourseFlow trùng đường dẫn và nội dung với hồ sơ Lumus. Các tệp riêng và tệp khác nội dung vẫn được giữ. Nếu ứng dụng báo chưa dọn xong, hãy kiểm tra quyền truy cập và mở lại.
+
 **Gỡ cài đặt** — Vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Lumus xoá ứng dụng, tác vụ nền, thông tin đăng nhập, thiết lập, tài liệu và dữ liệu cục bộ của Lumus và CourseFlow cho người dùng hiện tại. Gỡ qua **Cài đặt → Ứng dụng** trên Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong ứng dụng xoá vĩnh viễn Lumus.app. Bài đã nộp trên Courses, lịch trên Google và tệp bạn tự lưu ngoài thư mục ứng dụng vẫn còn. Chế độ xem trước không xoá gì.
 
 ## Tính năng

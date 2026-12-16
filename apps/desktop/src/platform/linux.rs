@@ -447,6 +447,8 @@ fn remove_files(
         }
     }
     for path in [
+        config.join("systemd/user/timers.target.wants/courseflow-reminders.timer"),
+        config.join("systemd/user/timers.target.wants/lumus-reminders.timer"),
         config.join("systemd/user/courseflow-reminders.timer"),
         config.join("systemd/user/courseflow-reminders.service"),
         config.join("systemd/user/lumus-reminders.timer"),
@@ -477,30 +479,42 @@ fn remove_files(
     crate::remove_user_dirs(&config.join("lumus"), &data.join("lumus"), errors);
 }
 
+fn systemctl(args: &[&str]) -> std::io::Result<std::process::Output> {
+    Command::new("systemctl").arg("--user").args(args).output()
+}
+
+fn retire_reminders(prefix: &str) -> Result<()> {
+    const ERROR: &str = "Không dừng được lịch nhắc nền trong systemd.";
+    let units = glib::user_config_dir().join("systemd/user");
+    let timer = format!("{prefix}-reminders.timer");
+    let service = format!("{prefix}-reminders.service");
+    // A loaded unit can outlive its file. Stop the timer before the service.
+    let mut stopped = true;
+    for unit in [&timer, &service] {
+        // A oneshot service can be "activating" for its entire run.
+        let _ = systemctl(&["stop", unit]);
+        stopped &= systemctl(&["show", "-p", "ActiveState", "--value", unit]).is_ok_and(|r| {
+            r.status.success() && matches!(r.stdout.trim_ascii(), b"inactive" | b"failed")
+        });
+    }
+    let link = units.join("timers.target.wants").join(&timer);
+    if link.is_symlink() {
+        fs::remove_file(link).map_err(|_| ERROR)?;
+    }
+    if stopped { Ok(()) } else { Err(ERROR) }
+}
+
+pub fn maintain() -> Result<()> {
+    retire_reminders("courseflow")
+}
+
 pub fn uninstall() -> Vec<String> {
     let mut errors = vec![];
     crate::mcp::bridge::remove_sockets(&mut errors);
     let config = glib::user_config_dir();
-    let systemctl = |args: &[&str]| Command::new("systemctl").arg("--user").args(args).output();
-    for unit in [
-        "lumus-reminders.timer",
-        "lumus-reminders.service",
-        "courseflow-reminders.timer",
-        "courseflow-reminders.service",
-    ] {
-        if matches!(
-            config.join("systemd/user").join(unit).try_exists(),
-            Ok(false)
-        ) {
-            continue;
-        }
-        let result = if unit.ends_with(".timer") {
-            systemctl(&["disable", "--now", unit])
-        } else {
-            systemctl(&["stop", unit])
-        };
-        if !result.is_ok_and(|r| r.status.success()) {
-            errors.push(format!("Không dừng được {unit}."));
+    for prefix in ["lumus", "courseflow"] {
+        if let Err(e) = retire_reminders(prefix) {
+            errors.push(format!("{prefix}: {e}"));
         }
     }
     remove_files(
@@ -524,6 +538,7 @@ pub fn uninstall() -> Vec<String> {
             errors.push("Không xoá được đăng nhập Courses.".into());
         }
     }
+    crate::verify_logout(&mut errors);
     errors
 }
 
@@ -774,6 +789,8 @@ mod tests {
         let files = [
             home.join(".local/bin/lumus"),
             home.join(".local/bin/lumus-portal"),
+            config.join("systemd/user/timers.target.wants/courseflow-reminders.timer"),
+            config.join("systemd/user/timers.target.wants/lumus-reminders.timer"),
             config.join("systemd/user/courseflow-reminders.timer"),
             config.join("systemd/user/courseflow-reminders.service"),
             config.join("systemd/user/lumus-reminders.timer"),

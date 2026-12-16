@@ -33,11 +33,13 @@ jobs:
       - name: Check and package executable
         run: |
           ./target/release/lumus --help
+          sh systemd/smoke.sh ./target/release/lumus
           pkg=target/pkg/Lumus-Linux-x86_64
           mkdir -p $pkg/assets
           cp target/release/lumus target/release/lumus-portal ../../install.sh ../../LICENSE ../../NOTICE $pkg/
           cp assets/logo.svg $pkg/assets/
-          cp -r systemd $pkg/
+          mkdir -p $pkg/systemd
+          cp systemd/*.timer systemd/*.service $pkg/systemd/
           tar -czf target/Lumus-Linux-x86_64.tar.gz -C target/pkg Lumus-Linux-x86_64
       - uses: actions/upload-artifact@v7
         with:

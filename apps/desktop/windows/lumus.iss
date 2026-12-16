@@ -5,7 +5,7 @@ AppId={#AppIdName}
 AppName=Lumus
 AppPublisher=Shinkii
 AppCopyright=Copyright (C) 2026 Shinkii
-AppVersion=0.6.2
+AppVersion=0.6.3
 DefaultDirName={localappdata}\Programs\Lumus
 DisableDirPage=yes
 PrivilegesRequired=lowest
@@ -111,12 +111,10 @@ var
   Code: Integer;
 begin
   if CurUninstallStep <> usUninstall then exit;
-  Exec(ExpandConstant('{sys}\schtasks.exe'), ExpandConstant('/Delete /TN "{#ReminderTask}" /F'),
-       '', SW_HIDE, ewWaitUntilTerminated, Code);
   if not Exec(ExpandConstant('{app}\Lumus.exe'), '--forget', '', SW_HIDE,
        ewWaitUntilTerminated, Code) or (Code <> 0) then begin
     Log('Lumus profile cleanup failed');
-    SuppressibleMsgBox('Chưa xoá hết dữ liệu hoặc đăng nhập. Hãy đóng Lumus và kiểm tra lại.',
+    SuppressibleMsgBox('Chưa xoá hết tác vụ, dữ liệu hoặc đăng nhập. Hãy đóng Lumus và kiểm tra lại.',
         mbError, MB_OK, IDOK);
   end;
 end;
@@ -149,9 +147,6 @@ var
   Code: Integer;
 begin
   if CurStep = ssPostInstall then begin
-    Exec(ExpandConstant('{sys}\schtasks.exe'),
-         ExpandConstant('/Delete /TN "CourseFlow-{%USERDOMAIN}-{%USERNAME}" /F'),
-         '', SW_HIDE, ewWaitUntilTerminated, Code);
     if not Exec(ExpandConstant('{app}\Lumus.exe'), '--migrate', '', SW_HIDE, ewWaitUntilTerminated, Code)
        or (Code <> 0) then
       RaiseException('Không chuyển được hồ sơ CourseFlow. Đóng bản cũ và thử lại.');
@@ -160,5 +155,8 @@ begin
        or (Code <> 0) then
       RaiseException('Không đăng ký được liên kết Lumus.');
     RegisterReminders;
+    if not Exec(ExpandConstant('{app}\Lumus.exe'), '--check-reminders', '', SW_HIDE, ewWaitUntilTerminated, Code)
+       or (Code <> 0) then
+      RaiseException('Chưa kiểm tra hoặc dọn được tác vụ nhắc hạn trong Task Scheduler.');
   end;
 end;

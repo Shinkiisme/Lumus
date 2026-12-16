@@ -129,6 +129,7 @@ enum Msg {
     Pick(Picker),
     ConfirmUninstall,
     Uninstalled(Result<Vec<String>>),
+    Maintained(Result<()>),
     Exit,
     Sync(Site, bool),
     Connected(Site, Result<()>),
@@ -405,6 +406,9 @@ fn avoid_software_gpu() {
     }
 }
 
+// Uninstall must not race a startup worker that can register a new reminder.
+static UNINSTALLING: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
@@ -425,6 +429,24 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         if app.guide.step != 0 {
             app.setup_page();
         }
+        let task = if preview {
+            task
+        } else {
+            Task::batch([
+                task,
+                worker(
+                    || {
+                        let removing = UNINSTALLING.lock().unwrap_or_else(|e| e.into_inner());
+                        if *removing {
+                            return Ok(());
+                        }
+                        let reminders = platform::maintain();
+                        reminders.and(crate::prune_profiles())
+                    },
+                    Msg::Maintained,
+                ),
+            ])
+        };
         (app, task)
     };
     let update = |app: &mut App, msg: Msg| {
@@ -1749,12 +1771,19 @@ impl App {
                         self.uninstall = Some(Uninstall::Running);
                         return worker(
                             || {
+                                *UNINSTALLING.lock().unwrap_or_else(|e| e.into_inner()) = true;
                                 exams::stop_saves();
                                 Ok(platform::uninstall())
                             },
                             Msg::Uninstalled,
                         );
                     }
+                }
+                return Task::none();
+            }
+            Msg::Maintained(result) => {
+                if let Err(error) = result {
+                    self.error = Some(error.into());
                 }
                 return Task::none();
             }
