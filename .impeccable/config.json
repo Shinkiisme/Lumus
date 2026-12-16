@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-16T10:25:45.607Z",
+        "reason": "agent decision: Geist is the CourseFlow desktop app's bundled brand face (apps/desktop/assets/Geist-*.ttf, recorded in PRODUCT.md); the website mirrors the app"
+      }
+    ]
+  }
+}

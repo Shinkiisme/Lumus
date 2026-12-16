@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="vi" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CourseFlow: deadline, lịch thi và tin trường HCMUS trong một cửa sổ</title>
+<meta name="description" content="Ứng dụng desktop miễn phí cho sinh viên HCMUS. Gom deadline Courses FIT, HCMUS, CTĐA, thời khoá biểu và lịch thi Portal, tin trường vào một cửa sổ và nhắc đúng lúc.">
+<meta property="og:title" content="CourseFlow">
+<meta property="og:description" content="Bạn lo học, CourseFlow lo nhớ. Deadline, lịch thi và tin trường HCMUS trên máy bạn.">
+<meta property="og:image" content="/assets/app/today.webp">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/Geist-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script>document.documentElement.className = "js";</script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M10.5 15.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M6 2h12M6 22h12M7 2v4a5 5 0 0 0 10 0V2M7 22v-4a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="i-exam" viewBox="0 0 24 24"><path d="M9 3h6v3H9zM9 4.5H6a1 1 0 0 0-1 1V21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-3M9 11h6M9 15h6M9 19h3"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2M18 14h-8M15 18h-5M10 6h8v4h-8V6Z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 4h2"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+</svg>
+<a class="skip" href="#main">Bỏ qua tới nội dung</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="CourseFlow, trang chủ"><img src="/assets/logo.svg" alt="" width="36" height="36"><span>CourseFlow</span></a>
+    <nav class="tabbar" aria-label="Các trang trong CourseFlow">
+      <ul class="tabs">
+        <li><a href="#hom-nay" aria-label="Hôm nay" aria-current="true"><svg class="icon"><use href="#i-today"/></svg><span>Hôm nay</span></a></li>
+        <li><a href="#deadline" aria-label="Deadline"><svg class="icon"><use href="#i-hourglass"/></svg><span>Deadline</span></a></li>
+        <li><a href="#mon-hoc" aria-label="Môn học"><svg class="icon"><use href="#i-book"/></svg><span>Môn học</span></a></li>
+        <li><a href="#lich-thi" aria-label="Lịch thi"><svg class="icon"><use href="#i-exam"/></svg><span>Lịch thi</span></a></li>
+        <li><a href="#tin-truong" aria-label="Tin trường"><svg class="icon"><use href="#i-news"/></svg><span>Tin trường</span></a></li>
+      </ul>
+      <span class="ink" aria-hidden="true"></span>
+    </nav>
+    <a class="button get" href="https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe" aria-label="Tải CourseFlow cho Windows"><svg class="icon"><use href="#i-download"/></svg><span>Tải cho Windows</span></a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="hom-nay" aria-labelledby="h-hero">
+    <div class="wrap">
+      <h1 id="h-hero">Bạn lo học,<br><em>CourseFlow lo&nbsp;nhớ.</em></h1>
+      <div class="intro">
+        <p class="lede">Deadline từ Courses FIT, HCMUS và CTĐA, thời khoá biểu và lịch thi từ Portal, tin trường HCMUS. CourseFlow gom tất cả về máy bạn và nhắc đúng lúc.</p>
+        <div class="act">
+          <a class="button big" href="https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe"><svg class="icon"><use href="#i-download"/></svg><span>Tải cho Windows</span></a>
+          <p class="also">Miễn phí, mã nguồn mở. Dùng máy khác? <a href="#os-macos">macOS</a> · <a href="#os-linux">Linux</a></p>
+        </div>
+      </div>
+      <figure class="window wide">
+        <div class="chrome" aria-hidden="true">
+          <span class="site" style="--i:0"><i></i>courses.fit.hcmus.edu.vn</span>
+          <span class="site" style="--i:1"><i></i>courses.hcmus.edu.vn</span>
+          <span class="site" style="--i:2"><i></i>courses.ctda.hcmus.edu.vn</span>
+          <span class="site" style="--i:3"><i></i>portal4.hcmus.edu.vn</span>
+          <span class="site" style="--i:4"><i></i>hcmus.edu.vn/tin</span>
+          <span class="name"><img src="/assets/logo.svg" alt="">CourseFlow</span>
+        </div>
+        <div class="screens"><img class="on" src="/assets/app/today.webp" width="1375" height="925" alt="Trang Hôm nay: hai bài cần nộp tối nay, thay đổi lịch và thời khoá biểu tuần"></div>
+        <figcaption class="caption">Hôm nay: bài phải nộp, buổi học còn lại, ca thi và thay đổi lịch. Ảnh chụp ứng dụng thật, dùng dữ liệu mẫu.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <div class="wrap tour">
+    <figure class="window sticky" aria-label="Cửa sổ CourseFlow">
+      <div class="chrome" aria-hidden="true"><span class="name shown"><img src="/assets/logo.svg" alt="">CourseFlow</span></div>
+      <div class="screens">
+        <img class="on" data-for="deadline" src="/assets/app/home.webp" width="1375" height="925" alt="Trang Deadline: bài xếp theo ngày, lịch tháng và bộ lọc trạng thái" loading="lazy">
+        <img data-for="mon-hoc" src="/assets/app/subject.webp" width="1375" height="925" alt="Chi tiết môn học: giảng viên và tài liệu từng tuần" loading="lazy">
+        <img data-for="lich-thi" src="/assets/app/exams.webp" width="1375" height="925" alt="Trang Lịch thi: ca thi cuối kỳ, môn chưa xếp ca và lịch tháng" loading="lazy">
+        <img data-for="tin-truong" src="/assets/app/news.webp" width="1375" height="925" alt="Trang Tin trường: tin dành cho bạn, lọc theo chủ đề" loading="lazy">
+      </div>
+      <figcaption class="caption">Ảnh chụp ứng dụng thật, dùng dữ liệu mẫu.</figcaption>
+    </figure>
+
+    <section class="chapter" id="deadline" aria-labelledby="h-deadline">
+      <h2 id="h-deadline">Bài tập của cả ba trang Courses, một danh sách.</h2>
+      <p>Xếp theo ngày hoặc theo môn, lọc theo lịch tháng, tìm không cần gõ dấu. Thêm việc cá nhân với hạn riêng của bạn.</p>
+      <ul>
+        <li>Nộp bài ngay trong app: chọn tệp, xem lại, xác nhận</li>
+        <li>Giữ bài đã nộp đến khi hết hạn</li>
+      </ul>
+      <img class="shot" src="/assets/app/home.webp" width="1375" height="925" alt="Trang Deadline của CourseFlow" loading="lazy">
+    </section>
+
+    <section class="chapter" id="mon-hoc" aria-labelledby="h-mon-hoc">
+      <h2 id="h-mon-hoc">Tài liệu từng tuần, mở được cả khi mất mạng.</h2>
+      <p>Chọn năm học và học kỳ, tìm môn theo tên hoặc mã. Xem email giảng viên, tải tệp về máy rồi mở bất cứ lúc nào.</p>
+      <ul>
+        <li>Biết khi tệp đã tải có bản mới trên Courses</li>
+      </ul>
+      <img class="shot" src="/assets/app/subject.webp" width="1375" height="925" alt="Chi tiết môn học trong CourseFlow" loading="lazy">
+    </section>
+
+    <section class="chapter" id="lich-thi" aria-labelledby="h-lich-thi">
+      <h2 id="h-lich-thi">Ca thi của đúng lớp bạn, có phòng.</h2>
+      <p>Lấy thời khoá biểu và lịch thi từ Portal HCMUS mỗi học kỳ một lần. Vấn đáp, seminar hay thi riêng mà giảng viên đăng trên diễn đàn cũng vào lịch.</p>
+      <ul>
+        <li>Môn chưa khớp lớp thì tự chọn ca hoặc nhập giờ</li>
+        <li>Mở lại đúng thông báo gốc để đối chiếu</li>
+      </ul>
+      <img class="shot" src="/assets/app/exams.webp" width="1375" height="925" alt="Trang Lịch thi của CourseFlow" loading="lazy">
+    </section>
+
+    <section class="chapter" id="tin-truong" aria-labelledby="h-tin-truong">
+      <h2 id="h-tin-truong">Chỉ những tin dành cho bạn.</h2>
+      <p>Ẩn tin của khoa, chương trình hay khóa khác. Tìm cả trong tệp đính kèm. Bấm chuông để biến hạn trong tin thành một việc cần nhắc.</p>
+      <img class="shot" src="/assets/app/news.webp" width="1375" height="925" alt="Trang Tin trường của CourseFlow" loading="lazy">
+    </section>
+  </div>
+
+  <section class="section" aria-labelledby="h-changes">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="h-changes">Trường báo đổi lịch, lịch của bạn đổi theo.</h2>
+        <p>CourseFlow đọc tin diễn đàn và tin trường ngay trên máy. Tin rõ ràng thì tự cập nhật và có nút hoàn tác. Tin chưa chắc thì chờ bạn xác nhận.</p>
+      </div>
+      <div class="pairs">
+        <div class="pair">
+          <div class="notice">
+            <small>Tin trên diễn đàn môn học</small>
+            <blockquote>“Buổi học hôm nay đổi phòng E202 do phòng cũ bảo trì máy chiếu.”</blockquote>
+          </div>
+          <span class="arrow" aria-hidden="true"><svg class="icon"><use href="#i-arrow"/></svg></span>
+          <div class="change">
+            <small>Đã tự cập nhật</small>
+            <b>Kỹ năng mềm</b>
+            <span>Đổi phòng ngày 13/12 → E202</span>
+            <div class="acts" aria-hidden="true"><span>Hoàn tác</span></div>
+          </div>
+        </div>
+        <div class="pair">
+          <div class="notice">
+            <small>Tin trên diễn đàn môn học</small>
+            <blockquote>“Lớp học bù ngày 15/12 ở phòng F104, giờ như buổi chính.”</blockquote>
+          </div>
+          <span class="arrow" aria-hidden="true"><svg class="icon"><use href="#i-arrow"/></svg></span>
+          <div class="change ask">
+            <small>Cần xác nhận</small>
+            <b>Cơ sở dữ liệu</b>
+            <span>Học bù 15/12, 07:30, F104</span>
+            <div class="acts" aria-hidden="true"><span>Áp dụng</span><span class="no">Bỏ qua</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="note">Ví dụ lấy từ dữ liệu mẫu trong ứng dụng.</p>
+
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="h-remind">
+    <div class="wrap remind">
+      <div>
+        <h2 id="h-remind">Nhắc đúng lúc, kể cả khi đã đóng cửa sổ.</h2>
+        <ul>
+          <li>Chọn nhiều mốc nhắc trước hạn nộp và giờ thi</li>
+          <li>Báo khi có bài mới, đổi hạn hay đổi lịch thi</li>
+          <li>Giờ yên lặng cho lúc bạn không muốn bị làm phiền</li>
+          <li>Bấm vào thông báo để mở đúng bài</li>
+          <li>Hạn lúc nửa đêm ghi rõ thuộc đêm nào, ví dụ “tức 24:00 Chủ nhật”</li>
+          <li>Chép lịch sang Google Calendar nếu muốn, một chiều, chỉ lịch do CourseFlow tạo</li>
+          <li>Cho trợ lý AI chuẩn bị bài qua MCP, mặc định tắt và luôn chờ bạn duyệt</li>
+        </ul>
+      </div>
+      <figure class="window">
+        <div class="screens"><img class="on" src="/assets/app/notifications.webp" width="1375" height="925" alt="Tuỳ chỉnh thông báo: năm nguồn, mốc nhắc và giờ yên lặng" loading="lazy"></div>
+        <figcaption class="caption">Tuỳ chỉnh thông báo trong Cài đặt. Dữ liệu mẫu.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="h-data">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="h-data">Dữ liệu ở trên máy bạn.</h2>
+        <p>CourseFlow không có máy chủ riêng, không quảng cáo, không theo dõi. Mã đăng nhập nằm trong kho khóa của hệ điều hành. Đây là mọi lúc ứng dụng kết nối ra ngoài.</p>
+      </div>
+      <table class="flows">
+        <thead><tr><th scope="col">Nơi nhận</th><th scope="col">Khi nào</th><th scope="col">Gửi gì</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Courses FIT, HCMUS, CTĐA</th><td>Khi đồng bộ, sau khi bạn đăng nhập</td><td>Mã truy cập do Courses cấp, bài nộp khi bạn xác nhận</td></tr>
+          <tr><th scope="row">Portal HCMUS</th><td>Khi bạn bấm Lấy từ Portal</td><td>Bạn đăng nhập trên trang chính thức, CourseFlow không thấy mật khẩu</td></tr>
+          <tr><th scope="row">Google Calendar</th><td>Chỉ khi bạn bấm Kết nối</td><td>Tên môn, giờ, phòng, tên bài và tên việc cá nhân</td></tr>
+          <tr><th scope="row">Tin HCMUS, Google Drive</th><td>Khi đồng bộ và khi bạn tạo nhắc từ một tin</td><td>Chỉ tải tin và tệp PDF công khai, không đăng nhập</td></tr>
+          <tr><th scope="row">GitHub</th><td>Mỗi ngày một lần, có thể tắt</td><td>Một yêu cầu công khai để kiểm tra bản mới, không kèm dữ liệu của bạn</td></tr>
+          <tr><th scope="row">Google Forms</th><td>Khi bạn bấm Gửi góp ý</td><td>Nội dung bạn nhập, phiên bản app và hệ điều hành</td></tr>
+        </tbody>
+      </table>
+      <p class="flows-link"><a href="/privacy">Đọc chính sách quyền riêng tư đầy đủ</a></p>
+    </div>
+  </section>
+
+  <section class="download" id="tai-ve" aria-labelledby="h-download">
+    <div class="wrap">
+      <h2 id="h-download">Tải CourseFlow</h2>
+      <p class="lede">Bản mới nhất trên GitHub Releases. Ứng dụng tự báo khi có bản mới, không tự tải hay tự cài.</p>
+      <div class="os">
+        <div id="os-windows">
+          <h3>Windows 10/11</h3>
+          <p>Bản 64-bit, không cần quyền quản trị. Đã kèm công cụ đọc PDF và nhận dạng chữ tiếng Việt.</p>
+          <a class="button light" href="https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Setup.exe"><svg class="icon"><use href="#i-download"/></svg>CourseFlow-Setup.exe</a>
+        </div>
+        <div id="os-macos">
+          <h3>macOS 12+</h3>
+          <p>Máy Mac chip Apple (M1 trở lên). Chạy lệnh dưới trong Terminal, hoặc tải tệp DMG.</p>
+          <a class="button light" href="https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-macOS.dmg"><svg class="icon"><use href="#i-download"/></svg>CourseFlow-macOS.dmg</a>
+          <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install-macos.sh | sh</code><button type="button" data-copy>Chép</button></div>
+        </div>
+        <div id="os-linux">
+          <h3>Linux x86_64</h3>
+          <p>Cần glibc 2.39+, systemd 254+, <code>notify-send</code> 0.8+, OpenSSL 3 và một kho khóa Secret Service.</p>
+          <a class="button light" href="https://github.com/Shinkiisme/courseflow/releases/latest/download/CourseFlow-Linux-x86_64.tar.gz"><svg class="icon"><use href="#i-download"/></svg>Bản tar.gz</a>
+          <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Shinkiisme/courseflow/main/install.sh | sh</code><button type="button" data-copy>Chép</button></div>
+        </div>
+      </div>
+      <p class="fine">Bộ cài chưa được ký số. Nếu Windows SmartScreen chặn, chọn <b>More info → Run anyway</b>. Trên macOS, lần đầu mở vào <b>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật</b> và chọn <b>Vẫn mở</b>. CourseFlow là dự án cá nhân, không phải sản phẩm chính thức của Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="CourseFlow, trang chủ"><img src="/assets/logo.svg" alt="" width="28" height="28" style="width:28px;height:28px"></a>
+    <nav aria-label="Liên kết cuối trang">
+      <a href="/privacy">Quyền riêng tư</a>
+      <a href="/terms">Điều khoản</a>
+      <a href="https://github.com/Shinkiisme/courseflow">GitHub</a>
+      <a href="https://github.com/Shinkiisme/courseflow/issues">Báo lỗi và liên hệ</a>
+    </nav>
+    <p class="legal">© 2026 Shinkii. Phát hành theo giấy phép Apache 2.0. Phông Geist theo giấy phép OFL.</p>
+  </div>
+</footer>
+</body>
+</html>
