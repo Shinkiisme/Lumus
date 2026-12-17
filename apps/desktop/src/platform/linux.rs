@@ -170,7 +170,9 @@ fn block<T: Send>(job: impl Future<Output = Res<T, oo7::Error>> + Send) -> Res<T
                     .enable_all()
                     .build()
                     .map_err(|_| Wallet::Failed)?
-                    .block_on(job)
+                    // A keyring that never answers must not hold up sync for good.
+                    .block_on(async { tokio::time::timeout(Duration::from_secs(30), job).await })
+                    .map_err(|_| Wallet::Failed)?
                     .map_err(|e| wallet_kind(&e))
             })
             .join()
@@ -179,9 +181,76 @@ fn block<T: Send>(job: impl Future<Output = Res<T, oo7::Error>> + Send) -> Res<T
 }
 
 async fn open_keyring() -> Res<Keyring, oo7::Error> {
-    let keyring = Keyring::new().await?;
+    let keyring = if crate::flatpak() {
+        match sandbox_key().await {
+            Ok(secret) => {
+                // Where oo7 and libsecret keep a sandboxed app's keyring.
+                let path = glib::user_data_dir().join("keyrings/default.keyring");
+                Keyring::sandboxed_with_path(path, secret).await?
+            }
+            // Without the secret portal, ask the host keyring like oo7 itself would.
+            Err(oo7::ashpd::Error::PortalNotFound(_)) => Keyring::host().await?,
+            Err(e) => return Err(oo7::file::Error::Portal(e).into()),
+        }
+    } else {
+        Keyring::new().await?
+    };
     keyring.unlock().await?;
     Ok(keyring)
+}
+
+// The portal answers only one key request at a time and the others then hang, while the key never
+// changes for the app, so it is fetched once per process and shared.
+static SANDBOX_KEY: tokio::sync::Mutex<Option<oo7::Secret>> = tokio::sync::Mutex::const_new(None);
+
+async fn sandbox_key() -> Res<oo7::Secret, oo7::ashpd::Error> {
+    let mut cached = SANDBOX_KEY.lock().await;
+    if let Some(key) = cached.as_ref() {
+        return Ok(key.clone());
+    }
+    let key = sandbox_secret().await?;
+    *cached = Some(key.clone());
+    Ok(key)
+}
+
+// The secret portal writes the app's key into a socket, but gnome-keyring keeps its end open, so
+// ashpd's read-to-EOF in oo7 waits forever. Read what arrives instead, with a deadline.
+async fn sandbox_secret() -> Res<oo7::Secret, oo7::ashpd::Error> {
+    use oo7::ashpd::desktop::secret::Secret;
+    use std::{io::Read, os::unix::net::UnixStream, time::Instant};
+    let (mut ours, theirs) = UnixStream::pair()?;
+    let request = Secret::new()
+        .await?
+        .retrieve(&theirs, Default::default())
+        .await?;
+    drop(theirs);
+    request.response()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut key = Vec::with_capacity(64);
+    let mut chunk = [0u8; 256];
+    ours.set_read_timeout(Some(Duration::from_millis(200)))?;
+    while Instant::now() < deadline {
+        match ours.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => key.extend_from_slice(&chunk[..n]),
+            // A quiet socket after some bytes means the whole key has arrived.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                if !key.is_empty() {
+                    break;
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    if key.is_empty() {
+        return Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into());
+    }
+    Ok(oo7::Secret::blob(key))
 }
 
 fn keyring_read(site: Site, legacy: bool) -> Res<Option<String>, Wallet> {
