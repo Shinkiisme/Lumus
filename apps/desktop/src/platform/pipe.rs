@@ -20,7 +20,8 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::AllowSetForegroundWindow,
 };
 
-const ERROR: &str = "Không kết nối được với phiên Lumus của bạn.";
+const ERROR: &str =
+    "Chưa kết nối được với Lumus đang mở trên tài khoản này. Mở lại Lumus rồi thử lại.";
 const LIMIT: usize = 2048;
 
 fn user(process: HANDLE) -> Result<String> {

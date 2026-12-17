@@ -25,12 +25,18 @@ fn key(site: Site, legacy: bool) -> [&'static str; 4] {
         site.url,
     ]
 }
-const WALLET_ERROR: &str = "Không truy cập được Secret Service. Kiểm tra kho khóa và secret-tool.";
-const REG_ERROR: &str = "Không đăng ký được liên kết đăng nhập cho tài khoản Linux này.";
-const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
-const LOGIN_BUSY: &str = "Đã có phiên đăng nhập khác hoặc thiếu D-Bus.";
-const LOGIN_TIMEOUT: &str = "Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.";
-const OPEN_ERROR: &str = "Không mở được tệp hoặc liên kết.";
+const WALLET_ERROR: &str = "Lumus chưa dùng được kho mật khẩu của máy. Bấm “Thử lại”; nếu vẫn không được, đăng xuất rồi đăng nhập lại máy.";
+const WALLET_MISSING: &str = "Máy chưa có công cụ để lưu mật khẩu. Cài gói libsecret-tools (Ubuntu, Debian) hoặc libsecret (Arch, Fedora) rồi mở lại Lumus.";
+const WALLET_OFF: &str = "Máy chưa chạy kho mật khẩu nên Lumus chưa lưu được đăng nhập. Cài và bật gnome-keyring (hoặc KWallet nếu bạn dùng KDE), đăng xuất rồi đăng nhập lại máy, sau đó bấm “Thử lại”.";
+const WALLET_LOCKED: &str =
+    "Kho mật khẩu của máy đang khoá. Hãy mở khoá khi hệ thống hỏi, rồi bấm “Thử lại”.";
+const REG_ERROR: &str =
+    "Lumus chưa thiết lập được cách nhận kết quả đăng nhập từ trình duyệt. Hãy thử đăng nhập lại.";
+const TAKEN: &str = "Một ứng dụng khác đang giữ liên kết đăng nhập nên Lumus chưa đăng nhập được. Tắt hoặc gỡ ứng dụng đó rồi thử lại.";
+const LOGIN_BUSY: &str = "Đang có một lần đăng nhập khác chạy, hoặc phiên làm việc của máy chưa sẵn sàng. Đóng lần đăng nhập đó, hoặc đăng xuất rồi đăng nhập lại máy, rồi thử lại.";
+const LOGIN_TIMEOUT: &str = "Chờ 3 phút mà chưa đăng nhập xong. Hãy đăng nhập lại và bấm cho phép mở Lumus khi trình duyệt hỏi.";
+const OPEN_ERROR: &str =
+    "Chưa mở được tệp hoặc liên kết này. Kiểm tra máy đã có ứng dụng mở được nó chưa.";
 
 #[cfg(target_os = "linux")]
 pub(crate) fn ensure_dir(path: &std::path::Path) -> Result<()> {
@@ -41,7 +47,7 @@ pub(crate) fn ensure_dir(path: &std::path::Path) -> Result<()> {
             && (meta.permissions().mode() & 0o077) != 0
         {
             fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-                .map_err(|_| "Không cập nhật được quyền thư mục.")?;
+                .map_err(|_| "Lumus chưa khoá được quyền truy cập thư mục dữ liệu. Kiểm tra quyền ghi rồi mở lại Lumus.")?;
         }
         return Ok(());
     }
@@ -49,7 +55,7 @@ pub(crate) fn ensure_dir(path: &std::path::Path) -> Result<()> {
         .recursive(true)
         .mode(0o700)
         .create(path)
-        .map_err(|_| "Không tạo được thư mục.")
+        .map_err(|_| "Lumus chưa tạo được thư mục lưu dữ liệu. Kiểm tra dung lượng trống và quyền ghi rồi mở lại Lumus.")
 }
 
 pub(crate) fn ensure_private_dirs() {
@@ -89,17 +95,44 @@ fn ensure_working_dir() {
     }
 }
 
+fn spawn_error(e: std::io::Error) -> &'static str {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        WALLET_MISSING
+    } else {
+        WALLET_ERROR
+    }
+}
+
+// Tells apart why secret-tool failed from what it printed.
+fn wallet_error(stderr: &[u8]) -> &'static str {
+    let text = String::from_utf8_lossy(stderr).to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    if has(&["locked", "dismissed", "prompt", "unlock"]) {
+        WALLET_LOCKED
+    } else if has(&[
+        "org.freedesktop.secrets",
+        "not provided",
+        "no such name",
+        "d-bus",
+        "dbus",
+    ]) {
+        WALLET_OFF
+    } else {
+        WALLET_ERROR
+    }
+}
+
 pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
     let output = Command::new(tool_path("secret-tool"))
         .arg("lookup")
         .args(key(site, legacy))
         .output()
-        .map_err(|_| WALLET_ERROR)?;
+        .map_err(spawn_error)?;
     if output.status.code() == Some(1) && output.stderr.is_empty() && output.stdout.is_empty() {
         return Ok(None);
     }
     if !output.status.success() {
-        return Err(WALLET_ERROR);
+        return Err(wallet_error(&output.stderr));
     }
     let value = String::from_utf8(output.stdout).map_err(|_| WALLET_ERROR)?;
     Ok(Some(value.trim().to_owned()))
@@ -110,7 +143,7 @@ pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
         .arg("clear")
         .args(key(site, legacy))
         .output()
-        .map_err(|_| WALLET_ERROR)?;
+        .map_err(spawn_error)?;
     if out.status.success()
         || (out.status.code() == Some(1)
             && out.stderr.is_empty()
@@ -118,7 +151,7 @@ pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
     {
         Ok(())
     } else {
-        Err(WALLET_ERROR)
+        Err(wallet_error(&out.stderr))
     }
 }
 
@@ -128,16 +161,17 @@ pub fn save(site: Site, token: &str) -> Result<()> {
         .arg(format!("--label=Lumus ({})", site.name))
         .args(key(site, false))
         .stdin(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| WALLET_ERROR)?;
+        .map_err(spawn_error)?;
     let written = child
         .stdin
         .take()
         .ok_or(WALLET_ERROR)?
         .write_all(token.as_bytes());
-    if !child.wait().is_ok_and(|status| status.success()) || written.is_err() {
-        return Err(WALLET_ERROR);
+    let out = child.wait_with_output().map_err(|_| WALLET_ERROR)?;
+    if !out.status.success() || written.is_err() {
+        return Err(wallet_error(&out.stderr));
     }
     Ok(())
 }
@@ -184,7 +218,7 @@ pub fn browser(site: Site) -> Result<String> {
     }
     register_handler(site.scheme)?;
     let passport = fs::read_to_string("/proc/sys/kernel/random/uuid")
-        .map_err(|_| "Không tạo được mã phiên.")?;
+        .map_err(|_| "Chưa bắt đầu được đăng nhập. Hãy thử lại.")?;
     let passport = passport.trim();
     // Moodle launch.php defines the response identifier as MD5(wwwroot + passport).
     let mut hash = glib::Checksum::new(glib::ChecksumType::Md5).ok_or(REG_ERROR)?;
@@ -226,7 +260,8 @@ pub fn notice_id(notice: &crate::reminders::Notice) -> String {
 
 // The popup waits for a click in its own unit, so it outlives the oneshot reminder service.
 pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
-    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    const ERROR: &str =
+        "Chưa gửi được thông báo lên màn hình. Kiểm tra thông báo của máy đã bật chưa.";
     let mut child = Command::new(tool_path("systemd-run"))
         .args([
             "--user",
@@ -265,7 +300,8 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
 
 // Shows one popup, reports that it was sent, then opens the app if it gets clicked.
 pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
-    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    const ERROR: &str =
+        "Chưa gửi được thông báo lên màn hình. Kiểm tra thông báo của máy đã bật chưa.";
     let mut child = Command::new(tool_path("notify-send"))
         .args(["-p", "-A", "default=Mở", "-a", "Lumus"])
         .args(["-i", "io.lumus.Desktop"])
@@ -322,7 +358,7 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
             });
         }
         if cmd.spawn().is_err() {
-            return Err("Không mở được Lumus.");
+            return Err("Chưa mở được Lumus từ thông báo. Hãy mở Lumus bằng tay.");
         }
     }
     Ok(())
@@ -564,9 +600,12 @@ pub fn open_file(path: &str) -> Result<()> {
 }
 
 fn login_error(stderr: &[u8]) -> &'static str {
-    const KNOWN: [&str; 11] = [
+    const KNOWN: [&str; 14] = [
         TAKEN,
         WALLET_ERROR,
+        WALLET_MISSING,
+        WALLET_OFF,
+        WALLET_LOCKED,
         REG_ERROR,
         LOGIN_BUSY,
         LOGIN_TIMEOUT,
@@ -595,7 +634,9 @@ fn login_error(stderr: &[u8]) -> &'static str {
 pub fn connect(site: Site) -> Result<()> {
     ensure_working_dir();
     // Each login gets its own GIO application and D-Bus registration.
-    let exe = std::env::current_exe().map_err(|_| "Không tìm thấy Lumus.")?;
+    let exe = std::env::current_exe().map_err(
+        |_| "Chưa bắt đầu được đăng nhập vì không tìm thấy tệp chạy Lumus. Hãy cài lại Lumus.",
+    )?;
     let parent = unsafe { libc::getpid() };
     let mut cmd = Command::new(exe);
     cmd.args(["--login", site.key]).stdin(Stdio::null());
@@ -700,7 +741,7 @@ fn remove_files(
     if fs::read_link(&old).is_ok_and(|to| to == std::path::Path::new("lumus"))
         && fs::remove_file(&old).is_err()
     {
-        errors.push("Không gỡ được liên kết tương thích MCP.".into());
+        errors.push("Chưa xoá được lối tắt cũ courseflow-poc trong ~/.local/bin.".into());
     }
     crate::remove_user_dirs(&config.join("lumus"), &data.join("lumus"), errors);
 }
@@ -710,7 +751,7 @@ fn systemctl(args: &[&str]) -> std::io::Result<std::process::Output> {
 }
 
 fn retire_reminders(prefix: &str) -> Result<()> {
-    const ERROR: &str = "Không dừng được lịch nhắc nền trong systemd.";
+    const ERROR: &str = "Chưa tắt được lịch nhắc hạn chạy nền.";
     let units = glib::user_config_dir().join("systemd/user");
     let timer = format!("{prefix}-reminders.timer");
     let service = format!("{prefix}-reminders.service");
@@ -752,7 +793,7 @@ pub fn uninstall() -> Vec<String> {
         &mut errors,
     );
     if !systemctl(&["daemon-reload"]).is_ok_and(|r| r.status.success()) {
-        errors.push("Không tải lại được cấu hình systemd.".into());
+        errors.push("Chưa cập nhật được lịch nhắc hạn chạy nền của máy sau khi gỡ.".into());
     }
     for service in [APP, "io.courseflow.Login"] {
         if !Command::new(tool_path("secret-tool"))
@@ -762,7 +803,7 @@ pub fn uninstall() -> Vec<String> {
                 r.status.success() || (r.status.code() == Some(1) && r.stderr.is_empty())
             })
         {
-            errors.push("Không xoá được đăng nhập Courses.".into());
+            errors.push("Chưa xoá được đăng nhập Courses khỏi kho mật khẩu của máy.".into());
         }
     }
     crate::verify_logout(&mut errors);
@@ -1359,6 +1400,34 @@ mod tests {
             login_error(b"   \n"),
             "Không đăng nhập được. Vui lòng thử lại."
         );
+    }
+
+    #[test]
+    fn wallet_error_follows_stderr() {
+        let cases = [
+            (
+                "Cannot create an item in a locked collection",
+                WALLET_LOCKED,
+            ),
+            ("secret-tool: Prompt dismissed.", WALLET_LOCKED),
+            (
+                "The name org.freedesktop.secrets was not provided by any .service files",
+                WALLET_OFF,
+            ),
+            ("Cannot autolaunch D-Bus without X11", WALLET_OFF),
+            ("something else", WALLET_ERROR),
+            ("", WALLET_ERROR),
+        ];
+        for (stderr, want) in cases {
+            assert_eq!(wallet_error(stderr.as_bytes()), want, "{stderr}");
+        }
+        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert_eq!(spawn_error(missing), WALLET_MISSING);
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(spawn_error(denied), WALLET_ERROR);
+        for known in [WALLET_MISSING, WALLET_OFF, WALLET_LOCKED] {
+            assert_eq!(login_error(known.as_bytes()), known);
+        }
     }
 
     #[test]

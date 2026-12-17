@@ -65,7 +65,7 @@ fn labels(active: Vec<Site>) -> Result<Vec<(Site, String)>> {
     for site in SITES {
         let name = match platform::saved(site) {
             Ok(None) => continue,
-            Err(_) => "Không đọc được khoá".into(),
+            Err(_) => "Chưa đọc được đăng nhập".into(),
             Ok(Some(_)) if !active.contains(&site) => "Đã tắt đồng bộ".into(),
             Ok(Some(token)) => crate::client_with_timeout(Duration::from_secs(5))
                 .and_then(|c| crate::request(site, &c, &token, crate::INFO, None))
@@ -187,7 +187,9 @@ fn purge_inner(choice: Choice) -> Result<()> {
         }
     }
     if failed {
-        return Err("Không xoá được một hoặc nhiều mã đăng nhập. Kiểm tra kho khoá hệ điều hành.");
+        return Err(
+            "Chưa xoá hết được đăng nhập khỏi kho mật khẩu của máy. Kiểm tra kho mật khẩu rồi bấm “Thử lại”.",
+        );
     }
     Ok(())
 }
@@ -321,7 +323,7 @@ impl Panel {
                     "Xoá mọi phiên Courses, phiên Portal, liên kết Google Calendar, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
                 }
                 Choice::Site(_) => {
-                    "Xoá phiên đã chọn và thông báo liên quan. Bộ nhớ đệm bài tập và lịch thi dùng chung sẽ được tải lại từ các nguồn còn kết nối khi mở lại."
+                    "Xoá phiên đã chọn và thông báo liên quan. Dữ liệu bài tập và lịch thi dùng chung sẽ được tải lại từ các trang còn kết nối khi bạn mở lại Lumus."
                 }
             };
             let confirm_btn = if c == Choice::Clear {

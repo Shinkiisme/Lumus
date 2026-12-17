@@ -134,10 +134,10 @@ impl Permissions {
     }
     pub fn save(&self) -> Result<()> {
         let dir = platform::config_dir();
-        std::fs::create_dir_all(&dir).map_err(|_| "Không tạo được thư mục cấu hình.")?;
+        std::fs::create_dir_all(&dir).map_err(|_| "Chưa tạo được thư mục cấu hình của Lumus.")?;
         crate::reminders::save(
             &dir.join("mcp.json"),
-            &serde_json::to_vec(self).map_err(|_| "Không lưu được quyền.")?,
+            &serde_json::to_vec(self).map_err(|_| "Chưa lưu được quyền kết nối AI.")?,
         )?;
         EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(())
@@ -249,7 +249,7 @@ fn assignment_id(site: Site, user: u64, id: u64) -> String {
     format!("{:x}", Sha256::digest(format!("{}:{user}:{id}", site.key)))
 }
 fn assignments(site: Site, with_status: bool) -> Result<(u64, Vec<agenda::Item>)> {
-    let token = crate::login::saved(site)?.ok_or("Chưa kết nối.")?;
+    let token = crate::login::saved(site)?.ok_or("Chưa kết nối Courses trong Lumus.")?;
     let client = crate::client_with_timeout(Duration::from_secs(6))?;
     let info = crate::request(site, &client, &token, crate::INFO, None)?;
     crate::check(&info)?;
@@ -318,7 +318,7 @@ impl Server {
             files: input.files.clone(),
             ticket: ticket.clone(),
         }) {
-            return Err("Cửa sổ đang bận.");
+            return Err("Lumus đang bận. Thử lại sau ít giây.");
         }
         self.last = Some(ticket.clone());
         Ok(ticket.result())

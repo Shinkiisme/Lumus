@@ -13,7 +13,8 @@ const MAX_FILES: usize = 4;
 const MAX_PAGES: usize = 8;
 const PARTIAL: &str = "Chưa đọc hết PDF. Kiểm tra thêm trong tin gốc.";
 #[cfg(not(target_os = "macos"))]
-const TOOLS: &str = "Cần Poppler và Tesseract để đọc bản quét. Bạn vẫn có thể nhập hạn.";
+const TOOLS: &str =
+    "Máy cần cài Poppler và Tesseract để đọc PDF dạng ảnh quét. Bạn vẫn có thể tự nhập hạn.";
 #[cfg(target_os = "macos")]
 const TOOLS: &str =
     "Máy Mac này chưa đọc được chữ tiếng Việt trong bản quét. Bạn vẫn có thể nhập hạn.";

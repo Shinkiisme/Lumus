@@ -36,9 +36,11 @@ const SERVICE: &str = "io.lumus.Login";
 const HELPER: &str = "io.lumus.Login";
 const APP: &str = "io.lumus.Desktop";
 const AGENT: &str = "io.lumus.reminders";
-const WALLET_ERROR: &str = "Không truy cập được Keychain. Mở lại Lumus và cho phép truy cập.";
-const REG_ERROR: &str = "Không đăng ký được liên kết đăng nhập trên máy Mac này.";
-const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
+const WALLET_ERROR: &str =
+    "Lumus chưa dùng được Keychain của máy. Mở lại Lumus và bấm cho phép khi macOS hỏi.";
+const REG_ERROR: &str =
+    "Lumus chưa thiết lập được cách nhận kết quả đăng nhập từ trình duyệt. Hãy thử đăng nhập lại.";
+const TAKEN: &str = "Một ứng dụng khác đang giữ liên kết đăng nhập nên Lumus chưa đăng nhập được. Tắt hoặc gỡ ứng dụng đó rồi thử lại.";
 const NOT_FOUND: i32 = -25300; // errSecItemNotFound
 
 pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
@@ -201,7 +203,9 @@ pub fn browser(site: Site) -> Result<String> {
     register_handler(&helper, site.scheme)?;
     let path = login_socket();
     if UnixStream::connect(&path).is_ok() {
-        return Err("Không mở được phiên đăng nhập. Có thể một phiên khác đang chờ.");
+        return Err(
+            "Chưa bắt đầu được đăng nhập, có thể vì một lần đăng nhập khác đang chờ. Đóng nó hoặc đợi tối đa 3 phút rồi thử lại.",
+        );
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|_| REG_ERROR)?;
@@ -209,7 +213,7 @@ pub fn browser(site: Site) -> Result<String> {
     let _ = fs::remove_file(&path);
     let listener = UnixListener::bind(&path).map_err(|_| REG_ERROR)?;
     let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).map_err(|_| "Không tạo được mã phiên.")?;
+    getrandom::fill(&mut bytes).map_err(|_| "Chưa bắt đầu được đăng nhập. Hãy thử lại.")?;
     let passport = format!("{:032x}", u128::from_le_bytes(bytes));
     // Moodle launch.php defines the response identifier as MD5(wwwroot + passport).
     let expected = format!("{:x}", md5::compute(format!("{}{passport}", site.url)));
@@ -242,7 +246,7 @@ pub fn browser(site: Site) -> Result<String> {
             let left = deadline.saturating_duration_since(Instant::now());
             let link = links
                 .recv_timeout(left)
-                .map_err(|_| "Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
+                .map_err(|_| "Chờ 3 phút mà chưa đăng nhập xong. Hãy đăng nhập lại và bấm cho phép mở Lumus khi trình duyệt hỏi.")?;
             if let Some(token) = crate::login::callback(link.trim(), site.scheme, &expected) {
                 return Ok(token);
             }
@@ -289,7 +293,8 @@ fn allowed(center: &UNUserNotificationCenter) -> bool {
 }
 
 pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
-    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    const ERROR: &str =
+        "Chưa gửi được thông báo lên màn hình. Kiểm tra thông báo của máy đã bật chưa.";
     // A program outside an app bundle cannot use the notification center.
     if NSBundle::mainBundle().bundleIdentifier().is_none() {
         let script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run";
@@ -493,7 +498,7 @@ pub fn open_url(link: &str) -> Result<()> {
     }
     match Command::new("/usr/bin/open").args(["--", link]).status() {
         Ok(s) if s.success() => Ok(()),
-        _ => Err("Không mở được trình duyệt."),
+        _ => Err("Chưa mở được trình duyệt. Kiểm tra máy đã có trình duyệt mặc định chưa."),
     }
 }
 
@@ -556,7 +561,7 @@ fn stop_agent(label: &str) -> bool {
 
 // Checks deadlines every five minutes while the user is logged in, like the Linux timer.
 pub fn maintain() -> Result<()> {
-    const ERROR: &str = "Không cài được lịch nhắc nền của Lumus.";
+    const ERROR: &str = "Chưa bật được lịch nhắc hạn chạy nền của Lumus.";
     if bundle().is_none() {
         return Ok(());
     }
@@ -597,7 +602,7 @@ pub fn uninstall() -> Vec<String> {
     for name in [AGENT, "io.courseflow.reminders"] {
         let job = format!("{}/{name}", domain());
         if !stop_agent(&job) {
-            errors.push("Không dừng được lịch nhắc nền.".into());
+            errors.push("Chưa tắt được lịch nhắc hạn chạy nền.".into());
         }
         let path = library.join(format!("LaunchAgents/{name}.plist"));
         if fs::remove_file(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {

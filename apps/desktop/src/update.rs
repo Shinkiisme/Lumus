@@ -152,7 +152,7 @@ fn pick_desktop_release(releases: &Value) -> Option<&str> {
     None
 }
 fn check() -> Result<Option<String>> {
-    const FAILED: &str = "Không kiểm tra được bản mới.";
+    const FAILED: &str = "Chưa kiểm tra được bản mới. Kiểm tra mạng rồi thử lại.";
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(10))
         .https_only(true)
@@ -312,7 +312,7 @@ impl App {
             ),
             Manual::Failed => (
                 "Kiểm tra ngay",
-                "Không kiểm tra được, thử lại".into(),
+                "Chưa kiểm tra được. Thử lại.".into(),
                 p.danger,
                 Some(Action::Check),
             ),

@@ -32,9 +32,10 @@ use windows_sys::Win32::{
 };
 
 const APP: &str = "io.lumus.Desktop";
-const WALLET: &str = "Không truy cập được Trình quản lý thông tin xác thực Windows.";
-const REG_ERROR: &str = "Không đăng ký được liên kết Lumus cho tài khoản Windows này.";
-const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
+const WALLET: &str = "Lumus chưa dùng được kho mật khẩu của Windows (Credential Manager). Hãy thử lại; nếu vẫn không được, đăng xuất rồi đăng nhập lại Windows.";
+const REG_ERROR: &str =
+    "Lumus chưa thiết lập được cách nhận kết quả đăng nhập từ trình duyệt. Hãy thử đăng nhập lại.";
+const TAKEN: &str = "Một ứng dụng khác đang giữ liên kết đăng nhập nên Lumus chưa đăng nhập được. Tắt hoặc gỡ ứng dụng đó rồi thử lại.";
 const NOTICE: &str = "lumus-notice";
 
 pub fn init() {
@@ -75,7 +76,7 @@ pub fn watch_input(_: &dyn iced::window::Window) {}
 pub fn stop_watch_input() {}
 
 pub fn open_url(link: &str) -> Result<()> {
-    const ERROR: &str = "Không mở được trình duyệt.";
+    const ERROR: &str = "Chưa mở được trình duyệt. Kiểm tra máy đã có trình duyệt mặc định chưa.";
     let url = reqwest::Url::parse(link).map_err(|_| ERROR)?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return Err(ERROR);
@@ -84,7 +85,8 @@ pub fn open_url(link: &str) -> Result<()> {
 }
 
 pub fn open_target(target: &str) -> Result<()> {
-    const ERROR: &str = "Không mở được tệp hoặc liên kết.";
+    const ERROR: &str =
+        "Chưa mở được tệp hoặc liên kết này. Kiểm tra máy đã có ứng dụng mở được nó chưa.";
     let ok = unsafe {
         let _ = CoInitializeEx(
             null(),
@@ -274,14 +276,14 @@ pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
         if CredDeleteW(target(site, legacy).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
             && GetLastError() != ERROR_NOT_FOUND
         {
-            return Err("Không xoá được đăng nhập trong Credential Manager.");
+            return Err("Chưa xoá được đăng nhập khỏi kho mật khẩu của Windows.");
         }
     }
     Ok(())
 }
 
 pub fn check_reminders(mode: &str) -> Result<()> {
-    const ERROR: &str = "Chưa kiểm tra hoặc dọn được tác vụ nhắc hạn trong Task Scheduler.";
+    const ERROR: &str = "Chưa bật hoặc tắt được lịch nhắc hạn chạy nền của Windows.";
     let shell = PathBuf::from(env::var_os("SystemRoot").ok_or(ERROR)?)
         .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     let result = Command::new(shell)
@@ -355,7 +357,7 @@ pub fn uninstall() -> Vec<String> {
         errors.push("Hãy đóng Lumus rồi tự xoá tệp .exe.".into());
     }
     if protocols(true).is_err() {
-        errors.push("Không gỡ được liên kết Lumus.".into());
+        errors.push("Chưa gỡ được liên kết mở Lumus từ trình duyệt.".into());
     }
     errors
 }
@@ -367,9 +369,9 @@ pub fn connect(site: Site) -> Result<()> {
 pub fn browser(site: Site) -> Result<String> {
     handler(site.scheme, false)?;
     let pipe = pipe::bind("login")
-        .map_err(|_| "Không mở được phiên đăng nhập. Có thể một phiên khác đang chờ.")?;
+        .map_err(|_| "Chưa bắt đầu được đăng nhập, có thể vì một lần đăng nhập khác đang chờ. Đóng nó hoặc đợi tối đa 3 phút rồi thử lại.")?;
     let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).map_err(|_| "Không tạo được mã phiên.")?;
+    getrandom::fill(&mut bytes).map_err(|_| "Chưa bắt đầu được đăng nhập. Hãy thử lại.")?;
     let passport = format!("{:032x}", u128::from_le_bytes(bytes));
     let expected = format!("{:x}", md5::compute(format!("{}{passport}", site.url)));
     println!(
@@ -389,7 +391,7 @@ pub fn browser(site: Site) -> Result<String> {
             token.is_some()
         },
     );
-    token.ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.")
+    token.ok_or("Chờ 3 phút mà chưa đăng nhập xong. Hãy đăng nhập lại và bấm cho phép mở Lumus khi trình duyệt hỏi.")
 }
 
 static WINDOW: OnceLock<File> = OnceLock::new();
@@ -451,7 +453,8 @@ pub fn activate() -> Result<()> {
 }
 
 pub fn notify(title: &str, body: &str, id: &str) -> Result<()> {
-    const ERROR: &str = "Không gửi được thông báo hệ thống.";
+    const ERROR: &str =
+        "Chưa gửi được thông báo lên màn hình. Kiểm tra thông báo của máy đã bật chưa.";
     let escape = |text: &str| {
         text.chars()
             .filter(|c| !c.is_control() || *c == '\n')

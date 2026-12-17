@@ -6,17 +6,19 @@ use std::collections::BTreeMap;
 
 // Marks exam slots that exist only because the Portal listed them.
 pub(super) const ADDRESS: &str = "https://new-portal4.hcmus.edu.vn/";
-const WEBKIT: &str = "Máy chưa có WebKitGTK 4.1 để mở Portal. Cài gói webkit2gtk-4.1 rồi thử lại.";
+const WEBKIT: &str =
+    "Máy chưa có thành phần để mở cửa sổ Portal. Cài gói webkit2gtk-4.1 rồi thử lại.";
 #[cfg(not(lumus_mobile))]
-const MISSING: &str = "Không tìm thấy lumus-portal. Hãy cài lại Lumus.";
+const MISSING: &str = "Lumus thiếu phần mở cửa sổ Portal. Hãy cài lại Lumus rồi thử lại.";
 #[cfg(not(lumus_mobile))]
-const TIMEOUT: &str = "Portal chờ quá 15 phút nên đã đóng. Thử lại.";
+const TIMEOUT: &str = "Chờ quá 15 phút nên Lumus đã đóng cửa sổ Portal. Hãy thử lại.";
 #[cfg(not(lumus_mobile))]
-const CLOSED: &str = "Đã đóng cửa sổ Portal trước khi lấy xong.";
+const CLOSED: &str =
+    "Cửa sổ Portal đã đóng trước khi lấy xong. Hãy thử lại và giữ cửa sổ mở đến khi xong.";
 #[cfg(not(lumus_mobile))]
 pub(super) const CANCELLED: &str = "Đã huỷ lấy dữ liệu từ Portal.";
-const TERM: &str = "Portal chưa có học kỳ hiện tại.";
-const READ: &str = "Không đọc được dữ liệu từ Portal.";
+const TERM: &str = "Portal chưa mở học kỳ này nên chưa có lịch. Hãy thử lại sau.";
+const READ: &str = "Chưa lấy được dữ liệu từ Portal. Hãy thử lại.";
 const NETWORK: &str = "Portal không phản hồi. Thử lại sau ít phút.";
 // Periods start at these times and last 50 minutes. Nguyễn Văn Cừ (cs1) and Linh Trung (cs2) differ.
 const NVC: [(u32, u32); 15] = [

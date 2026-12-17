@@ -35,7 +35,8 @@ fn filename(site: Site, kind: &str, account: u64) -> String {
 }
 const KEPT: usize = 200;
 
-const STATE_ERROR: &str = "Không đọc hoặc ghi được lịch sử nhắc hạn.";
+const STATE_ERROR: &str =
+    "Lumus chưa đọc hoặc ghi được lịch sử nhắc hạn. Kiểm tra quyền ghi trong thư mục dữ liệu.";
 
 pub(crate) fn html_text(html: &str) -> String {
     let mut text = String::new();
@@ -258,7 +259,8 @@ pub(crate) fn lock() -> Result<File> {
         .write(true)
         .open(dir.join("reminders.lock"))
         .map_err(|_| STATE_ERROR)?;
-    lock.try_lock().map_err(|_| "Đang kiểm tra nhắc hạn.")?;
+    lock.try_lock()
+        .map_err(|_| "Lumus đang kiểm tra nhắc hạn ở nền. Đợi một chút rồi thử lại.")?;
     Ok(lock)
 }
 pub fn run() -> Result<()> {
@@ -571,7 +573,10 @@ fn forums(
     // Written now so that `since` stays fixed even if this run fails later.
     save(&path, &state(&seen)?)?;
     let forums = fetch(FORUMS, None)?;
-    for forum in forums.as_array().ok_or("Sai định dạng diễn đàn.")? {
+    for forum in forums
+        .as_array()
+        .ok_or("Chưa đọc được dữ liệu diễn đàn từ Courses.")?
+    {
         let Some(id) = forum["id"].as_u64() else {
             continue;
         };

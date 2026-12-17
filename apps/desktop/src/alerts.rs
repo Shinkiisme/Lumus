@@ -138,7 +138,7 @@ impl Preferences {
     }
     pub fn save(&self) -> Result<()> {
         let dir = platform::config_dir();
-        let error = "Không lưu được tuỳ chỉnh thông báo.";
+        let error = "Chưa lưu được tuỳ chỉnh thông báo. Kiểm tra quyền ghi rồi thử lại.";
         fs::create_dir_all(&dir).map_err(|_| error)?;
         reminders::save(
             &dir.join("alerts.json"),

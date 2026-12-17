@@ -143,7 +143,7 @@ fn prune_profiles() -> Result<()> {
     let data = platform::data_dir();
     for dir in std::iter::once(&config).chain((config != data).then_some(&data)) {
         prune_duplicate(&legacy_dir(dir), dir)
-            .map_err(|_| "Không dọn được tệp trùng trong hồ sơ CourseFlow.")?;
+            .map_err(|_| "Chưa dọn xong dữ liệu của bản Lumus cũ. Đóng bản cũ rồi mở lại Lumus.")?;
     }
     Ok(())
 }
@@ -165,7 +165,9 @@ fn run() -> Result<()> {
         #[cfg(any(windows, target_os = "linux"))]
         Some("--migrate") => {
             for path in [platform::config_dir(), platform::data_dir()] {
-                migrate_dir(&path).map_err(|_| "Không chuyển được hồ sơ CourseFlow.")?;
+                migrate_dir(&path).map_err(
+                    |_| "Chưa chuyển được dữ liệu của bản Lumus cũ. Đóng bản cũ rồi thử lại.",
+                )?;
             }
             #[cfg(target_os = "linux")]
             platform::maintain()?;
@@ -324,7 +326,7 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
         let token = login::browser(site)?;
         verify_token(&token)?;
         login::save(site, &token)?;
-        println!("Đã kiểm tra quyền và lưu vào kho khóa hệ thống.");
+        println!("Đã kiểm tra đăng nhập và lưu vào kho mật khẩu của máy.");
         return Ok(());
     }
     let token = rpassword::prompt_password("Token Web Services được cấp cho Lumus (nhập ẩn): ")
@@ -352,7 +354,7 @@ fn verify_logout(errors: &mut Vec<String>) {
             .any(|&old| !matches!(platform::read_login(site, old), Ok(None)))
         {
             errors.push(format!(
-                "Không xác nhận được đã xoá đăng nhập {}.",
+                "Chưa chắc đăng nhập {} đã được xoá khỏi kho mật khẩu của máy.",
                 site.name
             ));
         }
