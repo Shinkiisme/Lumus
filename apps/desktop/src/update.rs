@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const API: &str = "https://api.github.com/repos/Shinkiisme/Lumus/releases?per_page=20";
 const PAGE: &str = "https://github.com/Shinkiisme/Lumus/releases/latest";
+const RELEASE_TAG: &str = "https://github.com/Shinkiisme/Lumus/releases/tag/v";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 86_400;
 const DESKTOP_ASSETS: [&str; 3] = [
@@ -111,6 +112,14 @@ fn newer(version: &str) -> bool {
         ),
         (Some(a), Some(b)) if a > b
     )
+}
+fn release_page(version: &str) -> String {
+    let clean = version.trim().trim_start_matches('v');
+    if parse(clean).is_some() {
+        format!("{RELEASE_TAG}{clean}")
+    } else {
+        PAGE.to_owned()
+    }
 }
 fn pick_desktop_release(releases: &Value) -> Option<&str> {
     for release in releases.as_array()? {
@@ -248,6 +257,7 @@ impl App {
                 && self.page == Page::Agenda
         })?;
         let message = format!("Lumus {version} đã có, bạn đang dùng {CURRENT}.");
+        let url = release_page(version);
         let open_btn = p
             .text_action(
                 label(
@@ -255,9 +265,9 @@ impl App {
                     14,
                     if self.preview { p.muted } else { p.blue },
                 ),
-                Msg::Open(PAGE.into()),
+                Msg::Open(url.clone()),
             )
-            .on_press_maybe((!self.preview).then(|| Msg::Open(PAGE.into())));
+            .on_press_maybe((!self.preview).then(|| Msg::Open(url)));
         let open: El<'static> = if self.preview {
             p.tip(open_btn, "Không khả dụng ở chế độ xem trước")
         } else {
@@ -313,7 +323,11 @@ impl App {
                 None,
             ),
         };
-        let found = matches!(self.update.manual, Manual::Found(_));
+        let found_url = match &self.update.manual {
+            Manual::Found(version) => Some(release_page(version)),
+            _ => None,
+        };
+        let found = found_url.is_some();
         let action_color = if self.preview || (!found && on_press.is_none()) {
             p.muted
         } else if found {
@@ -339,8 +353,8 @@ impl App {
         .align_y(Center);
         let press = if self.preview {
             None
-        } else if found {
-            Some(Msg::Open(PAGE.into()))
+        } else if let Some(url) = found_url {
+            Some(Msg::Open(url))
         } else {
             on_press.map(Msg::Update)
         };
@@ -459,5 +473,18 @@ mod tests {
         let _ = app.update_action(Action::Found(Ok(Some("99.1.0".into()))));
         assert_eq!(app.update.latest.as_deref(), Some("99.1.0"));
         assert!(app.update_notice(LIGHT).is_some());
+    }
+
+    #[test]
+    fn release_page_targets_matching_tag_or_falls_back_to_latest() {
+        assert_eq!(
+            release_page("0.10.2"),
+            "https://github.com/Shinkiisme/Lumus/releases/tag/v0.10.2"
+        );
+        assert_eq!(
+            release_page("v0.10.2"),
+            "https://github.com/Shinkiisme/Lumus/releases/tag/v0.10.2"
+        );
+        assert_eq!(release_page("latest"), PAGE);
     }
 }

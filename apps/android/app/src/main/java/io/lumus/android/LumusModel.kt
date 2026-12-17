@@ -456,17 +456,29 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val gen = sessionGen
         loginJob?.cancel()
         loginJob = viewModelScope.launch {
+            val self = coroutineContext[Job]
+            var handoffToRefresh = false
             state.update { it.copy(loading = true) }
             try {
                 io { finishLogin(site.key, uri, request.expected) }
                 if (gen != sessionGen) return@launch
+                if (loginJob === self) loginJob = null
                 goBack()
                 say("Đã đăng nhập Courses ${site.name}.")
+                handoffToRefresh = true
                 reloadProfile()
             } catch (e: LumusException) {
                 if (gen != sessionGen) return@launch
+                if (loginJob === self) loginJob = null
                 goBack()
                 fail(e)
+            } finally {
+                if (loginJob === self) {
+                    loginJob = null
+                    if (!handoffToRefresh && gen == sessionGen && refreshJob?.isActive != true) {
+                        state.update { it.copy(loading = false) }
+                    }
+                }
             }
         }
     }

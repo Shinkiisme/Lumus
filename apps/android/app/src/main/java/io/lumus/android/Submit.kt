@@ -67,23 +67,30 @@ fun copySubmitPicked(context: Context, uri: Uri, n: Int): SubmitPicked? = try {
         val name = (display ?: uri.lastPathSegment ?: "")
             .substringAfterLast('/').substringAfterLast('\\').trim()
             .takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "tep"
-        val target = File(File(submitCacheRoot(context), n.toString()).apply { mkdirs() }, name)
-        var total = 0L
-        context.contentResolver.openInputStream(uri)!!.use { input ->
-            target.outputStream().use { out ->
-                val buf = ByteArray(16384)
-                while (true) {
-                    val read = input.read(buf)
-                    if (read <= 0) break
-                    total += read
-                    if (total > SUBMIT_MAX_BYTES) {
-                        throw IllegalStateException("File exceeds 128 MiB")
+        val slot = File(submitCacheRoot(context), n.toString()).apply { mkdirs() }
+        val target = File(slot, name)
+        try {
+            var total = 0L
+            context.contentResolver.openInputStream(uri)!!.use { input ->
+                target.outputStream().use { out ->
+                    val buf = ByteArray(16384)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > SUBMIT_MAX_BYTES) {
+                            throw IllegalStateException("File exceeds 128 MiB")
+                        }
+                        out.write(buf, 0, read)
                     }
-                    out.write(buf, 0, read)
                 }
             }
+            SubmitPicked(name, target.absolutePath)
+        } catch (_: Exception) {
+            target.delete()
+            slot.delete()
+            null
         }
-        SubmitPicked(name, target.absolutePath)
     }
 } catch (_: Exception) {
     null

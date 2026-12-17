@@ -60,20 +60,21 @@ pub(crate) fn ensure_private_dirs() {
 
 fn tool_path(name: &str) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
+    let is_exec = |path: &std::path::Path| {
+        path.metadata()
+            .is_ok_and(|meta| meta.is_file() && (meta.permissions().mode() & 0o111) != 0)
+    };
+    let system = std::path::Path::new("/usr/bin").join(name);
+    if is_exec(&system) {
+        return system;
+    }
     if let Some(paths) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&paths) {
             let candidate = dir.join(name);
-            if let Ok(meta) = candidate.metadata()
-                && meta.is_file()
-                && (meta.permissions().mode() & 0o111) != 0
-            {
+            if is_exec(&candidate) {
                 return candidate;
             }
         }
-    }
-    let system = std::path::Path::new("/usr/bin").join(name);
-    if system.is_file() {
-        return system;
     }
     std::path::PathBuf::from(name)
 }
@@ -280,8 +281,24 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
     if clicked {
         ensure_working_dir();
         let exe = std::env::current_exe().map_err(|_| ERROR)?;
+        let home = glib::home_dir();
+        let dir = if home.is_dir() {
+            home
+        } else {
+            std::path::PathBuf::from("/")
+        };
+        let mut workdir = std::ffi::OsString::from("--working-directory=");
+        workdir.push(&dir);
         let opened = Command::new(tool_path("systemd-run"))
-            .args(["--user", "--collect", "--quiet", "--scope", "--"])
+            .args([
+                "--user",
+                "--collect",
+                "--quiet",
+                "--no-block",
+                "--expand-environment=no",
+            ])
+            .arg(&workdir)
+            .arg("--")
             .arg(&exe)
             .args(["--open", link])
             .stdin(Stdio::null())
@@ -292,14 +309,9 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
         if opened {
             return Ok(());
         }
-        let home = glib::home_dir();
         let mut cmd = Command::new(&exe);
         cmd.args(["--open", link])
-            .current_dir(if home.is_dir() {
-                home
-            } else {
-                std::path::PathBuf::from("/")
-            })
+            .current_dir(&dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -694,10 +706,7 @@ fn remove_files(
 }
 
 fn systemctl(args: &[&str]) -> std::io::Result<std::process::Output> {
-    Command::new(tool_path("systemctl"))
-        .arg("--user")
-        .args(args)
-        .output()
+    Command::new("systemctl").arg("--user").args(args).output()
 }
 
 fn retire_reminders(prefix: &str) -> Result<()> {
