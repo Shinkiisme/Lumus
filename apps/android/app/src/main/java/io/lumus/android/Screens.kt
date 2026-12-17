@@ -110,6 +110,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         is Screen.Task -> (if (screen.task.id == 0uL) "Thêm việc" else "Việc cá nhân") to false
         is Screen.Subject -> "Môn học" to false
         is Screen.Login -> "" to false
+        is GuideScreen -> guideTitle(screen) to false
     }
     val keyboardOpen = WindowInsets.isImeVisible
     Scaffold(
@@ -117,7 +118,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = if (actions) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    if (screen != Screen.Home && !(screen == Screen.Setup && ui.studies?.ready != true)) {
+                    if (screen != Screen.Home && !((screen == Screen.Setup || screen == GuideScreen.Intro) && ui.studies?.ready != true)) {
                         IconButton(onClick = { model.goBack() }) { Icon(icon("left"), "Quay lại") }
                     }
                 },
@@ -197,6 +198,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 ui.agenda?.items?.firstOrNull { it.site == screen.item.site && it.id == screen.item.id } ?: screen.item,
                 inner, model,
             )
+            is GuideScreen -> GuideContent(screen, inner, model)
             is Screen.Login -> Unit
         }
     }
@@ -444,6 +446,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Hairline(start = Gutter)
             UpdateAndFeedbackRows()
         }
+        GuideSettings(model)
     }
 }
 

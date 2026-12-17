@@ -193,7 +193,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         viewModelScope.launch {
             val (s, f, cached) = io { Triple(studies(), faculties(), cachedDeadlines()) }
             // Keep a screen a notification already opened; only an unfinished setup takes over.
-            state.update { it.copy(studies = s, faculties = f, agenda = cached, screen = if (s.ready) it.screen else Screen.Setup) }
+            state.update { it.copy(studies = s, faculties = f, agenda = cached, screen = if (s.ready) it.screen else if (app.introSeen) Screen.Setup else GuideScreen.Intro) }
             loadNotices()
             readGoogle()
             if (s.ready) {
@@ -237,6 +237,19 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (state.value.screen == Screen.Notices) opening = null
         state.update { it.copy(screen = previous) }
         return true
+    }
+
+    /** Leaves the intro: the first run continues to the setup, a replay returns to Settings. */
+    fun finishIntro() {
+        app.introSeen = true
+        if (!goBack()) state.update { it.copy(screen = Screen.Setup) }
+    }
+
+    /** Opens a tab from a guide article, dropping the screens in between. */
+    fun showTab(tab: Tab) {
+        back.clear()
+        state.update { it.copy(screen = Screen.Home) }
+        selectTab(tab)
     }
 
     private var tabChosen = false
