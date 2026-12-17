@@ -11,6 +11,7 @@ const WEBKIT: &str = "Máy chưa có WebKitGTK 4.1 để mở Portal. Cài gói 
 const MISSING: &str = "Không tìm thấy lumus-portal. Hãy cài lại Lumus.";
 #[cfg(not(lumus_mobile))]
 const TIMEOUT: &str = "Portal chờ quá 15 phút nên đã đóng. Thử lại.";
+#[cfg(not(lumus_mobile))]
 const CLOSED: &str = "Đã đóng cửa sổ Portal trước khi lấy xong.";
 #[cfg(not(lumus_mobile))]
 pub(super) const CANCELLED: &str = "Đã huỷ lấy dữ liệu từ Portal.";
