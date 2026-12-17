@@ -192,7 +192,9 @@ pub fn send(channel: &str, message: &str) -> Result<()> {
         return Err(ERROR);
     }
     let mut pipe = connect(channel, false)?;
-    pipe.write_all(message.as_bytes()).map_err(|_| ERROR)
+    pipe.write_all(message.as_bytes())
+        .and_then(|_| pipe.sync_all())
+        .map_err(|_| ERROR)
 }
 
 // std's read reports an empty pipe in no-wait mode as a closed one, so ask Windows itself.
@@ -224,18 +226,14 @@ pub fn receive(pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&str)
         if unsafe { ConnectNamedPipe(handle, null_mut()) } != 0 {
             continue;
         }
+        let mut client_closed = false;
         match unsafe { GetLastError() } {
             ERROR_PIPE_CONNECTED => (),
             ERROR_PIPE_LISTENING => {
                 sleep(Duration::from_millis(100));
                 continue;
             }
-            ERROR_NO_DATA => {
-                unsafe {
-                    DisconnectNamedPipe(handle);
-                }
-                continue;
-            }
+            ERROR_NO_DATA => client_closed = true,
             _ => break,
         }
         let start = Instant::now();
@@ -248,18 +246,27 @@ pub fn receive(pipe: &File, until: Option<Instant>, mut accept: impl FnMut(&str)
             }
             false
         };
-        let message = loop {
-            let result = read(handle, &mut buffer);
-            if !idle(&result) {
-                break match result {
-                    Ok(n) if n > 0 => std::str::from_utf8(&buffer[..n]).ok().map(str::to_owned),
-                    _ => None,
-                };
+        let message = if client_closed {
+            match read(handle, &mut buffer) {
+                Ok(n) if n > 0 => std::str::from_utf8(&buffer[..n]).ok().map(str::to_owned),
+                _ => None,
+            }
+        } else {
+            loop {
+                let result = read(handle, &mut buffer);
+                if !idle(&result) {
+                    break match result {
+                        Ok(n) if n > 0 => std::str::from_utf8(&buffer[..n]).ok().map(str::to_owned),
+                        _ => None,
+                    };
+                }
             }
         };
-        // Disconnecting before the client has closed would fail its flush, although the
-        // message arrived.
-        while idle(&read(handle, &mut [0; 1])) {}
+        if !client_closed {
+            // Disconnecting before the client has closed would fail its flush, although the
+            // message arrived.
+            while idle(&read(handle, &mut [0; 1])) {}
+        }
         unsafe {
             DisconnectNamedPipe(handle);
         }

@@ -25,13 +25,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - name: Install Android SDK and NDK
         run: |
-          SDK="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDK" ]; then SDK=$(command -v sdkmanager); fi
-          yes | "$SDK" --licenses >/dev/null || true
-          "$SDK" "platforms;android-37.1" "build-tools;36.0.0" "ndk;30.0.16248370"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDK="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK" ]; then
+            SDK=$(find "${SDK_ROOT}/cmdline-tools" -maxdepth 3 -name sdkmanager \( -type f -o -type l \) 2>/dev/null | sort -V | tail -1)
+          fi
+          [ -x "$SDK" ] || { echo "::error::Không tìm thấy sdkmanager trong ${SDK_ROOT}."; exit 1; }
+          yes | "$SDK" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK" --sdk_root="$SDK_ROOT" "platforms;android-37.1" "build-tools;36.0.0" "ndk;30.0.16248370"
       - name: Set up Rust for Android
         run: |
           rustup update stable --no-self-update
