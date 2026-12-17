@@ -156,7 +156,7 @@ impl Flow {
                     DoneKind::Error,
                     other
                         .err()
-                        .unwrap_or("Yêu cầu AI đã hết hiệu lực hoặc tài khoản đã thay đổi."),
+                        .unwrap_or("Yêu cầu từ trợ lý AI đã hết hạn hoặc bạn đã đổi tài khoản. Hãy đóng và yêu cầu lại."),
                 );
                 if let Some(t) = &self.ticket {
                     t.finish("blocked");
@@ -179,7 +179,7 @@ impl Flow {
             self.draft.text = s.text.clone().unwrap_or_default();
         }
         if !s.allow_text && !self.draft.text.is_empty() {
-            self.error = Some("Bài này không nhận văn bản. Hãy chọn tệp trên máy.");
+            self.error = Some("Bài này không nhận nội dung gõ vào. Hãy chọn tệp từ máy.");
             self.draft.text.clear();
         }
         self.editor = text_editor::Content::with_text(&self.draft.text);
@@ -206,35 +206,36 @@ impl Flow {
         let mut total_bytes: u64 = self.file_sizes.iter().sum();
         for path in files {
             if names.len() >= s.max_files {
-                self.error = Some("Vượt số tệp được phép. Hãy bỏ bớt tệp.");
+                self.error = Some("Bài nhận không quá số tệp cho phép. Hãy bỏ bớt tệp.");
                 return;
             }
             let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-                self.error = Some("Tên tệp không hợp lệ.");
+                self.error = Some("Tên tệp này không dùng được. Hãy đổi tên tệp rồi chọn lại.");
                 return;
             };
             if name.contains(['/', '\\', '"', ':'])
                 || name.chars().any(char::is_control)
                 || name.trim() != name
             {
-                self.error = Some("Tên tệp không hợp lệ.");
+                self.error = Some("Tên tệp này không dùng được. Hãy đổi tên tệp rồi chọn lại.");
                 return;
             }
             let lower = name.to_lowercase();
             if names.contains(&lower) {
-                self.error = Some("Tên tệp trùng. Hãy bỏ tệp cũ trước nếu muốn thay.");
+                self.error = Some("Đã có tệp trùng tên. Muốn thay thì hãy bỏ tệp cũ trước.");
                 return;
             }
             if !submission::allows_extension(&s.extensions, &lower) {
-                self.error = Some("Loại tệp không phù hợp. Kiểm tra yêu cầu trên Courses.");
+                self.error =
+                    Some("Bài này không nhận loại tệp đó. Xem yêu cầu của bài trên Courses.");
                 return;
             }
             let Ok(meta) = std::fs::symlink_metadata(&path) else {
-                self.error = Some("Không đọc được tệp trên máy.");
+                self.error = Some("Không đọc được tệp. Kiểm tra tệp còn ở đúng chỗ rồi chọn lại.");
                 return;
             };
             if !meta.is_file() {
-                self.error = Some("Chỉ chọn tệp thông thường trên máy.");
+                self.error = Some("Chỉ chọn được tệp trên máy, không chọn được thư mục.");
                 return;
             }
             let len = meta.len();
@@ -242,7 +243,7 @@ impl Flow {
                 || (s.max_bytes > 0 && len > s.max_bytes)
                 || total_bytes + len > 128 * 1024 * 1024
             {
-                self.error = Some("Tệp trống hoặc vượt giới hạn dung lượng.");
+                self.error = Some("Tệp trống hoặc quá nặng để nộp.");
                 return;
             }
             names.push(lower);
@@ -510,7 +511,7 @@ impl App {
             {
                 f.confirm_back = false;
                 if f.ticket.as_ref().is_some_and(|t| !t.valid()) {
-                    f.error = Some("Yêu cầu AI đã hết hiệu lực. Hãy đóng và yêu cầu lại.");
+                    f.error = Some("Yêu cầu từ trợ lý AI đã hết hạn. Hãy đóng và yêu cầu lại.");
                     return Task::none();
                 }
                 let Some(s) = f.snapshot.clone() else {
@@ -559,9 +560,9 @@ impl App {
             Confirm if reviewing => {
                 if self.busy || f.ticket.as_ref().is_some_and(|t| !t.valid()) {
                     f.error = Some(if self.busy {
-                        "Đang đồng bộ. Hãy đợi rồi xác nhận lại."
+                        "Lumus đang cập nhật bài. Chờ một lúc rồi bấm xác nhận lại."
                     } else {
-                        "Quyền gửi yêu cầu đã hết hiệu lực."
+                        "Yêu cầu từ trợ lý AI đã hết hạn. Hãy đóng và yêu cầu lại."
                     });
                     return Task::none();
                 }
@@ -636,7 +637,7 @@ impl App {
                     _ => DoneKind::Error,
                 };
                 let note = result.map_or(
-                    "Chưa xác minh được. Hãy kiểm tra trên Courses trước khi thử lại.",
+                    "Lumus chưa kiểm tra được. Hãy mở bài trên Courses để xem trước khi nộp lại.",
                     |o| o.message,
                 );
                 if let Some(s) = f.snapshot.as_mut().filter(|s| s.web_form.is_some()) {
@@ -736,7 +737,7 @@ impl Flow {
         };
         let checking = matches!(self.phase, Phase::Checking);
         let source = if preview {
-            "Mô phỏng. Không gửi lên Courses"
+            "Bản thử, không gửi gì lên Courses"
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
         } else {
@@ -939,7 +940,7 @@ impl Flow {
             Done(..) => ("Kết quả", false),
         };
         let source = if preview {
-            "Mô phỏng. Không gửi lên Courses"
+            "Bản thử, không gửi gì lên Courses"
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
         } else {
@@ -1331,7 +1332,7 @@ impl Flow {
                     Picking => "Chọn tệp trong cửa sổ hệ thống.",
                     Preparing => "Đang kiểm tra tệp và nội dung…",
                     Sending => "Đợi Courses xác nhận. Đóng cửa sổ không huỷ thao tác đã gửi.",
-                    _ => "Đang đối chiếu với Courses…",
+                    _ => "Đang kiểm tra lại với Courses…",
                 };
                 content = content.push(label(text, 16, p.muted));
             }

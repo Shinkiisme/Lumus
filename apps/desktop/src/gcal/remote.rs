@@ -94,7 +94,9 @@ impl Remote<'_> {
                 ok(r.status().as_u16())?;
                 r.json().map_err(|_| OFFLINE)
             }
-            409 | 412 => Err("Sự kiện đã thay đổi. Đồng bộ lại để đối chiếu."),
+            409 | 412 => {
+                Err("Sự kiện này vừa được sửa ở nơi khác. Đồng bộ lại để lấy bản mới nhất.")
+            }
             n => {
                 ok(n)?;
                 r.json().map_err(|_| OFFLINE)

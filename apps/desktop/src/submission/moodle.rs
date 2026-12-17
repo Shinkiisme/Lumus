@@ -8,7 +8,8 @@ use serde_json::Value;
 use std::io::Read;
 const SAVE: &str = "mod_assign_save_submission";
 const SUBMIT: &str = "mod_assign_submit_for_grading";
-const NO: &str = "Bài chưa mở, đã khoá hoặc bạn không có quyền nộp. Hãy kiểm tra trên Courses.";
+const NO: &str =
+    "Bài chưa mở, đã khoá hoặc bạn không có quyền nộp. Hãy mở bài trên Courses để xem.";
 pub fn inspect(site: Site, id: u64) -> Result<Snapshot> {
     let s = read(site, id)?;
     if s.web_form.is_some() && !s.web_editable || s.web_form.is_none() && !s.edit && !s.submit {
@@ -87,12 +88,10 @@ fn parse(site: Site, a: &Value, info: &Value, last: &Value) -> Result<Snapshot> 
     }
     let team = yes(&a["teamsubmission"]);
     if team {
-        s.group = Some(
-            last["submissiongroup"]
-                .as_u64()
-                .filter(|i| *i > 0)
-                .ok_or("Chưa rõ nhóm nộp bài. Kiểm tra trên Courses.")?,
-        );
+        s.group =
+            Some(last["submissiongroup"].as_u64().filter(|i| *i > 0).ok_or(
+                "Chưa rõ bạn thuộc nhóm nào của bài này. Hãy mở bài trên Courses để xem.",
+            )?);
         s.pending = last["submissiongroupmemberswhoneedtosubmit"]
             .as_array()
             .into_iter()

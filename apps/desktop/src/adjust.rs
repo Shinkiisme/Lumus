@@ -1044,7 +1044,10 @@ impl App {
             return Task::none();
         }
         if matches!(action, Action::Accept(_)) && a.missing_time() {
-            self.error = Some("Thông báo chưa ghi rõ giờ. Mở bài gốc để kiểm tra.".into());
+            self.error = Some(
+                "Thông báo của trường chưa ghi rõ giờ nên Lumus chưa đổi lịch. Mở bài gốc để xem."
+                    .into(),
+            );
             return Task::none();
         }
         if a.kind == Kind::Due {
