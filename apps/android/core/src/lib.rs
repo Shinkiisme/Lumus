@@ -25,8 +25,10 @@ mod submission;
 
 use shared::*;
 
+mod account;
 mod api;
 mod settings;
 mod ui;
+pub use account::*;
 pub use api::*;
 pub use platform::Host;
