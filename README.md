@@ -132,6 +132,7 @@ Bản Android đang phát triển. Ứng dụng nhớ tab chính gần nhất. K
 - Mở **Kế hoạch năm học** từ Lịch thi hoặc **Chương trình đào tạo** từ Môn học. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
 - **Chuông** mở hộp thông báo. Chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá khỏi hộp thư. Hôm nay chỉ hiện tin gần đây chưa đọc.
 - **Cài đặt thông báo → Thay đổi lịch** cho phép theo dõi nghỉ học, học bù, đổi phòng, ca thi riêng và gia hạn việc tạo từ tin trường. Trên Hôm nay, chọn **Xem nguồn** để kiểm tra thông tin, **Áp dụng** hoặc **Bỏ qua** đề xuất. Có thể **Hoàn tác** khi lịch đã cập nhật. Nếu hạn đã được sửa bằng tay, Lumus giữ nguyên hạn đó khi hoàn tác.
+- Trong chi tiết deadline, chọn **Nộp bài** để nhập nội dung, chọn tệp, xem lại rồi **Lưu nháp** (khi bài cho phép) hoặc nộp chính thức, dùng cùng kiểm tra và xác nhận như bản desktop. Bài dùng biểu mẫu riêng hoặc FIT `fitnhom` mở bằng **Mở trên Courses**.
 
 ## Bắt đầu
 

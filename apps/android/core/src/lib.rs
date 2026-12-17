@@ -19,6 +19,10 @@ mod reminders;
 #[path = "../../../desktop/src/shared.rs"]
 mod shared;
 
+#[allow(dead_code, unused_imports)]
+#[path = "../../../desktop/src/submission.rs"]
+mod submission;
+
 use shared::*;
 
 mod api;

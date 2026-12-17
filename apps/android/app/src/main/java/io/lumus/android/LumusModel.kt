@@ -400,6 +400,16 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    /** A submission just changed this deadline's state: show it in the list and the open detail. */
+    fun submitStatus(d: Deadline, status: DeadlineStatus) = state.update { st ->
+        fun upd(x: Deadline) = if (x.site == d.site && x.id == d.id) x.copy(status = status) else x
+        val screen = st.screen
+        st.copy(
+            agenda = st.agenda?.let { a -> a.copy(items = a.items.map(::upd)) },
+            screen = if (screen is Screen.Detail) Screen.Detail(upd(screen.item)) else screen,
+        )
+    }
+
     /** Shows the deadline a notification points at, or the notice list when it names none. */
     fun open(link: String) {
         val item = state.value.agenda?.items?.firstOrNull { it.page == link && link.isNotEmpty() }

@@ -1,8 +1,13 @@
 use crate::{Result, Site, agenda::Status};
 use sha2::{Digest, Sha256};
 use std::{path::PathBuf, sync::Arc};
+// Explicit path: Android includes this file with #[path], which looks beside it.
+#[path = "submission/moodle.rs"]
 mod moodle;
 pub use moodle::inspect;
+#[cfg(lumus_mobile)]
+#[path = "../../android/core/src/book/submit.rs"]
+pub(crate) mod mobile;
 
 const INVALID: &str = "Không xác định được quyền hoặc nội dung bài. Hãy mở trên Courses.";
 const CHANGED: &str = "Bài, tệp hoặc phiên đăng nhập đã thay đổi. Hãy mở lại bài để kiểm tra.";

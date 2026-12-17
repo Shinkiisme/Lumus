@@ -187,7 +187,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             is Screen.Subject -> SubjectScreen(screen.info, ui, inner, model)
             is Screen.Detail -> DetailScreen(
                 ui.agenda?.items?.firstOrNull { it.site == screen.item.site && it.id == screen.item.id } ?: screen.item,
-                inner,
+                inner, model,
             )
             is Screen.Login -> Unit
         }
@@ -279,7 +279,7 @@ fun openLink(context: android.content.Context, url: String) {
 }
 
 @Composable
-fun DetailScreen(d: Deadline, modifier: Modifier) {
+fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(d.title, style = MaterialTheme.typography.headlineSmall)
@@ -294,6 +294,7 @@ fun DetailScreen(d: Deadline, modifier: Modifier) {
         if (d.page.isNotEmpty()) {
             LButton("Mở trên Courses", { openLink(context, d.page) }, Modifier.fillMaxWidth(), leading = icon("open"))
         }
+        SubmitEntry(d, model)
         val description = remember(d) { detailDescription(d) }
         if (description.isNotBlank()) {
             androidx.compose.foundation.text.selection.SelectionContainer { Text(description) }
