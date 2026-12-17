@@ -75,6 +75,8 @@ use iced::{
     },
     window,
 };
+const SPIN_STEP: Duration = Duration::from_millis(100);
+static SPIN_EPOCH: LazyLock<Instant> = LazyLock::new(Instant::now);
 static LOGO: LazyLock<svg::Handle> =
     LazyLock::new(|| svg::Handle::from_memory(&include_bytes!("../assets/logo.svg")[..]));
 use std::sync::LazyLock;
@@ -534,6 +536,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 },
                 if moving {
                     window::frames().map(Msg::Frame)
+                } else if app.spinning() {
+                    // A spinner needs no more than ten frames a second.
+                    iced::time::every(SPIN_STEP).map(Msg::Frame)
                 } else {
                     Subscription::none()
                 },
@@ -4289,6 +4294,18 @@ impl App {
             )
         }
     }
+    // Something runs that the student waits on: sync, a browser sign-in or the Portal window.
+    fn spinning(&self) -> bool {
+        !self.preview && (self.busy || self.connecting.is_some() || self.portal_busy)
+    }
+    fn spinner(&self, size: u32, color: Color) -> widget::Svg<'static> {
+        let step = self
+            .frame
+            .saturating_duration_since(*SPIN_EPOCH)
+            .as_millis()
+            / SPIN_STEP.as_millis();
+        crate::icons::rotated_icon("refresh", size, color, (step % 12) as f32 * 30.)
+    }
     fn waiting(&self, site: Site) -> bool {
         self.uses(site) && (self.expired.contains(&site) || self.disconnected.contains(&site))
     }
@@ -4304,13 +4321,22 @@ impl App {
                 };
                 let msg = Msg::Connect(site);
                 let color = if self.busy { p.muted } else { p.blue };
-                p.btn(
-                    label(format!("{action} {}", site.name), 14, color).font(BOLD),
-                    msg.clone(),
-                    p.next,
-                )
-                .on_press_maybe((!self.busy).then_some(msg))
-                .into()
+                let content: El<'static> = if self.connecting == Some(site) {
+                    row![
+                        self.spinner(14, p.blue),
+                        label(format!("Đang chờ đăng nhập {}…", site.name), 14, p.blue)
+                    ]
+                    .spacing(6)
+                    .align_y(Center)
+                    .into()
+                } else {
+                    label(format!("{action} {}", site.name), 14, color)
+                        .font(BOLD)
+                        .into()
+                };
+                p.btn(content, msg.clone(), p.next)
+                    .on_press_maybe((!self.busy).then_some(msg))
+                    .into()
             })
     }
     fn assignment_sync(&self, p: Colors) -> El<'static> {
@@ -4361,7 +4387,7 @@ impl App {
             );
         } else if self.busy && !self.preview {
             let busy = row![
-                icon("refresh", 14, p.muted),
+                self.spinner(14, p.blue),
                 label("Đang đồng bộ…", 14, p.muted)
             ]
             .align_y(Center)
@@ -4485,8 +4511,14 @@ impl App {
         };
         let action: El<'static> = if self.portal_busy {
             row![
-                p.btn(label("Đang mở…", 14, p.muted), Msg::Portal(None), p.sky)
-                    .on_press_maybe(None),
+                p.btn(
+                    row![self.spinner(14, p.blue), label("Đang mở…", 14, p.muted)]
+                        .spacing(6)
+                        .align_y(Center),
+                    Msg::Portal(None),
+                    p.sky
+                )
+                .on_press_maybe(None),
                 p.text_action(label("Huỷ", 14, p.muted), Msg::PortalCancel)
             ]
             .spacing(8)

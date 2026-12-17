@@ -184,7 +184,9 @@ fn build_handle(path: &str, width: f32, degrees: f32) -> svg::Handle {
     svg::Handle::from_memory(xml.into_bytes())
 }
 
-static CACHE: LazyLock<Mutex<HashMap<(&'static str, bool), svg::Handle>>> =
+// Icon name, thin stroke for small sizes, whole degrees of rotation.
+type Key = (&'static str, bool, i16);
+static CACHE: LazyLock<Mutex<HashMap<Key, svg::Handle>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 // Rotate inside the SVG so software rendering repaints the same bounds each frame.
@@ -199,16 +201,14 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
     } else {
         1.8
     };
-    let handle = if degrees == 0. {
-        CACHE
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry((key, small))
-            .or_insert_with(|| build_handle(path, width, 0.))
-            .clone()
-    } else {
-        build_handle(path, width, degrees)
-    };
+    // Callers rotate by whole degrees, so a spinner reuses a dozen handles instead of new ones.
+    let degrees = degrees.round();
+    let handle = CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry((key, small, degrees as i16))
+        .or_insert_with(|| build_handle(path, width, degrees))
+        .clone();
     svg(handle)
         .width(size)
         .height(size)
