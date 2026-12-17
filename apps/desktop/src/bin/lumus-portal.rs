@@ -98,6 +98,13 @@ fn main() {
     };
     #[cfg(not(target_os = "linux"))]
     let webview = builder.build(&window);
+    // Windows 10 without the WebView2 Runtime fails here; the parent maps this marker to advice.
+    #[cfg(windows)]
+    let webview = webview.unwrap_or_else(|error| {
+        eprintln!("lumus-portal: webview2-missing: {error}");
+        std::process::exit(1);
+    });
+    #[cfg(not(windows))]
     let webview = webview.expect("web view");
     #[cfg(target_os = "macos")]
     window.set_focus();

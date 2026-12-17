@@ -32,6 +32,15 @@ jobs:
           python-version: '3.14'
       - name: Stage verified PDF and OCR tools
         run: python windows/pdf-tools.py
+      - name: Fetch the WebView2 bootstrapper
+        run: |
+          $file = 'target\MicrosoftEdgeWebview2Setup.exe'
+          New-Item target -ItemType Directory -Force | Out-Null
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $file
+          $sign = Get-AuthenticodeSignature $file
+          if ($sign.Status -ne 'Valid' -or $sign.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') {
+            throw "Bootstrapper is not signed by Microsoft: $($sign.Status) $($sign.SignerCertificate.Subject)"
+          }
       - name: Build installer
         run: |
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

@@ -31,6 +31,8 @@ Source: "..\..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\lumus.exe"; DestDir: "{app}"; DestName: "Lumus.exe"; Flags: ignoreversion
 Source: "..\target\release\lumus-portal.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+Source: "..\target\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
+
 [InstallDelete]
 Type: files; Name: "{userprograms}\CourseFlow.lnk"
 
@@ -73,6 +75,40 @@ begin
       Result := Result + '&#' + IntToStr(Code) + ';';
     end;
     I := I + 1;
+  end;
+end;
+
+{ The Portal window needs the WebView2 Runtime. Windows 11 has it, some Windows 10 images do not. }
+function WebView2Installed: Boolean;
+const
+  Key = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+var
+  Version: String;
+begin
+  Result := (RegQueryStringValue(HKLM32, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'))
+    or (RegQueryStringValue(HKLM64, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'))
+    or (RegQueryStringValue(HKCU, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+end;
+
+{ Only the Portal needs it, so a failure here never stops the install. }
+procedure EnsureWebView2;
+var
+  Code: Integer;
+begin
+  if WebView2Installed then begin
+    Log('WebView2 Runtime already installed');
+    exit;
+  end;
+  Log('WebView2 Runtime missing, running the Evergreen Bootstrapper');
+  try
+    ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
+    if Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE,
+       ewWaitUntilTerminated, Code) and (Code = 0) and WebView2Installed then
+      Log('WebView2 Runtime installed')
+    else
+      Log(Format('WebView2 Runtime install failed (code %d); the Portal window will not open', [Code]));
+  except
+    Log('WebView2 Runtime install failed: ' + GetExceptionMessage);
   end;
 end;
 
@@ -160,6 +196,7 @@ var
   Code: Integer;
 begin
   if CurStep = ssPostInstall then begin
+    EnsureWebView2;
     if not Exec(ExpandConstant('{app}\Lumus.exe'), '--migrate', '', SW_HIDE, ewWaitUntilTerminated, Code)
        or (Code <> 0) then
       RaiseException('Không chuyển được hồ sơ CourseFlow. Đóng bản cũ và thử lại.');
