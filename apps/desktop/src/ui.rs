@@ -275,6 +275,8 @@ struct App {
     feedback: feedback::State,
     ai: mcp_settings::Settings,
     picker: Option<Picker>,
+    // The welcome questions ask for a major after the faculty; skipping it also counts.
+    major_asked: bool,
     uninstall: Option<Uninstall>,
     preview: bool,
     dark: bool,
@@ -946,6 +948,7 @@ impl App {
                 reminders::recent()
             },
             picker: None,
+            major_asked: false,
             uninstall: None,
             page: Page::Agenda,
             under: Page::Agenda,
@@ -1571,7 +1574,14 @@ impl App {
             Msg::Connect(_) => return Task::none(),
             // Only the first run goes back: nothing has synced yet.
             Msg::Back => {
-                self.studies = Studies::default();
+                // From the programs go back to the majors, from the majors to the faculties.
+                if self.major_asked {
+                    self.major_asked = false;
+                    self.studies.major = None;
+                    self.save_setting(platform::config_dir().join("major"), "");
+                } else {
+                    self.studies = Studies::default();
+                }
                 return top();
             }
             Msg::Faculty(_) | Msg::Major(_) | Msg::Program(_) => {
@@ -1581,6 +1591,7 @@ impl App {
                 let dir = platform::config_dir();
                 match msg {
                     Msg::Faculty(f) if self.studies.faculty != Some(f) => {
+                        self.major_asked = false;
                         self.studies = Studies {
                             faculty: Some(f),
                             ..Studies::default()
@@ -1590,6 +1601,7 @@ impl App {
                         self.save_setting(dir.join("faculty"), f.key);
                     }
                     Msg::Major(major) => {
+                        self.major_asked = true;
                         self.studies.major = major;
                         self.save_setting(dir.join("major"), major.map_or("", |m| m.0));
                         if let (Some(f), Some(p)) = (self.studies.faculty, self.studies.program)
@@ -4010,8 +4022,11 @@ impl App {
     // The first run's questions: the faculty, then the programme for those who are asked.
     fn questions(&self, p: Colors, t: f32) -> Column<'static, Msg> {
         let faded = p.entrance(stage(t, 0));
+        let asking_major =
+            self.studies.faculty.is_some() && self.studies.major.is_none() && !self.major_asked;
         let title = match self.studies.faculty {
             None => "Bạn học khoa nào?",
+            Some(_) if asking_major => "Bạn học ngành nào?",
             Some(_) => "Bạn học chương trình nào?",
         };
         let short = self.height < 560.;
@@ -4039,6 +4054,28 @@ impl App {
                     )
                 })
                 .collect(),
+            Some(faculty) if asking_major => {
+                let skip = p.entrance(row_stage(t, 0)).card(
+                    height,
+                    "circles",
+                    "Bỏ qua",
+                    "Chọn ngành sau trong Cài đặt".into(),
+                    None,
+                    Msg::Major(None),
+                );
+                std::iter::once(skip)
+                    .chain(faculty.majors.iter().enumerate().map(|(n, &m)| {
+                        p.entrance(row_stage(t, n.div_ceil(2))).card(
+                            height,
+                            "cap",
+                            m.0,
+                            String::new(),
+                            None,
+                            Msg::Major(Some(m)),
+                        )
+                    }))
+                    .collect()
+            }
             Some(faculty) => PROGRAMS
                 .into_iter()
                 .filter(|program| faculty.offers(self.studies.major, *program))
@@ -4067,7 +4104,14 @@ impl App {
         if let Some(faculty) = self.studies.faculty {
             let back = row![
                 icon("left", 16, faded.muted),
-                label(faculty.name, 14, faded.muted)
+                label(
+                    self.studies
+                        .major
+                        .filter(|_| !asking_major)
+                        .map_or(faculty.name, |m| m.0),
+                    14,
+                    faded.muted
+                )
             ]
             .spacing(4)
             .align_y(Center);
@@ -6293,6 +6337,20 @@ mod tests {
         let _ = app.update(Msg::Settings);
         assert_eq!(app.page, Page::Settings);
         assert!(app.frost.is_none());
+    }
+
+    #[test]
+    fn welcome_asks_major_between_faculty_and_program() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Faculty(FACULTIES[0]));
+        assert!(!app.major_asked);
+        let _ = app.update(Msg::Major(None));
+        assert!(app.major_asked);
+        let _ = app.update(Msg::Back);
+        assert!(!app.major_asked);
+        assert_eq!(app.studies.faculty, Some(FACULTIES[0]));
+        let _ = app.update(Msg::Back);
+        assert!(app.studies.faculty.is_none());
     }
 
     #[test]
