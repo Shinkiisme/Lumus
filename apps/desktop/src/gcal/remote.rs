@@ -61,7 +61,7 @@ impl Remote<'_> {
             if body.as_ref().is_none_or(|b| b["id"] != id) {
                 return Err(OFFLINE);
             }
-            self.http.post(base)
+            self.http.post(&base)
         } else {
             self.http
                 .request(
@@ -74,12 +74,26 @@ impl Remote<'_> {
                 )
                 .header("If-Match", etag)
         };
-        if let Some(b) = body {
-            req = req.json(&b);
+        if let Some(b) = &body {
+            req = req.json(b);
         }
         let r = req.bearer_auth(self.token).send().map_err(|_| OFFLINE)?;
         match r.status().as_u16() {
             204 => Ok(Value::Null),
+            // The id already exists (e.g. a tombstone): revive it by id like v0.6.4 did.
+            409 if etag.is_empty() => {
+                let mut b = body.ok_or(OFFLINE)?;
+                b["status"] = json!("confirmed");
+                let r = self
+                    .http
+                    .put(format!("{base}/{}", enc(id)))
+                    .json(&b)
+                    .bearer_auth(self.token)
+                    .send()
+                    .map_err(|_| OFFLINE)?;
+                ok(r.status().as_u16())?;
+                r.json().map_err(|_| OFFLINE)
+            }
             409 | 412 => Err("Sự kiện đã thay đổi. Đồng bộ lại để đối chiếu."),
             n => {
                 ok(n)?;

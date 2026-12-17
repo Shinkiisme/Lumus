@@ -767,7 +767,8 @@ mod desktop {
                     if let Some(d) = &mut self.google_draft {
                         match d.command() {
                             Ok(cmd) => {
-                                self.google_draft = None;
+                                // Keep the draft until the save succeeds so typed text survives an error.
+                                d.saving = true;
                                 return self.google_action(Action::Command(cmd));
                             }
                             Err(err) => d.error = Some(err),
@@ -840,6 +841,13 @@ mod desktop {
                         self.personal = entries;
                         self.personal_mtime = personal::modified();
                         self.personal_items();
+                    }
+                    if let Some(d) = self.google_draft.as_mut().filter(|d| d.saving) {
+                        d.saving = false;
+                        match &result {
+                            Ok(()) => self.google_draft = None,
+                            Err(e) => d.error = Some(e),
+                        }
                     }
                     self.google_error = result.err().filter(|e| *e != CANCELLED);
                     Task::none()

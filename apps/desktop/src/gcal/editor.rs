@@ -7,6 +7,7 @@ pub(crate) struct Draft {
     event: bridge::RowData,
     pub(super) fields: [String; 4],
     pub(super) deleting: bool,
+    pub(super) saving: bool,
     pub(super) error: Option<&'static str>,
 }
 
