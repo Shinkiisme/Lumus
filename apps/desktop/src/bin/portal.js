@@ -69,14 +69,20 @@
         const pick = term.split('/');
         let classes, exams;
         try {
-          classes = await query('/SinhVien.aspx?pid=212', 'btnXem', 'cboNamHoc', 'cboHocKy', pick);
-          exams = await query(
-            '/SinhVien.aspx?pid=180',
-            'btnXemLichThi',
-            'cboNamHoc_gvDKHPLichThi',
-            'cboHocKy_gvDKHPLichThi',
-            pick,
-          );
+          const results = await Promise.allSettled([
+            query('/SinhVien.aspx?pid=212', 'btnXem', 'cboNamHoc', 'cboHocKy', pick),
+            query(
+              '/SinhVien.aspx?pid=180',
+              'btnXemLichThi',
+              'cboNamHoc_gvDKHPLichThi',
+              'cboHocKy_gvDKHPLichThi',
+              pick,
+            ),
+          ]);
+          // Both requests must finish before showing login again or starting the next term.
+          const errors = results.filter(r => r.status === 'rejected').map(r => r.reason);
+          if (errors.length) throw errors.includes('login') ? 'login' : errors.find(e => e !== 'term') ?? 'term';
+          [classes, exams] = results.map(r => r.value);
         } catch (error) {
           // A term the Portal does not list yet is skipped; anything else stops the read.
           if (error === 'term') continue;

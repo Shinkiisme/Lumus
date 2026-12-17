@@ -31,3 +31,6 @@ pub(crate) mod portal;
 pub(crate) mod school;
 #[path = "../../../desktop/src/subjects.rs"]
 pub(crate) mod subjects;
+
+#[path = "../../../desktop/src/gcal.rs"]
+pub(crate) mod gcal;

@@ -8,25 +8,32 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
@@ -46,49 +53,98 @@ fun openFile(context: Context, path: String) {
     }
 }
 
+internal fun academicYear(term: String): String {
+    val start = term.substringBefore('-').toIntOrNull() ?: return ""
+    return "${2000 + start}–${2001 + start}"
+}
+
+private fun semester(term: String) = when (val number = term.substringAfter('/')) {
+    "" -> "Chưa rõ kỳ"
+    "3" -> "Học kỳ hè"
+    else -> "Học kỳ $number"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
-    val list = ui.subjects
-    val current = list?.current.orEmpty()
-    val term = ui.subjectTerm ?: current
-    // Newest term first; courses that name no term come last.
-    val terms = list?.subjects.orEmpty().map { it.term }.plus(current).distinct()
-        .sortedWith(compareByDescending<String> { it.isNotEmpty() }.thenByDescending { it })
-    val shown = list?.subjects.orEmpty().filter { it.term == term }
-    PullToRefreshBox(isRefreshing = ui.subjectsLoading, onRefresh = { model.loadSubjects(true) }, modifier = modifier) {
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "terms") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (t in terms) {
-                        FilterChip(
-                            selected = t == term,
-                            onClick = { model.chooseTerm(t) },
-                            label = { Text(if (t.isEmpty()) "Chưa rõ kỳ" else "HK " + t.substringAfter('/') + " · " + t.substringBefore('/')) },
-                        )
-                    }
+private fun TermPicker(term: String, current: String, counts: Map<String, Int>, shownCount: Int, onPick: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val canChoose = counts.size > 1
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .then(if (canChoose) Modifier.clickable(role = Role.Button) { open = true } else Modifier)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (term.isEmpty()) semester(term) else "${semester(term)}, ${academicYear(term)}",
+                Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                color = if (canChoose) colors.primary else colors.onSurface,
+            )
+            if (canChoose) Icon(icon("down"), "Chọn học kỳ", Modifier.padding(start = 6.dp).size(18.dp), tint = colors.primary)
+        }
+        Muted("$shownCount môn", Modifier.padding(start = 8.dp))
+    }
+    if (!open) return
+    ChoiceSheet("Chọn học kỳ", { open = false }) {
+        for ((year, terms) in counts.keys.sortedDescending().groupBy(::academicYear)) {
+            item { DayHeader(year.ifEmpty { "Khác" }, "") }
+            items(terms, key = { it }) { option ->
+                ChoiceRow(
+                    semester(option), option == term,
+                    note = "Kỳ hiện tại".takeIf { option == current },
+                    count = "${counts.getValue(option)} môn",
+                ) {
+                    open = false
+                    onPick(option.takeUnless { it == current })
                 }
             }
-            items(list?.errors.orEmpty(), key = { "err-$it" }) { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (list != null && shown.isEmpty() && !ui.subjectsLoading) {
-                item(key = "empty") {
-                    Text(
-                        if (ui.sites.none { it.signedIn }) "Đăng nhập Courses để xem môn học." else "Không có môn nào trong kỳ này.",
-                        Modifier.padding(vertical = 24.dp),
-                    )
-                }
-            }
-            items(shown, key = { it.id }) { s -> SubjectRow(s) { model.openSubject(s) } }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SubjectRow(s: SubjectInfo, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(s.name, fontWeight = FontWeight.SemiBold)
-            Muted(listOfNotNull(s.short, "Courses ${s.site}", if (s.saved > 0u) "${s.saved} tệp đã tải" else null).joinToString(" · "))
+fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
+    val context = LocalContext.current
+    val list = ui.subjects
+    val current = list?.current.orEmpty()
+    val counts = remember(list) {
+        list?.subjects.orEmpty().groupingBy { it.term }.eachCount().toMutableMap().apply {
+            putIfAbsent(current, 0)
+        }
+    }
+    val term = ui.subjectTerm?.takeIf { it in counts } ?: current
+    val query = searchKey(ui.query.orEmpty())
+    val shown = list?.subjects.orEmpty().filter {
+        it.term == term && (query.isEmpty() || query in searchKey("${it.name} ${it.short} ${it.listCode}"))
+    }
+    PullToRefreshBox(isRefreshing = ui.subjectsLoading, onRefresh = { model.loadSubjects(true) }, modifier = modifier) {
+        LazyColumn(contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Keep the first key stable while the cached catalog is loading.
+            item(key = "terms") {
+                if (list != null && list.subjects.isNotEmpty()) {
+                    TermPicker(term, current, counts, shown.size, model::chooseTerm)
+                }
+                LButton(if (ui.pdfLoading) "Đang tải PDF…" else "Chương trình đào tạo",
+                    { model.schoolDocument(true) { openFile(context, it) } }, kind = Kind.Quiet, leading = icon("file"))
+            }
+            items(list?.errors.orEmpty(), key = { "err-$it" }) { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (list != null && shown.isEmpty() && !ui.subjectsLoading) {
+                item(key = "empty") {
+                    Empty("book", if (query.isNotEmpty()) "Không tìm thấy kết quả." else if (ui.sites.none { it.signedIn }) "Đăng nhập Courses để xem môn học." else "Không có môn nào trong kỳ này.")
+                }
+            }
+            items(shown, key = { it.id }) { s ->
+                Group {
+                    GroupRow(
+                        s.name,
+                        listOfNotNull(s.listCode.takeIf { it.isNotBlank() }, s.site, if (s.ended) "Đã kết thúc" else null, if (s.saved > 0u) "${s.saved} tệp đã tải" else null).joinToString(", "),
+                        onClick = { model.openSubject(s) }, chevron = true,
+                    )
+                }
+            }
         }
     }
 }
@@ -96,13 +152,24 @@ private fun SubjectRow(s: SubjectInfo, onClick: () -> Unit) {
 @Composable
 fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
+    val current = ui.subjects?.subjects?.find { it.id == info.id } ?: info
+    var confirm by remember(info.id) { mutableStateOf(false) }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Kết thúc môn học?") },
+        text = { Text("Ẩn các buổi học và học bù từ hôm nay nếu khớp mã môn và học kỳ. Lịch thi, hạn nộp và tài liệu vẫn được giữ.") },
+        confirmButton = { TextButton({ confirm = false; model.setEnded(current) }) { Text("Kết thúc") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Huỷ") } },
+    )
     val detail = ui.subject?.takeIf { it.id == info.id }
-    LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "head") {
             Column {
                 Text(info.name, style = MaterialTheme.typography.headlineSmall)
-                Muted(listOf(info.short, "Courses ${info.site}").joinToString(" · "))
-                detail?.let { TextButton(onClick = { openLink(context, it.page) }) { Text("Mở trên Courses") } }
+                Muted(listOf(info.short, "Courses ${info.site}").joinToString(", "))
+                LButton(if (current.ended) "Mở lại môn" else "Đánh dấu đã kết thúc",
+                    { if (current.ended) model.setEnded(current) else confirm = true }, kind = Kind.Quiet)
+                detail?.let { LButton("Mở trên Courses", { openLink(context, it.page) }, kind = Kind.Tint, leading = icon("open")) }
             }
         }
         if (detail == null) {
@@ -111,37 +178,51 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
         }
         items(detail.errors, key = { "e-$it" }) { Text(it, color = MaterialTheme.colorScheme.error) }
         if (detail.teachers.isNotEmpty()) {
-            item(key = "t-h") { SectionTitle("Giảng viên") }
+            item(key = "t-h") { SectionHeader("Giảng viên") }
             items(detail.teachers, key = { "t-" + it.name }) { t ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.name, Modifier.weight(1f))
-                    t.email?.let { mail -> TextButton(onClick = { openLink(context, "mailto:$mail") }) { Text(mail) } }
+                Column(
+                    Modifier.fillMaxWidth().clickable(enabled = t.email != null) {
+                        t.email?.let { openLink(context, "mailto:$it") }
+                    }.heightIn(min = 48.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(t.name)
+                    t.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
                 }
             }
         }
-        item(key = "d-h") { SectionTitle("Tài liệu") }
-        if (detail.docs.isEmpty()) item(key = "d-empty") { Muted("Môn này chưa có tệp tài liệu.") }
+        if (detail.docs.isNotEmpty()) item(key = "d-h") { SectionHeader("Tài liệu") }
+        else if (detail.links.isEmpty() && detail.errors.isEmpty()) item(key = "d-empty") { Muted("Môn này chưa có tài liệu.") }
         // Documents stay grouped under the course section they were posted in.
         for ((section, docs) in detail.docs.groupBy { it.section }) {
             if (section.isNotEmpty()) item(key = "s-$section") { Muted(section, Modifier.padding(top = 8.dp)) }
             items(docs, key = { "d-" + it.index }) { d ->
-                val busy = ui.downloading == d.index
-                Card(
+                val busy = ui.downloading == (info.id to d.index)
+                Group(
                     Modifier.fillMaxWidth().clickable(enabled = ui.downloading == null) {
                         val path = d.path
                         if (path != null) openFile(context, path) else model.download(d.index) { openFile(context, it) }
                     },
                 ) {
-                    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(start = Gutter, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon(if (d.path == null) "download" else "file"), null, Modifier.padding(end = 12.dp), tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f)) {
                             Text(d.name)
                             Muted(
                                 d.size + when {
-                                    busy -> " · Đang tải…"
-                                    d.path != null -> " · Đã tải"
+                                    busy -> ", Đang tải…"
+                                    d.path != null -> ", Đã tải"
                                     else -> ""
                                 },
                             )
+                            if (busy) {
+                                val transfer by model.progress.collectAsState()
+                                val fraction = transfer?.takeIf { it.index == d.index }?.let {
+                                    progressFor(info.id, it.subject, it.bytes, it.total)
+                                }
+                                if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                            }
                         }
                         if (d.path != null) TextButton(onClick = { model.removeDoc(d.index) }) {
                             Text("Xoá", color = MaterialTheme.colorScheme.error)
@@ -151,9 +232,9 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
             }
         }
         if (detail.links.isNotEmpty()) {
-            item(key = "l-h") { SectionTitle("Liên kết") }
+            item(key = "l-h") { SectionHeader("Liên kết") }
             items(detail.links, key = { "l-" + it.url }) { l ->
-                Card(Modifier.fillMaxWidth().clickable { openLink(context, l.url) }) {
+                Group(Modifier.fillMaxWidth().clickable { openLink(context, l.url) }) {
                     Column(Modifier.padding(16.dp)) {
                         Text(l.name)
                         if (l.section.isNotEmpty()) Muted(l.section)
@@ -163,3 +244,6 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
         }
     }
 }
+
+fun progressFor(active: String, key: String, bytes: ULong, total: ULong): Float? =
+    if (active != key || total == 0uL) null else (bytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)

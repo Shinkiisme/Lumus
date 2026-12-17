@@ -101,25 +101,38 @@ class AndroidHost(context: Context) : Host {
         }
     }
 
-    // PdfRenderer needs a seekable file; it lives in the app's cache only while one call runs.
-    private fun <T> withPdf(pdf: ByteArray, read: (PdfRenderer) -> T): T? {
-        val file = File.createTempFile("attachment", ".pdf", app.cacheDir)
-        return try {
-            file.writeBytes(pdf)
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use(read)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "PDF not readable", e)
-            null
-        } finally {
-            file.delete()
-        }
+    // Rust serializes PDF sessions and closes each one even on cancellation.
+    private var renderer: PdfRenderer? = null
+    private var engine: TessBaseAPI? = null
+
+    override fun downloadProgress(subject: String, index: UInt, bytes: ULong, total: ULong) {
+        (app as LumusApp).progress.value = Transfer(subject, index, bytes, total)
     }
 
-    override fun pdfText(pdf: ByteArray, pages: UInt): String? = withPdf(pdf) { doc ->
+    override fun closePdf() {
+        engine?.recycle()
+        engine = null
+        renderer?.close()
+        renderer = null
+    }
+
+    override fun pdfText(pdf: ByteArray, pages: UInt): String? = try {
+        val file = File.createTempFile("attachment", ".pdf", app.cacheDir)
+        val doc = try {
+            file.writeBytes(pdf)
+            val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            try {
+                PdfRenderer(fd)
+            } catch (e: Exception) {
+                fd.close()
+                throw e
+            }
+        } finally {
+            // The open descriptor keeps the data available until closePdf.
+            file.delete()
+        }
+        renderer = doc
         (0 until minOf(doc.pageCount, pages.toInt())).joinToString("") { i ->
-            // Text layers can be read from Android 15; older phones go straight to OCR.
             val text = if (Build.VERSION.SDK_INT >= 35) {
                 doc.openPage(i).use { page -> page.textContents.joinToString("\n") { it.text } }
             } else {
@@ -127,26 +140,39 @@ class AndroidHost(context: Context) : Host {
             }
             text + "\u000c"
         }
+    } catch (e: Exception) {
+        Log.w(TAG, "PDF not readable", e)
+        null
     }
 
-    override fun ocrPage(pdf: ByteArray, page: UInt, data: String): String? = withPdf(pdf) { doc ->
+    override fun ocrPage(page: UInt, data: String): String? {
+        val doc = renderer ?: return null
         val index = page.toInt() - 1
-        if (index !in 0 until doc.pageCount) return@withPdf null
-        doc.openPage(index).use { p ->
-            // The long side at 3508 px, as the desktop renders for Tesseract, on white paper.
-            val scale = 3508f / maxOf(p.width, p.height)
-            val bitmap = Bitmap.createBitmap((p.width * scale).toInt(), (p.height * scale).toInt(), Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(Color.WHITE)
-            p.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-            val tess = TessBaseAPI()
-            try {
-                if (!tess.init(data, "vie")) return@use null
-                tess.setImage(bitmap)
-                tess.getUTF8Text()
-            } finally {
-                tess.recycle()
-                bitmap.recycle()
+        if (index !in 0 until doc.pageCount) return null
+        return try {
+            val tess = engine ?: TessBaseAPI().also {
+                engine = it
+                if (!it.init(data, "vie")) {
+                    it.recycle()
+                    engine = null
+                    return null
+                }
             }
+            doc.openPage(index).use { p ->
+                val scale = 3508f / maxOf(p.width, p.height)
+                val bitmap = Bitmap.createBitmap((p.width * scale).toInt(), (p.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.eraseColor(Color.WHITE)
+                    p.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                    tess.setImage(bitmap)
+                    tess.getUTF8Text()
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "PDF page not readable", e)
+            null
         }
     }
 

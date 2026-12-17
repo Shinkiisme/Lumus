@@ -88,14 +88,15 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | | |
 |---|---|
 | ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Ngày đã xong việc thì hiện buổi học ngày mai kèm giờ và phòng, cùng mục **Làm trước cho tuần này**. Việc chưa hoàn thành vẫn hiện sau khi quá hạn đến 5 giờ sáng hôm sau. |
-| 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tuần lớn tự co giãn để vừa cửa sổ, thẻ buổi học hiện tên, giờ và phòng tùy chỗ trống. Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Ở lịch tháng nhỏ, các chấm màu dưới ngày cho biết loại sự kiện. |
+| 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** ghi giờ và tên từng deadline, vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tuần lớn tự co giãn để vừa cửa sổ, thẻ buổi học hiện tên, giờ và phòng tùy chỗ trống. Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Vạch ngang xanh dương chỉ buổi học, hình thoi cam chỉ deadline, ô vuông đỏ chỉ ca thi và vạch đứng xanh lá chỉ việc riêng. Ngày có nhiều loại sự kiện hiện đủ ký hiệu. Buổi đã báo nghỉ không được tính là buổi học. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong Lumus. Mặc định tắt. |
-| 🏫 **Portal HCMUS** | Mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). App lấy thời khoá biểu và lịch thi của chính bạn: buổi học hiện ở **Hôm nay** và lịch tháng, ca thi Portal (có phòng và địa điểm) thay cho bước ghép ca thi. Tin diễn đàn và tin trường báo nghỉ học, học bù hay đổi phòng được đọc trên máy, còn lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn thành ca thi trong **Lịch thi**: tin rõ ràng tự cập nhật lịch (có **Hoàn tác**), tin chưa chắc chờ bạn xác nhận. Việc tạo từ **Nhắc tôi về tin này** cũng tự dời hạn khi trường đăng tin gia hạn hay điều chỉnh. Bật tắt từng phần trong **Thông báo → Tuỳ chỉnh → Thay đổi lịch**. |
+| 🏫 **Portal HCMUS** | Nếu muốn xem lịch học, mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). Buổi học hiện ở **Hôm nay** và lịch tháng. Nếu Portal có ca thi cá nhân, Lumus ưu tiên ca đó khi ghép lịch. |
+| **Thay đổi lịch** | Tin diễn đàn và tin trường báo nghỉ học, học bù hay đổi phòng được đọc trên máy, còn lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn thành ca thi trong **Lịch thi**: tin rõ ràng tự cập nhật lịch (có **Hoàn tác**), tin chưa chắc chờ bạn xác nhận. Việc tạo từ **Nhắc tôi về tin này** cũng tự dời hạn khi trường đăng tin gia hạn hay điều chỉnh. Bật tắt từng phần trong **Thông báo → Tuỳ chỉnh → Thay đổi lịch**. |
 | 📚 **[Môn học](#môn-học-và-tài-liệu)** | Chọn học kỳ và năm học, tìm môn theo tên hoặc mã, xem liên hệ giảng viên và tải từng tài liệu để mở ngoại tuyến. |
-| 📆 **Google Calendar** | Trong **Cài đặt → Google Calendar**, bấm **Kết nối** để chép lịch một chiều từ Lumus. Buổi học có màu riêng theo môn. Xem [cách kết nối và đọc màu lịch](#đồng-bộ-google-calendar). |
-| 📅 **Lịch thi** | Xem lịch giữa kỳ và cuối kỳ theo môn đã đăng ký. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. Khi đổi lớp, ca app tự khớp ban đầu được đánh dấu, và **Về ca tự khớp** bỏ lựa chọn đã sửa. **Xem lịch thi gốc** mở đúng thông báo của đợt thi để đối chiếu, và **Kế hoạch năm học** mở PDF đã tải về máy theo chương trình đại trà hoặc đề án. |
+| 📆 **Google Calendar** | Trong **Cài đặt → Google Calendar**, bấm **Kết nối** để đồng bộ hai chiều trong lịch Lumus. Buổi học có màu riêng theo môn. Xem [cách kết nối và đọc màu lịch](#đồng-bộ-google-calendar). |
+| 📅 **Lịch thi** | Bạn có thể xem lịch thi công khai trên [trang Khảo thí HCMUS](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky) mà không cần đăng nhập. Khi bạn kết nối Courses, Lumus đối chiếu môn và lớp của bạn với lịch trường để tìm ca thi. Môn chưa khớp lớp thì chọn ca thi, nhập giờ thi riêng (`hh:mm dd/mm/yyyy`, app tự thêm dấu) hoặc chọn **Không thi**. Khi đổi lớp, ca app tự khớp ban đầu được đánh dấu, và **Về ca tự khớp** bỏ lựa chọn đã sửa. **Xem lịch thi gốc** mở thông báo của đợt thi hoặc danh sách thông báo nếu chưa xác định được đợt thi. **Kế hoạch năm học** mở PDF đã tải về máy theo chương trình đại trà hoặc đề án. |
 | 📰 **Tin trường** | Đọc tin từ HCMUS, lọc theo chủ đề, tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm, rồi mở bài gốc trong trình duyệt. **Dành cho bạn** ẩn tin của khoa, chương trình hay khóa khác (khóa lấy từ mã số sinh viên trên Courses), ví dụ tin tốt nghiệp khi bạn chưa tới năm cuối (lúc đó chủ đề **Tốt nghiệp** cũng được ẩn). |
 | 🔔 **Nhắc hạn** | Chọn nhiều mốc nhắc trước hạn nộp và giờ thi. Nhận tin khi có bài mới, đổi hạn hoặc đổi lịch thi. Bấm vào thông báo để mở đúng mục đó. |
 | 📌 **Ghim và xoá thông báo** | Giữ thông báo quan trọng trong mục **Đã ghim**, kể cả khi nó đã rời khỏi danh sách gần đây. Xoá riêng từng thông báo khỏi **Gần đây** bằng biểu tượng thùng rác. |
@@ -122,6 +123,16 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
   </tr>
 </table>
 
+## Android
+
+Bản Android đang phát triển. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
+
+- **Hôm nay → Lịch** hiển thị tuần hoặc tháng. Chọn ngày để xem buổi học, lịch thi, hạn nộp và việc riêng theo giờ. Portal chỉ cần để lấy thời khoá biểu và bổ sung ca thi cá nhân. Lịch thi công khai của trường xem được mà không cần Portal. Kết nối Courses để khớp lớp.
+- **Deadline, Môn học và Lịch thi** có tìm kiếm không dấu trong phạm vi đang lọc. Deadline có thể nhóm theo ngày hoặc môn. Trong chi tiết môn, chọn **Đánh dấu đã kết thúc** để ẩn buổi học và học bù từ hôm nay khi khớp mã môn và học kỳ. **Mở lại môn** khôi phục các buổi này.
+- Mở **Kế hoạch năm học** từ Lịch thi hoặc **Chương trình đào tạo** từ Môn học. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
+- **Chuông** mở hộp thông báo. Chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá khỏi hộp thư. Hôm nay chỉ hiện tin gần đây chưa đọc.
+- **Cài đặt thông báo → Thay đổi lịch** cho phép theo dõi nghỉ học, học bù, đổi phòng, ca thi riêng và gia hạn việc tạo từ tin trường. Trên Hôm nay, chọn **Xem nguồn** để kiểm tra thông tin, **Áp dụng** hoặc **Bỏ qua** đề xuất. Có thể **Hoàn tác** khi lịch đã cập nhật. Nếu hạn đã được sửa bằng tay, Lumus giữ nguyên hạn đó khi hoàn tác.
+
 ## Bắt đầu
 
 Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. Lumus sẽ tô sáng từng vùng cần thao tác. Bạn có thể **Thử dữ liệu mẫu** trước khi đăng nhập hoặc **Bỏ qua hướng dẫn**. Để làm lại, mở **Cài đặt → Hướng dẫn sử dụng → Hướng dẫn từng bước**. Nút **Xem lại giới thiệu** chỉ phát lại hai màn đầu.
@@ -130,7 +141,7 @@ Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. Lumus sẽ t�
 
 1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
 2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường. Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở**. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
-3. **Lấy thời khoá biểu.** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Buổi học và ca thi hiện ở **Hôm nay** và **Lịch thi**.
+3. **Lấy thời khoá biểu (tuỳ chọn).** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Bạn có thể bỏ qua bước này và vẫn xem lịch thi công khai.
 4. **Đồng bộ Google Calendar nếu muốn.** Nếu bản cài có mục này, bấm **Kết nối** hoặc **Để sau**.
 5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch thi** để xem ca thi và kế hoạch năm học.
 6. **Chọn cách nhắc.** Bấm biểu tượng chuông rồi **Tuỳ chỉnh** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
@@ -223,11 +234,15 @@ Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định 
 
 ## Đồng bộ Google Calendar
 
-1. Mở **Cài đặt → Google Calendar → Kết nối**. Nếu không thấy mục này, hãy hoàn tất chọn khoa và chương trình học. Bản cài cũng cần có cấu hình Google Calendar.
-2. Đăng nhập trong trình duyệt, cấp quyền rồi quay lại Lumus. Nếu đã đóng trang đăng nhập hoặc Google từ chối, bấm **Hủy** trong app nếu nút còn hiện, rồi kết nối lại sau khi xử lý lỗi.
-3. Kiểm tra số sự kiện và lần cập nhật gần nhất trong **Cài đặt**. Trên Google Calendar, bật hiển thị lịch **Lumus** (lịch cũ có thể mang tên CourseFlow) của đúng tài khoản.
+1. Mở **Cài đặt → Google Calendar → Kết nối**. Chọn cùng tài khoản Google trên các thiết bị. Lumus xin xem danh sách lịch và quản lý lịch do ứng dụng tạo. Bản desktop cũ cần xác minh lại tài khoản.
+2. Trên máy đầu tiên, chọn lịch Lumus đã liên kết hoặc **Tạo lịch Lumus mới**. Trên máy thứ hai, chọn **Dùng** đúng lịch có sẵn. So sánh mã lịch nếu tên trùng. Nếu chưa thấy lịch, kết nối lại để tải danh sách. Đừng tạo thêm lịch nếu muốn dùng chung.
+3. Khi tạo sự kiện trong Google Calendar, chọn **Lumus** ở mục lịch trước khi lưu. Sự kiện trên lịch mặc định và các lịch khác sẽ không xuất hiện trong Lumus.
+4. Mở **Hôm nay** hoặc lịch tuần/tháng để xem sự kiện và nguồn. Có thể thêm, sửa và xoá sự kiện trong lịch Lumus. Để sửa cả chuỗi lặp, mở bản gốc trên Google.
+5. Lịch bao phủ từ hôm qua đến hết 35 ngày tới. Chọn **Đồng bộ ngay** để cập nhật trước lượt chạy nền. Khi mất mạng, thay đổi đã lưu chờ lần đồng bộ tiếp theo. Nếu hai bên cùng sửa, mở Cài đặt và chọn phiên bản cần giữ. Thay đổi ở Google không sửa dữ liệu trên Portal hoặc Courses.
 
-Lịch được chép **một chiều** từ hôm qua đến 35 ngày tới. Nếu thiếu buổi học, vào **Cài đặt → Đồng bộ → Lấy từ Portal** hoặc **Lấy lại** khi sang kỳ mới. Với ca thi, kiểm tra lớp đã chọn trong **Lịch thi**. Hạn của bài đã nộp sẽ được gỡ khi đồng bộ.
+**Ngắt kết nối** dừng đồng bộ trên máy này và giữ lịch Google, việc cá nhân cùng các chỉnh sửa đang chờ. Để tránh gửi nhầm dữ liệu, khi kết nối lại hãy dùng tài khoản ban đầu. Có thể thu hồi quyền trong [tài khoản Google](https://myaccount.google.com/permissions).
+
+Android cần Android 8 trở lên, ARM64 hoặc x86_64. Riêng kết nối Google cần Dịch vụ Google Play và bản APK có chữ ký đã đăng ký. Các chức năng khác dùng được khi chưa kết nối Google.
 
 | Màu trên lịch Lumus | Ý nghĩa |
 | --- | --- |
@@ -235,8 +250,6 @@ Lịch được chép **một chiều** từ hôm qua đến 35 ngày tới. N�
 | Đỏ | Ca thi. Giờ kết thúc được ước tính sau giờ bắt đầu 90 phút. |
 | Cam | Hạn nộp. Sự kiện kết thúc đúng giờ đến hạn. |
 | Xám | Việc cá nhân. |
-
-Sửa sự kiện trên Google có thể bị ghi đè. Nếu Google thu hồi quyền, chọn **Kết nối lại** bằng tài khoản cũ. Khi bấm **Ngắt kết nối**, chọn **Ngắt và giữ lịch** để giữ mọi sự kiện hoặc **Ngắt và xoá lịch trên Google** để xoá cả lịch Lumus, kể cả sự kiện tự thêm. Nếu mất mạng lúc ngắt, hãy kiểm tra lại lịch và quyền truy cập trong tài khoản Google.
 
 ## Nộp bài
 
@@ -312,7 +325,7 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu
 - **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
 - **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `lumus-portal`. Lumus không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên.
-- **Google Calendar** chỉ chạy khi bạn bấm **Kết nối**. Lumus chỉ xin quyền với các lịch do nó tạo, không đọc được lịch khác của bạn. Tên môn, giờ, phòng, tên bài và tên việc cá nhân được gửi lên Google. Mã làm mới do Google cấp nằm trong kho bảo mật của hệ điều hành. **Ngắt kết nối** yêu cầu thu hồi quyền rồi xoá thông tin kết nối trên máy. Chỉ xoá lịch trên Google khi bạn chọn rõ thao tác đó. Xoá dữ liệu hoặc gỡ ứng dụng chỉ làm máy quên đăng nhập, lịch trên Google vẫn còn.
+- **Google Calendar** là tuỳ chọn. Dữ liệu lịch học, lịch thi, hạn nộp và việc riêng đi trực tiếp đến Google. Lumus đọc danh sách lịch để tìm lịch do ứng dụng tạo. Máy lưu thông tin tài khoản, các lịch Lumus tìm được và sự kiện của lịch đã liên kết. Xem [quyền và cách ngắt kết nối](#đồng-bộ-google-calendar).
 - **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
 - **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.

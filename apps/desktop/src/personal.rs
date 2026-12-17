@@ -383,6 +383,10 @@ impl App {
                     }
                     entries.push(saved);
                 }
+                if !self.preview && matches!(a, Delete) && mark_removed(e.id).is_err() {
+                    form.error = Some(ERROR);
+                    return Task::none();
+                }
                 if !self.preview
                     && (fs::create_dir_all(platform::data_dir()).is_err()
                         || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap())
@@ -938,4 +942,57 @@ fn expired_hints_are_visible_but_never_selected() {
     draft.select(1);
     assert_eq!(draft.date, "20/12/2026");
     assert_eq!(draft.time, "17:00");
+}
+
+pub(super) fn google_update(
+    id: u64,
+    title: &str,
+    end: &str,
+    deleted: bool,
+    done: bool,
+) -> Result<()> {
+    #[cfg(lumus_mobile)]
+    let _guard = adjust::mobile::lock()?;
+    let mut entries = load()?;
+    if deleted {
+        entries.retain(|e| e.id != id);
+    } else {
+        let due = end
+            .parse::<NaiveDateTime>()
+            .map_err(|_| ERROR)?
+            .format("%H:%M %d/%m/%Y")
+            .to_string();
+        let title = title.strip_prefix("Việc: ").unwrap_or(title).trim();
+        if title.is_empty() {
+            return Err(ERROR);
+        }
+        if let Some(e) = entries.iter_mut().find(|e| e.id == id) {
+            e.done = done;
+            e.title = title.into();
+            e.due = due;
+        } else {
+            entries.push(Entry {
+                id,
+                title: title.into(),
+                done,
+                due,
+                ..Default::default()
+            });
+        }
+    }
+    reminders::save(&path(), &serde_json::to_vec(&entries).map_err(|_| ERROR)?)
+}
+
+fn removal(id: u64) -> std::path::PathBuf {
+    platform::data_dir()
+        .join("removed-tasks")
+        .join(id.to_string())
+}
+fn mark_removed(id: u64) -> Result<()> {
+    let file = removal(id);
+    fs::create_dir_all(file.parent().unwrap()).map_err(|_| ERROR)?;
+    reminders::save(&file, b"removed")
+}
+pub(super) fn removed(id: u64) -> Result<bool> {
+    removal(id).try_exists().map_err(|_| ERROR)
 }

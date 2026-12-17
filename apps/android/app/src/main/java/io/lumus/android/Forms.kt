@@ -6,11 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -29,8 +30,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import uniffi.lumus_core.AlertMode
@@ -41,6 +49,25 @@ import uniffi.lumus_core.maskDate
 import uniffi.lumus_core.newsTopics
 import uniffi.lumus_core.syncChoices
 
+// Keep separators out of the editable buffer so backspace always removes one digit.
+internal fun String.digits() = filter { it in '0'..'9' }
+
+internal fun TextFieldValue.digitsOnly(limit: Int): TextFieldValue {
+    val raw = text.digits().take(limit)
+    if (raw == text) return this
+    fun position(i: Int) = text.take(i).digits().length.coerceAtMost(limit)
+    return TextFieldValue(raw, TextRange(position(selection.start), position(selection.end)))
+}
+
+internal fun dateMask(format: (String) -> String) = VisualTransformation { raw ->
+    val display = format(raw.text)
+    val positions = display.indices.filter { display[it] in '0'..'9' }
+    TransformedText(AnnotatedString(display), object : OffsetMapping {
+        override fun originalToTransformed(offset: Int) = positions.getOrNull(offset) ?: display.length
+        override fun transformedToOriginal(offset: Int) = positions.count { it < offset }
+    })
+}
+
 /** Adds or edits a personal task; from a school news post it offers the dates the post names. */
 @Composable
 fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifier: Modifier, model: LumusModel) {
@@ -48,8 +75,8 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
     val scope = rememberCoroutineScope()
     var task by remember(start) { mutableStateOf(start) }
     // The deadline is typed as a date and a time, kept apart until saving like the desktop's form.
-    var time by remember(start) { mutableStateOf(start.due.substringBefore(' ', "").takeIf { ':' in it }.orEmpty()) }
-    var date by remember(start) { mutableStateOf(start.due.substringAfter(' ').takeIf { '/' in it }.orEmpty()) }
+    var time by remember(start) { mutableStateOf(TextFieldValue(start.due.substringBefore(' ', "").takeIf { ':' in it }.orEmpty().digits())) }
+    var date by remember(start) { mutableStateOf(TextFieldValue(start.due.substringAfter(' ').takeIf { '/' in it }.orEmpty().digits())) }
     var deleting by remember(start) { mutableStateOf(false) }
     var touched by remember(start) { mutableStateOf(false) }
     val scan = ui.scan?.takeIf { reminder != null && it.link == reminder.link }
@@ -58,82 +85,99 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
     LaunchedEffect(scan?.hints) {
         val only = scan?.hints?.filter { !it.expired }?.singleOrNull()
         if (only != null && !touched) {
-            date = only.date
-            time = only.time
+            date = TextFieldValue(only.date.digits())
+            time = TextFieldValue(only.time.digits())
         }
     }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (reminder != null) {
-            Text("Từ tin trường", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            scan?.progress?.let { Muted(it) }
-            scan?.notice?.let { Muted(it) }
-            if (hints.isEmpty() && scan?.progress == null) Muted("Tin và tệp đính kèm không ghi rõ hạn. Nhập hạn theo bài gốc.")
-            for (h in hints) {
-                Card(
-                    Modifier.fillMaxWidth().clickable(enabled = !h.expired) {
-                        touched = true
-                        date = h.date
-                        time = h.time
-                    },
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(
-                            listOf(h.time, h.date).filter { it.isNotEmpty() }.joinToString(" ") + if (h.expired) " · đã qua" else "",
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (h.expired) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Muted(h.quote)
-                        h.source?.let { name ->
-                            TextButton(onClick = { h.sourceLink?.let { openLink(context, it) } }) { Text(name) }
+    Column(modifier.padding(horizontal = 16.dp)) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (reminder != null) {
+                scan?.progress?.let { Muted(it) }
+                scan?.notice?.let { Muted(it) }
+                if (hints.isEmpty() && scan?.progress == null && scan?.notice == null) Muted("Tin và tệp đính kèm không ghi rõ hạn. Nhập hạn theo bài gốc.")
+                var showExpired by remember(start) { mutableStateOf(false) }
+                val expired = hints.count { it.expired }
+                if (expired > 0) {
+                    LButton(if (showExpired) "Ẩn mốc đã qua" else "Xem $expired mốc đã qua", { showExpired = !showExpired }, kind = Kind.Quiet)
+                }
+                for (h in hints.filter { !it.expired || showExpired }) {
+                    Card(
+                        Modifier.fillMaxWidth().clickable(enabled = !h.expired) {
+                            touched = true
+                            date = TextFieldValue(h.date.digits())
+                            time = TextFieldValue(h.time.digits())
+                        },
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                listOf(h.time, h.date).filter { it.isNotEmpty() }.joinToString(" ") + if (h.expired) " (đã qua)" else "",
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (h.expired) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Muted(h.quote)
+                            h.source?.let { name ->
+                                val link = h.sourceLink
+                                if (link == null) Muted(name, small = true)
+                                else TextButton(onClick = { openLink(context, link) }) { Text(name) }
+                            }
                         }
                     }
                 }
             }
-        }
-        OutlinedTextField(task.title, { task = task.copy(title = it) }, Modifier.fillMaxWidth(), label = { Text("Tên việc") })
-        OutlinedTextField(task.course, { task = task.copy(course = it) }, Modifier.fillMaxWidth(), label = { Text("Môn học (không bắt buộc)") })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                date,
-                { touched = true; date = maskDate(date, it, true) },
-                Modifier.weight(3f),
-                label = { Text("Ngày") },
-                placeholder = { Text("dd/mm/yyyy") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-            )
-            OutlinedTextField(
-                time,
-                { touched = true; time = maskDate(time, it, false) },
-                Modifier.weight(2f),
-                label = { Text("Giờ") },
-                placeholder = { Text("hh:mm") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-            )
-        }
-        OutlinedTextField(task.note, { task = task.copy(note = it) }, Modifier.fillMaxWidth(), label = { Text("Ghi chú") }, minLines = 3)
-        if (task.id != 0uL) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(task.done, { task = task.copy(done = it) })
-                Text("Đã xong")
+            OutlinedTextField(task.title, { task = task.copy(title = it) }, Modifier.fillMaxWidth(), label = { Text("Tên việc") })
+            OutlinedTextField(task.course, { task = task.copy(course = it) }, Modifier.fillMaxWidth(), label = { Text("Môn học (không bắt buộc)") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    date,
+                    { touched = true; date = it.digitsOnly(8) },
+                    Modifier.weight(3f),
+                    visualTransformation = remember { dateMask { maskDate("", it, true) } },
+                    label = { Text("Ngày") },
+                    placeholder = { Text("dd/mm/yyyy") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    time,
+                    { touched = true; time = it.digitsOnly(4) },
+                    Modifier.weight(2f),
+                    visualTransformation = remember { dateMask { maskDate("", it, false) } },
+                    label = { Text("Giờ") },
+                    placeholder = { Text("hh:mm") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                )
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                when {
-                    date.isEmpty() -> model.notify("Chọn hoặc nhập ngày đến hạn.")
-                    time.isEmpty() -> model.notify("Nhập giờ đến hạn theo dạng hh:mm.")
-                    else -> scope.launch { model.saveTask(task.copy(due = "$time $date")) }
-                }
-            }) { Text("Lưu") }
-            OutlinedButton(onClick = { model.goBack() }) { Text("Huỷ") }
+            OutlinedTextField(task.note, { task = task.copy(note = it) }, Modifier.fillMaxWidth(), label = { Text("Ghi chú") }, minLines = 3)
             if (task.id != 0uL) {
-                TextButton(onClick = { if (deleting) model.deleteTask(task.id) else deleting = true }) {
-                    Text(if (deleting) "Bấm lần nữa để xoá" else "Xoá", color = MaterialTheme.colorScheme.error)
+                Row(
+                    Modifier.fillMaxWidth().toggleable(task.done, role = Role.Checkbox) { task = task.copy(done = it) }
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(task.done, null)
+                    Text("Đã xong", Modifier.padding(start = 10.dp))
                 }
+                LButton(
+                    if (deleting) "Bấm lần nữa để xoá" else "Xoá việc",
+                    { if (deleting) model.deleteTask(task.id) else deleting = true },
+                    Modifier.fillMaxWidth(), Kind.Danger,
+                )
             }
         }
+        LButton("Lưu", {
+            when {
+                date.text.isEmpty() -> model.notify("Chọn hoặc nhập ngày đến hạn.")
+                time.text.isEmpty() -> model.notify("Nhập giờ đến hạn theo dạng hh:mm.")
+                else -> scope.launch {
+                    val due = maskDate("", time.text, false) + " " + maskDate("", date.text, true)
+                    model.saveTask(task.copy(due = due))
+                }
+            }
+        }, Modifier.fillMaxWidth().padding(bottom = 8.dp))
     }
 }
 
@@ -154,28 +198,32 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
 
     @Composable
-    fun Switched(flag: String, title: String, sub: String? = null) {
-        Row(Modifier.fillMaxWidth().clickable { toggle(flag) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    fun Switched(flag: String, title: String, sub: String? = null, heading: Boolean = false) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(has(flag), role = Role.Switch) { toggle(flag) }
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
-                Text(title)
+                Text(title, style = if (heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
                 sub?.let { Muted(it) }
             }
-            Switch(checked = has(flag), onCheckedChange = { toggle(flag) })
+            Switch(checked = has(flag), onCheckedChange = null)
         }
     }
 
     @Composable
     fun Hours(exam: Boolean) {
         val list = if (exam) s.examHours else s.taskHours
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-            Muted("Nhắc trước", Modifier.padding(top = 14.dp))
+        Muted("Nhắc trước", small = true)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((h, label) in if (exam) examHours else taskHours) {
                 FilterChip(selected = h in list, onClick = { hour(exam, h) }, label = { Text(label) })
             }
         }
     }
 
-    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding())) {
         Switched("Enabled", "Nhận thông báo")
         if (!has("Enabled")) {
             Muted("Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu.")
@@ -186,49 +234,56 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             OutlinedButton(onClick = { model.preset(AlertMode.BALANCED) }) { Text("Cân bằng") }
             OutlinedButton(onClick = { model.preset(AlertMode.FULL) }) { Text("Đầy đủ") }
         }
-        SectionTitle("Deadline")
-        Switched("Deadline", "Nhận thông báo deadline")
+        Hairline(Modifier.padding(vertical = 8.dp))
+        Switched("Deadline", "Deadline", heading = true)
         if (has("Deadline")) {
             Switched("NewTask", "Bài tập mới")
             Switched("ChangedTask", "Thay đổi hạn nộp")
             Switched("DueTask", "Sắp đến hạn")
             if (has("DueTask")) Hours(false)
         }
-        SectionTitle("Lịch thi")
-        Switched("Exams", "Nhận thông báo lịch thi")
+        Hairline(Modifier.padding(vertical = 8.dp))
+        Switched("Exams", "Lịch thi", heading = true)
         if (has("Exams")) {
             Switched("NewExam", "Có lịch thi mới")
             Switched("ChangedExam", "Đổi ngày, giờ hoặc phòng thi")
             Switched("DueExam", "Sắp đến giờ thi")
             if (has("DueExam")) Hours(true)
         }
-        SectionTitle("Tin trường")
-        Switched("News", "Nhận tin trường")
+        Hairline(Modifier.padding(vertical = 8.dp))
+        Switched("News", "Tin trường", heading = true)
         if (has("News")) {
-            Switched("AllStudents", "Mọi tin, kể cả tin không dành cho bạn")
+            Switched("AllStudents", "Cả tin ngoài hồ sơ học tập")
             for (t in remember { newsTopics() }) Switched(t.flag, t.name)
             OutlinedTextField(
                 s.keywords,
                 { save(s.copy(keywords = it)) },
                 Modifier.fillMaxWidth(),
-                label = { Text("Từ khoá ưu tiên ngoài bộ lọc, ngăn cách bằng dấu phẩy") },
+                label = { Text("Từ khoá ưu tiên") },
+                supportingText = { Text("Luôn báo tin có từ khoá. Ngăn cách bằng dấu phẩy.") },
                 placeholder = { Text("Học bổng, TOEIC, đăng ký học phần") },
             )
         }
+        Switched("Lessons", "Thay đổi lịch", heading = true)
+        if (has("Lessons")) {
+            Switched("LessonsAuto", "Tự áp dụng lịch học và lịch thi rõ ràng")
+            Switched("Moves", "Theo dõi gia hạn từ tin trường")
+            if (movesEnabled(s.flags)) Switched("MovesAuto", "Tự áp dụng gia hạn rõ ràng")
+        }
         Switched("Forum", "Diễn đàn môn học")
-        SectionTitle("Giờ yên lặng")
-        Switched("Quiet", "Không báo trong giờ yên lặng", "%02d:00 – %02d:00".format(s.quietStart.toInt(), s.quietEnd.toInt()))
+        Hairline(Modifier.padding(vertical = 8.dp))
+        Switched("Quiet", "Giờ yên lặng", heading = true)
         if (has("Quiet")) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Muted("Từ")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+                Muted("Từ", Modifier.padding(top = 14.dp))
                 HourPicker(s.quietStart) { save(s.copy(quietStart = it)) }
-                Muted("đến")
+                Muted("đến", Modifier.padding(top = 14.dp))
                 HourPicker(s.quietEnd) { save(s.copy(quietEnd = it)) }
             }
             Switched("Urgent", "Vẫn báo hạn nộp còn ≤ 1 giờ và ca thi còn ≤ 2 giờ")
         }
-        SectionTitle("Tự cập nhật")
-        Muted("Android chạy việc nền ít nhất 15 phút một lần, và có thể thưa hơn khi máy tiết kiệm pin.")
+        SectionHeader("Tự cập nhật")
+        Muted("Chế độ tiết kiệm pin có thể làm chậm cập nhật.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (m in remember { syncChoices() }) {
                 FilterChip(selected = s.syncMinutes == m, onClick = { save(s.copy(syncMinutes = m)) }, label = { Text("$m phút") })
@@ -252,3 +307,5 @@ private fun HourPicker(value: UInt, onPick: (UInt) -> Unit) {
         }
     }
 }
+
+fun movesEnabled(flags: List<String>) = "Lessons" in flags && "Moves" in flags

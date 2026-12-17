@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lumus: deadline, lịch thi và tin trường HCMUS trong một cửa sổ</title>
-<meta name="description" content="Ứng dụng desktop miễn phí cho sinh viên HCMUS. Gom deadline Courses FIT, HCMUS, CTĐA, thời khoá biểu và lịch thi Portal, tin trường vào một cửa sổ và nhắc đúng lúc.">
+<meta name="description" content="Ứng dụng desktop miễn phí cho sinh viên HCMUS. Gom deadline Courses FIT, HCMUS, CTĐA, thời khoá biểu từ Portal và lịch thi công khai của trường, tin trường vào một cửa sổ và nhắc đúng lúc.">
 <meta property="og:title" content="Lumus">
 <meta property="og:description" content="Bạn lo học, Lumus lo nhớ. Deadline, lịch thi và tin trường HCMUS trên máy bạn.">
 <meta property="og:image" content="https://lumus-app.vercel.app/assets/app/today.webp?v=lumus">
@@ -117,7 +117,8 @@
         <details id="lich-thi" name="features">
           <summary><svg class="icon"><use href="#i-exam"/></svg>Lịch thi<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
           <div class="topic">
-            <p>Lấy thời khoá biểu và lịch thi từ Portal HCMUS mỗi học kỳ một lần. Vấn đáp, seminar hay thi riêng mà giảng viên đăng trên diễn đàn cũng vào lịch.</p>
+            <p>Bạn có thể xem lịch thi công khai trên trang Khảo thí HCMUS mà không cần đăng nhập. Khi bạn kết nối Courses, Lumus đối chiếu môn và lớp của bạn với lịch trường để tìm ca thi.</p>
+            <p>Portal là tuỳ chọn. Khi bạn lấy thời khoá biểu, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố trên Portal. Vấn đáp, seminar hay thi riêng mà giảng viên đăng trên diễn đàn cũng vào lịch.</p>
             <p>Nếu chưa khớp lớp, bạn có thể mở thông báo gốc để đối chiếu rồi tự chọn ca hoặc nhập giờ thi.</p>
             <a href="/assets/app/exams.webp?v=lumus" class="shot"><img src="/assets/app/exams.webp?v=lumus" width="1375" height="925" alt="Trang Lịch thi của Lumus" loading="lazy"></a>
           </div>
@@ -202,7 +203,7 @@
           <li>Giờ yên lặng cho lúc bạn không muốn bị làm phiền</li>
           <li>Bấm vào thông báo để mở đúng bài</li>
           <li>Ghi rõ hạn nửa đêm thuộc đêm nào</li>
-          <li>Đồng bộ một chiều sang Google Calendar. Lumus chỉ sửa các sự kiện do ứng dụng tạo.</li>
+          <li>Đồng bộ hai chiều sự kiện cá nhân trong lịch Lumus trên Google Calendar.</li>
           <li>Cho trợ lý AI chuẩn bị bài qua MCP, mặc định tắt và luôn chờ bạn duyệt</li>
         </ul>
       </div>
@@ -223,6 +224,7 @@
         <thead><tr><th scope="col">Nơi nhận</th><th scope="col">Khi nào</th><th scope="col">Gửi gì</th></tr></thead>
         <tbody>
           <tr><th scope="row">Courses FIT, HCMUS, CTĐA</th><td>Khi đồng bộ, sau khi bạn đăng nhập</td><td>Mã truy cập do Courses cấp, bài nộp khi bạn xác nhận</td></tr>
+          <tr><th scope="row">Khảo thí HCMUS</th><td>Khi cập nhật lịch thi</td><td>Tải lịch thi công khai, không cần đăng nhập</td></tr>
           <tr><th scope="row">Portal HCMUS</th><td>Khi bạn bấm Lấy từ Portal</td><td>Bạn đăng nhập trên trang chính thức, Lumus không thấy mật khẩu</td></tr>
           <tr><th scope="row">Google Calendar</th><td>Chỉ khi bạn bấm Kết nối</td><td>Tên môn, giờ, phòng, tên bài và tên việc cá nhân</td></tr>
           <tr><th scope="row">Tin HCMUS, Google Drive</th><td>Khi đồng bộ và khi bạn tạo nhắc từ một tin</td><td>Chỉ tải tin và tệp PDF công khai, không đăng nhập</td></tr>

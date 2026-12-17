@@ -47,6 +47,11 @@ fn guard() -> std::sync::MutexGuard<'static, Option<(String, State)>> {
     BOOK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+// The Portal's exams just changed; the next call reads them again.
+pub(crate) fn forget() {
+    *guard() = None;
+}
+
 fn current() -> (Studies, Vec<Site>, String) {
     let studies = Studies::saved();
     let sites = crate::synced_sites(&studies, &crate::saved_off());
@@ -56,7 +61,9 @@ fn current() -> (Studies, Vec<Site>, String) {
 
 // Reads the saved schedule once per profile, like the desktop does at startup.
 fn opened(profile: &str) -> State {
-    let mut state = State::with_portal(&portal::load());
+    let data = portal::load();
+    let mut state = State::with_portal(&data);
+    state.forum = super::super::adjust::forum_exams(&super::super::adjust::load(), &data.classes);
     let (choices, slots, stamp) = read_cache(Some(profile.into()));
     state.choices = choices;
     state.slots = slots;
@@ -108,6 +115,20 @@ fn row(state: &State, slot: &Slot, exam: Option<Exam>, now: NaiveDateTime) -> Ex
     }
 }
 
+#[uniffi::export]
+pub fn cached_exams() -> Option<ExamBook> {
+    let (studies, _, profile) = current();
+    if !crate::api::ready(&studies) {
+        return None;
+    }
+    let mut book = guard();
+    if book.as_ref().is_none_or(|(p, _)| *p != profile) {
+        *book = Some((profile.clone(), opened(&profile)));
+    }
+    let state = &book.as_ref()?.1;
+    (!state.slots.is_empty()).then(|| summary(state, false))
+}
+
 fn summary(state: &State, login: bool) -> ExamBook {
     let now = Local::now().naive_local();
     let rows: Vec<_> = state.filtered(now, "", false);
@@ -122,8 +143,8 @@ fn summary(state: &State, login: bool) -> ExamBook {
             .into_iter()
             .map(|(s, e)| row(state, s, e, now))
             .collect(),
-        status: state.status.map(str::to_owned),
-        login,
+        status: state.status.filter(|&s| s != LOGIN).map(str::to_owned),
+        login: login || state.status == Some(LOGIN),
         retry: state.status.is_some_and(|e| e != NONE && e != LOGIN),
         refreshed: state.refreshed,
     }
@@ -189,7 +210,9 @@ pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {
         }
     }
     let mut book = guard();
-    let state = &mut book.as_mut().unwrap().1;
+    let Some((_, state)) = book.as_mut().filter(|(p, _)| *p == profile) else {
+        return Err("Hồ sơ học tập vừa đổi. Hãy tải lại.".into());
+    };
     if login {
         state.status = Some(LOGIN);
     } else if state.status == Some(LOGIN) {

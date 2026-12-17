@@ -28,8 +28,8 @@ App chạy trên máy sinh viên, đăng nhập Courses qua trình duyệt, mã 
 
 ## Capabilities and Constraints
 
-- Hôm nay, Deadline, Lịch tuần/tháng, Lịch thi, Tin trường, Môn học và tài liệu, Nộp bài, Nhắc hạn, Portal HCMUS, Google Calendar (một chiều), Kết nối AI qua MCP (mặc định tắt), Góp ý.
-- Google Calendar dùng duy nhất scope `https://www.googleapis.com/auth/calendar.app.created`: chỉ tạo và sửa lịch do Lumus tạo, không đọc lịch khác. Gửi lên Google: tên môn, giờ, phòng, tên bài, tên việc cá nhân. Refresh token nằm trong kho khóa hệ điều hành.
+- Hôm nay, Deadline, Lịch tuần/tháng, Lịch thi, Tin trường, Môn học và tài liệu, Nộp bài, Nhắc hạn, Portal HCMUS, Google Calendar (đồng bộ hai chiều trong lịch Lumus), Kết nối AI qua MCP (mặc định tắt), Góp ý.
+- Google Calendar xác minh tài khoản, đọc danh sách lịch và quản lý sự kiện trong lịch do ứng dụng tạo. Chỉ tải sự kiện từ lịch Lumus đã liên kết. Android dùng Dịch vụ Google Play, desktop lưu mã làm mới trong kho khoá hệ điều hành.
 - Không có máy chủ Lumus, không phân tích, không quảng cáo. Góp ý đi qua Google Forms khi người dùng bấm Gửi. Kiểm tra bản mới là yêu cầu công khai tới GitHub.
 - Giấy phép Apache 2.0, tác giả Shinkii. Không phải sản phẩm chính thức của HCMUS.
 - Bộ cài chưa ký số (SmartScreen, Gatekeeper sẽ cảnh báo).

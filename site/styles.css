@@ -173,6 +173,7 @@ html:has(.viewer[open]) { overflow: hidden; }
 .viewer form button:hover .icon { color: var(--blue); background: var(--tint); }
 .viewer div { max-width: 94vw; max-height: calc(100dvh - 96px); overflow: auto; border-radius: 12px 12px 0 0; }
 .viewer img { width: var(--fit); max-width: none; }
+.viewer [aria-pressed="false"] { touch-action: pan-y pinch-zoom; }
 .viewer [aria-pressed="true"] { cursor: zoom-out; }
 .viewer [aria-pressed="true"] img { width: max(1100px, 150vw); }
 

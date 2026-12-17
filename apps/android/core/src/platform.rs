@@ -15,7 +15,9 @@ pub trait Host: Send + Sync {
     /// when the phone cannot read text layers. None when the file is not a readable PDF.
     fn pdf_text(&self, pdf: Vec<u8>, pages: u32) -> Option<String>;
     /// Tesseract on page `page` (from 1), with `vie.traineddata` in `<data>/tessdata`.
-    fn ocr_page(&self, pdf: Vec<u8>, page: u32, data: String) -> Option<String>;
+    fn ocr_page(&self, page: u32, data: String) -> Option<String>;
+    fn download_progress(&self, subject: String, index: u32, bytes: u64, total: u64);
+    fn close_pdf(&self);
 }
 
 struct Setup {
@@ -32,7 +34,7 @@ pub(crate) fn init(config: PathBuf, data: PathBuf, host: Arc<dyn Host>) {
 fn setup() -> &'static Setup {
     SETUP.get().expect("lumus_core::init was not called")
 }
-fn host() -> &'static dyn Host {
+pub(crate) fn host() -> &'static dyn Host {
     setup().host.as_ref()
 }
 
@@ -82,9 +84,24 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
     }
 }
 
-pub fn pdf_text(pdf: &[u8], pages: u32) -> Option<String> {
-    host().pdf_text(pdf.to_vec(), pages)
+// Only one high-resolution bitmap and OCR model at a time on mobile.
+pub struct PdfSession {
+    _guard: std::sync::MutexGuard<'static, ()>,
 }
-pub fn ocr_page(pdf: &[u8], page: u32, data: &std::path::Path) -> Option<String> {
-    host().ocr_page(pdf.to_vec(), page, data.to_string_lossy().into_owned())
+impl PdfSession {
+    pub fn open(pdf: Vec<u8>, pages: u32) -> (Self, Option<String>) {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let session = Self {
+            _guard: LOCK.lock().unwrap_or_else(|e| e.into_inner()),
+        };
+        (session, host().pdf_text(pdf, pages))
+    }
+}
+impl Drop for PdfSession {
+    fn drop(&mut self) {
+        host().close_pdf();
+    }
+}
+pub fn ocr_page(page: u32, data: &std::path::Path) -> Option<String> {
+    host().ocr_page(page, data.to_string_lossy().into_owned())
 }

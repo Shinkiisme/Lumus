@@ -143,9 +143,11 @@ fn purge(choice: Choice) -> Result<()> {
         ] {
             clear(data.join(name))?;
         }
-        match fs::remove_dir_all(data.join("school")) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
-            _ => {}
+        for name in ["school", "removed-tasks"] {
+            match fs::remove_dir_all(data.join(name)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
+                _ => {}
+            }
         }
         // The Portal window's own browser profile, with its sign-in.
         match fs::remove_dir_all(data.join("portal-webview")) {

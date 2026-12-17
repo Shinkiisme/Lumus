@@ -822,78 +822,113 @@ fn take_proposals(classes: &[Class]) -> Vec<Adjust> {
         .collect()
 }
 
+#[cfg(lumus_mobile)]
+#[path = "../../android/core/src/book/adjust.rs"]
+pub(crate) mod mobile;
+
+pub(super) fn can_move(current: &str, expected: &str) -> bool {
+    current == expected
+}
+fn retain_new(existing: &[Adjust], fresh: &mut Vec<Adjust>) {
+    let mut ids: BTreeSet<String> = existing.iter().map(|a| a.id.clone()).collect();
+    fresh.retain(|a| ids.insert(a.id.clone()));
+}
+
+fn discover<'a>(
+    prefs: &crate::alerts::Preferences,
+    notices: &[reminders::Notice],
+    news: &[news::Post],
+    classes: &[Class],
+    tasks: impl IntoIterator<Item = (u64, &'a str, &'a str, &'a str, &'a str)>,
+    now: NaiveDateTime,
+    scanned: &mut std::collections::HashSet<String>,
+) -> Vec<Adjust> {
+    use crate::alerts::Flag::*;
+
+    // The group switch turns off both readers.
+    let lessons = prefs.has(Lessons);
+    let moves = lessons && prefs.has(Moves);
+    let (lessons_auto, moves_auto) = (prefs.has(LessonsAuto), prefs.has(MovesAuto));
+    let mut sources = vec![];
+    // While reading is off, nothing is marked read, so turning it on reads what came meanwhile.
+    if lessons {
+        for (at, kind, body, link, content) in notices {
+            if kind != "Bài mới trên diễn đàn" || scanned.contains(link) {
+                continue;
+            }
+            let (title, about) = body.split_once('\n').unwrap_or((body, ""));
+            let course = about.rsplit_once(" · ").map_or(about, |(c, _)| c);
+            let day = chrono::DateTime::from_timestamp(*at, 0)
+                .map_or(now.date(), |t| t.with_timezone(&Local).date_naive());
+            sources.push((title, content.as_str(), Some(course), link.as_str(), day));
+        }
+        for post in news {
+            let (title, text, link, day) = post.change_source();
+            if !scanned.contains(link) {
+                sources.push((title, text, None, link, day));
+            }
+        }
+    }
+    let mut fresh = vec![];
+    let mut seen = vec![];
+    for (title, text, course, link, day) in sources {
+        seen.push(link.to_owned());
+        let source = Source {
+            title,
+            text,
+            course,
+            link,
+            day,
+        };
+        for mut a in detect(&source, classes) {
+            if a.last(classes) >= now.date() {
+                if !lessons_auto {
+                    a.state = State::Pending;
+                    a.auto = false;
+                }
+                fresh.push(a);
+            }
+        }
+    }
+    scanned.extend(seen);
+    if moves {
+        let posts: Vec<Post> = news.iter().map(|p| p.change_source()).collect();
+        for t in tasks {
+            if let Some(mut a) = due_change(t, &posts, now) {
+                if !moves_auto {
+                    a.state = State::Pending;
+                    a.auto = false;
+                }
+                fresh.push(a);
+            }
+        }
+    }
+    fresh
+}
+
 #[cfg(not(lumus_mobile))]
 impl App {
     // Reads notices not read before, keeps what they say, and drops changes whose day has passed.
     pub(super) fn scan_changes(&mut self) {
-        use crate::alerts::Flag::*;
-        let prefs = &self.alerts.prefs;
-        // The group switch turns off both readers.
-        let lessons = prefs.has(Lessons);
-        let moves = lessons && prefs.has(Moves);
-        let (lessons_auto, moves_auto) = (prefs.has(LessonsAuto), prefs.has(MovesAuto));
-        let mut sources = vec![];
-        // While reading is off, nothing is marked read, so turning it on reads what came meanwhile.
-        if lessons {
-            for (at, kind, body, link, content) in &self.notices {
-                if kind != "Bài mới trên diễn đàn" || self.scanned.contains(link) {
-                    continue;
-                }
-                let (title, about) = body.split_once('\n').unwrap_or((body, ""));
-                let course = about.rsplit_once(" · ").map_or(about, |(c, _)| c);
-                let day = chrono::DateTime::from_timestamp(*at, 0)
-                    .map_or(self.now.date(), |t| t.with_timezone(&Local).date_naive());
-                sources.push((title, content.as_str(), Some(course), link.as_str(), day));
-            }
-            for post in &self.news.posts {
-                let (title, text, link, day) = post.change_source();
-                if !self.scanned.contains(link) {
-                    sources.push((title, text, None, link, day));
-                }
-            }
-        }
         // Suggestions the student asked their assistant for are always listed.
         let mut fresh = if self.preview {
             vec![]
         } else {
             take_proposals(&self.portal.classes)
         };
-        let mut seen = vec![];
-        for (title, text, course, link, day) in sources {
-            seen.push(link.to_owned());
-            let source = Source {
-                title,
-                text,
-                course,
-                link,
-                day,
-            };
-            for mut a in detect(&source, &self.portal.classes) {
-                if a.last(&self.portal.classes) >= self.now.date() {
-                    if !lessons_auto {
-                        a.state = State::Pending;
-                        a.auto = false;
-                    }
-                    fresh.push(a);
-                }
-            }
-        }
-        self.scanned.extend(seen);
-        if moves {
-            let posts: Vec<Post> = self.news.posts.iter().map(|p| p.change_source()).collect();
-            for t in self.tasks_from_news() {
-                if let Some(mut a) = due_change(t, &posts, self.now) {
-                    if !moves_auto {
-                        a.state = State::Pending;
-                        a.auto = false;
-                    }
-                    fresh.push(a);
-                }
-            }
-        }
-        fresh.retain(|a| !self.changes.iter().any(|b| b.id == a.id));
-        let mut unique = BTreeSet::new();
-        fresh.retain(|a| unique.insert(a.id.clone()));
+        let mut scanned = std::mem::take(&mut self.scanned);
+        let tasks = self.tasks_from_news();
+        fresh.extend(discover(
+            &self.alerts.prefs,
+            &self.notices,
+            &self.news.posts,
+            &self.portal.classes,
+            tasks,
+            self.now,
+            &mut scanned,
+        ));
+        self.scanned = scanned;
+        retain_new(&self.changes, &mut fresh);
         let mut changed = !fresh.is_empty();
         for a in &mut fresh {
             if a.kind == Kind::Due && a.state == State::Applied && !self.move_due(a.task, &a.due())
@@ -963,7 +998,10 @@ impl App {
                 .find(|t| t.0 == task)
                 .map(|t| t.2.to_owned());
             let target = match action {
-                Action::Accept(_) => Some(new),
+                Action::Accept(_) if now_due.as_deref().is_some_and(|d| can_move(d, &before)) => {
+                    Some(new)
+                }
+                Action::Accept(_) => return Task::none(),
                 // Undo puts the old deadline back, unless the student has changed it since.
                 Action::Dismiss(_) if a.state == State::Applied && now_due == Some(new) => {
                     Some(before)
@@ -1004,6 +1042,11 @@ impl App {
 #[cfg(all(test, not(lumus_mobile)))]
 mod tests {
     use super::*;
+    #[test]
+    fn edited_due_survives_undo() {
+        assert!(!can_move("10:00 20/12/2026", "09:00 20/12/2026"));
+        assert!(can_move("09:00 20/12/2026", "09:00 20/12/2026"));
+    }
     fn day(m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, m, d).unwrap()
     }
@@ -1332,6 +1375,11 @@ mod tests {
             )
         );
         assert_eq!(a.summary(), "Vấn đáp 18/12, 08:30, E201");
+        let mut dismissed = one.clone();
+        dismissed[0].state = State::Dismissed;
+        let mut repeat = one.clone();
+        retain_new(&dismissed, &mut repeat);
+        assert!(repeat.is_empty());
         let list = forum_exams(&one, &classes);
         assert_eq!(list[0].1.at, day(12, 18).and_time(at(8, 30).unwrap()));
         assert_eq!(list[0].1.class, "24TNT1TN/1");

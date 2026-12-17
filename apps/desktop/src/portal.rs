@@ -191,8 +191,7 @@ pub(super) fn names(term: (i32, u8)) -> (String, (u16, u8)) {
 
 // Opens the Portal window and waits until the student has signed in and the term was read.
 pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
-    let (asked, courses): (Vec<String>, Vec<(u16, u8)>) =
-        terms(now.date()).into_iter().map(names).unzip();
+    let asked: Vec<String> = terms(now.date()).into_iter().map(|t| names(t).0).collect();
     let exe = std::env::current_exe()
         .map_err(|_| MISSING)?
         .with_file_name(if cfg!(windows) {
@@ -203,12 +202,16 @@ pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
     if !exe.is_file() {
         return Err(MISSING);
     }
-    let out = std::process::Command::new(exe)
+    let child = std::process::Command::new(exe)
         .arg(platform::data_dir().join("portal-webview"))
         .args(&asked)
         .stdin(std::process::Stdio::null())
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .map_err(|_| MISSING)?;
+    let dates = std::thread::spawn(move || course_dates(sites, now));
+    let out = child.wait_with_output().map_err(|_| MISSING)?;
     if !out.status.success() {
         let error = String::from_utf8_lossy(&out.stderr).to_lowercase();
         return Err(if cfg!(target_os = "linux") && error.contains("webkit") {
@@ -218,13 +221,21 @@ pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
         });
     }
     let raw: Raw = serde_json::from_slice(&out.stdout).map_err(|_| READ)?;
-    let dates = if raw.error.is_none() {
-        exams::course_dates(sites, &courses)
-    } else {
-        vec![]
-    };
-    parse(raw, &asked, &dates, now)
+    if raw.error.is_some() {
+        return parse(raw, &asked, &[], now);
+    }
+    parse(raw, &asked, &dates.join().unwrap_or_default(), now)
 }
+
+fn course_dates(sites: Vec<Site>, now: NaiveDateTime) -> Vec<BTreeMap<String, (i64, i64)>> {
+    let courses = terms(now.date()).map(|term| names(term).1);
+    exams::course_dates(sites, &courses)
+}
+
+// Android signs in to the Portal in its own WebView and hands the page script's answer here.
+#[cfg(lumus_mobile)]
+#[path = "../../android/core/src/book/portal.rs"]
+pub(crate) mod mobile;
 
 fn parse(
     raw: Raw,

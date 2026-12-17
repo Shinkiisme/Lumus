@@ -308,6 +308,7 @@ struct App {
     portal_error: Option<&'static str>,
     // Google Calendar while connected, a sign-in or sync running, and the last failure.
     google: Option<gcal::State>,
+    google_draft: Option<gcal::Draft>,
     google_busy: bool,
     google_confirm: bool,
     save_error: bool,
@@ -681,21 +682,20 @@ fn soft_shadow<'a>(card: impl Into<El<'a>>, shadow: &image::Handle, strength: f3
         .push_under(picture)
         .into()
 }
-fn day_summary(lessons: usize, deadlines: usize, exams: usize) -> String {
+fn day_summary(lessons: usize, deadlines: usize, exams: usize, personal: usize) -> String {
     [
         (lessons, "buổi học"),
         (deadlines, "deadline"),
         (exams, "ca thi"),
+        (personal, "việc riêng"),
     ]
     .into_iter()
     .filter(|(n, _)| *n > 0)
     .map(|(n, kind)| format!("{n} {kind}"))
     .collect::<Vec<_>>()
-    .join(" · ")
+    .join(", ")
 }
 
-// Height of the dots under a calendar day.
-const MARK: u32 = 6;
 fn mix(a: Color, b: Color, k: f32) -> Color {
     let at = |x: f32, y: f32| x + (y - x) * k;
     Color::from_rgba(at(a.r, b.r), at(a.g, b.g), at(a.b, b.b), at(a.a, b.a))
@@ -819,6 +819,7 @@ impl App {
             portal_busy: false,
             portal_error: None,
             google: if preview { None } else { gcal::load() },
+            google_draft: None,
             google_busy: false,
             google_confirm: false,
             save_error: false,
@@ -1475,9 +1476,15 @@ impl App {
                 let used = SITES.map(|site| self.uses(site));
                 let load = worker(
                     move || {
-                        Ok(std::array::from_fn(|n| {
-                            if used[n] {
-                                agenda::load(SITES[n])
+                        let sites: Vec<_> = SITES
+                            .into_iter()
+                            .zip(used)
+                            .filter_map(|(s, yes)| yes.then_some(s))
+                            .collect();
+                        let mut results = crate::across_sites(&sites, agenda::load).into_iter();
+                        Ok(used.map(|yes| {
+                            if yes {
+                                results.next().unwrap()
                             } else {
                                 Ok(None)
                             }
@@ -3820,7 +3827,7 @@ impl App {
             )
         } else if self.portal.terms.is_empty() {
             (
-                "Thời khoá biểu và lịch thi của bạn, lấy một lần mỗi học kỳ.".to_owned(),
+                "Lấy thời khoá biểu một lần mỗi học kỳ.".to_owned(),
                 None,
                 false,
             )
@@ -4848,25 +4855,6 @@ impl App {
             m.weekday().num_days_from_monday()
         };
         let mut index = 0;
-        const DOT: u32 = 5;
-        let lesson_color = if self.dark {
-            color!(0xf29add)
-        } else {
-            color!(0xad398e)
-        };
-        let exam_color = if self.dark {
-            color!(0xffab66)
-        } else {
-            color!(0xc55d19)
-        };
-        let marker = |color| {
-            container(space())
-                .width(DOT)
-                .height(DOT)
-                .style(move |_| panel(color, DOT.div_ceil(2)))
-        };
-        let mut has_exam = false;
-        let mut has_lesson = false;
         let mut day = m;
         while day.month() == m.month() {
             let mut week = Row::new().width(Fill);
@@ -4876,12 +4864,14 @@ impl App {
                     index += 1;
                     continue;
                 }
-                let deadlines = items.iter().filter(|i| i.due.date() == day).count();
+                let due = Self::due_on(items, day);
+                let personal = due.iter().filter(|i| i.site == agenda::PERSONAL).count();
+                let deadlines = due.len() - personal;
                 let today = day == self.now.date();
                 let selected = self.day == Some(day);
                 let exams = upcoming.iter().filter(|at| at.date() == day).count();
                 let lessons = self.lessons_on(day).iter().filter(|l| !l.off).count();
-                let empty = deadlines == 0 && exams == 0;
+                let empty = due.is_empty() && exams == 0;
                 let color = if today {
                     p.paper
                 } else if lessons > 0 || !empty {
@@ -4894,15 +4884,13 @@ impl App {
                 } else {
                     BOLD
                 });
-                has_lesson |= lessons > 0;
-                has_exam |= exams > 0;
-                let dots = row![
-                    (lessons > 0).then(|| marker(lesson_color)),
-                    (deadlines > 0).then(|| marker(p.blue)),
-                    (exams > 0).then(|| marker(exam_color))
-                ]
-                .spacing(3)
-                .height(DOT);
+                let dots = planner::marks(
+                    p,
+                    lessons > 0,
+                    exams > 0,
+                    &due,
+                    !self.google_on(day).is_empty(),
+                );
                 let size = if narrow { 24 } else { 30 };
                 let circle =
                     container(num)
@@ -4939,8 +4927,8 @@ impl App {
                             ..Default::default()
                         }
                     });
-                week = if lessons + deadlines + exams > 0 {
-                    week.push(p.tip(cell, day_summary(lessons, deadlines, exams)))
+                week = if lessons > 0 || !empty {
+                    week.push(p.tip(cell, day_summary(lessons, deadlines, exams, personal)))
                 } else {
                     week.push(cell)
                 };
@@ -4978,21 +4966,11 @@ impl App {
                 break;
             }
         }
-        if has_exam || has_lesson {
-            let key = |color, name| {
-                row![marker(color), label(name, 12, p.muted)]
-                    .spacing(5)
-                    .align_y(Center)
-            };
-            let legend = row![
-                has_lesson.then(|| key(lesson_color, "Buổi học")),
-                key(p.blue, "Deadline"),
-                has_exam.then(|| key(exam_color, "Ca thi"))
-            ]
-            .spacing(16)
-            .align_y(Center);
-            grid = grid.push(container(legend).padding(padding::top(6)).center_x(Fill));
-        }
+        grid = grid.push(
+            container(planner::legend(p))
+                .padding(padding::top(6))
+                .center_x(Fill),
+        );
         grid.into()
     }
     fn reader<'a>(&'a self, p: Colors, notice: &'a Notice) -> El<'a> {
@@ -5178,7 +5156,11 @@ impl App {
                     .ok()
                     .and_then(|u| u.host_str().map(String::from))
                     .unwrap_or_default();
-                let link = column![label(name, 14, p.blue), label(host, 12, p.muted)].spacing(4);
+                let link = column![
+                    label(agenda::link_title(name, url), 14, p.blue),
+                    label(host, 12, p.muted)
+                ]
+                .spacing(4);
                 body = body.push(p.btn(link, Msg::Open(url.clone()), p.next).width(Fill));
             }
         }
@@ -5957,8 +5939,11 @@ mod tests {
     }
     #[test]
     fn calendar_summary_keeps_all_counts_on_busy_days() {
-        assert_eq!(day_summary(2, 5, 1), "2 buổi học · 5 deadline · 1 ca thi");
-        assert_eq!(day_summary(0, 4, 0), "4 deadline");
+        assert_eq!(
+            day_summary(2, 5, 1, 3),
+            "2 buổi học, 5 deadline, 1 ca thi, 3 việc riêng"
+        );
+        assert_eq!(day_summary(0, 4, 0, 0), "4 deadline");
     }
 
     #[test]

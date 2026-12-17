@@ -189,6 +189,15 @@ pub(crate) fn href(mut attrs: &str) -> Option<&str> {
     None
 }
 
+// Keep the full URL in the copyable description, not on the button as well.
+pub(crate) fn link_title<'a>(name: &'a str, url: &str) -> &'a str {
+    if name.trim() == url || browser_url(name.trim()).is_some() {
+        "Mở liên kết"
+    } else {
+        name
+    }
+}
+
 fn assignment_links(site: Site, a: &Value) -> Vec<(String, String)> {
     let mut links = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -313,10 +322,17 @@ pub fn load(site: Site) -> Result<Option<Loaded>> {
         return Ok(None);
     };
     let client = crate::client()?;
-    let data = request(site, &client, &token, LIST, None)?;
+    let (data, quizzes) = std::thread::scope(|scope| {
+        let quiz = scope.spawn(|| request(site, &client, &token, crate::QUIZZES, None));
+        (
+            request(site, &client, &token, LIST, None),
+            quiz.join().unwrap(),
+        )
+    });
+    let data = data?;
     check(&data)?;
     let mut items = parse(site, &data)?;
-    let quiz_missing = match request(site, &client, &token, crate::QUIZZES, None).and_then(|q| {
+    let quiz_missing = match quizzes.and_then(|q| {
         check(&q)?;
         Ok(q)
     }) {
@@ -486,6 +502,13 @@ mod tests {
         let bytes = pack(item.due, &items);
         let (synced, cached) = unpack(&bytes).unwrap();
         assert!(pack(synced, &cached) == bytes);
+    }
+
+    #[test]
+    fn raw_link_labels_are_compact() {
+        let url = "https://docs.google.com/document/d/example/edit";
+        assert_eq!(link_title(url, url), "Mở liên kết");
+        assert_eq!(link_title("Đề bài", url), "Đề bài");
     }
 
     #[test]

@@ -60,6 +60,22 @@
     };
     previous.addEventListener("click", () => show(current - 1));
     next.addEventListener("click", () => show(current + 1));
+    let start;
+    viewer.addEventListener("touchstart", (event) => {
+      start = event.touches.length === 1 && scale.contains(event.target) &&
+        scale.getAttribute("aria-pressed") === "false" ? event.touches[0] : null;
+    }, { passive: true });
+    viewer.addEventListener("touchcancel", () => { start = null; });
+    viewer.addEventListener("touchend", (event) => {
+      if (!start) return;
+      const end = event.changedTouches[0];
+      const dx = end.clientX - start.clientX;
+      const dy = end.clientY - start.clientY;
+      start = null;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      if (event.cancelable) event.preventDefault();
+      show(current + (dx < 0 ? 1 : -1));
+    });
     viewer.addEventListener("keydown", (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;

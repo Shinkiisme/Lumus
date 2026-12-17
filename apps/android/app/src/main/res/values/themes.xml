@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Lumus" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window shows before Compose draws; it takes Lumus's paper so launch does not flash. -->
+    <style name="Theme.Lumus" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFFFF</item>
+    </style>
 </resources>

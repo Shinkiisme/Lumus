@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     private val model: LumusModel by viewModels()
@@ -15,7 +18,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A recreated activity already handled the notification that started it.
         if (savedInstanceState == null) handle(intent)
-        setContent { LumusTheme { LumusScreen(model, onClose = ::finish) } }
+        setContent {
+            val dark = (application as LumusApp).themeMode.isDark(isSystemInDarkTheme())
+            LaunchedEffect(dark) {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = !dark
+                bars.isAppearanceLightNavigationBars = !dark
+            }
+            LumusTheme(dark) { LumusScreen(model, onClose = ::finish) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.resume()
     }
 
     override fun onNewIntent(intent: Intent) {

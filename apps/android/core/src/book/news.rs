@@ -35,6 +35,13 @@ pub struct NewsBook {
     pub year: Option<i32>,
 }
 
+pub(in crate::ui) fn change_posts() -> Vec<Post> {
+    let mut posts = fs::read(platform::data_dir().join("news-front.json"))
+        .map_or_else(|_| vec![], |b| unpack(&b));
+    posts.extend(guard().as_ref().unwrap().posts.iter().cloned());
+    posts
+}
+
 fn guard() -> MutexGuard<'static, Option<State>> {
     let mut news = NEWS.lock().unwrap_or_else(|e| e.into_inner());
     if news.is_none() {
@@ -92,6 +99,11 @@ fn fetch_page(page: u32) {
     {
         eprintln!("Không lưu được tin trường.");
     }
+}
+
+#[uniffi::export]
+pub fn cached_news(query: String) -> NewsBook {
+    view(&query)
 }
 
 fn view(query: &str) -> NewsBook {
@@ -160,17 +172,20 @@ pub fn news(refresh: bool, query: String) -> NewsBook {
         state.checked = true;
         (first, check)
     };
-    if check {
-        let studies = Studies::saved();
-        let sites = crate::synced_sites(&studies, &crate::saved_off());
-        if let Ok(Some(year)) = detect(sites) {
-            guard().as_mut().unwrap().year = Some(year);
+    std::thread::scope(|scope| {
+        if check {
+            scope.spawn(|| {
+                let studies = Studies::saved();
+                let sites = crate::synced_sites(&studies, &crate::saved_off());
+                if let Ok(Some(year)) = detect(sites) {
+                    guard().as_mut().unwrap().year = Some(year);
+                }
+            });
         }
-    }
-    // The app asks for pages two and three with `news_more`, showing each as it arrives.
-    if first {
-        fetch_page(1);
-    }
+        if first {
+            fetch_page(1);
+        }
+    });
     view(&query)
 }
 

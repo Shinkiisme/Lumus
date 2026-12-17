@@ -1,0 +1,125 @@
+// The timetable for Android: the desktop's Portal page script runs in the app's WebView, and the
+// lessons of a week come from the same saved snapshot and applied changes as the desktop's.
+use super::*;
+use crate::api::{LumusError, unix};
+
+#[derive(uniffi::Record)]
+pub struct LessonInfo {
+    pub name: String,
+    // "Nghỉ", the kind, the group and the room, as the desktop's Today page lists them.
+    pub details: String,
+    pub start: i64,
+    pub end: i64,
+    pub off: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct LessonDay {
+    // "2026-12-14".
+    pub date: String,
+    pub lessons: Vec<LessonInfo>,
+}
+
+#[derive(uniffi::Record)]
+pub struct PortalInfo {
+    // 0 until the Portal was read.
+    pub fetched: i64,
+    pub terms: Vec<String>,
+    pub classes: u32,
+}
+
+fn info(data: &Data) -> PortalInfo {
+    PortalInfo {
+        fetched: data.fetched,
+        terms: data.terms.clone(),
+        classes: data.classes.len() as u32,
+    }
+}
+
+#[uniffi::export]
+pub fn portal_info() -> PortalInfo {
+    info(&load())
+}
+
+/// The page script for the Portal, asking for this term and the next.
+#[uniffi::export]
+pub fn portal_script() -> String {
+    let asked: Vec<String> = terms(Local::now().date_naive())
+        .into_iter()
+        .map(|t| names(t).0)
+        .collect();
+    include_str!("../../../../desktop/src/bin/portal.js")
+        .replace("__TERMS__", &format!("{asked:?}"))
+}
+
+/// Warm the session cache during the Portal page requests.
+#[uniffi::export]
+pub fn portal_prepare() {
+    let sites = crate::synced_sites(&Studies::saved(), &crate::saved_off());
+    course_dates(sites, Local::now().naive_local());
+}
+
+/// Saves what the page script read.
+#[uniffi::export]
+pub fn portal_save(answer: String) -> std::result::Result<PortalInfo, LumusError> {
+    let studies = Studies::saved();
+    let sites = crate::synced_sites(&studies, &crate::saved_off());
+    let now = Local::now().naive_local();
+    let raw: Raw = serde_json::from_str(&answer).map_err(|_| READ)?;
+    let asked = terms(now.date()).map(|t| names(t).0);
+    let dates = if raw.error.is_none() {
+        course_dates(sites, now)
+    } else {
+        vec![]
+    };
+    let data = parse(raw, &asked, &dates, now)?;
+    save(&data)?;
+    super::exams::mobile::forget();
+    Ok(info(&data))
+}
+
+/// The lessons of `days` days from `from` ("2026-12-14"), with the applied changes.
+#[uniffi::export]
+pub fn lessons(from: String, days: u32) -> Vec<LessonDay> {
+    let Ok(first) = NaiveDate::parse_from_str(&from, "%Y-%m-%d") else {
+        return vec![];
+    };
+    let data = load();
+    let changes = super::adjust::load();
+    let ended = super::subjects::Ended::load().unwrap_or_default();
+    first
+        .iter_days()
+        .take(days.min(62) as usize)
+        .map(|day| LessonDay {
+            date: day.to_string(),
+            lessons: super::adjust::lessons(&data.classes, &changes, day, &ended)
+                .into_iter()
+                .map(|l| LessonInfo {
+                    name: l.name.into(),
+                    details: [l.note.unwrap_or(""), l.kind, l.group, &place(l.room)]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    start: unix(day.and_time(l.start)),
+                    end: unix(day.and_time(l.end)),
+                    off: l.off,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_page_script_asks_for_this_term_and_the_next() {
+        let script = super::portal_script();
+        let asked: Vec<String> = super::terms(chrono::Local::now().date_naive())
+            .into_iter()
+            .map(|t| super::names(t).0)
+            .collect();
+        assert!(!script.contains("__TERMS__"));
+        assert!(script.contains(&format!("const TERMS = {asked:?};")));
+    }
+}

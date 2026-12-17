@@ -82,6 +82,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    // Origin-checked messages from the Portal page script, as the desktop's web view checks them.
+    implementation("com.google.android.gms:play-services-auth:21.4.0")
+    implementation("androidx.webkit:webkit:1.18.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")

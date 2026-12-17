@@ -236,6 +236,64 @@ pub(crate) const FORUMS: &str = "mod_forum_get_forums_by_courses";
 pub(crate) const DISCUSSIONS: &str = "mod_forum_get_forum_discussions";
 pub(crate) type Result<T> = std::result::Result<T, &'static str>;
 
+// The configured list contains at most three independent Moodle hosts. Keep caller order.
+pub(crate) fn across_sites<T: Send>(sites: &[Site], f: impl Fn(Site) -> T + Sync) -> Vec<T> {
+    if sites.len() < 2 {
+        return sites.iter().copied().map(f).collect();
+    }
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = sites.iter().map(|site| scope.spawn(|| f(*site))).collect();
+        jobs.into_iter().map(|job| job.join().unwrap()).collect()
+    })
+}
+
+struct Metadata {
+    session: [u8; 32],
+    at: std::time::Instant,
+    info: Value,
+    courses: Option<Value>,
+}
+
+static METADATA: [std::sync::Mutex<Option<Metadata>>; SITES.len()] =
+    [const { std::sync::Mutex::new(None) }; SITES.len()];
+
+fn metadata(site: Site) -> &'static std::sync::Mutex<Option<Metadata>> {
+    &METADATA[SITES.iter().position(|s| *s == site).unwrap()]
+}
+
+// Only for display and matching. Login, submission and authorization always check live.
+pub(crate) fn site_data(site: Site, http: &Client, token: &str, courses: bool) -> Result<Value> {
+    use sha2::{Digest, Sha256};
+    let session = Sha256::digest(token.as_bytes()).into();
+    let mut slot = metadata(site).lock().unwrap_or_else(|e| e.into_inner());
+    if slot
+        .as_ref()
+        .is_none_or(|m| m.session != session || m.at.elapsed() >= Duration::from_secs(60))
+    {
+        let info = request(site, http, token, INFO, None)?;
+        check(&info)?;
+        account(&info)?;
+        *slot = Some(Metadata {
+            session,
+            at: std::time::Instant::now(),
+            info,
+            courses: None,
+        });
+    }
+    let m = slot.as_mut().unwrap();
+    if !courses {
+        return Ok(m.info.clone());
+    }
+    if let Some(data) = &m.courses {
+        return Ok(data.clone());
+    }
+    let data = request(site, http, token, COURSES, Some(account(&m.info)?))?;
+    if data.is_array() {
+        m.courses = Some(data.clone());
+    }
+    Ok(data)
+}
+
 pub(crate) fn request(
     site: Site,
     client: &Client,
@@ -324,13 +382,22 @@ pub(crate) fn client() -> Result<Client> {
     client_with_timeout(Duration::from_secs(25))
 }
 pub(crate) fn client_with_timeout(timeout: Duration) -> Result<Client> {
-    Client::builder()
+    static CLIENTS: std::sync::LazyLock<
+        std::sync::Mutex<std::collections::BTreeMap<Duration, Client>>,
+    > = std::sync::LazyLock::new(Default::default);
+    let mut clients = CLIENTS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(client) = clients.get(&timeout) {
+        return Ok(client.clone());
+    }
+    let client = Client::builder()
         // hcmus.edu.vn skips its page cache for requests without one, ~3 s instead of 0.1 s.
         .user_agent(concat!("Lumus/", env!("CARGO_PKG_VERSION")))
         .redirect(Policy::none())
         .timeout(timeout)
         .build()
-        .map_err(|_| "Không tạo được HTTPS client.")
+        .map_err(|_| "Không tạo được HTTPS client.")?;
+    clients.insert(timeout, client.clone());
+    Ok(client)
 }
 pub(crate) fn account(info: &Value) -> Result<u64> {
     info["userid"]
@@ -351,3 +418,19 @@ pub(crate) fn read_optional<T: serde::de::DeserializeOwned>(
 }
 pub(crate) static SAVE_FAILED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+mod performance_tests {
+    use super::*;
+    #[test]
+    fn parallel_results_keep_site_order() {
+        let sites = [SITES[1], SITES[0]];
+        let barrier = std::sync::Barrier::new(2);
+        let loaded = across_sites(&sites, |s| {
+            barrier.wait();
+            s.key
+        });
+        assert_eq!(loaded, ["hcmus", "fit"]);
+        assert!(across_sites(&[], |s| s.key).is_empty());
+    }
+}

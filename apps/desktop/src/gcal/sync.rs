@@ -1,0 +1,657 @@
+use super::*;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn upgrades() {
+        let s:State=serde_json::from_value(json!({"calendar":"old","subject_colors":{"A":2},"pushed":"","at":12,"tried":1,"events":4})).unwrap();
+        assert_eq!(s.calendar, "old");
+        assert_eq!(s.subject_colors["A"], 2);
+        assert_eq!(s.at, 12);
+        assert!(s.book.account.is_empty());
+    }
+    #[test]
+    fn different_accounts() {
+        let mut b = Book {
+            account: "1".into(),
+            ..Default::default()
+        };
+        assert!(b.identify("2").is_err());
+        assert!(b.identify("").is_err());
+    }
+    #[test]
+    fn upgrade_keeps_only_linked_calendar() {
+        let mut old = json!(State::default());
+        old["calendar"] = json!("one");
+        old["book"] = json!({"extra":true,"selected":["two"],"calendars":{"one":"Lumus","two":"Lumus"},
+            "rows":[{"calendar":"one","id":"same"},{"calendar":"two","id":"same"}]});
+        let mut s = decode(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(s.book.rows.len(), 1);
+        assert_eq!(s.book.rows[0].calendar, "one");
+        assert!(!s.book.calendars.contains_key("two"));
+        assert!(edit(&mut s, r#"event:{"calendar":"two","id":"same"}"#).is_err());
+        assert!(s.book.pending.is_empty());
+        assert_eq!(options(&s).len(), 1);
+    }
+    #[test]
+    fn offline_create_reuses_id_after_restart() {
+        let mut s = State {
+            calendar: "a".into(),
+            ..Default::default()
+        };
+        let now = Local::now().date_naive();
+        let v = json!({"title":"Test","start":now,"end":now.succ_opt().unwrap()});
+        edit(&mut s, &format!("event:{v}")).unwrap();
+        let restored: State = serde_json::from_value(json!(&s)).unwrap();
+        let e = restored.book.pending.values().next().unwrap();
+        let mut response = e.body().unwrap();
+        response["etag"] = json!("accepted");
+        let received = parse(&response, "a").unwrap();
+        assert_eq!(received.id, e.id);
+        assert!(e.same(&received));
+    }
+    #[test]
+    fn recurring_instance_keeps_its_own_id_and_version() {
+        let e=parse(&json!({"id":"instance","recurringEventId":"series","etag":"v2","summary":"Shift","extendedProperties":{"private":{"courseflow":"legacy"}},"start":{"dateTime":"2025-01-01T01:00:00+07:00"},"end":{"dateTime":"2025-01-01T02:00:00+07:00"}}),"c").unwrap();
+        assert_eq!(e.mark, "legacy");
+        assert_ne!(e.id, e.series);
+        assert_eq!(
+            e.start.parse::<NaiveDateTime>().unwrap() + Span::hours(1),
+            e.end.parse::<NaiveDateTime>().unwrap()
+        );
+        let mut s = State::default();
+        s.book.pending.insert(
+            e.id.clone(),
+            RowData {
+                etag: "v1".into(),
+                ..e.clone()
+            },
+        );
+        s.book.conflicts.insert(e.id.clone(), e);
+        edit(&mut s, "local:instance").unwrap();
+        assert_eq!(s.book.pending["instance"].etag, "v2");
+    }
+    #[test]
+    fn leap_day() {
+        let e = parse(
+            &json!({"id":"a","etag":"x","start":{"date":"2024-02-29"},"end":{"date":"2024-03-02"}}),
+            "a",
+        )
+        .unwrap();
+        assert_eq!(e.days_from("2024-02-29".parse().unwrap()).len(), 2);
+    }
+}
+
+use remote::{Remote, enc};
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Book {
+    pub account: String,
+    pub email: String,
+    pub detached: bool,
+    calendars: BTreeMap<String, String>,
+    targets: Vec<String>,
+    pub rows: Vec<RowData>,
+    base: BTreeMap<String, RowData>,
+    pending: BTreeMap<String, RowData>,
+    conflicts: BTreeMap<String, RowData>,
+    ignored: BTreeMap<String, String>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct RowData {
+    pub id: String,
+    pub calendar: String,
+    pub title: String,
+    pub start: String,
+    pub end: String,
+    pub location: String,
+    pub link: String,
+    pub etag: String,
+    pub series: String,
+    pub(super) original: Value,
+    pub(super) mark: String,
+    pub(super) task: Option<u64>,
+    pub(super) done: bool,
+    pub(super) deleted: bool,
+}
+impl RowData {
+    fn same(&self, b: &Self) -> bool {
+        self.deleted == b.deleted
+            && self.done == b.done
+            && self.title == b.title
+            && self.start == b.start
+            && self.end == b.end
+            && self.location == b.location
+    }
+    pub fn days(&self) -> Vec<NaiveDate> {
+        self.days_from(Local::now().date_naive())
+    }
+    fn days_from(&self, now: NaiveDate) -> Vec<NaiveDate> {
+        let Ok(start) = self
+            .start
+            .get(..10)
+            .unwrap_or_default()
+            .parse::<NaiveDate>()
+        else {
+            return vec![];
+        };
+        let Ok(mut end) = self.end.get(..10).unwrap_or_default().parse::<NaiveDate>() else {
+            return vec![];
+        };
+        if self.end.len() == 10 || self.end.ends_with("T00:00:00") {
+            end -= Span::days(1);
+        }
+        let from = start.max(now - chrono::Days::new(DAYS_BACK));
+        let until = end.min(now + chrono::Days::new(DAYS_AHEAD));
+        from.iter_days().take_while(|d| *d <= until).collect()
+    }
+    pub fn when(&self) -> String {
+        if self.start.len() == 10 {
+            "Cả ngày".into()
+        } else {
+            format!("{}–{}", &self.start[11..16], &self.end[11..16])
+        }
+    }
+    pub(super) fn body(&self) -> Result<Value> {
+        let time = |s: &str| -> Result<Value> {
+            if s.len() == 10 {
+                let d = s.parse::<NaiveDate>().map_err(|_| OFFLINE)?;
+                return Ok(json!({"date":d}));
+            }
+            let t = s.parse::<NaiveDateTime>().map_err(|_| OFFLINE)?;
+            Ok(
+                json!({"dateTime":Local.from_local_datetime(&t).earliest().ok_or(OFFLINE)?.to_rfc3339()}),
+            )
+        };
+        if self.start >= self.end
+            || self.start.len() != self.end.len()
+            || self.title.trim().is_empty()
+        {
+            return Err("Kiểm tra tên và giờ kết thúc sự kiện.");
+        }
+        let mut b = json!({"summary":self.title,"location":self.location,"start":time(&self.start)?,"end":time(&self.end)?});
+        if self.etag.is_empty() {
+            b["id"] = json!(self.id);
+        }
+        Ok(b)
+    }
+}
+fn parse(v: &Value, calendar: &str) -> Result<RowData> {
+    let field = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let time = |k: &str| -> Result<String> {
+        if let Some(d) = v[k]["date"].as_str() {
+            return d
+                .parse::<NaiveDate>()
+                .map(|x| x.to_string())
+                .map_err(|_| OFFLINE);
+        }
+        chrono::DateTime::parse_from_rfc3339(v[k]["dateTime"].as_str().ok_or(OFFLINE)?)
+            .map(|t| {
+                t.with_timezone(&Local)
+                    .format("%Y-%m-%dT%H:%M:%S")
+                    .to_string()
+            })
+            .map_err(|_| OFFLINE)
+    };
+    let p = &v["extendedProperties"]["private"];
+    let id = field("id");
+    let etag = field("etag");
+    if id.is_empty() || etag.is_empty() {
+        return Err(OFFLINE);
+    }
+    let link = field("htmlLink");
+    Ok(RowData {
+        id,
+        calendar: calendar.into(),
+        title: field("summary"),
+        start: time("start")?,
+        end: time("end")?,
+        location: field("location"),
+        link: if link.starts_with("https://www.google.com/calendar/")
+            || link.starts_with("https://calendar.google.com/")
+        {
+            link
+        } else {
+            String::new()
+        },
+        etag,
+        series: field("recurringEventId"),
+        original: v["originalStartTime"].clone(),
+        mark: p["lumus"]
+            .as_str()
+            .or(p["courseflow"].as_str())
+            .unwrap_or_default()
+            .into(),
+        task: p["lumusTask"].as_str().and_then(|s| s.parse().ok()),
+        done: p["lumusDone"] == "true",
+        deleted: false,
+    })
+}
+impl Book {
+    fn identify(&mut self, id: &str) -> Result<()> {
+        if id.is_empty() || (!self.account.is_empty() && self.account != id) {
+            return Err("Hãy chọn lại đúng tài khoản Google đã liên kết.");
+        }
+        self.account = id.into();
+        Ok(())
+    }
+    pub fn name(&self, s: &str) -> String {
+        self.calendars
+            .get(s)
+            .cloned()
+            .unwrap_or_else(|| "Lumus".into())
+    }
+}
+// Older builds cached events from other calendars. Do not display them even offline.
+fn decode(bytes: &[u8]) -> Result<State> {
+    let mut s: State =
+        serde_json::from_slice(bytes).map_err(|_| "Không đọc được dữ liệu Google Calendar.")?;
+    s.book
+        .rows
+        .retain(|e| !s.calendar.is_empty() && e.calendar == s.calendar);
+    s.book
+        .calendars
+        .retain(|id, _| id == &s.calendar || s.book.targets.contains(id));
+    Ok(s)
+}
+pub(super) fn read() -> Result<State> {
+    match fs::read(path()) {
+        Ok(b) => decode(&b),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
+        Err(_) => Err(OFFLINE),
+    }
+}
+pub(super) fn detach() -> Result<()> {
+    let mut s = read()?;
+    s.book.detached = true;
+    s.book.rows.clear();
+    store(&s)
+}
+pub(super) fn options(s: &State) -> Vec<(String, String)> {
+    let b = &s.book;
+    let mut o = vec![];
+    if s.calendar.is_empty() {
+        for id in &b.targets {
+            o.push((
+                format!("Dùng {} ({id})", b.name(id)),
+                format!("target:{id}"),
+            ));
+        }
+        o.push(("Tạo lịch Lumus mới".into(), "create".into()));
+    } else {
+        o.push((
+            format!("Đồng bộ ngay với {}", b.name(&s.calendar)),
+            "sync".into(),
+        ));
+    }
+    for (id, r) in &b.conflicts {
+        let Some(l) = b.pending.get(id) else { continue };
+        let details = |e: &RowData| {
+            if e.deleted {
+                "Đã xoá".into()
+            } else {
+                format!("{} {}", e.title, e.start.replace('T', " "))
+            }
+        };
+        o.push((
+            format!("Giữ trên máy: {}", details(l)),
+            format!("local:{id}"),
+        ));
+        o.push((
+            format!("Giữ Google: {}", details(r)),
+            format!("remote:{id}"),
+        ));
+    }
+    o
+}
+pub(super) fn edit(s: &mut State, cmd: &str) -> Result<bool> {
+    let b = &mut s.book;
+    if let Some(id) = cmd.strip_prefix("local:") {
+        let r = b.conflicts.remove(id).ok_or(OFFLINE)?;
+        let l = b.pending.get_mut(id).ok_or(OFFLINE)?;
+        if r.etag.is_empty() {
+            return Err("Chưa xác minh được phiên bản sự kiện.");
+        }
+        l.etag = r.etag.clone();
+        b.base.insert(id.into(), r);
+    } else if let Some(id) = cmd.strip_prefix("remote:") {
+        let r = b.conflicts.remove(id).ok_or(OFFLINE)?;
+        let l = b.pending.remove(id).ok_or(OFFLINE)?;
+        if !l.mark.is_empty() && l.task.is_none() {
+            b.ignored.insert(id.into(), l.mark);
+        }
+        b.base.remove(id);
+        if let Some(task) = l.task {
+            personal::google_update(task, &r.title, &r.end, r.deleted, r.done)?;
+        }
+    } else if let Some(raw) = cmd.strip_prefix("event:") {
+        let mut e: RowData = serde_json::from_str(raw).map_err(|_| OFFLINE)?;
+        if e.id.is_empty() && (!e.etag.is_empty() || e.deleted) {
+            return Err(REVOKED);
+        }
+        if s.calendar.is_empty() || b.detached {
+            return Err(REVOKED);
+        }
+        if e.id.is_empty() {
+            e.id = event_id(&format!(
+                "new:{}",
+                Local::now().timestamp_nanos_opt().ok_or(OFFLINE)?
+            ));
+        } else if !b
+            .rows
+            .iter()
+            .any(|r| r.calendar == s.calendar && r.id == e.id && r.etag == e.etag)
+        {
+            return Err(OFFLINE);
+        }
+        if !e.mark.is_empty()
+            || e.task.is_some()
+            || (!e.calendar.is_empty() && e.calendar != s.calendar)
+        {
+            return Err(REVOKED);
+        }
+        if !e.etag.is_empty() {
+            let old = b
+                .rows
+                .iter()
+                .find(|r| r.id == e.id && r.calendar == s.calendar && r.mark.is_empty())
+                .ok_or(REVOKED)?;
+            b.base.insert(e.id.clone(), old.clone());
+        }
+        e.calendar = s.calendar.clone();
+        if !e.deleted {
+            e.body()?;
+            if e.days().is_empty() {
+                return Err("Chọn ngày từ hôm qua đến hết 35 ngày tới.");
+            }
+        } else if e.etag.is_empty() {
+            return Err(OFFLINE);
+        }
+        b.pending.insert(e.id.clone(), e);
+    } else {
+        return Ok(false);
+    }
+    Ok(true)
+}
+const DESCRIPTION: &str = "Lumus / Calendar v2";
+pub(super) fn run(s: &mut State, token: &str, events: &[Event], cmd: &str) -> Result<()> {
+    let api = Remote {
+        http: crate::client()?,
+        token,
+    };
+    if cmd != "connect" && (s.book.detached || s.book.account.is_empty()) {
+        return Err(REVOKED);
+    }
+    let user = api.get("https://www.googleapis.com/oauth2/v3/userinfo")?;
+    s.book.identify(user["sub"].as_str().ok_or(REVOKED)?)?;
+    s.book.email = user["email"].as_str().ok_or(REVOKED)?.into();
+    if cmd == "connect" {
+        let list = api.list(&format!("{API}/users/me/calendarList?minAccessRole=owner"))?;
+        s.book.calendars.clear();
+        s.book.targets.clear();
+        for v in list {
+            let id = v["id"].as_str().ok_or(OFFLINE)?.to_string();
+            if v["accessRole"] == "owner"
+                && v["primary"] != true
+                && v["description"].as_str().is_some_and(|d| {
+                    d == DESCRIPTION
+                        || d.starts_with("Lịch học, lịch thi và hạn nộp do Lumus tự cập nhật.")
+                })
+            {
+                s.book.targets.push(id.clone());
+            } else if id != s.calendar {
+                continue;
+            }
+            s.book
+                .calendars
+                .insert(id.clone(), v["summary"].as_str().unwrap_or(&id).into());
+        }
+        s.book.detached = false;
+        if !s.calendar.is_empty() && !s.book.calendars.contains_key(&s.calendar) {
+            return Err("Không tìm thấy lịch đã liên kết trong tài khoản này.");
+        }
+        return Ok(());
+    }
+    if cmd == "create" && s.calendar.is_empty() {
+        let (n, v) = call(
+            &api.http,
+            token,
+            Method::POST,
+            &format!("{API}/calendars"),
+            Some(
+                json!({"summary":"Lumus","description":DESCRIPTION,"timeZone":"Asia/Ho_Chi_Minh"}),
+            ),
+        )?;
+        ok(n)?;
+        s.calendar = v["id"].as_str().ok_or(OFFLINE)?.into();
+        return store(s);
+    }
+    if let Some(id) = cmd.strip_prefix("target:") {
+        if !s.calendar.is_empty() || !s.book.targets.iter().any(|x| x == id) {
+            return Err(REVOKED);
+        }
+        let v = api.get(&format!("{API}/users/me/calendarList/{}", enc(id)))?;
+        if v["accessRole"] != "owner" || v["id"] != id || v["primary"] == true {
+            return Err(REVOKED);
+        }
+        s.calendar = id.into();
+        return store(s);
+    }
+    if cmd != "sync" {
+        return Err(OFFLINE);
+    }
+    let mut rows = vec![];
+    if !s.calendar.is_empty() {
+        reconcile(&api, s, events, &mut rows)?;
+    }
+    rows.sort_by(|a, b| {
+        a.start
+            .cmp(&b.start)
+            .then(a.calendar.cmp(&b.calendar))
+            .then(a.id.cmp(&b.id))
+    });
+    rows.dedup_by(|a, b| a.id == b.id && a.calendar == b.calendar);
+    s.book.rows = rows;
+    Ok(())
+}
+fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowData>) -> Result<()> {
+    let mut remote = BTreeMap::new();
+    for v in api.events(&s.calendar)? {
+        if v["status"] != "cancelled" {
+            let e = parse(&v, &s.calendar)?;
+            remote.insert(e.id.clone(), e);
+        }
+    }
+    let mut bodies = BTreeMap::new();
+    let tasks = personal::items()?;
+    // A user can edit a task while pages are loading. Retry against a fresh local snapshot.
+    for event in events {
+        if let Some(id) = event.task
+            && !tasks.iter().any(|i| {
+                i.id == id
+                    && event.summary == format!("Việc: {}", i.title)
+                    && i.due == event.end
+                    && (i.status == Status::Submitted) == event.done
+            })
+        {
+            return Err("Việc riêng vừa thay đổi. Hãy đồng bộ lại.");
+        }
+    }
+    s.book.pending.retain(|_, p| p.mark.is_empty());
+    for (id, old) in &s.book.base {
+        if let Some(task) = old.task
+            && !tasks.iter().any(|i| i.id == task)
+            && personal::removed(task)?
+            && !old.deleted
+        {
+            let mut deletion = old.clone();
+            deletion.deleted = true;
+            s.book.pending.insert(id.clone(), deletion);
+        }
+    }
+
+    // Drop derived intents and rebuild them from fresh local data. An explicit edit
+    // to an untagged event has no other durable source and must survive every retry.
+
+    for e in events {
+        if e.retired {
+            if let Some(old) = s.book.base.get(&e.id)
+                && !old.mark.is_empty()
+                && !old.deleted
+                && remote.contains_key(&e.id)
+                && !s.book.ignored.contains_key(&e.id)
+            {
+                let mut removal = old.clone();
+                removal.deleted = true;
+                s.book.pending.insert(e.id.clone(), removal);
+            }
+            continue;
+        }
+        s.book.pending.remove(&e.id);
+        let mut body = e.body();
+        if let Some(id) = e.task {
+            body["extendedProperties"]["private"]["lumusDone"] = json!(e.done.to_string());
+            body["extendedProperties"]["private"]["lumusTask"] = json!(id.to_string());
+        }
+        body["etag"] = json!("new");
+        let mut l = parse(&body, &s.calendar)?;
+        l.etag.clear();
+        body.as_object_mut().unwrap().remove("etag");
+        bodies.insert(e.id.clone(), body);
+        if s.book.ignored.get(&e.id) == Some(&l.mark) {
+            continue;
+        }
+        if let Some(r) = remote.get(&e.id)
+            && e.task.is_some()
+            && r.title.strip_prefix("Việc: ").unwrap_or(&r.title)
+                == e.summary.strip_prefix("Việc: ").unwrap_or(&e.summary)
+            && r.end == l.end
+        {
+            l.title = r.title.clone();
+            l.start = r.start.clone();
+            l.location = r.location.clone();
+        }
+        if let Some(r) = remote.get(&e.id)
+            && l.same(r)
+        {
+            s.book.base.insert(e.id.clone(), r.clone());
+            s.book.pending.remove(&e.id);
+            s.book.conflicts.remove(&e.id);
+            continue;
+        }
+        if let Some(base) = s.book.base.get(&e.id) {
+            l.etag = base.etag.clone();
+        }
+        s.book.pending.insert(e.id.clone(), l);
+    }
+    s.book
+        .conflicts
+        .retain(|id, _| s.book.pending.contains_key(id));
+    // A missing instance can simply be outside the window. Ask by exact ID before deciding.
+    for id in s.book.pending.keys().cloned().collect::<Vec<_>>() {
+        if !remote.contains_key(&id) && s.book.base.contains_key(&id) {
+            let url = format!("{API}/calendars/{}/events/{}", enc(&s.calendar), enc(&id));
+            let (status, v) = call(&api.http, api.token, Method::GET, &url, None)?;
+            if matches!(status, 404 | 410) {
+                return Err("Không xác minh được sự kiện trên Google. Đã giữ bản trên máy.");
+            }
+            ok(status)?;
+            if v["status"] == "cancelled" {
+                let mut r = s.book.base[&id].clone();
+                r.deleted = true;
+                r.etag = v["etag"].as_str().unwrap_or_default().into();
+                remote.insert(id, r);
+            } else {
+                remote.insert(id, parse(&v, &s.calendar)?);
+            }
+        }
+    }
+    store(s)?;
+    for (id, l) in s.book.pending.clone() {
+        let b = s.book.base.get(&id);
+        let r = remote.get(&id);
+        if let Some(r) = r {
+            if l.deleted && r.deleted || l.same(r) {
+                s.book.base.insert(id.clone(), r.clone());
+                s.book.pending.remove(&id);
+                s.book.conflicts.remove(&id);
+                continue;
+            }
+            if l.etag != r.etag || r.deleted && !b.is_some_and(|x| x.deleted) {
+                if !l.deleted
+                    && !r.deleted
+                    && let Some(task) = l.task
+                    && b.is_some_and(|x| x.same(&l))
+                    && r.end.len() > 10
+                {
+                    personal::google_update(task, &r.title, &r.end, r.deleted, r.done)?;
+                    s.book.base.insert(id.clone(), r.clone());
+                    s.book.pending.remove(&id);
+                    continue;
+                }
+                s.book.conflicts.insert(id.clone(), r.clone());
+                continue;
+            }
+        } else if !l.etag.is_empty() || l.deleted {
+            continue;
+        }
+        if s.book.conflicts.contains_key(&id) {
+            continue;
+        }
+        let body = if l.deleted {
+            None
+        } else if let Some(mut body) = bodies.remove(&id) {
+            if let Some(remote) = r {
+                if !remote.deleted {
+                    body.as_object_mut().unwrap().remove("status");
+                }
+                for k in ["id", "description"] {
+                    body.as_object_mut().unwrap().remove(k);
+                }
+            }
+            Some(body)
+        } else {
+            Some(l.body()?)
+        };
+        if let Some(task) = l.task
+            && !l.deleted
+            && l.etag.is_empty()
+            && personal::removed(task)?
+        {
+            continue;
+        }
+        let v = api.write(s, &id, &l.etag, body)?;
+        if l.deleted {
+            remote.remove(&id);
+            s.book.base.remove(&id);
+            s.book.conflicts.remove(&id);
+        } else {
+            let x = parse(&v, &s.calendar)?;
+            s.book.base.insert(id.clone(), x.clone());
+            remote.insert(id.clone(), x);
+        }
+        s.book.pending.remove(&id);
+        store(s)?;
+    }
+    for (id, e) in remote {
+        if e.deleted {
+            continue;
+        }
+        if let Some(task) = e.task
+            && event_id(&format!("due|{}|{task}", agenda::PERSONAL.key)) == id
+        {
+            if !s.book.base.contains_key(&id)
+                && !tasks.iter().any(|i| i.id == task)
+                && !personal::removed(task)?
+                && e.end.len() > 10
+            {
+                personal::google_update(task, &e.title, &e.end, false, e.done)?;
+                s.book.base.insert(id, e);
+            }
+        } else if e.mark.is_empty() || s.book.ignored.contains_key(&id) {
+            rows.push(e);
+        }
+    }
+    Ok(())
+}

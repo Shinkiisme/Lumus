@@ -18,6 +18,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // A failed pass leaves its state unsaved, so the next period retries it.
             Log.w("Lumus", "Reminder pass failed: ${e.message}")
         }
+        runCatching { syncGoogle(applicationContext, "sync") }
         Result.success()
     }
 }

@@ -9,8 +9,7 @@ import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.PersonalTask
 
-/** A titled run of deadlines on the home list. */
-data class Section(val title: String, val items: List<Deadline>)
+data class Section(val title: String, val items: List<Deadline>, val date: LocalDate)
 
 private val weekdays = mapOf(
     DayOfWeek.MONDAY to "Thứ Hai",
@@ -24,11 +23,28 @@ private val weekdays = mapOf(
 private val dayMonth = DateTimeFormatter.ofPattern("dd/MM")
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
-fun day(d: LocalDate): String = "${weekdays.getValue(d.dayOfWeek)}, ${d.format(dayMonth)}"
+fun weekday(d: LocalDate): String = weekdays.getValue(d.dayOfWeek)
+
+fun day(d: LocalDate): String = "${weekday(d)}, ${d.format(dayMonth)}"
+
+fun shortDate(d: LocalDate): String = d.format(dayMonth)
 
 fun dueText(due: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val t = Instant.ofEpochSecond(due).atZone(zone)
-    return "${day(t.toLocalDate())} · ${t.format(clock)}"
+    return "${day(t.toLocalDate())} lúc ${t.format(clock)}"
+}
+
+fun syncText(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val updated = Instant.ofEpochSecond(at).atZone(zone)
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+    val date = if (updated.toLocalDate() == today) "" else " ngày ${dateText(at, zone)}"
+    return "Cập nhật lúc ${clockText(at, zone)}$date"
+}
+
+/** Keep inline instructions and remove only URLs already offered as a separate action. */
+fun detailDescription(d: Deadline): String {
+    val links = d.links.map { it.url }.toSet()
+    return d.description.lineSequence().filterNot { it.trim() in links }.joinToString("\n").trim()
 }
 
 fun statusText(s: DeadlineStatus): String = when (s) {
@@ -39,28 +55,19 @@ fun statusText(s: DeadlineStatus): String = when (s) {
     DeadlineStatus.UNKNOWN -> "Cần kiểm tra"
 }
 
-/**
- * Overdue work that is still not submitted from the last week comes first, then one section
- * per day. Older items, and past ones already handed in, are left out.
- */
 fun sections(items: List<Deadline>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Section> {
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    val week = 7 * 24 * 3600
-    val overdue = items.filter {
-        it.due in (now - week) until now && it.status != DeadlineStatus.SUBMITTED
-    }
-    val coming = items.filter { it.due >= now }.groupBy {
+    val coming = items.filter { it.due > now }.groupBy {
         Instant.ofEpochSecond(it.due).atZone(zone).toLocalDate()
     }
     val result = mutableListOf<Section>()
-    if (overdue.isNotEmpty()) result += Section("Quá hạn", overdue.sortedBy { it.due })
     for ((date, list) in coming.toSortedMap()) {
         val title = when (date) {
             today -> "Hôm nay"
             today.plusDays(1) -> "Ngày mai"
-            else -> day(date)
+            else -> weekday(date)
         }
-        result += Section(title, list.sortedBy { it.due })
+        result += Section(title, list.sortedBy { it.due }, date)
     }
     return result
 }
@@ -90,22 +97,53 @@ fun studyDay(at: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate {
     return if (t.hour < 5) t.toLocalDate().minusDays(1) else t.toLocalDate()
 }
 
+/** Keep tonight’s early deadlines visible after midnight, with their actual date. */
+fun agendaDay(at: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): LocalDate {
+    val date = Instant.ofEpochSecond(at).atZone(zone).toLocalDate()
+    return if (date == today) date else studyDay(at, zone)
+}
+
 fun countdown(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val days = java.time.temporal.ChronoUnit.DAYS.between(
         Instant.ofEpochSecond(now).atZone(zone).toLocalDate(),
         Instant.ofEpochSecond(at).atZone(zone).toLocalDate(),
     )
-    return if (days == 0L) "Hôm nay" else "Còn $days ngày"
+    return when {
+        days < 0 -> "Đã qua"
+        days == 0L -> "Hôm nay"
+        else -> "Còn $days ngày"
+    }
+}
+
+/** The desktop's countdown for a deadline: only on its own day (or night), and "Đã quá hạn" once past. */
+fun remaining(d: Deadline, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    if (d.status == DeadlineStatus.SUBMITTED) return ""
+    if (d.due <= now) return "Đã quá hạn"
+    val due = Instant.ofEpochSecond(d.due).atZone(zone)
+    val tonight = due.hour < 5 && d.due - now < 86_400
+    if (due.toLocalDate() != Instant.ofEpochSecond(now).atZone(zone).toLocalDate() && !tonight) return ""
+    val mins = (d.due - now + 59) / 60
+    return if (mins < 60) "Còn $mins phút" else "Còn ${mins / 60} giờ ${mins % 60} phút"
 }
 
 fun clockText(at: Long, zone: ZoneId = ZoneId.systemDefault()): String =
     Instant.ofEpochSecond(at).atZone(zone).format(clock)
 
+fun dateText(at: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    Instant.ofEpochSecond(at).atZone(zone).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+
 fun longDay(d: LocalDate): String = "${weekdays.getValue(d.dayOfWeek)}, ${d.dayOfMonth} tháng ${d.monthValue}"
 
 /** The next few items of one site whose submission state has not been asked yet. */
 fun unchecked(items: List<Deadline>, now: Long, limit: Int = 4): Map<String, List<Deadline>> =
-    items.filter { it.status == DeadlineStatus.PENDING && it.due >= now - 7 * 24 * 3600 }
+    items.filter { it.status == DeadlineStatus.PENDING && it.due > now }
         .sortedBy { it.due }
         .groupBy { it.site }
         .mapValues { (_, list) -> list.take(limit) }
+
+fun searchKey(value: String): String =
+    java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").replace('đ', 'd')
+
+fun byCourse(items: List<Deadline>): Map<Pair<String, String>, List<Deadline>> =
+    items.sortedBy { it.due }.groupBy { it.site to if (it.site == PERSONAL) "Việc riêng" else it.course }

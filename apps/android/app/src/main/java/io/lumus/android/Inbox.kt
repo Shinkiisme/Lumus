@@ -1,0 +1,58 @@
+
+package io.lumus.android
+
+import android.content.Context
+import org.json.JSONArray
+import uniffi.lumus_core.NoticeInfo
+
+fun noticeKey(n: NoticeInfo): String {
+    val data = listOf(n.at.toString(), n.kind, n.link, n.body, n.content)
+        .joinToString("") { "${it.length}:$it" }
+    return java.security.MessageDigest.getInstance("SHA-256")
+        .digest(data.toByteArray()).let { java.util.Base64.getEncoder().encodeToString(it) }
+}
+
+
+
+enum class NoticeAction { Read, Unread, ReadAll, Pin, Unpin, Delete }
+
+data class Inbox(val items: List<NoticeInfo> = emptyList(), val read: Set<NoticeInfo> = emptySet(), val pinned: Set<NoticeInfo> = emptySet())
+
+class InboxStore(context: Context) {
+    private val prefs = context.getSharedPreferences("inbox", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun update(action: NoticeAction? = null, selection: List<NoticeInfo> = emptyList()): Inbox {
+        val read = prefs.getStringSet("read", null).orEmpty().toMutableSet()
+        val deleted = prefs.getStringSet("deleted", null).orEmpty().toMutableSet()
+        val pinned = prefs.getStringSet("pins", null).orEmpty().map {
+            val a = JSONArray(it)
+            NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4))
+        }.toMutableSet()
+        val recent = uniffi.lumus_core.notices()
+        for (n in selection) {
+            val key = noticeKey(n)
+            when (action) {
+                NoticeAction.Read, NoticeAction.ReadAll -> read.add(key)
+                NoticeAction.Unread -> read.remove(key)
+                NoticeAction.Pin -> pinned.add(n)
+                NoticeAction.Unpin -> pinned.remove(n)
+                NoticeAction.Delete -> {
+                    pinned.remove(n)
+                    read.remove(key)
+                    deleted.add(key)
+                }
+                null -> Unit
+            }
+        }
+        val keys = (recent + pinned).associateWith(::noticeKey)
+        if (action != null) {
+            val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content)).toString() }.toSet()
+            check(prefs.edit().putStringSet("read", read)
+                .putStringSet("deleted", deleted).putStringSet("pins", pins).commit())
+        }
+        val items = keys.keys.filter { keys[it] !in deleted }
+            .sortedWith(compareByDescending<NoticeInfo> { it in pinned }.thenByDescending { it.at })
+        return Inbox(items, items.filterTo(mutableSetOf()) { keys[it] in read }, pinned)
+    }
+}

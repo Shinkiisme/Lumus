@@ -1,5 +1,5 @@
 use super::*;
-use crate::{COURSES, INFO, account, check, client, login, request};
+use crate::{check, client, login};
 use calamine::{Data, DataType, Range, Reader};
 use chrono::NaiveTime;
 #[cfg(not(lumus_mobile))]
@@ -13,7 +13,7 @@ use std::{
 const SOURCE: &str = "https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky";
 const NETWORK: &str = "Không tải được lịch thi.";
 const NONE: &str = "Chưa có thông báo thi cho chương trình này.";
-const LOGIN: &str = "Hãy đăng nhập Courses để xem lịch thi.";
+const LOGIN: &str = "Chưa có môn học từ Courses.";
 const TTL: i64 = 12 * 60 * 60;
 // Every "Kế hoạch giảng dạy, học tập" post of the school, newest first.
 const PLANS: &str = "https://hcmus.edu.vn/tag/ke-hoach-giang-day/";
@@ -677,23 +677,20 @@ fn courses(http: &Client, sites: Vec<Site>) -> (Vec<serde_json::Value>, bool, bo
     let mut courses = vec![];
     let mut signed = false;
     let mut failed = false;
-    for site in sites {
-        let fetch = || -> Result<Option<Vec<serde_json::Value>>> {
-            let Some(token) = login::saved(site)? else {
-                return Ok(None);
-            };
-            let info = request(site, http, &token, INFO, None)?;
-            check(&info)?;
-            let data = request(site, http, &token, COURSES, Some(account(&info)?))?;
-            match data {
-                serde_json::Value::Array(list) => Ok(Some(list)),
-                _ => {
-                    check(&data)?;
-                    Err(NETWORK)
-                }
-            }
+    for result in crate::across_sites(&sites, |site| {
+        let Some(token) = login::saved(site)? else {
+            return Ok(None);
         };
-        match fetch() {
+        let data = crate::site_data(site, http, &token, true)?;
+        match data {
+            serde_json::Value::Array(list) => Ok(Some(list)),
+            _ => {
+                check(&data)?;
+                Err(NETWORK)
+            }
+        }
+    }) {
+        match result {
             Ok(Some(list)) => {
                 signed = true;
                 courses.extend(list)
@@ -729,11 +726,14 @@ pub(super) fn course_dates(sites: Vec<Site>, terms: &[Term]) -> Vec<BTreeMap<Str
 }
 fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bool)> {
     let http = client()?;
-    let (courses, signed, failed) = courses(&http, sites);
+    let ((courses, signed, failed), schedule) = std::thread::scope(|scope| {
+        let public = scope.spawn(|| public(faculty, program));
+        (courses(&http, sites), public.join().unwrap())
+    });
     if !signed {
         return Err(if failed { NETWORK } else { LOGIN });
     }
-    let (semester, mut schedule, mut pages) = public(faculty, program)?;
+    let (semester, mut schedule, mut pages) = schedule?;
     let now = Local::now();
     let mut enrolled = BTreeMap::new();
     for c in courses {
@@ -1315,7 +1315,7 @@ impl App {
             )
             .on_press_maybe((!self.preview).then_some(school::Kind::Plan.open()));
         let mut list = Column::new().width(Fill);
-        if let Some(message) = state.status {
+        if let Some(message) = state.status.filter(|&s| s != LOGIN) {
             list = list.push(self.notice(p, message)).push(space().height(12));
         }
         if visible.is_empty() && hidden.is_empty() && !state.loading && state.status.is_none() {
@@ -1336,9 +1336,6 @@ impl App {
                 None,
                 action.map(|name| row![p.btn(label(name, 14, p.blue), Msg::Reset, p.next)]),
             ));
-        }
-        if state.status == Some(LOGIN) {
-            list = list.push(p.btn(label("Mở Cài đặt", 14, p.blue), Msg::Settings, p.next));
         }
         let scheduled = visible.partition_point(|(_, exam)| exam.is_some());
         let visible_count = visible.len();

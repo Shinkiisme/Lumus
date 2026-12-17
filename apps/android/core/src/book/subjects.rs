@@ -23,9 +23,11 @@ pub struct SubjectInfo {
     pub site: String,
     pub name: String,
     pub short: String,
+    pub list_code: String,
     // "25-26/1", or empty when the course does not say.
     pub term: String,
     pub saved: u32,
+    pub ended: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -84,15 +86,21 @@ pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
     let studies = Studies::saved();
     let sites = crate::synced_sites(&studies, &crate::saved_off());
     let data = catalog(sites, online)?;
+    let ended = Ended::load()?;
     let list = SubjectList {
         subjects: data
             .subjects
             .iter()
             .map(|s| SubjectInfo {
                 id: id(s),
+                ended: {
+                    let (term, code) = s.end_key();
+                    ended.contains(&term, code)
+                },
                 site: s.site.name.into(),
                 name: s.course.name.clone(),
                 short: s.course.short.clone(),
+                list_code: s.course.list_code().into(),
                 term: term_name(s.course.term),
                 saved: data.local.iter().filter(|r| r.subject.same(s)).count() as u32,
             })
@@ -163,6 +171,9 @@ fn info(book: &Book) -> Option<SubjectDetail> {
 /// A course's documents, links and teachers, read from Courses.
 #[uniffi::export]
 pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, LumusError> {
+    static OPEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    use std::sync::atomic::Ordering;
+    let request = OPEN.fetch_add(1, Ordering::Relaxed) + 1;
     let subject = guard()
         .as_ref()
         .and_then(|b| b.data.subjects.iter().find(|s| id(s) == subject).cloned())
@@ -171,14 +182,11 @@ pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, Lum
         errors: vec![e.to_owned()],
         ..Detail::default()
     });
-    match detail(&subject, true) {
-        Ok(contacts) => {
-            found.teachers = contacts.teachers;
-            found.errors.extend(contacts.errors);
-        }
-        Err(e) => found.errors.push(e.into()),
-    }
+    subject.token()?;
     let mut book = guard();
+    if OPEN.load(Ordering::Relaxed) != request {
+        return Err("Môn học đã đổi.".into());
+    }
     let book = book.get_or_insert_with(Book::default);
     // Copies kept on the phone stay listed even when Courses no longer offers them.
     for r in &book.data.local {
@@ -187,6 +195,27 @@ pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, Lum
         }
     }
     book.open = Some((subject, found));
+    Ok(info(book).unwrap())
+}
+
+#[uniffi::export]
+pub fn subject_contacts(subject: String) -> std::result::Result<SubjectDetail, LumusError> {
+    let s = guard()
+        .as_ref()
+        .and_then(|b| b.open.as_ref())
+        .filter(|(s, _)| id(s) == subject)
+        .map(|(s, _)| s.clone())
+        .ok_or("Môn học đã đổi.")?;
+    let contacts = detail(&s, true)?;
+    let mut book = guard();
+    let book = book.as_mut().ok_or("Môn học đã đổi.")?;
+    let (_, found) = book
+        .open
+        .as_mut()
+        .filter(|(open, _)| open.same(&s))
+        .ok_or("Môn học đã đổi.")?;
+    found.teachers = contacts.teachers;
+    found.errors.extend(contacts.errors);
     Ok(info(book).unwrap())
 }
 
@@ -208,11 +237,18 @@ fn chosen(index: u32) -> std::result::Result<Saved, LumusError> {
 
 /// Downloads a document of the open course and returns the course again, with the file's path.
 #[uniffi::export]
-pub fn subject_download(index: u32) -> std::result::Result<SubjectDetail, LumusError> {
+pub fn subject_download(
+    subject: String,
+    index: u32,
+) -> std::result::Result<SubjectDetail, LumusError> {
     let item = chosen(index)?;
+    if id(&item.subject) != subject {
+        return Err("Môn học đã đổi.".into());
+    }
     if item.doc.url.is_empty() {
         return Err("Tài liệu này không còn trên Courses.".into());
     }
+    let expected = item.subject.clone();
     let have = guard().as_ref().is_some_and(|b| {
         b.data
             .local
@@ -220,13 +256,20 @@ pub fn subject_download(index: u32) -> std::result::Result<SubjectDetail, LumusE
             .any(|r| r.subject.same(&item.subject) && r.doc.key == item.doc.key)
     });
     if !have {
-        download(&item, |_| {})?;
+        download(&item, |bytes| {
+            platform::host().download_progress(subject.clone(), index, bytes, item.doc.bytes)
+        })?;
         if let Some(b) = guard().as_mut() {
             b.data.local.push(item);
         }
     }
     let book = guard();
-    Ok(info(book.as_ref().unwrap()).unwrap())
+    let current = book
+        .as_ref()
+        .filter(|b| b.open.as_ref().is_some_and(|(s, _)| s.same(&expected)));
+    current
+        .and_then(info)
+        .ok_or_else(|| "Môn học đã đổi.".into())
 }
 
 /// Deletes the phone's copy of a document.
@@ -246,4 +289,19 @@ pub fn subject_remove(index: u32) -> std::result::Result<SubjectDetail, LumusErr
         detail.docs.retain(|d| d.key != item.doc.key);
     }
     Ok(info(b).unwrap())
+}
+
+#[uniffi::export]
+pub fn subject_set_ended(subject: String, ended: bool) -> std::result::Result<(), LumusError> {
+    let book = guard();
+    let s = book
+        .as_ref()
+        .and_then(|b| b.data.subjects.iter().find(|s| id(s) == subject))
+        .ok_or("Môn học đã đổi.")?;
+    let (term, code) = s.end_key();
+    let mut saved = Ended::load()?;
+    if saved.contains(&term, code) != ended {
+        saved.toggle(term, code, Local::now().date_naive(), false)?;
+    }
+    Ok(())
 }

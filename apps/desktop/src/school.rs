@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-const ERROR: &str = "Chưa tải được PDF · Thử lại";
+const ERROR: &str = "Chưa tải được PDF. Thử lại";
 const LIMIT: u64 = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -389,4 +389,24 @@ mod tests {
         }
         fs::remove_dir_all(dir).unwrap();
     }
+}
+
+#[cfg(lumus_mobile)]
+#[uniffi::export]
+pub fn school_pdf(curriculum: bool) -> std::result::Result<String, crate::api::LumusError> {
+    let year = news::saved_intake();
+    let kind = if curriculum {
+        Kind::Curriculum
+    } else {
+        Kind::Plan
+    };
+    let doc = kind.document(&Studies::saved(), year)?;
+    let dir = folder();
+    let path = doc.path(&dir);
+    if let Err(error) = doc.refresh(&dir, true)
+        && !path.is_file()
+    {
+        return Err(error.into());
+    }
+    Ok(path.to_string_lossy().into_owned())
 }

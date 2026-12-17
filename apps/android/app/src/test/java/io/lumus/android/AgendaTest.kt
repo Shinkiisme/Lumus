@@ -1,20 +1,73 @@
 package io.lumus.android
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import java.time.LocalDateTime
 import java.time.ZoneId
-import org.junit.Assert.assertEquals
+import org.junit.Assert.*
 import org.junit.Test
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
 
 class AgendaTest {
+    @Test
+    fun caretFollowsInsertedSeparatorsAndMiddleEdits() {
+        val formatted = "09:55 20/12/2026"
+        val paste = TextFieldValue(formatted, TextRange(16)).digitsOnly(12)
+        assertEquals(TextFieldValue("095520122026", TextRange(12)), paste)
+        val offsets = dateMask { formatted }.filter(AnnotatedString(paste.text)).offsetMapping
+        for ((digit, pos) in listOf(0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 14, 15, 16).withIndex()) {
+            assertEquals(pos, offsets.originalToTransformed(digit))
+            assertEquals(digit, offsets.transformedToOriginal(pos))
+        }
+        assertEquals(4, dateMask { "09:55 " }.filter(AnnotatedString("0955")).offsetMapping.transformedToOriginal(6))
+        assertEquals(TextRange(4), TextFieldValue(formatted, TextRange(6)).digitsOnly(12).selection)
+    }
+
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
     private fun at(day: Int, hour: Int) = LocalDateTime.of(2026, 12, day, hour, 0).atZone(zone).toEpochSecond()
     private fun item(id: Long, due: Long, status: DeadlineStatus = DeadlineStatus.OPEN, site: String = "fit") =
         Deadline(site, id.toULong(), false, false, "Bài $id", "Môn", due, status, "", "https://x/$id", emptyList())
 
     @Test
-    fun groupsByDayWithOverdueWorkFirst() {
+    fun portalCanAskForLoginAgainAndIgnoresLateMessages() {
+        val reading = PortalPhase.Login.afterMessage("hide")
+        assertEquals(PortalPhase.Reading, reading)
+        assertEquals(reading, reading.afterMessage("hide"))
+        assertEquals(PortalPhase.Login, reading.afterMessage("show"))
+        val saving = reading.afterMessage("""{"terms":[]}""")
+        assertEquals(PortalPhase.Saving, saving)
+        assertEquals(saving, saving.afterMessage("show"))
+        assertEquals(PortalPhase.Idle, PortalPhase.Idle.afterMessage("hide"))
+    }
+
+    @Test
+    fun hidesOnlyStandaloneLinksAlreadyShownAsActions() {
+        val url = "https://example.org/details"
+        val d = item(1, at(17, 9)).copy(
+            description = "Xem $url trước khi nộp.\n$url\nhttps://example.org/other",
+            links = listOf(uniffi.lumus_core.Link("Đề bài", url)),
+        )
+        assertEquals("Xem $url trước khi nộp.\nhttps://example.org/other", detailDescription(d))
+    }
+
+    @Test
+    fun syncTimeIncludesTheDateOnlyForOlderUpdates() {
+        val now = at(17, 10)
+        assertEquals("Cập nhật lúc 09:00", syncText(at(17, 9), now, zone))
+        assertEquals("Cập nhật lúc 23:00 ngày 16/12/2026", syncText(at(16, 23), now, zone))
+    }
+
+    @Test
+    fun labelsTermsByAcademicYear() {
+        assertEquals("2026–2027", academicYear("26-27/1"))
+        assertEquals("2025–2026", academicYear("25-26/3"))
+        assertEquals("", academicYear(""))
+    }
+
+    @Test
+    fun groupsOnlyFutureDeadlinesByDay() {
         val now = at(17, 9)
         val list = listOf(
             item(1, at(18, 23)),
@@ -23,12 +76,36 @@ class AgendaTest {
             item(4, at(14, 23), DeadlineStatus.SUBMITTED),
             item(5, at(1, 23)),
             item(6, at(21, 8)),
+            item(7, now),
+            item(8, now - 1),
+            item(9, now + 1, DeadlineStatus.SUBMITTED),
         )
         val s = sections(list, now, zone)
-        assertEquals(listOf("Quá hạn", "Hôm nay", "Ngày mai", "Thứ Hai, 21/12"), s.map { it.title })
-        // Submitted past work and anything older than a week are left out.
-        assertEquals(listOf(3uL), s[0].items.map { it.id })
-        assertEquals("Thứ Năm, 17/12 · 23:00", dueText(at(17, 23), zone))
+        assertEquals(listOf("Hôm nay", "Ngày mai", "Thứ Hai"), s.map { it.title })
+        assertEquals("21/12", shortDate(s[2].date))
+        assertEquals(listOf(9uL, 2uL, 1uL, 6uL), s.flatMap { it.items }.map { it.id })
+        assertEquals("Thứ Năm, 17/12 lúc 23:00", dueText(at(17, 23), zone))
+    }
+
+    @Test
+    fun earlyDeadlineStaysVisibleAcrossMidnight() {
+        val due = at(18, 3)
+        val today = java.time.LocalDate.of(2026, 12, 17)
+        assertEquals(today, agendaDay(due, today, zone))
+        assertEquals(today.plusDays(1), agendaDay(due, today.plusDays(1), zone))
+        assertEquals(today.plusDays(1), agendaDay(at(18, 5), today, zone))
+    }
+
+    @Test
+    fun countsDownOnlyOnTheDayItIsDue() {
+        val now = at(17, 9)
+        assertEquals("Còn 14 giờ 0 phút", remaining(item(1, at(17, 23)), now, zone))
+        assertEquals("Còn 30 phút", remaining(item(2, now + 30 * 60), now, zone))
+        assertEquals("Đã quá hạn", remaining(item(3, at(17, 8)), now, zone))
+        assertEquals("", remaining(item(4, at(18, 9)), now, zone))
+        // Due before 05:00 tomorrow is still tonight's work.
+        assertEquals("Còn 18 giờ 0 phút", remaining(item(5, at(18, 3)), now, zone))
+        assertEquals("", remaining(item(6, at(17, 23), DeadlineStatus.SUBMITTED), now, zone))
     }
 
     @Test
@@ -36,8 +113,38 @@ class AgendaTest {
         val now = at(17, 9)
         val list = (1L..6L).map { item(it, at(17 + it.toInt() % 3, 10), DeadlineStatus.PENDING) } +
             item(7, at(18, 10), DeadlineStatus.OPEN) + item(8, at(19, 10), DeadlineStatus.PENDING, "hcmus")
-        val asked = unchecked(list, now)
+        val past = (9L..13L).map { item(it, at(16, 9), DeadlineStatus.PENDING) }
+        val asked = unchecked(past + list, now)
+        assertEquals(emptyList<Deadline>(), asked.getValue("fit").filter { it.due <= now })
         assertEquals(4, asked.getValue("fit").size)
         assertEquals(listOf(8uL), asked.getValue("hcmus").map { it.id })
+    }
+
+    @Test fun searchAndGrouping() {
+        assertEquals("do an", searchKey("Đồ Án"))
+        val due = at(18, 12)
+        val rows = listOf(item(1, due), item(2, due, site = "hcmus"), item(3, due, site = PERSONAL))
+        assertEquals(3, byCourse(rows).size)
+        assertTrue(sections(rows, due, zone).isEmpty())
+    }
+    @Test fun restoreTabSafely() {
+        assertEquals(Tab.TODAY, restoredTab("removed"))
+        assertEquals(Tab.TODAY, restoredTab(null))
+        assertEquals(Tab.EXAMS, restoredTab("EXAMS"))
+    }
+    @Test fun progressBelongsToOneFile() {
+        assertNull(progressFor("b", "a", 5uL, 10uL))
+        assertNull(progressFor("a", "a", 0uL, 0uL))
+        assertEquals(0.5f, progressFor("a", "a", 5uL, 10uL))
+    }
+    @Test fun noticesKeepIndependentState() {
+        val a = uniffi.lumus_core.NoticeInfo(9L, "Tin", "A", "https://x/a", "")
+        val b = a.copy(link = "https://x/b")
+        assertNotEquals(noticeKey(a), noticeKey(b))
+        assertEquals(noticeKey(a), noticeKey(a.copy()))
+    }
+    @Test fun disabledGroupWins() {
+        assertFalse(movesEnabled(listOf("Moves", "MovesAuto")))
+        assertTrue(movesEnabled(listOf("Lessons", "Moves")))
     }
 }

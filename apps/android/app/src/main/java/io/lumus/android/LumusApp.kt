@@ -3,6 +3,9 @@ package io.lumus.android
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -10,9 +13,27 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
+data class Transfer(val subject: String, val index: UInt, val bytes: ULong, val total: ULong)
+
 class LumusApp : Application() {
+    val progress = kotlinx.coroutines.flow.MutableStateFlow<Transfer?>(null)
+    private val preferences by lazy { getSharedPreferences("appearance", MODE_PRIVATE) }
+    var lastTab: Tab
+        get() = restoredTab(preferences.getString("lastTab", null))
+        set(value) { preferences.edit().putString("lastTab", value.name).apply() }
+
+    var themeMode by mutableStateOf(ThemeMode.System)
+        private set
+
+    fun selectTheme(mode: ThemeMode) {
+        themeMode = mode
+        preferences.edit().putString("theme", mode.name).apply()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        val saved = preferences.getString("theme", null)
+        themeMode = ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System
         // The core keeps the same files as the desktop app: settings in config, caches and history in data.
         uniffi.lumus_core.`init`(
             filesDir.resolve("config").path,
@@ -34,3 +55,5 @@ class LumusApp : Application() {
         const val CHANNEL = "reminders"
     }
 }
+
+fun restoredTab(name: String?): Tab = Tab.entries.firstOrNull { it.name == name } ?: Tab.TODAY

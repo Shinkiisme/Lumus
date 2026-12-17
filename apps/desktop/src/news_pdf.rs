@@ -256,14 +256,14 @@ fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String>
 
 // Android renders the page and runs Tesseract in the app, with the same Vietnamese model.
 #[cfg(lumus_mobile)]
-fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String> {
+fn prepare_model(dir: &std::path::Path) -> Result<()> {
     let model = dir.join("tessdata").join("vie.traineddata");
     let data = include_bytes!("../assets/vie.traineddata");
     if fs::read(&model).ok().as_deref() != Some(data.as_slice()) {
         fs::create_dir_all(dir.join("tessdata")).map_err(|_| PARTIAL)?;
         reminders::save(&model, data)?;
     }
-    platform::ocr_page(bytes, page as u32, dir).ok_or(PARTIAL)
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -354,7 +354,9 @@ impl Scan {
     // The app polls this while the attachments are read.
     #[cfg(lumus_mobile)]
     fn progress(&self, s: String) {
-        *super::mobile::SCAN.lock().unwrap_or_else(|e| e.into_inner()) = s;
+        *super::mobile::SCAN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = s;
     }
     fn read(
         &self,
@@ -382,6 +384,8 @@ impl Scan {
         files.truncate(MAX_FILES);
         let mut issue = None;
         let mut docs = Vec::new();
+        #[cfg(lumus_mobile)]
+        let model = std::cell::OnceCell::new();
         for (i, (link, name)) in files.iter().enumerate() {
             if !self.active() {
                 return Err(PARTIAL);
@@ -409,7 +413,9 @@ impl Scan {
             );
             // Pages end with a form feed, as pdftotext prints them.
             #[cfg(lumus_mobile)]
-            let raw = platform::pdf_text(&bytes, (MAX_PAGES + 1) as u32).map(String::into_bytes);
+            let (_session, raw) = platform::PdfSession::open(bytes, (MAX_PAGES + 1) as u32);
+            #[cfg(lumus_mobile)]
+            let raw = raw.map(String::into_bytes);
             let Some(raw) = raw else {
                 issue = Some(PARTIAL);
                 continue;
@@ -440,7 +446,13 @@ impl Scan {
                 ));
                 let mut text = layer.to_string();
                 if needs_ocr(layer) {
-                    match recognize(&bytes, j + 1, dir) {
+                    #[cfg(not(lumus_mobile))]
+                    let result = recognize(&bytes, j + 1, dir);
+                    #[cfg(lumus_mobile)]
+                    let result = model
+                        .get_or_init(|| prepare_model(dir))
+                        .and_then(|_| platform::ocr_page((j + 1) as u32, dir).ok_or(PARTIAL));
+                    match result {
                         Ok(s) if !s.trim().is_empty() => text = s,
                         Ok(_) => {}
                         Err(e) => issue = Some(e),

@@ -255,24 +255,22 @@ pub fn run() -> Result<()> {
     let studies = crate::Studies::saved();
     let active = crate::synced_sites(&studies, &crate::saved_off());
     let quiet = prefs.quiet(Local::now().hour());
-    if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
-        eprintln!("{e}");
-    }
     // The timer fires every five minutes; Courses is asked once per chosen interval.
     let due = sync_due(
         last_check_seconds(),
         Local::now().timestamp(),
         sync_minutes(),
     );
-    for (index, site) in SITES.into_iter().enumerate() {
-        if !due || !active.contains(&site) {
-            continue;
-        }
-        let sync_result = login::saved(site).and_then(|token| {
+    let sites = if due { active.as_slice() } else { &[] };
+    let results = crate::across_sites(sites, |site| {
+        login::saved(site).and_then(|token| {
             token
                 .map(|token| sync(&dir, site, &token, &prefs, quiet))
                 .transpose()
-        });
+        })
+    });
+    for (site, sync_result) in sites.iter().zip(results) {
+        let index = SITES.iter().position(|s| s == site).unwrap();
         if let Err(e) = pending.collect(index, sync_result, &mut mask, |title, body, id| {
             if prefs.has(Enabled) && !quiet {
                 notify(title, body, id)
@@ -287,22 +285,34 @@ pub fn run() -> Result<()> {
     if !prefs.has(Enabled) || quiet {
         mask = original_mask;
     }
-    if studies
+    let ready = studies
         .faculty
-        .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some())
+        .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some());
+    if ready && let Err(e) = crate::ui::news::alerts(&studies, &active, &prefs, quiet, &mut pending)
     {
-        if let Err(e) = crate::ui::exams::alerts(&studies, &active, &prefs, quiet, &mut pending) {
-            eprintln!("Lịch thi: {e}");
-        }
-        if let Err(e) = crate::ui::news::alerts(&studies, &active, &prefs, quiet, &mut pending) {
-            eprintln!("Tin trường: {e}");
-        }
+        eprintln!("Tin trường: {e}");
+    }
+    #[cfg(lumus_mobile)]
+    if ready
+        && let Err(e) = crate::ui::adjust::mobile::background(
+            pending.silent.iter().chain(&pending.notices).cloned(),
+        )
+    {
+        result = Err(e);
+    }
+    if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
+        eprintln!("{e}");
+    }
+    if ready
+        && let Err(e) = crate::ui::exams::alerts(&studies, &active, &prefs, quiet, &mut pending)
+    {
+        eprintln!("Lịch thi: {e}");
     }
     if lock.set_len(mask).is_err() {
         result = Err(STATE_ERROR);
     }
     // Before the popup, whose failure ends the run; a calendar error never stops reminders.
-    // Google Calendar sync lives in the desktop app only.
+    // Android runs calendar sync in ReminderWorker after acquiring a Google grant.
     #[cfg(not(lumus_mobile))]
     crate::ui::gcal::background(pending.courses);
     // State is saved only after the popup, so a failed one is retried next run.
@@ -335,6 +345,7 @@ pub fn run() -> Result<()> {
             Local::now().timestamp().to_string().as_bytes(),
         );
     }
+    #[cfg(not(lumus_mobile))]
     if due
         && studies
             .faculty
@@ -568,21 +579,27 @@ fn sync(
     };
     let mut batch = Vec::new();
     // Forum trouble must not stop deadline reminders.
-    let forum_state = match forums(site, dir, account, &list, fetch, &mut batch) {
-        Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
-        Err(e) => {
-            eprintln!("Diễn đàn: {e}");
-            None
+    let forum_state = if !prefs.has(Enabled) || !prefs.has(Forum) {
+        // Advance the cutoff without fetching discussions while notifications are off.
+        Some((
+            dir.join(filename(site, "forums", account)),
+            serde_json::to_vec(&(chrono::Utc::now().timestamp(), BTreeSet::<u64>::new()))
+                .map_err(|_| STATE_ERROR)?,
+        ))
+    } else {
+        match forums(site, dir, account, &list, fetch, &mut batch) {
+            Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
+            Err(e) => {
+                eprintln!("Diễn đàn: {e}");
+                None
+            }
+            Ok(state) => Some(state),
         }
-        Ok(state) => Some(state),
     };
     let mut pending = Pending::default();
-    if prefs.has(Enabled) && prefs.has(Forum) {
-        for n in batch.drain(..) {
-            pending.queue(n, quiet);
-        }
+    for n in batch.drain(..) {
+        pending.queue(n, quiet);
     }
-    batch.clear();
     let undated_path = dir.join(filename(site, "assigns", account));
     let seen: Option<BTreeSet<u64>> = match fs::read(&undated_path) {
         Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?),

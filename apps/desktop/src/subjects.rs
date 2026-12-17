@@ -25,6 +25,10 @@ struct Course {
     term: Option<Term>,
 }
 impl Course {
+    fn list_code(&self) -> &str {
+        exams::course(&self.short).map_or(&self.short, |(_, code, _)| code)
+    }
+
     fn schedule(&self) -> Option<(String, &str)> {
         let term = portal::names(self.term?).0;
         let code = exams::course(&self.short)
@@ -149,13 +153,13 @@ fn course(v: &Value) -> Option<Course> {
 }
 fn list(site: Site, token: &str) -> Result<(Owner, Vec<Course>)> {
     let http = crate::client_with_timeout(Duration::from_secs(10))?;
-    let info = crate::request(site, &http, token, crate::INFO, None)?;
+    let info = crate::site_data(site, &http, token, false)?;
     crate::check(&info)?;
     let owner = Owner {
         id: crate::account(&info)?,
         session: fingerprint(token),
     };
-    let data = crate::request(site, &http, token, crate::COURSES, Some(owner.id))?;
+    let data = crate::site_data(site, &http, token, true)?;
     if let Some(rows) = data.as_array() {
         return Ok((owner, rows.iter().filter_map(course).collect()));
     }
@@ -251,7 +255,8 @@ pub(super) struct Catalog {
 }
 fn catalog(sites: Vec<Site>, online: bool) -> Result<Catalog> {
     let mut data = Catalog::default();
-    for site in SITES {
+    for mut part in crate::across_sites(&SITES, |site| {
+        let mut data = Catalog::default();
         let mut read = || -> Result<()> {
             let base = platform::data_dir().join("materials").join(site.key);
             let binding = base.join("active.json");
@@ -271,6 +276,10 @@ fn catalog(sites: Vec<Site>, online: bool) -> Result<Catalog> {
                     }));
                 fs::create_dir_all(&base).map_err(|_| DISK)?;
                 reminders::save(&binding, &serde_json::to_vec(owner).map_err(|_| DISK)?)?;
+                #[cfg(lumus_mobile)]
+                if let Ok(bytes) = serde_json::to_vec(&(owner, courses)) {
+                    let _ = reminders::save(&base.join("courses.json"), &bytes);
+                }
                 Some(*owner)
             } else {
                 fs::read(binding)
@@ -279,6 +288,21 @@ fn catalog(sites: Vec<Site>, online: bool) -> Result<Catalog> {
                     .filter(|o| o.session == fingerprint(&token))
             };
             if let Some(owner) = owner {
+                #[cfg(lumus_mobile)]
+                if !matches!(requested, Some(Ok(_)))
+                    && sites.contains(&site)
+                    && let Ok(bytes) = fs::read(base.join("courses.json"))
+                    && let Ok((saved, courses)) =
+                        serde_json::from_slice::<(Owner, Vec<Course>)>(&bytes)
+                    && saved == owner
+                {
+                    data.subjects
+                        .extend(courses.into_iter().map(|course| Subject {
+                            site,
+                            owner,
+                            course,
+                        }));
+                }
                 if let Ok(bytes) = fs::read(root(site, owner).join("reviewed"))
                     && let Ok(term) = serde_json::from_slice::<Term>(&bytes)
                 {
@@ -292,8 +316,14 @@ fn catalog(sites: Vec<Site>, online: bool) -> Result<Catalog> {
             Ok(())
         };
         if let Err(e) = read() {
-            data.errors.push(format!("{} · {e}", site.name))
+            data.errors.push(format!("{}: {e}", site.name))
         }
+        data
+    }) {
+        data.subjects.append(&mut part.subjects);
+        data.local.append(&mut part.local);
+        data.reviewed.append(&mut part.reviewed);
+        data.errors.append(&mut part.errors);
     }
     for item in &data.local {
         if sites.contains(&item.subject.site)
@@ -490,7 +520,7 @@ fn version_label(doc: &Doc, docs: &[Doc]) -> String {
             && d.url.is_empty() != doc.url.is_empty()
     }) {
         format!(
-            "{size} · {}",
+            "{size}, {}",
             if doc.url.is_empty() {
                 "Bản lưu trước"
             } else {
@@ -519,12 +549,12 @@ fn detail(s: &Subject, contacts: bool) -> Result<Detail> {
                 detail.docs = docs;
                 detail.links = links;
             }
-            Err(e) => detail.errors.push(format!("Tài liệu · {e}")),
+            Err(e) => detail.errors.push(format!("Tài liệu: {e}")),
         }
     } else {
         match teachers(s, &http, &token) {
             Ok(rows) => detail.teachers = rows,
-            Err(e) => detail.errors.push(format!("Giảng viên · {e}")),
+            Err(e) => detail.errors.push(format!("Giảng viên: {e}")),
         }
     }
     s.token()?;
@@ -940,14 +970,14 @@ impl App {
                     ];
                     state.detail.docs = vec![
                         Doc {
-                            section: "Tuần 1 · Giới thiệu".into(),
+                            section: "Tuần 1: Giới thiệu".into(),
                             name: "Đề cương môn học.pdf".into(),
                             bytes: 156008,
                             key: [0; 32],
                             url: String::new(),
                         },
                         Doc {
-                            section: "Tuần 2 · Thực hành".into(),
+                            section: "Tuần 2: Thực hành".into(),
                             name: "Bài thực hành 01.zip".into(),
                             bytes: 2034567,
                             key: [1; 32],
@@ -955,7 +985,7 @@ impl App {
                         },
                     ];
                     state.detail.links = vec![Link {
-                        section: "Tuần 2 · Thực hành".into(),
+                        section: "Tuần 2: Thực hành".into(),
                         name: "Bài đọc thêm (Google Drive)".into(),
                         url: "https://drive.google.com/file/d/example/view".into(),
                     }];
@@ -1147,7 +1177,7 @@ impl State {
                     column![
                         label(s.course.name.clone(), 14, p.ink),
                         label(
-                            format!("{} · {} · {}", s.site.name, s.course.short, size(bytes)),
+                            format!("{}, {}, {}", s.site.name, s.course.short, size(bytes)),
                             12,
                             p.muted
                         )
@@ -1181,7 +1211,7 @@ impl State {
                 p.square("left", msg(Back)),
                 column![
                     label(s.course.name.clone(), 22, p.ink).font(BOLD),
-                    label(format!("{} · {}", s.site.name, s.course.short), 14, p.muted)
+                    label(format!("{}, {}", s.site.name, s.course.short), 14, p.muted)
                 ]
                 .spacing(4)
                 .width(Fill),
@@ -1424,7 +1454,7 @@ impl App {
                             label(s.course.name.clone(), 14, p.ink),
                             label(
                                 format!(
-                                    "{} · {} · {term} {year}–{}",
+                                    "{}, {}, {term} {year}–{}",
                                     s.site.name,
                                     s.course.short,
                                     year + 1
@@ -1458,7 +1488,7 @@ impl App {
                 ))
                 .push(p.settings_group(rows));
             p.btn(
-                label(format!("Xoá {count} tệp · {}", size(bytes)), 14, p.danger),
+                label(format!("Xoá {count} tệp ({})", size(bytes)), 14, p.danger),
                 msg(FinishReview(true)),
                 p.sky,
             )
@@ -1592,7 +1622,7 @@ impl App {
                         icon("book", 18, p.muted),
                         column![
                             label(c.name.clone(), 15, p.ink).font(BOLD),
-                            label(format!("{} · {}", s.site.name, c.short), 13, p.muted)
+                            label(format!("{}, {}", s.site.name, c.list_code()), 13, p.muted)
                         ]
                         .width(Fill)
                         .spacing(4),
@@ -1631,6 +1661,18 @@ impl App {
 
 #[cfg(all(test, not(lumus_mobile)))]
 mod tests {
+    #[test]
+    fn ended_scope() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let mut ended = Ended::default();
+        ended.toggle("26-27/1".into(), "CSC", day, true).unwrap();
+        assert!(ended.hidden("26-27/1", "CSC", day));
+        assert!(!ended.hidden("26-27/2", "CSC", day));
+        assert!(!ended.hidden("26-27/1", "CSC", day.pred_opt().unwrap()));
+        ended.toggle("26-27/1".into(), "CSC", day, true).unwrap();
+        assert!(!ended.hidden("26-27/1", "CSC", day));
+    }
+
     use super::*;
     use serde_json::json;
     #[test]
@@ -1734,6 +1776,16 @@ mod tests {
             remove_copy(&doc, &dir).unwrap();
             assert!(!dir.exists());
         }
+    }
+
+    #[test]
+    fn course_list_keeps_the_full_identifier_for_detail() {
+        let mut c =
+            course(&json!({"id":1,"fullname":"Môn","shortname":"CQ2627HK1_CSC10001_24"})).unwrap();
+        assert_eq!(c.list_code(), "CSC10001");
+        assert_eq!(c.short, "CQ2627HK1_CSC10001_24");
+        c.short = "KHTNZERO-D".into();
+        assert_eq!(c.list_code(), c.short);
     }
 
     #[test]

@@ -65,7 +65,26 @@ fn task(e: Entry) -> PersonalTask {
     }
 }
 
-fn store(entries: &[Entry]) -> std::result::Result<(), LumusError> {
+pub(in crate::ui) fn linked(e: &Entry) -> Option<(u64, &str, &str, &str, &str)> {
+    (!e.done && !e.source.is_empty()).then_some((e.id, &e.title, &e.due, &e.source, &e.topic))
+}
+
+pub(in crate::ui) fn move_due(entries: &mut [Entry], id: u64, from: &str, to: &str) -> Result<()> {
+    let task = entries
+        .iter_mut()
+        .find(|e| e.id == id && linked(e).is_some())
+        .ok_or(ERROR)?;
+    if task.due == to {
+        return Ok(());
+    }
+    if !crate::ui::adjust::can_move(&task.due, from) {
+        return Err("Hạn đã thay đổi. Đã giữ lại hạn bạn sửa.");
+    }
+    task.due = to.to_owned();
+    Ok(())
+}
+
+pub(in crate::ui) fn store(entries: &[Entry]) -> Result<()> {
     let bytes = serde_json::to_vec(entries).map_err(|_| ERROR)?;
     fs::create_dir_all(platform::data_dir()).map_err(|_| ERROR)?;
     reminders::save(&path(), &bytes).map_err(|_| ERROR)?;
@@ -80,6 +99,7 @@ pub fn personal_tasks() -> std::result::Result<Vec<PersonalTask>, LumusError> {
 /// Adds a task (id 0) or replaces one. Returns its id.
 #[uniffi::export]
 pub fn personal_save(task: PersonalTask) -> std::result::Result<u64, LumusError> {
+    let _lock = crate::ui::adjust::mobile::lock()?;
     let mut entries = load()?;
     let title = task.title.trim().to_owned();
     let due = task.due.trim().to_owned();
@@ -119,19 +139,22 @@ pub fn personal_save(task: PersonalTask) -> std::result::Result<u64, LumusError>
 
 #[uniffi::export]
 pub fn personal_done(id: u64, done: bool) -> std::result::Result<(), LumusError> {
+    let _lock = crate::ui::adjust::mobile::lock()?;
     let mut entries = load()?;
     let Some(e) = entries.iter_mut().find(|e| e.id == id) else {
         return Err("Không tìm thấy việc này.".into());
     };
     e.done = done;
-    store(&entries)
+    Ok(store(&entries)?)
 }
 
 #[uniffi::export]
 pub fn personal_delete(id: u64) -> std::result::Result<(), LumusError> {
+    let _lock = crate::ui::adjust::mobile::lock()?;
     let mut entries = load()?;
+    mark_removed(id)?;
     entries.retain(|e| e.id != id);
-    store(&entries)
+    Ok(store(&entries)?)
 }
 
 /// The deadlines a school news post names, for turning it into a task.
@@ -172,7 +195,10 @@ pub fn news_scan(link: String) -> AttachmentScan {
 
 #[uniffi::export]
 pub fn news_scan_progress() -> String {
-    news::mobile::SCAN.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    news::mobile::SCAN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// Lays typed digits out as dd/mm/yyyy (`date`) or hh:mm.
@@ -183,4 +209,21 @@ pub fn mask_date(old: String, new: String, date: bool) -> String {
     } else {
         exams::mask_digits(&old, &new, 4, &[(2, ':')])
     }
+}
+
+#[test]
+fn replay_only_moves_the_linked_unedited_task() {
+    let mut entries = [Entry {
+        id: 7,
+        source: "https://example.org".into(),
+        due: "old".into(),
+        ..Default::default()
+    }];
+    move_due(&mut entries, 7, "old", "new").unwrap();
+    move_due(&mut entries, 7, "old", "new").unwrap();
+    entries[0].due = "manual".into();
+    assert!(move_due(&mut entries, 7, "new", "old").is_err());
+    assert_eq!(entries[0].due, "manual");
+    entries[0].source.clear();
+    assert!(move_due(&mut entries, 7, "manual", "new").is_err());
 }

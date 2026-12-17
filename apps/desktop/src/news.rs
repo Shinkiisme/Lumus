@@ -488,7 +488,7 @@ pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
         let Ok(Some(token)) = crate::login::saved(site) else {
             continue;
         };
-        let Ok(info) = crate::request(site, &client, &token, crate::INFO, None) else {
+        let Ok(info) = crate::site_data(site, &client, &token, false) else {
             continue;
         };
         if crate::check(&info).is_ok()

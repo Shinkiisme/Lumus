@@ -122,6 +122,12 @@ impl App {
             label(parts.join(", "), 16, p.muted),
         ]
         .width(Fill);
+        if let Some(editor) = self.google_editor(p) {
+            page = page.push(editor);
+        }
+        for e in self.google_on(day) {
+            page = page.push(self.google_chip(p, e));
+        }
         if self.width < 940. {
             page = page.push(space().height(6)).push(self.assignment_sync(p));
         }

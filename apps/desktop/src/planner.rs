@@ -10,6 +10,113 @@ enum Kind {
     Off,
     Exam,
 }
+#[derive(Clone, Copy)]
+enum Mark {
+    Lesson,
+    Deadline,
+    Exam,
+    Personal,
+}
+
+impl Mark {
+    fn due(item: &Item) -> Self {
+        if item.site == agenda::PERSONAL {
+            Self::Personal
+        } else {
+            Self::Deadline
+        }
+    }
+
+    fn view(self, p: Colors) -> El<'static> {
+        let dark = p.paper.r < 0.5;
+        let (width, height, radius, color) = match self {
+            Self::Lesson => (9, 4, 2, p.blue),
+            Self::Exam => (7, 7, 1, p.danger),
+            Self::Personal => (
+                4,
+                8,
+                2,
+                if dark {
+                    color!(0x69dbbb)
+                } else {
+                    color!(0x04765f)
+                },
+            ),
+            Self::Deadline => {
+                let orange = if dark {
+                    color!(0xffbd78)
+                } else {
+                    color!(0xb45309)
+                };
+                return svg(svg::Handle::from_memory(
+                    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M4 0 8 4 4 8 0 4Z"/></svg>"#.as_slice()
+                )).width(8).height(8).opacity(p.ink.a)
+                    .style(move |_, _| svg::Style { color: Some(orange) }).into();
+            }
+        };
+        container(space())
+            .width(width)
+            .height(height)
+            .style(move |_| {
+                panel(
+                    Color {
+                        a: p.ink.a,
+                        ..color
+                    },
+                    radius,
+                )
+            })
+            .into()
+    }
+}
+
+pub(super) fn marks(
+    p: Colors,
+    lesson: bool,
+    exam: bool,
+    due: &[&Item],
+    google: bool,
+) -> Row<'static, Msg> {
+    row![
+        lesson.then(|| Mark::Lesson.view(p)),
+        due.iter()
+            .any(|i| i.site != agenda::PERSONAL)
+            .then(|| Mark::Deadline.view(p)),
+        exam.then(|| Mark::Exam.view(p)),
+        (google || due.iter().any(|i| i.site == agenda::PERSONAL)).then(|| Mark::Personal.view(p))
+    ]
+    .spacing(3)
+    .height(8)
+    .align_y(Center)
+}
+
+fn week_marks(p: Colors, blocks: &[Block], due: &[&Item], google: bool) -> Row<'static, Msg> {
+    marks(
+        p,
+        blocks.iter().any(|b| b.kind == Kind::Lesson),
+        blocks.iter().any(|b| b.kind == Kind::Exam),
+        due,
+        google,
+    )
+}
+
+pub(super) fn legend(p: Colors) -> Row<'static, Msg> {
+    let mut row = Row::new().spacing(14).align_y(Center);
+    for (mark, name) in [
+        (Mark::Lesson, "Học"),
+        (Mark::Deadline, "Deadline"),
+        (Mark::Exam, "Thi"),
+        (Mark::Personal, "Việc riêng"),
+    ] {
+        row = row.push(
+            row![mark.view(p), label(name, 12, p.muted)]
+                .spacing(5)
+                .align_y(Center),
+        );
+    }
+    row
+}
+
 // One thing that takes time on a day.
 #[derive(Debug)]
 struct Block {
@@ -121,7 +228,7 @@ impl App {
         std::array::from_fn(|d| start + Days::new(d as u64))
     }
     // Deadlines of a day, soonest first.
-    fn due_on<'a>(items: &[&'a Item], day: NaiveDate) -> Vec<&'a Item> {
+    pub(super) fn due_on<'a>(items: &[&'a Item], day: NaiveDate) -> Vec<&'a Item> {
         let mut list: Vec<&Item> = items
             .iter()
             .copied()
@@ -266,7 +373,7 @@ impl App {
             .gap(4)
             .into()
     }
-    // The small week beside the lists: the timetable at a glance, deadlines as dots above it.
+    // The small week beside the lists: the timetable at a glance, event types above it.
     pub(super) fn mini_week<'a>(&self, p: Colors, items: &[&'a Item]) -> El<'a> {
         const GUTTER: f32 = 18.;
         const HOUR: f32 = 13.;
@@ -274,7 +381,7 @@ impl App {
         let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
         let (from, to) = span(&blocks);
         let mut head = Row::new().push(space().width(GUTTER));
-        let mut dots = Row::new().push(space().width(GUTTER)).height(MARK);
+        let mut dots = Row::new().push(space().width(GUTTER)).height(8);
         let mut grid = Row::new().width(Fill);
         let mut gutter = Column::new().width(GUTTER);
         for h in from..to {
@@ -286,7 +393,6 @@ impl App {
             gutter = gutter.push(container(mark).height(HOUR).align_top(HOUR));
         }
         grid = grid.push(container(gutter).padding(padding::top(-4.)));
-        let mut has = (false, false, false);
         for (n, &day) in days.iter().enumerate() {
             let today = day == self.now.date();
             let selected = self.day == Some(day);
@@ -321,59 +427,32 @@ impl App {
                     }),
             );
             let due = Self::due_on(items, day);
-            has.0 |= !due.is_empty();
-            let mut marks = Row::new().spacing(3).align_y(Center);
-            for _ in due.iter().take(3) {
-                marks = marks.push(
-                    container(space())
-                        .width(MARK)
-                        .height(MARK)
-                        .style(move |_| panel(p.blue, MARK / 2)),
-                );
-            }
-            dots = dots.push(container(marks).center_x(Fill));
-            has.1 |= blocks[n].iter().any(|b| b.kind != Kind::Exam);
-            has.2 |= blocks[n].iter().any(|b| b.kind == Kind::Exam);
+            dots = dots.push(
+                container(week_marks(
+                    p,
+                    &blocks[n],
+                    &due,
+                    !self.google_on(day).is_empty(),
+                ))
+                .center_x(Fill),
+            );
             grid = grid.push(
                 container(self.day_column(p, day, &blocks[n], (from, to), HOUR, false))
                     .padding([0, 1]),
             );
         }
-        let mut legend = Row::new().spacing(6).align_y(Center);
-        let swatch = |bg: Color, edge: Color, w: f32| {
-            container(space()).width(w).height(MARK).style(move |_| {
-                panel(bg, MARK / 2).border(border::rounded(MARK / 2).color(edge).width(1))
-            })
-        };
-        let mut first = true;
-        for (shown, mark, name) in [
-            (
-                has.1,
-                swatch(mix(p.sky, p.blue, 0.16), mix(p.sky, p.blue, 0.42), 12.),
-                "Buổi học",
-            ),
-            (has.2, swatch(p.ink, p.ink, 12.), "Ca thi"),
-            (has.0, swatch(p.blue, p.blue, MARK as f32), "Deadline"),
-        ] {
-            if shown {
-                if !first {
-                    legend = legend.push(space().width(6));
-                }
-                first = false;
-                legend = legend.push(mark).push(label(name, 12, p.muted));
-            }
-        }
-        let mut view = column![head, space().height(4), dots, space().height(8), grid].width(Fill);
-        if !first {
-            view = view.push(container(legend).padding(padding::top(10)).center_x(Fill));
-        } else {
-            view = view.push(
-                container(label("Tuần này chưa có lịch học", 12, p.muted))
-                    .padding(padding::top(10))
-                    .center_x(Fill),
-            );
-        }
-        view.into()
+        column![
+            head,
+            space().height(4),
+            dots,
+            space().height(8),
+            grid,
+            container(legend(p))
+                .padding(padding::top(10))
+                .center_x(Fill)
+        ]
+        .width(Fill)
+        .into()
     }
 
     // The planner over the page: a week by the hour, or the whole month with what each day holds.
@@ -394,25 +473,15 @@ impl App {
                     }
                 }
             }
-            let due = days
+            let due: Vec<_> = items
                 .iter()
-                .map(|&d| Self::due_on(&items, d).len())
-                .sum::<usize>();
-            let mut parts = vec![];
-            if lessons > 0 {
-                parts.push(format!("{lessons} buổi học"));
+                .filter(|i| days.contains(&i.due.date()))
+                .collect();
+            let personal = due.iter().filter(|i| i.site == agenda::PERSONAL).count();
+            let mut summary = day_summary(lessons, due.len() - personal, exams, personal);
+            if summary.is_empty() {
+                summary = "Tuần này trống".into();
             }
-            if due > 0 {
-                parts.push(format!("{due} deadline"));
-            }
-            if exams > 0 {
-                parts.push(format!("{exams} ca thi"));
-            }
-            let summary = if parts.is_empty() {
-                "Tuần này trống".to_owned()
-            } else {
-                parts.join(", ")
-            };
             (format!("Tuần {}", week_title(days[0])), summary)
         } else {
             let m = first(self.calendar_date);
@@ -459,6 +528,13 @@ impl App {
                 p.square("right", Msg::Shift(1)),
                 if week { "Tuần sau" } else { "Tháng sau" }
             ),
+            self.google
+                .as_ref()
+                .filter(|s| !s.calendar.is_empty())
+                .map(|_| p.text_action(
+                    label("+ Sự kiện", 14, p.blue),
+                    Msg::Google(gcal::Action::Edit(String::new()))
+                )),
             views,
             p.square("close", Msg::Close),
         ]
@@ -473,17 +549,25 @@ impl App {
         let body = if week {
             self.planner_week(q, &items, compact)
         } else {
-            self.planner_month(q, &items, height - 120., compact)
+            self.planner_month(q, &items, height - 142., compact)
         };
-        container(column![header, body].spacing(16))
-            .padding(if compact { 14 } else { 20 })
-            .width(width)
-            .height(height)
-            .style(move |_| {
-                panel(p.paper.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
-            .into()
+        container(
+            column![
+                header,
+                self.google_editor(p),
+                body,
+                container(legend(p)).center_x(Fill)
+            ]
+            .spacing(12),
+        )
+        .padding(if compact { 14 } else { 20 })
+        .width(width)
+        .height(height)
+        .style(move |_| {
+            panel(p.paper.scale_alpha(p.ink.a), 16)
+                .border(border::rounded(16).color(p.line).width(1))
+        })
+        .into()
     }
     fn planner_week<'a>(&'a self, p: Colors, items: &[&'a Item], compact: bool) -> El<'a> {
         let gutter_w: f32 = if compact { 34. } else { 52. };
@@ -515,16 +599,23 @@ impl App {
             )
             .center(if compact { 28 } else { 36 })
             .style(move |_| panel(if today { p.blue } else { CLEAR }, 18));
-            head = head.push(rule().height(52)).push(
+            let due = Self::due_on(items, day);
+            head = head.push(rule().height(64)).push(
                 container(
-                    column![label(name, 12, if today { p.blue } else { p.muted }), pill]
-                        .spacing(2)
-                        .align_x(Center),
+                    column![
+                        label(name, 12, if today { p.blue } else { p.muted }),
+                        pill,
+                        week_marks(p, &blocks[n], &due, !self.google_on(day).is_empty())
+                    ]
+                    .spacing(2)
+                    .align_x(Center),
                 )
                 .center_x(Fill),
             );
-            let due = Self::due_on(items, day);
             let mut chips = Column::new().spacing(2).width(Fill).padding([0, 3]);
+            for e in self.google_on(day) {
+                chips = chips.push(self.google_chip(p, e));
+            }
             for i in due.iter().take(3) {
                 chips = chips.push(self.due_chip(p, i, compact, !compact));
             }
@@ -600,11 +691,7 @@ impl App {
         let mark: El = if done {
             icon("tick", 11, p.muted).into()
         } else {
-            container(space())
-                .width(MARK)
-                .height(MARK)
-                .style(move |_| panel(p.blue, MARK / 2))
-                .into()
+            Mark::due(i).view(p)
         };
         let words = if compact {
             i.title.clone()
@@ -683,7 +770,9 @@ impl App {
                 .style(move |_| panel(if today { p.blue } else { CLEAR }, 12));
                 let mut entries = Column::new().spacing(1).width(Fill);
                 let mut lines = vec![];
-                for (at, name, _) in self.exams_on(day) {
+                let exams = self.exams_on(day);
+                let has_exam = !exams.is_empty();
+                for (at, name, _) in exams {
                     let name = short_name(name);
                     let words = if compact {
                         name.to_owned()
@@ -699,7 +788,11 @@ impl App {
                             .into(),
                     );
                 }
-                for i in Self::due_on(items, day) {
+                let due = Self::due_on(items, day);
+                for e in self.google_on(day) {
+                    lines.push(self.google_chip(p, e));
+                }
+                for i in &due {
                     lines.push(self.due_chip(p, i, compact, !compact));
                 }
                 let lessons: Vec<_> = self
@@ -733,15 +826,12 @@ impl App {
                 if total > shown {
                     entries = entries.push(label(format!("+{} nữa", total - shown), 11, p.blue));
                 }
-                let mut top = row![number].align_y(Center).spacing(6);
-                if held > 0 && compact {
-                    top = top.push(
-                        container(space())
-                            .width(12)
-                            .height(MARK)
-                            .style(move |_| panel(p.blue.scale_alpha(0.3), MARK / 2)),
-                    );
-                }
+                let top = row![
+                    number,
+                    marks(p, held > 0, has_exam, &due, !self.google_on(day).is_empty())
+                ]
+                .align_y(Center)
+                .spacing(6);
                 // At least the cell's share of the height; a full day makes its week taller.
                 row_ = row_.push(
                     row![

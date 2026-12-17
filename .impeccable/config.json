@@ -8,6 +8,15 @@
         "value": "geist",
         "createdAt": "2026-12-16T10:25:45.607Z",
         "reason": "agent decision: Geist is the Lumus desktop app's bundled brand face (apps/desktop/assets/Geist-*.ttf, recorded in PRODUCT.md); the website mirrors the app"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-16T14:54:15.943Z",
+        "reason": "Codex verified the dialog assigns image.src before showModal and all six screenshots decode at three viewport sizes."
       }
     ]
   }

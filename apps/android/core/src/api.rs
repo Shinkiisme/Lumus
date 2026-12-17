@@ -205,12 +205,15 @@ pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<(
     check(&info)?;
     crate::account(&info)?;
     login::save(site, &token)?;
+    invalidate_agenda();
     Ok(())
 }
 
 #[uniffi::export]
 pub fn logout(site_key: String) -> Result<()> {
-    Ok(login::logout(site(&site_key)?)?)
+    login::logout(site(&site_key)?)?;
+    invalidate_agenda();
+    Ok(())
 }
 
 #[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq, Debug)]
@@ -291,10 +294,43 @@ fn deadline(i: Item) -> Deadline {
         links: i
             .links
             .into_iter()
-            .map(|(name, url)| Link { name, url })
+            .map(|(name, url)| Link {
+                name: agenda::link_title(&name, &url).into(),
+                url,
+            })
             .collect(),
     }
 }
+fn visible(items: Vec<Item>) -> Vec<Deadline> {
+    let today = Local::now().date_naive();
+    items
+        .into_iter()
+        .filter(|i| i.due.date() >= today)
+        .map(deadline)
+        .collect()
+}
+
+// Notification links can still open older items without transferring the full archive.
+#[uniffi::export]
+pub fn cached_deadline(link: String) -> Option<Deadline> {
+    let (_, items) = agenda::unpack(&fs::read(cache_path()).ok()?)?;
+    items
+        .into_iter()
+        .find(|i| i.page == link && !link.is_empty())
+        .map(deadline)
+}
+
+// A cancelled Kotlin call can still finish its blocking HTTP requests.
+static AGENDA_VERSION: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+
+fn invalidate_agenda() {
+    let mut version = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
+    *version += 1;
+    if cache_path().exists() {
+        let _ = crate::reminders::save(&cache_path(), &[]);
+    }
+}
+
 fn cache_path() -> PathBuf {
     platform::data_dir().join("agenda.json")
 }
@@ -302,12 +338,18 @@ fn cache_path() -> PathBuf {
 /// Loads every signed-in site that applies, and keeps the result for `cached_deadlines`.
 #[uniffi::export]
 pub fn deadlines() -> Result<Deadlines> {
+    let version = {
+        let mut version = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
+        *version += 1;
+        *version
+    };
     let studies = Studies::saved();
     let mut items = vec![];
     let mut failures = vec![];
     let mut quiz_missing = false;
-    for site in crate::synced_sites(&studies, &crate::saved_off()) {
-        match agenda::load(site) {
+    let sites = crate::synced_sites(&studies, &crate::saved_off());
+    for (site, result) in sites.iter().zip(crate::across_sites(&sites, agenda::load)) {
+        match result {
             Ok(Some(loaded)) => {
                 quiz_missing |= loaded.quiz_missing;
                 items.extend(loaded.items);
@@ -322,6 +364,10 @@ pub fn deadlines() -> Result<Deadlines> {
     items.sort_by_key(Item::cursor);
     let now = Local::now().naive_local();
     // A failed site keeps nothing, so only cache a complete answer.
+    let latest = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
+    if *latest != version {
+        return Err("Phiên đồng bộ đã đổi.".into());
+    }
     if failures.is_empty() {
         let dir = platform::data_dir();
         let _ = fs::create_dir_all(&dir);
@@ -329,7 +375,7 @@ pub fn deadlines() -> Result<Deadlines> {
     }
     Ok(Deadlines {
         synced: unix(now),
-        items: items.into_iter().map(deadline).collect(),
+        items: visible(items),
         failures,
         quiz_missing,
     })
@@ -340,7 +386,7 @@ pub fn cached_deadlines() -> Option<Deadlines> {
     let (synced, items) = agenda::unpack(&fs::read(cache_path()).ok()?)?;
     Some(Deadlines {
         synced: unix(synced),
-        items: items.into_iter().map(deadline).collect(),
+        items: visible(items),
         failures: vec![],
         quiz_missing: false,
     })
@@ -395,7 +441,7 @@ pub fn notices() -> Vec<NoticeInfo> {
         .map(|(at, kind, body, link, content)| NoticeInfo {
             at,
             kind,
-            body,
+            body: crate::reminders::tidy(&body),
             link,
             content,
         })
@@ -427,10 +473,12 @@ mod tests {
         fn notify(&self, _: String, _: String, _: String) -> bool {
             true
         }
+        fn download_progress(&self, _: String, _: u32, _: u64, _: u64) {}
         fn pdf_text(&self, _: Vec<u8>, _: u32) -> Option<String> {
             None
         }
-        fn ocr_page(&self, _: Vec<u8>, _: u32, _: String) -> Option<String> {
+        fn close_pdf(&self) {}
+        fn ocr_page(&self, _: u32, _: String) -> Option<String> {
             None
         }
     }
@@ -480,6 +528,34 @@ mod tests {
         assert!(finish_login("hcmus".into(), "moodlemobile://token=xyz".into(), expected).is_err());
         assert!(sites().unwrap().iter().all(|s| !s.signed_in));
         assert!(begin_login("nope".into()).is_err());
+        let mut old = Item {
+            site: SITES[1],
+            id: 1,
+            team: false,
+            title: "Test".into(),
+            course: "Test".into(),
+            due: Local::now().naive_local() - chrono::Duration::days(2),
+            status: Status::Pending,
+            description: String::new(),
+            links: vec![],
+            page: "test".into(),
+        };
+        let mut next = old.clone();
+        next.due += chrono::Duration::days(4);
+        next.id = 2;
+        next.page = "next".into();
+        fs::create_dir_all(platform::data_dir()).unwrap();
+        old.title = "Old".into();
+        fs::write(
+            cache_path(),
+            agenda::pack(Local::now().naive_local(), &[old, next]),
+        )
+        .unwrap();
+        assert_eq!(cached_deadlines().unwrap().items.len(), 1);
+        assert_eq!(cached_deadline("test".into()).unwrap().id, 1);
+        invalidate_agenda();
+        assert!(cached_deadlines().is_none());
+        crate::ui::adjust::mobile::verify_recovery();
         let _ = fs::remove_dir_all(dir);
     }
 }
