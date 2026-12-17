@@ -131,6 +131,21 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 Bản Android hiện phát hành tại [android-v0.1.0](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0), dùng chung lõi Rust với bản máy tính. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
 
+<table>
+  <tr>
+    <td width="25%" valign="top"><img src="docs/android-today.png" alt="Trang Hôm nay trên Android (dữ liệu mẫu)"></td>
+    <td width="25%" valign="top"><img src="docs/android-deadline.png" alt="Trang Deadline trên Android (dữ liệu mẫu)"></td>
+    <td width="25%" valign="top"><img src="docs/android-exams.png" alt="Trang Lịch thi trên Android (dữ liệu mẫu)"></td>
+    <td width="25%" valign="top"><img src="docs/android-subjects.png" alt="Trang Môn học trên Android (dữ liệu mẫu)"></td>
+  </tr>
+  <tr>
+    <td align="center">Hôm nay</td>
+    <td align="center">Deadline</td>
+    <td align="center">Lịch thi</td>
+    <td align="center">Môn học</td>
+  </tr>
+</table>
+
 - **Hôm nay → Lịch** hiển thị tuần hoặc tháng. Chọn ngày để xem buổi học, lịch thi, hạn nộp và việc riêng theo giờ. Portal chỉ cần để lấy thời khoá biểu và bổ sung ca thi cá nhân. Lịch thi công khai của trường xem được mà không cần Portal. Kết nối Courses để khớp lớp.
 - **Deadline, Môn học và Lịch thi** có tìm kiếm không dấu trong phạm vi đang lọc. Deadline có thể nhóm theo ngày hoặc môn. Trong chi tiết môn, chọn **Đánh dấu đã kết thúc** để ẩn buổi học và học bù từ hôm nay khi khớp mã môn và học kỳ. **Mở lại môn** khôi phục các buổi này.
 - Mở **Kế hoạch năm học** từ Lịch thi hoặc **Chương trình đào tạo** từ Môn học. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
