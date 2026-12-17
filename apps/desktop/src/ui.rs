@@ -3165,34 +3165,11 @@ fn task_page<'a>(p: Colors, content: Column<'a, Msg>) -> El<'a> {
     .style(move |_| panel(p.paper, 0))
     .into()
 }
-// The transparent margins widen the grab area without widening the visible thumb.
-fn vertical_scroll<'a>(p: Colors, content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
-    let bar = scrollable::Scrollbar::default()
-        .width(4)
-        .scroller_width(4)
-        .margin(5);
-    scrollable(content)
-        .direction(scrollable::Direction::Vertical(bar))
-        .style(move |theme, status| {
-            let (thumb, track) = match status {
-                scrollable::Status::Dragged {
-                    is_vertical_scrollbar_dragged: true,
-                    ..
-                } => (p.blue, Some(p.blue.scale_alpha(0.12).into())),
-                scrollable::Status::Hovered {
-                    is_vertical_scrollbar_hovered: true,
-                    ..
-                } => (p.muted, Some(p.ink.scale_alpha(0.07).into())),
-                _ => (p.ink.scale_alpha(0.48), None),
-            };
-            let mut style = scrollable::default(theme, status);
-            let rail = &mut style.vertical_rail;
-            rail.background = track;
-            rail.border = border::rounded(2);
-            rail.scroller.background = thumb.into();
-            rail.scroller.border = border::rounded(2);
-            style
-        })
+// No visible bar; the wheel and touchpad still scroll.
+fn vertical_scroll<'a>(_: Colors, content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
+    scrollable(content).direction(scrollable::Direction::Vertical(
+        scrollable::Scrollbar::hidden(),
+    ))
 }
 
 // Every step of a choice starts at the top.
