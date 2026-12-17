@@ -42,6 +42,11 @@ pub(in crate::ui) fn change_posts() -> Vec<Post> {
     posts
 }
 
+// The saved news files were removed; the next call rebuilds the feed from disk.
+pub(crate) fn forget() {
+    *NEWS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 fn guard() -> MutexGuard<'static, Option<State>> {
     let mut news = NEWS.lock().unwrap_or_else(|e| e.into_inner());
     if news.is_none() {

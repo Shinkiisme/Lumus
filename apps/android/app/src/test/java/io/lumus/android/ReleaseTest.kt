@@ -25,6 +25,13 @@ class ReleaseTest {
         assertNull(latestAndroidVersion("""[{"assets":[{"name":"Lumus-0.7.0.dmg"}]}]"""))
     }
 
+    @Test fun keepsTheNewestReleasesOwnPage() {
+        val json = """[{"html_url":"https://github.com/o/r/releases/tag/v0.7.0","assets":[{"name":"Lumus-0.7.0.dmg"}]},
+            {"html_url":"https://github.com/o/r/releases/tag/android-v0.2.0","author":{"html_url":"https://github.com/o"},
+             "assets":[{"name":"lumus-android-0.2.0-arm64-v8a.apk"}]}]"""
+        assertEquals("0.2.0" to "https://github.com/o/r/releases/tag/android-v0.2.0", latestAndroidRelease(json))
+    }
+
     @Test fun feedbackCarriesOnlyTheFiveFields() {
         val body = feedbackBody(FeedbackKind.Idea, "a&b", "", "android 0.1.0", "Android 15 X Y")
         assertEquals(5, body.split("&").size)

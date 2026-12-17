@@ -74,6 +74,13 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
     Ok(())
 }
 
+/// The in-memory copies of what was just deleted from disk.
+fn forget_memory() {
+    crate::ui::subjects::mobile::forget();
+    crate::ui::exams::mobile::forget();
+    crate::ui::news::mobile::forget();
+}
+
 fn sign_out_everywhere() -> Result<(), LumusError> {
     let mut failed = false;
     for site in SITES.into_iter().chain([crate::ui::gcal::ACCOUNT]) {
@@ -91,7 +98,9 @@ fn sign_out_everywhere() -> Result<(), LumusError> {
 pub fn sign_out_all() -> Result<(), LumusError> {
     let _lock = reminders::lock()?;
     sign_out_everywhere()?;
-    forget_account(&platform::data_dir(), &platform::config_dir())
+    let done = forget_account(&platform::data_dir(), &platform::config_dir());
+    forget_memory();
+    done
 }
 
 /// Signs out and wipes everything of the student's on this phone. The app is left as on first run.
@@ -99,7 +108,9 @@ pub fn sign_out_all() -> Result<(), LumusError> {
 pub fn sign_out_and_wipe() -> Result<(), LumusError> {
     let _lock = reminders::lock()?;
     sign_out_everywhere()?;
-    wipe_local(&platform::data_dir(), &platform::config_dir())
+    let done = wipe_local(&platform::data_dir(), &platform::config_dir());
+    forget_memory();
+    done
 }
 
 #[derive(uniffi::Record)]
@@ -173,7 +184,9 @@ pub fn downloaded_subjects() -> Vec<DownloadedSubject> {
 /// Deletes the downloaded documents of one subject.
 #[uniffi::export]
 pub fn remove_downloaded_subject(id: String) -> Result<(), LumusError> {
-    remove_subject(&platform::data_dir(), &id)
+    let done = remove_subject(&platform::data_dir(), &id);
+    crate::ui::subjects::mobile::forget();
+    done
 }
 
 #[test]

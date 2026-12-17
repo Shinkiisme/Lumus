@@ -37,7 +37,7 @@ fun UpdateAndFeedbackRows() {
     GroupRow(
         if (found) "Mở trang tải" else "Kiểm tra ngay",
         if (u.checking) "Đang kiểm tra…" else u.manual ?: "Bạn đang dùng ${u.current}",
-        onClick = if (found) ({ openLink(context, RELEASES_PAGE) }) else ({ scope.launch { u.now() } }),
+        onClick = if (found) ({ openLink(context, u.page) }) else ({ scope.launch { u.now() } }),
         leading = { Icon(icon(if (found) "open" else "download"), null) },
     )
     Hairline(start = Gutter)

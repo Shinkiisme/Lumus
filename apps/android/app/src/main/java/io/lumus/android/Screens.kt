@@ -166,10 +166,10 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 val updates = (LocalContext.current.applicationContext as LumusApp).updates
                 LaunchedEffect(Unit) { updates.auto() }
                 Column(inner) {
-                    updates.latest?.let { v ->
+                    updates.latest?.takeIf { it != updates.dismissed }?.let { v ->
                         Box(Modifier.padding(horizontal = Gutter)) {
                             val context = LocalContext.current
-                            Banner("Lumus $v đã có, bạn đang dùng ${updates.current}.", "Mở trang tải") { openLink(context, RELEASES_PAGE) }
+                            Banner("Lumus $v đã có, bạn đang dùng ${updates.current}.", "Mở trang tải", onDismiss = updates::dismiss) { openLink(context, updates.page) }
                         }
                     }
                     ui.query?.let { query ->

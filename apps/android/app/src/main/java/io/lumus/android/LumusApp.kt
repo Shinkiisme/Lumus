@@ -26,6 +26,14 @@ class LumusApp : Application() {
         get() = preferences.getBoolean("introSeen", false)
         set(value) { preferences.edit().putBoolean("introSeen", value).apply() }
 
+    var deadlineGrouped: Boolean
+        get() = preferences.getBoolean("deadlineGrouped", false)
+        set(value) { preferences.edit().putBoolean("deadlineGrouped", value).apply() }
+
+    var deadlineStatus: StatusFilter?
+        get() = StatusFilter.entries.find { it.name == preferences.getString("deadlineStatus", null) }
+        set(value) { preferences.edit().putString("deadlineStatus", value?.name).apply() }
+
     val updates by lazy { UpdateChecker(this) }
 
     var themeMode by mutableStateOf(ThemeMode.System)

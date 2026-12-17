@@ -76,6 +76,11 @@ private val TOPICS = listOf(
         "Mở Môn học", tab(Tab.SUBJECTS),
     ),
     Topic(
+        "Dung lượng và tài liệu kỳ cũ",
+        "Xoá một tệp trong Môn học bằng cách bấm Xoá rồi Xoá trên máy. Bạn có thể tải lại nếu Courses vẫn cho phép. Để xem dung lượng, mở Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải. Nút Xoá tất cả bên cạnh một môn chỉ xoá các tệp của môn đó sau khi bạn xác nhận.\n\nTài liệu nằm riêng trên máy này, nên xoá không ảnh hưởng bản trên Courses. Để dọn toàn bộ, dùng Đăng xuất và xoá dữ liệệu trên máy trong cùng mục.",
+        "Mở Cài đặt", settings,
+    ),
+    Topic(
         "Đồng bộ Google Calendar",
         "1. Trong Cài đặt, tìm Google Calendar và chạm Kết nối, rồi cấp quyền cho tài khoản Google của bạn.\n\n2. Lumus tạo một lịch riêng tên Lumus. Chỉ lịch này được đồng bộ; các lịch khác của bạn không bị đọc hay sửa. Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới.\n\n3. Mở Google Calendar và bật hiển thị lịch Lumus. Sự kiện bạn tạo trong lịch Lumus trên Google cũng hiện trong ứng dụng.\n\nNgắt kết nối giữ nguyên lịch trên Google.",
         "Mở Cài đặt", settings,

@@ -31,11 +31,18 @@ fun isNewer(candidate: String, current: String): Boolean {
     return false
 }
 
-/** The newest version that has an Android APK among the releases; desktop-only releases are skipped. */
-fun latestAndroidVersion(releasesJson: String): String? =
-    androidAsset.findAll(releasesJson).map { it.groupValues[1] }
-        .filter { parseVersion(it) != null }
-        .fold(null as String?) { best, v -> if (best == null || isNewer(v, best)) v else best }
+private val releaseUrl = Regex(""""html_url"\s*:\s*"([^"]*/releases/tag/[^"]*)"""")
+
+/** The newest Android release as version to its own page (null when the JSON has none); desktop-only releases are skipped. */
+fun latestAndroidRelease(releasesJson: String): Pair<String, String?>? {
+    val urls = releaseUrl.findAll(releasesJson).toList()
+    return androidAsset.findAll(releasesJson)
+        .filter { parseVersion(it.groupValues[1]) != null }
+        .map { m -> m.groupValues[1] to urls.lastOrNull { it.range.first < m.range.first }?.groupValues?.get(1) }
+        .fold(null as Pair<String, String?>?) { best, v -> if (best == null || isNewer(v.first, best.first)) v else best }
+}
+
+fun latestAndroidVersion(releasesJson: String): String? = latestAndroidRelease(releasesJson)?.first
 
 class UpdateChecker(private val context: Context) {
     private val prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE)
@@ -46,6 +53,11 @@ class UpdateChecker(private val context: Context) {
     /** A newer version, when the last check saw one. */
     var latest by mutableStateOf(prefs.getString("latest", null)?.takeIf { on && isNewer(it, current) })
         private set
+    /** The version whose banner the student closed. */
+    var dismissed by mutableStateOf(prefs.getString("dismissed", null))
+        private set
+    /** The page of that release; the list when the API gave none. */
+    val page: String get() = prefs.getString("url", null) ?: RELEASES_PAGE
     /** The answer to a check the student asked for. */
     var manual by mutableStateOf<String?>(null)
         private set
@@ -59,6 +71,11 @@ class UpdateChecker(private val context: Context) {
     }
 
     /** At most once a day; a failed check stays silent and the next launch tries again. */
+    fun dismiss() {
+        dismissed = latest
+        prefs.edit().putString("dismissed", latest).apply()
+    }
+
     suspend fun auto() {
         if (!on || System.currentTimeMillis() - prefs.getLong("at", 0) < DAY_MS) return
         runCatching { fetch() }.onSuccess { found(it) }
@@ -69,18 +86,19 @@ class UpdateChecker(private val context: Context) {
         checking = true
         manual = null
         manual = runCatching { fetch() }.fold(
-            { v -> found(v); if (isNewer(v ?: "", current)) "Có bản mới $v" else "Bạn đang dùng bản mới nhất ($current)" },
+            { v -> found(v); if (isNewer(v?.first ?: "", current)) "Có bản mới ${v?.first}" else "Bạn đang dùng bản mới nhất ($current)" },
             { "Không kiểm tra được, thử lại" },
         )
         checking = false
     }
 
-    private fun found(version: String?) {
-        prefs.edit().putLong("at", System.currentTimeMillis()).putString("latest", version).apply()
+    private fun found(release: Pair<String, String?>?) {
+        val version = release?.first
+        prefs.edit().putLong("at", System.currentTimeMillis()).putString("latest", version).putString("url", release?.second).apply()
         if (on) latest = version?.takeIf { isNewer(it, current) }
     }
 
-    private suspend fun fetch(): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    private suspend fun fetch(): Pair<String, String?>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val c = URL(RELEASES_API).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 10_000
@@ -88,7 +106,7 @@ class UpdateChecker(private val context: Context) {
         c.setRequestProperty("Accept", "application/vnd.github+json")
         try {
             check(c.responseCode == 200)
-            latestAndroidVersion(c.inputStream.bufferedReader().readText())
+            latestAndroidRelease(c.inputStream.bufferedReader().readText())
         } finally {
             c.disconnect()
         }

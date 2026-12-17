@@ -303,8 +303,9 @@ private fun examDetails(e: ExamRow): String =
 @Composable
 fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val now = now()
-    var grouped by rememberSaveable { mutableStateOf(false) }
-    var status by rememberSaveable { mutableStateOf<StatusFilter?>(null) }
+    val app = LocalContext.current.applicationContext as LumusApp
+    var grouped by remember { mutableStateOf(app.deadlineGrouped) }
+    var status by remember { mutableStateOf(app.deadlineStatus) }
     val query = searchKey(ui.query.orEmpty())
     val found = remember(ui.agenda, ui.personal, now, query) {
         allDeadlines(ui, now).filter { query.isEmpty() || query in searchKey("${it.title} ${it.course}") }
@@ -322,9 +323,9 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             signIn(ui, model)
             item("grouping") {
-                Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1 })
+                Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1; app.deadlineGrouped = grouped })
             }
-            item("status") { StatusFilters(found.filter { it.due > now }, status) { status = it } }
+            item("status") { StatusFilters(found.filter { it.due > now }, status) { status = it; app.deadlineStatus = it } }
             if (list.isEmpty() && !ui.loading) {
                 item(key = "empty") { Empty("hourglass", if (query.isEmpty() && status == null) "Không có hạn nộp nào sắp tới." else "Không tìm thấy kết quả.") }
             }

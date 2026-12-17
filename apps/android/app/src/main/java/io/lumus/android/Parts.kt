@@ -403,7 +403,7 @@ fun Empty(iconName: String, text: String) {
 
 /** Something the student should know about this page, with the one thing to do about it. */
 @Composable
-fun Banner(text: String, action: String? = null, error: Boolean = false, onAction: () -> Unit = {}) {
+fun Banner(text: String, action: String? = null, error: Boolean = false, onDismiss: (() -> Unit)? = null, onAction: () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     Group(Modifier.padding(vertical = 8.dp)) {
         Row(Modifier.padding(start = Gutter, end = Gutter, top = 14.dp, bottom = if (action == null) 14.dp else 0.dp)) {
@@ -414,7 +414,10 @@ fun Banner(text: String, action: String? = null, error: Boolean = false, onActio
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
         if (action != null) {
-            LButton(action, onAction, Modifier.padding(start = 38.dp, bottom = 4.dp), Kind.Quiet)
+            Row(Modifier.padding(start = 38.dp, bottom = 4.dp)) {
+                LButton(action, onAction, kind = Kind.Quiet)
+                if (onDismiss != null) LButton("Bỏ qua", onDismiss, kind = Kind.Quiet)
+            }
         }
     }
 }

@@ -16,6 +16,11 @@ fn guard() -> MutexGuard<'static, Option<Book>> {
     BOOK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+// Documents were deleted or the account wiped behind this list; the next call reads the disk again.
+pub(crate) fn forget() {
+    *guard() = None;
+}
+
 #[derive(uniffi::Record)]
 pub struct SubjectInfo {
     // Site key and Moodle course id, stable across reloads.
@@ -304,4 +309,14 @@ pub fn subject_set_ended(subject: String, ended: bool) -> std::result::Result<()
         saved.toggle(term, code, Local::now().date_naive(), false)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn forget_drops_the_kept_catalog() {
+        *super::guard() = Some(super::Book::default());
+        super::forget();
+        assert!(super::guard().is_none());
+    }
 }
