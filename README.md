@@ -15,6 +15,7 @@
   <a href="https://github.com/Shinkiisme/Lumus/actions/workflows/linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/Lumus/linux.yml?branch=main&label=Linux&color=1d5fbf" alt="Trạng thái build Linux"></a>
   <a href="https://github.com/Shinkiisme/Lumus/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/Lumus/windows.yml?branch=main&label=Windows&color=1d5fbf" alt="Trạng thái build Windows"></a>
   <a href="https://github.com/Shinkiisme/Lumus/actions/workflows/macos.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/Lumus/macos.yml?branch=main&label=macOS&color=1d5fbf" alt="Trạng thái build macOS"></a>
+  <a href="https://github.com/Shinkiisme/Lumus/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shinkiisme/Lumus/android.yml?branch=main&label=Android&color=1d5fbf" alt="Trạng thái build Android"></a>
   <img src="https://img.shields.io/badge/Rust-2024-1d5fbf?logo=rust&logoColor=white" alt="Rust 2024">
   <img src="https://img.shields.io/badge/GUI-Iced-1d5fbf" alt="Iced">
 </p>
@@ -43,6 +44,7 @@ Từ phiên bản 0.6.1, ứng dụng dùng tên Lumus cho tệp chạy, thư m�
 | **Windows 10/11 64-bit** | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) | Không cần quyền quản trị |
 | **macOS 12+ (chip Apple)** | [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
 | **Linux x86_64** | [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
+| **Android 8.0+** | [lumus-android-0.1.0-arm64-v8a.apk](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.1.0/lumus-android-0.1.0-arm64-v8a.apk) | Điện thoại 64-bit ARM ([bản x86_64 trên Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0)) |
 
 **Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
@@ -61,6 +63,8 @@ curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | 
 ```
 
 Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Thiếu gói nào thì script báo lệnh cài cho Arch, Fedora và Ubuntu. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu những gói này thì app vẫn chạy, script chỉ nhắc. Nếu đã tải `Lumus-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
+
+**Android:** tải `lumus-android-0.1.0-arm64-v8a.apk` (cho đa số điện thoại) hoặc `lumus-android-0.1.0-x86_64.apk` (cho trình giả lập/máy x86_64) từ [Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0) rồi mở tệp để cài. Bản phát hành chưa lên Google Play nên lần đầu cần bật cho phép cài ứng dụng từ nguồn này. Nếu máy đang cài bản debug thử nghiệm, hãy gỡ bản cũ trước vì khác chữ ký.
 
 <details>
 <summary><b>Build từ mã nguồn (Linux)</b></summary>
@@ -125,12 +129,13 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 ## Android
 
-Bản Android đang phát triển. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
+Bản Android hiện phát hành tại [android-v0.1.0](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0), dùng chung lõi Rust với bản máy tính. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
 
 - **Hôm nay → Lịch** hiển thị tuần hoặc tháng. Chọn ngày để xem buổi học, lịch thi, hạn nộp và việc riêng theo giờ. Portal chỉ cần để lấy thời khoá biểu và bổ sung ca thi cá nhân. Lịch thi công khai của trường xem được mà không cần Portal. Kết nối Courses để khớp lớp.
 - **Deadline, Môn học và Lịch thi** có tìm kiếm không dấu trong phạm vi đang lọc. Deadline có thể nhóm theo ngày hoặc môn. Trong chi tiết môn, chọn **Đánh dấu đã kết thúc** để ẩn buổi học và học bù từ hôm nay khi khớp mã môn và học kỳ. **Mở lại môn** khôi phục các buổi này.
 - Mở **Kế hoạch năm học** từ Lịch thi hoặc **Chương trình đào tạo** từ Môn học. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
 - Khi hôm nay đã xong, **Hôm nay** hiện mục **Làm trước cho tuần này**: tối đa 3 việc hạn từ ngày kia đến 7 ngày tới và ca thi gần nhất trong 2 tuần, mỗi dòng ghi còn mấy ngày. **Deadline** có bộ lọc theo trạng thái (**Chưa nộp**, **Bản nháp**, **Đã nộp**, **Cần kiểm tra**; việc riêng là **Cần làm** và **Đã xong**), kèm số lượng, kết hợp với tìm kiếm và cách nhóm. Bấm lại để bỏ lọc.
+- Hạn từ 00:00 đến 04:59 có dòng chú thích thuộc đêm hôm trước, giống bản máy tính.
 - **Chuông** mở hộp thông báo. Chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá khỏi hộp thư. Hôm nay chỉ hiện tin gần đây chưa đọc.
 - **Cài đặt thông báo → Thay đổi lịch** cho phép theo dõi nghỉ học, học bù, đổi phòng, ca thi riêng và gia hạn việc tạo từ tin trường. Trên Hôm nay, chọn **Xem nguồn** để kiểm tra thông tin, **Áp dụng** hoặc **Bỏ qua** đề xuất. Có thể **Hoàn tác** khi lịch đã cập nhật. Nếu hạn đã được sửa bằng tay, Lumus giữ nguyên hạn đó khi hoàn tác.
 - Trong chi tiết deadline, chọn **Nộp bài** để nhập nội dung, chọn tệp, xem lại rồi **Lưu nháp** (khi bài cho phép) hoặc nộp chính thức, dùng cùng kiểm tra và xác nhận như bản desktop. Bài dùng biểu mẫu riêng hoặc FIT `fitnhom` mở bằng **Mở trên Courses**.
@@ -326,7 +331,7 @@ Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Lum
 
 Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu gì trên máy và cách xoá dữ liệu.
 
-- **Đăng nhập** qua trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
+- **Đăng nhập** qua trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS và Android Keystore trên Android). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
 - **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/Lumus`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
 - **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.
@@ -348,6 +353,15 @@ cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && car
 ```
 
 Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/Lumus/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+
+Trong `apps/android` (và `apps/android/core` cho lõi Rust):
+
+```sh
+(cd apps/android/core && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check)
+(cd apps/android && ./gradlew :app:testDebugUnitTest :app:assembleRelease)
+```
+
+Để phát hành bản Android riêng: đẩy tag `android-vX.Y.Z` bằng `./release-android.sh` (hoặc `./release-android.sh X.Y.Z`). Workflow **Release Android** sẽ ký APK bằng khoá phát hành và đăng lên [Releases](https://github.com/Shinkiisme/Lumus/releases) với `--latest=false`. Chi tiết cấu hình chữ ký và build thủ công: [apps/android/README.md](apps/android/README.md).
 
 ## Tác giả
 
