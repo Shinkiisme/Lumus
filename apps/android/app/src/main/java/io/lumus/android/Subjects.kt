@@ -44,13 +44,13 @@ import uniffi.lumus_core.SubjectInfo
 /** Opens a downloaded document in whichever app handles its type. */
 fun openFile(context: Context, path: String, onError: ((String) -> Unit)? = null) {
     val file = File(path)
-    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
     val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
     try {
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
         context.startActivity(
             Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )
-    } catch (_: ActivityNotFoundException) {
+    } catch (_: Exception) {
         val msg = "Máy chưa có ứng dụng mở được tệp này."
         if (onError != null) onError(msg) else Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
     }
@@ -204,7 +204,9 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    detail?.let { LButton("Mở trên Courses", { openLink(context, it.page) }, kind = Kind.Tint, leading = icon("open")) }
+                    detail?.takeIf { it.page.isNotEmpty() }?.let {
+                        LButton("Mở trên Courses", { openLink(context, it.page) }, kind = Kind.Tint, leading = icon("open"))
+                    }
                     LButton(
                         if (current.ended) "Mở lại môn" else "Đánh dấu đã kết thúc",
                         { if (current.ended) model.setEnded(current) else confirm = true },

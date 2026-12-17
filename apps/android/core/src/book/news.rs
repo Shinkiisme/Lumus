@@ -91,10 +91,14 @@ fn loaded(state: &mut State, page: u32, result: Result<Vec<Post>>) {
     }
 }
 
-fn fetch_page(page: u32) {
+fn fetch_page(page: u32, ep: u64) {
     let result = fetch(page);
     let mut news = guard();
     let state = news.as_mut().unwrap();
+    if crate::account::epoch() != ep {
+        state.loading = false;
+        return;
+    }
     loaded(state, page, result);
     // Replace the snapshot only after the initial batch. Keep a good copy on failure.
     if page <= INITIAL_PAGES
@@ -171,6 +175,7 @@ fn render(state: &State, studies: &Studies, query: &str) -> NewsBook {
 /// School news. `refresh` reads the first three pages again; otherwise the kept copy is shown.
 #[uniffi::export]
 pub fn news(refresh: bool, query: String) -> NewsBook {
+    let ep = crate::account::epoch();
     let (first, check) = {
         let mut news = guard();
         let state = news.as_mut().unwrap();
@@ -179,8 +184,10 @@ pub fn news(refresh: bool, query: String) -> NewsBook {
             state.loading = true;
             state.error = None;
         }
-        let check = !state.checked;
-        state.checked = true;
+        let check = !state.checked && state.year.is_none();
+        if state.year.is_some() {
+            state.checked = true;
+        }
         (first, check)
     };
     std::thread::scope(|scope| {
@@ -188,13 +195,22 @@ pub fn news(refresh: bool, query: String) -> NewsBook {
             scope.spawn(|| {
                 let studies = Studies::saved();
                 let sites = crate::synced_sites(&studies, &crate::saved_off());
-                if let Ok(Some(year)) = detect(sites) {
-                    guard().as_mut().unwrap().year = Some(year);
+                if let Ok((found, answered)) = detect_with_status(sites)
+                    && crate::account::epoch() == ep
+                {
+                    let mut news = guard();
+                    let state = news.as_mut().unwrap();
+                    if let Some(year) = found {
+                        state.year = Some(year);
+                    }
+                    if answered || found.is_some() {
+                        state.checked = true;
+                    }
                 }
             });
         }
         if first {
-            fetch_page(1);
+            fetch_page(1, ep);
         }
     });
     view(&query)
@@ -203,6 +219,7 @@ pub fn news(refresh: bool, query: String) -> NewsBook {
 /// Older posts, one feed page at a time.
 #[uniffi::export]
 pub fn news_more(query: String) -> NewsBook {
+    let ep = crate::account::epoch();
     let page = {
         let mut news = guard();
         let state = news.as_mut().unwrap();
@@ -212,7 +229,7 @@ pub fn news_more(query: String) -> NewsBook {
         })
     };
     if let Some(page) = page {
-        fetch_page(page);
+        fetch_page(page, ep);
     }
     view(&query)
 }
@@ -231,6 +248,7 @@ pub fn news_bookmark(link: String) -> std::result::Result<(), LumusError> {
         }
         saved.insert(0, post.clone());
     }
+    fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được tin.")?;
     reminders::save(&platform::data_dir().join("news-saved.json"), &pack(&saved))
         .map_err(|_| "Không lưu được tin.")?;
     state.saved = saved;
@@ -247,6 +265,7 @@ pub fn news_ignore(link: String) -> std::result::Result<(), LumusError> {
         hidden.insert(link);
     }
     let bytes = serde_json::to_vec(&hidden).map_err(|_| "Không lưu được lựa chọn.")?;
+    fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được lựa chọn.")?;
     reminders::save(&platform::data_dir().join("news-ignored.json"), &bytes)
         .map_err(|_| "Không lưu được lựa chọn.")?;
     state.ignored = hidden;

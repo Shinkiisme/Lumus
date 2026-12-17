@@ -11,10 +11,10 @@ import java.net.URLEncoder
 
 // Same rules as the desktop's update.rs and feedback.rs: one public request a day, no personal data,
 // nothing downloaded or installed, and a note sent only when the student presses Gửi.
-const val RELEASES_API = "https://api.github.com/repos/Shinkiisme/Lumus/releases?per_page=20"
+const val RELEASES_API = "https://api.github.com/repos/Shinkiisme/Lumus/releases?per_page=50"
 const val RELEASES_PAGE = "https://github.com/Shinkiisme/Lumus/releases"
 private const val DAY_MS = 86_400_000L
-private val androidAsset = Regex("""lumus-android-(\d+(?:\.\d+)*)-arm64-v8a\.apk""")
+private val androidAsset = Regex("""^lumus-android-(\d+(?:\.\d+)*)-arm64-v8a\.apk$""")
 
 /** "v0.10.2" → [0, 10, 2]; null for anything that is not plain numbers. */
 fun parseVersion(v: String): List<Long>? =
@@ -31,15 +31,25 @@ fun isNewer(candidate: String, current: String): Boolean {
     return false
 }
 
-private val releaseUrl = Regex(""""html_url"\s*:\s*"([^"]*/releases/tag/[^"]*)"""")
-
-/** The newest Android release as version to its own page (null when the JSON has none); desktop-only releases are skipped. */
+/** The newest stable Android release as version to its own page (null when the JSON has none); drafts, pre-releases and desktop-only releases are skipped. */
 fun latestAndroidRelease(releasesJson: String): Pair<String, String?>? {
-    val urls = releaseUrl.findAll(releasesJson).toList()
-    return androidAsset.findAll(releasesJson)
-        .filter { parseVersion(it.groupValues[1]) != null }
-        .map { m -> m.groupValues[1] to urls.lastOrNull { it.range.first < m.range.first }?.groupValues?.get(1) }
-        .fold(null as Pair<String, String?>?) { best, v -> if (best == null || isNewer(v.first, best.first)) v else best }
+    val arr = runCatching { org.json.JSONArray(releasesJson) }.getOrNull() ?: return null
+    var best: Pair<String, String?>? = null
+    for (i in 0 until arr.length()) {
+        val obj = arr.optJSONObject(i) ?: continue
+        if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) continue
+        val assets = obj.optJSONArray("assets") ?: continue
+        val version = (0 until assets.length()).asSequence()
+            .mapNotNull { j -> assets.optJSONObject(j)?.optString("name") }
+            .mapNotNull { name -> androidAsset.matchEntire(name)?.groupValues?.get(1) }
+            .filter { parseVersion(it) != null }
+            .firstOrNull() ?: continue
+        val url = obj.optString("html_url").takeIf { it.contains("/releases/tag/") }
+        if (best == null || isNewer(version, best.first)) {
+            best = version to url
+        }
+    }
+    return best
 }
 
 fun latestAndroidVersion(releasesJson: String): String? = latestAndroidRelease(releasesJson)?.first
@@ -74,6 +84,15 @@ class UpdateChecker(private val context: Context) {
     fun dismiss() {
         dismissed = latest
         prefs.edit().putString("dismissed", latest).apply()
+    }
+
+    fun reset() {
+        on = true
+        latest = null
+        dismissed = null
+        manual = null
+        checking = false
+        prefs.edit().clear().commit()
     }
 
     suspend fun auto() {

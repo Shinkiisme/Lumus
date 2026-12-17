@@ -19,18 +19,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,35 +36,55 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import uniffi.lumus_core.Deadline
-import uniffi.lumus_core.DeadlineStatus
-import uniffi.lumus_core.LumusException
 import uniffi.lumus_core.SubmitConsent
 import uniffi.lumus_core.SubmitForm
 import uniffi.lumus_core.SubmitInfo
 import uniffi.lumus_core.SubmitOutcome
 import uniffi.lumus_core.SubmitReview
-import uniffi.lumus_core.submitInspect
+
+const val SUBMIT_MAX_BYTES: Long = 128L * 1024 * 1024
 
 /** A file the student picked: copied into the app cache under its own name, as the core wants a path. */
-private data class Picked(val name: String, val path: String)
+data class SubmitPicked(val name: String, val path: String)
 
-private fun cacheRoot(context: Context) = File(context.cacheDir, "submit")
+fun submitCacheRoot(context: Context) = File(context.cacheDir, "submit")
 
-/** Copies the picked document to cache/submit/<n>/<name>; null when it cannot be read. */
-private fun copyPicked(context: Context, uri: Uri, n: Int): Picked? = try {
-    // The provider chooses DISPLAY_NAME: keep only a plain file name so it cannot leave the cache folder.
-    val name = (context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        ?: uri.lastPathSegment ?: "")
-        .substringAfterLast('/').substringAfterLast('\\').trim()
-        .takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "tep"
-    val target = File(File(cacheRoot(context), n.toString()).apply { mkdirs() }, name)
-    context.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it) } }
-    Picked(name, target.absolutePath)
+/** Copies the picked document to cache/submit/<n>/<name>; null when it exceeds 128 MiB or cannot be read. */
+fun copySubmitPicked(context: Context, uri: Uri, n: Int): SubmitPicked? = try {
+    var display: String? = null
+    var reportedSize: Long? = null
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+        if (it.moveToFirst()) {
+            if (!it.isNull(0)) display = it.getString(0)
+            if (!it.isNull(1)) reportedSize = it.getLong(1)
+        }
+    }
+    if (reportedSize != null && reportedSize!! > SUBMIT_MAX_BYTES) {
+        null
+    } else {
+        // The provider chooses DISPLAY_NAME: keep only a plain file name so it cannot leave the cache folder.
+        val name = (display ?: uri.lastPathSegment ?: "")
+            .substringAfterLast('/').substringAfterLast('\\').trim()
+            .takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "tep"
+        val target = File(File(submitCacheRoot(context), n.toString()).apply { mkdirs() }, name)
+        var total = 0L
+        context.contentResolver.openInputStream(uri)!!.use { input ->
+            target.outputStream().use { out ->
+                val buf = ByteArray(16384)
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > SUBMIT_MAX_BYTES) {
+                        throw IllegalStateException("File exceeds 128 MiB")
+                    }
+                    out.write(buf, 0, read)
+                }
+            }
+        }
+        SubmitPicked(name, target.absolutePath)
+    }
 } catch (_: Exception) {
     null
 }
@@ -78,76 +95,46 @@ fun mib(bytes: Long): String = if (bytes >= 1 shl 20) "%.1f MiB".format(bytes / 
 @Composable
 fun SubmitEntry(d: Deadline, model: LumusModel, primary: Boolean = false) {
     if (d.quiz || d.site == PERSONAL) return
-    var open by remember { mutableStateOf(false) }
     LButton(
         "Nộp bài",
-        { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else open = true },
+        { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else model.openSubmit(d) },
         Modifier.fillMaxWidth(),
         kind = if (primary) Kind.Primary else Kind.Tint,
     )
-    if (open) SubmitSheet(d, model) { open = false }
 }
 
-private sealed interface Step {
-    data object Compose : Step
-    data class Review(val review: SubmitReview, val draft: Boolean, val added: List<Picked>) : Step
-    data class Done(val outcome: SubmitOutcome) : Step
+sealed interface SubmitStep {
+    data object Compose : SubmitStep
+    data class Review(val review: SubmitReview, val draft: Boolean, val added: List<SubmitPicked>) : SubmitStep
+    data class Done(val outcome: SubmitOutcome) : SubmitStep
 }
+
+data class SubmitSession(
+    val deadline: Deadline,
+    val form: SubmitForm? = null,
+    val error: String? = null,
+    val busy: Boolean = false,
+    val step: SubmitStep = SubmitStep.Compose,
+    val text: String = "",
+    val picked: List<SubmitPicked> = emptyList(),
+    val removed: List<String> = emptyList(),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SubmitSheet(d: Deadline, model: LumusModel, dismiss: () -> Unit) {
+fun SubmitSheet(session: SubmitSession, model: LumusModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var form by remember { mutableStateOf<SubmitForm?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var step by remember { mutableStateOf<Step>(Step.Compose) }
-    var text by remember { mutableStateOf("") }
-    val picked = remember { mutableStateListOf<Picked>() }
-    val removed = remember { mutableStateListOf<String>() }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    LaunchedEffect(d.site, d.id) {
-        try {
-            val f = withContext(Dispatchers.IO) { submitInspect(d.site, d.id) }
-            text = f.info().text.orEmpty()
-            form = f
-        } catch (e: LumusException) {
-            error = e.message
-        }
-    }
-    DisposableEffect(Unit) { onDispose { cacheRoot(context).deleteRecursively() } }
+    val d = session.deadline
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !session.busy })
 
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        scope.launch {
-            busy = true
-            val copies = withContext(Dispatchers.IO) {
-                uris.mapIndexedNotNull { i, u -> copyPicked(context, u, picked.size + i) }
-            }
-            copies.forEach { c -> if (picked.none { it.name.equals(c.name, true) }) picked += c }
-            busy = false
-        }
-    }
-
-    fun review(draft: Boolean) {
-        val f = form ?: return
-        scope.launch {
-            busy = true
-            error = null
-            try {
-                val r = withContext(Dispatchers.IO) { f.review(text, picked.map { it.path }, removed.toList(), draft) }
-                step = Step.Review(r, draft, picked.toList())
-            } catch (e: LumusException) {
-                error = e.message
-            }
-            busy = false
-        }
+        model.addSubmitFiles(uris)
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!busy) dismiss() },
+        onDismissRequest = { model.closeSubmit() },
         sheetState = state,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !session.busy),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
@@ -156,49 +143,37 @@ private fun SubmitSheet(d: Deadline, model: LumusModel, dismiss: () -> Unit) {
         ) {
             Text("Nộp bài", style = MaterialTheme.typography.titleLarge)
             Muted(d.title)
-            val info = form?.info()
-            val outcome = (step as? Step.Done)?.outcome
-            if ((info == null && error == null) || busy) {
+            val info = session.form?.info()
+            val outcome = (session.step as? SubmitStep.Done)?.outcome
+            if ((info == null && session.error == null) || session.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             when {
                 outcome != null -> {
                     Text(outcome.message)
-                    LButton("Xong", dismiss, Modifier.fillMaxWidth())
+                    LButton("Xong", { model.closeSubmit() }, Modifier.fillMaxWidth())
                 }
                 info == null || info.webUrl != null -> {
-                    if (info == null && error == null) Muted("Đang kiểm tra quyền nộp bài trên Courses…")
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (info == null && session.error == null) Muted("Đang kiểm tra quyền nộp bài trên Courses…")
+                    session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (info?.webUrl != null) Muted(
                         if (info.fitnhom) "Bài này chọn làm một mình hoặc theo nhóm và đọc cam kết trên Courses."
                         else "Bài này dùng biểu mẫu chưa hỗ trợ trong Lumus.",
                     )
                     val url = info?.webUrl ?: d.page
-                    if (info != null || error != null) {
+                    if (info != null || session.error != null) {
                         if (url.isNotEmpty()) LButton("Mở trên Courses", { openLink(context, url) }, Modifier.fillMaxWidth(), leading = icon("open"))
                     }
                 }
-                step is Step.Review -> ReviewStep(
-                    info, step as Step.Review, removed, error, busy, { step = Step.Compose; error = null },
-                ) { consent ->
-                    val s = step as Step.Review
-                    scope.launch {
-                        busy = true
-                        error = null
-                        try {
-                            val out = withContext(Dispatchers.IO) { s.review.send(consent) }
-                            out.status?.let { model.submitStatus(d, it) }
-                            step = Step.Done(out)
-                        } catch (e: LumusException) {
-                            error = e.message
-                        }
-                        busy = false
-                    }
-                }
+                session.step is SubmitStep.Review -> ReviewStep(
+                    info, session.step, session.removed, session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
+                )
                 else -> ComposeStep(
-                    info, text, { text = it }, picked, removed, error, busy,
+                    info, session.text, model::setSubmitText, session.picked, session.removed, session.error, session.busy,
+                    onToggleRemove = model::toggleSubmitRemove,
+                    onRemovePicked = model::removeSubmitPicked,
                     pick = { chooser.launch(arrayOf("*/*")) },
-                    review = ::review,
+                    review = model::reviewSubmit,
                     open = { openLink(context, d.page) },
                     hasPage = d.page.isNotEmpty(),
                 )
@@ -209,8 +184,9 @@ private fun SubmitSheet(d: Deadline, model: LumusModel, dismiss: () -> Unit) {
 
 @Composable
 private fun ComposeStep(
-    info: SubmitInfo, text: String, onText: (String) -> Unit, picked: MutableList<Picked>, removed: MutableList<String>,
-    error: String?, busy: Boolean, pick: () -> Unit, review: (Boolean) -> Unit, open: () -> Unit, hasPage: Boolean,
+    info: SubmitInfo, text: String, onText: (String) -> Unit, picked: List<SubmitPicked>, removed: List<String>,
+    error: String?, busy: Boolean, onToggleRemove: (String) -> Unit, onRemovePicked: (SubmitPicked) -> Unit,
+    pick: () -> Unit, review: (Boolean) -> Unit, open: () -> Unit, hasPage: Boolean,
 ) {
     val limits = buildList {
         add("Tối đa ${info.maxFiles} tệp, tổng 128 MiB")
@@ -236,17 +212,17 @@ private fun ComposeStep(
                         overflow = TextOverflow.Ellipsis,
                         color = if (gone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
-                    TextButton({ if (gone) removed -= name else removed += name }) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
+                    TextButton({ onToggleRemove(name) }) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
                 }
             }
-            picked.toList().forEachIndexed { i, p ->
+            picked.forEachIndexed { i, p ->
                 if (i > 0 || info.files.isNotEmpty()) Hairline(start = Gutter)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Gutter, end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("${p.name} (mới)", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    TextButton({ picked -= p }) { Text("Bỏ") }
+                    TextButton({ onRemovePicked(p) }) { Text("Bỏ") }
                 }
             }
         }
@@ -261,7 +237,7 @@ private fun ComposeStep(
 
 @Composable
 private fun ReviewStep(
-    info: SubmitInfo, s: Step.Review, removed: List<String>, error: String?, busy: Boolean,
+    info: SubmitInfo, s: SubmitStep.Review, removed: List<String>, error: String?, busy: Boolean,
     back: () -> Unit, send: (SubmitConsent) -> Unit,
 ) {
     val overwrites = s.review.overwrites()

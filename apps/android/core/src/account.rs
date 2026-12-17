@@ -6,6 +6,33 @@ use std::{fs, io::ErrorKind, path::Path};
 
 const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và thử lại.";
 
+static ACCOUNT_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn epoch() -> u64 {
+    ACCOUNT_EPOCH.load(std::sync::atomic::Ordering::Acquire)
+}
+
+pub(crate) fn bump_epoch() -> u64 {
+    ACCOUNT_EPOCH.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1
+}
+
+fn retry_lock<T>(
+    mut f: impl FnMut() -> std::result::Result<T, &'static str>,
+) -> Result<T, LumusError> {
+    for attempt in 0..40 {
+        match f() {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                if attempt + 1 == 40 {
+                    return Err(e.into());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+        }
+    }
+    unreachable!()
+}
+
 fn remove_file(path: &Path) -> Result<(), LumusError> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(ERROR.into()),
@@ -30,6 +57,25 @@ fn history_file(name: &str) -> bool {
 }
 
 /// The files of a sign-out of every site: exam snapshots, and the notices of Courses and exams.
+fn scrub_notices(data: &Path, drop: impl Fn(&reminders::Notice) -> bool) -> Result<(), LumusError> {
+    for f in ["notices.json", "pinned.json"] {
+        let path = data.join(f);
+        let Ok(raw) = fs::read(&path) else { continue };
+        let mut notes: Vec<reminders::Notice> = serde_json::from_slice(&raw).map_err(|_| ERROR)?;
+        notes.retain(|n| !drop(n));
+        reminders::save(&path, &serde_json::to_vec(&notes).map_err(|_| ERROR)?)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn scrub_notices_for_site(site: crate::Site) -> Result<(), LumusError> {
+    let url_prefix = format!("{}/", site.url);
+    let name_prefix = format!("{} · ", site.name);
+    scrub_notices(&platform::data_dir(), |n| {
+        n.3.starts_with(&url_prefix) || n.2.starts_with(&name_prefix)
+    })
+}
+
 fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
     for f in [
         "items.json",
@@ -39,23 +85,18 @@ fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
         "last-check",
         "agenda.json",
         "google-calendar.json",
+        "intake.json",
     ] {
         remove_file(&data.join(f))?;
     }
     remove_file(&config.join("exam-choices.json"))?;
-    for f in ["notices.json", "pinned.json"] {
-        let path = data.join(f);
-        let Ok(raw) = fs::read(&path) else { continue };
-        let mut notes: Vec<reminders::Notice> = serde_json::from_slice(&raw).map_err(|_| ERROR)?;
-        notes.retain(|n| {
-            !(n.1.contains("thi")
-                || SITES.iter().any(|s| {
-                    n.3.starts_with(&format!("{}/", s.url))
-                        || n.2.starts_with(&format!("{} · ", s.name))
-                }))
-        });
-        reminders::save(&path, &serde_json::to_vec(&notes).map_err(|_| ERROR)?)?;
-    }
+    scrub_notices(data, |n| {
+        n.1.contains("thi")
+            || SITES.iter().any(|s| {
+                n.3.starts_with(&format!("{}/", s.url))
+                    || n.2.starts_with(&format!("{} · ", s.name))
+            })
+    })?;
     Ok(())
 }
 
@@ -106,6 +147,8 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
 
 /// The in-memory copies of what was just deleted from disk.
 fn forget_memory() {
+    crate::api::invalidate_agenda();
+    crate::forget_metadata();
     crate::ui::subjects::mobile::forget();
     crate::ui::exams::mobile::forget();
     crate::ui::news::mobile::forget();
@@ -128,7 +171,11 @@ fn sign_out_everywhere() -> Result<(), LumusError> {
 /// Keeps documents, personal tasks and saved news.
 #[uniffi::export]
 pub fn sign_out_all() -> Result<(), LumusError> {
-    let _lock = reminders::lock()?;
+    bump_epoch();
+    let lock = retry_lock(reminders::lock)?;
+    let _ = lock.set_len(0);
+    let _gcal = retry_lock(crate::ui::gcal::lock)?;
+    let _adjust = crate::ui::adjust::mobile::lock()?;
     sign_out_everywhere()?;
     let done = forget_account(&platform::data_dir(), &platform::config_dir());
     forget_memory();
@@ -138,7 +185,11 @@ pub fn sign_out_all() -> Result<(), LumusError> {
 /// Signs out and wipes everything of the student's on this phone. The app is left as on first run.
 #[uniffi::export]
 pub fn sign_out_and_wipe() -> Result<(), LumusError> {
-    let _lock = reminders::lock()?;
+    bump_epoch();
+    let lock = retry_lock(reminders::lock)?;
+    let _ = lock.set_len(0);
+    let _gcal = retry_lock(crate::ui::gcal::lock)?;
+    let _adjust = crate::ui::adjust::mobile::lock()?;
     sign_out_everywhere()?;
     let done = wipe_local(&platform::data_dir(), &platform::config_dir());
     forget_memory();

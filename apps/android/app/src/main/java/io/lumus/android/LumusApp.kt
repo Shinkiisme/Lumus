@@ -6,9 +6,7 @@ import android.app.NotificationManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
@@ -44,6 +42,11 @@ class LumusApp : Application() {
         preferences.edit().putString("theme", mode.name).apply()
     }
 
+    fun resetAppearance() {
+        themeMode = ThemeMode.System
+        preferences.edit().clear().commit()
+    }
+
     override fun onCreate() {
         super.onCreate()
         val saved = preferences.getString("theme", null)
@@ -59,7 +62,6 @@ class LumusApp : Application() {
         )
         // Android runs periodic work at most every 15 minutes; the core decides when Courses is asked.
         val work = PeriodicWorkRequestBuilder<ReminderWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(this)
             .enqueueUniquePeriodicWork("reminders", ExistingPeriodicWorkPolicy.KEEP, work)

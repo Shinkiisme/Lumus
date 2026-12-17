@@ -79,7 +79,7 @@ fun syncGoogle(context: Context, cmd: String, granted: String? = null) {
     val token = granted ?: Tasks.await(Identity.getAuthorizationClient(context).authorize(request()),
         25, TimeUnit.SECONDS).accessToken ?: error("Cần kết nối lại Google Calendar.")
     if (cmd in listOf("connect","create") || cmd.startsWith("target:")) googleCalendar(token, cmd)
-    googleCalendar(token, "sync")
+    googleCalendar(token, if (cmd == "sync:force") "sync:force" else "sync")
 }
 
 @Composable

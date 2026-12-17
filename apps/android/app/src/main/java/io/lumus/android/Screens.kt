@@ -79,18 +79,22 @@ fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
     val interceptBack = ui.tour != null ||
         ui.portalPhase == PortalPhase.Login ||
         (ui.screen == Screen.Home && ui.query != null) ||
-        ui.canGoBack
+        ui.canGoBack ||
+        (ui.sample && ui.screen == Screen.Home)
     BackHandler(enabled = interceptBack) {
         when {
             ui.tour != null -> model.endTour()
             ui.portalPhase == PortalPhase.Login -> model.closePortal()
             ui.screen == Screen.Home && ui.query != null -> model.search(null)
+            ui.canGoBack -> if (!model.goBack()) onClose()
+            ui.sample -> model.exitSample()
             else -> if (!model.goBack()) onClose()
         }
     }
     // Resize the viewport itself so even the last field can scroll above the keyboard.
     Box(Modifier.fillMaxSize().imePadding()) {
         AppContent(ui, model)
+        ui.submit?.let { SubmitSheet(it, model) }
         if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
             PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
         }
@@ -359,9 +363,12 @@ private fun AskForNotifications() {
 }
 
 fun openLink(context: android.content.Context, url: String) {
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+    val scheme = uri.scheme?.lowercase() ?: return
+    if (scheme !in setOf("http", "https", "mailto")) return
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    } catch (_: android.content.ActivityNotFoundException) {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (_: Exception) {
     }
 }
 
@@ -604,23 +611,30 @@ fun LoginScreen(site: SiteInfo, request: LoginRequest, onBack: () -> Unit, onTok
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
                     webViewClient = object : WebViewClient() {
                         // Moodle hands the token back as a link to <scheme>://token=…, caught here
                         // so no other app on the phone (such as the Moodle app) receives it.
                         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                             val url = req.url.toString()
-                            if (url.startsWith(request.scheme + "://")) {
+                            if (req.isForMainFrame && url.startsWith(request.scheme + "://")) {
                                 if (!done) {
                                     done = true
                                     onToken(url)
                                 }
                                 return true
                             }
-                            return !(url.startsWith("https://") || url.startsWith("http://"))
+                            return !url.startsWith("https://")
                         }
                     }
                     loadUrl(request.url)
                 }
+            },
+            onRelease = { view ->
+                done = true
+                view.stopLoading()
+                view.destroy()
             },
         )
     }

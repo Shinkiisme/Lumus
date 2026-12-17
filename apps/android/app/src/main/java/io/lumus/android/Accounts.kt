@@ -1,21 +1,15 @@
 package io.lumus.android
 
-import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.lumus_core.DownloadedSubject
-import uniffi.lumus_core.LumusException
 import uniffi.lumus_core.downloadedSubjects
-import uniffi.lumus_core.removeDownloadedSubject
-import uniffi.lumus_core.signOutAll
-import uniffi.lumus_core.signOutAndWipe
 
 private sealed interface Ask {
     data object All : Ask
@@ -26,7 +20,6 @@ private sealed interface Ask {
 /** Settings → "Tài khoản và dữ liệu", the same choices as the desktop's. */
 @Composable
 fun AccountsSection(model: LumusModel) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf<Ask?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -35,19 +28,11 @@ fun AccountsSection(model: LumusModel) {
     suspend fun reload() { rows = withContext(Dispatchers.IO) { downloadedSubjects() } }
     LaunchedEffect(Unit) { reload() }
 
-    fun run(wipe: Boolean, block: () -> Unit) = scope.launch {
+    fun run(block: suspend () -> String?) = scope.launch {
         busy = true
-        error = try {
-            withContext(Dispatchers.IO) {
-                block()
-                if (wipe) context.getSharedPreferences("inbox", Context.MODE_PRIVATE).edit().clear().commit()
-            }
-            model.accountsChanged(wipe)
-            reload()
-            null
-        } catch (e: LumusException) {
-            e.message ?: "Chưa xoá được."
-        }
+        val err = block()
+        error = err
+        if (err == null) reload()
         busy = false
     }
 
@@ -90,9 +75,9 @@ fun AccountsSection(model: LumusModel) {
             TextButton({
                 ask = null
                 when (current) {
-                    Ask.All -> run(false) { signOutAll() }
-                    Ask.Wipe -> run(true) { signOutAndWipe() }
-                    is Ask.Subject -> run(false) { removeDownloadedSubject(current.row.id) }
+                    Ask.All -> run { model.signOutAll() }
+                    Ask.Wipe -> run { model.wipeAll() }
+                    is Ask.Subject -> run { model.removeSubjectFiles(current.row.id) }
                 }
             }) { Text(action, color = MaterialTheme.colorScheme.error) }
         },

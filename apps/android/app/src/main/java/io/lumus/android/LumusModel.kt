@@ -6,7 +6,13 @@ import uniffi.lumus_core.scanChanges
 import uniffi.lumus_core.changeAction
 import uniffi.lumus_core.subjectSetEnded
 import uniffi.lumus_core.schoolPdf
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -16,6 +22,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.lumus_core.SubmitConsent
+import uniffi.lumus_core.SubmitOutcome
+import uniffi.lumus_core.removeDownloadedSubject
+import uniffi.lumus_core.signOutAll as coreSignOutAll
+import uniffi.lumus_core.signOutAndWipe as coreSignOutAndWipe
+import uniffi.lumus_core.submitInspect
 import uniffi.lumus_core.AlertMode
 import uniffi.lumus_core.AlertSettings
 import uniffi.lumus_core.Deadline
@@ -174,6 +186,7 @@ data class UiState(
     // The step of the tour being shown, if any.
     val tour: Int? = null,
     val canGoBack: Boolean = false,
+    val submit: SubmitSession? = null,
 )
 
 fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "", false, "", "")
@@ -184,6 +197,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     val ui: StateFlow<UiState> = state
     // A notification can arrive before the first list is loaded.
     private var opening: String? = null
+    private var sessionGen = 0L
+    private var submitSlot = 0
     private val back = ArrayDeque<Screen>()
     private var newsJob: Job? = null
     private var searchJob: Job? = null
@@ -191,6 +206,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private var subjectJob: Job? = null
     private var refreshJob: Job? = null
     private var examJob: Job? = null
+    private var googleJob: Job? = null
+    private var downloadJob: Job? = null
+    private var changesJob: Job? = null
+    private var remindJob: Job? = null
+    private var loginJob: Job? = null
+    private var submitJob: Job? = null
+    private var startingSample = false
 
     private val inboxStore = InboxStore(app)
     private val inboxLock = kotlinx.coroutines.sync.Mutex()
@@ -240,10 +262,19 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     /** Returns false when there is nothing to go back to, so the activity can close. */
     fun goBack(): Boolean {
         val previous = back.removeLastOrNull() ?: return false
-        if (state.value.screen is Screen.Subject) subjectJob?.cancel()
-        if (state.value.screen == Screen.Notices) opening = null
+        val current = state.value.screen
+        if (current is Screen.Subject) subjectJob?.cancel()
+        if (current is Screen.Login) loginJob?.cancel()
+        if (current == Screen.Notices || (current is Screen.Reader && previous != Screen.Notices)) opening = null
         state.update { it.copy(screen = previous, canGoBack = back.isNotEmpty()) }
         return true
+    }
+
+    private fun replaceScreen(screen: Screen) {
+        if (state.value.screen is Screen.Reader && back.lastOrNull() == Screen.Notices) {
+            back.removeLastOrNull()
+        }
+        state.update { it.copy(screen = screen, canGoBack = back.isNotEmpty()) }
     }
 
     /** Leaves the intro: the first run continues to the setup, a replay returns to Settings. */
@@ -296,8 +327,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (loadNotices(action, selection) && action == NoticeAction.Delete && n != null && state.value.screen == Screen.Reader(n)) goBack()
     }
 
-    fun readNotice(n: NoticeInfo) {
-        opening = null
+    fun readNotice(n: NoticeInfo, keepOpening: Boolean = false) {
+        if (!keepOpening) opening = null
         go(Screen.Reader(n))
         if (sampling) {
             state.update { it.copy(inbox = it.inbox.copy(read = it.inbox.read + n)) }
@@ -338,26 +369,30 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         refresh()
         loadExams(true)
         if (state.value.tab == Tab.SUBJECTS) loadSubjects(true)
+        if (state.value.tab == Tab.NEWS) loadNews(true)
     }
 
     fun refresh() {
         if (sampling) return
         if (refreshJob?.isActive == true) return
-        refreshJob = viewModelScope.launch { refreshAgenda() }
+        val gen = sessionGen
+        refreshJob = viewModelScope.launch { refreshAgenda(gen) }
     }
 
-    private suspend fun refreshAgenda() {
+    private suspend fun refreshAgenda(gen: Long) {
         state.update { it.copy(loading = true) }
         try {
             val list = io { sites() }
+            if (gen != sessionGen) return
             state.update { it.copy(sites = list) }
             loadPersonal()
             loadLessons()
             if (list.none { it.signedIn }) {
-                state.update { it.copy(loading = false, agenda = null) }
+                if (gen == sessionGen) state.update { it.copy(loading = false, agenda = null) }
                 return
             }
             val loaded = io { deadlines() }
+            if (gen != sessionGen) return
             val failed = loaded.failures.joinToString("\n") { f ->
                 "${list.firstOrNull { it.key == f.site }?.name ?: f.site}: ${f.message}"
             }
@@ -370,14 +405,14 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             state.update { it.copy(agenda = display, loading = false, message = failed.ifEmpty { null }) }
             reopen()
             io { ReminderAlarm.schedule(getApplication()) }
-            checkStatuses(loaded)
+            checkStatuses(loaded, gen)
         } catch (e: LumusException) {
-            fail(e)
+            if (gen == sessionGen) fail(e)
         }
     }
 
     // Submission states cost one request per item, so ask for the nearest ones only.
-    private suspend fun checkStatuses(agenda: Deadlines) = coroutineScope {
+    private suspend fun checkStatuses(agenda: Deadlines, gen: Long) = coroutineScope {
         val now = System.currentTimeMillis() / 1000
         for ((site, items) in unchecked(agenda.items, now)) {
             launch {
@@ -386,6 +421,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 } catch (e: LumusException) {
                     return@launch
                 }
+                if (gen != sessionGen) return@launch
                 val byId = updates.associate { it.id to it.status }
                 state.update { s ->
                     val current = s.agenda ?: return@update s
@@ -401,52 +437,144 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    fun startLogin(site: SiteInfo) = viewModelScope.launch {
-        if (blocked()) return@launch
-        try {
-            val request = io { beginLogin(site.key) }
-            go(Screen.Login(site, request))
-        } catch (e: LumusException) {
-            fail(e)
+    fun startLogin(site: SiteInfo) {
+        if (blocked()) return
+        val gen = sessionGen
+        loginJob?.cancel()
+        loginJob = viewModelScope.launch {
+            try {
+                val request = io { beginLogin(site.key) }
+                if (gen == sessionGen) go(Screen.Login(site, request))
+            } catch (e: LumusException) {
+                if (gen == sessionGen) fail(e)
+            }
         }
     }
 
-    fun finishLogin(site: SiteInfo, request: LoginRequest, uri: String) = viewModelScope.launch {
-        if (blocked()) return@launch
-        state.update { it.copy(loading = true) }
-        try {
-            io { finishLogin(site.key, uri, request.expected) }
-            goBack()
-            say("Đã đăng nhập Courses ${site.name}.")
+    fun finishLogin(site: SiteInfo, request: LoginRequest, uri: String) {
+        if (blocked()) return
+        val gen = sessionGen
+        loginJob?.cancel()
+        loginJob = viewModelScope.launch {
+            state.update { it.copy(loading = true) }
+            try {
+                io { finishLogin(site.key, uri, request.expected) }
+                if (gen != sessionGen) return@launch
+                goBack()
+                say("Đã đăng nhập Courses ${site.name}.")
+                reloadProfile()
+            } catch (e: LumusException) {
+                if (gen != sessionGen) return@launch
+                goBack()
+                fail(e)
+            }
+        }
+    }
+
+    private fun cancelActiveWork(includeGoogleAndPersonal: Boolean) {
+        listOf(
+            refreshJob, examJob, newsJob, searchJob, catalogJob, subjectJob,
+            downloadJob, loginJob, submitJob,
+        ).forEach { it?.cancel() }
+        if (includeGoogleAndPersonal) {
+            listOf(calendarJob, googleJob, changesJob, remindJob).forEach { it?.cancel() }
+        }
+        closeSubmit(force = true)
+    }
+
+    private suspend fun clearAllWebData() = withContext(Dispatchers.Main) {
+        val cookies = CookieManager.getInstance()
+        cookies.removeAllCookies(null)
+        cookies.flush()
+        WebStorage.getInstance().deleteAllData()
+    }
+
+    private suspend fun clearSiteCookies(url: String) = withContext(Dispatchers.Main) {
+        val mgr = CookieManager.getInstance()
+        val existing = mgr.getCookie(url)
+        if (!existing.isNullOrBlank()) {
+            for (pair in existing.split(';')) {
+                val name = pair.substringBefore('=').trim()
+                if (name.isNotEmpty()) {
+                    mgr.setCookie(url, "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/")
+                }
+            }
+            mgr.flush()
+        }
+    }
+
+    suspend fun signOutAll(): String? {
+        if (blocked()) return null
+        sessionGen++
+        cancelActiveWork(includeGoogleAndPersonal = true)
+        WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
+        return try {
+            io { coreSignOutAll() }
+            clearAllWebData()
+            runCatching { NotificationManagerCompat.from(app).cancelAll() }
+            io {
+                inboxStore.pruneAccountNotices()
+                ReminderAlarm.schedule(app)
+            }
+            loadNotices()
             reloadProfile()
+            readGoogle()
+            null
         } catch (e: LumusException) {
-            goBack()
-            fail(e)
+            e.message ?: "Chưa xoá được."
         }
     }
 
-    /** The core signed out or wiped this phone: drop what the screens hold, and the alarm for reminders that are gone. */
-    suspend fun accountsChanged(wiped: Boolean) {
-        if (sampling) return
-        io { ReminderAlarm.schedule(app) }
-        if (wiped) {
+    suspend fun wipeAll(): String? {
+        if (blocked()) return null
+        sessionGen++
+        cancelActiveWork(includeGoogleAndPersonal = true)
+        WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
+        return try {
+            io { coreSignOutAndWipe() }
+            clearAllWebData()
+            runCatching { NotificationManagerCompat.from(app).cancelAll() }
+            io {
+                inboxStore.clear()
+                ReminderAlarm.schedule(app)
+            }
+            app.resetAppearance()
+            app.updates.reset()
             val (s, sites) = io { studies() to sites() }
             back.clear()
-            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = Screen.Setup, canGoBack = false)
+            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = GuideScreen.Intro, canGoBack = false)
             loadNotices()
-        } else {
-            reloadProfile()
+            readGoogle()
+            null
+        } catch (e: LumusException) {
+            e.message ?: "Chưa xoá được."
         }
-        readGoogle()
+    }
+
+    suspend fun removeSubjectFiles(id: String): String? {
+        if (blocked()) return null
+        return try {
+            io { removeDownloadedSubject(id) }
+            refreshSubjects(false)
+            null
+        } catch (e: LumusException) {
+            e.message ?: "Chưa xoá được."
+        }
     }
 
     fun signOut(site: SiteInfo) = viewModelScope.launch {
         if (blocked()) return@launch
+        val gen = ++sessionGen
+        cancelActiveWork(includeGoogleAndPersonal = false)
         try {
             io { logout(site.key) }
+            clearSiteCookies(site.url)
+            if (gen != sessionGen) return@launch
+            io { ReminderAlarm.schedule(app) }
+            loadNotices()
             reloadProfile()
         } catch (e: LumusException) {
-            fail(e)
+            if (gen == sessionGen) fail(e)
         }
     }
 
@@ -460,8 +588,153 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         )
     }
 
+    fun openSubmit(d: Deadline) {
+        if (blocked()) return
+        val gen = sessionGen
+        submitJob?.cancel()
+        ioSubmitReset()
+        state.update { it.copy(submit = SubmitSession(d)) }
+        submitJob = viewModelScope.launch {
+            try {
+                val f = io { submitInspect(d.site, d.id) }
+                if (gen != sessionGen) return@launch
+                state.update { s ->
+                    s.copy(submit = s.submit?.takeIf { it.deadline.site == d.site && it.deadline.id == d.id }?.copy(form = f, text = f.info().text.orEmpty()))
+                }
+            } catch (e: LumusException) {
+                if (gen != sessionGen) return@launch
+                state.update { s -> s.copy(submit = s.submit?.copy(error = e.message)) }
+            }
+        }
+    }
+
+    private fun ioSubmitReset() {
+        val dir = submitCacheRoot(app)
+        viewModelScope.launch(Dispatchers.IO) { dir.deleteRecursively() }
+    }
+
+    fun closeSubmit(force: Boolean = false) {
+        if (!force && state.value.submit?.busy == true) return
+        submitJob?.cancel()
+        submitJob = null
+        ioSubmitReset()
+        state.update { it.copy(submit = null) }
+    }
+
+    fun setSubmitText(v: String) = state.update { s -> s.copy(submit = s.submit?.copy(text = v, error = null)) }
+
+    fun toggleSubmitRemove(name: String) = state.update { s ->
+        val cur = s.submit ?: return@update s
+        val next = if (name in cur.removed) cur.removed - name else cur.removed + name
+        s.copy(submit = cur.copy(removed = next, error = null))
+    }
+
+    fun removeSubmitPicked(p: SubmitPicked) = state.update { s ->
+        val cur = s.submit ?: return@update s
+        s.copy(submit = cur.copy(picked = cur.picked - p, error = null))
+    }
+
+    fun backSubmitToCompose() = state.update { s ->
+        s.copy(submit = s.submit?.copy(step = SubmitStep.Compose, error = null))
+    }
+
+    fun addSubmitFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val cur = state.value.submit ?: return
+        if (cur.busy) return
+        val startSlot = submitSlot
+        submitSlot += uris.size
+        val gen = sessionGen
+        submitJob?.cancel()
+        submitJob = viewModelScope.launch {
+            state.update { s -> s.copy(submit = s.submit?.copy(busy = true, error = null)) }
+            var oversizedOrFailed = false
+            val copies = io {
+                uris.mapIndexedNotNull { i, u ->
+                    copySubmitPicked(app, u, startSlot + i) ?: run { oversizedOrFailed = true; null }
+                }
+            }
+            if (gen != sessionGen) return@launch
+            state.update { s ->
+                val active = s.submit ?: return@update s
+                val merged = active.picked.toMutableList()
+                for (c in copies) {
+                    if (merged.none { it.name.equals(c.name, true) }) merged += c
+                }
+                s.copy(
+                    submit = active.copy(
+                        picked = merged,
+                        busy = false,
+                        error = if (oversizedOrFailed) "Không đọc được một số tệp hoặc vượt quá 128 MiB." else active.error,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun reviewSubmit(draft: Boolean) {
+        val cur = state.value.submit ?: return
+        val f = cur.form ?: return
+        if (cur.busy) return
+        val gen = sessionGen
+        submitJob?.cancel()
+        submitJob = viewModelScope.launch {
+            state.update { s -> s.copy(submit = s.submit?.copy(busy = true, error = null)) }
+            try {
+                val r = io { f.review(cur.text, cur.picked.map { it.path }, cur.removed, draft) }
+                if (gen != sessionGen) return@launch
+                state.update { s -> s.copy(submit = s.submit?.copy(step = SubmitStep.Review(r, draft, cur.picked), busy = false)) }
+            } catch (e: LumusException) {
+                if (gen != sessionGen) return@launch
+                state.update { s -> s.copy(submit = s.submit?.copy(error = e.message, busy = false)) }
+            }
+        }
+    }
+
+    fun sendSubmit(consent: SubmitConsent) {
+        val cur = state.value.submit ?: return
+        val step = cur.step as? SubmitStep.Review ?: return
+        if (cur.busy) return
+        val gen = sessionGen
+        submitJob?.cancel()
+        submitJob = viewModelScope.launch {
+            state.update { s -> s.copy(submit = s.submit?.copy(busy = true, error = null)) }
+            try {
+                val out: SubmitOutcome = io { step.review.send(consent) }
+                if (gen != sessionGen) return@launch
+                out.status?.let { submitStatus(cur.deadline, it) }
+                state.update { s -> s.copy(submit = s.submit?.copy(step = SubmitStep.Done(out), busy = false)) }
+            } catch (e: LumusException) {
+                if (gen != sessionGen) return@launch
+                state.update { s -> s.copy(submit = s.submit?.copy(error = e.message, busy = false)) }
+            }
+        }
+    }
+
     /** Shows the deadline a notification points at, or the notice list when it names none. */
     fun open(link: String) {
+        if (state.value.tour != null) endTour()
+        if (sampling) exitSample()
+        if (link.startsWith("personal-")) {
+            val id = link.removePrefix("personal-").toULongOrNull()
+            if (id != null) {
+                val task = state.value.personal.firstOrNull { it.id == id }
+                if (task != null) {
+                    opening = null
+                    go(Screen.Task(task))
+                    return
+                }
+                opening = link
+                go(Screen.Notices)
+                val gen = sessionGen
+                viewModelScope.launch {
+                    loadNotices()
+                    loadPersonal()
+                    if (gen == sessionGen) reopen()
+                }
+                return
+            }
+        }
         val item = state.value.agenda?.items?.firstOrNull { it.page == link && link.isNotEmpty() }
         if (item != null) {
             opening = null
@@ -469,52 +742,75 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             go(Screen.Detail(item))
             return
         }
-        // The item may be newer than the saved list: show the notices, then the item once loaded.
+        // The item may be newer than the saved list: show the notices, then upgrade to Detail in place once loaded.
         opening = link.ifEmpty { null }
         go(Screen.Notices)
-        if (link.isNotEmpty()) viewModelScope.launch {
-            loadNotices()
-            val notice = state.value.inbox.items.filter { it.link == link }.maxByOrNull { it.at }
-            val cached = io { cachedDeadline(link) }
-            if (opening == link && state.value.screen == Screen.Notices && notice != null) {
-                if (cached == null) { readNotice(notice); return@launch }
-                noticeAction(NoticeAction.Read, notice)
-            }
-            if (cached != null && opening == link && state.value.screen == Screen.Notices) {
-                opening = null
-                go(Screen.Detail(cached))
+        if (link.isNotEmpty()) {
+            val gen = sessionGen
+            viewModelScope.launch {
+                loadNotices()
+                val notice = state.value.inbox.items.filter { it.link == link }.maxByOrNull { it.at }
+                val cached = io { cachedDeadline(link) }
+                if (gen != sessionGen) return@launch
+                val atInbox = state.value.screen == Screen.Notices || state.value.screen is Screen.Reader
+                if (opening == link && atInbox && notice != null) {
+                    if (cached == null) { readNotice(notice, keepOpening = true); return@launch }
+                    noticeAction(NoticeAction.Read, notice)
+                }
+                if (cached != null && opening == link && (state.value.screen == Screen.Notices || state.value.screen is Screen.Reader)) {
+                    opening = null
+                    replaceScreen(Screen.Detail(cached))
+                }
             }
         }
     }
 
     private fun reopen() {
         val link = opening ?: return
-        if (state.value.agenda?.items?.any { it.page == link } != true) return
-        if (state.value.screen == Screen.Notices) {
+        val atInbox = state.value.screen == Screen.Notices || state.value.screen is Screen.Reader
+        if (!atInbox) return
+        if (link.startsWith("personal-")) {
+            val id = link.removePrefix("personal-").toULongOrNull() ?: return
+            val task = state.value.personal.firstOrNull { it.id == id } ?: return
             opening = null
-            open(link)
+            replaceScreen(Screen.Task(task))
+            return
         }
+        val item = state.value.agenda?.items?.firstOrNull { it.page == link } ?: return
+        opening = null
+        state.value.inbox.items.filter { it.link == link }.maxByOrNull { it.at }?.let { noticeAction(NoticeAction.Read, it) }
+        replaceScreen(Screen.Detail(item))
     }
 
     private suspend fun readGoogle() {
-        runCatching { io { googleData() } }.onSuccess { data -> state.update { it.copy(google = data) } }
+        val gen = sessionGen
+        runCatching { io { googleData() } }.onSuccess { data ->
+            if (gen == sessionGen) state.update { it.copy(google = data) }
+        }
     }
 
     fun google(cmd: String, token: String? = null) {
         if (blocked()) return
         if (state.value.googleBusy) return
+        val gen = sessionGen
+        val effective = if (cmd == "sync") "sync:force" else cmd
         state.update { it.copy(googleBusy = true, googleError = "") }
-        viewModelScope.launch {
+        googleJob = viewModelScope.launch {
             try {
-                io { syncGoogle(app, cmd, token) }
+                io { syncGoogle(app, effective, token) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                val message = if (e is uniffi.lumus_core.LumusException) e.message else null
+                if (gen != sessionGen) return@launch
+                val message = if (e is LumusException) e.message else null
                 val error = message ?: "Chưa đồng bộ được. Kiểm tra kết nối và quyền Google Calendar."
                 state.update { it.copy(googleError = error, message = error) }
             } finally {
-                readGoogle()
-                loadPersonal()
-                state.update { it.copy(googleBusy = false) }
+                if (gen == sessionGen) {
+                    readGoogle()
+                    loadPersonal()
+                    state.update { it.copy(googleBusy = false) }
+                }
             }
         }
     }
@@ -526,27 +822,36 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         syncChanges()
     }
 
-    fun syncChanges(change: ChangeInfo? = null, action: ChangeAction? = null): Job = viewModelScope.launch {
-        if (sampling) return@launch
-        changesLock.lock()
-        try {
-            if (change != null) state.update { it.copy(applying = true) }
-            val list = io { if (change != null && action != null) changeAction(change.id, action) else scanChanges() }
-            if (list != state.value.changes || change != null) {
-                state.update { it.copy(changes = list) }
-                loadPersonal()
-                loadLessons()
-                state.value.selectedDay?.let { showCalendar(it, force = true) }
-                val cached = io { cachedExams() }
-                state.update { it.copy(exams = cached ?: it.exams?.copy(rows = emptyList(), hidden = emptyList())) }
+    fun syncChanges(change: ChangeInfo? = null, action: ChangeAction? = null): Job {
+        val job = viewModelScope.launch {
+            if (sampling) return@launch
+            val gen = sessionGen
+            changesLock.lock()
+            try {
+                if (gen != sessionGen) return@launch
+                if (change != null) state.update { it.copy(applying = true) }
+                val list = io { if (change != null && action != null) changeAction(change.id, action) else scanChanges() }
+                if (gen != sessionGen) return@launch
+                if (list != state.value.changes || change != null) {
+                    state.update { it.copy(changes = list) }
+                    loadPersonal()
+                    loadLessons()
+                    state.value.selectedDay?.let { showCalendar(it, force = true) }
+                    val cached = io { cachedExams() }
+                    if (gen == sessionGen) state.update { it.copy(exams = cached ?: it.exams?.copy(rows = emptyList(), hidden = emptyList())) }
+                }
+            } catch (e: LumusException) {
+                if (gen == sessionGen) {
+                    say(e.message ?: "Không cập nhật được lịch.")
+                    if (change != null) syncChanges()
+                }
+            } finally {
+                if (gen == sessionGen) state.update { it.copy(applying = false) }
+                changesLock.unlock()
             }
-        } catch (e: LumusException) {
-            say(e.message ?: "Không cập nhật được lịch.")
-            if (change != null) syncChanges()
-        } finally {
-            state.update { it.copy(applying = false) }
-            changesLock.unlock()
         }
+        changesJob = job
+        return job
     }
 
     // Exams
@@ -554,21 +859,24 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun loadExams(refresh: Boolean) {
         if (sampling) return
         if (examJob?.isActive == true) return
-        examJob = viewModelScope.launch { refreshExams(refresh) }
+        val gen = sessionGen
+        examJob = viewModelScope.launch { refreshExams(refresh, gen) }
     }
 
-    private suspend fun refreshExams(refresh: Boolean) {
+    private suspend fun refreshExams(refresh: Boolean, gen: Long) {
         state.update { it.copy(examsLoading = true) }
         try {
             if (!refresh && state.value.exams == null) {
                 val cached = io { cachedExams() }
-                if (cached != null) state.update { it.copy(exams = cached) }
+                if (gen == sessionGen && cached != null) state.update { it.copy(exams = cached) }
             }
             val book = io { exams(refresh) }
-            state.update { it.copy(exams = book, examsLoading = false) }
+            if (gen == sessionGen) state.update { it.copy(exams = book, examsLoading = false) }
         } catch (e: LumusException) {
-            state.update { it.copy(examsLoading = false) }
-            fail(e)
+            if (gen == sessionGen) {
+                state.update { it.copy(examsLoading = false) }
+                fail(e)
+            }
         }
     }
 
@@ -604,17 +912,20 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun loadNews(refresh: Boolean) {
         if (sampling) return
         if (state.value.newsLoading || newsJob?.isActive == true) return
+        val gen = sessionGen
         newsJob = viewModelScope.launch {
             state.update { it.copy(newsLoading = true) }
             if (state.value.news == null) {
                 val cached = io { cachedNews(state.value.newsQuery) }
-                if (cached.posts.isNotEmpty()) state.update { it.copy(news = cached) }
+                if (gen == sessionGen && cached.posts.isNotEmpty()) state.update { it.copy(news = cached) }
             }
             var book = fetchNews { news(refresh, it) }
+            if (gen != sessionGen) return@launch
             state.update { it.copy(news = book) }
             // The first pages arrive one by one, as on the desktop.
             while (book.pages in 1u until book.initial && !book.end && book.error == null) {
                 book = fetchNews { newsMore(it) }
+                if (gen != sessionGen) return@launch
                 state.update { it.copy(news = book) }
             }
             state.update { it.copy(newsLoading = false) }
@@ -625,8 +936,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun moreNews() = viewModelScope.launch {
         if (blocked()) return@launch
         if (state.value.newsLoading) return@launch
+        val gen = sessionGen
         state.update { it.copy(newsLoading = true) }
         val book = fetchNews { newsMore(it) }
+        if (gen != sessionGen) return@launch
         state.update { it.copy(news = book, newsLoading = false) }
         syncChanges()
     }
@@ -638,8 +951,23 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun searchNews(query: String) {
-        if (sampling) return
         state.update { it.copy(newsQuery = query) }
+        if (sampling) {
+            val sampleNews = samples?.news ?: return
+            val key = searchKey(query)
+            val matches: (uniffi.lumus_core.NewsPost) -> Boolean = { p ->
+                key.isEmpty() || key in searchKey(p.title) || key in searchKey(p.topic)
+            }
+            state.update {
+                it.copy(
+                    news = sampleNews.copy(
+                        posts = sampleNews.posts.filter(matches),
+                        saved = sampleNews.saved.filter(matches),
+                    ),
+                )
+            }
+            return
+        }
         // Filtering reads the kept posts only; the feed is downloaded once per refresh.
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
@@ -668,34 +996,39 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun bookmark(link: String) = newsChange { newsBookmark(link) }
     fun ignore(link: String) = newsChange { newsIgnore(link) }
 
-    fun remind(link: String) = viewModelScope.launch {
-        if (blocked()) return@launch
-        try {
-            val r = io { newsReminder(link) }
-            // One open date is picked for the student; a missing time is left for them, as on the desktop.
-            val first = r.hints.filter { !it.expired }.singleOrNull()
-            val due = first?.let { "${it.time} ${it.date}".trim() }.orEmpty()
-            state.update { it.copy(scan = null) }
-            go(Screen.Task(blankTask(due).copy(title = r.title, source = r.link, topic = r.title), r))
-            // The article names no date: read its PDF attachments, with OCR for scans.
-            if (r.hints.isEmpty()) scanAttachments(link)
-        } catch (e: LumusException) {
-            fail(e)
+    fun remind(link: String) {
+        if (blocked()) return
+        val gen = sessionGen
+        remindJob?.cancel()
+        remindJob = viewModelScope.launch {
+            try {
+                val r = io { newsReminder(link) }
+                if (gen != sessionGen) return@launch
+                // One open date is picked for the student; a missing time is left for them, as on the desktop.
+                val first = r.hints.filter { !it.expired }.singleOrNull()
+                val due = first?.let { "${it.time} ${it.date}".trim() }.orEmpty()
+                state.update { it.copy(scan = null) }
+                go(Screen.Task(blankTask(due).copy(title = r.title, source = r.link, topic = r.title), r))
+                // The article names no date: read its PDF attachments, with OCR for scans.
+                if (r.hints.isEmpty()) scanAttachments(link, gen)
+            } catch (e: LumusException) {
+                if (gen == sessionGen) fail(e)
+            }
         }
     }
 
-    private suspend fun scanAttachments(link: String) = coroutineScope {
+    private suspend fun scanAttachments(link: String, gen: Long) = coroutineScope {
         state.update { it.copy(scan = Scan(link, "Đang kiểm tra tệp đính kèm…")) }
         val poll = launch {
             while (true) {
                 delay(400)
                 val text = io { newsScanProgress() }
-                state.update { s -> s.copy(scan = s.scan?.takeIf { it.link == link }?.copy(progress = text)) }
+                if (gen == sessionGen) state.update { s -> s.copy(scan = s.scan?.takeIf { it.link == link }?.copy(progress = text)) }
             }
         }
         val result = io { newsScan(link) }
         poll.cancel()
-        state.update { s ->
+        if (gen == sessionGen) state.update { s ->
             s.copy(scan = s.scan?.takeIf { it.link == link }?.copy(progress = null, hints = result.hints, notice = result.notice))
         }
     }
@@ -718,23 +1051,31 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     /** Swaps the real screens for the sample set; [then] runs once it is showing. */
     fun startSample(then: () -> Unit = {}) {
-        if (sampling) return then()
-        listOf(refreshJob, examJob, newsJob, searchJob, catalogJob, subjectJob, calendarJob).forEach { it?.cancel() }
+        if (sampling || startingSample) return then()
+        startingSample = true
+        listOf(
+            refreshJob, examJob, newsJob, searchJob, catalogJob, subjectJob, calendarJob,
+            googleJob, downloadJob, changesJob, remindJob, loginJob, submitJob,
+        ).forEach { it?.cancel() }
         viewModelScope.launch {
-            val d = io { sampleData() }
-            val ahead = io { sampleLessons(java.time.LocalDate.now().toString(), 2u) }
-            val before = state.value
-            real = before.copy(loading = false, examsLoading = false, newsLoading = false, subjectsLoading = false, subjectLoading = false, tour = null)
-            realBack = back.toList()
-            back.clear()
-            samples = d
-            state.value = UiState(
-                sample = true, faculties = before.faculties, sites = d.sites,
-                studies = uniffi.lumus_core.StudiesInfo(before.faculties.firstOrNull()?.key, null, null, true),
-                agenda = d.deadlines, inbox = Inbox(d.notices), exams = d.exams, news = d.news, subjects = d.subjects,
-                portal = d.portal, lessonsAhead = ahead,
-            )
-            then()
+            try {
+                val d = io { sampleData() }
+                val ahead = io { sampleLessons(java.time.LocalDate.now().toString(), 2u) }
+                val before = state.value
+                real = before.copy(loading = false, examsLoading = false, newsLoading = false, subjectsLoading = false, subjectLoading = false, tour = null)
+                realBack = back.toList()
+                back.clear()
+                samples = d
+                state.value = UiState(
+                    sample = true, faculties = before.faculties, sites = d.sites,
+                    studies = uniffi.lumus_core.StudiesInfo(before.faculties.firstOrNull()?.key, null, null, true),
+                    agenda = d.deadlines, inbox = Inbox(d.notices), exams = d.exams, news = d.news, subjects = d.subjects,
+                    portal = d.portal, lessonsAhead = ahead,
+                )
+                then()
+            } finally {
+                startingSample = false
+            }
         }
     }
 
@@ -883,6 +1224,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun newTask() {
+        if (blocked()) return
         val due = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
         go(Screen.Task(blankTask("23:59 $due")))
     }
@@ -964,21 +1306,24 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun loadSubjects(online: Boolean) {
         if (sampling) return
         if (catalogJob?.isActive == true) return
-        catalogJob = viewModelScope.launch { refreshSubjects(online) }
+        val gen = sessionGen
+        catalogJob = viewModelScope.launch { refreshSubjects(online, gen) }
     }
 
-    private suspend fun refreshSubjects(online: Boolean) {
+    private suspend fun refreshSubjects(online: Boolean, gen: Long = sessionGen) {
         state.update { it.copy(subjectsLoading = true) }
         try {
             if (online && state.value.subjects == null) {
                 val cached = io { subjects(false) }
-                if (cached.subjects.isNotEmpty()) state.update { it.copy(subjects = cached) }
+                if (gen == sessionGen && cached.subjects.isNotEmpty()) state.update { it.copy(subjects = cached) }
             }
             val list = io { subjects(online) }
-            state.update { it.copy(subjects = list, subjectsLoading = false) }
+            if (gen == sessionGen) state.update { it.copy(subjects = list, subjectsLoading = false) }
         } catch (e: LumusException) {
-            state.update { it.copy(subjectsLoading = false) }
-            fail(e)
+            if (gen == sessionGen) {
+                state.update { it.copy(subjectsLoading = false) }
+                fail(e)
+            }
         }
     }
 
@@ -986,23 +1331,26 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun setEnded(info: SubjectInfo) = viewModelScope.launch {
         if (blocked()) return@launch
+        val gen = sessionGen
         try {
             io { subjectSetEnded(info.id, !info.ended) }
+            if (gen != sessionGen) return@launch
             loadLessons()
             state.value.selectedDay?.let { showCalendar(it, force = true) }
-            refreshSubjects(false)
-        } catch (e: LumusException) { fail(e) }
+            refreshSubjects(false, gen)
+        } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
     }
 
     fun schoolDocument(curriculum: Boolean, open: (String) -> Unit) = viewModelScope.launch {
         if (blocked()) return@launch
         if (state.value.pdfLoading) return@launch
+        val gen = sessionGen
         state.update { it.copy(pdfLoading = true) }
         try {
             val path = io { schoolPdf(curriculum) }
-            if (state.value.screen == Screen.Home && state.value.tab == (if (curriculum) Tab.SUBJECTS else Tab.EXAMS)) open(path)
-        } catch (e: LumusException) { fail(e) }
-        finally { state.update { it.copy(pdfLoading = false) } }
+            if (gen == sessionGen && state.value.screen == Screen.Home && state.value.tab == (if (curriculum) Tab.SUBJECTS else Tab.EXAMS)) open(path)
+        } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
+        finally { if (gen == sessionGen) state.update { it.copy(pdfLoading = false) } }
     }
 
     fun chooseTerm(term: String?) = state.update { it.copy(subjectTerm = term) }
@@ -1013,50 +1361,64 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             state.update { it.copy(subject = samples?.details?.firstOrNull { d -> d.id == info.id }, subjectLoading = false) }
             return
         }
+        val gen = sessionGen
         state.update { it.copy(subject = null, subjectLoading = true) }
         go(Screen.Subject(info))
         subjectJob?.cancel()
         subjectJob = viewModelScope.launch {
             try {
                 val detail = io { subjectDetail(info.id) }
+                if (gen != sessionGen) return@launch
                 state.update { it.copy(subject = detail, subjectLoading = false) }
                 val contacts = io { subjectContacts(info.id) }
+                if (gen != sessionGen) return@launch
                 state.update { ui ->
                     ui.copy(subject = ui.subject?.copy(teachers = contacts.teachers, errors = contacts.errors))
                 }
             } catch (e: LumusException) {
-                state.update { it.copy(subjectLoading = false) }
-                fail(e)
+                if (gen == sessionGen) {
+                    state.update { it.copy(subjectLoading = false) }
+                    fail(e)
+                }
             }
         }
     }
 
     /** Downloads a document unless it is already on the phone, then hands back its path. */
-    fun download(index: UInt, open: (String) -> Unit) = viewModelScope.launch {
-        if (blocked()) return@launch
-        if (state.value.downloading != null) return@launch
-        val id = state.value.subject?.id ?: return@launch
-        state.update { it.copy(downloading = id to index) }
-        try {
-            val detail = io { subjectDownload(id, index) }
-            if ((state.value.screen as? Screen.Subject)?.info?.id != id) return@launch
-            state.update { it.copy(subject = detail) }
-            detail.docs.firstOrNull { it.index == index }?.path?.let(open)
-        } catch (e: LumusException) {
-            fail(e)
-        } finally {
-            progress.value = null
-            state.update { it.copy(downloading = null) }
+    fun download(index: UInt, open: (String) -> Unit) {
+        if (blocked()) return
+        if (state.value.downloading != null) return
+        val id = state.value.subject?.id ?: return
+        val gen = sessionGen
+        downloadJob = viewModelScope.launch {
+            state.update { it.copy(downloading = id to index) }
+            try {
+                val detail = io { subjectDownload(id, index) }
+                if (gen != sessionGen) return@launch
+                if ((state.value.screen as? Screen.Subject)?.info?.id != id) return@launch
+                state.update { it.copy(subject = detail) }
+                refreshSubjects(false, gen)
+                detail.docs.firstOrNull { it.index == index }?.path?.let(open)
+            } catch (e: LumusException) {
+                if (gen == sessionGen) fail(e)
+            } finally {
+                progress.value = null
+                if (gen == sessionGen) state.update { it.copy(downloading = null) }
+            }
         }
     }
 
     fun removeDoc(index: UInt) = viewModelScope.launch {
         if (blocked()) return@launch
+        val id = state.value.subject?.id ?: return@launch
+        val gen = sessionGen
         try {
-            val detail = io { subjectRemove(index) }
+            val detail = io { subjectRemove(id, index) }
+            if (gen != sessionGen) return@launch
             state.update { it.copy(subject = detail) }
+            refreshSubjects(false, gen)
         } catch (e: LumusException) {
-            fail(e)
+            if (gen == sessionGen) fail(e)
         }
     }
 }

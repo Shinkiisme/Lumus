@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,6 +124,7 @@ private val PRIVACY = listOf(
 @Composable
 fun IntroScreen(modifier: Modifier, model: LumusModel) {
     var page by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = page > 0) { page-- }
     val (title, copy) = SLIDES[page]
     Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.Center) {
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

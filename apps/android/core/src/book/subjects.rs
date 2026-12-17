@@ -88,9 +88,13 @@ fn term_name(term: Option<Term>) -> String {
 /// The courses of the signed-in Courses sites. `online` asks the sites again; otherwise the kept list.
 #[uniffi::export]
 pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
+    let ep = crate::account::epoch();
     let studies = Studies::saved();
     let sites = crate::synced_sites(&studies, &crate::saved_off());
     let data = catalog(sites, online)?;
+    if crate::account::epoch() != ep {
+        return Err("Tài khoản vừa thay đổi. Hãy tải lại.".into());
+    }
     let ended = Ended::load()?;
     let list = SubjectList {
         subjects: data
@@ -324,11 +328,20 @@ pub fn subject_download(
 
 /// Deletes the phone's copy of a document.
 #[uniffi::export]
-pub fn subject_remove(index: u32) -> std::result::Result<SubjectDetail, LumusError> {
+pub fn subject_remove(
+    subject: String,
+    index: u32,
+) -> std::result::Result<SubjectDetail, LumusError> {
     let item = chosen(index)?;
+    if id(&item.subject) != subject {
+        return Err("Môn học đã đổi.".into());
+    }
     remove_copy(&item.doc, &item.doc.dir(&item.subject))?;
     let mut book = guard();
-    let b = book.as_mut().unwrap();
+    let b = book.as_mut().ok_or("Môn học đã đổi.")?;
+    if b.open.as_ref().is_none_or(|(s, _)| id(s) != subject) {
+        return Err("Môn học đã đổi.".into());
+    }
     b.data
         .local
         .retain(|r| !(r.subject.same(&item.subject) && r.doc.key == item.doc.key));
@@ -338,7 +351,7 @@ pub fn subject_remove(index: u32) -> std::result::Result<SubjectDetail, LumusErr
     {
         detail.docs.retain(|d| d.key != item.doc.key);
     }
-    Ok(info(b).unwrap())
+    info(b).ok_or_else(|| "Môn học đã đổi.".into())
 }
 
 #[uniffi::export]

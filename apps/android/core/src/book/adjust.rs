@@ -9,6 +9,7 @@ pub struct ChangeInfo {
     pub quote: String,
     pub link: String,
     pub applied: bool,
+    pub missing_time: bool,
 }
 
 #[derive(Clone, Copy, uniffi::Enum)]
@@ -16,6 +17,7 @@ pub enum ChangeAction {
     Accept,
     Dismiss,
     Undo,
+    Acknowledge,
 }
 
 const ERROR: &str = "Không lưu được thay đổi lịch.";
@@ -81,9 +83,15 @@ fn update(
     if let Some((id, action)) = action {
         let a = next.changes.iter_mut().find(|a| a.id == id).ok_or(STALE)?;
         match (action, a.state) {
-            (ChangeAction::Accept, State::Pending) => a.state = State::Applied,
+            (ChangeAction::Accept, State::Pending) => {
+                if a.missing_time() {
+                    return Err("Thông báo chưa ghi rõ giờ. Mở bài gốc để kiểm tra.");
+                }
+                a.state = State::Applied;
+            }
             (ChangeAction::Dismiss, State::Pending) => a.state = State::Dismissed,
             (ChangeAction::Undo, State::Applied) => a.state = State::Dismissed,
+            (ChangeAction::Acknowledge, State::Applied) => a.auto = false,
             _ => return Err(STALE),
         }
         if a.kind == Kind::Due && !matches!(action, ChangeAction::Dismiss) {
@@ -131,7 +139,7 @@ fn update(
     Ok(next
         .changes
         .iter()
-        .filter(|a| a.state != State::Dismissed)
+        .filter(|a| a.state == State::Pending || (a.state == State::Applied && a.auto))
         .filter(|a| {
             a.kind != Kind::Due
                 || entries
@@ -152,6 +160,7 @@ fn update(
             quote: a.quote.clone(),
             link: a.link.clone(),
             applied: a.state == State::Applied,
+            missing_time: a.missing_time(),
         })
         .collect())
 }

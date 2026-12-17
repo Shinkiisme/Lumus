@@ -179,10 +179,14 @@ pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {
         .iter()
         .all(|s| crate::login::saved(*s).ok().flatten().is_none());
     if due && !login {
+        let ep = crate::account::epoch();
         let faculty = studies.faculty.map_or("", |f| f.key);
         let program = studies.program.map_or("", |p| p.key);
         let result = load(sites, faculty, program);
         let now = Local::now().naive_local();
+        if crate::account::epoch() != ep {
+            return Err("Tài khoản vừa thay đổi. Hãy tải lại.".into());
+        }
         let mut book = guard();
         let Some((p, state)) = book.as_mut().filter(|(p, _)| *p == profile) else {
             return Err("Hồ sơ học tập vừa đổi. Hãy tải lại.".into());
@@ -224,6 +228,8 @@ pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {
     };
     if login {
         state.status = Some(LOGIN);
+        state.slots.clear();
+        state.merge_portal();
     } else if state.status == Some(LOGIN) {
         state.status = None;
     }
@@ -272,6 +278,9 @@ pub fn exam_time(key: String, input: String) -> std::result::Result<bool, LumusE
     let Some(at) = typed(input.trim()) else {
         return Ok(false);
     };
+    if at < Local::now().naive_local() {
+        return Err("Giờ thi phải ở trong tương lai.".into());
+    }
     exam_choose(key, format!("@{}", at.format(FORMAT)))?;
     Ok(true)
 }

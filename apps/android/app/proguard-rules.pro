@@ -4,3 +4,5 @@
 -keep class uniffi.** { *; }
 -dontwarn java.awt.*
 -keep class cz.adaptech.tesseract4android.** { *; }
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }

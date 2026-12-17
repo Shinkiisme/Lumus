@@ -97,14 +97,16 @@ val buildRustCore = tasks.register<Exec>("buildRustCore") {
 }
 // Bindings come from a host build: the Android libraries are stripped of UniFFI metadata.
 val bindRustCore = tasks.register<Exec>("bindRustCore") {
+    mustRunAfter(buildRustCore)
     val out = layout.buildDirectory.dir("generated/rust/kotlin")
+    val lib = System.mapLibraryName("lumus_core")
     inputs.files(coreInputs)
     outputs.dir(out)
     workingDir = core
     commandLine(
         "sh", "-c",
         "cargo build -q --lib && cargo run -q --features uniffi/cli --bin uniffi-bindgen -- generate --no-format " +
-            "--library target/debug/liblumus_core.so --language kotlin --out-dir \"$1\"",
+            "--library \"target/debug/$lib\" --language kotlin --out-dir \"$1\"",
         "sh", out.get().asFile.path,
     )
 }
@@ -129,4 +131,5 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

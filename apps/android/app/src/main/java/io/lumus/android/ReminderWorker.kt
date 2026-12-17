@@ -9,13 +9,15 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.lumus_core.LumusException
+import uniffi.lumus_core.runAlarmReminders
 import uniffi.lumus_core.runReminders
 
 /** One reminder pass, the same one the desktop timer runs. */
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val alarm = inputData.getBoolean("alarm", false)
         try {
-            runReminders()
+            if (alarm) runAlarmReminders() else runReminders()
         } catch (e: LumusException) {
             // A failed pass leaves its state unsaved, so the next period retries it.
             Log.w("Lumus", "Reminder pass failed: ${e.message}")

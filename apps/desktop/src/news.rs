@@ -549,8 +549,13 @@ pub(super) fn saved_intake() -> Option<i32> {
 }
 // The intake year from the student number ("24123456" is 2024) the Courses accounts sign in with.
 pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
+    Ok(detect_with_status(sites)?.0)
+}
+
+pub(super) fn detect_with_status(sites: Vec<Site>) -> Result<(Option<i32>, bool)> {
     let client = crate::client()?;
     let mut year = None;
+    let mut answered = false;
     for site in sites {
         let Ok(Some(token)) = crate::login::saved(site) else {
             continue;
@@ -558,11 +563,12 @@ pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
         let Ok(info) = crate::site_data(site, &client, &token, false) else {
             continue;
         };
+        answered = true;
         if crate::check(&info).is_ok()
             && let Some(found) = intake(&info)
         {
             if year.is_some_and(|y| y != found) {
-                return Ok(None);
+                return Ok((None, true));
             }
             year = Some(found);
         }
@@ -574,7 +580,7 @@ pub(super) fn detect(sites: Vec<Site>) -> Result<Option<i32>> {
     {
         eprintln!("Không lưu được khoá học.");
     }
-    Ok(year)
+    Ok((year, answered))
 }
 
 impl Post {

@@ -22,6 +22,48 @@ class InboxStore(context: Context) {
     private val prefs = context.getSharedPreferences("inbox", Context.MODE_PRIVATE)
 
     @Synchronized
+    fun clear() {
+        check(prefs.edit().clear().commit())
+    }
+
+    @Synchronized
+    fun pruneAccountNotices() {
+        fun isAccountNotice(n: NoticeInfo): Boolean = n.kind.contains("thi") ||
+            listOf(
+                "https://courses.fit.hcmus.edu.vn/",
+                "https://courses.hcmus.edu.vn/",
+                "https://courses.ctda.hcmus.edu.vn/",
+            ).any { n.link.startsWith(it) } ||
+            listOf("FIT", "HCMUS", "CTĐA").any { site ->
+                n.body.lines().getOrNull(1)?.let { line ->
+                    line.startsWith("$site, ") || line.startsWith("$site · ")
+                } == true
+            }
+        val read = prefs.getStringSet("read", null).orEmpty().toMutableSet()
+        val deleted = prefs.getStringSet("deleted", null).orEmpty().toMutableSet()
+        val pinned = prefs.getStringSet("pins", null).orEmpty().map {
+            val a = JSONArray(it)
+            NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4))
+        }.filter { n ->
+            val remove = isAccountNotice(n)
+            if (remove) {
+                val key = noticeKey(n)
+                read.remove(key)
+                deleted.remove(key)
+            }
+            !remove
+        }
+        val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content)).toString() }.toSet()
+        check(
+            prefs.edit()
+                .putStringSet("read", read)
+                .putStringSet("deleted", deleted)
+                .putStringSet("pins", pins)
+                .commit(),
+        )
+    }
+
+    @Synchronized
     fun update(action: NoticeAction? = null, selection: List<NoticeInfo> = emptyList()): Inbox {
         val read = prefs.getStringSet("read", null).orEmpty().toMutableSet()
         val deleted = prefs.getStringSet("deleted", null).orEmpty().toMutableSet()

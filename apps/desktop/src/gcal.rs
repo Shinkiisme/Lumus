@@ -363,7 +363,7 @@ fn ongoing_exam(item: &Value, now: NaiveDateTime) -> bool {
                 end > now && end - Span::minutes(EXAM_MINUTES) <= now
             })
 }
-fn lock() -> Result<fs::File> {
+pub(crate) fn lock() -> Result<fs::File> {
     let dir = platform::data_dir();
     fs::create_dir_all(&dir).map_err(|_| OFFLINE)?;
     let file = fs::File::options()

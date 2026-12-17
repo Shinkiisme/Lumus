@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.activity.compose.BackHandler
 import uniffi.lumus_core.ChangeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,9 +79,10 @@ fun now(): Long {
 
 /** Moodle deadlines and personal tasks, as the desktop lists them together. */
 fun allDeadlines(ui: UiState, now: Long): List<Deadline> {
+    val today = studyDay(now)
     val personal = ui.personal.mapNotNull(::asDeadline)
-        // Finished tasks drop off once their day is over, like the desktop's list.
-        .filter { it.due > now || (it.status != DeadlineStatus.SUBMITTED && dayOf(it.due) == dayOf(now)) }
+        // Finished tasks drop off once their study day ends, like the desktop's list.
+        .filter { it.due > now || (it.status != DeadlineStatus.SUBMITTED && studyDay(it.due) == today) }
     return ui.agenda?.items.orEmpty() + personal
 }
 
@@ -181,9 +183,11 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val now = now()
     val today = dayOf(now)
     val tomorrow = today.plusDays(1)
+    val studyToday = studyDay(now)
+    val studyTomorrow = studyToday.plusDays(1)
     val open = allDeadlines(ui, now).filter { it.status != DeadlineStatus.SUBMITTED }.sortedBy { it.due }
-    val dueToday = open.filter { agendaDay(it.due, today) == today }
-    val dueTomorrow = open.filter { agendaDay(it.due, today) == tomorrow }
+    val dueToday = open.filter { studyDay(it.due) == studyToday }
+    val dueTomorrow = open.filter { studyDay(it.due) == studyTomorrow }
     val next = dueToday.firstOrNull { it.due > now }
     val exams = ui.exams?.rows.orEmpty().filter { it.at != null }
     fun examsOn(d: LocalDate) = exams.filter { dayOf(it.at!!) == d }
@@ -224,9 +228,14 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                             if (change.quote.isNotBlank()) Muted(change.quote, maxLines = 4)
                             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (change.applied) {
-                                    LButton("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, kind = Kind.Tint, enabled = !ui.applying)
+                                    LButton("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, kind = Kind.Tint, enabled = !ui.applying)
+                                    LButton("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, kind = Kind.Quiet, enabled = !ui.applying)
                                 } else {
-                                    LButton("Áp dụng", { model.syncChanges(change, ChangeAction.ACCEPT) }, kind = Kind.Tint, enabled = !ui.applying)
+                                    if (change.missingTime) {
+                                        Muted("Thiếu giờ cụ thể — xem bài gốc", Modifier.padding(vertical = 8.dp), small = true)
+                                    } else {
+                                        LButton("Áp dụng", { model.syncChanges(change, ChangeAction.ACCEPT) }, kind = Kind.Tint, enabled = !ui.applying)
+                                    }
                                     LButton("Bỏ qua", { model.syncChanges(change, ChangeAction.DISMISS) }, kind = Kind.Quiet, enabled = !ui.applying)
                                 }
                                 if (change.link.startsWith("https://")) LButton("Xem nguồn", { openLink(context, change.link) }, kind = Kind.Quiet)
@@ -327,9 +336,9 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             signIn(ui, model)
             item("grouping") {
-                Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1; app.deadlineGrouped = grouped })
+                Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1; if (!ui.sample) app.deadlineGrouped = grouped })
             }
-            item("status") { StatusFilters(found.filter { it.due > now }, status) { status = it; app.deadlineStatus = it } }
+            item("status") { StatusFilters(found.filter { it.due > now }, status) { status = it; if (!ui.sample) app.deadlineStatus = it } }
             if (list.isEmpty() && !ui.loading) {
                 item(key = "empty") { Empty("hourglass", if (query.isEmpty() && status == null) "Không có hạn nộp nào sắp tới." else "Không tìm thấy kết quả.") }
             }
@@ -386,6 +395,10 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 return@LazyColumn
             }
             if (book.refreshed > 0) item(key = "sync") { Summary(syncText(book.refreshed, now)) }
+            if (book.login) {
+                item(key = "login-note") { Banner("Đăng nhập Courses để lấy lịch thi các môn bạn đang học.") }
+                signIn(ui, model)
+            }
             book.status?.let { status ->
                 item(key = "status") {
                     if (book.retry) Banner(status, "Thử lại", error = true) { model.loadExams(true) }
@@ -542,6 +555,7 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
 @Composable
 fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
+    BackHandler(enabled = ui.newsQuery.isNotEmpty()) { model.searchNews("") }
     val book = ui.news
     val posts = when (ui.newsFilter) {
         NewsFilter.SAVED -> book?.saved.orEmpty()
@@ -591,6 +605,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             book?.error?.let { item(key = "error") { Box(side) { Banner(it, "Thử lại", error = true) { model.loadNews(true) } } } }
+            book?.notice?.let { item(key = "notice") { Box(side) { Banner(it) } } }
             if (book == null) {
                 item(key = "loading") {
                     Column {

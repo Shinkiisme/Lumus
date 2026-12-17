@@ -180,6 +180,8 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
                     WebView(context).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         // Leave room for the login form and CAPTCHA on narrow screens.
                         settings.useWideViewPort = true
                         val metrics = resources.displayMetrics

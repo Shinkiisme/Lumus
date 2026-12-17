@@ -103,6 +103,7 @@ class AndroidHost(context: Context) : Host {
 
     // Rust serializes PDF sessions and closes each one even on cancellation.
     private var renderer: PdfRenderer? = null
+    private var pdfFd: ParcelFileDescriptor? = null
     private var engine: TessBaseAPI? = null
 
     override fun downloadProgress(subject: String, index: UInt, bytes: ULong, total: ULong) {
@@ -114,23 +115,26 @@ class AndroidHost(context: Context) : Host {
         engine = null
         renderer?.close()
         renderer = null
+        runCatching { pdfFd?.close() }
+        pdfFd = null
     }
 
     override fun pdfText(pdf: ByteArray, pages: UInt): String? = try {
+        closePdf()
         val file = File.createTempFile("attachment", ".pdf", app.cacheDir)
+        var fd: ParcelFileDescriptor? = null
         val doc = try {
             file.writeBytes(pdf)
-            val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-            try {
-                PdfRenderer(fd)
-            } catch (e: Exception) {
-                fd.close()
-                throw e
-            }
+            fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            PdfRenderer(fd)
+        } catch (e: Exception) {
+            runCatching { fd?.close() }
+            throw e
         } finally {
             // The open descriptor keeps the data available until closePdf.
             file.delete()
         }
+        pdfFd = fd
         renderer = doc
         (0 until minOf(doc.pageCount, pages.toInt())).joinToString("") { i ->
             val text = if (Build.VERSION.SDK_INT >= 35) {
@@ -159,8 +163,10 @@ class AndroidHost(context: Context) : Host {
                 }
             }
             doc.openPage(index).use { p ->
-                val scale = 3508f / maxOf(p.width, p.height)
-                val bitmap = Bitmap.createBitmap((p.width * scale).toInt(), (p.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                val scale = 3508f / maxOf(p.width, p.height).coerceAtLeast(1)
+                val w = (p.width * scale).toInt().coerceAtLeast(1)
+                val h = (p.height * scale).toInt().coerceAtLeast(1)
+                val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 try {
                     bitmap.eraseColor(Color.WHITE)
                     p.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
@@ -172,6 +178,9 @@ class AndroidHost(context: Context) : Host {
             }
         } catch (e: Exception) {
             Log.w(TAG, "PDF page not readable", e)
+            null
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "PDF page out of memory", e)
             null
         }
     }

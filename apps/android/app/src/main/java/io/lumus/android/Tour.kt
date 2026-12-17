@@ -9,11 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +45,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -104,20 +110,27 @@ fun Modifier.tourSpot(spot: TourSpot): Modifier = composed {
 fun TourOverlay(step: Int, model: LumusModel) {
     val s = TOUR[step]
     val rect = TourBounds.rects[s.spot]
-    val height = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val density = LocalDensity.current
+    var measuredHeight by remember { mutableFloatStateOf(0f) }
+    val fallbackHeight = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val height = if (measuredHeight > 0f) measuredHeight else fallbackHeight
     val visible = rect?.takeIf { it.bottom > 0 && it.top < height && it.width > 0 }
     LaunchedEffect(step) {
         TourBounds.current = s.spot
         // The page may still be opening or scrolling; an element that never shows up is skipped.
         delay(1200)
-        if (TourBounds.rects[s.spot]?.let { it.bottom > 0 && it.top < height } != true) model.tourMissing(step)
+        val h = if (measuredHeight > 0f) measuredHeight else fallbackHeight
+        if (TourBounds.rects[s.spot]?.let { it.bottom > 0 && it.top < h && it.width > 0 } != true) model.tourMissing(step)
     }
     val dim = Color.Black.copy(alpha = 0.62f)
-    val density = LocalDensity.current
     val pad = with(density) { 6.dp.toPx() }
     val small = with(density) { 56.dp.toPx() }
     val navBar = WindowInsets.navigationBars.getBottom(density).toFloat()
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+    Box(
+        Modifier.fillMaxSize()
+            .onSizeChanged { measuredHeight = it.height.toFloat() }
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val path = Path().apply {
                 fillType = PathFillType.EvenOdd
@@ -163,7 +176,10 @@ fun TourOverlay(step: Int, model: LumusModel) {
 fun SampleBar(model: LumusModel) {
     Column {
         Row(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(start = Gutter, end = 4.dp),
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(start = Gutter, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

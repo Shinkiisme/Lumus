@@ -30,7 +30,9 @@ pub struct PortalInfo {
 
 fn info(data: &Data) -> PortalInfo {
     PortalInfo {
-        fetched: data.fetched,
+        fetched: chrono::DateTime::from_timestamp(data.fetched, 0)
+            .filter(|_| data.fetched > 0)
+            .map_or(0, |t| unix(t.naive_utc())),
         terms: data.terms.clone(),
         classes: data.classes.len() as u32,
     }
@@ -112,11 +114,16 @@ fn lesson_days(
                 .into_iter()
                 .map(|l| LessonInfo {
                     name: l.name.into(),
-                    details: [l.note.unwrap_or(""), l.kind, l.group, &place(l.room)]
-                        .into_iter()
-                        .filter(|s| !s.is_empty())
-                        .collect::<Vec<_>>()
-                        .join(", "),
+                    details: [
+                        l.note.filter(|_| !l.off).unwrap_or(""),
+                        l.kind,
+                        l.group,
+                        &place(l.room),
+                    ]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", "),
                     start: unix(day.and_time(l.start)),
                     end: unix(day.and_time(l.end)),
                     off: l.off,

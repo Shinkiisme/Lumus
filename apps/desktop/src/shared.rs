@@ -257,6 +257,13 @@ struct Metadata {
 static METADATA: [std::sync::Mutex<Option<Metadata>>; SITES.len()] =
     [const { std::sync::Mutex::new(None) }; SITES.len()];
 
+#[cfg(lumus_mobile)]
+pub(crate) fn forget_metadata() {
+    for slot in &METADATA {
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
 fn metadata(site: Site) -> &'static std::sync::Mutex<Option<Metadata>> {
     &METADATA[SITES.iter().position(|s| *s == site).unwrap()]
 }

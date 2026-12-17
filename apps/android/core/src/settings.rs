@@ -78,7 +78,7 @@ fn preferences(s: &AlertSettings) -> Result<Preferences, LumusError> {
     p.task_hours = hours(&s.task_hours);
     p.exam_hours = hours(&s.exam_hours);
     p.keywords = s.keywords.trim().to_owned();
-    if s.quiet_start >= 24 || s.quiet_end >= 24 {
+    if s.quiet_start >= 24 || s.quiet_end >= 24 || s.quiet_start == s.quiet_end {
         return Err("Giờ yên lặng không hợp lệ.".into());
     }
     p.start = s.quiet_start;
@@ -88,10 +88,11 @@ fn preferences(s: &AlertSettings) -> Result<Preferences, LumusError> {
 
 #[uniffi::export]
 pub fn save_alert_settings(s: AlertSettings) -> Result<(), LumusError> {
-    preferences(&s)?.save()?;
     if !SYNC_CHOICES.contains(&s.sync_minutes) || s.sync_minutes < ANDROID_MINIMUM {
         return Err("Khoảng làm mới không hợp lệ.".into());
     }
+    let prefs = preferences(&s)?;
+    prefs.save()?;
     std::fs::create_dir_all(platform::config_dir())
         .ok()
         .and_then(|_| {

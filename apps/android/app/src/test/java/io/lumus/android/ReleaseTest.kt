@@ -32,6 +32,18 @@ class ReleaseTest {
         assertEquals("0.2.0" to "https://github.com/o/r/releases/tag/android-v0.2.0", latestAndroidRelease(json))
     }
 
+    @Test fun ignoresPrereleasesDraftsAndBodyMentions() {
+        val json = """[{"html_url":"https://github.com/o/r/releases/tag/android-v0.9.0-rc1","prerelease":true,
+             "assets":[{"name":"lumus-android-0.9.0-arm64-v8a.apk"}]},
+            {"html_url":"https://github.com/o/r/releases/tag/android-v0.8.0","draft":true,
+             "assets":[{"name":"lumus-android-0.8.0-arm64-v8a.apk"}]},
+            {"html_url":"https://github.com/o/r/releases/tag/v0.7.0","body":"See lumus-android-9.9.9-arm64-v8a.apk",
+             "assets":[{"name":"Lumus-0.7.0.dmg"}]},
+            {"html_url":"https://github.com/o/r/releases/tag/android-v0.2.1",
+             "assets":[{"name":"lumus-android-0.2.1-arm64-v8a.apk"}]}]"""
+        assertEquals("0.2.1" to "https://github.com/o/r/releases/tag/android-v0.2.1", latestAndroidRelease(json))
+    }
+
     @Test fun feedbackCarriesOnlyTheFiveFields() {
         val body = feedbackBody(FeedbackKind.Idea, "a&b", "", "android 0.1.0", "Android 15 X Y")
         assertEquals(5, body.split("&").size)

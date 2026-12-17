@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,11 +146,19 @@ fun GroupRow(
     leading: (@Composable () -> Unit)? = null,
     chevron: Boolean = false,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    switchState: Boolean? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                when {
+                    switchState != null && onClick != null ->
+                        Modifier.toggleable(value = switchState, role = Role.Switch, onValueChange = { onClick() })
+                    onClick != null -> Modifier.clickable(onClick = onClick)
+                    else -> Modifier
+                },
+            )
             .heightIn(min = 56.dp)
             .padding(start = Gutter, end = if (trailing != null) 8.dp else Gutter, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

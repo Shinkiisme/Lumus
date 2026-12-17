@@ -204,15 +204,27 @@ pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<(
     let info = crate::request(site, &client()?, &token, INFO, None)?;
     check(&info)?;
     crate::account(&info)?;
+    crate::account::bump_epoch();
     login::save(site, &token)?;
+    let _ = fs::remove_file(platform::data_dir().join("last-check"));
     invalidate_agenda();
+    crate::forget_metadata();
+    crate::ui::news::mobile::forget();
+    crate::ui::exams::mobile::forget();
+    crate::ui::subjects::mobile::forget();
     Ok(())
 }
 
 #[uniffi::export]
 pub fn logout(site_key: String) -> Result<()> {
-    login::logout(site(&site_key)?)?;
+    let s = site(&site_key)?;
+    crate::account::bump_epoch();
+    login::logout(s)?;
     invalidate_agenda();
+    crate::forget_metadata();
+    crate::ui::subjects::mobile::forget();
+    crate::ui::exams::mobile::forget();
+    crate::account::scrub_notices_for_site(s)?;
     Ok(())
 }
 
@@ -301,13 +313,27 @@ pub(crate) fn deadline(i: Item) -> Deadline {
             .collect(),
     }
 }
-fn visible(items: Vec<Item>) -> Vec<Deadline> {
-    let today = Local::now().date_naive();
+fn study_day(at: NaiveDateTime) -> chrono::NaiveDate {
+    use chrono::Timelike;
+    if at.hour() < 5 {
+        at.date() - chrono::Days::new(1)
+    } else {
+        at.date()
+    }
+}
+fn visible_at(items: Vec<Item>, now: NaiveDateTime) -> Vec<Deadline> {
+    let today = study_day(now);
     items
         .into_iter()
-        .filter(|i| i.due.date() >= today)
+        .filter(|i| {
+            i.due.date() >= now.date()
+                || (i.status != Status::Submitted && study_day(i.due) == today)
+        })
         .map(deadline)
         .collect()
+}
+fn visible(items: Vec<Item>) -> Vec<Deadline> {
+    visible_at(items, Local::now().naive_local())
 }
 
 // Notification links can still open older items without transferring the full archive.
@@ -323,21 +349,52 @@ pub fn cached_deadline(link: String) -> Option<Deadline> {
 // A cancelled Kotlin call can still finish its blocking HTTP requests.
 static AGENDA_VERSION: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
 
-fn invalidate_agenda() {
-    let mut version = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
-    *version += 1;
-    if cache_path().exists() {
-        let _ = crate::reminders::save(&cache_path(), &[]);
+pub(crate) fn invalidate_agenda() {
+    {
+        let mut version = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
+        *version += 1;
     }
+    let _guard = crate::reminders::AGENDA_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _ = fs::remove_file(cache_path());
 }
 
 fn cache_path() -> PathBuf {
     platform::data_dir().join("agenda.json")
 }
 
+pub(crate) fn update_cached_statuses(site: Site, updates: &[(u64, Status)]) {
+    if updates.is_empty() {
+        return;
+    }
+    let _guard = crate::reminders::AGENDA_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some((synced, mut items)) = fs::read(cache_path())
+        .ok()
+        .and_then(|bytes| agenda::unpack(&bytes))
+    {
+        let mut changed = false;
+        for item in &mut items {
+            if item.site == site
+                && let Some((_, s)) = updates.iter().find(|(id, _)| *id == item.id)
+                && item.status != *s
+            {
+                item.status = *s;
+                changed = true;
+            }
+        }
+        if changed {
+            let _ = crate::reminders::save(&cache_path(), &agenda::pack(synced, &items));
+        }
+    }
+}
+
 /// Loads every signed-in site that applies, and keeps the result for `cached_deadlines`.
 #[uniffi::export]
 pub fn deadlines() -> Result<Deadlines> {
+    let ep = crate::account::epoch();
     let version = {
         let mut version = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
         *version += 1;
@@ -364,11 +421,36 @@ pub fn deadlines() -> Result<Deadlines> {
     items.sort_by_key(Item::cursor);
     let now = Local::now().naive_local();
     // A failed site keeps nothing, so only cache a complete answer.
-    let latest = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
-    if *latest != version {
+    let latest = *AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
+    if latest != version || crate::account::epoch() != ep {
         return Err("Phiên đồng bộ đã đổi.".into());
     }
     if failures.is_empty() {
+        let _guard = crate::reminders::AGENDA_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if *AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner()) != version
+            || crate::account::epoch() != ep
+        {
+            return Err("Phiên đồng bộ đã đổi.".into());
+        }
+        if let Some((_, old_items)) = fs::read(cache_path())
+            .ok()
+            .and_then(|bytes| agenda::unpack(&bytes))
+        {
+            let known: std::collections::BTreeMap<(Site, u64, NaiveDateTime), Status> = old_items
+                .into_iter()
+                .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
+                .map(|i| ((i.site, i.id, i.due), i.status))
+                .collect();
+            for item in &mut items {
+                if item.status == Status::Pending
+                    && let Some(&status) = known.get(&(item.site, item.id, item.due))
+                {
+                    item.status = status;
+                }
+            }
+        }
         let dir = platform::data_dir();
         let _ = fs::create_dir_all(&dir);
         let _ = crate::reminders::save(&cache_path(), &agenda::pack(now, &items));
@@ -407,8 +489,13 @@ pub struct StatusUpdate {
 #[uniffi::export]
 pub fn statuses(site_key: String, ids: Vec<StatusRequest>) -> Result<Vec<StatusUpdate>> {
     let site = site(&site_key)?;
+    let ep = crate::account::epoch();
     let ids = ids.into_iter().map(|r| (r.id, r.team)).collect();
-    Ok(agenda::statuses(site, ids)?
+    let updates = agenda::statuses(site, ids)?;
+    if crate::account::epoch() == ep {
+        update_cached_statuses(site, &updates);
+    }
+    Ok(updates
         .into_iter()
         .map(|(id, s)| StatusUpdate {
             id,
@@ -421,6 +508,12 @@ pub fn statuses(site_key: String, ids: Vec<StatusRequest>) -> Result<Vec<StatusU
 #[uniffi::export]
 pub fn run_reminders() -> Result<()> {
     Ok(crate::reminders::run()?)
+}
+
+/// Exact Doze alarm wakeup pass: checks Moodle regardless of sync interval cooldown.
+#[uniffi::export]
+pub fn run_alarm_reminders() -> Result<()> {
+    Ok(crate::reminders::run_alarm()?)
 }
 
 #[derive(uniffi::Record)]
@@ -555,6 +648,25 @@ mod tests {
         assert_eq!(cached_deadline("test".into()).unwrap().id, 1);
         invalidate_agenda();
         assert!(cached_deadlines().is_none());
+        let early_morning =
+            NaiveDateTime::parse_from_str("2026-12-17 01:30", "%Y-%m-%d %H:%M").unwrap();
+        let make = |id: u64, status: Status| Item {
+            team: false,
+            site: SITES[0],
+            id,
+            title: format!("B{id}"),
+            course: "Môn".into(),
+            due: NaiveDateTime::parse_from_str("2026-12-16 23:59", "%Y-%m-%d %H:%M").unwrap(),
+            status,
+            description: String::new(),
+            links: vec![],
+            page: String::new(),
+        };
+        let kept = visible_at(
+            vec![make(1, Status::Open), make(2, Status::Submitted)],
+            early_morning,
+        );
+        assert_eq!(kept.into_iter().map(|d| d.id).collect::<Vec<_>>(), vec![1]);
         crate::ui::adjust::mobile::verify_recovery();
         let _ = fs::remove_dir_all(dir);
     }

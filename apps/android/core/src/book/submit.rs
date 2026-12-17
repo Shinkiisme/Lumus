@@ -123,6 +123,9 @@ impl SubmitReview {
         let out = send(approved, || {
             crate::login::saved(site).is_ok_and(|t| t.is_some())
         });
+        if let Some(status) = out.status {
+            crate::api::update_cached_statuses(site, &[(self.0.snap.id, status)]);
+        }
         Ok(SubmitOutcome {
             waiting_team: out.waiting_team,
             status: out.status.map(Into::into),

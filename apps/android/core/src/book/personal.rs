@@ -100,12 +100,14 @@ pub fn personal_tasks() -> std::result::Result<Vec<PersonalTask>, LumusError> {
 #[uniffi::export]
 pub fn personal_save(task: PersonalTask) -> std::result::Result<u64, LumusError> {
     let _lock = crate::ui::adjust::mobile::lock()?;
+    let _personal = lock()?;
     let mut entries = load()?;
     let title = task.title.trim().to_owned();
     let due = task.due.trim().to_owned();
     let now = Local::now().naive_local();
-    // A finished task keeps its past deadline; a new or open one needs a future one.
-    if title.is_empty() || exams::typed(&due).is_none_or(|d| d <= now && !task.done) {
+    // A finished task or an existing open task keeps its deadline; a brand-new open task needs a future one.
+    if title.is_empty() || exams::typed(&due).is_none_or(|d| d <= now && !task.done && task.id == 0)
+    {
         return Err("Nhập tên việc và hạn trong tương lai theo hh:mm dd/mm/yyyy.".into());
     }
     let id = if task.id == 0 {
@@ -140,6 +142,7 @@ pub fn personal_save(task: PersonalTask) -> std::result::Result<u64, LumusError>
 #[uniffi::export]
 pub fn personal_done(id: u64, done: bool) -> std::result::Result<(), LumusError> {
     let _lock = crate::ui::adjust::mobile::lock()?;
+    let _personal = lock()?;
     let mut entries = load()?;
     let Some(e) = entries.iter_mut().find(|e| e.id == id) else {
         return Err("Không tìm thấy việc này.".into());
@@ -151,6 +154,7 @@ pub fn personal_done(id: u64, done: bool) -> std::result::Result<(), LumusError>
 #[uniffi::export]
 pub fn personal_delete(id: u64) -> std::result::Result<(), LumusError> {
     let _lock = crate::ui::adjust::mobile::lock()?;
+    let _personal = lock()?;
     let mut entries = load()?;
     mark_removed(id)?;
     entries.retain(|e| e.id != id);
@@ -236,29 +240,38 @@ pub fn next_reminder_at(now: i64) -> Option<i64> {
     if !p.has(crate::alerts::Flag::Enabled) {
         return None;
     }
-    let mut tasks: Vec<i64> = crate::api::cached_deadlines()
-        .map(|d| {
-            d.items
-                .into_iter()
-                .filter(|i| !matches!(i.status, crate::api::DeadlineStatus::Submitted))
-                .map(|i| i.due)
-                .collect()
-        })
-        .unwrap_or_default();
-    tasks.extend(
-        items()
+    let tasks = if p.allows(Deadline, DueTask) {
+        let mut tasks: Vec<i64> = crate::api::cached_deadlines()
+            .map(|d| {
+                d.items
+                    .into_iter()
+                    .filter(|i| !matches!(i.status, crate::api::DeadlineStatus::Submitted))
+                    .map(|i| i.due)
+                    .collect()
+            })
+            .unwrap_or_default();
+        tasks.extend(
+            items()
+                .unwrap_or_default()
+                .iter()
+                .filter(|i| i.status != Status::Submitted)
+                .filter_map(|i| {
+                    chrono::TimeZone::from_local_datetime(&Local, &i.due)
+                        .earliest()
+                        .map(|d| d.timestamp())
+                }),
+        );
+        tasks
+    } else {
+        vec![]
+    };
+    let exams: Vec<i64> = if p.allows(Exams, DueExam) {
+        super::super::exams::mobile::cached_exams()
+            .map(|b| b.rows.into_iter().filter_map(|r| r.at).collect())
             .unwrap_or_default()
-            .iter()
-            .filter(|i| i.status != Status::Submitted)
-            .filter_map(|i| {
-                chrono::TimeZone::from_local_datetime(&Local, &i.due)
-                    .earliest()
-                    .map(|d| d.timestamp())
-            }),
-    );
-    let exams: Vec<i64> = super::super::exams::mobile::cached_exams()
-        .map(|b| b.rows.into_iter().filter_map(|r| r.at).collect())
-        .unwrap_or_default();
+    } else {
+        vec![]
+    };
     next_mark(now, &tasks, &p.task_hours, &exams, &p.exam_hours)
 }
 

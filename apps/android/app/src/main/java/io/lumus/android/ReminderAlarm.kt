@@ -10,6 +10,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import uniffi.lumus_core.nextReminderAt
 
 /**
@@ -18,11 +19,23 @@ import uniffi.lumus_core.nextReminderAt
  */
 class ReminderAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        // Expedited work may run while the alarm's Doze allowance lasts; ordinary jobs wait for it to end.
-        val work = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("reminder-alarm", ExistingWorkPolicy.REPLACE, work)
+        if (intent.action == null) {
+            // Expedited work may run while the alarm's Doze allowance lasts; ordinary jobs wait for it to end.
+            val work = OneTimeWorkRequestBuilder<ReminderWorker>()
+                .setInputData(workDataOf("alarm" to true))
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("reminder-alarm", ExistingWorkPolicy.REPLACE, work)
+        } else {
+            val pending = goAsync()
+            Thread {
+                try {
+                    schedule(context.applicationContext)
+                } finally {
+                    pending.finish()
+                }
+            }.start()
+        }
     }
 
     companion object {
