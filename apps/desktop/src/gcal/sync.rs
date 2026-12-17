@@ -17,6 +17,26 @@ mod tests {
             ..Default::default()
         };
         assert!(b.identify("2").is_err());
+        let row = |mark: &str, task| RowData {
+            mark: mark.into(),
+            task,
+            ..Default::default()
+        };
+        let mut b2 = Book::default();
+        for (id, r) in [
+            ("a", row("m", None)),
+            ("b", row("", None)),
+            ("c", row("m", None)),
+            ("d", row("m", Some(1))),
+        ] {
+            b2.base.insert(id.into(), r);
+        }
+        let remote = b2.base.clone();
+        let stale = b2.stale(&remote, |id| id == "c");
+        assert_eq!(stale.len(), 1);
+        assert!(stale[0].deleted);
+        b2.ignored.insert("a".into(), String::new());
+        assert_eq!(b2.stale(&remote, |_| false).len(), 1);
         assert!(b.identify("").is_err());
         let mut switched = Book {
             account: "1".into(),
@@ -122,6 +142,30 @@ pub(crate) struct RowData {
     pub(super) task: Option<u64>,
     pub(super) done: bool,
     pub(super) deleted: bool,
+}
+impl Book {
+    // Lumus-tagged events that left the wanted set; untagged and task events are never touched.
+    fn stale(
+        &self,
+        remote: &BTreeMap<String, RowData>,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Vec<RowData> {
+        self.base
+            .iter()
+            .filter(|(id, o)| {
+                !o.mark.is_empty()
+                    && o.task.is_none()
+                    && !o.deleted
+                    && remote.contains_key(*id)
+                    && !self.ignored.contains_key(*id)
+                    && !wanted(id)
+            })
+            .map(|(_, o)| RowData {
+                deleted: true,
+                ..o.clone()
+            })
+            .collect()
+    }
 }
 impl RowData {
     fn same(&self, b: &Self) -> bool {
@@ -603,6 +647,12 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         }
         s.book.pending.insert(e.id.clone(), l);
     }
+    for removal in s
+        .book
+        .stale(&remote, |id| events.iter().any(|e| e.id == id))
+    {
+        s.book.pending.insert(removal.id.clone(), removal);
+    }
     s.book
         .conflicts
         .retain(|id, _| s.book.pending.contains_key(id));
@@ -611,11 +661,13 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         if !remote.contains_key(&id) && s.book.base.contains_key(&id) {
             let url = format!("{API}/calendars/{}/events/{}", enc(&s.calendar), enc(&id));
             let (status, v) = call(&api.http, api.token, Method::GET, &url, None)?;
-            if matches!(status, 404 | 410) {
-                return Err("Không xác minh được sự kiện trên Google. Đã giữ bản trên máy.");
-            }
-            ok(status)?;
-            if v["status"] == "cancelled" {
+            if matches!(status, 404 | 410) || v["status"] == "cancelled" {
+                // Gone for good (404/410) is the same as cancelled: deleted remotely.
+                ok(if matches!(status, 404 | 410) {
+                    200
+                } else {
+                    status
+                })?;
                 let mut r = s.book.base[&id].clone();
                 r.deleted = true;
                 r.etag = v["etag"].as_str().unwrap_or_default().into();
@@ -626,6 +678,7 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         }
     }
     store(s)?;
+    let mut failed = None;
     for (id, l) in s.book.pending.clone() {
         let b = s.book.base.get(&id);
         let r = remote.get(&id);
@@ -679,7 +732,14 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         {
             continue;
         }
-        let v = api.write(s, &id, &l.etag, body)?;
+        let v = match api.write(s, &id, &l.etag, body) {
+            Ok(v) => v,
+            Err(e) => {
+                // One failing event must not block the rest.
+                failed.get_or_insert(e);
+                continue;
+            }
+        };
         if l.deleted {
             remote.remove(&id);
             s.book.base.remove(&id);
@@ -711,5 +771,5 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
             rows.push(e);
         }
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
