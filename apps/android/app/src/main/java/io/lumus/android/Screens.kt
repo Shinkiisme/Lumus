@@ -162,7 +162,15 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
             Screen.Home -> {
                 AskForNotifications()
+                val updates = (LocalContext.current.applicationContext as LumusApp).updates
+                LaunchedEffect(Unit) { updates.auto() }
                 Column(inner) {
+                    updates.latest?.let { v ->
+                        Box(Modifier.padding(horizontal = Gutter)) {
+                            val context = LocalContext.current
+                            Banner("Lumus $v đã có, bạn đang dùng ${updates.current}.", "Mở trang tải") { openLink(context, RELEASES_PAGE) }
+                        }
+                    }
                     ui.query?.let { query ->
                         Box(Modifier.padding(horizontal = Gutter)) {
                             SearchField(query, model::search, "Tìm trong ${ui.tab.label}")
@@ -433,6 +441,8 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 "Thông báo", "Mốc nhắc, giờ yên lặng và tự cập nhật",
                 onClick = { model.go(Screen.Alerts) }, leading = { Icon(icon("bell"), null) }, chevron = true,
             )
+            Hairline(start = Gutter)
+            UpdateAndFeedbackRows()
         }
     }
 }

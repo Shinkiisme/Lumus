@@ -133,6 +133,8 @@ Bản Android đang phát triển. Ứng dụng nhớ tab chính gần nhất. K
 - **Chuông** mở hộp thông báo. Chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá khỏi hộp thư. Hôm nay chỉ hiện tin gần đây chưa đọc.
 - **Cài đặt thông báo → Thay đổi lịch** cho phép theo dõi nghỉ học, học bù, đổi phòng, ca thi riêng và gia hạn việc tạo từ tin trường. Trên Hôm nay, chọn **Xem nguồn** để kiểm tra thông tin, **Áp dụng** hoặc **Bỏ qua** đề xuất. Có thể **Hoàn tác** khi lịch đã cập nhật. Nếu hạn đã được sửa bằng tay, Lumus giữ nguyên hạn đó khi hoàn tác.
 - Trong chi tiết deadline, chọn **Nộp bài** để nhập nội dung, chọn tệp, xem lại rồi **Lưu nháp** (khi bài cho phép) hoặc nộp chính thức, dùng cùng kiểm tra và xác nhận như bản desktop. Bài dùng biểu mẫu riêng hoặc FIT `fitnhom` mở bằng **Mở trên Courses**.
+- **Cài đặt → Tuỳ chọn → Tự kiểm tra bản mới** hỏi GitHub Releases mỗi ngày một lần, không gửi thông tin cá nhân. Khi có bản Android mới, Hôm nay hiện thông báo; chạm **Mở trang tải** để mở trang phát hành trong trình duyệt. Lumus không tự tải hay cài. **Kiểm tra ngay** chạy ngay khi cần.
+- **Góp ý và báo lỗi** (Cài đặt → Tuỳ chọn) gửi ghi chú, cách liên hệ tuỳ chọn, phiên bản và máy (bản Android, tên máy) tới nhà phát triển qua Google Forms. Chỉ gửi khi bạn bấm **Gửi**.
 
 ## Bắt đầu
 

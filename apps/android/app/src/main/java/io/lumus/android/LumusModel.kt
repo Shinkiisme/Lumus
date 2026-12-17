@@ -338,6 +338,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             })
             state.update { it.copy(agenda = display, loading = false, message = failed.ifEmpty { null }) }
             reopen()
+            io { ReminderAlarm.schedule(getApplication()) }
             checkStatuses(loaded)
         } catch (e: LumusException) {
             fail(e)
@@ -710,6 +711,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         } catch (e: LumusException) {
             fail(e)
         }
+        // Tasks, deadlines or alert hours may have moved: aim the exact alarm at the new nearest mark.
+        io { ReminderAlarm.schedule(getApplication()) }
     }
 
     fun newTask() {
@@ -769,6 +772,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.update { it.copy(alerts = s) }
         try {
             io { saveAlertSettings(s) }
+            io { ReminderAlarm.schedule(getApplication()) }
             syncChanges()
         } catch (e: LumusException) {
             fail(e)

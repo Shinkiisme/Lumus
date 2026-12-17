@@ -839,50 +839,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumus"
-version = "0.6.4"
-dependencies = [
- "base64 0.22.1",
- "block2 0.6.2",
- "calamine",
- "chrono",
- "core-foundation 0.10.1",
- "getrandom 0.4.4",
- "gio 0.21.5",
- "iced",
- "libc",
- "md5",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
- "objc2-pdf-kit",
- "objc2-user-notifications 0.3.2",
- "objc2-vision",
- "percent-encoding",
- "regex-lite",
- "reqwest",
- "rfd",
- "roxmltree 0.21.3",
- "rpassword",
- "security-framework",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tao",
- "tokio",
- "unicode-normalization",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "windows 0.62.2",
- "windows-registry",
- "windows-sys 0.61.2",
- "winresource",
- "wry",
-]
-
-[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2887,6 +2843,50 @@ name = "lru"
 version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
+
+[[package]]
+name = "lumus"
+version = "0.6.4"
+dependencies = [
+ "base64 0.22.1",
+ "block2 0.6.2",
+ "calamine",
+ "chrono",
+ "core-foundation 0.10.1",
+ "getrandom 0.4.4",
+ "gio 0.21.5",
+ "iced",
+ "libc",
+ "md5",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "objc2-pdf-kit",
+ "objc2-user-notifications 0.3.2",
+ "objc2-vision",
+ "percent-encoding",
+ "regex-lite",
+ "reqwest",
+ "rfd",
+ "roxmltree 0.21.3",
+ "rpassword",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tao",
+ "tokio",
+ "unicode-normalization",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "windows 0.62.2",
+ "windows-registry",
+ "windows-sys 0.61.2",
+ "winresource",
+ "wry",
+]
 
 [[package]]
 name = "malloc_buf"

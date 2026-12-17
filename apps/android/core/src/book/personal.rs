@@ -227,3 +227,66 @@ fn replay_only_moves_the_linked_unedited_task() {
     entries[0].source.clear();
     assert!(move_due(&mut entries, 7, "manual", "new").is_err());
 }
+
+/// The nearest future reminder mark (unix seconds) for deadlines, own tasks and exams, so Android
+/// can wake exactly then instead of waiting for a Doze maintenance window. None when nothing is due.
+#[uniffi::export]
+pub fn next_reminder_at(now: i64) -> Option<i64> {
+    let p = crate::alerts::Preferences::load().ok()?;
+    if !p.has(crate::alerts::Flag::Enabled) {
+        return None;
+    }
+    let mut tasks: Vec<i64> = crate::api::cached_deadlines()
+        .map(|d| {
+            d.items
+                .into_iter()
+                .filter(|i| !matches!(i.status, crate::api::DeadlineStatus::Submitted))
+                .map(|i| i.due)
+                .collect()
+        })
+        .unwrap_or_default();
+    tasks.extend(
+        items()
+            .unwrap_or_default()
+            .iter()
+            .filter(|i| i.status != Status::Submitted)
+            .filter_map(|i| chrono::TimeZone::from_local_datetime(&Local, &i.due).earliest().map(|d| d.timestamp())),
+    );
+    let exams: Vec<i64> = super::super::exams::mobile::cached_exams()
+        .map(|b| b.rows.into_iter().filter_map(|r| r.at).collect())
+        .unwrap_or_default();
+    next_mark(now, &tasks, &p.task_hours, &exams, &p.exam_hours)
+}
+
+fn next_mark(
+    now: i64,
+    tasks: &[i64],
+    task_hours: &std::collections::BTreeSet<i64>,
+    exams: &[i64],
+    exam_hours: &std::collections::BTreeSet<i64>,
+) -> Option<i64> {
+    // Same 1..=168 hour range as alerts::window, so every mark here is one the pass can send.
+    let marks = |dues: &[i64], hours: &std::collections::BTreeSet<i64>| {
+        dues.iter()
+            .flat_map(|d| hours.iter().filter(|h| (1..=168).contains(*h)).map(move |h| d - h * 3600))
+            .collect::<Vec<_>>()
+    };
+    marks(tasks, task_hours)
+        .into_iter()
+        .chain(marks(exams, exam_hours))
+        .filter(|t| *t > now)
+        .min()
+}
+
+#[test]
+fn next_mark_is_the_nearest_future_threshold() {
+    use std::collections::BTreeSet;
+    let h = 3600;
+    let task_hours = BTreeSet::from([1, 24]);
+    let exam_hours = BTreeSet::from([2, 500]);
+    // Task due in 30 h: 24 h mark at +6 h. Exam in 3 h: 2 h mark at +1 h (500 h is out of range).
+    assert_eq!(next_mark(0, &[30 * h], &task_hours, &[3 * h], &exam_hours), Some(h));
+    // Marks already passed are skipped.
+    assert_eq!(next_mark(2 * h, &[30 * h], &task_hours, &[3 * h], &exam_hours), Some(6 * h));
+    assert_eq!(next_mark(0, &[], &task_hours, &[], &exam_hours), None);
+}

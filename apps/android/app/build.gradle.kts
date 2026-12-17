@@ -1,6 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val MINIFY = true
+
+// Signed only when LUMUS_KEYSTORE_PROPERTIES names a file with storeFile, storePassword, keyAlias, keyPassword.
+val keystore = System.getenv("LUMUS_KEYSTORE_PROPERTIES")?.let { file(it) }?.takeIf { it.isFile }?.let { f ->
+    Properties().also { p -> f.inputStream().use { p.load(it) } }
 }
 
 android {
@@ -19,12 +28,30 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        // The Rust core is built for these two only.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+    // The Rust core is built for these two only, one APK each.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("keyPassword")
+        }
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = MINIFY
+            isShrinkResources = MINIFY
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -39,6 +66,19 @@ android {
             kotlin.directories.add(layout.buildDirectory.dir("generated/rust/kotlin").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/rust/jniLibs").get().asFile.path)
         }
+    }
+}
+
+// Each ABI gets its own versionCode (base * 10 + n) and the file name lumus-android-<version>-<abi>.apk.
+val abiCodes = mapOf("arm64-v8a" to 1, "x86_64" to 2)
+androidComponents.onVariants { variant ->
+    variant.outputs.forEach { output ->
+        val abi = output.filters.firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier ?: return@forEach
+        val base = output.versionCode.get() ?: return@forEach
+        output.versionCode.set(base * 10 + abiCodes.getValue(abi))
+        (output as com.android.build.api.variant.impl.VariantOutputImpl).outputFileName.set(
+            "lumus-android-${output.versionName.get()}-$abi" + if (variant.buildType == "release" && keystore == null) "-unsigned.apk" else ".apk",
+        )
     }
 }
 

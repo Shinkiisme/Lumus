@@ -2,7 +2,9 @@ package io.lumus.android
 
 import android.content.Context
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,6 +21,22 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             Log.w("Lumus", "Reminder pass failed: ${e.message}")
         }
         runCatching { syncGoogle(applicationContext, "sync") }
+        // Deadlines may have changed in this pass: aim the alarm at the next mark.
+        ReminderAlarm.schedule(applicationContext)
         Result.success()
+    }
+
+    // Only used when an alarm's expedited pass runs before Android 12, as a brief foreground service.
+    override suspend fun getForegroundInfo() = ForegroundInfo(
+        FOREGROUND_ID,
+        NotificationCompat.Builder(applicationContext, LumusApp.CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Đang kiểm tra nhắc hạn")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build(),
+    )
+
+    private companion object {
+        const val FOREGROUND_ID = 7301
     }
 }

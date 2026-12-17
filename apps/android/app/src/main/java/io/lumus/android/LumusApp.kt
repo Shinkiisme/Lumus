@@ -22,6 +22,8 @@ class LumusApp : Application() {
         get() = restoredTab(preferences.getString("lastTab", null))
         set(value) { preferences.edit().putString("lastTab", value.name).apply() }
 
+    val updates by lazy { UpdateChecker(this) }
+
     var themeMode by mutableStateOf(ThemeMode.System)
         private set
 
@@ -49,6 +51,8 @@ class LumusApp : Application() {
             .build()
         WorkManager.getInstance(this)
             .enqueueUniquePeriodicWork("reminders", ExistingPeriodicWorkPolicy.KEEP, work)
+        // Alarms do not survive a reboot or an update; the periodic pass also re-arms it.
+        Thread { ReminderAlarm.schedule(this) }.start()
     }
 
     companion object {
