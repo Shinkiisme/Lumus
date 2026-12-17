@@ -28,6 +28,19 @@ fn key(site: Site, legacy: bool) -> [&'static str; 4] {
 const WALLET_ERROR: &str = "Không truy cập được Secret Service. Kiểm tra kho khóa và secret-tool.";
 const REG_ERROR: &str = "Không đăng ký được liên kết đăng nhập cho tài khoản Linux này.";
 const TAKEN: &str = "Liên kết đăng nhập đã thuộc ứng dụng khác. Đã dừng đăng nhập.";
+const LOGIN_BUSY: &str = "Đã có phiên đăng nhập khác hoặc thiếu D-Bus.";
+const LOGIN_TIMEOUT: &str = "Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.";
+const OPEN_ERROR: &str = "Không mở được tệp hoặc liên kết.";
+
+// Chromium-based browsers fail ProcessSingleton IPC if the launcher's working directory was deleted.
+fn ensure_working_dir() {
+    if std::env::current_dir().is_err() {
+        let home = glib::home_dir();
+        if std::env::set_current_dir(&home).is_err() {
+            let _ = std::env::set_current_dir("/");
+        }
+    }
+}
 
 pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
     let output = Command::new("/usr/bin/secret-tool")
@@ -119,7 +132,7 @@ pub fn browser(site: Site) -> Result<String> {
     app.register(None::<&gio::Cancellable>)
         .map_err(|_| REG_ERROR)?;
     if app.is_remote() || app.dbus_connection().is_none() {
-        return Err("Đã có phiên đăng nhập khác hoặc thiếu D-Bus.");
+        return Err(LOGIN_BUSY);
     }
     register_handler(site.scheme)?;
     let passport = fs::read_to_string("/proc/sys/kernel/random/uuid")
@@ -154,9 +167,7 @@ pub fn browser(site: Site) -> Result<String> {
     let timeout = main_loop.clone();
     let timer = glib::timeout_add_local_once(Duration::from_secs(180), move || timeout.quit());
     main_loop.run();
-    let token = result
-        .take()
-        .ok_or("Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
+    let token = result.take().ok_or(LOGIN_TIMEOUT)?;
     timer.remove();
     Ok(token)
 }
@@ -333,13 +344,13 @@ pub fn motion_allowed() -> bool {
 
 // Opens the link or file, then brings the app that took it to the front.
 fn open_with(uri: &str, app: Option<gio::AppInfo>) -> Result<()> {
+    ensure_working_dir();
     let before = niri_windows();
     let context = crate::launch_context();
     if let Some(token) = activation_token() {
         context.setenv("XDG_ACTIVATION_TOKEN", token);
     }
-    gio::AppInfo::launch_default_for_uri(uri, Some(&context))
-        .map_err(|_| "Không mở được tệp hoặc liên kết.")?;
+    gio::AppInfo::launch_default_for_uri(uri, Some(&context)).map_err(|_| OPEN_ERROR)?;
     if let Some(before) = before
         && let Some(app) = app
     {
@@ -382,17 +393,58 @@ pub fn open_file(path: &str) -> Result<()> {
     open_with(&file.uri(), app)
 }
 
+fn login_error(stderr: &[u8]) -> &'static str {
+    const KNOWN: [&str; 11] = [
+        TAKEN,
+        WALLET_ERROR,
+        REG_ERROR,
+        LOGIN_BUSY,
+        LOGIN_TIMEOUT,
+        OPEN_ERROR,
+        "Không kết nối được Courses.",
+        "Courses không trả về kết quả thành công.",
+        "Moodle từ chối quyền truy cập.",
+        "Moodle trả về lỗi.",
+        crate::shared::INVALID_TOKEN,
+    ];
+    let text = String::from_utf8_lossy(stderr);
+    let Some(last) = text
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .map(str::trim)
+    else {
+        return "Không đăng nhập được. Vui lòng thử lại.";
+    };
+    KNOWN
+        .into_iter()
+        .find(|&known| known == last)
+        .unwrap_or("Không đăng nhập được. Vui lòng thử lại.")
+}
+
 pub fn connect(site: Site) -> Result<()> {
+    ensure_working_dir();
     // Each login gets its own GIO application and D-Bus registration.
     let exe = std::env::current_exe().map_err(|_| "Không tìm thấy Lumus.")?;
-    if Command::new(exe)
-        .args(["--login", site.key])
-        .status()
-        .is_ok_and(|s| s.success())
-    {
-        Ok(())
-    } else {
-        Err("Không đăng nhập được. Vui lòng thử lại.")
+    let parent = unsafe { libc::getpid() };
+    let mut cmd = Command::new(exe);
+    cmd.args(["--login", site.key]).stdin(Stdio::null());
+    // Stop waiting if the Lumus window exits so io.lumus.Login does not stay claimed.
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::getppid() != parent {
+                libc::_exit(1);
+            }
+            Ok(())
+        });
+    }
+    match cmd.output() {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(login_error(&out.stderr)),
+        Err(_) => Err("Không đăng nhập được. Vui lòng thử lại."),
     }
 }
 
@@ -545,13 +597,19 @@ pub fn uninstall() -> Vec<String> {
 // GNOME and KDE raise the browser only with a token from our window that names a recent
 // click or key press in it, and winit keeps its own, so watch the same input on a second queue.
 mod activation {
-    use std::sync::{
-        OnceLock,
-        atomic::{AtomicU32, Ordering},
+    use std::{
+        collections::VecDeque,
+        os::fd::{AsRawFd, FromRawFd, OwnedFd},
+        sync::{Mutex, mpsc},
+        thread::JoinHandle,
+        time::{Duration, Instant},
     };
-    use wayland_backend::sys::client::{Backend, ObjectId};
+    use wayland_backend::{
+        client::WaylandError,
+        sys::client::{Backend, ObjectId},
+    };
     use wayland_client::{
-        Connection, Dispatch, Proxy, QueueHandle, WEnum,
+        Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
         protocol::{wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_surface::WlSurface},
     };
     use wayland_protocols::xdg::activation::v1::client::{
@@ -559,24 +617,240 @@ mod activation {
         xdg_activation_v1::{self, XdgActivationV1},
     };
 
-    struct Window {
-        conn: Connection,
-        surface: WlSurface,
-        seat: wl_seat::WlSeat,
-        activation: XdgActivationV1,
+    enum Command {
+        Token(mpsc::Sender<Option<String>>),
+        Stop,
     }
-    static WINDOW: OnceLock<Window> = OnceLock::new();
-    static SERIAL: AtomicU32 = AtomicU32::new(0);
+
+    struct Actor {
+        tx: mpsc::Sender<Command>,
+        wake_tx: OwnedFd,
+        thread: JoinHandle<()>,
+    }
+
+    static ACTOR: Mutex<Option<Actor>> = Mutex::new(None);
 
     #[derive(Default)]
-    struct Input {
+    struct State {
         seat: Option<wl_seat::WlSeat>,
         activation: Option<XdgActivationV1>,
         pointer: Option<wl_pointer::WlPointer>,
         keyboard: Option<wl_keyboard::WlKeyboard>,
+        serial: u32,
+        next_id: u64,
+        pending: Option<(u64, Option<String>)>,
+    }
+
+    pub(super) fn wake_pipe() -> Option<(OwnedFd, OwnedFd)> {
+        let mut fds = [-1; 2];
+        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
+            return None;
+        }
+        // SAFETY: pipe2 initialized both descriptors on success and neither is owned elsewhere.
+        unsafe { Some((OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))) }
+    }
+
+    pub(super) fn signal_wake(fd: &OwnedFd) {
+        let byte = [1u8; 1];
+        loop {
+            let n = unsafe { libc::write(fd.as_raw_fd(), byte.as_ptr().cast(), 1) };
+            if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            break;
+        }
+    }
+
+    pub(super) fn drain_wake(fd: &OwnedFd) {
+        let mut buf = [0u8; 64];
+        loop {
+            let n = unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+            if n > 0 {
+                continue;
+            }
+            if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            break;
+        }
+    }
+
+    fn drain_commands(
+        wake_rx: &OwnedFd,
+        rx: &mpsc::Receiver<Command>,
+        queued: &mut VecDeque<mpsc::Sender<Option<String>>>,
+        stopped: &mut bool,
+    ) {
+        drain_wake(wake_rx);
+        while let Ok(cmd) = rx.try_recv() {
+            match cmd {
+                Command::Token(reply) => queued.push_back(reply),
+                Command::Stop => *stopped = true,
+            }
+        }
+    }
+
+    fn pump_once(
+        conn: &Connection,
+        queue: &mut EventQueue<State>,
+        state: &mut State,
+        wake_rx: &OwnedFd,
+        timeout_ms: i32,
+    ) -> std::result::Result<bool, ()> {
+        queue.dispatch_pending(state).map_err(|_| ())?;
+        match conn.flush() {
+            Ok(()) => {}
+            Err(WaylandError::Io(ref e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(_) => return Err(()),
+        }
+        let Some(guard) = conn.prepare_read() else {
+            queue.dispatch_pending(state).map_err(|_| ())?;
+            return Ok(false);
+        };
+        let wl_fd = guard.connection_fd().as_raw_fd();
+        let mut fds = [
+            libc::pollfd {
+                fd: wl_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake_rx.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        let ret = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout_ms) };
+        if ret < 0 {
+            let err = std::io::Error::last_os_error();
+            drop(guard);
+            return if err.kind() == std::io::ErrorKind::Interrupted {
+                Ok(false)
+            } else {
+                Err(())
+            };
+        }
+        let wl_revents = fds[0].revents;
+        let woke = (fds[1].revents & libc::POLLIN) != 0;
+        if wl_revents & (libc::POLLIN | libc::POLLERR | libc::POLLHUP) != 0 {
+            match guard.read() {
+                Ok(_) => {}
+                Err(WaylandError::Io(ref e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(_) => return Err(()),
+            }
+            queue.dispatch_pending(state).map_err(|_| ())?;
+        } else {
+            drop(guard);
+        }
+        if wl_revents & (libc::POLLERR | libc::POLLHUP) != 0 {
+            return Err(());
+        }
+        Ok(woke)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn request_token(
+        conn: &Connection,
+        queue: &mut EventQueue<State>,
+        state: &mut State,
+        surface: &WlSurface,
+        seat: &wl_seat::WlSeat,
+        activation: &XdgActivationV1,
+        wake_rx: &OwnedFd,
+        rx: &mpsc::Receiver<Command>,
+        queued: &mut VecDeque<mpsc::Sender<Option<String>>>,
+        stopped: &mut bool,
+    ) -> std::result::Result<Option<String>, ()> {
+        let _ = queue.dispatch_pending(state);
+        state.next_id = state.next_id.wrapping_add(1);
+        let req_id = state.next_id;
+        state.pending = Some((req_id, None));
+        let request = activation.get_activation_token(&queue.handle(), req_id);
+        if state.serial != 0 {
+            request.set_serial(state.serial, seat);
+        }
+        request.set_surface(surface);
+        request.commit();
+
+        let deadline = Instant::now() + Duration::from_millis(500);
+        let mut failed = false;
+        while !*stopped && matches!(state.pending, Some((id, None)) if id == req_id) {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let timeout_ms = remaining.as_millis().clamp(1, 500) as i32;
+            match pump_once(conn, queue, state, wake_rx, timeout_ms) {
+                Ok(true) => drain_commands(wake_rx, rx, queued, stopped),
+                Ok(false) => {}
+                Err(()) => {
+                    failed = true;
+                    break;
+                }
+            }
+        }
+
+        request.destroy();
+        let _ = conn.flush();
+        let token = state
+            .pending
+            .take()
+            .and_then(|(id, val)| (id == req_id).then_some(val))
+            .flatten();
+        if failed { Err(()) } else { Ok(token) }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_actor(
+        conn: Connection,
+        mut queue: EventQueue<State>,
+        mut state: State,
+        surface: WlSurface,
+        seat: wl_seat::WlSeat,
+        activation: XdgActivationV1,
+        wake_rx: OwnedFd,
+        rx: mpsc::Receiver<Command>,
+    ) {
+        let mut queued = VecDeque::new();
+        let mut stopped = false;
+        loop {
+            drain_commands(&wake_rx, &rx, &mut queued, &mut stopped);
+            if stopped {
+                break;
+            }
+            if let Some(reply) = queued.pop_front() {
+                let Ok(token) = request_token(
+                    &conn,
+                    &mut queue,
+                    &mut state,
+                    &surface,
+                    &seat,
+                    &activation,
+                    &wake_rx,
+                    &rx,
+                    &mut queued,
+                    &mut stopped,
+                ) else {
+                    let _ = reply.send(None);
+                    break;
+                };
+                let _ = reply.send(token);
+                continue;
+            }
+            if pump_once(&conn, &mut queue, &mut state, &wake_rx, -1).is_err() {
+                break;
+            }
+        }
+        state.pending = None;
+        for reply in queued {
+            let _ = reply.send(None);
+        }
+        let _ = conn.flush();
     }
 
     pub fn watch(window: &dyn iced::window::Window) {
+        if ACTOR.lock().unwrap().is_some() {
+            return;
+        }
         use iced::window::raw_window_handle::{RawDisplayHandle, RawWindowHandle};
         let (Ok(display), Ok(handle)) = (window.display_handle(), window.window_handle()) else {
             return;
@@ -586,7 +860,7 @@ mod activation {
         else {
             return;
         };
-        // SAFETY: winit keeps the display and surface until the window closes, which ends the app.
+        // SAFETY: stop() joins the actor before iced::exit() destroys winit's display and surface.
         let conn = Connection::from_backend(unsafe {
             Backend::from_foreign_display(display.display.as_ptr().cast())
         });
@@ -599,63 +873,80 @@ mod activation {
             return;
         };
         let mut queue = conn.new_event_queue();
-        let mut input = Input::default();
+        let mut state = State::default();
         conn.display().get_registry(&queue.handle(), ());
-        if queue.roundtrip(&mut input).is_err() {
+        if queue.roundtrip(&mut state).is_err() {
             return;
         }
-        let (Some(seat), Some(activation)) = (input.seat.clone(), input.activation.clone()) else {
+        let (Some(seat), Some(activation)) = (state.seat.clone(), state.activation.clone()) else {
             return;
         };
-        if WINDOW
-            .set(Window {
-                conn,
-                surface,
-                seat,
-                activation,
-            })
-            .is_ok()
-        {
-            std::thread::spawn(move || while queue.blocking_dispatch(&mut input).is_ok() {});
+        let Some((wake_rx, wake_tx)) = wake_pipe() else {
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            run_actor(conn, queue, state, surface, seat, activation, wake_rx, rx);
+        });
+        let actor = Actor { tx, wake_tx, thread };
+        let mut guard = ACTOR.lock().unwrap();
+        if guard.is_some() {
+            drop(guard);
+            let _ = actor.tx.send(Command::Stop);
+            signal_wake(&actor.wake_tx);
+            let _ = actor.thread.join();
+            return;
         }
+        *guard = Some(actor);
     }
 
     pub fn token() -> Option<String> {
-        let window = WINDOW.get()?;
-        let mut queue = window.conn.new_event_queue();
-        let request = window.activation.get_activation_token(&queue.handle(), ());
-        match SERIAL.load(Ordering::Relaxed) {
-            0 => {}
-            serial => request.set_serial(serial, &window.seat),
-        }
-        request.set_surface(&window.surface);
-        request.commit();
-        let mut token = Token(None);
-        let done = queue.roundtrip(&mut token);
-        request.destroy();
-        done.ok().and(token.0)
+        let reply_rx = {
+            let guard = ACTOR.lock().unwrap();
+            let actor = guard.as_ref()?;
+            let (reply_tx, reply_rx) = mpsc::channel();
+            if actor.tx.send(Command::Token(reply_tx)).is_err() {
+                return None;
+            }
+            signal_wake(&actor.wake_tx);
+            reply_rx
+        };
+        reply_rx
+            .recv_timeout(Duration::from_millis(600))
+            .ok()
+            .flatten()
     }
 
-    struct Token(Option<String>);
+    pub fn stop() {
+        let Some(actor) = ACTOR.lock().unwrap().take() else {
+            return;
+        };
+        let _ = actor.tx.send(Command::Stop);
+        signal_wake(&actor.wake_tx);
+        let _ = actor.thread.join();
+    }
 
-    impl Dispatch<XdgActivationTokenV1, ()> for Token {
+    impl Dispatch<XdgActivationTokenV1, u64> for State {
         fn event(
-            token: &mut Self,
+            state: &mut Self,
             _: &XdgActivationTokenV1,
             event: xdg_activation_token_v1::Event,
-            _: &(),
+            id: &u64,
             _: &Connection,
             _: &QueueHandle<Self>,
         ) {
-            if let xdg_activation_token_v1::Event::Done { token: value } = event {
-                token.0 = Some(value);
+            if let xdg_activation_token_v1::Event::Done { token } = event
+                && let Some((expected, slot)) = &mut state.pending
+                && expected == id
+            {
+                *slot = Some(token);
             }
         }
     }
 
-    impl Dispatch<wl_registry::WlRegistry, ()> for Input {
+    impl Dispatch<wl_registry::WlRegistry, ()> for State {
         fn event(
-            input: &mut Self,
+            state: &mut Self,
             registry: &wl_registry::WlRegistry,
             event: wl_registry::Event,
             _: &(),
@@ -671,20 +962,20 @@ mod activation {
                 return;
             };
             match interface.as_str() {
-                "wl_seat" if input.seat.is_none() => {
-                    input.seat = Some(registry.bind(name, version.min(5), queue, ()));
+                "wl_seat" if state.seat.is_none() => {
+                    state.seat = Some(registry.bind(name, version.min(5), queue, ()));
                 }
                 "xdg_activation_v1" => {
-                    input.activation = Some(registry.bind(name, 1, queue, ()));
+                    state.activation = Some(registry.bind(name, 1, queue, ()));
                 }
                 _ => {}
             }
         }
     }
 
-    impl Dispatch<wl_seat::WlSeat, ()> for Input {
+    impl Dispatch<wl_seat::WlSeat, ()> for State {
         fn event(
-            input: &mut Self,
+            state: &mut Self,
             seat: &wl_seat::WlSeat,
             event: wl_seat::Event,
             _: &(),
@@ -697,18 +988,18 @@ mod activation {
             else {
                 return;
             };
-            if caps.contains(wl_seat::Capability::Pointer) && input.pointer.is_none() {
-                input.pointer = Some(seat.get_pointer(queue, ()));
+            if caps.contains(wl_seat::Capability::Pointer) && state.pointer.is_none() {
+                state.pointer = Some(seat.get_pointer(queue, ()));
             }
-            if caps.contains(wl_seat::Capability::Keyboard) && input.keyboard.is_none() {
-                input.keyboard = Some(seat.get_keyboard(queue, ()));
+            if caps.contains(wl_seat::Capability::Keyboard) && state.keyboard.is_none() {
+                state.keyboard = Some(seat.get_keyboard(queue, ()));
             }
         }
     }
 
-    impl Dispatch<wl_pointer::WlPointer, ()> for Input {
+    impl Dispatch<wl_pointer::WlPointer, ()> for State {
         fn event(
-            _: &mut Self,
+            state: &mut Self,
             _: &wl_pointer::WlPointer,
             event: wl_pointer::Event,
             _: &(),
@@ -721,14 +1012,14 @@ mod activation {
                 ..
             } = event
             {
-                SERIAL.store(serial, Ordering::Relaxed);
+                state.serial = serial;
             }
         }
     }
 
-    impl Dispatch<wl_keyboard::WlKeyboard, ()> for Input {
+    impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         fn event(
-            _: &mut Self,
+            state: &mut Self,
             _: &wl_keyboard::WlKeyboard,
             event: wl_keyboard::Event,
             _: &(),
@@ -741,12 +1032,12 @@ mod activation {
                 ..
             } = event
             {
-                SERIAL.store(serial, Ordering::Relaxed);
+                state.serial = serial;
             }
         }
     }
 
-    impl Dispatch<XdgActivationV1, ()> for Input {
+    impl Dispatch<XdgActivationV1, ()> for State {
         fn event(
             _: &mut Self,
             _: &XdgActivationV1,
@@ -759,7 +1050,7 @@ mod activation {
     }
 }
 use activation::token as activation_token;
-pub use activation::watch as watch_input;
+pub use activation::{stop as stop_watch_input, watch as watch_input};
 
 #[cfg(test)]
 mod tests {
@@ -866,5 +1157,31 @@ mod tests {
             key(crate::SITES[1], false)[3],
             "https://courses.hcmus.edu.vn"
         );
+    }
+
+    #[test]
+    fn login_error_maps_known_stderr_lines() {
+        assert_eq!(login_error(TAKEN.as_bytes()), TAKEN);
+        let multi = format!("Đang đăng nhập…\n  {LOGIN_TIMEOUT}  \n\n");
+        assert_eq!(login_error(multi.as_bytes()), LOGIN_TIMEOUT);
+        assert_eq!(
+            login_error("Token không hợp lệ hoặc đã hết hạn.\n".as_bytes()),
+            crate::shared::INVALID_TOKEN
+        );
+        assert_eq!(
+            login_error(b"unexpected detail"),
+            "Không đăng nhập được. Vui lòng thử lại."
+        );
+        assert_eq!(login_error(b"   \n"), "Không đăng nhập được. Vui lòng thử lại.");
+    }
+
+    #[test]
+    fn wake_pipe_signals_and_drains_nonblocking() {
+        let (rx, tx) = activation::wake_pipe().unwrap();
+        activation::drain_wake(&rx);
+        activation::signal_wake(&tx);
+        activation::signal_wake(&tx);
+        activation::drain_wake(&rx);
+        activation::drain_wake(&rx);
     }
 }

@@ -497,6 +497,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 application_id: "io.lumus.Desktop".into(),
                 ..Default::default()
             },
+            exit_on_close_request: false,
             ..Default::default()
         })
         .subscription(|app| {
@@ -541,6 +542,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                     }
                     iced::Event::Window(window::Event::Opened { size, .. }) => {
                         Some(Msg::Opened(id, size))
+                    }
+                    iced::Event::Window(window::Event::CloseRequested | window::Event::Closed) => {
+                        Some(Msg::Exit)
                     }
                     iced::Event::Window(window::Event::Resized(size)) => Some(Msg::Resize(size)),
                     iced::Event::Keyboard(keyboard::Event::KeyPressed {
@@ -801,6 +805,10 @@ fn worker<T: Send + 'static>(
     msg: impl Fn(Result<T>) -> Msg + Send + 'static,
 ) -> Task<Msg> {
     Task::perform(background(job), msg)
+}
+fn quit() -> Task<Msg> {
+    platform::stop_watch_input();
+    iced::exit()
 }
 impl App {
     fn new(preview: bool) -> (Self, Task<Msg>) {
@@ -1137,6 +1145,9 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if matches!(msg, Msg::Exit) {
+            return quit();
+        }
         if self.google_confirm
             && (self.page != Page::Settings
                 || matches!(msg, Msg::Close | Msg::Escape | Msg::Settings))
@@ -1901,7 +1912,7 @@ impl App {
             Msg::Uninstalled(result) => {
                 let errors = result.unwrap_or_else(|e| vec![e.into()]);
                 if errors.is_empty() {
-                    return iced::exit();
+                    return quit();
                 }
                 self.uninstall = Some(Uninstall::Failed(errors.join("\n")));
                 return Task::none();
@@ -1928,7 +1939,7 @@ impl App {
                 }
                 return task;
             }
-            Msg::Exit => return iced::exit(),
+            Msg::Exit => return quit(),
             Msg::Pick(picker) => {
                 self.picker = Some(picker);
                 if self.guide.step != 0 {

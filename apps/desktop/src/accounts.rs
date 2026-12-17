@@ -221,7 +221,7 @@ impl App {
             return Task::none();
         };
         match a {
-            Finished(Ok(())) if panel.running => return iced::exit(),
+            Finished(Ok(())) if panel.running => return quit(),
             Finished(Err(e)) if panel.running => {
                 panel.running = false;
                 panel.error = Some(e);

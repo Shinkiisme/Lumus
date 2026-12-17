@@ -67,6 +67,7 @@ pub fn motion_allowed() -> bool {
 
 // Windows lets the browser opened from the focused window come forward on its own.
 pub fn watch_input(_: &dyn iced::window::Window) {}
+pub fn stop_watch_input() {}
 
 pub fn open_url(link: &str) -> Result<()> {
     const ERROR: &str = "Không mở được trình duyệt.";

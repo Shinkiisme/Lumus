@@ -390,6 +390,7 @@ pub fn motion_allowed() -> bool {
 
 // macOS lets the browser opened from the focused window come forward on its own.
 pub fn watch_input(_: &dyn iced::window::Window) {}
+pub fn stop_watch_input() {}
 
 pub fn open_url(link: &str) -> Result<()> {
     // `open` also starts programs and files, so only web links go through.

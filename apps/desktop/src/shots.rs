@@ -79,7 +79,7 @@ impl App {
             run.ready = false;
             run.pending = false;
             if run.scene == SCENES.len() {
-                return iced::exit();
+                return quit();
             }
             return Task::none();
         }

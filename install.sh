@@ -165,5 +165,6 @@ if [ ! -f "$config/faculty" ] ||
    { grep -qx cntt "$config/faculty" && [ ! -s "$config/program" ]; } ||
    { ! signed_in courses.fit.hcmus.edu.vn && ! signed_in courses.hcmus.edu.vn &&
      ! signed_in courses.ctda.hcmus.edu.vn; }; then
+    cd "${HOME:-/}" 2>/dev/null || cd /
     nohup "$bin" </dev/null >/dev/null 2>&1 &
 fi
