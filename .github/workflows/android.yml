@@ -5,6 +5,13 @@ on:
     branches: [main, android]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      sign:
+        description: Sign release APKs using repository signing secrets
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,11 +29,13 @@ jobs:
       - name: Install Android SDK and NDK
         run: |
           SDK="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK" ]; then SDK=$(command -v sdkmanager); fi
           yes | "$SDK" --licenses >/dev/null || true
           "$SDK" "platforms;android-37.1" "build-tools;36.0.0" "ndk;30.0.16248370"
       - name: Set up Rust for Android
         run: |
           rustup update stable --no-self-update
+          rustup default stable
           rustup target add aarch64-linux-android x86_64-linux-android
           cargo +stable install cargo-ndk --locked
       - name: Test Android Rust core
@@ -35,6 +44,82 @@ jobs:
           cargo +stable fmt --check
           cargo +stable clippy --locked --all-targets -- -D warnings
           cargo +stable test --locked
-      - name: Run Android unit tests
+      - name: Prepare signing keystore
+        if: inputs.sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Thiếu biến bí mật $var để ký APK."
+              exit 1
+            fi
+          done
+          python3 - <<'PY'
+          import base64, os
+
+          temp = os.environ["RUNNER_TEMP"]
+          jks_path = os.path.join(temp, "release.jks")
+          props_path = os.path.join(temp, "keystore.properties")
+
+          raw_b64 = "".join(os.environ["ANDROID_KEYSTORE_BASE64"].split())
+          jks_bytes = base64.b64decode(raw_b64, validate=True)
+          fd = os.open(jks_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+          with os.fdopen(fd, "wb") as f:
+              f.write(jks_bytes)
+
+          def esc(v: str) -> str:
+              out = (
+                  v.replace("\\", "\\\\")
+                  .replace("\n", "\\n")
+                  .replace("\r", "\\r")
+                  .replace("\t", "\\t")
+              )
+              i = 0
+              while i < len(out) and out[i] == " ":
+                  i += 1
+              return ("\\ " * i) + out[i:]
+
+          lines = [
+              f"storeFile={esc(jks_path)}",
+              f"storePassword={esc(os.environ['ANDROID_KEYSTORE_PASSWORD'])}",
+              f"keyAlias={esc(os.environ['ANDROID_KEY_ALIAS'])}",
+              f"keyPassword={esc(os.environ['ANDROID_KEY_PASSWORD'])}",
+          ]
+          fd = os.open(props_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+          with os.fdopen(fd, "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+      - name: Test and build signed release APKs
+        if: inputs.sign
         working-directory: apps/android
-        run: ./gradlew :app:testDebugUnitTest
+        env:
+          LUMUS_KEYSTORE_PROPERTIES: ${{ runner.temp }}/keystore.properties
+        run: |
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -1)
+          [ -n "$VERSION" ] || { echo "::error::Không đọc được versionName từ app/build.gradle.kts."; exit 1; }
+          for abi in arm64-v8a x86_64; do
+            apk="app/build/outputs/apk/release/lumus-android-${VERSION}-${abi}.apk"
+            [ -f "$apk" ] || { echo "::error::Thiếu tệp APK đã ký: $apk"; exit 1; }
+            "$APKSIGNER" verify --verbose "$apk"
+          done
+      - name: Run Android unit tests and release build
+        if: ${{ !inputs.sign }}
+        working-directory: apps/android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
+      - name: Clean up keystore files
+        if: always() && inputs.sign
+        run: rm -f "${RUNNER_TEMP}/release.jks" "${RUNNER_TEMP}/keystore.properties"
+      - uses: actions/upload-artifact@v7
+        if: inputs.sign
+        with:
+          name: Lumus-Android
+          path: |
+            apps/android/app/build/outputs/apk/release/lumus-android-*-arm64-v8a.apk
+            apps/android/app/build/outputs/apk/release/lumus-android-*-x86_64.apk
+          if-no-files-found: error

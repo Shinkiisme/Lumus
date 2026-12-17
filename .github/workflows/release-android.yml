@@ -1,0 +1,64 @@
+name: Release Android
+
+on:
+  push:
+    tags: ['android-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify tag version
+        run: |
+          want="${GITHUB_REF_NAME#android-v}"
+          gradle=$(sed -n 's/^[[:space:]]*versionName = "\(.*\)"/\1/p' apps/android/app/build.gradle.kts | head -1)
+          echo "tag=$want versionName=$gradle"
+          [ -n "$want" ] && [ "$gradle" = "$want" ] \
+            || { echo "::error::Phiên bản trong tag không khớp app/build.gradle.kts. Dùng ./release-android.sh để phát hành."; exit 1; }
+      - name: Verify Android signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] \
+            && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] \
+            || { echo "::error::Thiếu secret ký APK Android (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."; exit 1; }
+  android:
+    needs: version
+    uses: ./.github/workflows/android.yml
+    with:
+      sign: true
+    secrets: inherit
+  release:
+    needs: android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Lumus-Android
+      - run: |
+          VERSION="${GITHUB_REF_NAME#android-v}"
+          ARM64="lumus-android-${VERSION}-arm64-v8a.apk"
+          X64="lumus-android-${VERSION}-x86_64.apk"
+          [ -f "$ARM64" ] && [ -f "$X64" ] \
+            || { echo "::error::Thiếu tệp APK đầu ra cho phiên bản $VERSION."; exit 1; }
+          NOTES="${NOTES//__VERSION__/$VERSION}"
+          sha256sum "$ARM64" "$X64" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "Lumus Android $VERSION" --notes "$NOTES" --generate-notes \
+            "$ARM64" "$X64" SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            **Lumus Android __VERSION__** đã ký phát hành trực tiếp. Gỡ bản cài đặt debug/unsigned cũ (nếu có) trước khi cài bản chính thức vì khác chữ ký.
+
+            - `lumus-android-__VERSION__-arm64-v8a.apk`: cho đa số điện thoại Android hiện nay.
+            - `lumus-android-__VERSION__-x86_64.apk`: cho trình giả lập hoặc thiết bị x86_64.

@@ -2,7 +2,21 @@
 
 Ứng dụng Compose (`app/`) trên lõi Rust (`core/`, UniFFI) dùng chung mã với bản desktop.
 
-## Bản phát hành có chữ ký
+## Bản phát hành tự động qua GitHub Actions
+
+Đẩy tag `android-v<phiên bản>` (hoặc chạy `./release-android.sh [X.Y.Z]` từ nhánh `main`) sẽ kích hoạt workflow `.github/workflows/release-android.yml` để:
+
+- Kiểm tra `versionName` trong `app/build.gradle.kts` khớp với tag.
+- Giải mã khoá ký từ GitHub Secrets, build và ký cả hai APK (`arm64-v8a`, `x86_64`), kiểm tra lại bằng `apksigner verify`.
+- Tạo GitHub Release với `--latest=false` kèm `SHA256SUMS` để `/releases/latest` vẫn trỏ tới bản phát hành đầy đủ cho `install.sh` và `install-macos.sh`.
+
+Cần khai báo 4 GitHub Secrets trên repo:
+- `ANDROID_KEYSTORE_BASE64`: nội dung base64 của tệp keystore `.jks`.
+- `ANDROID_KEYSTORE_PASSWORD`: mật khẩu khoá (`storePassword`).
+- `ANDROID_KEY_ALIAS`: bí danh khoá (`keyAlias`).
+- `ANDROID_KEY_PASSWORD`: mật khẩu của alias (`keyPassword`).
+
+## Bản phát hành có chữ ký (build thủ công)
 
 Tạo tệp properties ngoài repo với `storeFile`, `storePassword`, `keyAlias`, `keyPassword`, rồi:
 
