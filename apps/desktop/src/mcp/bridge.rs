@@ -235,9 +235,15 @@ mod transport {
 
     #[cfg(target_os = "linux")]
     fn runtime_dir(uid: libc::uid_t) -> PathBuf {
-        std::env::var_os("XDG_RUNTIME_DIR")
+        let dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(format!("/run/user/{uid}")))
+            .unwrap_or_else(|| PathBuf::from(format!("/run/user/{uid}")));
+        // Flatpak instances share only this folder.
+        if crate::flatpak() {
+            dir.join("app").join(crate::APP_ID)
+        } else {
+            dir
+        }
     }
     // The per-user temporary folder that macOS keeps private to this account.
     #[cfg(target_os = "macos")]

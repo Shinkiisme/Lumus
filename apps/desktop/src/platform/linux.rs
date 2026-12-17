@@ -68,6 +68,16 @@ pub(crate) fn ensure_private_dirs() {
     }
 }
 
+// Where the sockets and locks live. A Flatpak instance only shares this one folder with the others.
+pub(crate) fn runtime() -> std::path::PathBuf {
+    let dir = glib::user_runtime_dir();
+    if crate::flatpak() {
+        dir.join("app").join(crate::APP_ID)
+    } else {
+        dir
+    }
+}
+
 fn tool_path(name: &str) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let is_exec = |path: &std::path::Path| {
@@ -326,14 +336,8 @@ fn register_handler(scheme: &str) -> Result<()> {
         .map_err(|_| REG_ERROR)
 }
 
-pub fn browser(site: Site) -> Result<String> {
-    let app = gio::Application::new(Some(APP), gio::ApplicationFlags::HANDLES_OPEN);
-    app.register(None::<&gio::Cancellable>)
-        .map_err(|_| REG_ERROR)?;
-    if app.is_remote() || app.dbus_connection().is_none() {
-        return Err(LOGIN_BUSY);
-    }
-    register_handler(site.scheme)?;
+// The page that starts the sign-in, and the answer the token has to come back with.
+fn login_page(site: Site) -> Result<(String, String)> {
     let passport = fs::read_to_string("/proc/sys/kernel/random/uuid")
         .map_err(|_| "Chưa bắt đầu được đăng nhập. Hãy thử lại.")?;
     let passport = passport.trim();
@@ -346,6 +350,71 @@ pub fn browser(site: Site) -> Result<String> {
         "{base}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport={passport}&urlscheme={}",
         site.scheme
     );
+    Ok((url, expected.to_string()))
+}
+
+fn login_socket() -> std::path::PathBuf {
+    runtime().join("login.sock")
+}
+
+// In a Flatpak the exported desktop file owns the scheme and the browser starts a second
+// `lumus <link>`; that one hands the link over this socket to the sign-in waiting here.
+fn browser_sandboxed(site: Site) -> Result<String> {
+    let path = login_socket();
+    let _ = ensure_dir(&runtime());
+    if UnixStream::connect(&path).is_ok() {
+        return Err(LOGIN_BUSY);
+    }
+    let _ = fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).map_err(|_| LOGIN_BUSY)?;
+    listener.set_nonblocking(true).map_err(|_| LOGIN_BUSY)?;
+    let (url, expected) = login_page(site)?;
+    println!(
+        "Đăng nhập trên Courses {} và cho phép mở Lumus. Chờ tối đa 3 phút…",
+        site.name
+    );
+    let opened = open_url(&url);
+    let start = std::time::Instant::now();
+    let mut token = None;
+    while opened.is_ok() && token.is_none() && start.elapsed() < Duration::from_secs(180) {
+        match listener.accept() {
+            Ok((mut stream, _)) if same_uid(&stream) => {
+                let _ = stream.set_nonblocking(false);
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let mut link = String::new();
+                if (&mut stream).take(2100).read_to_string(&mut link).is_ok() {
+                    token = crate::login::callback(&link, site.scheme, &expected);
+                }
+            }
+            Ok(_) => (),
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    }
+    let _ = fs::remove_file(&path);
+    opened?;
+    token.ok_or(LOGIN_TIMEOUT)
+}
+
+// `lumus lumus://token=…`, started by the browser: pass the link to the sign-in that is waiting.
+pub fn hand_over(link: &str) -> Result<()> {
+    let mut waiting = UnixStream::connect(login_socket()).map_err(
+        |_| "Không có lần đăng nhập nào đang chờ. Hãy bấm đăng nhập trong Lumus rồi thử lại.",
+    )?;
+    waiting.write_all(link.as_bytes()).map_err(|_| LOGIN_BUSY)
+}
+
+pub fn browser(site: Site) -> Result<String> {
+    if crate::flatpak() {
+        return browser_sandboxed(site);
+    }
+    let app = gio::Application::new(Some(APP), gio::ApplicationFlags::HANDLES_OPEN);
+    app.register(None::<&gio::Cancellable>)
+        .map_err(|_| REG_ERROR)?;
+    if app.is_remote() || app.dbus_connection().is_none() {
+        return Err(LOGIN_BUSY);
+    }
+    register_handler(site.scheme)?;
+    let (url, expected) = login_page(site)?;
     let result = Rc::new(RefCell::new(None));
     let received = result.clone();
     let main_loop = glib::MainLoop::new(None, false);
@@ -642,7 +711,7 @@ fn same_uid(stream: &UnixStream) -> bool {
 
 // Some(link) shows that notification, or the list when the link is empty.
 pub fn single_instance(open: Option<&str>) -> Result<bool> {
-    let runtime = gio::glib::user_runtime_dir();
+    let runtime = runtime();
     let _ = ensure_dir(&runtime);
     let path = runtime.join("lumus.sock");
     let lock_path = runtime.join("lumus.lock");
@@ -1007,7 +1076,7 @@ fn retire_reminders(prefix: &str) -> Result<()> {
 // For machines without systemd: install.sh starts this at login instead of the timer.
 pub fn remind_loop() -> Result<()> {
     use std::os::fd::AsRawFd;
-    let dir = glib::user_runtime_dir();
+    let dir = runtime();
     let lock = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -1025,6 +1094,85 @@ pub fn remind_loop() -> Result<()> {
         }
         std::thread::sleep(Duration::from_secs(300));
     }
+}
+
+// Inside a Flatpak there is no systemd timer or install script. The Background portal registers
+// `lumus --remind-loop` to start at login, and once allowed the loop also starts now.
+async fn request_background() -> Option<bool> {
+    use futures_util::StreamExt;
+    use oo7::zbus::{self, OwnedVariant, Variant};
+    const TOKEN: &str = "lumus_reminders";
+    let bus = zbus::Connection::session().await.ok()?;
+    let sender = bus.unique_name()?.trim_start_matches(':').replace('.', "_");
+    let request = zbus::Proxy::new(
+        &bus,
+        "org.freedesktop.portal.Desktop",
+        format!("/org/freedesktop/portal/desktop/request/{sender}/{TOKEN}"),
+        "org.freedesktop.portal.Request",
+    )
+    .await
+    .ok()?;
+    // Listen before asking, as the answer can come at once.
+    let mut answers = request.receive_signal("Response").await.ok()?;
+    let portal = zbus::Proxy::new(
+        &bus,
+        "org.freedesktop.portal.Desktop",
+        "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.Background",
+    )
+    .await
+    .ok()?;
+    let options: HashMap<&str, Variant<'_>> = HashMap::from([
+        ("handle_token", Variant::from(TOKEN)),
+        (
+            "reason",
+            Variant::from("Nhắc hạn nộp bài khi cửa sổ Lumus đã đóng"),
+        ),
+        ("autostart", Variant::from(true)),
+        ("dbus-activatable", Variant::from(false)),
+        ("commandline", Variant::from(vec!["lumus", "--remind-loop"])),
+    ]);
+    portal
+        .call_method("RequestBackground", &("", options))
+        .await
+        .ok()?;
+    let answer = answers.next().await?;
+    let (code, results): (u32, HashMap<String, OwnedVariant>) = answer.body().deserialize().ok()?;
+    Some(
+        code == 0
+            && results
+                .get("background")
+                .and_then(|v| bool::try_from(v).ok())
+                .unwrap_or(false),
+    )
+}
+
+pub fn background() {
+    if !crate::flatpak() {
+        return;
+    }
+    std::thread::spawn(|| {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
+        if rt.block_on(request_background()) == Some(true)
+            && let Ok(exe) = std::env::current_exe()
+        {
+            let mut cmd = Command::new(exe);
+            cmd.arg("--remind-loop")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            detached(&mut cmd);
+            // A second loop exits at once on the lock, so starting one every launch is fine.
+            if let Ok(mut child) = cmd.spawn() {
+                let _ = child.wait();
+            }
+        }
+    });
 }
 
 pub fn maintain() -> Result<()> {
@@ -1045,7 +1193,7 @@ pub fn uninstall() -> Vec<String> {
         &glib::home_dir(),
         &config,
         &glib::user_data_dir(),
-        &glib::user_runtime_dir(),
+        &runtime(),
         &mut errors,
     );
     if systemd_user() && !systemctl(&["daemon-reload"]).is_ok_and(|r| r.status.success()) {

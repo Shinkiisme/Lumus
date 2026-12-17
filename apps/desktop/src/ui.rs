@@ -474,6 +474,10 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     if !preview {
         platform::prepare();
     }
+    #[cfg(target_os = "linux")]
+    if !preview {
+        platform::background();
+    }
     avoid_software_gpu();
     let boot = move || {
         let (mut app, task) = App::new(preview);
@@ -2041,7 +2045,7 @@ impl App {
             }
             Msg::Detail(id) => return self.capture(Overlay::Detail(id)),
             Msg::Uninstall => {
-                if self.page == Page::Settings {
+                if self.page == Page::Settings && !crate::flatpak() {
                     self.uninstall = Some(Uninstall::Confirm);
                 }
                 return Task::none();
@@ -4828,6 +4832,21 @@ impl App {
         ]
         .spacing(2);
         let link = |words: El<'static>, msg| p.btn(words, msg, CLEAR).padding([4, 8]);
+        let remove: El<'static> = if crate::flatpak() {
+            label("Cập nhật và gỡ cài đặt do Flatpak quản lý", 12, p.muted).into()
+        } else {
+            link(
+                row![
+                    icon("trash", 13, p.danger),
+                    label("Gỡ Lumus…", 13, p.danger)
+                ]
+                .spacing(6)
+                .align_y(Center)
+                .into(),
+                Msg::Uninstall,
+            )
+            .into()
+        };
         let actions = row![
             link(
                 row![
@@ -4839,18 +4858,10 @@ impl App {
                 .into(),
                 Msg::Open("https://github.com/Shinkiisme/Lumus".into()),
             ),
-            link(
-                row![
-                    icon("trash", 13, p.danger),
-                    label("Gỡ Lumus…", 13, p.danger)
-                ]
-                .spacing(6)
-                .align_y(Center)
-                .into(),
-                Msg::Uninstall,
-            )
+            remove
         ]
-        .spacing(12);
+        .spacing(12)
+        .align_y(Center);
         column![row![logo, name].spacing(10).align_y(Center), actions]
             .spacing(8)
             .padding([0, 14])

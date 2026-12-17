@@ -21,6 +21,15 @@ use serde_json::{Value, json};
 use shared::*;
 use std::{env, process::ExitCode};
 
+// The id of the app, as its desktop file and the Flatpak know it.
+#[cfg(target_os = "linux")]
+const APP_ID: &str = "io.lumus.Desktop";
+
+// Whether this copy runs inside a Flatpak sandbox, where it is installed and updated by Flatpak.
+fn flatpak() -> bool {
+    cfg!(target_os = "linux") && std::path::Path::new("/.flatpak-info").exists()
+}
+
 fn probe(fetch: impl Fn(&str, Option<u64>) -> Result<Value>) -> Result<()> {
     println!("Đọc danh sách Assignment…");
     let list = fetch(LIST, None)?;
@@ -223,6 +232,17 @@ fn run() -> Result<()> {
             platform::popup(&arg(2), &arg(3), &arg(4))
         }
         Some("--preview") => ui::run(true, None),
+        // The browser opens the exported desktop file with the sign-in link.
+        #[cfg(target_os = "linux")]
+        Some(link)
+            if flatpak()
+                && SITES.into_iter().any(|s| {
+                    link.strip_prefix(s.scheme)
+                        .is_some_and(|r| r.starts_with("://"))
+                }) =>
+        {
+            platform::hand_over(link)
+        }
         Some("--help") => {
             println!(
                 "Không tham số   Mở Lumus\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--mcp       Kết nối trợ lý AI qua stdio (cần mở ứng dụng)\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"

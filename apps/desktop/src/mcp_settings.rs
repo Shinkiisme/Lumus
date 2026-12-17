@@ -33,10 +33,19 @@ fn config(preview: bool) -> String {
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
+    // Inside Flatpak the AI app, on the host, starts Lumus through flatpak.
+    let (exe, args) = if crate::flatpak() {
+        (
+            "flatpak".to_owned(),
+            "\"run\", \"io.lumus.Desktop\", \"--mcp\"",
+        )
+    } else {
+        (exe, "\"--mcp\"")
+    };
     // Written by hand: serde_json would sort "args" before "command".
     let exe = serde_json::to_string(&exe).unwrap_or_default();
     format!(
-        "{{\n  \"mcpServers\": {{\n    \"lumus\": {{\n      \"command\": {exe},\n      \"args\": [\"--mcp\"]\n    }}\n  }}\n}}"
+        "{{\n  \"mcpServers\": {{\n    \"lumus\": {{\n      \"command\": {exe},\n      \"args\": [{args}]\n    }}\n  }}\n}}"
     )
 }
 #[derive(Default)]

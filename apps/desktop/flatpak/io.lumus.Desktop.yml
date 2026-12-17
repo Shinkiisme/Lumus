@@ -1,0 +1,150 @@
+app-id: io.lumus.Desktop
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: lumus
+
+finish-args:
+  # The window: Wayland first, X11 only when there is no Wayland session.
+  - --socket=wayland
+  - --socket=fallback-x11
+  # Shared memory for X11 and for the WebKit window.
+  - --share=ipc
+  # GPU drawing (Vulkan/GL) for the window and the Portal webview.
+  - --device=dri
+  # Courses, the school sites and Google Calendar, which Lumus reads over HTTPS.
+  - --share=network
+  # Reminder popups are sent straight to the notification daemon so a click can open Lumus.
+  - --talk-name=org.freedesktop.Notifications
+  # Where the Tesseract models are installed, for tools run from outside Lumus.
+  - --env=TESSDATA_PREFIX=/app/share/tessdata
+  # Nothing else: logins go through the secret portal, files through the file chooser portal,
+  # links through the OpenURI portal, background reminders through the Background portal.
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/lumus/cargo
+
+modules:
+  # PDF text and page images for school notices. Only the command line tools are built.
+  - name: poppler
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_GTK_TESTS=OFF
+      - -DBUILD_QT5_TESTS=OFF
+      - -DBUILD_QT6_TESTS=OFF
+      - -DBUILD_CPP_TESTS=OFF
+      - -DBUILD_MANUAL_TESTS=OFF
+      - -DENABLE_BOOST=OFF
+      - -DENABLE_CPP=OFF
+      - -DENABLE_GLIB=OFF
+      - -DENABLE_GOBJECT_INTROSPECTION=OFF
+      - -DENABLE_QT5=OFF
+      - -DENABLE_QT6=OFF
+      - -DENABLE_LIBOPENJPEG=none
+      - -DENABLE_NSS3=OFF
+      - -DENABLE_GPGME=OFF
+      - -DENABLE_LIBCURL=OFF
+      - -DENABLE_UTILS=ON
+      - -DENABLE_DCTDECODER=libjpeg
+      - -DWITH_Cairo=OFF
+      - -DENABLE_ZLIB_UNCOMPRESS=OFF
+      - -DRUN_GPERF_IF_PRESENT=OFF
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /lib/*.a
+      - /share/man
+    sources:
+      - type: archive
+        url: https://poppler.freedesktop.org/poppler-26.12.0.tar.xz
+        sha256: 1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024
+        x-checker-data:
+          type: html
+          url: https://poppler.freedesktop.org/
+          pattern: (poppler-([\d.]+)\.tar\.xz)
+
+  - name: leptonica
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DSW_BUILD=OFF
+    cleanup:
+      - /bin
+      - /include
+      - /lib/cmake
+      - /lib/pkgconfig
+    sources:
+      - type: archive
+        url: https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/leptonica-1.87.0.tar.gz
+        sha256: c73363397f96eb1295602bf44d708a994ad42046c791bf03ea0505d829bdb6a7
+        x-checker-data:
+          type: anitya
+          project-id: 1704
+          stable-only: true
+          url-template: https://github.com/DanBloomberg/leptonica/releases/download/$version/leptonica-$version.tar.gz
+
+  # OCR for scanned notices, with the English and Vietnamese models Lumus reads.
+  - name: tesseract
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_TRAINING_TOOLS=OFF
+      - -DBUILD_TESTS=OFF
+      - -DDISABLE_CURL=ON
+      - -DDISABLE_ARCHIVE=ON
+      - -DINSTALL_CONFIGS=ON
+      - -DSW_BUILD=OFF
+      - -DOPENMP_BUILD=OFF
+    cleanup:
+      - /include
+      - /lib/cmake
+      - /lib/pkgconfig
+    sources:
+      - type: archive
+        url: https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.5.tar.gz
+        sha256: b02cf6f37cfc95be5bf7e4b2d39e51997b1ac41f7beb4e2bd16777bb67561c79
+        x-checker-data:
+          type: json
+          url: https://api.github.com/repos/tesseract-ocr/tesseract/releases/latest
+          version-query: .tag_name
+          url-query: '"https://github.com/tesseract-ocr/tesseract/archive/refs/tags/" + $version + ".tar.gz"'
+
+  - name: tessdata
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 eng.traineddata vie.traineddata -t /app/share/tessdata
+    sources:
+      - type: file
+        url: https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata
+        sha256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+      - type: file
+        url: https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/vie.traineddata
+        sha256: 79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1
+
+  - name: lumus
+    buildsystem: simple
+    build-options:
+      env:
+        CARGO_HOME: /run/build/lumus/cargo
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --locked
+      - cargo --offline build --release --locked
+      - install -Dm755 target/release/lumus target/release/lumus-portal -t /app/bin
+      - install -Dm644 flatpak/io.lumus.Desktop.desktop -t /app/share/applications
+      - install -Dm644 flatpak/io.lumus.Desktop.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 assets/logo.svg /app/share/icons/hicolor/scalable/apps/io.lumus.Desktop.svg
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - target
+      - cargo-sources.json

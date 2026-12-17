@@ -32,6 +32,9 @@ jobs:
     needs: version
     uses: ./.github/workflows/linux.yml
     secrets: inherit
+  flatpak:
+    needs: version
+    uses: ./.github/workflows/flatpak.yml
   windows:
     needs: version
     uses: ./.github/workflows/windows.yml
@@ -41,7 +44,7 @@ jobs:
     uses: ./.github/workflows/macos.yml
     secrets: inherit
   release:
-    needs: [linux, windows, macos]
+    needs: [linux, flatpak, windows, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -51,6 +54,9 @@ jobs:
           name: Lumus-Linux-x86_64
       - uses: actions/download-artifact@v8
         with:
+          name: Lumus-Linux-flatpak
+      - uses: actions/download-artifact@v8
+        with:
           name: Lumus-Setup
       - uses: actions/download-artifact@v8
         with:
@@ -58,10 +64,10 @@ jobs:
       - run: |
           VERSION="${GITHUB_REF_NAME#v}"
           NOTES="${NOTES/__VERSION__/$VERSION}"
-          sha256sum Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Windows-PDF-Sources.zip > SHA256SUMS
+          sha256sum Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Linux.flatpak Lumus-Windows-PDF-Sources.zip > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Lumus $VERSION" --notes "$NOTES" --generate-notes \
-            Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Windows-PDF-Sources.zip SHA256SUMS
+            Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Linux.flatpak Lumus-Windows-PDF-Sources.zip SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
@@ -86,5 +92,7 @@ jobs:
             ```sh
             curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
             ```
+
+            **Flatpak (mọi bản Linux, kèm sẵn Poppler, Tesseract và WebKitGTK):** tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. Gói chạy trong sandbox, không cần cài thêm gói nào.
 
             Chạy ở thư mục nào cũng được, script tự tải bản mới nhất. Đọc PDF và bản scan trong tin trường cần thêm Poppler và Tesseract, script sẽ nhắc nếu máy chưa có.

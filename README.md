@@ -62,6 +62,8 @@ Script tải bản mới nhất, chép Lumus vào `/Applications` (hoặc `~/App
 curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
 ```
 
+Hoặc dùng Flatpak, chạy được trên mọi bản Linux, kèm sẵn WebKitGTK, Poppler và Tesseract (tiếng Việt, tiếng Anh): tải `Lumus-Linux.flatpak` ở [trang phát hành](https://github.com/Shinkiisme/Lumus/releases/latest) rồi chạy `flatpak install --user Lumus-Linux.flatpak`. Xem [apps/desktop/flatpak](apps/desktop/flatpak/README.md).
+
 Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Máy không cần cài thêm gói nào: đăng nhập dùng Secret Service qua D-Bus (không có thì lưu trong tệp riêng của bạn), thông báo gửi thẳng qua D-Bus, nhắc hạn dùng systemd timer hoặc mục tự khởi động nếu máy không có systemd. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu WebKitGTK thì chỉ cửa sổ Portal bị tắt, script in một lệnh cài cho Arch, Fedora, Ubuntu và Debian; thiếu Poppler hoặc Tesseract thì app vẫn chạy. Nếu đã tải `Lumus-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
 
 **Android:** tải `lumus-android-0.1.0-arm64-v8a.apk` (cho đa số điện thoại) hoặc `lumus-android-0.1.0-x86_64.apk` (cho trình giả lập/máy x86_64) từ [Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0) rồi mở tệp để cài. Bản phát hành chưa lên Google Play nên lần đầu cần bật cho phép cài ứng dụng từ nguồn này. Nếu máy đang cài bản debug thử nghiệm, hãy gỡ bản cũ trước vì khác chữ ký.

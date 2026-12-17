@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.lumus.Desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Lumus</name>
+  <summary>Deadlines and timetable from Courses HCMUS</summary>
+  <developer id="io.github.shinkiisme">
+    <name>Shinkii</name>
+  </developer>
+  <description>
+    <p>Lumus reads the assignments, timetable and exam schedule you already have on Courses HCMUS and shows them in one place: what is due today, what changed, and what is coming. It reminds you before a deadline, even when the window is closed.</p>
+    <p>Everything stays on your computer. Lumus signs in with the official Courses login page, keeps the token in your system keyring, and recognises text in scanned school notices on the device. The interface is in Vietnamese.</p>
+    <ul>
+      <li>Deadlines sorted by day, with a month calendar and filters</li>
+      <li>Timetable and exams from the school portal</li>
+      <li>Reminders and a notification when a deadline or the timetable changes</li>
+      <li>Review and submit an assignment from the app</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.lumus.Desktop.desktop</launchable>
+  <url type="homepage">https://github.com/Shinkiisme/Lumus</url>
+  <url type="bugtracker">https://github.com/Shinkiisme/Lumus/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Shinkiisme/Lumus/main/docs/today.png</image>
+      <caption>Today: what to do, schedule changes and the weekly timetable (sample data)</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Shinkiisme/Lumus/main/docs/home-light.png</image>
+      <caption>Deadlines sorted by day with a month calendar (sample data)</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Shinkiisme/Lumus/main/docs/planner.png</image>
+      <caption>Weekly planner with classes, exams and deadlines (sample data)</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Shinkiisme/Lumus/main/docs/detail.png</image>
+      <caption>Assignment details with the due date and the submit button (sample data)</caption>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Education</category>
+  </categories>
+  <keywords>
+    <keyword>Moodle</keyword>
+    <keyword>HCMUS</keyword>
+    <keyword>Courses</keyword>
+    <keyword>Deadline</keyword>
+  </keywords>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">600</display_length>
+  </requires>
+  <provides>
+    <binary>lumus</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.6.5" date="2026-12-17" />
+  </releases>
+</component>
