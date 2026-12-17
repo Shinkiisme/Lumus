@@ -226,6 +226,11 @@ pub(crate) fn synced_sites(studies: &Studies, off: &[Site]) -> Vec<Site> {
 }
 
 pub(crate) const INFO: &str = "core_webservice_get_site_info";
+// The login helper prints these and the app matches them back, so they live in one place.
+pub(crate) const OFFLINE: &str = "Không kết nối được Courses. Kiểm tra mạng rồi thử lại.";
+pub(crate) const DOWN: &str = "Courses đang trục trặc. Thử lại sau ít phút.";
+pub(crate) const DENIED: &str = "Courses không cho Lumus xem mục này. Hãy đăng nhập lại.";
+pub(crate) const FAILED: &str = "Courses báo lỗi. Thử lại sau ít phút.";
 pub(crate) const INVALID_TOKEN: &str = "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
 pub(crate) const UNREADABLE: &str =
     "Courses gửi về dữ liệu mà Lumus không đọc được. Thử lại sau ít phút.";
@@ -345,10 +350,10 @@ pub(crate) fn request_fields(
         .post(format!("{}/webservice/rest/server.php", site.url))
         .form(&form)
         .send()
-        .map_err(|_| "Không kết nối được Courses. Kiểm tra mạng rồi thử lại.")?;
+        .map_err(|_| OFFLINE)?;
     if !response.status().is_success() {
         eprintln!("{method} HTTP {}", response.status());
-        return Err("Courses đang trục trặc. Thử lại sau ít phút.");
+        return Err(DOWN);
     }
     response.json().map_err(|_| UNREADABLE)
 }
@@ -360,8 +365,8 @@ pub(crate) fn check(data: &Value) -> Result<()> {
     if data.get("exception").is_some() || data.get("errorcode").is_some() {
         return Err(match data["errorcode"].as_str() {
             Some("invalidtoken") => INVALID_TOKEN,
-            Some("accessexception") => "Courses không cho Lumus xem mục này. Hãy đăng nhập lại.",
-            _ => "Courses báo lỗi. Thử lại sau ít phút.",
+            Some("accessexception") => DENIED,
+            _ => FAILED,
         });
     }
     if let Some(warnings) = data.get("warnings") {

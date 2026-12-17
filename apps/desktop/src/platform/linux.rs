@@ -610,10 +610,10 @@ fn login_error(stderr: &[u8]) -> &'static str {
         LOGIN_BUSY,
         LOGIN_TIMEOUT,
         OPEN_ERROR,
-        "Không kết nối được Courses. Kiểm tra mạng rồi thử lại.",
-        "Courses đang trục trặc. Thử lại sau ít phút.",
-        "Courses không cho Lumus xem mục này. Hãy đăng nhập lại.",
-        "Courses báo lỗi. Thử lại sau ít phút.",
+        crate::shared::OFFLINE,
+        crate::shared::DOWN,
+        crate::shared::DENIED,
+        crate::shared::FAILED,
         crate::shared::INVALID_TOKEN,
     ];
     let text = String::from_utf8_lossy(stderr);

@@ -127,7 +127,7 @@ impl Review {
             || self.overwrites && !c.overwrite
             || self.snap.statement.is_some() && !c.statement
         {
-            return Err("Hãy tick đủ các ô xác nhận trước khi nộp.");
+            return Err("Hãy đánh dấu đủ các ô xác nhận trước khi nộp.");
         }
         Ok(Approved(self))
     }
