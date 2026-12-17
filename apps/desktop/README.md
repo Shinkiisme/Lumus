@@ -1,6 +1,6 @@
 # Lumus Desktop
 
-Lumus dùng Rust stable và Iced. Bộ cài Windows, gói Linux và DMG cho macOS có sẵn trên [GitHub Releases](https://github.com/Shinkiisme/Lumus/releases/latest). Trên Linux, ứng dụng cần OpenSSL, GIO, D-Bus phiên người dùng và trình duyệt mặc định. Kho khóa cần hỗ trợ Secret Service và có `secret-tool` (ưu tiên `/usr/bin/secret-tool`, tìm thêm trong `PATH`).
+Lumus dùng Rust stable và Iced. Bộ cài Windows, gói Linux và DMG cho macOS có sẵn trên [GitHub Releases](https://github.com/Shinkiisme/Lumus/releases/latest). Trên Linux, ứng dụng chỉ cần GIO và trình duyệt mặc định (TLS dùng rustls, không cần OpenSSL). Mã đăng nhập lưu qua Secret Service trên D-Bus (crate `oo7`, trong Flatpak đi qua cổng secret portal) với thuộc tính `application=io.lumus.Login` và `site=<địa chỉ Courses>`; không có Secret Service thì lưu trong `~/.config/lumus/logins.json` (quyền 0600, thư mục 0700, ghi nguyên tử). Thông báo gửi thẳng tới `org.freedesktop.Notifications`. Bản phát hành dựng trên Ubuntu 22.04 (glibc 2.35).
 
 ## Phát triển trên nhánh `main`
 
@@ -72,7 +72,7 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 - Bấm vào bài tập để đọc mô tả, mở tệp đính kèm và liên kết hoặc chọn **Mở trên Courses** để xem bài gốc.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lần chạy đầu báo các chủ đề đăng trong 24 giờ trước đó.
 - Mỗi lần kiểm tra chỉ hiện **một** thông báo nổi; các mục mới từ các trang được gộp chung. Mỗi trang hết phiên có một lời nhắc đăng nhập riêng.
-- Bấm vào thông báo nổi để mở ứng dụng: một mục thì hiện luôn nội dung, nhiều mục thì mở danh sách. Nếu ứng dụng đang mở thì dùng lại cửa sổ đó; việc đưa cửa sổ lên trước hiện chỉ làm được trên niri. Cần `notify-send` 0.8 trở lên.
+- Bấm vào thông báo nổi để mở ứng dụng: một mục thì hiện luôn nội dung, nhiều mục thì mở danh sách. Nếu ứng dụng đang mở thì dùng lại cửa sổ đó; việc đưa cửa sổ lên trước hiện chỉ làm được trên niri. Thông báo gửi qua D-Bus, không cần `notify-send`.
 - Bài tập mới không đặt hạn nộp cũng được báo một lần.
 - Mở ứng dụng là thấy ngay danh sách của lần đồng bộ gần nhất, rồi được cập nhật ngầm. Thanh đồng bộ ghi lần app cập nhật danh sách và, nếu mới hơn, lần tác vụ nhắc hạn chạy nền kiểm tra xong gần nhất (tệp `last-check`). Khi cửa sổ đang mở, app tự làm mới danh sách theo chu kỳ chọn tại **Cài đặt → Đồng bộ → Tự làm mới mỗi (phút)** (5, 10, 15, 30 hoặc 60 phút, mặc định 5, lưu ở `sync-minutes`). Nó bỏ qua lượt đó khi bạn đang soạn hoặc nộp bài. Tác vụ nền vẫn được hẹn mỗi 5 phút nhưng chỉ hỏi Courses khi đã đủ chu kỳ này; nhắc việc cá nhân, lịch thi và tin trường vẫn kiểm tra mỗi 5 phút. Tác vụ nền không làm mới danh sách trong cửa sổ. Danh sách (tên bài, môn, hạn, trạng thái nộp, mô tả và liên kết; không có khóa đăng nhập) lưu tại `items.json` trong cùng thư mục với `notices.json`.
 - Ô tìm kiếm tìm theo tên bài hoặc môn, không cần dấu, không cần đúng thứ tự từ, gõ tắt chữ đầu được (`csdl` ra Cơ sở dữ liệu) và bỏ qua lỗi gõ nhỏ khi không có gì khớp đúng. Gợi ý hiện bên dưới, chọn bằng chuột hoặc phím ↑ ↓ Enter.
@@ -144,6 +144,8 @@ Lần sau `--live` dùng lại khóa đã lưu. Khi Moodle trả về `invalidto
 - `cargo test --locked live_read_only -- --ignored --nocapture` kiểm tra dữ liệu thực bằng phiên đã lưu và chỉ in số liệu tổng hợp.
 
 ## Tích hợp Linux
+
+Nhắc hạn nền dùng systemd user timer khi `systemctl --user` chạy được. Nếu không, `install.sh` tạo `~/.config/autostart/io.lumus.Reminders.desktop` chạy `lumus --remind-loop` (kiểm tra mỗi 5 phút, mỗi người dùng một vòng lặp) và bật ngay vòng lặp đó. Không cần systemd 254: khi `systemd-run` cũ không có `--expand-environment`, Lumus tự nhân đôi `$` và `%` trong tham số, còn không có systemd thì chạy thẳng cửa sổ thông báo.
 
 Lần đăng nhập qua trình duyệt đầu tiên tạo `io.lumus.Login.desktop` trong thư mục ứng dụng của người dùng và đăng ký riêng `lumus://`. Nếu ứng dụng khác đã đăng ký giao thức này, Lumus dừng lại. Chỉ tiến trình đang chờ đúng phiên mới nhận phản hồi qua D-Bus.
 

@@ -43,7 +43,7 @@ Từ phiên bản 0.6.1, ứng dụng dùng tên Lumus cho tệp chạy, thư m�
 |---|---|---|
 | **Windows 10/11 64-bit** | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) | Không cần quyền quản trị |
 | **macOS 12+ (chip Apple)** | Lệnh Terminal bên dưới (nên dùng), hoặc [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
-| **Linux x86_64** | [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
+| **Linux x86_64** | [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 39, Arch) và GLib; không cần cài thêm gì. WebKitGTK 4.1 chỉ cho cửa sổ Portal |
 | **Android 8.0+** | [lumus-android-0.1.0-arm64-v8a.apk](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.1.0/lumus-android-0.1.0-arm64-v8a.apk) | Điện thoại 64-bit ARM ([bản x86_64 trên Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0)) |
 
 **Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
@@ -62,14 +62,14 @@ Script tải bản mới nhất, chép Lumus vào `/Applications` (hoặc `~/App
 curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
 ```
 
-Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Thiếu gói nào thì script báo lệnh cài cho Arch, Fedora và Ubuntu. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu những gói này thì app vẫn chạy, script chỉ nhắc. Nếu đã tải `Lumus-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
+Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Máy không cần cài thêm gói nào: đăng nhập dùng Secret Service qua D-Bus (không có thì lưu trong tệp riêng của bạn), thông báo gửi thẳng qua D-Bus, nhắc hạn dùng systemd timer hoặc mục tự khởi động nếu máy không có systemd. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu WebKitGTK thì chỉ cửa sổ Portal bị tắt, script in một lệnh cài cho Arch, Fedora, Ubuntu và Debian; thiếu Poppler hoặc Tesseract thì app vẫn chạy. Nếu đã tải `Lumus-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
 
 **Android:** tải `lumus-android-0.1.0-arm64-v8a.apk` (cho đa số điện thoại) hoặc `lumus-android-0.1.0-x86_64.apk` (cho trình giả lập/máy x86_64) từ [Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0) rồi mở tệp để cài. Bản phát hành chưa lên Google Play nên lần đầu cần bật cho phép cài ứng dụng từ nguồn này. Nếu máy đang cài bản debug thử nghiệm, hãy gỡ bản cũ trước vì khác chữ ký.
 
 <details>
 <summary><b>Build từ mã nguồn (Linux)</b></summary>
 
-Cần thêm Rust stable, OpenSSL và GIO.
+Cần thêm Rust stable, GIO và WebKitGTK 4.1 (gói phát triển) để dựng cả cửa sổ Portal.
 
 ```sh
 git clone https://github.com/Shinkiisme/Lumus

@@ -105,7 +105,7 @@ const PRIVACY: [(&str, &str, &str); 4] = [
     ),
     (
         "Lumus có giữ mật khẩu của tôi không?",
-        "Bạn đăng nhập trên trang của trường, trong trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần.\n\nChỉ cho phép mở Lumus khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
+        "Bạn đăng nhập trên trang của trường, trong trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần. Trên Linux không có kho mật khẩu thì mã nằm trong một tệp riêng ở thư mục cấu hình của Lumus, chỉ tài khoản của bạn đọc được.\n\nChỉ cho phép mở Lumus khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
         "",
     ),
     (
