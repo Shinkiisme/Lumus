@@ -52,6 +52,7 @@ awk -v v="$version" '
   { print }' "$lock" >"$lock.new" && mv "$lock.new" "$lock"
 
 (cd apps/desktop && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+(cd apps/android/core && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 
 git add "$toml" "$lock" "$iss"
 git commit -q -m "Release $version"

@@ -21,6 +21,13 @@ jobs:
           echo "tag=$want Cargo.toml=$toml Cargo.lock=$lock lumus.iss=$iss"
           [ "$toml" = "$want" ] && [ "$lock" = "$want" ] && [ "$iss" = "$want" ] \
             || { echo "::error::Phiên bản trong tag không khớp các tệp. Dùng ./release.sh để phát hành."; exit 1; }
+      - name: Verify OAuth secrets
+        env:
+          LUMUS_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          [ -n "$LUMUS_GOOGLE_CLIENT_ID" ] && [ -n "$LUMUS_GOOGLE_CLIENT_SECRET" ] \
+            || { echo "::error::Thiếu GOOGLE_CLIENT_ID hoặc GOOGLE_CLIENT_SECRET."; exit 1; }
   linux:
     needs: version
     uses: ./.github/workflows/linux.yml
@@ -48,14 +55,15 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: Lumus-macOS
-      - run: >
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
-          --title "Lumus ${GITHUB_REF_NAME#v}" --notes "$NOTES" --generate-notes
-          Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Windows-PDF-Sources.zip
+      - run: |
+          sha256sum Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Windows-PDF-Sources.zip > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Lumus ${GITHUB_REF_NAME#v}" --notes "$NOTES" --generate-notes \
+            Lumus-Setup.exe Lumus-macOS.dmg Lumus-Linux-x86_64.tar.gz Lumus-Windows-PDF-Sources.zip SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus 0.6.4** khi cài đè trên Linux, tự dọn tiến trình thông báo, socket và liên kết `courseflow`, `moodlemobile` còn sót của bản CourseFlow cũ. Gỡ qua Cài đặt Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong Lumus xoá vĩnh viễn Lumus.app. Bài trên Courses và lịch trên Google vẫn được giữ.
+            **Lumus ${GITHUB_REF_NAME#v}** khi cài đè trên Linux, tự dọn tiến trình thông báo, socket và liên kết `courseflow`, `moodlemobile` còn sót của bản CourseFlow cũ. Gỡ qua Cài đặt Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong Lumus xoá vĩnh viễn Lumus.app. Bài trên Courses và lịch trên Google vẫn được giữ.
 
             Khi nâng cấp, Lumus dọn tác vụ nhắc CourseFlow cũ và chuyển hồ sơ nếu chưa có hồ sơ Lumus. Nếu có cả hai, chỉ các tệp cũ trùng đường dẫn và nội dung mới bị xoá. Trên macOS, hãy mở Lumus sau khi chép vào Applications.
 

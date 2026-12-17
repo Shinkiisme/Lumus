@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
+      - run: cargo +stable fmt --check
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable build --release --locked
@@ -34,7 +35,10 @@ jobs:
       - name: Build installer
         run: |
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --version=6.4.3 -y --no-progress
+            if ($LASTEXITCODE -ne 0) { choco install innosetup -y --no-progress }
+          }
           & $compiler windows\lumus.iss
       - name: Smoke test
         env:

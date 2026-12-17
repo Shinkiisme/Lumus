@@ -1,15 +1,20 @@
 // Looks for a newer GitHub release at most once a day and only tells the user.
 // Nothing is downloaded or installed, and the request carries no personal data.
 use super::*;
-use crate::{client_with_timeout, platform};
+use crate::platform;
 use iced::widget::column;
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const API: &str = "https://api.github.com/repos/Shinkiisme/Lumus/releases/latest";
+const API: &str = "https://api.github.com/repos/Shinkiisme/Lumus/releases?per_page=20";
 const PAGE: &str = "https://github.com/Shinkiisme/Lumus/releases/latest";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 86_400;
+const DESKTOP_ASSETS: [&str; 3] = [
+    "Lumus-Setup.exe",
+    "Lumus-macOS.dmg",
+    "Lumus-Linux-x86_64.tar.gz",
+];
 
 #[derive(Clone, Debug)]
 pub(super) enum Action {
@@ -92,12 +97,71 @@ fn parse(version: &str) -> Option<Vec<u64>> {
         .map(|part| part.parse().ok())
         .collect()
 }
+fn trim_zeros(mut parts: Vec<u64>) -> Vec<u64> {
+    while parts.last() == Some(&0) {
+        parts.pop();
+    }
+    parts
+}
 fn newer(version: &str) -> bool {
-    matches!((parse(version), parse(CURRENT)), (Some(a), Some(b)) if a > b)
+    matches!(
+        (
+            parse(version).map(trim_zeros),
+            parse(CURRENT).map(trim_zeros)
+        ),
+        (Some(a), Some(b)) if a > b
+    )
+}
+fn pick_desktop_release(releases: &Value) -> Option<&str> {
+    for release in releases.as_array()? {
+        if release["draft"].as_bool() == Some(true) || release["prerelease"].as_bool() == Some(true)
+        {
+            continue;
+        }
+        let Some(tag) = release["tag_name"].as_str() else {
+            continue;
+        };
+        if tag.starts_with("android-") {
+            continue;
+        }
+        let version = tag.trim_start_matches('v');
+        if parse(version).is_none() {
+            continue;
+        }
+        if let Some(assets) = release["assets"].as_array()
+            && !assets.is_empty()
+            && !assets.iter().any(|asset| {
+                asset["name"]
+                    .as_str()
+                    .is_some_and(|name| DESKTOP_ASSETS.contains(&name))
+            })
+        {
+            continue;
+        }
+        return Some(version);
+    }
+    None
 }
 fn check() -> Result<Option<String>> {
     const FAILED: &str = "Không kiểm tra được bản mới.";
-    let release: Value = client_with_timeout(Duration::from_secs(10))?
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 3 {
+                return attempt.stop();
+            }
+            if attempt.url().scheme() == "https"
+                && attempt.url().host_str() == Some("api.github.com")
+            {
+                attempt.follow()
+            } else {
+                attempt.error("unexpected redirect host")
+            }
+        }))
+        .build()
+        .map_err(|_| FAILED)?;
+    let releases: Value = client
         .get(API)
         .header("User-Agent", concat!("Lumus/", env!("CARGO_PKG_VERSION")))
         .header("Accept", "application/vnd.github+json")
@@ -105,8 +169,7 @@ fn check() -> Result<Option<String>> {
         .and_then(|r| r.error_for_status())
         .and_then(|r| r.json())
         .map_err(|_| FAILED)?;
-    let tag = release["tag_name"].as_str().ok_or(FAILED)?;
-    let version = tag.trim_start_matches('v');
+    let version = pick_desktop_release(&releases).ok_or(FAILED)?;
     let _ = write_config(&path(), &format!("{}\n{version}", now()));
     Ok(newer(version).then(|| version.to_owned()))
 }
@@ -320,8 +383,47 @@ mod tests {
         assert!(newer(&format!("{}.0.0", major + 1)));
         assert!(newer(&format!("v{}.0.0", major + 1)));
         assert!(!newer(CURRENT));
+        assert!(!newer(&format!("{CURRENT}.0")));
+        assert!(newer(&format!("{CURRENT}.1")));
         assert!(!newer("0.0.1"));
         assert!(!newer("latest"));
+    }
+
+    #[test]
+    fn ignores_draft_prerelease_and_android_releases() {
+        let releases = serde_json::json!([
+            {
+                "tag_name": "v9.9.9",
+                "draft": true,
+                "prerelease": false,
+                "assets": [{"name": "Lumus-Setup.exe"}]
+            },
+            {
+                "tag_name": "v9.8.0",
+                "draft": false,
+                "prerelease": true,
+                "assets": [{"name": "Lumus-Setup.exe"}]
+            },
+            {
+                "tag_name": "android-v0.2.0",
+                "draft": false,
+                "prerelease": false,
+                "assets": [{"name": "lumus-android-0.2.0-arm64-v8a.apk"}]
+            },
+            {
+                "tag_name": "v0.9.0",
+                "draft": false,
+                "prerelease": false,
+                "assets": [{"name": "lumus-android-0.9.0-arm64-v8a.apk"}]
+            },
+            {
+                "tag_name": "v0.8.0",
+                "draft": false,
+                "prerelease": false,
+                "assets": [{"name": "Lumus-Linux-x86_64.tar.gz"}]
+            }
+        ]);
+        assert_eq!(pick_desktop_release(&releases), Some("0.8.0"));
     }
 
     #[test]

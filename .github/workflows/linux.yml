@@ -25,6 +25,12 @@ jobs:
       - run: cargo +stable fmt --check
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Check Android Rust core
+        working-directory: apps/android/core
+        run: |
+          cargo +stable fmt --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable test --locked
       - run: cargo +stable build --release --locked
         # Empty when the secrets are not set, which hides Google Calendar in the build.
         env:

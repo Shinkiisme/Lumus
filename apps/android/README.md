@@ -16,7 +16,9 @@ Kết quả ở `app/build/outputs/apk/release/`: `lumus-android-<phiên bản>-
 (versionCode = gốc × 10 + 1 hoặc 2). Kiểm tra bằng `apksigner verify`.
 
 Đăng tải hai tệp này lên GitHub Release. Ứng dụng nhận ra bản Android qua tên tệp
-`lumus-android-<phiên bản>-arm64-v8a.apk` khi kiểm tra bản mới.
+`lumus-android-<phiên bản>-arm64-v8a.apk` khi kiểm tra bản mới. Khi tạo bản phát hành Android
+riêng (tag `android-v…`), truyền `--latest=false` (ví dụ `gh release create android-v0.1.0 --latest=false …`)
+để `/releases/latest` vẫn trỏ tới bản phát hành đầy đủ cho `install.sh` và `install-macos.sh`.
 
 Đăng nhập Google (Lịch) cần SHA-1 của khoá phát hành (`keytool -list -v -keystore …`)
 được đăng ký thành OAuth client loại Android trong Google Cloud, cùng package `io.lumus.android`.

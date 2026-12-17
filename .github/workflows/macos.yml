@@ -13,6 +13,8 @@ jobs:
   desktop:
     # Apple silicon only, the build is arm64.
     runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
     defaults:
       run:
         working-directory: apps/desktop

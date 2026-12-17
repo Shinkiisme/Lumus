@@ -26,12 +26,12 @@ cd "$here"
 
 if [ -f lumus ]; then
     built=$PWD/lumus
-    tools="secret-tool notify-send systemctl"
+    tools="secret-tool notify-send systemd-run gapplication systemctl"
     libs=
 else
     cd apps/desktop
     built=
-    tools="cargo cc pkg-config secret-tool notify-send systemctl"
+    tools="cargo cc pkg-config secret-tool notify-send systemd-run gapplication systemctl"
     libs="openssl gio-2.0 webkit2gtk-4.1"
 fi
 
@@ -47,14 +47,14 @@ fi
 if [ -n "$missing" ]; then
     echo "Máy còn thiếu:$missing" >&2
     if [ -n "$built" ]; then
-        echo "Arch:   sudo pacman -S --needed libsecret libnotify" >&2
-        echo "Fedora: sudo dnf install libsecret libnotify" >&2
-        echo "Ubuntu: sudo apt install libsecret-tools libnotify-bin" >&2
+        echo "Arch:   sudo pacman -S --needed libsecret libnotify glib2 systemd" >&2
+        echo "Fedora: sudo dnf install libsecret libnotify glib2 systemd" >&2
+        echo "Ubuntu: sudo apt install libsecret-tools libnotify-bin libglib2.0-bin" >&2
         exit 1
     fi
-    echo "Arch:   sudo pacman -S --needed base-devel rustup openssl glib2 webkit2gtk-4.1 libsecret libnotify && rustup default stable" >&2
-    echo "Fedora: sudo dnf install cargo gcc pkgconf-pkg-config openssl-devel glib2-devel webkit2gtk4.1-devel libsecret libnotify" >&2
-    echo "Ubuntu: sudo apt install build-essential pkg-config libssl-dev libglib2.0-dev libwebkit2gtk-4.1-dev libsecret-tools libnotify-bin" >&2
+    echo "Arch:   sudo pacman -S --needed base-devel rustup openssl glib2 webkit2gtk-4.1 libsecret libnotify systemd && rustup default stable" >&2
+    echo "Fedora: sudo dnf install cargo gcc pkgconf-pkg-config openssl-devel glib2-devel webkit2gtk4.1-devel libsecret libnotify systemd" >&2
+    echo "Ubuntu: sudo apt install build-essential pkg-config libssl-dev libglib2.0-dev libglib2.0-bin libwebkit2gtk-4.1-dev libsecret-tools libnotify-bin" >&2
     echo "        và cài Rust tại https://rustup.rs" >&2
     exit 1
 fi
@@ -129,7 +129,13 @@ fi
 rm -f "$data/systemd/timers/stamp-courseflow-reminders.timer"
 if [ ! -e "$data/applications/io.courseflow.Login.desktop" ]; then
     for list in "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" "$data/applications/mimeapps.list"; do
-        [ -f "$list" ] && sed -i '/^x-scheme-handler\/\(courseflow\|moodlemobile\)=io\.courseflow\.Login\.desktop;\{0,1\}$/d' "$list"
+        target=$list
+        if [ -L "$list" ]; then
+            target=$(readlink -f "$list" 2>/dev/null || true)
+        fi
+        if [ -n "$target" ] && [ -f "$target" ] && [ -w "$target" ]; then
+            sed -i '/^x-scheme-handler\/\(courseflow\|moodlemobile\)=io\.courseflow\.Login\.desktop;\{0,1\}$/d' "$target"
+        fi
     done
 fi
 "$bin" --migrate
@@ -149,7 +155,7 @@ if ldd "$(dirname "$bin")/lumus-portal" 2>/dev/null | grep -q "=> not found"; th
     echo "  Fedora: sudo dnf install webkit2gtk4.1"
     echo "  Ubuntu: sudo apt install libwebkit2gtk-4.1-0"
 fi
-if [ ! -x /usr/bin/pdftotext ] || [ ! -x /usr/bin/pdftoppm ] || [ ! -x /usr/bin/tesseract ]; then
+if ! command -v pdftotext >/dev/null || ! command -v pdftoppm >/dev/null || ! command -v tesseract >/dev/null; then
     echo
     echo "Để đọc PDF và bản scan đính kèm tin trường, cài Poppler và Tesseract:"
     echo "  Arch:   sudo pacman -S --needed poppler tesseract"
@@ -158,13 +164,16 @@ if [ ! -x /usr/bin/pdftotext ] || [ ! -x /usr/bin/pdftoppm ] || [ ! -x /usr/bin/
 fi
 
 signed_in() {
-    secret-tool lookup application io.lumus.Login site "https://$1" >/dev/null
+    secret-tool lookup application io.lumus.Login site "https://$1" >/dev/null ||
+        secret-tool lookup application io.courseflow.Login site "https://$1" >/dev/null
 }
 config=${XDG_CONFIG_HOME:-$HOME/.config}/lumus
-if [ ! -f "$config/faculty" ] ||
-   { grep -qx cntt "$config/faculty" && [ ! -s "$config/program" ]; } ||
-   { ! signed_in courses.fit.hcmus.edu.vn && ! signed_in courses.hcmus.edu.vn &&
-     ! signed_in courses.ctda.hcmus.edu.vn; }; then
+if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && {
+    [ ! -f "$config/faculty" ] ||
+        { grep -qx cntt "$config/faculty" && [ ! -s "$config/program" ]; } ||
+        { ! signed_in courses.fit.hcmus.edu.vn && ! signed_in courses.hcmus.edu.vn &&
+          ! signed_in courses.ctda.hcmus.edu.vn; }
+}; then
     cd "${HOME:-/}" 2>/dev/null || cd /
     nohup "$bin" </dev/null >/dev/null 2>&1 &
 fi

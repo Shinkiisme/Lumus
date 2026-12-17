@@ -78,8 +78,15 @@ def stage(folder):
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
     downloads = [("ucrt64/", p["pkg"], p["sha"]) for p in PACKAGES]
-    sources = [("sources/", p["base"] + ".src.tar.zst", p["srcsha"])
-               for p in PACKAGES if "srcsha" in p]
+    source_map = {}
+    for p in PACKAGES:
+        if "srcsha" not in p:
+            continue
+        base = p["base"]
+        if base in source_map and source_map[base][2] != p["srcsha"]:
+            raise ValueError(f"Mismatched srcsha for {base}")
+        source_map.setdefault(base, ("sources/", base + ".src.tar.zst", p["srcsha"]))
+    sources = list(source_map.values())
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         list(pool.map(fetch, downloads + sources))
     with tempfile.TemporaryDirectory(dir=TARGET) as tmp:
