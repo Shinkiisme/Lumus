@@ -310,10 +310,10 @@ fn parse(bytes: &[u8]) -> Vec<(String, Exam)> {
     .flatten()
     .unwrap_or_default()
 }
-type Schedule = BTreeMap<(String, bool), Vec<Exam>>;
-// The announcement page that listed each course's exam, by course code and midterm flag.
-type Pages = BTreeMap<(String, bool), String>;
-type PickedArticles = (Term, Option<Term>, Vec<(Url, u32, String)>);
+type Schedule = BTreeMap<(Term, String, bool), Vec<Exam>>;
+// The announcement page that listed each course's exam, by term, course code and midterm flag.
+type Pages = BTreeMap<(Term, String, bool), String>;
+type PickedArticles = (Term, Option<Term>, Vec<(Url, u32, String, Term)>);
 
 fn pick_articles(
     articles: &[(Term, String, Url, u32)],
@@ -329,9 +329,43 @@ fn pick_articles(
     let selected = matching
         .into_iter()
         .filter(|a| a.0 == latest || Some(a.0) == prev)
-        .map(|(_, name, url, id)| (url.clone(), *id, name.clone()))
+        .map(|(term, name, url, id)| (url.clone(), *id, name.clone(), *term))
         .collect();
     Some((latest, prev, selected))
+}
+
+fn fetch_article(
+    http: &Client,
+    html: &dyn Fn(Url) -> Result<String>,
+    url: &Url,
+    id: u32,
+    name: &str,
+) -> Result<Vec<(String, bool, Exam)>> {
+    let article = html(url.clone())?;
+    let mut files = BTreeSet::new();
+    let mut found = vec![];
+    for (file, _) in links(&article) {
+        let path = file.path().to_lowercase();
+        if !trusted(&file)
+            || !path.starts_with(&format!("/attachments/article/{id}/"))
+            || !(path.ends_with(".xls") || path.ends_with(".xlsx"))
+            || !files.insert(file.clone())
+        {
+            continue;
+        }
+        let filename = normalize(&percent_encoding::percent_decode_str(&path).decode_utf8_lossy())
+            .replace('_', " ");
+        let mid = if name.contains("giua ky") && name.contains("cuoi ky") {
+            filename.contains("giua ky")
+        } else {
+            name.contains("giua ky")
+        };
+        let rows = parse(&download(http, file)?);
+        #[cfg(test)]
+        println!("Article {id}, midterm {mid}, {} rows", rows.len());
+        found.extend(rows.into_iter().map(|(code, row)| (code, mid, row)));
+    }
+    Ok(found)
 }
 
 fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>, Schedule, Pages)> {
@@ -370,38 +404,21 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>,
     let mut schedule = Schedule::new();
     let mut pages = Pages::new();
     let mut visited = BTreeSet::new();
-    for (url, id, name) in selected {
+    for (url, id, name, term) in selected {
         if !visited.insert(id) {
             continue;
         }
-        let article = html(url.clone())?;
-        let mut files = BTreeSet::new();
-        for (file, _) in links(&article) {
-            let path = file.path().to_lowercase();
-            if !trusted(&file)
-                || !path.starts_with(&format!("/attachments/article/{id}/"))
-                || !(path.ends_with(".xls") || path.ends_with(".xlsx"))
-                || !files.insert(file.clone())
-            {
-                continue;
-            }
-            let filename =
-                normalize(&percent_encoding::percent_decode_str(&path).decode_utf8_lossy())
-                    .replace('_', " ");
-            let mid = if name.contains("giua ky") && name.contains("cuoi ky") {
-                filename.contains("giua ky")
-            } else {
-                name.contains("giua ky")
-            };
-            let rows = parse(&download(&http, file)?);
-            #[cfg(test)]
-            println!("Article {id}, midterm {mid}, {} rows", rows.len());
-            for (code, row) in rows {
-                pages
-                    .entry((code.clone(), mid))
-                    .or_insert_with(|| url.to_string());
-                schedule.entry((code, mid)).or_default().push(row)
-            }
+        // The previous term is optional, so its failure must not hide the latest term's exams.
+        let found = match fetch_article(&http, &html, &url, id, &name) {
+            Ok(found) => found,
+            Err(_) if term != latest => continue,
+            Err(e) => return Err(e),
+        };
+        for (code, mid, row) in found {
+            pages
+                .entry((term, code.clone(), mid))
+                .or_insert_with(|| url.to_string());
+            schedule.entry((term, code, mid)).or_default().push(row)
         }
     }
     if schedule.is_empty() {
@@ -784,7 +801,7 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
     let http = client()?;
     let ((courses, signed, failed), schedule) = std::thread::scope(|scope| {
         let public = scope.spawn(|| public_with_prev(faculty, program));
-        (courses(&http, sites), public.join().unwrap())
+        (courses(&http, sites), public.join().unwrap_or(Err(NETWORK)))
     });
     if !signed {
         return Err(if failed { NETWORK } else { LOGIN });
@@ -800,8 +817,8 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
                 (semester, code, class)
             } else if let Some(prev) = prev
                 && let Some((code, class)) = enrollment(short, start, now.timestamp(), prev)
-                && schedule.iter().any(|((c, _), rows)| {
-                    c == &code && rows.iter().any(|r| r.at >= now.naive_local())
+                && schedule.iter().any(|((t, c, _), rows)| {
+                    *t == prev && c == &code && rows.iter().any(|r| r.at >= now.naive_local())
                 })
             {
                 (prev, code, class)
@@ -816,13 +833,15 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
     }
     let midterms = schedule
         .iter()
-        .any(|((_, mid), rows)| *mid && rows.iter().any(|r| r.at >= now.naive_local()));
+        .any(|((_, _, mid), rows)| *mid && rows.iter().any(|r| r.at >= now.naive_local()));
     let mut slots = vec![];
     for ((term, code), (name, guesses)) in enrolled {
         let key = format!("{}-{}-{code}", term.0, term.1);
         for mid in [true, false] {
-            let rows = schedule.remove(&(code.clone(), mid)).unwrap_or_default();
-            let page = pages.remove(&(code.clone(), mid)).unwrap_or_default();
+            let rows = schedule
+                .remove(&(term, code.clone(), mid))
+                .unwrap_or_default();
+            let page = pages.remove(&(term, code.clone(), mid)).unwrap_or_default();
             if mid && !midterms {
                 continue;
             }
@@ -2591,7 +2610,10 @@ mod tests {
         // Standard programme picks HK2 + preceding HK1, excluding Hoa de an and HK3.
         let (latest, prev, picked) = pick_articles(&articles, "cntt", "chuan").unwrap();
         assert_eq!((latest, prev), ((2627, 2), Some((2627, 1))));
-        let ids: Vec<u32> = picked.into_iter().map(|(_, id, _)| id).collect();
+        // Each picked article carries its own term so rows are never merged across terms.
+        let terms: Vec<_> = picked.iter().map(|p| p.3).collect();
+        assert_eq!(terms, [(2627, 2), (2627, 1)]);
+        let ids: Vec<u32> = picked.into_iter().map(|(_, id, _, _)| id).collect();
         assert_eq!(ids, [2, 3]);
     }
     #[test]
