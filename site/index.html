@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lumus: deadline, lịch thi và tin trường HCMUS trong một cửa sổ</title>
-<meta name="description" content="Ứng dụng desktop miễn phí cho sinh viên HCMUS. Gom deadline Courses FIT, HCMUS, CTĐA, thời khoá biểu từ Portal và lịch thi công khai của trường, tin trường vào một cửa sổ và nhắc đúng lúc.">
+<title>Lumus: deadline, lịch thi và tin trường HCMUS</title>
+<meta name="description" content="Ứng dụng miễn phí trên máy tính và Android cho sinh viên HCMUS. Gom deadline Courses FIT, HCMUS, CTĐA, thời khoá biểu từ Portal, lịch thi công khai và tin trường vào một chỗ rồi nhắc đúng lúc.">
 <meta property="og:title" content="Lumus">
-<meta property="og:description" content="Bạn lo học, Lumus lo nhớ. Deadline, lịch thi và tin trường HCMUS trên máy bạn.">
+<meta property="og:description" content="Bạn lo học, Lumus lo nhớ. Deadline, lịch thi và tin trường HCMUS trên máy tính và Android.">
 <meta property="og:image" content="https://lumus-app.vercel.app/assets/app/today.webp?v=lumus">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/assets/logo.svg?v=prism" type="image/svg+xml">
@@ -52,7 +52,7 @@
           </a>
           <a href="#demo" class="watch"><svg class="icon"><circle cx="12" cy="12" r="10"/><path d="M10 8.5l5 3.5-5 3.5Z" fill="currentColor" stroke="none"/></svg> Xem video</a>
         </div>
-        <p class="also">Miễn phí, mã nguồn mở <span>·</span> <a href="#os-macos">macOS</a> <span>·</span> <a href="#os-linux">Linux</a></p>
+        <p class="also">Miễn phí, mã nguồn mở <span>·</span> <a href="#os-macos">macOS</a> <span>·</span> <a href="#os-linux">Linux</a> <span>·</span> <a href="#os-android">Android</a></p>
       </div>
       <div class="example" data-ui role="group" aria-label="Thử cập nhật lịch với dữ liệu mẫu">
         <div class="planner">
@@ -203,8 +203,8 @@
           <li>Giờ yên lặng cho lúc bạn không muốn bị làm phiền</li>
           <li>Bấm vào thông báo để mở đúng bài</li>
           <li>Ghi rõ hạn nửa đêm thuộc đêm nào</li>
-          <li>Đồng bộ hai chiều sự kiện cá nhân trong lịch Lumus trên Google Calendar.</li>
-          <li>Cho trợ lý AI chuẩn bị bài qua MCP, mặc định tắt và luôn chờ bạn duyệt</li>
+          <li>Đồng bộ hai chiều sự kiện cá nhân trong lịch Lumus trên Google Calendar</li>
+          <li>Cho trợ lý AI chuẩn bị bài qua MCP trên máy tính, mặc định tắt và luôn chờ bạn duyệt</li>
         </ul>
       </div>
       <figure class="window">
@@ -218,7 +218,7 @@
     <div class="wrap">
       <div class="head">
         <h2 id="h-data">Dữ liệu ở trên máy bạn.</h2>
-        <p>Lumus không có máy chủ riêng, không quảng cáo, không theo dõi. Mã đăng nhập nằm trong kho khóa của hệ điều hành. Bảng dưới đây cho biết ứng dụng gửi gì khi kết nối ra ngoài.</p>
+        <p>Lumus không có máy chủ riêng, không quảng cáo, không theo dõi. Mã đăng nhập nằm trong kho khóa bảo mật của thiết bị. Bảng dưới đây cho biết ứng dụng gửi gì khi kết nối ra ngoài.</p>
       </div>
       <table class="flows">
         <thead><tr><th scope="col">Nơi nhận</th><th scope="col">Khi nào</th><th scope="col">Gửi gì</th></tr></thead>
@@ -239,7 +239,7 @@
   <section class="download" id="tai-ve" aria-labelledby="h-download">
     <div class="wrap">
       <h2 id="h-download">Tải Lumus</h2>
-      <p class="lede"><a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.6.0">Có gì mới trong v0.6.0?</a> Lumus sẽ báo khi có bản mới để bạn tự chọn lúc cập nhật.</p>
+      <p class="lede">Bản máy tính <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.6.4">v0.6.4</a> · bản Android <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0">0.1.0</a>. Ứng dụng tự báo khi có bản mới để bạn tự chọn lúc cập nhật.</p>
       <div class="os">
         <div id="os-windows">
           <h3>Windows 10/11</h3>
@@ -258,8 +258,13 @@
           <a class="button light" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz"><svg class="icon"><use href="#i-download"/></svg>Bản tar.gz</a>
           <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh</code><button type="button" data-copy>Chép</button></div>
         </div>
+        <div id="os-android">
+          <h3>Android 8.0+</h3>
+          <p>Hỗ trợ nhắc hạn nền, lịch tuần, xem tài liệu, nộp bài và đồng bộ Google Calendar. Tải bản <code>arm64-v8a</code> cho đa số điện thoại, hoặc xem <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0">bản x86_64 trên GitHub</a>.</p>
+          <a class="button light" href="https://github.com/Shinkiisme/Lumus/releases/download/android-v0.1.0/lumus-android-0.1.0-arm64-v8a.apk"><svg class="icon"><use href="#i-download"/></svg>Bản APK (arm64)</a>
+        </div>
       </div>
-      <p class="fine">Bộ cài chưa được ký số. Nếu Windows SmartScreen chặn, chọn <b>More info → Run anyway</b>. Trên macOS, lần đầu mở vào <b>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật</b> và chọn <b>Vẫn mở</b>. Lumus là dự án cá nhân độc lập với Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.</p>
+      <p class="fine">Bộ cài máy tính chưa được ký số: nếu Windows SmartScreen chặn thì chọn <b>More info → Run anyway</b>; trên macOS lần đầu mở vào <b>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật</b> và chọn <b>Vẫn mở</b>. Bản Android phát hành trực tiếp dạng APK (chưa lên Google Play), lần đầu cần bật cho phép cài từ nguồn này. Lumus là dự án cá nhân độc lập với Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.</p>
     </div>
   </section>
 </main>

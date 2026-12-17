@@ -141,4 +141,52 @@
       setTimeout(() => (b.textContent = "Chép"), 2000);
     });
   });
+
+  const primary = document.querySelector(".hero .button.big");
+  const also = document.querySelector(".hero .also");
+  if (primary && also) {
+    const ua = navigator.userAgent || "";
+    let os;
+    if (/Android/i.test(ua)) {
+      os = {
+        href: "#os-android",
+        label: "Tải cho Android",
+        others: [["#os-windows", "Windows"], ["#os-macos", "macOS"], ["#os-linux", "Linux"]],
+      };
+    } else if (/Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod/i.test(ua) && !(navigator.maxTouchPoints > 1)) {
+      os = {
+        href: "#os-macos",
+        label: "Tải cho macOS",
+        others: [["#os-windows", "Windows"], ["#os-linux", "Linux"], ["#os-android", "Android"]],
+      };
+    } else if (/Linux|X11/i.test(ua)) {
+      os = {
+        href: "#os-linux",
+        label: "Tải cho Linux",
+        others: [["#os-windows", "Windows"], ["#os-macos", "macOS"], ["#os-android", "Android"]],
+      };
+    }
+    if (os) {
+      const ns = "http://www.w3.org/2000/svg";
+      const icon = document.createElementNS(ns, "svg");
+      icon.setAttribute("class", "icon");
+      icon.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS(ns, "use");
+      use.setAttribute("href", "#i-download");
+      icon.appendChild(use);
+      primary.href = os.href;
+      primary.replaceChildren(icon, document.createTextNode(os.label));
+
+      const nodes = [document.createTextNode("Miễn phí, mã nguồn mở")];
+      os.others.forEach(([href, name]) => {
+        const dot = document.createElement("span");
+        dot.textContent = "·";
+        const link = document.createElement("a");
+        link.href = href;
+        link.textContent = name;
+        nodes.push(document.createTextNode(" "), dot, document.createTextNode(" "), link);
+      });
+      also.replaceChildren(...nodes);
+    }
+  }
 })();

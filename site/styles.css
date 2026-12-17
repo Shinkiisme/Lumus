@@ -231,6 +231,7 @@ figcaption {font-size:14px;color:var(--muted);margin-top:22px;text-align:center}
 .download .lede { margin-top: 16px; max-width: 54ch; color: #dce8fb; }
 .os { margin-top: 44px; }
 .os > div { display: grid; grid-template-columns: 220px 1fr auto; gap: 8px 32px; align-items: center; padding: 22px 0; }
+.os > div + div { border-top: 1px solid rgb(255 255 255 / 0.14); }
 .os h3 { font-size: 22px; }
 .os p { color: #dce8fb; font-size: 16px; }
 .os p code { color: #fff; }

@@ -4,7 +4,7 @@
 
 ## Platform
 
-web (this record covers the public website in `site/`; the desktop app in `apps/desktop` is native Rust/Iced)
+web (this record covers the public website in `site/`; the desktop app in `apps/desktop` is native Rust/Iced and the Android app in `apps/android` uses Kotlin/Compose + Rust UniFFI)
 
 ## Stack
 
@@ -16,7 +16,7 @@ Sinh viên HCMUS học trên Courses (FIT, HCMUS, CTĐA). Họ có nhiều môn,
 
 ## Product Purpose
 
-Lumus là ứng dụng desktop (Windows, macOS, Linux) gom deadline, lịch thi, thời khoá biểu và tin trường HCMUS vào một cửa sổ, nhắc đúng lúc, cho nộp bài ngay trong app. Thành công: sinh viên không lỡ hạn và không phải mở năm trang web mỗi ngày.
+Lumus là ứng dụng miễn phí trên máy tính (Windows, macOS, Linux) và Android, gom deadline, lịch thi, thời khoá biểu và tin trường HCMUS vào một chỗ, nhắc đúng lúc, cho nộp bài ngay trong ứng dụng. Thành công: sinh viên không lỡ hạn và không phải mở năm trang web mỗi ngày.
 
 ## Positioning
 
@@ -24,15 +24,15 @@ Làm riêng cho HCMUS: đọc trực tiếp Courses FIT/HCMUS/CTĐA, Portal HCMU
 
 ## Operating Context
 
-App chạy trên máy sinh viên, đăng nhập Courses qua trình duyệt, mã lưu trong kho khóa của hệ điều hành. Thông báo hệ thống nhắc hạn kể cả khi đóng cửa sổ. Tải bản cài từ GitHub Releases.
+App chạy trực tiếp trên thiết bị của sinh viên, đăng nhập Courses qua trình duyệt, mã lưu trong kho khóa bảo mật của hệ điều hành (Credential Manager, Keychain, Secret Service, Android Keystore). Thông báo hệ thống nhắc hạn kể cả khi đóng ứng dụng. Tải bản cài và APK từ GitHub Releases.
 
 ## Capabilities and Constraints
 
-- Hôm nay, Deadline, Lịch tuần/tháng, Lịch thi, Tin trường, Môn học và tài liệu, Nộp bài, Nhắc hạn, Portal HCMUS, Google Calendar (đồng bộ hai chiều trong lịch Lumus), Kết nối AI qua MCP (mặc định tắt), Góp ý.
+- Hôm nay, Deadline, Lịch tuần/tháng, Lịch thi, Tin trường, Môn học và tài liệu, Nộp bài, Nhắc hạn, Portal HCMUS, Google Calendar (đồng bộ hai chiều trong lịch Lumus), Kết nối AI qua MCP (mặc định tắt, chỉ trên máy tính), Góp ý.
 - Google Calendar xác minh tài khoản, đọc danh sách lịch và quản lý sự kiện trong lịch do ứng dụng tạo. Chỉ tải sự kiện từ lịch Lumus đã liên kết. Android dùng Dịch vụ Google Play, desktop lưu mã làm mới trong kho khoá hệ điều hành.
 - Không có máy chủ Lumus, không phân tích, không quảng cáo. Góp ý đi qua Google Forms khi người dùng bấm Gửi. Kiểm tra bản mới là yêu cầu công khai tới GitHub.
 - Giấy phép Apache 2.0, tác giả Shinkii. Không phải sản phẩm chính thức của HCMUS.
-- Bộ cài chưa ký số (SmartScreen, Gatekeeper sẽ cảnh báo).
+- Bộ cài máy tính chưa ký số (SmartScreen, Gatekeeper sẽ cảnh báo); bản Android phát hành trực tiếp dạng APK (chưa lên Google Play).
 
 ## Brand Commitments
 
@@ -44,7 +44,7 @@ App chạy trên máy sinh viên, đăng nhập Courses qua trình duyệt, mã 
 ## Evidence on Hand
 
 - Ảnh chụp app với dữ liệu mẫu trong `docs/` (today, home-light, planner, detail, subjects, subject, notifications, inbox, guide, mcp, submit-compose, submit-review, welcome).
-- Link tải: `https://github.com/Shinkiisme/Lumus/releases/latest/download/` + `Lumus-Setup.exe`, `Lumus-macOS.dmg`, `Lumus-Linux-x86_64.tar.gz`.
+- Link tải: `https://github.com/Shinkiisme/Lumus/releases/latest/download/` + `Lumus-Setup.exe`, `Lumus-macOS.dmg`, `Lumus-Linux-x86_64.tar.gz` và `https://github.com/Shinkiisme/Lumus/releases/download/android-v0.1.0/lumus-android-0.1.0-arm64-v8a.apk`.
 - Không có số người dùng, đánh giá hay lời chứng thực. Không được bịa.
 
 ## Product Principles
