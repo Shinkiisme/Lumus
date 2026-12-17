@@ -37,6 +37,11 @@ pub(super) struct Panel {
     running: bool,
     error: Option<&'static str>,
 }
+impl Panel {
+    pub(super) fn confirming(&self) -> bool {
+        self.choice.is_some()
+    }
+}
 fn msg(a: Action) -> Msg {
     Msg::Accounts(a)
 }
@@ -217,12 +222,24 @@ impl App {
         };
         match a {
             Finished(Ok(())) if panel.running => return iced::exit(),
-            Finished(Err(e)) if panel.running => panel.error = Some(e),
-            Close if panel.error.is_some() => return iced::exit(),
+            Finished(Err(e)) if panel.running => {
+                panel.running = false;
+                panel.error = Some(e);
+            }
+            Close if panel.error.is_some() => {
+                self.accounts = None;
+                return self.subject_action(subjects::Action::Cancel);
+            }
             _ if panel.running => {}
             Loaded(result) => panel.labels = Some(result.unwrap_or_default()),
-            Ask(c) => panel.choice = Some(c),
-            Cancel => panel.choice = None,
+            Ask(c) => {
+                panel.error = None;
+                panel.choice = Some(c);
+            }
+            Cancel => {
+                panel.error = None;
+                panel.choice = None;
+            }
             Close => {
                 self.accounts = None;
                 return self.subject_action(subjects::Action::Cancel);
@@ -233,6 +250,7 @@ impl App {
                     && !self.preview
                     && let Some(choice) = panel.choice =>
             {
+                panel.error = None;
                 panel.running = true;
                 return worker(move || purge(choice), |r| msg(Finished(r)));
             }
@@ -250,9 +268,16 @@ impl Panel {
         use Action::*;
         let mut body = column![
             row![
-                (!self.running).then(|| p.square(
-                    "left",
-                    msg(if self.choice.is_some() { Cancel } else { Close })
+                (!self.running).then(|| p.tip(
+                    p.square(
+                        "left",
+                        msg(if self.choice.is_some() && self.error.is_none() {
+                            Cancel
+                        } else {
+                            Close
+                        })
+                    ),
+                    "Quay lại (Esc)"
                 )),
                 label("Tài khoản và dữ liệu", 22, p.ink).font(BOLD)
             ]
@@ -261,24 +286,62 @@ impl Panel {
         ]
         .spacing(16);
         if let Some(e) = self.error {
-            body = body.push(label(e, 15, p.danger)).push(p.btn(
-                label("Thoát", 14, p.ink),
-                msg(Close),
-                p.next,
-            ));
+            body = body.push(label(e, 15, p.danger)).push(
+                row![
+                    p.text_action(label("Huỷ", 14, p.muted), msg(Cancel)),
+                    gap(),
+                    p.btn(label("Thoát", 14, p.ink), msg(Close), p.next),
+                    self.choice.map(|_| {
+                        submission_ui::primary(p, "Thử lại", msg(Confirm))
+                            .on_press_maybe((!busy).then_some(msg(Confirm)))
+                    })
+                ]
+                .spacing(10)
+                .align_y(Center),
+            );
         } else if self.running {
             body = body.push(label("Đang đăng xuất…", 15, p.muted));
         } else if let Some(c) = self.choice {
             let detail = match c {
                 Choice::Clear => {
-                    "Xoá tất cả phiên Courses, tài liệu đã tải, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu và lựa chọn đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
+                    "Xoá tất cả phiên Courses, phiên Portal, liên kết Google Calendar, tài liệu đã tải, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu, quyền AI và tuỳ chỉnh đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
                 }
                 Choice::All => {
-                    "Xoá mọi phiên Courses, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
+                    "Xoá mọi phiên Courses, liên kết Google Calendar, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
                 }
                 Choice::Site(_) => {
                     "Xoá phiên đã chọn và thông báo liên quan. Bộ nhớ đệm bài tập và lịch thi dùng chung sẽ được tải lại từ các nguồn còn kết nối khi mở lại."
                 }
+            };
+            let confirm_btn = if c == Choice::Clear {
+                p.danger_btn(
+                    label(
+                        if busy {
+                            "Đang đồng bộ…"
+                        } else {
+                            "Xác nhận và đóng"
+                        },
+                        14,
+                        if busy { p.muted } else { p.danger },
+                    ),
+                    msg(Confirm),
+                )
+                .on_press_maybe((!busy).then_some(msg(Confirm)))
+            } else {
+                p.btn(
+                    label(
+                        if busy {
+                            "Đang đồng bộ…"
+                        } else {
+                            "Xác nhận và đóng"
+                        },
+                        14,
+                        if busy { p.muted } else { p.blue },
+                    ),
+                    msg(Confirm),
+                    p.next,
+                )
+                .on_press_maybe((!busy).then_some(msg(Confirm)))
             };
             body = body
                 .push(label(c.name(), 16, p.ink).font(BOLD))
@@ -291,26 +354,7 @@ impl Panel {
                 .push(row![
                     p.text_action(label("Huỷ", 14, p.ink), msg(Cancel)),
                     gap(),
-                    p.btn(
-                        label(
-                            if busy {
-                                "Đang đồng bộ…"
-                            } else {
-                                "Xác nhận và đóng"
-                            },
-                            14,
-                            if busy {
-                                p.muted
-                            } else if c == Choice::Clear {
-                                p.danger
-                            } else {
-                                p.blue
-                            }
-                        ),
-                        msg(Confirm),
-                        if c == Choice::Clear { p.sky } else { p.next }
-                    )
-                    .on_press_maybe((!busy).then_some(msg(Confirm)))
+                    confirm_btn
                 ]);
         } else {
             body = body.push(label("Trang Courses đã kết nối", 16, p.ink).font(BOLD));
@@ -405,5 +449,29 @@ fn account_actions_are_scoped_and_preview_never_logs_out() {
     for a in [Action::Open, Action::Ask(Choice::Clear), Action::Confirm] {
         let _ = app.update(msg(a));
     }
+    assert!(app.accounts.is_none());
+}
+
+#[test]
+fn purge_failure_unlocks_panel_and_allows_retry_or_close() {
+    let mut app = App::new(true).0;
+    app.page = Page::Settings;
+    let _ = app.account_action(Action::Open);
+    let _ = app.account_action(Action::Ask(Choice::Clear));
+    app.accounts.as_mut().unwrap().running = true;
+    let _ = app.account_action(Action::Finished(Err("Lỗi thử")));
+    let panel = app.accounts.as_ref().unwrap();
+    assert!(!panel.locked());
+    assert_eq!(panel.error, Some("Lỗi thử"));
+    app.preview = false;
+    app.busy = false;
+    // Drop the unpolled worker task: retrying starts running again cleanly.
+    let _ = app.account_action(Action::Confirm);
+    let panel = app.accounts.as_ref().unwrap();
+    assert!(panel.locked());
+    assert!(panel.error.is_none());
+    let _ = app.account_action(Action::Finished(Err("Lỗi lần hai")));
+    assert!(!app.accounts.as_ref().unwrap().locked());
+    let _ = app.account_action(Action::Close);
     assert!(app.accounts.is_none());
 }

@@ -7,7 +7,7 @@ pub(crate) struct Draft {
     event: bridge::RowData,
     pub(super) fields: [String; 4],
     pub(super) deleting: bool,
-    pub(super) error: bool,
+    pub(super) error: Option<&'static str>,
 }
 
 fn display(s: &str) -> String {
@@ -38,70 +38,101 @@ impl Draft {
             ..Self::default()
         }
     }
-    pub(super) fn command(&self) -> Option<String> {
+    pub(super) fn command(&self) -> Result<String> {
         let mut e = self.event.clone();
         if self.deleting {
             e.deleted = true;
         } else {
             e.title = self.fields[0].trim().to_owned();
-            e.start = time(&self.fields[1])?;
-            e.end = time(&self.fields[2])?;
+            e.start = time(&self.fields[1]).ok_or("Kiểm tra tên và thời gian sự kiện.")?;
+            e.end = time(&self.fields[2]).ok_or("Kiểm tra tên và thời gian sự kiện.")?;
             e.location = self.fields[3].trim().to_owned();
-            e.body().ok()?;
+            e.body()?;
         }
-        Some(format!("event:{}", serde_json::to_string(&e).ok()?))
+        let json = serde_json::to_string(&e).map_err(|_| "Kiểm tra tên và thời gian sự kiện.")?;
+        let cmd = format!("event:{json}");
+        bridge::valid_draft(&cmd)?;
+        Ok(cmd)
     }
 }
 impl App {
     pub fn google_editor(&self, p: Colors) -> Option<El<'_>> {
         let d = self.google_draft.as_ref()?;
-        let input = |n: usize, h: &str| {
-            text_input(h, &d.fields[n])
-                .on_input(move |v| Msg::Google(Action::Field(n, v)))
-                .size(14)
+        let invalid = d.error.is_some();
+        let input = |n: usize, title: &'static str, hint: &'static str| {
+            column![
+                label(title, 12, p.muted).font(BOLD),
+                text_input(hint, &d.fields[n])
+                    .on_input(move |v| Msg::Google(Action::Field(n, v)))
+                    .on_submit(Msg::Google(Action::Save))
+                    .size(14)
+                    .padding([8, 10])
+                    .style(p.input_style(invalid))
+            ]
+            .spacing(4)
+            .width(Fill)
         };
-        let button =
-            |s: &str, a: Action| p.text_action(label(s.to_owned(), 14, p.blue), Msg::Google(a));
-        let mut c = column![label(
-            if d.deleting {
-                "Xoá sự kiện này?"
-            } else if d.event.series.is_empty() {
-                "Sự kiện Lumus"
-            } else {
-                "Sửa lần này"
-            },
-            16,
-            p.ink
-        )]
-        .spacing(8);
+        let mut c = column![
+            row![
+                label(
+                    if d.deleting {
+                        "Xoá sự kiện này?"
+                    } else if d.event.series.is_empty() {
+                        "Sự kiện Lumus"
+                    } else {
+                        "Sửa lần này"
+                    },
+                    16,
+                    p.ink
+                )
+                .font(BOLD)
+                .width(Fill),
+                p.tip(
+                    p.square("close", Msg::Google(Action::Close)),
+                    "Đóng (Esc)"
+                )
+            ]
+            .align_y(Center)
+            .spacing(8)
+        ]
+        .spacing(10);
         if !d.deleting {
             c = c
-                .push(input(0, "Tên sự kiện"))
-                .push(row![input(1, "Bắt đầu"), input(2, "Kết thúc")].spacing(8))
+                .push(input(0, "Tên sự kiện", "Nhập tên sự kiện"))
+                .push(
+                    row![
+                        input(1, "Bắt đầu", "dd/mm/yyyy hh:mm"),
+                        input(2, "Kết thúc", "dd/mm/yyyy hh:mm")
+                    ]
+                    .spacing(10),
+                )
                 .push(label(
-                    "Ngày/tháng/năm giờ:phút. Bỏ giờ nếu cả ngày, ngày kết thúc không tính.",
-                    13,
+                    "Định dạng dd/mm/yyyy hh:mm. Bỏ giờ nếu cả ngày (ngày kết thúc không tính).",
+                    12,
                     p.muted,
                 ))
-                .push(input(3, "Địa điểm"));
+                .push(input(3, "Địa điểm", "Không bắt buộc"));
         }
-        if d.error {
-            c = c.push(label("Kiểm tra tên và thời gian sự kiện.", 14, p.danger));
+        if let Some(err) = d.error {
+            c = c.push(label(err, 14, p.danger));
         }
         let mut actions = row![
-            button(
-                if d.deleting {
-                    "Xác nhận xoá"
-                } else {
-                    "Lưu"
-                },
-                Action::Save
-            ),
-            button("Huỷ", Action::Close)
+            p.text_action(label("Huỷ", 14, p.muted), Msg::Google(Action::Close)),
+            if d.deleting {
+                p.danger_btn(label("Xác nhận xoá", 14, p.danger), Msg::Google(Action::Save))
+                    .into()
+            } else {
+                El::from(submission_ui::primary(
+                    p,
+                    "Lưu",
+                    Msg::Google(Action::Save),
+                ))
+            }
         ]
-        .spacing(12);
+        .align_y(Center)
+        .spacing(10);
         if !d.event.id.is_empty() && !d.deleting {
-            actions = actions.push(button("Xoá", Action::Delete));
+            actions = actions.push(p.text_action(label("Xoá", 14, p.danger), Msg::Google(Action::Delete)));
             if !d.event.link.is_empty() {
                 actions = actions.push(p.text_action(
                     label(
@@ -117,6 +148,12 @@ impl App {
                 ));
             }
         }
-        Some(c.push(actions).into())
+        Some(
+            container(c.push(row![gap(), actions]))
+                .padding(16)
+                .width(Fill)
+                .style(move |_| p.surface(12))
+                .into(),
+        )
     }
 }

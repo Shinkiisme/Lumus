@@ -697,6 +697,13 @@ fn for_program(text: &str, program: crate::Program) -> Option<bool> {
 #[path = "../../android/core/src/book/news.rs"]
 pub(crate) mod mobile;
 
+#[cfg(not(lumus_mobile))]
+#[derive(Clone, Debug)]
+enum Undo {
+    Bookmark(usize, Post),
+    Ignore(String),
+}
+
 #[derive(Clone, Debug)]
 pub(super) enum Action {
     Remind(String),
@@ -709,6 +716,10 @@ pub(super) enum Action {
     Saved,
     Bookmark(String),
     Ignore(String),
+    #[cfg(not(lumus_mobile))]
+    Undo,
+    #[cfg(not(lumus_mobile))]
+    DismissError,
     Topic(Option<&'static str>),
     Reset,
 }
@@ -732,6 +743,8 @@ pub(super) struct State {
     error: Option<&'static str>,
     retry: u32,
     preference_error: Option<&'static str>,
+    #[cfg(not(lumus_mobile))]
+    undo: Option<Undo>,
     pub(super) failed_link: Option<String>,
     all: bool,
     saved_only: bool,
@@ -899,6 +912,8 @@ impl App {
                 state.loading = true;
                 state.failed_link = None;
                 state.error = None;
+                state.preference_error = None;
+                state.undo = None;
                 let load = worker(
                     move || fetch(page),
                     move |result| Msg::News(Action::Loaded(page, result)),
@@ -975,11 +990,16 @@ impl App {
                 }
                 return Task::none();
             }
-            Action::Saved => state.saved_only = true,
+            Action::Saved if state.saved_only => return Task::none(),
+            Action::Saved => {
+                state.saved_only = true;
+                state.preference_error = None;
+                state.undo = None;
+            }
             Action::Bookmark(link) => {
                 let mut saved = state.saved.clone();
-                if let Some(idx) = saved.iter().position(|p| p.link == link) {
-                    saved.remove(idx);
+                let removed = if let Some(idx) = saved.iter().position(|p| p.link == link) {
+                    Some((idx, saved.remove(idx)))
                 } else if let Some(post) = state.posts.iter().find(|p| p.link == link) {
                     if saved.len() >= CACHE_LIMIT {
                         state.preference_error =
@@ -987,7 +1007,10 @@ impl App {
                         return Task::none();
                     }
                     saved.insert(0, post.clone());
-                }
+                    None
+                } else {
+                    None
+                };
                 if !self.preview
                     && reminders::save(&platform::data_dir().join("news-saved.json"), &pack(&saved))
                         .is_err()
@@ -996,13 +1019,15 @@ impl App {
                     return Task::none();
                 }
                 state.preference_error = None;
+                state.undo = removed.map(|(idx, post)| Undo::Bookmark(idx, post));
                 state.saved = saved;
                 return Task::none();
             }
             Action::Ignore(link) => {
                 let mut hidden = state.ignored.clone();
-                if !hidden.remove(&link) {
-                    hidden.insert(link);
+                let hid = !hidden.remove(&link);
+                if hid {
+                    hidden.insert(link.clone());
                 }
                 if !self.preview
                     && reminders::save(
@@ -1015,7 +1040,59 @@ impl App {
                     return Task::none();
                 }
                 state.preference_error = None;
+                state.undo = hid.then_some(Undo::Ignore(link));
                 state.ignored = hidden;
+                return Task::none();
+            }
+            Action::Undo => {
+                let Some(undo) = state.undo.take() else {
+                    return Task::none();
+                };
+                match undo {
+                    Undo::Bookmark(idx, post) => {
+                        let mut saved = state.saved.clone();
+                        if !saved.iter().any(|p| p.link == post.link) {
+                            if saved.len() >= CACHE_LIMIT {
+                                state.preference_error =
+                                    Some("Đã lưu 30 tin. Bỏ lưu một tin trước khi thêm.");
+                                return Task::none();
+                            }
+                            saved.insert(idx.min(saved.len()), post);
+                        }
+                        if !self.preview
+                            && reminders::save(
+                                &platform::data_dir().join("news-saved.json"),
+                                &pack(&saved),
+                            )
+                            .is_err()
+                        {
+                            state.preference_error = Some("Không lưu được tin.");
+                            return Task::none();
+                        }
+                        state.preference_error = None;
+                        state.saved = saved;
+                    }
+                    Undo::Ignore(link) => {
+                        let mut hidden = state.ignored.clone();
+                        hidden.remove(&link);
+                        if !self.preview
+                            && reminders::save(
+                                &platform::data_dir().join("news-ignored.json"),
+                                &serde_json::to_vec(&hidden).unwrap(),
+                            )
+                            .is_err()
+                        {
+                            state.preference_error = Some("Không lưu được lựa chọn.");
+                            return Task::none();
+                        }
+                        state.preference_error = None;
+                        state.ignored = hidden;
+                    }
+                }
+                return Task::none();
+            }
+            Action::DismissError => {
+                state.preference_error = None;
                 return Task::none();
             }
             Action::Audience(all) if state.all == all && !state.saved_only => return Task::none(),
@@ -1023,14 +1100,22 @@ impl App {
             Action::Audience(all) => {
                 state.all = all;
                 state.saved_only = false;
+                state.preference_error = None;
+                state.undo = None;
                 if !all && state.topic == Some(TOPICS[2]) && too_early(state.year, self.now.date())
                 {
                     state.topic = None;
                 }
             }
-            Action::Topic(topic) => state.topic = topic,
+            Action::Topic(topic) => {
+                state.topic = topic;
+                state.preference_error = None;
+                state.undo = None;
+            }
             Action::Reset => {
                 state.topic = None;
+                state.preference_error = None;
+                state.undo = None;
                 self.query.clear();
             }
         }
@@ -1070,10 +1155,16 @@ impl App {
         let button = line(14.) + 16.;
         let mut room = self.height - HEADER - self.book_top() - button - 8.;
         if start == 0 {
-            let heading = if self.width < 850. { button } else { line(28.) };
+            let heading = if self.width < 850. { button } else { line(28.) }.max(48.);
             room -= heading + 2. * button + 1. + 4. * 8.;
-            if state.error.is_some() {
+            if state.error.is_some() && (!posts.is_empty() || state.loading) {
                 room -= 24. + line(14.) + 8.;
+            }
+            if state.preference_error.is_some() {
+                room -= 24. + line(14.) + 8.;
+            }
+            if state.undo.is_some() {
+                room -= button + 8.;
             }
         }
         let width = (self.width - 2. * (f32::from(self.pad()) - 4.)).min(LIST_WIDTH);
@@ -1126,42 +1217,50 @@ impl App {
         let small = self.width < 850.;
         let filter = |name: &'static str, on: bool, action| {
             let room = label(name, 14, CLEAR).font(BOLD);
-            let words = label(name, 14, if on { p.ink } else { p.muted }).font(if on {
+            let words = label(name, 14, if on { p.blue } else { p.muted }).font(if on {
                 BOLD
             } else {
                 FONT
             });
-            p.btn(
+            let mut c = p;
+            if !on {
+                c.hover = c.hover.scale_alpha(0.55);
+            }
+            c.btn(
                 stack![room, words],
                 Msg::News(action),
-                if on { p.hover } else { CLEAR },
+                if on { p.tint } else { CLEAR },
             )
             .padding([8, if small { 6 } else { 10 }])
         };
-        let refresh: El = if self.preview {
-            label("Dữ liệu mẫu", 14, p.muted).into()
+        let refresh: Option<El> = if state.saved_only {
+            None
+        } else if self.preview {
+            Some(label("Dữ liệu mẫu", 14, p.muted).into())
         } else if state.loading {
-            label("Đang tải…", 14, p.muted).into()
+            Some(label("Đang tải…", 14, p.muted).into())
         } else {
             let action = if state.error.is_some() {
                 "Thử lại"
             } else {
                 "Làm mới"
             };
-            p.btn(
-                row![icon("refresh", 14, p.blue), label(action, 14, p.blue)]
-                    .align_y(Center)
-                    .spacing(6),
-                Msg::News(Action::Fetch(if state.error.is_some() {
-                    state.retry.max(1)
-                } else {
-                    1
-                })),
-                CLEAR,
+            Some(
+                p.btn(
+                    row![icon("refresh", 14, p.blue), label(action, 14, p.blue)]
+                        .align_y(Center)
+                        .spacing(6),
+                    Msg::News(Action::Fetch(if state.error.is_some() {
+                        state.retry.max(1)
+                    } else {
+                        1
+                    })),
+                    CLEAR,
+                )
+                .into(),
             )
-            .into()
         };
-        let title = row![
+        let mut title = row![
             label("Tin trường", if small { 22 } else { 28 }, p.ink).font(BOLD),
             label(
                 if shown < total {
@@ -1173,18 +1272,20 @@ impl App {
                 p.muted
             ),
             gap(),
-            refresh
         ]
         .spacing(10)
         .align_y(Center);
+        if let Some(refresh) = refresh {
+            title = title.push(refresh);
+        }
         let year = if state.detecting {
-            "Đang xác định khóa…".into()
+            "Đang xác định khoá…".into()
         } else {
             state
                 .year
-                .map_or_else(|| "Chưa lọc theo khóa".into(), |y| format!("Khóa {y}"))
+                .map_or_else(|| "Chưa lọc theo khoá".into(), |y| format!("Khoá {y}"))
         };
-        let audience = row![
+        let audience_pills = row![
             filter(
                 "Dành cho bạn",
                 !state.all && !state.saved_only,
@@ -1196,11 +1297,17 @@ impl App {
                 Action::Audience(true)
             ),
             filter("Đã lưu", state.saved_only, Action::Saved),
-            gap(),
+        ]
+        .align_y(Center)
+        .spacing(4)
+        .wrap()
+        .vertical_spacing(4);
+        let audience = row![
+            container(audience_pills).width(Fill),
             (!state.all && !state.saved_only).then(|| label(year, 12, p.muted))
         ]
         .align_y(Center)
-        .spacing(4);
+        .spacing(8);
         let mut topics = row![filter(
             "Mọi chủ đề",
             state.topic.is_none(),
@@ -1219,14 +1326,60 @@ impl App {
                 Action::Topic(Some(topic)),
             ));
         }
-        let mut list = column![title, audience, topics, line(p.line)]
-            .width(Fill)
-            .max_width(LIST_WIDTH)
-            .spacing(8);
+        let mut list = column![
+            container(title).center_y(48),
+            audience,
+            topics.wrap().vertical_spacing(4),
+            line(p.line)
+        ]
+        .width(Fill)
+        .max_width(LIST_WIDTH)
+        .spacing(8);
         if let Some(error) = state.preference_error {
-            list = list.push(self.notice(p, error));
+            let amber = self.amber().scale_alpha(p.ink.a);
+            let wash = self.amber_wash().scale_alpha(p.ink.a);
+            let edge = amber.scale_alpha(0.32);
+            list = list.push(
+                container(
+                    row![
+                        icon("alert", 16, amber),
+                        label(error, 14, p.ink).width(Fill),
+                        p.text_action(label("Đóng", 13, p.muted), Msg::News(Action::DismissError))
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                )
+                .padding([8, 12])
+                .width(Fill)
+                .style(move |_| panel(wash, 12).border(border::rounded(12).width(1).color(edge))),
+            );
         }
-        if let Some(error) = state.error {
+        if let Some(undo) = &state.undo {
+            let text = match undo {
+                Undo::Bookmark(..) => "Đã bỏ lưu tin",
+                Undo::Ignore(_) => "Đã ẩn tin khỏi Dành cho bạn",
+            };
+            list = list.push(
+                container(
+                    row![
+                        label(text, 14, p.ink).width(Fill),
+                        p.btn(
+                            label("Hoàn tác", 14, p.blue).font(BOLD),
+                            Msg::News(Action::Undo),
+                            p.tint,
+                        )
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                )
+                .padding([8, 12])
+                .width(Fill)
+                .style(move |_| p.surface(12)),
+            );
+        }
+        if let Some(error) = state.error
+            && (!posts.is_empty() || state.loading)
+        {
             let message = if !state.posts.is_empty() && state.retry <= INITIAL_PAGES {
                 "Không cập nhật được tin trường. Đang hiển thị các tin đã tải."
             } else {
@@ -1234,25 +1387,50 @@ impl App {
             };
             list = list.push(self.notice(p, message));
         }
-        if posts.is_empty() && !state.loading && state.error.is_none() {
+        if posts.is_empty() && state.loading {
+            list = list.push(self.skeleton(p));
+        } else if posts.is_empty() && let Some(error) = state.error {
             let p = colors.entrance(self.row_alpha(t, 0));
-            let (message, action) = if state.topic.is_some() || !self.query.trim().is_empty() {
-                ("Không có tin phù hợp", Some(("Xoá bộ lọc", Action::Reset)))
+            list = list.push(self.state_block(
+                p,
+                "news",
+                error,
+                Some("Kiểm tra kết nối rồi thử tải lại.".into()),
+                Some(row![p.btn(
+                    label("Thử lại", 14, p.blue).font(BOLD),
+                    Msg::News(Action::Fetch(state.retry.max(1))),
+                    p.next,
+                )]),
+            ));
+        } else if posts.is_empty() {
+            let p = colors.entrance(self.row_alpha(t, 0));
+            let (message, desc, action) = if state.topic.is_some() || !self.query.trim().is_empty()
+            {
+                (
+                    "Không có tin phù hợp",
+                    None,
+                    Some(("Xoá bộ lọc", Action::Reset)),
+                )
             } else if state.saved_only {
-                ("Chưa có tin đã lưu", None)
+                (
+                    "Chưa có tin đã lưu",
+                    Some("Bấm biểu tượng đánh dấu ở một tin để lưu lại đây.".into()),
+                    Some(("Xem tin trường", Action::Audience(false))),
+                )
             } else if !state.all && !state.posts.is_empty() {
                 (
                     "Các tin đã tải dành cho nhóm khác",
+                    None,
                     Some(("Xem tất cả", Action::Audience(true))),
                 )
             } else {
-                ("Chưa có tin trường", None)
+                ("Chưa có tin trường", None, None)
             };
             list = list.push(self.state_block(
                 p,
                 "news",
                 message,
-                None,
+                desc,
                 action.map(|(name, a)| row![p.btn(label(name, 14, p.blue), Msg::News(a), p.next)]),
             ));
         }
@@ -1285,7 +1463,7 @@ impl App {
                 ));
             }
             let mut meta = row![
-                icon(post.topic_icon(), 16, accent),
+                icon(post.topic_icon(), 14, accent),
                 label(post.topic, 12, accent)
             ]
             .spacing(6)
@@ -1295,9 +1473,13 @@ impl App {
             } else if let Some(why) = post.reason(&self.studies, state.year) {
                 meta = meta.push(label(format!("({why})"), 12, p.muted));
             }
-            let row = row![date, content.push(meta), icon("open", ARROW, accent)]
-                .spacing(ENTRY_GAP)
-                .align_y(Center);
+            let row = row![
+                date,
+                content.push(meta.wrap().vertical_spacing(2)),
+                icon("open", ARROW, accent)
+            ]
+            .spacing(ENTRY_GAP)
+            .align_y(Center);
             // Move only newly revealed stories without shifting the rows below.
             let entry = p
                 .rounded_btn(
@@ -1327,7 +1509,7 @@ impl App {
                     hint,
                 )
             };
-            let actions = row![
+            let mut actions = row![
                 action(
                     "bookmark",
                     if saved { "Bỏ lưu" } else { "Lưu tin" },
@@ -1340,21 +1522,24 @@ impl App {
                     false,
                     Msg::News(Action::Remind(post.link.clone()))
                 ),
-                action(
-                    if hidden { "refresh" } else { "minus" },
+            ]
+            .spacing(3);
+            if !state.saved_only {
+                actions = actions.push(action(
+                    if hidden { "eye" } else { "minus" },
                     if hidden {
                         "Hiện lại"
                     } else {
                         "Không quan tâm"
                     },
-                    hidden,
-                    Msg::News(Action::Ignore(post.link.clone()))
-                ),
-            ]
-            .spacing(3);
-            list = list
-                .push(row![entry, actions].align_y(Center).spacing(6))
-                .push(divider);
+                    false,
+                    Msg::News(Action::Ignore(post.link.clone())),
+                ));
+            }
+            list = list.push(row![entry, actions].align_y(Center).spacing(6));
+            if i + 1 < shown {
+                list = list.push(divider);
+            }
         }
         let fetch = shown == total;
         if !fetch || (!state.saved_only && state.page > 0 && !state.end) {
@@ -1371,7 +1556,7 @@ impl App {
                             "Xem thêm"
                         },
                         14,
-                        p.blue,
+                        if busy { p.muted } else { p.blue },
                     ),
                     next.clone(),
                     p.next,

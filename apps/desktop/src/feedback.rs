@@ -47,6 +47,7 @@ pub(super) struct State {
     contact: String,
     phase: Phase,
     last: Option<Instant>,
+    truncated: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -57,6 +58,7 @@ impl Default for State {
             contact: String::new(),
             phase: Phase::Editing,
             last: None,
+            truncated: false,
         }
     }
 }
@@ -100,21 +102,50 @@ impl App {
     pub(super) fn feedback_action(&mut self, action: Action) -> Task<Msg> {
         let f = &mut self.feedback;
         match action {
-            Action::Open => f.open = true,
+            Action::Open => {
+                f.open = true;
+                f.truncated = false;
+                if matches!(f.phase, Phase::Sent | Phase::Failed(_)) {
+                    f.phase = Phase::Editing;
+                }
+            }
             Action::Close => {
                 f.open = false;
+                f.truncated = false;
+                if matches!(f.phase, Phase::Sent | Phase::Failed(_)) {
+                    f.phase = Phase::Editing;
+                }
                 self.enter_page();
+            }
+            Action::Kind(_) | Action::Edit(_) | Action::Contact(_)
+                if f.phase == Phase::Sending =>
+            {
+                return Task::none();
             }
             Action::Kind(kind) => f.kind = kind,
             Action::Edit(edit) => {
-                if too_long(&edit, f.editor.text().chars().count()) {
+                let len = f.editor.text().chars().count();
+                if too_long(&edit, len) {
+                    if let text_editor::Action::Edit(text_editor::Edit::Paste(text)) = edit {
+                        let room = MAX_TEXT.saturating_sub(len);
+                        let clipped: String = text.chars().take(room).collect();
+                        if !clipped.is_empty() {
+                            f.editor.perform(text_editor::Action::Edit(
+                                text_editor::Edit::Paste(std::sync::Arc::new(clipped)),
+                            ));
+                        }
+                        f.truncated = true;
+                        f.phase = Phase::Editing;
+                    }
                     return Task::none();
                 }
+                f.truncated = false;
                 f.editor.perform(edit);
                 f.phase = Phase::Editing;
             }
             Action::Contact(text) => {
                 f.contact = text.chars().take(MAX_CONTACT).collect();
+                f.truncated = false;
                 f.phase = Phase::Editing;
             }
             Action::Send => {
@@ -126,6 +157,7 @@ impl App {
                     f.phase = Phase::Failed("Bạn vừa gửi xong, hãy đợi một chút rồi gửi tiếp.");
                     return Task::none();
                 }
+                f.truncated = false;
                 f.phase = Phase::Sending;
                 let (kind, contact) = (f.kind, f.contact.trim().to_owned());
                 return worker(
@@ -136,6 +168,7 @@ impl App {
             Action::Sent(Ok(())) => {
                 f.editor = text_editor::Content::new();
                 f.contact.clear();
+                f.truncated = false;
                 f.phase = Phase::Sent;
                 f.last = Some(Instant::now());
             }
@@ -145,35 +178,35 @@ impl App {
     }
     pub(super) fn feedback_view(&self, p: Colors) -> El<'_> {
         let f = &self.feedback;
-        let field =
-            move |status_focused: bool| (p.sky, if status_focused { p.blue } else { p.line });
+        let locked = f.phase == Phase::Sending;
         let note = |symbol: &'static str, message: String, color: Color| -> El<'static> {
-            row![icon(symbol, 16, color), label(message, 14, color)]
+            row![icon(symbol, 16, color), label(message, 14, color).width(Fill)]
                 .spacing(8)
                 .align_y(Center)
                 .into()
         };
-        let kind = |kind: Kind, name: &'static str| {
-            let on = f.kind == kind;
-            p.btn(
-                label(name, 14, if on { p.ink } else { p.muted }).font(if on {
-                    BOLD
-                } else {
-                    FONT
-                }),
-                Msg::Feedback(Action::Kind(kind)),
-                if on { p.hover } else { CLEAR },
-            )
-            .padding([7, 16])
-        };
-        let kinds =
-            container(row![kind(Kind::Bug, "Báo lỗi"), kind(Kind::Idea, "Góp ý")].spacing(4))
-                .padding(4)
-                .style(move |_| {
-                    panel(p.sky, 12).border(border::rounded(12).width(1).color(p.line))
-                });
+        let kinds = segmented_sized(
+            p,
+            96,
+            14,
+            vec![
+                (
+                    "Báo lỗi".into(),
+                    f.kind == Kind::Bug,
+                    Msg::Feedback(Action::Kind(Kind::Bug)),
+                ),
+                (
+                    "Góp ý".into(),
+                    f.kind == Kind::Idea,
+                    Msg::Feedback(Action::Kind(Kind::Idea)),
+                ),
+            ],
+        );
         let header = row![
-            p.square("left", Msg::Feedback(Action::Close)),
+            p.tip(
+                p.square("left", Msg::Feedback(Action::Close)),
+                "Đóng (Esc)"
+            ),
             label("Góp ý và báo lỗi", 22, p.ink).font(BOLD)
         ]
         .spacing(8)
@@ -185,15 +218,17 @@ impl App {
         let editor = text_editor(&f.editor)
             .height(if self.height < 620. { 110 } else { 180 })
             .style(move |_, status| {
-                let (background, line) =
-                    field(matches!(status, text_editor::Status::Focused { .. }));
+                let focused = !locked && matches!(status, text_editor::Status::Focused { .. });
                 text_editor::Style {
-                    background: background.into(),
-                    border: border::rounded(12).width(1).color(match status {
-                        text_editor::Status::Hovered => p.rule,
-                        _ => line,
+                    background: p.sky.into(),
+                    border: border::rounded(12).width(1).color(if focused {
+                        p.blue
+                    } else if !locked && matches!(status, text_editor::Status::Hovered) {
+                        p.rule
+                    } else {
+                        p.line
                     }),
-                    value: p.ink,
+                    value: if locked { p.muted } else { p.ink },
                     selection: p.tint,
                     placeholder: p.muted,
                 }
@@ -204,42 +239,35 @@ impl App {
             .placeholder(hint)
             .on_action(|a| Msg::Feedback(Action::Edit(a)));
         let contact = text_input("Email hoặc cách liên hệ (không bắt buộc)", &f.contact)
-            .on_input(|t| Msg::Feedback(Action::Contact(t)))
+            .on_input_maybe((!locked).then_some(|t| Msg::Feedback(Action::Contact(t))))
             .size(14)
             .padding([10, 12])
-            .style(move |_, status| {
-                let (background, line) =
-                    field(matches!(status, text_input::Status::Focused { .. }));
-                text_input::Style {
-                    background: background.into(),
-                    border: border::rounded(12).width(1).color(line),
-                    icon: p.muted,
-                    placeholder: p.muted,
-                    value: p.ink,
-                    selection: p.tint,
-                }
-            });
+            .style(p.input_style(false));
         let ready =
-            !f.editor.text().trim().is_empty() && f.phase != Phase::Sending && !self.preview;
-        let name = if f.phase == Phase::Sending {
-            "Đang gửi…"
-        } else {
-            "Gửi"
-        };
+            !f.editor.text().trim().is_empty() && !locked && !self.preview;
+        let name = if locked { "Đang gửi…" } else { "Gửi" };
         let left = f.editor.text().chars().count();
-        let status: Option<El<'static>> = match f.phase {
-            Phase::Sent => Some(note("tick", "Đã gửi, cảm ơn bạn.".into(), p.blue)),
-            Phase::Failed(error) => Some(note("alert", error.into(), p.danger)),
-            _ if self.preview => Some(label("Dữ liệu mẫu. Không gửi thật.", 14, p.muted).into()),
-            _ if left + 200 >= MAX_TEXT => Some(
-                label(
-                    format!("Còn {} ký tự", MAX_TEXT.saturating_sub(left)),
-                    14,
-                    p.muted,
-                )
-                .into(),
+        let status: El<'static> = match f.phase {
+            Phase::Sent => note("tick", "Đã gửi, cảm ơn bạn.".into(), p.blue),
+            Phase::Failed(error) => note("alert", error.into(), p.danger),
+            _ if f.truncated => note(
+                "alert",
+                format!("Nội dung dán đã bị cắt bớt do vượt quá {MAX_TEXT} ký tự."),
+                self.amber(),
             ),
-            _ => None,
+            _ if self.preview => {
+                label("Dữ liệu mẫu. Không gửi thật.", 14, p.muted)
+                    .width(Fill)
+                    .into()
+            }
+            _ if left + 200 >= MAX_TEXT => label(
+                format!("Còn {} ký tự", MAX_TEXT.saturating_sub(left)),
+                14,
+                p.muted,
+            )
+            .width(Fill)
+            .into(),
+            _ => space().width(Fill).into(),
         };
         let privacy = column![
             label(
@@ -259,14 +287,15 @@ impl App {
             column![editor, contact, privacy].spacing(12),
             row![
                 status,
-                gap(),
                 submission_ui::when(p, name, ready, Msg::Feedback(Action::Send))
             ]
+            .spacing(12)
             .align_y(Center)
         ]
         .spacing(16)
         .max_width(680);
-        container(quiet_scroll(
+        container(vertical_scroll(
+            p,
             container(page).padding([20, 28]).center_x(Fill),
         ))
         .width(Fill)

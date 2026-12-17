@@ -95,12 +95,12 @@ const SLIDES: [(&str, &str); 2] = [
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn bấm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Bạn có thể xoá bản lưu trong từng môn hoặc trong Tài khoản và dữ liệu. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn bấm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Bạn có thể xoá bản lưu trong từng môn hoặc trong Tài khoản và dữ liệu. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khoá học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khoá, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext). Khi đồng bộ, ứng dụng tải PDF kế hoạch năm học và chương trình đào tạo từ trang trường hoặc Google Drive để bạn mở ngoại tuyến. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. Riêng với tệp đính kèm tin trường, Lumus nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB rồi bỏ PDF và ảnh trang. Việc lọc tin theo từ khoá, theo khóa học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus đã liên kết.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext). Khi đồng bộ, ứng dụng tải PDF kế hoạch năm học và chương trình đào tạo từ trang trường hoặc Google Drive để bạn mở ngoại tuyến. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. Riêng với tệp đính kèm tin trường, Lumus nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB rồi bỏ PDF và ảnh trang. Việc lọc tin theo từ khoá, theo khoá học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus đã liên kết.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
@@ -124,7 +124,7 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "1. Mở Cài đặt → Đồng bộ. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Kiểm tra buổi học ở Hôm nay. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
+        "1. Mở Cài đặt. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ tìm Portal HCMUS trong Cài đặt rồi chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Kiểm tra buổi học ở Hôm nay. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
         "Mở Cài đặt",
     ),
     (
@@ -139,17 +139,17 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Theo dõi tin trường",
-        "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khóa khác; khóa lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
+        "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác; khoá lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
         "Mở Tin trường",
     ),
     (
         "Tìm môn và tải tài liệu",
-        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, PDF…) nằm cùng tuần, bấm Mở để xem trong trình duyệt; liên kết không được lưu ngoại tuyến. Với tệp trên 512 MiB hoặc nội dung không có nút tải, chọn Mở trên Courses.\n\n4. Trong Môn học, mở môn, bấm Đánh dấu đã kết thúc rồi xác nhận. Lumus ẩn các buổi học và học bù từ hôm nay của đúng mã môn và học kỳ. Khi đồng bộ thành công, các buổi này cũng được gỡ khỏi lịch do Lumus tạo trên Google Calendar. Lịch thi, hạn nộp, tài liệu và sự kiện tự tạo vẫn được giữ. Chọn Mở lại môn để khôi phục lịch trong khoảng đồng bộ. Nếu thiếu mã môn hoặc học kỳ, ứng dụng chỉ đổi trạng thái trong danh sách.",
+        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, PDF…) nằm cùng tuần, bấm Mở để xem trong trình duyệt; liên kết không được lưu ngoại tuyến. Với tệp trên 512 MiB, chọn Tải trên Courses để mở trực tiếp hoặc Mở trên Courses.\n\n4. Trong Môn học, mở môn, bấm Đánh dấu đã kết thúc rồi xác nhận. Lumus ẩn các buổi học và học bù từ hôm nay của đúng mã môn và học kỳ. Khi đồng bộ thành công, các buổi này cũng được gỡ khỏi lịch do Lumus tạo trên Google Calendar. Lịch thi, hạn nộp, tài liệu và sự kiện tự tạo vẫn được giữ. Chọn Mở lại môn để khôi phục lịch trong khoảng đồng bộ. Nếu thiếu mã môn hoặc học kỳ, ứng dụng chỉ đổi trạng thái trong danh sách.",
         "Mở Môn học",
     ),
     (
         "Dung lượng và tài liệu kỳ cũ",
-        "Xoá một tệp trong Môn học bằng cách bấm Xoá rồi Xoá trên máy. Bạn có thể tải lại nếu Courses vẫn cho phép. Để xem dung lượng, mở Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải. Nút Xoá tất cả bên cạnh một môn chỉ xoá các tệp của môn đó sau khi bạn xác nhận.\n\nKhi sang kỳ mới, nếu còn tệp của các kỳ trước, chọn Giữ lại để tắt lời nhắc đến kỳ sau. Hoặc chọn Xem và xoá, kiểm tra năm học, đánh dấu từng môn rồi xác nhận số tệp và dung lượng. Không môn nào được chọn sẵn. Tệp chưa rõ kỳ và tệp của kỳ hiện tại hoặc tương lai được giữ lại. Bản trên Courses không thay đổi.",
+        "Xoá một tệp trong Môn học bằng cách bấm Xoá rồi Xoá trên máy. Bạn có thể tải lại nếu Courses vẫn cho phép. Để xem dung lượng, mở Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải. Nút Xoá tất cả bên cạnh một môn chỉ xoá các tệp của môn đó sau khi bạn xác nhận.\n\nKhi sang kỳ mới, nếu còn tệp của các kỳ trước, chọn Giữ lại tất cả để tắt lời nhắc đến kỳ sau. Hoặc chọn Xem và xoá, kiểm tra năm học, đánh dấu từng môn rồi xác nhận số tệp và dung lượng. Không môn nào được chọn sẵn. Tệp chưa rõ kỳ và tệp của kỳ hiện tại hoặc tương lai được giữ lại. Bản trên Courses không thay đổi.",
         "Mở Tài khoản và dữ liệu",
     ),
     (
@@ -159,7 +159,7 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Đồng bộ Google Calendar",
-        "1. Trong Cài đặt, tìm Google Calendar và bấm Kết nối. Đăng nhập trong trình duyệt và cấp quyền. Nếu đã đóng trang đăng nhập, bấm Hủy rồi thử lại. Chưa thấy mục này? Hãy hoàn tất chọn khoa và chương trình học, rồi kiểm tra bản Lumus có hỗ trợ Google Calendar không.\n\n2. Mở Google Calendar và bật hiển thị lịch Lumus (lịch cũ có thể mang tên CourseFlow). Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới. Thiếu buổi học? Vào Cài đặt → Đồng bộ, chọn Lấy từ Portal hoặc Lấy lại.\n\n3. Các buổi cùng tên môn dùng cùng màu. Có 8 màu cho môn học, nhiều hơn 8 môn có thể trùng màu. Ca thi màu đỏ, hạn nộp màu cam, việc cá nhân màu xám.\n\nChọn cùng lịch Lumus trên cả hai máy. Khi tạo sự kiện trên Google, chọn lịch Lumus để sự kiện hiện trong ứng dụng. Nếu cả hai bên cùng sửa, chọn bản cần giữ trong Cài đặt. Ngắt kết nối giữ nguyên lịch Google.",
+        "1. Trong Cài đặt, tìm Google Calendar và bấm Kết nối. Đăng nhập trong trình duyệt và cấp quyền. Nếu đã đóng trang đăng nhập, bấm Huỷ rồi thử lại. Chưa thấy mục này? Hãy hoàn tất chọn khoa và chương trình học, rồi kiểm tra bản Lumus có hỗ trợ Google Calendar không.\n\n2. Mở Google Calendar và bật hiển thị lịch Lumus (lịch cũ có thể mang tên CourseFlow). Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới. Thiếu buổi học? Vào Cài đặt, tìm Portal HCMUS và chọn Lấy từ Portal hoặc Lấy lại.\n\n3. Các buổi cùng tên môn dùng cùng màu. Có 8 màu cho môn học, nhiều hơn 8 môn có thể trùng màu. Ca thi màu đỏ, hạn nộp màu cam, việc cá nhân màu xám.\n\nChọn cùng lịch Lumus trên cả hai máy. Khi tạo sự kiện trên Google, chọn lịch Lumus để sự kiện hiện trong ứng dụng. Nếu cả hai bên cùng sửa, chọn bản cần giữ trong Cài đặt. Ngắt kết nối giữ nguyên lịch Google.",
         "Mở Cài đặt",
     ),
     (
@@ -179,16 +179,19 @@ const CMD: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl"
 };
-const KEYS: [(&str, &[&str]); 9] = [
+const KEYS: [(&str, &[&str]); 12] = [
     ("Hôm nay", &[CMD, "1"]),
     ("Deadline", &[CMD, "2"]),
-    ("Lịch thi", &[CMD, "3"]),
-    ("Tin trường", &[CMD, "4"]),
-    ("Môn học", &[CMD, "5"]),
+    ("Môn học", &[CMD, "3"]),
+    ("Lịch thi", &[CMD, "4"]),
+    ("Tin trường", &[CMD, "5"]),
     ("Cài đặt", &[CMD, ","]),
-    ("Tìm kiếm", &["/"]),
-    ("Quay lại hoặc đóng lịch lớn", &["Esc"]),
-    ("Đổi trang trong phần giới thiệu", &["←", "→"]),
+    ("Tìm kiếm nhanh", &["/"]),
+    ("Mở ô tìm kiếm", &[CMD, "K"]),
+    ("Mở ô tìm kiếm (khác)", &[CMD, "F"]),
+    ("Di chuyển giữa các ô", &["Tab"]),
+    ("Quay lại hoặc đóng hộp thoại", &["Esc"]),
+    ("Đổi trang hoặc chuyển tuần", &["←", "→"]),
 ];
 fn keys(p: Colors, short: bool) -> El<'static> {
     let mut list = Column::new();
@@ -405,7 +408,7 @@ impl App {
             }
             3 => "Kiểm tra học kỳ. Khi sang học kỳ mới, bấm Lấy lại.",
             4 if self.google_busy => {
-                "Hoàn tất đăng nhập trong trình duyệt hoặc bấm Hủy để thử lại."
+                "Hoàn tất đăng nhập trong trình duyệt hoặc bấm Huỷ để thử lại."
             }
             4 if self.google.is_some() => {
                 "Đã kết nối. Mở Google Calendar và bật hiển thị lịch Lumus (lịch cũ có thể mang tên CourseFlow)."
@@ -609,7 +612,7 @@ impl App {
             }
             let view = container(content).padding([20, 28]).center_x(Fill);
             return Some(
-                container(quiet_scroll(view).id("guide"))
+                container(vertical_scroll(p, view).id("guide"))
                     .center(Fill)
                     .style(move |_| panel(p.paper, 0))
                     .into(),
@@ -666,7 +669,7 @@ impl App {
             "Hướng dẫn sử dụng"
         };
         let mut header = row![
-            p.square("left", Msg::Guide(Close)),
+            p.tip(p.square("left", Msg::Guide(Close)), "Đóng (Esc)"),
             label(title, if split { 26 } else { 22 }, p.ink)
                 .font(BOLD)
                 .width(Fill),
@@ -913,41 +916,17 @@ impl App {
         } else {
             p.text_action(label("Quay lại", 14, p.ink), Msg::Guide(Prev))
         };
-        let next = p
-            .text_action(
-                row![
-                    label(
-                        if i + 1 < SLIDES.len() {
-                            "Tiếp theo"
-                        } else if self.guide.help {
-                            "Hoàn tất"
-                        } else {
-                            "Bắt đầu thiết lập"
-                        },
-                        14,
-                        p.blue
-                    )
-                    .font(BOLD),
-                    icon("right", 16, p.blue)
-                ]
-                .spacing(6)
-                .align_y(Center),
-                Msg::Guide(Next),
-            )
-            .padding([10, 14])
-            .style(move |_, status| button::Style {
-                text_color: p.blue,
-                background: Some(
-                    match status {
-                        button::Status::Hovered => p.tint,
-                        button::Status::Pressed => p.hover,
-                        _ => p.next,
-                    }
-                    .into(),
-                ),
-                border: border::rounded(11).width(4).color(p.paper),
-                ..Default::default()
-            });
+        let next = submission_ui::primary(
+            p,
+            if i + 1 < SLIDES.len() {
+                "Tiếp theo"
+            } else if self.guide.help {
+                "Hoàn tất"
+            } else {
+                "Bắt đầu thiết lập"
+            },
+            Msg::Guide(Next),
+        );
         column![
             head,
             body,

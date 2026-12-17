@@ -13,11 +13,15 @@ pub(super) enum Action {
     Unpin(usize),
     // Pin or unpin the notice open in the reader.
     Reading,
+    Undo,
+    DismissError,
     Show(bool),
 }
 pub(super) struct State {
     list: Vec<Notice>,
     pub show: bool,
+    pub error: Option<String>,
+    pub undo: Option<Notice>,
 }
 impl State {
     pub(super) fn new(preview: bool) -> Self {
@@ -28,6 +32,8 @@ impl State {
                 reminders::pinned()
             },
             show: false,
+            error: None,
+            undo: None,
         }
     }
     pub(super) fn list(&self) -> &[Notice] {
@@ -43,6 +49,8 @@ impl App {
         let notice = match action {
             Action::Show(on) => {
                 self.pins.show = on;
+                self.pins.undo = None;
+                self.pins.error = None;
                 self.alerts.editing = false;
                 self.page = Page::Inbox;
                 self.suggestion = None;
@@ -52,6 +60,19 @@ impl App {
                     "book",
                     widget::operation::RelativeOffset::START,
                 );
+            }
+            Action::Undo => {
+                if let Some(notice) = self.pins.undo.take()
+                    && !self.pins.has(&notice)
+                {
+                    self.toggle_pin(notice);
+                    self.pins.undo = None;
+                }
+                return Task::none();
+            }
+            Action::DismissError => {
+                self.pins.error = None;
+                return Task::none();
             }
             Action::Recent(n) => self.notices.get(n).cloned(),
             Action::Unpin(n) => self.pins.list.get(n).cloned(),
@@ -64,25 +85,30 @@ impl App {
     }
     fn toggle_pin(&mut self, notice: Notice) {
         let mut next = self.pins.list.clone();
-        if let Some(i) = next.iter().position(|n| *n == notice) {
-            next.remove(i);
+        let removed = if let Some(i) = next.iter().position(|n| *n == notice) {
+            Some(next.remove(i))
         } else if next.len() >= MAX {
-            self.error = Some(format!(
-                "Chỉ ghim được tối đa {MAX} thông báo. Hãy bỏ ghim bớt."
-            ));
+            let msg = format!("Chỉ ghim được tối đa {MAX} thông báo. Hãy bỏ ghim bớt.");
+            self.pins.error = Some(msg.clone());
+            self.error = Some(msg);
             return;
         } else {
             next.push(notice);
             // Newest first, like the recent list.
             next.sort_by_key(|n| std::cmp::Reverse(n.0));
-        }
+            None
+        };
         if !self.preview
             && let Err(error) = reminders::save_pinned(&next)
         {
-            self.error = Some(error.into());
+            let msg: String = error.into();
+            self.pins.error = Some(msg.clone());
+            self.error = Some(msg);
             return;
         }
         self.error = None;
+        self.pins.error = None;
+        self.pins.undo = removed;
         self.pins.list = next;
     }
 }

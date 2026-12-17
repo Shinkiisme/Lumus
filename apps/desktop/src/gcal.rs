@@ -699,6 +699,7 @@ mod desktop {
                 Action::Field(n, v) => {
                     if let Some(d) = &mut self.google_draft {
                         d.fields[n] = v;
+                        d.error = None;
                     }
                     Task::none()
                 }
@@ -709,6 +710,7 @@ mod desktop {
                 Action::Delete => {
                     if let Some(d) = &mut self.google_draft {
                         d.deleting = true;
+                        d.error = None;
                     }
                     Task::none()
                 }
@@ -717,11 +719,13 @@ mod desktop {
                         return Task::none();
                     }
                     if let Some(d) = &mut self.google_draft {
-                        if let Some(cmd) = d.command() {
-                            self.google_draft = None;
-                            return self.google_action(Action::Command(cmd));
+                        match d.command() {
+                            Ok(cmd) => {
+                                self.google_draft = None;
+                                return self.google_action(Action::Command(cmd));
+                            }
+                            Err(err) => d.error = Some(err),
                         }
-                        d.error = true;
                     }
                     Task::none()
                 }
@@ -860,20 +864,36 @@ mod desktop {
             let state = sample.as_ref().or(self.google.as_ref());
             if self.google_confirm {
                 return column![
-                    label("Ngắt kết nối Google Calendar?", 16, p.ink),
-                    label(
-                        "Lịch trên Google và việc riêng trên máy vẫn được giữ.",
-                        14,
-                        p.muted
-                    ),
-                    p.btn(
-                        label("Ngắt và giữ lịch", 14, p.blue).font(BOLD),
-                        Msg::Google(Action::Confirm(false)),
-                        p.next
-                    ),
-                    p.text_action(label("Quay lại", 14, p.ink), Msg::Google(Action::Back))
+                    label("Google Calendar", 16, p.ink).font(BOLD),
+                    container(
+                        column![
+                            label("Ngắt kết nối Google Calendar?", 16, p.ink).font(BOLD),
+                            label(
+                                "Lịch trên Google và việc riêng trên máy vẫn được giữ.",
+                                14,
+                                p.muted
+                            ),
+                            row![
+                                p.text_action(
+                                    label("Quay lại", 14, p.ink),
+                                    Msg::Google(Action::Back)
+                                ),
+                                gap(),
+                                p.danger_btn(
+                                    label("Ngắt và giữ lịch", 14, p.danger),
+                                    Msg::Google(Action::Confirm(false)),
+                                )
+                            ]
+                            .spacing(10)
+                            .align_y(Center)
+                        ]
+                        .spacing(10)
+                    )
+                    .padding([pad.max(12), 14])
+                    .width(Fill)
+                    .style(move |_| p.surface(12))
                 ]
-                .spacing(6)
+                .spacing(if pad < 12 { 6 } else { 10 })
                 .into();
             }
             let waiting = self
@@ -914,33 +934,53 @@ mod desktop {
                 }
             } else {
                 (
-                    "Đồng bộ lịch Lumus và xem các lịch Google bạn chọn.".to_owned(),
+                    "Đồng bộ buổi học, ca thi, deadline và việc cá nhân với Google Calendar."
+                        .to_owned(),
                     None,
                     false,
                 )
             };
-            let action = if self.google_busy {
-                waiting.then(|| {
-                    p.btn(
-                        label("Hủy", 14, p.blue),
-                        Msg::Google(Action::Cancel),
-                        p.next,
+            let action: Option<El<'static>> = if self.google_busy {
+                if waiting {
+                    Some(
+                        p.btn(
+                            label("Huỷ", 14, p.blue),
+                            Msg::Google(Action::Cancel),
+                            p.next,
+                        )
+                        .into(),
                     )
-                })
+                } else {
+                    Some(
+                        p.btn(
+                            label("Đang đồng bộ…", 14, p.muted),
+                            Msg::Google(Action::Cancel),
+                            p.sky,
+                        )
+                        .on_press_maybe(None)
+                        .into(),
+                    )
+                }
             } else if state.is_some() && self.guide.step == 4 {
                 None
             } else if state.is_some() {
-                Some(p.btn(
-                    label("Ngắt kết nối", 14, p.danger),
-                    Msg::Google(Action::Disconnect),
-                    p.next,
-                ))
+                Some(
+                    p.btn(
+                        label("Ngắt kết nối", 14, p.danger),
+                        Msg::Google(Action::Disconnect),
+                        p.next,
+                    )
+                    .into(),
+                )
             } else {
-                Some(p.btn(
-                    label("Kết nối", 14, p.blue).font(BOLD),
-                    Msg::Google(Action::Connect),
-                    p.next,
-                ))
+                Some(
+                    p.btn(
+                        label("Kết nối", 14, p.blue).font(BOLD),
+                        Msg::Google(Action::Connect),
+                        p.next,
+                    )
+                    .into(),
+                )
             };
             let reconnect =
                 state.is_some_and(|s| s.error.as_deref() == Some(REVOKED)) && !self.google_busy;
@@ -955,27 +995,72 @@ mod desktop {
             if let Some(detail) = second {
                 words = words.push(label(detail, 12, p.muted));
             }
-            if let Some(s) = state.filter(|_| !self.preview && !self.google_busy) {
+            if let Some(s) = state.filter(|_| !self.preview) {
+                let busy = self.google_busy;
+                let link_color = if busy { p.muted } else { p.blue };
                 let command = |title: String, cmd: String| {
-                    p.text_action(label(title, 14, p.blue), Msg::Google(Action::Command(cmd)))
+                    p.text_action(label(title, 14, link_color), Msg::Google(Action::Command(cmd.clone())))
+                        .on_press_maybe((!busy).then_some(Msg::Google(Action::Command(cmd))))
                 };
                 words = words
                     .push(label(s.book.email.clone(), 14, p.ink))
                     .push(label("Từ hôm qua đến hết 35 ngày tới", 12, p.muted));
                 if s.book.account.is_empty() {
-                    words = words.push(p.text_action(
-                        label("Xác minh tài khoản", 14, p.blue),
-                        Msg::Google(Action::Connect),
-                    ));
+                    words = words.push(
+                        p.text_action(
+                            label("Xác minh tài khoản", 14, link_color),
+                            Msg::Google(Action::Connect),
+                        )
+                        .on_press_maybe((!busy).then_some(Msg::Google(Action::Connect))),
+                    );
                 } else {
                     for (title, cmd) in bridge::options(s) {
+                        if cmd.starts_with("local:") || cmd.starts_with("remote:") {
+                            continue;
+                        }
                         words = words.push(command(title, cmd));
                     }
-                    if !reconnect {
-                        words = words.push(p.text_action(
-                            label("Làm mới danh sách lịch", 14, p.blue),
-                            Msg::Google(Action::Connect),
-                        ));
+                    let conflicts = bridge::conflicts(s);
+                    if !conflicts.is_empty() {
+                        let mut box_col = column![
+                            label(
+                                format!("{} xung đột cần chọn bản giữ", conflicts.len()),
+                                13,
+                                p.ink
+                            )
+                            .font(BOLD)
+                        ]
+                        .spacing(6);
+                        for (id, local_desc, remote_desc) in conflicts {
+                            box_col = box_col.push(
+                                column![
+                                    label(format!("Máy: {local_desc}"), 12, p.muted),
+                                    label(format!("Google: {remote_desc}"), 12, p.muted),
+                                    row![
+                                        command("Giữ trên máy".into(), format!("local:{id}")),
+                                        command("Giữ Google".into(), format!("remote:{id}"))
+                                    ]
+                                    .spacing(12)
+                                    .align_y(Center)
+                                ]
+                                .spacing(2),
+                            );
+                        }
+                        words = words.push(
+                            container(box_col)
+                                .padding(10)
+                                .width(Fill)
+                                .style(move |_| p.surface(10)),
+                        );
+                    }
+                    if s.calendar.is_empty() && !reconnect {
+                        words = words.push(
+                            p.text_action(
+                                label("Làm mới danh sách lịch", 14, link_color),
+                                Msg::Google(Action::Connect),
+                            )
+                            .on_press_maybe((!busy).then_some(Msg::Google(Action::Connect))),
+                        );
                     }
                 }
             }

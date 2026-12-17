@@ -9,18 +9,27 @@
   window.__lumus = true;
 
   const page = async (path, body) => {
-    const response = await fetch(ORIGIN + path, {
-      method: body ? 'POST' : 'GET',
-      body,
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    const url = new URL(response.url);
-    if (url.origin !== ORIGIN || signIn(url.pathname)) throw 'login';
-    if (!response.ok) throw 'network';
-    // Signed in: the window steps aside while the tables are read.
-    window.ipc.postMessage('hide');
-    return new DOMParser().parseFromString(await response.text(), 'text/html');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const response = await fetch(ORIGIN + path, {
+        method: body ? 'POST' : 'GET',
+        body,
+        credentials: 'include',
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      const url = new URL(response.url);
+      if (url.origin !== ORIGIN || signIn(url.pathname)) throw 'login';
+      if (!response.ok) throw 'network';
+      // Signed in: the window steps aside while the tables are read.
+      window.ipc.postMessage('hide');
+      return new DOMParser().parseFromString(await response.text(), 'text/html');
+    } catch (err) {
+      throw err === 'login' ? 'login' : 'network';
+    } finally {
+      clearTimeout(timer);
+    }
   };
   // Obout combo boxes keep their choices in a list, not in a <select>.
   const options = (doc, name) =>

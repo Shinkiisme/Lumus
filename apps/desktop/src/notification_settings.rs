@@ -8,6 +8,7 @@ use iced::widget::column;
 #[derive(Debug, Clone)]
 pub(super) enum Action {
     Tab(bool),
+    Back,
     Preset(Mode),
     Toggle(Flag),
     Expand(usize),
@@ -18,6 +19,7 @@ pub(super) enum Action {
 use Action::*;
 pub(super) struct Panel {
     pub(super) editing: bool,
+    pub(super) from_settings: bool,
     pub(super) prefs: Preferences,
     folds: [Animation<bool>; 5],
     transitions: std::collections::BTreeMap<Flag, Animation<bool>>,
@@ -32,6 +34,7 @@ impl Panel {
         };
         Self {
             editing: false,
+            from_settings: false,
             transitions: Default::default(),
             error: prefs.as_ref().err().copied(),
             prefs: prefs.unwrap_or_default(),
@@ -56,6 +59,9 @@ impl App {
         let prefs = &mut settings.prefs;
         match action {
             Tab(editing) => {
+                settings.from_settings = editing
+                    && (self.page == Page::Settings
+                        || (self.page == Page::Inbox && settings.from_settings));
                 settings.editing = editing;
                 self.pins.show = false;
                 if !editing && !self.preview {
@@ -69,6 +75,18 @@ impl App {
                     "book",
                     widget::operation::RelativeOffset::START,
                 );
+            }
+            Back => {
+                settings.editing = false;
+                let back_settings = std::mem::take(&mut settings.from_settings);
+                self.below = 0.;
+                self.enter_page();
+                return if back_settings {
+                    self.page = Page::Settings;
+                    Task::none()
+                } else {
+                    widget::operation::snap_to("book", widget::operation::RelativeOffset::START)
+                };
             }
             Expand(i) => {
                 self.frame = Instant::now();
@@ -133,7 +151,11 @@ impl App {
         let pinned = self.pins.show && !editing;
         let count = self.pins.list().len();
 
+        let back = (editing && self.alerts.from_settings)
+            .then(|| p.tip(p.square("left", Msg::Alerts(Back)), "Quay lại Cài đặt (Esc)"));
+
         row![
+            back,
             label("Thông báo", if self.width < 850. { 22 } else { 28 }, p.ink).font(BOLD),
             gap(),
             tab(
@@ -160,37 +182,28 @@ impl App {
     pub(super) fn alert_settings(&self, p: Colors) -> Column<'_, Msg> {
         let settings = &self.alerts;
         let prefs = &settings.prefs;
-        let chip = |name: &'static str, active: bool, action| {
-            p.btn(
-                label(name, 14, if active { p.blue } else { p.muted }).font(if active {
+        let chip_with = |pal: Colors, name: &'static str, active: bool, action| {
+            pal.btn(
+                label(name, 14, if active { pal.blue } else { pal.muted }).font(if active {
                     BOLD
                 } else {
                     FONT
                 }),
                 Msg::Alerts(action),
-                if active { p.tint } else { CLEAR },
+                if active { pal.tint } else { CLEAR },
             )
             .padding([7, 10])
         };
-        let track = |f| {
+        let track_with = |pal: Colors, f| {
             let k = settings.transitions.get(&f).map_or_else(
                 || if prefs.has(f) { 1. } else { 0. },
                 |a| a.interpolate(0., 1., self.frame),
             );
-            container(
-                container(space())
-                    .width(16)
-                    .height(16)
-                    .style(move |_| panel(mix(p.muted, p.paper, k), 8)),
-            )
-            .width(36)
-            .height(20)
-            .padding(padding::left(2. + 16. * k).top(2))
-            .style(move |_| panel(mix(p.hover, p.blue, k), 10))
+            super::toggle(pal, k)
         };
-        let option = |f, name: &'static str| {
-            p.settings_btn(
-                row![label(name, 14, p.ink).width(Fill), track(f)]
+        let option_with = |pal: Colors, f, name: &'static str| {
+            pal.settings_btn(
+                row![label(name, 14, pal.ink).width(Fill), track_with(pal, f)]
                     .align_y(Center)
                     .spacing(10),
                 Msg::Alerts(Toggle(f)),
@@ -218,7 +231,7 @@ impl App {
                     icon("bell", 16, p.muted),
                     label("Nhận thông báo", 16, p.ink).font(BOLD).width(Fill),
                     label(status, 12, p.muted),
-                    track(Enabled)
+                    track_with(p, Enabled)
                 ]
                 .align_y(Center)
                 .spacing(12),
@@ -290,7 +303,7 @@ impl App {
                         row![
                             icon("forum", 16, p.muted),
                             label("Diễn đàn môn học", 16, p.ink).width(Fill),
-                            track(Forum)
+                            track_with(p, Forum)
                         ]
                         .spacing(12)
                         .align_y(Center),
@@ -303,6 +316,7 @@ impl App {
                 view = view.push(self.guided(p, 0, p.settings_group(std::mem::take(&mut sources))));
             }
             let open = settings.folds[i].interpolate(0., 1., self.frame);
+            let on = prefs.has(group);
             let summary = match group {
                 News => format!(
                     "{} chủ đề",
@@ -346,7 +360,7 @@ impl App {
                         icon(symbol, 16, accent),
                         label(name, 16, mix(p.ink, p.blue, open)).width(Fill),
                         label(
-                            if prefs.has(group) {
+                            if on {
                                 summary
                             } else {
                                 "Đã tắt".into()
@@ -362,24 +376,23 @@ impl App {
                 )
                 .width(Fill)
                 .padding([12, 14]),
-                p.settings_btn(track(group), Msg::Alerts(Toggle(group)))
+                p.settings_btn(track_with(p, group), Msg::Alerts(Toggle(group)))
                     .padding([11, 14])
             ]
             .align_y(Center);
             let mut card = column![head];
             if open > 0. {
                 let mut body = column![line(p.line)].spacing(4);
+                let sub = if on { p } else { p.fade(0.45) };
                 // Anything that is not a switch lines up with the text of the switches.
                 let inset = |el: El<'static>| container(el).padding([0, 12]);
-                if !prefs.has(group) {
-                    body = body.push(inset(
-                        label(
-                            "Nhóm đang tắt. Bật công tắc bên trên để nhận thông báo.",
-                            14,
-                            p.muted,
-                        )
-                        .into(),
-                    ));
+                if !on {
+                    let off_copy = if group == Quiet {
+                        "Đang tắt giờ yên lặng. Thông báo sẽ báo cả vào ban đêm; bật công tắc bên phải để kích hoạt."
+                    } else {
+                        "Nhóm đang tắt. Bật công tắc bên phải để nhận thông báo."
+                    };
+                    body = body.push(inset(label(off_copy, 14, p.muted).into()));
                 }
                 match group {
                     Deadline | Exams => {
@@ -398,10 +411,10 @@ impl App {
                             ]
                         };
                         for (f, title) in opts {
-                            body = body.push(option(f, title));
+                            body = body.push(option_with(sub, f, title));
                         }
                         if prefs.has(opts[2].0) {
-                            let mut times = row![label("Nhắc trước", 14, p.muted)]
+                            let mut times = row![label("Nhắc trước", 14, sub.muted)]
                                 .align_y(Center)
                                 .spacing(6);
                             let choices = if exam {
@@ -415,21 +428,28 @@ impl App {
                                 [(72, "3 ngày"), (24, "24 giờ"), (6, "6 giờ"), (1, "1 giờ")]
                             };
                             for (h, title) in choices {
-                                let on = if exam {
+                                let chosen = if exam {
                                     &prefs.exam_hours
                                 } else {
                                     &prefs.task_hours
                                 };
-                                times = times.push(chip(title, on.contains(&h), Hour(exam, h)));
+                                times = times.push(chip_with(sub, title, chosen.contains(&h), Hour(exam, h)));
                             }
-                            body = body.push(inset(times.into()));
+                            body = body.push(inset(times.into())).push(inset(
+                                label(
+                                    "Mốc 1 giờ (deadline) và 2 giờ (lịch thi) vẫn có thể báo trong Giờ yên lặng nếu bật cảnh báo khẩn.",
+                                    12,
+                                    sub.muted,
+                                )
+                                .into(),
+                            ));
                         }
                     }
                     News => {
                         let all = prefs.has(AllStudents);
                         let toggle = || Msg::Alerts(Toggle(AllStudents));
                         body = body.push(inset(segmented(
-                            p,
+                            sub,
                             100,
                             vec![
                                 ("Dành cho bạn".into(), !all, toggle()),
@@ -437,14 +457,14 @@ impl App {
                             ],
                         )));
                         for (f, title) in TOPICS {
-                            body = body.push(option(f, title));
+                            body = body.push(option_with(sub, f, title));
                         }
                         body = body
                             .push(inset(
                                 label(
                                     "Từ khoá ưu tiên ngoài bộ lọc, ngăn cách bằng dấu phẩy",
                                     14,
-                                    p.muted,
+                                    sub.muted,
                                 )
                                 .into(),
                             ))
@@ -452,27 +472,37 @@ impl App {
                                 text_input("Học bổng, TOEIC, đăng ký học phần", &prefs.keywords)
                                     .size(14)
                                     .padding(10)
+                                    .style(sub.input_style(false))
                                     .on_input(|s| Msg::Alerts(Keywords(s)))
                                     .into(),
                             ));
                     }
                     Lessons => {
                         body = body
-                            .push(option(
+                            .push(option_with(
+                                sub,
                                 LessonsAuto,
                                 "Tự cập nhật lịch học khi thông báo rõ ràng",
                             ))
-                            .push(option(Moves, "Dời hạn việc tạo từ tin trường"));
+                            .push(option_with(sub, Moves, "Dời hạn việc tạo từ tin trường"));
                         if prefs.has(Moves) {
-                            body = body.push(option(MovesAuto, "Tự dời hạn khi tin rõ ràng"));
+                            body = body.push(option_with(
+                                sub,
+                                MovesAuto,
+                                "Tự dời hạn khi tin rõ ràng",
+                            ));
                         }
                         body = body
-                            .push(option(ChangeAlert, "Báo lên máy khi lịch hoặc hạn thay đổi"))
+                            .push(option_with(
+                                sub,
+                                ChangeAlert,
+                                "Báo lên máy khi lịch hoặc hạn thay đổi",
+                            ))
                             .push(inset(
                                 label(
                                     "Đọc tin nghỉ học, học bù, đổi phòng và tin gia hạn trên máy. Khi tắt tự cập nhật, mọi thay đổi chờ bạn xác nhận ở Hôm nay.",
                                     14,
-                                    p.muted,
+                                    sub.muted,
                                 )
                                 .into(),
                             ));
@@ -480,9 +510,9 @@ impl App {
                     Quiet => {
                         let clock = |start, h: u32| {
                             row![
-                                chip("−", false, Clock(start, 23)),
-                                label(format!("{h:02}:00"), 16, p.ink),
-                                chip("+", false, Clock(start, 1))
+                                chip_with(sub, "−", false, Clock(start, 23)),
+                                label(format!("{h:02}:00"), 16, sub.ink),
+                                chip_with(sub, "+", false, Clock(start, 1))
                             ]
                             .align_y(Center)
                             .spacing(6)
@@ -490,16 +520,17 @@ impl App {
                         body = body
                             .push(inset(
                                 row![
-                                    label("Từ", 14, p.muted),
+                                    label("Từ", 14, sub.muted),
                                     clock(true, prefs.start),
-                                    label("đến", 14, p.muted),
+                                    label("đến", 14, sub.muted),
                                     clock(false, prefs.end)
                                 ]
                                 .spacing(12)
                                 .align_y(Center)
                                 .into(),
                             ))
-                            .push(option(
+                            .push(option_with(
+                                sub,
                                 Urgent,
                                 "Vẫn báo hạn nộp còn ≤ 1 giờ và ca thi còn ≤ 2 giờ",
                             ))
@@ -507,7 +538,7 @@ impl App {
                                 label(
                                     "Các thông báo khác chỉ xuất hiện trong Gần đây.",
                                     14,
-                                    p.muted,
+                                    sub.muted,
                                 )
                                 .into(),
                             ));
@@ -519,9 +550,9 @@ impl App {
                     block = block
                         .max_height(
                             open * match group {
-                                News => 420.,
-                                Lessons => 300.,
-                                _ => 190.,
+                                News => 490.,
+                                Lessons => 340.,
+                                _ => 240.,
                             },
                         )
                         .clip(true);

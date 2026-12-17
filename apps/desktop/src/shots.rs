@@ -84,6 +84,15 @@ impl App {
             return Task::none();
         }
         if run.ready {
+            if self.enter.is_animating(self.frame)
+                || self.arriving.is_animating(self.frame)
+                || self.popup.is_animating(self.frame)
+                || self.hidden_exams.is_animating(self.frame)
+                || self.switches.iter().any(|s| s.is_animating(self.frame))
+            {
+                let _ = self.update(Msg::Frame(Instant::now()));
+                return Task::none();
+            }
             run.pending = true;
             return window::latest()
                 .and_then(window::screenshot)
@@ -97,6 +106,10 @@ impl App {
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name == "planner" { 1 } else { 0 });
         // Leave whatever the last screen opened.
+        self.clear_popup();
+        self.submission = None;
+        self.ai.open = false;
+        self.feedback.open = false;
         let mut tasks = vec![
             self.update(Msg::Guide(guide::Action::Close)),
             self.update(Msg::Escape),

@@ -440,7 +440,29 @@ pub(super) fn mask_digits(
         .take(limit)
         .collect();
     if new.len() < old.len() && digits.len() == old.chars().filter(char::is_ascii_digit).count() {
-        digits.pop();
+        let prefix_chars = old
+            .chars()
+            .zip(new.chars())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let removed_sep = old
+            .chars()
+            .nth(prefix_chars)
+            .is_some_and(|c| !c.is_ascii_digit());
+        let single_sep_deleted = removed_sep
+            && old
+                .chars()
+                .take(prefix_chars)
+                .chain(old.chars().skip(prefix_chars + 1))
+                .eq(new.chars());
+        let drop_at = old
+            .chars()
+            .take(prefix_chars)
+            .filter(|c| c.is_ascii_digit())
+            .count();
+        if single_sep_deleted && drop_at > 0 && drop_at <= digits.len() {
+            digits.remove(drop_at - 1);
+        }
     }
     let mut out = String::new();
     for (i, digit) in digits.iter().enumerate() {
@@ -804,7 +826,7 @@ pub(super) struct State {
     choices: Choices,
     editing: String,
     input: String,
-    invalid: bool,
+    invalid: Option<&'static str>,
     status: Option<&'static str>,
     loading: bool,
     refreshed: i64,
@@ -998,6 +1020,17 @@ impl State {
     }
 }
 #[cfg(not(lumus_mobile))]
+impl State {
+    pub(super) fn cancel_edit(&mut self) -> bool {
+        if self.editing.is_empty() {
+            return false;
+        }
+        self.editing.clear();
+        self.invalid = None;
+        true
+    }
+}
+#[cfg(not(lumus_mobile))]
 impl App {
     fn exam_profile(&self) -> String {
         profile(
@@ -1148,26 +1181,42 @@ impl App {
                     .and_then(|c| manual(c.strip_prefix('@')?))
                     .map(|at| at.format(TYPED).to_string())
                     .unwrap_or_default();
-                state.invalid = false;
+                state.invalid = None;
+                let separate = state.choices.get(&key).is_some_and(|s| s.starts_with('@'));
                 state.editing = key;
+                if separate {
+                    return widget::operation::focus("exam-date");
+                }
             }
             Action::Input(input) => {
                 state.input = mask(&state.input, &input);
-                state.invalid = false;
+                state.invalid = None;
                 return after_mask("exam-date", &input, &state.input);
             }
             Action::Save => {
                 if let Some(at) = typed(&state.input) {
+                    if at < self.now {
+                        state.invalid = Some("Giờ thi phải ở trong tương lai.");
+                        return Task::none();
+                    }
                     let choose =
                         Action::Choose(state.editing.clone(), format!("@{}", at.format(FORMAT)));
                     return self.exam_action(choose);
                 }
-                state.invalid = true
+                state.invalid = Some("Nhập giờ và ngày hợp lệ, ví dụ 09:55 20/12/2026.");
             }
             Action::Choose(key, value) => {
-                state.editing = if value == "@" {
+                let focus_input = value == "@";
+                state.editing = if focus_input {
                     self.day = None;
                     self.query.clear();
+                    state.input = state
+                        .choices
+                        .get(&key)
+                        .and_then(|c| manual(c.strip_prefix('@')?))
+                        .map(|at| at.format(TYPED).to_string())
+                        .unwrap_or_default();
+                    state.invalid = None;
                     key.clone()
                 } else {
                     String::new()
@@ -1185,6 +1234,9 @@ impl App {
                 state.choices.insert(key, value);
                 if !self.preview {
                     save_choices(state.choices.clone())
+                }
+                if focus_input {
+                    return widget::operation::focus("exam-date");
                 }
             }
             Action::ToggleHidden => {
@@ -1255,7 +1307,7 @@ impl App {
         } else if self.preview {
             "Dữ liệu mẫu".into()
         } else if state.status.is_some() {
-            "Lịch thi của trường".into()
+            "Chưa cập nhật được".into()
         } else {
             chrono::DateTime::from_timestamp(state.refreshed, 0)
                 .filter(|_| state.refreshed > 0)
@@ -1292,59 +1344,108 @@ impl App {
         hidden.retain(|(_, exam)| on_day(exam));
         // Open the announcement of the exam the list leads with, not the school's whole archive.
         let link = state.page_for(&visible);
-        let source = p
+        let link_color = if self.preview { p.muted } else { p.blue };
+        let source_btn = p
             .text_action(
                 row![
-                    label("Xem lịch thi gốc", 14, p.blue),
-                    icon("open", 14, p.blue)
+                    label("Xem lịch thi gốc", 14, link_color),
+                    icon("open", 14, link_color)
                 ]
                 .align_y(Center)
                 .spacing(6),
                 Msg::Open(link.into()),
             )
             .on_press_maybe((!self.preview).then(|| Msg::Open(link.into())));
-        let plan = p
+        let plan_btn = p
             .text_action(
                 row![
-                    label("Kế hoạch năm học", 14, p.blue),
-                    icon("file", 14, p.blue)
+                    label("Kế hoạch năm học", 14, link_color),
+                    icon("file", 14, link_color)
                 ]
                 .align_y(Center)
                 .spacing(6),
                 school::Kind::Plan.open(),
             )
             .on_press_maybe((!self.preview).then_some(school::Kind::Plan.open()));
+        let source: El<'_> = if self.preview {
+            p.tip(source_btn, "Không khả dụng ở chế độ xem trước")
+        } else {
+            source_btn.into()
+        };
+        let mut plan_col = Column::new().spacing(2);
+        let plan_el: El<'_> = if self.preview {
+            p.tip(plan_btn, "Không khả dụng ở chế độ xem trước")
+        } else {
+            plan_btn.into()
+        };
+        plan_col = plan_col.push(plan_el);
+        if !self.preview {
+            let status = self.school_status(school::Kind::Plan);
+            if status != "Mở PDF" {
+                let err = self.school_error(school::Kind::Plan);
+                plan_col = plan_col.push(
+                    container(label(status, 13, if err { p.danger } else { p.muted }))
+                        .padding(padding::left(10)),
+                );
+            }
+        }
         let mut list = Column::new().width(Fill);
         if let Some(message) = state.status.filter(|&s| s != LOGIN) {
             list = list.push(self.notice(p, message)).push(space().height(12));
         }
-        if visible.is_empty() && hidden.is_empty() && !state.loading && state.status.is_none() {
-            let (title, action) = if !self.query.trim().is_empty() {
-                ("Không tìm thấy kỳ thi phù hợp".into(), Some("Xoá bộ lọc"))
-            } else if let Some(day) = self.day {
-                (
-                    format!("Ngày {} không có ca thi", day.format("%d/%m")),
-                    Some("Xem tất cả"),
-                )
-            } else {
-                ("Không có lịch thi sắp tới".into(), None)
-            };
-            list = list.push(self.state_block(
-                p,
-                "exam",
-                title,
-                None,
-                action.map(|name| row![p.btn(label(name, 14, p.blue), Msg::Reset, p.next)]),
-            ));
+        if visible.is_empty() && hidden.is_empty() {
+            if state.loading {
+                list = list.push(self.skeleton(p));
+            } else if state.status == Some(LOGIN) {
+                let connect = Row::with_children(self.connect_buttons(p));
+                list = list.push(self.state_block(
+                    p,
+                    "user",
+                    "Đăng nhập Courses để xem lịch thi",
+                    Some("Lumus mở trình duyệt để bạn đăng nhập trang môn học.".into()),
+                    Some(connect),
+                ));
+            } else if state.status.is_none() {
+                let (title, action) = if !self.query.trim().is_empty() {
+                    (
+                        "Không tìm thấy kỳ thi phù hợp".into(),
+                        Some(("Xoá tìm kiếm", Msg::Search(String::new()))),
+                    )
+                } else if let Some(day) = self.day {
+                    (
+                        format!("Ngày {} không có ca thi", day.format("%d/%m")),
+                        Some(("Xem tất cả", Msg::Reset)),
+                    )
+                } else {
+                    ("Không có lịch thi sắp tới".into(), None)
+                };
+                list = list.push(self.state_block(
+                    p,
+                    "exam",
+                    title,
+                    None,
+                    action.map(|(name, msg)| row![p.btn(label(name, 14, p.blue), msg, p.next)]),
+                ));
+            }
+        } else if visible.is_empty() {
+            list = list
+                .push(label(
+                    "Không có lịch thi đang hiển thị. Các môn đã ẩn nằm ở mục bên dưới.",
+                    14,
+                    p.muted,
+                ))
+                .push(space().height(8));
         }
         let scheduled = visible.partition_point(|(_, exam)| exam.is_some());
         let visible_count = visible.len();
+        let narrow_cards = self.width < 820.;
         for (i, (slot, exam)) in visible.into_iter().enumerate() {
             let alpha = row_alpha(i, &slot.key);
             let p = colors.fade(alpha);
             let key = &slot.key;
             let editing = state.editing == *key;
-            let separate = state.choices.get(key).is_some_and(|s| s.starts_with('@'));
+            let fixed = slot.portal.is_some();
+            let separate = !fixed && state.choices.get(key).is_some_and(|s| s.starts_with('@'));
             let current = exam.clone();
             let kind = slot.kind();
             let toggle = Msg::Exam(Action::Edit(if editing {
@@ -1366,8 +1467,11 @@ impl App {
                         title: &slot.name,
                         subtitle,
                         remain: countdown(r.at.date(), self.now.date()),
-                        action: Some(toggle),
+                        action: Some(toggle.clone()),
                         active: i == 0,
+                        show_date: true,
+                        overdue: false,
+                        expanded: editing,
                         prev: i > 0,
                         next: i + 1 < scheduled,
                     },
@@ -1385,7 +1489,9 @@ impl App {
                             14,
                             p.muted,
                         ))
-                        .push(space().height(8));
+                        .push(space().height(10));
+                } else {
+                    list = list.push(line(p.line)).push(space().height(10));
                 }
                 let details = if separate {
                     format!("{kind}, thi riêng")
@@ -1395,29 +1501,31 @@ impl App {
                 // The three ways out are shown at once, since each one is easy to miss behind
                 // a single button.
                 let choices = slot.rows.iter().any(|r| r.at >= self.now);
-                let action = |name: &'static str, color: Color, msg: Msg| {
-                    p.btn(label(name, 14, color), msg, CLEAR).padding([3, 8])
+                let action = |name: &'static str, color: Color, bg: Color, msg: Msg| {
+                    p.btn(label(name, 14, color), msg, bg).padding([4, 10])
                 };
-                let mut actions = Row::new().spacing(4).align_y(Center);
+                let mut actions = Row::new().spacing(6).align_y(Center);
                 if editing {
-                    actions = actions.push(action("Đóng", p.blue, toggle.clone()));
+                    actions = actions.push(action("Đóng", p.blue, CLEAR, toggle.clone()));
                 } else {
                     if choices {
-                        actions = actions.push(action("Chọn ca thi", p.blue, toggle.clone()));
+                        actions = actions.push(action("Chọn ca thi", p.blue, p.next, toggle.clone()));
                     }
                     actions = actions
                         .push(if separate {
-                            action("Nhập giờ thi riêng", p.blue, toggle.clone())
+                            action("Nhập giờ thi riêng", p.blue, CLEAR, toggle.clone())
                         } else {
                             action(
                                 "Thi riêng",
                                 p.blue,
+                                CLEAR,
                                 Msg::Exam(Action::Choose(key.clone(), "@".into())),
                             )
                         })
                         .push(action(
                             "Không thi",
                             p.muted,
+                            CLEAR,
                             Msg::Exam(Action::Choose(key.clone(), "!".into())),
                         ));
                 }
@@ -1429,67 +1537,111 @@ impl App {
                         ]
                         .align_y(Center)
                         .spacing(12)
-                        // Line the label up with the text of the buttons below it.
                         .padding(padding::right(8)),
-                        row![gap(), actions]
+                        container(actions.wrap().vertical_spacing(4))
+                            .width(Fill)
+                            .align_x(iced::alignment::Horizontal::Right)
                     ]
-                    .spacing(0),
+                    .spacing(6),
                 );
                 if !editing {
-                    list = list.push(space().height(14));
+                    list = list.push(space().height(12));
                 }
             }
             if editing {
                 let mut card = Column::new().spacing(8);
                 let choose = |s: String| Msg::Exam(Action::Choose(key.clone(), s));
-                // The class picked now is already shown above; the one matched first is marked.
-                let auto = slot.selected(None);
-                for r in slot
-                    .rows
-                    .iter()
-                    .filter(|r| r.at >= self.now && current.as_ref() != Some(*r))
-                {
-                    let first = auto.as_ref() == Some(r);
-                    let time = r.at.format("%H:%M, %d/%m/%Y").to_string();
-                    let details = [r.class.as_str(), &r.place, &r.teacher]
-                        .into_iter()
-                        .filter(|s| !s.is_empty())
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    // The class matched on its own stands out in solid blue from the rest.
-                    let info = row![
-                        label(time, 14, if first { p.blue } else { p.ink }).font(BOLD),
-                        first.then(|| {
-                            container(label("Tự khớp ban đầu", 12, p.paper).font(BOLD))
-                                .padding([2, 8])
-                                .style(move |_| panel(p.blue, 6))
-                        }),
-                        label(details, 14, if first { p.ink } else { p.muted })
-                            .width(Fill)
-                            .align_x(iced::Right)
-                    ]
-                    .align_y(Center)
-                    .spacing(12);
-                    let bg = if first {
-                        mix(p.next, p.blue, 0.14)
+                if fixed {
+                    let from_note = if slot.page == FORUM {
+                        "Ca thi từ diễn đàn môn học."
                     } else {
-                        p.next
+                        "Ca thi được đồng bộ từ Portal HCMUS."
                     };
-                    let button = p.btn(info, choose(slot.choice(r)), bg).width(Fill);
-                    card = card.push(if first {
-                        container(button)
-                            .padding(1.5)
-                            .style(move |_| {
-                                panel(p.blue, 9).border(border::rounded(9).width(1.5).color(p.blue))
-                            })
+                    card = card.push(label(from_note, 14, p.muted)).push(
+                        row![
+                            p.btn(
+                                label(format!("Ẩn {}", slot.kind().to_lowercase()), 14, p.muted),
+                                choose("!".into()),
+                                p.paper.scale_alpha(p.ink.a),
+                            ),
+                            gap(),
+                            p.text_action(label("Đóng", 14, p.blue), toggle.clone()),
+                        ]
+                        .align_y(Center),
+                    );
+                } else {
+                    // The class picked now is already shown above; the one matched first is marked.
+                    let auto = slot.selected(None);
+                    for r in slot
+                        .rows
+                        .iter()
+                        .filter(|r| r.at >= self.now && current.as_ref() != Some(*r))
+                    {
+                        let first = auto.as_ref() == Some(r);
+                        let time = r.at.format("%H:%M, %d/%m/%Y").to_string();
+                        let details = [r.class.as_str(), &r.place, &r.teacher]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        let head = row![
+                            label(time, 14, p.ink).font(BOLD),
+                            first.then(|| {
+                                container(label("Tự khớp ban đầu", 12, p.paper).font(BOLD))
+                                    .padding([2, 8])
+                                    .style(move |_| panel(p.blue, 6))
+                            }),
+                        ]
+                        .align_y(Center)
+                        .spacing(8);
+                        let info: El<'_> = if narrow_cards {
+                            column![head, label(details, 13, p.muted)]
+                                .spacing(4)
+                                .width(Fill)
+                                .into()
+                        } else {
+                            row![
+                                head,
+                                label(details, 14, if first { p.ink } else { p.muted })
+                                    .width(Fill)
+                                    .align_x(iced::Right)
+                            ]
+                            .align_y(Center)
+                            .spacing(12)
                             .into()
-                    } else {
-                        El::from(button)
-                    });
-                }
-                card = card.push(
-                    row![
-                        p.btn(label("Thi riêng", 14, p.blue), choose("@".into()), p.next),
+                        };
+                        let bg = if first {
+                            mix(p.next, p.blue, 0.08)
+                        } else {
+                            p.next
+                        };
+                        let btn = button(info)
+                            .on_press(choose(slot.choice(r)))
+                            .padding([8, 12])
+                            .width(Fill)
+                            .style(move |_, s| {
+                                let hovered = matches!(
+                                    s,
+                                    button::Status::Hovered | button::Status::Pressed
+                                );
+                                button::Style {
+                                    background: Some(
+                                        if hovered { p.hover } else { bg }.into(),
+                                    ),
+                                    text_color: p.ink,
+                                    border: if first {
+                                        border::rounded(8).width(1.5).color(p.blue)
+                                    } else {
+                                        border::rounded(8)
+                                    },
+                                    ..Default::default()
+                                }
+                            });
+                        card = card.push(btn);
+                    }
+                    let editor_actions = row![
+                        (!separate)
+                            .then(|| p.btn(label("Thi riêng", 14, p.blue), choose("@".into()), p.next)),
                         p.btn(
                             label(
                                 if slot.mid {
@@ -1503,7 +1655,6 @@ impl App {
                             choose("!".into()),
                             CLEAR
                         ),
-                        gap(),
                         state.choices.contains_key(key).then(|| p.btn(
                             row![
                                 icon("refresh", 14, p.blue),
@@ -1523,43 +1674,29 @@ impl App {
                             CLEAR
                         ))
                     ]
-                    .spacing(8),
-                );
-                if separate {
-                    card = card.push(
-                        row![
-                            text_input("hh:mm dd/mm/yyyy", &state.input)
-                                .id("exam-date")
-                                .size(14)
-                                .padding([8, 12])
-                                .style(move |_, status| {
-                                    let focused =
-                                        matches!(status, text_input::Status::Focused { .. });
-                                    text_input::Style {
-                                        background: p.paper.into(),
-                                        border: border::rounded(8).width(1).color(if focused {
-                                            p.blue
-                                        } else {
-                                            p.line
-                                        }),
-                                        icon: p.muted,
-                                        placeholder: p.muted,
-                                        value: p.ink,
-                                        selection: p.tint,
-                                    }
-                                })
-                                .on_input(|s| Msg::Exam(Action::Input(s)))
-                                .on_submit(Msg::Exam(Action::Save)),
-                            p.btn(label("Lưu", 14, p.blue), Msg::Exam(Action::Save), p.next)
-                        ]
-                        .spacing(8),
-                    );
-                    if state.invalid {
-                        card = card.push(label(
-                            "Nhập giờ và ngày hợp lệ, ví dụ 09:55 20/12/2026.",
-                            14,
-                            p.ink,
-                        ))
+                    .spacing(8)
+                    .align_y(Center)
+                    .wrap()
+                    .vertical_spacing(6);
+                    card = card.push(editor_actions);
+                    if separate {
+                        card = card.push(
+                            row![
+                                text_input("hh:mm dd/mm/yyyy", &state.input)
+                                    .id("exam-date")
+                                    .size(14)
+                                    .padding([8, 12])
+                                    .style(p.input_style(state.invalid.is_some()))
+                                    .on_input(|s| Msg::Exam(Action::Input(s)))
+                                    .on_submit(Msg::Exam(Action::Save)),
+                                submission_ui::primary(p, "Lưu", Msg::Exam(Action::Save))
+                            ]
+                            .spacing(8)
+                            .align_y(Center),
+                        );
+                        if let Some(err) = state.invalid {
+                            card = card.push(label(err, 14, p.danger));
+                        }
                     }
                 }
                 let lift = if matches!(&self.change, Some(Change::Exam(changed)) if changed == key)
@@ -1572,7 +1709,7 @@ impl App {
                     container(card)
                         .padding(iced::Padding::new(12.).top(12. + lift).bottom(12. - lift))
                         .width(Fill)
-                        .style(move |_| panel(p.sky.scale_alpha(p.ink.a), 12)),
+                        .style(move |_| p.surface(12)),
                 );
                 list = list.push(space().height(14));
             }
@@ -1591,6 +1728,7 @@ impl App {
                     .spacing(8),
                     Msg::Exam(Action::ToggleHidden),
                 )
+                .padding([6, 0])
                 .width(Fill);
             list = list.push(space().height(20)).push(toggle);
             if open > 0. {
@@ -1605,23 +1743,23 @@ impl App {
                     ]
                     .align_y(Center)
                     .spacing(12);
-                    let mut body = container(entry).width(Fill);
+                    let mut body = container(entry).padding([6, 0]).width(Fill);
                     if open < 1. {
-                        body = body.height(34. * open).clip(true);
+                        body = body.height(40. * open).clip(true);
                     }
                     list = list.push(body);
                 }
             }
         }
-        let mut list = list
-            .push(space().height(24))
-            .push(row![source, plan].spacing(20).wrap());
-        // "Mở PDF" repeats what the button's file icon already says.
-        let status = self.school_status(school::Kind::Plan);
-        if status != "Mở PDF" {
-            list = list.push(label(status, 13, p.muted));
-        }
-        list.into()
+        list.push(space().height(24))
+            .push(
+                row![source, plan_col]
+                    .spacing(20)
+                    .align_y(iced::Alignment::Start)
+                    .wrap()
+                    .vertical_spacing(8),
+            )
+            .into()
     }
 }
 pub(super) fn countdown(at: NaiveDate, today: NaiveDate) -> String {
@@ -1959,7 +2097,7 @@ mod tests {
         for bad in ["09:00 31/02/2027", "25:00 17/12/2026", "9:05 1/1/2027"] {
             let _ = app.exam_action(Action::Input(bad.into()));
             let _ = app.exam_action(Action::Save);
-            assert!(app.exams.invalid);
+            assert!(app.exams.invalid.is_some());
         }
         let _ = app.exam_action(Action::Input("07:30 14/12/2026".into()));
         let _ = app.exam_action(Action::Save);
@@ -2082,6 +2220,16 @@ mod tests {
         assert_eq!(
             typed("03:05 12/03/2027", "03:05 12/03/202"),
             "03:05 12/03/202"
+        );
+        // Backspacing a separator mid-string drops the digit right before it, not the trailing year.
+        assert_eq!(
+            typed("03:05 12/03/2027", "03:05 1203/2027"),
+            "03:05 10/32/027"
+        );
+        // Replacing an entire existing timestamp with 12 pasted digits preserves all 12 digits.
+        assert_eq!(
+            typed("23:59 17/12/2026", "090001012020"),
+            "09:00 01/01/2020"
         );
         assert_eq!(typed("", "ab 7!"), "7");
         assert_eq!(typed("", "07:30 14/12/2026").len(), 16);

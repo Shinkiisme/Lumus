@@ -44,7 +44,7 @@ use agenda::PERSONAL;
 #[cfg(not(lumus_mobile))]
 use iced::widget::column;
 
-#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Entry {
     id: u64,
     title: String,
@@ -62,9 +62,47 @@ pub(super) struct Entry {
 #[derive(Default)]
 pub(super) struct Editor {
     entry: Entry,
+    #[cfg(not(lumus_mobile))]
+    original: Entry,
     news: Option<NewsDraft>,
     error: Option<&'static str>,
+    #[cfg(not(lumus_mobile))]
+    invalid_title: bool,
+    #[cfg(not(lumus_mobile))]
+    invalid_due: bool,
+    #[cfg(not(lumus_mobile))]
+    confirm_discard: bool,
+    #[cfg(not(lumus_mobile))]
+    focused: usize,
     deleting: bool,
+}
+#[cfg(not(lumus_mobile))]
+impl Editor {
+    fn dirty(&self) -> bool {
+        self.entry != self.original || self.news.as_ref().is_some_and(|n| n.touched)
+    }
+    fn focus_ids(&self) -> &'static [&'static str] {
+        if let Some(n) = &self.news {
+            if n.details {
+                &[
+                    "personal-title",
+                    "news-date",
+                    "news-time",
+                    "personal-course",
+                    "personal-note",
+                ]
+            } else {
+                &["personal-title", "news-date", "news-time"]
+            }
+        } else {
+            &[
+                "personal-title",
+                "personal-course",
+                "personal-date",
+                "personal-note",
+            ]
+        }
+    }
 }
 #[derive(Clone, Debug)]
 pub(super) enum Action {
@@ -84,6 +122,10 @@ pub(super) enum Action {
     Save,
     Delete,
     Cancel,
+    #[cfg(not(lumus_mobile))]
+    Discard,
+    #[cfg(not(lumus_mobile))]
+    KeepEditing,
 }
 // Android edits the same tasks through plain calls.
 #[cfg(lumus_mobile)]
@@ -107,6 +149,21 @@ pub(super) fn load() -> Result<Vec<Entry>> {
 }
 impl Entry {
     fn item(&self) -> Option<Item> {
+        let page = if !self.source.is_empty() {
+            self.source.clone()
+        } else {
+            agenda::browser_url(&self.note).unwrap_or_default()
+        };
+        let description = if page.is_empty() {
+            self.note.clone()
+        } else {
+            self.note
+                .trim()
+                .strip_suffix(page.as_str())
+                .unwrap_or(&self.note)
+                .trim()
+                .to_owned()
+        };
         Some(Item {
             site: PERSONAL,
             team: false,
@@ -119,8 +176,8 @@ impl Entry {
             } else {
                 Status::Open
             },
-            description: self.note.clone(),
-            page: String::new(),
+            description,
+            page,
             links: vec![],
         })
     }
@@ -168,13 +225,16 @@ impl App {
         } else {
             "news-time"
         };
+        let entry = Entry {
+            title,
+            ..Default::default()
+        };
         self.lift();
         self.editor = Some(Editor {
-            entry: Entry {
-                title,
-                ..Default::default()
-            },
+            original: entry.clone(),
+            entry,
             news: Some(draft),
+            focused: if focus == "news-date" { 1 } else { 2 },
             ..Default::default()
         });
         Task::batch([widget::operation::focus(focus), scan])
@@ -250,29 +310,52 @@ impl App {
                     .max(self.now.date())
                     .format("23:59 %d/%m/%Y")
                     .to_string();
+                let entry = Entry {
+                    due,
+                    ..Entry::default()
+                };
                 self.lift();
                 self.editor = Some(Editor {
-                    entry: Entry {
-                        due,
-                        ..Entry::default()
-                    },
+                    original: entry.clone(),
+                    entry,
+                    focused: 0,
                     ..Editor::default()
                 });
                 return widget::operation::focus("personal-title");
             }
             Edit(id) => {
-                if let Some(entry) = self.personal.iter().find(|e| e.id == id) {
-                    self.editor = Some(Editor {
-                        entry: entry.clone(),
-                        ..Editor::default()
-                    });
+                if let Some(entry) = self.personal.iter().find(|e| e.id == id).cloned() {
                     self.clear_popup();
                     self.lift();
+                    self.editor = Some(Editor {
+                        original: entry.clone(),
+                        entry,
+                        focused: 0,
+                        ..Editor::default()
+                    });
+                    return widget::operation::focus("personal-title");
                 }
                 return Task::none();
             }
             Cancel => {
+                if let Some(form) = &mut self.editor
+                    && form.dirty()
+                    && !form.confirm_discard
+                {
+                    form.confirm_discard = true;
+                    return Task::none();
+                }
                 self.editor = None;
+                return Task::none();
+            }
+            Discard => {
+                self.editor = None;
+                return Task::none();
+            }
+            KeepEditing => {
+                if let Some(form) = &mut self.editor {
+                    form.confirm_discard = false;
+                }
                 return Task::none();
             }
             _ => {}
@@ -301,13 +384,22 @@ impl App {
             return Task::none();
         }
         if let Tab(reverse) = a {
-            return if reverse {
-                widget::operation::focus_previous()
+            let ids = form.focus_ids();
+            form.focused = if reverse {
+                if form.focused == 0 {
+                    ids.len() - 1
+                } else {
+                    form.focused - 1
+                }
             } else {
-                widget::operation::focus_next()
+                (form.focused + 1) % ids.len()
             };
+            return widget::operation::focus(ids[form.focused]);
         }
+        form.confirm_discard = false;
         form.error = None;
+        form.invalid_title = false;
+        form.invalid_due = false;
         let e = &mut form.entry;
         if let Some(n) = &mut form.news {
             n.touched |= matches!(a, Date(_) | Time(_) | Select(_));
@@ -328,11 +420,13 @@ impl App {
                 Save => {
                     e.due = format!("{} {}", n.time, n.date);
                     if n.date.is_empty() {
-                        form.error = Some("Chọn hoặc nhập ngày đến hạn.");
+                        form.error = Some("Chọn hoặc nhập ngày đến hạn theo dd/mm/yyyy.");
+                        form.invalid_due = true;
                         return Task::none();
                     }
                     if n.time.is_empty() {
                         form.error = Some("Nhập giờ đến hạn theo dạng hh:mm.");
+                        form.invalid_due = true;
                         return Task::none();
                     }
                 }
@@ -361,9 +455,14 @@ impl App {
                 entries.retain(|x| x.id != e.id);
                 if matches!(a, Save) {
                     e.title = e.title.trim().to_owned();
-                    if e.title.is_empty() || exams::typed(&e.due).is_none_or(|d| d <= self.now) {
-                        form.error =
-                            Some("Nhập tên việc và hạn trong tương lai theo hh:mm dd/mm/yyyy.");
+                    if e.title.is_empty() {
+                        form.error = Some("Nhập tên việc.");
+                        form.invalid_title = true;
+                        return Task::none();
+                    }
+                    if exams::typed(&e.due).is_none() {
+                        form.error = Some("Nhập hạn theo dạng hh:mm dd/mm/yyyy.");
+                        form.invalid_due = true;
                         return Task::none();
                     }
                     if e.id == 0 {
@@ -398,10 +497,7 @@ impl App {
                 self.personal = entries;
                 self.editor = None;
                 self.personal_items();
-                if self.section == ASSIGNMENTS {
-                    return self.update(Msg::Reset);
-                }
-                return top();
+                return self.check_page();
             }
             _ => {}
         }
@@ -414,6 +510,7 @@ impl App {
                      name: &'static str,
                      hint: &'static str,
                      value: &'a str,
+                     invalid: bool,
                      action: fn(String) -> Action| {
             column![
                 label(name, 14, p.ink).font(BOLD),
@@ -422,20 +519,8 @@ impl App {
                     .size(15)
                     .padding([10, 12])
                     .on_input(move |s| msg(action(s)))
-                    .style(move |_, status| text_input::Style {
-                        background: p.sky.into(),
-                        border: border::rounded(10).width(1).color(
-                            if matches!(status, text_input::Status::Focused { .. }) {
-                                p.blue
-                            } else {
-                                p.line
-                            }
-                        ),
-                        value: p.ink,
-                        placeholder: p.muted,
-                        icon: p.muted,
-                        selection: p.tint,
-                    })
+                    .on_submit(msg(Save))
+                    .style(p.input_style(invalid))
             ]
             .spacing(6)
             .width(Fill)
@@ -463,7 +548,7 @@ impl App {
                         .align_y(Center),
                     Msg::Open(n.url.clone())
                 )),
-            p.square("close", msg(Cancel))
+            p.tip(p.square("close", msg(Cancel)), "Đóng (Esc)")
         ]
         .align_y(Center)
         .spacing(8);
@@ -472,6 +557,7 @@ impl App {
             "Tên việc",
             "Ví dụ: Nộp báo cáo nhóm",
             &e.title,
+            form.invalid_title,
             Title,
         );
         let course = field(
@@ -479,6 +565,7 @@ impl App {
             "Môn học",
             "Không bắt buộc",
             &e.course,
+            false,
             Course,
         );
         let note = field(
@@ -486,6 +573,7 @@ impl App {
             "Ghi chú hoặc liên kết",
             "Không bắt buộc",
             &e.note,
+            false,
             Note,
         );
         let fields = if let Some(n) = &form.news {
@@ -567,18 +655,26 @@ impl App {
                     });
                     choices = choices.push(row![choose, page].align_y(Center));
                 }
-                fields = fields.push(
-                    container(vertical_scroll(
-                        p,
-                        container(choices).padding(padding::right(14)),
-                    ))
-                    .max_height(210),
-                );
+                fields = fields.push(choices);
             }
             fields = fields.push(
                 row![
-                    field("news-date", "Ngày đến hạn", "dd/mm/yyyy", &n.date, Date),
-                    field("news-time", "Giờ đến hạn", "hh:mm", &n.time, Time)
+                    field(
+                        "news-date",
+                        "Ngày đến hạn",
+                        "dd/mm/yyyy",
+                        &n.date,
+                        form.invalid_due && n.date.is_empty(),
+                        Date
+                    ),
+                    field(
+                        "news-time",
+                        "Giờ đến hạn",
+                        "hh:mm",
+                        &n.time,
+                        form.invalid_due && !n.date.is_empty(),
+                        Time
+                    )
                 ]
                 .spacing(14),
             );
@@ -637,6 +733,7 @@ impl App {
                         "Hạn (hh:mm dd/mm/yyyy)",
                         "hh:mm dd/mm/yyyy",
                         &e.due,
+                        form.invalid_due,
                         Due
                     )
                 ]
@@ -645,7 +742,7 @@ impl App {
             ]
             .spacing(14)
         };
-        let content = column![
+        let mut content = column![
             head,
             fields,
             (e.id != 0).then(|| p.text_action(
@@ -684,47 +781,69 @@ impl App {
             .align_y(Center)
             .spacing(8),
             form.error.map(|s| label(s, 14, p.danger)),
-            row![
-                (e.id != 0).then(|| p.text_action(
-                    label(
-                        if form.deleting {
-                            "Xác nhận xoá"
-                        } else {
-                            "Xoá"
-                        },
-                        14,
-                        p.danger
-                    ),
-                    msg(Delete)
-                )),
-                gap(),
-                p.text_action(label("Huỷ", 14, p.muted), msg(Cancel)),
-                submission_ui::primary(
-                    p,
-                    if e.id == 0 {
-                        "Thêm việc"
-                    } else {
-                        "Lưu thay đổi"
-                    },
-                    msg(Save)
-                )
-            ]
-            .align_y(Center)
-            .spacing(10)
         ]
         .spacing(if self.height < 540. || form.news.is_some() {
             10
         } else {
             18
         });
-        container(content)
-            .width(Fill)
-            .padding(if self.height < 540. { 18 } else { 24 })
-            .style(move |_| {
-                panel(p.paper.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
-            .into()
+        if form.confirm_discard {
+            content = content.push(
+                container(
+                    row![
+                        label("Bỏ các thay đổi chưa lưu?", 14, p.ink).width(Fill),
+                        p.text_action(label("Tiếp tục sửa", 14, p.blue), msg(KeepEditing)),
+                        p.danger_btn(label("Bỏ thay đổi", 14, p.danger), msg(Discard))
+                    ]
+                    .align_y(Center)
+                    .spacing(10),
+                )
+                .padding([8, 12])
+                .width(Fill)
+                .style(move |_| p.surface(10)),
+            );
+        } else {
+            let delete: Option<El<'_>> = (e.id != 0).then(|| {
+                if form.deleting {
+                    p.danger_btn(label("Xác nhận xoá", 14, p.danger), msg(Delete))
+                        .into()
+                } else {
+                    p.text_action(label("Xoá", 14, p.danger), msg(Delete)).into()
+                }
+            });
+            content = content.push(
+                row![
+                    delete,
+                    gap(),
+                    p.text_action(label("Huỷ", 14, p.muted), msg(Cancel)),
+                    submission_ui::primary(
+                        p,
+                        if e.id == 0 {
+                            "Thêm việc"
+                        } else {
+                            "Lưu thay đổi"
+                        },
+                        msg(Save)
+                    )
+                ]
+                .align_y(Center)
+                .spacing(10),
+            );
+        }
+        container(
+            container(vertical_scroll(
+                p,
+                container(content).padding(padding::right(10)),
+            ))
+            .max_height((self.height - HEADER - 64.).max(240.)),
+        )
+        .width(Fill)
+        .padding(if self.height < 540. { 18 } else { 24 })
+        .style(move |_| {
+            panel(p.paper.scale_alpha(p.ink.a), 16)
+                .border(border::rounded(16).color(p.line).width(1))
+        })
+        .into()
     }
 }
 
@@ -804,6 +923,21 @@ fn tasks_from_news_keep_their_post_and_can_be_moved() {
     assert!(app.move_due(1, "17:00 23/12/2099"));
     assert_eq!(app.personal[0].due, "17:00 23/12/2099");
     assert!(!app.move_due(9, "17:00 23/12/2099"));
+}
+
+#[cfg(not(lumus_mobile))]
+#[test]
+fn overdue_personal_task_can_be_saved_and_keeps_past_due() {
+    use Action::*;
+    let mut app = App::new(true).0;
+    let _ = app.personal_action(New);
+    let _ = app.personal_action(Title("Ôn tập cũ".into()));
+    let _ = app.personal_action(Due("090001012020".into()));
+    let _ = app.personal_action(Save);
+    assert!(app.editor.is_none());
+    assert_eq!(app.personal.len(), 1);
+    assert_eq!(app.personal[0].title, "Ôn tập cũ");
+    assert_eq!(app.personal[0].due, "09:00 01/01/2020");
 }
 
 #[cfg(not(lumus_mobile))]

@@ -64,6 +64,18 @@ pub(super) struct Source<'a> {
 pub(super) enum Action {
     Accept(usize),
     Dismiss(usize),
+    Acknowledge(usize),
+}
+
+fn clip_quote(s: &str) -> String {
+    let trimmed = s.trim();
+    let mut chars = trimmed.chars();
+    let taken: String = chars.by_ref().take(240).collect();
+    if chars.next().is_some() {
+        format!("{taken}…")
+    } else {
+        taken
+    }
 }
 
 fn path() -> std::path::PathBuf {
@@ -266,7 +278,7 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
         } else {
             room(&original, &folded)
         };
-        let quote = sentence.trim().chars().take(240).collect::<String>();
+        let quote = clip_quote(sentence.trim());
         for (i, &(at, kind)) in marks.iter().enumerate() {
             // "Ngày 16/12 lớp nghỉ, học bù ngày 19/12": each kind takes the days written after it,
             // or else those just before it.
@@ -434,7 +446,7 @@ fn exams(source: &Source, classes: &[Class]) -> Vec<Adjust> {
                 start: Some(start),
                 end: None,
                 room: room(&original, &folded).unwrap_or_default(),
-                quote: line.trim().chars().take(240).collect(),
+                quote: clip_quote(line),
                 link: source.link.into(),
                 // Applies alone only when the title or the line itself says it is an exam.
                 auto: named || title.contains(word),
@@ -557,7 +569,7 @@ pub(super) fn due_change(
                 start: Some(at.time()),
                 end: None,
                 room: String::new(),
-                quote: h.quote.chars().take(240).collect(),
+                quote: clip_quote(&h.quote),
                 link: post_link.to_owned(),
                 state: if sure { State::Applied } else { State::Pending },
                 auto: sure,
@@ -643,9 +655,17 @@ pub(super) fn lessons<'a>(
     list
 }
 impl Adjust {
+    pub(super) fn missing_time(&self) -> bool {
+        match self.kind {
+            Kind::Makeup => self.start.is_none() || self.end.is_none(),
+            Kind::Exam => self.start.is_none(),
+            _ => false,
+        }
+    }
     // "Nghỉ 17/12", "Học bù 20/12, 07:30, E207", "Đổi phòng từ 30/09 → E207".
     pub(super) fn summary(&self) -> String {
         let day = self.date.format("%d/%m");
+        let place = portal::place(&self.room);
         match self.kind {
             Kind::Off => format!("Nghỉ {day}"),
             Kind::Makeup | Kind::Exam => {
@@ -654,22 +674,38 @@ impl Adjust {
                     _ => format!("Học bù {day}"),
                 };
                 if let Some(start) = self.start {
-                    s.push_str(&format!(", {}", start.format("%H:%M")));
+                    if self.kind == Kind::Makeup
+                        && let Some(end) = self.end
+                    {
+                        s.push_str(&format!(", {}–{}", start.format("%H:%M"), end.format("%H:%M")));
+                    } else {
+                        s.push_str(&format!(", {}", start.format("%H:%M")));
+                    }
                 }
-                if !self.room.is_empty() {
-                    s.push_str(&format!(", {}", self.room));
+                if !place.is_empty() {
+                    s.push_str(&format!(", {place}"));
                 }
                 s
             }
-            Kind::Room if self.lasting => format!("Đổi phòng từ {day} → {}", self.room),
-            Kind::Room => format!("Đổi phòng ngày {day} → {}", self.room),
+            Kind::Room if self.room.eq_ignore_ascii_case("Trực tuyến") && self.lasting => {
+                format!("Học trực tuyến từ {day}")
+            }
+            Kind::Room if self.room.eq_ignore_ascii_case("Trực tuyến") => {
+                format!("Học trực tuyến ngày {day}")
+            }
+            Kind::Room if self.lasting => format!("Đổi phòng từ {day} → {place}"),
+            Kind::Room => format!("Đổi phòng ngày {day} → {place}"),
             Kind::Due => {
-                let short = |due: &str| due.get(..11).unwrap_or(due).to_owned();
-                format!(
-                    "Hạn mới {} (trước đó {})",
-                    short(&self.due()),
-                    short(&self.before)
-                )
+                let new_due = self.due();
+                let same_year = new_due.get(11..) == self.before.get(11..);
+                let short = |due: &str| {
+                    if same_year {
+                        due.get(..11).unwrap_or(due).to_owned()
+                    } else {
+                        due.to_owned()
+                    }
+                };
+                format!("Hạn mới {} (trước đó {})", short(&new_due), short(&self.before))
             }
         }
     }
@@ -805,7 +841,7 @@ fn take_proposals(classes: &[Class]) -> Vec<Adjust> {
                 start: time(&c.start),
                 end: time(&c.end),
                 room: c.room.trim().to_owned(),
-                quote: c.quote.chars().take(240).collect(),
+                quote: clip_quote(c.quote.trim()),
                 link,
                 state: State::Pending,
                 auto: false,
@@ -986,10 +1022,22 @@ impl App {
         });
     }
     pub(super) fn adjust_action(&mut self, action: Action) -> Task<Msg> {
-        let (Action::Accept(i) | Action::Dismiss(i)) = action;
+        let (Action::Accept(i) | Action::Dismiss(i) | Action::Acknowledge(i)) = action;
         let Some(a) = self.changes.get(i) else {
             return Task::none();
         };
+        if matches!(action, Action::Acknowledge(_)) {
+            self.changes[i].auto = false;
+            if !self.preview {
+                save(&self.changes);
+                self.save_error |= SAVE_FAILED.swap(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            return Task::none();
+        }
+        if matches!(action, Action::Accept(_)) && a.missing_time() {
+            self.error = Some("Thông báo chưa ghi rõ giờ. Mở bài gốc để kiểm tra.".into());
+            return Task::none();
+        }
         if a.kind == Kind::Due {
             let (task, new, before) = (a.task, a.due(), a.before.clone());
             let now_due = self
@@ -1007,10 +1055,12 @@ impl App {
                     Some(before)
                 }
                 Action::Dismiss(_) => None,
+                Action::Acknowledge(_) => None,
             };
             if let Some(due) = target
                 && !self.move_due(task, &due)
             {
+                self.save_error = true;
                 return Task::none();
             }
         }
@@ -1018,9 +1068,11 @@ impl App {
         a.state = match action {
             Action::Accept(_) => State::Applied,
             Action::Dismiss(_) => State::Dismissed,
+            Action::Acknowledge(_) => State::Applied,
         };
         if !self.preview {
             save(&self.changes);
+            self.save_error |= SAVE_FAILED.swap(false, std::sync::atomic::Ordering::Relaxed);
         }
         self.show_forum_exams();
         Task::none()
@@ -1030,11 +1082,22 @@ impl App {
     }
     // Changes to ask about, and those applied on their own, for the Today page.
     pub(super) fn changes_to_show(&self) -> Vec<(usize, &Adjust)> {
+        let news_tasks = self.tasks_from_news();
         self.changes
             .iter()
             .enumerate()
             .filter(|(_, a)| a.state == State::Pending || (a.auto && a.state == State::Applied))
             .filter(|(_, a)| a.last(&self.portal.classes) >= self.now.date())
+            .filter(|(_, a)| {
+                if a.kind == Kind::Due && a.state == State::Pending {
+                    news_tasks
+                        .iter()
+                        .find(|t| t.0 == a.task)
+                        .is_some_and(|t| can_move(t.2, &a.before))
+                } else {
+                    true
+                }
+            })
             .collect()
     }
 }
@@ -1147,7 +1210,7 @@ mod tests {
             ),
             &sample(),
         );
-        assert_eq!(list[0].summary(), "Học bù 19/12, 07:30, E301");
+        assert_eq!(list[0].summary(), "Học bù 19/12, 07:30–11:00, E301");
         assert_eq!(list[0].state, State::Applied);
         let added = lessons(&classes, &list, day(12, 19), &Default::default());
         assert!(
@@ -1418,5 +1481,20 @@ mod tests {
         );
         let kinds: Vec<_> = detect(&makeup, &classes).iter().map(|a| a.kind).collect();
         assert_eq!(kinds, [Kind::Makeup]);
+    }
+
+    #[test]
+    fn acknowledge_hides_applied_change_without_reverting() {
+        let mut app = App::new(true).0;
+        let idx = app
+            .changes
+            .iter()
+            .position(|a| a.state == State::Applied && a.auto)
+            .expect("preview includes an auto-applied change");
+        assert!(app.changes_to_show().into_iter().any(|(i, _)| i == idx));
+        let _ = app.adjust_action(Action::Acknowledge(idx));
+        assert_eq!(app.changes[idx].state, State::Applied);
+        assert!(!app.changes[idx].auto);
+        assert!(!app.changes_to_show().into_iter().any(|(i, _)| i == idx));
     }
 }

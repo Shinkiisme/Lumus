@@ -100,7 +100,7 @@ fn week_marks(p: Colors, blocks: &[Block], due: &[&Item], google: bool) -> Row<'
     )
 }
 
-pub(super) fn legend(p: Colors) -> Row<'static, Msg> {
+pub(super) fn legend(p: Colors) -> El<'static> {
     let mut row = Row::new().spacing(14).align_y(Center);
     for (mark, name) in [
         (Mark::Lesson, "Học"),
@@ -114,7 +114,7 @@ pub(super) fn legend(p: Colors) -> Row<'static, Msg> {
                 .align_y(Center),
         );
     }
-    row
+    row.wrap().vertical_spacing(4).into()
 }
 
 // One thing that takes time on a day.
@@ -193,7 +193,8 @@ impl App {
             .into_iter()
             .map(|l| {
                 let room = portal::place(l.room);
-                let detail = [l.note.unwrap_or(""), room.as_str()]
+                let note = l.note.filter(|_| !l.off).unwrap_or("");
+                let detail = [note, room.as_str()]
                     .into_iter()
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
@@ -256,12 +257,16 @@ impl App {
                 .push(line(p.line.scale_alpha(if big { 0.9 } else { 0.7 })))
                 .push(space().height(hour - 1.));
         }
+        if big {
+            lines = lines.push(line(p.line.scale_alpha(0.9)));
+        }
         let mut lanes_row = Row::new().spacing(2).height(height).width(Fill);
         for lane in lanes(blocks) {
             let mut stack = widget::Stack::new().width(Fill).height(height);
             for b in lane {
                 let top = y(b.start);
-                let h = (y(b.end) - top).max(if big { 22. } else { 6. });
+                let min_h = if big { 22. } else { 6. };
+                let h = (y(b.end) - top).max(min_h).min((height - top).max(min_h));
                 stack = stack.push(column![space().height(top), self.block(p, b, h, big)]);
             }
             lanes_row = lanes_row.push(stack);
@@ -277,22 +282,32 @@ impl App {
                 .width(Fill)
                 .height(2)
                 .style(move |_| panel(p.danger, 1));
-            layers = layers.push(column![space().height(y(now.time()) - 1.), mark]);
+            layers = layers.push(column![space().height((y(now.time()) - 1.).max(0.)), mark]);
         }
         layers.into()
     }
     fn block<'a>(&self, p: Colors, b: &Block, height: f32, big: bool) -> El<'a> {
         // Solid fills, so the hour lines stop at a block instead of running through it.
         let base = if big { p.paper } else { p.sky }.scale_alpha(p.ink.a);
+        let soft_lesson = if p.dark() {
+            p.muted
+        } else {
+            mix(p.ink, p.muted, 0.55)
+        };
         let (bg, edge, ink, soft) = match b.kind {
             Kind::Lesson => (
                 mix(base, p.blue, 0.16),
                 mix(base, p.blue, 0.42),
                 p.ink,
-                p.muted,
+                soft_lesson,
             ),
             Kind::Off => (base, p.rule.scale_alpha(0.6), p.muted, p.muted),
-            Kind::Exam => (p.ink, p.ink, p.paper, p.paper.scale_alpha(0.82)),
+            Kind::Exam => (
+                mix(base, p.danger, 0.15),
+                mix(base, p.danger, 0.55),
+                p.ink,
+                p.danger,
+            ),
         };
         let time = format!(
             "{}–{}",
@@ -343,13 +358,33 @@ impl App {
                 words
             }
             .spacing(1);
-            container(words)
+            let card = container(words)
                 .padding([if height < 30. { 2 } else { 3 }, 6])
                 .width(Fill)
                 .height(height)
-                .clip(true)
-                .style(style)
-                .into()
+                .clip(true);
+            if b.kind == Kind::Exam {
+                button(card)
+                    .on_press(Msg::PlannerExams)
+                    .padding(0)
+                    .width(Fill)
+                    .style(move |_, s| button::Style {
+                        background: Some(
+                            if matches!(s, button::Status::Hovered | button::Status::Pressed) {
+                                mix(base, p.danger, 0.24)
+                            } else {
+                                bg
+                            }
+                            .into(),
+                        ),
+                        border: border::rounded(6).color(edge).width(1),
+                        text_color: ink,
+                        ..Default::default()
+                    })
+                    .into()
+            } else {
+                card.style(style).into()
+            }
         } else {
             container(space())
                 .width(Fill)
@@ -392,7 +427,7 @@ impl App {
             };
             gutter = gutter.push(container(mark).height(HOUR).align_top(HOUR));
         }
-        grid = grid.push(container(gutter).padding(padding::top(-4.)));
+        grid = grid.push(gutter);
         for (n, &day) in days.iter().enumerate() {
             let today = day == self.now.date();
             let selected = self.day == Some(day);
@@ -404,7 +439,14 @@ impl App {
             .font(BOLD);
             let pill = container(number)
                 .center(24)
-                .style(move |_| panel(if today { p.blue } else { CLEAR }, 12));
+                .style(move |_| {
+                    let base = panel(if today { p.blue } else { CLEAR }, 12);
+                    if today && selected {
+                        base.border(border::rounded(12).width(2).color(p.ink))
+                    } else {
+                        base
+                    }
+                });
             let cell = column![label(SHORT[n], 11, p.muted), pill]
                 .spacing(2)
                 .align_x(Center);
@@ -415,7 +457,9 @@ impl App {
                     .on_press(Msg::Day(day))
                     .style(move |_, s| button::Style {
                         background: Some(
-                            if s == button::Status::Hovered || selected {
+                            if s == button::Status::Pressed {
+                                p.tint
+                            } else if s == button::Status::Hovered || selected {
                                 p.hover
                             } else {
                                 CLEAR
@@ -477,8 +521,9 @@ impl App {
                 .iter()
                 .filter(|i| days.contains(&i.due.date()))
                 .collect();
+            let google: usize = days.iter().map(|&d| self.google_on(d).len()).sum();
             let personal = due.iter().filter(|i| i.site == agenda::PERSONAL).count();
-            let mut summary = day_summary(lessons, due.len() - personal, exams, personal);
+            let mut summary = day_summary(lessons, due.len() - personal, exams, personal + google);
             if summary.is_empty() {
                 summary = "Tuần này trống".into();
             }
@@ -488,7 +533,7 @@ impl App {
             let title = if m.year() == self.now.year() {
                 format!("Tháng {}", m.month())
             } else {
-                format!("Tháng {}, {}", m.month(), m.year())
+                format!("Tháng {}/{}", m.month(), m.year())
             };
             (title, String::new())
         };
@@ -510,36 +555,51 @@ impl App {
         if !summary.is_empty() {
             words = words.push(label(summary, 13, p.muted));
         }
-        let header = row![
-            words.width(Fill),
-            away.then(|| p.text_action(
-                label("Hôm nay", 14, p.blue),
-                Msg::PlannerWeek(self.now.date())
-            )),
-            p.tip(
-                p.square("left", Msg::Shift(-1)),
-                if week {
-                    "Tuần trước"
-                } else {
-                    "Tháng trước"
-                }
-            ),
-            p.tip(
-                p.square("right", Msg::Shift(1)),
-                if week { "Tuần sau" } else { "Tháng sau" }
-            ),
-            self.google
-                .as_ref()
-                .filter(|s| !s.calendar.is_empty())
-                .map(|_| p.text_action(
+        let today_btn = away.then(|| p.text_action(label("Hôm nay", 14, p.blue), Msg::PlannerToday));
+        let prev_btn = p.tip(
+            p.square("left", Msg::Shift(-1)),
+            if week { "Tuần trước" } else { "Tháng trước" },
+        );
+        let next_btn = p.tip(
+            p.square("right", Msg::Shift(1)),
+            if week { "Tuần sau" } else { "Tháng sau" },
+        );
+        let add_btn = self
+            .google
+            .as_ref()
+            .filter(|s| !s.calendar.is_empty())
+            .map(|_| {
+                p.text_action(
                     label("+ Sự kiện", 14, p.blue),
-                    Msg::Google(gcal::Action::Edit(String::new()))
-                )),
-            views,
-            p.square("close", Msg::Close),
-        ]
-        .spacing(4)
-        .align_y(Center);
+                    Msg::Google(gcal::Action::Edit(String::new())),
+                )
+            });
+        let close_btn = p.tip(p.square("close", Msg::Close), "Đóng (Esc)");
+        let header: El<'_> = if compact {
+            column![
+                row![words.width(Fill), close_btn]
+                    .spacing(6)
+                    .align_y(Center),
+                row![views, gap(), today_btn, prev_btn, next_btn, add_btn]
+                    .spacing(4)
+                    .align_y(Center),
+            ]
+            .spacing(8)
+            .into()
+        } else {
+            row![
+                words.width(Fill),
+                today_btn,
+                prev_btn,
+                next_btn,
+                add_btn,
+                views,
+                close_btn
+            ]
+            .spacing(4)
+            .align_y(Center)
+            .into()
+        };
         // Moving by a week or a month fades the new days in, as the small calendar does.
         let q = if matches!(self.change, Some(Change::Calendar(_))) {
             p.entrance(self.changed_alpha())
@@ -613,16 +673,19 @@ impl App {
                 .center_x(Fill),
             );
             let mut chips = Column::new().spacing(2).width(Fill).padding([0, 3]);
-            for e in self.google_on(day) {
+            let google = self.google_on(day);
+            for e in google.iter().take(2) {
                 chips = chips.push(self.google_chip(p, e));
             }
-            for i in due.iter().take(3) {
+            let due_cap = if google.is_empty() { 3 } else { 2 };
+            for i in due.iter().take(due_cap) {
                 chips = chips.push(self.due_chip(p, i, compact, !compact));
             }
-            if due.len() > 3 {
+            let hidden_count = google.len().saturating_sub(2) + due.len().saturating_sub(due_cap);
+            if hidden_count > 0 {
                 chips = chips.push(
                     p.text_action(
-                        label(format!("+{} việc", due.len() - 3), 11, p.blue),
+                        label(format!("+{hidden_count} việc"), 11, p.blue),
                         Msg::PlannerDay(day),
                     )
                     .padding([2, 6]),
@@ -653,9 +716,7 @@ impl App {
                     .height(hour),
                 );
             }
-            let mut grid = Row::new()
-                .width(Fill)
-                .push(container(gutter).padding(padding::top(-7.)));
+            let mut grid = Row::new().width(Fill).push(gutter);
             for (n, &day) in days.iter().enumerate() {
                 let tint = if day == self.now.date() {
                     p.blue.scale_alpha(0.035)
@@ -670,7 +731,7 @@ impl App {
             }
             let grid = container(grid).padding([PAD, 0.]);
             if hour > fit {
-                quiet_scroll(grid).height(Fill).into()
+                vertical_scroll(p, grid).height(Fill).into()
             } else {
                 grid.into()
             }
@@ -693,30 +754,32 @@ impl App {
         } else {
             Mark::due(i).view(p)
         };
-        let words = if compact {
-            i.title.clone()
-        } else {
-            format!("{} {}", i.due.format("%H:%M"), i.title)
-        };
+        let full = format!("{} {}", i.due.format("%H:%M"), i.title);
+        let words = if compact { i.title.clone() } else { full.clone() };
         let words = label(words, 12, if done { p.muted } else { p.ink }).wrapping(if wrap {
             text::Wrapping::Word
         } else {
             text::Wrapping::None
         });
-        let mark = container(mark).padding(padding::top(if wrap { 5 } else { 0 }));
-        p.btn(
-            container(row![mark, words].spacing(5).align_y(if wrap {
-                iced::Alignment::Start
-            } else {
-                Center
-            }))
-            .clip(true),
-            Msg::Detail(i.key()),
-            CLEAR,
-        )
-        .padding([3, 4])
-        .width(Fill)
-        .into()
+        let mark = container(mark).center_y(16);
+        let btn = p
+            .btn(
+                container(row![mark, words].spacing(5).align_y(if wrap {
+                    iced::Alignment::Start
+                } else {
+                    Center
+                }))
+                .clip(true),
+                Msg::Detail(i.key()),
+                CLEAR,
+            )
+            .padding([3, 4])
+            .width(Fill);
+        if compact {
+            p.tip(btn, full)
+        } else {
+            btn.into()
+        }
     }
     fn planner_month<'a>(&self, p: Colors, items: &[&'a Item], room: f32, compact: bool) -> El<'a> {
         let m = first(self.calendar_date);
@@ -761,7 +824,7 @@ impl App {
                         } else if inside {
                             p.ink
                         } else {
-                            p.muted.scale_alpha(0.6)
+                            p.muted.scale_alpha(if p.dark() { 0.85 } else { 0.9 })
                         },
                     )
                     .font(BOLD),
@@ -779,13 +842,34 @@ impl App {
                     } else {
                         format!("{} {name}", at.format("%H:%M"))
                     };
+                    let exam_bg = mix(p.paper, p.danger, 0.15).scale_alpha(p.ink.a);
+                    let exam_edge = mix(p.paper, p.danger, 0.55).scale_alpha(p.ink.a);
                     lines.push(
-                        container(label(words, 11, p.paper).font(BOLD).wrapping(wrap))
-                            .padding([2, 6])
-                            .width(Fill)
-                            .clip(true)
-                            .style(move |_| panel(p.ink, 4))
-                            .into(),
+                        button(
+                            container(label(words, 11, p.ink).font(BOLD).wrapping(wrap))
+                                .width(Fill)
+                                .clip(true),
+                        )
+                        .on_press(Msg::PlannerExams)
+                        .padding([2, 6])
+                        .width(Fill)
+                        .style(move |_, s| button::Style {
+                            background: Some(
+                                if matches!(
+                                    s,
+                                    button::Status::Hovered | button::Status::Pressed
+                                ) {
+                                    mix(p.paper, p.danger, 0.24).scale_alpha(p.ink.a)
+                                } else {
+                                    exam_bg
+                                }
+                                .into(),
+                            ),
+                            border: border::rounded(4).width(1).color(exam_edge),
+                            text_color: p.ink,
+                            ..Default::default()
+                        })
+                        .into(),
                     );
                 }
                 let due = Self::due_on(items, day);
@@ -852,6 +936,8 @@ impl App {
                             background: Some(
                                 if s == button::Status::Hovered {
                                     p.hover.scale_alpha(0.6)
+                                } else if s == button::Status::Pressed {
+                                    p.tint.scale_alpha(0.6)
                                 } else if inside {
                                     CLEAR
                                 } else {
@@ -872,7 +958,9 @@ impl App {
                     .push_under(ground),
             );
         }
-        quiet_scroll(grid).height(Fill).into()
+        vertical_scroll(p, container(grid).padding(padding::right(10)))
+            .height(Fill)
+            .into()
     }
 }
 

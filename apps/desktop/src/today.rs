@@ -98,10 +98,12 @@ impl App {
         let lessons_tomorrow = tomorrow_lessons.len();
         let changes = self.changes_to_show();
 
-        let mut parts = vec![if plan.today.is_empty() {
-            "Hôm nay không còn việc nào".to_owned()
-        } else {
+        let mut parts = vec![if !plan.today.is_empty() {
             format!("Hôm nay còn {} việc", plan.today.len())
+        } else if held > 0 || !exams_today.is_empty() {
+            "Không còn deadline hôm nay".to_owned()
+        } else {
+            "Hôm nay không còn việc nào".to_owned()
         }];
         if plan.late > 0 {
             parts.push(format!("{} đã quá hạn", plan.late));
@@ -116,20 +118,64 @@ impl App {
             parts.push(format!("{} ca thi", exams_today.len()));
         }
         let title = format!("{}, {} tháng {}", weekday(day), day.day(), day.month());
+        let heading = |name: &'static str, p: Colors| {
+            column![
+                space().height(28),
+                label(name, 16, p.ink).font(BOLD),
+                space().height(10)
+            ]
+        };
+        let mut head_row = row![
+            label(title, if self.width < 850. { 22 } else { 28 }, p.ink)
+                .font(BOLD)
+                .width(Fill)
+        ]
+        .align_y(Center);
+        if self.width < 940. {
+            head_row = head_row.push(p.btn(
+                row![icon("today", 14, p.blue), label("Mở lịch", 14, p.blue).font(BOLD)]
+                    .spacing(6)
+                    .align_y(Center),
+                Msg::Planner,
+                p.next,
+            ));
+        }
         let mut page = column![
-            container(label(title, if self.width < 850. { 22 } else { 28 }, p.ink).font(BOLD))
-                .center_y(48),
+            container(head_row).center_y(48),
             label(parts.join(", "), 16, p.muted),
         ]
         .width(Fill);
         if let Some(editor) = self.google_editor(p) {
-            page = page.push(editor);
+            page = page.push(space().height(12)).push(editor);
         }
-        for e in self.google_on(day) {
-            page = page.push(self.google_chip(p, e));
+        let google_today = self.google_on(day);
+        if !google_today.is_empty() {
+            let mut gcols = Column::new().spacing(4);
+            for e in google_today {
+                gcols = gcols.push(self.google_chip(p, e));
+            }
+            page = page
+                .push(heading("Sự kiện Google Calendar", p))
+                .push(p.settings_group(vec![container(gcols).padding([8, 12]).width(Fill).into()]));
         }
         if self.width < 940. {
             page = page.push(space().height(6)).push(self.assignment_sync(p));
+        }
+        if SITES.into_iter().any(|site| self.waiting(site)) {
+            page = page
+                .push(space().height(12))
+                .push(Row::with_children(self.connect_buttons(p)).spacing(8).wrap());
+        } else if !self.preview && !SITES.iter().any(|s| self.uses(*s)) {
+            page = page.push(space().height(12)).push(self.state_block(
+                p,
+                "refresh",
+                "Bạn đang tắt đồng bộ mọi trang",
+                Some("Bật nguồn Courses trong Cài đặt để xem bài tập.".into()),
+                Some(row![p.btn(label("Mở Cài đặt", 14, p.blue), Msg::Settings, p.next)]),
+            ));
+        }
+        if self.busy && self.items.is_empty() {
+            page = page.push(space().height(16)).push(self.skeleton(p));
         }
         if let Some(message) = self.error.as_deref() {
             page = page.push(space().height(12)).push(self.notice(p, message));
@@ -139,13 +185,6 @@ impl App {
         let mut next_alpha = || {
             index += 1;
             self.row_alpha(t, index - 1)
-        };
-        let heading = |name: &'static str, p: Colors| {
-            column![
-                space().height(28),
-                label(name, 16, p.ink).font(BOLD),
-                space().height(10)
-            ]
         };
 
         if !plan.today.is_empty() {
@@ -163,18 +202,20 @@ impl App {
                 let remain = if c.off {
                     "Nghỉ".to_owned()
                 } else if now >= start {
-                    "Đang học".to_owned()
+                    format!("Đang học · đến {}", c.end.format("%H:%M"))
                 } else {
                     format!("đến {}", c.end.format("%H:%M"))
                 };
                 let room = portal::place(c.room);
-                let details = [c.note.unwrap_or(""), c.kind, c.group, room.as_str()]
+                let note = c.note.filter(|_| !c.off).unwrap_or("");
+                let details = [note, c.kind, c.group, room.as_str()]
                     .into_iter()
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
                     .join(", ");
+                let row_colors = colors.fade(alpha * if c.off { 0.62 } else { 1. });
                 page = page.push(self.timeline_row(
-                    colors.fade(alpha),
+                    row_colors,
                     TimelineRow {
                         alpha,
                         at: start,
@@ -184,6 +225,9 @@ impl App {
                         // A lesson only says when; there is nothing to open.
                         action: None,
                         active: !c.off && now >= start && now < end,
+                        show_date: false,
+                        overdue: false,
+                        expanded: false,
                         prev: n > 0,
                         next: n + 1 < lessons.len(),
                     },
@@ -197,51 +241,75 @@ impl App {
                 let alpha = next_alpha();
                 let p = colors.fade(alpha);
                 let pending = a.state == adjust::State::Pending;
-                let mut actions = row![].spacing(4);
+                let mut actions = row![].spacing(8).align_y(Center);
                 if pending {
+                    if a.missing_time() {
+                        actions = actions
+                            .push(label("Thiếu giờ cụ thể — xem bài gốc", 13, p.muted))
+                            .push(p.text_action(
+                                label("Bỏ qua", 14, p.muted),
+                                Msg::Adjust(adjust::Action::Dismiss(i)),
+                            ));
+                    } else {
+                        actions = actions
+                            .push(p.btn(
+                                label("Áp dụng", 14, p.blue).font(BOLD),
+                                Msg::Adjust(adjust::Action::Accept(i)),
+                                p.next,
+                            ))
+                            .push(p.text_action(
+                                label("Bỏ qua", 14, p.muted),
+                                Msg::Adjust(adjust::Action::Dismiss(i)),
+                            ));
+                    }
+                } else {
                     actions = actions
-                        .push(p.text_action(
-                            label("Áp dụng", 14, p.blue).font(BOLD),
-                            Msg::Adjust(adjust::Action::Accept(i)),
+                        .push(p.btn(
+                            label("Đã hiểu", 14, p.blue).font(BOLD),
+                            Msg::Adjust(adjust::Action::Acknowledge(i)),
+                            p.next,
                         ))
                         .push(p.text_action(
-                            label("Bỏ qua", 14, p.muted),
+                            label("Hoàn tác", 14, p.muted),
                             Msg::Adjust(adjust::Action::Dismiss(i)),
                         ));
-                } else {
-                    actions = actions.push(p.text_action(
-                        label("Hoàn tác", 14, p.blue),
-                        Msg::Adjust(adjust::Action::Dismiss(i)),
-                    ));
                 }
                 if !a.link.is_empty() {
-                    actions = actions.push(
-                        p.text_action(label("Bài gốc", 14, p.muted), Msg::Open(a.link.clone())),
-                    );
+                    actions = actions.push(p.text_action(
+                        row![label("Bài gốc", 14, p.muted), icon("open", 13, p.muted)]
+                            .spacing(5)
+                            .align_y(Center),
+                        Msg::Open(a.link.clone()),
+                    ));
                 }
-                rows.push(
-                    container(
-                        column![
-                            label(
-                                if pending {
-                                    "Cần xác nhận"
-                                } else {
-                                    "Đã tự cập nhật"
-                                },
-                                12,
-                                p.muted
-                            )
-                            .font(BOLD),
-                            label(&a.name, 16, p.ink).font(BOLD),
-                            label(a.summary(), 14, p.ink),
-                            label(format!("“{}”", a.quote), 13, p.muted),
-                            actions,
-                        ]
-                        .spacing(4)
-                        .width(Fill),
+                let mut card_col = column![
+                    label(
+                        if pending {
+                            "Cần xác nhận"
+                        } else {
+                            "Đã tự cập nhật"
+                        },
+                        12,
+                        if pending {
+                            self.amber().scale_alpha(p.ink.a)
+                        } else {
+                            p.muted
+                        }
                     )
-                    .padding(row_padding(13., 14., alpha))
-                    .into(),
+                    .font(BOLD),
+                    label(&a.name, 16, p.ink).font(BOLD),
+                    label(a.summary(), 14, p.ink),
+                ]
+                .spacing(4)
+                .width(Fill);
+                if !a.quote.is_empty() {
+                    card_col = card_col.push(label(format!("“{}”", a.quote), 13, p.muted));
+                }
+                card_col = card_col.push(space().height(2)).push(actions.wrap());
+                rows.push(
+                    container(card_col)
+                        .padding(row_padding(13., 14., alpha))
+                        .into(),
                 );
             }
             page = page
@@ -268,6 +336,9 @@ impl App {
                         remain: (*when).into(),
                         action: Some(Msg::Section(EXAMS)),
                         active: false,
+                        show_date: true,
+                        overdue: false,
+                        expanded: false,
                         prev: n > 0,
                         next: n + 1 < exams.len(),
                     },
@@ -284,14 +355,18 @@ impl App {
                 let body = reminders::tidy(body);
                 let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
                 let time = chrono::DateTime::from_timestamp(*at, 0)
-                    .map(|t| t.with_timezone(&Local).format("%H:%M").to_string())
+                    .map(|t| {
+                        let local = t.with_timezone(&Local);
+                        if local.date_naive() < day {
+                            format!("Hôm qua {}", local.format("%H:%M"))
+                        } else {
+                            local.format("%H:%M").to_string()
+                        }
+                    })
                     .unwrap_or_default();
-                let mut entry = column![
-                    label(kind, 12, p.muted).font(BOLD),
-                    label(title.to_owned(), 16, p.ink).font(BOLD)
-                ]
-                .spacing(4)
-                .width(Fill);
+                let mut entry = column![label(kind, 12, p.muted).font(BOLD), label(title.to_owned(), 16, p.ink).font(BOLD)]
+                    .spacing(4)
+                    .width(Fill);
                 if !source.is_empty() {
                     entry = entry.push(label(source.to_owned(), 14, p.muted));
                 }
@@ -308,13 +383,15 @@ impl App {
                 );
             }
             page = page
+                .push(space().height(28))
                 .push(
                     row![
-                        heading("Cần chú ý", p).width(Fill),
+                        label("Cần chú ý", 16, p.ink).font(BOLD).width(Fill),
                         p.text_action(label("Xem tất cả", 14, p.blue), Msg::Inbox)
                     ]
-                    .align_y(iced::Bottom),
+                    .align_y(Center),
                 )
+                .push(space().height(10))
                 .push(p.settings_group(rows));
         }
 
@@ -325,12 +402,13 @@ impl App {
         if lessons_tomorrow > 0 {
             tomorrow.push(format!("{lessons_tomorrow} buổi học"));
         }
-        if !exams_tomorrow.is_empty() {
-            tomorrow.push(format!("{} ca thi", exams_tomorrow.len()));
-        }
         page = page.push(heading("Ngày mai", p)).push(label(
             if tomorrow.is_empty() {
-                "Ngày mai chưa có việc nào".to_owned()
+                if !exams_tomorrow.is_empty() {
+                    "Không có hạn nộp hay buổi học nào khác (có ca thi ở trên).".to_owned()
+                } else {
+                    "Ngày mai chưa có việc nào".to_owned()
+                }
             } else {
                 tomorrow.join(", ")
             },
@@ -344,7 +422,7 @@ impl App {
             for (n, c) in tomorrow_lessons.iter().enumerate() {
                 let alpha = next_alpha();
                 let room = portal::place(c.room);
-                let details = [c.note.unwrap_or(""), c.kind, room.as_str()]
+                let details = [c.note.unwrap_or(""), c.kind, c.group, room.as_str()]
                     .into_iter()
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
@@ -360,22 +438,22 @@ impl App {
                         // A lesson only says when; there is nothing to open.
                         action: None,
                         active: false,
+                        show_date: false,
+                        overdue: false,
+                        expanded: false,
                         prev: n > 0,
-                        next: n + 1 < tomorrow_lessons.len() || !plan.tomorrow.is_empty(),
+                        next: n + 1 < tomorrow_lessons.len(),
                     },
                 ));
             }
         }
         if !plan.tomorrow.is_empty() {
             let shown = &plan.tomorrow[..plan.tomorrow.len().min(TOMORROW_ROWS)];
-            let joined = free && !tomorrow_lessons.is_empty();
-            let mut rows = self.today_rows(colors, shown, &mut next_alpha, false, joined);
-            if !joined {
-                rows = column![space().height(10), rows];
-            }
+            let mut rows = self.today_rows(colors, shown, &mut next_alpha, false, false);
+            rows = column![space().height(10), rows];
             page = page.push(rows);
             if plan.tomorrow.len() > TOMORROW_ROWS {
-                page = page.push(p.text_action(
+                page = page.push(space().height(6)).push(p.text_action(
                     label(
                         format!("Xem cả {} việc trong Deadline", plan.tomorrow.len()),
                         14,
@@ -408,7 +486,13 @@ impl App {
             }
             rows.sort_by_key(|r| r.0);
             if !rows.is_empty() {
-                page = page.push(heading("Làm trước cho tuần này", p));
+                let far = rows
+                    .iter()
+                    .any(|r| (study_day(r.0) - day).num_days() > 7);
+                page = page.push(heading(
+                    if far { "Sắp tới" } else { "Làm trước cho tuần này" },
+                    p,
+                ));
             }
             let count = rows.len();
             for (n, (at, title, subtitle, action)) in rows.into_iter().enumerate() {
@@ -423,6 +507,9 @@ impl App {
                         remain: exams::countdown(study_day(at), day),
                         action: Some(action),
                         active: false,
+                        show_date: true,
+                        overdue: false,
+                        expanded: false,
                         prev: n > 0,
                         next: n + 1 < count,
                     },
@@ -472,6 +559,9 @@ impl App {
                     },
                     action: Some(Msg::Detail(i.key())),
                     active: active && !late,
+                    show_date: false,
+                    overdue: late,
+                    expanded: false,
                     prev: n > 0 || joined,
                     next: n + 1 < rows.len(),
                 },

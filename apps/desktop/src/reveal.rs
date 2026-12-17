@@ -74,39 +74,63 @@ const SPREAD: usize = 3;
 
 pub fn frost(shot: &Screenshot) -> Handle {
     let (width, height) = (shot.size.width as usize, shot.size.height as usize);
+    if width == 0 || height == 0 || shot.rgba.len() < width * height * 4 {
+        return Handle::from_rgba(1, 1, vec![0, 0, 0, 0]);
+    }
     let (w, h) = ((width / SHRINK).max(1), (height / SHRINK).max(1));
-    let mut small: Vec<u8> = (0..w * h * 4)
-        .map(|i| {
-            let (x, y) = (i / 4 % w, i / 4 / w);
-            let block = (0..SHRINK * SHRINK).map(|k| {
-                let column = (x * SHRINK + k % SHRINK).min(width - 1);
-                let row = (y * SHRINK + k / SHRINK).min(height - 1);
-                u32::from(shot.rgba[(row * width + column) * 4 + i % 4])
-            });
-            (block.sum::<u32>() / (SHRINK * SHRINK) as u32) as u8
-        })
-        .collect();
+    let mut small = vec![255u8; w * h * 4];
+    let samples = (SHRINK * SHRINK) as u32;
+    for y in 0..h {
+        for x in 0..w {
+            let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
+            for dy in 0..SHRINK {
+                let row = (y * SHRINK + dy).min(height - 1) * width;
+                for dx in 0..SHRINK {
+                    let col = (x * SHRINK + dx).min(width - 1);
+                    let idx = (row + col) * 4;
+                    r += u32::from(shot.rgba[idx]);
+                    g += u32::from(shot.rgba[idx + 1]);
+                    b += u32::from(shot.rgba[idx + 2]);
+                }
+            }
+            let dst = (y * w + x) * 4;
+            small[dst] = (r / samples) as u8;
+            small[dst + 1] = (g / samples) as u8;
+            small[dst + 2] = (b / samples) as u8;
+        }
+    }
+    let mut scratch = vec![255u8; small.len()];
     // Two box passes each way come close enough to a soft focus.
     for _ in 0..2 {
-        smear(&mut small, w, 1);
-        smear(&mut small, h, w);
+        smear(&mut small, &mut scratch, w, h, 1, w);
+        smear(&mut small, &mut scratch, h, w, w, 1);
     }
     Handle::from_rgba(w as u32, h as u32, small)
 }
 
-// One box pass along lines of `len` pixels that are `step` pixels apart: rows or columns.
-fn smear(pixels: &mut [u8], len: usize, step: usize) {
-    let source = pixels.to_vec();
-    for (i, byte) in pixels.iter_mut().enumerate() {
-        let at = i / 4 / step % len;
-        let first = i / 4 - at * step;
-        let sum: u32 = (0..=2 * SPREAD)
-            .map(|k| {
+// One box pass along `count` lines of `len` pixels spaced by `step` (`stride` between line starts).
+fn smear(pixels: &mut [u8], source: &mut [u8], len: usize, count: usize, step: usize, stride: usize) {
+    if len <= 1 {
+        return;
+    }
+    source.copy_from_slice(pixels);
+    let denom = (2 * SPREAD + 1) as u32;
+    for line in 0..count {
+        let base = line * stride;
+        for at in 0..len {
+            let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
+            for k in 0..=2 * SPREAD {
                 let near = (at + k).saturating_sub(SPREAD).min(len - 1);
-                u32::from(source[(first + near * step) * 4 + i % 4])
-            })
-            .sum();
-        *byte = (sum / (2 * SPREAD as u32 + 1)) as u8;
+                let idx = (base + near * step) * 4;
+                r += u32::from(source[idx]);
+                g += u32::from(source[idx + 1]);
+                b += u32::from(source[idx + 2]);
+            }
+            let dst = (base + at * step) * 4;
+            pixels[dst] = (r / denom) as u8;
+            pixels[dst + 1] = (g / denom) as u8;
+            pixels[dst + 2] = (b / denom) as u8;
+        }
     }
 }
 
@@ -194,5 +218,14 @@ mod tests {
         assert_eq!(pixels[(height - 1) * width * 4 + 3], 255);
         soak(&mut pixels, &reach, f32::from(*reach.iter().max().unwrap()));
         assert!(pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0));
+    }
+
+    #[test]
+    fn frost_handles_zero_size_screenshots_without_panicking() {
+        let empty = Screenshot::new(vec![], iced::Size::new(0, 0), 1.);
+        let Handle::Rgba { width, height, .. } = frost(&empty) else {
+            panic!("expected placeholder handle");
+        };
+        assert_eq!((width, height), (1, 1));
     }
 }

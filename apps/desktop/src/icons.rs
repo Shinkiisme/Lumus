@@ -2,110 +2,196 @@ use iced::{
     Color,
     widget::{Svg, svg},
 };
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
 pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
     rotated_icon(name, size, color, 0.)
 }
 
-// Rotate inside the SVG so software rendering repaints the same bounds each frame.
-pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'static> {
-    let path = match name {
+fn spec(name: &str) -> (&'static str, &'static str) {
+    match name {
         // The "settings" gear from Lucide (ISC).
-        "gear" => {
-            "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
-        }
+        "gear" => (
+            "gear",
+            "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+        ),
         // Faculties.
-        "sigma" => "M18 7V4H6l7 8-7 8h12v-3",
-        "atom" => {
-            "M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0M20.2 20.2c2-2 0-7.4-4.5-11.9S5.8 1.8 3.8 3.8s0 7.4 4.5 11.9 9.9 6.5 11.9 4.5M15.7 15.7c4.5-4.5 6.5-9.9 4.5-11.9s-7.4 0-11.9 4.5-6.5 9.9-4.5 11.9 7.4 0 11.9-4.5"
-        }
-        "signal" => {
-            "M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0M8.5 8.5a5 5 0 0 0 0 7m7-7a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"
-        }
-        "layers" => "m12 3 9 5-9 5-9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5",
-        "flask" => "M9 3h6M10 3v6L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3M7 15h10",
-        "dna" => "M6 3c0 9 12 9 12 18M18 3c0 9-12 9-12 18M8 6h8M8 18h8",
-        "mountain" => "m8 4 4 8 3-3 7 11H2Z",
-        "leaf" => "M6 18C4 9 10 4 20 4c0 11-6 16-14 14M4 21c2-5 5-8 10-11",
-        "circles" => "M15 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M21 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0",
+        "sigma" => ("sigma", "M18 7V4H6l7 8-7 8h12v-3"),
+        "atom" => (
+            "atom",
+            "M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0M20.2 20.2c2-2 0-7.4-4.5-11.9S5.8 1.8 3.8 3.8s0 7.4 4.5 11.9 9.9 6.5 11.9 4.5M15.7 15.7c4.5-4.5 6.5-9.9 4.5-11.9s-7.4 0-11.9 4.5-6.5 9.9-4.5 11.9 7.4 0 11.9-4.5",
+        ),
+        "signal" => (
+            "signal",
+            "M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0M8.5 8.5a5 5 0 0 0 0 7m7-7a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8",
+        ),
+        "layers" => (
+            "layers",
+            "m12 3 9 5-9 5-9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5",
+        ),
+        "flask" => (
+            "flask",
+            "M9 3h6M10 3v6L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3M7 15h10",
+        ),
+        "dna" => ("dna", "M6 3c0 9 12 9 12 18M18 3c0 9-12 9-12 18M8 6h8M8 18h8"),
+        "mountain" => ("mountain", "m8 4 4 8 3-3 7 11H2Z"),
+        "leaf" => (
+            "leaf",
+            "M6 18C4 9 10 4 20 4c0 11-6 16-14 14M4 21c2-5 5-8 10-11",
+        ),
+        "circles" => (
+            "circles",
+            "M15 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M21 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0",
+        ),
         // Programmes.
-        "cap" => "m2 9 10-5 10 5-10 5ZM6 11.5V16c3 3 9 3 12 0v-4.5M22 9v6",
-        "globe" => {
-            "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c3.5 3 3.5 15 0 18-3.5-3-3.5-15 0-18"
-        }
-        "trend" => "m3 17 6-6 4 4 8-8m-6 0h6v6",
-        "today" => {
-            "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M10.5 15.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"
-        }
-        "star" => "m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z",
-        "medal" => "M18 9a6 6 0 1 1-12 0 6 6 0 1 1 12 0M8.5 14 7 22l5-3 5 3-1.5-8",
-        "shield" => "M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6ZM9 12l2 2 4-5",
-        "forum" => "M4 4h16v13H9l-5 4V4Zm4 5h8m-8 4h5",
-        "pin" => {
-            "M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
-        }
-        "bell" => "M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4",
-        "refresh" => "M3 11a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 13a9 9 0 0 1-15 5l-3-3m0 6v-6h6",
-        "search" => "M17 17l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
-        "sun" => {
-            "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"
-        }
-        "moon" => "M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z",
-        "done" => "M21 12a9 9 0 1 1-9-9q3 0 5 1M8 11l4 4 10-10",
-        "bookmark" => "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z",
-        "minus" => "M4 12a8 8 0 1 1 16 0a8 8 0 1 1-16 0M8 12h8",
-        "plus" => "M5 12h14M12 5v14",
-        "tick" => "M5 12.5 10 17.5 19 7",
-        "command" => "M3 5h18v14H3zM6 9h1m3 0h1m3 0h1m2 0h1M6 12h1m3 0h1m3 0h1m2 0h1M8 15h8",
-        "help" => {
-            "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.83Q12 12.3 12 14M12 17v.1"
-        }
-        "left" => "m15 6-6 6 6 6",
-        "right" => "m9 6 6 6-6 6",
-        "open" => "M6 18 18 6M6 6h12v12",
+        "cap" => ("cap", "m2 9 10-5 10 5-10 5ZM6 11.5V16c3 3 9 3 12 0v-4.5M22 9v6"),
+        "globe" => (
+            "globe",
+            "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c3.5 3 3.5 15 0 18-3.5-3-3.5-15 0-18",
+        ),
+        "trend" => ("trend", "m3 17 6-6 4 4 8-8m-6 0h6v6"),
+        "today" => (
+            "today",
+            "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M10.5 15.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0",
+        ),
+        "star" => ("star", "m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"),
+        "medal" => (
+            "medal",
+            "M18 9a6 6 0 1 1-12 0 6 6 0 1 1 12 0M8.5 14 7 22l5-3 5 3-1.5-8",
+        ),
+        "shield" => (
+            "shield",
+            "M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6ZM9 12l2 2 4-5",
+        ),
+        "forum" => ("forum", "M4 4h16v13H9l-5 4V4Zm4 5h8m-8 4h5"),
+        "pin" => (
+            "pin",
+            "M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",
+        ),
+        "bell" => ("bell", "M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"),
+        "refresh" => (
+            "refresh",
+            "M3 11a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 13a9 9 0 0 1-15 5l-3-3m0 6v-6h6",
+        ),
+        "search" => (
+            "search",
+            "M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
+        ),
+        "sun" => (
+            "sun",
+            "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4",
+        ),
+        "moon" => ("moon", "M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z"),
+        "done" => ("done", "M21 12a9 9 0 1 1-9-9q3 0 5 1M8 11l4 4 10-10"),
+        "bookmark" => (
+            "bookmark",
+            "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z",
+        ),
+        "minus" => ("minus", "M4 12a8 8 0 1 1 16 0a8 8 0 1 1-16 0M8 12h8"),
+        "plus" => ("plus", "M5 12h14M12 5v14"),
+        "tick" => ("tick", "M5 12.5 10 17.5 19 7"),
+        "command" => (
+            "command",
+            "M3 5h18v14H3zM6 9h1m3 0h1m3 0h1m2 0h1M6 12h1m3 0h1m3 0h1m2 0h1M8 15h8",
+        ),
+        "help" => (
+            "help",
+            "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.83Q12 12.3 12 14M12 17v.1",
+        ),
+        "left" => ("left", "m15 6-6 6 6 6"),
+        "right" => ("right", "m9 6 6 6-6 6"),
+        "open" => ("open", "M6 18 18 6M6 6h12v12"),
         // "maximize-2" from Lucide (ISC).
-        "expand" => "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
-        "code" => "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
-        "db" => "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
-        "draft" => "M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15Z",
-        "clock" => "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
-        "alert" => "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3v.1",
-        "trash" => "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
-        "close" => "M6 6l12 12M18 6 6 18",
+        "expand" => ("expand", "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"),
+        "code" => ("code", "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"),
+        "db" => (
+            "db",
+            "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
+        ),
+        "draft" => (
+            "draft",
+            "M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15Z",
+        ),
+        "clock" => ("clock", "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2"),
+        "alert" => ("alert", "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3v.1"),
+        "trash" => ("trash", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"),
+        "close" => ("close", "M6 6l12 12M18 6 6 18"),
+        "eye" => (
+            "eye",
+            "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+        ),
         // Lucide shapes (ISC), some simplified.
-        "hourglass" => "M6 2h12M6 22h12M7 2v4a5 5 0 0 0 10 0V2M7 22v-4a5 5 0 0 1 10 0v4",
-        "exam" => {
-            "M9 3h6v3H9zM9 4.5H6a1 1 0 0 0-1 1V21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-3M9 11h6M9 15h6M9 19h3"
-        }
-        "news" => {
-            "M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2M18 14h-8M15 18h-5M10 6h8v4h-8V6Z"
-        }
-        "plug" => "M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z",
-        "user" => "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
-        "logout" => "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
-        "book" => {
-            "M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"
-        }
-        "wallet" => {
-            "M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"
-        }
-        "file" => {
-            "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h8M8 9h2"
-        }
-        "ticket" => {
-            "M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2ZM13 5v2m0 4v2m0 4v2"
-        }
+        "hourglass" => (
+            "hourglass",
+            "M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+        ),
+        "exam" => (
+            "exam",
+            "M9 3h6v3H9zM9 4.5H6a1 1 0 0 0-1 1V21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-3M9 11h6M9 15h6M9 19h3",
+        ),
+        "news" => (
+            "news",
+            "M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2M18 14h-8M15 18h-5M10 6h8v4h-8V6Z",
+        ),
+        "plug" => ("plug", "M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"),
+        "user" => ("user", "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0"),
+        "logout" => ("logout", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"),
+        "book" => (
+            "book",
+            "M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+        ),
+        "wallet" => (
+            "wallet",
+            "M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4",
+        ),
+        "file" => (
+            "file",
+            "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h8M8 9h2",
+        ),
+        "ticket" => (
+            "ticket",
+            "M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2ZM13 5v2m0 4v2m0 4v2",
+        ),
         _ => unreachable!(),
-    };
-    // Short diagonals look ragged at 1.8 on a scaled screen, so the chevrons are drawn bolder.
-    let width = if matches!(name, "left" | "right") {
-        2.2
-    } else {
-        1.8
-    };
+    }
+}
+
+fn build_handle(path: &str, width: f32, degrees: f32) -> svg::Handle {
     let xml = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate({degrees} 12 12)" d="{path}"/></svg>"#
     );
-    svg(svg::Handle::from_memory(xml.into_bytes()))
+    svg::Handle::from_memory(xml.into_bytes())
+}
+
+static CACHE: LazyLock<Mutex<HashMap<(&'static str, bool), svg::Handle>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+// Rotate inside the SVG so software rendering repaints the same bounds each frame.
+pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'static> {
+    let (key, path) = spec(name);
+    // Short diagonals look ragged at 1.8 on a scaled screen, and small icons thin out below 1px.
+    let small = size <= 14;
+    let width = if matches!(key, "left" | "right") {
+        2.2
+    } else if small {
+        2.1
+    } else {
+        1.8
+    };
+    let handle = if degrees == 0. {
+        CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry((key, small))
+            .or_insert_with(|| build_handle(path, width, 0.))
+            .clone()
+    } else {
+        build_handle(path, width, degrees)
+    };
+    svg(handle)
         .width(size)
         .height(size)
         .opacity(color.a)

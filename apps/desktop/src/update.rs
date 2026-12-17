@@ -2,6 +2,7 @@
 // Nothing is downloaded or installed, and the request carries no personal data.
 use super::*;
 use crate::{client_with_timeout, platform};
+use iced::widget::column;
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -30,6 +31,7 @@ enum Manual {
 pub(super) struct State {
     on: bool,
     hidden: bool,
+    dismissed: Option<String>,
     manual: Manual,
     // The version without its leading "v", when it is newer than this one.
     latest: Option<String>,
@@ -40,6 +42,7 @@ impl State {
         Self {
             on,
             hidden: false,
+            dismissed: if on { saved_dismissed() } else { None },
             manual: Manual::Idle,
             latest: if on { saved_latest() } else { None },
         }
@@ -51,6 +54,21 @@ fn path() -> std::path::PathBuf {
 }
 fn off_path() -> std::path::PathBuf {
     platform::config_dir().join("update-off")
+}
+fn dismissed_path() -> std::path::PathBuf {
+    platform::config_dir().join("update-dismissed")
+}
+fn write_config(file: &std::path::Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(file, text)
+}
+fn saved_dismissed() -> Option<String> {
+    fs::read_to_string(dismissed_path())
+        .ok()
+        .map(|s| s.trim().trim_start_matches('v').to_owned())
+        .filter(|s| !s.is_empty())
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -89,7 +107,7 @@ fn check() -> Result<Option<String>> {
         .map_err(|_| FAILED)?;
     let tag = release["tag_name"].as_str().ok_or(FAILED)?;
     let version = tag.trim_start_matches('v');
-    let _ = fs::write(path(), format!("{}\n{version}", now()));
+    let _ = write_config(&path(), &format!("{}\n{version}", now()));
     Ok(newer(version).then(|| version.to_owned()))
 }
 
@@ -107,10 +125,21 @@ impl App {
                 if self.update.on
                     && let Ok(version) = found
                 {
-                    self.update.latest = version
+                    if version.as_deref() != self.update.dismissed.as_deref() {
+                        self.update.hidden = false;
+                    }
+                    self.update.latest = version;
                 }
             }
-            Action::Hide => self.update.hidden = true,
+            Action::Hide => {
+                self.update.hidden = true;
+                if let Some(version) = self.update.latest.clone() {
+                    if !self.preview {
+                        let _ = write_config(&dismissed_path(), &version);
+                    }
+                    self.update.dismissed = Some(version);
+                }
+            }
             Action::Check if self.preview || self.update.manual == Manual::Checking => {}
             Action::Check => {
                 self.update.manual = Manual::Checking;
@@ -122,6 +151,7 @@ impl App {
                     if self.update.on {
                         self.update.latest = Some(version.clone());
                         self.update.hidden = false;
+                        self.update.dismissed = None;
                     }
                     self.update.manual = Manual::Found(version)
                 }
@@ -134,12 +164,14 @@ impl App {
                 let saved = if on {
                     fs::remove_file(off_path()).is_ok() || !off_path().exists()
                 } else {
-                    fs::write(off_path(), "").is_ok()
+                    write_config(&off_path(), "").is_ok()
                 };
                 if saved {
                     self.update.on = on;
                     self.update.hidden = false;
+                    self.update.dismissed = if on { saved_dismissed() } else { None };
                     self.update.latest = if on { saved_latest() } else { None };
+                    self.animate(Change::UpdateAuto);
                     return self.start_update_check();
                 }
             }
@@ -151,14 +183,29 @@ impl App {
             .update
             .latest
             .as_ref()
-            .filter(|_| !self.update.hidden && self.page == Page::Agenda)?;
+            .filter(|v| {
+                !self.update.hidden
+                    && self.update.dismissed.as_deref() != Some(v.as_str())
+                    && self.page == Page::Agenda
+            })?;
         let message = format!("Lumus {version} đã có, bạn đang dùng {CURRENT}.");
+        let open_btn = p
+            .text_action(
+                label("Mở trang tải", 14, if self.preview { p.muted } else { p.blue }),
+                Msg::Open(PAGE.into()),
+            )
+            .on_press_maybe((!self.preview).then(|| Msg::Open(PAGE.into())));
+        let open: El<'static> = if self.preview {
+            p.tip(open_btn, "Không khả dụng ở chế độ xem trước")
+        } else {
+            open_btn.into()
+        };
         Some(
             container(
                 row![
                     icon("refresh", 16, p.blue),
                     label(message, 14, p.ink).width(Fill),
-                    p.text_action(label("Mở trang tải", 14, p.blue), Msg::Open(PAGE.into())),
+                    open,
                     p.text_action(label("Để sau", 14, p.muted), Msg::Update(Action::Hide))
                 ]
                 .spacing(10)
@@ -170,11 +217,14 @@ impl App {
         )
     }
     pub(super) fn update_setting(&self, p: Colors) -> El<'static> {
+        let short = self.short_settings();
+        let row_pad = [if short { 7 } else { 13 }, 14];
+        let k = self.switch_progress(Change::UpdateAuto, self.update.on);
         let auto = row![
             icon("clock", 16, p.muted),
             label("Tự kiểm tra bản mới", 14, p.ink),
             gap(),
-            toggle(p, if self.update.on { 1. } else { 0. })
+            toggle(p, k)
         ]
         .spacing(8)
         .align_y(Center);
@@ -201,19 +251,32 @@ impl App {
             ),
         };
         let found = matches!(self.update.manual, Manual::Found(_));
+        let action_color = if self.preview || (!found && on_press.is_none()) {
+            p.muted
+        } else if found {
+            p.blue
+        } else {
+            p.ink
+        };
         let now = row![
             icon(
                 if found { "open" } else { "refresh" },
                 16,
-                if found { p.blue } else { p.muted }
+                if found && !self.preview {
+                    p.blue
+                } else {
+                    p.muted
+                }
             ),
-            label(name, 14, if found { p.blue } else { p.ink }),
+            label(name, 14, action_color),
             gap(),
             label(state, 14, color)
         ]
         .spacing(8)
         .align_y(Center);
-        let press = if found {
+        let press = if self.preview {
+            None
+        } else if found {
             Some(Msg::Open(PAGE.into()))
         } else {
             on_press.map(Msg::Update)
@@ -221,13 +284,24 @@ impl App {
         let check = p
             .settings_btn(now, Msg::Update(Action::Check))
             .on_press_maybe(press)
+            .padding(row_pad)
             .width(Fill);
-        p.settings_group(vec![
-            p.settings_btn(auto, Msg::Update(Action::Toggle))
-                .width(Fill)
-                .into(),
-            check.into(),
-        ])
+        let auto_btn = p
+            .settings_btn(auto, Msg::Update(Action::Toggle))
+            .on_press_maybe((!self.preview).then_some(Msg::Update(Action::Toggle)))
+            .padding(row_pad)
+            .width(Fill);
+        let check_el: El<'static> = if self.preview && found {
+            p.tip(check, "Không khả dụng ở chế độ xem trước")
+        } else {
+            check.into()
+        };
+        column![
+            label("Cập nhật", 16, p.ink).font(BOLD),
+            p.settings_group(vec![auto_btn.into(), check_el])
+        ]
+        .spacing(if short { 6 } else { 10 })
+        .into()
     }
 }
 fn saved_latest() -> Option<String> {
@@ -267,5 +341,21 @@ mod tests {
         app.update.on = true;
         let _ = app.update_action(Action::Checked(Ok(Some("9.9.9".into()))));
         assert_eq!(app.update.latest.as_deref(), Some("9.9.9"));
+    }
+
+    #[test]
+    fn persisted_dismiss_hides_same_version_and_shows_newer() {
+        let (mut app, _) = App::new(true);
+        app.update.on = true;
+        app.update.latest = Some("99.0.0".into());
+        assert!(app.update_notice(LIGHT).is_some());
+        let _ = app.update_action(Action::Hide);
+        assert_eq!(app.update.dismissed.as_deref(), Some("99.0.0"));
+        assert!(app.update_notice(LIGHT).is_none());
+        let _ = app.update_action(Action::Found(Ok(Some("99.0.0".into()))));
+        assert!(app.update_notice(LIGHT).is_none());
+        let _ = app.update_action(Action::Found(Ok(Some("99.1.0".into()))));
+        assert_eq!(app.update.latest.as_deref(), Some("99.1.0"));
+        assert!(app.update_notice(LIGHT).is_some());
     }
 }

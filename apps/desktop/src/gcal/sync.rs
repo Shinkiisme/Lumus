@@ -272,11 +272,15 @@ pub(super) fn options(s: &State) -> Vec<(String, String)> {
     let b = &s.book;
     let mut o = vec![];
     if s.calendar.is_empty() {
-        for id in &b.targets {
-            o.push((
-                format!("Dùng {} ({id})", b.name(id)),
-                format!("target:{id}"),
-            ));
+        for (idx, id) in b.targets.iter().enumerate() {
+            let name = b.name(id);
+            let dup = b.targets.iter().filter(|other| b.name(other) == name).count() > 1;
+            let label = if dup {
+                format!("Dùng {name} ({})", idx + 1)
+            } else {
+                format!("Dùng {name}")
+            };
+            o.push((label, format!("target:{id}")));
         }
         o.push(("Tạo lịch Lumus mới".into(), "create".into()));
     } else {
@@ -304,6 +308,36 @@ pub(super) fn options(s: &State) -> Vec<(String, String)> {
         ));
     }
     o
+}
+pub(super) fn conflicts(s: &State) -> Vec<(String, String, String)> {
+    let b = &s.book;
+    let details = |e: &RowData| {
+        if e.deleted {
+            "Đã xoá".into()
+        } else {
+            format!("{} ({})", e.title, e.start.replace('T', " "))
+        }
+    };
+    b.conflicts
+        .iter()
+        .filter_map(|(id, r)| {
+            let l = b.pending.get(id)?;
+            Some((id.clone(), details(l), details(r)))
+        })
+        .collect()
+}
+pub(super) fn valid_draft(cmd: &str) -> Result<()> {
+    let Some(raw) = cmd.strip_prefix("event:") else {
+        return Ok(());
+    };
+    let e: RowData = serde_json::from_str(raw).map_err(|_| OFFLINE)?;
+    if !e.deleted {
+        e.body()?;
+        if e.days().is_empty() {
+            return Err("Chọn ngày từ hôm qua đến hết 35 ngày tới.");
+        }
+    }
+    Ok(())
 }
 pub(super) fn edit(s: &mut State, cmd: &str) -> Result<bool> {
     let b = &mut s.book;

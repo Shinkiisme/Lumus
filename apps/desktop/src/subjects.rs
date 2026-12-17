@@ -712,6 +712,10 @@ pub(super) enum Action {
     Opened(Result<()>),
     Review,
     ToggleOld(usize),
+    #[cfg(not(lumus_mobile))]
+    SelectAllOld,
+    #[cfg(not(lumus_mobile))]
+    CloseReview,
     FinishReview(bool),
     Ask(usize, bool),
     Cancel,
@@ -749,6 +753,10 @@ pub(super) struct State {
     contacts_loading: bool,
     confirm: Option<(usize, bool)>,
     message: Option<String>,
+    #[cfg(not(lumus_mobile))]
+    error: bool,
+    #[cfg(not(lumus_mobile))]
+    copied_email: Option<String>,
 }
 impl State {
     fn old(&self, s: &Subject, current: Term) -> bool {
@@ -809,6 +817,13 @@ impl State {
     }
     pub(super) fn selected(&self) -> bool {
         self.selected.is_some()
+    }
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn cancel_prompt(&mut self) -> bool {
+        let active = self.confirm.is_some() || self.ask_end;
+        self.confirm = None;
+        self.ask_end = false;
+        active
     }
     pub(super) fn reset(&mut self) {
         *self = Self {
@@ -929,6 +944,10 @@ impl App {
             }
             Term(term) => {
                 state.term = term;
+                state.confirm = None;
+                state.ask_end = false;
+                state.message = None;
+                state.error = false;
                 self.query.clear();
                 return top();
             }
@@ -944,9 +963,11 @@ impl App {
                 };
                 if let Err(e) = self.ended.toggle(term, code, self.now.date(), self.preview) {
                     state.message = Some(e.into());
+                    state.error = true;
                     return Task::none();
                 }
                 state.message = None;
+                state.error = false;
                 self.google_checked = None;
                 return self.google_tick();
             }
@@ -960,6 +981,8 @@ impl App {
                 state.generation += 1;
                 let g = state.generation;
                 state.message = None;
+                state.error = false;
+                state.copied_email = None;
                 state.detail = Detail::default();
                 state.show_saved();
                 state.loading = !self.preview;
@@ -1005,6 +1028,8 @@ impl App {
                 state.generation += 1;
                 state.loading = false;
                 state.message = None;
+                state.error = false;
+                state.copied_email = None;
                 state.confirm = None;
                 return top();
             }
@@ -1026,12 +1051,17 @@ impl App {
                         state.detail.links = detail.links;
                         state.detail.errors.extend(detail.errors)
                     }
-                    Err(e) => state.message = Some(e.into()),
+                    Err(e) => {
+                        state.message = Some(e.into());
+                        state.error = true;
+                    }
                 }
                 state.show_saved();
             }
             Copy(address) => {
-                state.message = Some("Đã sao chép email.".into());
+                state.copied_email = Some(address.clone());
+                state.message = None;
+                state.error = false;
                 return iced::clipboard::write(address);
             }
             Mail(address) if !self.preview && email(&address) => {
@@ -1045,7 +1075,10 @@ impl App {
                     return worker(move || open(&item), |r| msg(Opened(r)));
                 }
             }
-            Opened(r) => state.message = r.err().map(str::to_owned),
+            Opened(r) => {
+                state.error = r.is_err();
+                state.message = r.err().map(str::to_owned);
+            }
             Download(i) if !self.preview && !state.downloading() => {
                 let Some(subject) = state
                     .selected
@@ -1062,6 +1095,7 @@ impl App {
                 }
                 let item = Saved { subject, doc };
                 state.message = None;
+                state.error = false;
                 state.transfer = Some((item.clone(), 0));
                 let (send, recv) = iced::futures::channel::mpsc::unbounded();
                 std::thread::spawn(move || {
@@ -1085,11 +1119,17 @@ impl App {
                                 state.data.local.push(r)
                             }
                         }
-                        Err(e) => state.message = Some(e.into()),
+                        Err(e) => {
+                            state.message = Some(e.into());
+                            state.error = true;
+                        }
                     }
                 }
             }
-            Review => state.review = Some(vec![]),
+            Review => {
+                state.review_error = None;
+                state.review = Some(vec![]);
+            }
             ToggleOld(i) => {
                 if let Some(item) = state.data.local.get(i)
                     && state.old(&item.subject, portal::terms(self.now.date())[0])
@@ -1101,6 +1141,24 @@ impl App {
                         chosen.push(item.subject.clone());
                     }
                 }
+            }
+            SelectAllOld => {
+                let current = portal::terms(self.now.date())[0];
+                if state.current == Some(current) && state.review.is_some() {
+                    let mut all = vec![];
+                    for item in &state.data.local {
+                        if state.old(&item.subject, current)
+                            && !all.iter().any(|s: &Subject| s.same_term(&item.subject))
+                        {
+                            all.push(item.subject.clone());
+                        }
+                    }
+                    state.review = Some(all);
+                }
+            }
+            CloseReview => {
+                state.review = None;
+                state.review_error = None;
             }
             FinishReview(delete) if !self.preview && !state.downloading() => {
                 let current = portal::terms(self.now.date())[0];
@@ -1114,12 +1172,14 @@ impl App {
                 if let Some((i, all)) = state.confirm.take()
                     && let Some(item) = state.data.local.get(i).cloned()
                 {
-                    state.message = state
+                    let err = state
                         .remove_files(|r| {
                             r.subject.same(&item.subject) && (all || r.doc.key == item.doc.key)
                         })
                         .err()
                         .map(str::to_owned);
+                    state.error = err.is_some();
+                    state.message = err;
                 }
             }
             _ => {}
@@ -1134,7 +1194,7 @@ impl State {
         if self.confirm == Some((i, all)) {
             row![
                 p.text_action(label("Huỷ", 14, p.muted), msg(Cancel)),
-                p.btn(
+                p.danger_btn(
                     label(
                         if all {
                             "Xoá các tệp trên máy"
@@ -1145,9 +1205,9 @@ impl State {
                         p.danger
                     ),
                     msg(Delete),
-                    p.sky
                 )
             ]
+            .spacing(8)
             .align_y(Center)
             .into()
         } else {
@@ -1197,29 +1257,51 @@ impl State {
             label(size(total), 14, p.muted)
         ]]
         .spacing(8);
-        if !rows.is_empty() {
-            body = body.push(p.settings_group(rows))
+        if rows.is_empty() {
+            body = body.push(label("Chưa có tài liệu nào được tải về.", 14, p.muted));
+        } else {
+            body = body.push(p.settings_group(rows));
         }
         if let Some(e) = &self.message {
-            body = body.push(label(e.clone(), 14, p.muted))
+            body = body.push(label(
+                e.clone(),
+                14,
+                if self.error { p.danger } else { p.muted },
+            ));
         }
         body.into()
     }
-    fn course_view(&self, p: Colors, s: &Subject, ended: &Ended) -> Column<'static, Msg> {
+    fn course_view(
+        &self,
+        p: Colors,
+        s: &Subject,
+        ended: &Ended,
+        preview: bool,
+        narrow: bool,
+    ) -> Column<'static, Msg> {
+        let courses_url = format!("{}/course/view.php?id={}", s.site.url, s.course.id);
+        let courses_btn = p
+            .btn(
+                label("Mở trên Courses", 14, if preview { p.muted } else { p.blue }),
+                Msg::Open(courses_url.clone()),
+                if preview { p.hover } else { p.tint },
+            )
+            .on_press_maybe((!preview).then_some(Msg::Open(courses_url)));
+        let courses_el: El<'static> = if preview {
+            p.tip(courses_btn, "Không khả dụng ở chế độ xem trước")
+        } else {
+            courses_btn.into()
+        };
         let mut body = column![
             row![
-                p.square("left", msg(Back)),
+                p.tip(p.square("left", msg(Back)), "Quay lại (Esc)"),
                 column![
                     label(s.course.name.clone(), 22, p.ink).font(BOLD),
                     label(format!("{}, {}", s.site.name, s.course.short), 14, p.muted)
                 ]
                 .spacing(4)
                 .width(Fill),
-                p.btn(
-                    label("Mở trên Courses", 14, p.blue),
-                    Msg::Open(format!("{}/course/view.php?id={}", s.site.url, s.course.id)),
-                    p.tint
-                )
+                courses_el
             ]
             .align_y(Center)
             .spacing(12)
@@ -1242,26 +1324,44 @@ impl State {
             } else {
                 "Gỡ các buổi học từ hôm nay khỏi thời khoá biểu và Google Calendar nếu đã kết nối? Lịch thi, hạn nộp và tài liệu vẫn được giữ."
             };
-            body = body.push(label(question, 14, p.ink)).push(
-                row![
-                    p.btn(label(action, 14, p.blue), msg(ConfirmEnd), p.tint),
-                    p.text_action(label("Huỷ", 14, p.muted), msg(AskEnd(false)))
-                ]
-                .spacing(12)
-                .align_y(Center),
+            body = body.push(
+                container(
+                    column![
+                        label(question, 14, p.ink),
+                        row![
+                            p.btn(label(action, 14, p.blue), msg(ConfirmEnd), p.tint),
+                            p.text_action(label("Huỷ", 14, p.muted), msg(AskEnd(false)))
+                        ]
+                        .spacing(12)
+                        .align_y(Center),
+                    ]
+                    .spacing(10),
+                )
+                .width(Fill)
+                .padding(12)
+                .style(move |_| p.surface(12)),
             );
         } else {
             body = body.push(
                 row![
-                    done.then(|| label("Đã kết thúc", 14, p.muted)),
-                    p.text_action(label(action, 14, p.blue), msg(AskEnd(true)))
+                    done.then(|| {
+                        container(label("Đã kết thúc", 12, p.muted))
+                            .padding([3, 8])
+                            .style(move |_| p.surface(6))
+                    }),
+                    p.btn(label(action, 14, p.blue), msg(AskEnd(true)), CLEAR)
+                        .padding(if done { [4, 8] } else { [4, 0] })
                 ]
-                .spacing(12)
+                .spacing(10)
                 .align_y(Center),
             );
         }
         if let Some(e) = &self.message {
-            body = body.push(label(e.clone(), 14, p.ink))
+            body = body.push(label(
+                e.clone(),
+                14,
+                if self.error { p.danger } else { p.muted },
+            ));
         }
         for e in &self.detail.errors {
             body = body.push(label(e.clone(), 14, p.danger))
@@ -1284,26 +1384,56 @@ impl State {
                         .teachers
                         .iter()
                         .map(|(name, email)| {
-                            let mut line = row![
-                                icon("user", 16, p.muted),
-                                label(name.clone(), 14, p.ink).width(Fill)
-                            ]
-                            .align_y(Center)
-                            .spacing(8);
-                            if let Some(mail) = email {
-                                line = line
-                                    .push(p.text_action(
-                                        label(mail.clone(), 14, p.blue),
-                                        msg(Mail(mail.clone())),
-                                    ))
-                                    .push(p.text_action(
-                                        label("Sao chép", 13, p.blue),
+                            let contact = email.as_ref().map(|mail| {
+                                let copied = self.copied_email.as_deref() == Some(mail.as_str());
+                                row![
+                                    p.tip(
+                                        p.text_action(
+                                            label(mail.clone(), 14, p.blue),
+                                            msg(Mail(mail.clone())),
+                                        ),
+                                        "Mở ứng dụng email",
+                                    ),
+                                    p.text_action(
+                                        label(
+                                            if copied { "Đã sao chép" } else { "Sao chép" },
+                                            13,
+                                            if copied { p.muted } else { p.blue },
+                                        ),
                                         msg(Copy(mail.clone())),
-                                    ));
+                                    )
+                                ]
+                                .align_y(Center)
+                                .spacing(4)
+                            });
+                            if narrow {
+                                let mut col = column![
+                                    row![icon("user", 16, p.muted), label(name.clone(), 14, p.ink)]
+                                        .align_y(Center)
+                                        .spacing(8)
+                                ]
+                                .spacing(4);
+                                col = col.push(container(
+                                    contact.map_or_else(
+                                        || label("Chưa có email", 13, p.muted).into(),
+                                        El::from,
+                                    ),
+                                ).padding(padding::left(24)));
+                                col.padding(12).into()
                             } else {
-                                line = line.push(label("Chưa có email", 13, p.muted))
+                                let mut line = row![
+                                    icon("user", 16, p.muted),
+                                    label(name.clone(), 14, p.ink).width(Fill)
+                                ]
+                                .align_y(Center)
+                                .spacing(8);
+                                if let Some(contact) = contact {
+                                    line = line.push(contact);
+                                } else {
+                                    line = line.push(label("Chưa có email", 13, p.muted));
+                                }
+                                line.padding(12).into()
                             }
-                            line.padding(12).into()
                         })
                         .collect(),
                 ),
@@ -1326,10 +1456,21 @@ impl State {
                 .iter()
                 .filter(|l| l.section == *section)
                 .map(|link| {
+                    let open_btn = p
+                        .text_action(
+                            label("Mở", 14, if preview { p.muted } else { p.blue }),
+                            Msg::Open(link.url.clone()),
+                        )
+                        .on_press_maybe((!preview).then(|| Msg::Open(link.url.clone())));
+                    let open_el: El<'static> = if preview {
+                        p.tip(open_btn, "Không khả dụng ở chế độ xem trước")
+                    } else {
+                        open_btn.into()
+                    };
                     row![
                         icon("open", 17, p.muted),
                         label(link.name.clone(), 14, p.ink).width(Fill),
-                        p.text_action(label("Mở", 14, p.blue), Msg::Open(link.url.clone()))
+                        open_el
                     ]
                     .align_y(Center)
                     .spacing(8)
@@ -1354,9 +1495,10 @@ impl State {
                 .align_y(Center)
                 .spacing(8);
                 if let Some(index) = self.local(s, doc) {
-                    line = line
-                        .push(p.text_action(label("Mở", 14, p.blue), msg(Open(index))))
-                        .push(self.remove_button(p, index, false));
+                    if self.confirm != Some((index, false)) {
+                        line = line.push(p.text_action(label("Mở", 14, p.blue), msg(Open(index))));
+                    }
+                    line = line.push(self.remove_button(p, index, false));
                 } else if let Some((current, n)) = &self.transfer
                     && current.subject.same(s)
                     && current.doc.key == doc.key
@@ -1367,20 +1509,37 @@ impl State {
                         p.blue,
                     ));
                 } else if doc.bytes > LIMIT {
-                    line = line.push(label("Tải trên Courses", 13, p.muted))
-                } else {
-                    line = line.push(
-                        p.btn(
-                            label(
-                                "Tải về",
-                                14,
-                                if self.downloading() { p.muted } else { p.blue },
-                            ),
-                            msg(Download(i)),
-                            p.tint,
+                    let over: El<'static> = if doc.url.is_empty() {
+                        label("Tải trên Courses", 13, p.muted).into()
+                    } else if preview {
+                        p.tip(
+                            label("Tải trên Courses", 13, p.muted),
+                            "Không khả dụng ở chế độ xem trước",
                         )
-                        .on_press_maybe((!self.downloading()).then_some(msg(Download(i)))),
-                    );
+                    } else {
+                        p.text_action(
+                            label("Tải trên Courses", 13, p.blue),
+                            Msg::Open(doc.url.clone()),
+                        )
+                        .into()
+                    };
+                    line = line.push(over);
+                } else {
+                    let blocked = self.downloading() || preview;
+                    let dl = p
+                        .btn(
+                            label("Tải về", 14, if blocked { p.muted } else { p.blue }),
+                            msg(Download(i)),
+                            if blocked { p.hover } else { p.tint },
+                        )
+                        .on_press_maybe((!blocked).then_some(msg(Download(i))));
+                    line = line.push(if preview {
+                        p.tip(dl, "Không khả dụng ở chế độ xem trước")
+                    } else if self.downloading() {
+                        p.tip(dl, "Đang tải tệp khác…")
+                    } else {
+                        dl.into()
+                    });
                 }
                 rows.push(line.padding([10, 14]).into());
                 i += 1;
@@ -1479,7 +1638,40 @@ impl App {
             return None;
         }
         let mut body = column![label("Đã sang học kỳ mới", 16, p.ink).font(BOLD)].spacing(8);
-        let action = if state.review.is_some() {
+        let box_btn = |text: String, text_color: Color, target: Msg, active: bool| {
+            let mut b = p
+                .btn(
+                    label(text, 14, if active { text_color } else { p.muted }),
+                    target.clone(),
+                    p.paper,
+                )
+                .style(move |_, s| {
+                    let hovered = matches!(s, button::Status::Hovered | button::Status::Pressed);
+                    button::Style {
+                        background: Some(
+                            if !active {
+                                p.paper
+                            } else if s == button::Status::Pressed {
+                                mix(p.paper, p.blue, 0.08)
+                            } else if hovered {
+                                p.hover
+                            } else {
+                                p.paper
+                            }
+                            .into(),
+                        ),
+                        text_color: if active { text_color } else { p.muted },
+                        border: border::rounded(8).width(1).color(p.line),
+                        ..Default::default()
+                    }
+                });
+            if !active {
+                b = b.on_press_maybe(None);
+            }
+            b
+        };
+        let mut foot = Row::new().align_y(Center).spacing(8);
+        if state.review.is_some() {
             body = body
                 .push(label(
                     "Chọn môn để xoá tài liệu trên máy. Bản trên Courses vẫn được giữ.",
@@ -1487,12 +1679,24 @@ impl App {
                     p.ink,
                 ))
                 .push(p.settings_group(rows));
-            p.btn(
-                label(format!("Xoá {count} tệp ({})", size(bytes)), 14, p.danger),
-                msg(FinishReview(true)),
-                p.sky,
-            )
-            .on_press_maybe((count > 0).then_some(msg(FinishReview(true))))
+            foot = foot
+                .push(p.text_action(label("Đóng", 14, p.muted), msg(CloseReview)))
+                .push(box_btn(
+                    "Chọn tất cả".into(),
+                    p.blue,
+                    msg(SelectAllOld),
+                    true,
+                ))
+                .push(p.text_action(
+                    label("Giữ lại tất cả", 14, p.ink),
+                    msg(FinishReview(false)),
+                ))
+                .push(box_btn(
+                    format!("Xoá {count} tệp ({})", size(bytes)),
+                    p.danger,
+                    msg(FinishReview(true)),
+                    count > 0,
+                ));
         } else {
             body = body.push(label(
                 format!(
@@ -1502,20 +1706,17 @@ impl App {
                 14,
                 p.ink,
             ));
-            p.btn(label("Xem và xoá", 14, p.blue), msg(Review), p.sky)
-        };
+            foot = foot
+                .push(p.text_action(
+                    label("Giữ lại tất cả", 14, p.ink),
+                    msg(FinishReview(false)),
+                ))
+                .push(box_btn("Xem và xoá".into(), p.blue, msg(Review), true));
+        }
         if let Some(error) = state.review_error {
             body = body.push(label(error, 14, p.danger));
         }
-        body = body.push(
-            row![
-                p.text_action(label("Giữ lại", 14, p.ink), msg(FinishReview(false))),
-                action
-            ]
-            .align_y(Center)
-            .spacing(12)
-            .wrap(),
-        );
+        body = body.push(foot.wrap().vertical_spacing(6));
         Some(
             container(body)
                 .width(Fill)
@@ -1529,23 +1730,41 @@ impl App {
         let detail = state.selected.and_then(|i| state.data.subjects.get(i));
         let t = self.transition(Change::SubjectDetail(detail.is_some()));
         let offset = (10. * (1. - t)).round();
-        let inset = if detail.is_some() {
-            10. + offset
+        let slide = if detail.is_some() {
+            padding::left(offset)
         } else {
-            10. - offset
+            padding::right(offset)
         };
-        let slide = padding::left(inset).right(20. - inset);
         let p = p.fade(0.6 + 0.4 * t);
         if let Some(s) = detail {
-            return state.course_view(p, s, &self.ended).padding(slide);
+            return state
+                .course_view(p, s, &self.ended, self.preview, self.width < 760.)
+                .padding(slide);
         }
         let current = portal::terms(self.now.date())[0];
         let (year, hk) = state.term.unwrap_or(current);
         let choose = |t| msg(Term(Some(t)));
+        let no_term = state.term.is_none();
+        let year_btn = |name, hint, target| {
+            p.tip(
+                p.btn(
+                    container(icon(name, 20, if no_term { p.muted } else { p.ink })).center(40),
+                    target,
+                    CLEAR,
+                )
+                .padding(0),
+                hint,
+            )
+        };
         let years = row![
-            p.square("left", choose((year - 1, hk))),
-            label(format!("{year} – {}", year + 1), 15, p.ink).font(BOLD),
-            p.square("right", choose((year + 1, hk)))
+            year_btn("left", "Năm trước", choose((year - 1, hk))),
+            label(
+                format!("{year} – {}", year + 1),
+                15,
+                if no_term { p.muted } else { p.ink }
+            )
+            .font(BOLD),
+            year_btn("right", "Năm sau", choose((year + 1, hk)))
         ]
         .spacing(3)
         .align_y(Center);
@@ -1557,20 +1776,34 @@ impl App {
                 choose((year, n)),
             ));
         }
-        let mut body = column![
+        let small = self.width < 850.;
+        let busy = state.loading || state.downloading();
+        let reload = p
+            .btn(
+                row![
+                    icon("refresh", 14, if busy { p.muted } else { p.blue }),
+                    label("Làm mới", 14, if busy { p.muted } else { p.blue })
+                ]
+                .spacing(6)
+                .align_y(Center),
+                msg(Reload),
+                CLEAR,
+            )
+            .on_press_maybe((!busy).then_some(msg(Reload)));
+        let header = container(
             row![
-                label("Môn học", 24, p.ink).font(BOLD),
+                label("Môn học", if small { 22 } else { 28 }, p.ink).font(BOLD),
                 gap(),
                 (state.term != Some(current))
                     .then(|| p.text_action(label("Kỳ hiện tại", 14, p.blue), choose(current))),
-                p.btn(
-                    row![icon("refresh", 15, p.blue), label("Làm mới", 14, p.blue)].spacing(6),
-                    msg(Reload),
-                    p.tint
-                )
-                .on_press_maybe((!state.loading && !state.downloading()).then_some(msg(Reload)))
+                reload
             ]
+            .spacing(8)
             .align_y(Center),
+        )
+        .center_y(48);
+        let mut body = column![
+            header,
             row![
                 years,
                 segmented(p, 62, options),
@@ -1579,11 +1812,12 @@ impl App {
                     .subjects
                     .iter()
                     .any(|s| s.course.term.is_none())
-                    .then(|| p.text_action(label("Chưa rõ kỳ", 13, p.blue), msg(Term(None))))
+                    .then(|| filter_button(p, "Chưa rõ kỳ".into(), no_term, msg(Term(None))))
             ]
             .spacing(12)
             .align_y(Center)
             .wrap()
+            .vertical_spacing(6)
         ]
         .width(Fill)
         .max_width(820)
@@ -1593,7 +1827,11 @@ impl App {
             body = body.push(label(error.clone(), 14, p.danger))
         }
         if let Some(text) = &state.message {
-            body = body.push(label(text.clone(), 14, p.muted))
+            body = body.push(label(
+                text.clone(),
+                14,
+                if state.error { p.danger } else { p.muted },
+            ));
         }
         if state.loading {
             return body.push(label("Đang lấy danh sách môn từ Courses…", 14, p.muted));
@@ -1626,9 +1864,11 @@ impl App {
                         ]
                         .width(Fill)
                         .spacing(4),
-                        self.ended
-                            .contains(&term, code)
-                            .then(|| label("Đã kết thúc", 13, p.muted)),
+                        self.ended.contains(&term, code).then(|| {
+                            container(label("Đã kết thúc", 12, p.muted))
+                                .padding([2, 8])
+                                .style(move |_| p.surface(6))
+                        }),
                         (count > 0).then(|| label(format!("{count} tệp trên máy"), 13, p.muted)),
                         icon("right", 16, p.muted)
                     ]
@@ -1642,16 +1882,35 @@ impl App {
             );
         }
         if rows.is_empty() {
-            body.push(label(
-                if !query.is_empty() {
-                    "Không tìm thấy môn phù hợp."
-                } else if state.data.subjects.is_empty() {
-                    "Chưa có môn nào. Kiểm tra kết nối Courses trong Cài đặt."
-                } else {
-                    "Không có môn trong kỳ này. Hãy chọn học kỳ hoặc năm học khác."
-                },
-                14,
-                p.muted,
+            let (symbol, title, desc, action) = if !query.is_empty() {
+                (
+                    "search",
+                    "Không tìm thấy môn phù hợp",
+                    None,
+                    Some(("Xoá tìm kiếm", Msg::Search(String::new()))),
+                )
+            } else if state.data.subjects.is_empty() {
+                (
+                    "book",
+                    "Chưa có môn nào",
+                    Some("Kiểm tra kết nối Courses trong Cài đặt.".into()),
+                    Some(("Mở Cài đặt", Msg::Settings)),
+                )
+            } else {
+                (
+                    "book",
+                    "Không có môn trong kỳ này",
+                    Some("Hãy chọn học kỳ hoặc năm học khác.".into()),
+                    (state.term != Some(current))
+                        .then_some(("Về kỳ hiện tại", msg(Term(Some(current))))),
+                )
+            };
+            body.push(self.state_block(
+                p,
+                symbol,
+                title,
+                desc,
+                action.map(|(name, m)| row![p.btn(label(name, 14, p.blue), m, p.next)]),
             ))
         } else {
             body.push(p.settings_group(rows))

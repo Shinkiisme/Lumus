@@ -46,6 +46,14 @@ pub struct Snapshot {
     remote: Vec<Remote>,
     raw_text: Option<(String, u64)>,
 }
+impl Snapshot {
+    pub fn can_edit(&self) -> bool {
+        self.edit
+    }
+    pub fn can_submit(&self) -> bool {
+        self.edit || (self.submit && self.status == Status::Draft)
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 struct Remote {
     url: String,
@@ -277,7 +285,7 @@ pub fn verify(s: Snapshot) -> Outcome {
             let mut out = result(now.status);
             if s.status == Status::Submitted && now.status == Status::Submitted {
                 out.message =
-                    "Courses có bài đã nộp. Mở lại biểu mẫu để xem đó có phải bản mới nhất.";
+                    "Courses có bài đã nộp. Mở lại biểu mẫu để xem đó có phải bản mới nhất không.";
             }
             out
         }

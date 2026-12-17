@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-const ERROR: &str = "Chưa tải được PDF. Thử lại";
+const ERROR: &str = "Chưa tải được PDF. Thử lại.";
 const LIMIT: u64 = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -220,6 +220,12 @@ impl App {
             "Tải PDF"
         }
     }
+    pub(super) fn school_error(&self, kind: Kind) -> bool {
+        self.document(kind).is_ok()
+            && self.school[kind as usize]
+                .error
+                .is_some_and(|e| e != "Mở PDF đã lưu")
+    }
     pub(super) fn sync_school(&mut self) -> Task<Msg> {
         Task::batch([self.fetch_school(Plan), self.fetch_school(Curriculum)])
     }
@@ -248,6 +254,15 @@ impl App {
         }
         match action {
             Action::Open(kind) => {
+                if self.studies.faculty.is_none() {
+                    return self.update(Msg::Pick(Picker::Faculty));
+                }
+                if self.studies.program.is_none() {
+                    return self.update(Msg::Pick(Picker::Program));
+                }
+                if kind == Curriculum && self.studies.major.is_none() {
+                    return self.update(Msg::Pick(Picker::Major));
+                }
                 let Ok(doc) = self.document(kind) else {
                     return Task::none();
                 };

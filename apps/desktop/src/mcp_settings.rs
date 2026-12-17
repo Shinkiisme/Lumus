@@ -44,6 +44,7 @@ pub(super) struct Settings {
     pub open: bool,
     perms: Permissions,
     error: Option<&'static str>,
+    copied: bool,
 }
 impl App {
     pub(super) fn ai_action(&mut self, action: Action) -> Task<Msg> {
@@ -53,6 +54,7 @@ impl App {
             Open => {
                 self.ai.open = true;
                 self.ai.error = None;
+                self.ai.copied = false;
                 if !self.preview {
                     self.ai.perms = Permissions::load()
                 }
@@ -61,6 +63,7 @@ impl App {
             Close => {
                 self.enter_page();
                 self.ai.open = false;
+                self.ai.copied = false;
                 return Task::none();
             }
             Enable => next.enabled = !next.enabled,
@@ -68,7 +71,10 @@ impl App {
             Details => next.details = !next.details,
             Prepare => next.prepare = !next.prepare,
             Schedule => next.schedule = !next.schedule,
-            Copy => return iced::clipboard::write(config(self.preview)),
+            Copy => {
+                self.ai.copied = true;
+                return iced::clipboard::write(config(self.preview));
+            }
         }
         if !self.preview
             && let Err(e) = next.save()
@@ -77,6 +83,7 @@ impl App {
             return Task::none();
         }
         self.ai.error = None;
+        self.ai.copied = false;
         self.ai.perms = next;
         self.animate(Change::Permission(action));
         Task::none()
@@ -100,18 +107,34 @@ impl App {
             .into()
         };
         let header = row![
-            p.square("left", Msg::AiSettings(Close)),
+            p.tip(p.square("left", Msg::AiSettings(Close)), "Đóng (Esc)"),
             label("Kết nối AI (MCP)", 22, p.ink).font(BOLD)
         ]
         .spacing(8)
         .align_y(Center);
         let about = "MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi Lumus về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ Lumus rồi trả lời.";
         let notice = "Chỉ bật khi bạn dùng trợ lý AI. Mọi ứng dụng chạy trên tài khoản máy tính này đều dùng được những quyền bạn bật, và trợ lý có thể gửi dữ liệu đó tới máy chủ của hãng AI.";
+        let state_copy = if a.enabled {
+            "Đang bật — trợ lý AI có thể hỏi dữ liệu theo các quyền bạn chọn khi Lumus đang mở."
+        } else {
+            "Đang tắt — trợ lý AI không thể truy cập dữ liệu của Lumus."
+        };
         let mut page = column![
             header,
             label(about, 16, p.ink),
-            label(notice, 14, p.muted),
-            p.settings_group(vec![option("Cho phép kết nối AI", a.enabled, Enable)])
+            container(
+                row![
+                    icon("shield", 16, p.muted),
+                    label(notice, 14, p.muted).width(Fill)
+                ]
+                .spacing(10)
+                .align_y(iced::Alignment::Start),
+            )
+            .padding(12)
+            .width(Fill)
+            .style(move |_| p.surface(10)),
+            p.settings_group(vec![option("Cho phép kết nối AI", a.enabled, Enable)]),
+            label(state_copy, 13, if a.enabled { p.blue } else { p.muted }),
         ]
         .spacing(16)
         .max_width(680);
@@ -163,14 +186,29 @@ impl App {
                 .push(row![
                     gap(),
                     p.btn(
-                        label("Chép cấu hình", 14, p.blue).font(BOLD),
+                        row![
+                            self.ai.copied.then(|| icon("tick", 14, p.blue)),
+                            label(
+                                if self.ai.copied {
+                                    "Đã sao chép"
+                                } else {
+                                    "Chép cấu hình"
+                                },
+                                14,
+                                p.blue
+                            )
+                            .font(BOLD)
+                        ]
+                        .spacing(6)
+                        .align_y(Center),
                         Msg::AiSettings(Copy),
                         p.tint
                     )
                     .padding([8, 14])
                 ]);
         }
-        container(quiet_scroll(
+        container(vertical_scroll(
+            p,
             container(page).padding([20, 28]).center_x(Fill),
         ))
         .width(Fill)

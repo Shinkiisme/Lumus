@@ -7,8 +7,12 @@ use std::collections::BTreeMap;
 // Marks exam slots that exist only because the Portal listed them.
 pub(super) const ADDRESS: &str = "https://new-portal4.hcmus.edu.vn/";
 const WEBKIT: &str = "Máy chưa có WebKitGTK 4.1 để mở Portal. Cài gói webkit2gtk-4.1 rồi thử lại.";
+#[cfg(not(lumus_mobile))]
 const MISSING: &str = "Không tìm thấy lumus-portal. Hãy cài lại Lumus.";
+#[cfg(not(lumus_mobile))]
 const CLOSED: &str = "Đã đóng cửa sổ Portal trước khi lấy xong.";
+#[cfg(not(lumus_mobile))]
+pub(super) const CANCELLED: &str = "Đã huỷ lấy dữ liệu từ Portal.";
 const TERM: &str = "Portal chưa có học kỳ hiện tại.";
 const READ: &str = "Không đọc được dữ liệu từ Portal.";
 const NETWORK: &str = "Portal không phản hồi. Thử lại sau ít phút.";
@@ -190,7 +194,16 @@ pub(super) fn names(term: (i32, u8)) -> (String, (u16, u8)) {
 }
 
 // Opens the Portal window and waits until the student has signed in and the term was read.
-pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
+#[cfg(not(lumus_mobile))]
+pub(super) fn fetch(
+    sites: Vec<Site>,
+    now: NaiveDateTime,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Data> {
+    use std::{
+        io::Read,
+        sync::atomic::Ordering,
+    };
     let asked: Vec<String> = terms(now.date()).into_iter().map(|t| names(t).0).collect();
     let exe = std::env::current_exe()
         .map_err(|_| MISSING)?
@@ -202,7 +215,7 @@ pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
     if !exe.is_file() {
         return Err(MISSING);
     }
-    let child = std::process::Command::new(exe)
+    let mut child = std::process::Command::new(exe)
         .arg(platform::data_dir().join("portal-webview"))
         .args(&asked)
         .stdin(std::process::Stdio::null())
@@ -210,17 +223,53 @@ pub(super) fn fetch(sites: Vec<Site>, now: NaiveDateTime) -> Result<Data> {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|_| MISSING)?;
+    let mut out_pipe = child.stdout.take();
+    let mut err_pipe = child.stderr.take();
+    let read_out = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(p) = out_pipe.as_mut() {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let read_err = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(p) = err_pipe.as_mut() {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
     let dates = std::thread::spawn(move || course_dates(sites, now));
-    let out = child.wait_with_output().map_err(|_| MISSING)?;
-    if !out.status.success() {
-        let error = String::from_utf8_lossy(&out.stderr).to_lowercase();
+    let status = loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = read_out.join();
+            let _ = read_err.join();
+            let _ = dates.join();
+            return Err(CANCELLED);
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(MISSING);
+            }
+        }
+    };
+    let stdout = read_out.join().unwrap_or_default();
+    let stderr = read_err.join().unwrap_or_default();
+    if !status.success() {
+        let error = String::from_utf8_lossy(&stderr).to_lowercase();
         return Err(if cfg!(target_os = "linux") && error.contains("webkit") {
             WEBKIT
         } else {
             CLOSED
         });
     }
-    let raw: Raw = serde_json::from_slice(&out.stdout).map_err(|_| READ)?;
+    let raw: Raw = serde_json::from_slice(&stdout).map_err(|_| READ)?;
     if raw.error.is_some() {
         return parse(raw, &asked, &[], now);
     }

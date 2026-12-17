@@ -27,12 +27,45 @@ pub(super) enum Action {
     Finished(Arc<()>, Result<Outcome>),
     Verify,
     Back,
+    Discard,
+    KeepEditing,
+    RetryEdit,
 }
 // Editor events, server snapshots and local paths must stay out of debug output.
 impl std::fmt::Debug for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Submission")
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DoneKind {
+    Success,
+    Warning,
+    Error,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConsentSlot {
+    Group,
+    Overwrite,
+    Statement,
+    Confirmed,
+}
+
+fn consent_slots(s: &Snapshot, review: &Review) -> Vec<ConsentSlot> {
+    let mut slots = Vec::with_capacity(4);
+    if s.group.is_some() {
+        slots.push(ConsentSlot::Group);
+    }
+    if review.overwrites {
+        slots.push(ConsentSlot::Overwrite);
+    }
+    if s.statement.is_some() {
+        slots.push(ConsentSlot::Statement);
+    }
+    slots.push(ConsentSlot::Confirmed);
+    slots
 }
 
 enum Phase {
@@ -44,7 +77,7 @@ enum Phase {
     Review(Box<Review>),
     Sending,
     Checking,
-    Done(&'static str),
+    Done(DoneKind, &'static str),
 }
 
 pub(super) struct Flow {
@@ -55,12 +88,15 @@ pub(super) struct Flow {
     snapshot: Option<Snapshot>,
     editor: text_editor::Content,
     draft: Draft,
+    file_sizes: Vec<u64>,
     consent: Consent,
     phase: Phase,
     error: Option<&'static str>,
     // Result of the last status check on the web-form card.
     note: Option<&'static str>,
+    note_ok: bool,
     statement_open: bool,
+    confirm_back: bool,
 }
 fn msg(action: Action) -> Msg {
     Msg::Submit(action)
@@ -70,13 +106,14 @@ fn top() -> Task<Msg> {
 }
 pub(super) fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
     use keyboard::Modifiers as M;
-    let action = match (modifiers, key) {
+    let lower = key.to_ascii_lowercase();
+    let action = match (modifiers, lower.as_str()) {
         (M::COMMAND, "o") => Action::Pick,
         (M::COMMAND, "l") => Action::FocusText,
         (M::COMMAND, "r") => Action::Review(false),
         (M::COMMAND, "d") => Action::Review(true),
-        (M::ALT, "1" | "2" | "3" | "4") => Action::ToggleConsent(key.as_bytes()[0] - b'0'),
-        (mods, "s" | "S") if mods == M::COMMAND | M::SHIFT => Action::Confirm,
+        (M::ALT, "1" | "2" | "3" | "4") => Action::ToggleConsent(lower.as_bytes()[0] - b'0'),
+        (mods, "s") if mods == M::COMMAND | M::SHIFT => Action::Confirm,
         _ => return None,
     };
     Some(msg(action))
@@ -86,6 +123,15 @@ impl Flow {
     // Still reading the assignment the student asked to submit: stay on its detail dialog.
     pub(super) fn quiet(&self) -> bool {
         self.ticket.is_none() && matches!(self.phase, Phase::Loading)
+    }
+    fn dirty(&self) -> bool {
+        matches!(self.phase, Phase::Edit)
+            && self.snapshot.as_ref().is_some_and(|s| {
+                s.can_edit()
+                    && (self.editor.text() != s.text.as_deref().unwrap_or("")
+                        || !self.draft.add.is_empty()
+                        || !self.draft.remove.is_empty())
+            })
     }
     fn opens_browser(&self) -> bool {
         self.ticket.is_none()
@@ -107,6 +153,7 @@ impl Flow {
             }
             other => {
                 self.phase = Phase::Done(
+                    DoneKind::Error,
                     other
                         .err()
                         .unwrap_or("Yêu cầu AI đã hết hiệu lực hoặc tài khoản đã thay đổi."),
@@ -137,13 +184,72 @@ impl Flow {
     }
     fn add(&mut self, files: Vec<PathBuf>) {
         let Some(s) = &self.snapshot else { return };
-        let total = s.files.len() - self.draft.remove.len() + self.draft.add.len() + files.len();
-        if total > s.max_files {
-            self.error = Some("Vượt số tệp được phép. Hãy bỏ bớt tệp.");
-        } else {
-            self.error = None;
-            self.draft.add.extend(files);
+        if !s.can_edit() || s.max_files == 0 {
+            self.error = Some("Bài này không cho thêm tệp.");
+            return;
         }
+        let mut names: Vec<String> = s
+            .files
+            .iter()
+            .filter(|n| !self.draft.remove.contains(n))
+            .map(|n| n.to_lowercase())
+            .collect();
+        for p in &self.draft.add {
+            if let Some(n) = p.file_name().and_then(|n| n.to_str()) {
+                names.push(n.to_lowercase());
+            }
+        }
+        let mut total_bytes: u64 = self.file_sizes.iter().sum();
+        for path in files {
+            if names.len() >= s.max_files {
+                self.error = Some("Vượt số tệp được phép. Hãy bỏ bớt tệp.");
+                return;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                self.error = Some("Tên tệp không hợp lệ.");
+                return;
+            };
+            if name.contains(['/', '\\', '"', ':'])
+                || name.chars().any(char::is_control)
+                || name.trim() != name
+            {
+                self.error = Some("Tên tệp không hợp lệ.");
+                return;
+            }
+            let lower = name.to_lowercase();
+            if names.contains(&lower) {
+                self.error = Some("Tên tệp trùng. Hãy bỏ tệp cũ trước nếu muốn thay.");
+                return;
+            }
+            if !s.extensions.is_empty()
+                && !s
+                    .extensions
+                    .split([',', ' ', ';'])
+                    .any(|ext| ext == "*" || (ext.starts_with('.') && lower.ends_with(&ext.to_lowercase())))
+            {
+                self.error = Some("Loại tệp không phù hợp. Kiểm tra yêu cầu trên Courses.");
+                return;
+            }
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                self.error = Some("Không đọc được tệp trên máy.");
+                return;
+            };
+            if !meta.is_file() {
+                self.error = Some("Chỉ chọn tệp thông thường trên máy.");
+                return;
+            }
+            let len = meta.len();
+            if len == 0 || (s.max_bytes > 0 && len > s.max_bytes) || total_bytes + len > 128 * 1024 * 1024 {
+                self.error = Some("Tệp trống hoặc vượt giới hạn dung lượng.");
+                return;
+            }
+            names.push(lower);
+            total_bytes += len;
+            self.draft.add.push(path);
+            self.file_sizes.push(len);
+        }
+        self.error = None;
+        self.confirm_back = false;
     }
 }
 
@@ -195,11 +301,14 @@ impl App {
                 text,
                 ..Default::default()
             },
+            file_sizes: vec![],
             consent: Consent::default(),
             phase: Phase::Loading,
             error: None,
             note: None,
+            note_ok: false,
             statement_open: false,
+            confirm_back: false,
         };
         let load = if self.preview {
             flow.load(Ok(Box::new(submission::mock(key.0, key.1))));
@@ -238,19 +347,43 @@ impl App {
             Back if matches!(f.phase, Phase::Sending | Phase::Checking | Phase::Picking) => {
                 return Task::none();
             }
+            Back if matches!(f.phase, Phase::Preparing) => {
+                f.id = Arc::new(());
+                f.phase = Phase::Edit;
+                f.error = None;
+                f.confirm_back = false;
+            }
             Back if reviewing => {
                 f.consent = Consent::default();
                 f.phase = Phase::Edit;
                 f.error = None;
+                f.confirm_back = false;
             }
-            Back => {
-                if !matches!(f.phase, Phase::Done(_))
+            Back if f.dirty() && !f.confirm_back => {
+                f.confirm_back = true;
+                return Task::none();
+            }
+            KeepEditing => {
+                f.confirm_back = false;
+                return Task::none();
+            }
+            Back | Discard => {
+                if !matches!(f.phase, Phase::Done(..))
                     && let Some(t) = &f.ticket
                 {
                     t.finish("cancelled");
                 }
                 self.submission = None;
                 return self.check_page();
+            }
+            RetryEdit
+                if matches!(f.phase, Phase::Done(..))
+                    && f.snapshot.as_ref().is_some_and(Snapshot::can_edit) =>
+            {
+                f.phase = Phase::Edit;
+                f.consent = Consent::default();
+                f.error = None;
+                f.confirm_back = false;
             }
             Loaded(tag, r) if Arc::ptr_eq(&tag, &id) && matches!(f.phase, Phase::Loading) => {
                 f.load(r);
@@ -273,14 +406,32 @@ impl App {
             CopyProposal if matches!(f.phase, Phase::Web) && !f.draft.text.is_empty() => {
                 return iced::clipboard::write(f.draft.text.clone());
             }
-            Pick if editing && f.snapshot.as_ref().is_some_and(|s| s.max_files > 0) => {
+            Pick if editing
+                && f.snapshot
+                    .as_ref()
+                    .is_some_and(|s| s.can_edit() && s.max_files > 0) =>
+            {
+                f.confirm_back = false;
                 f.phase = Phase::Picking;
+                let exts: Vec<String> = f
+                    .snapshot
+                    .as_ref()
+                    .map(|s| {
+                        s.extensions
+                            .split([',', ' ', ';'])
+                            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+                            .filter(|e| !e.is_empty() && e != "*")
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 return worker(
-                    || {
-                        Ok(rfd::FileDialog::new()
-                            .set_title("Chọn tệp nộp bài")
-                            .pick_files()
-                            .unwrap_or_default())
+                    move || {
+                        let mut dialog = rfd::FileDialog::new().set_title("Chọn tệp nộp bài");
+                        if !exts.is_empty() {
+                            let refs: Vec<&str> = exts.iter().map(String::as_str).collect();
+                            dialog = dialog.add_filter("Tệp nộp bài", &refs);
+                        }
+                        Ok(dialog.pick_files().unwrap_or_default())
                     },
                     move |files| msg(Picked(id.clone(), files)),
                 );
@@ -293,20 +444,42 @@ impl App {
                     Err(e) => f.error = Some(e),
                 }
             }
-            Remove(n) if editing && n < f.draft.add.len() => {
+            Remove(n)
+                if editing
+                    && f.snapshot.as_ref().is_some_and(Snapshot::can_edit)
+                    && n < f.draft.add.len() =>
+            {
                 f.draft.add.remove(n);
+                if n < f.file_sizes.len() {
+                    f.file_sizes.remove(n);
+                }
+                f.confirm_back = false;
                 f.error = None;
             }
-            Keep(name, keep) if editing => {
+            Keep(name, keep) if editing && f.snapshot.as_ref().is_some_and(Snapshot::can_edit) => {
                 f.draft.remove.retain(|x| x != &name);
                 if !keep && f.snapshot.as_ref().is_some_and(|s| s.files.contains(&name)) {
                     f.draft.remove.push(name);
                 }
+                f.confirm_back = false;
                 f.error = None;
             }
-            FocusText if editing => return widget::operation::focus("submit-text"),
-            Edit(action) if editing => {
+            FocusText
+                if editing
+                    && f.snapshot
+                        .as_ref()
+                        .is_some_and(|s| s.can_edit() && s.allow_text) =>
+            {
+                return widget::operation::focus("submit-text");
+            }
+            Edit(action)
+                if editing
+                    && f.snapshot
+                        .as_ref()
+                        .is_some_and(|s| s.can_edit() && s.allow_text) =>
+            {
                 f.editor.perform(action);
+                f.confirm_back = false;
                 f.error = None;
                 return Task::none();
             }
@@ -314,6 +487,7 @@ impl App {
                 if editing
                     && (!save_draft || f.snapshot.as_ref().is_some_and(|s| s.draft_enabled)) =>
             {
+                f.confirm_back = false;
                 if f.ticket.as_ref().is_some_and(|t| !t.valid()) {
                     f.error = Some("Yêu cầu AI đã hết hiệu lực. Hãy đóng và yêu cầu lại.");
                     return Task::none();
@@ -341,12 +515,21 @@ impl App {
                 }
             }
             ToggleConsent(n) if reviewing => {
-                let toggle = match n {
-                    1 => &mut f.consent.group,
-                    2 => &mut f.consent.overwrite,
-                    3 => &mut f.consent.statement,
-                    4 => &mut f.consent.confirmed,
-                    _ => return Task::none(),
+                let Phase::Review(review) = &f.phase else {
+                    return Task::none();
+                };
+                let Some(s) = &f.snapshot else {
+                    return Task::none();
+                };
+                let slots = consent_slots(s, review);
+                let Some(slot) = usize::from(n).checked_sub(1).and_then(|i| slots.get(i)) else {
+                    return Task::none();
+                };
+                let toggle = match slot {
+                    ConsentSlot::Group => &mut f.consent.group,
+                    ConsentSlot::Overwrite => &mut f.consent.overwrite,
+                    ConsentSlot::Statement => &mut f.consent.statement,
+                    ConsentSlot::Confirmed => &mut f.consent.confirmed,
                 };
                 *toggle = !*toggle;
                 f.error = None;
@@ -384,13 +567,14 @@ impl App {
                 );
             }
             Verify
-                if matches!(f.phase, Phase::Done(_) | Phase::Web)
+                if matches!(f.phase, Phase::Done(..) | Phase::Web)
                     && f.snapshot.is_some()
                     && !self.preview =>
             {
                 let Some(s) = f.snapshot.clone() else {
                     return Task::none();
                 };
+                f.error = None;
                 f.phase = Phase::Checking;
                 return worker(
                     move || Ok(submission::verify(s)),
@@ -416,6 +600,20 @@ impl App {
                         }
                     });
                 }
+                let ok_outcome = match &result {
+                    Ok(o) if matches!(o.status, Some(Status::Submitted)) && !o.waiting_team => {
+                        DoneKind::Success
+                    }
+                    Ok(o)
+                        if f.draft.save_draft
+                            && matches!(o.status, Some(Status::Draft))
+                            && !o.waiting_team =>
+                    {
+                        DoneKind::Success
+                    }
+                    Ok(o) if o.status.is_some() => DoneKind::Warning,
+                    _ => DoneKind::Error,
+                };
                 let note = result.map_or(
                     "Chưa xác minh được. Hãy kiểm tra trên Courses trước khi thử lại.",
                     |o| o.message,
@@ -424,10 +622,11 @@ impl App {
                     s.status = status.unwrap_or(s.status);
                     f.item.status = s.status;
                     f.note = Some(note);
+                    f.note_ok = ok_outcome != DoneKind::Error;
                     f.phase = Phase::Web;
                 } else {
                     f.item.status = status.unwrap_or(Status::Unknown);
-                    f.phase = Phase::Done(note);
+                    f.phase = Phase::Done(ok_outcome, note);
                 }
                 if let Some(status) = status
                     && let Some(item) = self.items.iter_mut().find(|i| i.key() == f.item.key())
@@ -523,7 +722,7 @@ impl Flow {
             ""
         };
         let topbar = row![
-            (!checking).then(|| p.square("left", msg(Action::Back))),
+            (!checking).then(|| p.tip(p.square("left", msg(Action::Back)), "Đóng (Esc)")),
             label("Nộp trên Courses", 16, p.ink).font(BOLD),
             gap(),
             label(source, 14, p.blue)
@@ -635,12 +834,28 @@ impl Flow {
             );
         }
         if let Some(note) = self.note {
+            let color = if self.note_ok { p.blue } else { p.danger };
+            let bg = if self.note_ok {
+                p.tint
+            } else {
+                mix(p.paper, p.danger, 0.12)
+            };
             card = card.push(
-                container(label(note, 14, p.ink))
-                    .padding(12)
-                    .width(Fill)
-                    .style(move |_| panel(p.tint, 8)),
+                container(
+                    row![
+                        icon(if self.note_ok { "tick" } else { "alert" }, 16, color),
+                        label(note, 14, p.ink).width(Fill)
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                )
+                .padding(12)
+                .width(Fill)
+                .style(move |_| panel(bg, 8)),
             );
+        }
+        if let Some(err) = self.error {
+            card = card.push(label(err, 14, p.danger));
         }
         let open = Msg::Open(form.url.clone());
         let again = p.text_action(label("Mở lại biểu mẫu", 14, p.blue), open.clone());
@@ -666,7 +881,6 @@ impl Flow {
             line(p.line),
             container(vertical_scroll(p, container(card).center_x(Fill)).id("submission"))
                 .center_y(Fill),
-            self.error.map(|e| label(e, 14, p.danger)),
         ]
         .max_width(680)
         .spacing(if compact { 6 } else { 12 });
@@ -701,7 +915,7 @@ impl Flow {
             Review(_) => ("Xem lại trước khi gửi", false),
             Sending => ("Đang gửi tới Courses", true),
             Checking => ("Đang kiểm tra", true),
-            Done(_) => ("Kết quả", false),
+            Done(..) => ("Kết quả", false),
         };
         let source = if preview {
             "Mô phỏng. Không gửi lên Courses"
@@ -710,7 +924,16 @@ impl Flow {
         } else {
             "Lumus"
         };
-        let back = (!locked).then(|| p.square("left", msg(Action::Back)));
+        let back = (!locked).then(|| {
+            p.tip(
+                p.square("left", msg(Action::Back)),
+                if matches!(self.phase, Review(_)) {
+                    "Quay lại (Esc)"
+                } else {
+                    "Đóng (Esc)"
+                },
+            )
+        });
         let topbar = row![
             back,
             label(heading, 16, p.ink).font(BOLD),
@@ -735,7 +958,7 @@ impl Flow {
             {
                 due = at.with_timezone(&Local).naive_local();
             }
-            if !matches!(self.phase, Done(_)) {
+            if !matches!(self.phase, Done(..)) {
                 state = s.status;
             }
         }
@@ -775,6 +998,27 @@ impl Flow {
         let caption = |s| label(s, 14, p.ink).font(BOLD);
         match (&self.phase, &self.snapshot) {
             (Edit, Some(s)) => {
+                let editable = s.can_edit();
+                if !editable {
+                    content = content.push(
+                        container(
+                            row![
+                                icon("alert", 16, p.blue),
+                                label(
+                                    "Bài này không cho sửa nội dung trên Courses.",
+                                    14,
+                                    p.ink
+                                )
+                                .width(Fill)
+                            ]
+                            .align_y(Center)
+                            .spacing(8),
+                        )
+                        .padding(12)
+                        .width(Fill)
+                        .style(move |_| panel(p.tint, 10)),
+                    );
+                }
                 if let Some(group) = s.group {
                     content = content.push(label(
                         format!("Bài chung của nhóm {group}. Thay đổi sẽ áp dụng cho cả nhóm."),
@@ -782,7 +1026,7 @@ impl Flow {
                         p.danger,
                     ));
                 }
-                if s.max_files > 0 {
+                if s.max_files > 0 && (editable || !s.files.is_empty()) {
                     let mut rules = format!("Tối đa {} tệp", s.max_files);
                     if s.max_bytes > 0 {
                         rules.push_str(&format!(", {}/tệp", size(s.max_bytes)));
@@ -795,22 +1039,22 @@ impl Flow {
                             column![caption("Tệp nộp bài"), label(rules, 14, p.muted)]
                                 .spacing(5)
                                 .width(Fill),
-                            p.btn(
+                            editable.then(|| p.btn(
                                 label("Chọn tệp…", 14, p.blue).font(BOLD),
                                 msg(Action::Pick),
                                 p.tint
-                            )
+                            ))
                         ]
                         .align_y(Center)
                         .spacing(10),
-                        (!compact).then(|| label(
+                        (editable && !compact).then(|| label(
                             cmd!("Kéo tệp vào đây hoặc dùng ", "O", "."),
                             14,
                             p.muted
                         ))
                     ]
                     .spacing(9);
-                    if !self.suggested.is_empty() {
+                    if editable && !self.suggested.is_empty() {
                         files = files.push(label(
                             format!(
                                 "AI gợi ý {}. Bạn tự chọn tệp từ máy.",
@@ -830,19 +1074,29 @@ impl Flow {
                                     if keep { p.ink } else { p.danger }
                                 )
                                 .width(Fill),
-                                p.text_action(
+                                editable.then(|| p.text_action(
                                     label(if keep { "Bỏ tệp" } else { "Giữ lại" }, 14, p.blue),
                                     msg(Action::Keep(name.clone(), !keep))
-                                )
+                                ))
                             ]
                             .align_y(Center),
                         );
                     }
                     for (n, path) in self.draft.add.iter().enumerate() {
+                        let file_size = self
+                            .file_sizes
+                            .get(n)
+                            .copied()
+                            .map(|b| format!(" ({})", size(b)))
+                            .unwrap_or_default();
+                        let display = format!("{}{file_size}", path.to_string_lossy());
                         files = files.push(line(p.line)).push(
                             row![
-                                label(path.to_string_lossy(), 14, p.ink).width(Fill),
-                                p.text_action(label("Bỏ tệp", 14, p.blue), msg(Action::Remove(n)))
+                                label(display, 14, p.ink).width(Fill),
+                                editable.then(|| p.text_action(
+                                    label("Bỏ tệp", 14, p.blue),
+                                    msg(Action::Remove(n))
+                                ))
                             ]
                             .align_y(Center),
                         );
@@ -855,40 +1109,61 @@ impl Flow {
                     );
                 }
                 if s.allow_text {
+                    let word_count = self.editor.text().split_whitespace().count();
+                    let over_words = s.max_words > 0 && word_count > s.max_words;
                     let mut title = row![caption("Nội dung hoặc liên kết"), gap()].align_y(Center);
                     if s.max_words > 0 {
-                        title =
-                            title.push(label(format!("Tối đa {} từ", s.max_words), 14, p.muted));
+                        title = title.push(label(
+                            format!("{word_count}/{} từ", s.max_words),
+                            14,
+                            if over_words { p.danger } else { p.muted },
+                        ));
+                    } else if word_count > 0 {
+                        title = title.push(label(format!("{word_count} từ"), 14, p.muted));
                     }
-                    content = content.push(title).push(
-                        text_editor(&self.editor)
-                            .id("submit-text")
-                            .height(if compact { 82 } else { 122 })
-                            .style(move |_, status| text_editor::Style {
-                                background: p.sky.into(),
-                                border: border::rounded(12).width(1).color(match status {
-                                    text_editor::Status::Focused { .. } => p.blue,
-                                    text_editor::Status::Hovered => p.rule,
-                                    _ => p.line,
-                                }),
-                                value: p.ink,
-                                selection: p.tint,
-                                placeholder: p.muted,
-                            })
-                            .padding(12)
-                            .font(FONT)
-                            .size(16)
-                            .placeholder("Nhập nội dung bài nộp…")
-                            .on_action(|a| msg(Action::Edit(a))),
-                    );
+                    if editable {
+                        content = content.push(title).push(
+                            text_editor(&self.editor)
+                                .id("submit-text")
+                                .height(if compact { 82 } else { 122 })
+                                .style(move |_, status| text_editor::Style {
+                                    background: p.sky.into(),
+                                    border: border::rounded(12).width(1).color(match status {
+                                        text_editor::Status::Focused { .. } => p.blue,
+                                        text_editor::Status::Hovered => p.rule,
+                                        _ => p.line,
+                                    }),
+                                    value: p.ink,
+                                    selection: p.tint,
+                                    placeholder: p.muted,
+                                })
+                                .padding(12)
+                                .font(FONT)
+                                .size(16)
+                                .placeholder("Nhập nội dung bài nộp…")
+                                .on_action(|a| msg(Action::Edit(a))),
+                        );
+                    } else if !self.draft.text.trim().is_empty() {
+                        content = content
+                            .push(title)
+                            .push(p.body(label(&self.draft.text, 15, p.muted)));
+                    }
                 }
-                if s.draft_enabled {
-                    foot = foot.push(p.text_action(
-                        label("Xem lại bản nháp", 14, p.blue),
-                        msg(Action::Review(true)),
-                    ));
+                if self.confirm_back {
+                    foot = foot
+                        .push(label("Bỏ bài đang soạn?", 14, p.ink))
+                        .push(p.text_action(label("Ở lại", 14, p.blue), msg(Action::KeepEditing)))
+                        .push(p.danger_btn(label("Rời khỏi", 14, p.danger), msg(Action::Discard)));
+                } else {
+                    if editable && s.draft_enabled {
+                        foot = foot.push(p.text_action(
+                            label("Xem lại bản nháp", 14, p.blue),
+                            msg(Action::Review(true)),
+                        ));
+                    }
+                    let ready = s.can_submit();
+                    foot = foot.push(when_ready(p, "Xem lại bài nộp", ready, Action::Review(false)));
                 }
-                foot = foot.push(primary(p, "Xem lại bài nộp", msg(Action::Review(false))));
             }
             (Review(review), Some(s)) => {
                 let mut changes = column![].spacing(9);
@@ -911,7 +1186,7 @@ impl Flow {
                     && *old != self.draft.text
                 {
                     changes = changes
-                        .push(label("Nội dung sẽ thay thế", 14, p.danger))
+                        .push(label("Nội dung cũ (sẽ bị thay thế)", 14, p.danger))
                         .push(label(old, 16, p.muted))
                         .push(line(p.line));
                 }
@@ -927,65 +1202,98 @@ impl Flow {
                     changes = changes.push(label("Sẽ bỏ phần văn bản.", 14, p.danger));
                 }
                 content = content.push(p.body(changes));
-                if let Some(group) = s.group {
+                let slots = consent_slots(s, review);
+                let alt = if cfg!(target_os = "macos") { "⌥" } else { "Alt+" };
+                for (idx, slot) in slots.iter().enumerate() {
+                    let key_num = (idx + 1) as u8;
+                    if *slot == ConsentSlot::Statement
+                        && let Some(statement) = &s.statement
+                    {
+                        content = content
+                            .push(caption("Cam kết của trường"))
+                            .push(label(statement, 14, p.muted));
+                    }
+                    let (checked, text) = match slot {
+                        ConsentSlot::Group => (
+                            self.consent.group,
+                            format!(
+                                "Tôi xác nhận thao tác này áp dụng cho cả nhóm {} ({alt}{key_num})",
+                                s.group.unwrap_or_default()
+                            ),
+                        ),
+                        ConsentSlot::Overwrite => (
+                            self.consent.overwrite,
+                            format!("Tôi đồng ý thay đổi bài đã lưu trên Courses ({alt}{key_num})"),
+                        ),
+                        ConsentSlot::Statement => (
+                            self.consent.statement,
+                            format!("Tôi đồng ý với cam kết trên ({alt}{key_num})"),
+                        ),
+                        ConsentSlot::Confirmed => (
+                            self.consent.confirmed,
+                            format!("Tôi đã kiểm tra bài và nội dung sẽ gửi ({alt}{key_num})"),
+                        ),
+                    };
+                    if *slot == ConsentSlot::Confirmed && !preview {
+                        let hint = if self.draft.save_draft {
+                            "Bản nháp sẽ được lưu trên Courses. Bạn vẫn cần nộp chính thức."
+                        } else {
+                            "Sau khi nộp, bạn có thể không được phép sửa bài."
+                        };
+                        content = content.push(label(hint, 14, p.muted));
+                    }
                     content = content.push(
-                        checkbox(self.consent.group)
-                            .label(format!(
-                                "Tôi xác nhận thao tác này áp dụng cho cả nhóm {group} (Alt+1)"
-                            ))
+                        checkbox(checked)
+                            .label(text)
                             .text_size(14)
-                            .on_toggle(|_| msg(Action::ToggleConsent(1))),
+                            .style(p.checkbox_style())
+                            .on_toggle(move |_| msg(Action::ToggleConsent(key_num))),
                     );
                 }
-                if review.overwrites {
-                    content = content.push(
-                        checkbox(self.consent.overwrite)
-                            .label("Tôi đồng ý thay đổi bài đã lưu trên Courses (Alt+2)")
-                            .text_size(14)
-                            .on_toggle(|_| msg(Action::ToggleConsent(2))),
-                    );
-                }
-                if let Some(statement) = &s.statement {
-                    content = content
-                        .push(caption("Cam kết của trường"))
-                        .push(label(statement, 14, p.muted))
-                        .push(
-                            checkbox(self.consent.statement)
-                                .label("Tôi đồng ý với cam kết trên (Alt+3)")
-                                .text_size(14)
-                                .on_toggle(|_| msg(Action::ToggleConsent(3))),
-                        );
-                }
-                let (action, hint) = if self.draft.save_draft {
-                    (
-                        "Lưu nháp",
-                        "Bản nháp sẽ được lưu trên Courses. Bạn vẫn cần nộp chính thức.",
-                    )
+                let action = if self.draft.save_draft {
+                    "Lưu nháp"
                 } else {
-                    (
-                        "Nộp bài",
-                        "Sau khi nộp, bạn có thể không được phép sửa bài.",
-                    )
+                    "Nộp bài"
                 };
-                if !preview {
-                    content = content.push(label(hint, 14, p.muted));
-                }
-                content = content.push(
-                    checkbox(self.consent.confirmed)
-                        .label("Tôi đã kiểm tra bài và nội dung sẽ gửi (Alt+4)")
-                        .text_size(14)
-                        .on_toggle(|_| msg(Action::ToggleConsent(4))),
-                );
                 let ready = self.consent.confirmed
                     && (s.group.is_none() || self.consent.group)
                     && (!review.overwrites || self.consent.overwrite)
                     && (s.statement.is_none() || self.consent.statement);
+                if !ready {
+                    foot = foot.push(label(
+                        "Tích đủ các mục xác nhận để tiếp tục",
+                        13,
+                        p.muted,
+                    ));
+                }
                 foot = foot
                     .push(p.text_action(label("Sửa lại", 14, p.ink), msg(Action::Back)))
                     .push(when_ready(p, action, ready, Action::Confirm));
             }
-            (Done(note), _) => {
-                content = content.push(p.body(label(*note, 16, p.ink)));
+            (Done(kind, note), _) => {
+                let (symbol, color, bg) = match kind {
+                    DoneKind::Success => ("tick", p.blue, p.tint),
+                    DoneKind::Warning => ("alert", p.ink, mix(p.paper, color!(0xd97706), 0.14)),
+                    DoneKind::Error => ("alert", p.danger, mix(p.paper, p.danger, 0.12)),
+                };
+                content = content.push(
+                    container(
+                        row![icon(symbol, 18, color), label(*note, 16, p.ink).width(Fill)]
+                            .align_y(Center)
+                            .spacing(10),
+                    )
+                    .padding(16)
+                    .width(Fill)
+                    .style(move |_| panel(bg, 12).border(border::rounded(12).width(1).color(p.line))),
+                );
+                if *kind != DoneKind::Success
+                    && self.snapshot.as_ref().is_some_and(Snapshot::can_edit)
+                {
+                    foot = foot.push(p.text_action(
+                        label("Quay lại sửa", 14, p.blue),
+                        msg(Action::RetryEdit),
+                    ));
+                }
                 if !preview && self.snapshot.is_some() {
                     foot = foot.push(
                         p.text_action(label("Kiểm tra lại", 14, p.blue), msg(Action::Verify)),
@@ -1249,5 +1557,35 @@ mod tests {
         assert_eq!(app.items[1].status, other);
         app.advance_clock(due);
         assert!(app.items.iter().all(|i| i.key() != key));
+    }
+
+    #[test]
+    fn sequential_consent_shortcuts_and_dirty_back_confirmation() {
+        let mut app = preview();
+        let f = app.submission.as_mut().unwrap();
+        f.editor = text_editor::Content::with_text("Nội dung đã sửa");
+        f.draft.text = f.editor.text();
+        let _ = app.update(Msg::Escape);
+        assert!(app.submission.as_ref().unwrap().confirm_back);
+        let _ = app.update(msg(Action::KeepEditing));
+        assert!(!app.submission.as_ref().unwrap().confirm_back);
+        // With only final confirmation visible, Alt+1 toggles it sequentially.
+        let s = app.submission.as_ref().unwrap().snapshot.clone().unwrap();
+        let draft = app.submission.as_ref().unwrap().draft.clone();
+        app.submission.as_mut().unwrap().phase =
+            Phase::Review(Box::new(submission::review(s, draft).unwrap()));
+        let _ = app.update(msg(Action::ToggleConsent(1)));
+        assert!(app.submission.as_ref().unwrap().consent.confirmed);
+        let _ = app.update(msg(Action::Confirm));
+        assert!(matches!(app.submission.unwrap().phase, Phase::Sending));
+
+        // Second Back/Discard closes a dirty Edit session.
+        let mut app = preview();
+        let f = app.submission.as_mut().unwrap();
+        f.editor = text_editor::Content::with_text("Sửa dở");
+        let _ = app.update(Msg::Escape);
+        assert!(app.submission.as_ref().unwrap().confirm_back);
+        let _ = app.update(Msg::Escape);
+        assert!(app.submission.is_none());
     }
 }
