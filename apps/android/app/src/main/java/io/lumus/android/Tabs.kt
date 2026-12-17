@@ -259,16 +259,26 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             if (dueToday.isEmpty() && examsToday.isEmpty() && lessonsToday.isEmpty()) {
-                val upcoming = open.filter { agendaDay(it.due, today) > tomorrow }.take(3)
-                if (upcoming.isNotEmpty()) {
-                    item(key = "upcoming-h") {
-                        SectionHeader("Sắp đến hạn", "Tất cả") { model.selectTab(Tab.DEADLINES) }
-                    }
-                    itemsIndexed(upcoming, key = { _, d -> "up-${d.site}-${d.id}" }) { i, d ->
-                        DeadlineRow(
-                            d, model, now, i == 0, i == 0, i == upcoming.lastIndex,
-                            above = shortDate(dayOf(d.due)),
-                        )
+                val week = weekAhead(open, exams, today)
+                if (week.isNotEmpty()) {
+                    item(key = "week-h") { SectionHeader("Làm trước cho tuần này", "Tất cả") { model.selectTab(Tab.DEADLINES) } }
+                    itemsIndexed(week, key = { _, r -> "wk-" + (r.exam?.key ?: (r.deadline!!.site + r.deadline.id)) }) { i, r ->
+                        val first = i == 0
+                        val last = i == week.lastIndex
+                        if (r.exam != null) {
+                            TimelineRow(
+                                time = clockText(r.at), above = shortDate(dayOf(r.at)), title = r.exam.name,
+                                subtitle = examDetails(r.exam), remain = daysLeft(r.days), first = first, last = last,
+                                onClick = { model.selectTab(Tab.EXAMS) },
+                            )
+                        } else {
+                            val d = r.deadline!!
+                            TimelineRow(
+                                time = clockText(d.due), above = shortDate(dayOf(d.due)), title = d.title,
+                                subtitle = listOfNotNull(d.course.ifEmpty { null }, statusNote(d)).joinToString(", "),
+                                remain = daysLeft(r.days), first = first, last = last, onClick = { openDeadline(model, d) },
+                            )
+                        }
                     }
                 } else if (ahead.isEmpty() && ui.sites.any { it.signedIn } && !ui.loading) {
                     item(key = "free") { Muted("Hôm nay và ngày mai chưa có việc.", Modifier.padding(vertical = 12.dp)) }
@@ -294,10 +304,12 @@ private fun examDetails(e: ExamRow): String =
 fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val now = now()
     var grouped by rememberSaveable { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf<StatusFilter?>(null) }
     val query = searchKey(ui.query.orEmpty())
-    val list = remember(ui.agenda, ui.personal, now, query) {
-        sections(allDeadlines(ui, now).filter { query.isEmpty() || query in searchKey("${it.title} ${it.course}") }, now)
+    val found = remember(ui.agenda, ui.personal, now, query) {
+        allDeadlines(ui, now).filter { query.isEmpty() || query in searchKey("${it.title} ${it.course}") }
     }
+    val list = remember(found, status) { sections(filterByStatus(found, status), now) }
     val next = list.flatMap { it.items }.firstOrNull { it.due > now && it.status != DeadlineStatus.SUBMITTED }
     val today = LocalDate.now()
     PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh() }, modifier = modifier) {
@@ -312,8 +324,9 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             item("grouping") {
                 Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1 })
             }
+            item("status") { StatusFilters(found.filter { it.due > now }, status) { status = it } }
             if (list.isEmpty() && !ui.loading) {
-                item(key = "empty") { Empty("hourglass", if (query.isEmpty()) "Không có hạn nộp nào sắp tới." else "Không tìm thấy kết quả.") }
+                item(key = "empty") { Empty("hourglass", if (query.isEmpty() && status == null) "Không có hạn nộp nào sắp tới." else "Không tìm thấy kết quả.") }
             }
             if (grouped) for ((key, rows) in byCourse(list.flatMap { it.items })) {
                 item { SectionHeader(if (key.first == PERSONAL) key.second else "${key.second} (${key.first.uppercase()})") }

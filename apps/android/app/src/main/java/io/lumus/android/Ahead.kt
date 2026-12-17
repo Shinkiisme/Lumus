@@ -1,0 +1,70 @@
+package io.lumus.android
+
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.Composable
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import uniffi.lumus_core.Deadline
+import uniffi.lumus_core.DeadlineStatus
+import uniffi.lumus_core.ExamRow
+
+/** The desktop's status filters on Deadline, in its order. */
+enum class StatusFilter { OPEN, DRAFT, SUBMITTED, UNKNOWN }
+
+/** Which filter a deadline falls under; unchecked items count as "needs checking", as on the desktop. */
+fun bucket(d: Deadline): StatusFilter = when (d.status) {
+    DeadlineStatus.OPEN -> StatusFilter.OPEN
+    DeadlineStatus.DRAFT -> StatusFilter.DRAFT
+    DeadlineStatus.SUBMITTED -> StatusFilter.SUBMITTED
+    DeadlineStatus.PENDING, DeadlineStatus.UNKNOWN -> StatusFilter.UNKNOWN
+}
+
+fun StatusFilter.label(personal: Boolean): String = when (this) {
+    StatusFilter.OPEN -> if (personal) "Cần làm" else "Chưa nộp"
+    StatusFilter.DRAFT -> "Bản nháp"
+    StatusFilter.SUBMITTED -> if (personal) "Đã xong" else "Đã nộp"
+    StatusFilter.UNKNOWN -> "Cần kiểm tra"
+}
+
+fun filterByStatus(items: List<Deadline>, filter: StatusFilter?): List<Deadline> =
+    if (filter == null) items else items.filter { bucket(it) == filter }
+
+/** A filter is offered when something has that status, or while it is on. */
+fun statusCounts(items: List<Deadline>, active: StatusFilter?): Map<StatusFilter, Int> =
+    StatusFilter.entries.associateWith { f -> items.count { bucket(it) == f } }.filter { (f, n) -> n > 0 || f == active }
+
+@Composable
+fun StatusFilters(items: List<Deadline>, active: StatusFilter?, onChange: (StatusFilter?) -> Unit) {
+    val personal = items.any { it.site == PERSONAL }
+    FlowRow {
+        for ((f, n) in statusCounts(items, active)) {
+            LButton(
+                "$n ${f.label(personal).lowercase()}", { onChange(if (f == active) null else f) },
+                kind = if (f == active) Kind.Tint else Kind.Quiet,
+            )
+        }
+    }
+}
+
+/** One line of "Làm trước cho tuần này": open work or the nearest exam, with days left. */
+data class AheadRow(val at: Long, val deadline: Deadline?, val exam: ExamRow?, val days: Long)
+
+private const val AHEAD_ROWS = 3
+
+/** Up to three open items due from the day after tomorrow to 7 days ahead, plus the nearest exam in 2 weeks, by time. */
+fun weekAhead(
+    items: List<Deadline>,
+    exams: List<ExamRow>,
+    today: LocalDate,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<AheadRow> {
+    fun days(at: Long) = ChronoUnit.DAYS.between(today, studyDay(at, zone))
+    val work = items.filter { it.status != DeadlineStatus.SUBMITTED && days(it.due) in 2..7 }
+        .sortedBy { it.due }.take(AHEAD_ROWS).map { AheadRow(it.due, it, null, days(it.due)) }
+    val exam = exams.filter { it.at != null && days(it.at!!) in 2..14 }.minByOrNull { it.at!! }
+        ?.let { AheadRow(it.at!!, null, it, days(it.at!!)) }
+    return (work + listOfNotNull(exam)).sortedBy { it.at }
+}
+
+fun daysLeft(days: Long): String = "Còn $days ngày"
