@@ -123,7 +123,7 @@ fn wallet_kind(e: &oo7::Error) -> Wallet {
         zbus::Error as Z,
     };
     let wire = |z: &Z| match z {
-        Z::Address(_) | Z::InputOutput(_) => Wallet::Off,
+        Z::Address(_) | Z::Connection(..) | Z::InputOutput(_) => Wallet::Off,
         Z::FDO(f)
             if matches!(
                 **f,
@@ -510,7 +510,8 @@ async fn show(title: &str, body: &str, announce: impl FnOnce(u32)) -> Result<boo
                 "io.lumus.Desktop",
                 title,
                 glib::markup_escape_text(body).as_str(),
-                ["default", "Mở"],
+                // A slice, because a fixed-size array would be sent as a struct.
+                &["default", "Mở"][..],
                 hints,
                 -1i32,
             ),
@@ -1706,6 +1707,46 @@ mod tests {
         store_wipe(&path).unwrap();
         assert_eq!(store_get(&path, &a), Ok(None));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    // Needs a running Secret Service: `cargo test -- --ignored real_keyring`. Uses a made-up site.
+    #[test]
+    #[ignore]
+    fn real_keyring_round_trip_and_old_secret_tool_items() {
+        let site = Site {
+            key: "test",
+            url: "https://lumus-test.invalid",
+            name: "Test",
+            scheme: "lumus",
+        };
+        let _ = clear_login(site, true);
+        let _ = clear_login(site, false);
+        assert_eq!(read_login(site, false), Ok(None));
+        save(site, "abc123").unwrap();
+        assert_eq!(read_login(site, false), Ok(Some("abc123".into())));
+        save(site, "def456").unwrap();
+        assert_eq!(read_login(site, false), Ok(Some("def456".into())));
+        // An item saved by the secret-tool of earlier versions is still found and cleared.
+        if let Ok(mut child) = Command::new("secret-tool")
+            .args([
+                "store",
+                "--label=old",
+                "application",
+                "io.courseflow.Login",
+                "site",
+            ])
+            .arg(site.url)
+            .stdin(Stdio::piped())
+            .spawn()
+        {
+            child.stdin.take().unwrap().write_all(b"legacy").unwrap();
+            assert!(child.wait().unwrap().success());
+            assert_eq!(read_login(site, true), Ok(Some("legacy".into())));
+        }
+        clear_login(site, true).unwrap();
+        clear_login(site, false).unwrap();
+        assert_eq!(read_login(site, true), Ok(None));
+        assert_eq!(read_login(site, false), Ok(None));
     }
 
     #[test]
