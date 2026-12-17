@@ -145,7 +145,7 @@ Lần sau `--live` dùng lại khóa đã lưu. Khi Moodle trả về `invalidto
 
 ## Tích hợp Linux
 
-Bản Flatpak (`flatpak/`) chạy trong sandbox: nhận ra bằng tệp `/.flatpak-info`, dùng portal Background cho nhắc hạn nền (`lumus --remind-loop`), tệp desktop đã xuất nhận liên kết đăng nhập `lumus://` và `moodlemobile://` rồi chuyển cho lần đăng nhập đang chờ qua ổ cắm trong `$XDG_RUNTIME_DIR/app/io.lumus.Desktop`, và ẩn nút gỡ cùng mục tự kiểm tra bản mới. Chi tiết quyền và cách dựng nằm trong [flatpak/README.md](flatpak/README.md).
+Bản Flatpak (`flatpak/`, id `io.github.Shinkiisme.Lumus`) chạy trong sandbox: nhận ra bằng tệp `/.flatpak-info`, dùng portal Background cho nhắc hạn nền (`lumus --remind-loop`), tệp desktop đã xuất nhận liên kết đăng nhập `lumus://` và `moodlemobile://` rồi chuyển cho lần đăng nhập đang chờ qua ổ cắm trong `$XDG_RUNTIME_DIR/app/io.github.Shinkiisme.Lumus`, và ẩn nút gỡ cùng mục tự kiểm tra bản mới. Chi tiết quyền và cách dựng nằm trong [flatpak/README.md](flatpak/README.md).
 
 Nhắc hạn nền dùng systemd user timer khi `systemctl --user` chạy được. Nếu không, `install.sh` tạo `~/.config/autostart/io.lumus.Reminders.desktop` chạy `lumus --remind-loop` (kiểm tra mỗi 5 phút, mỗi người dùng một vòng lặp) và bật ngay vòng lặp đó. Không cần systemd 254: khi `systemd-run` cũ không có `--expand-environment`, Lumus tự nhân đôi `$` và `%` trong tham số, còn không có systemd thì chạy thẳng cửa sổ thông báo.
 
