@@ -1,0 +1,190 @@
+package io.lumus.android
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** Intro slides, help articles and the privacy answers; adapted from the desktop's guide.rs for a phone. */
+sealed interface GuideScreen : Screen {
+    data object Intro : GuideScreen
+    data object Topics : GuideScreen
+    data object Privacy : GuideScreen
+    data class Article(val index: Int) : GuideScreen
+}
+
+private val SLIDES = listOf(
+    "Chào bạn đến với Lumus" to
+        "Lumus gom deadline trên Courses, thời khoá biểu, lịch thi và tin trường vào một ứng dụng, rồi nhắc bạn trước hạn.",
+    "Thiết lập cùng Lumus" to
+        "Bắt đầu bằng việc chọn khoa. Sau đó, bạn có thể kết nối Courses để lấy bài tập và Portal để xem lịch học. Bạn có thể đăng nhập sau.",
+)
+
+private class Topic(val title: String, val body: String, val action: String, val open: (LumusModel) -> Unit)
+
+private fun tab(t: Tab): (LumusModel) -> Unit = { it.showTab(t) }
+private val settings: (LumusModel) -> Unit = { it.go(Screen.Settings) }
+
+private val TOPICS = listOf(
+    Topic(
+        "Chọn khoa và chương trình học",
+        "1. Mở Cài đặt → Hồ sơ học tập và chọn khoa bạn đang học. Nếu học tại khoa Công nghệ Thông tin, chọn thêm chương trình học.\n\n2. Chọn ngành nếu bạn muốn tải chương trình đào tạo. Bạn có thể bổ sung ngành sau.\n\n3. Kết nối Courses để Lumus xác định khoá nhập học. Khi có PDF phù hợp, mở Chương trình đào tạo trong Môn học để xem bản đã lưu trên máy.",
+        "Mở Hồ sơ học tập",
+    ) { it.go(Screen.Setup) },
+    Topic(
+        "Kết nối và đồng bộ Courses",
+        "1. Mở Cài đặt → Courses. Chạm Đăng nhập bên cạnh trang Courses bạn học và đăng nhập trên trang của trường. Khi hết phiên, đăng nhập lại.\n\n2. Lumus kiểm tra Courses nền theo chu kỳ trong Cài đặt thông báo. Chạm Đăng xuất để ngừng lấy bài từ một trang.\n\n3. Muốn xem thời khoá biểu, mỗi học kỳ chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Kiểm tra buổi học ở Hôm nay → Lịch.\n\n4. Khi có tin nghỉ học, học bù hoặc đổi phòng, Hôm nay hiện mục Thay đổi lịch. Chọn Xem nguồn để kiểm tra, Áp dụng hoặc Bỏ qua đề xuất. Với thay đổi đã áp dụng, bạn có thể Hoàn tác. Để đổi cách xử lý, vào Cài đặt thông báo → Thay đổi lịch.",
+        "Mở Cài đặt", settings,
+    ),
+    Topic(
+        "Quản lý deadline",
+        "Hôm nay gom việc cần làm trong ngày, bài đã quá hạn, buổi học còn lại, ca thi sắp tới và thông báo chưa đọc. Chạm một dòng để mở chi tiết.\n\nTab Deadline cho phép nhóm theo ngày hoặc theo môn và tìm không dấu. Chạm dấu + để thêm việc cá nhân, lưu trên máy và dùng chung mốc nhắc với deadline. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước.",
+        "Mở Deadline", tab(Tab.DEADLINES),
+    ),
+    Topic(
+        "Nộp bài và lưu nháp",
+        "Trong chi tiết deadline, chọn Nộp bài để nhập nội dung và chọn tệp từ máy. Bạn xem lại toàn bộ trước khi gửi.\n\nChọn Lưu nháp nếu bài cho phép: bài chưa nộp chính thức và bạn có thể sửa tiếp. Muốn nộp, xác nhận ở bước xem lại. Lumus chỉ gửi nội dung và tệp tới Courses sau khi bạn xác nhận.\n\nBài dùng biểu mẫu riêng hoặc FIT yêu cầu chọn cá nhân hoặc nhóm sẽ không nộp được trong ứng dụng. Chọn Mở trên Courses để nộp trên trang của trường.",
+        "Mở Deadline", tab(Tab.DEADLINES),
+    ),
+    Topic(
+        "Thiết lập lịch thi",
+        "Bạn xem được lịch thi công khai của trường mà không cần đăng nhập. Khi kết nối Courses, Lumus đối chiếu môn và lớp của bạn để tìm ca thi. Portal là tuỳ chọn: khi bạn lấy thời khoá biểu, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố.\n\nChạm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Môn không có thi thì chọn Không thi. Ca vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học cũng được thêm vào đây. Muốn xem lại ca đã ẩn, mở Đã ẩn và chọn Hiện lại.\n\nCuối danh sách có Kế hoạch năm học: PDF được lưu trên máy sau lần tải thành công.",
+        "Mở Lịch thi", tab(Tab.EXAMS),
+    ),
+    Topic(
+        "Theo dõi tin trường",
+        "Chọn chủ đề hoặc tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm. Dành cho bạn ẩn tin của khoa, chương trình hay khóa khác. Chạm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi chạm chuông, ứng dụng tìm hạn trong tin và vài trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm Đã hết hạn và không thể chọn. Kiểm tra lại với bài gốc vì bản quét có thể bị đọc sai, nhập thêm giờ nếu chỉ có ngày, rồi chạm Thêm việc để lưu.",
+        "Mở Tin trường", tab(Tab.NEWS),
+    ),
+    Topic(
+        "Tìm môn và tải tài liệu",
+        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Nếu thiếu môn, kiểm tra trang Courses đã kết nối rồi kéo để làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, chạm Tải về, tiến độ hiện ngay trên dòng. Sau đó chạm Mở để xem bản đã lưu, kể cả khi mất mạng. Liên kết ngoài (Google Drive, PDF…) chỉ mở trong trình duyệt, không lưu ngoại tuyến.\n\n4. Khi học xong một môn, chọn Đánh dấu đã kết thúc để ẩn các buổi học và học bù từ hôm nay. Lịch thi, hạn nộp và tài liệu vẫn được giữ. Chọn Mở lại môn để khôi phục.",
+        "Mở Môn học", tab(Tab.SUBJECTS),
+    ),
+    Topic(
+        "Đồng bộ Google Calendar",
+        "1. Trong Cài đặt, tìm Google Calendar và chạm Kết nối, rồi cấp quyền cho tài khoản Google của bạn.\n\n2. Lumus tạo một lịch riêng tên Lumus. Chỉ lịch này được đồng bộ; các lịch khác của bạn không bị đọc hay sửa. Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới.\n\n3. Mở Google Calendar và bật hiển thị lịch Lumus. Sự kiện bạn tạo trong lịch Lumus trên Google cũng hiện trong ứng dụng.\n\nNgắt kết nối giữ nguyên lịch trên Google.",
+        "Mở Cài đặt", settings,
+    ),
+    Topic(
+        "Thông báo và nhắc đúng giờ",
+        "Lần đầu mở ứng dụng, hãy cho phép gửi thông báo. Nếu lỡ từ chối, bật lại trong cài đặt thông báo của Android.\n\nLumus đặt báo thức chính xác cho mốc nhắc gần nhất, nên lời nhắc đến đúng giờ cả khi máy ở chế độ tiết kiệm pin. Trên một số máy Android 12 trở lên, nếu bạn thu hồi quyền Báo thức & lời nhắc trong cài đặt ứng dụng, lời nhắc có thể trễ vài phút.\n\nTrong Cài đặt thông báo, chọn Tối giản, Cân bằng hoặc Đầy đủ, rồi chỉnh từng nhóm, mốc nhắc, từ khoá, giờ yên lặng và chu kỳ làm mới. Chuông ở góc trên là hộp thông báo: chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá.",
+        "Mở Cài đặt thông báo", { it.go(Screen.Alerts) },
+    ),
+    Topic(
+        "Kiểm tra bản mới và góp ý",
+        "Lumus hỏi GitHub Releases mỗi ngày một lần xem có bản mới không, không gửi thông tin cá nhân. Khi có bản mới, Hôm nay hiện thông báo; chạm Mở trang tải để tải trong trình duyệt. Lumus không tự tải hay cài. Tắt việc này ở Cài đặt → Tự kiểm tra bản mới, hoặc chạm Kiểm tra ngay.\n\nGóp ý và báo lỗi trong Cài đặt gửi ghi chú, cách liên hệ (nếu có), phiên bản và tên máy tới nhà phát triển qua Google Forms. Chỉ gửi khi bạn chạm Gửi. Đừng dán mật khẩu hay mã đăng nhập.",
+        "Mở Cài đặt", settings,
+    ),
+    Topic(
+        "Câu hỏi thường gặp",
+        "Thiếu bài tập? Kiểm tra bạn đã đăng nhập trang Courses trong Cài đặt, bỏ bộ lọc và tìm kiếm rồi kéo để làm mới.\n\nKhông thấy lời nhắc? Kiểm tra quyền thông báo của Android, chế độ nhắc trong Cài đặt thông báo và giờ yên lặng.\n\nChưa thấy ca thi? Chọn đúng lớp, xem mục Đã ẩn và đối chiếu lịch gốc.",
+        "Mở Cài đặt", settings,
+    ),
+)
+
+private val PRIVACY = listOf(
+    "Máy lưu những gì?" to
+        "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn chạm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Máy cũng lưu lựa chọn của bạn, hộp thông báo, việc cá nhân và tin đã lưu. Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nTất cả nằm trong bộ nhớ riêng của ứng dụng, các ứng dụng khác không đọc được. Hãy khoá màn hình khi rời máy.",
+    "Thông tin nào được gửi tới trường?" to
+        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Ứng dụng tải lịch thi, tin công khai và PDF kế hoạch năm học, chương trình đào tạo từ trang của trường hoặc Google Drive. Khi bạn chạm Lấy từ Portal, bạn đăng nhập trang Portal chính thức; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu. Khi bạn chạm chuông ở Tin trường, ứng dụng nhận dạng chữ trong tệp đính kèm ngay trên máy và chỉ lưu phần chữ cùng nguồn, không giữ PDF hay ảnh trang. Việc lọc tin và tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus.\n\nLời nhắc được kiểm tra nền kể cả khi bạn đóng ứng dụng.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Chỉ khi bạn chạm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và tên máy mới được gửi tới nhà phát triển qua Google Forms.",
+    "Lumus có giữ mật khẩu của tôi không?" to
+        "Không. Bạn đăng nhập trên trang của trường. Lumus chỉ lưu mã truy cập do Courses cấp, được mã hoá bằng khoá trong Android Keystore và cất trong bộ nhớ riêng của ứng dụng, để bạn không phải đăng nhập mỗi lần. Nếu máy được đặt lại, bạn chỉ cần đăng nhập lại.",
+    "Làm sao xoá dữ liệu trên máy?" to
+        "Chạm Đăng xuất trong Cài đặt → Courses để xoá mã đăng nhập của trang đó, dữ liệu học tập vẫn còn. Muốn xoá cả dữ liệu học tập, vào Cài đặt → Tài khoản và dữ liệu → Đăng xuất và xoá dữ liệu trên máy. Gỡ Lumus khỏi máy cũng xoá toàn bộ dữ liệu và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
+)
+
+@Composable
+fun IntroScreen(modifier: Modifier, model: LumusModel) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val (title, copy) = SLIDES[page]
+    Column(modifier.padding(pagePadding()), verticalArrangement = Arrangement.Center) {
+        Icon(icon(if (page == 0) "today" else "cap"), null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(8.dp))
+        Muted(copy)
+        Spacer(Modifier.height(24.dp))
+        if (page + 1 < SLIDES.size) {
+            LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
+        } else {
+            LButton("Bắt đầu", model::finishIntro, Modifier.fillMaxWidth())
+        }
+        if (page > 0) LButton("Quay lại", { page-- }, Modifier.fillMaxWidth(), kind = Kind.Quiet)
+    }
+}
+
+@Composable
+fun TopicsScreen(modifier: Modifier, model: LumusModel) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding())) {
+        SectionHeader("Chủ đề")
+        Group {
+            TOPICS.forEachIndexed { i, t ->
+                if (i > 0) Hairline(start = Gutter)
+                GroupRow(t.title, onClick = { model.go(GuideScreen.Article(i)) }, chevron = true)
+            }
+        }
+    }
+}
+
+@Composable
+fun ArticleScreen(index: Int, modifier: Modifier, model: LumusModel) {
+    val t = TOPICS[index]
+    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(t.title, style = MaterialTheme.typography.titleLarge)
+        Text(t.body, style = MaterialTheme.typography.bodyLarge)
+        LButton(t.action, { t.open(model) }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+    }
+}
+
+@Composable
+fun PrivacyScreen(modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((q, a) in PRIVACY) {
+            SectionHeader(q)
+            Text(a, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** The "Trợ giúp" block at the end of Settings. */
+@Composable
+fun GuideSettings(model: LumusModel) {
+    SectionHeader("Trợ giúp")
+    Group {
+        GroupRow("Hướng dẫn sử dụng", "Cách dùng từng tab", onClick = { model.go(GuideScreen.Topics) }, leading = { Icon(icon("book"), null) }, chevron = true)
+        Hairline(start = Gutter)
+        GroupRow("Quyền riêng tư và dữ liệu", "Máy lưu gì và gửi gì đi", onClick = { model.go(GuideScreen.Privacy) }, leading = { Icon(icon("eye-off"), null) }, chevron = true)
+        Hairline(start = Gutter)
+        GroupRow("Xem lại giới thiệu", onClick = { model.go(GuideScreen.Intro) }, leading = { Icon(icon("today"), null) }, chevron = true)
+    }
+}
+
+fun guideTitle(s: GuideScreen) = when (s) {
+    GuideScreen.Intro -> "Giới thiệu"
+    GuideScreen.Topics -> "Hướng dẫn sử dụng"
+    GuideScreen.Privacy -> "Quyền riêng tư và dữ liệu"
+    is GuideScreen.Article -> "Hướng dẫn"
+}
+
+@Composable
+fun GuideContent(s: GuideScreen, modifier: Modifier, model: LumusModel) = when (s) {
+    GuideScreen.Intro -> IntroScreen(modifier, model)
+    GuideScreen.Topics -> TopicsScreen(modifier, model)
+    GuideScreen.Privacy -> PrivacyScreen(modifier)
+    is GuideScreen.Article -> ArticleScreen(s.index, modifier, model)
+}

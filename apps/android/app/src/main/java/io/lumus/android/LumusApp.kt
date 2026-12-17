@@ -22,6 +22,10 @@ class LumusApp : Application() {
         get() = restoredTab(preferences.getString("lastTab", null))
         set(value) { preferences.edit().putString("lastTab", value.name).apply() }
 
+    var introSeen: Boolean
+        get() = preferences.getBoolean("introSeen", false)
+        set(value) { preferences.edit().putBoolean("introSeen", value).apply() }
+
     val updates by lazy { UpdateChecker(this) }
 
     var themeMode by mutableStateOf(ThemeMode.System)
