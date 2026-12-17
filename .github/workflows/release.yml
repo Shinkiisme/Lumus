@@ -35,6 +35,7 @@ jobs:
   flatpak:
     needs: version
     uses: ./.github/workflows/flatpak.yml
+    secrets: inherit
   windows:
     needs: version
     uses: ./.github/workflows/windows.yml

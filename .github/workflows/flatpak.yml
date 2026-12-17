@@ -20,6 +20,21 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v7
+      # The other builds get the Google Calendar keys the same way; without them the app hides Calendar.
+      - name: Add the Google Calendar keys
+        env:
+          LUMUS_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          [ -n "$LUMUS_GOOGLE_CLIENT_ID" ] || { echo "No Google keys, Calendar stays hidden."; exit 0; }
+          manifest=apps/desktop/flatpak/io.lumus.Desktop.yml
+          line='        CARGO_HOME: /run/build/lumus/cargo'
+          [ "$(grep -cxF "$line" "$manifest")" = 1 ]
+          awk -v line="$line" '{ print } $0 == line {
+            print "        LUMUS_GOOGLE_CLIENT_ID: \"" ENVIRON["LUMUS_GOOGLE_CLIENT_ID"] "\""
+            print "        LUMUS_GOOGLE_CLIENT_SECRET: \"" ENVIRON["LUMUS_GOOGLE_CLIENT_SECRET"] "\""
+          }' "$manifest" > "$manifest.new"
+          mv "$manifest.new" "$manifest"
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: Lumus-Linux.flatpak
