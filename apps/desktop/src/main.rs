@@ -21,9 +21,18 @@ use serde_json::{Value, json};
 use shared::*;
 use std::{env, process::ExitCode};
 
-// The id of the app, as its desktop file and the Flatpak know it.
+// The id of the app, as its desktop file knows it. Flathub ids must be backed by the GitHub repo
+// and must not end in ".Desktop", so the Flatpak alone has its own id.
 #[cfg(target_os = "linux")]
-const APP_ID: &str = "io.lumus.Desktop";
+const FLATPAK_ID: &str = "io.github.Shinkiisme.Lumus";
+#[cfg(target_os = "linux")]
+fn app_id() -> &'static str {
+    if flatpak() {
+        FLATPAK_ID
+    } else {
+        "io.lumus.Desktop"
+    }
+}
 
 // Whether this copy runs inside a Flatpak sandbox, where it is installed and updated by Flatpak.
 fn flatpak() -> bool {

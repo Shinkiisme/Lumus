@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.lumus.Desktop</id>
+  <id>io.github.Shinkiisme.Lumus</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>Apache-2.0</project_license>
   <name>Lumus</name>
@@ -18,7 +18,7 @@
       <li>Review and submit an assignment from the app</li>
     </ul>
   </description>
-  <launchable type="desktop-id">io.lumus.Desktop.desktop</launchable>
+  <launchable type="desktop-id">io.github.Shinkiisme.Lumus.desktop</launchable>
   <url type="homepage">https://github.com/Shinkiisme/Lumus</url>
   <url type="bugtracker">https://github.com/Shinkiisme/Lumus/issues</url>
   <screenshots>

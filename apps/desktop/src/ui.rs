@@ -540,7 +540,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
             .ok(),
             #[cfg(target_os = "linux")]
             platform_specific: window::settings::PlatformSpecific {
-                application_id: "io.lumus.Desktop".into(),
+                application_id: crate::app_id().into(),
                 ..Default::default()
             },
             exit_on_close_request: false,

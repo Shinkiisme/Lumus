@@ -27,7 +27,7 @@ jobs:
           LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           [ -n "$LUMUS_GOOGLE_CLIENT_ID" ] || { echo "No Google keys, Calendar stays hidden."; exit 0; }
-          manifest=apps/desktop/flatpak/io.lumus.Desktop.yml
+          manifest=apps/desktop/flatpak/io.github.Shinkiisme.Lumus.yml
           line='        CARGO_HOME: /run/build/lumus/cargo'
           [ "$(grep -cxF "$line" "$manifest")" = 1 ]
           awk -v line="$line" '{ print } $0 == line {
@@ -38,7 +38,7 @@ jobs:
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: Lumus-Linux.flatpak
-          manifest-path: apps/desktop/flatpak/io.lumus.Desktop.yml
+          manifest-path: apps/desktop/flatpak/io.github.Shinkiisme.Lumus.yml
           cache-key: flatpak-builder-${{ github.sha }}
           upload-artifact: false
       - uses: actions/upload-artifact@v7

@@ -1,4 +1,4 @@
-app-id: io.lumus.Desktop
+app-id: io.github.Shinkiisme.Lumus
 runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
@@ -139,9 +139,9 @@ modules:
       - cargo --offline fetch --manifest-path Cargo.toml --locked
       - cargo --offline build --release --locked
       - install -Dm755 target/release/lumus target/release/lumus-portal -t /app/bin
-      - install -Dm644 flatpak/io.lumus.Desktop.desktop -t /app/share/applications
-      - install -Dm644 flatpak/io.lumus.Desktop.metainfo.xml -t /app/share/metainfo
-      - install -Dm644 assets/logo.svg /app/share/icons/hicolor/scalable/apps/io.lumus.Desktop.svg
+      - install -Dm644 flatpak/io.github.Shinkiisme.Lumus.desktop -t /app/share/applications
+      - install -Dm644 flatpak/io.github.Shinkiisme.Lumus.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 assets/logo.svg /app/share/icons/hicolor/scalable/apps/io.github.Shinkiisme.Lumus.svg
     sources:
       - type: dir
         path: ..

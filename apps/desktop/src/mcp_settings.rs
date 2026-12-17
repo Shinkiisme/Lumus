@@ -37,7 +37,7 @@ fn config(preview: bool) -> String {
     let (exe, args) = if crate::flatpak() {
         (
             "flatpak".to_owned(),
-            "\"run\", \"io.lumus.Desktop\", \"--mcp\"",
+            "\"run\", \"io.github.Shinkiisme.Lumus\", \"--mcp\"",
         )
     } else {
         (exe, "\"--mcp\"")

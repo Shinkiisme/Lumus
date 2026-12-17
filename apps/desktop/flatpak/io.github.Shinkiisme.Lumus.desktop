@@ -4,10 +4,10 @@ Name=Lumus
 Comment=Check Courses HCMUS assignment deadlines
 Comment[vi]=Kiểm tra hạn nộp bài trên Courses HCMUS
 Exec=lumus %u
-Icon=io.lumus.Desktop
+Icon=io.github.Shinkiisme.Lumus
 Terminal=false
 Categories=Education;
 Keywords=Moodle;HCMUS;Courses;Assignment;Deadline;
 # The browser hands the sign-in result back through these links.
 MimeType=x-scheme-handler/lumus;x-scheme-handler/moodlemobile;
-StartupWMClass=io.lumus.Desktop
+StartupWMClass=io.github.Shinkiisme.Lumus

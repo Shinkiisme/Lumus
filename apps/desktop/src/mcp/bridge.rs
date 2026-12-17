@@ -240,7 +240,7 @@ mod transport {
             .unwrap_or_else(|| PathBuf::from(format!("/run/user/{uid}")));
         // Flatpak instances share only this folder.
         if crate::flatpak() {
-            dir.join("app").join(crate::APP_ID)
+            dir.join("app").join(crate::FLATPAK_ID)
         } else {
             dir
         }

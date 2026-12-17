@@ -72,7 +72,7 @@ pub(crate) fn ensure_private_dirs() {
 pub(crate) fn runtime() -> std::path::PathBuf {
     let dir = glib::user_runtime_dir();
     if crate::flatpak() {
-        dir.join("app").join(crate::APP_ID)
+        dir.join("app").join(crate::FLATPAK_ID)
     } else {
         dir
     }
@@ -576,7 +576,7 @@ async fn show(title: &str, body: &str, announce: impl FnOnce(u32)) -> Result<boo
             &(
                 "Lumus",
                 0u32,
-                "io.lumus.Desktop",
+                crate::app_id(),
                 title,
                 glib::markup_escape_text(body).as_str(),
                 // A slice, because a fixed-size array would be sent as a struct.
@@ -737,7 +737,7 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
                 if let Some(windows) = niri_windows()
                     && let Some(id) = windows
                         .iter()
-                        .find(|w| w["app_id"] == "io.lumus.Desktop")
+                        .find(|w| w["app_id"] == crate::app_id())
                         .and_then(|w| w["id"].as_u64())
                 {
                     focus_window(id);
