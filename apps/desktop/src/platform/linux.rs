@@ -571,10 +571,10 @@ fn login_error(stderr: &[u8]) -> &'static str {
         LOGIN_BUSY,
         LOGIN_TIMEOUT,
         OPEN_ERROR,
-        "Không kết nối được Courses.",
-        "Courses không trả về kết quả thành công.",
-        "Moodle từ chối quyền truy cập.",
-        "Moodle trả về lỗi.",
+        "Không kết nối được Courses. Kiểm tra mạng rồi thử lại.",
+        "Courses đang trục trặc. Thử lại sau ít phút.",
+        "Courses không cho Lumus xem mục này. Hãy đăng nhập lại.",
+        "Courses báo lỗi. Thử lại sau ít phút.",
         crate::shared::INVALID_TOKEN,
     ];
     let text = String::from_utf8_lossy(stderr);
@@ -1348,7 +1348,7 @@ mod tests {
         let multi = format!("Đang đăng nhập…\n  {LOGIN_TIMEOUT}  \n\n");
         assert_eq!(login_error(multi.as_bytes()), LOGIN_TIMEOUT);
         assert_eq!(
-            login_error("Token không hợp lệ hoặc đã hết hạn.\n".as_bytes()),
+            login_error("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.\n".as_bytes()),
             crate::shared::INVALID_TOKEN
         );
         assert_eq!(

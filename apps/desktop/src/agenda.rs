@@ -253,33 +253,27 @@ fn assignment_links(site: Site, a: &Value) -> Vec<(String, String)> {
 pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
     let mut items = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
-    for course in data["courses"]
-        .as_array()
-        .ok_or("Thiếu danh sách môn học.")?
-    {
-        for a in course["assignments"]
-            .as_array()
-            .ok_or("Thiếu danh sách bài tập.")?
-        {
-            let timestamp = a["duedate"].as_u64().ok_or("Thiếu trường hạn nộp.")?;
+    for course in data["courses"].as_array().ok_or(crate::UNREADABLE)? {
+        for a in course["assignments"].as_array().ok_or(crate::UNREADABLE)? {
+            let timestamp = a["duedate"].as_u64().ok_or(crate::UNREADABLE)?;
             if timestamp == 0 || a["nosubmissions"] == 1 {
                 continue;
             }
             let id = a["id"]
                 .as_u64()
                 .filter(|id| *id > 0)
-                .ok_or("Mã bài không hợp lệ.")?;
+                .ok_or(crate::UNREADABLE)?;
             if !seen.insert(id) {
                 continue;
             }
             let due = i64::try_from(timestamp)
                 .ok()
                 .and_then(|t| DateTime::from_timestamp(t, 0))
-                .ok_or("Hạn nộp không hợp lệ.")?
+                .ok_or(crate::UNREADABLE)?
                 .with_timezone(&Local)
                 .naive_local();
             if id >= QUIZ {
-                return Err("Mã bài không hợp lệ.");
+                return Err(crate::UNREADABLE);
             }
             let (page, description) = reminders::assign_page(site, a);
             items.push(Item {
@@ -290,12 +284,12 @@ pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
                 site,
                 id,
                 // Moodle sends names HTML-escaped, so "=>" arrives as "=&gt;".
-                title: reminders::html_text(a["name"].as_str().ok_or("Thiếu tên bài.")?),
+                title: reminders::html_text(a["name"].as_str().ok_or(crate::UNREADABLE)?),
                 course: reminders::html_text(
                     course["fullname"]
                         .as_str()
                         .or(course["shortname"].as_str())
-                        .ok_or("Thiếu tên môn.")?,
+                        .ok_or(crate::UNREADABLE)?,
                 ),
                 due,
                 status: if (a["teamsubmission"] == 0 || a["teamsubmission"] == 1)

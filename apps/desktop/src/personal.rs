@@ -138,7 +138,8 @@ fn path() -> std::path::PathBuf {
 pub(crate) fn modified() -> Option<std::time::SystemTime> {
     fs::metadata(path()).and_then(|m| m.modified()).ok()
 }
-const ERROR: &str = "Không đọc hoặc lưu được việc cá nhân. Dữ liệu cũ được giữ nguyên.";
+const ERROR: &str =
+    "Không đọc hoặc lưu được việc cá nhân. Các việc đã lưu trước đó vẫn còn nguyên.";
 pub(crate) fn lock() -> Result<fs::File> {
     let dir = platform::data_dir();
     fs::create_dir_all(&dir).map_err(|_| ERROR)?;

@@ -394,6 +394,38 @@ fn preferences(section: &str, group: &str) -> (Section, Group) {
     };
     (section, group)
 }
+// One line per distinct error; sites that report the same error share its line.
+fn add_site_error(message: &mut String, name: &str, error: &str) {
+    // A line without "name: " (a general error) has no names and stays as it is.
+    let mut lines: Vec<(Vec<String>, String)> = message
+        .lines()
+        .map(|l| match l.split_once(": ") {
+            Some((names, e)) => {
+                let names = names.split(" và ").flat_map(|n| n.split(", "));
+                (names.map(str::to_owned).collect(), e.to_owned())
+            }
+            None => (Vec::new(), l.to_owned()),
+        })
+        .collect();
+    match lines
+        .iter_mut()
+        .find(|(names, e)| !names.is_empty() && e == error)
+    {
+        Some((names, _)) if names.iter().any(|n| n == name) => (),
+        Some((names, _)) => names.push(name.to_owned()),
+        None => lines.push((vec![name.to_owned()], error.to_owned())),
+    }
+    *message = lines
+        .iter()
+        .map(|(names, e)| match names.split_last() {
+            None => e.clone(),
+            Some((only, [])) => format!("{only}: {e}"),
+            Some((last, rest)) => format!("{} và {last}: {e}", rest.join(", ")),
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+}
+
 fn cache_path() -> std::path::PathBuf {
     platform::data_dir().join("items.json")
 }
@@ -615,7 +647,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
             ])
         })
         .run()
-        .map_err(|_| "Không mở được cửa sổ Lumus.")
+        .map_err(|_| "Lumus không mở được cửa sổ. Hãy thử mở lại ứng dụng.")
 }
 
 const FADE: u64 = 220;
@@ -810,7 +842,9 @@ async fn background<T: Send + 'static>(
     // A plain thread: closing the window must not wait for a job, such as a 3-minute login.
     let (done, result) = iced::futures::channel::oneshot::channel();
     std::thread::spawn(move || done.send(job()));
-    result.await.unwrap_or(Err("Tác vụ đồng bộ bị gián đoạn."))
+    result
+        .await
+        .unwrap_or(Err("Việc đang làm bị dừng giữa chừng. Hãy thử lại."))
 }
 
 fn worker<T: Send + 'static>(
@@ -1141,15 +1175,7 @@ impl App {
         if error == INVALID_TOKEN {
             self.expired.push(site);
         }
-        let line = format!("{}: {error}", site.name);
-        let message = self.error.get_or_insert_with(String::new);
-        if message.lines().any(|existing| existing == line) {
-            return;
-        }
-        if !message.is_empty() {
-            message.push('\n');
-        }
-        message.push_str(&line);
+        add_site_error(self.error.get_or_insert_with(String::new), site.name, error);
     }
     fn save_setting(&mut self, path: std::path::PathBuf, value: &str) {
         if !self.preview
@@ -1551,7 +1577,9 @@ impl App {
                 if self.page == Page::Agenda && self.section == NEWS {
                     self.news.failed_link = (!opened).then_some(link);
                 } else if !opened {
-                    self.error = Some("Không mở được trình duyệt.".into());
+                    self.error = Some(
+                        "Không mở được liên kết. Kiểm tra trình duyệt mặc định của máy.".into(),
+                    );
                 }
                 return Task::none();
             }
@@ -1741,7 +1769,10 @@ impl App {
                             quiz_missing,
                         })) => {
                             if quiz_missing && self.uses(site) {
-                                self.site_error(site, "Chưa tải được Quiz. Kiểm tra trên Courses.");
+                                self.site_error(
+                                    site,
+                                    "Chưa lấy được hạn Quiz. Bạn xem Quiz trực tiếp trên Courses.",
+                                );
                                 items.extend(
                                     old.iter().filter(|i| i.site == site && i.quiz()).cloned(),
                                 );
@@ -3582,7 +3613,7 @@ impl App {
         let inner = row![
             icon("alert", 16, amber),
             label(
-                "Không lưu được thay đổi. Kiểm tra dung lượng và quyền ghi.",
+                "Không lưu được thay đổi. Máy có thể hết dung lượng hoặc không cho Lumus ghi.",
                 14,
                 p.ink
             )
@@ -3887,7 +3918,7 @@ impl App {
                 .padding([7, 12]);
             if self.personal_error {
                 book = book
-                    .push(self.notice(p, "Không đọc được việc cá nhân."))
+                    .push(self.notice(p, "Không đọc được việc cá nhân đã lưu trên máy."))
                     .push(space().height(8));
             }
             book = book
@@ -4227,7 +4258,7 @@ impl App {
             let description = if self.busy {
                 "Đang chờ bạn đăng nhập trên trình duyệt…"
             } else {
-                "Lumus mở trình duyệt để bạn đăng nhập từng trang"
+                "Lumus sẽ mở trình duyệt để bạn đăng nhập từng trang Courses."
             };
             self.state_block(
                 p,
@@ -4240,8 +4271,8 @@ impl App {
             self.state_block(
                 p,
                 "refresh",
-                "Bạn đang tắt đồng bộ mọi trang",
-                Some("Bật nguồn Courses trong Cài đặt để xem bài tập.".into()),
+                "Bạn đã tắt đồng bộ Courses",
+                Some("Bật lại trong Cài đặt để xem bài tập.".into()),
                 action("Mở Cài đặt", Msg::Settings),
             )
         } else if let Some(message) = &self.error {
@@ -4764,7 +4795,9 @@ impl App {
             let left = column![studies, self.sync_panel(c)]
                 .spacing(spacing)
                 .width(Fill);
-            let right = column![google, links, update, about].spacing(spacing).width(Fill);
+            let right = column![google, links, update, about]
+                .spacing(spacing)
+                .width(Fill);
             return column![head, error, row![left, right].spacing(28)]
                 .spacing(spacing)
                 .max_width(960);
@@ -4966,7 +4999,7 @@ impl App {
                     card = card.push(label("Chế độ xem trước sẽ không xoá gì.", 14, p.muted));
                 } else if self.any_worker_busy() {
                     card = card.push(label(
-                        "Vui lòng chờ đồng bộ hoặc tải xuống kết thúc.",
+                        "Chờ đồng bộ hoặc tải xuống xong rồi hãy gỡ.",
                         14,
                         p.muted,
                     ));
@@ -6101,6 +6134,20 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn same_error_from_several_sites_is_shown_once() {
+        let mut m = String::new();
+        add_site_error(&mut m, "FIT", "Lỗi A.");
+        add_site_error(&mut m, "HCMUS", "Lỗi B.");
+        add_site_error(&mut m, "HCMUS", "Lỗi A.");
+        assert_eq!(m, "FIT và HCMUS: Lỗi A.\nHCMUS: Lỗi B.");
+        add_site_error(&mut m, "FIT", "Lỗi A.");
+        add_site_error(&mut m, "CTĐA", "Lỗi A.");
+        assert_eq!(m, "FIT, HCMUS và CTĐA: Lỗi A.\nHCMUS: Lỗi B.");
+        let mut general = "Chung.".to_owned();
+        add_site_error(&mut general, "FIT", "Chung.");
+        assert_eq!(general, "Chung.\nFIT: Chung.");
+    }
     fn loaded(items: Vec<Item>) -> Result<Option<agenda::Loaded>> {
         Ok(Some(agenda::Loaded {
             items,

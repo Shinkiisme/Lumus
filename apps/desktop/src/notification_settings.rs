@@ -384,9 +384,9 @@ impl App {
                 let inset = |el: El<'static>| container(el).padding([0, 12]);
                 if !on {
                     let off_copy = if group == Quiet {
-                        "Đang tắt giờ yên lặng. Thông báo sẽ báo cả vào ban đêm; bật công tắc bên phải để kích hoạt."
+                        "Giờ yên lặng đang tắt, nên thông báo vẫn đến cả ban đêm. Bật công tắc bên phải để dùng."
                     } else {
-                        "Nhóm đang tắt. Bật công tắc bên phải để nhận thông báo."
+                        "Nhóm này đang tắt. Bật công tắc bên phải để nhận thông báo."
                     };
                     body = body.push(inset(label(off_copy, 14, p.muted).into()));
                 }
