@@ -65,7 +65,6 @@ pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
         },
         site.url,
     ) {
-        Err(_) if legacy => Ok(()),
         Err(e) if e.code() != NOT_FOUND => Err(WALLET_ERROR),
         _ => Ok(()),
     }

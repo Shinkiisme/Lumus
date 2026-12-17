@@ -344,11 +344,8 @@ fn legacy_dir(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 fn verify_logout(errors: &mut Vec<String>) {
-    let legacy_flags: &[bool] = if cfg!(target_os = "macos") {
-        &[false]
-    } else {
-        &[true, false]
-    };
+    // The legacy key is still read and migrated at login on every desktop OS.
+    let legacy_flags = [true, false];
     for site in SITES.into_iter().chain([ui::gcal::ACCOUNT]) {
         if legacy_flags
             .iter()

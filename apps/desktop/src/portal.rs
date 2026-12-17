@@ -10,6 +10,7 @@ const WEBKIT: &str = "Máy chưa có WebKitGTK 4.1 để mở Portal. Cài gói 
 #[cfg(not(lumus_mobile))]
 const MISSING: &str = "Không tìm thấy lumus-portal. Hãy cài lại Lumus.";
 #[cfg(not(lumus_mobile))]
+const TIMEOUT: &str = "Portal chờ quá 15 phút nên đã đóng. Thử lại.";
 const CLOSED: &str = "Đã đóng cửa sổ Portal trước khi lấy xong.";
 #[cfg(not(lumus_mobile))]
 pub(super) const CANCELLED: &str = "Đã huỷ lấy dữ liệu từ Portal.";
@@ -276,7 +277,9 @@ pub(super) fn fetch(
     let stderr = read_err.join().unwrap_or_default();
     if !status.success() {
         let error = String::from_utf8_lossy(&stderr).to_lowercase();
-        return Err(if cfg!(target_os = "linux") && error.contains("webkit") {
+        return Err(if error.contains("timed out") {
+            TIMEOUT
+        } else if cfg!(target_os = "linux") && error.contains("webkit") {
             WEBKIT
         } else {
             CLOSED

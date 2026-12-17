@@ -38,8 +38,12 @@ fn allowed_portal_url(raw: &str) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
         && url.host_str().is_some_and(|host| {
-            host.eq_ignore_ascii_case("hcmus.edu.vn")
-                || host.to_ascii_lowercase().ends_with(".hcmus.edu.vn")
+            let host = host.to_ascii_lowercase();
+            host == "hcmus.edu.vn"
+                || host.ends_with(".hcmus.edu.vn")
+                // The sign-in page embeds reCAPTCHA in an iframe, which the handler also sees.
+                || (matches!(host.as_str(), "www.google.com" | "www.recaptcha.net")
+                    && url.path().starts_with("/recaptcha/"))
         })
 }
 
@@ -99,7 +103,9 @@ fn main() {
     window.set_focus();
     // Bound total helper lifetime so a hidden WebView cannot outlive a crashed parent window.
     std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_secs(300));
+        // Long enough for CAPTCHA and OTP, which the student does by hand.
+        std::thread::sleep(std::time::Duration::from_secs(15 * 60));
+        eprintln!("lumus-portal: timed out");
         std::process::exit(1);
     });
     event_loop.run(move |event, _, flow| {
@@ -151,5 +157,17 @@ mod tests {
             "https://example.org/?q=hcmus.edu.vn"
         ));
         assert!(!super::allowed_portal_url("file:///etc/passwd"));
+        assert!(super::allowed_portal_url(
+            "https://WWW.google.com/recaptcha/api2/anchor?k=x"
+        ));
+        assert!(super::allowed_portal_url(
+            "https://www.recaptcha.net/recaptcha/api2/bframe"
+        ));
+        assert!(!super::allowed_portal_url(
+            "https://www.google.com/search?q=x"
+        ));
+        assert!(!super::allowed_portal_url(
+            "http://www.google.com/recaptcha/a"
+        ));
     }
 }
