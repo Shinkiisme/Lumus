@@ -9,6 +9,8 @@ pub(super) const ADDRESS: &str = "https://new-portal4.hcmus.edu.vn/";
 const WEBKIT: &str =
     "Máy chưa có thành phần để mở cửa sổ Portal. Cài gói webkit2gtk-4.1 rồi thử lại.";
 #[cfg(not(lumus_mobile))]
+const WEBVIEW2: &str = "Máy chưa có thành phần Microsoft Edge cần để mở cửa sổ Portal. Hãy cài lại Lumus hoặc cài \"Microsoft Edge WebView2 Runtime\" từ Microsoft, rồi bấm Thử lại.";
+#[cfg(not(lumus_mobile))]
 const MISSING: &str = "Lumus thiếu phần mở cửa sổ Portal. Hãy cài lại Lumus rồi thử lại.";
 #[cfg(not(lumus_mobile))]
 const TIMEOUT: &str = "Chờ quá 15 phút nên Lumus đã đóng cửa sổ Portal. Hãy thử lại.";
@@ -282,6 +284,8 @@ pub(super) fn fetch(
         let error = String::from_utf8_lossy(&stderr).to_lowercase();
         return Err(if error.contains("timed out") {
             TIMEOUT
+        } else if cfg!(windows) && error.contains("webview2-missing") {
+            WEBVIEW2
         } else if cfg!(target_os = "linux") && error.contains("webkit") {
             WEBKIT
         } else {

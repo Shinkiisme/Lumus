@@ -33,6 +33,7 @@ Register-ScheduledTask -TaskName $legacyTask -Action $action | Out-Null
 New-Item "$env:APPDATA\CourseFlow" -ItemType Directory -Force | Out-Null
 Set-Content "$env:APPDATA\CourseFlow\upgrade-test" 'keep'
 Invoke-Checked '.\target\Lumus-Setup.exe' ($silent -f "$PWD\target\setup.log")
+if (!(Select-String -Path target\setup.log -Pattern 'WebView2 Runtime already installed' -Quiet)) { throw 'WebView2 check did not run' }
 try {
     Invoke-Checked '.\target\Lumus-Setup.exe' ($silent -f "$PWD\target\repeat-setup.log")
     if (Get-ScheduledTask -TaskName $renamed -ErrorAction SilentlyContinue) { throw 'Renamed task left behind' }
