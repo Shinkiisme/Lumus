@@ -75,6 +75,8 @@ import uniffi.lumus_core.personalTasks
 import uniffi.lumus_core.portalInfo
 import uniffi.lumus_core.portalPrepare
 import uniffi.lumus_core.portalSave
+import uniffi.lumus_core.sampleData
+import uniffi.lumus_core.sampleLessons
 import uniffi.lumus_core.saveAlertSettings
 import uniffi.lumus_core.saveStudies
 import uniffi.lumus_core.sites
@@ -167,6 +169,10 @@ data class UiState(
     val examsLoading: Boolean = false,
     val newsLoading: Boolean = false,
     val message: String? = null,
+    // "Thử dữ liệu mẫu": the screens show the core's sample set and nothing is saved, sent or fetched.
+    val sample: Boolean = false,
+    // The step of the tour being shown, if any.
+    val tour: Int? = null,
 )
 
 fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "", false, "", "")
@@ -257,6 +263,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun selectTab(tab: Tab) {
         tabChosen = true
+        if (sampling) {
+            state.update { it.copy(tab = tab, query = null) }
+            return
+        }
         app.lastTab = tab
         state.update { it.copy(tab = tab, query = null) }
         val s = state.value
@@ -280,6 +290,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun noticeAction(action: NoticeAction, n: NoticeInfo? = null) = viewModelScope.launch {
+        if (sampling) return@launch
         val selection = if (n == null) state.value.inbox.items else listOf(n)
         if (loadNotices(action, selection) && action == NoticeAction.Delete && n != null && state.value.screen == Screen.Reader(n)) goBack()
     }
@@ -291,6 +302,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun saveChoice(faculty: String, major: String?, program: String?) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             val s = io {
                 saveStudies(faculty, major, program)
@@ -324,6 +336,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun refresh() {
+        if (sampling) return
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch { refreshAgenda() }
     }
@@ -384,6 +397,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun startLogin(site: SiteInfo) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             val request = io { beginLogin(site.key) }
             go(Screen.Login(site, request))
@@ -393,6 +407,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun finishLogin(site: SiteInfo, request: LoginRequest, uri: String) = viewModelScope.launch {
+        if (blocked()) return@launch
         state.update { it.copy(loading = true) }
         try {
             io { finishLogin(site.key, uri, request.expected) }
@@ -407,6 +422,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     /** The core signed out or wiped this phone: drop what the screens hold, and the alarm for reminders that are gone. */
     suspend fun accountsChanged(wiped: Boolean) {
+        if (sampling) return
         io { ReminderAlarm.schedule(app) }
         if (wiped) {
             val (s, sites) = io { studies() to sites() }
@@ -420,6 +436,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun signOut(site: SiteInfo) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             io { logout(site.key) }
             reloadProfile()
@@ -479,6 +496,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun google(cmd: String, token: String? = null) {
+        if (blocked()) return
         if (state.value.googleBusy) return
         state.update { it.copy(googleBusy = true, googleError = "") }
         viewModelScope.launch {
@@ -497,12 +515,14 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun resume() {
+        if (sampling) return
         if (state.value.studies?.ready != true) return
         viewModelScope.launch { loadNotices(); readGoogle(); loadPersonal() }
         syncChanges()
     }
 
     fun syncChanges(change: ChangeInfo? = null, action: ChangeAction? = null): Job = viewModelScope.launch {
+        if (sampling) return@launch
         changesLock.lock()
         try {
             if (change != null) state.update { it.copy(applying = true) }
@@ -527,6 +547,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     // Exams
 
     fun loadExams(refresh: Boolean) {
+        if (sampling) return
         if (examJob?.isActive == true) return
         examJob = viewModelScope.launch { refreshExams(refresh) }
     }
@@ -547,6 +568,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     private fun examChange(change: () -> Unit) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             val book = io {
                 change()
@@ -563,7 +585,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun restoreExam(key: String) = examChange { examRestore(key) }
 
     /** Saves an own exam time; false when the text is not hh:mm dd/mm/yyyy. */
-    suspend fun setExamTime(key: String, input: String): Boolean = try {
+    suspend fun setExamTime(key: String, input: String): Boolean = if (blocked()) false else try {
         val ok = io { examTime(key, input) }
         if (ok) state.update { it.copy(exams = io { exams(false) }) }
         ok
@@ -575,6 +597,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     // News
 
     fun loadNews(refresh: Boolean) {
+        if (sampling) return
         if (state.value.newsLoading || newsJob?.isActive == true) return
         newsJob = viewModelScope.launch {
             state.update { it.copy(newsLoading = true) }
@@ -595,6 +618,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun moreNews() = viewModelScope.launch {
+        if (blocked()) return@launch
         if (state.value.newsLoading) return@launch
         state.update { it.copy(newsLoading = true) }
         val book = fetchNews { newsMore(it) }
@@ -609,6 +633,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun searchNews(query: String) {
+        if (sampling) return
         state.update { it.copy(newsQuery = query) }
         // Filtering reads the kept posts only; the feed is downloaded once per refresh.
         searchJob?.cancel()
@@ -623,6 +648,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun topicNews(topic: String?) = state.update { it.copy(newsTopic = topic) }
 
     private fun newsChange(change: () -> Unit) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             val book = io {
                 change()
@@ -638,6 +664,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun ignore(link: String) = newsChange { newsIgnore(link) }
 
     fun remind(link: String) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             val r = io { newsReminder(link) }
             // One open date is picked for the student; a missing time is left for them, as on the desktop.
@@ -668,10 +695,112 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    // Sample data and the tour
+
+    val sampling get() = state.value.sample
+
+    /** True, with a note, while the sample data is shown: nothing is saved, sent or fetched then. */
+    private fun blocked(): Boolean {
+        if (sampling) say("Đang xem dữ liệu mẫu, thao tác này không có tác dụng.")
+        return sampling
+    }
+
+    private var real: UiState? = null
+    private var realBack: List<Screen> = emptyList()
+    private var samples: uniffi.lumus_core.SampleData? = null
+    private var tourSample = false
+    private val missing = mutableSetOf<Int>()
+
+    /** Swaps the real screens for the sample set; [then] runs once it is showing. */
+    fun startSample(then: () -> Unit = {}) {
+        if (sampling) return then()
+        listOf(refreshJob, examJob, newsJob, searchJob, catalogJob, subjectJob, calendarJob).forEach { it?.cancel() }
+        viewModelScope.launch {
+            val d = io { sampleData() }
+            val ahead = io { sampleLessons(java.time.LocalDate.now().toString(), 2u) }
+            val before = state.value
+            real = before.copy(loading = false, examsLoading = false, newsLoading = false, subjectsLoading = false, subjectLoading = false, tour = null)
+            realBack = back.toList()
+            back.clear()
+            samples = d
+            state.value = UiState(
+                sample = true, faculties = before.faculties, sites = d.sites,
+                studies = uniffi.lumus_core.StudiesInfo(before.faculties.firstOrNull()?.key, null, null, true),
+                agenda = d.deadlines, inbox = Inbox(d.notices), exams = d.exams, news = d.news, subjects = d.subjects,
+                portal = d.portal, lessonsAhead = ahead,
+            )
+            then()
+        }
+    }
+
+    /** Back to the real state, as it was. */
+    fun exitSample() {
+        val before = real ?: return
+        listOf(newsJob, searchJob, calendarJob).forEach { it?.cancel() }
+        real = null
+        samples = null
+        tourSample = false
+        missing.clear()
+        back.clear()
+        back.addAll(realBack)
+        state.value = before
+    }
+
+    private fun showStep(step: Int) {
+        val settings = TOUR[step].settings
+        if (settings != (state.value.screen == Screen.Settings)) {
+            back.clear()
+            state.update { it.copy(screen = Screen.Home) }
+            if (settings) go(Screen.Settings)
+        }
+        state.update { it.copy(tour = step, query = null) }
+    }
+
+    /** Starts the tour. Before the first setup there is nothing to show, so it runs on the sample data. */
+    fun startTour() {
+        app.introSeen = true
+        missing.clear()
+        if (state.value.studies?.ready != true && !sampling) {
+            tourSample = true
+            startSample { showStep(0) }
+        } else {
+            showStep(0)
+        }
+    }
+
+    fun tourNext() {
+        tourMove(state.value.tour ?: return, 1)
+    }
+
+    /** The highlighted element is not on this screen: skip its step. */
+    fun tourMissing(step: Int) {
+        if (state.value.tour != step) return
+        missing.add(step)
+        tourMove(step, 1)
+    }
+
+    private fun tourMove(from: Int, dir: Int) {
+        val next = nextTourStep(from, dir, TOUR.size, missing)
+        if (next == null) endTour() else showStep(next)
+    }
+
+    fun endTour() {
+        if (state.value.tour == null) return
+        TourBounds.current = null
+        state.update { it.copy(tour = null) }
+        back.clear()
+        state.update { it.copy(screen = Screen.Home) }
+        if (tourSample) {
+            exitSample()
+            if (state.value.studies?.ready != true) state.update { it.copy(screen = Screen.Setup) }
+        }
+    }
+
     // Timetable
 
     private suspend fun loadLessons() {
         val from = java.time.LocalDate.now()
+        if (sampling) return
         val (info, ahead) = io { portalInfo() to lessons(from.toString(), 2u) }
         state.update { it.copy(portal = info, lessonsAhead = ahead) }
     }
@@ -691,12 +820,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (same && !force && (previous.week.isNotEmpty() || calendarJob?.isActive == true)) return
         calendarJob?.cancel()
         calendarJob = viewModelScope.launch {
-            val days = io { lessons(range.first().toString(), range.size.toUInt()) }
+            val days = io { if (sampling) sampleLessons(range.first().toString(), range.size.toUInt()) else lessons(range.first().toString(), range.size.toUInt()) }
             state.update { it.copy(week = days) }
         }
     }
 
     fun startPortal() {
+        if (blocked()) return
         if (state.value.portalPhase == PortalPhase.Idle) state.update { it.copy(portalPhase = PortalPhase.Login) }
     }
 
@@ -714,6 +844,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     private fun savePortal(answer: String) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             val info = io { portalSave(answer) }
             loadLessons()
@@ -751,7 +882,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.value.personal.firstOrNull { it.id == id }?.let { go(Screen.Task(it)) }
     }
 
-    suspend fun saveTask(task: PersonalTask): Boolean = try {
+    suspend fun saveTask(task: PersonalTask): Boolean = if (blocked()) false else try {
         io { personalSave(task) }
         loadPersonal()
         syncChanges()
@@ -763,6 +894,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun deleteTask(id: ULong) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             io { personalDelete(id) }
             loadPersonal()
@@ -774,6 +906,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun setDone(id: ULong, done: Boolean) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             io { personalDone(id, done) }
             loadPersonal()
@@ -796,6 +929,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     /** Saves at once, as the desktop does. The background check reads the interval each run. */
     fun saveAlerts(s: AlertSettings) = viewModelScope.launch {
+        if (blocked()) return@launch
         state.update { it.copy(alerts = s) }
         try {
             io { saveAlertSettings(s) }
@@ -807,6 +941,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun preset(mode: AlertMode) = viewModelScope.launch {
+        if (blocked()) return@launch
         val current = state.value.alerts ?: return@launch
         try {
             saveAlerts(io { alertPreset(current, mode) })
@@ -818,6 +953,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     // Courses
 
     fun loadSubjects(online: Boolean) {
+        if (sampling) return
         if (catalogJob?.isActive == true) return
         catalogJob = viewModelScope.launch { refreshSubjects(online) }
     }
@@ -840,6 +976,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     val progress = app.progress
 
     fun setEnded(info: SubjectInfo) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             io { subjectSetEnded(info.id, !info.ended) }
             loadLessons()
@@ -849,6 +986,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun schoolDocument(curriculum: Boolean, open: (String) -> Unit) = viewModelScope.launch {
+        if (blocked()) return@launch
         if (state.value.pdfLoading) return@launch
         state.update { it.copy(pdfLoading = true) }
         try {
@@ -861,6 +999,11 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun chooseTerm(term: String?) = state.update { it.copy(subjectTerm = term) }
 
     fun openSubject(info: SubjectInfo) {
+        if (sampling) {
+            go(Screen.Subject(info))
+            state.update { it.copy(subject = samples?.details?.firstOrNull { d -> d.id == info.id }, subjectLoading = false) }
+            return
+        }
         state.update { it.copy(subject = null, subjectLoading = true) }
         go(Screen.Subject(info))
         subjectJob?.cancel()
@@ -881,6 +1024,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     /** Downloads a document unless it is already on the phone, then hands back its path. */
     fun download(index: UInt, open: (String) -> Unit) = viewModelScope.launch {
+        if (blocked()) return@launch
         if (state.value.downloading != null) return@launch
         val id = state.value.subject?.id ?: return@launch
         state.update { it.copy(downloading = id to index) }
@@ -898,6 +1042,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun removeDoc(index: UInt) = viewModelScope.launch {
+        if (blocked()) return@launch
         try {
             val detail = io { subjectRemove(index) }
             state.update { it.copy(subject = detail) }

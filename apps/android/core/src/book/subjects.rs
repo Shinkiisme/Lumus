@@ -119,6 +119,51 @@ pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
     Ok(list)
 }
 
+/// Five sample courses of the desktop preview with a document each; reads and writes nothing.
+pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
+    let term = term_name(Some(portal::terms(today)[0]));
+    let codes = ["CSC10002", "CSC10006", "CSC10008", "CSC14003", "CSC10007"];
+    let mut list = SubjectList {
+        subjects: vec![],
+        current: term.clone(),
+        errors: vec![],
+    };
+    let mut details = vec![];
+    for (i, (code, name)) in codes.into_iter().zip(crate::preview::COURSES).enumerate() {
+        let id = format!("fit:{}", 100 + i);
+        list.subjects.push(SubjectInfo {
+            id: id.clone(),
+            site: "FIT".into(),
+            name: name.into(),
+            short: format!("{code}-24TN"),
+            list_code: code.into(),
+            term: term.clone(),
+            saved: 0,
+            ended: false,
+        });
+        details.push(SubjectDetail {
+            id,
+            name: name.into(),
+            page: String::new(),
+            docs: vec![DocInfo {
+                index: 0,
+                section: "Tuần 1".into(),
+                name: "Bài giảng tuần 1.pdf".into(),
+                size: "1,2 MB".into(),
+                path: None,
+                online: true,
+            }],
+            links: vec![],
+            teachers: vec![Teacher {
+                name: "Nguyễn An".into(),
+                email: None,
+            }],
+            errors: vec![],
+        });
+    }
+    (list, details)
+}
+
 fn info(book: &Book) -> Option<SubjectDetail> {
     let (s, detail) = book.open.as_ref()?;
     let docs = detail

@@ -1,0 +1,145 @@
+package io.lumus.android
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+/** The step-by-step tour of the desktop's guide.rs: a dimmed screen with one highlighted area and a caption. */
+enum class TourSpot { GEAR, BELL, TAB_SUBJECTS, TAB_EXAMS, COURSES, GOOGLE, PORTAL, ALERTS }
+
+class TourStep(val spot: TourSpot, val settings: Boolean, val title: String, val text: String)
+
+val TOUR = listOf(
+    TourStep(TourSpot.GEAR, false, "Cài đặt", "Chọn khoa, kết nối Courses, Portal và Google Calendar ở đây."),
+    TourStep(TourSpot.BELL, false, "Hộp thông báo", "Mọi lời nhắc Lumus đã gửi nằm ở chuông. Chạm một tin để đọc, ghim hoặc xoá."),
+    TourStep(TourSpot.TAB_SUBJECTS, false, "Môn học", "Xem tài liệu từng môn và tải về để đọc khi mất mạng."),
+    TourStep(TourSpot.TAB_EXAMS, false, "Lịch thi", "Lumus tìm ca thi theo môn và lớp của bạn. Chọn lại nếu chưa đúng."),
+    TourStep(TourSpot.COURSES, true, "Kết nối Courses", "Đăng nhập trang Courses bạn học để lấy bài tập và hạn nộp."),
+    TourStep(TourSpot.GOOGLE, true, "Google Calendar", "Tuỳ chọn: chép buổi học, ca thi và hạn nộp lên lịch Lumus trong tài khoản Google."),
+    TourStep(TourSpot.PORTAL, true, "Thời khoá biểu", "Mỗi học kỳ lấy một lần từ Portal để thấy buổi học và ca thi cá nhân."),
+    TourStep(TourSpot.ALERTS, true, "Tuỳ chỉnh thông báo", "Chọn mốc nhắc, giờ yên lặng và loại tin cần báo."),
+)
+
+/** The step after [from] in direction [dir] (1 or -1) that is not in [missing]; null past either end. */
+fun nextTourStep(from: Int, dir: Int, count: Int, missing: Set<Int>): Int? {
+    var i = from + dir
+    while (i in 0 until count) {
+        if (i !in missing) return i
+        i += dir
+    }
+    return null
+}
+
+/** Where the tagged elements are on screen right now, and which one the tour wants. */
+object TourBounds {
+    val rects = mutableStateMapOf<TourSpot, Rect>()
+    var current by mutableStateOf<TourSpot?>(null)
+}
+
+/** Tags an element so the tour can highlight it; scrolls it into view when it is the current step. */
+fun Modifier.tourSpot(spot: TourSpot): Modifier = composed {
+    val requester = remember { BringIntoViewRequester() }
+    DisposableEffect(spot) { onDispose { TourBounds.rects.remove(spot) } }
+    LaunchedEffect(TourBounds.current) { if (TourBounds.current == spot) requester.bringIntoView() }
+    bringIntoViewRequester(requester).onGloballyPositioned { TourBounds.rects[spot] = it.boundsInWindow() }
+}
+
+@Composable
+fun TourOverlay(step: Int, model: LumusModel) {
+    val s = TOUR[step]
+    val rect = TourBounds.rects[s.spot]
+    val height = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val visible = rect?.takeIf { it.bottom > 0 && it.top < height && it.width > 0 }
+    LaunchedEffect(step) {
+        TourBounds.current = s.spot
+        // The page may still be opening or scrolling; an element that never shows up is skipped.
+        delay(1200)
+        if (TourBounds.rects[s.spot]?.let { it.bottom > 0 && it.top < height } != true) model.tourMissing(step)
+    }
+    val dim = Color.Black.copy(alpha = 0.62f)
+    val pad = with(LocalDensity.current) { 6.dp.toPx() }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+        Canvas(Modifier.fillMaxSize()) {
+            val path = Path().apply {
+                fillType = PathFillType.EvenOdd
+                addRect(Rect(Offset.Zero, size))
+                if (visible != null) {
+                    val r = visible.inflate(pad)
+                    addRoundRect(RoundRect(r, CornerRadius(14.dp.toPx())))
+                }
+            }
+            drawPath(path, dim)
+        }
+        // The caption goes on the side of the screen the highlight is not on.
+        val low = visible != null && visible.center.y > height / 2
+        Surface(
+            Modifier.align(if (low) Alignment.TopCenter else Alignment.BottomCenter).systemBarsPadding().padding(Gutter).fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Muted("${step + 1}/${TOUR.size}", small = true)
+                Text(s.title, style = MaterialTheme.typography.titleMedium)
+                Text(s.text, style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    LButton("Bỏ qua", model::endTour, kind = Kind.Quiet)
+                    LButton(if (step == TOUR.lastIndex) "Xong" else "Tiếp", model::tourNext)
+                }
+            }
+        }
+    }
+}
+
+/** The bar under the top bar while the sample data is shown. */
+@Composable
+fun SampleBar(model: LumusModel) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(start = Gutter, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Đang xem dữ liệu mẫu", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        LButton("Thoát", model::exitSample, kind = Kind.Quiet)
+    }
+}

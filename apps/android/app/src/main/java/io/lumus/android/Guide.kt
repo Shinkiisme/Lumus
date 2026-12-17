@@ -127,8 +127,10 @@ fun IntroScreen(modifier: Modifier, model: LumusModel) {
         if (page + 1 < SLIDES.size) {
             LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
         } else {
-            LButton("Bắt đầu", model::finishIntro, Modifier.fillMaxWidth())
+            LButton("Bắt đầu thiết lập", model::startTour, Modifier.fillMaxWidth())
         }
+        if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+        if (page + 1 == SLIDES.size) LButton("Bỏ qua hướng dẫn", model::finishIntro, Modifier.fillMaxWidth(), kind = Kind.Quiet)
         if (page > 0) LButton("Quay lại", { page-- }, Modifier.fillMaxWidth(), kind = Kind.Quiet)
     }
 }
@@ -175,6 +177,12 @@ fun GuideSettings(model: LumusModel) {
         Hairline(start = Gutter)
         GroupRow("Quyền riêng tư và dữ liệu", "Máy lưu gì và gửi gì đi", onClick = { model.go(GuideScreen.Privacy) }, leading = { Icon(icon("eye-off"), null) }, chevron = true)
         Hairline(start = Gutter)
+        GroupRow("Hướng dẫn từng bước", "Làm nổi từng khu vực của ứng dụng", onClick = model::startTour, leading = { Icon(icon("cap"), null) }, chevron = true)
+        Hairline(start = Gutter)
+        if (!model.sampling) {
+            GroupRow("Thử dữ liệu mẫu", "Xem ứng dụng với dữ liệu giả, không đăng nhập", onClick = { model.startSample() }, leading = { Icon(icon("eye-off"), null) }, chevron = true)
+            Hairline(start = Gutter)
+        }
         GroupRow("Xem lại giới thiệu", onClick = { model.go(GuideScreen.Intro) }, leading = { Icon(icon("today"), null) }, chevron = true)
     }
 }

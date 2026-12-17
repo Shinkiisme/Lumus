@@ -75,7 +75,7 @@ fun mib(bytes: Long): String = if (bytes >= 1 shl 20) "%.1f MiB".format(bytes / 
 fun SubmitEntry(d: Deadline, model: LumusModel) {
     if (d.quiz || d.site == PERSONAL) return
     var open by remember { mutableStateOf(false) }
-    LButton("Nộp bài", { open = true }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+    LButton("Nộp bài", { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else open = true }, Modifier.fillMaxWidth(), kind = Kind.Tint)
     if (open) SubmitSheet(d, model) { open = false }
 }
 

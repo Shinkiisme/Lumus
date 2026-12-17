@@ -279,7 +279,7 @@ pub(crate) fn unix(t: NaiveDateTime) -> i64 {
         .earliest()
         .map_or_else(|| t.and_utc().timestamp(), |t| t.timestamp())
 }
-fn deadline(i: Item) -> Deadline {
+pub(crate) fn deadline(i: Item) -> Deadline {
     Deadline {
         site: i.site.key.into(),
         id: i.id,

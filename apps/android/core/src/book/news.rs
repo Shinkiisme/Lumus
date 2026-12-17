@@ -112,9 +112,15 @@ pub fn cached_news(query: String) -> NewsBook {
 }
 
 fn view(query: &str) -> NewsBook {
-    let studies = Studies::saved();
-    let news = guard();
-    let state = news.as_ref().unwrap();
+    render(guard().as_ref().unwrap(), &Studies::saved(), query)
+}
+
+/// The desktop preview's posts as of `today`; reads and writes nothing.
+pub(crate) fn sample(today: chrono::NaiveDate) -> NewsBook {
+    render(&State::samples(today), &Studies::default(), "")
+}
+
+fn render(state: &State, studies: &Studies, query: &str) -> NewsBook {
     let query = words(query);
     let saved: std::collections::BTreeSet<&str> =
         state.saved.iter().map(|p| p.link.as_str()).collect();
