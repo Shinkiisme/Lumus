@@ -444,6 +444,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Hairline(start = Gutter)
             UpdateAndFeedbackRows()
         }
+        AccountsSection(model)
     }
 }
 

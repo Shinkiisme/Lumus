@@ -392,6 +392,20 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    /** The core signed out or wiped this phone: drop what the screens hold, and the alarm for reminders that are gone. */
+    suspend fun accountsChanged(wiped: Boolean) {
+        io { ReminderAlarm.schedule(app) }
+        if (wiped) {
+            val (s, sites) = io { studies() to sites() }
+            back.clear()
+            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = Screen.Setup)
+            loadNotices()
+        } else {
+            reloadProfile()
+        }
+        readGoogle()
+    }
+
     fun signOut(site: SiteInfo) = viewModelScope.launch {
         try {
             io { logout(site.key) }

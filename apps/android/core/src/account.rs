@@ -1,0 +1,211 @@
+// "Tài khoản và dữ liệu": sign out everywhere, wipe this phone, and the downloaded documents.
+// The file lists follow the desktop's `accounts.rs`; the paths are parameters so a test can use a temp dir.
+use crate::api::LumusError;
+use crate::{SITES, platform, reminders};
+use std::{fs, io::ErrorKind, path::Path};
+
+const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và thử lại.";
+
+fn remove_file(path: &Path) -> Result<(), LumusError> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(ERROR.into()),
+        _ => Ok(()),
+    }
+}
+fn remove_dir(path: &Path) -> Result<(), LumusError> {
+    match fs::remove_dir_all(path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(ERROR.into()),
+        _ => Ok(()),
+    }
+}
+
+fn history_file(name: &str) -> bool {
+    let Some((prefix, id)) = name.strip_suffix(".json").and_then(|s| s.rsplit_once('-')) else {
+        return false;
+    };
+    id.parse::<u64>().is_ok()
+        && ["reminders", "assigns", "forums"].iter().any(|k| {
+            prefix == *k || prefix == format!("{k}-ctda") || prefix == format!("{k}-hcmus")
+        })
+}
+
+/// The files of a sign-out of every site: exam snapshots, and the notices of Courses and exams.
+fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
+    for f in ["items.json", "exams.json", "exam-check.json", "exam-alerts.json", "last-check", "agenda.json", "google-calendar.json"] {
+        remove_file(&data.join(f))?;
+    }
+    remove_file(&config.join("exam-choices.json"))?;
+    for f in ["notices.json", "pinned.json"] {
+        let path = data.join(f);
+        let Ok(raw) = fs::read(&path) else { continue };
+        let mut notes: Vec<reminders::Notice> = serde_json::from_slice(&raw).map_err(|_| ERROR)?;
+        notes.retain(|n| {
+            !(n.1.contains("thi")
+                || SITES.iter().any(|s| {
+                    n.3.starts_with(&format!("{}/", s.url)) || n.2.starts_with(&format!("{} · ", s.name))
+                }))
+        });
+        reminders::save(&path, &serde_json::to_vec(&notes).map_err(|_| ERROR)?)?;
+    }
+    Ok(())
+}
+
+/// Everything student-specific: documents, school PDFs, news and its OCR cache, personal tasks, settings.
+fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
+    forget_account(data, config)?;
+    for f in [
+        "notices.json", "pinned.json", "personal.json", "personal-alerts.json", "news.json", "news-ocr.json",
+        "news-front.json", "news-alerts.json", "news-saved.json", "news-ignored.json", "portal.json", "ended.json",
+        "lesson-changes.json", "intake.json", "lesson-proposals.json", "pending-adjust.json",
+    ] {
+        remove_file(&data.join(f))?;
+    }
+    for d in ["materials", "school", "removed-tasks", "portal-webview"] {
+        remove_dir(&data.join(d))?;
+    }
+    for f in ["read.json", "faculty", "major", "program", "alerts.json", "off", "sync-minutes"] {
+        remove_file(&config.join(f))?;
+    }
+    for entry in fs::read_dir(data).into_iter().flatten().flatten() {
+        if history_file(&entry.file_name().to_string_lossy()) {
+            remove_file(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn sign_out_everywhere() -> Result<(), LumusError> {
+    let mut failed = false;
+    for site in SITES.into_iter().chain([crate::ui::gcal::ACCOUNT]) {
+        failed |= crate::login::logout(site).is_err();
+    }
+    if failed {
+        return Err("Không xoá được một hoặc nhiều mã đăng nhập. Kiểm tra kho khoá của Android.".into());
+    }
+    Ok(())
+}
+
+/// Signs out of Courses and Google, and drops the data tied to those sessions.
+/// Keeps documents, personal tasks and saved news.
+#[uniffi::export]
+pub fn sign_out_all() -> Result<(), LumusError> {
+    let _lock = reminders::lock()?;
+    sign_out_everywhere()?;
+    forget_account(&platform::data_dir(), &platform::config_dir())
+}
+
+/// Signs out and wipes everything of the student's on this phone. The app is left as on first run.
+#[uniffi::export]
+pub fn sign_out_and_wipe() -> Result<(), LumusError> {
+    let _lock = reminders::lock()?;
+    sign_out_everywhere()?;
+    wipe_local(&platform::data_dir(), &platform::config_dir())
+}
+
+#[derive(uniffi::Record)]
+pub struct DownloadedSubject {
+    // "<site>/<owner>/<course>": the folder under `materials`.
+    pub id: String,
+    pub name: String,
+    pub site: String,
+    pub bytes: u64,
+    pub size: String,
+}
+
+fn tree_bytes(dir: &Path) -> u64 {
+    fs::read_dir(dir).into_iter().flatten().flatten().map(|e| {
+        let Ok(m) = e.metadata() else { return 0 };
+        if m.is_dir() { tree_bytes(&e.path()) } else { m.len() }
+    }).sum()
+}
+
+fn subjects_in(data: &Path) -> Vec<DownloadedSubject> {
+    let mut rows = vec![];
+    let dirs = |p: &Path| -> Vec<_> {
+        fs::read_dir(p).into_iter().flatten().flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).collect()
+    };
+    for site in dirs(&data.join("materials")) {
+        let site_name = site.file_name().to_string_lossy().into_owned();
+        // `courses.json` caches the subject names of the last online list.
+        let names: std::collections::HashMap<u64, String> = fs::read(site.path().join("courses.json")).ok()
+            .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+            .and_then(|v| v[1].as_array().cloned())
+            .unwrap_or_default().iter()
+            .filter_map(|c| Some((c["id"].as_u64()?, c["name"].as_str()?.to_owned())))
+            .collect();
+        for owner in dirs(&site.path()) {
+            for course in dirs(&owner.path()) {
+                let bytes = tree_bytes(&course.path());
+                let folder = course.file_name().to_string_lossy().into_owned();
+                if bytes == 0 {
+                    continue;
+                }
+                rows.push(DownloadedSubject {
+                    id: format!("{site_name}/{}/{folder}", owner.file_name().to_string_lossy()),
+                    name: folder.parse().ok().and_then(|n: u64| names.get(&n).cloned()).unwrap_or_else(|| format!("Môn {folder}")),
+                    site: SITES.iter().find(|s| s.key == site_name).map_or(site_name.clone(), |s| s.name.into()),
+                    bytes,
+                    size: crate::ui::subjects::size(bytes),
+                });
+            }
+        }
+    }
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    rows
+}
+
+fn remove_subject(data: &Path, id: &str) -> Result<(), LumusError> {
+    let parts: Vec<&str> = id.split('/').collect();
+    // Plain names only: an id must never climb out of `materials`.
+    if parts.len() != 3 || parts.iter().any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\')) {
+        return Err("Môn học không hợp lệ.".into());
+    }
+    remove_dir(&data.join("materials").join(parts.join("/")))
+}
+
+/// The subjects with files on this phone, with the space each one takes.
+#[uniffi::export]
+pub fn downloaded_subjects() -> Vec<DownloadedSubject> {
+    subjects_in(&platform::data_dir())
+}
+
+/// Deletes the downloaded documents of one subject.
+#[uniffi::export]
+pub fn remove_downloaded_subject(id: String) -> Result<(), LumusError> {
+    remove_subject(&platform::data_dir(), &id)
+}
+
+#[test]
+fn wipe_and_sizes_use_only_the_given_dirs() {
+    let root = std::env::temp_dir().join(format!("lumus-account-{}", std::process::id()));
+    let (data, config) = (root.join("data"), root.join("config"));
+    let _ = fs::remove_dir_all(&root);
+    let course = data.join("materials/hcmus/7/42/abc");
+    fs::create_dir_all(&course).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    fs::create_dir_all(data.join("school")).unwrap();
+    fs::write(course.join("a.pdf"), [0u8; 1500]).unwrap();
+    fs::write(data.join("materials/hcmus/courses.json"), r#"[{}, [{"id":42,"name":"Giải tích"}]]"#).unwrap();
+    for f in ["news-ocr.json", "personal.json", "reminders-hcmus-9.json", "tessdata.keep"] {
+        fs::write(data.join(f), "[]").unwrap();
+    }
+    fs::write(data.join("school/plan.pdf"), "x").unwrap();
+    fs::write(config.join("faculty"), "cntt").unwrap();
+
+    let rows = subjects_in(&data);
+    assert_eq!((rows.len(), rows[0].bytes, rows[0].name.as_str()), (1, 1500, "Giải tích"));
+    assert!(remove_subject(&data, "../x/y").is_err());
+    remove_subject(&data, &rows[0].id).unwrap();
+    assert!(subjects_in(&data).is_empty());
+
+    fs::create_dir_all(&course).unwrap();
+    wipe_local(&data, &config).unwrap();
+    assert!(!data.join("materials").exists() && !data.join("school").exists());
+    for f in ["news-ocr.json", "personal.json", "reminders-hcmus-9.json"] {
+        assert!(!data.join(f).exists(), "{f}");
+    }
+    assert!(!config.join("faculty").exists());
+    assert!(data.join("tessdata.keep").exists());
+    let _ = fs::remove_dir_all(&root);
+}

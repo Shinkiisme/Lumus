@@ -718,7 +718,7 @@ pub(super) enum Action {
     Delete,
 }
 use Action::*;
-pub(super) fn size(n: u64) -> String {
+pub(crate) fn size(n: u64) -> String {
     if n >= 1_048_576 {
         format!("{:.1} MiB", n as f64 / 1_048_576.)
     } else if n >= 1024 {

@@ -135,6 +135,7 @@ Bản Android đang phát triển. Ứng dụng nhớ tab chính gần nhất. K
 - Trong chi tiết deadline, chọn **Nộp bài** để nhập nội dung, chọn tệp, xem lại rồi **Lưu nháp** (khi bài cho phép) hoặc nộp chính thức, dùng cùng kiểm tra và xác nhận như bản desktop. Bài dùng biểu mẫu riêng hoặc FIT `fitnhom` mở bằng **Mở trên Courses**.
 - **Cài đặt → Tuỳ chọn → Tự kiểm tra bản mới** hỏi GitHub Releases mỗi ngày một lần, không gửi thông tin cá nhân. Khi có bản Android mới, Hôm nay hiện thông báo; chạm **Mở trang tải** để mở trang phát hành trong trình duyệt. Lumus không tự tải hay cài. **Kiểm tra ngay** chạy ngay khi cần.
 - **Góp ý và báo lỗi** (Cài đặt → Tuỳ chọn) gửi ghi chú, cách liên hệ tuỳ chọn, phiên bản và máy (bản Android, tên máy) tới nhà phát triển qua Google Forms. Chỉ gửi khi bạn bấm **Gửi**.
+- **Cài đặt → Tài khoản và dữ liệu** có **Đăng xuất tất cả** (giữ tài liệu, việc cá nhân và tin đã lưu) và **Đăng xuất và xoá dữ liệu trên máy**. Lệnh sau xoá phiên Courses và Google, tài liệu đã tải, PDF của trường, bộ nhớ đệm OCR, thông báo, việc cá nhân và thiết lập học tập, rồi đưa ứng dụng về màn hình thiết lập. Lịch trên Google và bài trên Courses vẫn còn. **Tài liệu đã tải** liệt kê dung lượng theo môn, **Xoá tất cả** cạnh môn để xoá bản tải.
 
 ## Bắt đầu
 
