@@ -18,6 +18,14 @@ mod tests {
         };
         assert!(b.identify("2").is_err());
         assert!(b.identify("").is_err());
+        let mut switched = Book {
+            account: "1".into(),
+            detached: true,
+            ..Default::default()
+        };
+        assert!(switched.identify("2").is_ok());
+        assert_eq!(switched.account, "2");
+        assert!(!switched.detached);
     }
     #[test]
     fn upgrade_keeps_only_linked_calendar() {
@@ -139,7 +147,7 @@ impl RowData {
         let Ok(mut end) = self.end.get(..10).unwrap_or_default().parse::<NaiveDate>() else {
             return vec![];
         };
-        if self.end.len() == 10 || self.end.ends_with("T00:00:00") {
+        if (self.end.len() == 10 || self.end.ends_with("T00:00:00")) && end > start {
             end -= Span::days(1);
         }
         let from = start.max(now - chrono::Days::new(DAYS_BACK));
@@ -150,7 +158,11 @@ impl RowData {
         if self.start.len() == 10 {
             "Cả ngày".into()
         } else {
-            format!("{}–{}", &self.start[11..16], &self.end[11..16])
+            format!(
+                "{}–{}",
+                self.start.get(11..16).unwrap_or(""),
+                self.end.get(11..16).unwrap_or("")
+            )
         }
     }
     pub(super) fn body(&self) -> Result<Value> {
@@ -230,8 +242,15 @@ fn parse(v: &Value, calendar: &str) -> Result<RowData> {
 }
 impl Book {
     fn identify(&mut self, id: &str) -> Result<()> {
-        if id.is_empty() || (!self.account.is_empty() && self.account != id) {
+        if id.is_empty() {
             return Err("Hãy chọn lại đúng tài khoản Google đã liên kết.");
+        }
+        if !self.account.is_empty() && self.account != id {
+            if self.detached && self.pending.is_empty() {
+                *self = Self::default();
+            } else {
+                return Err("Hãy chọn lại đúng tài khoản Google đã liên kết.");
+            }
         }
         self.account = id.into();
         Ok(())
@@ -274,7 +293,12 @@ pub(super) fn options(s: &State) -> Vec<(String, String)> {
     if s.calendar.is_empty() {
         for (idx, id) in b.targets.iter().enumerate() {
             let name = b.name(id);
-            let dup = b.targets.iter().filter(|other| b.name(other) == name).count() > 1;
+            let dup = b
+                .targets
+                .iter()
+                .filter(|other| b.name(other) == name)
+                .count()
+                > 1;
             let label = if dup {
                 format!("Dùng {name} ({})", idx + 1)
             } else {

@@ -172,9 +172,13 @@ impl Flow {
             self.snapshot = Some(s);
             return;
         }
-        if self.draft.text.is_empty() {
+        let retrying = self.snapshot.is_some();
+        if retrying {
+            self.draft.remove.retain(|n| s.files.contains(n));
+        } else if self.draft.text.is_empty() {
             self.draft.text = s.text.clone().unwrap_or_default();
-        } else if !s.allow_text {
+        }
+        if !s.allow_text && !self.draft.text.is_empty() {
             self.error = Some("Bài này không nhận văn bản. Hãy chọn tệp trên máy.");
             self.draft.text.clear();
         }
@@ -221,12 +225,7 @@ impl Flow {
                 self.error = Some("Tên tệp trùng. Hãy bỏ tệp cũ trước nếu muốn thay.");
                 return;
             }
-            if !s.extensions.is_empty()
-                && !s
-                    .extensions
-                    .split([',', ' ', ';'])
-                    .any(|ext| ext == "*" || (ext.starts_with('.') && lower.ends_with(&ext.to_lowercase())))
-            {
+            if !submission::allows_extension(&s.extensions, &lower) {
                 self.error = Some("Loại tệp không phù hợp. Kiểm tra yêu cầu trên Courses.");
                 return;
             }
@@ -239,7 +238,10 @@ impl Flow {
                 return;
             }
             let len = meta.len();
-            if len == 0 || (s.max_bytes > 0 && len > s.max_bytes) || total_bytes + len > 128 * 1024 * 1024 {
+            if len == 0
+                || (s.max_bytes > 0 && len > s.max_bytes)
+                || total_bytes + len > 128 * 1024 * 1024
+            {
                 self.error = Some("Tệp trống hoặc vượt giới hạn dung lượng.");
                 return;
             }
@@ -380,10 +382,25 @@ impl App {
                 if matches!(f.phase, Phase::Done(..))
                     && f.snapshot.as_ref().is_some_and(Snapshot::can_edit) =>
             {
-                f.phase = Phase::Edit;
+                if f.ticket.as_ref().is_some_and(|t| !t.valid()) {
+                    f.ticket = None;
+                }
+                f.draft.text = f.editor.text();
+                let next_id = Arc::new(());
+                f.id = next_id.clone();
+                f.phase = Phase::Loading;
                 f.consent = Consent::default();
                 f.error = None;
                 f.confirm_back = false;
+                let (site, assign_id) = f.item.key();
+                if self.preview {
+                    f.load(Ok(Box::new(submission::mock(site, assign_id))));
+                } else {
+                    return worker(
+                        move || submission::inspect(site, assign_id).map(Box::new),
+                        move |s| msg(Action::Loaded(next_id.clone(), s)),
+                    );
+                }
             }
             Loaded(tag, r) if Arc::ptr_eq(&tag, &id) && matches!(f.phase, Phase::Loading) => {
                 f.load(r);
@@ -416,13 +433,7 @@ impl App {
                 let exts: Vec<String> = f
                     .snapshot
                     .as_ref()
-                    .map(|s| {
-                        s.extensions
-                            .split([',', ' ', ';'])
-                            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
-                            .filter(|e| !e.is_empty() && e != "*")
-                            .collect()
-                    })
+                    .map(|s| submission::dialog_extensions(&s.extensions))
                     .unwrap_or_default();
                 return worker(
                     move || {
@@ -1004,12 +1015,8 @@ impl Flow {
                         container(
                             row![
                                 icon("alert", 16, p.blue),
-                                label(
-                                    "Bài này không cho sửa nội dung trên Courses.",
-                                    14,
-                                    p.ink
-                                )
-                                .width(Fill)
+                                label("Bài này không cho sửa nội dung trên Courses.", 14, p.ink)
+                                    .width(Fill)
                             ]
                             .align_y(Center)
                             .spacing(8),
@@ -1144,9 +1151,10 @@ impl Flow {
                                 .on_action(|a| msg(Action::Edit(a))),
                         );
                     } else if !self.draft.text.trim().is_empty() {
-                        content = content
-                            .push(title)
-                            .push(p.body(label(&self.draft.text, 15, p.muted)));
+                        content =
+                            content
+                                .push(title)
+                                .push(p.body(label(&self.draft.text, 15, p.muted)));
                     }
                 }
                 if self.confirm_back {
@@ -1162,7 +1170,12 @@ impl Flow {
                         ));
                     }
                     let ready = s.can_submit();
-                    foot = foot.push(when_ready(p, "Xem lại bài nộp", ready, Action::Review(false)));
+                    foot = foot.push(when_ready(
+                        p,
+                        "Xem lại bài nộp",
+                        ready,
+                        Action::Review(false),
+                    ));
                 }
             }
             (Review(review), Some(s)) => {
@@ -1203,7 +1216,11 @@ impl Flow {
                 }
                 content = content.push(p.body(changes));
                 let slots = consent_slots(s, review);
-                let alt = if cfg!(target_os = "macos") { "⌥" } else { "Alt+" };
+                let alt = if cfg!(target_os = "macos") {
+                    "⌥"
+                } else {
+                    "Alt+"
+                };
                 for (idx, slot) in slots.iter().enumerate() {
                     let key_num = (idx + 1) as u8;
                     if *slot == ConsentSlot::Statement
@@ -1260,11 +1277,7 @@ impl Flow {
                     && (!review.overwrites || self.consent.overwrite)
                     && (s.statement.is_none() || self.consent.statement);
                 if !ready {
-                    foot = foot.push(label(
-                        "Tích đủ các mục xác nhận để tiếp tục",
-                        13,
-                        p.muted,
-                    ));
+                    foot = foot.push(label("Tích đủ các mục xác nhận để tiếp tục", 13, p.muted));
                 }
                 foot = foot
                     .push(p.text_action(label("Sửa lại", 14, p.ink), msg(Action::Back)))
@@ -1284,15 +1297,16 @@ impl Flow {
                     )
                     .padding(16)
                     .width(Fill)
-                    .style(move |_| panel(bg, 12).border(border::rounded(12).width(1).color(p.line))),
+                    .style(move |_| {
+                        panel(bg, 12).border(border::rounded(12).width(1).color(p.line))
+                    }),
                 );
                 if *kind != DoneKind::Success
                     && self.snapshot.as_ref().is_some_and(Snapshot::can_edit)
                 {
-                    foot = foot.push(p.text_action(
-                        label("Quay lại sửa", 14, p.blue),
-                        msg(Action::RetryEdit),
-                    ));
+                    foot = foot.push(
+                        p.text_action(label("Quay lại sửa", 14, p.blue), msg(Action::RetryEdit)),
+                    );
                 }
                 if !preview && self.snapshot.is_some() {
                     foot = foot.push(

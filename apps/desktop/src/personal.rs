@@ -136,6 +136,58 @@ fn path() -> std::path::PathBuf {
     platform::data_dir().join("personal.json")
 }
 const ERROR: &str = "Không đọc hoặc lưu được việc cá nhân. Dữ liệu cũ được giữ nguyên.";
+pub(crate) fn lock() -> Result<fs::File> {
+    let dir = platform::data_dir();
+    fs::create_dir_all(&dir).map_err(|_| ERROR)?;
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("personal.lock"))
+        .map_err(|_| ERROR)?;
+    for attempt in 0..20 {
+        if lock.try_lock().is_ok() {
+            return Ok(lock);
+        }
+        if attempt + 1 < 20 {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    }
+    Err(ERROR)
+}
+// Extracts the first HTTP(S) URL from mixed note text such as "<url> nộp trước 5h".
+fn note_url(note: &str) -> String {
+    note.split_whitespace()
+        .find_map(|raw| {
+            let mut token = raw.trim_end_matches(['.', ',', ';', ':', '!', '?', '"', '\'']);
+            loop {
+                let next = if let Some(rest) = token.strip_prefix('(') {
+                    rest.strip_suffix(')').unwrap_or(rest)
+                } else if let Some(rest) = token.strip_prefix('[') {
+                    rest.strip_suffix(']').unwrap_or(rest)
+                } else if let Some(rest) = token.strip_prefix('<') {
+                    rest.strip_suffix('>').unwrap_or(rest)
+                } else if let Some(rest) = token.strip_prefix('"') {
+                    rest.strip_suffix('"').unwrap_or(rest)
+                } else if let Some(rest) = token.strip_prefix('\'') {
+                    rest.strip_suffix('\'').unwrap_or(rest)
+                } else {
+                    break;
+                };
+                token = next;
+            }
+            for (open, close) in [('(', ')'), ('[', ']'), ('<', '>')] {
+                while token.ends_with(close)
+                    && token.matches(close).count() > token.matches(open).count()
+                {
+                    token = &token[..token.len() - close.len_utf8()];
+                }
+            }
+            token = token.trim_end_matches(['.', ',', ';', ':', '!', '?', '"', '\'']);
+            agenda::browser_url(token)
+        })
+        .unwrap_or_default()
+}
 // The student's own tasks as list items.
 pub(super) fn items() -> Result<Vec<Item>> {
     load()?.iter().map(|e| e.item().ok_or(ERROR)).collect()
@@ -152,7 +204,7 @@ impl Entry {
         let page = if !self.source.is_empty() {
             self.source.clone()
         } else {
-            agenda::browser_url(&self.note).unwrap_or_default()
+            note_url(&self.note)
         };
         let description = if page.is_empty() {
             self.note.clone()
@@ -274,15 +326,29 @@ impl App {
     }
     // Moves a task's deadline and saves the list; false when it could not be saved.
     pub(super) fn move_due(&mut self, id: u64, due: &str) -> bool {
-        let mut entries = self.personal.clone();
+        if self.preview {
+            let Some(e) = self.personal.iter_mut().find(|e| e.id == id) else {
+                return false;
+            };
+            due.clone_into(&mut e.due);
+            self.personal_items();
+            return true;
+        }
+        if self.personal_error {
+            return false;
+        }
+        let Ok(_guard) = lock() else {
+            return false;
+        };
+        let Ok(mut entries) = load() else {
+            return false;
+        };
         let Some(e) = entries.iter_mut().find(|e| e.id == id) else {
             return false;
         };
         due.clone_into(&mut e.due);
-        if !self.preview
-            && (self.personal_error
-                || fs::create_dir_all(platform::data_dir()).is_err()
-                || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap()).is_err())
+        if fs::create_dir_all(platform::data_dir()).is_err()
+            || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap()).is_err()
         {
             return false;
         }
@@ -451,8 +517,7 @@ impl App {
                     form.error = Some(ERROR);
                     return Task::none();
                 }
-                let mut entries = self.personal.clone();
-                entries.retain(|x| x.id != e.id);
+                let mut saved = None;
                 if matches!(a, Save) {
                     e.title = e.title.trim().to_owned();
                     if e.title.is_empty() {
@@ -468,32 +533,53 @@ impl App {
                     if e.id == 0 {
                         e.id = Local::now().timestamp_micros() as u64;
                     }
-                    let mut saved = e.clone();
+                    let mut entry = e.clone();
                     if let Some(n) = &form.news
                         && !n.url.is_empty()
                     {
-                        saved.source.clone_from(&n.url);
-                        saved.topic.clone_from(&n.topic);
-                        saved.note = if saved.note.trim().is_empty() {
+                        entry.source.clone_from(&n.url);
+                        entry.topic.clone_from(&n.topic);
+                        entry.note = if entry.note.trim().is_empty() {
                             n.url.clone()
                         } else {
-                            format!("{} {}", saved.note.trim(), n.url)
+                            format!("{} {}", entry.note.trim(), n.url)
                         };
                     }
-                    entries.push(saved);
+                    saved = Some(entry);
                 }
-                if !self.preview && matches!(a, Delete) && mark_removed(e.id).is_err() {
-                    form.error = Some(ERROR);
-                    return Task::none();
-                }
-                if !self.preview
-                    && (fs::create_dir_all(platform::data_dir()).is_err()
-                        || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap())
-                            .is_err())
-                {
-                    form.error = Some(ERROR);
-                    return Task::none();
-                }
+                let id = e.id;
+                let entries = if self.preview {
+                    let mut entries = self.personal.clone();
+                    entries.retain(|x| x.id != id);
+                    if let Some(entry) = saved {
+                        entries.push(entry);
+                    }
+                    entries
+                } else {
+                    let Ok(_guard) = lock() else {
+                        form.error = Some(ERROR);
+                        return Task::none();
+                    };
+                    let Ok(mut entries) = load() else {
+                        form.error = Some(ERROR);
+                        return Task::none();
+                    };
+                    entries.retain(|x| x.id != id);
+                    if let Some(entry) = saved {
+                        entries.push(entry);
+                    }
+                    if matches!(a, Delete) && mark_removed(id).is_err() {
+                        form.error = Some(ERROR);
+                        return Task::none();
+                    }
+                    if fs::create_dir_all(platform::data_dir()).is_err()
+                        || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap()).is_err()
+                    {
+                        form.error = Some(ERROR);
+                        return Task::none();
+                    }
+                    entries
+                };
                 self.personal = entries;
                 self.editor = None;
                 self.personal_items();
@@ -808,7 +894,8 @@ impl App {
                     p.danger_btn(label("Xác nhận xoá", 14, p.danger), msg(Delete))
                         .into()
                 } else {
-                    p.text_action(label("Xoá", 14, p.danger), msg(Delete)).into()
+                    p.text_action(label("Xoá", 14, p.danger), msg(Delete))
+                        .into()
                 }
             });
             content = content.push(
@@ -1086,7 +1173,8 @@ pub(super) fn google_update(
     done: bool,
 ) -> Result<()> {
     #[cfg(lumus_mobile)]
-    let _guard = adjust::mobile::lock()?;
+    let _adjust = adjust::mobile::lock()?;
+    let _guard = lock()?;
     let mut entries = load()?;
     if deleted {
         entries.retain(|e| e.id != id);
@@ -1129,4 +1217,21 @@ fn mark_removed(id: u64) -> Result<()> {
 }
 pub(super) fn removed(id: u64) -> Result<bool> {
     removal(id).try_exists().map_err(|_| ERROR)
+}
+
+#[test]
+fn note_url_extracts_first_valid_link_from_mixed_note() {
+    assert_eq!(
+        note_url("https://forms.gle/abc nộp trước 5h"),
+        "https://forms.gle/abc"
+    );
+    assert_eq!(
+        note_url("Nộp tại https://forms.gle/abc"),
+        "https://forms.gle/abc"
+    );
+    assert_eq!(
+        note_url("Xem (https://en.wikipedia.org/wiki/Foo_(bar)), gấp!"),
+        "https://en.wikipedia.org/wiki/Foo_(bar)"
+    );
+    assert_eq!(note_url("chỉ là ghi chú thường"), "");
 }

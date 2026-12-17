@@ -151,8 +151,12 @@ impl App {
         let pinned = self.pins.show && !editing;
         let count = self.pins.list().len();
 
-        let back = (editing && self.alerts.from_settings)
-            .then(|| p.tip(p.square("left", Msg::Alerts(Back)), "Quay lại Cài đặt (Esc)"));
+        let back = (editing && self.alerts.from_settings).then(|| {
+            p.tip(
+                p.square("left", Msg::Alerts(Back)),
+                "Quay lại Cài đặt (Esc)",
+            )
+        });
 
         row![
             back,
@@ -359,15 +363,7 @@ impl App {
                     row![
                         icon(symbol, 16, accent),
                         label(name, 16, mix(p.ink, p.blue, open)).width(Fill),
-                        label(
-                            if on {
-                                summary
-                            } else {
-                                "Đã tắt".into()
-                            },
-                            14,
-                            p.muted
-                        ),
+                        label(if on { summary } else { "Đã tắt".into() }, 14, p.muted),
                         crate::icons::rotated_icon("right", 16, accent, (90. * open).round())
                     ]
                     .align_y(Center)
@@ -433,7 +429,12 @@ impl App {
                                 } else {
                                     &prefs.task_hours
                                 };
-                                times = times.push(chip_with(sub, title, chosen.contains(&h), Hour(exam, h)));
+                                times = times.push(chip_with(
+                                    sub,
+                                    title,
+                                    chosen.contains(&h),
+                                    Hour(exam, h),
+                                ));
                             }
                             body = body.push(inset(times.into())).push(inset(
                                 label(

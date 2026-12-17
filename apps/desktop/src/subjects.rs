@@ -592,6 +592,7 @@ fn save_document(
 ) -> Result<()> {
     let Saved { subject: s, doc } = item;
     let tmp = dir.with_extension(format!("{}.part", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
     fs::create_dir(&tmp).map_err(|_| DISK)?;
     let result = (|| {
         let mut file = fs::File::create_new(doc.file(&tmp)).map_err(|_| DISK)?;
@@ -1282,7 +1283,11 @@ impl State {
         let courses_url = format!("{}/course/view.php?id={}", s.site.url, s.course.id);
         let courses_btn = p
             .btn(
-                label("Mở trên Courses", 14, if preview { p.muted } else { p.blue }),
+                label(
+                    "Mở trên Courses",
+                    14,
+                    if preview { p.muted } else { p.blue },
+                ),
                 Msg::Open(courses_url.clone()),
                 if preview { p.hover } else { p.tint },
             )
@@ -1396,7 +1401,11 @@ impl State {
                                     ),
                                     p.text_action(
                                         label(
-                                            if copied { "Đã sao chép" } else { "Sao chép" },
+                                            if copied {
+                                                "Đã sao chép"
+                                            } else {
+                                                "Sao chép"
+                                            },
                                             13,
                                             if copied { p.muted } else { p.blue },
                                         ),
@@ -1413,12 +1422,13 @@ impl State {
                                         .spacing(8)
                                 ]
                                 .spacing(4);
-                                col = col.push(container(
-                                    contact.map_or_else(
+                                col = col.push(
+                                    container(contact.map_or_else(
                                         || label("Chưa có email", 13, p.muted).into(),
                                         El::from,
-                                    ),
-                                ).padding(padding::left(24)));
+                                    ))
+                                    .padding(padding::left(24)),
+                                );
                                 col.padding(12).into()
                             } else {
                                 let mut line = row![
@@ -1519,7 +1529,10 @@ impl State {
                     } else {
                         p.text_action(
                             label("Tải trên Courses", 13, p.blue),
-                            Msg::Open(doc.url.clone()),
+                            Msg::Open(
+                                doc.url
+                                    .replace("/webservice/pluginfile.php/", "/pluginfile.php/"),
+                            ),
                         )
                         .into()
                     };
@@ -1687,10 +1700,7 @@ impl App {
                     msg(SelectAllOld),
                     true,
                 ))
-                .push(p.text_action(
-                    label("Giữ lại tất cả", 14, p.ink),
-                    msg(FinishReview(false)),
-                ))
+                .push(p.text_action(label("Giữ lại tất cả", 14, p.ink), msg(FinishReview(false))))
                 .push(box_btn(
                     format!("Xoá {count} tệp ({})", size(bytes)),
                     p.danger,
@@ -1707,10 +1717,7 @@ impl App {
                 p.ink,
             ));
             foot = foot
-                .push(p.text_action(
-                    label("Giữ lại tất cả", 14, p.ink),
-                    msg(FinishReview(false)),
-                ))
+                .push(p.text_action(label("Giữ lại tất cả", 14, p.ink), msg(FinishReview(false))))
                 .push(box_btn("Xem và xoá".into(), p.blue, msg(Review), true));
         }
         if let Some(error) = state.review_error {

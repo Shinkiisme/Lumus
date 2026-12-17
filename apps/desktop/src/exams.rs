@@ -80,16 +80,20 @@ pub(super) fn plan_link(program: &str) -> Option<String> {
         .and_then(|(link, _)| news::pdf::target(link))
 }
 fn school_page(url: &str) -> Result<String> {
+    const LIMIT: usize = 2_000_000;
     let response = crate::client()?.get(url).send().map_err(|_| NETWORK)?;
     if !response.status().is_success() {
         return Err(NETWORK);
     }
-    let mut html = String::new();
+    let mut buf = Vec::new();
     response
-        .take(2_000_001)
-        .read_to_string(&mut html)
+        .take(LIMIT as u64 + 1)
+        .read_to_end(&mut buf)
         .map_err(|_| NETWORK)?;
-    Ok(html)
+    if buf.len() > LIMIT {
+        return Err(NETWORK);
+    }
+    String::from_utf8(buf).map_err(|_| NETWORK)
 }
 // Every "Chương trình đào tạo" post of the school: one per intake year, newest first.
 const CURRICULA: &str = "https://hcmus.edu.vn/tag/chuong-trinh-dao-tao/";
@@ -117,7 +121,7 @@ fn pick_curriculum_post(html: &str, year: i32) -> Option<String> {
     })
 }
 fn plain(html: &str) -> String {
-    let mut depth = 0;
+    let mut depth: i32 = 0;
     html.chars()
         .filter(|c| match c {
             '<' => {
@@ -125,7 +129,7 @@ fn plain(html: &str) -> String {
                 false
             }
             '>' => {
-                depth -= 1;
+                depth = (depth - 1).max(0);
                 false
             }
             _ => depth == 0,
@@ -309,7 +313,28 @@ fn parse(bytes: &[u8]) -> Vec<(String, Exam)> {
 type Schedule = BTreeMap<(String, bool), Vec<Exam>>;
 // The announcement page that listed each course's exam, by course code and midterm flag.
 type Pages = BTreeMap<(String, bool), String>;
-fn public(faculty: &str, program: &str) -> Result<(Term, Schedule, Pages)> {
+type PickedArticles = (Term, Option<Term>, Vec<(Url, u32, String)>);
+
+fn pick_articles(
+    articles: &[(Term, String, Url, u32)],
+    faculty: &str,
+    program: &str,
+) -> Option<PickedArticles> {
+    let matching: Vec<_> = articles
+        .iter()
+        .filter(|(_, name, _, _)| applies(name, faculty, program))
+        .collect();
+    let latest = matching.iter().map(|a| a.0).max()?;
+    let prev = matching.iter().map(|a| a.0).filter(|&s| s < latest).max();
+    let selected = matching
+        .into_iter()
+        .filter(|a| a.0 == latest || Some(a.0) == prev)
+        .map(|(_, name, url, id)| (url.clone(), *id, name.clone()))
+        .collect();
+    Some((latest, prev, selected))
+}
+
+fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>, Schedule, Pages)> {
     let http = Client::builder()
         .timeout(Duration::from_secs(25))
         .redirect(Policy::custom(|a| {
@@ -341,12 +366,12 @@ fn public(faculty: &str, program: &str) -> Result<(Term, Schedule, Pages)> {
             Some((title(&name)?, name, url, id))
         })
         .collect();
-    let latest = articles.iter().map(|a| a.0).max().ok_or(NONE)?;
+    let (latest, prev, selected) = pick_articles(&articles, faculty, program).ok_or(NONE)?;
     let mut schedule = Schedule::new();
     let mut pages = Pages::new();
     let mut visited = BTreeSet::new();
-    for (semester, name, url, id) in articles {
-        if semester != latest || !applies(&name, faculty, program) || !visited.insert(id) {
+    for (url, id, name) in selected {
+        if !visited.insert(id) {
             continue;
         }
         let article = html(url.clone())?;
@@ -386,6 +411,12 @@ fn public(faculty: &str, program: &str) -> Result<(Term, Schedule, Pages)> {
         rows.sort();
         rows.dedup()
     }
+    Ok((latest, prev, schedule, pages))
+}
+
+#[allow(dead_code)]
+fn public(faculty: &str, program: &str) -> Result<(Term, Schedule, Pages)> {
+    let (latest, _, schedule, pages) = public_with_prev(faculty, program)?;
     Ok((latest, schedule, pages))
 }
 
@@ -597,7 +628,11 @@ fn choices_path() -> std::path::PathBuf {
 // A pending background save must not recreate a directory after uninstall.
 pub(super) static STOPPED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 pub(super) fn stop_saves() {
-    *STOPPED.lock().unwrap() = true;
+    *STOPPED.lock().unwrap_or_else(|e| e.into_inner()) = true;
+}
+#[allow(dead_code)]
+pub(super) fn resume_saves() {
+    *STOPPED.lock().unwrap_or_else(|e| e.into_inner()) = false;
 }
 
 // Serialize saves so a quick second edit cannot be overwritten by the first.
@@ -607,9 +642,9 @@ fn queue_save(write: impl FnOnce() + Send + 'static) {
         let (tx, rx) = std::sync::mpsc::channel::<Write>();
         std::thread::spawn(move || {
             for write in rx {
-                let stopped = STOPPED.lock().unwrap();
+                let stopped = STOPPED.lock().unwrap_or_else(|e| e.into_inner());
                 if *stopped {
-                    break;
+                    continue;
                 }
                 write();
             }
@@ -749,26 +784,33 @@ pub(super) fn course_dates(sites: Vec<Site>, terms: &[Term]) -> Vec<BTreeMap<Str
 fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bool)> {
     let http = client()?;
     let ((courses, signed, failed), schedule) = std::thread::scope(|scope| {
-        let public = scope.spawn(|| public(faculty, program));
+        let public = scope.spawn(|| public_with_prev(faculty, program));
         (courses(&http, sites), public.join().unwrap())
     });
     if !signed {
         return Err(if failed { NETWORK } else { LOGIN });
     }
-    let (semester, mut schedule, mut pages) = schedule?;
+    let (semester, prev, mut schedule, mut pages) = schedule?;
     let now = Local::now();
     let mut enrolled = BTreeMap::new();
     for c in courses {
-        let Some((code, class)) = enrollment(
-            c["shortname"].as_str().unwrap_or_default(),
-            c["startdate"].as_i64().unwrap_or_default(),
-            now.timestamp(),
-            semester,
-        ) else {
-            continue;
-        };
+        let short = c["shortname"].as_str().unwrap_or_default();
+        let start = c["startdate"].as_i64().unwrap_or_default();
+        let (term, code, class) =
+            if let Some((code, class)) = enrollment(short, start, now.timestamp(), semester) {
+                (semester, code, class)
+            } else if let Some(prev) = prev
+                && let Some((code, class)) = enrollment(short, start, now.timestamp(), prev)
+                && schedule.iter().any(|((c, _), rows)| {
+                    c == &code && rows.iter().any(|r| r.at >= now.naive_local())
+                })
+            {
+                (prev, code, class)
+            } else {
+                continue;
+            };
         let name = reminders::html_text(c["fullname"].as_str().unwrap_or(&code));
-        let (_, guesses) = enrolled.entry(code).or_insert((name, vec![]));
+        let (_, guesses) = enrolled.entry((term, code)).or_insert((name, vec![]));
         if !class.is_empty() {
             guesses.push(class)
         }
@@ -777,8 +819,8 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
         .iter()
         .any(|((_, mid), rows)| *mid && rows.iter().any(|r| r.at >= now.naive_local()));
     let mut slots = vec![];
-    for (code, (name, guesses)) in enrolled {
-        let key = format!("{}-{}-{code}", semester.0, semester.1);
+    for ((term, code), (name, guesses)) in enrolled {
+        let key = format!("{}-{}-{code}", term.0, term.1);
         for mid in [true, false] {
             let rows = schedule.remove(&(code.clone(), mid)).unwrap_or_default();
             let page = pages.remove(&(code.clone(), mid)).unwrap_or_default();
@@ -999,7 +1041,7 @@ impl State {
             let mut parts = key.split('-');
             term(parts.next()?, parts.next()?)
         };
-        let Some(current) = self.slots.first().and_then(|s| semester(&s.key)) else {
+        let Some(current) = self.slots.iter().filter_map(|s| semester(&s.key)).min() else {
             return false;
         };
         let before = self.choices.len();
@@ -1509,7 +1551,8 @@ impl App {
                     actions = actions.push(action("Đóng", p.blue, CLEAR, toggle.clone()));
                 } else {
                     if choices {
-                        actions = actions.push(action("Chọn ca thi", p.blue, p.next, toggle.clone()));
+                        actions =
+                            actions.push(action("Chọn ca thi", p.blue, p.next, toggle.clone()));
                     }
                     actions = actions
                         .push(if separate {
@@ -1620,14 +1663,10 @@ impl App {
                             .padding([8, 12])
                             .width(Fill)
                             .style(move |_, s| {
-                                let hovered = matches!(
-                                    s,
-                                    button::Status::Hovered | button::Status::Pressed
-                                );
+                                let hovered =
+                                    matches!(s, button::Status::Hovered | button::Status::Pressed);
                                 button::Style {
-                                    background: Some(
-                                        if hovered { p.hover } else { bg }.into(),
-                                    ),
+                                    background: Some(if hovered { p.hover } else { bg }.into()),
                                     text_color: p.ink,
                                     border: if first {
                                         border::rounded(8).width(1.5).color(p.blue)
@@ -1640,8 +1679,11 @@ impl App {
                         card = card.push(btn);
                     }
                     let editor_actions = row![
-                        (!separate)
-                            .then(|| p.btn(label("Thi riêng", 14, p.blue), choose("@".into()), p.next)),
+                        (!separate).then(|| p.btn(
+                            label("Thi riêng", 14, p.blue),
+                            choose("@".into()),
+                            p.next
+                        )),
                         p.btn(
                             label(
                                 if slot.mid {
@@ -2514,6 +2556,44 @@ mod tests {
             ),
         ];
         assert_eq!(state.page_for(&[]), SOURCE);
+    }
+    #[test]
+    fn plain_ignores_stray_angle_brackets_and_picks_program_semesters() {
+        assert_eq!(plain("<p>A -> B <a href=\"x\">CNTT</a></p>"), "A - B CNTT");
+        let url = |id| Url::parse(&format!("{SOURCE}/{id}-test")).unwrap();
+        let articles = vec![
+            (
+                (2627, 2),
+                normalize("Lịch thi giữa kỳ HK2/26-27 CT đề án khoa Hóa"),
+                url(1),
+                1,
+            ),
+            (
+                (2627, 2),
+                normalize("Lịch thi giữa kỳ sớm HK2/26-27 chính quy"),
+                url(2),
+                2,
+            ),
+            (
+                (2627, 1),
+                normalize("Lịch thi cuối kỳ sớm HK1/26-27 chính quy"),
+                url(3),
+                3,
+            ),
+            (
+                (2526, 3),
+                normalize("Lịch thi HK3/25-26 chính quy"),
+                url(4),
+                4,
+            ),
+        ];
+        // CLC only sees its matching semester even when another faculty/program has HK2.
+        assert!(pick_articles(&articles, "cntt", "clc").is_none());
+        // Standard programme picks HK2 + preceding HK1, excluding Hoa de an and HK3.
+        let (latest, prev, picked) = pick_articles(&articles, "cntt", "chuan").unwrap();
+        assert_eq!((latest, prev), ((2627, 2), Some((2627, 1))));
+        let ids: Vec<u32> = picked.into_iter().map(|(_, id, _)| id).collect();
+        assert_eq!(ids, [2, 3]);
     }
     #[test]
     #[ignore]

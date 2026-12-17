@@ -31,7 +31,15 @@ fn history_file(name: &str) -> bool {
 
 /// The files of a sign-out of every site: exam snapshots, and the notices of Courses and exams.
 fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
-    for f in ["items.json", "exams.json", "exam-check.json", "exam-alerts.json", "last-check", "agenda.json", "google-calendar.json"] {
+    for f in [
+        "items.json",
+        "exams.json",
+        "exam-check.json",
+        "exam-alerts.json",
+        "last-check",
+        "agenda.json",
+        "google-calendar.json",
+    ] {
         remove_file(&data.join(f))?;
     }
     remove_file(&config.join("exam-choices.json"))?;
@@ -42,7 +50,8 @@ fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
         notes.retain(|n| {
             !(n.1.contains("thi")
                 || SITES.iter().any(|s| {
-                    n.3.starts_with(&format!("{}/", s.url)) || n.2.starts_with(&format!("{} · ", s.name))
+                    n.3.starts_with(&format!("{}/", s.url))
+                        || n.2.starts_with(&format!("{} · ", s.name))
                 }))
         });
         reminders::save(&path, &serde_json::to_vec(&notes).map_err(|_| ERROR)?)?;
@@ -54,16 +63,37 @@ fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
 fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
     forget_account(data, config)?;
     for f in [
-        "notices.json", "pinned.json", "personal.json", "personal-alerts.json", "news.json", "news-ocr.json",
-        "news-front.json", "news-alerts.json", "news-saved.json", "news-ignored.json", "portal.json", "ended.json",
-        "lesson-changes.json", "intake.json", "lesson-proposals.json", "pending-adjust.json",
+        "notices.json",
+        "pinned.json",
+        "personal.json",
+        "personal-alerts.json",
+        "news.json",
+        "news-ocr.json",
+        "news-front.json",
+        "news-alerts.json",
+        "news-saved.json",
+        "news-ignored.json",
+        "portal.json",
+        "ended.json",
+        "lesson-changes.json",
+        "intake.json",
+        "lesson-proposals.json",
+        "pending-adjust.json",
     ] {
         remove_file(&data.join(f))?;
     }
     for d in ["materials", "school", "removed-tasks", "portal-webview"] {
         remove_dir(&data.join(d))?;
     }
-    for f in ["read.json", "faculty", "major", "program", "alerts.json", "off", "sync-minutes"] {
+    for f in [
+        "read.json",
+        "faculty",
+        "major",
+        "program",
+        "alerts.json",
+        "off",
+        "sync-minutes",
+    ] {
         remove_file(&config.join(f))?;
     }
     for entry in fs::read_dir(data).into_iter().flatten().flatten() {
@@ -87,7 +117,9 @@ fn sign_out_everywhere() -> Result<(), LumusError> {
         failed |= crate::login::logout(site).is_err();
     }
     if failed {
-        return Err("Không xoá được một hoặc nhiều mã đăng nhập. Kiểm tra kho khoá của Android.".into());
+        return Err(
+            "Không xoá được một hoặc nhiều mã đăng nhập. Kiểm tra kho khoá của Android.".into(),
+        );
     }
     Ok(())
 }
@@ -124,27 +156,43 @@ pub struct DownloadedSubject {
 }
 
 fn tree_bytes(dir: &Path) -> u64 {
-    fs::read_dir(dir).into_iter().flatten().flatten().map(|e| {
-        let Ok(m) = e.metadata() else { return 0 };
-        if m.is_dir() { tree_bytes(&e.path()) } else { m.len() }
-    }).sum()
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| {
+            let Ok(m) = e.metadata() else { return 0 };
+            if m.is_dir() {
+                tree_bytes(&e.path())
+            } else {
+                m.len()
+            }
+        })
+        .sum()
 }
 
 fn subjects_in(data: &Path) -> Vec<DownloadedSubject> {
     let mut rows = vec![];
     let dirs = |p: &Path| -> Vec<_> {
-        fs::read_dir(p).into_iter().flatten().flatten()
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).collect()
+        fs::read_dir(p)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .collect()
     };
     for site in dirs(&data.join("materials")) {
         let site_name = site.file_name().to_string_lossy().into_owned();
         // `courses.json` caches the subject names of the last online list.
-        let names: std::collections::HashMap<u64, String> = fs::read(site.path().join("courses.json")).ok()
-            .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
-            .and_then(|v| v[1].as_array().cloned())
-            .unwrap_or_default().iter()
-            .filter_map(|c| Some((c["id"].as_u64()?, c["name"].as_str()?.to_owned())))
-            .collect();
+        let names: std::collections::HashMap<u64, String> =
+            fs::read(site.path().join("courses.json"))
+                .ok()
+                .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+                .and_then(|v| v[1].as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|c| Some((c["id"].as_u64()?, c["name"].as_str()?.to_owned())))
+                .collect();
         for owner in dirs(&site.path()) {
             for course in dirs(&owner.path()) {
                 let bytes = tree_bytes(&course.path());
@@ -153,9 +201,19 @@ fn subjects_in(data: &Path) -> Vec<DownloadedSubject> {
                     continue;
                 }
                 rows.push(DownloadedSubject {
-                    id: format!("{site_name}/{}/{folder}", owner.file_name().to_string_lossy()),
-                    name: folder.parse().ok().and_then(|n: u64| names.get(&n).cloned()).unwrap_or_else(|| format!("Môn {folder}")),
-                    site: SITES.iter().find(|s| s.key == site_name).map_or(site_name.clone(), |s| s.name.into()),
+                    id: format!(
+                        "{site_name}/{}/{folder}",
+                        owner.file_name().to_string_lossy()
+                    ),
+                    name: folder
+                        .parse()
+                        .ok()
+                        .and_then(|n: u64| names.get(&n).cloned())
+                        .unwrap_or_else(|| format!("Môn {folder}")),
+                    site: SITES
+                        .iter()
+                        .find(|s| s.key == site_name)
+                        .map_or(site_name.clone(), |s| s.name.into()),
                     bytes,
                     size: crate::ui::subjects::size(bytes),
                 });
@@ -169,7 +227,11 @@ fn subjects_in(data: &Path) -> Vec<DownloadedSubject> {
 fn remove_subject(data: &Path, id: &str) -> Result<(), LumusError> {
     let parts: Vec<&str> = id.split('/').collect();
     // Plain names only: an id must never climb out of `materials`.
-    if parts.len() != 3 || parts.iter().any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\')) {
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\'))
+    {
         return Err("Môn học không hợp lệ.".into());
     }
     remove_dir(&data.join("materials").join(parts.join("/")))
@@ -199,15 +261,27 @@ fn wipe_and_sizes_use_only_the_given_dirs() {
     fs::create_dir_all(&config).unwrap();
     fs::create_dir_all(data.join("school")).unwrap();
     fs::write(course.join("a.pdf"), [0u8; 1500]).unwrap();
-    fs::write(data.join("materials/hcmus/courses.json"), r#"[{}, [{"id":42,"name":"Giải tích"}]]"#).unwrap();
-    for f in ["news-ocr.json", "personal.json", "reminders-hcmus-9.json", "tessdata.keep"] {
+    fs::write(
+        data.join("materials/hcmus/courses.json"),
+        r#"[{}, [{"id":42,"name":"Giải tích"}]]"#,
+    )
+    .unwrap();
+    for f in [
+        "news-ocr.json",
+        "personal.json",
+        "reminders-hcmus-9.json",
+        "tessdata.keep",
+    ] {
         fs::write(data.join(f), "[]").unwrap();
     }
     fs::write(data.join("school/plan.pdf"), "x").unwrap();
     fs::write(config.join("faculty"), "cntt").unwrap();
 
     let rows = subjects_in(&data);
-    assert_eq!((rows.len(), rows[0].bytes, rows[0].name.as_str()), (1, 1500, "Giải tích"));
+    assert_eq!(
+        (rows.len(), rows[0].bytes, rows[0].name.as_str()),
+        (1, 1500, "Giải tích")
+    );
     assert!(remove_subject(&data, "../x/y").is_err());
     remove_subject(&data, &rows[0].id).unwrap();
     assert!(subjects_in(&data).is_empty());

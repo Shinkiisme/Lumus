@@ -112,7 +112,12 @@ enum Msg {
     ReadPinned(usize),
     SyncEvery(u32),
     // None opens the Portal window; Some carries what it read.
-    Portal(Option<(std::sync::Arc<std::sync::atomic::AtomicBool>, Result<portal::Data>)>),
+    Portal(
+        Option<(
+            std::sync::Arc<std::sync::atomic::AtomicBool>,
+            Result<portal::Data>,
+        )>,
+    ),
     PortalCancel,
     Adjust(adjust::Action),
     #[cfg(debug_assertions)]
@@ -583,13 +588,13 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                         {
                             Some(Msg::ChooseSuggestion)
                         }
-                        keyboard::Key::Named(keyboard::key::Named::Escape) => Some(
-                            if status == event::Status::Ignored {
+                        keyboard::Key::Named(keyboard::key::Named::Escape) => {
+                            Some(if status == event::Status::Ignored {
                                 Msg::Escape
                             } else {
                                 Msg::Unfocus
-                            },
-                        ),
+                            })
+                        }
                         keyboard::Key::Character("/") if status == event::Status::Ignored => {
                             Some(Msg::Focus)
                         }
@@ -1928,10 +1933,7 @@ impl App {
                 let task = self.google_action(action);
                 if self.guide.step == 4
                     && connecting
-                    && self
-                        .google
-                        .as_ref()
-                        .is_some_and(|s| !s.calendar.is_empty())
+                    && self.google.as_ref().is_some_and(|s| !s.calendar.is_empty())
                     && !self.google_busy
                     && self.google_error.is_none()
                 {
@@ -1990,7 +1992,9 @@ impl App {
                 return Task::none();
             }
             Msg::Escape
-                if self.page == Page::Agenda && self.section == EXAMS && self.exams.cancel_edit() =>
+                if self.page == Page::Agenda
+                    && self.section == EXAMS
+                    && self.exams.cancel_edit() =>
             {
                 return Task::none();
             }
@@ -2506,12 +2510,7 @@ fn bucket(i: &Item) -> Status {
         i.status
     }
 }
-fn filter_button(
-    p: Colors,
-    name: String,
-    on: bool,
-    msg: Msg,
-) -> widget::Button<'static, Msg> {
+fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> widget::Button<'static, Msg> {
     let mut c = p;
     if !on {
         c.hover = c.hover.scale_alpha(0.55);
@@ -2539,7 +2538,12 @@ fn segmented_sized(
     let dark = p.dark();
     let track_bg = (if dark { p.bar } else { p.hover }).scale_alpha(p.ink.a);
     let active_bg = (if dark { color!(0x353945) } else { p.paper }).scale_alpha(p.ink.a);
-    let active_edge = (if dark { p.rule.scale_alpha(0.5) } else { p.rule }).scale_alpha(p.ink.a);
+    let active_edge = (if dark {
+        p.rule.scale_alpha(0.5)
+    } else {
+        p.rule
+    })
+    .scale_alpha(p.ink.a);
     let mut track = Row::new().spacing(2);
     for (name, on, msg) in choices {
         let words =
@@ -2585,8 +2589,11 @@ fn segmented_sized(
     container(track)
         .padding(if small { 2 } else { 3 })
         .style(move |_| {
-            panel(track_bg, if small { 8 } else { 11 })
-                .border(border::rounded(if small { 8 } else { 11 }).width(1).color(p.line))
+            panel(track_bg, if small { 8 } else { 11 }).border(
+                border::rounded(if small { 8 } else { 11 })
+                    .width(1)
+                    .color(p.line),
+            )
         })
         .into()
 }
@@ -2804,9 +2811,7 @@ impl Colors {
             selection: self.selection,
         }
     }
-    pub(super) fn checkbox_style(
-        self,
-    ) -> impl Fn(&Theme, checkbox::Status) -> checkbox::Style {
+    pub(super) fn checkbox_style(self) -> impl Fn(&Theme, checkbox::Status) -> checkbox::Style {
         move |_, status| {
             let (checked, hovered) = match status {
                 checkbox::Status::Active { is_checked } => (is_checked, false),
@@ -3118,7 +3123,11 @@ impl App {
             .size(14)
             .padding(iced::Padding {
                 top: 9.,
-                right: if has_query || !compact_brand { 32. } else { 10. },
+                right: if has_query || !compact_brand {
+                    32.
+                } else {
+                    10.
+                },
                 bottom: 9.,
                 left: 32.,
             })
@@ -3138,8 +3147,12 @@ impl App {
             Some(
                 container(
                     p.tip(
-                        p.btn(icon("close", 12, p.muted), Msg::Search(String::new()), CLEAR)
-                            .padding([4, 5]),
+                        p.btn(
+                            icon("close", 12, p.muted),
+                            Msg::Search(String::new()),
+                            CLEAR,
+                        )
+                        .padding([4, 5]),
                         "Xoá tìm kiếm (Esc)",
                     ),
                 )
@@ -3194,7 +3207,11 @@ impl App {
                     _ => "5",
                 };
                 let tip = if self.compact_tabs() {
-                    let prefix = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+                    let prefix = if cfg!(target_os = "macos") {
+                        "⌘"
+                    } else {
+                        "Ctrl+"
+                    };
                     std::borrow::Cow::Owned(format!("{name} ({prefix}{num})"))
                 } else {
                     std::borrow::Cow::Borrowed(match idx {
@@ -3245,14 +3262,11 @@ impl App {
                     self.notices
                         .iter()
                         .any(|n| !self.read.contains(&notice_key(n)))
-                        .then(|| container(
-                            container(space())
-                                .width(9)
-                                .height(9)
-                                .style(move |_| {
-                                    panel(p.blue, 5).border(border::rounded(5).width(1.5).color(p.bar))
-                                })
-                        )
+                        .then(|| container(container(space()).width(9).height(9).style(
+                            move |_| {
+                                panel(p.blue, 5).border(border::rounded(5).width(1.5).color(p.bar))
+                            }
+                        ))
                         .padding(padding::left(25).top(6)))
                 ],
                 "Thông báo"
@@ -3314,9 +3328,7 @@ impl App {
                 0,
                 if self.width < 740. && !selected {
                     9
-                } else if self.width < 740. {
-                    8
-                } else if !compact && self.width < 1230. {
+                } else if self.width < 740. || (!compact && self.width < 1230.) {
                     8
                 } else if compact && !selected {
                     10
@@ -3697,8 +3709,12 @@ impl App {
             let dark = p.dark();
             let track_bg = (if dark { p.bar } else { p.hover }).scale_alpha(alpha);
             let active_bg = (if dark { color!(0x353945) } else { p.paper }).scale_alpha(alpha);
-            let active_edge =
-                (if dark { p.rule.scale_alpha(0.5) } else { p.rule }).scale_alpha(alpha);
+            let active_edge = (if dark {
+                p.rule.scale_alpha(0.5)
+            } else {
+                p.rule
+            })
+            .scale_alpha(alpha);
             let segment = |name: &'static str, group| {
                 let selected = self.group == group;
                 let words = label(name, 14, if selected { faded.ink } else { faded.muted })
@@ -3711,7 +3727,8 @@ impl App {
                 c.hover = c.hover.scale_alpha(0.55);
                 c.rounded_btn(stack![room, words], msg.clone(), CLEAR, 8)
                     .style(move |_, s| {
-                        let hovered = matches!(s, button::Status::Hovered | button::Status::Pressed);
+                        let hovered =
+                            matches!(s, button::Status::Hovered | button::Status::Pressed);
                         button::Style {
                             background: Some(
                                 if selected {
@@ -4094,7 +4111,13 @@ impl App {
             } else {
                 action("Thử lại", Msg::Reload)
             };
-            self.state_block(p, "alert", "Chưa đồng bộ được", Some(message.clone()), retry)
+            self.state_block(
+                p,
+                "alert",
+                "Chưa đồng bộ được",
+                Some(message.clone()),
+                retry,
+            )
         } else if self.busy {
             self.skeleton(p)
         } else if searching {
@@ -4356,7 +4379,10 @@ impl App {
         if let Some(detail) = second {
             words = words.push(label(detail, 12, p.muted));
         }
-        if let Some(e) = self.portal_error.filter(|_| !self.portal.terms.is_empty() && !self.portal_busy) {
+        if let Some(e) = self
+            .portal_error
+            .filter(|_| !self.portal.terms.is_empty() && !self.portal_busy)
+        {
             words = words.push(label(format!("{e} Dữ liệu cũ vẫn được giữ."), 12, p.danger));
         }
         column![
@@ -4904,9 +4930,13 @@ impl App {
                     "Nhắc hạn và bài mới sẽ hiện ở đây.",
                 )
             };
-            return page
-                .push(space().height(20))
-                .push(self.state_block(p, symbol, heading, Some(hint.into()), None));
+            return page.push(space().height(20)).push(self.state_block(
+                p,
+                symbol,
+                heading,
+                Some(hint.into()),
+                None,
+            ));
         }
         if pinned {
             page = page.push(space().height(4)).push(label(
@@ -5023,7 +5053,8 @@ impl App {
                 let pinned = self.pins.has(notice);
                 let pin = p.tip(
                     p.btn(
-                        container(icon("pin", 16, if pinned { p.blue } else { p.muted })).center(30),
+                        container(icon("pin", 16, if pinned { p.blue } else { p.muted }))
+                            .center(30),
                         Msg::Pins(pin(index)),
                         CLEAR,
                     )
@@ -5286,18 +5317,20 @@ impl App {
             None
         } else {
             let (pill_bg, pill_fg, bold) = if overdue {
-                (mix(p.paper, p.danger, 0.12).scale_alpha(p.ink.a), p.danger, true)
+                (
+                    mix(p.paper, p.danger, 0.12).scale_alpha(p.ink.a),
+                    p.danger,
+                    true,
+                )
             } else if active {
                 (p.tint, p.blue, false)
             } else {
                 (CLEAR, p.muted, false)
             };
             Some(
-                container(
-                    label(remain, 14, pill_fg).font(if bold { BOLD } else { FONT }),
-                )
-                .padding([4, 8])
-                .style(move |_| panel(pill_bg, 8)),
+                container(label(remain, 14, pill_fg).font(if bold { BOLD } else { FONT }))
+                    .padding([4, 8])
+                    .style(move |_| panel(pill_bg, 8)),
             )
         };
         let time = label(
@@ -5401,7 +5434,14 @@ impl App {
                 if end.year() == self.now.year() {
                     format!("{}/{}–{}/{}", m.day(), m.month(), end.day(), end.month())
                 } else {
-                    format!("{}/{}–{}/{}/{}", m.day(), m.month(), end.day(), end.month(), end.year())
+                    format!(
+                        "{}/{}–{}/{}/{}",
+                        m.day(),
+                        m.month(),
+                        end.day(),
+                        end.month(),
+                        end.year()
+                    )
                 }
             } else if m.year() == self.now.year() {
                 format!("Tháng {}", m.month())
@@ -5729,20 +5769,22 @@ impl App {
             };
             let mut actions = row![].align_y(Center).spacing(10);
             if let Some((id, done)) = personal_edit {
-                actions = actions.push(p.btn(
-                    label(
-                        if done {
-                            "Chỉnh sửa"
-                        } else {
-                            "Chỉnh sửa / Hoàn thành"
-                        },
-                        14,
-                        p.blue,
-                    )
-                    .font(BOLD),
-                    Msg::Personal(personal::Action::Edit(id)),
-                    p.next,
-                ));
+                actions = actions.push(
+                    p.btn(
+                        label(
+                            if done {
+                                "Chỉnh sửa"
+                            } else {
+                                "Chỉnh sửa / Hoàn thành"
+                            },
+                            14,
+                            p.blue,
+                        )
+                        .font(BOLD),
+                        Msg::Personal(personal::Action::Edit(id)),
+                        p.next,
+                    ),
+                );
             }
             actions = actions.push(gap());
             if let Some(key) = submit {
@@ -5844,8 +5886,11 @@ impl App {
             .align_y(Center)
             .spacing(6),
             (!left.is_empty()).then(|| {
-                label(left, 14, if overdue { p.danger } else { p.blue })
-                    .font(if overdue { BOLD } else { FONT })
+                label(left, 14, if overdue { p.danger } else { p.blue }).font(if overdue {
+                    BOLD
+                } else {
+                    FONT
+                })
             })
         ]
         .align_x(iced::Right)
@@ -5873,7 +5918,8 @@ impl App {
         } else {
             body = body.push(self.copyable(p));
         }
-        let personal_edit = (i.site == agenda::PERSONAL).then_some((i.id, i.status == Status::Submitted));
+        let personal_edit =
+            (i.site == agenda::PERSONAL).then_some((i.id, i.status == Status::Submitted));
         let link = if i.site == agenda::PERSONAL {
             if !i.page.is_empty() {
                 i.page.clone()

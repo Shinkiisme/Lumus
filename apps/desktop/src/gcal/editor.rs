@@ -87,10 +87,7 @@ impl App {
                 )
                 .font(BOLD)
                 .width(Fill),
-                p.tip(
-                    p.square("close", Msg::Google(Action::Close)),
-                    "Đóng (Esc)"
-                )
+                p.tip(p.square("close", Msg::Google(Action::Close)), "Đóng (Esc)")
             ]
             .align_y(Center)
             .spacing(8)
@@ -119,20 +116,20 @@ impl App {
         let mut actions = row![
             p.text_action(label("Huỷ", 14, p.muted), Msg::Google(Action::Close)),
             if d.deleting {
-                p.danger_btn(label("Xác nhận xoá", 14, p.danger), Msg::Google(Action::Save))
-                    .into()
-            } else {
-                El::from(submission_ui::primary(
-                    p,
-                    "Lưu",
+                p.danger_btn(
+                    label("Xác nhận xoá", 14, p.danger),
                     Msg::Google(Action::Save),
-                ))
+                )
+                .into()
+            } else {
+                El::from(submission_ui::primary(p, "Lưu", Msg::Google(Action::Save)))
             }
         ]
         .align_y(Center)
         .spacing(10);
         if !d.event.id.is_empty() && !d.deleting {
-            actions = actions.push(p.text_action(label("Xoá", 14, p.danger), Msg::Google(Action::Delete)));
+            actions = actions
+                .push(p.text_action(label("Xoá", 14, p.danger), Msg::Google(Action::Delete)));
             if !d.event.link.is_empty() {
                 actions = actions.push(p.text_action(
                     label(

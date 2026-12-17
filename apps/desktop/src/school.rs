@@ -105,6 +105,30 @@ impl Document {
     }
 
     fn fetch(self, dir: &Path, url: String) -> Result<()> {
+        let lock_path = dir.with_extension("lock");
+        if let Some(parent) = lock_path.parent() {
+            fs::create_dir_all(parent).map_err(|_| ERROR)?;
+        }
+        let lock = fs::File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .map_err(|_| ERROR)?;
+        let mut locked = false;
+        for attempt in 0..40 {
+            if lock.try_lock().is_ok() {
+                locked = true;
+                break;
+            }
+            if attempt + 1 < 40 {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        if !locked {
+            return Err(ERROR);
+        }
+        let _guard = lock;
         let path = self.path(dir);
         let meta = dir.join(format!("{}.json", self.kind.name()));
         let previous = fs::read(&meta)
@@ -144,7 +168,7 @@ impl Document {
             modified: get(LAST_MODIFIED),
         };
         let bytes = news::pdf::read_pdf(response, LIMIT).ok_or(ERROR)?;
-        let stopped = exams::STOPPED.lock().unwrap();
+        let stopped = exams::STOPPED.lock().unwrap_or_else(|e| e.into_inner());
         if *stopped {
             return Err(ERROR);
         }
@@ -369,7 +393,8 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), next);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_file(path).unwrap();
-        fs::remove_dir(dir).unwrap();
+        fs::remove_dir(&dir).unwrap();
+        let _ = fs::remove_file(dir.with_extension("lock"));
     }
     #[test]
     #[ignore = "downloads public PDFs to an isolated temporary directory"]
@@ -409,13 +434,17 @@ mod tests {
 #[cfg(lumus_mobile)]
 #[uniffi::export]
 pub fn school_pdf(curriculum: bool) -> std::result::Result<String, crate::api::LumusError> {
-    let year = news::saved_intake();
+    let studies = Studies::saved();
+    let year = news::saved_intake().or_else(|| {
+        let sites = crate::synced_sites(&studies, &crate::saved_off());
+        news::detect(sites).ok().flatten()
+    });
     let kind = if curriculum {
         Kind::Curriculum
     } else {
         Kind::Plan
     };
-    let doc = kind.document(&Studies::saved(), year)?;
+    let doc = kind.document(&studies, year)?;
     let dir = folder();
     let path = doc.path(&dir);
     if let Err(error) = doc.refresh(&dir, true)

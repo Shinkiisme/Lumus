@@ -117,9 +117,7 @@ impl App {
                 }
                 self.enter_page();
             }
-            Action::Kind(_) | Action::Edit(_) | Action::Contact(_)
-                if f.phase == Phase::Sending =>
-            {
+            Action::Kind(_) | Action::Edit(_) | Action::Contact(_) if f.phase == Phase::Sending => {
                 return Task::none();
             }
             Action::Kind(kind) => f.kind = kind,
@@ -130,9 +128,10 @@ impl App {
                         let room = MAX_TEXT.saturating_sub(len);
                         let clipped: String = text.chars().take(room).collect();
                         if !clipped.is_empty() {
-                            f.editor.perform(text_editor::Action::Edit(
-                                text_editor::Edit::Paste(std::sync::Arc::new(clipped)),
-                            ));
+                            f.editor
+                                .perform(text_editor::Action::Edit(text_editor::Edit::Paste(
+                                    std::sync::Arc::new(clipped),
+                                )));
                         }
                         f.truncated = true;
                         f.phase = Phase::Editing;
@@ -180,10 +179,13 @@ impl App {
         let f = &self.feedback;
         let locked = f.phase == Phase::Sending;
         let note = |symbol: &'static str, message: String, color: Color| -> El<'static> {
-            row![icon(symbol, 16, color), label(message, 14, color).width(Fill)]
-                .spacing(8)
-                .align_y(Center)
-                .into()
+            row![
+                icon(symbol, 16, color),
+                label(message, 14, color).width(Fill)
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into()
         };
         let kinds = segmented_sized(
             p,
@@ -203,10 +205,7 @@ impl App {
             ],
         );
         let header = row![
-            p.tip(
-                p.square("left", Msg::Feedback(Action::Close)),
-                "Đóng (Esc)"
-            ),
+            p.tip(p.square("left", Msg::Feedback(Action::Close)), "Đóng (Esc)"),
             label("Góp ý và báo lỗi", 22, p.ink).font(BOLD)
         ]
         .spacing(8)
@@ -243,8 +242,7 @@ impl App {
             .size(14)
             .padding([10, 12])
             .style(p.input_style(false));
-        let ready =
-            !f.editor.text().trim().is_empty() && !locked && !self.preview;
+        let ready = !f.editor.text().trim().is_empty() && !locked && !self.preview;
         let name = if locked { "Đang gửi…" } else { "Gửi" };
         let left = f.editor.text().chars().count();
         let status: El<'static> = match f.phase {
@@ -255,11 +253,9 @@ impl App {
                 format!("Nội dung dán đã bị cắt bớt do vượt quá {MAX_TEXT} ký tự."),
                 self.amber(),
             ),
-            _ if self.preview => {
-                label("Dữ liệu mẫu. Không gửi thật.", 14, p.muted)
-                    .width(Fill)
-                    .into()
-            }
+            _ if self.preview => label("Dữ liệu mẫu. Không gửi thật.", 14, p.muted)
+                .width(Fill)
+                .into(),
             _ if left + 200 >= MAX_TEXT => label(
                 format!("Còn {} ký tự", MAX_TEXT.saturating_sub(left)),
                 14,

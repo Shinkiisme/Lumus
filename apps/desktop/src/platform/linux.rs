@@ -888,7 +888,11 @@ mod activation {
         let thread = std::thread::spawn(move || {
             run_actor(conn, queue, state, surface, seat, activation, wake_rx, rx);
         });
-        let actor = Actor { tx, wake_tx, thread };
+        let actor = Actor {
+            tx,
+            wake_tx,
+            thread,
+        };
         let mut guard = ACTOR.lock().unwrap();
         if guard.is_some() {
             drop(guard);
@@ -1172,7 +1176,10 @@ mod tests {
             login_error(b"unexpected detail"),
             "Không đăng nhập được. Vui lòng thử lại."
         );
-        assert_eq!(login_error(b"   \n"), "Không đăng nhập được. Vui lòng thử lại.");
+        assert_eq!(
+            login_error(b"   \n"),
+            "Không đăng nhập được. Vui lòng thử lại."
+        );
     }
 
     #[test]

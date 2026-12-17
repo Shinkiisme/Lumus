@@ -109,7 +109,14 @@ pub fn frost(shot: &Screenshot) -> Handle {
 }
 
 // One box pass along `count` lines of `len` pixels spaced by `step` (`stride` between line starts).
-fn smear(pixels: &mut [u8], source: &mut [u8], len: usize, count: usize, step: usize, stride: usize) {
+fn smear(
+    pixels: &mut [u8],
+    source: &mut [u8],
+    len: usize,
+    count: usize,
+    step: usize,
+    stride: usize,
+) {
     if len <= 1 {
         return;
     }

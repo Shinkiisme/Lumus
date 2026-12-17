@@ -437,16 +437,14 @@ impl App {
                 if today { p.paper } else { p.ink },
             )
             .font(BOLD);
-            let pill = container(number)
-                .center(24)
-                .style(move |_| {
-                    let base = panel(if today { p.blue } else { CLEAR }, 12);
-                    if today && selected {
-                        base.border(border::rounded(12).width(2).color(p.ink))
-                    } else {
-                        base
-                    }
-                });
+            let pill = container(number).center(24).style(move |_| {
+                let base = panel(if today { p.blue } else { CLEAR }, 12);
+                if today && selected {
+                    base.border(border::rounded(12).width(2).color(p.ink))
+                } else {
+                    base
+                }
+            });
             let cell = column![label(SHORT[n], 11, p.muted), pill]
                 .spacing(2)
                 .align_x(Center);
@@ -555,10 +553,15 @@ impl App {
         if !summary.is_empty() {
             words = words.push(label(summary, 13, p.muted));
         }
-        let today_btn = away.then(|| p.text_action(label("Hôm nay", 14, p.blue), Msg::PlannerToday));
+        let today_btn =
+            away.then(|| p.text_action(label("Hôm nay", 14, p.blue), Msg::PlannerToday));
         let prev_btn = p.tip(
             p.square("left", Msg::Shift(-1)),
-            if week { "Tuần trước" } else { "Tháng trước" },
+            if week {
+                "Tuần trước"
+            } else {
+                "Tháng trước"
+            },
         );
         let next_btn = p.tip(
             p.square("right", Msg::Shift(1)),
@@ -755,7 +758,11 @@ impl App {
             Mark::due(i).view(p)
         };
         let full = format!("{} {}", i.due.format("%H:%M"), i.title);
-        let words = if compact { i.title.clone() } else { full.clone() };
+        let words = if compact {
+            i.title.clone()
+        } else {
+            full.clone()
+        };
         let words = label(words, 12, if done { p.muted } else { p.ink }).wrapping(if wrap {
             text::Wrapping::Word
         } else {
@@ -855,10 +862,7 @@ impl App {
                         .width(Fill)
                         .style(move |_, s| button::Style {
                             background: Some(
-                                if matches!(
-                                    s,
-                                    button::Status::Hovered | button::Status::Pressed
-                                ) {
+                                if matches!(s, button::Status::Hovered | button::Status::Pressed) {
                                     mix(p.paper, p.danger, 0.24).scale_alpha(p.ink.a)
                                 } else {
                                     exam_bg

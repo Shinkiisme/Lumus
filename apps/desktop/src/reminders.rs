@@ -189,16 +189,25 @@ fn write_notices(path: &std::path::Path, list: &[Notice]) -> Result<()> {
     save(path, &serde_json::to_vec(list).map_err(|_| STATE_ERROR)?)
 }
 
-pub fn recent() -> Vec<Notice> {
-    read_notices(&data_dir().join("notices.json"))
-}
-
 // An unreadable log only empties the list; it must not stop reminders.
 fn read_notices(path: &std::path::Path) -> Vec<Notice> {
-    fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    try_read_notices(path).unwrap_or_default()
+}
+
+pub fn recent() -> Vec<Notice> {
+    try_recent().unwrap_or_default()
+}
+
+pub(crate) fn try_recent() -> Result<Vec<Notice>> {
+    try_read_notices(&data_dir().join("notices.json"))
+}
+
+pub(crate) fn try_read_notices(path: &std::path::Path) -> Result<Vec<Notice>> {
+    match fs::read(path) {
+        Ok(b) => Ok(serde_json::from_slice(&b).unwrap_or_default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(_) => Err(STATE_ERROR),
+    }
 }
 
 // Drop one notice from the recent list. Hold the reminder lock so a running check
@@ -206,7 +215,7 @@ fn read_notices(path: &std::path::Path) -> Vec<Notice> {
 pub(crate) fn forget(notice: &Notice) -> Result<()> {
     let _lock = lock()?;
     let path = data_dir().join("notices.json");
-    let mut all = read_notices(&path);
+    let mut all = try_read_notices(&path)?;
     if let Some(i) = all.iter().position(|n| n == notice) {
         all.remove(i);
         write_notices(&path, &all)?;
@@ -215,21 +224,29 @@ pub(crate) fn forget(notice: &Notice) -> Result<()> {
 }
 
 fn record(path: &std::path::Path, notice: Notice) -> Result<()> {
-    let mut all = read_notices(path);
+    let mut all = try_read_notices(path)?;
     all.insert(0, notice);
     all.truncate(KEPT);
     save(path, &serde_json::to_vec(&all).map_err(|_| STATE_ERROR)?)
 }
 
+static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     // The desktop and reminder service can refresh the exam cache concurrently.
-    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temp = path.with_extension(format!("{}.{seq}.tmp", std::process::id()));
     let mut file = File::create(&temp).map_err(|_| STATE_ERROR)?;
-    file.write_all(bytes)
+    let write = file
+        .write_all(bytes)
         .and_then(|_| file.flush())
-        .and_then(|_| file.sync_all())
-        .and_then(|_| fs::rename(temp, path))
-        .map_err(|_| STATE_ERROR)
+        .and_then(|_| file.sync_all());
+    drop(file);
+    if write.and_then(|_| fs::rename(&temp, path)).is_err() {
+        let _ = fs::remove_file(&temp);
+        return Err(STATE_ERROR);
+    }
+    Ok(())
 }
 
 pub(crate) fn lock() -> Result<File> {
@@ -245,6 +262,51 @@ pub(crate) fn lock() -> Result<File> {
     Ok(lock)
 }
 pub fn run() -> Result<()> {
+    run_with(false)
+}
+
+#[cfg(lumus_mobile)]
+pub fn run_alarm() -> Result<()> {
+    run_with(true)
+}
+
+#[cfg(lumus_mobile)]
+pub(crate) static AGENDA_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(lumus_mobile)]
+fn merge_agenda(dir: &std::path::Path, fresh: Vec<(Site, agenda::Loaded)>) {
+    let _guard = AGENDA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = dir.join("agenda.json");
+    let old = fs::read(&path)
+        .ok()
+        .and_then(|bytes| agenda::unpack(&bytes))
+        .map(|(_, items)| items)
+        .unwrap_or_default();
+    let known: BTreeMap<(Site, u64, chrono::NaiveDateTime), Status> = old
+        .iter()
+        .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
+        .map(|i| ((i.site, i.id, i.due), i.status))
+        .collect();
+    let refreshed: BTreeSet<Site> = fresh.iter().map(|(s, _)| *s).collect();
+    let mut items: Vec<agenda::Item> = old
+        .into_iter()
+        .filter(|i| !refreshed.contains(&i.site))
+        .collect();
+    for (_, loaded) in fresh {
+        for mut item in loaded.items {
+            if item.status == Status::Pending
+                && let Some(&status) = known.get(&(item.site, item.id, item.due))
+            {
+                item.status = status;
+            }
+            items.push(item);
+        }
+    }
+    items.sort_by_key(agenda::Item::cursor);
+    let _ = save(&path, &agenda::pack(Local::now().naive_local(), &items));
+}
+
+fn run_with(force: bool) -> Result<()> {
     let dir = data_dir();
     let lock = lock()?;
     let original_mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
@@ -256,11 +318,12 @@ pub fn run() -> Result<()> {
     let active = crate::synced_sites(&studies, &crate::saved_off());
     let quiet = prefs.quiet(Local::now().hour());
     // The timer fires every five minutes; Courses is asked once per chosen interval.
-    let due = sync_due(
-        last_check_seconds(),
-        Local::now().timestamp(),
-        sync_minutes(),
-    );
+    let due = force
+        || sync_due(
+            last_check_seconds(),
+            Local::now().timestamp(),
+            sync_minutes(),
+        );
     let sites = if due { active.as_slice() } else { &[] };
     let results = crate::across_sites(sites, |site| {
         login::saved(site).and_then(|token| {
@@ -298,7 +361,7 @@ pub fn run() -> Result<()> {
             pending.silent.iter().chain(&pending.notices).cloned(),
         )
     {
-        result = Err(e);
+        eprintln!("Lịch học: {e}");
     }
     if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
         eprintln!("{e}");
@@ -315,6 +378,10 @@ pub fn run() -> Result<()> {
     // Android runs calendar sync in ReminderWorker after acquiring a Google grant.
     #[cfg(not(lumus_mobile))]
     crate::ui::gcal::background(pending.courses);
+    #[cfg(lumus_mobile)]
+    if !pending.courses.is_empty() {
+        merge_agenda(&dir, pending.courses);
+    }
     // State is saved only after the popup, so a failed one is retried next run.
     if let Some((title, body)) = summary(&pending.notices) {
         // A single item opens itself; a group opens the notification list.
@@ -717,6 +784,20 @@ mod tests {
             assert_eq!(filename(SITES[2], kind, 7), format!("{kind}-ctda-7.json"));
             assert_eq!(filename(SITES[1], kind, 7), format!("{kind}-hcmus-7.json"));
         }
+    }
+
+    #[test]
+    fn save_and_try_read_notices_handle_missing_and_dirs() {
+        let dir = std::env::temp_dir().join(format!("lumus-rem-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("notices.json");
+        assert_eq!(try_read_notices(&file).unwrap().len(), 0);
+        // Reading a directory returns an I/O error rather than silently returning Ok(vec![]).
+        assert!(try_read_notices(&dir).is_err());
+        save(&file, b"[]").unwrap();
+        assert_eq!(try_read_notices(&file).unwrap().len(), 0);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

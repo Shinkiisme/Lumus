@@ -140,9 +140,9 @@ fn render(state: &State, studies: &Studies, query: &str) -> NewsBook {
                     hidden: if ignored {
                         Some("Không quan tâm".into())
                     } else {
-                        post.hidden(&studies, state.year).map(str::to_owned)
+                        post.hidden(studies, state.year).map(str::to_owned)
                     },
-                    reason: post.reason(&studies, state.year),
+                    reason: post.reason(studies, state.year),
                     saved: saved.contains(post.link.as_str()),
                     ignored,
                 }

@@ -50,9 +50,39 @@ const FILES: [&str; 10] = [
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "zip", "rar", "csv",
 ];
 
+fn strip_tag_block(html: &str, tag: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut out = String::with_capacity(html.len());
+    let mut pos = 0;
+    while let Some(rel) = lower[pos..].find(&open) {
+        let start = pos + rel;
+        let after_name = start + open.len();
+        if !lower
+            .as_bytes()
+            .get(after_name)
+            .is_none_or(|b| b.is_ascii_whitespace() || matches!(b, b'>' | b'/'))
+        {
+            out.push_str(&html[pos..after_name]);
+            pos = after_name;
+            continue;
+        }
+        out.push_str(&html[pos..start]);
+        let Some(end_rel) = lower[after_name..].find(&close) else {
+            return out;
+        };
+        pos = after_name + end_rel + close.len();
+    }
+    out.push_str(&html[pos..]);
+    out
+}
+
 fn plain(html: &str) -> String {
+    let cleaned = strip_tag_block(&strip_tag_block(html, "script"), "style");
     let mut inside = false;
-    html.chars()
+    cleaned
+        .chars()
         .filter_map(|c| match c {
             '<' => {
                 inside = true;
@@ -68,10 +98,23 @@ fn plain(html: &str) -> String {
 }
 
 fn content(html: &str) -> &str {
-    let start = html
-        .find("entry-content")
-        .and_then(|i| Some(i + html[i..].find('>')? + 1))
-        .unwrap_or(0);
+    let lower = html.to_ascii_lowercase();
+    let base = lower.find("</head>").map_or(0, |i| i + "</head>".len());
+    let start = lower[base..]
+        .match_indices("entry-content")
+        .find_map(|(rel, _)| {
+            let i = base + rel;
+            let tag_rel = lower[base..i].rfind('<')?;
+            let tag_start = base + tag_rel;
+            if lower[tag_start..i].contains('>') {
+                return None;
+            }
+            let tag_end = lower[tag_start..].find('>')?;
+            lower[tag_start..tag_start + tag_end]
+                .contains("class=")
+                .then_some(tag_start + tag_end + 1)
+        })
+        .unwrap_or(base);
     // The view counter and the tags under the article would match every post.
     html[start..]
         .split("</article>")
@@ -155,13 +198,13 @@ fn article(link: &str) -> Option<String> {
     if !response.status().is_success() {
         return None;
     }
-    let mut html = String::new();
-    response
-        .take(1_500_001)
-        .read_to_string(&mut html)
-        .ok()
-        .filter(|n| *n <= 1_500_000)?;
-    Some(html)
+    const LIMIT: usize = 1_500_000;
+    let mut buf = Vec::new();
+    response.take(LIMIT as u64 + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() > LIMIT {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
 fn words(text: &str) -> String {
@@ -379,14 +422,16 @@ fn fetch(page: u32) -> Result<Vec<Post>> {
     if !response.status().is_success() {
         return Err(NETWORK);
     }
-    let mut xml = String::new();
+    const XML_LIMIT: usize = 1_000_000;
+    let mut buf = Vec::new();
     response
-        .take(1_000_001)
-        .read_to_string(&mut xml)
+        .take(XML_LIMIT as u64 + 1)
+        .read_to_end(&mut buf)
         .map_err(|_| NETWORK)?;
-    if xml.len() > 1_000_000 {
+    if buf.len() > XML_LIMIT {
         return Err(INVALID);
     }
+    let xml = String::from_utf8_lossy(&buf).into_owned();
     let mut posts = parse(&xml)?;
     let known: Vec<_> = [cache_path(), platform::data_dir().join("news-front.json")]
         .into_iter()
@@ -394,51 +439,73 @@ fn fetch(page: u32) -> Result<Vec<Post>> {
         .flat_map(|b| unpack(&b))
         .collect();
     posts.truncate(CACHE_LIMIT);
-    // Articles are read side by side; one that fails keeps its title and excerpt.
+    // Articles are read side by side (capped at 4 workers); one that fails keeps its title and excerpt.
+    let slots: Vec<std::sync::Mutex<Option<Post>>> = posts
+        .drain(..)
+        .map(Some)
+        .map(std::sync::Mutex::new)
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
-        for post in &mut posts {
-            let old = known
-                .iter()
-                .filter(|k| k.link == post.link && !k.body.is_empty())
-                .max_by_key(|k| k.fetched);
-            scope.spawn(move || {
-                let now = Local::now().timestamp();
-                let recent = old.is_some_and(|k| {
-                    !k.source.is_empty()
-                        && k.title == post.title
-                        && (0..21600).contains(&(now.saturating_sub(k.fetched)))
-                });
-                if !recent
-                    && let Some((files, body, source)) = article(&post.link)
-                        .map(|html| {
-                            let (files, mut body) = article_words(&html);
-                            if let Some(extra) = pdf_words(&html) {
-                                body.push(' ');
-                                body.extend(extra.chars().take(BODY_LIMIT));
-                            }
-                            let source = plain(content(&html))
-                                .replace("&nbsp;", " ")
-                                .chars()
-                                .take(BODY_LIMIT)
-                                .collect();
-                            (files, body, source)
-                        })
-                        .filter(|(_, b, _)| !b.is_empty())
-                {
-                    post.files = files;
-                    post.source = source;
-                    post.body = body;
-                    post.fetched = now;
-                } else if let Some(k) = old {
-                    post.source.clone_from(&k.source);
-                    post.body.clone_from(&k.body);
-                    post.files.clone_from(&k.files);
-                    post.fetched = k.fetched;
+        for _ in 0..slots.len().min(4) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(slot) = slots.get(i) else {
+                        break;
+                    };
+                    let mut post = slot
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take()
+                        .unwrap();
+                    let old = known
+                        .iter()
+                        .filter(|k| k.link == post.link && !k.body.is_empty())
+                        .max_by_key(|k| k.fetched);
+                    let now = Local::now().timestamp();
+                    let recent = old.is_some_and(|k| {
+                        !k.source.is_empty()
+                            && k.title == post.title
+                            && (0..21600).contains(&(now.saturating_sub(k.fetched)))
+                    });
+                    if !recent
+                        && let Some((files, body, source)) = article(&post.link)
+                            .map(|html| {
+                                let (files, mut body) = article_words(&html);
+                                if let Some(extra) = pdf_words(&html) {
+                                    body.push(' ');
+                                    body.extend(extra.chars().take(BODY_LIMIT));
+                                }
+                                let source = plain(content(&html))
+                                    .replace("&nbsp;", " ")
+                                    .chars()
+                                    .take(BODY_LIMIT)
+                                    .collect();
+                                (files, body, source)
+                            })
+                            .filter(|(_, b, _)| !b.is_empty())
+                    {
+                        post.files = files;
+                        post.source = source;
+                        post.body = body;
+                        post.fetched = now;
+                    } else if let Some(k) = old {
+                        post.source.clone_from(&k.source);
+                        post.body.clone_from(&k.body);
+                        post.files.clone_from(&k.files);
+                        post.fetched = k.fetched;
+                    }
+                    post.classify();
+                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(post);
                 }
-                post.classify();
             });
         }
     });
+    let posts = slots
+        .into_iter()
+        .filter_map(|s| s.into_inner().unwrap_or_else(|e| e.into_inner()))
+        .collect();
     Ok(posts)
 }
 
@@ -708,7 +775,10 @@ enum Undo {
 pub(super) enum Action {
     Remind(String),
     Sample(String),
-    More { shown: usize, fetch: bool },
+    More {
+        shown: usize,
+        fetch: bool,
+    },
     Fetch(u32),
     Loaded(u32, Result<Vec<Post>>),
     Intake(u64, Result<Option<i32>>),
@@ -1389,7 +1459,9 @@ impl App {
         }
         if posts.is_empty() && state.loading {
             list = list.push(self.skeleton(p));
-        } else if posts.is_empty() && let Some(error) = state.error {
+        } else if posts.is_empty()
+            && let Some(error) = state.error
+        {
             let p = colors.entrance(self.row_alpha(t, 0));
             list = list.push(self.state_block(
                 p,

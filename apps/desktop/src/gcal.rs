@@ -145,7 +145,15 @@ impl Event {
         digest(&serde_json::to_vec(self).unwrap_or_default())[..16].to_owned()
     }
     fn body(&self) -> Value {
-        let time = |t: &NaiveDateTime| json!({"dateTime": Local.from_local_datetime(t).earliest().map(|t| t.to_rfc3339())});
+        let time = |t: &NaiveDateTime| {
+            json!({
+                "dateTime": Local
+                    .from_local_datetime(t)
+                    .earliest()
+                    .or_else(|| Local.from_local_datetime(t).latest())
+                    .map(|t| t.to_rfc3339())
+            })
+        };
         json!({
             "id": self.id,
             "status": "confirmed",
@@ -999,8 +1007,11 @@ mod desktop {
                 let busy = self.google_busy;
                 let link_color = if busy { p.muted } else { p.blue };
                 let command = |title: String, cmd: String| {
-                    p.text_action(label(title, 14, link_color), Msg::Google(Action::Command(cmd.clone())))
-                        .on_press_maybe((!busy).then_some(Msg::Google(Action::Command(cmd))))
+                    p.text_action(
+                        label(title, 14, link_color),
+                        Msg::Google(Action::Command(cmd.clone())),
+                    )
+                    .on_press_maybe((!busy).then_some(Msg::Google(Action::Command(cmd))))
                 };
                 words = words
                     .push(label(s.book.email.clone(), 14, p.ink))

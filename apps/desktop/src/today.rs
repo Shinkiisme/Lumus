@@ -31,6 +31,7 @@ pub(super) struct Plan<'a> {
     pub(super) notices: Vec<usize>,
 }
 
+#[cfg(test)]
 pub(super) fn plan<'a>(
     items: &'a [Item],
     notices: &[Notice],
@@ -38,11 +39,18 @@ pub(super) fn plan<'a>(
     now: NaiveDateTime,
     since: i64,
 ) -> Plan<'a> {
+    plan_with(items.iter(), notices, read, now, since)
+}
+
+pub(super) fn plan_with<'a>(
+    items: impl Iterator<Item = &'a Item>,
+    notices: &[Notice],
+    read: &BTreeSet<String>,
+    now: NaiveDateTime,
+    since: i64,
+) -> Plan<'a> {
     let today = study_day(now);
-    let mut open: Vec<&Item> = items
-        .iter()
-        .filter(|i| i.status != Status::Submitted)
-        .collect();
+    let mut open: Vec<&Item> = items.filter(|i| i.status != Status::Submitted).collect();
     open.sort_by_key(|i| i.due);
     let mut plan = Plan::default();
     for i in open {
@@ -74,24 +82,33 @@ impl App {
         let p = colors.entrance(stage(t, 0));
         let now = self.now;
         let day = study_day(now);
-        let next_day = day + chrono::Days::new(1);
+        let cal_day = now.date();
+        let next_cal_day = cal_day + chrono::Days::new(1);
         let since = now
             .and_local_timezone(Local)
             .earliest()
             .map_or(0, |at| at.timestamp())
             - 86_400;
-        let plan = plan(&self.items, &self.notices, &self.read, now, since);
-        let exams_today = self.exams_on(day);
-        let exams_tomorrow = self.exams_on(next_day);
+        let plan = plan_with(
+            self.items
+                .iter()
+                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site)),
+            &self.notices,
+            &self.read,
+            now,
+            since,
+        );
+        let exams_today = self.exams_on(cal_day);
+        let exams_tomorrow = self.exams_on(next_cal_day);
         // A lesson that has ended is no longer news.
         let lessons: Vec<_> = self
-            .lessons_on(day)
+            .lessons_on(cal_day)
             .into_iter()
-            .filter(|l| day.and_time(l.end) > now)
+            .filter(|l| cal_day.and_time(l.end) > now)
             .collect();
         let held = lessons.iter().filter(|l| !l.off).count();
         let tomorrow_lessons: Vec<_> = self
-            .lessons_on(next_day)
+            .lessons_on(next_cal_day)
             .into_iter()
             .filter(|l| !l.off)
             .collect();
@@ -117,7 +134,12 @@ impl App {
         if !exams_today.is_empty() {
             parts.push(format!("{} ca thi", exams_today.len()));
         }
-        let title = format!("{}, {} tháng {}", weekday(day), day.day(), day.month());
+        let title = format!(
+            "{}, {} tháng {}",
+            weekday(cal_day),
+            cal_day.day(),
+            cal_day.month()
+        );
         let heading = |name: &'static str, p: Colors| {
             column![
                 space().height(28),
@@ -132,13 +154,18 @@ impl App {
         ]
         .align_y(Center);
         if self.width < 940. {
-            head_row = head_row.push(p.btn(
-                row![icon("today", 14, p.blue), label("Mở lịch", 14, p.blue).font(BOLD)]
+            head_row = head_row.push(
+                p.btn(
+                    row![
+                        icon("today", 14, p.blue),
+                        label("Mở lịch", 14, p.blue).font(BOLD)
+                    ]
                     .spacing(6)
                     .align_y(Center),
-                Msg::Planner,
-                p.next,
-            ));
+                    Msg::Planner,
+                    p.next,
+                ),
+            );
         }
         let mut page = column![
             container(head_row).center_y(48),
@@ -148,7 +175,7 @@ impl App {
         if let Some(editor) = self.google_editor(p) {
             page = page.push(space().height(12)).push(editor);
         }
-        let google_today = self.google_on(day);
+        let google_today = self.google_on(cal_day);
         if !google_today.is_empty() {
             let mut gcols = Column::new().spacing(4);
             for e in google_today {
@@ -162,16 +189,22 @@ impl App {
             page = page.push(space().height(6)).push(self.assignment_sync(p));
         }
         if SITES.into_iter().any(|site| self.waiting(site)) {
-            page = page
-                .push(space().height(12))
-                .push(Row::with_children(self.connect_buttons(p)).spacing(8).wrap());
+            page = page.push(space().height(12)).push(
+                Row::with_children(self.connect_buttons(p))
+                    .spacing(8)
+                    .wrap(),
+            );
         } else if !self.preview && !SITES.iter().any(|s| self.uses(*s)) {
             page = page.push(space().height(12)).push(self.state_block(
                 p,
                 "refresh",
                 "Bạn đang tắt đồng bộ mọi trang",
                 Some("Bật nguồn Courses trong Cài đặt để xem bài tập.".into()),
-                Some(row![p.btn(label("Mở Cài đặt", 14, p.blue), Msg::Settings, p.next)]),
+                Some(row![p.btn(
+                    label("Mở Cài đặt", 14, p.blue),
+                    Msg::Settings,
+                    p.next
+                )]),
             ));
         }
         if self.busy && self.items.is_empty() {
@@ -197,8 +230,8 @@ impl App {
             page = page.push(heading("Lịch học", p));
             for (n, c) in lessons.iter().enumerate() {
                 let alpha = next_alpha();
-                let start = day.and_time(c.start);
-                let end = day.and_time(c.end);
+                let start = cal_day.and_time(c.start);
+                let end = cal_day.and_time(c.end);
                 let remain = if c.off {
                     "Nghỉ".to_owned()
                 } else if now >= start {
@@ -275,12 +308,14 @@ impl App {
                         ));
                 }
                 if !a.link.is_empty() {
-                    actions = actions.push(p.text_action(
-                        row![label("Bài gốc", 14, p.muted), icon("open", 13, p.muted)]
-                            .spacing(5)
-                            .align_y(Center),
-                        Msg::Open(a.link.clone()),
-                    ));
+                    actions = actions.push(
+                        p.text_action(
+                            row![label("Bài gốc", 14, p.muted), icon("open", 13, p.muted)]
+                                .spacing(5)
+                                .align_y(Center),
+                            Msg::Open(a.link.clone()),
+                        ),
+                    );
                 }
                 let mut card_col = column![
                     label(
@@ -357,16 +392,19 @@ impl App {
                 let time = chrono::DateTime::from_timestamp(*at, 0)
                     .map(|t| {
                         let local = t.with_timezone(&Local);
-                        if local.date_naive() < day {
+                        if local.date_naive() < cal_day {
                             format!("Hôm qua {}", local.format("%H:%M"))
                         } else {
                             local.format("%H:%M").to_string()
                         }
                     })
                     .unwrap_or_default();
-                let mut entry = column![label(kind, 12, p.muted).font(BOLD), label(title.to_owned(), 16, p.ink).font(BOLD)]
-                    .spacing(4)
-                    .width(Fill);
+                let mut entry = column![
+                    label(kind, 12, p.muted).font(BOLD),
+                    label(title.to_owned(), 16, p.ink).font(BOLD)
+                ]
+                .spacing(4)
+                .width(Fill);
                 if !source.is_empty() {
                     entry = entry.push(label(source.to_owned(), 14, p.muted));
                 }
@@ -431,7 +469,7 @@ impl App {
                     colors.fade(alpha),
                     TimelineRow {
                         alpha,
-                        at: next_day.and_time(c.start),
+                        at: next_cal_day.and_time(c.start),
                         title: c.name,
                         subtitle: details,
                         remain: format!("đến {}", c.end.format("%H:%M")),
@@ -465,9 +503,14 @@ impl App {
         }
         // A free day is the time to start what is due later in the week.
         if free {
-            let ahead = upcoming(&self.items, now);
+            let ahead = upcoming(
+                self.items
+                    .iter()
+                    .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site)),
+                now,
+            );
             let exam = (2..=14)
-                .map(|d| day + chrono::Days::new(d))
+                .map(|d| cal_day + chrono::Days::new(d))
                 .find_map(|d| self.exams_on(d).into_iter().next());
             // The exam and the work in one line of time, each with how many days are left.
             let mut rows: Vec<(NaiveDateTime, &str, String, Msg)> = ahead
@@ -486,11 +529,13 @@ impl App {
             }
             rows.sort_by_key(|r| r.0);
             if !rows.is_empty() {
-                let far = rows
-                    .iter()
-                    .any(|r| (study_day(r.0) - day).num_days() > 7);
+                let far = rows.iter().any(|r| (study_day(r.0) - day).num_days() > 7);
                 page = page.push(heading(
-                    if far { "Sắp tới" } else { "Làm trước cho tuần này" },
+                    if far {
+                        "Sắp tới"
+                    } else {
+                        "Làm trước cho tuần này"
+                    },
                     p,
                 ));
             }
@@ -574,10 +619,9 @@ impl App {
 }
 
 // Open work due after tomorrow and within the week, soonest first.
-fn upcoming(items: &[Item], now: NaiveDateTime) -> Vec<&Item> {
+fn upcoming<'a>(items: impl Iterator<Item = &'a Item>, now: NaiveDateTime) -> Vec<&'a Item> {
     let day = study_day(now);
     let mut list: Vec<&Item> = items
-        .iter()
         .filter(|i| i.status != Status::Submitted)
         .filter(|i| (2..=7).contains(&(study_day(i.due) - day).num_days()))
         .collect();

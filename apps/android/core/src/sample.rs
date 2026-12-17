@@ -63,7 +63,9 @@ fn build(today: NaiveDate) -> SampleData {
             })
             .collect(),
         // The preview's exams sit on 16/12; move the first to three days from today.
-        exams: exam_book::sample((today + Duration::days(3) - NaiveDate::from_ymd_opt(2026, 12, 16).unwrap()).num_days()),
+        exams: exam_book::sample(
+            (today + Duration::days(3) - NaiveDate::from_ymd_opt(2026, 12, 16).unwrap()).num_days(),
+        ),
         news: news_book::sample(today),
         portal: PortalInfo {
             fetched: unix(now),
@@ -95,7 +97,12 @@ mod tests {
         let s = build(today);
         let due: Vec<i64> = s.deadlines.items.iter().map(|d| d.due).collect();
         assert!(due.len() >= 8 && due.windows(2).all(|w| w[0] <= w[1]));
-        assert!(s.deadlines.items.iter().all(|d| d.title.len() > 3 && !d.course.is_empty()));
+        assert!(
+            s.deadlines
+                .items
+                .iter()
+                .all(|d| d.title.len() > 3 && !d.course.is_empty())
+        );
         assert_eq!(s.notices.len(), 2);
         assert!(!s.exams.rows.is_empty());
         let now = Local::now().timestamp();
@@ -104,7 +111,12 @@ mod tests {
         assert_eq!(s.news.posts.len(), 5);
         assert_eq!(s.subjects.subjects.len(), 5);
         assert_eq!(s.details.len(), 5);
-        assert!(s.subjects.subjects.iter().all(|i| s.details.iter().any(|d| d.id == i.id)));
+        assert!(
+            s.subjects
+                .subjects
+                .iter()
+                .all(|i| s.details.iter().any(|d| d.id == i.id))
+        );
         assert!(s.sites.iter().all(|x| x.signed_in));
         // The timetable repeats weekly, so any week has lessons.
         let week = sample_lessons(today.to_string(), 7);

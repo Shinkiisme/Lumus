@@ -1,6 +1,6 @@
 use crate::{Result, Site, agenda::Status};
 use sha2::{Digest, Sha256};
-use std::{path::PathBuf, sync::Arc};
+use std::{borrow::Cow, path::PathBuf, sync::Arc};
 // Explicit path: Android includes this file with #[path], which looks beside it.
 #[path = "submission/moodle.rs"]
 mod moodle;
@@ -206,12 +206,7 @@ pub fn review(s: Snapshot, d: Draft) -> Result<Review> {
         if names.contains(&n) {
             return Err("Tên tệp trùng. Hãy bỏ tệp cũ trước nếu muốn thay.");
         }
-        if !s.extensions.is_empty()
-            && !s
-                .extensions
-                .split([',', ' ', ';'])
-                .any(|ext| ext == "*" || ext.starts_with('.') && n.ends_with(&ext.to_lowercase()))
-        {
+        if !allows_extension(&s.extensions, &n) {
             return Err("Loại tệp không phù hợp. Kiểm tra yêu cầu trên Courses.");
         }
         names.push(n);
@@ -328,10 +323,93 @@ pub fn send(Approved(r): Approved, valid: impl Fn() -> bool) -> Outcome {
         Err(e) => error(e),
     }
 }
+pub(crate) fn allows_extension(extensions: &str, filename_lower: &str) -> bool {
+    if extensions.trim().is_empty() {
+        return true;
+    }
+    let filename_lower = filename_lower.to_ascii_lowercase();
+    extensions.split([',', ' ', ';']).any(|raw| {
+        let token = raw.trim().to_ascii_lowercase();
+        if token.is_empty() {
+            return false;
+        }
+        if matches!(token.as_str(), "*" | "*.*" | "all" | "any") {
+            return true;
+        }
+        for ext in filetype_extensions(&token) {
+            if filename_lower.ends_with(&format!(".{ext}")) {
+                return true;
+            }
+        }
+        let ext = token
+            .strip_prefix("*.")
+            .or_else(|| token.strip_prefix('.'))
+            .unwrap_or(&token);
+        !ext.is_empty() && !ext.contains('/') && filename_lower.ends_with(&format!(".{ext}"))
+    })
+}
+
+#[cfg(any(not(lumus_mobile), test))]
+pub(crate) fn dialog_extensions(extensions: &str) -> Vec<String> {
+    if extensions.trim().is_empty() {
+        return vec![];
+    }
+    let mut out = Vec::new();
+    for raw in extensions.split([',', ' ', ';']) {
+        let token = raw.trim().to_ascii_lowercase();
+        if token.is_empty() {
+            continue;
+        }
+        if matches!(token.as_str(), "*" | "*.*" | "all" | "any") {
+            return vec![];
+        }
+        let group = filetype_extensions(&token);
+        if !group.is_empty() {
+            out.extend(group.iter().map(|s| (*s).to_owned()));
+        } else if token.contains('/') {
+            return vec![];
+        } else {
+            let ext = token
+                .strip_prefix("*.")
+                .or_else(|| token.strip_prefix('.'))
+                .unwrap_or(&token);
+            if !ext.is_empty() {
+                out.push(ext.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn filetype_extensions(token: &str) -> &'static [&'static str] {
+    match token {
+        "document" | "documents" => &["pdf", "doc", "docx", "rtf", "odt", "txt"],
+        "archive" | "archives" => &["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz"],
+        "image" | "images" | "web_image" => &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"],
+        "spreadsheet" | "spreadsheets" => &["xls", "xlsx", "csv", "ods"],
+        "presentation" | "presentations" => &["ppt", "pptx", "odp"],
+        "sourcecode" => &[
+            "c", "cpp", "cc", "h", "hpp", "py", "java", "kt", "rs", "js", "ts", "go", "cs", "rb",
+            "php", "sh", "sql", "html", "css",
+        ],
+        "audio" | "audio/*" | "html_audio" => &["mp3", "wav", "ogg", "m4a", "flac", "aac"],
+        "video" | "video/*" | "html_video" => &["mp4", "webm", "mkv", "mov", "avi", "m4v"],
+        "image/*" => &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"],
+        "text/*" => &["txt", "md", "csv", "log", "json", "xml", "html", "css"],
+        "text/plain" => &["txt"],
+        "text/csv" => &["csv"],
+        "application/pdf" | "pdf" => &["pdf"],
+        "application/zip" => &["zip"],
+        "application/msword" => &["doc"],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => &["docx"],
+        _ => &[],
+    }
+}
+
 trait Courses {
     fn inspect(&self) -> Result<Snapshot>;
     fn download(&self, meta: &Remote) -> Result<Vec<u8>>;
-    fn upload(&self, item: u64, name: &str, b: Vec<u8>) -> Result<u64>;
+    fn upload(&self, item: u64, name: &str, b: &[u8]) -> Result<u64>;
     fn save(&self, r: &Review, item: u64) -> Result<()>;
     fn submit(&self, statement: bool) -> Result<()>;
 }
@@ -341,7 +419,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
     if !valid() || api.inspect().as_ref() != Ok(s) {
         return error(CHANGED);
     }
-    let mut staged = Vec::new();
+    let mut staged: Vec<(&str, Cow<'_, [u8]>)> = Vec::new();
     for (n, m) in s.files.iter().zip(&s.remote) {
         if d.remove.contains(n) {
             continue;
@@ -349,7 +427,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
         let Ok(bytes) = api.download(m) else {
             return error("Không giữ được tệp cũ. Hãy mở trên Courses.");
         };
-        staged.push((n.as_str(), bytes));
+        staged.push((n.as_str(), Cow::Owned(bytes)));
     }
     for (p, b) in d.add.iter().zip(&r.bytes) {
         let Ok(n) = name(p) else {
@@ -358,13 +436,13 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
         if local(p, b.len() as u64).as_ref() != Ok(b.as_ref()) {
             return error(CHANGED);
         }
-        staged.push((n, b.as_ref().clone()));
+        staged.push((n, Cow::Borrowed(b.as_ref().as_slice())));
     }
     let hashes: Vec<_> = staged
         .iter()
-        .map(|(n, b)| (*n, Sha256::digest(b)))
+        .map(|(n, b)| (*n, Sha256::digest(b.as_ref())))
         .collect();
-    let matches = |current: &Snapshot| {
+    let matches_meta = |current: &Snapshot| {
         same(s, current)
             && current.policy == s.policy
             && current.statement == s.statement
@@ -372,6 +450,9 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
             && (s.text.as_ref() != Some(&d.text) || current.raw_text == s.raw_text)
             && current.files.len() == hashes.len()
             && current.text.as_deref().unwrap_or("").trim() == d.text.trim()
+    };
+    let matches = |current: &Snapshot| {
+        matches_meta(current)
             && current.files.iter().zip(&current.remote).all(|(n, m)| {
                 hashes.iter().any(|(name, h)| {
                     *name == n && api.download(m).is_ok_and(|b| Sha256::digest(&b) == *h)
@@ -385,7 +466,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
             if !valid() {
                 return error("Đã dừng. Có thể một số tệp đã tải vào vùng tạm.");
             }
-            let Ok(next) = api.upload(item, n, b) else {
+            let Ok(next) = api.upload(item, n, b.as_ref()) else {
                 return error("Không xác minh được tệp tải lên. Có thể còn tệp tạm trên Courses.");
             };
             item = next;
@@ -427,7 +508,12 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
     let Ok(after) = api.inspect() else {
         return error("Chưa xác minh lần nộp. Không gửi lại trước khi kiểm tra.");
     };
-    if !matches(&after) {
+    let ok = if r.changed && after.files == state.files && after.remote == state.remote {
+        matches_meta(&after)
+    } else {
+        matches(&after)
+    };
+    if !ok {
         return error("Chưa xác minh nội dung sau khi nộp. Hãy kiểm tra trên Courses.");
     }
     if after.status == Status::Submitted {
@@ -464,7 +550,7 @@ mod tests {
         fn inspect(&self) -> Result<Snapshot> {
             Ok(self.state.borrow().clone())
         }
-        fn upload(&self, _: u64, _: &str, _: Vec<u8>) -> Result<u64> {
+        fn upload(&self, _: u64, _: &str, _: &[u8]) -> Result<u64> {
             self.state.borrow_mut().version.push(1);
             self.writes.set(self.writes.get() + 1);
             Ok(42)
@@ -510,6 +596,19 @@ mod tests {
             text: "Bài tập".into(),
             ..Default::default()
         }
+    }
+    #[test]
+    fn allows_extension_handles_dots_bare_globs_groups_and_mime() {
+        assert!(allows_extension("", "any.bin"));
+        assert!(allows_extension(".pdf", "lab.PDF"));
+        assert!(!allows_extension(".pdf", "lab.zip"));
+        assert!(allows_extension("pdf, zip", "lab.pdf"));
+        assert!(allows_extension("*.toml", "Cargo.toml"));
+        assert!(allows_extension("document", "report.docx"));
+        assert!(allows_extension("application/pdf", "paper.pdf"));
+        assert!(allows_extension("document, *", "custom.xyz"));
+        assert_eq!(dialog_extensions("*.pdf, zip"), vec!["pdf", "zip"]);
+        assert!(dialog_extensions("document, application/octet-stream").is_empty());
     }
     #[test]
     fn distinct_consent_for_group_replace_and_statement() {

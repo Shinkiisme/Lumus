@@ -183,10 +183,11 @@ fn dated(folded: &str, posted: NaiveDate) -> Vec<(usize, usize, NaiveDate)> {
         };
         let day = match y.and_then(|y| y.as_str().parse::<i32>().ok()) {
             Some(y) => NaiveDate::from_ymd_opt(if y < 100 { 2000 + y } else { y }, m, d),
-            None => [posted.year(), posted.year() + 1]
+            None => [posted.year() - 1, posted.year(), posted.year() + 1]
                 .into_iter()
                 .filter_map(|y| NaiveDate::from_ymd_opt(y, m, d))
-                .find(|day| *day >= posted - chrono::Days::new(30)),
+                .filter(|day| (-150..=210).contains(&(*day - posted).num_days()))
+                .min_by_key(|day| (*day - posted).num_days().abs()),
         };
         if let Some(day) = day
             && !found.iter().any(|d| d.2 == day)
@@ -677,7 +678,11 @@ impl Adjust {
                     if self.kind == Kind::Makeup
                         && let Some(end) = self.end
                     {
-                        s.push_str(&format!(", {}–{}", start.format("%H:%M"), end.format("%H:%M")));
+                        s.push_str(&format!(
+                            ", {}–{}",
+                            start.format("%H:%M"),
+                            end.format("%H:%M")
+                        ));
                     } else {
                         s.push_str(&format!(", {}", start.format("%H:%M")));
                     }
@@ -705,7 +710,11 @@ impl Adjust {
                         due.to_owned()
                     }
                 };
-                format!("Hạn mới {} (trước đó {})", short(&new_due), short(&self.before))
+                format!(
+                    "Hạn mới {} (trước đó {})",
+                    short(&new_due),
+                    short(&self.before)
+                )
             }
         }
     }
@@ -1481,6 +1490,21 @@ mod tests {
         );
         let kinds: Vec<_> = detect(&makeup, &classes).iter().map(|a| a.kind).collect();
         assert_eq!(kinds, [Kind::Makeup]);
+
+        let jan = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
+        assert_eq!(
+            dates("28/12", jan),
+            vec![NaiveDate::from_ymd_opt(2026, 12, 28).unwrap()]
+        );
+        assert_eq!(
+            dates("10/01", jan),
+            vec![NaiveDate::from_ymd_opt(2027, 1, 10).unwrap()]
+        );
+        let dec = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        assert_eq!(
+            dates("15/11", dec),
+            vec![NaiveDate::from_ymd_opt(2026, 11, 15).unwrap()]
+        );
     }
 
     #[test]

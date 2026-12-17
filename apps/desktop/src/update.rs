@@ -179,19 +179,19 @@ impl App {
         Task::none()
     }
     pub(super) fn update_notice(&self, p: Colors) -> Option<El<'static>> {
-        let version = self
-            .update
-            .latest
-            .as_ref()
-            .filter(|v| {
-                !self.update.hidden
-                    && self.update.dismissed.as_deref() != Some(v.as_str())
-                    && self.page == Page::Agenda
-            })?;
+        let version = self.update.latest.as_ref().filter(|v| {
+            !self.update.hidden
+                && self.update.dismissed.as_deref() != Some(v.as_str())
+                && self.page == Page::Agenda
+        })?;
         let message = format!("Lumus {version} đã có, bạn đang dùng {CURRENT}.");
         let open_btn = p
             .text_action(
-                label("Mở trang tải", 14, if self.preview { p.muted } else { p.blue }),
+                label(
+                    "Mở trang tải",
+                    14,
+                    if self.preview { p.muted } else { p.blue },
+                ),
                 Msg::Open(PAGE.into()),
             )
             .on_press_maybe((!self.preview).then(|| Msg::Open(PAGE.into())));

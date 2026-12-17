@@ -21,6 +21,7 @@ pub(super) fn read(site: Site, id: u64) -> Result<Snapshot> {
 }
 pub(super) struct Session {
     client: Client,
+    transfer: Client,
     token: String,
     site: Site,
     id: u64,
@@ -29,6 +30,7 @@ impl Session {
     pub(super) fn new(site: Site, id: u64) -> Result<Self> {
         Ok(Self {
             client: crate::client()?,
+            transfer: crate::client_with_timeout(std::time::Duration::from_secs(240))?,
             token: login::saved(site)?.ok_or(crate::INVALID_TOKEN)?,
             site,
             id,
@@ -330,7 +332,7 @@ impl Courses for Session {
             return Err(INVALID);
         }
         let mut buf = vec![];
-        self.client
+        self.transfer
             .get(url)
             .query(&[("token", &self.token)])
             .send()
@@ -344,14 +346,14 @@ impl Courses for Session {
         }
         Ok(buf)
     }
-    fn upload(&self, item: u64, n: &str, b: Vec<u8>) -> Result<u64> {
+    fn upload(&self, item: u64, n: &str, b: &[u8]) -> Result<u64> {
         let size = b.len();
         let form = Form::new()
             .text("token", self.token.clone())
             .text("itemid", item.to_string())
-            .part("file_1", Part::bytes(b).file_name(n.to_owned()));
+            .part("file_1", Part::bytes(b.to_vec()).file_name(n.to_owned()));
         let v: Value = self
-            .client
+            .transfer
             .post(format!("{}/webservice/upload.php", self.site.url))
             .multipart(form)
             .send()

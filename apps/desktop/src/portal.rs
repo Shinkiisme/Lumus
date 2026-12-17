@@ -200,10 +200,7 @@ pub(super) fn fetch(
     now: NaiveDateTime,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Data> {
-    use std::{
-        io::Read,
-        sync::atomic::Ordering,
-    };
+    use std::{io::Read, sync::atomic::Ordering};
     let asked: Vec<String> = terms(now.date()).into_iter().map(|t| names(t).0).collect();
     let exe = std::env::current_exe()
         .map_err(|_| MISSING)?
