@@ -3,6 +3,8 @@ package io.lumus.android
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.geometry.Rect
 
 class TourTest {
     @Test
@@ -23,5 +25,18 @@ class TourTest {
     @Test
     fun everyStepNamesADifferentElement() {
         assertEquals(TOUR.size, TOUR.map { it.spot }.toSet().size)
+    }
+
+    @Test
+    fun spotlightStaysOnScreenAndCirclesIconButtons() {
+        // A 48dp-ish gear touching the right edge: a circle pulled fully inside the screen.
+        val (gear, round) = spotlight(Rect(1100f, 100f, 1260f, 260f), 1260f, 2700f, 18f, 170f)
+        assertTrue(round)
+        assertTrue(gear.right <= 1260f && gear.left >= 0f && gear.width == 160f)
+        // A tab cell reaching into the navigation bar is cut at the bar, with the pad kept.
+        val (tab, boxed) = spotlight(Rect(500f, 2500f, 760f, 2800f), 1260f, 2700f, 18f, 170f)
+        assertTrue(!boxed)
+        assertEquals(2682f, tab.bottom)
+        assertEquals(482f, tab.left)
     }
 }

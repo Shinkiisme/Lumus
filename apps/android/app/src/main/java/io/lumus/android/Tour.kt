@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,6 +60,21 @@ val TOUR = listOf(
     TourStep(TourSpot.ALERTS, true, "Tuỳ chỉnh thông báo", "Chọn mốc nhắc, giờ yên lặng và loại tin cần báo."),
 )
 
+/**
+ * The highlight for an element's [bounds]: a circle around a small icon button, otherwise a rounded
+ * box with [pad] around it, always kept on screen and above the navigation bar ([bottom]).
+ */
+fun spotlight(bounds: Rect, width: Float, bottom: Float, pad: Float, small: Float): Pair<Rect, Boolean> {
+    if (bounds.width <= small && bounds.height <= small) {
+        // Icon buttons have a 48dp touch target around a 24dp icon: a circle just inside that target.
+        val radius = minOf(bounds.width, bounds.height) / 2
+        val c = Offset(bounds.center.x.coerceIn(radius, width - radius), bounds.center.y.coerceIn(radius, bottom - radius))
+        return Rect(c, radius) to true
+    }
+    val r = bounds.inflate(pad)
+    return Rect(maxOf(r.left, pad), maxOf(r.top, pad), minOf(r.right, width - pad), minOf(r.bottom, bottom - pad)) to false
+}
+
 /** The step after [from] in direction [dir] (1 or -1) that is not in [missing]; null past either end. */
 fun nextTourStep(from: Int, dir: Int, count: Int, missing: Set<Int>): Int? {
     var i = from + dir
@@ -95,15 +112,18 @@ fun TourOverlay(step: Int, model: LumusModel) {
         if (TourBounds.rects[s.spot]?.let { it.bottom > 0 && it.top < height } != true) model.tourMissing(step)
     }
     val dim = Color.Black.copy(alpha = 0.62f)
-    val pad = with(LocalDensity.current) { 6.dp.toPx() }
+    val density = LocalDensity.current
+    val pad = with(density) { 6.dp.toPx() }
+    val small = with(density) { 56.dp.toPx() }
+    val navBar = WindowInsets.navigationBars.getBottom(density).toFloat()
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         Canvas(Modifier.fillMaxSize()) {
             val path = Path().apply {
                 fillType = PathFillType.EvenOdd
                 addRect(Rect(Offset.Zero, size))
                 if (visible != null) {
-                    val r = visible.inflate(pad)
-                    addRoundRect(RoundRect(r, CornerRadius(14.dp.toPx())))
+                    val (r, round) = spotlight(visible, size.width, size.height - navBar, pad, small)
+                    addRoundRect(RoundRect(r, CornerRadius(if (round) r.width / 2 else 14.dp.toPx())))
                 }
             }
             drawPath(path, dim)
