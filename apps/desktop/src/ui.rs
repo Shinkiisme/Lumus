@@ -4760,10 +4760,11 @@ impl App {
         let about = self.guided(c, 0, self.about(c));
         // Two balanced columns from 700px, so the whole page fits without scrolling.
         if self.width >= 700. {
-            let left = column![studies, self.sync_panel(c), update, about]
+            // Signed in, the left column carries the study rows, both sites and the Portal.
+            let left = column![studies, self.sync_panel(c)]
                 .spacing(spacing)
                 .width(Fill);
-            let right = column![google, links].spacing(spacing).width(Fill);
+            let right = column![google, links, update, about].spacing(spacing).width(Fill);
             return column![head, error, row![left, right].spacing(28)]
                 .spacing(spacing)
                 .max_width(960);
