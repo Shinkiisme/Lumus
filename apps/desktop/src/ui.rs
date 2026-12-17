@@ -4489,7 +4489,7 @@ impl App {
     }
     // Two columns on a laptop screen: rows tighten so both halves fit without scrolling.
     fn short_settings(&self) -> bool {
-        self.height < 560. || (self.width >= 900. && self.height < 800.)
+        self.height < 560. || (self.width >= 700. && self.height < 800.)
     }
     fn study_rows(&self, c: Colors) -> Vec<El<'static>> {
         let short = self.short_settings();
@@ -4682,13 +4682,12 @@ impl App {
         let links = self.guided(c, 0, section("Ứng dụng", links));
         let update = self.guided(c, 0, self.update_setting(c));
         let about = self.guided(c, 0, self.about(c));
-        if self.width >= 900. {
-            let left = column![studies, self.sync_panel(c)]
+        // Two balanced columns from 700px, so the whole page fits without scrolling.
+        if self.width >= 700. {
+            let left = column![studies, self.sync_panel(c), update, about]
                 .spacing(spacing)
                 .width(Fill);
-            let right = column![google, links, update, about]
-                .spacing(spacing)
-                .width(Fill);
+            let right = column![google, links].spacing(spacing).width(Fill);
             return column![head, error, row![left, right].spacing(28)]
                 .spacing(spacing)
                 .max_width(960);
