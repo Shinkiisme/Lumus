@@ -81,7 +81,7 @@ jobs:
 
             Hoặc tải `Lumus-macOS.dmg`, kéo Lumus vào Applications. Ứng dụng chỉ ký ad-hoc, nên lần đầu mở từ DMG tải bằng trình duyệt, macOS sẽ chặn. Khi đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Đọc PDF scan cần macOS có nhận dạng chữ tiếng Việt.
 
-            **Linux x86_64:** cần glibc 2.39 trở lên (Ubuntu 24.04, Fedora 40, Arch), systemd 254, `notify-send` 0.8, OpenSSL 3 và một kho khóa Secret Service. Lấy thời khoá biểu từ Portal cần thêm WebKitGTK 4.1 (`webkit2gtk-4.1`).
+            **Linux x86_64:** cần glibc 2.35 trở lên (Ubuntu 22.04, Debian 12, Fedora 39, Arch) và GLib, không cần cài thêm gói nào khác. Không có systemd thì nhắc hạn chạy qua mục tự khởi động; không có kho khóa Secret Service thì đăng nhập lưu trong tệp riêng của bạn. Chỉ cửa sổ Portal (lấy thời khoá biểu) cần WebKitGTK 4.1 (`webkit2gtk-4.1`).
 
             ```sh
             curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh

@@ -26,13 +26,13 @@ cd "$here"
 
 if [ -f lumus ]; then
     built=$PWD/lumus
-    tools="secret-tool notify-send systemd-run gapplication systemctl"
+    tools=
     libs=
 else
     cd apps/desktop
     built=
-    tools="cargo cc pkg-config secret-tool notify-send systemd-run gapplication systemctl"
-    libs="openssl gio-2.0 webkit2gtk-4.1"
+    tools="cargo cc pkg-config"
+    libs="gio-2.0 webkit2gtk-4.1"
 fi
 
 missing=
@@ -46,20 +46,10 @@ if command -v pkg-config >/dev/null; then
 fi
 if [ -n "$missing" ]; then
     echo "Máy còn thiếu:$missing" >&2
-    if [ -n "$built" ]; then
-        echo "Arch:   sudo pacman -S --needed libsecret libnotify glib2 systemd" >&2
-        echo "Fedora: sudo dnf install libsecret libnotify glib2 systemd" >&2
-        echo "Ubuntu: sudo apt install libsecret-tools libnotify-bin libglib2.0-bin" >&2
-        exit 1
-    fi
-    echo "Arch:   sudo pacman -S --needed base-devel rustup openssl glib2 webkit2gtk-4.1 libsecret libnotify systemd && rustup default stable" >&2
-    echo "Fedora: sudo dnf install cargo gcc pkgconf-pkg-config openssl-devel glib2-devel webkit2gtk4.1-devel libsecret libnotify systemd" >&2
-    echo "Ubuntu: sudo apt install build-essential pkg-config libssl-dev libglib2.0-dev libglib2.0-bin libwebkit2gtk-4.1-dev libsecret-tools libnotify-bin" >&2
+    echo "Arch:   sudo pacman -S --needed base-devel rustup glib2 webkit2gtk-4.1 && rustup default stable" >&2
+    echo "Fedora: sudo dnf install cargo gcc pkgconf-pkg-config glib2-devel webkit2gtk4.1-devel" >&2
+    echo "Ubuntu/Debian: sudo apt install build-essential pkg-config libglib2.0-dev libwebkit2gtk-4.1-dev" >&2
     echo "        và cài Rust tại https://rustup.rs" >&2
-    exit 1
-fi
-if ! notify-send --help | grep -q -- --action || ! systemd-run --help | grep -q -- --expand-environment; then
-    echo "Cần notify-send 0.8 trở lên và systemd 254 trở lên." >&2
     exit 1
 fi
 
@@ -71,17 +61,26 @@ else
     libs=$(ldd "$built" 2>/dev/null | awk '$2 == "=>" && $3 == "not" {print $1}' | tr '\n' ' ')
     if [ -n "$libs" ]; then
         echo "Máy còn thiếu thư viện: $libs" >&2
-        echo "Lumus cần OpenSSL 3 và GLib. Cài các gói chứa thư viện trên rồi chạy lại." >&2
+        echo "Lumus cần GLib 2. Cài gói glib2 (Arch, Fedora) hoặc libglib2.0-0 (Ubuntu, Debian) rồi chạy lại." >&2
         exit 1
     fi
     if ! "$built" --help >/dev/null; then
-        echo "File chạy không hợp với máy này (cần glibc 2.39 trở lên). Hãy build từ mã nguồn: git clone rồi ./install.sh" >&2
+        echo "File chạy không hợp với máy này (cần glibc 2.35 trở lên). Hãy build từ mã nguồn: git clone rồi ./install.sh" >&2
         exit 1
     fi
 fi
 
 data=${XDG_DATA_HOME:-$HOME/.local/share}
-units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+units=$config_home/systemd/user
+autostart=$config_home/autostart/io.lumus.Reminders.desktop
+# Without systemd, reminders run from a loop started at login, and systemctl calls below do nothing.
+if systemctl --user show-environment >/dev/null 2>&1; then
+    have_systemd=1
+else
+    have_systemd=0
+    systemctl() { :; }
+fi
 bin=$HOME/.local/bin/lumus
 
 install -Dm755 "$built" "$bin"
@@ -139,40 +138,51 @@ if [ ! -e "$data/applications/io.courseflow.Login.desktop" ]; then
     done
 fi
 "$bin" --migrate
-install -Dm644 systemd/lumus-reminders.service "$units/lumus-reminders.service"
-install -Dm644 systemd/lumus-reminders.timer "$units/lumus-reminders.timer"
-systemctl --user daemon-reload
-systemctl --user enable --now lumus-reminders.timer
-systemctl --user start --no-block lumus-reminders.service
+pkill -u "$(id -u)" -f "^$bin --remind-loop" || true
+if [ "$have_systemd" = 1 ]; then
+    rm -f "$autostart"
+    install -Dm644 systemd/lumus-reminders.service "$units/lumus-reminders.service"
+    install -Dm644 systemd/lumus-reminders.timer "$units/lumus-reminders.timer"
+    systemctl --user daemon-reload
+    systemctl --user enable --now lumus-reminders.timer
+    systemctl --user start --no-block lumus-reminders.service
+else
+    mkdir -p "$(dirname "$autostart")"
+    cat >"$autostart" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Lumus reminders
+Comment=Check Courses HCMUS deadlines every five minutes
+Exec="$bin" --remind-loop
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+EOF
+    nohup "$bin" --remind-loop </dev/null >/dev/null 2>&1 &
+fi
 
 echo "Đã cài Lumus. Mở Lumus từ menu ứng dụng."
 
 # Optional parts: the app runs without them and says what is missing when they are needed.
 if ldd "$(dirname "$bin")/lumus-portal" 2>/dev/null | grep -q "=> not found"; then
     echo
-    echo "Để lấy thời khoá biểu từ Portal, cài WebKitGTK 4.1:"
+    echo "Chỉ cửa sổ Portal (lấy thời khoá biểu) cần WebKitGTK 4.1, phần còn lại vẫn dùng bình thường. Cài bằng một lệnh:"
     echo "  Arch:   sudo pacman -S --needed webkit2gtk-4.1"
     echo "  Fedora: sudo dnf install webkit2gtk4.1"
-    echo "  Ubuntu: sudo apt install libwebkit2gtk-4.1-0"
+    echo "  Ubuntu/Debian: sudo apt install libwebkit2gtk-4.1-0"
 fi
 if ! command -v pdftotext >/dev/null || ! command -v pdftoppm >/dev/null || ! command -v tesseract >/dev/null; then
     echo
-    echo "Để đọc PDF và bản scan đính kèm tin trường, cài Poppler và Tesseract:"
+    echo "Tuỳ chọn: để đọc PDF và bản scan đính kèm tin trường, cài Poppler và Tesseract:"
     echo "  Arch:   sudo pacman -S --needed poppler tesseract"
     echo "  Fedora: sudo dnf install poppler-utils tesseract"
-    echo "  Ubuntu: sudo apt install poppler-utils tesseract-ocr"
+    echo "  Ubuntu/Debian: sudo apt install poppler-utils tesseract-ocr"
 fi
 
-signed_in() {
-    secret-tool lookup application io.lumus.Login site "https://$1" >/dev/null ||
-        secret-tool lookup application io.courseflow.Login site "https://$1" >/dev/null
-}
-config=${XDG_CONFIG_HOME:-$HOME/.config}/lumus
+config=$config_home/lumus
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && {
     [ ! -f "$config/faculty" ] ||
-        { grep -qx cntt "$config/faculty" && [ ! -s "$config/program" ]; } ||
-        { ! signed_in courses.fit.hcmus.edu.vn && ! signed_in courses.hcmus.edu.vn &&
-          ! signed_in courses.ctda.hcmus.edu.vn; }
+        { grep -qx cntt "$config/faculty" && [ ! -s "$config/program" ]; }
 }; then
     cd "${HOME:-/}" 2>/dev/null || cd /
     nohup "$bin" </dev/null >/dev/null 2>&1 &

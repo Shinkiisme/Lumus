@@ -10,6 +10,7 @@ touch "$root/courseflow-reminders.timer" "$root/courseflow-reminders.service" "$
 cat >"$root/systemctl" <<'EOF'
 #!/bin/sh
 case "$2" in
+    show-environment) exit 0 ;;
     show) if test -f "$HOME/$6"; then echo activating; else echo inactive; fi ;;
     stop) test -f "$HOME/$3" || exit 5; test -z "$REFUSE" || exit 1; mv "$HOME/$3" "$HOME/$3.stopped" ;;
     *) exit 1 ;;

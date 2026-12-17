@@ -151,7 +151,9 @@ fn prune_profiles() -> Result<()> {
 fn run() -> Result<()> {
     if matches!(
         env::args().nth(1).as_deref(),
-        None | Some("--live" | "--login" | "--activate" | "--open" | "--remind" | "--mcp")
+        None | Some(
+            "--live" | "--login" | "--activate" | "--open" | "--remind" | "--remind-loop" | "--mcp"
+        )
     ) {
         for path in [platform::config_dir(), platform::data_dir()] {
             migrate_dir(&path).map_err(
@@ -187,6 +189,8 @@ fn run() -> Result<()> {
             authenticated(site, mode)
         }
         Some("--remind") => reminders::run(),
+        #[cfg(target_os = "linux")]
+        Some("--remind-loop") => platform::remind_loop(),
         None => ui::run(false, None),
         Some("--open") => ui::run(false, Some(env::args().nth(2).unwrap_or_default())),
         #[cfg(windows)]

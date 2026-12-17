@@ -17,7 +17,7 @@ tokio = { version = "1", features = ["rt"] }
 unicode-normalization = "0.1"
 base64 = "0.22"
 percent-encoding = "2"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "json", "multipart"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "rustls-tls-native-roots", "json", "multipart"] }
 rpassword = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -30,6 +30,9 @@ libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gio = "0.21"
+# Secret Service over D-Bus without libsecret; inside Flatpak it goes through the secret portal.
+oo7 = "0.7"
+futures-util = { version = "0.3", default-features = false }
 # Already built for the window and the file picker; used to let the browser come forward.
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"

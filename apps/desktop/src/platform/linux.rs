@@ -2,9 +2,12 @@ pub use crate::login::{logout, saved};
 use crate::{Result, Site};
 
 use gio::{glib, prelude::*};
+use oo7::{Keyring, file};
 use std::{
     cell::RefCell,
+    collections::{BTreeMap, HashMap},
     fs,
+    future::Future,
     io::{BufRead, BufReader, Read, Write},
     os::unix::{
         net::{UnixListener, UnixStream},
@@ -16,18 +19,19 @@ use std::{
     time::Duration,
 };
 
+type Res<T, E> = std::result::Result<T, E>;
 const APP: &str = "io.lumus.Login";
-fn key(site: Site, legacy: bool) -> [&'static str; 4] {
+// The attributes secret-tool used, so logins saved before still match.
+fn key(site: Site, legacy: bool) -> [(&'static str, &'static str); 2] {
     [
-        "application",
-        if legacy { "io.courseflow.Login" } else { APP },
-        "site",
-        site.url,
+        (
+            "application",
+            if legacy { "io.courseflow.Login" } else { APP },
+        ),
+        ("site", site.url),
     ]
 }
 const WALLET_ERROR: &str = "Lumus chưa dùng được kho mật khẩu của máy. Bấm “Thử lại”; nếu vẫn không được, đăng xuất rồi đăng nhập lại máy.";
-const WALLET_MISSING: &str = "Máy chưa có công cụ để lưu mật khẩu. Cài gói libsecret-tools (Ubuntu, Debian) hoặc libsecret (Arch, Fedora) rồi mở lại Lumus.";
-const WALLET_OFF: &str = "Máy chưa chạy kho mật khẩu nên Lumus chưa lưu được đăng nhập. Cài và bật gnome-keyring (hoặc KWallet nếu bạn dùng KDE), đăng xuất rồi đăng nhập lại máy, sau đó bấm “Thử lại”.";
 const WALLET_LOCKED: &str =
     "Kho mật khẩu của máy đang khoá. Hãy mở khoá khi hệ thống hỏi, rồi bấm “Thử lại”.";
 const REG_ERROR: &str =
@@ -95,85 +99,198 @@ fn ensure_working_dir() {
     }
 }
 
-fn spawn_error(e: std::io::Error) -> &'static str {
-    if e.kind() == std::io::ErrorKind::NotFound {
-        WALLET_MISSING
-    } else {
-        WALLET_ERROR
+// Why the system keyring could not be used.
+enum Wallet {
+    // No Secret Service on this machine, so logins go to a private file instead.
+    Off,
+    Locked,
+    Failed,
+}
+
+impl Wallet {
+    fn text(&self) -> &'static str {
+        match self {
+            Wallet::Locked => WALLET_LOCKED,
+            _ => WALLET_ERROR,
+        }
     }
 }
 
-// Tells apart why secret-tool failed from what it printed.
-fn wallet_error(stderr: &[u8]) -> &'static str {
-    let text = String::from_utf8_lossy(stderr).to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
-    if has(&["locked", "dismissed", "prompt", "unlock"]) {
-        WALLET_LOCKED
-    } else if has(&[
-        "org.freedesktop.secrets",
-        "not provided",
-        "no such name",
-        "d-bus",
-        "dbus",
-    ]) {
-        WALLET_OFF
-    } else {
-        WALLET_ERROR
+fn wallet_kind(e: &oo7::Error) -> Wallet {
+    use oo7::{
+        Error,
+        dbus::{Error as Bus, ServiceError},
+        zbus::Error as Z,
+    };
+    let wire = |z: &Z| match z {
+        Z::Address(_) | Z::InputOutput(_) => Wallet::Off,
+        Z::FDO(f)
+            if matches!(
+                **f,
+                oo7::zbus::fdo::Error::ServiceUnknown(_) | oo7::zbus::fdo::Error::NameHasNoOwner(_)
+            ) =>
+        {
+            Wallet::Off
+        }
+        Z::MethodError(name, ..)
+            if name.as_str().ends_with("ServiceUnknown")
+                || name.as_str().ends_with("NameHasNoOwner")
+                || name.as_str().contains(".Spawn.") =>
+        {
+            Wallet::Off
+        }
+        _ => Wallet::Failed,
+    };
+    match e {
+        Error::File(f) if matches!(**f, file::Error::Locked) => Wallet::Locked,
+        Error::DBus(Bus::Dismissed | Bus::Service(ServiceError::IsLocked(_))) => Wallet::Locked,
+        // A keyring that was never created is the same as no keyring.
+        Error::DBus(Bus::NotFound(_)) => Wallet::Off,
+        Error::DBus(Bus::ZBus(z) | Bus::Service(ServiceError::ZBus(z))) => wire(z),
+        _ => Wallet::Failed,
+    }
+}
+
+// Secret Service calls are async, so each runs on its own thread with a throwaway runtime.
+fn block<T: Send>(job: impl Future<Output = Res<T, oo7::Error>> + Send) -> Res<T, Wallet> {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|_| Wallet::Failed)?
+                    .block_on(job)
+                    .map_err(|e| wallet_kind(&e))
+            })
+            .join()
+            .unwrap_or(Err(Wallet::Failed))
+    })
+}
+
+async fn open_keyring() -> Res<Keyring, oo7::Error> {
+    let keyring = Keyring::new().await?;
+    keyring.unlock().await?;
+    Ok(keyring)
+}
+
+fn keyring_read(site: Site, legacy: bool) -> Res<Option<String>, Wallet> {
+    block(async {
+        let keyring = open_keyring().await?;
+        let found = keyring.search_items(&key(site, legacy)).await?;
+        match found.first() {
+            Some(item) => Ok(Some(
+                String::from_utf8_lossy(item.secret().await?.as_bytes())
+                    .trim()
+                    .to_owned(),
+            )),
+            None => Ok(None),
+        }
+    })
+}
+
+fn keyring_save(site: Site, token: &str) -> Res<(), Wallet> {
+    block(async {
+        let label = format!("Lumus ({})", site.name);
+        open_keyring()
+            .await?
+            .create_item(&label, &key(site, false), token, true)
+            .await
+    })
+}
+
+fn keyring_clear(attrs: &(impl oo7::AsAttributes + Sync)) -> Res<(), Wallet> {
+    block(async { open_keyring().await?.delete(attrs).await })
+}
+
+// Where logins go when the machine has no Secret Service: one private file, written atomically.
+fn store_path() -> std::path::PathBuf {
+    config_dir().join("logins.json")
+}
+
+fn store_key(site: Site, legacy: bool) -> String {
+    format!("{} {}", key(site, legacy)[0].1, site.url)
+}
+
+fn store_load(path: &std::path::Path) -> Res<BTreeMap<String, String>, &'static str> {
+    match fs::read(path) {
+        // A damaged file holds nothing usable; the next login replaces it.
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(_) => Err(WALLET_ERROR),
+    }
+}
+
+fn store_get(path: &std::path::Path, id: &str) -> Res<Option<String>, &'static str> {
+    Ok(store_load(path)?.remove(id))
+}
+
+// `None` removes the entry, and the file itself once it is empty.
+fn store_put(path: &std::path::Path, id: &str, token: Option<&str>) -> Res<(), &'static str> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut all = store_load(path)?;
+    match token {
+        Some(token) => all.insert(id.to_owned(), token.to_owned()),
+        None => all.remove(id),
+    };
+    if all.is_empty() {
+        return store_wipe(path);
+    }
+    let dir = path.parent().ok_or(WALLET_ERROR)?;
+    ensure_dir(dir)?;
+    let temp = path.with_extension(format!("tmp{}", std::process::id()));
+    let write = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&temp)
+        .and_then(|mut file| {
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            file.write_all(&serde_json::to_vec(&all).map_err(std::io::Error::other)?)?;
+            file.sync_all()
+        })
+        .and_then(|_| fs::rename(&temp, path));
+    if write.is_err() {
+        let _ = fs::remove_file(&temp);
+        return Err(WALLET_ERROR);
+    }
+    Ok(())
+}
+
+fn store_wipe(path: &std::path::Path) -> Res<(), &'static str> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(WALLET_ERROR),
+        _ => Ok(()),
     }
 }
 
 pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
-    let output = Command::new(tool_path("secret-tool"))
-        .arg("lookup")
-        .args(key(site, legacy))
-        .output()
-        .map_err(spawn_error)?;
-    if output.status.code() == Some(1) && output.stderr.is_empty() && output.stdout.is_empty() {
-        return Ok(None);
+    let kept = || store_get(&store_path(), &store_key(site, legacy));
+    match keyring_read(site, legacy) {
+        Ok(Some(token)) => Ok(Some(token)),
+        Ok(None) | Err(Wallet::Off) => kept(),
+        Err(why) => kept()?.map(Some).ok_or(why.text()),
     }
-    if !output.status.success() {
-        return Err(wallet_error(&output.stderr));
-    }
-    let value = String::from_utf8(output.stdout).map_err(|_| WALLET_ERROR)?;
-    Ok(Some(value.trim().to_owned()))
 }
 
 pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
-    let out = Command::new(tool_path("secret-tool"))
-        .arg("clear")
-        .args(key(site, legacy))
-        .output()
-        .map_err(spawn_error)?;
-    if out.status.success()
-        || (out.status.code() == Some(1)
-            && out.stderr.is_empty()
-            && read_login(site, legacy)?.is_none())
-    {
-        Ok(())
-    } else {
-        Err(wallet_error(&out.stderr))
+    let keyring = keyring_clear(&key(site, legacy));
+    let file = store_put(&store_path(), &store_key(site, legacy), None);
+    match keyring {
+        Ok(()) | Err(Wallet::Off) => file,
+        Err(why) => Err(why.text()),
     }
 }
 
 pub fn save(site: Site, token: &str) -> Result<()> {
-    let mut child = Command::new(tool_path("secret-tool"))
-        .arg("store")
-        .arg(format!("--label=Lumus ({})", site.name))
-        .args(key(site, false))
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(spawn_error)?;
-    let written = child
-        .stdin
-        .take()
-        .ok_or(WALLET_ERROR)?
-        .write_all(token.as_bytes());
-    let out = child.wait_with_output().map_err(|_| WALLET_ERROR)?;
-    if !out.status.success() || written.is_err() {
-        return Err(wallet_error(&out.stderr));
+    let path = store_path();
+    match keyring_save(site, token) {
+        // The keyring has it now, so drop any older copy in the file.
+        Ok(()) => store_put(&path, &store_key(site, false), None),
+        Err(Wallet::Off) => store_put(&path, &store_key(site, false), Some(token)),
+        Err(why) => Err(why.text()),
     }
-    Ok(())
 }
 
 // Claims the scheme only when no other app owns it.
@@ -258,22 +375,82 @@ pub fn notice_id(notice: &crate::reminders::Notice) -> String {
     notice.3.clone()
 }
 
+// Whether `systemctl --user` can start units here; false on other init systems and in minimal containers.
+fn systemd_user() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        Command::new("systemctl")
+            .args(["--user", "show-environment"])
+            .stdin(Stdio::null())
+            .output()
+            .is_ok_and(|out| out.status.success())
+    })
+}
+
+// systemd 254 added a switch to stop it expanding $VAR and %x in arguments; older ones always do.
+fn expand_switch() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        Command::new(tool_path("systemd-run"))
+            .arg("--help")
+            .output()
+            .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("--expand-environment"))
+    })
+}
+
+fn exec_arg(arg: &str) -> String {
+    if expand_switch() {
+        arg.to_owned()
+    } else {
+        arg.replace('$', "$$").replace('%', "%%")
+    }
+}
+
+fn systemd_run(options: &[&str], args: &[&str]) -> Command {
+    let mut cmd = Command::new(tool_path("systemd-run"));
+    cmd.arg("--user").args(options);
+    if expand_switch() {
+        cmd.arg("--expand-environment=no");
+    }
+    cmd.arg("--");
+    cmd.args(args.iter().map(|a| exec_arg(a)));
+    cmd
+}
+
+// Starts a program of ours in its own session, outside any unit.
+fn detached(cmd: &mut Command) {
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+}
+
 // The popup waits for a click in its own unit, so it outlives the oneshot reminder service.
 pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
     const ERROR: &str =
         "Chưa gửi được thông báo lên màn hình. Kiểm tra thông báo của máy đã bật chưa.";
-    let mut child = Command::new(tool_path("systemd-run"))
-        .args([
-            "--user",
-            "--collect",
-            "--quiet",
-            "--pipe",
-            "--slice=lumus-popup.slice",
-            "--expand-environment=no",
-            "--",
-        ])
-        .arg(std::env::current_exe().map_err(|_| ERROR)?)
-        .args(["--popup", title, body, link])
+    let exe = std::env::current_exe().map_err(|_| ERROR)?;
+    let exe = exe.to_str().ok_or(ERROR)?;
+    let args = [exe, "--popup", title, body, link];
+    let mut cmd = if systemd_user() {
+        systemd_run(
+            &[
+                "--collect",
+                "--quiet",
+                "--pipe",
+                "--slice=lumus-popup.slice",
+            ],
+            &args,
+        )
+    } else {
+        let mut cmd = Command::new(exe);
+        cmd.args(&args[1..]).stderr(Stdio::null());
+        detached(&mut cmd);
+        cmd
+    };
+    let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
@@ -298,22 +475,85 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
     }
 }
 
+// Sends the popup over D-Bus and returns its id once the server has shown it, then
+// waits to see whether it was clicked or closed.
+async fn show(title: &str, body: &str, announce: impl FnOnce(u32)) -> Result<bool> {
+    use futures_util::StreamExt;
+    use oo7::zbus::{self, Variant};
+    const ERROR: &str =
+        "Chưa gửi được thông báo lên màn hình. Kiểm tra thông báo của máy đã bật chưa.";
+    let bus = zbus::Connection::session().await.map_err(|_| ERROR)?;
+    let proxy = zbus::Proxy::new(
+        &bus,
+        "org.freedesktop.Notifications",
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+    )
+    .await
+    .map_err(|_| ERROR)?;
+    // Listen before sending, so a fast click is not missed.
+    let clicks = proxy
+        .receive_signal("ActionInvoked")
+        .await
+        .map_err(|_| ERROR)?;
+    let closes = proxy
+        .receive_signal("NotificationClosed")
+        .await
+        .map_err(|_| ERROR)?;
+    let hints: HashMap<&str, Variant<'_>> = HashMap::new();
+    let reply = proxy
+        .call_method(
+            "Notify",
+            &(
+                "Lumus",
+                0u32,
+                "io.lumus.Desktop",
+                title,
+                glib::markup_escape_text(body).as_str(),
+                ["default", "Mở"],
+                hints,
+                -1i32,
+            ),
+        )
+        .await
+        .map_err(|_| ERROR)?;
+    let id: u32 = reply.body().deserialize().map_err(|_| ERROR)?;
+    announce(id);
+    let mut events = futures_util::stream::select(
+        clicks.map(|msg| (true, msg)),
+        closes.map(|msg| (false, msg)),
+    );
+    while let Some((click, msg)) = events.next().await {
+        let body = msg.body();
+        if click {
+            if body
+                .deserialize::<(u32, String)>()
+                .is_ok_and(|(got, action)| got == id && action == "default")
+            {
+                return Ok(true);
+            }
+        } else if body
+            .deserialize::<(u32, u32)>()
+            .is_ok_and(|(got, _)| got == id)
+        {
+            break;
+        }
+    }
+    Ok(false)
+}
+
 // Shows one popup, reports that it was sent, then opens the app if it gets clicked.
 pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
     const ERROR: &str =
         "Chưa gửi được thông báo lên màn hình. Kiểm tra thông báo của máy đã bật chưa.";
-    let mut child = Command::new(tool_path("notify-send"))
-        .args(["-p", "-A", "default=Mở", "-a", "Lumus"])
-        .args(["-i", "io.lumus.Desktop"])
-        .args(["--", title, &gio::glib::markup_escape_text(body)])
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|_| ERROR)?;
-    let mut lines = BufReader::new(child.stdout.take().ok_or(ERROR)?).lines();
-    let id = lines.next().and_then(|l| l.ok()).ok_or(ERROR)?;
-    println!("{id}");
-    let clicked = lines.map_while(|l| l.ok()).any(|l| l == "default");
-    let _ = child.wait();
+    let clicked = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| ERROR)?
+        .block_on(show(title, body, |id| {
+            println!("{id}");
+            let _ = std::io::stdout().flush();
+        }))?;
     if clicked {
         ensure_working_dir();
         let exe = std::env::current_exe().map_err(|_| ERROR)?;
@@ -323,25 +563,19 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
         } else {
             std::path::PathBuf::from("/")
         };
-        let mut workdir = std::ffi::OsString::from("--working-directory=");
-        workdir.push(&dir);
-        let opened = Command::new(tool_path("systemd-run"))
-            .args([
-                "--user",
-                "--collect",
-                "--quiet",
-                "--no-block",
-                "--expand-environment=no",
-            ])
-            .arg(&workdir)
-            .arg("--")
-            .arg(&exe)
-            .args(["--open", link])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
+        let workdir = format!("--working-directory={}", dir.display());
+        let opened = systemd_user()
+            && exe.to_str().is_some_and(|exe| {
+                systemd_run(
+                    &["--collect", "--quiet", "--no-block", &workdir],
+                    &[exe, "--open", link],
+                )
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+            });
         if opened {
             return Ok(());
         }
@@ -351,12 +585,7 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
+        detached(&mut cmd);
         if cmd.spawn().is_err() {
             return Err("Chưa mở được Lumus từ thông báo. Hãy mở Lumus bằng tay.");
         }
@@ -600,11 +829,9 @@ pub fn open_file(path: &str) -> Result<()> {
 }
 
 fn login_error(stderr: &[u8]) -> &'static str {
-    const KNOWN: [&str; 14] = [
+    const KNOWN: [&str; 12] = [
         TAKEN,
         WALLET_ERROR,
-        WALLET_MISSING,
-        WALLET_OFF,
         WALLET_LOCKED,
         REG_ERROR,
         LOGIN_BUSY,
@@ -716,6 +943,7 @@ fn remove_files(
         config.join("systemd/user/courseflow-reminders.service"),
         config.join("systemd/user/lumus-reminders.timer"),
         config.join("systemd/user/lumus-reminders.service"),
+        config.join("autostart/io.lumus.Reminders.desktop"),
         home.join(".local/bin/lumus"),
         home.join(".local/bin/lumus-portal"),
         home.join(".local/bin/courseflow-portal"),
@@ -752,6 +980,10 @@ fn systemctl(args: &[&str]) -> std::io::Result<std::process::Output> {
 
 fn retire_reminders(prefix: &str) -> Result<()> {
     const ERROR: &str = "Chưa tắt được lịch nhắc hạn chạy nền.";
+    // Without systemd there are no units to stop.
+    if !systemd_user() {
+        return Ok(());
+    }
     let units = glib::user_config_dir().join("systemd/user");
     let timer = format!("{prefix}-reminders.timer");
     let service = format!("{prefix}-reminders.service");
@@ -769,6 +1001,29 @@ fn retire_reminders(prefix: &str) -> Result<()> {
         fs::remove_file(link).map_err(|_| ERROR)?;
     }
     if stopped { Ok(()) } else { Err(ERROR) }
+}
+
+// For machines without systemd: install.sh starts this at login instead of the timer.
+pub fn remind_loop() -> Result<()> {
+    use std::os::fd::AsRawFd;
+    let dir = glib::user_runtime_dir();
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("lumus-remind.lock"))
+        .map_err(|_| "Chưa bật được lịch nhắc hạn chạy nền.")?;
+    // One loop per user is enough, so a second one just leaves.
+    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Ok(());
+    }
+    loop {
+        let _ = crate::reminders::run();
+        // An update or uninstall replaced this file, and the loop that replaces it starts afresh.
+        if std::env::current_exe().is_ok_and(|p| p.to_string_lossy().ends_with(" (deleted)")) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_secs(300));
+    }
 }
 
 pub fn maintain() -> Result<()> {
@@ -792,19 +1047,19 @@ pub fn uninstall() -> Vec<String> {
         &glib::user_runtime_dir(),
         &mut errors,
     );
-    if !systemctl(&["daemon-reload"]).is_ok_and(|r| r.status.success()) {
+    if systemd_user() && !systemctl(&["daemon-reload"]).is_ok_and(|r| r.status.success()) {
         errors.push("Chưa cập nhật được lịch nhắc hạn chạy nền của máy sau khi gỡ.".into());
     }
     for service in [APP, "io.courseflow.Login"] {
-        if !Command::new(tool_path("secret-tool"))
-            .args(["clear", "application", service])
-            .output()
-            .is_ok_and(|r| {
-                r.status.success() || (r.status.code() == Some(1) && r.stderr.is_empty())
-            })
-        {
+        if matches!(
+            keyring_clear(&[("application", service)]),
+            Err(Wallet::Locked | Wallet::Failed)
+        ) {
             errors.push("Chưa xoá được đăng nhập Courses khỏi kho mật khẩu của máy.".into());
         }
+    }
+    if store_wipe(&store_path()).is_err() {
+        errors.push("Chưa xoá được đăng nhập Courses lưu trong thư mục Lumus.".into());
     }
     crate::verify_logout(&mut errors);
     errors
@@ -1307,6 +1562,7 @@ mod tests {
             config.join("systemd/user/courseflow-reminders.service"),
             config.join("systemd/user/lumus-reminders.timer"),
             config.join("systemd/user/lumus-reminders.service"),
+            config.join("autostart/io.lumus.Reminders.desktop"),
             data.join("applications/io.lumus.Login.desktop"),
             data.join("applications/io.lumus.Desktop.desktop"),
             data.join("icons/hicolor/scalable/apps/io.lumus.Desktop.svg"),
@@ -1367,18 +1623,16 @@ mod tests {
 
     #[test]
     fn fit_key_migration() {
-        assert_eq!(key(crate::SITES[0], true)[1], "io.courseflow.Login");
+        assert_eq!(key(crate::SITES[0], true)[0].1, "io.courseflow.Login");
         assert_eq!(
             key(crate::SITES[0], false),
             [
-                "application",
-                "io.lumus.Login",
-                "site",
-                "https://courses.fit.hcmus.edu.vn"
+                ("application", "io.lumus.Login"),
+                ("site", "https://courses.fit.hcmus.edu.vn")
             ]
         );
         assert_eq!(
-            key(crate::SITES[1], false)[3],
+            key(crate::SITES[1], false)[1].1,
             "https://courses.hcmus.edu.vn"
         );
     }
@@ -1403,31 +1657,67 @@ mod tests {
     }
 
     #[test]
-    fn wallet_error_follows_stderr() {
-        let cases = [
-            (
-                "Cannot create an item in a locked collection",
-                WALLET_LOCKED,
-            ),
-            ("secret-tool: Prompt dismissed.", WALLET_LOCKED),
-            (
-                "The name org.freedesktop.secrets was not provided by any .service files",
-                WALLET_OFF,
-            ),
-            ("Cannot autolaunch D-Bus without X11", WALLET_OFF),
-            ("something else", WALLET_ERROR),
-            ("", WALLET_ERROR),
-        ];
-        for (stderr, want) in cases {
-            assert_eq!(wallet_error(stderr.as_bytes()), want, "{stderr}");
-        }
-        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
-        assert_eq!(spawn_error(missing), WALLET_MISSING);
-        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-        assert_eq!(spawn_error(denied), WALLET_ERROR);
-        for known in [WALLET_MISSING, WALLET_OFF, WALLET_LOCKED] {
+    fn wallet_errors_pick_file_or_message() {
+        use oo7::{Error, dbus::Error as Bus, zbus};
+        let off = |z: zbus::Error| matches!(wallet_kind(&Error::DBus(Bus::ZBus(z))), Wallet::Off);
+        assert!(off(zbus::Error::Address("none".into())));
+        assert!(off(zbus::fdo::Error::ServiceUnknown("x".into()).into()));
+        assert!(off(zbus::fdo::Error::NameHasNoOwner("x".into()).into()));
+        assert!(!off(zbus::fdo::Error::Failed("x".into()).into()));
+        assert!(matches!(
+            wallet_kind(&Error::DBus(Bus::NotFound("default".into()))),
+            Wallet::Off
+        ));
+        assert!(matches!(
+            wallet_kind(&Error::DBus(Bus::Dismissed)),
+            Wallet::Locked
+        ));
+        assert_eq!(Wallet::Locked.text(), WALLET_LOCKED);
+        assert_eq!(Wallet::Failed.text(), WALLET_ERROR);
+        for known in [WALLET_ERROR, WALLET_LOCKED] {
             assert_eq!(login_error(known.as_bytes()), known);
         }
+    }
+
+    #[test]
+    fn login_file_is_private_and_replaced_whole() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("lumus-logins-{}", std::process::id()));
+        let path = root.join("lumus/logins.json");
+        let (a, b) = (
+            store_key(crate::SITES[0], false),
+            store_key(crate::SITES[1], true),
+        );
+        assert_eq!(store_get(&path, &a), Ok(None));
+        store_put(&path, &a, Some("one")).unwrap();
+        store_put(&path, &b, Some("two")).unwrap();
+        store_put(&path, &a, Some("three")).unwrap();
+        let mode = |p: &std::path::Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(path.parent().unwrap()), 0o700);
+        assert_eq!(store_get(&path, &a), Ok(Some("three".into())));
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+        store_put(&path, &a, None).unwrap();
+        assert_eq!(store_get(&path, &b), Ok(Some("two".into())));
+        store_put(&path, &b, None).unwrap();
+        assert!(!path.exists());
+        store_put(&path, &a, Some("x")).unwrap();
+        store_wipe(&path).unwrap();
+        store_wipe(&path).unwrap();
+        assert_eq!(store_get(&path, &a), Ok(None));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn damaged_login_file_reads_as_empty() {
+        let dir = std::env::temp_dir().join(format!("lumus-damaged-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("logins.json");
+        fs::write(&path, "{broken").unwrap();
+        assert_eq!(store_get(&path, "x"), Ok(None));
+        store_put(&path, "x", Some("t")).unwrap();
+        assert_eq!(store_get(&path, "x"), Ok(Some("t".into())));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
