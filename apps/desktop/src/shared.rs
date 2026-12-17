@@ -226,7 +226,9 @@ pub(crate) fn synced_sites(studies: &Studies, off: &[Site]) -> Vec<Site> {
 }
 
 pub(crate) const INFO: &str = "core_webservice_get_site_info";
-pub(crate) const INVALID_TOKEN: &str = "Token không hợp lệ hoặc đã hết hạn.";
+pub(crate) const INVALID_TOKEN: &str = "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+pub(crate) const UNREADABLE: &str =
+    "Courses gửi về dữ liệu mà Lumus không đọc được. Thử lại sau ít phút.";
 pub(crate) const COURSES: &str = "core_enrol_get_users_courses";
 pub(crate) const LIST: &str = "mod_assign_get_assignments";
 pub(crate) const QUIZZES: &str = "mod_quiz_get_quizzes_by_courses";
@@ -343,29 +345,27 @@ pub(crate) fn request_fields(
         .post(format!("{}/webservice/rest/server.php", site.url))
         .form(&form)
         .send()
-        .map_err(|_| "Không kết nối được Courses.")?;
+        .map_err(|_| "Không kết nối được Courses. Kiểm tra mạng rồi thử lại.")?;
     if !response.status().is_success() {
         eprintln!("{method} HTTP {}", response.status());
-        return Err("Courses không trả về kết quả thành công.");
+        return Err("Courses đang trục trặc. Thử lại sau ít phút.");
     }
-    response
-        .json()
-        .map_err(|_| "Phản hồi không phải JSON Moodle.")
+    response.json().map_err(|_| UNREADABLE)
 }
 
 pub(crate) fn check(data: &Value) -> Result<()> {
     if !data.is_object() {
-        return Err("Sai định dạng Moodle.");
+        return Err(UNREADABLE);
     }
     if data.get("exception").is_some() || data.get("errorcode").is_some() {
         return Err(match data["errorcode"].as_str() {
             Some("invalidtoken") => INVALID_TOKEN,
-            Some("accessexception") => "Moodle từ chối quyền truy cập.",
-            _ => "Moodle trả về lỗi.",
+            Some("accessexception") => "Courses không cho Lumus xem mục này. Hãy đăng nhập lại.",
+            _ => "Courses báo lỗi. Thử lại sau ít phút.",
         });
     }
     if let Some(warnings) = data.get("warnings") {
-        let warnings = warnings.as_array().ok_or("Sai định dạng cảnh báo.")?;
+        let warnings = warnings.as_array().ok_or(UNREADABLE)?;
         if !warnings.is_empty() {
             let mut courses = 0;
             let mut modules = 0;
@@ -402,7 +402,7 @@ pub(crate) fn client_with_timeout(timeout: Duration) -> Result<Client> {
         .redirect(Policy::none())
         .timeout(timeout)
         .build()
-        .map_err(|_| "Không tạo được HTTPS client.")?;
+        .map_err(|_| "Không thiết lập được kết nối an toàn. Hãy mở lại Lumus.")?;
     clients.insert(timeout, client.clone());
     Ok(client)
 }
@@ -410,13 +410,13 @@ pub(crate) fn account(info: &Value) -> Result<u64> {
     info["userid"]
         .as_u64()
         .filter(|id| *id > 0)
-        .ok_or("Không xác định được tài khoản Moodle.")
+        .ok_or("Không nhận ra tài khoản Courses. Hãy đăng nhập lại.")
 }
 
 pub(crate) fn read_optional<T: serde::de::DeserializeOwned>(
     path: std::path::PathBuf,
 ) -> Result<Option<T>> {
-    const ERR: &str = "Không đọc được dữ liệu đã lưu. Tạm dừng đồng bộ lịch.";
+    const ERR: &str = "Không đọc được dữ liệu đã lưu trên máy. Lumus tạm dừng đồng bộ lịch.";
     match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| ERR),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

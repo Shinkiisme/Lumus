@@ -12,9 +12,11 @@ use std::{
 };
 
 type Term = (i32, u8);
-const READ: &str = "Không đọc được thông tin môn học.";
-const DISK: &str = "Không truy cập được tài liệu trên máy.";
-const DOWNLOAD: &str = "Không tải được tài liệu. Hãy kiểm tra kết nối hoặc quyền truy cập.";
+const READ: &str = "Không đọc được thông tin môn học. Hãy thử tải lại.";
+const DISK: &str =
+    "Lumus không đọc hoặc ghi được tài liệu trên máy. Kiểm tra dung lượng và quyền ghi.";
+const DOWNLOAD: &str =
+    "Không tải được tài liệu. Kiểm tra mạng rồi thử lại, hoặc mở tài liệu trên Courses.";
 const LIMIT: u64 = 512 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,7 +68,7 @@ impl Ended {
     fn toggle(&mut self, term: String, code: &str, day: NaiveDate, preview: bool) -> Result<()> {
         let mut next = if preview { self.clone() } else { Self::load()? };
         if next.contains(&term, code) != self.contains(&term, code) {
-            return Err("Trạng thái môn đã thay đổi. Hãy mở lại ứng dụng.");
+            return Err("Danh sách môn vừa được đổi ở nơi khác. Hãy mở lại Lumus rồi thử lại.");
         }
         if next.contains(&term, code) {
             next.0.retain(|(t, c, _)| t != &term || c != code);
@@ -114,7 +116,7 @@ impl Subject {
     fn token(&self) -> Result<String> {
         platform::saved(self.site)?
             .filter(|t| fingerprint(t) == self.owner.session)
-            .ok_or("Tài khoản đã thay đổi. Hãy tải lại danh sách môn.")
+            .ok_or("Bạn đã đổi tài khoản Courses. Hãy tải lại danh sách môn.")
     }
     fn root(&self) -> PathBuf {
         root(self.site, self.owner).join(self.course.id.to_string())
@@ -564,7 +566,7 @@ fn detail(s: &Subject, contacts: bool) -> Result<Detail> {
 fn download(item: &Saved, progress: impl FnMut(u64)) -> Result<()> {
     let Saved { subject: s, doc } = item;
     if doc.bytes > LIMIT {
-        return Err("Tệp vượt giới hạn 512 MiB. Hãy mở trên Courses.");
+        return Err("Tệp lớn hơn 512 MB nên Lumus không tải được. Hãy mở trên Courses.");
     }
     let mut url = file_url(s.site, &doc.url)?;
     url.query_pairs_mut().append_pair("token", &s.token()?);
@@ -656,7 +658,7 @@ pub(super) fn launch(target: &str) -> Result<()> {
         {
             Ok(())
         } else {
-            Err("Không mở được. Kiểm tra ứng dụng mặc định.")
+            Err("Không mở được. Máy chưa có ứng dụng mặc định cho tệp hoặc liên kết này.")
         }
     }
 }

@@ -198,8 +198,8 @@ impl App {
             page = page.push(space().height(12)).push(self.state_block(
                 p,
                 "refresh",
-                "Bạn đang tắt đồng bộ mọi trang",
-                Some("Bật nguồn Courses trong Cài đặt để xem bài tập.".into()),
+                "Bạn đã tắt đồng bộ Courses",
+                Some("Bật lại trong Cài đặt để xem bài tập.".into()),
                 Some(row![p.btn(
                     label("Mở Cài đặt", 14, p.blue),
                     Msg::Settings,

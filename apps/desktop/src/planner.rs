@@ -537,7 +537,7 @@ impl App {
             let personal = due.iter().filter(|i| i.site == agenda::PERSONAL).count();
             let mut summary = day_summary(lessons, due.len() - personal, exams, personal + google);
             if summary.is_empty() {
-                summary = "Tuần này trống".into();
+                summary = "Tuần này chưa có việc nào".into();
             }
             (format!("Tuần {}", week_title(days[0])), summary)
         } else {
