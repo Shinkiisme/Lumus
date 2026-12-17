@@ -101,7 +101,12 @@ fn main() {
     // Windows 10 without the WebView2 Runtime fails here; the parent maps this marker to advice.
     #[cfg(windows)]
     let webview = webview.unwrap_or_else(|error| {
-        eprintln!("lumus-portal: webview2-missing: {error}");
+        // Only a missing runtime gets the install advice; other failures stay a plain close.
+        if wry::webview_version().is_err() {
+            eprintln!("lumus-portal: webview2-missing: {error}");
+        } else {
+            eprintln!("lumus-portal: {error}");
+        }
         std::process::exit(1);
     });
     #[cfg(not(windows))]

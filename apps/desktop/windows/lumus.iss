@@ -100,6 +100,7 @@ begin
     exit;
   end;
   Log('WebView2 Runtime missing, running the Evergreen Bootstrapper');
+  WizardForm.StatusLabel.Caption := 'Đang cài thành phần cho cửa sổ Portal (cần mạng, có thể mất một phút)…';
   try
     ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
     if Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE,
