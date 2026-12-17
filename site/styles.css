@@ -240,6 +240,8 @@ figcaption {font-size:14px;color:var(--muted);margin-top:22px;text-align:center}
 .os .cmd button { flex: none; font: 600 14px Geist, sans-serif; color: var(--blue); background: #fff; border: 0; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
 .no-js [data-copy] { display: none; }
 .os .cmd button:hover { background: var(--tint); }
+.os .alt { grid-column: 2 / 4; font-size: 14px; }
+.os kbd { font: 600 13px Geist, sans-serif; padding: 1px 6px; border-radius: 6px; background: rgb(255 255 255 / 0.14); color: #fff; }
 .download .fine { margin-top: 26px; font-size: 15px; color: #dce8fb; max-width: 64ch; }
 .download a:not(.button) { color: #fff; }
 .download :focus-visible { outline-color: #fff; }
@@ -283,7 +285,7 @@ figcaption {font-size:14px;color:var(--muted);margin-top:22px;text-align:center}
   .pair { grid-template-columns: 1fr; }
   .arrow { transform: rotate(90deg); height: 44px; }
   .os > div { grid-template-columns: 1fr; }
-  .os .cmd { grid-column: 1; }
+  .os .cmd, .os .alt { grid-column: 1; }
   .os .button { justify-content: center; }
   .flows thead { display: none; }
   .flows tr { display: grid; padding: 14px 0; border-bottom: 1px solid var(--line); }

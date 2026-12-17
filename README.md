@@ -42,19 +42,19 @@ Từ phiên bản 0.6.1, ứng dụng dùng tên Lumus cho tệp chạy, thư m�
 | Hệ điều hành | Tệp | Cần |
 |---|---|---|
 | **Windows 10/11 64-bit** | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) | Không cần quyền quản trị |
-| **macOS 12+ (chip Apple)** | [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
+| **macOS 12+ (chip Apple)** | Lệnh Terminal bên dưới (nên dùng), hoặc [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
 | **Linux x86_64** | [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.39+, systemd 254+, `notify-send` 0.8+, OpenSSL 3, kho khóa Secret Service |
 | **Android 8.0+** | [lumus-android-0.1.0-arm64-v8a.apk](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.1.0/lumus-android-0.1.0-arm64-v8a.apk) | Điện thoại 64-bit ARM ([bản x86_64 trên Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0)) |
 
 **Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
-**macOS:** mở Terminal và chạy
+**macOS:** nên cài bằng lệnh để macOS không chặn. Mở Terminal (bấm ⌘ Space, gõ Terminal) và chạy
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install-macos.sh | sh
 ```
 
-Script tải bản mới nhất, chép Lumus vào `/Applications` (hoặc `~/Applications` nếu không có quyền ghi) rồi mở ứng dụng. Chạy lại để cập nhật. Cũng có thể tải `Lumus-macOS.dmg` rồi kéo Lumus vào Applications. Ứng dụng chỉ ký ad-hoc, chưa qua Apple, nên khi mở bản tải bằng trình duyệt lần đầu, macOS sẽ chặn. Lúc đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Lần đầu mở, macOS hỏi quyền gửi thông báo. Sau mỗi lần cập nhật, Keychain có thể hỏi lại quyền đọc mã đăng nhập, hãy chọn **Luôn cho phép**. PDF có lớp chữ được đọc bằng PDFKit, bản scan được đọc bằng nhận dạng chữ có sẵn của macOS, nên không cần cài thêm gì. Nếu macOS của bạn chưa nhận dạng được chữ tiếng Việt, bạn vẫn có thể tự nhập hạn.
+Script tải bản mới nhất, chép Lumus vào `/Applications` (hoặc `~/Applications` nếu không có quyền ghi) rồi mở ứng dụng. Chạy lại để cập nhật. Cũng có thể tải `Lumus-macOS.dmg` rồi kéo Lumus vào Applications, nhưng ứng dụng chỉ ký ad-hoc, chưa qua Apple, nên khi mở bản tải bằng trình duyệt lần đầu, macOS sẽ chặn. Lúc đó vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và chọn **Vẫn mở**. Lần đầu mở, macOS hỏi quyền gửi thông báo. Sau mỗi lần cập nhật, Keychain có thể hỏi lại quyền đọc mã đăng nhập, hãy chọn **Luôn cho phép**. PDF có lớp chữ được đọc bằng PDFKit, bản scan được đọc bằng nhận dạng chữ có sẵn của macOS, nên không cần cài thêm gì. Nếu macOS của bạn chưa nhận dạng được chữ tiếng Việt, bạn vẫn có thể tự nhập hạn.
 
 **Linux:**
 
