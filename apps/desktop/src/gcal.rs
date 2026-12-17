@@ -47,9 +47,9 @@ const BACKOFF: i64 = 300;
 const EXAM_MINUTES: i64 = 90;
 const DEADLINE_MINUTES: i64 = 30;
 
-const OFFLINE: &str = "Không kết nối được Google. Thử lại sau.";
-const REVOKED: &str = "Google đã thu hồi quyền. Kết nối lại Google Calendar.";
-const NOT_SET: &str = "Bản Lumus này chưa có mã ứng dụng Google.";
+const OFFLINE: &str = "Không kết nối được Google. Kiểm tra mạng rồi thử lại.";
+const REVOKED: &str = "Google không còn cho Lumus dùng lịch. Bấm Kết nối lại để cho phép lại.";
+const NOT_SET: &str = "Bản Lumus này chưa dùng được với Google Calendar.";
 
 #[cfg(not(lumus_mobile))]
 fn credentials() -> Option<(&'static str, &'static str)> {
@@ -86,10 +86,12 @@ pub(super) fn load() -> Option<State> {
     (available() && !state.book.detached).then_some(state)
 }
 fn store(state: &State) -> Result<()> {
-    fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được trạng thái Google.")?;
+    fs::create_dir_all(platform::data_dir())
+        .map_err(|_| "Không lưu được thông tin kết nối Google trên máy.")?;
     reminders::save(
         &path(),
-        &serde_json::to_vec(state).map_err(|_| "Không lưu được trạng thái Google.")?,
+        &serde_json::to_vec(state)
+            .map_err(|_| "Không lưu được thông tin kết nối Google trên máy.")?,
     )
 }
 
@@ -293,7 +295,7 @@ fn wanted(now: NaiveDateTime, colors: &mut BTreeMap<String, u8>) -> Result<Vec<E
     Ok(events)
 }
 fn read_courses() -> Result<Vec<Item>> {
-    const ERROR: &str = "Không đọc được danh sách bài. Tạm dừng đồng bộ lịch.";
+    const ERROR: &str = "Không đọc được danh sách bài đã lưu. Lumus tạm dừng đồng bộ lịch.";
     match fs::read(cache_path()) {
         Ok(bytes) => agenda::unpack(&bytes).map(|(_, i)| i).ok_or(ERROR),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
@@ -323,8 +325,8 @@ fn call(
 fn ok(status: u16) -> Result<()> {
     match status {
         200..=299 => Ok(()),
-        403 | 429 => Err("Google đang giới hạn số lần gọi. Lumus sẽ thử lại sau."),
-        _ => Err("Google từ chối cập nhật lịch. Lumus sẽ thử lại sau."),
+        403 | 429 => Err("Google tạm chặn vì cập nhật quá nhiều lần. Lumus sẽ thử lại sau."),
+        _ => Err("Google không nhận cập nhật lịch lần này. Lumus sẽ thử lại sau."),
     }
 }
 
@@ -375,7 +377,7 @@ pub(crate) fn lock() -> Result<fs::File> {
         .open(dir.join("google.lock"))
         .map_err(|_| OFFLINE)?;
     file.try_lock()
-        .map_err(|_| "Google Calendar đang đồng bộ. Hãy thử lại sau.")?;
+        .map_err(|_| "Lumus đang đồng bộ Google Calendar. Chờ một lúc rồi thử lại.")?;
     Ok(file)
 }
 #[cfg(lumus_mobile)]
@@ -494,7 +496,7 @@ mod desktop {
 
     fn random(bytes: usize) -> Result<String> {
         let mut buf = vec![0; bytes];
-        getrandom::fill(&mut buf).map_err(|_| "Không tạo được mã phiên.")?;
+        getrandom::fill(&mut buf).map_err(|_| "Không bắt đầu được đăng nhập Google. Thử lại.")?;
         Ok(URL_SAFE_NO_PAD.encode(buf))
     }
 
@@ -516,7 +518,7 @@ mod desktop {
         expected: &str,
         waiting: &AtomicBool,
     ) -> Result<String> {
-        const LATE: &str = "Hết thời gian chờ đăng nhập Google. Thử lại.";
+        const LATE: &str = "Chờ quá lâu mà chưa đăng nhập xong Google. Bấm Kết nối để thử lại.";
         listener.set_nonblocking(true).map_err(|_| LATE)?;
         let deadline = Instant::now() + Duration::from_secs(180);
         loop {
@@ -606,11 +608,11 @@ mod desktop {
     // system keychain and fills the calendar once.
     fn connect(waiting: &AtomicBool) -> Result<State> {
         let (id, secret) = credentials().ok_or(NOT_SET)?;
-        let listener =
-            TcpListener::bind("127.0.0.1:0").map_err(|_| "Không mở được cổng đăng nhập.")?;
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|_| "Không bắt đầu được đăng nhập Google. Thử lại.")?;
         let port = listener
             .local_addr()
-            .map_err(|_| "Không mở được cổng đăng nhập.")?
+            .map_err(|_| "Không bắt đầu được đăng nhập Google. Thử lại.")?
             .port();
         let redirect = format!("http://127.0.0.1:{port}");
         let verifier = random(32)?;
@@ -648,7 +650,9 @@ mod desktop {
             .as_str()
             .is_some_and(|s| s.split(' ').any(|s| s == SCOPE))
         {
-            return Err("Cần cho phép Lumus tạo và quản lý lịch riêng của nó.");
+            return Err(
+                "Lumus cần quyền tạo lịch riêng trong Google Calendar. Kết nối lại và cho phép quyền đó.",
+            );
         }
         let refresh = value["refresh_token"].as_str().ok_or(OFFLINE)?;
         let _guard = lock()?;
@@ -689,7 +693,7 @@ mod desktop {
         platform::logout(ACCOUNT)?;
         match fs::remove_file(path()) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Err("Không xoá được trạng thái Google.")
+                Err("Không xoá được thông tin kết nối Google trên máy.")
             }
             _ => Ok(()),
         }
@@ -960,7 +964,7 @@ mod desktop {
             } else if self.google_waiting.is_some() {
                 (
                     if waiting {
-                        "Đăng nhập Google trong trình duyệt."
+                        "Đăng nhập Google trong trình duyệt vừa mở."
                     } else {
                         "Đang xử lý…"
                     }
@@ -1082,7 +1086,10 @@ mod desktop {
                     if !conflicts.is_empty() {
                         let mut box_col = column![
                             label(
-                                format!("{} xung đột cần chọn bản giữ", conflicts.len()),
+                                format!(
+                                    "{} sự kiện khác nhau giữa máy và Google, chọn bản cần giữ",
+                                    conflicts.len()
+                                ),
                                 13,
                                 p.ink
                             )

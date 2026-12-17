@@ -16,8 +16,8 @@ const DATE_WIDTH: u32 = 56;
 const ENTRY_GAP: u32 = 16;
 const ENTRY_PAD: u32 = 12;
 const ARROW: u32 = 16;
-const NETWORK: &str = "Không tải được tin trường. Kiểm tra kết nối và thử lại.";
-const INVALID: &str = "Không đọc được bản tin từ HCMUS.";
+const NETWORK: &str = "Không tải được tin trường. Kiểm tra mạng rồi thử lại.";
+const INVALID: &str = "Không đọc được tin trường lúc này. Thử lại sau.";
 const TOPICS: [&str; 5] = [
     "Học vụ",
     "Học phí & học bổng",
@@ -1091,7 +1091,7 @@ impl App {
                     && reminders::save(&platform::data_dir().join("news-saved.json"), &pack(&saved))
                         .is_err()
                 {
-                    state.preference_error = Some("Không lưu được tin.");
+                    state.preference_error = Some("Chưa lưu được tin này. Thử lại.");
                     return Task::none();
                 }
                 state.preference_error = None;
@@ -1112,7 +1112,7 @@ impl App {
                     )
                     .is_err()
                 {
-                    state.preference_error = Some("Không lưu được lựa chọn.");
+                    state.preference_error = Some("Chưa lưu được lựa chọn của bạn. Thử lại.");
                     return Task::none();
                 }
                 state.preference_error = None;
@@ -1142,7 +1142,7 @@ impl App {
                             )
                             .is_err()
                         {
-                            state.preference_error = Some("Không lưu được tin.");
+                            state.preference_error = Some("Chưa lưu được tin này. Thử lại.");
                             return Task::none();
                         }
                         state.preference_error = None;
@@ -1158,7 +1158,8 @@ impl App {
                             )
                             .is_err()
                         {
-                            state.preference_error = Some("Không lưu được lựa chọn.");
+                            state.preference_error =
+                                Some("Chưa lưu được lựa chọn của bạn. Thử lại.");
                             return Task::none();
                         }
                         state.preference_error = None;
@@ -1457,7 +1458,7 @@ impl App {
             && (!posts.is_empty() || state.loading)
         {
             let message = if !state.posts.is_empty() && state.retry <= INITIAL_PAGES {
-                "Không cập nhật được tin trường. Đang hiển thị các tin đã tải."
+                "Không cập nhật được tin mới. Đang hiện các tin đã tải trước đó."
             } else {
                 error
             };

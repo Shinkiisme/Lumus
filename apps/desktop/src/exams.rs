@@ -11,9 +11,9 @@ use std::{
 };
 
 const SOURCE: &str = "https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky";
-const NETWORK: &str = "Không tải được lịch thi.";
-const NONE: &str = "Chưa có thông báo thi cho chương trình này.";
-const LOGIN: &str = "Chưa có môn học từ Courses.";
+const NETWORK: &str = "Không tải được lịch thi. Kiểm tra mạng rồi thử lại.";
+const NONE: &str = "Trường chưa đăng lịch thi cho chương trình này.";
+const LOGIN: &str = "Chưa có môn học nào từ Courses. Hãy đăng nhập Courses để xem lịch thi.";
 const TTL: i64 = 12 * 60 * 60;
 // Every "Kế hoạch giảng dạy, học tập" post of the school, newest first.
 const PLANS: &str = "https://hcmus.edu.vn/tag/ke-hoach-giang-day/";
@@ -1206,7 +1206,9 @@ impl App {
                 state.refreshed = Local::now().timestamp();
                 match result {
                     Ok((slots, true)) => {
-                        state.status = Some("Chưa tải được môn học từ một trang Courses.");
+                        state.status = Some(
+                            "Chưa lấy được môn học từ một trang Courses nên lịch thi có thể thiếu. Thử tải lại sau.",
+                        );
                         if state.slots.is_empty() {
                             state.slots = slots;
                             state.merge_portal();

@@ -9,8 +9,9 @@ pub use moodle::inspect;
 #[path = "../../android/core/src/book/submit.rs"]
 pub(crate) mod mobile;
 
-const INVALID: &str = "Không xác định được quyền hoặc nội dung bài. Hãy mở trên Courses.";
-const CHANGED: &str = "Bài, tệp hoặc phiên đăng nhập đã thay đổi. Hãy mở lại bài để kiểm tra.";
+const INVALID: &str = "Lumus chưa đọc được bài này. Hãy mở bài trên Courses để nộp.";
+const CHANGED: &str =
+    "Bài hoặc tệp vừa thay đổi, hoặc bạn đã bị đăng xuất. Hãy mở lại bài rồi nộp lại.";
 const LIMIT: u64 = 128 * 1024 * 1024;
 #[derive(Clone, Debug, PartialEq)]
 pub struct WebForm {
@@ -126,7 +127,7 @@ impl Review {
             || self.overwrites && !c.overwrite
             || self.snap.statement.is_some() && !c.statement
         {
-            return Err("Hãy xác nhận đầy đủ trước khi gửi.");
+            return Err("Hãy tick đủ các ô xác nhận trước khi nộp.");
         }
         Ok(Approved(self))
     }
@@ -134,26 +135,27 @@ impl Review {
 fn name(path: &std::path::Path) -> Result<&str> {
     let n = path.file_name().and_then(|n| n.to_str()).ok_or(INVALID)?;
     if n.contains(['/', '\\', '"', ':']) || n.chars().any(char::is_control) || n.trim() != n {
-        return Err("Tên tệp không hợp lệ.");
+        return Err("Tên tệp này không dùng được. Hãy đổi tên tệp rồi chọn lại.");
     }
     Ok(n)
 }
 fn local(path: &std::path::Path, limit: u64) -> Result<Vec<u8>> {
     use std::io::Read;
     if !path.is_absolute() || !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
-        return Err("Chỉ chọn tệp thông thường trên máy.");
+        return Err("Chỉ chọn được tệp trên máy, không chọn được thư mục.");
     }
-    let f = std::fs::File::open(path).map_err(|_| "Không mở được tệp.")?;
+    let f = std::fs::File::open(path)
+        .map_err(|_| "Không mở được tệp. Kiểm tra tệp còn ở đúng chỗ rồi chọn lại.")?;
     if !f
         .metadata()
         .is_ok_and(|m| m.is_file() && m.len() > 0 && m.len() <= limit)
     {
-        return Err("Tệp trống hoặc vượt giới hạn dung lượng.");
+        return Err("Tệp trống hoặc quá nặng để nộp.");
     }
     let mut buf = Vec::new();
     f.take(limit + 1)
         .read_to_end(&mut buf)
-        .map_err(|_| "Không đọc được tệp.")?;
+        .map_err(|_| "Không đọc được tệp. Hãy đóng tệp ở ứng dụng khác rồi chọn lại.")?;
     if buf.is_empty() || buf.len() as u64 > limit {
         return Err(CHANGED);
     }
@@ -167,7 +169,7 @@ pub fn review(s: Snapshot, d: Draft) -> Result<Review> {
         return Err(INVALID);
     }
     if s.max_words > 0 && d.text.split_whitespace().count() > s.max_words {
-        return Err("Văn bản vượt giới hạn số từ.");
+        return Err("Bài viết dài quá số từ cho phép. Hãy rút ngắn lại.");
     }
     if d.text.contains('\0') || d.remove.iter().any(|n| !s.files.contains(n)) {
         return Err(INVALID);
@@ -179,17 +181,17 @@ pub fn review(s: Snapshot, d: Draft) -> Result<Review> {
         .map(|n| n.to_lowercase())
         .collect();
     if names.len() + d.add.len() > s.max_files {
-        return Err("Quá số tệp được phép.");
+        return Err("Bài nhận không quá số tệp cho phép. Hãy bỏ bớt tệp.");
     }
     if names.is_empty() && d.add.is_empty() && d.text.trim().is_empty() {
-        return Err("Chưa có nội dung để nộp.");
+        return Err("Chưa có gì để nộp. Hãy thêm tệp hoặc viết bài trước.");
     }
     let changed =
         d.text != s.text.as_deref().unwrap_or("") || !d.add.is_empty() || !d.remove.is_empty();
     if (changed && !s.edit)
         || (!changed && (d.save_draft || !s.submit || s.status != Status::Draft))
     {
-        return Err("Không thể lưu thay đổi này. Hãy kiểm tra trên Courses.");
+        return Err("Bài này không cho sửa theo cách đó. Hãy mở bài trên Courses để xem.");
     }
     let mut bytes = vec![];
     let mut sizes = vec![];
@@ -198,16 +200,16 @@ pub fn review(s: Snapshot, d: Draft) -> Result<Review> {
         if !d.remove.contains(old) {
             remaining = remaining
                 .checked_sub(meta.size)
-                .ok_or("Tổng tệp vượt 128 MiB.")?;
+                .ok_or("Các tệp cộng lại nặng quá 128 MB. Hãy bỏ bớt tệp.")?;
         }
     }
     for path in &d.add {
         let n = name(path)?.to_lowercase();
         if names.contains(&n) {
-            return Err("Tên tệp trùng. Hãy bỏ tệp cũ trước nếu muốn thay.");
+            return Err("Đã có tệp trùng tên. Muốn thay thì hãy bỏ tệp cũ trước.");
         }
         if !allows_extension(&s.extensions, &n) {
-            return Err("Loại tệp không phù hợp. Kiểm tra yêu cầu trên Courses.");
+            return Err("Bài này không nhận loại tệp đó. Xem yêu cầu của bài trên Courses.");
         }
         names.push(n);
         let b = local(
@@ -240,9 +242,9 @@ fn result(status: Status) -> Outcome {
         waiting_team: false,
         status: Some(status),
         message: match status {
-            Status::Submitted => "Courses đã xác nhận nộp bài.",
-            Status::Draft => "Courses đang lưu bản nháp.",
-            _ => "Chưa ghi nhận bài nộp.",
+            Status::Submitted => "Courses đã nhận bài nộp của bạn.",
+            Status::Draft => "Courses đang giữ bản nháp, bạn chưa nộp.",
+            _ => "Courses chưa ghi nhận bài nộp nào.",
         },
     }
 }
@@ -263,12 +265,12 @@ fn team_result() -> Outcome {
     Outcome {
         waiting_team: true,
         status: Some(Status::Draft),
-        message: "Đã xác nhận phần của bạn. Chờ thành viên khác.",
+        message: "Phần của bạn đã xong. Bài sẽ nộp khi các thành viên khác xác nhận.",
     }
 }
 pub fn verify(s: Snapshot) -> Outcome {
     if s.mock {
-        return error("Dữ liệu mẫu. Không gửi lên Courses.");
+        return error("Đây là bài mẫu nên chưa gửi gì lên Courses.");
     }
     match moodle::read(s.site, s.id) {
         Ok(now)
@@ -280,7 +282,7 @@ pub fn verify(s: Snapshot) -> Outcome {
             let mut out = result(now.status);
             if s.status == Status::Submitted && now.status == Status::Submitted {
                 out.message =
-                    "Courses có bài đã nộp. Mở lại biểu mẫu để xem đó có phải bản mới nhất không.";
+                    "Courses đã có bài nộp. Mở lại bài để xem đó có phải bản mới nhất không.";
             }
             out
         }
@@ -293,17 +295,15 @@ pub fn verify(s: Snapshot) -> Outcome {
                     waiting_team: false,
                     message: match now.status {
                         Status::Submitted => {
-                            "Courses có bài đã nộp. Hãy mở bài để kiểm tra đây có phải bản mới nhất không."
+                            "Courses đã có bài nộp. Mở bài để xem đó có phải bản mới nhất không."
                         }
-                        Status::Draft => {
-                            "Courses có bản nháp. Hãy đối chiếu nội dung trước khi nộp."
-                        }
-                        _ => "Courses chưa xác nhận bài nộp.",
+                        Status::Draft => "Courses đang có bản nháp. Xem lại nội dung rồi hãy nộp.",
+                        _ => "Courses chưa nhận bài nộp nào.",
                     },
                 }
             }
         }
-        _ => error("Chưa xác minh. Kiểm tra trực tiếp trên Courses."),
+        _ => error("Lumus chưa kiểm tra được. Hãy mở bài trên Courses để xem."),
     }
 }
 fn same(a: &Snapshot, b: &Snapshot) -> bool {
@@ -316,7 +316,7 @@ fn same(a: &Snapshot, b: &Snapshot) -> bool {
 }
 pub fn send(Approved(r): Approved, valid: impl Fn() -> bool) -> Outcome {
     if r.snap.mock {
-        return error("Mô phỏng hoàn tất. Không gửi lên Courses.");
+        return error("Xong phần thử. Chưa có gì được gửi lên Courses.");
     }
     match moodle::Session::new(r.snap.site, r.snap.id) {
         Ok(api) => run(&api, &r, &valid),
@@ -425,7 +425,9 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
             continue;
         }
         let Ok(bytes) = api.download(m) else {
-            return error("Không giữ được tệp cũ. Hãy mở trên Courses.");
+            return error(
+                "Không lấy lại được các tệp đã nộp trước đó nên chưa gửi gì. Hãy mở bài trên Courses.",
+            );
         };
         staged.push((n.as_str(), Cow::Owned(bytes)));
     }
@@ -464,24 +466,28 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
         let mut item = 0;
         for (n, b) in staged {
             if !valid() {
-                return error("Đã dừng. Có thể một số tệp đã tải vào vùng tạm.");
+                return error(
+                    "Đã dừng giữa chừng. Có thể vài tệp đã được tải lên nhưng bài chưa được lưu.",
+                );
             }
             let Ok(next) = api.upload(item, n, b.as_ref()) else {
-                return error("Không xác minh được tệp tải lên. Có thể còn tệp tạm trên Courses.");
+                return error(
+                    "Không chắc các tệp đã tải lên đủ chưa. Bài chưa được lưu, hãy mở bài trên Courses để xem.",
+                );
             };
             item = next;
         }
         if api.inspect().as_ref() != Ok(s) || !valid() {
-            return error(
-                "Bài đã thay đổi hoặc quyền bị thu hồi. Chưa lưu bài, có thể còn tệp tạm.",
-            );
+            return error("Bài vừa thay đổi hoặc bạn không còn quyền nộp. Bài chưa được lưu.");
         }
         let saved = api.save(r, item);
         let Ok(current) = api.inspect() else {
-            return error("Chưa xác minh được lần lưu. Kiểm tra Courses trước khi thử lại.");
+            return error(
+                "Không chắc bài đã được lưu chưa. Hãy mở bài trên Courses để xem trước khi nộp lại.",
+            );
         };
         if saved.is_err() || !matches(&current) {
-            return error("Chưa xác minh nội dung đã lưu. Hãy kiểm tra trên Courses.");
+            return error("Không chắc nội dung đã lưu đúng chưa. Hãy mở bài trên Courses để xem.");
         }
         state = current;
         if d.save_draft || !s.draft_enabled {
@@ -493,7 +499,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
                 } {
                 result(state.status)
             } else {
-                error("Trạng thái khác dự kiến. Kiểm tra trên Courses.")
+                error("Bài đang ở trạng thái không như dự kiến. Hãy mở bài trên Courses để xem.")
             };
         }
     }
@@ -502,11 +508,13 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
         || api.inspect().as_ref() != Ok(&state)
         || !valid()
     {
-        return error("Đã dừng trước khi nộp. Hãy kiểm tra bản nháp trên Courses.");
+        return error("Đã dừng trước khi nộp. Hãy mở bản nháp trên Courses để xem lại.");
     }
     let submitted = api.submit(s.statement.is_some());
     let Ok(after) = api.inspect() else {
-        return error("Chưa xác minh lần nộp. Không gửi lại trước khi kiểm tra.");
+        return error(
+            "Không chắc bài đã nộp chưa. Hãy mở bài trên Courses để xem, đừng nộp lại vội.",
+        );
     };
     let ok = if r.changed && after.files == state.files && after.remote == state.remote {
         matches_meta(&after)
@@ -514,7 +522,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
         matches(&after)
     };
     if !ok {
-        return error("Chưa xác minh nội dung sau khi nộp. Hãy kiểm tra trên Courses.");
+        return error("Không chắc nội dung đã nộp đúng chưa. Hãy mở bài trên Courses để xem.");
     }
     if after.status == Status::Submitted {
         return result(Status::Submitted);
@@ -522,7 +530,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
     if submitted.is_ok() && waiting(&after) {
         return team_result();
     }
-    error("Bản nháp đã lưu, chưa xác minh nộp chính thức.")
+    error("Bản nháp đã được lưu, nhưng chưa thấy bài được nộp. Hãy mở bài trên Courses để xem.")
 }
 #[cfg(test)]
 mod tests {
