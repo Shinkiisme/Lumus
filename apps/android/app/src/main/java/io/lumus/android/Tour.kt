@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -134,15 +135,23 @@ fun TourOverlay(step: Int, model: LumusModel) {
             Modifier.align(if (low) Alignment.TopCenter else Alignment.BottomCenter).systemBarsPadding().padding(Gutter).fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 6.dp,
         ) {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Muted("${step + 1}/${TOUR.size}", small = true)
                 Text(s.title, style = MaterialTheme.typography.titleMedium)
                 Text(s.text, style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     LButton("Bỏ qua", model::endTour, kind = Kind.Quiet)
-                    LButton(if (step == TOUR.lastIndex) "Xong" else "Tiếp", model::tourNext)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (step > 0) LButton("Trước", model::tourPrev, kind = Kind.Quiet)
+                        LButton(if (step == TOUR.lastIndex) "Xong" else "Tiếp", model::tourNext)
+                    }
                 }
             }
         }
@@ -152,14 +161,17 @@ fun TourOverlay(step: Int, model: LumusModel) {
 /** The bar under the top bar while the sample data is shown. */
 @Composable
 fun SampleBar(model: LumusModel) {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(start = Gutter, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "Đang xem dữ liệu mẫu", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        LButton("Thoát", model::exitSample, kind = Kind.Quiet)
+    Column {
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(start = Gutter, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Đang xem dữ liệu mẫu", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            LButton("Thoát", model::exitSample, kind = Kind.Quiet)
+        }
+        Hairline()
     }
 }

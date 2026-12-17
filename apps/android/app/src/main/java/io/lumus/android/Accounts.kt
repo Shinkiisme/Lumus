@@ -70,7 +70,7 @@ fun AccountsSection(model: LumusModel) {
         rows.forEachIndexed { i, row ->
             if (i > 0) Hairline(start = Gutter)
             GroupRow(row.name, "${row.site}, ${row.size}") {
-                LButton("Xoá tất cả", { ask = Ask.Subject(row) }, kind = Kind.Quiet, enabled = !busy)
+                LButton("Xoá tất cả", { ask = Ask.Subject(row) }, kind = Kind.Danger, enabled = !busy)
             }
         }
     }
@@ -83,6 +83,7 @@ fun AccountsSection(model: LumusModel) {
     }
     AlertDialog(
         onDismissRequest = { ask = null },
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = {

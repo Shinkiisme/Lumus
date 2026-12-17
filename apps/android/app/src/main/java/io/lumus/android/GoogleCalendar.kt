@@ -83,7 +83,7 @@ fun syncGoogle(context: Context, cmd: String, granted: String? = null) {
 }
 
 @Composable
-fun GoogleSettings(ui: UiState, model: LumusModel) {
+fun GoogleSettings(ui: UiState, model: LumusModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val g = ui.google
     var message by remember { mutableStateOf("") }
@@ -113,21 +113,33 @@ fun GoogleSettings(ui: UiState, model: LumusModel) {
         }.onFailure { message = failed }
     }
     SectionHeader("Google Calendar")
-    Group {
+    Group(modifier) {
         GroupRow(g.email.ifEmpty { "Lịch trên các thiết bị" }, if (g.email.isEmpty())
             "Chỉ đồng bộ sự kiện trong lịch do Lumus tạo." else
             "Từ hôm qua đến hết 35 ngày tới" + if (g.at > 0) "\nCập nhật ${clockText(g.at)} ngày ${dateText(g.at)}" else "")
-        if (ui.googleBusy) GroupRow("Đang đồng bộ…")
-        else {
-            if (g.email.isEmpty()) GroupRow("Kết nối", onClick = { authorize() }, chevron = true)
-            else {
-                for ((name, cmd) in g.options) GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
+        if (ui.googleBusy) {
+            Hairline(start = Gutter)
+            GroupRow("Đang đồng bộ…")
+        } else {
+            if (g.email.isEmpty()) {
+                Hairline(start = Gutter)
+                GroupRow("Kết nối", onClick = { authorize() }, chevron = true)
+            } else {
+                for ((name, cmd) in g.options) {
+                    Hairline(start = Gutter)
+                    GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
+                }
+                Hairline(start = Gutter)
                 GroupRow(if (g.error.isNotEmpty() || ui.googleError.isNotEmpty()) "Kết nối lại" else "Làm mới danh sách lịch", onClick = { authorize() })
+                Hairline(start = Gutter)
                 GroupRow("Ngắt kết nối", "Giữ lịch trên Google và việc riêng trên máy.", onClick = { model.google("disconnect") })
             }
         }
         val error = message.ifEmpty { ui.googleError }.ifEmpty { g.error }
-        if (error.isNotEmpty()) GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
+        if (error.isNotEmpty()) {
+            Hairline(start = Gutter)
+            GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
@@ -168,23 +180,34 @@ fun GoogleEditor(model: LumusModel, date: LocalDate, event: GoogleEvent?, close:
             close()
         }.onFailure { error = true }
     }
-    AlertDialog(onDismissRequest = close, title = { Text(if (deleting) "Xoá sự kiện?" else if (event?.series == true) "Sửa lần này" else "Sự kiện Lumus") },
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(if (deleting) "Xoá sự kiện?" else if (event?.series == true) "Sửa lần này" else "Sự kiện Lumus") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (deleting) Text(title) else {
-                    OutlinedTextField(title,{title=it},label={Text("Tên sự kiện")})
-                    OutlinedTextField(start,{start=it},label={Text("Bắt đầu")},singleLine=true)
-                    OutlinedTextField(end,{end=it},label={Text("Kết thúc")},singleLine=true)
+                    OutlinedTextField(title, { title = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Tên sự kiện") })
+                    OutlinedTextField(start, { start = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Bắt đầu") }, singleLine = true)
+                    OutlinedTextField(end, { end = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Kết thúc") }, singleLine = true)
                     Muted("dd/mm/yyyy hh:mm. Bỏ giờ cho sự kiện cả ngày, ngày kết thúc không tính.")
-                    OutlinedTextField(location,{location=it},label={Text("Địa điểm")})
-                    if (error) Text("Kiểm tra tên và thời gian từ hôm qua đến 35 ngày tới.",color=MaterialTheme.colorScheme.error)
+                    OutlinedTextField(location, { location = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Địa điểm") })
+                    if (error) Text("Kiểm tra tên và thời gian từ hôm qua đến 35 ngày tới.", color = MaterialTheme.colorScheme.error)
                     if (event != null) {
-                        if (event.link.isNotEmpty()) TextButton({openLink(context,event.link)}) {Text(if (event.series) "Sửa cả chuỗi trên Google" else "Mở trên Google")}
-                        TextButton({deleting=true}) {Text(if (event.series) "Xoá lần này" else "Xoá sự kiện")}
+                        if (event.link.isNotEmpty()) TextButton({ openLink(context, event.link) }) { Text(if (event.series) "Sửa cả chuỗi trên Google" else "Mở trên Google") }
+                        TextButton({ deleting = true }) {
+                            Text(if (event.series) "Xoá lần này" else "Xoá sự kiện", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
-        }, confirmButton = {TextButton({save()}) {Text(if(deleting) "Xoá" else "Lưu")}},
-        dismissButton = {TextButton(close) {Text("Huỷ")}})
+        },
+        confirmButton = {
+            TextButton({ save() }) {
+                Text(if (deleting) "Xoá" else "Lưu", color = if (deleting) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            }
+        },
+        dismissButton = { TextButton(close) { Text("Huỷ") } },
+    )
 }
 private val fmtDate = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)

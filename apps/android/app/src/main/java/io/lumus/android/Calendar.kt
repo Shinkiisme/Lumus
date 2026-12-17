@@ -1,6 +1,7 @@
 package io.lumus.android
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,17 @@ fun markers(events: List<CalendarItem>) = CalendarKind.entries.filter { kind ->
     events.any { it.kind == kind && it.lesson?.off != true }
 }
 
+internal fun calendarDayDescription(
+    date: LocalDate,
+    count: Int,
+    types: List<String>,
+    isToday: Boolean,
+): String = buildList {
+    add(day(date))
+    if (isToday) add("hôm nay")
+    add(if (count == 0) "không có sự kiện" else "$count sự kiện: ${types.joinToString(", ")}")
+}.joinToString(", ")
+
 @Composable
 private fun CalendarMark(kind: CalendarKind) {
     val colors = MaterialTheme.colorScheme
@@ -85,18 +97,25 @@ fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDa
             val on = date == selected
             val entries = events[date].orEmpty()
             val types = entries.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
+            val outOfMonth = days.size > 7 && date.month != selected.month
+            val isToday = date == today
             val color = when {
                 on -> colors.onPrimaryContainer
-                date == today -> colors.primary
-                days.size > 7 && date.month != selected.month -> colors.outline
+                isToday -> colors.primary
+                outOfMonth -> colors.onSurfaceVariant
                 else -> colors.onSurface
             }
             Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
                 .background(if (on) colors.primaryContainer else Color.Transparent)
+                .then(if (isToday && !on) Modifier.border(1.5.dp, colors.primary.copy(alpha = 0.6f), MaterialTheme.shapes.medium) else Modifier)
                 .selectable(on, onClick = { choose(date) })
-                .semantics { contentDescription = "${day(date)}, ${entries.size} sự kiện " + types.joinToString(", ") },
+                .semantics { contentDescription = calendarDayDescription(date, entries.size, types, isToday) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(date.dayOfMonth.toString(), color = color, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    date.dayOfMonth.toString(),
+                    color = color,
+                    style = if (outOfMonth) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge,
+                )
                 Row(
                     Modifier.padding(top = 3.dp).height(9.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),

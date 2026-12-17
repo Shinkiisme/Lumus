@@ -1,12 +1,17 @@
 package io.lumus.android
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 
 /** Intro slides, help articles and the privacy answers; adapted from the desktop's guide.rs for a phone. */
@@ -62,22 +69,22 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Thiết lập lịch thi",
-        "Bạn xem được lịch thi công khai của trường mà không cần đăng nhập. Khi kết nối Courses, Lumus đối chiếu môn và lớp của bạn để tìm ca thi. Portal là tuỳ chọn: khi bạn lấy thời khoá biểu, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố.\n\nChạm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Môn không có thi thì chọn Không thi. Ca vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học cũng được thêm vào đây. Muốn xem lại ca đã ẩn, mở Đã ẩn và chọn Hiện lại.\n\nCuối danh sách có Kế hoạch năm học: PDF được lưu trên máy sau lần tải thành công.",
+        "Bạn xem được lịch thi công khai của trường mà không cần đăng nhập. Khi kết nối Courses, Lumus đối chiếu môn và lớp của bạn để tìm ca thi. Portal là tuỳ chọn: khi bạn lấy thời khoá biểu, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố.\n\nChạm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Môn không có thi thì chọn Không thi. Ca vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học cũng được thêm vào đây. Muốn xem lại ca đã ẩn, mở Đã ẩn và chọn Hiện lại.\n\nĐầu danh sách có Kế hoạch năm học: PDF được lưu trên máy sau lần tải thành công.",
         "Mở Lịch thi", tab(Tab.EXAMS),
     ),
     Topic(
         "Theo dõi tin trường",
-        "Chọn chủ đề hoặc tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm. Dành cho bạn ẩn tin của khoa, chương trình hay khóa khác. Chạm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi chạm chuông, ứng dụng tìm hạn trong tin và vài trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm Đã hết hạn và không thể chọn. Kiểm tra lại với bài gốc vì bản quét có thể bị đọc sai, nhập thêm giờ nếu chỉ có ngày, rồi chạm Thêm việc để lưu.",
+        "Chọn chủ đề hoặc tìm không dấu theo tiêu đề, nội dung và tên tệp đính kèm. Dành cho bạn ẩn tin của khoa, chương trình hay khóa khác. Chạm tiêu đề để mở bài gốc. Chạm nút ba chấm ở mỗi tin để Lưu tin, chọn Nhắc tôi tạo việc cá nhân hoặc Không quan tâm để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi chọn Nhắc tôi, ứng dụng tìm hạn trong tin và vài trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong mục Xem mốc đã qua và không thể chọn. Kiểm tra lại với bài gốc vì bản quét có thể bị đọc sai, nhập thêm giờ nếu chỉ có ngày, rồi chạm Lưu.",
         "Mở Tin trường", tab(Tab.NEWS),
     ),
     Topic(
         "Tìm môn và tải tài liệu",
-        "1. Mở Môn học để xem kỳ hiện tại. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Nếu thiếu môn, kiểm tra trang Courses đã kết nối rồi kéo để làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, chạm Tải về, tiến độ hiện ngay trên dòng. Sau đó chạm Mở để xem bản đã lưu, kể cả khi mất mạng. Liên kết ngoài (Google Drive, PDF…) chỉ mở trong trình duyệt, không lưu ngoại tuyến.\n\n4. Khi học xong một môn, chọn Đánh dấu đã kết thúc để ẩn các buổi học và học bù từ hôm nay. Lịch thi, hạn nộp và tài liệu vẫn được giữ. Chọn Mở lại môn để khôi phục.",
+        "1. Mở Môn học để xem kỳ hiện tại. Chạm tên học kỳ ở đầu trang để chuyển giữa các học kỳ. Nếu thiếu môn, kiểm tra trang Courses đã kết nối rồi kéo để làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, chạm một tệp để tải về, tiến độ hiện ngay trên dòng. Sau đó chạm lại để mở kể cả khi mất mạng. Liên kết ngoài (Google Drive, PDF…) chỉ mở trong trình duyệt, không lưu ngoại tuyến.\n\n4. Khi học xong một môn, chọn Đánh dấu đã kết thúc để ẩn các buổi học và học bù từ hôm nay. Lịch thi, hạn nộp và tài liệu vẫn được giữ. Chọn Mở lại môn để khôi phục.",
         "Mở Môn học", tab(Tab.SUBJECTS),
     ),
     Topic(
         "Dung lượng và tài liệu kỳ cũ",
-        "Xoá một tệp trong Môn học bằng cách bấm Xoá rồi Xoá trên máy. Bạn có thể tải lại nếu Courses vẫn cho phép. Để xem dung lượng, mở Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải. Nút Xoá tất cả bên cạnh một môn chỉ xoá các tệp của môn đó sau khi bạn xác nhận.\n\nTài liệu nằm riêng trên máy này, nên xoá không ảnh hưởng bản trên Courses. Để dọn toàn bộ, dùng Đăng xuất và xoá dữ liệệu trên máy trong cùng mục.",
+        "Xoá một tệp trong Môn học bằng cách bấm Xoá rồi Xoá trên máy. Bạn có thể tải lại nếu Courses vẫn cho phép. Để xem dung lượng, mở Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải. Nút Xoá tất cả bên cạnh một môn chỉ xoá các tệp của môn đó sau khi bạn xác nhận.\n\nTài liệu nằm riêng trên máy này, nên xoá không ảnh hưởng bản trên Courses. Để dọn toàn bộ, dùng Đăng xuất và xoá dữ liệu trên máy trong cùng mục.",
         "Mở Cài đặt", settings,
     ),
     Topic(
@@ -106,7 +113,7 @@ private val PRIVACY = listOf(
     "Máy lưu những gì?" to
         "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn chạm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Máy cũng lưu lựa chọn của bạn, hộp thông báo, việc cá nhân và tin đã lưu. Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nTất cả nằm trong bộ nhớ riêng của ứng dụng, các ứng dụng khác không đọc được. Hãy khoá màn hình khi rời máy.",
     "Thông tin nào được gửi tới trường?" to
-        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Ứng dụng tải lịch thi, tin công khai và PDF kế hoạch năm học, chương trình đào tạo từ trang của trường hoặc Google Drive. Khi bạn chạm Lấy từ Portal, bạn đăng nhập trang Portal chính thức; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu. Khi bạn chạm chuông ở Tin trường, ứng dụng nhận dạng chữ trong tệp đính kèm ngay trên máy và chỉ lưu phần chữ cùng nguồn, không giữ PDF hay ảnh trang. Việc lọc tin và tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus.\n\nLời nhắc được kiểm tra nền kể cả khi bạn đóng ứng dụng.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Chỉ khi bạn chạm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và tên máy mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Ứng dụng tải lịch thi, tin công khai và PDF kế hoạch năm học, chương trình đào tạo từ trang của trường hoặc Google Drive. Khi bạn chạm Lấy từ Portal, bạn đăng nhập trang Portal chính thức; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu. Khi bạn chọn Nhắc tôi ở Tin trường, ứng dụng nhận dạng chữ trong tệp đính kèm ngay trên máy và chỉ lưu phần chữ cùng nguồn, không giữ PDF hay ảnh trang. Việc lọc tin và tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus.\n\nLời nhắc được kiểm tra nền kể cả khi bạn đóng ứng dụng.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Chỉ khi bạn chạm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và tên máy mới được gửi tới nhà phát triển qua Google Forms.",
     "Lumus có giữ mật khẩu của tôi không?" to
         "Không. Bạn đăng nhập trên trang của trường. Lumus chỉ lưu mã truy cập do Courses cấp, được mã hoá bằng khoá trong Android Keystore và cất trong bộ nhớ riêng của ứng dụng, để bạn không phải đăng nhập mỗi lần. Nếu máy được đặt lại, bạn chỉ cần đăng nhập lại.",
     "Làm sao xoá dữ liệu trên máy?" to
@@ -117,21 +124,39 @@ private val PRIVACY = listOf(
 fun IntroScreen(modifier: Modifier, model: LumusModel) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     val (title, copy) = SLIDES[page]
-    Column(modifier.padding(pagePadding()), verticalArrangement = Arrangement.Center) {
-        Icon(icon(if (page == 0) "today" else "cap"), null, tint = MaterialTheme.colorScheme.primary)
+    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SLIDES.indices.forEach { i ->
+                Box(
+                    Modifier.weight(1f).height(4.dp).clip(CircleShape)
+                        .background(if (i <= page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                )
+            }
+        }
+        Box(
+            Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon(if (page == 0) "today" else "cap"), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+        }
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
         Muted(copy)
         Spacer(Modifier.height(24.dp))
-        if (page + 1 < SLIDES.size) {
-            LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
-        } else {
-            LButton("Bắt đầu thiết lập", model::startTour, Modifier.fillMaxWidth())
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (page + 1 < SLIDES.size) {
+                LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
+                if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+            } else {
+                LButton("Bắt đầu thiết lập", model::startTour, Modifier.fillMaxWidth())
+                if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    LButton("Quay lại", { page-- }, kind = Kind.Quiet)
+                    LButton("Bỏ qua hướng dẫn", model::finishIntro, kind = Kind.Quiet)
+                }
+            }
         }
-        if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
-        if (page + 1 == SLIDES.size) LButton("Bỏ qua hướng dẫn", model::finishIntro, Modifier.fillMaxWidth(), kind = Kind.Quiet)
-        if (page > 0) LButton("Quay lại", { page-- }, Modifier.fillMaxWidth(), kind = Kind.Quiet)
     }
 }
 
@@ -175,12 +200,12 @@ fun GuideSettings(model: LumusModel) {
     Group {
         GroupRow("Hướng dẫn sử dụng", "Cách dùng từng tab", onClick = { model.go(GuideScreen.Topics) }, leading = { Icon(icon("book"), null) }, chevron = true)
         Hairline(start = Gutter)
-        GroupRow("Quyền riêng tư và dữ liệu", "Máy lưu gì và gửi gì đi", onClick = { model.go(GuideScreen.Privacy) }, leading = { Icon(icon("eye-off"), null) }, chevron = true)
+        GroupRow("Quyền riêng tư và dữ liệu", "Máy lưu gì và gửi gì đi", onClick = { model.go(GuideScreen.Privacy) }, leading = { Icon(icon("shield"), null) }, chevron = true)
         Hairline(start = Gutter)
         GroupRow("Hướng dẫn từng bước", "Làm nổi từng khu vực của ứng dụng", onClick = model::startTour, leading = { Icon(icon("cap"), null) }, chevron = true)
         Hairline(start = Gutter)
         if (!model.sampling) {
-            GroupRow("Thử dữ liệu mẫu", "Xem ứng dụng với dữ liệu giả, không đăng nhập", onClick = { model.startSample() }, leading = { Icon(icon("eye-off"), null) }, chevron = true)
+            GroupRow("Thử dữ liệu mẫu", "Xem ứng dụng với dữ liệu giả, không đăng nhập", onClick = { model.startSample() }, leading = { Icon(icon("eye"), null) }, chevron = true)
             Hairline(start = Gutter)
         }
         GroupRow("Xem lại giới thiệu", onClick = { model.go(GuideScreen.Intro) }, leading = { Icon(icon("today"), null) }, chevron = true)

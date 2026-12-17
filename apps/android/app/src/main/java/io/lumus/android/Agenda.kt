@@ -34,6 +34,20 @@ fun dueText(due: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     return "${day(t.toLocalDate())} lúc ${t.format(clock)}"
 }
 
+/** A deadline in the small hours reads as that day's evening, so say which night it ends. */
+fun nightNote(due: Long, zone: ZoneId = ZoneId.systemDefault()): String? {
+    val t = Instant.ofEpochSecond(due).atZone(zone)
+    if (t.hour >= 5) return null
+    val before = t.toLocalDate().minusDays(1)
+    val night = weekday(before)
+    val date = shortDate(before)
+    return if (t.hour == 0 && t.minute == 0) {
+        "tức 24:00 $night $date"
+    } else {
+        "đêm $night $date, rạng ${weekday(t.toLocalDate())}"
+    }
+}
+
 fun syncText(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val updated = Instant.ofEpochSecond(at).atZone(zone)
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()

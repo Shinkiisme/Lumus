@@ -12,29 +12,35 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,8 +49,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,8 +58,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -67,10 +76,17 @@ import uniffi.lumus_core.SiteInfo
 @Composable
 fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
     val ui by model.ui.collectAsStateWithLifecycle()
-    BackHandler {
-        if (ui.tour != null) model.endTour()
-        else if (ui.portalPhase == PortalPhase.Login) model.closePortal()
-        else if (!model.goBack()) onClose()
+    val interceptBack = ui.tour != null ||
+        ui.portalPhase == PortalPhase.Login ||
+        (ui.screen == Screen.Home && ui.query != null) ||
+        ui.canGoBack
+    BackHandler(enabled = interceptBack) {
+        when {
+            ui.tour != null -> model.endTour()
+            ui.portalPhase == PortalPhase.Login -> model.closePortal()
+            ui.screen == Screen.Home && ui.query != null -> model.search(null)
+            else -> if (!model.goBack()) onClose()
+        }
     }
     // Resize the viewport itself so even the last field can scroll above the keyboard.
     Box(Modifier.fillMaxSize().imePadding()) {
@@ -134,9 +150,20 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                             }
                         }
                         if (ui.tab == Tab.TODAY || ui.tab == Tab.DEADLINES) {
-                            FilledIconButton(onClick = { model.newTask() }) { Icon(icon("plus"), "Thêm việc") }
+                            FilledTonalIconButton(
+                                onClick = { model.newTask() },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            ) { Icon(icon("plus"), "Thêm việc") }
                         }
-                        IconButton(onClick = { model.go(Screen.Notices) }, Modifier.tourSpot(TourSpot.BELL)) { Icon(icon("bell"), "Thông báo") }
+                        val hasUnread = ui.inbox.items.any { it !in ui.inbox.read }
+                        IconButton(onClick = { model.go(Screen.Notices) }, Modifier.tourSpot(TourSpot.BELL)) {
+                            BadgedBox(badge = { if (hasUnread) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
+                                Icon(icon("bell"), "Thông báo")
+                            }
+                        }
                         IconButton(onClick = { model.go(Screen.Settings) }, Modifier.tourSpot(TourSpot.GEAR)) { Icon(icon("gear"), "Cài đặt") }
                     }
                 },
@@ -145,24 +172,34 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             }
         },
         bottomBar = {
-            if (screen == Screen.Home && !keyboardOpen) NavigationBar {
-                for (tab in Tab.entries) {
-                    NavigationBarItem(
-                        selected = ui.tab == tab,
-                        onClick = { model.selectTab(tab) },
-                        modifier = when (tab) {
-                            Tab.SUBJECTS -> Modifier.tourSpot(TourSpot.TAB_SUBJECTS)
-                            Tab.EXAMS -> Modifier.tourSpot(TourSpot.TAB_EXAMS)
-                            else -> Modifier
-                        },
-                        icon = { Icon(tabIcon(tab), contentDescription = null) },
-                        label = { Text(tab.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
-                    )
+            if (screen == Screen.Home && !keyboardOpen) Column {
+                Hairline()
+                NavigationBar(
+                    containerColor = if (MaterialTheme.colorScheme.surface.red < 0.5f) {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    tonalElevation = 0.dp,
+                ) {
+                    for (tab in Tab.entries) {
+                        NavigationBarItem(
+                            selected = ui.tab == tab,
+                            onClick = { model.selectTab(tab) },
+                            modifier = when (tab) {
+                                Tab.SUBJECTS -> Modifier.tourSpot(TourSpot.TAB_SUBJECTS)
+                                Tab.EXAMS -> Modifier.tourSpot(TourSpot.TAB_EXAMS)
+                                else -> Modifier
+                            },
+                            icon = { Icon(tabIcon(tab), contentDescription = null) },
+                            label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                        )
+                    }
                 }
             }
         },
@@ -183,8 +220,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                         }
                     }
                     ui.query?.let { query ->
-                        Box(Modifier.padding(horizontal = Gutter)) {
-                            SearchField(query, model::search, "Tìm trong ${ui.tab.label}")
+                        Box(Modifier.padding(horizontal = Gutter, vertical = 8.dp)) {
+                            SearchField(query, model::search, "Tìm trong ${ui.tab.label}", autoFocus = true)
                         }
                     }
                     val page = Modifier.fillMaxSize()
@@ -214,6 +251,12 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     }
 }
 
+internal fun needsProgram(
+    faculty: FacultyInfo?,
+    faculties: List<FacultyInfo>,
+    programs: List<uniffi.lumus_core.ProgramInfo>,
+): Boolean = faculty != null && faculty.key == faculties.firstOrNull()?.key && programs.isNotEmpty()
+
 @Composable
 private fun StudyField(
     label: String,
@@ -223,8 +266,16 @@ private fun StudyField(
     onPick: (String?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val value = options[selected]
     Group {
-        GroupRow(options[selected] ?: label, onClick = { open = true }, trailing = { Icon(icon("down"), null) })
+        GroupRow(
+            value ?: label,
+            onClick = { open = true },
+            titleColor = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            trailing = {
+                Icon(icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+        )
     }
     if (open) ChoiceSheet(label, { open = false }) {
         if (optional) item { ChoiceRow("Chưa chọn", selected == null) { open = false; onPick(null) } }
@@ -251,7 +302,14 @@ fun SetupScreen(
         ?.flatMap { it.programs }
         ?.distinctBy { it.key }
         .orEmpty()
+    val needProgram = needsProgram(chosen, faculties, programs)
     Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding())) {
+        if (saved?.ready != true) {
+            Muted(
+                "Chọn khoa và chương trình để Lumus lấy đúng trang Courses, lịch thi và tin trường.",
+                Modifier.padding(top = 4.dp),
+            )
+        }
         SectionHeader("Khoa")
         StudyField("Chọn khoa", faculties.associate { it.key to it.name }, faculty, optional = false) {
             if (faculty != it) {
@@ -261,7 +319,7 @@ fun SetupScreen(
             }
         }
         if (chosen != null && chosen.majors.isNotEmpty()) {
-            SectionHeader("Ngành")
+            SectionHeader("Ngành (không bắt buộc)")
             StudyField("Chọn ngành", chosen.majors.associate { it.name to it.name }, major) { name ->
                 major = name
                 val next = chosen.majors.firstOrNull { it.name == name }
@@ -269,12 +327,21 @@ fun SetupScreen(
             }
         }
         if (programs.isNotEmpty()) {
-            SectionHeader("Chương trình")
-            StudyField("Chọn chương trình", programs.associate { it.key to it.name }, program) { program = it }
+            SectionHeader(if (needProgram) "Chương trình" else "Chương trình (không bắt buộc)")
+            StudyField(
+                "Chọn chương trình",
+                programs.associate { it.key to it.name },
+                program,
+                optional = !needProgram,
+            ) { program = it }
+            if (needProgram && program == null) {
+                Muted("Cần chọn để xác định trang Courses của bạn.", Modifier.padding(top = 6.dp), small = true)
+            }
         }
         LButton(
             "Lưu", { faculty?.let { onSave(it, major, program) } },
-            Modifier.fillMaxWidth().padding(top = 24.dp), enabled = chosen != null,
+            Modifier.fillMaxWidth().padding(top = 24.dp),
+            enabled = chosen != null && (!needProgram || program != null),
         )
     }
 }
@@ -301,23 +368,26 @@ fun openLink(context: android.content.Context, url: String) {
 @Composable
 fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
-    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(d.title, style = MaterialTheme.typography.headlineSmall)
         if (d.course.isNotBlank()) Muted(d.course)
         Group {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(if (d.quiz) "Đóng bài kiểm tra" else "Hạn nộp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(dueText(d.due), style = MaterialTheme.typography.titleMedium)
+                nightNote(d.due)?.let { Muted(it) }
                 StatusLabel(d)
             }
         }
         if (d.page.isNotEmpty()) {
             LButton("Mở trên Courses", { openLink(context, d.page) }, Modifier.fillMaxWidth(), leading = icon("open"))
         }
-        SubmitEntry(d, model)
+        SubmitEntry(d, model, primary = d.page.isEmpty())
         val description = remember(d) { detailDescription(d) }
         if (description.isNotBlank()) {
-            androidx.compose.foundation.text.selection.SelectionContainer { Text(description) }
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(description, style = MaterialTheme.typography.bodyLarge)
+            }
         }
         if (d.links.isNotEmpty()) {
             GroupOf(d.links) { link ->
@@ -325,7 +395,9 @@ fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
                     link.name, Uri.parse(link.url).host,
                     onClick = { openLink(context, link.url) },
                     titleColor = MaterialTheme.colorScheme.primary,
-                    trailing = { Icon(icon("open"), null) },
+                    trailing = {
+                        Icon(icon("open"), null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
                 )
             }
         }
@@ -339,15 +411,38 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         Column(modifier) { Empty("bell", "Chưa có thông báo nào.") }
         return
     }
+    val unreadCount = inbox.items.count { it !in inbox.read }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 32.dp)) {
-        if (inbox.items.any { it !in inbox.read }) item {
-            LButton("Đánh dấu tất cả đã đọc", { model.noticeAction(NoticeAction.ReadAll) }, kind = Kind.Quiet)
+        if (unreadCount > 0) item(key = "read-all") {
+            Row(
+                Modifier.fillMaxWidth().padding(start = Gutter, end = 4.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Muted("$unreadCount chưa đọc", Modifier.weight(1f), small = true)
+                LButton("Đánh dấu đã đọc", { model.noticeAction(NoticeAction.ReadAll) }, kind = Kind.Quiet)
+            }
         }
         itemsIndexed(inbox.items) { index, n ->
-            if (index > 0) Hairline(Modifier.padding(horizontal = Gutter))
-            val labels = listOfNotNull(if (n in inbox.pinned) "Đã ghim" else null, if (n !in inbox.read) "Chưa đọc" else null)
-            if (labels.isNotEmpty()) Text(labels.joinToString(", "), Modifier.padding(start = Gutter, top = 10.dp),
-                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+            if (index > 0 || unreadCount > 0) Hairline(Modifier.padding(horizontal = Gutter))
+            val unread = n !in inbox.read
+            val pinned = n in inbox.pinned
+            if (unread || pinned) {
+                Row(
+                    Modifier.padding(start = Gutter, end = Gutter, top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (unread) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                    }
+                    if (pinned) {
+                        Icon(icon("bookmark", filled = true), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("Đã ghim", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                    } else if (unread) {
+                        Text("Chưa đọc", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
             NoticeRow(n) { model.readNotice(n) }
         }
     }
@@ -359,30 +454,59 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
     var confirm by remember { mutableStateOf(false) }
     if (confirm) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirm = false },
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Xoá khỏi hộp thông báo?") },
-        confirmButton = { TextButton({ confirm = false; model.noticeAction(NoticeAction.Delete, n) }) { Text("Xoá") } },
+        confirmButton = {
+            TextButton({ confirm = false; model.noticeAction(NoticeAction.Delete, n) }) {
+                Text("Xoá", color = MaterialTheme.colorScheme.error)
+            }
+        },
         dismissButton = { TextButton({ confirm = false }) { Text("Huỷ") } },
     )
     val pinned = n in ui.inbox.pinned
     val read = n in ui.inbox.read
-    LazyColumn(modifier, contentPadding = pagePadding()) {
-        item { Muted(n.kind + ", " + dueText(n.at)) }
-        item { Text(n.body, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp)) }
-        item {
-            Row {
-                LButton(if (pinned) "Bỏ ghim" else "Ghim", {
-                    model.noticeAction(if (pinned) NoticeAction.Unpin else NoticeAction.Pin, n)
-                }, kind = Kind.Quiet)
-                LButton(if (read) "Đánh dấu chưa đọc" else "Đã đọc", {
-                    model.noticeAction(if (read) NoticeAction.Unread else NoticeAction.Read, n)
-                }, kind = Kind.Quiet)
+    LazyColumn(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Muted("${n.kind} · ${dueText(n.at)}", small = true) }
+        item { Text(n.body, style = MaterialTheme.typography.titleLarge) }
+        if (n.content.isNotBlank() && n.content != n.body) {
+            item {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(n.content, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         }
-        if (n.content.isNotBlank() && n.content != n.body) item { Text(n.content) }
-        if (n.link.startsWith("https://") || n.link.startsWith("http://")) item {
-            LButton("Mở nguồn", { openLink(context, n.link) }, kind = Kind.Tint)
+        if (n.link.startsWith("https://") || n.link.startsWith("http://")) {
+            item {
+                LButton("Mở nguồn", { openLink(context, n.link) }, Modifier.fillMaxWidth(), kind = Kind.Tint, leading = icon("open"))
+            }
         }
-        item { TextButton({ confirm = true }) { Text("Xoá thông báo", color = MaterialTheme.colorScheme.error) } }
+        item {
+            Group(Modifier.padding(top = 8.dp)) {
+                GroupRow(
+                    if (pinned) "Bỏ ghim" else "Ghim thông báo",
+                    onClick = { model.noticeAction(if (pinned) NoticeAction.Unpin else NoticeAction.Pin, n) },
+                    leading = {
+                        Icon(
+                            icon("bookmark", filled = pinned), null,
+                            tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+                Hairline(start = Gutter)
+                GroupRow(
+                    if (read) "Đánh dấu chưa đọc" else "Đánh dấu đã đọc",
+                    onClick = { model.noticeAction(if (read) NoticeAction.Unread else NoticeAction.Read, n) },
+                    leading = { Icon(icon("done"), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                )
+                Hairline(start = Gutter)
+                GroupRow(
+                    "Xoá thông báo",
+                    onClick = { confirm = true },
+                    leading = { Icon(icon("trash"), null, tint = MaterialTheme.colorScheme.error) },
+                    titleColor = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }
 
@@ -408,7 +532,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 else LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
             }
         }
-        Box(Modifier.tourSpot(TourSpot.GOOGLE)) { GoogleSettings(ui, model) }
+        GoogleSettings(ui, model, Modifier.tourSpot(TourSpot.GOOGLE))
         SectionHeader("Portal")
         Group(Modifier.tourSpot(TourSpot.PORTAL)) {
             GroupRow(
@@ -430,21 +554,17 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         SectionHeader("Tuỳ chọn")
         Group {
             val app = LocalContext.current.applicationContext as LumusApp
-            var expanded by remember { mutableStateOf(false) }
-            GroupRow("Giao diện", onClick = { expanded = true }, leading = { Icon(icon("moon"), null) }) {
+            var themeOpen by remember { mutableStateOf(false) }
+            GroupRow("Giao diện", onClick = { themeOpen = true }, leading = { Icon(icon("moon"), null) }) {
                 Muted(app.themeMode.label)
-                Box {
-                    Icon(icon("down"), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        for (mode in ThemeMode.entries) {
-                            DropdownMenuItem(
-                                text = { Text(mode.label) },
-                                trailingIcon = {
-                                    if (app.themeMode == mode) Icon(icon("done"), "Đã chọn", tint = MaterialTheme.colorScheme.primary)
-                                },
-                                onClick = { expanded = false; app.selectTheme(mode) },
-                            )
-                        }
+                Spacer(Modifier.width(4.dp))
+                Icon(icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (themeOpen) ChoiceSheet("Giao diện", { themeOpen = false }) {
+                items(ThemeMode.entries) { mode ->
+                    ChoiceRow(mode.label, app.themeMode == mode) {
+                        themeOpen = false
+                        app.selectTheme(mode)
                     }
                 }
             }
@@ -457,7 +577,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (!ui.sample) {
                 Hairline(start = Gutter)
-                UpdateAndFeedbackRows()
+                UpdateAndFeedbackRows { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
             }
         }
         if (!ui.sample) AccountsSection(model)

@@ -1,11 +1,14 @@
 package io.lumus.android
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -22,7 +25,7 @@ import kotlinx.coroutines.launch
 
 /** Settings rows: automatic checks, check now, and the feedback form. */
 @Composable
-fun UpdateAndFeedbackRows() {
+fun UpdateAndFeedbackRows(onFeedbackSent: () -> Unit = {}) {
     val context = LocalContext.current
     val u = (context.applicationContext as LumusApp).updates
     val scope = rememberCoroutineScope()
@@ -41,12 +44,12 @@ fun UpdateAndFeedbackRows() {
         leading = { Icon(icon(if (found) "open" else "download"), null) },
     )
     Hairline(start = Gutter)
-    GroupRow("Góp ý và báo lỗi", "Gửi tới nhà phát triển", onClick = { feedback = true }, leading = { Icon(icon("news"), null) }, chevron = true)
-    if (feedback) FeedbackDialog(u.current) { feedback = false }
+    GroupRow("Góp ý và báo lỗi", "Gửi tới nhà phát triển", onClick = { feedback = true }, leading = { Icon(icon("message"), null) }, chevron = true)
+    if (feedback) FeedbackDialog(u.current, onFeedbackSent) { feedback = false }
 }
 
 @Composable
-private fun FeedbackDialog(version: String, close: () -> Unit) {
+private fun FeedbackDialog(version: String, onSent: () -> Unit, close: () -> Unit) {
     var kind by remember { mutableStateOf(FeedbackKind.Bug) }
     var text by remember { mutableStateOf("") }
     var contact by remember { mutableStateOf("") }
@@ -55,23 +58,32 @@ private fun FeedbackDialog(version: String, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = { if (!sending) close() },
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Góp ý và báo lỗi") },
         text = {
-            Column {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Segmented(FeedbackKind.entries.map { it.label }, kind.ordinal, { kind = FeedbackKind.entries[it] })
                 OutlinedTextField(
                     text, { text = it.take(MAX_NOTE); status = null },
-                    Modifier.fillMaxWidth().heightIn(min = 140.dp).padding(top = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    label = { Text("Nội dung") },
                     placeholder = { Text(if (kind == FeedbackKind.Bug) "Bạn đang làm gì và điều gì đã xảy ra?" else "Bạn muốn Lumus làm thêm hoặc làm khác đi điều gì?") },
                 )
                 OutlinedTextField(
                     contact, { contact = it.take(MAX_CONTACT) },
-                    Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-                    placeholder = { Text("Email hoặc cách liên hệ (không bắt buộc)") },
+                    Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Liên hệ (không bắt buộc)") },
+                    placeholder = { Text("Email hoặc Telegram/Discord") },
                 )
+                status?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 Muted(
-                    status ?: "Gửi qua Google Forms, kèm phiên bản $version và máy của bạn (${androidSystem()}). Đừng dán mật khẩu hay mã đăng nhập.",
-                    Modifier.padding(top = 8.dp), small = true,
+                    "Gửi qua Google Forms, kèm phiên bản $version và máy của bạn (${androidSystem()}). Đừng dán mật khẩu hay mã đăng nhập.",
+                    small = true,
                 )
             }
         },
@@ -81,7 +93,12 @@ private fun FeedbackDialog(version: String, close: () -> Unit) {
                 scope.launch {
                     val ok = sendFeedback(kind, text.trim(), contact.trim(), version)
                     sending = false
-                    if (ok) close() else status = "Không gửi được. Kiểm tra kết nối rồi thử lại."
+                    if (ok) {
+                        onSent()
+                        close()
+                    } else {
+                        status = "Không gửi được. Kiểm tra kết nối rồi thử lại."
+                    }
                 }
             }, kind = Kind.Tint, enabled = text.isNotBlank() && !sending)
         },

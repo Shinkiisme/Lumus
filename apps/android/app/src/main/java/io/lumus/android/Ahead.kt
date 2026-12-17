@@ -1,7 +1,13 @@
 package io.lumus.android
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -37,11 +43,18 @@ fun statusCounts(items: List<Deadline>, active: StatusFilter?): Map<StatusFilter
 @Composable
 fun StatusFilters(items: List<Deadline>, active: StatusFilter?, onChange: (StatusFilter?) -> Unit) {
     val personal = items.any { it.site == PERSONAL }
-    FlowRow {
+    FlowRow(
+        Modifier.padding(top = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         for ((f, n) in statusCounts(items, active)) {
-            LButton(
-                "$n ${f.label(personal).lowercase()}", { onChange(if (f == active) null else f) },
-                kind = if (f == active) Kind.Tint else Kind.Quiet,
+            val selected = f == active
+            FilterChip(
+                selected = selected,
+                onClick = { onChange(if (selected) null else f) },
+                label = { Text("$n ${f.label(personal).lowercase()}") },
+                colors = lumusFilterChipColors(),
+                border = lumusFilterChipBorder(selected),
             )
         }
     }

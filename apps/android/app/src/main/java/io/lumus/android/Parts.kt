@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,18 +31,24 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,7 +69,7 @@ import androidx.compose.ui.unit.dp
 /** Side margin of every page. */
 val Gutter = 16.dp
 
-fun pagePadding() = PaddingValues(start = Gutter, end = Gutter, top = 4.dp, bottom = 32.dp)
+fun pagePadding() = PaddingValues(start = Gutter, end = Gutter, top = 8.dp, bottom = 32.dp)
 
 private val Tabular: TextStyle
     @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
@@ -190,6 +197,7 @@ fun TimelineRow(
     time: String,
     title: String,
     subtitle: String = "",
+    note: String? = null,
     remain: String = "",
     above: String? = null,
     below: String? = null,
@@ -234,6 +242,13 @@ fun TimelineRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle.isNotEmpty()) Muted(subtitle, maxLines = 2)
+            if (!note.isNullOrEmpty()) {
+                Text(
+                    note,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             if (remain.isNotEmpty()) {
                 Text(
                     remain,
@@ -288,22 +303,36 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.secondaryContainer).padding(4.dp),
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.secondaryContainer),
     ) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedShape8)
-                    .background(if (on) colors.background else Color.Transparent)
-                    .selectable(on, onClick = { onSelect(i) }, role = Role.Tab),
+                Modifier.weight(if (options.size > 2) (label.length + 4).toFloat() else 1f)
+                    .heightIn(min = 48.dp)
+                    .selectable(on, onClick = { onSelect(i) }, role = Role.Tab)
+                    .padding(
+                        top = 4.dp, bottom = 4.dp,
+                        start = if (i == 0) 4.dp else 2.dp,
+                        end = if (i == options.lastIndex) 4.dp else 2.dp,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label,
-                    style = if (on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
-                    color = if (on) colors.onSurface else colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedShape8)
+                        .background(if (on) colors.background else Color.Transparent)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = if (on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+                        color = if (on) colors.onSurface else colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -312,12 +341,17 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
 private val RoundedShape8 = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
 
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) {
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, autoFocus: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) requester.requestFocus()
+    }
     BasicTextField(
         value = value,
         onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().focusRequester(requester),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
@@ -325,7 +359,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(MaterialTheme.shapes.medium)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
                     .background(colors.surfaceContainer)
                     .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.medium)
                     .padding(start = 14.dp),
@@ -333,8 +367,8 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
             ) {
                 Icon(icon("search"), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1)
+                Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    if (value.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }
                 if (value.isNotEmpty()) {
@@ -348,6 +382,28 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
         },
     )
 }
+
+@Composable
+fun lumusFilterChipColors(): SelectableChipColors {
+    val colors = MaterialTheme.colorScheme
+    return FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent,
+        labelColor = colors.onSurfaceVariant,
+        selectedContainerColor = colors.primaryContainer,
+        selectedLabelColor = colors.primary,
+        selectedLeadingIconColor = colors.primary,
+    )
+}
+
+@Composable
+fun lumusFilterChipBorder(selected: Boolean): BorderStroke = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = MaterialTheme.colorScheme.outlineVariant,
+    selectedBorderColor = Color.Transparent,
+    borderWidth = 1.dp,
+    selectedBorderWidth = 0.dp,
+)
 
 enum class Kind { Primary, Tint, Quiet, Danger }
 
@@ -414,7 +470,10 @@ fun Banner(text: String, action: String? = null, error: Boolean = false, onDismi
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
         if (action != null) {
-            Row(Modifier.padding(start = 38.dp, bottom = 4.dp)) {
+            Row(
+                Modifier.padding(start = 34.dp, end = Gutter, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 LButton(action, onAction, kind = Kind.Quiet)
                 if (onDismiss != null) LButton("Bỏ qua", onDismiss, kind = Kind.Quiet)
             }

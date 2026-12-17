@@ -5,11 +5,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -86,13 +88,17 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val days = visibleDays(selected, ui.month)
     val events = remember(ui.week, ui.agenda, ui.personal, ui.exams, ui.google) { calendarEvents(ui) }
     val rows = events[selected].orEmpty()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var editing by remember(selected) { mutableStateOf<String?>(null) }
+    var editingGoogle by remember(selected) { mutableStateOf<GoogleEvent?>(null) }
     var adding by remember(selected) { mutableStateOf(false) }
-    if (adding) GoogleEditor(model,selected,null) { adding = false }
+    if (adding) GoogleEditor(model, selected, null) { adding = false }
+    editingGoogle?.let { ev -> GoogleEditor(model, selected, ev) { editingGoogle = null } }
     fun shift(n: Long) = model.showCalendar(if (ui.month) selected.plusMonths(n) else selected.plusWeeks(n))
     LazyColumn(modifier, contentPadding = pagePadding()) {
         item {
             Segmented(listOf("Tuần", "Tháng"), if (ui.month) 1 else 0, { model.showCalendar(selected, it == 1) })
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ shift(-1) }) { Icon(icon("left"), if (ui.month) "Tháng trước" else "Tuần trước") }
                 Text(if (ui.month) "Tháng ${selected.monthValue}, ${selected.year}" else weekTitle(days.first()),
@@ -109,14 +115,25 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         itemsIndexed(rows) { i, event ->
             val first = i == 0
             val last = i == rows.lastIndex
-            event.google?.let { GoogleRow(it, model) }
+            event.google?.let { ev ->
+                val allDay = ev.start.length == 10
+                TimelineRow(
+                    time = if (allDay) "Cả ngày" else ev.start.substring(11, 16),
+                    below = if (allDay) null else ev.end.substring(11, 16),
+                    title = ev.title,
+                    subtitle = listOf(ev.source, ev.location).filter(String::isNotBlank).joinToString(", "),
+                    first = first,
+                    last = last,
+                    onClick = if (ev.editable) ({ editingGoogle = ev }) else if (ev.link.isNotEmpty()) ({ openLink(context, ev.link) }) else null,
+                )
+            }
             event.lesson?.let { LessonRow(it, now, first, last) }
             event.deadline?.let { DeadlineRow(it, model, now, false, first, last) }
             event.exam?.let { exam ->
                 ExamTimeline(exam, now, false, first, last) {
                     editing = if (editing == exam.key) null else exam.key
                 }
-                if (editing == exam.key) Group { ExamEditor(exam, model) { editing = null } }
+                if (editing == exam.key) Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(exam, model) { editing = null } }
             }
         }
     }

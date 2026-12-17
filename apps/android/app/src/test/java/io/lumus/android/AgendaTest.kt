@@ -147,4 +147,14 @@ class AgendaTest {
         assertFalse(movesEnabled(listOf("Moves", "MovesAuto")))
         assertTrue(movesEnabled(listOf("Lessons", "Moves")))
     }
+
+    @Test fun smallHoursNameTheNightBefore() {
+        fun due(hour: Int, minute: Int) =
+            LocalDateTime.of(2026, 12, 20, hour, minute).atZone(zone).toEpochSecond()
+        assertEquals("tức 24:00 Thứ Bảy 19/12", nightNote(due(0, 0), zone))
+        assertEquals("đêm Thứ Bảy 19/12, rạng Chủ Nhật", nightNote(due(1, 30), zone))
+        assertEquals("đêm Thứ Bảy 19/12, rạng Chủ Nhật", nightNote(due(4, 59), zone))
+        assertNull(nightNote(due(5, 0), zone))
+        assertNull(nightNote(due(23, 59), zone))
+    }
 }

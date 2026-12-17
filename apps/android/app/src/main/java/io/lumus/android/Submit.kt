@@ -5,16 +5,18 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -33,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -72,10 +76,15 @@ fun mib(bytes: Long): String = if (bytes >= 1 shl 20) "%.1f MiB".format(bytes / 
 
 /** "Nộp bài" on a deadline's detail: opens the submit sheet. Only assignments are submitted here. */
 @Composable
-fun SubmitEntry(d: Deadline, model: LumusModel) {
+fun SubmitEntry(d: Deadline, model: LumusModel, primary: Boolean = false) {
     if (d.quiz || d.site == PERSONAL) return
     var open by remember { mutableStateOf(false) }
-    LButton("Nộp bài", { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else open = true }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+    LButton(
+        "Nộp bài",
+        { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else open = true },
+        Modifier.fillMaxWidth(),
+        kind = if (primary) Kind.Primary else Kind.Tint,
+    )
     if (open) SubmitSheet(d, model) { open = false }
 }
 
@@ -149,6 +158,9 @@ private fun SubmitSheet(d: Deadline, model: LumusModel, dismiss: () -> Unit) {
             Muted(d.title)
             val info = form?.info()
             val outcome = (step as? Step.Done)?.outcome
+            if ((info == null && error == null) || busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             when {
                 outcome != null -> {
                     Text(outcome.message)
@@ -208,20 +220,38 @@ private fun ComposeStep(
     }.joinToString(", ")
     if (info.group) Muted("Bài nhóm: thay đổi nội dung ảnh hưởng cả nhóm.")
     if (info.allowText) OutlinedTextField(text, onText, Modifier.fillMaxWidth(), label = { Text("Nội dung") }, minLines = 4)
-    info.files.forEach { name ->
-        val gone = name in removed
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (gone) "$name (sẽ bỏ)" else name, Modifier.weight(1f))
-            TextButton({ if (gone) removed -= name else removed += name }) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
+    if (info.files.isNotEmpty() || picked.isNotEmpty()) {
+        Group {
+            info.files.forEachIndexed { i, name ->
+                if (i > 0) Hairline(start = Gutter)
+                val gone = name in removed
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Gutter, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (gone) "$name (sẽ bỏ)" else name,
+                        Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (gone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    )
+                    TextButton({ if (gone) removed -= name else removed += name }) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
+                }
+            }
+            picked.toList().forEachIndexed { i, p ->
+                if (i > 0 || info.files.isNotEmpty()) Hairline(start = Gutter)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Gutter, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${p.name} (mới)", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TextButton({ picked -= p }) { Text("Bỏ") }
+                }
+            }
         }
     }
-    picked.toList().forEach { p ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${p.name} (mới)", Modifier.weight(1f))
-            TextButton({ picked -= p }) { Text("Bỏ") }
-        }
-    }
-    LButton("Chọn tệp", pick, Modifier.fillMaxWidth(), kind = Kind.Quiet, enabled = !busy)
+    LButton("Chọn tệp", pick, Modifier.fillMaxWidth(), kind = Kind.Tint, leading = icon("plus"), enabled = !busy)
     Muted(limits, small = true)
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (info.draftEnabled) LButton("Lưu nháp", { review(true) }, Modifier.fillMaxWidth(), kind = Kind.Tint, enabled = !busy)
@@ -242,9 +272,15 @@ private fun ReviewStep(
     var statement by remember { mutableStateOf(false) }
     Text(if (s.draft) "Xem lại trước khi lưu nháp" else "Xem lại trước khi nộp", style = MaterialTheme.typography.titleMedium)
     val kept = info.files.filter { it !in removed }
-    kept.forEach { Text("Giữ: $it") }
-    s.added.forEachIndexed { i, p -> Text("Thêm: ${p.name}" + sizes.getOrNull(i)?.let { " (${mib(it.toLong())})" }.orEmpty()) }
-    removed.forEach { Text("Bỏ: $it", color = MaterialTheme.colorScheme.error) }
+    if (kept.isNotEmpty() || s.added.isNotEmpty() || removed.isNotEmpty()) {
+        Group {
+            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                kept.forEach { Text("Giữ: $it") }
+                s.added.forEachIndexed { i, p -> Text("Thêm: ${p.name}" + sizes.getOrNull(i)?.let { " (${mib(it.toLong())})" }.orEmpty()) }
+                removed.forEach { Text("Bỏ: $it", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
     info.statement?.let { Muted(it) }
     Confirm("Tôi đã xem lại và muốn ${if (s.draft) "lưu nháp" else "nộp bài"}.", sure) { sure = it }
     if (overwrites) Confirm("Thay nội dung đã lưu trên Courses.", overwrite) { overwrite = it }
@@ -259,7 +295,10 @@ private fun ReviewStep(
 
 @Composable
 private fun Confirm(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Checkbox(checked, null)
         Text(label, Modifier.padding(start = 8.dp))
     }

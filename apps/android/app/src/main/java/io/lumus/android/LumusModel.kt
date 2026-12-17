@@ -173,6 +173,7 @@ data class UiState(
     val sample: Boolean = false,
     // The step of the tour being shown, if any.
     val tour: Int? = null,
+    val canGoBack: Boolean = false,
 )
 
 fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "", false, "", "")
@@ -228,9 +229,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun go(screen: Screen) {
         back.addLast(state.value.screen)
-        state.update { it.copy(screen = screen) }
+        state.update { it.copy(screen = screen, canGoBack = back.isNotEmpty()) }
         when (screen) {
-            Screen.Notices -> viewModelScope.launch { loadNotices() }
+            Screen.Notices -> if (!sampling) viewModelScope.launch { loadNotices() }
             Screen.Alerts -> loadAlerts()
             else -> Unit
         }
@@ -241,20 +242,20 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val previous = back.removeLastOrNull() ?: return false
         if (state.value.screen is Screen.Subject) subjectJob?.cancel()
         if (state.value.screen == Screen.Notices) opening = null
-        state.update { it.copy(screen = previous) }
+        state.update { it.copy(screen = previous, canGoBack = back.isNotEmpty()) }
         return true
     }
 
     /** Leaves the intro: the first run continues to the setup, a replay returns to Settings. */
     fun finishIntro() {
         app.introSeen = true
-        if (!goBack()) state.update { it.copy(screen = Screen.Setup) }
+        if (!goBack()) state.update { it.copy(screen = Screen.Setup, canGoBack = back.isNotEmpty()) }
     }
 
     /** Opens a tab from a guide article, dropping the screens in between. */
     fun showTab(tab: Tab) {
         back.clear()
-        state.update { it.copy(screen = Screen.Home) }
+        state.update { it.copy(screen = Screen.Home, canGoBack = false) }
         selectTab(tab)
     }
 
@@ -290,7 +291,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun noticeAction(action: NoticeAction, n: NoticeInfo? = null) = viewModelScope.launch {
-        if (sampling) return@launch
+        if (blocked()) return@launch
         val selection = if (n == null) state.value.inbox.items else listOf(n)
         if (loadNotices(action, selection) && action == NoticeAction.Delete && n != null && state.value.screen == Screen.Reader(n)) goBack()
     }
@@ -298,7 +299,11 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun readNotice(n: NoticeInfo) {
         opening = null
         go(Screen.Reader(n))
-        noticeAction(NoticeAction.Read, n)
+        if (sampling) {
+            state.update { it.copy(inbox = it.inbox.copy(read = it.inbox.read + n)) }
+        } else {
+            noticeAction(NoticeAction.Read, n)
+        }
     }
 
     fun saveChoice(faculty: String, major: String?, program: String?) = viewModelScope.launch {
@@ -309,7 +314,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 studies()
             }
             back.clear()
-            state.update { it.copy(studies = s, screen = if (s.ready) Screen.Home else Screen.Setup, exams = null, news = null) }
+            state.update { it.copy(studies = s, screen = if (s.ready) Screen.Home else Screen.Setup, canGoBack = false, exams = null, news = null) }
             if (s.ready) {
                 reloadProfile()
                 syncChanges()
@@ -427,7 +432,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (wiped) {
             val (s, sites) = io { studies() to sites() }
             back.clear()
-            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = Screen.Setup)
+            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = Screen.Setup, canGoBack = false)
             loadNotices()
         } else {
             reloadProfile()
@@ -743,14 +748,14 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         missing.clear()
         back.clear()
         back.addAll(realBack)
-        state.value = before
+        state.value = before.copy(canGoBack = back.isNotEmpty())
     }
 
     private fun showStep(step: Int) {
         val settings = TOUR[step].settings
         if (settings != (state.value.screen == Screen.Settings)) {
             back.clear()
-            state.update { it.copy(screen = Screen.Home) }
+            state.update { it.copy(screen = Screen.Home, canGoBack = false) }
             if (settings) go(Screen.Settings)
         }
         state.update { it.copy(tour = step, query = null) }
@@ -772,6 +777,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         tourMove(state.value.tour ?: return, 1)
     }
 
+    fun tourPrev() {
+        tourMove(state.value.tour ?: return, -1)
+    }
+
     /** The highlighted element is not on this screen: skip its step. */
     fun tourMissing(step: Int) {
         if (state.value.tour != step) return
@@ -789,10 +798,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         TourBounds.current = null
         state.update { it.copy(tour = null) }
         back.clear()
-        state.update { it.copy(screen = Screen.Home) }
+        state.update { it.copy(screen = Screen.Home, canGoBack = false) }
         if (tourSample) {
             exitSample()
-            if (state.value.studies?.ready != true) state.update { it.copy(screen = Screen.Setup) }
+            if (state.value.studies?.ready != true) state.update { it.copy(screen = Screen.Setup, canGoBack = false) }
         }
     }
 

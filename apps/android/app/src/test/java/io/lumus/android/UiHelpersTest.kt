@@ -1,0 +1,69 @@
+package io.lumus.android
+
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import uniffi.lumus_core.FacultyInfo
+import uniffi.lumus_core.MajorInfo
+import uniffi.lumus_core.ProgramInfo
+
+class UiHelpersTest {
+    @Test
+    fun programIsRequiredOnlyForTheFirstFacultyWithPrograms() {
+        val programs = listOf(ProgramInfo("cq", "Chính quy"))
+        val fit = FacultyInfo("fit", "Công nghệ Thông tin", listOf(MajorInfo("Khoa học máy tính", programs)))
+        val math = FacultyInfo("math", "Toán - Tin học", listOf(MajorInfo("Toán học", programs)))
+        val faculties = listOf(fit, math)
+
+        assertTrue(needsProgram(fit, faculties, programs))
+        assertFalse(needsProgram(math, faculties, programs))
+        assertFalse(needsProgram(fit, faculties, emptyList()))
+        assertFalse(needsProgram(null, faculties, programs))
+    }
+
+    @Test
+    fun calendarDayDescriptionOmitsTrailingSpacesAndFormatsToday() {
+        val day = LocalDate.of(2026, 12, 17)
+        val empty = calendarDayDescription(day.plusDays(1), 0, emptyList(), isToday = false)
+        assertEquals("Thứ Sáu, 18/12, không có sự kiện", empty)
+        assertFalse(empty.endsWith(" "))
+
+        val todayWithEvents = calendarDayDescription(day, 2, listOf("Học", "Deadline"), isToday = true)
+        assertEquals("Thứ Năm, 17/12, hôm nay, 2 sự kiện: Học, Deadline", todayWithEvents)
+    }
+
+    @Test
+    fun validateTaskCatchesBlankTitleAndImpossibleDates() {
+        val blank = validateTask("   ", "20122026", "2359")
+        assertFalse(blank.valid)
+        assertNotNull(blank.titleError)
+        assertNull(blank.dateError)
+        assertNull(blank.timeError)
+
+        val incomplete = validateTask("Ôn thi", "2012", "23")
+        assertFalse(incomplete.valid)
+        assertNull(incomplete.titleError)
+        assertNotNull(incomplete.dateError)
+        assertNotNull(incomplete.timeError)
+
+        val impossible = validateTask("Ôn thi", "31022026", "2599")
+        assertFalse(impossible.valid)
+        assertNotNull(impossible.dateError)
+        assertNotNull(impossible.timeError)
+
+        val outOfMonth = validateTask("Ôn thi", "32132026", "0930")
+        assertFalse(outOfMonth.valid)
+        assertNotNull(outOfMonth.dateError)
+        assertNull(outOfMonth.timeError)
+
+        val valid = validateTask("Ôn thi", "20122026", "2359")
+        assertTrue(valid.valid)
+        assertNull(valid.titleError)
+        assertNull(valid.dateError)
+        assertNull(valid.timeError)
+    }
+}
