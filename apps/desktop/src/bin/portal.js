@@ -5,7 +5,13 @@
   const ORIGIN = 'https://new-portal4.hcmus.edu.vn';
   const TERMS = __TERMS__;
   const signIn = path => /\/login\.aspx$/i.test(path);
-  if (location.origin !== ORIGIN || signIn(location.pathname) || window.__lumus) return;
+  if (location.origin !== ORIGIN) return;
+  if (signIn(location.pathname)) {
+    window.ipc?.postMessage('show');
+    window.__lumus = false;
+    return;
+  }
+  if (window.__lumus) return;
   window.__lumus = true;
 
   const page = async (path, body) => {

@@ -346,6 +346,7 @@ struct App {
     source: &'static str,
     filter: Option<Status>,
     personal: Vec<personal::Entry>,
+    personal_mtime: Option<std::time::SystemTime>,
     personal_error: bool,
     editor: Option<personal::Editor>,
     accounts: Option<accounts::Panel>,
@@ -846,6 +847,7 @@ impl App {
         let mut app = Self {
             personal_error: personal.is_err(),
             personal: personal.unwrap_or_default(),
+            personal_mtime: if preview { None } else { personal::modified() },
             editor: None,
             accounts: None,
             guide: guide::Guide::new(preview),
@@ -1008,6 +1010,44 @@ impl App {
         self.enter = enter(self.frame);
         self.change = None;
         self.reveal = None;
+        self.google_draft = None;
+    }
+    pub(super) fn any_worker_busy(&self) -> bool {
+        self.busy
+            || self.connecting.is_some()
+            || self.subjects.downloading()
+            || (self.google_busy && self.google_waiting.is_none())
+    }
+    pub(super) fn cancel_background_waits(&mut self) {
+        if let Some(cancel) = self.portal_cancel.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.portal_busy = false;
+        if let Some(waiting) = &self.google_waiting {
+            waiting.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.subjects.cancel_prompt();
+    }
+    fn pin_error_banner(&self, p: Colors, message: &str) -> El<'static> {
+        let amber = self.amber().scale_alpha(p.ink.a);
+        let wash = self.amber_wash().scale_alpha(p.ink.a);
+        let edge = amber.scale_alpha(0.32);
+        container(
+            row![
+                icon("alert", 16, amber),
+                label(message.to_owned(), 14, p.ink).width(Fill),
+                p.text_action(
+                    label("Đóng", 13, p.muted),
+                    Msg::Pins(pins::Action::DismissError),
+                )
+            ]
+            .align_y(Center)
+            .spacing(8),
+        )
+        .padding([8, 12])
+        .width(Fill)
+        .style(move |_| panel(wash, 12).border(border::rounded(12).width(1).color(edge)))
+        .into()
     }
     fn animate(&mut self, change: Change) {
         self.frame = Instant::now();
@@ -1050,6 +1090,8 @@ impl App {
         }
     }
     fn show(&mut self, link: &str) {
+        self.clear_popup();
+        self.popup = switch(false);
         self.guide.close();
         self.suggestion = None;
         if !self.preview {
@@ -1104,7 +1146,9 @@ impl App {
     fn save_setting(&mut self, path: std::path::PathBuf, value: &str) {
         if !self.preview
             && fs::create_dir_all(path.parent().unwrap())
-                .and_then(|_| fs::write(path, value))
+                .and_then(|_| {
+                    reminders::save(&path, value.as_bytes()).map_err(std::io::Error::other)
+                })
                 .is_err()
         {
             self.save_error = true;
@@ -1115,8 +1159,27 @@ impl App {
             && fs::create_dir_all(platform::data_dir())
                 .map_err(|_| ())
                 .and_then(|_| {
-                    let bytes = agenda::pack(synced, &self.items);
-                    reminders::save(&cache_path(), &bytes).map_err(|_| ())
+                    let _guard = reminders::lock().map_err(|_| ())?;
+                    let path = cache_path();
+                    let disk = fs::read(&path)
+                        .ok()
+                        .and_then(|b| agenda::unpack(&b))
+                        .map(|(_, rows)| rows)
+                        .unwrap_or_default();
+                    let mut merged = self.items.clone();
+                    for item in &mut merged {
+                        if matches!(item.status, Status::Pending | Status::Unknown)
+                            && let Some(known) = disk
+                                .iter()
+                                .find(|d| d.key() == item.key())
+                                .map(|d| d.status)
+                                .filter(|s| !matches!(s, Status::Pending | Status::Unknown))
+                        {
+                            item.status = known;
+                        }
+                    }
+                    let bytes = agenda::pack(synced, &merged);
+                    reminders::save(&path, &bytes).map_err(|_| ())
                 })
                 .is_err()
         {
@@ -1163,8 +1226,12 @@ impl App {
             }
         }
 
-        if self.google_draft.is_some() && matches!(msg, Msg::Escape) {
-            return self.google_action(gcal::Action::Close);
+        if self.google_draft.is_some() {
+            match msg {
+                Msg::Escape => return self.google_action(gcal::Action::Close),
+                Msg::Close => return Task::none(),
+                _ => {}
+            }
         }
 
         if let Some(panel) = &self.accounts {
@@ -1207,7 +1274,17 @@ impl App {
         if let Some(quiet) = self.submission.as_ref().map(submission_ui::Flow::quiet) {
             match msg {
                 // The detail dialog is still up, so closing it abandons the request.
-                Msg::Escape | Msg::Close if quiet => self.submission = None,
+                Msg::Escape | Msg::Close if quiet => {
+                    self.submission = None;
+                    if self.again && !self.busy {
+                        let next = if matches!(msg, Msg::Close) {
+                            Msg::Close
+                        } else {
+                            Msg::Escape
+                        };
+                        return Task::batch([self.update(next), self.update(Msg::Reload)]);
+                    }
+                }
                 Msg::Escape | Msg::Close => return self.submit_action(submission_ui::Action::Back),
                 Msg::SectionShortcut(_)
                 | Msg::Settings
@@ -1315,7 +1392,10 @@ impl App {
         if self.uninstall.is_some() && matches!(msg, Msg::External(_) | Msg::ChooseSuggestion) {
             return Task::none();
         }
-        if self.again && matches!(msg, Msg::Loaded(_) | Msg::Checked(..)) {
+        if self.again
+            && self.submission.is_none()
+            && matches!(msg, Msg::Loaded(_) | Msg::Checked(..))
+        {
             self.busy = false;
             return self.update(Msg::Reload);
         }
@@ -1359,6 +1439,14 @@ impl App {
             Msg::Tab(shift) => {
                 if self.editor.is_some() {
                     return self.personal_action(personal::Action::Tab(shift));
+                }
+                if self.overlaid()
+                    && self.google_draft.is_none()
+                    && self.submission.is_none()
+                    && !self.feedback.open
+                    && !self.ai.open
+                {
+                    return Task::none();
                 }
                 return if shift {
                     widget::operation::focus_previous()
@@ -1769,19 +1857,34 @@ impl App {
                 let mut tasks = vec![];
                 if !self.preview {
                     self.expire_cached(Local::now().naive_local());
-                    self.notices = reminders::recent();
+                    if self.editor.is_none()
+                        && personal::modified() != self.personal_mtime
+                        && let Ok(entries) = personal::load()
+                    {
+                        self.personal = entries;
+                        self.personal_mtime = personal::modified();
+                        self.personal_error = false;
+                        self.personal_items();
+                    }
+                    if let Ok(notices) = reminders::try_recent() {
+                        self.notices = notices;
+                    }
                     self.checked = reminders::last_check();
                     self.scan_changes();
-                    tasks.push(self.ensure_subjects());
-                    if self.refresh_due() {
-                        tasks.push(self.update(Msg::Reload));
+                    if self.accounts.is_none() && self.uninstall.is_none() {
+                        tasks.push(self.ensure_subjects());
+                        if self.refresh_due() {
+                            tasks.push(self.update(Msg::Reload));
+                        }
                     }
                 }
-                tasks.push(self.check_page());
-                if !self.preview && self.ready() && self.exams.due() {
-                    tasks.push(self.exam_action(exams::Action::Retry));
+                if self.accounts.is_none() && self.uninstall.is_none() {
+                    tasks.push(self.check_page());
+                    if !self.preview && self.ready() && self.exams.due() {
+                        tasks.push(self.exam_action(exams::Action::Retry));
+                    }
+                    tasks.push(self.google_tick());
                 }
-                tasks.push(self.google_tick());
                 return Task::batch(tasks);
             }
             #[cfg(debug_assertions)]
@@ -1796,10 +1899,14 @@ impl App {
                 self.portal_error = None;
                 let sites = crate::synced_sites(&self.studies, &self.off);
                 let now = self.now;
-                let done_flag = cancel.clone();
+                let flag = cancel.clone();
+                let done_flag = cancel;
                 return worker(
                     move || {
-                        let data = portal::fetch(sites, now, cancel)?;
+                        let data = portal::fetch(sites, now, flag.clone())?;
+                        if flag.load(std::sync::atomic::Ordering::Relaxed) {
+                            return Err(portal::CANCELLED);
+                        }
                         portal::save(&data)?;
                         Ok(data)
                     },
@@ -1880,6 +1987,7 @@ impl App {
             Msg::Detail(id) if self.planner => {
                 self.planner = false;
                 self.planner_back = true;
+                self.google_draft = None;
                 self.detail = Some(id);
                 return self.check_page();
             }
@@ -1891,10 +1999,11 @@ impl App {
                 return Task::none();
             }
             Msg::ConfirmUninstall => {
-                if matches!(self.uninstall, Some(Uninstall::Confirm)) && self.connecting.is_none() {
+                if matches!(self.uninstall, Some(Uninstall::Confirm)) && !self.any_worker_busy() {
                     if self.preview {
                         self.uninstall = None;
                     } else {
+                        self.cancel_background_waits();
                         self.uninstall = Some(Uninstall::Running);
                         return worker(
                             || {
@@ -1919,6 +2028,8 @@ impl App {
                 if errors.is_empty() {
                     return quit();
                 }
+                *UNINSTALLING.lock().unwrap_or_else(|e| e.into_inner()) = false;
+                exams::resume_saves();
                 self.uninstall = Some(Uninstall::Failed(errors.join("\n")));
                 return Task::none();
             }
@@ -2097,6 +2208,7 @@ impl App {
                 self.alerts.editing = false;
                 self.alerts.from_settings = false;
                 self.pins.show = false;
+                self.pins.error = None;
                 self.suggestion = None;
                 self.below = 0.;
                 self.page = if self.page == Page::Inbox {
@@ -2411,9 +2523,10 @@ impl App {
             .items
             .iter()
             .filter(|i| {
-                i.status == Status::Pending
-                    && (i.due <= self.now || self.loaded(i) && self.in_scope(i, &query))
-                    || self.stale.contains(&i.key()) && self.uses(i.site)
+                self.uses(i.site)
+                    && ((i.status == Status::Pending
+                        && (i.due <= self.now || (self.loaded(i) && self.in_scope(i, &query))))
+                        || self.stale.contains(&i.key()))
             })
             .collect();
         // Unchecked rows come first; the rest already show their last known status.
@@ -2450,7 +2563,7 @@ impl App {
         self.sites().contains(&site) && !self.off.contains(&site)
     }
     fn visible(&self, i: &Item) -> bool {
-        (i.site == agenda::PERSONAL || self.uses(i.site)) && i.due > self.now
+        (i.site == agenda::PERSONAL || self.uses(i.site)) && today::keep(i, self.now)
     }
     fn rank(&self, i: &Item, q: &str) -> Option<u8> {
         self.visible(i)
@@ -3520,7 +3633,7 @@ impl App {
     }
     fn screen_body<'a>(&'a self, p: Colors) -> El<'a> {
         if let Some(panel) = &self.accounts {
-            return panel.view(p, self.busy || self.subjects.downloading(), &self.subjects);
+            return panel.view(p, self.any_worker_busy(), &self.subjects);
         }
         if let Some(flow) = self.submission.as_ref().filter(|f| !f.quiet()) {
             return flow.view(p, self.preview, self.height < 540., self.now);
@@ -4798,10 +4911,14 @@ impl App {
                 ));
                 if self.preview {
                     card = card.push(label("Chế độ xem trước sẽ không xoá gì.", 14, p.muted));
-                } else if self.connecting.is_some() {
-                    card = card.push(label("Vui lòng chờ đăng nhập kết thúc.", 14, p.muted));
+                } else if self.any_worker_busy() {
+                    card = card.push(label(
+                        "Vui lòng chờ đồng bộ hoặc tải xuống kết thúc.",
+                        14,
+                        p.muted,
+                    ));
                 }
-                let can_remove = self.connecting.is_none();
+                let can_remove = !self.any_worker_busy();
                 view = view
                     .push(p.heading(label("Gỡ Lumus?", 22, p.ink).font(BOLD)))
                     .push(p.body(card))
@@ -4864,38 +4981,13 @@ impl App {
             &self.notices
         };
         let mut page = column![container(title).center_y(48)].width(Fill);
-        let top_error = if pinned {
-            self.pins.error.as_deref()
-        } else {
-            self.error.as_deref()
-        };
-        if let Some(message) = top_error {
-            if pinned {
-                let amber = self.amber().scale_alpha(p.ink.a);
-                let wash = self.amber_wash().scale_alpha(p.ink.a);
-                let edge = amber.scale_alpha(0.32);
-                page = page.push(space().height(8)).push(
-                    container(
-                        row![
-                            icon("alert", 16, amber),
-                            label(message, 14, p.ink).width(Fill),
-                            p.text_action(
-                                label("Đóng", 13, p.muted),
-                                Msg::Pins(pins::Action::DismissError),
-                            )
-                        ]
-                        .align_y(Center)
-                        .spacing(8),
-                    )
-                    .padding([8, 12])
-                    .width(Fill)
-                    .style(move |_| {
-                        panel(wash, 12).border(border::rounded(12).width(1).color(edge))
-                    }),
-                );
-            } else {
-                page = page.push(space().height(8)).push(self.notice(p, message));
-            }
+        if let Some(message) = self.pins.error.as_deref() {
+            page = page
+                .push(space().height(8))
+                .push(self.pin_error_banner(p, message));
+        }
+        if !pinned && let Some(message) = self.error.as_deref() {
+            page = page.push(space().height(8)).push(self.notice(p, message));
         }
         if pinned && self.pins.undo.is_some() {
             page = page.push(space().height(8)).push(
@@ -5431,9 +5523,9 @@ impl App {
                     format!("{}–{}/{}/{}", m.day(), end.day(), m.month(), m.year())
                 }
             } else if weekly {
-                if end.year() == self.now.year() {
+                if m.year() == end.year() && end.year() == self.now.year() {
                     format!("{}/{}–{}/{}", m.day(), m.month(), end.day(), end.month())
-                } else {
+                } else if m.year() == end.year() {
                     format!(
                         "{}/{}–{}/{}/{}",
                         m.day(),
@@ -5441,6 +5533,16 @@ impl App {
                         end.day(),
                         end.month(),
                         end.year()
+                    )
+                } else {
+                    format!(
+                        "{}/{}/{:02}–{}/{}/{:02}",
+                        m.day(),
+                        m.month(),
+                        m.year().rem_euclid(100),
+                        end.day(),
+                        end.month(),
+                        end.year().rem_euclid(100),
                     )
                 }
             } else if m.year() == self.now.year() {
@@ -5715,6 +5817,9 @@ impl App {
             .spacing(8),
         );
         let mut content = Column::new().spacing(12);
+        if let Some(message) = self.pins.error.as_deref() {
+            content = content.push(self.pin_error_banner(p, message));
+        }
         if !source.is_empty() {
             content = content.push(label(source.to_owned(), 14, p.muted));
         }

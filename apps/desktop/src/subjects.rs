@@ -650,7 +650,7 @@ pub(super) fn launch(target: &str) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
         if std::process::Command::new("/usr/bin/open")
-            .arg(target)
+            .args(["--", target])
             .status()
             .is_ok_and(|s| s.success())
         {

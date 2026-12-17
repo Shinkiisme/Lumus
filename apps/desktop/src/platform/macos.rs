@@ -17,9 +17,10 @@ use objc2_foundation::{
     NSArray, NSBundle, NSData, NSDictionary, NSError, NSHomeDirectory, NSSize, NSString, ns_string,
 };
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
+    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
-    UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
+    UNUserNotificationCenterDelegate,
 };
 use std::{
     fs,
@@ -64,6 +65,7 @@ pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
         },
         site.url,
     ) {
+        Err(_) if legacy => Ok(()),
         Err(e) if e.code() != NOT_FOUND => Err(WALLET_ERROR),
         _ => Ok(()),
     }
@@ -144,9 +146,50 @@ fn register_handler(helper: &Path, scheme: &str) -> Result<()> {
     }
 }
 
+fn socket_dir() -> PathBuf {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let mut buf = [0u8; 1024];
+    let len = unsafe {
+        libc::confstr(
+            libc::_CS_DARWIN_USER_TEMP_DIR,
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+        )
+    };
+    let dir = if len > 1
+        && len <= buf.len()
+        && let Ok(base) = std::str::from_utf8(&buf[..len - 1])
+        && !base.is_empty()
+    {
+        PathBuf::from(base).join("io.lumus")
+    } else {
+        data_dir()
+    };
+    if !dir.exists() {
+        let _ = fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir);
+    } else if let Ok(meta) = fs::symlink_metadata(&dir)
+        && meta.is_dir()
+        && (meta.permissions().mode() & 0o077) != 0
+    {
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    }
+    dir
+}
+
+fn same_uid(stream: &UnixStream) -> bool {
+    use std::os::fd::AsRawFd;
+    let (mut uid, mut gid) = (libc::uid_t::MAX, libc::gid_t::MAX);
+    unsafe {
+        libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) == 0 && uid == libc::geteuid()
+    }
+}
+
 // The helper app receives the link from the browser and passes it on through this socket.
 fn login_socket() -> PathBuf {
-    data_dir().join("login.sock")
+    socket_dir().join("login.sock")
 }
 
 pub fn browser(site: Site) -> Result<String> {
@@ -161,7 +204,9 @@ pub fn browser(site: Site) -> Result<String> {
     if UnixStream::connect(&path).is_ok() {
         return Err("Không mở được phiên đăng nhập. Có thể một phiên khác đang chờ.");
     }
-    fs::create_dir_all(data_dir()).map_err(|_| REG_ERROR)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|_| REG_ERROR)?;
+    }
     let _ = fs::remove_file(&path);
     let listener = UnixListener::bind(&path).map_err(|_| REG_ERROR)?;
     let mut bytes = [0; 16];
@@ -180,6 +225,9 @@ pub fn browser(site: Site) -> Result<String> {
     let (send, links) = mpsc::channel();
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
+            if !same_uid(&stream) {
+                continue;
+            }
             let mut text = String::new();
             let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
             if (&mut stream).take(8192).read_to_string(&mut text).is_ok()
@@ -219,6 +267,16 @@ fn wait<T>(receive: &mpsc::Receiver<T>) -> Option<T> {
     receive.recv_timeout(Duration::from_secs(15)).ok()
 }
 
+fn authorization_status(center: &UNUserNotificationCenter) -> Option<UNAuthorizationStatus> {
+    let (send, receive) = mpsc::channel();
+    let done = RcBlock::new(move |settings: std::ptr::NonNull<UNNotificationSettings>| {
+        let status = unsafe { settings.as_ref() }.authorizationStatus();
+        let _ = send.send(status);
+    });
+    center.getNotificationSettingsWithCompletionHandler(&done);
+    wait(&receive)
+}
+
 fn allowed(center: &UNUserNotificationCenter) -> bool {
     let (send, receive) = mpsc::channel();
     let done = RcBlock::new(move |granted: Bool, _: *mut NSError| {
@@ -244,7 +302,20 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
     }
     autoreleasepool(|_| {
         let center = UNUserNotificationCenter::currentNotificationCenter();
+        if authorization_status(&center).is_some_and(|s| s.0 == UNAuthorizationStatus::Denied.0) {
+            eprintln!(
+                "Lumus chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo."
+            );
+            return Ok(());
+        }
         if !allowed(&center) {
+            if authorization_status(&center).is_some_and(|s| s.0 == UNAuthorizationStatus::Denied.0)
+            {
+                eprintln!(
+                    "Lumus chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo."
+                );
+                return Ok(());
+            }
             return Err(
                 "Lumus chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo.",
             );
@@ -343,20 +414,40 @@ pub fn prepare() {
 }
 
 static LISTENER: OnceLock<UnixListener> = OnceLock::new();
+static INSTANCE_LOCK: OnceLock<fs::File> = OnceLock::new();
 fn app_socket() -> PathBuf {
-    data_dir().join("lumus.sock")
+    socket_dir().join("lumus.sock")
 }
 
 // Some(link) shows that notification, or the list when the link is empty.
 pub fn single_instance(open: Option<&str>) -> Result<bool> {
+    let dir = socket_dir();
     let path = app_socket();
-    if let Ok(mut running) = UnixStream::connect(&path) {
-        let message = open.map(|link| format!("open {link}")).unwrap_or_default();
-        if running.write_all(message.as_bytes()).is_ok() {
-            return Ok(false);
+    let lock_path = dir.join("lumus.lock");
+    if let Ok(lock) = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock_path)
+        && lock.try_lock().is_ok()
+    {
+        let _ = INSTANCE_LOCK.set(lock);
+        let _ = fs::remove_file(&path);
+        if let Ok(listener) = UnixListener::bind(&path) {
+            let _ = LISTENER.set(listener);
         }
+        return Ok(true);
     }
-    let _ = fs::create_dir_all(data_dir());
+    let message = open.map(|link| format!("open {link}")).unwrap_or_default();
+    for _ in 0..10 {
+        if let Ok(mut running) = UnixStream::connect(&path) {
+            let _ = running.set_write_timeout(Some(Duration::from_secs(2)));
+            if running.write_all(message.as_bytes()).is_ok() {
+                return Ok(false);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let _ = fs::remove_file(&path);
     if let Ok(listener) = UnixListener::bind(&path) {
         let _ = LISTENER.set(listener);
@@ -372,8 +463,12 @@ pub fn listen(mut send: impl FnMut(Option<String>)) {
         let forward = events().0.clone();
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
+                if !same_uid(&stream) {
+                    continue;
+                }
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
                 let mut text = String::new();
-                if stream.read_to_string(&mut text).is_ok() {
+                if (&mut stream).take(4096).read_to_string(&mut text).is_ok() {
                     let _ = forward.send(text.strip_prefix("open ").map(str::to_string));
                 }
             }
@@ -397,7 +492,7 @@ pub fn open_url(link: &str) -> Result<()> {
     if !(link.starts_with("https://") || link.starts_with("http://")) {
         return Err("Không mở được liên kết này.");
     }
-    match Command::new("/usr/bin/open").arg(link).status() {
+    match Command::new("/usr/bin/open").args(["--", link]).status() {
         Ok(s) if s.success() => Ok(()),
         _ => Err("Không mở được trình duyệt."),
     }
@@ -450,6 +545,12 @@ fn agent_plist(exe: &str) -> String {
 fn stop_agent(label: &str) -> bool {
     if launchctl(&["print", label]) {
         launchctl(&["bootout", label]);
+        for _ in 0..20 {
+            if !launchctl(&["print", label]) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
     !launchctl(&["print", label]) && launchctl(&["print", &domain()])
 }
@@ -505,6 +606,14 @@ pub fn uninstall() -> Vec<String> {
         }
     }
     errors.extend(forget());
+    let sock_dir = socket_dir();
+    for name in ["lumus.sock", "lumus.lock", "login.sock"] {
+        let path = sock_dir.join(name);
+        if fs::remove_file(&path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
+            errors.push(format!("Không xoá được {}.", path.display()));
+        }
+    }
+    let _ = fs::remove_dir(&sock_dir);
     for id in [APP, HELPER, "io.courseflow.Desktop", "io.courseflow.Login"] {
         let prefs = library.join(format!("Preferences/{id}.plist"));
         if fs::remove_file(&prefs).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
@@ -532,8 +641,21 @@ pub fn uninstall() -> Vec<String> {
             .bundleIdentifier()
             .is_some_and(|id| id.to_string() == APP)
     {
-        if errors.is_empty() && fs::remove_dir_all(&app).is_err() {
-            errors.push(format!("Không xoá được {}.", app.display()));
+        if errors.is_empty() {
+            let staged = app.with_file_name(format!(".Lumus.removing-{}.app", std::process::id()));
+            let removed = if fs::rename(&app, &staged).is_ok() {
+                if fs::remove_dir_all(&staged).is_err() {
+                    let _ = fs::rename(&staged, &app);
+                    false
+                } else {
+                    true
+                }
+            } else {
+                fs::remove_dir_all(&app).is_ok()
+            };
+            if !removed {
+                errors.push(format!("Không xoá được {}.", app.display()));
+            }
         }
     } else {
         errors.push("Hãy đóng và gỡ bản ứng dụng này trong Finder.".into());

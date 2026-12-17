@@ -32,6 +32,52 @@ const LOGIN_BUSY: &str = "Đã có phiên đăng nhập khác hoặc thiếu D-B
 const LOGIN_TIMEOUT: &str = "Hết thời gian chờ. Moodle chưa trả về phiên hợp lệ cho Lumus.";
 const OPEN_ERROR: &str = "Không mở được tệp hoặc liên kết.";
 
+#[cfg(target_os = "linux")]
+pub(crate) fn ensure_dir(path: &std::path::Path) -> Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    if path.exists() {
+        if let Ok(meta) = fs::symlink_metadata(path)
+            && meta.is_dir()
+            && (meta.permissions().mode() & 0o077) != 0
+        {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+                .map_err(|_| "Không cập nhật được quyền thư mục.")?;
+        }
+        return Ok(());
+    }
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+        .map_err(|_| "Không tạo được thư mục.")
+}
+
+pub(crate) fn ensure_private_dirs() {
+    for dir in [config_dir(), data_dir()] {
+        let _ = ensure_dir(&dir);
+    }
+}
+
+fn tool_path(name: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            let candidate = dir.join(name);
+            if let Ok(meta) = candidate.metadata()
+                && meta.is_file()
+                && (meta.permissions().mode() & 0o111) != 0
+            {
+                return candidate;
+            }
+        }
+    }
+    let system = std::path::Path::new("/usr/bin").join(name);
+    if system.is_file() {
+        return system;
+    }
+    std::path::PathBuf::from(name)
+}
+
 // Chromium-based browsers fail ProcessSingleton IPC if the launcher's working directory was deleted.
 fn ensure_working_dir() {
     if std::env::current_dir().is_err() {
@@ -43,7 +89,7 @@ fn ensure_working_dir() {
 }
 
 pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
-    let output = Command::new("/usr/bin/secret-tool")
+    let output = Command::new(tool_path("secret-tool"))
         .arg("lookup")
         .args(key(site, legacy))
         .output()
@@ -59,7 +105,7 @@ pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
 }
 
 pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
-    let out = Command::new("/usr/bin/secret-tool")
+    let out = Command::new(tool_path("secret-tool"))
         .arg("clear")
         .args(key(site, legacy))
         .output()
@@ -76,7 +122,7 @@ pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
 }
 
 pub fn save(site: Site, token: &str) -> Result<()> {
-    let mut child = Command::new("/usr/bin/secret-tool")
+    let mut child = Command::new(tool_path("secret-tool"))
         .arg("store")
         .arg(format!("--label=Lumus ({})", site.name))
         .args(key(site, false))
@@ -108,7 +154,8 @@ fn register_handler(scheme: &str) -> Result<()> {
         return Err(TAKEN);
     }
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Lumus\nNoDisplay=true\nDBusActivatable=true\nExec=/usr/bin/gapplication launch {APP} %u\nMimeType=x-scheme-handler/lumus;x-scheme-handler/moodlemobile;\n"
+        "[Desktop Entry]\nType=Application\nName=Lumus\nNoDisplay=true\nDBusActivatable=true\nExec={} launch {APP} %u\nMimeType=x-scheme-handler/lumus;x-scheme-handler/moodlemobile;\n",
+        tool_path("gapplication").display()
     );
     match fs::read_to_string(&path) {
         Ok(found) if found == entry => (),
@@ -179,9 +226,16 @@ pub fn notice_id(notice: &crate::reminders::Notice) -> String {
 // The popup waits for a click in its own unit, so it outlives the oneshot reminder service.
 pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
     const ERROR: &str = "Không gửi được thông báo hệ thống.";
-    let mut child = Command::new("/usr/bin/systemd-run")
-        .args(["--user", "--collect", "--quiet", "--pipe"])
-        .args(["--expand-environment=no", "--"])
+    let mut child = Command::new(tool_path("systemd-run"))
+        .args([
+            "--user",
+            "--collect",
+            "--quiet",
+            "--pipe",
+            "--slice=lumus-popup.slice",
+            "--expand-environment=no",
+            "--",
+        ])
         .arg(std::env::current_exe().map_err(|_| ERROR)?)
         .args(["--popup", title, body, link])
         .stdin(Stdio::null())
@@ -189,17 +243,29 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
         .spawn()
         .map_err(|_| ERROR)?;
     let mut id = String::new();
-    let read = BufReader::new(child.stdout.take().ok_or(ERROR)?).read_line(&mut id);
+    let read = child
+        .stdout
+        .take()
+        .map(|out| BufReader::new(out).read_line(&mut id));
     match read {
-        Ok(n) if n > 0 => Ok(()),
-        _ => Err(ERROR),
+        Some(Ok(n)) if n > 0 => {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            Ok(())
+        }
+        _ => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(ERROR)
+        }
     }
 }
 
 // Shows one popup, reports that it was sent, then opens the app if it gets clicked.
 pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
     const ERROR: &str = "Không gửi được thông báo hệ thống.";
-    let mut child = Command::new("/usr/bin/notify-send")
+    let mut child = Command::new(tool_path("notify-send"))
         .args(["-p", "-A", "default=Mở", "-a", "Lumus"])
         .args(["-i", "io.lumus.Desktop"])
         .args(["--", title, &gio::glib::markup_escape_text(body)])
@@ -212,41 +278,127 @@ pub fn popup(title: &str, body: &str, link: &str) -> Result<()> {
     let clicked = lines.map_while(|l| l.ok()).any(|l| l == "default");
     let _ = child.wait();
     if clicked {
-        // exec keeps the app inside this unit; a child would be killed when the unit ends.
-        let _ = Command::new(std::env::current_exe().map_err(|_| ERROR)?)
+        ensure_working_dir();
+        let exe = std::env::current_exe().map_err(|_| ERROR)?;
+        let opened = Command::new(tool_path("systemd-run"))
+            .args(["--user", "--collect", "--quiet", "--scope", "--"])
+            .arg(&exe)
             .args(["--open", link])
-            .exec();
-        return Err("Không mở được Lumus.");
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if opened {
+            return Ok(());
+        }
+        let home = glib::home_dir();
+        let mut cmd = Command::new(&exe);
+        cmd.args(["--open", link])
+            .current_dir(if home.is_dir() {
+                home
+            } else {
+                std::path::PathBuf::from("/")
+            })
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+        if cmd.spawn().is_err() {
+            return Err("Không mở được Lumus.");
+        }
     }
     Ok(())
 }
 
 pub fn config_dir() -> std::path::PathBuf {
-    glib::user_config_dir().join("lumus")
+    let dir = glib::user_config_dir().join("lumus");
+    tighten_existing(&dir);
+    dir
 }
 pub fn data_dir() -> std::path::PathBuf {
-    gio::glib::user_data_dir().join("lumus")
+    let dir = gio::glib::user_data_dir().join("lumus");
+    tighten_existing(&dir);
+    dir
+}
+fn tighten_existing(path: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.is_dir()
+        && (meta.permissions().mode() & 0o077) != 0
+    {
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o700));
+    }
 }
 
 // The running window listens here, so a second launch hands over to it.
 static LISTENER: OnceLock<UnixListener> = OnceLock::new();
+static INSTANCE_LOCK: OnceLock<fs::File> = OnceLock::new();
+
+fn same_uid(stream: &UnixStream) -> bool {
+    use std::os::fd::AsRawFd;
+    let mut cred = libc::ucred {
+        pid: 0,
+        uid: u32::MAX,
+        gid: u32::MAX,
+    };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let ok = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&mut cred as *mut libc::ucred).cast(),
+            &mut len,
+        )
+    };
+    ok == 0
+        && len as usize == std::mem::size_of::<libc::ucred>()
+        && cred.uid == unsafe { libc::geteuid() }
+}
 
 // Some(link) shows that notification, or the list when the link is empty.
 pub fn single_instance(open: Option<&str>) -> Result<bool> {
-    let path = gio::glib::user_runtime_dir().join("lumus.sock");
-    if let Ok(mut running) = UnixStream::connect(&path) {
-        let message = open.map(|link| format!("open {link}")).unwrap_or_default();
-        if running.write_all(message.as_bytes()).is_ok() {
-            if let Some(windows) = niri_windows()
-                && let Some(id) = windows
-                    .iter()
-                    .find(|w| w["app_id"] == "io.lumus.Desktop")
-                    .and_then(|w| w["id"].as_u64())
-            {
-                focus_window(id);
-            }
-            return Ok(false);
+    let runtime = gio::glib::user_runtime_dir();
+    let _ = ensure_dir(&runtime);
+    let path = runtime.join("lumus.sock");
+    let lock_path = runtime.join("lumus.lock");
+    if let Ok(lock) = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock_path)
+        && lock.try_lock().is_ok()
+    {
+        let _ = INSTANCE_LOCK.set(lock);
+        let _ = fs::remove_file(&path);
+        if let Ok(listener) = UnixListener::bind(&path) {
+            let _ = LISTENER.set(listener);
         }
+        return Ok(true);
+    }
+    let message = open.map(|link| format!("open {link}")).unwrap_or_default();
+    for _ in 0..10 {
+        if let Ok(mut running) = UnixStream::connect(&path) {
+            let _ = running.set_write_timeout(Some(Duration::from_secs(2)));
+            if running.write_all(message.as_bytes()).is_ok() {
+                if let Some(windows) = niri_windows()
+                    && let Some(id) = windows
+                        .iter()
+                        .find(|w| w["app_id"] == "io.lumus.Desktop")
+                        .and_then(|w| w["id"].as_u64())
+                {
+                    focus_window(id);
+                }
+                return Ok(false);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
     let _ = fs::remove_file(&path);
     if let Ok(listener) = UnixListener::bind(&path) {
@@ -325,8 +477,12 @@ pub fn listen(mut send: impl FnMut(Option<String>)) {
         return;
     };
     for mut stream in listener.incoming().flatten() {
+        if !same_uid(&stream) {
+            continue;
+        }
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
         let mut text = String::new();
-        if stream.read_to_string(&mut text).is_ok() {
+        if (&mut stream).take(4096).read_to_string(&mut text).is_ok() {
             let link = text.strip_prefix("open ").map(str::to_string);
             send(link);
         }
@@ -372,10 +528,12 @@ fn open_with(uri: &str, app: Option<gio::AppInfo>) -> Result<()> {
 }
 
 pub fn open_url(link: &str) -> Result<()> {
-    let app = link
-        .split_once(':')
-        .and_then(|(scheme, _)| gio::AppInfo::default_for_uri_scheme(scheme));
-    open_with(link, app)
+    let url = reqwest::Url::parse(link).map_err(|_| OPEN_ERROR)?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(OPEN_ERROR);
+    }
+    let app = gio::AppInfo::default_for_uri_scheme(url.scheme());
+    open_with(url.as_str(), app)
 }
 
 // A downloaded PDF often opens in the browser, which then should come forward like a link does.
@@ -507,10 +665,14 @@ fn remove_files(
         config.join("systemd/user/lumus-reminders.service"),
         home.join(".local/bin/lumus"),
         home.join(".local/bin/lumus-portal"),
+        home.join(".local/bin/courseflow-portal"),
         data.join("applications/io.lumus.Desktop.desktop"),
         data.join("applications/io.lumus.Login.desktop"),
         data.join("icons/hicolor/scalable/apps/io.lumus.Desktop.svg"),
+        data.join("systemd/timers/stamp-lumus-reminders.timer"),
+        data.join("systemd/timers/stamp-courseflow-reminders.timer"),
         runtime.join("lumus.sock"),
+        runtime.join("lumus.lock"),
         runtime.join("courseflow.sock"),
         data.join("applications/io.courseflow.Login.desktop"),
         data.join("applications/io.courseflow.Desktop.desktop"),
@@ -532,7 +694,10 @@ fn remove_files(
 }
 
 fn systemctl(args: &[&str]) -> std::io::Result<std::process::Output> {
-    Command::new("systemctl").arg("--user").args(args).output()
+    Command::new(tool_path("systemctl"))
+        .arg("--user")
+        .args(args)
+        .output()
 }
 
 fn retire_reminders(prefix: &str) -> Result<()> {
@@ -564,6 +729,7 @@ pub fn uninstall() -> Vec<String> {
     let mut errors = vec![];
     crate::mcp::bridge::remove_sockets(&mut errors);
     let config = glib::user_config_dir();
+    let _ = systemctl(&["stop", "lumus-popup.slice"]);
     for prefix in ["lumus", "courseflow"] {
         if let Err(e) = retire_reminders(prefix) {
             errors.push(format!("{prefix}: {e}"));
@@ -580,7 +746,7 @@ pub fn uninstall() -> Vec<String> {
         errors.push("Không tải lại được cấu hình systemd.".into());
     }
     for service in [APP, "io.courseflow.Login"] {
-        if !Command::new("/usr/bin/secret-tool")
+        if !Command::new(tool_path("secret-tool"))
             .args(["clear", "application", service])
             .output()
             .is_ok_and(|r| {
@@ -1084,6 +1250,7 @@ mod tests {
         let files = [
             home.join(".local/bin/lumus"),
             home.join(".local/bin/lumus-portal"),
+            home.join(".local/bin/courseflow-portal"),
             config.join("systemd/user/timers.target.wants/courseflow-reminders.timer"),
             config.join("systemd/user/timers.target.wants/lumus-reminders.timer"),
             config.join("systemd/user/courseflow-reminders.timer"),
@@ -1093,7 +1260,10 @@ mod tests {
             data.join("applications/io.lumus.Login.desktop"),
             data.join("applications/io.lumus.Desktop.desktop"),
             data.join("icons/hicolor/scalable/apps/io.lumus.Desktop.svg"),
+            data.join("systemd/timers/stamp-lumus-reminders.timer"),
+            data.join("systemd/timers/stamp-courseflow-reminders.timer"),
             runtime.join("lumus.sock"),
+            runtime.join("lumus.lock"),
             runtime.join("courseflow.sock"),
             data.join("applications/io.courseflow.Login.desktop"),
             data.join("applications/io.courseflow.Desktop.desktop"),

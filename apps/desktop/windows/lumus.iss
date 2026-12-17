@@ -13,6 +13,7 @@ ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 SetupIconFile=..\assets\logo.ico
 UninstallDisplayIcon={app}\Lumus.exe
+AppMutex=Local\{#AppIdName}
 OutputDir=..\target
 OutputBaseFilename=Lumus-Setup
 CloseApplications=force
@@ -48,7 +49,7 @@ Filename: "{app}\Lumus.exe"; Parameters: "--unregister"; Flags: runhidden waitun
 [Code]
 function XmlText(Value: String): String;
 var
-  I: Integer;
+  I, Code, Next: Integer;
 begin
   StringChangeEx(Value, '&', '&amp;', True);
   StringChangeEx(Value, '<', '&lt;', True);
@@ -56,11 +57,23 @@ begin
   { The file stays plain ASCII, so schtasks cannot misread its encoding; a Windows }
   { account name or folder with accents becomes character references. }
   Result := '';
-  for I := 1 to Length(Value) do
-    if Ord(Value[I]) < 128 then
+  I := 1;
+  while I <= Length(Value) do begin
+    Code := Ord(Value[I]);
+    if Code < 128 then
       Result := Result + Value[I]
-    else
-      Result := Result + '&#' + IntToStr(Ord(Value[I])) + ';';
+    else begin
+      if (Code >= $D800) and (Code <= $DBFF) and (I < Length(Value)) then begin
+        Next := Ord(Value[I + 1]);
+        if (Next >= $DC00) and (Next <= $DFFF) then begin
+          Code := $10000 + ((Code - $D800) shl 10) + (Next - $DC00);
+          I := I + 1;
+        end;
+      end;
+      Result := Result + '&#' + IntToStr(Code) + ';';
+    end;
+    I := I + 1;
+  end;
 end;
 
 procedure RegisterReminders;

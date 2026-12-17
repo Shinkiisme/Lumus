@@ -376,7 +376,12 @@ impl App {
                     t.finish("cancelled");
                 }
                 self.submission = None;
-                return self.check_page();
+                let reload = if self.again && !self.busy {
+                    self.update(Msg::Reload)
+                } else {
+                    Task::none()
+                };
+                return Task::batch([self.check_page(), reload]);
             }
             RetryEdit
                 if matches!(f.phase, Phase::Done(..))
@@ -412,7 +417,12 @@ impl App {
                         .map(|form| form.url.clone())
                 {
                     self.submission = None;
-                    return Task::batch([Task::done(Msg::Open(url)), self.check_page()]);
+                    let reload = if self.again && !self.busy {
+                        self.update(Msg::Reload)
+                    } else {
+                        Task::none()
+                    };
+                    return Task::batch([Task::done(Msg::Open(url)), self.check_page(), reload]);
                 }
                 self.enter_page();
             }

@@ -158,6 +158,8 @@ fn run() -> Result<()> {
                 |_| "Không chuyển được dữ liệu sang Lumus. Đóng phiên bản cũ và thử lại.",
             )?;
         }
+        #[cfg(target_os = "linux")]
+        platform::ensure_private_dirs();
     }
     match env::args().nth(1).as_deref() {
         #[cfg(any(windows, target_os = "linux"))]
@@ -342,10 +344,15 @@ fn legacy_dir(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 fn verify_logout(errors: &mut Vec<String>) {
+    let legacy_flags: &[bool] = if cfg!(target_os = "macos") {
+        &[false]
+    } else {
+        &[true, false]
+    };
     for site in SITES.into_iter().chain([ui::gcal::ACCOUNT]) {
-        if [true, false]
-            .into_iter()
-            .any(|old| !matches!(platform::read_login(site, old), Ok(None)))
+        if legacy_flags
+            .iter()
+            .any(|&old| !matches!(platform::read_login(site, old), Ok(None)))
         {
             errors.push(format!(
                 "Không xác nhận được đã xoá đăng nhập {}.",

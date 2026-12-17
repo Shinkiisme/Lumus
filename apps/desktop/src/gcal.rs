@@ -366,6 +366,8 @@ fn ongoing_exam(item: &Value, now: NaiveDateTime) -> bool {
 pub(crate) fn lock() -> Result<fs::File> {
     let dir = platform::data_dir();
     fs::create_dir_all(&dir).map_err(|_| OFFLINE)?;
+    #[cfg(all(target_os = "linux", not(lumus_mobile)))]
+    platform::ensure_dir(&dir)?;
     let file = fs::File::options()
         .create(true)
         .truncate(false)
@@ -533,9 +535,35 @@ mod desktop {
                 Err(_) => return Err(LATE),
             };
             let _ = stream.set_nonblocking(false);
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut head = vec![0; 8192];
-            let n = stream.read(&mut head).unwrap_or(0);
+            let read_deadline = Instant::now() + Duration::from_secs(2);
+            let mut head = [0u8; 8192];
+            let mut n = 0;
+            while n < head.len() {
+                let Some(left) = read_deadline.checked_duration_since(Instant::now()) else {
+                    break;
+                };
+                let _ = stream.set_read_timeout(Some(left.min(Duration::from_millis(500))));
+                match stream.read(&mut head[n..]) {
+                    Ok(0) => break,
+                    Ok(read) => {
+                        n += read;
+                        if head[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                            break;
+                        }
+                    }
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::WouldBlock
+                                | std::io::ErrorKind::TimedOut
+                                | std::io::ErrorKind::Interrupted
+                        ) =>
+                    {
+                        continue;
+                    }
+                    Err(_) => break,
+                }
+            }
             let head = String::from_utf8_lossy(&head[..n]);
             let target = head.split(' ').nth(1).unwrap_or_default();
             let Ok(url) = reqwest::Url::parse(&format!("http://127.0.0.1{target}")) else {
@@ -644,7 +672,17 @@ mod desktop {
     }
     // Local part only, also used when Lumus data is cleared or the app is removed.
     pub(crate) fn forget() -> Result<()> {
-        let _guard = lock()?;
+        let mut attempt = 0;
+        let _guard = loop {
+            match lock() {
+                Ok(guard) => break guard,
+                Err(_) if attempt < 20 => {
+                    attempt += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                Err(error) => return Err(error),
+            }
+        };
         forget_locked()
     }
     fn forget_locked() -> Result<()> {
@@ -800,6 +838,7 @@ mod desktop {
                     self.google = load();
                     if let Ok(entries) = personal::load() {
                         self.personal = entries;
+                        self.personal_mtime = personal::modified();
                         self.personal_items();
                     }
                     self.google_error = result.err().filter(|e| *e != CANCELLED);
@@ -1228,6 +1267,34 @@ mod desktop {
             let pages = browser.join().unwrap();
             assert!(pages[0].starts_with("HTTP/1.1 404") && pages[1].starts_with("HTTP/1.1 404"));
             assert!(pages[2].contains("Đã kết nối Google Calendar"));
+        }
+
+        #[test]
+        fn wait_for_code_handles_split_request_packets() {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let browser = std::thread::spawn(move || {
+                let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                s.write_all(b"GET /?state=right&").unwrap();
+                s.flush().unwrap();
+                std::thread::sleep(Duration::from_millis(20));
+                s.write_all(b"code=chunked HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+                    .unwrap();
+                s.flush().unwrap();
+                let mut page = String::new();
+                let _ = s.read_to_string(&mut page);
+                page
+            });
+            assert_eq!(
+                wait_for_code(&listener, "right", &AtomicBool::new(true)).as_deref(),
+                Ok("chunked")
+            );
+            assert!(
+                browser
+                    .join()
+                    .unwrap()
+                    .contains("Đã kết nối Google Calendar")
+            );
         }
     }
 }

@@ -135,6 +135,9 @@ pub(crate) mod mobile;
 fn path() -> std::path::PathBuf {
     platform::data_dir().join("personal.json")
 }
+pub(crate) fn modified() -> Option<std::time::SystemTime> {
+    fs::metadata(path()).and_then(|m| m.modified()).ok()
+}
 const ERROR: &str = "Không đọc hoặc lưu được việc cá nhân. Dữ liệu cũ được giữ nguyên.";
 pub(crate) fn lock() -> Result<fs::File> {
     let dir = platform::data_dir();
@@ -353,6 +356,7 @@ impl App {
             return false;
         }
         self.personal = entries;
+        self.personal_mtime = modified();
         self.personal_items();
         true
     }
@@ -467,6 +471,7 @@ impl App {
         form.invalid_title = false;
         form.invalid_due = false;
         let e = &mut form.entry;
+        let mut focus_time = false;
         if let Some(n) = &mut form.news {
             n.touched |= matches!(a, Date(_) | Time(_) | Select(_));
             match &a {
@@ -481,7 +486,7 @@ impl App {
                 Details => n.details = !n.details,
                 Select(i) => {
                     n.select(*i);
-                    return widget::operation::focus("news-time");
+                    focus_time = true;
                 }
                 Save => {
                     e.due = format!("{} {}", n.time, n.date);
@@ -498,6 +503,10 @@ impl App {
                 }
                 _ => {}
             }
+        }
+        if focus_time {
+            form.focused = 2;
+            return widget::operation::focus("news-time");
         }
         if !matches!(a, Delete) {
             form.deleting = false;
@@ -581,6 +590,7 @@ impl App {
                     entries
                 };
                 self.personal = entries;
+                self.personal_mtime = modified();
                 self.editor = None;
                 self.personal_items();
                 return self.check_page();

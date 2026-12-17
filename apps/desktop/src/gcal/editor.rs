@@ -146,11 +146,15 @@ impl App {
             }
         }
         Some(
-            container(c.push(row![gap(), actions]))
-                .padding(16)
-                .width(Fill)
-                .style(move |_| p.surface(12))
-                .into(),
+            container(vertical_scroll(
+                p,
+                container(c.push(row![gap(), actions])).padding(padding::right(14)),
+            ))
+            .max_height((self.height - 180.).max(150.))
+            .padding(16)
+            .width(Fill)
+            .style(move |_| p.surface(12))
+            .into(),
         )
     }
 }

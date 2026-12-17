@@ -368,8 +368,10 @@ impl Server {
         let mut list = Vec::new();
         let mut available = false;
         let mut unavailable = vec![];
-        for site in enabled_sites() {
-            let Ok((user, items)) = assignments(site, input.is_none()) else {
+        let sites = enabled_sites();
+        let fetched = crate::across_sites(&sites, |site| assignments(site, input.is_none()));
+        for (site, result) in sites.into_iter().zip(fetched) {
+            let Ok((user, items)) = result else {
                 unavailable.push(site.name);
                 continue;
             };

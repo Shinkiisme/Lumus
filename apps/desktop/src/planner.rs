@@ -174,13 +174,23 @@ pub(super) fn week_title(start: NaiveDate) -> String {
     let end = start + Days::new(6);
     if start.month() == end.month() {
         format!("{} – {} tháng {}", start.day(), end.day(), end.month())
-    } else {
+    } else if start.year() == end.year() {
         format!(
             "{}/{} – {}/{}",
             start.day(),
             start.month(),
             end.day(),
             end.month()
+        )
+    } else {
+        format!(
+            "{}/{}/{} – {}/{}/{}",
+            start.day(),
+            start.month(),
+            start.year(),
+            end.day(),
+            end.month(),
+            end.year()
         )
     }
 }
@@ -502,7 +512,11 @@ impl App {
         let week = self.calendar_week;
         let compact = width < 760.;
         let days = self.week_days();
-        let items: Vec<&Item> = self.items.iter().collect();
+        let items: Vec<&Item> = self
+            .items
+            .iter()
+            .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
+            .collect();
         let (title, summary) = if week {
             let mut lessons = 0;
             let mut exams = 0;
@@ -609,28 +623,29 @@ impl App {
         } else {
             p
         };
-        let body = if week {
+        let editor = self.google_editor(p);
+        let body = if editor.is_some() && height < 560. {
+            space().height(Fill).into()
+        } else if week {
             self.planner_week(q, &items, compact)
         } else {
-            self.planner_month(q, &items, height - 142., compact)
+            let reserve = if editor.is_some() { 260. } else { 0. };
+            self.planner_month(q, &items, (height - 142. - reserve).max(160.), compact)
         };
-        container(
-            column![
-                header,
-                self.google_editor(p),
-                body,
-                container(legend(p)).center_x(Fill)
-            ]
-            .spacing(12),
-        )
-        .padding(if compact { 14 } else { 20 })
-        .width(width)
-        .height(height)
-        .style(move |_| {
-            panel(p.paper.scale_alpha(p.ink.a), 16)
-                .border(border::rounded(16).color(p.line).width(1))
-        })
-        .into()
+        let mut content = column![header];
+        if let Some(editor) = editor {
+            content = content.push(editor);
+        }
+        content = content.push(body).push(container(legend(p)).center_x(Fill));
+        container(content.spacing(12))
+            .padding(if compact { 14 } else { 20 })
+            .width(width)
+            .height(height)
+            .style(move |_| {
+                panel(p.paper.scale_alpha(p.ink.a), 16)
+                    .border(border::rounded(16).color(p.line).width(1))
+            })
+            .into()
     }
     fn planner_week<'a>(&'a self, p: Colors, items: &[&'a Item], compact: bool) -> El<'a> {
         let gutter_w: f32 = if compact { 34. } else { 52. };

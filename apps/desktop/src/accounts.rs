@@ -83,6 +83,14 @@ fn labels(active: Vec<Site>) -> Result<Vec<(Site, String)>> {
 fn purge(choice: Choice) -> Result<()> {
     let _lock = reminders::lock()?;
     exams::stop_saves();
+    let result = purge_inner(choice);
+    if result.is_err() {
+        exams::resume_saves();
+    }
+    result
+}
+
+fn purge_inner(choice: Choice) -> Result<()> {
     let data = platform::data_dir();
     let config = platform::config_dir();
     let mut failed = false;
@@ -115,6 +123,12 @@ fn purge(choice: Choice) -> Result<()> {
         failed |= gcal::forget().is_err();
         clear(config.join("exam-choices.json"))?;
         crate::mcp::Permissions::default().save()?;
+        clear(data.join("portal.json"))?;
+        // The Portal window's own browser profile, with its sign-in.
+        match fs::remove_dir_all(data.join("portal-webview")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
+            _ => {}
+        }
     }
     for file in ["notices.json", "pinned.json"] {
         let path = data.join(file);
@@ -140,11 +154,11 @@ fn purge(choice: Choice) -> Result<()> {
             "news-alerts.json",
             "news-saved.json",
             "news-ignored.json",
-            "portal.json",
             "ended.json",
             "lesson-changes.json",
             "intake.json",
             "lesson-proposals.json",
+            "vie.traineddata",
         ] {
             clear(data.join(name))?;
         }
@@ -153,11 +167,6 @@ fn purge(choice: Choice) -> Result<()> {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
                 _ => {}
             }
-        }
-        // The Portal window's own browser profile, with its sign-in.
-        match fs::remove_dir_all(data.join("portal-webview")) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
-            _ => {}
         }
         for name in [
             "read.json",
@@ -217,6 +226,7 @@ impl App {
                 worker(move || labels(active), |r| msg(Loaded(r))),
             ]);
         }
+        let busy = self.any_worker_busy();
         let Some(panel) = &mut self.accounts else {
             return Task::none();
         };
@@ -245,11 +255,12 @@ impl App {
                 return self.subject_action(subjects::Action::Cancel);
             }
             Confirm
-                if !self.busy
-                    && !self.subjects.downloading()
+                if !busy
                     && !self.preview
                     && let Some(choice) = panel.choice =>
             {
+                self.cancel_background_waits();
+                let panel = self.accounts.as_mut().unwrap();
                 panel.error = None;
                 panel.running = true;
                 return worker(move || purge(choice), |r| msg(Finished(r)));
@@ -307,7 +318,7 @@ impl Panel {
                     "Xoá tất cả phiên Courses, phiên Portal, liên kết Google Calendar, tài liệu đã tải, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu, quyền AI và tuỳ chỉnh đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
                 }
                 Choice::All => {
-                    "Xoá mọi phiên Courses, liên kết Google Calendar, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
+                    "Xoá mọi phiên Courses, phiên Portal, liên kết Google Calendar, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
                 }
                 Choice::Site(_) => {
                     "Xoá phiên đã chọn và thông báo liên quan. Bộ nhớ đệm bài tập và lịch thi dùng chung sẽ được tải lại từ các nguồn còn kết nối khi mở lại."

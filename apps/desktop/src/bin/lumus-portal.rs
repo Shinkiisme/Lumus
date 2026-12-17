@@ -27,6 +27,22 @@ fn term(term: &str) -> bool {
         && matches!(b[6], b'1'..=b'3')
 }
 
+fn allowed_portal_url(raw: &str) -> bool {
+    if raw == "about:blank" {
+        return true;
+    }
+    let Ok(url) = reqwest::Url::parse(raw) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|host| {
+            host.eq_ignore_ascii_case("hcmus.edu.vn")
+                || host.to_ascii_lowercase().ends_with(".hcmus.edu.vn")
+        })
+}
+
 // Debug builds can try another page script, to look at the Portal's forms while fixing a read.
 fn script() -> String {
     #[cfg(debug_assertions)]
@@ -56,7 +72,7 @@ fn main() {
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(format!("https://{HOST}/"))
         .with_initialization_script(script().replace("__TERMS__", &format!("{terms:?}")))
-        .with_navigation_handler(|url| url.starts_with("https://"))
+        .with_navigation_handler(|url| allowed_portal_url(&url))
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |request| {
             let uri = request.uri();
@@ -81,6 +97,11 @@ fn main() {
     let webview = webview.expect("web view");
     #[cfg(target_os = "macos")]
     window.set_focus();
+    // Bound total helper lifetime so a hidden WebView cannot outlive a crashed parent window.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(300));
+        std::process::exit(1);
+    });
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         let _keep = (&webview, &window);
@@ -110,5 +131,25 @@ mod tests {
         assert!(!super::term("26-27'/1"));
         assert!(!super::term("26-27/4"));
         assert!(!super::term("2627/1"));
+    }
+
+    #[test]
+    fn portal_navigation_allows_only_hcmus_https() {
+        assert!(super::allowed_portal_url("about:blank"));
+        assert!(super::allowed_portal_url(
+            "https://new-portal4.hcmus.edu.vn/"
+        ));
+        assert!(super::allowed_portal_url(
+            "https://sso.hcmus.edu.vn/cas/login"
+        ));
+        assert!(super::allowed_portal_url("https://hcmus.edu.vn/"));
+        assert!(!super::allowed_portal_url(
+            "http://new-portal4.hcmus.edu.vn/"
+        ));
+        assert!(!super::allowed_portal_url("https://evil-hcmus.edu.vn/"));
+        assert!(!super::allowed_portal_url(
+            "https://example.org/?q=hcmus.edu.vn"
+        ));
+        assert!(!super::allowed_portal_url("file:///etc/passwd"));
     }
 }

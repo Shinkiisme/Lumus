@@ -62,7 +62,7 @@ fn write_config(file: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(file, text)
+    reminders::save(file, text.as_bytes()).map_err(std::io::Error::other)
 }
 fn saved_dismissed() -> Option<String> {
     fs::read_to_string(dismissed_path())

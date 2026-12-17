@@ -3,17 +3,17 @@ $ErrorActionPreference = 'Stop'
 $current = 'Lumus-' + $env:USERDOMAIN + '-' + $env:USERNAME
 $legacy = Join-Path $env:LOCALAPPDATA 'Programs\CourseFlow\CourseFlow.exe'
 function Get-LumusReminder {
-    Get-ScheduledTask | Where-Object {
+    Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object {
         $_.TaskPath -eq '\' -and $_.TaskName -match '^(Lumus|CourseFlow)-' -and
         $_.Actions.Count -eq 1 -and $_.Actions[0].Arguments -eq '--remind' -and
-        $_.Actions[0].Execute -in @($env:LUMUS_EXE, $legacy)
+        ($_.Actions[0].Execute -ieq $env:LUMUS_EXE -or $_.Actions[0].Execute -ieq $legacy)
     }
 }
 $jobs = @(Get-LumusReminder)
 if ($env:LUMUS_MODE -eq 'remove') {
     $keep = $null
 } else {
-    $installed = @($jobs | Where-Object { $_.Actions[0].Execute -eq $env:LUMUS_EXE })
+    $installed = @($jobs | Where-Object { $_.Actions[0].Execute -ieq $env:LUMUS_EXE })
     $keep = $current
     if ($current -notin $installed.TaskName) {
         if ($env:LUMUS_MODE -eq 'install') { throw 'Missing installed reminder' }

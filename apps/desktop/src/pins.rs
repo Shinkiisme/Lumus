@@ -88,9 +88,9 @@ impl App {
         let removed = if let Some(i) = next.iter().position(|n| *n == notice) {
             Some(next.remove(i))
         } else if next.len() >= MAX {
-            let msg = format!("Chỉ ghim được tối đa {MAX} thông báo. Hãy bỏ ghim bớt.");
-            self.pins.error = Some(msg.clone());
-            self.error = Some(msg);
+            self.pins.error = Some(format!(
+                "Chỉ ghim được tối đa {MAX} thông báo. Hãy bỏ ghim bớt."
+            ));
             return;
         } else {
             next.push(notice);
@@ -101,12 +101,9 @@ impl App {
         if !self.preview
             && let Err(error) = reminders::save_pinned(&next)
         {
-            let msg: String = error.into();
-            self.pins.error = Some(msg.clone());
-            self.error = Some(msg);
+            self.pins.error = Some(error.into());
             return;
         }
-        self.error = None;
         self.pins.error = None;
         self.pins.undo = removed;
         self.pins.list = next;
@@ -159,6 +156,7 @@ mod tests {
             let _ = app.pin_action(Action::Recent(n));
         }
         assert_eq!(app.pins.list().len(), MAX);
-        assert!(app.error.is_some());
+        assert!(app.pins.error.is_some());
+        assert!(app.error.is_none());
     }
 }

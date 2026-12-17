@@ -99,6 +99,30 @@ fn create(channel: &str, access: u32, input: usize, output: usize) -> Result<Fil
     }
 }
 
+fn file_id(path: &std::path::Path) -> Option<(u32, u32, u32)> {
+    let mut options = File::options();
+    options.access_mode(0x80);
+    let file = options.open(path).ok()?;
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return None;
+    }
+    Some((
+        info.dwVolumeSerialNumber,
+        info.nFileIndexHigh,
+        info.nFileIndexLow,
+    ))
+}
+
+fn same_executable(remote: &std::path::Path, local: &std::path::Path) -> bool {
+    match (file_id(remote), file_id(local)) {
+        (Some(a), Some(b)) => a == b,
+        _ => remote
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&local.to_string_lossy()),
+    }
+}
+
 // Never trust the name alone. A squatter must not receive a callback or impersonate the client.
 fn verify(pipe: HANDLE, sid: &str, server: bool) -> Result<u32> {
     unsafe {
@@ -121,9 +145,12 @@ fn verify(pipe: HANDLE, sid: &str, server: bool) -> Result<u32> {
         if user(process.as_raw_handle())? != sid
             || QueryFullProcessImageNameW(process.as_raw_handle(), 0, path.as_mut_ptr(), &mut len)
                 == 0
-            || std::ffi::OsString::from_wide(&path[..len as usize])
-                != std::env::current_exe().map_err(|_| ERROR)?
         {
+            return Err(ERROR);
+        }
+        let remote = std::path::PathBuf::from(std::ffi::OsString::from_wide(&path[..len as usize]));
+        let local = std::env::current_exe().map_err(|_| ERROR)?;
+        if !same_executable(&remote, &local) {
             return Err(ERROR);
         }
         Ok(pid)
@@ -144,7 +171,7 @@ fn connect(channel: &str, duplex: bool) -> Result<File> {
             Ok(file) => break file,
             Err(e)
                 if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32)
-                    && start.elapsed() < Duration::from_secs(2) =>
+                    && start.elapsed() < Duration::from_secs(5) =>
             {
                 sleep(Duration::from_millis(30))
             }
@@ -161,10 +188,11 @@ fn connect(channel: &str, duplex: bool) -> Result<File> {
 }
 
 pub fn send(channel: &str, message: &str) -> Result<()> {
+    if message.len() > LIMIT {
+        return Err(ERROR);
+    }
     let mut pipe = connect(channel, false)?;
-    pipe.write_all(message.as_bytes())
-        .and_then(|_| pipe.sync_all())
-        .map_err(|_| ERROR)
+    pipe.write_all(message.as_bytes()).map_err(|_| ERROR)
 }
 
 // std's read reports an empty pipe in no-wait mode as a closed one, so ask Windows itself.

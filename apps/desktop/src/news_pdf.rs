@@ -28,27 +28,46 @@ pub(super) fn tool(name: &str) -> Option<Command> {
 
 #[cfg(not(target_os = "macos"))]
 pub(super) fn tool(name: &str) -> Option<Command> {
-    // Android has no such tools in /usr/bin, so PDFs there are read without them.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    let path = std::path::PathBuf::from("/usr/bin").join(name);
+    #[cfg(target_os = "android")]
+    {
+        let _ = name;
+        None
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Android has no such tools in /usr/bin, so PDFs there are read without them.
+        let system = std::path::PathBuf::from("/usr/bin").join(name);
+        if system.is_file() {
+            return Some(Command::new(system));
+        }
+        std::env::var_os("PATH").and_then(|paths| {
+            std::env::split_paths(&paths).find_map(|dir| {
+                let candidate = dir.join(name);
+                let meta = candidate.metadata().ok()?;
+                (meta.is_file() && (meta.permissions().mode() & 0o111) != 0)
+                    .then(|| Command::new(candidate))
+            })
+        })
+    }
     #[cfg(windows)]
-    let path = {
+    {
         let local = std::env::current_exe()
             .ok()?
             .with_file_name(format!("{name}.exe"));
         let bundled = local
             .with_file_name("pdf-tools")
             .join(format!("{name}.exe"));
-        if bundled.is_file() {
+        let path = if bundled.is_file() {
             bundled
         } else if name == "tesseract" && !local.is_file() {
             std::path::PathBuf::from(std::env::var_os("ProgramFiles")?)
                 .join("Tesseract-OCR/tesseract.exe")
         } else {
             local
-        }
-    };
-    path.is_file().then(|| Command::new(path))
+        };
+        path.is_file().then(|| Command::new(path))
+    }
 }
 
 pub(super) fn run(cmd: &mut Command, input: &[u8], limit: usize) -> Option<Vec<u8>> {
@@ -217,16 +236,32 @@ fn recognize(bytes: &[u8], page: usize, _: &std::path::Path) -> Result<String> {
     String::from_utf8(text).map_err(|_| PARTIAL)
 }
 
+#[cfg(not(target_os = "macos"))]
+fn stage_model(model: &std::path::Path, parent: &std::path::Path) -> Result<()> {
+    static STAGED: Mutex<Option<(std::path::PathBuf, u64)>> = Mutex::new(None);
+    let data = include_bytes!("../assets/vie.traineddata");
+    let expected_len = data.len() as u64;
+    let mut staged = STAGED.lock().unwrap_or_else(|e| e.into_inner());
+    if staged
+        .as_ref()
+        .is_some_and(|(path, len)| path == model && *len == expected_len)
+        && fs::metadata(model).is_ok_and(|m| m.is_file() && m.len() == expected_len)
+    {
+        return Ok(());
+    }
+    if fs::read(model).ok().as_deref() != Some(data.as_slice()) {
+        fs::create_dir_all(parent).map_err(|_| PARTIAL)?;
+        reminders::save(model, data)?;
+    }
+    *staged = Some((model.to_path_buf(), expected_len));
+    Ok(())
+}
+
 #[cfg(all(not(target_os = "macos"), not(lumus_mobile)))]
 fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String> {
     let mut renderer = tool("pdftoppm").ok_or(TOOLS)?;
     let mut engine = tool("tesseract").ok_or(TOOLS)?;
-    let model = dir.join("vie.traineddata");
-    let data = include_bytes!("../assets/vie.traineddata");
-    if fs::read(&model).ok().as_deref() != Some(data.as_slice()) {
-        fs::create_dir_all(dir).map_err(|_| PARTIAL)?;
-        reminders::save(&model, data)?;
-    }
+    stage_model(&dir.join("vie.traineddata"), dir)?;
     // A bounded grayscale page stays in memory. No PDF or page image is saved.
     let image = run(
         renderer.args([
@@ -257,13 +292,8 @@ fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String>
 // Android renders the page and runs Tesseract in the app, with the same Vietnamese model.
 #[cfg(lumus_mobile)]
 fn prepare_model(dir: &std::path::Path) -> Result<()> {
-    let model = dir.join("tessdata").join("vie.traineddata");
-    let data = include_bytes!("../assets/vie.traineddata");
-    if fs::read(&model).ok().as_deref() != Some(data.as_slice()) {
-        fs::create_dir_all(dir.join("tessdata")).map_err(|_| PARTIAL)?;
-        reminders::save(&model, data)?;
-    }
-    Ok(())
+    let tessdata = dir.join("tessdata");
+    stage_model(&tessdata.join("vie.traineddata"), &tessdata)
 }
 
 #[derive(Serialize, Deserialize)]

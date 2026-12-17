@@ -20,9 +20,14 @@ use windows::{
 };
 use windows_registry::{CLASSES_ROOT, CURRENT_USER};
 use windows_sys::Win32::{
-    Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NOT_FOUND, GetLastError},
+    Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_NOT_FOUND, GetLastError},
     Security::Credentials::*,
+    System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx},
     System::Console::{ATTACH_PARENT_PROCESS, AttachConsole},
+    System::Threading::{
+        CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, CreateMutexW, DETACHED_PROCESS,
+        GetCurrentThreadId,
+    },
     UI::{Shell::*, WindowsAndMessaging::*},
 };
 
@@ -80,30 +85,34 @@ pub fn open_url(link: &str) -> Result<()> {
 
 pub fn open_target(target: &str) -> Result<()> {
     const ERROR: &str = "Không mở được tệp hoặc liên kết.";
-    let result = unsafe {
-        // Associate the browser launch with the foreground Lumus window.
+    let ok = unsafe {
+        let _ = CoInitializeEx(
+            null(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        );
+        // Associate the browser launch with the active Lumus window on this thread.
         let window = GetForegroundWindow();
         let mut pid = 0;
-        GetWindowThreadProcessId(window, &mut pid);
-        let owner = if pid == std::process::id() {
+        let tid = GetWindowThreadProcessId(window, &mut pid);
+        let owner = if pid == std::process::id() && tid == GetCurrentThreadId() {
             window
         } else {
             null_mut()
         };
-        ShellExecuteW(
-            owner,
-            HSTRING::from("open").as_ptr(),
-            HSTRING::from(target).as_ptr(),
-            null(),
-            null(),
-            SW_SHOWNORMAL,
-        )
+        let verb = HSTRING::from("open");
+        let file = HSTRING::from(target);
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            hwnd: owner,
+            lpVerb: verb.as_ptr(),
+            lpFile: file.as_ptr(),
+            nShow: SW_SHOWNORMAL,
+            ..Default::default()
+        };
+        ShellExecuteExW(&mut info) != 0
     };
-    if result as isize <= 32 {
-        Err(ERROR)
-    } else {
-        Ok(())
-    }
+    if ok { Ok(()) } else { Err(ERROR) }
 }
 
 fn target(site: Site, legacy: bool) -> HSTRING {
@@ -128,13 +137,24 @@ pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
             };
         }
         let c = &*credential;
-        let result = if c.CredentialBlob.is_null() || c.CredentialBlobSize == 0 {
+        let result = if c.CredentialBlob.is_null()
+            || c.CredentialBlobSize == 0
+            || c.CredentialBlobSize > CRED_MAX_CREDENTIAL_BLOB_SIZE
+        {
             Err(WALLET)
         } else {
-            let bytes = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
-            String::from_utf8(bytes.to_vec())
-                .map(Some)
-                .map_err(|_| WALLET)
+            let mut bytes =
+                std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
+            if bytes.ends_with(&[0]) {
+                bytes = &bytes[..bytes.len() - 1];
+            }
+            if bytes.contains(&0) {
+                Err(WALLET)
+            } else {
+                String::from_utf8(bytes.to_vec())
+                    .map(Some)
+                    .map_err(|_| WALLET)
+            }
         };
         CredFree(credential.cast());
         result
@@ -142,6 +162,9 @@ pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
 }
 
 pub fn save(site: Site, token: &str) -> Result<()> {
+    if token.as_bytes().contains(&0) || token.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
+        return Err(WALLET);
+    }
     let name = target(site, false);
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
@@ -158,6 +181,15 @@ pub fn save(site: Site, token: &str) -> Result<()> {
     }
 }
 
+fn owns_handler(value: &str, command: &str) -> bool {
+    value.eq_ignore_ascii_case(command)
+        || env::var_os("LOCALAPPDATA").is_some_and(|local| {
+            let old = PathBuf::from(local).join(r"Programs\CourseFlow\CourseFlow.exe");
+            let old_cmd = format!(r#""{}" --activate "%1""#, old.display());
+            value.eq_ignore_ascii_case(&old_cmd)
+        })
+}
+
 fn handler(scheme: &str, remove: bool) -> Result<()> {
     let exe = env::current_exe().map_err(|_| REG_ERROR)?;
     let command = format!(r#""{}" --activate "%1""#, exe.display());
@@ -169,7 +201,9 @@ fn handler(scheme: &str, remove: bool) -> Result<()> {
             .open(&path)
             .and_then(|key| key.open(subkey)?.get_string(""))
         {
-            Ok(value) if value == command => CURRENT_USER.remove_tree(path).map_err(|_| REG_ERROR),
+            Ok(value) if owns_handler(&value, &command) => {
+                CURRENT_USER.remove_tree(path).map_err(|_| REG_ERROR)
+            }
             Ok(_) => Ok(()),
             Err(e) if e.code() == missing => Ok(()),
             Err(_) => Err(REG_ERROR),
@@ -188,26 +222,31 @@ fn handler(scheme: &str, remove: bool) -> Result<()> {
         Err(e) if e.code() == missing => (),
         Err(_) => return Err(REG_ERROR),
     }
+    let write = || {
+        CURRENT_USER
+            .create(&path)
+            .and_then(|key| {
+                key.set_string("", "URL:Lumus")?;
+                key.set_string("URL Protocol", "")?;
+                key.create(subkey)?.set_string("", &command)
+            })
+            .map_err(|_| REG_ERROR)
+    };
     match CLASSES_ROOT.open(scheme) {
         Ok(key) => {
-            if !key
-                .open(subkey)
-                .and_then(|k| k.get_string(""))
-                .is_ok_and(|s| s == command)
-            {
+            if let Ok(existing) = key.open(subkey).and_then(|k| k.get_string("")) {
+                if existing != command {
+                    if owns_handler(&existing, &command) {
+                        write()?;
+                    } else {
+                        return Err(TAKEN);
+                    }
+                }
+            } else {
                 return Err(TAKEN);
             }
         }
-        Err(e) if e.code() == missing => {
-            CURRENT_USER
-                .create(path)
-                .and_then(|key| {
-                    key.set_string("", "URL:Lumus")?;
-                    key.set_string("URL Protocol", "")?;
-                    key.create(subkey)?.set_string("", command)
-                })
-                .map_err(|_| REG_ERROR)?;
-        }
+        Err(e) if e.code() == missing => write()?,
         Err(_) => return Err(REG_ERROR),
     }
     Ok(())
@@ -215,7 +254,12 @@ fn handler(scheme: &str, remove: bool) -> Result<()> {
 
 pub fn protocols(remove: bool) -> Result<()> {
     let mut status = Ok(());
-    for scheme in [NOTICE, SITES[0].scheme, SITES[1].scheme] {
+    let schemes: &[&str] = if remove {
+        &[NOTICE, SITES[0].scheme, SITES[1].scheme, "courseflow"]
+    } else {
+        &[NOTICE, SITES[0].scheme, SITES[1].scheme]
+    };
+    for &scheme in schemes {
         match handler(scheme, remove) {
             Err(TAKEN) if scheme != NOTICE => continue,
             Err(e) if remove => status = Err(e),
@@ -241,7 +285,7 @@ pub fn check_reminders(mode: &str) -> Result<()> {
     let shell = PathBuf::from(env::var_os("SystemRoot").ok_or(ERROR)?)
         .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     let result = Command::new(shell)
-        .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .creation_flags(CREATE_NO_WINDOW)
         .env("LUMUS_EXE", env::current_exe().map_err(|_| ERROR)?)
         .env("LUMUS_MODE", mode)
         .args([
@@ -289,10 +333,18 @@ pub fn uninstall() -> Vec<String> {
     {
         // Inno needs this process to exit as soon as it starts.
         if errors.is_empty() {
-            match Command::new(path)
+            match Command::new(&path)
                 .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+                .current_dir(env::temp_dir())
+                .creation_flags(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB)
                 .spawn()
-            {
+                .or_else(|_| {
+                    Command::new(&path)
+                        .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+                        .current_dir(env::temp_dir())
+                        .creation_flags(DETACHED_PROCESS)
+                        .spawn()
+                }) {
                 Ok(_) => return errors,
                 Err(_) => errors.push("Không mở được trình gỡ Lumus.".into()),
             }
@@ -341,9 +393,16 @@ pub fn browser(site: Site) -> Result<String> {
 }
 
 static WINDOW: OnceLock<File> = OnceLock::new();
+static APP_MUTEX: OnceLock<usize> = OnceLock::new();
 
 pub fn single_instance(open: Option<&str>) -> Result<bool> {
     if let Ok(pipe) = pipe::bind("window") {
+        let _ = APP_MUTEX.get_or_init(|| {
+            let mutex =
+                unsafe { CreateMutexW(null(), 0, HSTRING::from(format!("Local\\{APP}")).as_ptr()) };
+            let _ = unsafe { GetLastError() == ERROR_ALREADY_EXISTS };
+            mutex as usize
+        });
         let _ = WINDOW.set(pipe);
         return Ok(true);
     }

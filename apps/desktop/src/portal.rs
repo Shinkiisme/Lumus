@@ -212,27 +212,43 @@ pub(super) fn fetch(
     if !exe.is_file() {
         return Err(MISSING);
     }
-    let mut child = std::process::Command::new(exe)
-        .arg(platform::data_dir().join("portal-webview"))
+    const LIMIT: u64 = 2 << 20;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg(platform::data_dir().join("portal-webview"))
         .args(&asked)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|_| MISSING)?;
+        .stderr(std::process::Stdio::piped());
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        let parent = unsafe { libc::getpid() };
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() != parent {
+                    libc::_exit(1);
+                }
+                Ok(())
+            });
+        }
+    }
+    let mut child = cmd.spawn().map_err(|_| MISSING)?;
     let mut out_pipe = child.stdout.take();
     let mut err_pipe = child.stderr.take();
     let read_out = std::thread::spawn(move || {
         let mut buf = Vec::new();
-        if let Some(p) = out_pipe.as_mut() {
-            let _ = p.read_to_end(&mut buf);
+        if let Some(p) = out_pipe.take() {
+            let _ = p.take(LIMIT + 1).read_to_end(&mut buf);
         }
         buf
     });
     let read_err = std::thread::spawn(move || {
         let mut buf = Vec::new();
-        if let Some(p) = err_pipe.as_mut() {
-            let _ = p.read_to_end(&mut buf);
+        if let Some(p) = err_pipe.take() {
+            let _ = p.take(LIMIT + 1).read_to_end(&mut buf);
         }
         buf
     });

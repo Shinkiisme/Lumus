@@ -4,11 +4,32 @@
 fn main() {}
 
 #[cfg(target_os = "macos")]
+fn socket_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let mut buf = [0u8; 1024];
+    let len = unsafe {
+        libc::confstr(
+            libc::_CS_DARWIN_USER_TEMP_DIR,
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+        )
+    };
+    if len > 1
+        && len <= buf.len()
+        && let Ok(base) = std::str::from_utf8(&buf[..len - 1])
+        && !base.is_empty()
+    {
+        return PathBuf::from(base).join("io.lumus");
+    }
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+        .join("Library/Application Support/Lumus")
+}
+
+#[cfg(target_os = "macos")]
 fn main() {
     use std::{
         io::Write,
         os::unix::net::UnixStream,
-        path::PathBuf,
         time::{Duration, Instant},
     };
     use tao::{
@@ -16,8 +37,7 @@ fn main() {
         event_loop::{ControlFlow, EventLoop},
         platform::macos::{ActivationPolicy, EventLoopExtMacOS},
     };
-    let socket = PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-        .join("Library/Application Support/Lumus/login.sock");
+    let socket = socket_dir().join("login.sock");
     let mut event_loop = EventLoop::new();
     event_loop.set_activation_policy(ActivationPolicy::Prohibited);
     // Opened without a link, for example from Finder, there is nothing to wait for.

@@ -630,7 +630,6 @@ pub(super) static STOPPED: std::sync::Mutex<bool> = std::sync::Mutex::new(false)
 pub(super) fn stop_saves() {
     *STOPPED.lock().unwrap_or_else(|e| e.into_inner()) = true;
 }
-#[allow(dead_code)]
 pub(super) fn resume_saves() {
     *STOPPED.lock().unwrap_or_else(|e| e.into_inner()) = false;
 }
