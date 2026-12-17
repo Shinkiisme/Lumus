@@ -150,6 +150,15 @@ fn summary(state: &State, login: bool) -> ExamBook {
     }
 }
 
+/// The desktop preview's two exams, moved by `days` days; reads and writes nothing.
+pub(crate) fn sample(days: i64) -> ExamBook {
+    let mut state = State::preview();
+    for row in state.slots.iter_mut().flat_map(|s| s.rows.iter_mut()) {
+        row.at += chrono::Duration::days(days);
+    }
+    summary(&state, false)
+}
+
 /// The exam list. Downloads the school's schedule when asked or after 12 hours.
 #[uniffi::export]
 pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {

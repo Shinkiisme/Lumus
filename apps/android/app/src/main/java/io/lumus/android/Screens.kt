@@ -68,7 +68,8 @@ import uniffi.lumus_core.SiteInfo
 fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
     val ui by model.ui.collectAsStateWithLifecycle()
     BackHandler {
-        if (ui.portalPhase == PortalPhase.Login) model.closePortal()
+        if (ui.tour != null) model.endTour()
+        else if (ui.portalPhase == PortalPhase.Login) model.closePortal()
         else if (!model.goBack()) onClose()
     }
     // Resize the viewport itself so even the last field can scroll above the keyboard.
@@ -77,6 +78,7 @@ fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
         if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
             PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
         }
+        ui.tour?.let { TourOverlay(it, model) }
     }
 }
 
@@ -115,6 +117,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     val keyboardOpen = WindowInsets.isImeVisible
     Scaffold(
         topBar = {
+            Column {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = if (actions) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
@@ -133,11 +136,13 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                         if (ui.tab == Tab.TODAY || ui.tab == Tab.DEADLINES) {
                             FilledIconButton(onClick = { model.newTask() }) { Icon(icon("plus"), "Thêm việc") }
                         }
-                        IconButton(onClick = { model.go(Screen.Notices) }) { Icon(icon("bell"), "Thông báo") }
-                        IconButton(onClick = { model.go(Screen.Settings) }) { Icon(icon("gear"), "Cài đặt") }
+                        IconButton(onClick = { model.go(Screen.Notices) }, Modifier.tourSpot(TourSpot.BELL)) { Icon(icon("bell"), "Thông báo") }
+                        IconButton(onClick = { model.go(Screen.Settings) }, Modifier.tourSpot(TourSpot.GEAR)) { Icon(icon("gear"), "Cài đặt") }
                     }
                 },
             )
+            if (ui.sample) SampleBar(model)
+            }
         },
         bottomBar = {
             if (screen == Screen.Home && !keyboardOpen) NavigationBar {
@@ -145,6 +150,11 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                     NavigationBarItem(
                         selected = ui.tab == tab,
                         onClick = { model.selectTab(tab) },
+                        modifier = when (tab) {
+                            Tab.SUBJECTS -> Modifier.tourSpot(TourSpot.TAB_SUBJECTS)
+                            Tab.EXAMS -> Modifier.tourSpot(TourSpot.TAB_EXAMS)
+                            else -> Modifier
+                        },
                         icon = { Icon(tabIcon(tab), contentDescription = null) },
                         label = { Text(tab.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                         colors = NavigationBarItemDefaults.colors(
@@ -164,7 +174,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             Screen.Home -> {
                 AskForNotifications()
                 val updates = (LocalContext.current.applicationContext as LumusApp).updates
-                LaunchedEffect(Unit) { updates.auto() }
+                LaunchedEffect(ui.sample) { if (!ui.sample) updates.auto() }
                 Column(inner) {
                     updates.latest?.let { v ->
                         Box(Modifier.padding(horizontal = Gutter)) {
@@ -392,15 +402,15 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             )
         }
         SectionHeader("Courses")
-        GroupOf(ui.sites) { site ->
+        GroupOf(ui.sites, Modifier.tourSpot(TourSpot.COURSES)) { site ->
             GroupRow(site.name) {
                 if (site.signedIn) LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
                 else LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
             }
         }
-        GoogleSettings(ui, model)
+        Box(Modifier.tourSpot(TourSpot.GOOGLE)) { GoogleSettings(ui, model) }
         SectionHeader("Portal")
-        Group {
+        Group(Modifier.tourSpot(TourSpot.PORTAL)) {
             GroupRow(
                 if (portal == null) "Thời khoá biểu" else "Xem thời khoá biểu",
                 if (portal == null) "Mỗi học kỳ lấy một lần" else
@@ -439,14 +449,18 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             Hairline(start = Gutter)
-            GroupRow(
-                "Thông báo", "Mốc nhắc, giờ yên lặng và tự cập nhật",
-                onClick = { model.go(Screen.Alerts) }, leading = { Icon(icon("bell"), null) }, chevron = true,
-            )
-            Hairline(start = Gutter)
-            UpdateAndFeedbackRows()
+            Box(Modifier.tourSpot(TourSpot.ALERTS)) {
+                GroupRow(
+                    "Thông báo", "Mốc nhắc, giờ yên lặng và tự cập nhật",
+                    onClick = { model.go(Screen.Alerts) }, leading = { Icon(icon("bell"), null) }, chevron = true,
+                )
+            }
+            if (!ui.sample) {
+                Hairline(start = Gutter)
+                UpdateAndFeedbackRows()
+            }
         }
-        AccountsSection(model)
+        if (!ui.sample) AccountsSection(model)
         GuideSettings(model)
     }
 }

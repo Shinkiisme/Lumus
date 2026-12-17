@@ -81,18 +81,34 @@ pub fn portal_save(answer: String) -> std::result::Result<PortalInfo, LumusError
 /// The lessons of `days` days from `from` ("2026-12-14"), with the applied changes.
 #[uniffi::export]
 pub fn lessons(from: String, days: u32) -> Vec<LessonDay> {
-    let Ok(first) = NaiveDate::parse_from_str(&from, "%Y-%m-%d") else {
-        return vec![];
-    };
     let data = load();
     let changes = super::adjust::load();
     let ended = super::subjects::Ended::load().unwrap_or_default();
+    lesson_days(&data.classes, &changes, &ended, &from, days)
+}
+
+/// The sample timetable of the desktop preview, for the same range; reads and writes nothing.
+pub(crate) fn sample_lessons(from: &str, days: u32, now: NaiveDateTime) -> Vec<LessonDay> {
+    let data = Data::preview(now);
+    lesson_days(&data.classes, &[], &Default::default(), from, days)
+}
+
+fn lesson_days(
+    classes: &[Class],
+    changes: &[super::adjust::Adjust],
+    ended: &super::subjects::Ended,
+    from: &str,
+    days: u32,
+) -> Vec<LessonDay> {
+    let Ok(first) = NaiveDate::parse_from_str(from, "%Y-%m-%d") else {
+        return vec![];
+    };
     first
         .iter_days()
         .take(days.min(62) as usize)
         .map(|day| LessonDay {
             date: day.to_string(),
-            lessons: super::adjust::lessons(&data.classes, &changes, day, &ended)
+            lessons: super::adjust::lessons(classes, changes, day, ended)
                 .into_iter()
                 .map(|l| LessonInfo {
                     name: l.name.into(),
