@@ -3312,8 +3312,6 @@ fn program_icon(key: &str) -> &'static str {
         "tcta" => "globe",
         "tientien" => "trend",
         "tainang" => "star",
-        "clc" => "medal",
-        "vietphap" => "globe",
         _ => "cap",
     }
 }
@@ -6862,7 +6860,7 @@ mod tests {
         let studies = Studies {
             faculty: Some(FACULTIES[0]),
             major: None,
-            program: Some(crate::CLC),
+            program: Some(crate::ENGLISH),
         };
         assert_eq!(crate::synced_sites(&studies, &[SITES[1]]), [SITES[2]]);
         // The preview rows all belong to FIT.

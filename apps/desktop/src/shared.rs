@@ -44,9 +44,7 @@ pub(crate) const STANDARD: Program = program("chuan", "Chính quy đại trà");
 pub(crate) const ENGLISH: Program = program("tcta", "Tăng cường tiếng Anh");
 pub(crate) const ADVANCED: Program = program("tientien", "Tiên tiến");
 pub(crate) const TALENT: Program = program("tainang", "Cử nhân tài năng");
-pub(crate) const CLC: Program = program("clc", "Chất lượng cao");
-pub(crate) const VIET_PHAP: Program = program("vietphap", "Việt – Pháp");
-pub(crate) const PROGRAMS: [Program; 6] = [STANDARD, ENGLISH, ADVANCED, TALENT, CLC, VIET_PHAP];
+pub(crate) const PROGRAMS: [Program; 4] = [STANDARD, ENGLISH, ADVANCED, TALENT];
 
 pub(crate) type Major = (&'static str, &'static [Program]);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,19 +60,16 @@ pub(crate) const fn faculty(
 ) -> Faculty {
     Faculty { key, name, majors }
 }
-// 2026 admissions (tuyensinh.hcmus.edu.vn), plus CLC and Việt – Pháp for older cohorts.
+// 2026 admissions (tuyensinh.hcmus.edu.vn); CLC was renamed to Tăng cường tiếng Anh (ENGLISH).
 pub(crate) const FACULTIES: [Faculty; 10] = [
     faculty(
         "cntt",
         "Công nghệ Thông tin",
         &[
-            (
-                "Công nghệ thông tin",
-                &[STANDARD, ENGLISH, TALENT, CLC, VIET_PHAP],
-            ),
-            ("Kỹ thuật phần mềm", &[STANDARD, ENGLISH, CLC]),
-            ("Hệ thống thông tin", &[STANDARD, ENGLISH, CLC]),
-            ("Khoa học máy tính", &[STANDARD, ENGLISH, ADVANCED, CLC]),
+            ("Công nghệ thông tin", &[STANDARD, ENGLISH, TALENT]),
+            ("Kỹ thuật phần mềm", &[STANDARD, ENGLISH]),
+            ("Hệ thống thông tin", &[STANDARD, ENGLISH]),
+            ("Khoa học máy tính", &[STANDARD, ENGLISH, ADVANCED]),
             ("Trí tuệ nhân tạo", &[STANDARD]),
         ],
     ),
@@ -178,14 +173,21 @@ impl Faculty {
 
 pub(crate) fn is_fit_ctda(faculty: Option<Faculty>, program: Option<Program>) -> bool {
     matches!(faculty, Some(f) if f.key == FACULTIES[0].key)
-        && matches!(program, Some(ENGLISH | ADVANCED | CLC | VIET_PHAP))
+        && matches!(program, Some(ENGLISH | ADVANCED))
 }
 
 pub(crate) fn sites_for(faculty: Option<Faculty>, program: Option<Program>) -> &'static [Site] {
     match faculty {
         Some(f) if f.key != FACULTIES[0].key => &SITES[1..2],
-        Some(_) if matches!(program, Some(ENGLISH | ADVANCED | CLC | VIET_PHAP)) => &SITES[1..],
+        Some(_) if matches!(program, Some(ENGLISH | ADVANCED)) => &SITES[1..],
         _ => &SITES[..2],
+    }
+}
+
+pub(crate) fn normalize_program_key(key: &str) -> &str {
+    match key.trim() {
+        "clc" => ENGLISH.key,
+        other => other,
     }
 }
 
@@ -211,9 +213,10 @@ impl Studies {
             .find(|m| m.0 == name.trim())
             .or_else(|| (faculty.majors.len() == 1).then_some(faculty.majors[0]));
         let key = read("program");
+        let normalized_key = normalize_program_key(&key);
         let mut program = PROGRAMS
             .into_iter()
-            .find(|p| p.key == key.trim() && faculty.offers(major, *p));
+            .find(|p| p.key == normalized_key && faculty.offers(major, *p));
         if program.is_none() {
             let available = faculty.available_programs(major);
             if available.len() == 1 {
@@ -489,10 +492,10 @@ mod performance_tests {
                 .unwrap();
             assert!(fit.offers(Some(major), ENGLISH), "{major_name}");
         }
+        assert_eq!(PROGRAMS, [STANDARD, ENGLISH, ADVANCED, TALENT]);
+        assert_eq!(normalize_program_key("clc"), ENGLISH.key);
         assert!(is_fit_ctda(Some(fit), Some(ENGLISH)));
         assert!(is_fit_ctda(Some(fit), Some(ADVANCED)));
-        assert!(is_fit_ctda(Some(fit), Some(CLC)));
-        assert!(is_fit_ctda(Some(fit), Some(VIET_PHAP)));
         assert!(!is_fit_ctda(Some(fit), Some(STANDARD)));
         assert!(!is_fit_ctda(Some(fit), Some(TALENT)));
         assert!(!is_fit_ctda(Some(FACULTIES[5]), Some(ENGLISH)));

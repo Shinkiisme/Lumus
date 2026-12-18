@@ -5,7 +5,7 @@ mod filter;
 pub(super) mod pdf;
 #[path = "news_sources.rs"]
 mod sources;
-use crate::{ADVANCED, CLC, ENGLISH, STANDARD, TALENT, VIET_PHAP};
+use crate::{ADVANCED, ENGLISH, STANDARD, TALENT};
 #[cfg(not(lumus_mobile))]
 use iced::widget::column;
 use reqwest::Url;
@@ -2845,7 +2845,7 @@ mod tests {
             TOPICS[0],
         );
         b03.files = "QD-2464_QD-chuan-NN-2026_DT_TN-1.pdf QD-2465_QD-chuan-NN-2026_de-an-cac-nganh_tru-CNTT-1.pdf QD-2466_QD-chuan-NN-2026_CNTT-TCTA-1.pdf QD-2467_QD-chuan-NN-2026_KHMT_TT-1.pdf".into();
-        for program in [STANDARD, TALENT, CLC, VIET_PHAP, ENGLISH, ADVANCED] {
+        for program in [STANDARD, TALENT, ENGLISH, ADVANCED] {
             let mut profile = std_cntt;
             profile.program = Some(program);
             assert_eq!(b03.hidden(&profile, Some(2024)), None, "{program:?}");
@@ -3079,8 +3079,8 @@ mod tests {
                     "T" => ENGLISH,
                     "A" => ADVANCED,
                     "N" => TALENT,
-                    "C" => CLC,
-                    "V" => VIET_PHAP,
+                    "C" => ENGLISH,
+                    "V" => continue,
                     other => panic!("unknown program code {other}"),
                 });
                 profiles.insert(

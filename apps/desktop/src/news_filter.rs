@@ -252,10 +252,13 @@ fn for_program_inner(text: &str, program: crate::Program, file_shorthands: bool)
         || has("cu nhan tai nang")
         || has("ct tai nang")
         || has("cntn");
-    let clc_combo = has("tcta chat luong cao") || has("chat luong cao tcta");
-    let has_clc =
-        has("chat luong cao") || has("clc") || has("clcao") || has("ct clcao") || clc_combo;
-    let has_english = has("tang cuong tieng anh") || has("tcta") || has("ct tcta") || clc_combo;
+    let has_english = has("tang cuong tieng anh")
+        || has("tcta")
+        || has("ct tcta")
+        || has("chat luong cao")
+        || has("clc")
+        || has("clcao")
+        || has("ct clcao");
     // Contextual Advanced-program patterns only (never bare "tien tien").
     let has_advanced = has("apcs")
         || has("cttt")
@@ -276,12 +279,10 @@ fn for_program_inner(text: &str, program: crate::Program, file_shorthands: bool)
 
     let named = [
         (TALENT, has_talent),
-        (CLC, has_clc),
         (ADVANCED, has_advanced),
         (ENGLISH, has_english),
-        (VIET_PHAP, has_viet_phap),
     ];
-    if !standard && !project && !named.iter().any(|&(_, found)| found) {
+    if !standard && !project && !has_viet_phap && !named.iter().any(|&(_, found)| found) {
         return None;
     }
     Some(

@@ -520,12 +520,15 @@ impl Audience {
         let matching = match self.program {
             Some(TALENT) => name.contains("tai nang") || name.contains("dai tra"),
             Some(STANDARD) => name.contains("dai tra") || name.contains("ct chuan"),
-            Some(ENGLISH) => name.contains("tang cuong tieng anh") || name.contains("tcta"),
+            Some(ENGLISH) => {
+                name.contains("tang cuong tieng anh")
+                    || name.contains("tcta")
+                    || name.contains("chat luong cao")
+                    || name.contains("clc")
+            }
             Some(ADVANCED) => {
                 name.contains("tien tien") || name.contains("cttt") || name.contains("apcs")
             }
-            Some(CLC) => name.contains("chat luong cao") || name.contains("clc"),
-            Some(VIET_PHAP) => name.contains("viet phap") || name.contains("ctvp"),
             _ => false,
         };
         let cohort = self

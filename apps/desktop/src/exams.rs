@@ -85,7 +85,7 @@ fn title(s: &str) -> Option<Term> {
     None
 }
 fn applies(s: &str, faculty: &str, program: &str) -> bool {
-    if !matches!(program, "tcta" | "tientien" | "clc" | "vietphap") {
+    if !matches!(program, "tcta" | "tientien") {
         return !s.contains("de an");
     }
     s.contains("de an cac khoa")
@@ -101,8 +101,7 @@ fn pick_plan(html: &str, program: &str) -> Option<String> {
         let url = base.join(agenda::href(attrs)?).ok()?;
         (name.starts_with("ke hoach")
             && name.contains("nam hoc")
-            && name.contains("de an")
-                == matches!(program, "tcta" | "tientien" | "clc" | "vietphap")
+            && name.contains("de an") == matches!(program, "tcta" | "tientien")
             && url.scheme() == "https"
             && url.host_str() == base.host_str()
             && url.port().is_none()
@@ -157,10 +156,6 @@ pub(super) fn ctda_timetable_link(program: &str) -> Option<String> {
         "tientien" => pdfs
             .iter()
             .find(|(_, l)| matches_any(l, &["schedule", "cttt", "apcs", "tien tien"])),
-        "vietphap" => pdfs
-            .iter()
-            .find(|(_, l)| matches_any(l, &["vp", "viet phap", "ctvp"]))
-            .or_else(|| pdfs.iter().find(|(_, l)| l.contains("clc"))),
         _ => pdfs.iter().find(|(_, l)| matches_any(l, &["clc", "tcta"])),
     };
     picked.or_else(|| pdfs.first()).map(|(u, _)| u.clone())
@@ -186,7 +181,7 @@ fn ctda_plan_link() -> Option<String> {
 }
 pub(super) fn plan_link(faculty: &str, program: &str) -> Option<String> {
     if faculty == "cntt"
-        && matches!(program, "tcta" | "tientien" | "clc" | "vietphap")
+        && matches!(program, "tcta" | "tientien")
         && let Some(link) = ctda_plan_link()
     {
         return Some(link);
@@ -228,8 +223,8 @@ fn school_url(base: &Url, raw: &str) -> Option<Url> {
 fn pick_curriculum_post(html: &str, year: i32, program: &str) -> Option<String> {
     let base = Url::parse(CURRICULA).ok()?;
     let want = format!("khoa {year}");
-    let word = PROGRAMMES.iter().find(|p| p.0 == program).map(|p| p.1);
-    let is_project = matches!(program, "tcta" | "tientien" | "clc" | "vietphap");
+    let words = program_labels(program);
+    let is_project = matches!(program, "tcta" | "tientien");
     let mut specific: Option<String> = None;
     let mut generic: Option<String> = None;
     for tag in html.split("<a ").skip(1) {
@@ -252,14 +247,15 @@ fn pick_curriculum_post(html: &str, year: i32, program: &str) -> Option<String> 
         {
             continue;
         }
-        let names_program = PROGRAMMES.iter().any(|p| name.contains(p.1)) || name.contains("de an");
+        let names_program =
+            NON_STANDARD_LABELS.iter().any(|w| name.contains(w)) || name.contains("de an");
         if !names_program {
             if generic.is_none() {
                 generic = Some(url.into());
             }
             continue;
         }
-        let fits = word.is_some_and(|w| name.contains(w)) || (is_project && name.contains("de an"));
+        let fits = words.iter().any(|w| name.contains(w)) || (is_project && name.contains("de an"));
         if fits && specific.is_none() {
             specific = Some(url.into());
         }
@@ -282,14 +278,22 @@ fn plain(html: &str) -> String {
         })
         .collect()
 }
-// Words the posts use for a programme; the standard programme has none of them.
-const PROGRAMMES: [(&str, &str); 5] = [
-    ("tainang", "tai nang"),
-    ("tientien", "tien tien"),
-    ("clc", "chat luong cao"),
-    ("vietphap", "viet phap"),
-    ("tcta", "tang cuong tieng anh"),
+// Words the posts use for non-standard programmes; the standard programme excludes all of them.
+const NON_STANDARD_LABELS: [&str; 5] = [
+    "tai nang",
+    "tien tien",
+    "chat luong cao",
+    "viet phap",
+    "tang cuong tieng anh",
 ];
+fn program_labels(program: &str) -> &'static [&'static str] {
+    match program {
+        "tainang" => &["tai nang"],
+        "tientien" => &["tien tien"],
+        "tcta" => &["tang cuong tieng anh", "chat luong cao"],
+        _ => &[],
+    }
+}
 // One paragraph of the post is one major. The first link in it is the right file (a stray link
 // sometimes sits on the word "ngành"), and the shortest match is the closest name.
 fn pick_curriculum_pdf(html: &str, major: &str, program: &str) -> Option<String> {
@@ -298,7 +302,7 @@ fn pick_curriculum_pdf(html: &str, major: &str, program: &str) -> Option<String>
     if major.is_empty() {
         return None;
     }
-    let word = PROGRAMMES.iter().find(|p| p.0 == program).map(|p| p.1);
+    let words = program_labels(program);
     // "Sinh học" must not match the file for "Công nghệ sinh học".
     let longer: Vec<_> = FACULTIES
         .iter()
@@ -323,9 +327,10 @@ fn pick_curriculum_pdf(html: &str, major: &str, program: &str) -> Option<String>
             }
             let attrs = paragraph.split_once("<a ")?.1.split_once('>')?.0;
             let url = school_url(&base, agenda::href(attrs)?)?;
-            let right_programme = match word {
-                Some(word) => text.contains(word),
-                None => PROGRAMMES.iter().all(|p| !text.contains(p.1)),
+            let right_programme = if words.is_empty() {
+                NON_STANDARD_LABELS.iter().all(|w| !text.contains(w))
+            } else {
+                words.iter().any(|w| text.contains(w))
             };
             (url.path().ends_with(".pdf") && text.contains(&major) && right_programme)
                 .then(|| (text.len(), url.into()))
@@ -668,7 +673,7 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>,
         }))
         .build()
         .map_err(|_| NETWORK)?;
-    let is_ctda = faculty == "cntt" && matches!(program, "tcta" | "tientien" | "clc" | "vietphap");
+    let is_ctda = faculty == "cntt" && matches!(program, "tcta" | "tientien");
     let ctda_rows = if is_ctda {
         ctda_exam_articles(&http)
     } else {
@@ -2382,7 +2387,7 @@ mod tests {
             assert!(!applies(&all, "cntt", p));
             assert!(!applies(&it, "cntt", p));
         }
-        for p in ["tcta", "clc", "tientien", "vietphap"] {
+        for p in ["tcta", "tientien"] {
             assert!(!applies(&regular, "cntt", p));
             assert!(applies(&all, "toan", p));
             assert!(applies(&it, "cntt", p));
@@ -2504,7 +2509,7 @@ mod tests {
         let pick = |program| pick_plan(page, program).unwrap();
         assert_eq!(pick(""), "https://hcmus.edu.vn/kh-2026-dai-tra/");
         assert_eq!(pick("fit"), "https://hcmus.edu.vn/kh-2026-dai-tra/");
-        assert_eq!(pick("clc"), "https://hcmus.edu.vn/kh-2026-de-an/");
+        assert_eq!(pick("tcta"), "https://hcmus.edu.vn/kh-2026-de-an/");
         assert_eq!(pick("tientien"), "https://hcmus.edu.vn/kh-2026-de-an/");
         let elsewhere = page.replace("https://hcmus.edu.vn", "https://example.org");
         assert_eq!(pick_plan(&elsewhere, ""), None);
@@ -2542,7 +2547,7 @@ mod tests {
         assert_eq!(pdf("Công nghệ thông tin", "tainang"), site("TN-CNTT"));
         assert_eq!(pdf("Hóa học", "chuan"), site("HOA"));
         assert_eq!(pdf("Hệ thống thông tin", ""), site("HTTT"));
-        assert_eq!(pdf("Hệ thống thông tin", "clc"), None);
+        assert_eq!(pdf("Hệ thống thông tin", "tcta"), None);
         assert_eq!(pdf("Thống kê", "chuan"), None);
         assert_eq!(pdf("Toán học", "chuan"), None);
         assert_eq!(pdf("", "chuan"), None);
@@ -2586,7 +2591,7 @@ mod tests {
     #[test]
     #[ignore = "reads the school site"]
     fn live_year_plan() {
-        for program in ["", "clc"] {
+        for program in ["", "tcta"] {
             assert!(plan_link("cntt", program).is_some());
         }
     }
@@ -2975,8 +2980,8 @@ mod tests {
                 4,
             ),
         ];
-        // CLC only sees its matching semester even when another faculty/program has HK2.
-        assert!(pick_articles(&articles, "cntt", "clc").is_none());
+        // TCTA only sees its matching semester even when another faculty/program has HK2.
+        assert!(pick_articles(&articles, "cntt", "tcta").is_none());
         // Standard programme picks HK2 + preceding HK1, excluding Hoa de an and HK3.
         let (latest, prev, picked) = pick_articles(&articles, "cntt", "chuan").unwrap();
         assert_eq!((latest, prev), ((2627, 2), Some((2627, 1))));
@@ -2989,7 +2994,7 @@ mod tests {
     #[test]
     #[ignore]
     fn live_public() {
-        for (faculty, program) in [("cntt", "chuan"), ("cntt", "clc"), ("hoa", "tcta")] {
+        for (faculty, program) in [("cntt", "chuan"), ("cntt", "tcta"), ("hoa", "tcta")] {
             let (semester, rows, pages) = public(faculty, program).unwrap();
             println!(
                 "{faculty} {program} {semester:?}: {} exams",

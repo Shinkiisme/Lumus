@@ -431,7 +431,7 @@ mod tests {
         let mut last = None;
         for (kind, faculty, program, intake) in [
             (Plan, "cntt", "chuan", None),
-            (Plan, "cntt", "clc", None),
+            (Plan, "cntt", "tcta", None),
             (Timetable, "cntt", "tientien", None),
             (
                 Curriculum,

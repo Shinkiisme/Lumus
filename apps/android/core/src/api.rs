@@ -597,17 +597,19 @@ mod tests {
         // An IT student needs a program before the sites are known.
         save_studies("cntt".into(), None, None).unwrap();
         assert!(!studies().ready);
+        assert!(save_studies("cntt".into(), None, Some("clc".into())).is_err());
+        assert!(save_studies("cntt".into(), None, Some("vietphap".into())).is_err());
         save_studies(
             "cntt".into(),
             Some("Khoa học máy tính".into()),
-            Some("clc".into()),
+            Some("tcta".into()),
         )
         .unwrap();
         let chosen = studies();
         assert!(chosen.ready);
-        assert_eq!(chosen.program.as_deref(), Some("clc"));
+        assert_eq!(chosen.program.as_deref(), Some("tcta"));
         let keys: Vec<_> = sites().unwrap().into_iter().map(|s| s.key).collect();
-        // CLC is taught on HCMUS and CTĐA, not FIT.
+        // TCTA is taught on HCMUS and CTĐA, not FIT.
         assert_eq!(keys, ["hcmus", "ctda"]);
 
         let request = begin_login("hcmus".into()).unwrap();

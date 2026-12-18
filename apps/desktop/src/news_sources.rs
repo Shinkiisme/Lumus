@@ -466,7 +466,7 @@ pub(super) fn specs_for(studies: &Studies) -> Vec<SourceSpec> {
                     true,
                 ),
             ]);
-            if matches!(studies.program, Some(ENGLISH | ADVANCED | CLC | VIET_PHAP)) {
+            if matches!(studies.program, Some(ENGLISH | ADVANCED)) {
                 out.extend([
                     spec(
                         "ctda",

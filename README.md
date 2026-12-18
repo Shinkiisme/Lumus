@@ -136,13 +136,15 @@ Bản Android hiện phát hành tại [android-v0.1.1](https://github.com/Shink
 
 <table>
   <tr>
-    <td width="25%" valign="top"><img src="docs/android-today.png" alt="Trang Hôm nay trên Android (dữ liệu mẫu)"></td>
-    <td width="25%" valign="top"><img src="docs/android-deadline.png" alt="Trang Deadline trên Android (dữ liệu mẫu)"></td>
-    <td width="25%" valign="top"><img src="docs/android-exams.png" alt="Trang Lịch thi trên Android (dữ liệu mẫu)"></td>
-    <td width="25%" valign="top"><img src="docs/android-subjects.png" alt="Trang Môn học trên Android (dữ liệu mẫu)"></td>
+    <td width="20%" valign="top"><img src="docs/android-today.png" alt="Trang Hôm nay trên Android (dữ liệu mẫu)"></td>
+    <td width="20%" valign="top"><img src="docs/android-week.png" alt="Lịch tuần gọn trong một màn hình trên Android (dữ liệu mẫu)"></td>
+    <td width="20%" valign="top"><img src="docs/android-deadline.png" alt="Trang Deadline trên Android (dữ liệu mẫu)"></td>
+    <td width="20%" valign="top"><img src="docs/android-exams.png" alt="Trang Lịch thi trên Android (dữ liệu mẫu)"></td>
+    <td width="20%" valign="top"><img src="docs/android-subjects.png" alt="Trang Môn học trên Android (dữ liệu mẫu)"></td>
   </tr>
   <tr>
     <td align="center">Hôm nay</td>
+    <td align="center">Lịch tuần</td>
     <td align="center">Deadline</td>
     <td align="center">Lịch thi</td>
     <td align="center">Môn học</td>
