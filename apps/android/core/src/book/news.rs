@@ -59,19 +59,25 @@ fn guard() -> MutexGuard<'static, Option<State>> {
 }
 
 // The desktop's Loaded step: newer posts replace their older copies, keeping the cached tail.
-fn loaded(state: &mut State, page: u32, result: Result<Vec<Post>>) {
+fn loaded(
+    state: &mut State,
+    reset: bool,
+    result: Result<(Vec<Post>, sources::FeedCursor)>,
+) {
     state.loading = false;
     match result {
         Err(e) => {
             state.error = Some(e);
-            state.retry = page;
+            state.retry_initial = reset;
         }
-        Ok(posts) => {
+        Ok((posts, next_cursor)) => {
             state.error = None;
-            if page == 1 {
+            if reset {
                 state.fresh = 0;
+                state.batches = 1;
+            } else {
+                state.batches = state.batches.saturating_add(1);
             }
-            let start = state.fresh;
             for post in posts {
                 if let Some(i) = state.posts.iter().position(|p| p.link == post.link) {
                     if i < state.fresh {
@@ -82,32 +88,47 @@ fn loaded(state: &mut State, page: u32, result: Result<Vec<Post>>) {
                 state.posts.insert(state.fresh, post);
                 state.fresh += 1;
             }
-            state.end = state.fresh == start;
-            state.page = page;
-            if state.end || page == INITIAL_PAGES {
+            if reset {
                 state.posts.truncate(state.fresh);
             }
+            state.end = next_cursor.is_exhausted();
+            if reset {
+                let mut snapshot = state.posts.clone();
+                for p in next_cursor.buffered() {
+                    if !snapshot.iter().any(|existing| existing.link == p.link) {
+                        snapshot.push(p.clone());
+                    }
+                }
+                snapshot.sort_by_key(|p| std::cmp::Reverse(p.date));
+                if fs::create_dir_all(platform::data_dir()).is_err()
+                    || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
+                {
+                    eprintln!("Không lưu được tin trường.");
+                }
+            }
+            state.cursor = Some(next_cursor);
         }
     }
 }
 
-fn fetch_page(page: u32, ep: u64) {
-    let result = fetch(page);
+fn fetch_cursor(
+    reset: bool,
+    prev: Option<sources::FeedCursor>,
+    fetch_gen: u64,
+    ep: u64,
+) {
+    let studies = Studies::saved();
+    let result = fetch_batch(prev.as_ref(), &studies);
     let mut news = guard();
     let state = news.as_mut().unwrap();
     if crate::account::epoch() != ep {
         state.loading = false;
         return;
     }
-    loaded(state, page, result);
-    // Replace the snapshot only after the initial batch. Keep a good copy on failure.
-    if page <= INITIAL_PAGES
-        && (state.error.is_none() || (state.fresh > 0 && !cache_path().exists()))
-        && (fs::create_dir_all(platform::data_dir()).is_err()
-            || reminders::save(&cache_path(), &pack(&state.posts)).is_err())
-    {
-        eprintln!("Không lưu được tin trường.");
+    if state.fetch_gen != fetch_gen {
+        return;
     }
+    loaded(state, reset, result);
 }
 
 #[uniffi::export]
@@ -146,7 +167,9 @@ fn render(state: &State, studies: &Studies, query: &str) -> NewsBook {
                     } else {
                         post.hidden(studies, state.year).map(str::to_owned)
                     },
-                    reason: post.reason(studies, state.year),
+                    reason: post
+                        .reason(studies, state.year)
+                        .or_else(|| sources::origin_label(&post.origin).map(str::to_owned)),
                     saved: saved.contains(post.link.as_str()),
                     ignored,
                 }
@@ -166,29 +189,31 @@ fn render(state: &State, studies: &Studies, query: &str) -> NewsBook {
         error: state.error.map(str::to_owned),
         notice: state.preference_error.map(str::to_owned),
         end: state.end,
-        pages: state.page,
-        initial: INITIAL_PAGES,
+        pages: state.batches,
+        initial: 1,
         year: state.year,
     }
 }
 
-/// School news. `refresh` reads the first three pages again; otherwise the kept copy is shown.
+/// School news. `refresh` fetches the latest cursor batch; otherwise the kept copy is shown.
 #[uniffi::export]
 pub fn news(refresh: bool, query: String) -> NewsBook {
     let ep = crate::account::epoch();
-    let (first, check) = {
+    let (first, fetch_gen, check) = {
         let mut news = guard();
         let state = news.as_mut().unwrap();
-        let first = (refresh || state.page == 0) && !state.loading;
+        let first = (refresh || state.batches == 0) && !state.loading;
         if first {
+            state.fetch_gen += 1;
             state.loading = true;
             state.error = None;
         }
+        let fetch_gen = state.fetch_gen;
         let check = !state.checked && state.year.is_none();
         if state.year.is_some() {
             state.checked = true;
         }
-        (first, check)
+        (first, fetch_gen, check)
     };
     std::thread::scope(|scope| {
         if check {
@@ -210,26 +235,27 @@ pub fn news(refresh: bool, query: String) -> NewsBook {
             });
         }
         if first {
-            fetch_page(1, ep);
+            fetch_cursor(true, None, fetch_gen, ep);
         }
     });
     view(&query)
 }
 
-/// Older posts, one feed page at a time.
+/// Older posts, one cursor batch at a time.
 #[uniffi::export]
 pub fn news_more(query: String) -> NewsBook {
     let ep = crate::account::epoch();
-    let page = {
+    let next = {
         let mut news = guard();
         let state = news.as_mut().unwrap();
-        (!state.loading && !state.end).then(|| {
+        (!state.loading && !state.end && state.batches > 0).then(|| {
             state.loading = true;
-            state.page + 1
+            state.error = None;
+            (state.cursor.clone(), state.fetch_gen)
         })
     };
-    if let Some(page) = page {
-        fetch_page(page, ep);
+    if let Some((prev, fetch_gen)) = next {
+        fetch_cursor(false, prev, fetch_gen, ep);
     }
     view(&query)
 }
@@ -243,7 +269,7 @@ pub fn news_bookmark(link: String) -> std::result::Result<(), LumusError> {
     if let Some(i) = saved.iter().position(|p| p.link == link) {
         saved.remove(i);
     } else if let Some(post) = state.posts.iter().find(|p| p.link == link) {
-        if saved.len() >= CACHE_LIMIT {
+        if saved.len() >= SAVED_LIMIT {
             return Err("Đã lưu 30 tin. Bỏ lưu một tin trước khi thêm.".into());
         }
         saved.insert(0, post.clone());

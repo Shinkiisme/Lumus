@@ -133,6 +133,7 @@ pub fn save_studies(faculty: String, major: Option<String>, program: Option<Stri
     ] {
         crate::reminders::save(&dir.join(name), value.as_bytes()).map_err(|_| error)?;
     }
+    crate::ui::news::mobile::forget();
     Ok(())
 }
 

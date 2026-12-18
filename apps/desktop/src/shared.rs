@@ -178,7 +178,7 @@ pub(crate) fn sites_for(faculty: Option<Faculty>, program: Option<Program>) -> &
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Studies {
     pub(crate) faculty: Option<Faculty>,
     pub(crate) major: Option<Major>,

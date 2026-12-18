@@ -144,31 +144,37 @@ pub(in crate::ui) fn target(link: &str) -> Option<String> {
     {
         return None;
     }
-    match url.host_str()? {
-        "hcmus.edu.vn"
-            if url.path().starts_with("/wp-content/uploads/")
-                && url.path().to_ascii_lowercase().ends_with(".pdf") =>
-        {
-            Some(url.into())
+    let host = url.host_str()?;
+    if super::sources::ALLOWED_HOSTS.contains(&host)
+        && url.path().to_ascii_lowercase().ends_with(".pdf")
+    {
+        if host == "hcmus.edu.vn" && !url.path().starts_with("/wp-content/uploads/") {
+            return None;
         }
-        "drive.google.com" => {
-            let id = url.path().strip_prefix("/file/d/")?.strip_suffix("/view")?;
-            if !(10..=128).contains(&id.len())
-                || !id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-            {
-                return None;
-            }
-            Some(format!(
-                "https://drive.usercontent.google.com/download?id={id}&export=download"
-            ))
-        }
-        _ => None,
+        return Some(url.into());
     }
+    if host == "drive.google.com" {
+        let id = url.path().strip_prefix("/file/d/")?.strip_suffix("/view")?;
+        if !(10..=128).contains(&id.len())
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        {
+            return None;
+        }
+        return Some(format!(
+            "https://drive.usercontent.google.com/download?id={id}&export=download"
+        ));
+    }
+    None
 }
 
 pub(in crate::ui) fn links(html: &str) -> Vec<(String, String)> {
+    links_with_base(html, None)
+}
+
+fn links_with_base(html: &str, base: Option<&str>) -> Vec<(String, String)> {
+    let base_url = base.and_then(|b| Url::parse(b).ok());
     let mut out = Vec::new();
     for anchor in content(html).split("<a ").skip(1) {
         let Some((attrs, body)) = anchor.split_once('>') else {
@@ -177,7 +183,11 @@ pub(in crate::ui) fn links(html: &str) -> Vec<(String, String)> {
         let Some(raw) = agenda::href(attrs) else {
             continue;
         };
-        let link = raw.replace("&amp;", "&");
+        let clean_raw = raw.replace("&amp;", "&");
+        let link = match &base_url {
+            Some(b) => b.join(clean_raw.trim()).map_or(clean_raw, |u| u.into()),
+            None => clean_raw,
+        };
         if target(&link).is_none() || out.iter().any(|(l, _)| l == &link) {
             continue;
         }
@@ -206,6 +216,63 @@ pub(in crate::ui) fn links(html: &str) -> Vec<(String, String)> {
         out.push((link, name.chars().take(96).collect()));
     }
     out
+}
+
+fn ctsv_links(url: &str) -> Option<Vec<(String, String)>> {
+    let slug = url
+        .strip_prefix("https://ctsv.hcmus.edu.vn/news/")?
+        .trim_matches('/');
+    if slug.is_empty() || slug.contains(['/', '?', '#', '@']) {
+        return None;
+    }
+    let api = format!("https://ctsv.hcmus.edu.vn/api/news/{slug}");
+    let (_, raw) = super::sources::get_body(&api, 8, 1_500_000, "application/json")
+        .filter(|(code, _)| *code == 200)?;
+    let val: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let obj = if val["data"].is_object() {
+        &val["data"]
+    } else {
+        &val
+    };
+    let base = Url::parse("https://ctsv.hcmus.edu.vn/").ok()?;
+    let mut out: Vec<(String, String)> = Vec::new();
+    for att in obj["attachments"].as_array().into_iter().flatten() {
+        let Some(raw_path) = att["fileUrl"]
+            .as_str()
+            .or_else(|| att["filePath"].as_str())
+            .or_else(|| att["url"].as_str())
+        else {
+            continue;
+        };
+        let Ok(joined) = base.join(raw_path.trim()) else {
+            continue;
+        };
+        let Some(link) = target(joined.as_str()) else {
+            continue;
+        };
+        if out.iter().any(|(l, _)| l == &link) {
+            continue;
+        }
+        let name = att["fileName"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                let tail = link.rsplit('/').next().unwrap_or_default();
+                percent_encoding::percent_decode_str(tail)
+                    .decode_utf8_lossy()
+                    .into_owned()
+            });
+        out.push((link, name.chars().take(96).collect()));
+    }
+    if let Some(html) = obj["content"].as_str() {
+        for (link, name) in links_with_base(html, Some(url)) {
+            if !out.iter().any(|(l, _)| l == &link) {
+                out.push((link, name));
+            }
+        }
+    }
+    Some(out)
 }
 
 fn needs_ocr(text: &str) -> bool {
@@ -408,8 +475,12 @@ impl Scan {
             return Ok((hit.docs, hit.truncated.then_some(PARTIAL)));
         }
         cache.reverse();
-        let html = article(&school_link(url).ok_or(PARTIAL)?).ok_or(PARTIAL)?;
-        let mut files = links(&html);
+        let mut files = if url.starts_with("https://ctsv.hcmus.edu.vn/news/") {
+            ctsv_links(url).ok_or(PARTIAL)?
+        } else {
+            let html = article(&school_link(url).ok_or(PARTIAL)?).ok_or(PARTIAL)?;
+            links_with_base(&html, Some(url))
+        };
         files.sort_by_key(|(_, name)| self.audience.rank(name));
         let mut truncated = files.len() > MAX_FILES;
         files.truncate(MAX_FILES);
@@ -645,9 +716,26 @@ mod tests {
             "https://drive.google.com/file/d/0123456789%26foo/view",
             "http://hcmus.edu.vn/wp-content/uploads/a.pdf",
             "https://drive.google.com@other.invalid/file/d/0123456789/view",
+            "https://hcmus.edu.vn/khong-phai-upload.pdf",
+            "https://www.fit.hcmus.edu.vn/uploads/bieu-mau.docx",
         ] {
-            assert!(target(bad).is_none());
+            assert!(target(bad).is_none(), "{bad}");
         }
+        for good in [
+            "https://www.fit.hcmus.edu.vn/Resources/Docs/tb.pdf",
+            "https://ctsv.hcmus.edu.vn/uploads/files/quyet-dinh.pdf",
+            "https://www.ctda.hcmus.edu.vn/wp-content/uploads/2026/09/tkb.pdf",
+            "https://chemistry.hcmus.edu.vn/files/thong-bao.PDF",
+        ] {
+            assert_eq!(target(good).as_deref(), Some(good), "{good}");
+        }
+        let rel_html = r#"<div class="entry-content"><a href="./uploads/ke-hoach.pdf">Tải về</a></div>"#;
+        let resolved = links_with_base(rel_html, Some("https://www.fit.hcmus.edu.vn/tin-tuc/d/abc"));
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(
+            resolved[0].0,
+            "https://www.fit.hcmus.edu.vn/tin-tuc/d/uploads/ke-hoach.pdf"
+        );
     }
     #[test]
     fn scanned_text_and_bounded_cache() {

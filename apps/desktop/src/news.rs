@@ -1,16 +1,20 @@
 use super::*;
+#[path = "news_filter.rs"]
+mod filter;
 #[path = "news_pdf.rs"]
 pub(super) mod pdf;
+#[path = "news_sources.rs"]
+mod sources;
 use crate::{ADVANCED, CLC, ENGLISH, STANDARD, TALENT, VIET_PHAP};
 #[cfg(not(lumus_mobile))]
 use iced::widget::column;
 use reqwest::Url;
 use std::io::Read;
 
-const FEED: &str =
-    "https://hcmus.edu.vn/category/dao-tao/dai-hoc/thong-tin-danh-cho-sinh-vien/feed/";
-const INITIAL_PAGES: u32 = 3;
-const CACHE_LIMIT: usize = 30;
+const CACHE_LIMIT: usize = 60;
+const SAVED_LIMIT: usize = 30;
+const NEWS_PAGE_SIZE: usize = 20;
+const AUTO_FILL_MAX_BATCHES: u32 = 5;
 const LIST_WIDTH: f32 = 880.;
 const DATE_WIDTH: u32 = 56;
 const ENTRY_GAP: u32 = 16;
@@ -18,12 +22,13 @@ const ENTRY_PAD: u32 = 12;
 const ARROW: u32 = 16;
 const NETWORK: &str = "Không tải được tin trường. Kiểm tra mạng rồi thử lại.";
 const INVALID: &str = "Không đọc được tin trường lúc này. Thử lại sau.";
-const TOPICS: [&str; 5] = [
+const TOPICS: [&str; 6] = [
     "Học vụ",
     "Học phí & học bổng",
     "Tốt nghiệp",
     "Rèn luyện & hành chính",
     "Sự kiện",
+    "Thực tập & việc làm",
 ];
 
 #[derive(Clone, Debug)]
@@ -41,6 +46,7 @@ pub(super) struct Post {
     // Words of the attached files' names, which often say which cohort a list is for.
     files: String,
     fetched: i64,
+    origin: String,
 }
 
 const BODY_LIMIT: usize = 6000;
@@ -50,101 +56,17 @@ const FILES: [&str; 10] = [
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "zip", "rar", "csv",
 ];
 
-fn strip_tag_block(html: &str, tag: &str) -> String {
-    let lower = html.to_ascii_lowercase();
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
-    let mut out = String::with_capacity(html.len());
-    let mut pos = 0;
-    while let Some(rel) = lower[pos..].find(&open) {
-        let start = pos + rel;
-        let after_name = start + open.len();
-        if !lower
-            .as_bytes()
-            .get(after_name)
-            .is_none_or(|b| b.is_ascii_whitespace() || matches!(b, b'>' | b'/'))
-        {
-            out.push_str(&html[pos..after_name]);
-            pos = after_name;
-            continue;
-        }
-        out.push_str(&html[pos..start]);
-        let Some(end_rel) = lower[after_name..].find(&close) else {
-            return out;
-        };
-        pos = after_name + end_rel + close.len();
-    }
-    out.push_str(&html[pos..]);
-    out
-}
-
 fn plain(html: &str) -> String {
-    let cleaned = strip_tag_block(&strip_tag_block(html, "script"), "style");
-    let mut inside = false;
-    cleaned
-        .chars()
-        .filter_map(|c| match c {
-            '<' => {
-                inside = true;
-                Some(' ')
-            }
-            '>' if inside => {
-                inside = false;
-                None
-            }
-            _ => (!inside).then_some(c),
-        })
-        .collect()
+    sources::plain(html)
 }
 
 fn content(html: &str) -> &str {
-    let lower = html.to_ascii_lowercase();
-    let base = lower.find("</head>").map_or(0, |i| i + "</head>".len());
-    let start = lower[base..]
-        .match_indices("entry-content")
-        .find_map(|(rel, _)| {
-            let i = base + rel;
-            let tag_rel = lower[base..i].rfind('<')?;
-            let tag_start = base + tag_rel;
-            if lower[tag_start..i].contains('>') {
-                return None;
-            }
-            let tag_end = lower[tag_start..].find('>')?;
-            lower[tag_start..tag_start + tag_end]
-                .contains("class=")
-                .then_some(tag_start + tag_end + 1)
-        })
-        .unwrap_or(base);
-    // The view counter and the tags under the article would match every post.
-    html[start..]
-        .split("</article>")
-        .next()
-        .and_then(|a| a.split("<footer").next())
-        .and_then(|a| a.split("class=\"post-views").next())
-        .unwrap_or_default()
+    sources::extract_content(html)
 }
+
+#[cfg(all(test, not(lumus_mobile)))]
 fn article_words(html: &str) -> (String, String) {
-    let article = content(html);
-    let files: Vec<_> = article
-        .split("href=\"")
-        .skip(1)
-        .filter_map(|rest| {
-            let name = rest.split('"').next()?.split(['?', '#']).next()?;
-            let name = name.rsplit('/').next()?;
-            let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
-            FILES.contains(&ext.as_str()).then(|| {
-                percent_encoding::percent_decode_str(name)
-                    .decode_utf8_lossy()
-                    .into_owned()
-            })
-        })
-        .collect();
-    let files = words(&files.join(" "));
-    let body = words(&format!("{files} {}", plain(article)))
-        .chars()
-        .take(BODY_LIMIT)
-        .collect();
-    (files, body)
+    sources::extract_article_parts(html)
 }
 
 // "K2024", "K.2024" and "Khoa-2024" in a file name read like "khoa 2024" in a title.
@@ -163,6 +85,7 @@ fn cohorts(files: &str) -> String {
     out.join(" ")
 }
 
+#[cfg(all(test, not(lumus_mobile)))]
 fn pdf_link(html: &str) -> Option<String> {
     content(html)
         .split("href=\"")
@@ -175,6 +98,7 @@ fn pdf_link(html: &str) -> Option<String> {
 }
 
 // Keep the optional parser out of the desktop process and never pass it a URL.
+#[cfg(all(test, not(lumus_mobile)))]
 fn pdf_text(input: Vec<u8>, mut program: std::process::Command) -> Option<String> {
     let bytes = pdf::run(
         program.args(["-l", "8", "-enc", "UTF-8", "-", "-"]),
@@ -183,28 +107,11 @@ fn pdf_text(input: Vec<u8>, mut program: std::process::Command) -> Option<String
     )?;
     Some(words(&String::from_utf8_lossy(&bytes)))
 }
-fn pdf_words(html: &str) -> Option<String> {
-    let url = pdf_link(html)?;
-    let program = pdf::tool("pdftotext")?;
-    let bytes = pdf::download(&url, 3 * 1024 * 1024, 5)?;
-    pdf_text(bytes, program)
-}
+
 fn article(link: &str) -> Option<String> {
-    let response = crate::client_with_timeout(Duration::from_secs(8))
-        .ok()?
-        .get(link)
-        .send()
-        .ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    const LIMIT: usize = 1_500_000;
-    let mut buf = Vec::new();
-    response.take(LIMIT as u64 + 1).read_to_end(&mut buf).ok()?;
-    if buf.len() > LIMIT {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&buf).into_owned())
+    sources::get_body(link, 8, 1_500_000, "*/*")
+        .filter(|(code, _)| *code == 200)
+        .map(|(_, body)| body)
 }
 
 fn words(text: &str) -> String {
@@ -224,6 +131,11 @@ fn topic(text: &str) -> &'static str {
         "hoan tat chuong trinh",
         "trao bang",
         "nhan bang",
+    ]) && !has(&[
+        "chuan trinh do",
+        "chuan dau ra",
+        "quy dinh ve viec hoc ngoai ngu",
+        "quy che",
     ]) {
         TOPICS[2]
     } else if has(&[
@@ -241,9 +153,27 @@ fn topic(text: &str) -> &'static str {
     ]) {
         TOPICS[3]
     } else if has(&[
+        "tuyen dung",
+        "viec lam",
+        "thuc tap sinh",
+        "intern",
+        "internship",
+        "fresher",
+        "job fair",
+        "ngay hoi viec lam",
+        "co hoi nghe nghiep",
+        "tuyen thuc tap",
+    ]) {
+        TOPICS[5]
+    } else if has(&[
         "hoc phan",
         "thoi khoa bieu",
         "giang day",
+        "danh gia giang day",
+        "khao sat",
+        "phuc khao",
+        "dinh chinh",
+        "chuan dau ra",
         "hoc tap",
         "thuc tap",
         "nghi hoc",
@@ -276,13 +206,12 @@ fn topic(text: &str) -> &'static str {
 }
 
 fn school_link(raw: &str) -> Option<String> {
-    let url = Url::parse(raw).ok()?;
-    (url.scheme() == "https"
-        && url.host_str() == Some("hcmus.edu.vn")
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port().is_none())
-    .then(|| url.to_string())
+    sources::school_link(raw)
+}
+
+#[cfg(not(lumus_mobile))]
+pub(super) fn is_school_link(raw: &str) -> bool {
+    sources::school_link(raw).is_some()
 }
 
 fn pack(posts: &[Post]) -> Vec<u8> {
@@ -299,6 +228,7 @@ fn pack(posts: &[Post]) -> Vec<u8> {
                 p.files.as_str(),
                 &p.fetched.to_string(),
                 p.source.as_str(),
+                p.origin.as_str(),
             ]
             .map(str::to_owned)
         })
@@ -307,7 +237,7 @@ fn pack(posts: &[Post]) -> Vec<u8> {
 }
 
 fn unpack(bytes: &[u8]) -> Vec<Post> {
-    // Older caches have four columns and no body.
+    // Older caches have four or eight columns.
     serde_json::from_slice::<Vec<Vec<String>>>(bytes)
         .unwrap_or_default()
         .into_iter()
@@ -319,6 +249,12 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
             if title.trim().is_empty() {
                 return None;
             }
+            let link = school_link(link)?;
+            let origin = row
+                .get(8)
+                .filter(|s| !s.is_empty())
+                .cloned()
+                .unwrap_or_else(|| sources::origin_from_url(&link).to_owned());
             Some(Post {
                 words: words(title),
                 tags: String::new(),
@@ -327,7 +263,8 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
                 source: row.get(7).cloned().unwrap_or_default(),
                 fetched: row.get(6).and_then(|s| s.parse().ok()).unwrap_or(0),
                 title: title.clone(),
-                link: school_link(link)?,
+                link,
+                origin,
                 date: date.parse().ok()?,
                 topic: TOPICS
                     .into_iter()
@@ -352,161 +289,16 @@ fn cache_path() -> std::path::PathBuf {
     platform::data_dir().join("news.json")
 }
 
+#[cfg(all(test, not(lumus_mobile)))]
 fn parse(xml: &str) -> Result<Vec<Post>> {
-    let doc = roxmltree::Document::parse(xml).map_err(|_| INVALID)?;
-    let channel = doc
-        .root_element()
-        .children()
-        .find(|n| n.has_tag_name("channel"))
-        .ok_or(INVALID)?;
-    let mut posts = vec![];
-    for item in channel.children().filter(|n| n.has_tag_name("item")) {
-        let field = |tag: &str| {
-            item.children()
-                .find(|n| n.has_tag_name(tag))?
-                .text()
-                .map(str::trim)
-        };
-        let Some(title) = field("title").filter(|s| !s.is_empty()) else {
-            continue;
-        };
-        let Some(link) = field("link").and_then(school_link) else {
-            continue;
-        };
-        let Some(published) =
-            field("pubDate").and_then(|s| chrono::DateTime::parse_from_rfc2822(s).ok())
-        else {
-            continue;
-        };
-        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-        let excerpt = field("description").map_or_else(String::new, |d| words(&plain(d)));
-        let words = words(&title);
-        let mut tags = words.clone();
-        for tag in item
-            .children()
-            .filter(|n| n.has_tag_name("category"))
-            .filter_map(|n| n.text())
-        {
-            tags.push(' ');
-            tags.push_str(&normalize(tag));
-        }
-        posts.push(Post {
-            title,
-            words,
-            body: excerpt,
-            source: String::new(),
-            files: String::new(),
-            fetched: 0,
-            link,
-            date: published.with_timezone(&Local).date_naive(),
-            topic: topic(&tags),
-            tags,
-        });
-    }
-    if posts.is_empty() && channel.children().any(|n| n.has_tag_name("item")) {
-        return Err(INVALID);
-    }
-    Ok(posts)
+    sources::parse_rss(xml, "hcmus", false)
 }
 
-fn fetch(page: u32) -> Result<Vec<Post>> {
-    let url = if page == 1 {
-        FEED.to_owned()
-    } else {
-        format!("{FEED}?paged={page}")
-    };
-    let response = crate::client()?.get(url).send().map_err(|_| NETWORK)?;
-    if page > 1 && response.status().as_u16() == 404 {
-        return Ok(vec![]);
-    }
-    if !response.status().is_success() {
-        return Err(NETWORK);
-    }
-    const XML_LIMIT: usize = 1_000_000;
-    let mut buf = Vec::new();
-    response
-        .take(XML_LIMIT as u64 + 1)
-        .read_to_end(&mut buf)
-        .map_err(|_| NETWORK)?;
-    if buf.len() > XML_LIMIT {
-        return Err(INVALID);
-    }
-    let xml = String::from_utf8_lossy(&buf).into_owned();
-    let mut posts = parse(&xml)?;
-    let known: Vec<_> = [cache_path(), platform::data_dir().join("news-front.json")]
-        .into_iter()
-        .filter_map(|p| fs::read(p).ok())
-        .flat_map(|b| unpack(&b))
-        .collect();
-    posts.truncate(CACHE_LIMIT);
-    // Articles are read side by side (capped at 4 workers); one that fails keeps its title and excerpt.
-    let slots: Vec<std::sync::Mutex<Option<Post>>> = posts
-        .drain(..)
-        .map(Some)
-        .map(std::sync::Mutex::new)
-        .collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    std::thread::scope(|scope| {
-        for _ in 0..slots.len().min(4) {
-            scope.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(slot) = slots.get(i) else {
-                        break;
-                    };
-                    let mut post = slot
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .take()
-                        .unwrap();
-                    let old = known
-                        .iter()
-                        .filter(|k| k.link == post.link && !k.body.is_empty())
-                        .max_by_key(|k| k.fetched);
-                    let now = Local::now().timestamp();
-                    let recent = old.is_some_and(|k| {
-                        !k.source.is_empty()
-                            && k.title == post.title
-                            && (0..21600).contains(&(now.saturating_sub(k.fetched)))
-                    });
-                    if !recent
-                        && let Some((files, body, source)) = article(&post.link)
-                            .map(|html| {
-                                let (files, mut body) = article_words(&html);
-                                if let Some(extra) = pdf_words(&html) {
-                                    body.push(' ');
-                                    body.extend(extra.chars().take(BODY_LIMIT));
-                                }
-                                let source = plain(content(&html))
-                                    .replace("&nbsp;", " ")
-                                    .chars()
-                                    .take(BODY_LIMIT)
-                                    .collect();
-                                (files, body, source)
-                            })
-                            .filter(|(_, b, _)| !b.is_empty())
-                    {
-                        post.files = files;
-                        post.source = source;
-                        post.body = body;
-                        post.fetched = now;
-                    } else if let Some(k) = old {
-                        post.source.clone_from(&k.source);
-                        post.body.clone_from(&k.body);
-                        post.files.clone_from(&k.files);
-                        post.fetched = k.fetched;
-                    }
-                    post.classify();
-                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(post);
-                }
-            });
-        }
-    });
-    let posts = slots
-        .into_iter()
-        .filter_map(|s| s.into_inner().unwrap_or_else(|e| e.into_inner()))
-        .collect();
-    Ok(posts)
+fn fetch_batch(
+    cursor: Option<&sources::FeedCursor>,
+    studies: &Studies,
+) -> Result<(Vec<Post>, sources::FeedCursor)> {
+    sources::fetch_batch(cursor, studies)
 }
 
 // Moodle's internal userid is unrelated to the student number.
@@ -632,104 +424,13 @@ impl Post {
             "Tốt nghiệp" => "cap",
             "Rèn luyện & hành chính" => "file",
             "Sự kiện" => "ticket",
+            "Thực tập & việc làm" => "briefcase",
             _ => "bell",
         }
     }
 
     fn hidden(&self, studies: &Studies, year: Option<i32>) -> Option<&'static str> {
-        let text = &self.words;
-        let has = |key: &str| text.contains(key);
-        if (has("sau dai hoc") || has("cao hoc")) && !has("sinh vien") && !has("bac dai hoc") {
-            return Some("Sau đại học");
-        }
-        if let Some(program) = studies.program {
-            // A title for "các chương trình" or no program at all: the attachments
-            // often name the programs instead (mức thu học phí CTVP, CTTT, CLCAO…).
-            let named = (!has("cac chuong trinh"))
-                .then(|| for_program(text, program))
-                .flatten()
-                .or_else(|| for_program(&self.files, program));
-            if named == Some(false) {
-                return Some("Chương trình khác");
-            }
-        }
-        if let Some(faculty) = studies.faculty {
-            let faculties = [
-                ("cntt", "cong nghe thong tin"),
-                ("cntt", "cntt"),
-                ("toan", "toan tin hoc"),
-                ("vatly", "vat ly"),
-                ("dtvt", "dien tu vien thong"),
-                ("vatlieu", "khoa hoc va cong nghe vat lieu"),
-                ("vatlieu", "khoa hoc cnvl"),
-                ("hoa", "hoa hoc"),
-                ("sinh", "sinh hoc"),
-                ("diachat", "dia chat"),
-                ("moitruong", "moi truong"),
-                ("liennganh", "khoa hoc lien nganh"),
-            ];
-            if text
-                .split("khoa ")
-                .skip(1)
-                .any(|rest| faculties.iter().any(|(_, name)| rest.starts_with(name)))
-                && !faculties
-                    .iter()
-                    .any(|&(key, name)| key == faculty.key && has(name))
-                && !has("cac khoa")
-                && !has("toan truong")
-            {
-                return Some("Khoa khác");
-            }
-        }
-        if let Some(year) = year {
-            let mut specified = false;
-            let with_files = format!("{text} {}", cohorts(&self.files));
-            for rest in with_files.split("khoa ").skip(1) {
-                let rest = rest
-                    .strip_prefix("tuyen ")
-                    .or_else(|| rest.strip_prefix("nam "))
-                    .unwrap_or(rest);
-                let Some(n) = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|s| s.parse::<i32>().ok())
-                    .filter(|n| (2000..2100).contains(n))
-                else {
-                    continue;
-                };
-                specified = true;
-                // Avoid excluding intermediate cohorts in ranges like "khóa 2023–2025".
-                if rest
-                    .split_whitespace()
-                    .nth(1)
-                    .is_some_and(|s| s == "den" || s.starts_with("20"))
-                {
-                    return None;
-                }
-                if n == year
-                    || (rest.contains("ve truoc") && year < n)
-                    || (rest.contains("tro di") && year > n)
-                {
-                    return None;
-                }
-            }
-            if specified {
-                if self.words.contains(&year.to_string()) || has("den khoa") || has("cac khoa") {
-                    return None;
-                }
-                return Some("Khóa khác");
-            }
-            // Freshman news is for the first year only, which ends the August after the intake.
-            if has("tan sinh vien")
-                && NaiveDate::from_ymd_opt(year + 1, 8, 1).is_some_and(|d| self.date >= d)
-            {
-                return Some("Tân sinh viên");
-            }
-            if self.topic == TOPICS[2] && too_early(Some(year), self.date) {
-                return Some("Chưa tới năm cuối");
-            }
-        }
-        None
+        filter::hidden(self, studies, year)
     }
 }
 
@@ -737,32 +438,6 @@ impl Post {
 fn too_early(year: Option<i32>, day: NaiveDate) -> bool {
     year.and_then(|y| NaiveDate::from_ymd_opt(y + 3, 9, 1))
         .is_some_and(|d| day < d)
-}
-
-// Some(true) when the text names the student's program, Some(false) when it
-// names only others, None when it names none.
-fn for_program(text: &str, program: crate::Program) -> Option<bool> {
-    let has = |key: &str| text.contains(key);
-    let standard = has("dai tra") || has("chuong trinh chuan") || has("ct chuan");
-    let project = has("chuong trinh de an") || has("ct de an") || has("ctda");
-    let named = [
-        (
-            TALENT,
-            has("chuong trinh tai nang") || has("cu nhan tai nang") || has("ct tai nang"),
-        ),
-        (CLC, has("chat luong cao") || has("clc")),
-        (ADVANCED, has("tien tien") || has("apcs") || has("cttt")),
-        (ENGLISH, has("tang cuong tieng anh") || has("tcta")),
-        (VIET_PHAP, has("viet phap") || has("ctvp")),
-    ];
-    if !standard && !project && !named.iter().any(|&(_, found)| found) {
-        return None;
-    }
-    Some(
-        (standard && matches!(program, STANDARD | TALENT))
-            || (project && !matches!(program, STANDARD | TALENT))
-            || named.iter().any(|&(p, found)| found && p == program),
-    )
 }
 
 // Android drives this tab through plain calls instead of the Iced state machine.
@@ -773,7 +448,7 @@ pub(crate) mod mobile;
 #[cfg(not(lumus_mobile))]
 #[derive(Clone, Debug)]
 enum Undo {
-    Bookmark(usize, Post),
+    Bookmark(usize, Box<Post>),
     Ignore(String),
 }
 
@@ -781,12 +456,19 @@ enum Undo {
 pub(super) enum Action {
     Remind(String),
     Sample(String),
-    More {
+    Refresh,
+    FetchMore,
+    Retry,
+    Scroll {
         shown: usize,
-        fetch: bool,
+        batches: u32,
+        remaining: f32,
     },
-    Fetch(u32),
-    Loaded(u32, Result<Vec<Post>>),
+    Loaded {
+        generation: u64,
+        reset: bool,
+        result: Result<(Vec<Post>, sources::FeedCursor)>,
+    },
     Intake(u64, Result<Option<i32>>),
     Audience(bool),
     Saved,
@@ -810,14 +492,16 @@ struct NewsPage<'a> {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) posts: Vec<Post>,
-    pub(super) revealed: usize,
+    shown_limit: usize,
     // Only the prefix has been confirmed in this refresh. Keep the rest while offline.
     fresh: usize,
-    page: u32,
+    cursor: Option<sources::FeedCursor>,
+    fetch_gen: u64,
+    batches: u32,
     loading: bool,
     end: bool,
     error: Option<&'static str>,
-    retry: u32,
+    retry_initial: bool,
     preference_error: Option<&'static str>,
     #[cfg(not(lumus_mobile))]
     undo: Option<Undo>,
@@ -843,6 +527,7 @@ impl State {
         Self {
             saved,
             ignored: ignored(),
+            shown_limit: NEWS_PAGE_SIZE,
             ..Self::default()
         }
     }
@@ -874,21 +559,35 @@ impl State {
                 },
                 files: String::new(),
                 fetched: 0,
+                origin: "hcmus".into(),
             }
         })
         .collect();
         Self {
             posts,
+            batches: 1,
+            shown_limit: NEWS_PAGE_SIZE,
             end: true,
             ..Self::default()
         }
     }
 
+    pub(super) fn reset_scroll(&mut self) {
+        self.shown_limit = NEWS_PAGE_SIZE;
+    }
+
     pub(super) fn invalidate_profile(&mut self) {
         self.generation += 1;
+        self.fetch_gen += 1;
         self.year = None;
         self.detecting = false;
         self.checked = false;
+        self.cursor = None;
+        self.batches = 0;
+        self.loading = false;
+        self.end = false;
+        self.error = None;
+        self.shown_limit = NEWS_PAGE_SIZE;
     }
 }
 
@@ -898,30 +597,44 @@ impl App {
         if self.section != NEWS || self.page != Page::Agenda || !self.ready() || self.preview {
             return Task::none();
         }
-        if self.news.page == 0 && self.news.error.is_none() && !self.news.loading {
+        if self.news.batches == 0 && self.news.error.is_none() && !self.news.loading {
             if let Ok(bytes) = fs::read(cache_path()) {
                 self.news.posts = unpack(&bytes);
             }
-            return self.news_action(Action::Fetch(1));
+            return self.news_action(Action::Refresh);
         }
         let intake = if self.news.checked {
             Task::none()
         } else {
             self.detect_intake()
         };
-        // A sparse topic may need older pages. Typing a search should never scan the archive.
+        // A sparse topic may need older cursor batches. Typing a search should never scan the archive.
         let state = &self.news;
         if !state.saved_only
-            && state.page >= INITIAL_PAGES
+            && state.batches > 0
+            && state.batches < AUTO_FILL_MAX_BATCHES
             && !state.loading
             && !state.end
             && state.error.is_none()
             && self.query.trim().is_empty()
             && self.news_rows().room_for_more
         {
-            return Task::batch([intake, self.news_action(Action::Fetch(state.page + 1))]);
+            return Task::batch([intake, self.news_action(Action::FetchMore)]);
         }
         intake
+    }
+
+    pub(super) fn news_scroll_cursor(&self) -> Option<(usize, u32)> {
+        let page = self.news_rows();
+        let shown = page.posts.len();
+        let can_reveal = shown < page.total;
+        let can_fetch = !self.news.saved_only
+            && !self.news.loading
+            && !self.news.end
+            && self.news.error.is_none()
+            && self.news.batches > 0
+            && self.query.trim().is_empty();
+        (can_reveal || can_fetch).then_some((shown, self.news.batches))
     }
 
     pub(super) fn detect_intake(&mut self) -> Task<Msg> {
@@ -941,8 +654,16 @@ impl App {
 
     pub(super) fn news_action(&mut self, action: Action) -> Task<Msg> {
         let visible = self.section == NEWS && self.page == Page::Agenda;
-        let before = (visible && matches!(action, Action::Loaded(_, Ok(_))))
-            .then(|| self.news_rows().posts.len());
+        let before = (visible
+            && matches!(
+                action,
+                Action::Loaded {
+                    generation,
+                    result: Ok(_),
+                    ..
+                } if generation == self.news.fetch_gen
+            ))
+        .then(|| self.news_rows().posts.len());
         let state = &mut self.news;
         match action {
             Action::Remind(link) => {
@@ -969,50 +690,124 @@ impl App {
                     copy.into(),
                 )));
             }
-            Action::More { shown, fetch } => {
-                state.revealed = shown;
-                if fetch {
-                    let next = state.page + 1;
-                    return self.news_action(Action::Fetch(next));
-                }
-                self.animate(Change::Rows(shown));
-                return self.start_news();
-            }
-            Action::Fetch(page) => {
+            Action::Refresh => {
                 if state.loading || self.preview {
                     return Task::none();
                 }
-                if page == 1 {
-                    state.revealed = 0;
-                }
+                state.fetch_gen += 1;
+                let generation = state.fetch_gen;
+                state.shown_limit = NEWS_PAGE_SIZE;
                 state.loading = true;
                 state.failed_link = None;
                 state.error = None;
                 state.preference_error = None;
                 state.undo = None;
+                let studies = self.studies;
                 let load = worker(
-                    move || fetch(page),
-                    move |result| Msg::News(Action::Loaded(page, result)),
+                    move || fetch_batch(None, &studies),
+                    move |result| {
+                        Msg::News(Action::Loaded {
+                            generation,
+                            reset: true,
+                            result,
+                        })
+                    },
                 );
-                return if page == 1 {
-                    Task::batch([load, self.detect_intake(), top()])
-                } else {
-                    load
-                };
+                return Task::batch([load, self.detect_intake(), top()]);
             }
-            Action::Loaded(page, result) => {
+            Action::FetchMore => {
+                if state.loading || state.end || self.preview {
+                    return Task::none();
+                }
+                let Some(prev) = state.cursor.clone() else {
+                    return Task::none();
+                };
+                let generation = state.fetch_gen;
+                state.loading = true;
+                state.error = None;
+                let studies = self.studies;
+                return worker(
+                    move || fetch_batch(Some(&prev), &studies),
+                    move |result| {
+                        Msg::News(Action::Loaded {
+                            generation,
+                            reset: false,
+                            result,
+                        })
+                    },
+                );
+            }
+            Action::Retry => {
+                let next = if state.retry_initial || state.batches == 0 || state.cursor.is_none() {
+                    Action::Refresh
+                } else {
+                    Action::FetchMore
+                };
+                return self.news_action(next);
+            }
+            Action::Scroll {
+                shown,
+                batches,
+                remaining,
+            } => {
+                self.below = remaining;
+                if self.section != NEWS || remaining > 300. {
+                    return Task::none();
+                }
+                let (cur_shown, cur_total) = {
+                    let page = self.news_rows();
+                    (page.posts.len(), page.total)
+                };
+                if cur_shown != shown || self.news.batches != batches || self.news.loading {
+                    return Task::none();
+                }
+                if cur_shown < cur_total {
+                    self.news.shown_limit = cur_shown + NEWS_PAGE_SIZE;
+                    self.animate(Change::Rows(cur_shown));
+                    if self.news.shown_limit >= cur_total
+                        && !self.news.saved_only
+                        && !self.news.end
+                        && self.news.error.is_none()
+                        && self.news.batches > 0
+                        && self.query.trim().is_empty()
+                    {
+                        return self.news_action(Action::FetchMore);
+                    }
+                    return Task::none();
+                }
+                if !self.news.saved_only
+                    && !self.news.end
+                    && self.news.error.is_none()
+                    && self.news.batches > 0
+                    && self.query.trim().is_empty()
+                {
+                    return self.news_action(Action::FetchMore);
+                }
+                return Task::none();
+            }
+            Action::Loaded {
+                generation,
+                reset,
+                result,
+            } => {
+                if generation != state.fetch_gen {
+                    return Task::none();
+                }
                 state.loading = false;
                 match result {
                     Err(e) => {
                         state.error = Some(e);
-                        state.retry = page;
+                        state.retry_initial = reset;
                     }
-                    Ok(posts) => {
+                    Ok((posts, next_cursor)) => {
                         state.error = None;
-                        if page == 1 {
+                        if reset {
                             state.fresh = 0;
+                            state.batches = 1;
+                            state.shown_limit = NEWS_PAGE_SIZE;
+                        } else {
+                            state.batches = state.batches.saturating_add(1);
                         }
-                        let start = state.fresh;
                         for post in posts {
                             if let Some(i) = state.posts.iter().position(|p| p.link == post.link) {
                                 if i < state.fresh {
@@ -1023,30 +818,34 @@ impl App {
                             state.posts.insert(state.fresh, post);
                             state.fresh += 1;
                         }
-                        state.end = state.fresh == start;
-                        state.page = page;
-                        if state.end || page == INITIAL_PAGES {
+                        if reset {
                             state.posts.truncate(state.fresh);
+                        } else {
+                            state.shown_limit =
+                                state.shown_limit.max(state.posts.len()).max(NEWS_PAGE_SIZE);
                         }
+                        state.end = next_cursor.is_exhausted();
+                        if reset && !self.preview {
+                            let mut snapshot = state.posts.clone();
+                            for p in next_cursor.buffered() {
+                                if !snapshot.iter().any(|existing| existing.link == p.link) {
+                                    snapshot.push(p.clone());
+                                }
+                            }
+                            snapshot.sort_by_key(|p| std::cmp::Reverse(p.date));
+                            if fs::create_dir_all(platform::data_dir()).is_err()
+                                || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
+                            {
+                                eprintln!("Không lưu được tin trường.");
+                            }
+                        }
+                        state.cursor = Some(next_cursor);
                     }
                 }
                 if let Some(first) = before
                     && self.news_rows().posts.len() > first
                 {
                     self.animate(Change::Rows(first));
-                }
-                let state = &self.news;
-                if state.error.is_none() && page < INITIAL_PAGES && !state.end && !self.preview {
-                    return self.news_action(Action::Fetch(page + 1));
-                }
-                // Replace the snapshot only after the initial batch. Keep a good copy on failure.
-                if !self.preview
-                    && page <= INITIAL_PAGES
-                    && (state.error.is_none() || (state.fresh > 0 && !cache_path().exists()))
-                    && (fs::create_dir_all(platform::data_dir()).is_err()
-                        || reminders::save(&cache_path(), &pack(&state.posts)).is_err())
-                {
-                    eprintln!("Không lưu được tin trường.");
                 }
                 return self.start_news();
             }
@@ -1077,7 +876,7 @@ impl App {
                 let removed = if let Some(idx) = saved.iter().position(|p| p.link == link) {
                     Some((idx, saved.remove(idx)))
                 } else if let Some(post) = state.posts.iter().find(|p| p.link == link) {
-                    if saved.len() >= CACHE_LIMIT {
+                    if saved.len() >= SAVED_LIMIT {
                         state.preference_error =
                             Some("Đã lưu 30 tin. Bỏ lưu một tin trước khi thêm.");
                         return Task::none();
@@ -1095,7 +894,7 @@ impl App {
                     return Task::none();
                 }
                 state.preference_error = None;
-                state.undo = removed.map(|(idx, post)| Undo::Bookmark(idx, post));
+                state.undo = removed.map(|(idx, post)| Undo::Bookmark(idx, Box::new(post)));
                 state.saved = saved;
                 return Task::none();
             }
@@ -1128,12 +927,12 @@ impl App {
                     Undo::Bookmark(idx, post) => {
                         let mut saved = state.saved.clone();
                         if !saved.iter().any(|p| p.link == post.link) {
-                            if saved.len() >= CACHE_LIMIT {
+                            if saved.len() >= SAVED_LIMIT {
                                 state.preference_error =
                                     Some("Đã lưu 30 tin. Bỏ lưu một tin trước khi thêm.");
                                 return Task::none();
                             }
-                            saved.insert(idx.min(saved.len()), post);
+                            saved.insert(idx.min(saved.len()), *post);
                         }
                         if !self.preview
                             && reminders::save(
@@ -1196,13 +995,12 @@ impl App {
                 self.query.clear();
             }
         }
-        state.revealed = 0;
+        state.reset_scroll();
         self.animate(Change::Rows(0));
         Task::batch([top(), self.start_news()])
     }
 
     fn news_rows(&self) -> NewsPage<'_> {
-        use iced::advanced::text::{self, Paragraph};
         let state = &self.news;
         let query = words(&self.query);
         let mut posts: Vec<_> = (if state.saved_only {
@@ -1226,58 +1024,15 @@ impl App {
         }
         let total = posts.len();
         let featured = posts.iter().position(|(_, reason)| reason.is_none());
-        let start = state.revealed.min(total);
-        // Leave room for the heading, both filter rows, divider and the More button.
-        let line = |size: f32| text::LineHeight::default().to_absolute(size.into()).0;
-        let button = line(14.) + 16.;
-        let mut room = self.height - HEADER - self.book_top() - button - 8.;
-        if start == 0 {
-            let heading = if self.width < 850. { button } else { line(28.) }.max(48.);
-            room -= heading + 2. * button + 1. + 4. * 8.;
-            if state.error.is_some() && (!posts.is_empty() || state.loading) {
-                room -= 24. + line(14.) + 8.;
-            }
-            if state.preference_error.is_some() {
-                room -= 24. + line(14.) + 8.;
-            }
-            if state.undo.is_some() {
-                room -= button + 8.;
-            }
-        }
-        let width = (self.width - 2. * (f32::from(self.pad()) - 4.)).min(LIST_WIDTH);
-        let title_width = width - (2 * ENTRY_PAD + DATE_WIDTH + 2 * ENTRY_GAP + ARROW + 114) as f32;
-        let row_padding = 2. * 8. + 2. * 8. + 1.;
-        let date_height = line(22.) + line(12.);
-        let mut shown = start;
-        for (post, _) in &posts[start..] {
-            // Match the title's font, wrapping, padding, arrow and gap below.
-            let title = <iced::Renderer as text::Renderer>::Paragraph::with_text(text::Text {
-                content: &post.title,
-                bounds: Size::new(title_width.max(1.), f32::INFINITY),
-                size: 16.into(),
-                font: if featured == Some(shown) { BOLD } else { FONT },
-                line_height: Default::default(),
-                align_x: Default::default(),
-                align_y: iced::alignment::Vertical::Top,
-                shaping: Default::default(),
-                wrapping: text::Wrapping::WordOrGlyph,
-            });
-            let mut content_height = title.min_height() + 20.;
-            if state.failed_link.as_ref() == Some(&post.link) {
-                content_height += 4. + line(14.);
-            }
-            room -= row_padding + date_height.max(content_height);
-            if room < 0. && shown > start {
-                break;
-            }
-            shown += 1;
-        }
+        let min_rows = ((self.height - HEADER - 200.).max(200.) / 84.).ceil().max(4.) as usize;
+        let limit = state.shown_limit.max(NEWS_PAGE_SIZE).max(min_rows);
+        let shown = total.min(limit);
         posts.truncate(shown);
         NewsPage {
             posts,
             total,
             featured,
-            room_for_more: shown == total && (shown == start || room >= row_padding + date_height),
+            room_for_more: shown == total && total < min_rows,
         }
     }
 
@@ -1288,7 +1043,7 @@ impl App {
             posts,
             total,
             featured,
-            ..
+            room_for_more,
         } = self.news_rows();
         let shown = posts.len();
         let small = self.width < 850.;
@@ -1327,11 +1082,11 @@ impl App {
                     row![icon("refresh", 14, p.blue), label(action, 14, p.blue)]
                         .align_y(Center)
                         .spacing(6),
-                    Msg::News(Action::Fetch(if state.error.is_some() {
-                        state.retry.max(1)
+                    Msg::News(if state.error.is_some() {
+                        Action::Retry
                     } else {
-                        1
-                    })),
+                        Action::Refresh
+                    }),
                     CLEAR,
                 )
                 .into(),
@@ -1457,7 +1212,7 @@ impl App {
         if let Some(error) = state.error
             && (!posts.is_empty() || state.loading)
         {
-            let message = if !state.posts.is_empty() && state.retry <= INITIAL_PAGES {
+            let message = if !state.posts.is_empty() && state.retry_initial {
                 "Không cập nhật được tin mới. Đang hiện các tin đã tải trước đó."
             } else {
                 error
@@ -1477,7 +1232,7 @@ impl App {
                 Some("Kiểm tra kết nối rồi thử tải lại.".into()),
                 Some(row![p.btn(
                     label("Thử lại", 14, p.blue).font(BOLD),
-                    Msg::News(Action::Fetch(state.retry.max(1))),
+                    Msg::News(Action::Retry),
                     p.next,
                 )]),
             ));
@@ -1551,6 +1306,8 @@ impl App {
                 meta = meta.push(label(format!("({why})"), 12, p.muted));
             } else if let Some(why) = post.reason(&self.studies, state.year) {
                 meta = meta.push(label(format!("({why})"), 12, p.muted));
+            } else if let Some(origin) = sources::origin_label(&post.origin) {
+                meta = meta.push(label(format!("({origin})"), 12, p.muted));
             }
             let row = row![
                 date,
@@ -1620,28 +1377,27 @@ impl App {
                 list = list.push(divider);
             }
         }
-        let fetch = shown == total;
-        if !fetch || (!state.saved_only && state.page > 0 && !state.end) {
-            let busy = fetch && state.loading;
-            let next = Msg::News(Action::More { shown, fetch });
-            let more = p
-                .btn(
-                    label(
-                        if busy {
-                            "Đang tải…"
-                        } else if fetch {
-                            "Xem tin cũ hơn"
-                        } else {
-                            "Xem thêm"
-                        },
-                        14,
-                        if busy { p.muted } else { p.blue },
-                    ),
-                    next.clone(),
+        let at_end_of_loaded = shown == total;
+        if !state.saved_only && shown > 0 {
+            if state.loading && state.batches > 0 {
+                list = list.push(container(label("Đang tải thêm tin cũ…", 14, p.muted)).center_x(Fill));
+            } else if state.error.is_some() && !state.retry_initial {
+                let retry = p.btn(
+                    label("Thử lại", 14, p.blue),
+                    Msg::News(Action::Retry),
                     p.next,
-                )
-                .on_press_maybe((!busy).then_some(next));
-            list = list.push(container(more).center_x(Fill));
+                );
+                list = list.push(container(retry).center_x(Fill));
+            } else if state.end && at_end_of_loaded {
+                list = list.push(container(label("Đã hiển thị hết tin", 14, p.muted)).center_x(Fill));
+            } else if !state.end && at_end_of_loaded && state.batches >= AUTO_FILL_MAX_BATCHES && room_for_more && self.query.trim().is_empty() {
+                let more = p.btn(
+                    label("Tải thêm tin cũ", 14, p.blue),
+                    Msg::News(Action::FetchMore),
+                    p.next,
+                );
+                list = list.push(container(more).center_x(Fill));
+            }
         }
         list
     }
@@ -1677,6 +1433,7 @@ fn wanted(
         t if t == TOPICS[2] => Graduation,
         t if t == TOPICS[3] => Admin,
         t if t == TOPICS[4] => Events,
+        t if t == TOPICS[5] => Jobs,
         _ => General,
     })
 }
@@ -1706,7 +1463,13 @@ pub(crate) fn alerts(
     {
         return Ok(());
     }
-    let mut posts = fetch(1)?;
+    let (mut posts, cursor) = fetch_batch(None, studies)?;
+    for buffered in cursor.buffered() {
+        if !posts.iter().any(|existing| existing.link == buffered.link) {
+            posts.push(buffered.clone());
+        }
+    }
+    posts.sort_by_key(|p| std::cmp::Reverse(p.date));
     if posts.is_empty() {
         return Ok(());
     }
@@ -2040,23 +1803,30 @@ mod tests {
             program: Some(STANDARD),
             major: None,
         };
-        for page in 1..=3 {
-            for post in fetch(page).unwrap() {
-                println!(
-                    "{:?} | {} | {} | files: {}",
-                    post.hidden(&studies, Some(2024)),
-                    post.topic,
-                    post.title.chars().take(60).collect::<String>(),
-                    post.files.chars().take(70).collect::<String>()
-                );
+        let (mut posts, mut cursor) = fetch_batch(None, &studies).unwrap();
+        for _ in 0..2 {
+            if cursor.is_exhausted() {
+                break;
             }
+            let (more, next) = fetch_batch(Some(&cursor), &studies).unwrap();
+            posts.extend(more);
+            cursor = next;
+        }
+        for post in posts {
+            println!(
+                "{:?} | {} | {} | files: {}",
+                post.hidden(&studies, Some(2024)),
+                post.topic,
+                post.title.chars().take(60).collect::<String>(),
+                post.files.chars().take(70).collect::<String>()
+            );
         }
     }
 
     #[test]
     #[ignore = "reads the school site"]
     fn live_article_body() {
-        let posts = fetch(1).unwrap();
+        let (posts, _) = fetch_batch(None, &Studies::default()).unwrap();
         for post in posts.iter().take(5) {
             println!(
                 "{} | {} | {} chars",
@@ -2085,6 +1855,7 @@ mod tests {
         assert_eq!(saved[0].topic, posts[0].topic);
         assert_eq!(saved[0].date, posts[0].date);
         assert_eq!(saved[0].link, posts[0].link);
+        assert_eq!(saved[0].origin, "hcmus");
         assert!(unpack(&bytes[..bytes.len() / 2]).is_empty());
         let bad = String::from_utf8(bytes)
             .unwrap()
@@ -2098,27 +1869,53 @@ mod tests {
         let feed = |slug: &str| parse(&SAMPLE.replace("/tin/", slug));
         app.news.posts = feed("/old/").unwrap();
         app.news.posts.extend(feed("/older/").unwrap());
-        let _ = app.news_action(Action::Loaded(1, Err(NETWORK)));
+        let g = app.news.fetch_gen;
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: true,
+            result: Err(NETWORK),
+        });
         assert_eq!(app.news.posts.len(), 2);
-        let _ = app.news_action(Action::Loaded(1, feed("/new/")));
-        let _ = app.news_action(Action::Loaded(2, Err(NETWORK)));
-        assert_eq!(app.news.posts.len(), 3);
-        assert_eq!(app.news.retry, 2);
+        assert!(app.news.retry_initial);
+        let mut refresh_posts = feed("/new/").unwrap();
         let updated = SAMPLE.replace("/tin/", "/old/").replace("FIT", "Updated");
-        let _ = app.news_action(Action::Loaded(2, parse(&updated)));
+        refresh_posts.extend(parse(&updated).unwrap());
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: true,
+            result: Ok((refresh_posts, sources::FeedCursor::has_more_for_test())),
+        });
+        assert_eq!(app.news.posts.len(), 2);
+        assert_eq!(app.news.batches, 1);
         assert!(!app.news.end);
         assert_eq!(app.news.posts[1].title, "Updated & HCMUS");
-        let _ = app.news_action(Action::Loaded(3, feed("/third/")));
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Err(NETWORK),
+        });
+        assert_eq!(app.news.posts.len(), 2);
+        assert!(!app.news.retry_initial);
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Ok((feed("/third/").unwrap(), sources::FeedCursor::exhausted())),
+        });
         assert_eq!(app.news.posts.len(), 3);
         assert!(app.news.posts[2].link.ends_with("/third/"));
-        let _ = app.news_action(Action::Loaded(1, Ok(vec![])));
+        assert!(app.news.end);
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: true,
+            result: Ok((vec![], sources::FeedCursor::exhausted())),
+        });
         assert!(app.news.posts.is_empty());
         assert!(app.news.end);
     }
 
     #[test]
-    fn cache_discards_posts_beyond_the_latest_thirty() {
-        let posts: Vec<_> = (0..40)
+    fn cache_discards_posts_beyond_sixty_and_bookmarks_cap_at_thirty() {
+        let posts: Vec<_> = (0..75)
             .map(|i| {
                 parse(&SAMPLE.replace("/tin/", &format!("/post-{i}/")))
                     .unwrap()
@@ -2126,8 +1923,21 @@ mod tests {
             })
             .collect();
         let saved = unpack(&pack(&posts));
-        assert_eq!(saved.len(), 30);
-        assert_eq!(saved.last().unwrap().link, posts[29].link);
+        assert_eq!(saved.len(), CACHE_LIMIT);
+        assert_eq!(saved.last().unwrap().link, posts[CACHE_LIMIT - 1].link);
+
+        let mut app = App::new(true).0;
+        app.news.posts = posts;
+        for i in 0..SAVED_LIMIT {
+            let link = app.news.posts[i].link.clone();
+            let _ = app.news_action(Action::Bookmark(link));
+            assert!(app.news.preference_error.is_none());
+        }
+        assert_eq!(app.news.saved.len(), SAVED_LIMIT);
+        let extra = app.news.posts[SAVED_LIMIT].link.clone();
+        let _ = app.news_action(Action::Bookmark(extra));
+        assert_eq!(app.news.saved.len(), SAVED_LIMIT);
+        assert!(app.news.preference_error.is_some());
     }
 
     #[test]
@@ -2146,25 +1956,49 @@ mod tests {
     }
 
     #[test]
-    fn one_screen_at_a_time_even_offline_and_after_filtering() {
+    fn infinite_scroll_reveals_locally_without_duplicates_and_search_stays_local() {
         let mut app = App::new(true).0;
         let _ = app.update(Msg::Section(NEWS));
         app.width = 640.;
-        let mut posts = vec![parse(SAMPLE).unwrap().remove(0); CACHE_LIMIT];
-        posts.last_mut().unwrap().title = "Thông tin đặc biệt".into();
-        app.news.posts = unpack(&pack(&posts));
         app.height = 460.;
+        let mut posts: Vec<_> = (0..CACHE_LIMIT)
+            .map(|i| {
+                parse(&SAMPLE.replace("/tin/", &format!("/post-{i}/")))
+                    .unwrap()
+                    .remove(0)
+            })
+            .collect();
+        posts.last_mut().unwrap().title = "Thông tin đặc biệt".into();
+        posts.last_mut().unwrap().words = words("Thông tin đặc biệt");
+        app.news.posts = unpack(&pack(&posts));
         let page = app.news_rows();
         let shown = page.posts.len();
+        assert_eq!(shown, NEWS_PAGE_SIZE);
         assert_eq!(page.total, CACHE_LIMIT);
-        app.height = 820.;
-        assert!(shown > 0 && shown < app.news_rows().posts.len());
-        app.height = 460.;
-        let _ = app.news_action(Action::More {
+
+        // Threshold > 300px ignored.
+        let _ = app.news_action(Action::Scroll {
             shown,
-            fetch: false,
+            batches: 0,
+            remaining: 301.,
         });
-        assert!(app.news_rows().posts.len() > shown);
+        assert_eq!(app.news_rows().posts.len(), shown);
+
+        // Near bottom reveals the next 20 items cleanly.
+        let _ = app.news_action(Action::Scroll {
+            shown,
+            batches: 0,
+            remaining: 150.,
+        });
+        assert_eq!(app.news_rows().posts.len(), shown + NEWS_PAGE_SIZE);
+        // Duplicate scroll frame with stale shown count is ignored.
+        let _ = app.news_action(Action::Scroll {
+            shown,
+            batches: 0,
+            remaining: 120.,
+        });
+        assert_eq!(app.news_rows().posts.len(), shown + NEWS_PAGE_SIZE);
+
         assert_eq!(app.row_alpha(1., shown - 1), 1.);
         let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(150)));
         if motion_allowed() {
@@ -2172,6 +2006,7 @@ mod tests {
         }
         assert_eq!(app.row_alpha(1., shown) < 1., motion_allowed());
         assert!(!app.news.loading);
+
         let _ = app.update(Msg::Search("dac biet".into()));
         assert_eq!(app.news_rows().posts[0].0.title, "Thông tin đặc biệt");
         // A word that is only in the article text or in an attached file's name still finds it.
@@ -2195,14 +2030,14 @@ mod tests {
         }
         let _ = app.update(Msg::Search(String::new()));
         assert_eq!(app.news_rows().posts.len(), shown);
-        let _ = app.news_action(Action::More {
+        let _ = app.news_action(Action::Scroll {
             shown,
-            fetch: false,
+            batches: 0,
+            remaining: 150.,
         });
+        assert_eq!(app.news_rows().posts.len(), shown + NEWS_PAGE_SIZE);
         let _ = app.news_action(Action::Topic(Some(TOPICS[1])));
         assert_eq!(app.news_rows().posts.len(), shown);
-        app.news.posts[0].title = "Tiêu đề rất dài ".repeat(30);
-        assert_eq!(app.news_rows().posts.len(), 1);
     }
 
     #[test]
@@ -2212,9 +2047,10 @@ mod tests {
         app.studies.faculty = Some(FACULTIES[0]);
         app.studies.program = Some(TALENT);
         app.news.checked = true;
-        app.news.page = INITIAL_PAGES;
-        app.news.posts = vec![parse(SAMPLE).unwrap().remove(0); CACHE_LIMIT];
-        for post in &mut app.news.posts[..3] {
+        app.news.batches = 1;
+        app.news.cursor = Some(sources::FeedCursor::has_more_for_test());
+        app.news.posts = vec![parse(SAMPLE).unwrap().remove(0); 30];
+        for post in &mut app.news.posts[..4] {
             post.topic = TOPICS[0];
         }
         app.news.fresh = app.news.posts.len();
@@ -2225,20 +2061,58 @@ mod tests {
         assert!(!app.news.loading);
         let _ = app.update(Msg::Resize(Size::new(1000., 780.)));
         assert!(app.news.loading);
-        let _ = app.news_action(Action::Loaded(
-            4,
-            parse(&SAMPLE.replace("/tin/", "/other/")),
-        ));
+        let g = app.news.fetch_gen;
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Ok((
+                parse(&SAMPLE.replace("/tin/", "/other/")).unwrap(),
+                sources::FeedCursor::has_more_for_test(),
+            )),
+        });
         assert!(app.news.loading);
         let _ = app.news_action(Action::Topic(Some(TOPICS[1])));
-        let _ = app.news_action(Action::Loaded(5, parse(&SAMPLE.replace("/tin/", "/next/"))));
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Ok((
+                parse(&SAMPLE.replace("/tin/", "/next/")).unwrap(),
+                sources::FeedCursor::has_more_for_test(),
+            )),
+        });
         assert!(!app.news.loading);
         let _ = app.news_action(Action::Topic(Some(TOPICS[0])));
         assert!(app.news.loading);
-        let _ = app.news_action(Action::Loaded(6, Err(NETWORK)));
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Err(NETWORK),
+        });
         assert!(!app.news.loading);
-        assert_eq!(app.news.retry, 6);
-        let _ = app.news_action(Action::Loaded(6, Ok(vec![])));
+        assert!(!app.news.retry_initial);
+        let _ = app.news_action(Action::Retry);
+        assert!(app.news.loading);
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Ok((vec![], sources::FeedCursor::has_more_for_test())),
+        });
+        assert!(app.news.loading);
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Ok((vec![], sources::FeedCursor::has_more_for_test())),
+        });
+        assert_eq!(app.news.batches, AUTO_FILL_MAX_BATCHES);
+        // Stops auto-filling once AUTO_FILL_MAX_BATCHES is reached.
+        assert!(!app.news.loading);
+        let _ = app.news_action(Action::FetchMore);
+        assert!(app.news.loading);
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Ok((vec![], sources::FeedCursor::exhausted())),
+        });
         assert!(!app.news.loading);
         assert!(app.news.end);
     }
@@ -2249,16 +2123,584 @@ mod tests {
         let _ = app.update(Msg::Section(NEWS));
         let _ = app.update(Msg::Search("hcmus".into()));
         assert_eq!(app.suggestion, None);
-        let _ = app.news_action(Action::Loaded(1, parse(SAMPLE)));
-        let _ = app.news_action(Action::Loaded(2, Err(NETWORK)));
+        let g = app.news.fetch_gen;
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: true,
+            result: Ok((parse(SAMPLE).unwrap(), sources::FeedCursor::has_more_for_test())),
+        });
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Err(NETWORK),
+        });
         assert_eq!(app.news.posts.len(), 1);
-        assert_eq!(app.news.retry, 2);
-        let _ = app.news_action(Action::Loaded(2, parse(SAMPLE)));
+        assert!(!app.news.retry_initial);
+        let _ = app.news_action(Action::Loaded {
+            generation: g,
+            reset: false,
+            result: Ok((parse(SAMPLE).unwrap(), sources::FeedCursor::exhausted())),
+        });
         assert_eq!(app.news.posts.len(), 1);
         assert!(app.news.end);
+        let stale_gen = app.news.fetch_gen;
         app.news.invalidate_profile();
+        let _ = app.news_action(Action::Loaded {
+            generation: stale_gen,
+            reset: true,
+            result: Ok((
+                parse(&SAMPLE.replace("/tin/", "/stale/")).unwrap(),
+                sources::FeedCursor::exhausted(),
+            )),
+        });
+        assert_eq!(app.news.posts.len(), 1);
         let _ = app.news_action(Action::Intake(0, Ok(Some(2024))));
         assert!(app.news.year.is_none());
         assert_eq!(preferences("news", "date").0, NEWS);
+    }
+
+    #[test]
+    fn cursor_pagination_urls_and_parser_cursors() {
+        let wp_spec = sources::SourceSpec {
+            origin: "hcmus",
+            kind: sources::Kind::WpJson,
+            url: "https://hcmus.edu.vn/wp-json/wp/v2/posts?categories=3&per_page=2&_fields=date,link,title,content",
+            limit: 2,
+            timeout_secs: 10,
+            paginated: true,
+            force_jobs: false,
+        };
+        assert_eq!(
+            sources::source_url_for(wp_spec, &sources::SourceCursor::Initial).as_deref(),
+            Some(wp_spec.url)
+        );
+        assert_eq!(
+            sources::source_url_for(
+                wp_spec,
+                &sources::SourceCursor::BeforeTimestamp("2026-12-10T08:00:00+07:00".into()),
+            )
+            .as_deref(),
+            Some("https://hcmus.edu.vn/wp-json/wp/v2/posts?categories=3&per_page=2&_fields=date,link,title,content&before=2026-12-10T08:00:00%2B07:00")
+        );
+        assert!(sources::source_url_for(wp_spec, &sources::SourceCursor::Exhausted).is_none());
+
+        let chem_spec = sources::SourceSpec {
+            origin: "hoa",
+            kind: sources::Kind::ChemJson,
+            url: "https://chemistry.hcmus.edu.vn/api/blog-posts?size=10&sort=id,desc",
+            limit: 10,
+            timeout_secs: 10,
+            paginated: true,
+            force_jobs: false,
+        };
+        assert_eq!(
+            sources::source_url_for(chem_spec, &sources::SourceCursor::LessThanId(30101)).as_deref(),
+            Some("https://chemistry.hcmus.edu.vn/api/blog-posts?size=10&sort=id,desc&id.lessThan=30101")
+        );
+
+        let ctsv_spec = sources::SourceSpec {
+            origin: "ctsv",
+            kind: sources::Kind::CtsvJson,
+            url: "https://ctsv.hcmus.edu.vn/api/news",
+            limit: 10,
+            timeout_secs: 10,
+            paginated: true,
+            force_jobs: false,
+        };
+        assert_eq!(
+            sources::source_url_for(
+                ctsv_spec,
+                &sources::SourceCursor::CtsvPage {
+                    next_page: 2,
+                    total_pages: 5,
+                },
+            )
+            .as_deref(),
+            Some("https://ctsv.hcmus.edu.vn/api/news?page=2&limit=10")
+        );
+
+        let wp_json = r#"[
+            {"date":"2026-12-15T10:00:00","link":"https://hcmus.edu.vn/p1/","title":{"rendered":"Tin 1"},"content":{"rendered":"<p>Noi dung 1</p>"}},
+            {"date":"2026-12-10T07:30:00","link":"https://hcmus.edu.vn/p2/","title":{"rendered":"Tin 2"},"content":{"rendered":"<p>Noi dung 2</p>"}}
+        ]"#;
+        let (wp_posts, oldest_ts, raw_len) =
+            sources::parse_wp_json_with_cursor(wp_json, "hcmus", false).unwrap();
+        assert_eq!(wp_posts.len(), 2);
+        assert_eq!(raw_len, 2);
+        assert_eq!(oldest_ts.as_deref(), Some("2026-12-10T07:30:00"));
+
+        let chem_json = r#"[
+            {"id":30120,"blogPostSlug":"a","blogPostTitleVi":"Hoa 1","timeToPublish":"2026-12-12T00:00:00Z","blogPostDescriptionVi":"Mo ta"},
+            {"id":30101,"blogPostSlug":"b","blogPostTitleVi":"Hoa 2","timeToPublish":"2026-12-08T00:00:00Z","blogPostDescriptionVi":"Mo ta 2"}
+        ]"#;
+        let (chem_posts, min_id, chem_raw) =
+            sources::parse_chem_json_with_cursor(chem_json, false).unwrap();
+        assert_eq!(chem_posts.len(), 2);
+        assert_eq!(chem_raw, 2);
+        assert_eq!(min_id, Some(30101));
+
+        let ctsv_json = r#"{
+            "meta":{"total":15,"page":1,"limit":10,"totalPages":3},
+            "data":[
+                {"categoryId":10,"slug":"sdh","title":"Thac si","createdAt":"2026-12-14T00:00:00Z","content":"abc"},
+                {"categoryId":1,"slug":"hb","title":"Hoc bong DH","createdAt":"2026-12-13T00:00:00Z","content":"<p>Sinh vien</p>","attachments":[{"fileName":"ds-K2024.pdf"}]}
+            ]
+        }"#;
+        let (ctsv_posts, total_pages, ctsv_raw) =
+            sources::parse_ctsv_json_with_cursor(ctsv_json).unwrap();
+        assert_eq!(total_pages, 3);
+        assert_eq!(ctsv_raw, 2);
+        assert_eq!(ctsv_posts.len(), 1);
+        assert_eq!(ctsv_posts[0].files, "ds k2024 pdf");
+
+        let phys_json = r#"{
+            "hasMore":true,
+            "items":[{"slug":"vat-ly-1","title":{"vi":"Thong bao vat ly"},"publishedAt":"2026-12-11T00:00:00Z","excerpt":{"vi":"Tom tat"}}]
+        }"#;
+        let (phys_posts, has_more, phys_raw) =
+            sources::parse_phys_json_with_cursor(phys_json, false).unwrap();
+        assert!(has_more);
+        assert_eq!(phys_raw, 1);
+        assert_eq!(phys_posts[0].origin, "vatly");
+    }
+
+    #[test]
+    fn multi_host_links_html_entities_and_balanced_content() {
+        for host in sources::ALLOWED_HOSTS {
+            let link = format!("https://{host}/thong-bao/test");
+            assert_eq!(sources::school_link(&link).as_deref(), Some(link.as_str()));
+        }
+        assert!(sources::school_link("http://fit.hcmus.edu.vn/a").is_none());
+        assert!(sources::school_link("https://evil.example.org/a").is_none());
+        assert!(sources::school_link("https://me@hcmus.edu.vn/a").is_none());
+        assert!(sources::school_link("https://hcmus.edu.vn:8443/a").is_none());
+
+        assert_eq!(
+            sources::unescape_html("K&#x1EBF; ho&#7841;ch &ecirc; &agrave; &ndash; 2026"),
+            "Kế hoạch ê à – 2026"
+        );
+
+        let vlhn_html = r#"<html><body>
+            <div itemprop="articleBody"><div class="inner"><p>Thông báo thực tập đại học</p></div></div>
+            <div class="sidebar"><h4>Bảo vệ luận án tiến sĩ</h4></div>
+        </body></html>"#;
+        let body = plain(sources::extract_content(vlhn_html));
+        assert!(body.contains("Thông báo thực tập đại học"), "{body}");
+        assert!(!body.contains("tiến sĩ"), "{body}");
+
+        for &f in &FACULTIES {
+            let specs = sources::specs_for(&Studies {
+                faculty: Some(f),
+                major: None,
+                program: Some(STANDARD),
+            });
+            assert!(specs.iter().any(|s| s.origin == f.key), "{}", f.key);
+            assert!(specs.iter().any(|s| s.origin == "ktdbcl"));
+        }
+        let fit_std = sources::specs_for(&Studies {
+            faculty: Some(FACULTIES[0]),
+            major: None,
+            program: Some(STANDARD),
+        });
+        assert!(!fit_std.iter().any(|s| s.origin == "ctda"));
+        let fit_en = sources::specs_for(&Studies {
+            faculty: Some(FACULTIES[0]),
+            major: None,
+            program: Some(ENGLISH),
+        });
+        assert!(fit_en.iter().any(|s| s.origin == "ctda"));
+        assert!(!fit_en.iter().any(|s| s.url.contains("thong-bao-he-chinh-quy")));
+
+        let chem_1 = sources::specs_for(&Studies {
+            faculty: Some(FACULTIES[5]),
+            major: Some(FACULTIES[5].majors[0]),
+            program: Some(STANDARD),
+        });
+        assert!(chem_1.iter().any(|s| s.url.contains("1603")));
+        let phys_ocean = sources::specs_for(&Studies {
+            faculty: Some(FACULTIES[2]),
+            major: Some(FACULTIES[2].majors[5]),
+            program: Some(STANDARD),
+        });
+        assert!(phys_ocean
+            .iter()
+            .any(|s| s.url.contains("oceanology") && s.timeout_secs == 2));
+    }
+
+    #[test]
+    fn upgraded_undergrad_filters_and_jobs_topic() {
+        let make = |title: &str, body: &str, origin: &str, topic_str: &'static str| Post {
+            title: title.into(),
+            link: "https://hcmus.edu.vn/test/".into(),
+            date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
+            topic: topic_str,
+            words: words(title),
+            tags: words(title),
+            body: words(body),
+            source: String::new(),
+            files: String::new(),
+            fetched: 0,
+            origin: origin.into(),
+        };
+        let std_cntt = Studies {
+            faculty: Some(FACULTIES[0]),
+            major: Some(FACULTIES[0].majors[4]), // Trí tuệ nhân tạo
+            program: Some(STANDARD),
+        };
+        assert_eq!(
+            make("Tuyển viên chức giảng viên năm 2026", "", "hcmus", TOPICS[3])
+                .hidden(&std_cntt, Some(2024)),
+            Some("Viên chức & giảng viên")
+        );
+        assert_eq!(
+            make("Tuyển sinh trình độ thạc sĩ đợt 2", "", "hcmus", TOPICS[0])
+                .hidden(&std_cntt, Some(2024)),
+            Some("Sau đại học")
+        );
+        assert_eq!(
+            make(
+                "Thông báo chuyển tiếp sinh viên đại học lên thạc sĩ",
+                "",
+                "cntt",
+                TOPICS[0]
+            )
+            .hidden(&std_cntt, Some(2023)),
+            None
+        );
+        assert_eq!(
+            make("Thời khóa biểu HK1", "", "ctda", TOPICS[0]).hidden(&std_cntt, Some(2024)),
+            Some("Chương trình khác")
+        );
+        assert_eq!(
+            make("Trang bị công nghệ tiên tiến cho phòng lab", "", "hcmus", TOPICS[4])
+                .hidden(&std_cntt, Some(2024)),
+            None
+        );
+        assert_eq!(
+            make("Học phí Chương trình Tiên tiến", "", "hcmus", TOPICS[1])
+                .hidden(&std_cntt, Some(2024)),
+            Some("Chương trình khác")
+        );
+        let toan = Studies {
+            faculty: Some(FACULTIES[1]),
+            major: Some(FACULTIES[1].majors[0]), // Toán học
+            program: Some(STANDARD),
+        };
+        assert_eq!(
+            make("Đăng ký chuyên ngành Khoa học Dữ liệu", "", "toan", TOPICS[0])
+                .hidden(&toan, Some(2024)),
+            Some("Khác ngành")
+        );
+        assert_eq!(
+            make(
+                "Ngày hội việc làm công nghệ",
+                "dành cho sinh viên từ năm 3 trở lên",
+                "cntt",
+                TOPICS[5],
+            )
+            .hidden(&std_cntt, Some(2026)),
+            None
+        );
+        assert_eq!(
+            topic(&words("Công ty ABC tuyển dụng thực tập sinh AI Intern 2026")),
+            TOPICS[5]
+        );
+        let mut balanced = crate::alerts::Preferences::default();
+        balanced.preset(crate::alerts::Mode::Balanced);
+        let mut full = crate::alerts::Preferences::default();
+        full.preset(crate::alerts::Mode::Full);
+        let job_post = make("Tuyển thực tập sinh", "", "cntt", TOPICS[5]);
+        assert!(!wanted(&job_post, &balanced, &std_cntt, Some(2026)));
+        assert!(wanted(&job_post, &full, &std_cntt, Some(2026)));
+
+        let lang_reg = "Quy định về việc học ngoại ngữ và chuẩn trình độ ngoại ngữ khi tốt nghiệp đại học";
+        let reg_topic = topic(&words(lang_reg));
+        assert_eq!(reg_topic, TOPICS[0]);
+        assert_eq!(
+            make(lang_reg, "", "hcmus", reg_topic).hidden(&std_cntt, Some(2025)),
+            None
+        );
+        assert_eq!(
+            make(
+                "Buổi phỏng vấn ứng viên bậc Thạc sĩ và Tiến sĩ",
+                "giữa Đại học Houston và sinh viên, học viên Trường ĐH KHTN",
+                "dtvt",
+                TOPICS[4],
+            )
+            .hidden(&std_cntt, Some(2024)),
+            None
+        );
+        assert_eq!(
+            make(
+                "Học bổng Tiến sĩ toàn phần",
+                "tuyển các bạn sinh viên muốn apply Đã hoàn thành bằng Thạc sĩ",
+                "vatlieu",
+                TOPICS[1],
+            )
+            .hidden(&std_cntt, Some(2024)),
+            Some("Sau đại học")
+        );
+        assert_eq!(
+            make(
+                "Học bổng Thắp sáng ước mơ",
+                "đối với sinh viên năm 2 trở lên điều kiện đối với sinh viên năm 1",
+                "diachat",
+                TOPICS[1],
+            )
+            .hidden(&std_cntt, Some(2026)),
+            None
+        );
+        assert_eq!(
+            make(
+                "Chương trình trao đổi sinh viên",
+                "chi phí lưu trú và văn hóa toàn cầu tại đại học khoa học tự nhiên",
+                "hcmus",
+                TOPICS[4],
+            )
+            .hidden(&std_cntt, Some(2024)),
+            None
+        );
+
+        let mut b03 = make(
+            "Quyết định về chuẩn trình độ ngoại ngữ",
+            "Áp dụng từ khóa tuyển năm 2026.",
+            "hcmus",
+            TOPICS[0],
+        );
+        b03.files = "QD-2464_QD-chuan-NN-2026_DT_TN-1.pdf QD-2465_QD-chuan-NN-2026_de-an-cac-nganh_tru-CNTT-1.pdf QD-2466_QD-chuan-NN-2026_CNTT-TCTA-1.pdf QD-2467_QD-chuan-NN-2026_KHMT_TT-1.pdf".into();
+        for program in [STANDARD, TALENT, CLC, VIET_PHAP, ENGLISH, ADVANCED] {
+            let mut profile = std_cntt;
+            profile.program = Some(program);
+            assert_eq!(b03.hidden(&profile, Some(2024)), None, "{program:?}");
+        }
+
+        let mut b04 = make(
+            "Thông báo chương trình trao đổi sinh viên",
+            "Thời gian: từ tháng 01/2027 đến tháng 05/2027. Điều kiện: Đang là sinh viên năm cuối hoặc năm áp cuối trong thời gian trao đổi",
+            "hcmus",
+            TOPICS[4],
+        );
+        b04.date = NaiveDate::from_ymd_opt(2026, 7, 27).unwrap();
+        assert_eq!(b04.hidden(&std_cntt, Some(2024)), None);
+        assert_eq!(b04.hidden(&std_cntt, Some(2025)), Some("Khóa khác"));
+    }
+
+    #[test]
+    #[ignore = "reads LUMUS_VALIDATION_DIR dataset"]
+    fn validation_regression() {
+        let Ok(dir) = std::env::var("LUMUS_VALIDATION_DIR") else {
+            panic!("set LUMUS_VALIDATION_DIR to run validation_regression");
+        };
+        let dir = std::path::Path::new(&dir);
+        let docs_val: Vec<serde_json::Value> =
+            serde_json::from_slice(&fs::read(dir.join("blind_meta.json")).unwrap()).unwrap();
+        let posts: std::collections::BTreeMap<String, Post> = docs_val
+            .into_iter()
+            .map(|d| {
+                let id = d["id"].as_str().unwrap().to_owned();
+                let title = d["title"].as_str().unwrap_or_default().to_owned();
+                let raw_files = d["files"].as_str().unwrap_or_default();
+                let body = words(&format!("{raw_files} {}", d["body"].as_str().unwrap_or_default()));
+                let origin = d["source"].as_str().unwrap_or("hcmus").to_owned();
+                let mut p = Post {
+                    words: words(&title),
+                    tags: words(&title),
+                    title,
+                    link: d["url"].as_str().unwrap_or_default().to_owned(),
+                    date: d["date"]
+                        .as_str()
+                        .unwrap()
+                        .parse()
+                        .unwrap(),
+                    topic: "Tin chung",
+                    body,
+                    source: String::new(),
+                    files: words(raw_files),
+                    fetched: 0,
+                    origin,
+                };
+                p.classify();
+                (id, p)
+            })
+            .collect();
+
+        let in_profile_feed = |origin: &str, studies: &Studies| -> bool {
+            origin == "hcmus"
+                || (origin == "ctda"
+                    && studies.faculty.is_some_and(|f| f.key == "cntt")
+                    && !matches!(studies.program, Some(STANDARD | TALENT)))
+                || studies.faculty.is_some_and(|f| f.key == origin)
+        };
+
+        let eval_set = |prof_file: &str, label_file: &str| -> (f64, f64, f64) {
+            let prof_txt = fs::read_to_string(dir.join(prof_file)).unwrap();
+            let prof_txt = prof_txt.strip_prefix('\u{feff}').unwrap_or(&prof_txt);
+            let mut profiles = std::collections::BTreeMap::new();
+            for line in prof_txt.lines().skip(1).filter(|l| !l.trim().is_empty()) {
+                let cols: Vec<_> = line.split(',').map(|s| s.trim_matches(['"', '\r'])).collect();
+                let id = cols[0].to_owned();
+                let fkey = cols[1];
+                let major_name = cols[3];
+                let prog_code = cols[4];
+                let year: i32 = cols[6].parse().unwrap();
+                let faculty = FACULTIES.into_iter().find(|f| f.key == fkey).unwrap();
+                let major = faculty.majors.iter().copied().find(|(n, _)| *n == major_name);
+                let program = Some(match prog_code {
+                    "S" => STANDARD,
+                    "T" => ENGLISH,
+                    "A" => ADVANCED,
+                    "N" => TALENT,
+                    "C" => CLC,
+                    "V" => VIET_PHAP,
+                    other => panic!("unknown program code {other}"),
+                });
+                profiles.insert(
+                    id,
+                    (
+                        Studies {
+                            faculty: Some(faculty),
+                            major,
+                            program,
+                        },
+                        year,
+                    ),
+                );
+            }
+            let lbl_txt = fs::read_to_string(dir.join(label_file)).unwrap();
+            let lbl_txt = lbl_txt.strip_prefix('\u{feff}').unwrap_or(&lbl_txt);
+            let mut lines = lbl_txt.lines().filter(|l| !l.trim().is_empty());
+            let header: Vec<_> = lines
+                .next()
+                .unwrap()
+                .split(',')
+                .map(|s| s.trim_matches(['"', '\r']))
+                .collect();
+            let mut stats = [(0usize, 0usize, 0usize); 3]; // 0=central, 1=in_feed, 2=all_routed
+            for line in lines {
+                let cols: Vec<_> = line.split(',').map(|s| s.trim_matches(['"', '\r'])).collect();
+                let post = &posts[cols[0]];
+                let is_central = post.origin == "hcmus" || post.origin == "ctda";
+                for (pid, val) in header[1..].iter().zip(&cols[1..]) {
+                    let (studies, year) = &profiles[*pid];
+                    let truth_keep = *val == "1";
+                    let in_feed = in_profile_feed(&post.origin, studies);
+                    let visible = post.hidden(studies, Some(*year)).is_none();
+                    let routed = in_feed && visible;
+                    let mut record = |slot: usize, pred: bool| match (pred, truth_keep) {
+                        (true, true) => stats[slot].0 += 1,
+                        (true, false) => stats[slot].1 += 1,
+                        (false, true) => stats[slot].2 += 1,
+                        (false, false) => {}
+                    };
+                    if is_central {
+                        record(0, visible);
+                    }
+                    if in_feed {
+                        record(1, visible);
+                    }
+                    record(2, routed);
+                }
+            }
+            let report = |name: &str, (tp, fp, fn_): (usize, usize, usize)| -> f64 {
+                let p = tp as f64 / (tp + fp).max(1) as f64;
+                let r = tp as f64 / (tp + fn_).max(1) as f64;
+                let f1 = if tp + fp + fn_ == 0 {
+                    0.0
+                } else {
+                    2.0 * tp as f64 / (2 * tp + fp + fn_) as f64
+                };
+                println!("{label_file} [{name}]: TP={tp} FP={fp} FN={fn_} P={p:.4} R={r:.4} F1={f1:.4}");
+                f1
+            };
+            (
+                report("central", stats[0]),
+                report("in_feed", stats[1]),
+                report("all_routed", stats[2]),
+            )
+        };
+
+        let (c32, f32, _) = eval_set("archive/opt-ten/profiles.csv", "blind_labels_32.csv");
+        let (cu, fu, _) = eval_set("profiles_unseen.csv", "blind_labels_unseen.csv");
+        assert!(c32 >= 0.85, "central_32={c32}");
+        assert!(f32 >= 0.85, "in_feed_32={f32}");
+        assert!(cu >= 0.85, "central_unseen={cu}");
+        assert!(fu >= 0.85, "in_feed_unseen={fu}");
+    }
+
+    #[test]
+    #[ignore = "reads live school websites"]
+    fn live_multi_source_smoke() {
+        let cases = [
+            (
+                "cntt-std",
+                Studies {
+                    faculty: Some(FACULTIES[0]),
+                    major: None,
+                    program: Some(STANDARD),
+                },
+            ),
+            (
+                "cntt-en",
+                Studies {
+                    faculty: Some(FACULTIES[0]),
+                    major: None,
+                    program: Some(ENGLISH),
+                },
+            ),
+            (
+                "hoa",
+                Studies {
+                    faculty: Some(FACULTIES[5]),
+                    major: Some(FACULTIES[5].majors[0]),
+                    program: Some(STANDARD),
+                },
+            ),
+            (
+                "vatly",
+                Studies {
+                    faculty: Some(FACULTIES[2]),
+                    major: Some(FACULTIES[2].majors[0]),
+                    program: Some(STANDARD),
+                },
+            ),
+            (
+                "toan",
+                Studies {
+                    faculty: Some(FACULTIES[1]),
+                    major: None,
+                    program: Some(STANDARD),
+                },
+            ),
+        ];
+        for (name, studies) in cases {
+            let t0 = Instant::now();
+            let (b1, cur1) = fetch_batch(None, &studies).unwrap();
+            let ms1 = t0.elapsed().as_millis();
+            assert!(!b1.is_empty(), "{name} batch 1 empty");
+            let seen1: std::collections::BTreeSet<_> = b1.iter().map(|p| p.link.as_str()).collect();
+            let t1 = Instant::now();
+            let (b2, _cur2) = fetch_batch(Some(&cur1), &studies).unwrap();
+            let ms2 = t1.elapsed().as_millis();
+            for p in &b2 {
+                assert!(!seen1.contains(p.link.as_str()), "{name} duplicate {}", p.link);
+            }
+            if !b2.is_empty() {
+                assert!(
+                    b1.last().unwrap().date >= b2[0].date,
+                    "{name} out of order: {:?} < {:?}",
+                    b1.last().unwrap().date,
+                    b2[0].date
+                );
+            }
+            println!(
+                "{name}: batch1={} posts ({}ms) [{}..{}], batch2={} posts ({}ms)",
+                b1.len(),
+                ms1,
+                b1.last().unwrap().date,
+                b1[0].date,
+                b2.len(),
+                ms2
+            );
+        }
     }
 }

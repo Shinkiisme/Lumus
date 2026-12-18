@@ -1624,7 +1624,7 @@ impl App {
             Msg::Faculty(_) | Msg::Major(_) | Msg::Program(_) => {
                 self.picker = None;
                 let before = self.sites();
-                let profile = (self.studies.faculty, self.studies.program);
+                let profile = self.studies;
                 let dir = platform::config_dir();
                 match msg {
                     Msg::Faculty(f) if self.studies.faculty != Some(f) => {
@@ -1654,7 +1654,7 @@ impl App {
                     }
                     _ => {}
                 }
-                let changed = profile != (self.studies.faculty, self.studies.program);
+                let changed = profile != self.studies;
                 if changed {
                     self.news.invalidate_profile();
                 }
@@ -2411,7 +2411,7 @@ impl App {
             self.frost = None;
         }
         self.through = None;
-        self.news.revealed = 0;
+        self.news.reset_scroll();
         let refresh = if self.section == EXAMS && self.page == Page::Agenda && self.exams.due() {
             self.exam_action(exams::Action::Retry)
         } else {
@@ -4007,14 +4007,30 @@ impl App {
         } else {
             book
         };
-        let more = if assignments && shown < rows.len() {
+        let assignments_more = if assignments && shown < rows.len() {
             self.through
+        } else {
+            None
+        };
+        let news_cursor = if news {
+            self.news_scroll_cursor()
         } else {
             None
         };
         let book_scroll = scroll(book, "book")
             .width(Fill)
-            .on_scroll(move |v| Msg::Scroll(more, v.absolute_offset_reversed().y));
+            .on_scroll(move |v| {
+                let remaining = v.absolute_offset_reversed().y;
+                if let Some((shown_n, batches)) = news_cursor {
+                    Msg::News(news::Action::Scroll {
+                        shown: shown_n,
+                        batches,
+                        remaining,
+                    })
+                } else {
+                    Msg::Scroll(assignments_more, remaining)
+                }
+            });
         let left_col: El<'_> = stack![book_scroll, bottom_fade(p.paper, self.below)]
             .width(Fill)
             .into();
@@ -5960,9 +5976,7 @@ impl App {
         ]
         .spacing(if short { 12 } else { 18 });
         if !link.is_empty() || submit.is_some() || personal_edit.is_some() {
-            let name = if link.starts_with("https://hcmus.edu.vn/")
-                || link.starts_with("https://ktdbcl.hcmus.edu.vn/")
-            {
+            let name = if news::is_school_link(link) {
                 "Mở trên trang trường"
             } else if personal_edit.is_some() {
                 "Mở liên kết"

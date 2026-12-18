@@ -21,6 +21,7 @@ pub enum Flag {
     Graduation,
     Admin,
     Events,
+    Jobs,
     General,
     Forum,
     Quiet,
@@ -34,13 +35,14 @@ pub enum Flag {
 }
 const CHANGES: [Flag; 5] = [Lessons, LessonsAuto, Moves, MovesAuto, ChangeAlert];
 use Flag::*;
-pub const TOPICS: [(Flag, &str); 7] = [
+pub const TOPICS: [(Flag, &str); 8] = [
     (Academic, "Học vụ"),
     (Scholarship, "Học bổng"),
     (Fees, "Học phí"),
     (Graduation, "Tốt nghiệp"),
     (Admin, "Rèn luyện & hành chính"),
     (Events, "Sự kiện"),
+    (Jobs, "Thực tập & việc làm"),
     (General, "Tin chung"),
 ];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,7 +101,7 @@ impl Preferences {
                 .extend([Forum, News, Academic, Scholarship, Fees, Graduation]);
         }
         if m == Mode::Full {
-            self.flags.extend([AllStudents, Admin, Events, General]);
+            self.flags.extend([AllStudents, Admin, Events, Jobs, General]);
             self.task_hours.extend([1, 6, 72]);
             self.exam_hours.extend([168, 72]);
         }

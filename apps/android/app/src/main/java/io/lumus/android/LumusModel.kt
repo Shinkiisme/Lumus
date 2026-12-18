@@ -180,6 +180,7 @@ data class UiState(
     val loading: Boolean = false,
     val examsLoading: Boolean = false,
     val newsLoading: Boolean = false,
+    val newsLoadingMore: Boolean = false,
     val message: String? = null,
     // "Thử dữ liệu mẫu": the screens show the core's sample set and nothing is saved, sent or fetched.
     val sample: Boolean = false,
@@ -201,6 +202,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private var submitSlot = 0
     private val back = ArrayDeque<Screen>()
     private var newsJob: Job? = null
+    private var newsMoreJob: Job? = null
     private var searchJob: Job? = null
     private var catalogJob: Job? = null
     private var subjectJob: Job? = null
@@ -360,11 +362,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private fun reloadProfile() {
         refreshJob?.cancel()
         examJob?.cancel()
+        newsJob?.cancel()
+        newsMoreJob?.cancel()
         catalogJob?.cancel()
         subjectJob?.cancel()
         state.update {
             it.copy(agenda = null, subjects = null, subject = null, subjectTerm = null,
-                subjectsLoading = false, exams = null)
+                subjectsLoading = false, exams = null, news = null, newsLoading = false, newsLoadingMore = false)
         }
         refresh()
         loadExams(true)
@@ -485,7 +489,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     private fun cancelActiveWork(includeGoogleAndPersonal: Boolean) {
         listOf(
-            refreshJob, examJob, newsJob, searchJob, catalogJob, subjectJob,
+            refreshJob, examJob, newsJob, newsMoreJob, searchJob, catalogJob, subjectJob,
             downloadJob, loginJob, submitJob,
         ).forEach { it?.cancel() }
         if (includeGoogleAndPersonal) {
@@ -924,36 +928,35 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun loadNews(refresh: Boolean) {
         if (sampling) return
         if (state.value.newsLoading || newsJob?.isActive == true) return
+        if (refresh) newsMoreJob?.cancel()
         val gen = sessionGen
         newsJob = viewModelScope.launch {
-            state.update { it.copy(newsLoading = true) }
+            state.update { it.copy(newsLoading = true, newsLoadingMore = false) }
             if (state.value.news == null) {
                 val cached = io { cachedNews(state.value.newsQuery) }
                 if (gen == sessionGen && cached.posts.isNotEmpty()) state.update { it.copy(news = cached) }
             }
-            var book = fetchNews { news(refresh, it) }
+            val book = fetchNews { news(refresh, it) }
             if (gen != sessionGen) return@launch
-            state.update { it.copy(news = book) }
-            // The first pages arrive one by one, as on the desktop.
-            while (book.pages in 1u until book.initial && !book.end && book.error == null) {
-                book = fetchNews { newsMore(it) }
-                if (gen != sessionGen) return@launch
-                state.update { it.copy(news = book) }
-            }
-            state.update { it.copy(newsLoading = false) }
+            state.update { it.copy(news = book, newsLoading = false) }
             syncChanges()
         }
     }
 
-    fun moreNews() = viewModelScope.launch {
-        if (blocked()) return@launch
-        if (state.value.newsLoading) return@launch
+    fun moreNews() {
+        if (blocked()) return
+        val s = state.value
+        val cur = s.news
+        if (s.newsLoading || s.newsLoadingMore || newsMoreJob?.isActive == true) return
+        if (cur == null || cur.end || cur.pages == 0u) return
         val gen = sessionGen
-        state.update { it.copy(newsLoading = true) }
-        val book = fetchNews { newsMore(it) }
-        if (gen != sessionGen) return@launch
-        state.update { it.copy(news = book, newsLoading = false) }
-        syncChanges()
+        newsMoreJob = viewModelScope.launch {
+            state.update { it.copy(newsLoadingMore = true) }
+            val book = fetchNews { newsMore(it) }
+            if (gen != sessionGen) return@launch
+            state.update { it.copy(news = book, newsLoadingMore = false) }
+            syncChanges()
+        }
     }
 
     private suspend fun fetchNews(fetch: (String) -> NewsBook): NewsBook {
@@ -1066,7 +1069,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (sampling || startingSample) return then()
         startingSample = true
         listOf(
-            refreshJob, examJob, newsJob, searchJob, catalogJob, subjectJob, calendarJob,
+            refreshJob, examJob, newsJob, newsMoreJob, searchJob, catalogJob, subjectJob, calendarJob,
             googleJob, downloadJob, changesJob, remindJob, loginJob, submitJob,
         ).forEach { it?.cancel() }
         viewModelScope.launch {
@@ -1074,7 +1077,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 val d = io { sampleData() }
                 val ahead = io { sampleLessons(java.time.LocalDate.now().toString(), 2u) }
                 val before = state.value
-                real = before.copy(loading = false, examsLoading = false, newsLoading = false, subjectsLoading = false, subjectLoading = false, tour = null)
+                real = before.copy(loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
                 realBack = back.toList()
                 back.clear()
                 samples = d
@@ -1094,7 +1097,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     /** Back to the real state, as it was. */
     fun exitSample() {
         val before = real ?: return
-        listOf(newsJob, searchJob, calendarJob).forEach { it?.cancel() }
+        listOf(newsJob, newsMoreJob, searchJob, calendarJob).forEach { it?.cancel() }
         real = null
         samples = null
         tourSample = false

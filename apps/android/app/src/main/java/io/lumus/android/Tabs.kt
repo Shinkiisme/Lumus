@@ -21,8 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -43,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,12 +56,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
@@ -565,8 +572,38 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     // The newest post meant for the student stands out, as on the desktop.
     val featured = posts.indexOfFirst { it.hidden == null }
     val side = Modifier.padding(horizontal = Gutter)
+    val listState = rememberLazyListState()
+    LaunchedEffect(
+        listState,
+        ui.newsFilter,
+        ui.newsQuery,
+        ui.newsTopic,
+        book?.pages,
+        book?.end,
+        book?.error,
+        ui.newsLoading,
+        ui.newsLoadingMore,
+        posts.size,
+    ) {
+        if (ui.newsFilter != NewsFilter.SAVED &&
+            ui.newsQuery.isBlank() &&
+            book != null &&
+            book.pages > 0u &&
+            !book.end &&
+            book.error == null &&
+            !ui.newsLoading &&
+            !ui.newsLoadingMore &&
+            (posts.size >= 4 || book.pages < 5u)
+        ) {
+            snapshotFlow {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                info.totalItemsCount > 0 && last >= info.totalItemsCount - 5
+            }.distinctUntilChanged().filter { it }.collect { model.moreNews() }
+        }
+    }
     PullToRefreshBox(isRefreshing = ui.newsLoading && book != null, onRefresh = { model.loadNews(true) }, modifier = modifier) {
-        LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
             item(key = "search") {
                 var topicsOpen by remember { mutableStateOf(false) }
                 Column(side.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -604,7 +641,15 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     }
                 }
             }
-            book?.error?.let { item(key = "error") { Box(side) { Banner(it, "Thử lại", error = true) { model.loadNews(true) } } } }
+            book?.error?.let {
+                item(key = "error") {
+                    Box(side) {
+                        Banner(it, "Thử lại", error = true) {
+                            if (book.pages == 0u) model.loadNews(true) else model.moreNews()
+                        }
+                    }
+                }
+            }
             book?.notice?.let { item(key = "notice") { Box(side) { Banner(it) } } }
             if (book == null) {
                 item(key = "loading") {
@@ -623,12 +668,36 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 if (i > 0 && i != featured && i - 1 != featured) Hairline(Modifier.padding(start = 76.dp, end = Gutter))
                 NewsRow(posts[i], i == featured, ui.newsTopic == null, model) { openLink(context, posts[i].link) }
             }
-            if (ui.newsFilter != NewsFilter.SAVED && book != null && !book.end && book.error == null) {
-                item(key = "more") {
-                    LButton(
-                        if (ui.newsLoading) "Đang tải…" else "Xem tin cũ hơn", { model.moreNews() },
-                        side.padding(top = 12.dp).fillMaxWidth(), Kind.Tint, enabled = !ui.newsLoading,
-                    )
+            if (ui.newsFilter != NewsFilter.SAVED && book != null) {
+                if (ui.newsLoadingMore) {
+                    item(key = "more-loading") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text(
+                                "Đang tải thêm tin cũ…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else if (book.end && posts.isNotEmpty()) {
+                    item(key = "end") {
+                        Text(
+                            "Đã hiển thị hết tin",
+                            Modifier.fillMaxWidth().padding(top = 12.dp),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else if (!book.end && book.error == null && posts.size < 4 && book.pages >= 5u && ui.newsQuery.isBlank()) {
+                    item(key = "more") {
+                        LButton("Tải thêm tin cũ", { model.moreNews() }, side.padding(top = 12.dp).fillMaxWidth(), Kind.Tint)
+                    }
                 }
             }
         }
