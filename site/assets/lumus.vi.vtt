@@ -1,59 +1,48 @@
 WEBVTT
 
-00:00.100 --> 00:01.940
+00:00.100 --> 00:01.300
 Tối nay nộp gì?
 
-00:02.000 --> 00:03.800
+00:01.330 --> 00:02.600
 Học ở phòng nào?
 
-00:04.180 --> 00:07.800
-Lumus gom lịch học và hạn nộp
-của sinh viên HCMUS vào một cửa sổ.
+00:02.660 --> 00:03.600
+Bao giờ thi?
 
-00:08.180 --> 00:11.830
-Tối nay có hai bài cần nộp,
-một bài lúc 21 giờ, một bài lúc 23 giờ 59.
+00:04.400 --> 00:07.600
+Lumus gom lịch học, hạn nộp và lịch thi
+của sinh viên HCMUS trong một ứng dụng.
 
-00:12.000 --> 00:15.830
-Lớp Kỹ năng mềm chuyển sang phòng E202.
-Lumus đã cập nhật theo thông báo.
+00:08.000 --> 00:11.250
+Tối nay nộp gì, mở ra là thấy.
 
-00:16.150 --> 00:19.780
-Mở bài sắp đến hạn, rồi chọn Nộp bài.
+00:11.300 --> 00:17.600
+Đổi phòng, học bù: lịch tự cập nhật.
 
-00:20.000 --> 00:23.820
-Đính kèm tệp hoặc nhập nội dung bài làm.
+00:18.000 --> 00:27.050
+Nộp bài ngay trong Lumus.
 
-00:24.000 --> 00:27.800
-Đọc lại và xác nhận trước khi gửi.
+00:27.100 --> 00:31.600
+Đọc lại kỹ, rồi mới gửi.
 
-00:28.160 --> 00:31.820
-Mở môn học để tải tài liệu theo tuần.
+00:32.000 --> 00:36.600
+Học, thi và hạn nộp trên một lịch.
 
-00:32.000 --> 00:35.900
-Học xong một môn, chọn Đánh dấu đã kết thúc.
-Bạn có thể mở lại môn sau.
+00:37.000 --> 00:39.600
+Đồng bộ sang Google Calendar.
 
-00:36.000 --> 00:39.900
-Buổi học được gỡ cả trên lịch Google đã đồng bộ.
-Lịch thi và hạn nộp vẫn còn.
+00:40.000 --> 00:43.600
+Đếm ngược tới ngày thi.
 
-00:40.080 --> 00:43.870
-Còn ba ngày nữa thi Cấu trúc dữ liệu,
-lúc 9 giờ 55 ngày 16 tháng 12.
+00:44.000 --> 00:47.600
+Tin trường, lọc theo chủ đề.
 
-00:44.000 --> 00:47.800
-Xem thông báo đăng ký học phần ở Tin trường.
+00:48.000 --> 00:51.600
+Nhắc trước hạn, kể cả khi đã đóng app.
 
-00:48.000 --> 00:51.800
-Lumus nhắc bạn trước khi đến hạn.
+00:52.000 --> 00:55.600
+Mang theo trên điện thoại.
 
-00:52.100 --> 00:55.800
-[Nhạc điện tử]
-
-00:56.040 --> 00:57.600
+00:56.300 --> 01:01.500
 Bạn lo học, Lumus lo nhớ.
-
-00:57.650 --> 00:59.860
-Tải tại lumus-app.vercel.app
-cho Windows, macOS và Linux.
+Tải tại lumus-app.vercel.app cho Windows, macOS, Linux và Android.
