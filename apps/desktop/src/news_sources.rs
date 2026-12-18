@@ -1,8 +1,11 @@
 use super::*;
+use flate2::read::GzDecoder;
 use regex_lite::Regex;
 use reqwest::Url;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read;
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::mpsc;
 
 pub(super) const ALLOWED_HOSTS: &[&str] = &[
     "hcmus.edu.vn",
@@ -809,21 +812,112 @@ pub(super) fn specs_for(studies: &Studies) -> Vec<SourceSpec> {
     out
 }
 
+const HTTP_CACHE_LIMIT: usize = 32;
+const HTTP_CACHE_BODY_LIMIT: usize = 800_000;
+
+struct HttpCacheEntry {
+    etag: Option<String>,
+    last_modified: Option<String>,
+    body: String,
+    stored_at: i64,
+}
+
+static HTTP_CACHE: LazyLock<std::sync::Mutex<HashMap<String, HttpCacheEntry>>> =
+    LazyLock::new(Default::default);
+static HTTP_CACHE_SEQ: AtomicI64 = AtomicI64::new(1);
+
+/// Decodes a response body with optional gzip decompression while enforcing `limit`.
+pub(super) fn decode_response_body(
+    reader: impl Read,
+    is_gzip: bool,
+    limit: usize,
+) -> Option<String> {
+    let mut buf = Vec::new();
+    if is_gzip {
+        let decoder = GzDecoder::new(reader.take(limit as u64 + 1));
+        decoder.take(limit as u64 + 1).read_to_end(&mut buf).ok()?;
+    } else {
+        reader.take(limit as u64 + 1).read_to_end(&mut buf).ok()?;
+    }
+    if buf.len() > limit {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+pub(super) fn http_cache_lookup(url: &str) -> Option<(Option<String>, Option<String>, String)> {
+    let cache = HTTP_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    cache
+        .get(url)
+        .map(|e| (e.etag.clone(), e.last_modified.clone(), e.body.clone()))
+}
+
+pub(super) fn http_cache_store(
+    url: &str,
+    etag: Option<String>,
+    last_modified: Option<String>,
+    body: String,
+) {
+    let mut cache = HTTP_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if !cache.contains_key(url)
+        && cache.len() >= HTTP_CACHE_LIMIT
+        && let Some(oldest_key) = cache
+            .iter()
+            .min_by_key(|(_, entry)| entry.stored_at)
+            .map(|(k, _)| k.clone())
+    {
+        cache.remove(&oldest_key);
+    }
+    cache.insert(
+        url.to_owned(),
+        HttpCacheEntry {
+            etag,
+            last_modified,
+            body,
+            stored_at: HTTP_CACHE_SEQ.fetch_add(1, Ordering::Relaxed),
+        },
+    );
+}
+
+#[cfg(all(test, not(lumus_mobile)))]
+pub(super) fn clear_http_cache() {
+    HTTP_CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 pub(super) fn get_body(
     url: &str,
     timeout_secs: u64,
     limit: usize,
     accept: &str,
 ) -> Option<(u16, String)> {
+    get_body_with_cache(url, timeout_secs, limit, accept, false)
+}
+
+fn get_body_with_cache(
+    url: &str,
+    timeout_secs: u64,
+    limit: usize,
+    accept: &str,
+    use_cache: bool,
+) -> Option<(u16, String)> {
     let client = crate::client_with_timeout(Duration::from_secs(timeout_secs)).ok()?;
     let mut current = school_link(url)?;
     for hop in 0..=1 {
         let parsed = Url::parse(&current).ok()?;
-        let response = client
+        let mut req = client
             .get(parsed.clone())
             .header(reqwest::header::ACCEPT, accept)
-            .send()
-            .ok()?;
+            .header(reqwest::header::ACCEPT_ENCODING, "gzip");
+        let cached = use_cache.then(|| http_cache_lookup(&current)).flatten();
+        if let Some((ref etag, ref last_modified, _)) = cached {
+            if let Some(etag) = etag {
+                req = req.header(reqwest::header::IF_NONE_MATCH, etag);
+            }
+            if let Some(lm) = last_modified {
+                req = req.header(reqwest::header::IF_MODIFIED_SINCE, lm);
+            }
+        }
+        let response = req.send().ok()?;
         let code = response.status().as_u16();
         if matches!(code, 301 | 302 | 307 | 308) && hop == 0 {
             let loc = response.headers().get(reqwest::header::LOCATION)?.to_str().ok()?;
@@ -831,18 +925,39 @@ pub(super) fn get_body(
             current = school_link(next.as_str())?;
             continue;
         }
+        if code == 304 {
+            return cached.map(|(_, _, body)| (200, body));
+        }
         if code == 404 || code == 400 {
             return Some((code, String::new()));
         }
         if !response.status().is_success() {
             return None;
         }
-        let mut buf = Vec::new();
-        response.take(limit as u64 + 1).read_to_end(&mut buf).ok()?;
-        if buf.len() > limit {
-            return None;
+        let header_val = |name| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let etag = header_val(reqwest::header::ETAG);
+        let last_modified = header_val(reqwest::header::LAST_MODIFIED);
+        let is_gzip = response
+            .headers()
+            .get(reqwest::header::CONTENT_ENCODING)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.to_ascii_lowercase().contains("gzip"));
+        let body = decode_response_body(response, is_gzip, limit)?;
+        if use_cache
+            && body.len() <= HTTP_CACHE_BODY_LIMIT
+            && (etag.is_some() || last_modified.is_some())
+        {
+            http_cache_store(&current, etag, last_modified, body.clone());
         }
-        return Some((code, String::from_utf8_lossy(&buf).into_owned()));
+        return Some((code, body));
     }
     None
 }
@@ -1595,6 +1710,14 @@ impl FeedCursor {
             ..Self::default()
         }
     }
+
+    #[cfg(all(test, not(lumus_mobile)))]
+    pub(super) fn with_buffered_for_test(buffered: Vec<Post>) -> Self {
+        Self {
+            buffered,
+            ..Self::default()
+        }
+    }
 }
 
 pub(super) fn source_url_for(spec: SourceSpec, cursor: &SourceCursor) -> Option<String> {
@@ -1635,7 +1758,7 @@ fn fetch_spec_cursor(
     } else {
         1_500_000
     };
-    let Some((code, body)) = get_body(&url, spec.timeout_secs, limit, accept) else {
+    let Some((code, body)) = get_body_with_cache(&url, spec.timeout_secs, limit, accept, true) else {
         return Err(NETWORK);
     };
     if code == 404
@@ -1807,37 +1930,239 @@ fn safe_count(cursor: &FeedCursor, h: Option<NaiveDate>) -> usize {
 type SpecFetchResult = Result<(Vec<(Post, bool)>, SourceCursor)>;
 type PendingItem = (&'static str, Post, bool);
 
+fn load_known_posts() -> Vec<Post> {
+    [
+        super::cache_path(),
+        platform::data_dir().join("news-front.json"),
+    ]
+    .into_iter()
+    .filter_map(|p| fs::read(p).ok())
+    .flat_map(|b| super::unpack(&b))
+    .collect()
+}
+
+fn latest_cached_post<'a>(known: &'a [Post], link: &str) -> Option<&'a Post> {
+    known
+        .iter()
+        .filter(|k| k.link == link && !k.body.is_empty())
+        .max_by_key(|k| k.fetched)
+}
+
+fn hydrate_from_cache(post: &mut Post, known: &[Post], now: i64) -> bool {
+    if post.fetched > 0 {
+        return true;
+    }
+    if let Some(old) = latest_cached_post(known, &post.link)
+        && !old.source.is_empty()
+        && old.title == post.title
+        && (0..86400).contains(&(now.saturating_sub(old.fetched)))
+    {
+        post.source.clone_from(&old.source);
+        post.body.clone_from(&old.body);
+        post.files.clone_from(&old.files);
+        post.fetched = old.fetched;
+        if post.topic != TOPICS[5] {
+            post.classify();
+        }
+        return true;
+    }
+    false
+}
+
+fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
+    if hydrate_from_cache(post, known, now) {
+        return;
+    }
+    if post.origin == "hoa"
+        && post.link.starts_with("https://chemistry.hcmus.edu.vn/blog-post/")
+    {
+        if let Some((files, body, source)) = fetch_chem_detail(&post.link) {
+            post.files = files;
+            post.body = body;
+            post.source = source;
+            post.fetched = now;
+        }
+    } else if let Some((_, html)) =
+        get_body(&post.link, 8, 1_500_000, "*/*").filter(|(c, _)| *c == 200)
+    {
+        if !date_known && let Some(d) = extract_date_from_html(&html) {
+            post.date = d;
+        }
+        let (files, body) = extract_article_parts(&html);
+        let source = clean_source(&html);
+        if !body.is_empty() {
+            post.files = files;
+            post.body = body;
+            post.source = source;
+            post.fetched = now;
+        }
+    }
+    if post.fetched == 0
+        && let Some(old) = latest_cached_post(known, &post.link)
+    {
+        post.source.clone_from(&old.source);
+        post.body.clone_from(&old.body);
+        post.files.clone_from(&old.files);
+        post.fetched = old.fetched;
+    }
+    if post.topic != TOPICS[5] {
+        post.classify();
+    }
+}
+
+/// Fetches full article details in parallel only for posts lacking a fresh cached body.
+fn enrich_posts(posts: &mut Vec<Post>, known: &[Post]) {
+    let now = Local::now().timestamp();
+    let mut out: Vec<Option<Post>> = posts.drain(..).map(Some).collect();
+    let slots: Vec<std::sync::Mutex<Option<(usize, Post)>>> = out
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(idx, slot)| {
+            let post = slot.as_mut()?;
+            if hydrate_from_cache(post, known, now) {
+                None
+            } else {
+                Some(std::sync::Mutex::new(Some((idx, slot.take()?))))
+            }
+        })
+        .collect();
+    if !slots.is_empty() {
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..slots.len().min(10) {
+                scope.spawn(|| loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(slot) = slots.get(i) else {
+                        break;
+                    };
+                    let (idx, mut post) = slot
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take()
+                        .unwrap();
+                    enrich_one(&mut post, true, known, now);
+                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((idx, post));
+                });
+            }
+        });
+        for slot in slots {
+            if let Some((idx, post)) = slot.into_inner().unwrap_or_else(|e| e.into_inner()) {
+                out[idx] = Some(post);
+            }
+        }
+    }
+    *posts = out.into_iter().flatten().collect();
+}
+
+fn build_preview_posts(results: &[Option<SpecFetchResult>], known: &[Post], now: i64) -> Vec<Post> {
+    let mut seen_links = BTreeSet::new();
+    let mut central_seen: Vec<(String, NaiveDate)> = Vec::new();
+    let mut preview = Vec::new();
+    for slot in results {
+        let Some(Ok((items, _))) = slot else {
+            continue;
+        };
+        for (raw_post, _) in items {
+            let mut post = raw_post.clone();
+            hydrate_from_cache(&mut post, known, now);
+            if post.fetched == 0 || !seen_links.insert(post.link.clone()) {
+                continue;
+            }
+            if matches!(post.origin.as_str(), "hcmus" | "ctsv") && !post.words.is_empty() {
+                if let Some(pos) = preview.iter().position(|existing: &Post| {
+                    post.origin == "hcmus"
+                        && existing.origin != "hcmus"
+                        && existing.words == post.words
+                        && (existing.date - post.date).num_days().abs() <= 3
+                }) {
+                    preview.remove(pos);
+                } else if central_seen
+                    .iter()
+                    .any(|(w, d)| *w == post.words && (*d - post.date).num_days().abs() <= 3)
+                {
+                    continue;
+                }
+                central_seen.push((post.words.clone(), post.date));
+            }
+            preview.push(post);
+        }
+    }
+    preview.sort_by_key(|p| (std::cmp::Reverse(p.date), priority(p)));
+    preview.truncate(BATCH_MAX);
+    preview
+}
+
 fn fetch_round(cursor: &mut FeedCursor, selected: &[SourceSpec], known: &[Post]) -> bool {
+    fetch_round_streaming(cursor, selected, known, None)
+}
+
+fn fetch_round_streaming(
+    cursor: &mut FeedCursor,
+    selected: &[SourceSpec],
+    known: &[Post],
+    mut on_fast: Option<&mut dyn FnMut(Vec<Post>)>,
+) -> bool {
     if selected.is_empty() {
         return false;
     }
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let results: Vec<std::sync::Mutex<Option<SpecFetchResult>>> =
-        (0..selected.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<Option<SpecFetchResult>> = (0..selected.len()).map(|_| None).collect();
+    let now = Local::now().timestamp();
+    let mut hcmus_done = !selected.iter().any(|s| s.origin == "hcmus");
+    let mut ctsv_done = !selected.iter().any(|s| s.origin == "ctsv");
+    let mut preview_sent = false;
+    let mut received = 0usize;
+
+    let next_ref = &next;
+    let sources_ref = &cursor.sources;
     std::thread::scope(|scope| {
-        for _ in 0..selected.len().min(6) {
-            scope.spawn(|| loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (tx, rx) = mpsc::channel::<(usize, SpecFetchResult)>();
+        let workers = selected.len().min(10);
+        for _ in 0..workers {
+            let tx = tx.clone();
+            scope.spawn(move || loop {
+                let i = next_ref.fetch_add(1, Ordering::Relaxed);
                 let Some(&spec) = selected.get(i) else {
                     break;
                 };
-                let prev_cur = cursor
-                    .sources
+                let prev_cur = sources_ref
                     .get(spec.url)
                     .map(|s| &s.cursor)
                     .unwrap_or(&SourceCursor::Initial);
                 let res = fetch_spec_cursor(spec, prev_cur);
-                *results[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(res);
+                let _ = tx.send((i, res));
             });
+        }
+        drop(tx);
+        while let Ok((i, res)) = rx.recv() {
+            results[i] = Some(res);
+            received += 1;
+            match selected[i].origin {
+                "hcmus" => hcmus_done = true,
+                "ctsv" => ctsv_done = true,
+                _ => {}
+            }
+            if !preview_sent
+                && hcmus_done
+                && ctsv_done
+                && received < selected.len()
+                && let Some(cb) = on_fast.as_deref_mut()
+            {
+                let preview = build_preview_posts(&results, known, now);
+                if !preview.is_empty() {
+                    cb(preview);
+                    preview_sent = true;
+                }
+            }
         }
     });
 
     let mut any_ok = false;
-    let mut pending: Vec<(&'static str, Post, bool)> = Vec::new();
+    let mut pending: Vec<PendingItem> = Vec::new();
     let mut pending_cursors: Vec<(&'static str, SourceCursor)> = Vec::new();
 
     for (&spec, slot) in selected.iter().zip(results) {
-        let Some(res) = slot.into_inner().unwrap_or_else(|e| e.into_inner()) else {
+        let Some(res) = slot else {
             continue;
         };
         match res {
@@ -1896,82 +2221,46 @@ fn fetch_round(cursor: &mut FeedCursor, selected: &[SourceSpec], known: &[Post])
         return false;
     }
 
-    let slots: Vec<std::sync::Mutex<Option<PendingItem>>> = pending
-        .into_iter()
-        .map(|item| std::sync::Mutex::new(Some(item)))
-        .collect();
-    let enrich_idx = std::sync::atomic::AtomicUsize::new(0);
-    std::thread::scope(|scope| {
-        for _ in 0..slots.len().min(8) {
-            scope.spawn(|| loop {
-                let i = enrich_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(slot) = slots.get(i) else {
-                    break;
-                };
-                let (spec_url, mut post, date_known) = slot
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .take()
-                    .unwrap();
-                let now = Local::now().timestamp();
-                let old = known
-                    .iter()
-                    .filter(|k| k.link == post.link && !k.body.is_empty())
-                    .max_by_key(|k| k.fetched);
-                let recent = old.is_some_and(|k| {
-                    !k.source.is_empty()
-                        && k.title == post.title
-                        && (0..86400).contains(&(now.saturating_sub(k.fetched)))
-                });
-                if post.fetched == 0 {
-                    if !recent {
-                        if post.origin == "hoa"
-                            && post.link.starts_with("https://chemistry.hcmus.edu.vn/blog-post/")
-                        {
-                            if let Some((files, body, source)) = fetch_chem_detail(&post.link) {
-                                post.files = files;
-                                post.body = body;
-                                post.source = source;
-                                post.fetched = now;
-                            }
-                        } else if let Some((_, html)) = get_body(&post.link, 8, 1_500_000, "*/*")
-                            .filter(|(c, _)| *c == 200)
-                        {
-                            if !date_known && let Some(d) = extract_date_from_html(&html) {
-                                post.date = d;
-                            }
-                            let (files, body) = extract_article_parts(&html);
-                            let source = clean_source(&html);
-                            if !body.is_empty() {
-                                post.files = files;
-                                post.body = body;
-                                post.source = source;
-                                post.fetched = now;
-                            }
-                        }
-                    }
-                    if post.fetched == 0
-                        && let Some(k) = old
-                    {
-                        post.source.clone_from(&k.source);
-                        post.body.clone_from(&k.body);
-                        post.files.clone_from(&k.files);
-                        post.fetched = k.fetched;
-                    }
-                }
-                if post.topic != TOPICS[5] {
-                    post.classify();
-                }
-                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((spec_url, post, date_known));
-            });
+    let mut pending_opts: Vec<Option<PendingItem>> = Vec::with_capacity(pending.len());
+    let mut undated_slots: Vec<std::sync::Mutex<Option<(usize, PendingItem)>>> = Vec::new();
+    for (idx, (spec_url, mut post, date_known)) in pending.into_iter().enumerate() {
+        hydrate_from_cache(&mut post, known, now);
+        if !date_known && post.fetched == 0 {
+            pending_opts.push(None);
+            undated_slots.push(std::sync::Mutex::new(Some((idx, (spec_url, post, date_known)))));
+        } else {
+            pending_opts.push(Some((spec_url, post, date_known)));
         }
-    });
+    }
+    if !undated_slots.is_empty() {
+        let enrich_idx = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..undated_slots.len().min(8) {
+                scope.spawn(|| loop {
+                    let i = enrich_idx.fetch_add(1, Ordering::Relaxed);
+                    let Some(slot) = undated_slots.get(i) else {
+                        break;
+                    };
+                    let (idx, (spec_url, mut post, date_known)) = slot
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take()
+                        .unwrap();
+                    enrich_one(&mut post, date_known, known, now);
+                    *slot.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some((idx, (spec_url, post, date_known)));
+                });
+            }
+        });
+        for slot in undated_slots {
+            if let Some((idx, item)) = slot.into_inner().unwrap_or_else(|e| e.into_inner()) {
+                pending_opts[idx] = Some(item);
+            }
+        }
+    }
 
     let mut min_dates: BTreeMap<&'static str, NaiveDate> = BTreeMap::new();
-    for slot in slots {
-        let Some((spec_url, post, _)) = slot.into_inner().unwrap_or_else(|e| e.into_inner()) else {
-            continue;
-        };
+    for (spec_url, post, _) in pending_opts.into_iter().flatten() {
         min_dates
             .entry(spec_url)
             .and_modify(|d| *d = (*d).min(post.date))
@@ -2001,50 +2290,15 @@ fn fetch_round(cursor: &mut FeedCursor, selected: &[SourceSpec], known: &[Post])
     true
 }
 
-pub(super) fn fetch_batch(
-    prev: Option<&FeedCursor>,
-    studies: &Studies,
+fn finish_batch(
+    mut cursor: FeedCursor,
+    specs: &[SourceSpec],
+    known: &[Post],
+    is_more: bool,
 ) -> Result<(Vec<Post>, FeedCursor)> {
-    let specs = specs_for(studies);
-    let known: Vec<_> = [
-        super::cache_path(),
-        platform::data_dir().join("news-front.json"),
-    ]
-    .into_iter()
-    .filter_map(|p| fs::read(p).ok())
-    .flat_map(|b| super::unpack(&b))
-    .collect();
-
-    let mut cursor = match prev {
-        None => {
-            let mut c = FeedCursor::default();
-            for &spec in &specs {
-                c.sources.insert(
-                    spec.url,
-                    SourceState {
-                        cursor: SourceCursor::Initial,
-                        oldest_date: None,
-                        depth: 0,
-                    },
-                );
-            }
-            if !fetch_round(&mut c, &specs, &known) {
-                return Err(NETWORK);
-            }
-            c
-        }
-        Some(prev_cursor) => {
-            let c = prev_cursor.clone();
-            if c.is_exhausted() {
-                return Ok((vec![], c));
-            }
-            c
-        }
-    };
-
     let h0 = horizon(&cursor);
     let sc0 = safe_count(&cursor, h0);
-    let max_rounds = if prev.is_some() {
+    let max_rounds = if is_more {
         2
     } else if sc0 < 10 && h0.is_some() {
         1
@@ -2063,7 +2317,7 @@ pub(super) fn fetch_batch(
                 state.cursor = SourceCursor::Exhausted;
             }
         }
-        let target_date = if prev.is_some() {
+        let target_date = if is_more {
             cursor.buffered.get(BATCH_TARGET - 1).map(|p| p.date)
         } else {
             cursor.buffered.get(11).map(|p| p.date)
@@ -2098,8 +2352,8 @@ pub(super) fn fetch_batch(
         if selected.is_empty() {
             break;
         }
-        if !fetch_round(&mut cursor, &selected, &known) {
-            if prev.is_some() && round == 0 && sc == 0 {
+        if !fetch_round(&mut cursor, &selected, known) {
+            if is_more && round == 0 && sc == 0 {
                 return Err(NETWORK);
             }
             break;
@@ -2115,8 +2369,49 @@ pub(super) fn fetch_batch(
     } else {
         cursor.buffered.len().min(BATCH_TARGET)
     };
-    let emitted = cursor.buffered.drain(..n).collect();
+    let mut emitted: Vec<Post> = cursor.buffered.drain(..n).collect();
+    enrich_posts(&mut emitted, known);
+    emitted.sort_by_key(|p| (std::cmp::Reverse(p.date), priority(p)));
     Ok((emitted, cursor))
+}
+
+pub(super) fn fetch_initial_with_preview(
+    studies: &Studies,
+    mut on_fast: impl FnMut(Vec<Post>),
+) -> Result<(Vec<Post>, FeedCursor)> {
+    let specs = specs_for(studies);
+    let known = load_known_posts();
+    let mut cursor = FeedCursor::default();
+    for &spec in &specs {
+        cursor.sources.insert(
+            spec.url,
+            SourceState {
+                cursor: SourceCursor::Initial,
+                oldest_date: None,
+                depth: 0,
+            },
+        );
+    }
+    if !fetch_round_streaming(&mut cursor, &specs, &known, Some(&mut on_fast)) {
+        return Err(NETWORK);
+    }
+    finish_batch(cursor, &specs, &known, false)
+}
+
+pub(super) fn fetch_batch(
+    prev: Option<&FeedCursor>,
+    studies: &Studies,
+) -> Result<(Vec<Post>, FeedCursor)> {
+    let Some(prev_cursor) = prev else {
+        return fetch_initial_with_preview(studies, |_| {});
+    };
+    let cursor = prev_cursor.clone();
+    if cursor.is_exhausted() {
+        return Ok((vec![], cursor));
+    }
+    let specs = specs_for(studies);
+    let known = load_known_posts();
+    finish_batch(cursor, &specs, &known, true)
 }
 
 

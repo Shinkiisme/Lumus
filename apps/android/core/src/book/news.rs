@@ -92,19 +92,8 @@ fn loaded(
                 state.posts.truncate(state.fresh);
             }
             state.end = next_cursor.is_exhausted();
-            if reset {
-                let mut snapshot = state.posts.clone();
-                for p in next_cursor.buffered() {
-                    if !snapshot.iter().any(|existing| existing.link == p.link) {
-                        snapshot.push(p.clone());
-                    }
-                }
-                snapshot.sort_by_key(|p| std::cmp::Reverse(p.date));
-                if fs::create_dir_all(platform::data_dir()).is_err()
-                    || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
-                {
-                    eprintln!("Không lưu được tin trường.");
-                }
+            if reset || state.posts.len() <= CACHE_LIMIT {
+                save_snapshot(&state.posts, &next_cursor);
             }
             state.cursor = Some(next_cursor);
         }

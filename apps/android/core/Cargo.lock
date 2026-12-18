@@ -867,6 +867,7 @@ dependencies = [
  "base64 0.22.1",
  "calamine",
  "chrono",
+ "flate2",
  "getrandom 0.4.4",
  "md5",
  "percent-encoding",

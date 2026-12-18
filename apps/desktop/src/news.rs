@@ -301,6 +301,30 @@ fn fetch_batch(
     sources::fetch_batch(cursor, studies)
 }
 
+fn extend_buffered_ready(dest: &mut Vec<Post>, cursor: &sources::FeedCursor) {
+    for buffered in cursor.buffered().iter().filter(|p| p.fetched > 0) {
+        if !dest.iter().any(|existing| existing.link == buffered.link) {
+            dest.push(buffered.clone());
+        }
+    }
+    dest.sort_by_key(|p| std::cmp::Reverse(p.date));
+}
+
+fn snapshot_posts(posts: &[Post], cursor: &sources::FeedCursor) -> Vec<Post> {
+    let mut snapshot: Vec<Post> = posts.iter().filter(|p| p.fetched > 0).cloned().collect();
+    extend_buffered_ready(&mut snapshot, cursor);
+    snapshot
+}
+
+fn save_snapshot(posts: &[Post], cursor: &sources::FeedCursor) {
+    let snapshot = snapshot_posts(posts, cursor);
+    if fs::create_dir_all(platform::data_dir()).is_err()
+        || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
+    {
+        eprintln!("Không lưu được tin trường.");
+    }
+}
+
 // Moodle's internal userid is unrelated to the student number.
 fn intake(info: &serde_json::Value) -> Option<i32> {
     for key in [
@@ -463,6 +487,11 @@ pub(super) enum Action {
         shown: usize,
         batches: u32,
         remaining: f32,
+    },
+    #[cfg(not(lumus_mobile))]
+    Preview {
+        generation: u64,
+        posts: Vec<Post>,
     },
     Loaded {
         generation: u64,
@@ -655,14 +684,17 @@ impl App {
     pub(super) fn news_action(&mut self, action: Action) -> Task<Msg> {
         let visible = self.section == NEWS && self.page == Page::Agenda;
         let before = (visible
-            && matches!(
-                action,
+            && match &action {
                 Action::Loaded {
                     generation,
                     result: Ok(_),
                     ..
-                } if generation == self.news.fetch_gen
-            ))
+                } => *generation == self.news.fetch_gen,
+                Action::Preview { generation, .. } => {
+                    *generation == self.news.fetch_gen && self.news.loading
+                }
+                _ => false,
+            })
         .then(|| self.news_rows().posts.len());
         let state = &mut self.news;
         match action {
@@ -703,16 +735,18 @@ impl App {
                 state.preference_error = None;
                 state.undo = None;
                 let studies = self.studies;
-                let load = worker(
-                    move || fetch_batch(None, &studies),
-                    move |result| {
-                        Msg::News(Action::Loaded {
-                            generation,
-                            reset: true,
-                            result,
-                        })
-                    },
-                );
+                let (tx, rx) = iced::futures::channel::mpsc::unbounded();
+                std::thread::spawn(move || {
+                    let result = sources::fetch_initial_with_preview(&studies, |posts| {
+                        let _ = tx.unbounded_send(Msg::News(Action::Preview { generation, posts }));
+                    });
+                    let _ = tx.unbounded_send(Msg::News(Action::Loaded {
+                        generation,
+                        reset: true,
+                        result,
+                    }));
+                });
+                let load = Task::stream(rx);
                 return Task::batch([load, self.detect_intake(), top()]);
             }
             Action::FetchMore => {
@@ -785,6 +819,26 @@ impl App {
                 }
                 return Task::none();
             }
+            Action::Preview { generation, posts } => {
+                if generation != state.fetch_gen || !state.loading || posts.is_empty() {
+                    return Task::none();
+                }
+                let mut merged = Vec::with_capacity(posts.len() + state.posts.len());
+                let mut seen = std::collections::BTreeSet::new();
+                for post in posts.into_iter().chain(std::mem::take(&mut state.posts)) {
+                    if seen.insert(post.link.clone()) {
+                        merged.push(post);
+                    }
+                }
+                merged.sort_by_key(|p| std::cmp::Reverse(p.date));
+                state.posts = merged;
+                if let Some(first) = before
+                    && self.news_rows().posts.len() > first
+                {
+                    self.animate(Change::Rows(first));
+                }
+                return Task::none();
+            }
             Action::Loaded {
                 generation,
                 reset,
@@ -825,19 +879,8 @@ impl App {
                                 state.shown_limit.max(state.posts.len()).max(NEWS_PAGE_SIZE);
                         }
                         state.end = next_cursor.is_exhausted();
-                        if reset && !self.preview {
-                            let mut snapshot = state.posts.clone();
-                            for p in next_cursor.buffered() {
-                                if !snapshot.iter().any(|existing| existing.link == p.link) {
-                                    snapshot.push(p.clone());
-                                }
-                            }
-                            snapshot.sort_by_key(|p| std::cmp::Reverse(p.date));
-                            if fs::create_dir_all(platform::data_dir()).is_err()
-                                || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
-                            {
-                                eprintln!("Không lưu được tin trường.");
-                            }
+                        if !self.preview && (reset || state.posts.len() <= CACHE_LIMIT) {
+                            save_snapshot(&state.posts, &next_cursor);
                         }
                         state.cursor = Some(next_cursor);
                     }
@@ -1464,12 +1507,7 @@ pub(crate) fn alerts(
         return Ok(());
     }
     let (mut posts, cursor) = fetch_batch(None, studies)?;
-    for buffered in cursor.buffered() {
-        if !posts.iter().any(|existing| existing.link == buffered.link) {
-            posts.push(buffered.clone());
-        }
-    }
-    posts.sort_by_key(|p| std::cmp::Reverse(p.date));
+    extend_buffered_ready(&mut posts, &cursor);
     if posts.is_empty() {
         return Ok(());
     }
@@ -2486,6 +2524,135 @@ mod tests {
     }
 
     #[test]
+    fn gzip_response_decoding_and_limit_guard() {
+        use flate2::Compression;
+        use flate2::write::GzEncoder;
+        use std::io::Write;
+
+        let plain = b"Xin chao HCMUS! ".repeat(20);
+        assert_eq!(
+            sources::decode_response_body(&plain[..], false, plain.len()).as_deref(),
+            Some(std::str::from_utf8(&plain).unwrap())
+        );
+        assert!(sources::decode_response_body(&plain[..], false, plain.len() - 1).is_none());
+
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&plain).unwrap();
+        let gz = encoder.finish().unwrap();
+        assert_eq!(
+            sources::decode_response_body(&gz[..], true, plain.len()).as_deref(),
+            Some(std::str::from_utf8(&plain).unwrap())
+        );
+
+        let bomb_src = b"A".repeat(4096);
+        let mut bomb_enc = GzEncoder::new(Vec::new(), Compression::best());
+        bomb_enc.write_all(&bomb_src).unwrap();
+        let bomb_gz = bomb_enc.finish().unwrap();
+        assert!(bomb_gz.len() < 200);
+        assert!(sources::decode_response_body(&bomb_gz[..], true, 1024).is_none());
+    }
+
+    #[test]
+    fn http_validator_cache_stores_and_evicts() {
+        sources::clear_http_cache();
+        for i in 0..33 {
+            sources::http_cache_store(
+                &format!("https://hcmus.edu.vn/p/{i}"),
+                Some(format!("\"e{i}\"")),
+                Some("Wed, 18 Dec 2026 00:00:00 GMT".into()),
+                format!("body-{i}"),
+            );
+        }
+        assert!(sources::http_cache_lookup("https://hcmus.edu.vn/p/0").is_none());
+        let last = sources::http_cache_lookup("https://hcmus.edu.vn/p/32").unwrap();
+        assert_eq!(last.0.as_deref(), Some("\"e32\""));
+        assert_eq!(last.2, "body-32");
+        sources::clear_http_cache();
+    }
+
+    #[test]
+    fn preview_streams_before_loaded_and_ignores_stale_generation() {
+        let mut app = App::new(true).0;
+        app.section = NEWS;
+        let cached_post = Post {
+            fetched: 100,
+            origin: "hcmus".into(),
+            ..parse(&SAMPLE.replace("/tin/", "/cached/")).unwrap().remove(0)
+        };
+        app.news.posts = vec![cached_post];
+        app.news.loading = true;
+        app.news.fetch_gen = 2;
+
+        let fresh_post = Post {
+            title: "Tin mới từ Preview".into(),
+            fetched: 200,
+            origin: "ctsv".into(),
+            words: words("Tin mới từ Preview"),
+            date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+            ..parse(&SAMPLE.replace("/tin/", "/fresh/")).unwrap().remove(0)
+        };
+
+        // Stale generation preview is ignored.
+        let _ = app.news_action(Action::Preview {
+            generation: 1,
+            posts: vec![fresh_post.clone()],
+        });
+        assert_eq!(app.news.posts.len(), 1);
+        assert_eq!(app.news.posts[0].link, "https://hcmus.edu.vn/cached/");
+
+        // Current generation preview merges ahead of cached posts and keeps loading = true.
+        let _ = app.news_action(Action::Preview {
+            generation: 2,
+            posts: vec![fresh_post.clone()],
+        });
+        assert!(app.news.loading);
+        assert_eq!(app.news.posts.len(), 2);
+        assert_eq!(app.news.posts[0].link, "https://hcmus.edu.vn/fresh/");
+        assert_eq!(app.news.posts[1].link, "https://hcmus.edu.vn/cached/");
+
+        // Loaded finalizes the list with buffered lazy (fetched == 0) posts excluded from snapshot.
+        let buffered_ready = Post {
+            fetched: 210,
+            origin: "hcmus".into(),
+            ..parse(&SAMPLE.replace("/tin/", "/buf-ready/"))
+                .unwrap()
+                .remove(0)
+        };
+        let buffered_lazy = Post {
+            fetched: 0,
+            origin: "cntt".into(),
+            ..parse(&SAMPLE.replace("/tin/", "/buf-lazy/"))
+                .unwrap()
+                .remove(0)
+        };
+        let cursor = sources::FeedCursor::with_buffered_for_test(vec![buffered_ready, buffered_lazy]);
+        let _ = app.news_action(Action::Loaded {
+            generation: 2,
+            reset: true,
+            result: Ok((vec![fresh_post.clone()], cursor.clone())),
+        });
+        assert!(!app.news.loading);
+        assert_eq!(app.news.posts.len(), 1);
+
+        // Post-Loaded preview is ignored because loading == false.
+        let late_post = Post {
+            fetched: 300,
+            ..parse(&SAMPLE.replace("/tin/", "/late/")).unwrap().remove(0)
+        };
+        let _ = app.news_action(Action::Preview {
+            generation: 2,
+            posts: vec![late_post],
+        });
+        assert_eq!(app.news.posts.len(), 1);
+
+        let snap = snapshot_posts(&app.news.posts, &cursor);
+        let round_trip = unpack(&pack(&snap));
+        assert!(round_trip.iter().any(|p| p.link == "https://hcmus.edu.vn/fresh/"));
+        assert!(round_trip.iter().any(|p| p.link == "https://hcmus.edu.vn/buf-ready/"));
+        assert!(!round_trip.iter().any(|p| p.link == "https://hcmus.edu.vn/buf-lazy/"));
+    }
+
+    #[test]
     #[ignore = "reads LUMUS_VALIDATION_DIR dataset"]
     fn validation_regression() {
         let Ok(dir) = std::env::var("LUMUS_VALIDATION_DIR") else {
@@ -2672,18 +2839,41 @@ mod tests {
                 },
             ),
         ];
+        let mut warm_target = None;
         for (name, studies) in cases {
+            sources::clear_http_cache();
             let t0 = Instant::now();
-            let (b1, cur1) = fetch_batch(None, &studies).unwrap();
+            let mut preview_info: Option<(usize, u128)> = None;
+            let (b1, cur1) = sources::fetch_initial_with_preview(&studies, |p| {
+                preview_info = Some((p.len(), t0.elapsed().as_millis()));
+            })
+            .unwrap();
             let ms1 = t0.elapsed().as_millis();
             assert!(!b1.is_empty(), "{name} batch 1 empty");
-            let seen1: std::collections::BTreeSet<_> = b1.iter().map(|p| p.link.as_str()).collect();
+            let mut seen1 = std::collections::BTreeSet::new();
+            for p in &b1 {
+                assert!(!p.title.trim().is_empty(), "{name} empty title");
+                assert!(p.link.starts_with("https://"), "{name} bad link {}", p.link);
+                assert!(seen1.insert(p.link.clone()), "{name} duplicate in b1: {}", p.link);
+            }
+            assert!(
+                b1.windows(2).all(|w| w[0].date >= w[1].date),
+                "{name} b1 out of order"
+            );
             let t1 = Instant::now();
             let (b2, _cur2) = fetch_batch(Some(&cur1), &studies).unwrap();
             let ms2 = t1.elapsed().as_millis();
+            let mut seen2 = std::collections::BTreeSet::new();
             for p in &b2 {
-                assert!(!seen1.contains(p.link.as_str()), "{name} duplicate {}", p.link);
+                assert!(!p.title.trim().is_empty(), "{name} empty title in b2");
+                assert!(p.link.starts_with("https://"), "{name} bad link {}", p.link);
+                assert!(!seen1.contains(&p.link), "{name} duplicate {}", p.link);
+                assert!(seen2.insert(p.link.clone()), "{name} duplicate in b2: {}", p.link);
             }
+            assert!(
+                b2.windows(2).all(|w| w[0].date >= w[1].date),
+                "{name} b2 out of order"
+            );
             if !b2.is_empty() {
                 assert!(
                     b1.last().unwrap().date >= b2[0].date,
@@ -2692,8 +2882,12 @@ mod tests {
                     b2[0].date
                 );
             }
+            let preview_str = preview_info.map_or_else(
+                || "none".into(),
+                |(n, ms)| format!("{n}@{ms}ms"),
+            );
             println!(
-                "{name}: batch1={} posts ({}ms) [{}..{}], batch2={} posts ({}ms)",
+                "{name}: preview={preview_str}, batch1={} posts ({}ms) [{}..{}], batch2={} posts ({}ms)",
                 b1.len(),
                 ms1,
                 b1.last().unwrap().date,
@@ -2701,6 +2895,16 @@ mod tests {
                 b2.len(),
                 ms2
             );
+            if name == "cntt-std" {
+                let tw = Instant::now();
+                let (bw, _) = sources::fetch_initial_with_preview(&studies, |_| {}).unwrap();
+                let warm_ms = tw.elapsed().as_millis();
+                assert!(!bw.is_empty(), "cntt-std warm refresh empty");
+                warm_target = Some(warm_ms);
+            }
+        }
+        if let Some(warm_ms) = warm_target {
+            println!("cntt-std warm_refresh: {warm_ms}ms");
         }
     }
 }

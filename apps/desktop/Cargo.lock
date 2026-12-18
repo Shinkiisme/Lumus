@@ -2986,6 +2986,7 @@ dependencies = [
  "calamine",
  "chrono",
  "core-foundation 0.10.1",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "gio 0.21.5",
