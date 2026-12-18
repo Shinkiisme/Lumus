@@ -430,7 +430,9 @@ pub fn hand_over(link: &str) -> Result<()> {
     app.register(None::<&gio::Cancellable>)
         .map_err(|_| REG_ERROR)?;
     if !app.is_remote() {
-        return Err("Không có lần đăng nhập nào đang chờ. Hãy bấm đăng nhập trong Lumus rồi thử lại.");
+        return Err(
+            "Không có lần đăng nhập nào đang chờ. Hãy bấm đăng nhập trong Lumus rồi thử lại.",
+        );
     }
     app.open(&[gio::File::for_uri(link)], "");
     // The open call is queued on the bus; send it before this process exits.
