@@ -3,6 +3,8 @@ package io.lumus.android
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,13 +21,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
 /** Intro slides, help articles and the privacy answers; adapted from the desktop's guide.rs for a phone. */
@@ -147,28 +152,67 @@ fun IntroScreen(modifier: Modifier, model: LumusModel) {
             label = "introSlide",
         ) { activePage ->
             val (title, copy) = SLIDES[activePage]
+            val logoProgress = remember(activePage) { Animatable(if (reduced || activePage != 0) 1f else 0f) }
+            LaunchedEffect(activePage, reduced) {
+                if (activePage == 0) {
+                    if (reduced) {
+                        logoProgress.snapTo(1f)
+                    } else {
+                        logoProgress.snapTo(0f)
+                        logoProgress.animateTo(1f, tween(durationMillis = INTRO_LOGO_MS, easing = LinearEasing))
+                    }
+                }
+            }
+            val stage = logoStage(logoProgress.value)
             Column {
-                Box(
-                    Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon(if (activePage == 0) "today" else "cap"), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                if (activePage == 0) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        LumusLogoMark(progress = logoProgress.value, size = 80.dp, showHalo = true)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Lumus",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = stage.wordmarkAlpha
+                                translationY = stage.wordmarkShift * 8.dp.toPx()
+                            },
+                        )
+                    }
+                } else {
+                    Box(
+                        Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon("cap"), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
-                Text(title, style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(8.dp))
-                Muted(copy)
-                Spacer(Modifier.height(24.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (activePage + 1 < SLIDES.size) {
-                        LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
-                        if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                Column(
+                    modifier = if (activePage == 0 && !reduced) {
+                        Modifier.graphicsLayer {
+                            alpha = 0.25f + 0.75f * stage.wordmarkAlpha
+                            translationY = stage.wordmarkShift * 10.dp.toPx()
+                        }
                     } else {
-                        LButton("Bắt đầu thiết lập", model::startTour, Modifier.fillMaxWidth())
-                        if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            LButton("Quay lại", { page-- }, kind = Kind.Quiet)
-                            LButton("Bỏ qua hướng dẫn", model::finishIntro, kind = Kind.Quiet)
+                        Modifier
+                    },
+                ) {
+                    Text(title, style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(8.dp))
+                    Muted(copy)
+                    Spacer(Modifier.height(24.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (activePage + 1 < SLIDES.size) {
+                            LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
+                            if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                        } else {
+                            LButton("Bắt đầu thiết lập", model::startTour, Modifier.fillMaxWidth())
+                            if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                LButton("Quay lại", { page-- }, kind = Kind.Quiet)
+                                LButton("Bỏ qua hướng dẫn", model::finishIntro, kind = Kind.Quiet)
+                            }
                         }
                     }
                 }

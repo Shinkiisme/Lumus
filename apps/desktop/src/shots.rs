@@ -88,6 +88,8 @@ impl App {
                 || self.arriving.is_animating(self.frame)
                 || self.popup.is_animating(self.frame)
                 || self.hidden_exams.is_animating(self.frame)
+                || self.splash.is_some()
+                || self.guide.logo_animating(self.frame)
                 || self.switches.iter().any(|s| s.is_animating(self.frame))
             {
                 let _ = self.update(Msg::Frame(Instant::now()));
@@ -106,6 +108,7 @@ impl App {
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name == "planner" { 1 } else { 0 });
         // Leave whatever the last screen opened.
+        self.splash = None;
         self.clear_popup();
         self.submission = None;
         self.ai.open = false;

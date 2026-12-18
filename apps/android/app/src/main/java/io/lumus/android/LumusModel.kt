@@ -196,6 +196,7 @@ data class UiState(
     val tour: Int? = null,
     val tourMissing: Set<Int> = emptySet(),
     val navDepth: Int = 0,
+    val bootReady: Boolean = false,
     val submit: SubmitSession? = null,
 ) {
     val canGoBack: Boolean get() = navDepth > 0
@@ -234,8 +235,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     init {
         viewModelScope.launch {
             val (s, f, cached) = io { Triple(studies(), faculties(), cachedDeadlines()) }
+            if (s.ready && !app.introSeen) app.introSeen = true
             // Keep a screen a notification already opened; only an unfinished setup takes over.
-            state.update { it.copy(studies = s, faculties = f, agenda = cached, screen = if (s.ready) it.screen else if (app.introSeen) Screen.Setup else GuideScreen.Intro) }
+            state.update { it.copy(studies = s, faculties = f, agenda = cached, screen = if (s.ready) it.screen else if (app.introSeen) Screen.Setup else GuideScreen.Intro, bootReady = true) }
             loadNotices()
             readGoogle()
             if (s.ready) {

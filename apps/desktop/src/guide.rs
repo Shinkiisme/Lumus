@@ -39,6 +39,7 @@ pub(super) struct Guide {
     list_y: f32,
     tip: Option<Section>,
     error: Option<&'static str>,
+    logo: Option<splash::IntroLogo>,
 }
 impl Guide {
     fn saved_step(value: &str) -> u8 {
@@ -48,7 +49,7 @@ impl Guide {
             .filter(|n| (1..=6).contains(n))
             .unwrap_or(0)
     }
-    pub(super) fn new(preview: bool) -> Self {
+    pub(super) fn new(preview: bool, dark: bool, at: Instant) -> Self {
         let dir = platform::config_dir();
         let first = !preview && !dir.join("faculty").exists() && !dir.join("welcome-seen").exists();
         let step = if preview {
@@ -62,6 +63,7 @@ impl Guide {
         Self {
             step,
             slide: first.then_some(0),
+            logo: first.then(|| splash::IntroLogo::new(at, dark)),
             ..Self::default()
         }
     }
@@ -274,6 +276,20 @@ impl Operation<Msg> for RevealTarget {
 impl Guide {
     pub(super) fn scrolling(&self) -> bool {
         self.scroll.is_some()
+    }
+
+    pub(super) fn logo_animating(&self, at: Instant) -> bool {
+        self.slide == Some(0) && self.logo.as_ref().is_some_and(|l| l.animating(at))
+    }
+
+    pub(super) fn logo_tick(&mut self, at: Instant, dark: bool) {
+        if let Some(logo) = self.logo.as_mut() {
+            logo.tick(at, dark);
+        }
+    }
+
+    pub(super) fn replay_logo(&mut self, at: Instant, dark: bool) {
+        self.logo = Some(splash::IntroLogo::new(at, dark));
     }
 
     pub(super) fn scroll_frame(&mut self, at: Instant) -> Task<Msg> {
@@ -497,7 +513,10 @@ impl App {
             Privacy => {
                 self.guide.privacy = true;
             }
-            Replay => self.guide.slide = Some(0),
+            Replay => {
+                self.guide.slide = Some(0);
+                self.guide.replay_logo(Instant::now(), self.dark);
+            }
             Next | Prev | Close => {
                 if let Some(i) = self.guide.slide {
                     match action {
@@ -822,30 +841,30 @@ impl App {
     fn walkthrough(&self, p: Colors, i: usize, t: f32) -> Column<'static, Msg> {
         let (title, copy) = SLIDES[i];
         let short = self.height < 540.;
-        let logo = svg(svg::Handle::from_memory(
-            &include_bytes!("../assets/logo.svg")[..],
-        ))
-        .width(26)
-        .height(26);
-        let head = row![
-            logo,
-            label("Lumus", 16, p.ink).font(BOLD),
-            gap(),
-            p.text_action(
-                label(
-                    if self.guide.help {
-                        "Đóng"
-                    } else {
-                        "Bỏ qua"
-                    },
-                    14,
-                    p.muted
-                ),
-                Msg::Guide(Close)
-            )
-        ]
-        .align_y(Center)
-        .spacing(8);
+        let skip = p.text_action(
+            label(
+                if self.guide.help {
+                    "Đóng"
+                } else {
+                    "Bỏ qua"
+                },
+                14,
+                p.muted,
+            ),
+            Msg::Guide(Close),
+        );
+        let head = if i == 0 {
+            row![gap(), skip].align_y(Center).spacing(8)
+        } else {
+            row![
+                svg(LOGO.clone()).width(26).height(26),
+                label("Lumus", 16, p.ink).font(BOLD),
+                gap(),
+                skip
+            ]
+            .align_y(Center)
+            .spacing(8)
+        };
         let wide = self.width >= 840.;
         let c = p.entrance(stage(t, 0));
         let accent = mix(p.muted, p.blue, glide(((t - 0.35) / 0.55).clamp(0., 1.)));
@@ -892,12 +911,37 @@ impl App {
             .padding(if short { 14 } else { 20 })
             .width(Fill)
             .style(move |_| p.surface(14));
-        let intro = column![
-            label(title, if short { 22 } else { 28 }, c.ink).font(BOLD),
-            label(copy, 16, c.muted)
-        ]
-        .width(Fill)
-        .spacing(12);
+        let intro = if i == 0 {
+            let (handle, st) = match &self.guide.logo {
+                Some(logo) => (logo.handle(self.dark), logo.stage(self.frame)),
+                None => (splash::settled_logo(self.dark, true), splash::stage(1.)),
+            };
+            let hero = row![
+                image(handle)
+                    .width(if short { 88 } else { 104 })
+                    .height(if short { 88 } else { 104 })
+                    .filter_method(image::FilterMethod::Linear),
+            ]
+            .align_y(Center);
+            let word = container(
+                label("Lumus", 14, p.blue.scale_alpha(st.wordmark_alpha)).font(BOLD),
+            )
+            .padding(padding::top(st.wordmark_shift * 6.));
+            column![
+                column![hero, word].spacing(2),
+                label(title, if short { 22 } else { 28 }, c.ink).font(BOLD),
+                label(copy, 16, c.muted)
+            ]
+            .width(Fill)
+            .spacing(12)
+        } else {
+            column![
+                label(title, if short { 22 } else { 28 }, c.ink).font(BOLD),
+                label(copy, 16, c.muted)
+            ]
+            .width(Fill)
+            .spacing(12)
+        };
         let body: El<'static> = if wide {
             container(row![intro, preview].spacing(40).align_y(Center))
                 .center_y(if short { 200 } else { 238 })

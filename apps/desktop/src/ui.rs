@@ -43,6 +43,8 @@ pub(crate) mod school;
 #[cfg(debug_assertions)]
 #[path = "shots.rs"]
 mod shots;
+#[path = "splash.rs"]
+mod splash;
 #[path = "subjects.rs"]
 mod subjects;
 #[path = "submission_ui.rs"]
@@ -194,6 +196,7 @@ enum Msg {
     Opened(window::Id, Size),
     Resize(Size),
     Frame(Instant),
+    DismissSplash,
     // The cursor is set only while more rows wait to be shown; the numbers are scrolled top distance and distance left below.
     Scroll(Option<Cursor>, f32, f32),
 }
@@ -376,6 +379,7 @@ struct App {
     arriving: Animation<bool>,
     popup: Animation<bool>,
     reveal: Option<Reveal>,
+    splash: Option<splash::ColdSplash>,
     frame: Instant,
 }
 
@@ -506,6 +510,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
             app.news = news::State::samples(app.now.date());
         }
         if let Some(link) = &open {
+            app.splash = None;
             app.show(link);
         }
         if app.guide.step != 0 {
@@ -588,6 +593,8 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 .unwrap_or(minute)
                 .clamp(Duration::from_millis(100), minute);
             let moving = app.reveal.is_some()
+                || app.splash.is_some()
+                || app.guide.logo_animating(app.frame)
                 || app.guide.scrolling()
                 || app.enter.is_animating(app.frame)
                 || app.arriving.is_animating(app.frame)
@@ -926,20 +933,25 @@ impl App {
         let (init_w, init_h) = shot_window_size(preview).unwrap_or((1000., 600.));
         #[cfg(not(debug_assertions))]
         let (init_w, init_h) = (1000., 600.);
+        let now_instant = Instant::now();
+        let dark = !preview && theme_is_dark(fs::read_to_string(theme_path()).ok().as_deref());
+        let guide = guide::Guide::new(preview, dark, now_instant);
+        let splash = (!preview && motion_allowed() && !guide.visible())
+            .then(|| splash::ColdSplash::new(now_instant, dark));
         let mut app = Self {
             personal_error: personal.is_err(),
             personal: personal.unwrap_or_default(),
             personal_mtime: if preview { None } else { personal::modified() },
             editor: None,
             accounts: None,
-            guide: guide::Guide::new(preview),
+            guide,
             update: update::State::new(preview),
             pins: pins::State::new(preview),
             feedback: feedback::State::default(),
             ai: mcp_settings::Settings::default(),
             submission: None,
             preview,
-            dark: !preview && theme_is_dark(fs::read_to_string(theme_path()).ok().as_deref()),
+            dark,
             section,
             tab_from: tab_index(section),
             group,
@@ -1035,14 +1047,15 @@ impl App {
             frost: None,
             reading: None,
             copy: (String::new(), text_editor::Content::new()),
-            enter: enter(Instant::now()),
+            enter: enter(now_instant),
             switches: SITES.map(|_| switch(true)),
             change: None,
             hidden_exams: switch(false),
             arriving: Animation::new(true),
             popup: Animation::new(false),
             reveal: None,
-            frame: Instant::now(),
+            splash,
+            frame: now_instant,
         };
         // The year read from the student number last time, until the accounts answer again.
         if !preview {
@@ -1295,6 +1308,13 @@ impl App {
         if matches!(msg, Msg::Exit) {
             return quit();
         }
+        if matches!(msg, Msg::DismissSplash) {
+            self.splash = None;
+            return Task::none();
+        }
+        if matches!(msg, Msg::Escape) && self.splash.take().is_some() {
+            return Task::none();
+        }
         if self.google_confirm
             && (self.page != Page::Settings
                 || matches!(msg, Msg::Close | Msg::Escape | Msg::Settings))
@@ -1511,6 +1531,7 @@ impl App {
             _ => {}
         }
         match msg {
+            Msg::DismissSplash => return Task::none(),
             Msg::AiSettings(action) => return self.ai_action(action),
             Msg::Update(action) => return self.update_action(action),
             Msg::Pins(action) => return self.pin_action(action),
@@ -1640,6 +1661,10 @@ impl App {
                 if self.reveal.as_mut().is_some_and(|r| !r.grow(at)) {
                     self.reveal = None;
                 }
+                if self.splash.as_mut().is_some_and(|s| !s.tick(at, self.dark)) {
+                    self.splash = None;
+                }
+                self.guide.logo_tick(at, self.dark);
                 return self.guide.scroll_frame(at);
             }
             Msg::Connect(site) if !self.busy && !self.preview && self.ready() => {
@@ -3747,18 +3772,24 @@ impl App {
         .into()
     }
     fn view<'a>(&'a self) -> El<'a> {
-        let Some(reveal) = &self.reveal else {
-            return self.screen();
+        let base: El<'a> = if let Some(reveal) = &self.reveal {
+            let old = Column::with_children(reveal.strips.iter().map(|(strip, height)| {
+                image(strip.clone())
+                    .width(Fill)
+                    .height(*height)
+                    .content_fit(iced::ContentFit::Fill)
+                    .filter_method(image::FilterMethod::Linear)
+                    .into()
+            }));
+            stack![self.screen(), old].into()
+        } else {
+            self.screen()
         };
-        let old = Column::with_children(reveal.strips.iter().map(|(strip, height)| {
-            image(strip.clone())
-                .width(Fill)
-                .height(*height)
-                .content_fit(iced::ContentFit::Fill)
-                .filter_method(image::FilterMethod::Linear)
-                .into()
-        }));
-        stack![self.screen(), old].into()
+        if let Some(splash) = &self.splash {
+            let p = if self.dark { DARK } else { LIGHT };
+            return stack![base, splash.view(p)].into();
+        }
+        base
     }
     fn screen<'a>(&'a self) -> El<'a> {
         let p = if self.dark { DARK } else { LIGHT };

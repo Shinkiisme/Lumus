@@ -94,14 +94,24 @@ import uniffi.lumus_core.SiteInfo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
+fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: () -> Unit) {
     val ui by model.ui.collectAsStateWithLifecycle()
+    val app = LocalContext.current.applicationContext as LumusApp
+    val reduced = LocalReducedMotion.current
+    var splashDismissed by rememberSaveable { mutableStateOf(launchedFromLink || reduced) }
+    LaunchedEffect(ui.bootReady, ui.screen) {
+        if (ui.bootReady && ui.screen == GuideScreen.Intro) {
+            splashDismissed = true
+        }
+    }
+    val showSplash = !splashDismissed && !reduced && (app.introSeen || (ui.bootReady && ui.screen != GuideScreen.Intro))
+    val awaitingFirstIntro = !splashDismissed && !ui.bootReady && !app.introSeen
     val interceptBack = ui.tour != null ||
         ui.portalPhase == PortalPhase.Login ||
         (ui.screen == Screen.Home && ui.query != null) ||
         ui.canGoBack ||
         (ui.sample && ui.screen == Screen.Home)
-    BackHandler(enabled = interceptBack) {
+    BackHandler(enabled = interceptBack && !showSplash) {
         when {
             ui.tour != null -> model.endTour()
             ui.portalPhase == PortalPhase.Login -> model.closePortal()
@@ -119,6 +129,10 @@ fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
             PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
         }
         ui.tour?.let { TourOverlay(it, ui, model) }
+        if (awaitingFirstIntro) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        }
+        LaunchSplashOverlay(visible = showSplash) { splashDismissed = true }
     }
 }
 

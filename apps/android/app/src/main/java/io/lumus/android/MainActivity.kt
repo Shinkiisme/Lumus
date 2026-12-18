@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A recreated activity already handled the notification that started it.
         if (savedInstanceState == null) handle(intent)
+        val launchedFromLink = intent?.getStringExtra(EXTRA_LINK) != null
         setContent {
             val dark = (application as LumusApp).themeMode.isDark(isSystemInDarkTheme())
             LaunchedEffect(dark) {
@@ -25,7 +26,7 @@ class MainActivity : ComponentActivity() {
                 bars.isAppearanceLightStatusBars = !dark
                 bars.isAppearanceLightNavigationBars = !dark
             }
-            LumusTheme(dark) { LumusScreen(model, onClose = ::finish) }
+            LumusTheme(dark) { LumusScreen(model, launchedFromLink = launchedFromLink, onClose = ::finish) }
         }
     }
 
