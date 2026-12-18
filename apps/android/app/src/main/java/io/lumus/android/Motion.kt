@@ -222,14 +222,16 @@ fun SlidingPillTrack(
     var layoutTick by remember(itemCount) { mutableIntStateOf(0) }
     val pillX = remember { Animatable(0f) }
     val pillW = remember { Animatable(0f) }
-    var initialized by remember { mutableStateOf(false) }
-    var lastSelected by remember { mutableIntStateOf(selectedIndex) }
+    var initialized by remember(itemCount) { mutableStateOf(false) }
+    var lastSelected by remember(itemCount) { mutableIntStateOf(selectedIndex) }
 
     LaunchedEffect(selectedIndex, layoutTick, reduced, itemCount) {
         if (selectedIndex !in 0 until itemCount || !placed[selectedIndex]) return@LaunchedEffect
         val targetX = offsets[selectedIndex]
         val targetW = widths[selectedIndex]
-        if (!initialized || reduced || selectedIndex == lastSelected) {
+        val shouldSnap = !initialized || reduced || (selectedIndex == lastSelected && !pillX.isRunning && !pillW.isRunning)
+        lastSelected = selectedIndex
+        if (shouldSnap) {
             pillX.snapTo(targetX)
             pillW.snapTo(targetW)
             initialized = true
@@ -239,24 +241,29 @@ fun SlidingPillTrack(
                 launch { pillW.animateTo(targetW, Motion.PillSpring) }
             }
         }
-        lastSelected = selectedIndex
     }
 
     Row(
         modifier = modifier.drawBehind {
-            if (initialized && pillW.value > 0f && selectedIndex in 0 until itemCount) {
-                val hx = horizontalInset.toPx()
-                val vy = verticalInset.toPx()
-                val w = (pillW.value - hx * 2f).coerceAtLeast(0f)
-                val h = (size.height - vy * 2f).coerceAtLeast(0f)
-                if (w > 0f && h > 0f) {
-                    val radius = h / 2f
-                    drawRoundRect(
-                        color = pillColor,
-                        topLeft = Offset(pillX.value + hx, vy),
-                        size = Size(w, h),
-                        cornerRadius = CornerRadius(radius, radius),
-                    )
+            val valid = selectedIndex in 0 until itemCount
+            val hasLayout = valid && placed[selectedIndex]
+            if (valid && (initialized || hasLayout)) {
+                val drawX = if (initialized) pillX.value else offsets[selectedIndex]
+                val drawW = if (initialized) pillW.value else widths[selectedIndex]
+                if (drawW > 0f) {
+                    val hx = horizontalInset.toPx()
+                    val vy = verticalInset.toPx()
+                    val w = (drawW - hx * 2f).coerceAtLeast(0f)
+                    val h = (size.height - vy * 2f).coerceAtLeast(0f)
+                    if (w > 0f && h > 0f) {
+                        val radius = h / 2f
+                        drawRoundRect(
+                            color = pillColor,
+                            topLeft = Offset(drawX + hx, vy),
+                            size = Size(w, h),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    }
                 }
             }
         },

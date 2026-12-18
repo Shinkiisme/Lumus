@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -201,19 +202,25 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
     val reduced = LocalReducedMotion.current
     val view = LocalView.current
-    AnimatedContent(
-        targetState = ui.month,
-        transitionSpec = {
-            fadeIn(tween(fadeDuration(Motion.MediumMs, reduced))) togetherWith
-                fadeOut(tween(fadeDuration(120, reduced)))
-        },
-        label = "calendarMode",
-    ) { isMonth ->
-        if (!isMonth) {
-            Column(modifier.fillMaxSize().padding(horizontal = Gutter).padding(top = 4.dp, bottom = 4.dp)) {
-                Segmented(listOf("Tuần", "Tháng"), 0, { openDay = null; model.showCalendar(selected, it == 1) })
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxSize()) {
+        Segmented(
+            listOf("Tuần", "Tháng"),
+            if (ui.month) 1 else 0,
+            { openDay = null; model.showCalendar(selected, it == 1) },
+            Modifier.padding(horizontal = Gutter).padding(top = 4.dp, bottom = 4.dp),
+        )
+        AnimatedContent(
+            targetState = ui.month,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                fadeIn(tween(fadeDuration(Motion.MediumMs, reduced))) togetherWith
+                    fadeOut(tween(fadeDuration(120, reduced)))
+            },
+            label = "calendarMode",
+        ) { isMonth ->
+            if (!isMonth) {
+                Column(Modifier.fillMaxSize().padding(horizontal = Gutter).padding(bottom = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ performLightHaptic(view); shift(-1) }) { Icon(icon("left"), "Tuần trước") }
                     Text(
                         weekTitle(days.first()),
@@ -261,10 +268,12 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 CalendarLegend()
             }
         } else {
-            FadingList(modifier, state = listState) {
+            FadingList(
+                Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(start = Gutter, end = Gutter, top = 2.dp, bottom = 32.dp),
+            ) {
                 item("controls") {
-                    Segmented(listOf("Tuần", "Tháng"), 1, { model.showCalendar(selected, it == 1) })
-                    Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ performLightHaptic(view); shift(-1) }) { Icon(icon("left"), "Tháng trước") }
                         Text("Tháng ${selected.monthValue}, ${selected.year}",
@@ -312,6 +321,7 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     model = model,
                 )
             }
+        }
         }
     }
 }

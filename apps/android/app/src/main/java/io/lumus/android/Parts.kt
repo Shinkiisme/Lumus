@@ -393,6 +393,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     ) { slot ->
         options.forEachIndexed { i, label ->
             val on = i == selected
+            val interaction = remember(i) { MutableInteractionSource() }
             val textColor by animateColorAsState(
                 targetValue = if (on) colors.primary else colors.onSurfaceVariant,
                 animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
@@ -402,11 +403,18 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                 slot(i)
                     .weight(if (options.size > 2) (label.length + 4).toFloat() else 1f)
                     .heightIn(min = 40.dp)
+                    .pressScale(interaction, 0.97f)
                     .clip(CircleShape)
-                    .selectable(on, onClick = {
-                        if (!on) performLightHaptic(view)
-                        onSelect(i)
-                    }, role = Role.Tab)
+                    .selectable(
+                        selected = on,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = {
+                            if (!on) performLightHaptic(view)
+                            onSelect(i)
+                        },
+                    )
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
