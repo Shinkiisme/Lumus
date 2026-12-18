@@ -1,6 +1,9 @@
 package io.lumus.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,38 +125,52 @@ private val PRIVACY = listOf(
 @Composable
 fun IntroScreen(modifier: Modifier, model: LumusModel) {
     var page by rememberSaveable { mutableIntStateOf(0) }
+    val reduced = LocalReducedMotion.current
     BackHandler(enabled = page > 0) { page-- }
-    val (title, copy) = SLIDES[page]
     FadingColumn(modifier, verticalArrangement = Arrangement.Center) {
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SLIDES.indices.forEach { i ->
+                val barColor by animateColorAsState(
+                    targetValue = if (i <= page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    animationSpec = tween(fadeDuration(Motion.MediumMs, reduced)),
+                    label = "introProgress",
+                )
                 Box(
                     Modifier.weight(1f).height(4.dp).clip(CircleShape)
-                        .background(if (i <= page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                        .background(barColor),
                 )
             }
         }
-        Box(
-            Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon(if (page == 0) "today" else "cap"), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(8.dp))
-        Muted(copy)
-        Spacer(Modifier.height(24.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (page + 1 < SLIDES.size) {
-                LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
-                if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
-            } else {
-                LButton("Bắt đầu thiết lập", model::startTour, Modifier.fillMaxWidth())
-                if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    LButton("Quay lại", { page-- }, kind = Kind.Quiet)
-                    LButton("Bỏ qua hướng dẫn", model::finishIntro, kind = Kind.Quiet)
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { directionalSlideTransition(targetState.compareTo(initialState), reduced, 0.12f, Motion.MediumMs) },
+            label = "introSlide",
+        ) { activePage ->
+            val (title, copy) = SLIDES[activePage]
+            Column {
+                Box(
+                    Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon(if (activePage == 0) "today" else "cap"), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Muted(copy)
+                Spacer(Modifier.height(24.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (activePage + 1 < SLIDES.size) {
+                        LButton("Tiếp tục", { page++ }, Modifier.fillMaxWidth())
+                        if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                    } else {
+                        LButton("Bắt đầu thiết lập", model::startTour, Modifier.fillMaxWidth())
+                        if (!model.sampling) LButton("Thử dữ liệu mẫu", { model.startSample() }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            LButton("Quay lại", { page-- }, kind = Kind.Quiet)
+                            LButton("Bỏ qua hướng dẫn", model::finishIntro, kind = Kind.Quiet)
+                        }
+                    }
                 }
             }
         }

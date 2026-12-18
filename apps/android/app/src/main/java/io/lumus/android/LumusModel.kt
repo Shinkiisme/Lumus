@@ -195,9 +195,11 @@ data class UiState(
     // The step of the tour being shown, if any.
     val tour: Int? = null,
     val tourMissing: Set<Int> = emptySet(),
-    val canGoBack: Boolean = false,
+    val navDepth: Int = 0,
     val submit: SubmitSession? = null,
-)
+) {
+    val canGoBack: Boolean get() = navDepth > 0
+}
 
 fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "", false, "", "")
 
@@ -262,7 +264,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun go(screen: Screen) {
         back.addLast(state.value.screen)
-        state.update { it.copy(screen = screen, canGoBack = back.isNotEmpty()) }
+        state.update { it.copy(screen = screen, navDepth = back.size) }
         when (screen) {
             Screen.Notices -> if (!sampling) viewModelScope.launch { loadNotices() }
             Screen.Alerts -> loadAlerts()
@@ -277,7 +279,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (current is Screen.Subject) subjectJob?.cancel()
         if (current is Screen.Login) loginJob?.cancel()
         if (current == Screen.Notices || (current is Screen.Reader && previous != Screen.Notices)) opening = null
-        state.update { it.copy(screen = previous, canGoBack = back.isNotEmpty()) }
+        state.update { it.copy(screen = previous, navDepth = back.size) }
         return true
     }
 
@@ -285,19 +287,19 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (state.value.screen is Screen.Reader && back.lastOrNull() == Screen.Notices) {
             back.removeLastOrNull()
         }
-        state.update { it.copy(screen = screen, canGoBack = back.isNotEmpty()) }
+        state.update { it.copy(screen = screen, navDepth = back.size) }
     }
 
     /** Leaves the intro: the first run continues to the setup, a replay returns to Settings. */
     fun finishIntro() {
         app.introSeen = true
-        if (!goBack()) state.update { it.copy(screen = Screen.Setup, canGoBack = back.isNotEmpty()) }
+        if (!goBack()) state.update { it.copy(screen = Screen.Setup, navDepth = back.size) }
     }
 
     /** Opens a tab from a guide article, dropping the screens in between. */
     fun showTab(tab: Tab) {
         back.clear()
-        state.update { it.copy(screen = Screen.Home, canGoBack = false) }
+        state.update { it.copy(screen = Screen.Home, navDepth = 0) }
         selectTab(tab)
     }
 
@@ -356,7 +358,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 studies()
             }
             back.clear()
-            state.update { it.copy(studies = s, screen = if (s.ready) Screen.Home else Screen.Setup, canGoBack = false, exams = null, news = null) }
+            state.update { it.copy(studies = s, screen = if (s.ready) Screen.Home else Screen.Setup, navDepth = 0, exams = null, news = null) }
             if (s.ready) {
                 reloadProfile()
                 syncChanges()
@@ -568,7 +570,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             app.updates.reset()
             val (s, sites) = io { studies() to sites() }
             back.clear()
-            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = GuideScreen.Intro, canGoBack = false)
+            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = GuideScreen.Intro, navDepth = 0)
             loadNotices()
             readGoogle()
             null
@@ -1134,14 +1136,14 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         missing.clear()
         back.clear()
         back.addAll(realBack)
-        state.value = before.copy(canGoBack = back.isNotEmpty(), tourMissing = emptySet())
+        state.value = before.copy(navDepth = back.size, tourMissing = emptySet())
     }
 
     private fun showStep(step: Int) {
         val settings = TOUR[step].settings
         if (settings != (state.value.screen == Screen.Settings)) {
             back.clear()
-            state.update { it.copy(screen = Screen.Home, canGoBack = false) }
+            state.update { it.copy(screen = Screen.Home, navDepth = 0) }
             if (settings) go(Screen.Settings)
         }
         state.update { it.copy(tour = step, tourMissing = missing.toSet(), query = null) }
@@ -1187,10 +1189,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         missing.clear()
         state.update { it.copy(tour = null, tourMissing = emptySet()) }
         back.clear()
-        state.update { it.copy(screen = Screen.Home, canGoBack = false) }
+        state.update { it.copy(screen = Screen.Home, navDepth = 0) }
         if (tourSample) {
             exitSample()
-            if (state.value.studies?.ready != true) state.update { it.copy(screen = Screen.Setup, canGoBack = false) }
+            if (state.value.studies?.ready != true) state.update { it.copy(screen = Screen.Setup, navDepth = 0) }
         }
     }
 

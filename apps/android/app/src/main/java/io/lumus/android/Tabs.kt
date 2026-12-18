@@ -1,6 +1,9 @@
 package io.lumus.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import uniffi.lumus_core.ChangeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -243,7 +246,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 item("changes") { SectionHeader("Thay đổi lịch") }
                 items(ui.changes, key = { "change-" + it.id }) { change ->
                     val context = LocalContext.current
-                    Group(Modifier.padding(bottom = 8.dp)) {
+                    Group(Modifier.animateItem().padding(bottom = 8.dp)) {
                         Column(Modifier.padding(horizontal = Gutter, vertical = 10.dp)) {
                             Text(change.summary, style = MaterialTheme.typography.titleMedium)
                             if (change.quote.isNotBlank()) Muted(change.quote, maxLines = 4)
@@ -268,25 +271,33 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             if (examsToday.isNotEmpty()) {
                 item(key = "exams-h") { SectionHeader("Lịch thi") }
                 itemsIndexed(examsToday, key = { _, e -> "et-" + e.key }) { i, e ->
-                    ExamTimeline(e, now, e.at!! > now, i == 0, i == examsToday.lastIndex) { model.selectTab(Tab.EXAMS) }
+                    Box(Modifier.animateItem()) {
+                        ExamTimeline(e, now, e.at!! > now, i == 0, i == examsToday.lastIndex) { model.selectTab(Tab.EXAMS) }
+                    }
                 }
             }
             if (dueToday.isNotEmpty()) {
                 item(key = "today-h") { SectionHeader("Việc hôm nay") }
                 itemsIndexed(dueToday, key = { _, d -> "t-" + d.site + d.id }) { i, d ->
-                    DeadlineRow(
-                        d, model, now, d == next, i == 0, i == dueToday.lastIndex,
-                        above = dayOf(d.due).takeIf { it != today }?.let(::shortDate),
-                    )
+                    Box(Modifier.animateItem()) {
+                        DeadlineRow(
+                            d, model, now, d == next, i == 0, i == dueToday.lastIndex,
+                            above = dayOf(d.due).takeIf { it != today }?.let(::shortDate),
+                        )
+                    }
                 }
             }
             if (lessonsToday.isNotEmpty()) {
                 item(key = "lessons-h") { SectionHeader("Lịch học") }
-                itemsIndexed(lessonsToday, key = { i, _ -> "l-" + todayKeys[i] }) { i, l -> LessonRow(l, now, i == 0, i == lessonsToday.lastIndex, palette) }
+                itemsIndexed(lessonsToday, key = { i, _ -> "l-" + todayKeys[i] }) { i, l ->
+                    Box(Modifier.animateItem()) { LessonRow(l, now, i == 0, i == lessonsToday.lastIndex, palette) }
+                }
             }
             if (ahead.isNotEmpty()) {
                 item(key = "tomorrow-h") { SectionHeader("Ngày mai") }
-                itemsIndexed(ahead, key = { _, e -> e.key }) { i, e -> e.draw(i == 0, i == ahead.lastIndex) }
+                itemsIndexed(ahead, key = { _, e -> e.key }) { i, e ->
+                    Box(Modifier.animateItem()) { e.draw(i == 0, i == ahead.lastIndex) }
+                }
                 if (dueTomorrow.size > 3) item(key = "more") {
                     LButton("Xem thêm ${dueTomorrow.size - 3} việc", { model.selectTab(Tab.DEADLINES) }, kind = Kind.Quiet)
                 }
@@ -297,20 +308,22 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     itemsIndexed(week, key = { _, r -> "wk-" + (r.exam?.key ?: (r.deadline!!.site + r.deadline.id)) }) { i, r ->
                         val first = i == 0
                         val last = i == week.lastIndex
-                        if (r.exam != null) {
-                            TimelineRow(
-                                time = clockText(r.at), above = shortDate(dayOf(r.at)), title = r.exam.name,
-                                subtitle = examDetails(r.exam), remain = daysLeft(r.days), first = first, last = last,
-                                onClick = { model.selectTab(Tab.EXAMS) },
-                            )
-                        } else {
-                            val d = r.deadline!!
-                            TimelineRow(
-                                time = clockText(d.due), above = shortDate(dayOf(d.due)), title = d.title,
-                                subtitle = listOfNotNull(d.course.ifEmpty { null }, statusNote(d)).joinToString(", "),
-                                note = nightNote(d.due), remain = daysLeft(r.days), first = first, last = last,
-                                onClick = { openDeadline(model, d) },
-                            )
+                        Box(Modifier.animateItem()) {
+                            if (r.exam != null) {
+                                TimelineRow(
+                                    time = clockText(r.at), above = shortDate(dayOf(r.at)), title = r.exam.name,
+                                    subtitle = examDetails(r.exam), remain = daysLeft(r.days), first = first, last = last,
+                                    onClick = { model.selectTab(Tab.EXAMS) },
+                                )
+                            } else {
+                                val d = r.deadline!!
+                                TimelineRow(
+                                    time = clockText(d.due), above = shortDate(dayOf(d.due)), title = d.title,
+                                    subtitle = listOfNotNull(d.course.ifEmpty { null }, statusNote(d)).joinToString(", "),
+                                    note = nightNote(d.due), remain = daysLeft(r.days), first = first, last = last,
+                                    onClick = { openDeadline(model, d) },
+                                )
+                            }
                         }
                     }
                 } else if (ahead.isEmpty() && ui.sites.any { it.signedIn } && !ui.loading) {
@@ -368,7 +381,9 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             if (grouped) for ((key, rows) in groupedRows) {
                 item("course-${key.first}-${key.second}") { SectionHeader(if (key.first == PERSONAL) key.second else "${key.second} (${key.first.uppercase()})") }
                 itemsIndexed(rows, key = { _, d -> d.site + "-" + d.id }) { i, d ->
-                    DeadlineRow(d, model, now, d == next, i == 0, i == rows.lastIndex, shortDate(dayOf(d.due)), showCourse = false)
+                    Box(Modifier.animateItem()) {
+                        DeadlineRow(d, model, now, d == next, i == 0, i == rows.lastIndex, shortDate(dayOf(d.due)), showCourse = false)
+                    }
                 }
             } else for (section in list) {
                 item(key = "h-" + section.title + section.date) {
@@ -378,9 +393,11 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     )
                 }
                 itemsIndexed(section.items, key = { _, d -> d.site + "-" + d.id }) { i, d ->
-                    DeadlineRow(
-                        d, model, now, d == next, i == 0, i == section.items.lastIndex,
-                    )
+                    Box(Modifier.animateItem()) {
+                        DeadlineRow(
+                            d, model, now, d == next, i == 0, i == section.items.lastIndex,
+                        )
+                    }
                 }
             }
         }
@@ -435,7 +452,13 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             itemsIndexed(scheduled, key = { _, e -> e.key }) { i, e ->
                 val open = editing == e.key
-                Column {
+                val reduced = LocalReducedMotion.current
+                val rotation by animateFloatAsState(
+                    targetValue = if (open) 180f else 0f,
+                    animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
+                    label = "examChevron",
+                )
+                Column(Modifier.animateItem()) {
                     TimelineRow(
                         time = clockText(e.at!!),
                         above = shortDate(dayOf(e.at!!)),
@@ -450,19 +473,31 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         trailing = {
                             Icon(
                                 icon("down"), if (open) "Thu gọn" else "Đổi ca thi",
-                                Modifier.padding(end = 12.dp).size(18.dp).rotate(if (open) 180f else 0f),
+                                Modifier.padding(end = 12.dp).size(18.dp).rotate(rotation),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                     )
-                    if (open) Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(e, model) { editing = null } }
+                    AnimatedVisibility(
+                        visible = open,
+                        enter = expandSectionEnter(reduced),
+                        exit = shrinkSectionExit(reduced),
+                    ) {
+                        Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(e, model) { editing = null } }
+                    }
                 }
             }
             if (waiting.isNotEmpty()) {
                 item(key = "waiting-h") { SectionHeader("Chưa xếp ca") }
                 item(key = "waiting") {
+                    val reduced = LocalReducedMotion.current
                     GroupOf(waiting) { e ->
                         val open = editing == e.key
+                        val rotation by animateFloatAsState(
+                            targetValue = if (open) 180f else 0f,
+                            animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
+                            label = "waitingExamChevron",
+                        )
                         GroupRow(
                             e.name,
                             when {
@@ -474,16 +509,28 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         ) {
                             Icon(
                                 icon("down"), if (open) "Thu gọn" else "Chọn ca thi",
-                                Modifier.padding(end = 12.dp).size(18.dp).rotate(if (open) 180f else 0f),
+                                Modifier.padding(end = 12.dp).size(18.dp).rotate(rotation),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (open) ExamEditor(e, model) { editing = null }
+                        AnimatedVisibility(
+                            visible = open,
+                            enter = expandSectionEnter(reduced),
+                            exit = shrinkSectionExit(reduced),
+                        ) {
+                            ExamEditor(e, model) { editing = null }
+                        }
                     }
                 }
             }
             if (book.hidden.isNotEmpty()) {
                 item(key = "hidden-h") {
+                    val reduced = LocalReducedMotion.current
+                    val rotation by animateFloatAsState(
+                        targetValue = if (showHidden) 180f else 0f,
+                        animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
+                        label = "hiddenExamsChevron",
+                    )
                     Row(
                         Modifier.fillMaxWidth().padding(top = 16.dp).clip(MaterialTheme.shapes.medium)
                             .clickable { showHidden = !showHidden }.heightIn(min = 48.dp),
@@ -492,13 +539,13 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         Text("Đã ẩn", style = MaterialTheme.typography.titleMedium)
                         Muted("${book.hidden.size} môn", Modifier.padding(start = 8.dp).weight(1f), small = true)
                         Icon(
-                            icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp).rotate(if (showHidden) 180f else 0f),
+                            icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp).rotate(rotation),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 if (showHidden) item(key = "hidden") {
-                    GroupOf(book.hidden) { e ->
+                    GroupOf(book.hidden, Modifier.animateItem()) { e ->
                         GroupRow(e.name, e.kind, trailing = { LButton("Hiện lại", { model.restoreExam(e.key) }, kind = Kind.Quiet) })
                     }
                 }
@@ -690,9 +737,11 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             items(posts.size, key = { "p-" + posts[it].link }) { i ->
-                // Hairlines part the rows, except around the highlighted one.
-                if (i > 0 && i != featured && i - 1 != featured) Hairline(Modifier.padding(start = 76.dp, end = Gutter))
-                NewsRow(posts[i], i == featured, ui.newsTopic == null, model) { openLink(context, posts[i].link) }
+                Column(Modifier.animateItem()) {
+                    // Hairlines part the rows, except around the highlighted one.
+                    if (i > 0 && i != featured && i - 1 != featured) Hairline(Modifier.padding(start = 76.dp, end = Gutter))
+                    NewsRow(posts[i], i == featured, ui.newsTopic == null, model) { openLink(context, posts[i].link) }
+                }
             }
             if (ui.newsFilter != NewsFilter.SAVED && book != null) {
                 if (ui.newsLoadingMore) {

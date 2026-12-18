@@ -5,7 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -85,7 +92,15 @@ private fun TermPicker(term: String, current: String, counts: Map<String, Int>, 
                 Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
                 color = if (canChoose) colors.primary else colors.onSurface,
             )
-            if (canChoose) Icon(icon("down"), "Chọn học kỳ", Modifier.padding(start = 6.dp).size(18.dp), tint = colors.primary)
+            if (canChoose) {
+                val reduced = LocalReducedMotion.current
+                val rotation by animateFloatAsState(
+                    targetValue = if (open) 180f else 0f,
+                    animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
+                    label = "termChevron",
+                )
+                Icon(icon("down"), "Chọn học kỳ", Modifier.padding(start = 6.dp).size(18.dp).rotate(rotation), tint = colors.primary)
+            }
         }
         Muted("$shownCount môn", Modifier.padding(start = 8.dp))
     }
@@ -155,12 +170,23 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             if (shown.isNotEmpty()) item(key = "subjects") {
-                GroupOf(shown) { s ->
-                    GroupRow(
-                        s.name,
-                        listOfNotNull(s.listCode.takeIf { it.isNotBlank() }, s.site, if (s.ended) "Đã kết thúc" else null, if (s.saved > 0u) "${s.saved} tệp đã tải" else null).joinToString(", "),
-                        onClick = { model.openSubject(s) }, chevron = true,
-                    )
+                val reduced = LocalReducedMotion.current
+                AnimatedContent(
+                    targetState = term to shown,
+                    contentKey = { it.first },
+                    transitionSpec = {
+                        fadeIn(tween(fadeDuration(Motion.MediumMs, reduced))) togetherWith
+                            fadeOut(tween(fadeDuration(120, reduced)))
+                    },
+                    label = "subjectsTerm",
+                ) { (_, subjectsInTerm) ->
+                    GroupOf(subjectsInTerm) { s ->
+                        GroupRow(
+                            s.name,
+                            listOfNotNull(s.listCode.takeIf { it.isNotBlank() }, s.site, if (s.ended) "Đã kết thúc" else null, if (s.saved > 0u) "${s.saved} tệp đã tải" else null).joinToString(", "),
+                            onClick = { model.openSubject(s) }, chevron = true,
+                        )
+                    }
                 }
             }
         }

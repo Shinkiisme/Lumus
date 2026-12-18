@@ -1,6 +1,15 @@
 package io.lumus.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -135,22 +144,61 @@ fun TourOverlay(step: Int, ui: UiState, model: LumusModel) {
         val h = if (measuredHeight > 0f) measuredHeight else fallbackHeight
         if (TourBounds.rects[s.spot]?.let { it.bottom > 0 && it.top < h && it.width > 0 } != true) model.tourMissing(step)
     }
+    val reduced = LocalReducedMotion.current
     val dim = Color.Black.copy(alpha = 0.62f)
     val pad = with(density) { 6.dp.toPx() }
     val small = with(density) { 56.dp.toPx() }
     val navBar = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val overlayAlpha = remember { Animatable(if (reduced) 1f else 0f) }
+    val spotL = remember { Animatable(0f) }
+    val spotT = remember { Animatable(0f) }
+    val spotR = remember { Animatable(0f) }
+    val spotB = remember { Animatable(0f) }
+    val spotRadius = remember { Animatable(0f) }
+    var spotReady by remember { mutableStateOf(false) }
+    var canvasWidth by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(reduced) {
+        if (reduced) overlayAlpha.snapTo(1f)
+        else overlayAlpha.animateTo(1f, tween(Motion.MediumMs, easing = Motion.EmphasizedDecelerate))
+    }
+    LaunchedEffect(visible, canvasWidth, height, navBar, reduced) {
+        val target = visible ?: return@LaunchedEffect
+        if (canvasWidth <= 0f || height <= 0f) return@LaunchedEffect
+        val (r, round) = spotlight(target, canvasWidth, height - navBar, pad, small)
+        val radius = if (round) r.width / 2f else with(density) { 14.dp.toPx() }
+        if (!spotReady || reduced) {
+            spotL.snapTo(r.left)
+            spotT.snapTo(r.top)
+            spotR.snapTo(r.right)
+            spotB.snapTo(r.bottom)
+            spotRadius.snapTo(radius)
+            spotReady = true
+        } else {
+            coroutineScope {
+                launch { spotL.animateTo(r.left, Motion.SpotlightSpring) }
+                launch { spotT.animateTo(r.top, Motion.SpotlightSpring) }
+                launch { spotR.animateTo(r.right, Motion.SpotlightSpring) }
+                launch { spotB.animateTo(r.bottom, Motion.SpotlightSpring) }
+                launch { spotRadius.animateTo(radius, Motion.SpotlightSpring) }
+            }
+        }
+    }
     Box(
         Modifier.fillMaxSize()
-            .onSizeChanged { measuredHeight = it.height.toFloat() }
+            .graphicsLayer { alpha = overlayAlpha.value }
+            .onSizeChanged {
+                canvasWidth = it.width.toFloat()
+                measuredHeight = it.height.toFloat()
+            }
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val path = Path().apply {
                 fillType = PathFillType.EvenOdd
                 addRect(Rect(Offset.Zero, size))
-                if (visible != null) {
-                    val (r, round) = spotlight(visible, size.width, size.height - navBar, pad, small)
-                    addRoundRect(RoundRect(r, CornerRadius(if (round) r.width / 2 else 14.dp.toPx())))
+                if (spotReady && spotR.value > spotL.value && spotB.value > spotT.value) {
+                    val r = Rect(spotL.value, spotT.value, spotR.value, spotB.value)
+                    addRoundRect(RoundRect(r, CornerRadius(spotRadius.value)))
                 }
             }
             drawPath(path, dim)
@@ -164,19 +212,32 @@ fun TourOverlay(step: Int, ui: UiState, model: LumusModel) {
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 6.dp,
         ) {
-            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Muted("$pos/$total", small = true)
-                Text(s.title, style = MaterialTheme.typography.titleMedium)
-                Text(s.text, style = MaterialTheme.typography.bodyMedium)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LButton("Bỏ qua", model::endTour, kind = Kind.Quiet)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (hasPrev) LButton("Trước", model::tourPrev, kind = Kind.Quiet)
-                        LButton(if (hasNext) "Tiếp" else "Xong", model::tourNext)
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    fadeIn(tween(fadeDuration(Motion.FastMs, reduced))) togetherWith
+                        fadeOut(tween(fadeDuration(100, reduced)))
+                },
+                label = "tourStep",
+            ) { activeStep ->
+                val active = TOUR[activeStep]
+                val activePos = (activeSteps.indexOf(activeStep) + 1).coerceAtLeast(1)
+                val prevEnabled = nextTourStep(activeStep, -1, TOUR.size, ui.tourMissing) != null
+                val nextEnabled = nextTourStep(activeStep, 1, TOUR.size, ui.tourMissing) != null
+                Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Muted("$activePos/$total", small = true)
+                    Text(active.title, style = MaterialTheme.typography.titleMedium)
+                    Text(active.text, style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LButton("Bỏ qua", model::endTour, kind = Kind.Quiet)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (prevEnabled) LButton("Trước", model::tourPrev, kind = Kind.Quiet)
+                            LButton(if (nextEnabled) "Tiếp" else "Xong", model::tourNext)
+                        }
                     }
                 }
             }

@@ -157,7 +157,10 @@ enum class ThemeMode(val label: String) {
 
 @Composable
 fun LumusTheme(night: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalLumus provides if (night) midnight else porcelain) {
+    CompositionLocalProvider(
+        LocalLumus provides if (night) midnight else porcelain,
+        LocalReducedMotion provides rememberReducedMotion(),
+    ) {
         MaterialTheme(colorScheme = if (night) dark else light, typography = type, shapes = shapes, content = content)
     }
 }

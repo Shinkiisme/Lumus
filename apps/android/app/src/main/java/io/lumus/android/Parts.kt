@@ -1,6 +1,10 @@
 package io.lumus.android
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
@@ -52,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -346,16 +351,27 @@ fun ChoiceSheet(title: String, dismiss: () -> Unit, content: LazyListScope.() ->
 @Composable
 fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: String? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val reduced = LocalReducedMotion.current
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else colors.surface,
+        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+        label = "choiceBg",
+    )
+    val ink by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.onSurface,
+        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+        label = "choiceInk",
+    )
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .background(if (selected) colors.primaryContainer else colors.surface)
+            .background(bg)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(text, color = if (selected) colors.primary else colors.onSurface)
+            Text(text, color = ink)
             if (note != null) Muted(note, small = true)
         }
         if (selected) Icon(icon("done"), null, Modifier.size(20.dp), tint = colors.primary)
@@ -363,41 +379,45 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
     }
 }
 
-/** The desktop's segmented switch: a hover-grey track with the chosen part on paper. */
+/** The desktop's segmented switch: a hover-grey track with a sliding surface pill. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        modifier.fillMaxWidth().clip(CircleShape).background(lumus.well),
-    ) {
+    val reduced = LocalReducedMotion.current
+    val view = LocalView.current
+    SlidingPillTrack(
+        selectedIndex = selected.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
+        itemCount = options.size,
+        pillColor = colors.surface,
+        modifier = modifier.fillMaxWidth().clip(CircleShape).background(lumus.well).padding(4.dp),
+    ) { slot ->
         options.forEachIndexed { i, label ->
             val on = i == selected
+            val textColor by animateColorAsState(
+                targetValue = if (on) colors.primary else colors.onSurfaceVariant,
+                animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+                label = "segInk",
+            )
             Box(
-                Modifier.weight(if (options.size > 2) (label.length + 4).toFloat() else 1f)
-                    .heightIn(min = 48.dp)
-                    .selectable(on, onClick = { onSelect(i) }, role = Role.Tab)
-                    .padding(
-                        top = 4.dp, bottom = 4.dp,
-                        start = if (i == 0) 4.dp else 2.dp,
-                        end = if (i == options.lastIndex) 4.dp else 2.dp,
-                    ),
+                slot(i)
+                    .weight(if (options.size > 2) (label.length + 4).toFloat() else 1f)
+                    .heightIn(min = 40.dp)
+                    .clip(CircleShape)
+                    .selectable(on, onClick = {
+                        if (!on) performLightHaptic(view)
+                        onSelect(i)
+                    }, role = Role.Tab)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(CircleShape)
-                        .background(if (on) colors.surface else Color.Transparent)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        style = if (on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
-                        color = if (on) colors.primary else colors.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    label,
+                    style = if (on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+                    color = textColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -491,11 +511,15 @@ fun LButton(
         Kind.Danger -> colors.error
         else -> colors.primary
     }
+    val interaction = remember { MutableInteractionSource() }
     Button(
-        onClick, modifier.heightIn(min = if (primary) 52.dp else 48.dp), enabled,
+        onClick,
+        modifier.heightIn(min = if (primary) 52.dp else 48.dp).pressScale(interaction, 0.98f),
+        enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
         contentPadding = PaddingValues(horizontal = if (primary) 16.dp else 10.dp, vertical = 8.dp),
+        interactionSource = interaction,
     ) {
         if (leading != null) {
             Icon(leading, null, Modifier.size(18.dp))

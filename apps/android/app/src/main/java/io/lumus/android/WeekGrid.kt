@@ -1,5 +1,8 @@
 package io.lumus.android
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,8 +92,13 @@ internal fun WeekTimetableGrid(
             Row(Modifier.weight(1f)) {
                 days.forEachIndexed { index, date ->
                     val on = date == selected
+                    val reduced = LocalReducedMotion.current
                     val rule = lumus.divider
-                    val dayBg = if (on) nextColor else Color.Transparent
+                    val dayBg by animateColorAsState(
+                        targetValue = if (on) nextColor else Color.Transparent,
+                        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+                        label = "weekDayBg",
+                    )
                     val tapSource = remember { MutableInteractionSource() }
                     Column(Modifier.weight(1f).background(dayBg)) {
                         WeekDay(date, on, date == today, events[date].orEmpty(), header) { choose(date) }
@@ -134,6 +143,22 @@ internal fun WeekTimetableGrid(
 @Composable
 private fun WeekDay(date: LocalDate, selected: Boolean, today: Boolean, events: List<CalendarItem>, height: Dp, choose: () -> Unit) {
     val types = events.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
+    val reduced = LocalReducedMotion.current
+    val dayInk by animateColorAsState(
+        targetValue = if (selected) lumus.cobalt else lumus.secondary,
+        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+        label = "weekDayLabelInk",
+    )
+    val numBg by animateColorAsState(
+        targetValue = if (selected) lumus.container else Color.Transparent,
+        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+        label = "weekDayNumBg",
+    )
+    val numInk by animateColorAsState(
+        targetValue = if (today || selected) lumus.cobalt else lumus.ink,
+        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+        label = "weekDayNumInk",
+    )
     Column(
         Modifier.fillMaxWidth().height(height).selectable(selected, role = Role.Tab, onClick = choose)
             .semantics { contentDescription = calendarDayDescription(date, events.size, types, today) },
@@ -145,12 +170,12 @@ private fun WeekDay(date: LocalDate, selected: Boolean, today: Boolean, events: 
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             softWrap = false,
-            color = if (selected) lumus.cobalt else lumus.secondary,
+            color = dayInk,
         )
         Box(
             Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 20.dp)
                 .then(if (today) Modifier.border(1.dp, lumus.cobalt, CircleShape) else Modifier)
-                .background(if (selected) lumus.container else Color.Transparent, CircleShape)
+                .background(numBg, CircleShape)
                 .padding(horizontal = 4.dp, vertical = 1.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -160,7 +185,7 @@ private fun WeekDay(date: LocalDate, selected: Boolean, today: Boolean, events: 
                 fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false,
-                color = if (today || selected) lumus.cobalt else lumus.ink,
+                color = numInk,
             )
         }
         Row(Modifier.height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -200,10 +225,12 @@ private fun LessonBlock(
     val time = clockText(event.at)
     val shape = MaterialTheme.shapes.extraSmall
     val scale = LocalDensity.current.fontScale
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier.fillMaxWidth().height(length)
+            .pressScale(interaction, 0.96f)
             .semantics { contentDescription = "$label, $title, ${dueText(event.at)}" }
-            .clickable(role = Role.Button, onClick = open)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = open)
             .padding(0.5.dp).clip(shape).background(fill).border(1.dp, accent, shape).padding(horizontal = 2.dp, vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

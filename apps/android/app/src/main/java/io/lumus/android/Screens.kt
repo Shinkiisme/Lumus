@@ -12,8 +12,21 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
@@ -109,10 +122,13 @@ fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
     }
 }
 
+private data class ScreenFrame(val screen: Screen, val depth: Int)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AppContent(ui: UiState, model: LumusModel) {
     val snackbar = remember { SnackbarHostState() }
+    val reduced = LocalReducedMotion.current
     LaunchedEffect(ui.message) {
         ui.message?.let {
             snackbar.showSnackbar(it)
@@ -127,6 +143,13 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         }
         return
     }
+    if (screen == Screen.Home) {
+        AskForNotifications()
+        val updates = (LocalContext.current.applicationContext as LumusApp).updates
+        LaunchedEffect(ui.sample) { if (!ui.sample) updates.auto() }
+    }
+    var lastQuery by remember { mutableStateOf("") }
+    if (ui.query != null) lastQuery = ui.query
     val (title, actions) = when (screen) {
         Screen.Home -> ui.tab.label to true
         Screen.Setup -> "Hồ sơ học tập" to false
@@ -148,7 +171,23 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             Column {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = if (actions) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge) },
+                title = {
+                    AnimatedContent(
+                        targetState = title to actions,
+                        transitionSpec = {
+                            fadeIn(tween(fadeDuration(Motion.FastMs, reduced))) togetherWith
+                                fadeOut(tween(fadeDuration(110, reduced)))
+                        },
+                        label = "topBarTitle",
+                    ) { (text, isHome) ->
+                        Text(
+                            text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = if (isHome) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                        )
+                    }
+                },
                 navigationIcon = {
                     if (screen != Screen.Home && !((screen == Screen.Setup || screen == GuideScreen.Intro) && ui.studies?.ready != true)) {
                         IconButton(onClick = { model.goBack() }) { Icon(icon("left"), "Quay lại") }
@@ -181,57 +220,88 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                     }
                 },
             )
-            if (ui.sample) SampleBar(model)
+            AnimatedVisibility(
+                visible = ui.sample,
+                enter = expandSectionEnter(reduced),
+                exit = shrinkSectionExit(reduced),
+            ) {
+                SampleBar(model)
+            }
             }
         },
         bottomBar = {
-            if (screen == Screen.Home && !keyboardOpen) TabCapsule(ui.tab, model::selectTab)
+            AnimatedVisibility(
+                visible = screen == Screen.Home && !keyboardOpen,
+                enter = if (reduced) fadeIn(tween(fadeDuration(120, true)))
+                else slideInVertically(tween(Motion.MediumMs, easing = Motion.EmphasizedDecelerate)) { it / 2 } + fadeIn(tween(Motion.FastMs)),
+                exit = if (reduced) fadeOut(tween(fadeDuration(100, true)))
+                else slideOutVertically(tween(Motion.ExitMs, easing = Motion.EmphasizedAccelerate)) { it / 2 } + fadeOut(tween(120)),
+            ) {
+                TabCapsule(ui.tab, model::selectTab)
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         val inner = Modifier.padding(padding).padding(bottom = if (keyboardOpen) 12.dp else 0.dp).fillMaxSize()
-        when (screen) {
-            Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
-            Screen.Home -> {
-                AskForNotifications()
-                val updates = (LocalContext.current.applicationContext as LumusApp).updates
-                LaunchedEffect(ui.sample) { if (!ui.sample) updates.auto() }
-                Column(inner) {
-                    updates.latest?.takeIf { it != updates.dismissed }?.let { v ->
-                        Box(Modifier.padding(horizontal = Gutter)) {
-                            val context = LocalContext.current
-                            Banner("Lumus $v đã có, bạn đang dùng ${updates.current}.", "Mở trang tải", onDismiss = updates::dismiss) { openLink(context, updates.page) }
+        AnimatedContent(
+            targetState = ScreenFrame(screen, ui.navDepth),
+            contentKey = { screenTransitionKey(it.screen) },
+            transitionSpec = { directionalScreenTransition(screenDirection(initialState.depth, targetState.depth), reduced) },
+            label = "screenTransition",
+        ) { frame ->
+            val currentScreen = frame.screen
+            when (currentScreen) {
+                Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
+                Screen.Home -> {
+                    val updates = (LocalContext.current.applicationContext as LumusApp).updates
+                    Column(inner) {
+                        updates.latest?.takeIf { it != updates.dismissed }?.let { v ->
+                            Box(Modifier.padding(horizontal = Gutter)) {
+                                val context = LocalContext.current
+                                Banner("Lumus $v đã có, bạn đang dùng ${updates.current}.", "Mở trang tải", onDismiss = updates::dismiss) { openLink(context, updates.page) }
+                            }
                         }
-                    }
-                    ui.query?.let { query ->
-                        Box(Modifier.padding(horizontal = Gutter, vertical = 8.dp)) {
-                            SearchField(query, model::search, "Tìm trong ${ui.tab.label}", autoFocus = true)
+                        AnimatedVisibility(
+                            visible = ui.query != null,
+                            enter = expandSectionEnter(reduced),
+                            exit = shrinkSectionExit(reduced),
+                        ) {
+                            Box(Modifier.padding(horizontal = Gutter, vertical = 8.dp)) {
+                                SearchField(ui.query ?: lastQuery, model::search, "Tìm trong ${ui.tab.label}", autoFocus = ui.query != null)
+                            }
                         }
-                    }
-                    val page = Modifier.fillMaxSize()
-                    when (ui.tab) {
-                        Tab.TODAY -> TodayTab(ui, page, model)
-                        Tab.DEADLINES -> DeadlinesTab(ui, page, model)
-                        Tab.SUBJECTS -> SubjectsTab(ui, page, model)
-                        Tab.EXAMS -> ExamsTab(ui, page, model)
-                        Tab.NEWS -> NewsTab(ui, page, model)
+                        AnimatedContent(
+                            targetState = ui.tab,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = { directionalSlideTransition(tabDirection(initialState, targetState), reduced, 0.06f, 180) },
+                            label = "homeTab",
+                        ) { activeTab ->
+                            val page = Modifier.fillMaxSize()
+                            when (activeTab) {
+                                Tab.TODAY -> TodayTab(ui, page, model)
+                                Tab.DEADLINES -> DeadlinesTab(ui, page, model)
+                                Tab.SUBJECTS -> SubjectsTab(ui, page, model)
+                                Tab.EXAMS -> ExamsTab(ui, page, model)
+                                Tab.NEWS -> NewsTab(ui, page, model)
+                            }
+                        }
                     }
                 }
+                is Screen.Reader -> Reader(currentScreen.notice, ui, inner, model)
+                Screen.Notices -> NoticesScreen(ui, inner, model)
+                Screen.Settings -> SettingsScreen(ui, inner, model)
+                Screen.Alerts -> AlertsScreen(ui, inner, model)
+                Screen.Accounts -> AccountsScreen(inner, model)
+                Screen.Week -> WeekScreen(ui, inner, model)
+                is Screen.Task -> TaskScreen(currentScreen.task, currentScreen.reminder, ui, inner, model)
+                is Screen.Subject -> SubjectScreen(currentScreen.info, ui, inner, model)
+                is Screen.Detail -> DetailScreen(
+                    ui.agenda?.items?.firstOrNull { it.site == currentScreen.item.site && it.id == currentScreen.item.id } ?: currentScreen.item,
+                    inner, model,
+                )
+                is GuideScreen -> GuideContent(currentScreen, inner, model)
+                is Screen.Login -> Unit
             }
-            is Screen.Reader -> Reader(screen.notice, ui, inner, model)
-            Screen.Notices -> NoticesScreen(ui, inner, model)
-            Screen.Settings -> SettingsScreen(ui, inner, model)
-            Screen.Alerts -> AlertsScreen(ui, inner, model)
-            Screen.Accounts -> AccountsScreen(inner, model)
-            Screen.Week -> WeekScreen(ui, inner, model)
-            is Screen.Task -> TaskScreen(screen.task, screen.reminder, ui, inner, model)
-            is Screen.Subject -> SubjectScreen(screen.info, ui, inner, model)
-            is Screen.Detail -> DetailScreen(
-                ui.agenda?.items?.firstOrNull { it.site == screen.item.site && it.id == screen.item.id } ?: screen.item,
-                inner, model,
-            )
-            is GuideScreen -> GuideContent(screen, inner, model)
-            is Screen.Login -> Unit
         }
     }
 }
@@ -239,6 +309,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
 @Composable
 private fun TabCapsule(selected: Tab, choose: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val reduced = LocalReducedMotion.current
+    val view = LocalView.current
     Surface(
         modifier = Modifier.navigationBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -248,10 +320,25 @@ private fun TabCapsule(selected: Tab, choose: (Tab) -> Unit) {
         border = BorderStroke(1.dp, colors.outlineVariant),
         shadowElevation = 6.dp,
     ) {
-        Row(Modifier.fillMaxWidth().selectableGroup().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        SlidingPillTrack(
+            selectedIndex = selected.ordinal,
+            itemCount = Tab.entries.size,
+            pillColor = colors.primaryContainer,
+            modifier = Modifier.fillMaxWidth().selectableGroup().padding(6.dp),
+        ) { slot ->
             for (tab in Tab.entries) {
                 val active = selected == tab
-                val ink = if (active) colors.primary else colors.onSurfaceVariant
+                val ink by animateColorAsState(
+                    targetValue = if (active) colors.primary else colors.onSurfaceVariant,
+                    animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
+                    label = "tabInk",
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (active && !reduced) 1.06f else 1f,
+                    animationSpec = if (reduced) tween(0) else Motion.PillSpring,
+                    label = "tabIconScale",
+                )
+                val interaction = remember { MutableInteractionSource() }
                 val spot = when (tab) {
                     Tab.TODAY -> Modifier.tourSpot(TourSpot.TAB_TODAY)
                     Tab.DEADLINES -> Modifier.tourSpot(TourSpot.TAB_DEADLINES)
@@ -260,15 +347,32 @@ private fun TabCapsule(selected: Tab, choose: (Tab) -> Unit) {
                     Tab.NEWS -> Modifier.tourSpot(TourSpot.TAB_NEWS)
                 }
                 Column(
-                    spot.weight(if (tab == Tab.NEWS) 1.12f else 1f)
+                    spot.then(slot(tab.ordinal))
+                        .weight(if (tab == Tab.NEWS) 1.12f else 1f)
+                        .pressScale(interaction, 0.95f)
                         .clip(CircleShape)
-                        .background(if (active) colors.primaryContainer else colors.surface)
-                        .selectable(active, role = Role.Tab) { choose(tab) }
+                        .selectable(
+                            selected = active,
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab,
+                        ) {
+                            if (!active) performLightHaptic(view)
+                            choose(tab)
+                        }
                         .heightIn(min = 56.dp).padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
-                    Icon(tabIcon(tab), null, Modifier.size(22.dp), tint = ink)
+                    Icon(
+                        tabIcon(tab),
+                        null,
+                        Modifier.size(22.dp).graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        },
+                        tint = ink,
+                    )
                     Text(tab.label, color = ink, textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

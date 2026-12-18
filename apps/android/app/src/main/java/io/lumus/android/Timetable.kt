@@ -1,10 +1,17 @@
 package io.lumus.android
 
 import android.annotation.SuppressLint
+import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.view.View
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -192,91 +199,120 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         listState.animateScrollToItem(target)
         reveal = null
     }
-    if (!ui.month) {
-        Column(modifier.fillMaxSize().padding(horizontal = Gutter).padding(top = 4.dp, bottom = 4.dp)) {
-            Segmented(listOf("Tuần", "Tháng"), 0, { openDay = null; model.showCalendar(selected, it == 1) })
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ shift(-1) }) { Icon(icon("left"), "Tuần trước") }
-                Text(
-                    weekTitle(days.first()),
-                    Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (today !in days) {
-                    LButton("Hôm nay", { model.showCalendar(today) }, kind = Kind.Quiet)
+    val reduced = LocalReducedMotion.current
+    val view = LocalView.current
+    AnimatedContent(
+        targetState = ui.month,
+        transitionSpec = {
+            fadeIn(tween(fadeDuration(Motion.MediumMs, reduced))) togetherWith
+                fadeOut(tween(fadeDuration(120, reduced)))
+        },
+        label = "calendarMode",
+    ) { isMonth ->
+        if (!isMonth) {
+            Column(modifier.fillMaxSize().padding(horizontal = Gutter).padding(top = 4.dp, bottom = 4.dp)) {
+                Segmented(listOf("Tuần", "Tháng"), 0, { openDay = null; model.showCalendar(selected, it == 1) })
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ performLightHaptic(view); shift(-1) }) { Icon(icon("left"), "Tuần trước") }
+                    Text(
+                        weekTitle(days.first()),
+                        Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (today !in days) {
+                        LButton("Hôm nay", { model.showCalendar(today) }, kind = Kind.Quiet)
+                    }
+                    IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "Tuần sau") }
                 }
-                IconButton({ shift(1) }) { Icon(icon("right"), "Tuần sau") }
+                if (ui.portal?.supported == false) {
+                    Spacer(Modifier.height(4.dp))
+                    Banner(
+                        "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
+                        if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
+                    ) { model.timetableDocument { openFile(context, it, model::notify) } }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Group(Modifier.weight(1f).fillMaxWidth()) {
+                    AnimatedContent(
+                        targetState = days.first() to days,
+                        contentKey = { it.first },
+                        transitionSpec = {
+                            directionalSlideTransition(dateDirection(initialState.first, targetState.first), reduced, 0.08f, Motion.MediumMs)
+                        },
+                        label = "weekGridRange",
+                    ) { (_, weekDays) ->
+                        WeekTimetableGrid(
+                            days = weekDays,
+                            selected = selected,
+                            events = events,
+                            palette = palette,
+                            now = now,
+                            modifier = Modifier.fillMaxSize(),
+                            choose = { date ->
+                                model.showCalendar(date)
+                                openDay = date
+                            },
+                            open = { detail = it },
+                        )
+                    }
+                }
+                CalendarLegend()
             }
-            if (ui.portal?.supported == false) {
-                Spacer(Modifier.height(4.dp))
-                Banner(
-                    "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
-                    if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
-                ) { model.timetableDocument { openFile(context, it, model::notify) } }
-                Spacer(Modifier.height(4.dp))
-            }
-            Group(Modifier.weight(1f).fillMaxWidth()) {
-                WeekTimetableGrid(
-                    days = days,
-                    selected = selected,
-                    events = events,
-                    palette = palette,
+        } else {
+            FadingList(modifier, state = listState) {
+                item("controls") {
+                    Segmented(listOf("Tuần", "Tháng"), 1, { model.showCalendar(selected, it == 1) })
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ performLightHaptic(view); shift(-1) }) { Icon(icon("left"), "Tháng trước") }
+                        Text("Tháng ${selected.monthValue}, ${selected.year}",
+                            Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+                        IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "Tháng sau") }
+                    }
+                    if (ui.portal?.supported == false) {
+                        Spacer(Modifier.height(6.dp))
+                        Banner(
+                            "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
+                            if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
+                        ) { model.timetableDocument { openFile(context, it, model::notify) } }
+                    }
+                }
+                item("calendar") {
+                    Group {
+                        AnimatedContent(
+                            targetState = selected.withDayOfMonth(1) to days,
+                            contentKey = { it.first },
+                            transitionSpec = {
+                                directionalSlideTransition(dateDirection(initialState.first, targetState.first), reduced, 0.08f, Motion.MediumMs)
+                            },
+                            label = "monthGridRange",
+                        ) { (_, monthDays) ->
+                            CalendarGrid(monthDays, selected, events) { model.showCalendar(it) }
+                        }
+                    }
+                }
+                item("day") {
+                    SectionHeader(day(selected), if (today != selected) "Hôm nay" else null) { model.showCalendar(today) }
+                }
+                if (canAdd) item("add") {
+                    LButton("Thêm sự kiện", { addingDay = selected }, kind = Kind.Tint, leading = icon("plus"))
+                }
+                if (rows.isEmpty() && ui.week.isNotEmpty()) item("empty") { Empty("today", "Ngày này không có sự kiện.") }
+                dayAgendaItems(
+                    rows = rows,
+                    keys = keys,
                     now = now,
-                    modifier = Modifier.fillMaxSize(),
-                    choose = { date ->
-                        model.showCalendar(date)
-                        openDay = date
-                    },
-                    open = { detail = it },
+                    palette = palette,
+                    editingExam = editing,
+                    onToggleExam = { key -> editing = if (editing == key) null else key },
+                    onEditGoogle = { editingGoogle = it },
+                    onOpenLink = { openLink(context, it) },
+                    model = model,
                 )
             }
-            CalendarLegend()
         }
-        return
-    }
-    FadingList(modifier, state = listState) {
-        item("controls") {
-            Segmented(listOf("Tuần", "Tháng"), if (ui.month) 1 else 0, { model.showCalendar(selected, it == 1) })
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ shift(-1) }) { Icon(icon("left"), if (ui.month) "Tháng trước" else "Tuần trước") }
-                Text(if (ui.month) "Tháng ${selected.monthValue}, ${selected.year}" else weekTitle(days.first()),
-                    Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
-                IconButton({ shift(1) }) { Icon(icon("right"), if (ui.month) "Tháng sau" else "Tuần sau") }
-            }
-            if (ui.portal?.supported == false) {
-                Spacer(Modifier.height(6.dp))
-                Banner(
-                    "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
-                    if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
-                ) { model.timetableDocument { openFile(context, it, model::notify) } }
-            }
-        }
-        item("calendar") {
-            Group {
-                CalendarGrid(days, selected, events) { model.showCalendar(it) }
-            }
-        }
-        item("day") {
-            SectionHeader(day(selected), if (today != selected) "Hôm nay" else null) { model.showCalendar(today) }
-        }
-        if (canAdd) item("add") {
-            LButton("Thêm sự kiện", { addingDay = selected }, kind = Kind.Tint, leading = icon("plus"))
-        }
-        if (rows.isEmpty() && ui.week.isNotEmpty()) item("empty") { Empty("today", "Ngày này không có sự kiện.") }
-        dayAgendaItems(
-            rows = rows,
-            keys = keys,
-            now = now,
-            palette = palette,
-            editingExam = editing,
-            onToggleExam = { key -> editing = if (editing == key) null else key },
-            onEditGoogle = { editingGoogle = it },
-            onOpenLink = { openLink(context, it) },
-            model = model,
-        )
     }
 }
 
@@ -309,8 +345,15 @@ private fun LazyListScope.dayAgendaItems(
         event.lesson?.let { LessonRow(it, now, first, last, palette) }
         event.deadline?.let { DeadlineRow(it, model, now, false, first, last) }
         event.exam?.let { exam ->
+            val reduced = LocalReducedMotion.current
             ExamTimeline(exam, now, false, first, last) { onToggleExam(exam.key) }
-            if (editingExam == exam.key) Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(exam, model) { onToggleExam(exam.key) } }
+            AnimatedVisibility(
+                visible = editingExam == exam.key,
+                enter = expandSectionEnter(reduced),
+                exit = shrinkSectionExit(reduced),
+            ) {
+                Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(exam, model) { onToggleExam(exam.key) } }
+            }
         }
     }
 }
