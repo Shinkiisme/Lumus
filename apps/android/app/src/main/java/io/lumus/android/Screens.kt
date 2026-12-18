@@ -134,6 +134,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         Screen.Notices -> "Thông báo" to false
         Screen.Settings -> "Cài đặt" to false
         Screen.Alerts -> "Cài đặt thông báo" to false
+        Screen.Accounts -> "Tài khoản và dữ liệu" to false
         Screen.Week -> "Lịch" to false
         is Screen.Detail -> "Chi tiết" to false
         is Screen.Task -> (if (screen.task.id == 0uL) "Thêm việc" else "Việc cá nhân") to false
@@ -221,6 +222,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             Screen.Notices -> NoticesScreen(ui, inner, model)
             Screen.Settings -> SettingsScreen(ui, inner, model)
             Screen.Alerts -> AlertsScreen(ui, inner, model)
+            Screen.Accounts -> AccountsScreen(inner, model)
             Screen.Week -> WeekScreen(ui, inner, model)
             is Screen.Task -> TaskScreen(screen.task, screen.reminder, ui, inner, model)
             is Screen.Subject -> SubjectScreen(screen.info, ui, inner, model)
@@ -602,10 +604,11 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (!ui.sample) {
                 Hairline(start = Gutter)
+                AccountsEntryRow(model)
+                Hairline(start = Gutter)
                 UpdateAndFeedbackRows { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
             }
         }
-        if (!ui.sample) AccountsSection(model)
         GuideSettings(model)
     }
 }

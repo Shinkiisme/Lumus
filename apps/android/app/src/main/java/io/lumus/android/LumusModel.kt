@@ -106,6 +106,7 @@ sealed interface Screen {
     data class Reader(val notice: NoticeInfo) : Screen
     data object Settings : Screen
     data object Alerts : Screen
+    data object Accounts : Screen
     data object Week : Screen
     data class Detail(val item: Deadline) : Screen
     data class Login(val site: SiteInfo, val request: LoginRequest) : Screen

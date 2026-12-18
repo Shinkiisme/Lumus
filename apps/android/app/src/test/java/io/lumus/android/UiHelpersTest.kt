@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.lumus_core.DownloadedSubject
 import uniffi.lumus_core.FacultyInfo
 import uniffi.lumus_core.MajorInfo
 import uniffi.lumus_core.ProgramInfo
@@ -65,5 +66,20 @@ class UiHelpersTest {
         assertNull(valid.titleError)
         assertNull(valid.dateError)
         assertNull(valid.timeError)
+    }
+
+    @Test
+    fun formatBytesAndAccountsSummaryReflectDownloadedSubjects() {
+        assertEquals("0 byte", formatBytes(0uL))
+        assertEquals("512 byte", formatBytes(512uL))
+        assertEquals("1.5 KiB", formatBytes(1536uL))
+        assertEquals("2.5 MiB", formatBytes(2_621_440uL))
+
+        assertEquals("Đăng xuất và xoá dữ liệu trên máy", accountsSummary(emptyList()))
+        val rows = listOf(
+            DownloadedSubject("hcmus/1/10", "Hệ điều hành", "HCMUS", 1_048_576uL, "1.0 MiB"),
+            DownloadedSubject("fit/1/20", "Cơ sở dữ liệu", "FIT", 1_572_864uL, "1.5 MiB"),
+        )
+        assertEquals("2 môn đã tải · 2.5 MiB", accountsSummary(rows))
     }
 }

@@ -84,7 +84,7 @@ private val TOPICS = listOf(
     Topic(
         "Dung lượng và tài liệu kỳ cũ",
         "Xoá một tệp trong Môn học bằng cách bấm Xoá rồi Xoá trên máy. Bạn có thể tải lại nếu Courses vẫn cho phép. Để xem dung lượng, mở Cài đặt → Tài khoản và dữ liệu → Tài liệu đã tải. Nút Xoá tất cả bên cạnh một môn chỉ xoá các tệp của môn đó sau khi bạn xác nhận.\n\nTài liệu nằm riêng trên máy này, nên xoá không ảnh hưởng bản trên Courses. Để dọn toàn bộ, dùng Đăng xuất và xoá dữ liệu trên máy trong cùng mục.",
-        "Mở Cài đặt", settings,
+        "Mở Tài khoản và dữ liệu", { it.go(if (it.sampling) Screen.Settings else Screen.Accounts) },
     ),
     Topic(
         "Đồng bộ Google Calendar",

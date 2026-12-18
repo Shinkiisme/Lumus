@@ -3,8 +3,10 @@ package io.lumus.android
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,9 +19,32 @@ private sealed interface Ask {
     data class Subject(val row: DownloadedSubject) : Ask
 }
 
-/** Settings → "Tài khoản và dữ liệu", the same choices as the desktop's. */
+internal fun formatBytes(bytes: ULong): String = when {
+    bytes >= 1_048_576uL -> "%.1f MiB".format(Locale.US, bytes.toDouble() / 1_048_576.0)
+    bytes >= 1024uL -> "%.1f KiB".format(Locale.US, bytes.toDouble() / 1024.0)
+    else -> "$bytes byte"
+}
+
+internal fun accountsSummary(rows: List<DownloadedSubject>): String =
+    if (rows.isEmpty()) "Đăng xuất và xoá dữ liệu trên máy"
+    else "${rows.size} môn đã tải · ${formatBytes(rows.sumOf { it.bytes })}"
+
 @Composable
-fun AccountsSection(model: LumusModel) {
+fun AccountsEntryRow(model: LumusModel) {
+    var rows by remember { mutableStateOf<List<DownloadedSubject>>(emptyList()) }
+    LaunchedEffect(Unit) { rows = withContext(Dispatchers.IO) { downloadedSubjects() } }
+    GroupRow(
+        "Tài khoản và dữ liệu",
+        accountsSummary(rows),
+        onClick = { model.go(Screen.Accounts) },
+        leading = { Icon(icon("user"), null) },
+        chevron = true,
+    )
+}
+
+/** Settings → "Tài khoản và dữ liệu", matching the desktop's accounts page. */
+@Composable
+fun AccountsScreen(modifier: Modifier, model: LumusModel) {
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf<Ask?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -36,28 +61,39 @@ fun AccountsSection(model: LumusModel) {
         busy = false
     }
 
-    SectionHeader("Tài khoản và dữ liệu")
-    Group {
-        GroupRow(
-            "Đăng xuất tất cả", "Giữ tài liệu, việc cá nhân và tin đã lưu.",
-            onClick = { ask = Ask.All }.takeUnless { busy }, leading = { Icon(icon("user"), null) }, chevron = true,
-        )
-        Hairline(start = Gutter)
-        GroupRow(
-            "Đăng xuất và xoá dữ liệu trên máy", "Xoá cả tài liệu, việc cá nhân và tin đã lưu. Giữ lại ứng dụng.",
-            onClick = { ask = Ask.Wipe }.takeUnless { busy }, leading = { Icon(icon("trash"), null, tint = MaterialTheme.colorScheme.error) },
-            titleColor = MaterialTheme.colorScheme.error, chevron = true,
-        )
-    }
-    error?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
-    SectionHeader("Tài liệu đã tải")
-    if (rows.isEmpty()) Muted("Chưa tải tài liệu nào.") else Group {
-        rows.forEachIndexed { i, row ->
-            if (i > 0) Hairline(start = Gutter)
-            GroupRow(row.name, "${row.site}, ${row.size}") {
-                LButton("Xoá tất cả", { ask = Ask.Subject(row) }, kind = Kind.Danger, enabled = !busy)
+    FadingColumn(modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).heightIn(min = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Tài liệu đã tải", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (rows.isNotEmpty()) {
+                Muted(formatBytes(rows.sumOf { it.bytes }), small = true)
             }
         }
+        if (rows.isEmpty()) {
+            Muted("Chưa tải tài liệu nào.")
+        } else {
+            GroupOf(rows) { row ->
+                GroupRow(row.name, "${row.site}, ${row.size}") {
+                    LButton("Xoá tất cả", { ask = Ask.Subject(row) }, kind = Kind.Danger, enabled = !busy)
+                }
+            }
+        }
+        SectionHeader("Trên máy này")
+        Group {
+            GroupRow(
+                "Đăng xuất tất cả", "Giữ tài liệu, việc cá nhân và tin đã lưu.",
+                onClick = { ask = Ask.All }.takeUnless { busy }, leading = { Icon(icon("user"), null) }, chevron = true,
+            )
+            Hairline(start = Gutter)
+            GroupRow(
+                "Đăng xuất và xoá dữ liệu trên máy", "Xoá cả tài liệu, việc cá nhân và tin đã lưu. Giữ lại ứng dụng.",
+                onClick = { ask = Ask.Wipe }.takeUnless { busy }, leading = { Icon(icon("trash"), null, tint = MaterialTheme.colorScheme.error) },
+                titleColor = MaterialTheme.colorScheme.error, chevron = true,
+            )
+        }
+        error?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
     }
 
     val current = ask ?: return
