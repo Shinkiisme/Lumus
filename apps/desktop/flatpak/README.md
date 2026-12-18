@@ -18,7 +18,7 @@ Không có `--filesystem=*`. Đăng nhập lưu qua portal Secret (tệp riêng 
 ## Khác bản thường
 
 - Liên kết đăng nhập `lumus://` và `moodlemobile://` do tệp desktop đã xuất (`MimeType`) nhận; Lumus không đăng ký thêm lúc chạy. Bản đó chuyển liên kết qua D-Bus tới `io.lumus.Login`, nên nếu bản tar.gz đang giữ liên kết thì mã vẫn tới được bản Flatpak, và ngược lại. Lần đầu trình duyệt có thể hỏi mở bằng ứng dụng nào, hãy chọn Lumus.
-- Ẩn nút Gỡ Lumus và mục Tự kiểm tra bản mới: Flatpak lo cập nhật và gỡ (`flatpak uninstall --delete-data io.github.Shinkiisme.Lumus`).
+- Ẩn nút Gỡ Lumus: Flatpak lo việc gỡ (`flatpak uninstall --delete-data io.github.Shinkiisme.Lumus`). Mục Tự kiểm tra bản mới vẫn bật, vì cài từ file `.flatpak` thì Flatpak không tự cập nhật.
 - Ổ cắm và khoá nằm ở `$XDG_RUNTIME_DIR/app/io.github.Shinkiisme.Lumus`, thư mục duy nhất các lần chạy của cùng một gói dùng chung.
 - Cấu hình MCP trong Cài đặt dùng `flatpak run io.github.Shinkiisme.Lumus --mcp`.
 - Bản dựng trên Flathub không có khoá OAuth, nên Google Calendar bị ẩn.

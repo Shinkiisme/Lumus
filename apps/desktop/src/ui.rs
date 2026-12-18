@@ -4833,7 +4833,7 @@ impl App {
         .spacing(2);
         let link = |words: El<'static>, msg| p.btn(words, msg, CLEAR).padding([4, 8]);
         let remove: El<'static> = if crate::flatpak() {
-            label("Cập nhật và gỡ cài đặt do Flatpak quản lý", 12, p.muted).into()
+            label("Gỡ cài đặt do Flatpak quản lý", 12, p.muted).into()
         } else {
             link(
                 row![

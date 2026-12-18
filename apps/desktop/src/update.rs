@@ -44,7 +44,7 @@ pub(super) struct State {
 }
 impl State {
     pub(super) fn new(preview: bool) -> Self {
-        let on = !preview && !crate::flatpak() && !off_path().exists();
+        let on = !preview && !off_path().exists();
         Self {
             on,
             hidden: false,
@@ -290,27 +290,6 @@ impl App {
         )
     }
     pub(super) fn update_setting(&self, p: Colors) -> El<'static> {
-        if crate::flatpak() {
-            return column![
-                label("Cập nhật", 16, p.ink).font(BOLD),
-                p.settings_group(vec![
-                    row![
-                        icon("refresh", 16, p.muted),
-                        label(
-                            "Flatpak tự cập nhật Lumus qua kho ứng dụng của bạn",
-                            14,
-                            p.muted
-                        )
-                    ]
-                    .spacing(8)
-                    .padding([13, 14])
-                    .width(Fill)
-                    .into()
-                ])
-            ]
-            .spacing(10)
-            .into();
-        }
         let short = self.short_settings();
         let row_pad = [if short { 7 } else { 13 }, 14];
         let k = self.switch_progress(Change::UpdateAuto, self.update.on);
