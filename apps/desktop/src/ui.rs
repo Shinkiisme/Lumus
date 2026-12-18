@@ -1876,11 +1876,15 @@ impl App {
                 return Task::batch([watch, self.update(Msg::Resize(size))]);
             }
             Msg::Resize(size) => {
+                let width_changed = (size.width - self.width).abs() > 1.0;
                 self.reveal = None;
                 self.frost = None;
                 self.below = 0.;
                 self.width = size.width;
                 self.height = size.height;
+                if width_changed {
+                    self.news.clear_layout_cache();
+                }
                 return Task::batch([self.check_page(), self.start_news()]);
             }
             Msg::Scroll(cursor, remaining) => {
@@ -4012,11 +4016,7 @@ impl App {
         } else {
             None
         };
-        let news_cursor = if news {
-            self.news_scroll_cursor()
-        } else {
-            None
-        };
+        let news_cursor = news.then(|| self.news_scroll_cursor());
         let book_scroll = scroll(book, "book")
             .width(Fill)
             .on_scroll(move |v| {
@@ -4026,6 +4026,8 @@ impl App {
                         shown: shown_n,
                         batches,
                         remaining,
+                        offset_y: v.absolute_offset().y,
+                        viewport_h: v.bounds().height,
                     })
                 } else {
                     Msg::Scroll(assignments_more, remaining)

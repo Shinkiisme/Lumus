@@ -487,7 +487,15 @@ pub(super) enum Action {
         shown: usize,
         batches: u32,
         remaining: f32,
+        #[cfg(not(lumus_mobile))]
+        offset_y: f32,
+        #[cfg(not(lumus_mobile))]
+        viewport_h: f32,
     },
+    #[cfg(not(lumus_mobile))]
+    Measure { link: String, height: f32 },
+    #[cfg(not(lumus_mobile))]
+    MeasureHeader(f32),
     #[cfg(not(lumus_mobile))]
     Preview {
         generation: u64,
@@ -511,8 +519,120 @@ pub(super) enum Action {
     Reset,
 }
 
+#[cfg(not(lumus_mobile))]
+const ESTIMATED_ROW_H: f32 = 88.0;
+#[cfg(not(lumus_mobile))]
+const OVERSCAN_PX: f32 = 560.0;
+#[cfg(not(lumus_mobile))]
+const DEFAULT_HEADER_H: f32 = 160.0;
+#[cfg(not(lumus_mobile))]
+const TOP_SPACER_KEY: u64 = 0;
+#[cfg(not(lumus_mobile))]
+const BOTTOM_SPACER_KEY: u64 = 1;
+
+#[cfg(not(lumus_mobile))]
+fn row_key(link: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for &b in link.as_bytes() {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash.max(2)
+}
+
+#[cfg(not(lumus_mobile))]
+#[derive(Clone)]
+struct CachedMeta {
+    hidden: Option<&'static str>,
+    reason: Option<String>,
+}
+
+#[cfg(not(lumus_mobile))]
+#[derive(Default)]
+struct NewsMetaCache {
+    saved_only: bool,
+    studies: Studies,
+    year: Option<i32>,
+    posts_rev: u64,
+    len: usize,
+    first_link: String,
+    last_link: String,
+    first_title: String,
+    entries: Vec<CachedMeta>,
+}
+
+#[cfg(not(lumus_mobile))]
+#[derive(Debug, PartialEq)]
+struct VirtualWindow {
+    start: usize,
+    end: usize,
+    top_spacer: f32,
+    bottom_spacer: f32,
+}
+
+#[cfg(not(lumus_mobile))]
+fn compute_window<F: FnMut(usize) -> f32>(
+    count: usize,
+    list_scroll_y: f32,
+    viewport_h: f32,
+    overscan: f32,
+    mut height_of: F,
+) -> VirtualWindow {
+    if count == 0 {
+        return VirtualWindow {
+            start: 0,
+            end: 0,
+            top_spacer: 0.0,
+            bottom_spacer: 0.0,
+        };
+    }
+    let win_top = (list_scroll_y - overscan).max(0.0);
+    let win_bottom = list_scroll_y.max(0.0) + viewport_h.max(200.0) + overscan;
+    let mut y = 0.0_f32;
+    let mut top_spacer = 0.0_f32;
+    let mut bottom_spacer = 0.0_f32;
+    let mut start: Option<usize> = None;
+    let mut end = 0usize;
+    let mut last_h = ESTIMATED_ROW_H;
+
+    for i in 0..count {
+        let h = height_of(i).max(1.0);
+        last_h = h;
+        let next_y = y + h;
+        if start.is_none() {
+            if next_y <= win_top {
+                top_spacer += h;
+            } else {
+                start = Some(i);
+                end = i + 1;
+            }
+        } else if y <= win_bottom {
+            end = i + 1;
+        } else {
+            bottom_spacer += h;
+        }
+        y = next_y;
+    }
+
+    match start {
+        Some(s) => VirtualWindow {
+            start: s,
+            end,
+            top_spacer,
+            bottom_spacer,
+        },
+        None => VirtualWindow {
+            start: count - 1,
+            end: count,
+            top_spacer: (y - last_h).max(0.0),
+            bottom_spacer: 0.0,
+        },
+    }
+}
+
+#[cfg(not(lumus_mobile))]
 struct NewsPage<'a> {
-    posts: Vec<(&'a Post, Option<&'static str>)>,
+    posts: Vec<(&'a Post, Option<&'static str>, Option<String>)>,
     total: usize,
     featured: Option<usize>,
     room_for_more: bool,
@@ -522,6 +642,18 @@ struct NewsPage<'a> {
 pub(super) struct State {
     pub(super) posts: Vec<Post>,
     shown_limit: usize,
+    #[cfg(not(lumus_mobile))]
+    scroll_y: f32,
+    #[cfg(not(lumus_mobile))]
+    viewport_h: f32,
+    #[cfg(not(lumus_mobile))]
+    header_h: f32,
+    #[cfg(not(lumus_mobile))]
+    row_heights: std::collections::HashMap<String, f32>,
+    #[cfg(not(lumus_mobile))]
+    posts_rev: u64,
+    #[cfg(not(lumus_mobile))]
+    meta_cache: std::cell::RefCell<NewsMetaCache>,
     // Only the prefix has been confirmed in this refresh. Keep the rest while offline.
     fresh: usize,
     cursor: Option<sources::FeedCursor>,
@@ -603,6 +735,71 @@ impl State {
 
     pub(super) fn reset_scroll(&mut self) {
         self.shown_limit = NEWS_PAGE_SIZE;
+        #[cfg(not(lumus_mobile))]
+        {
+            self.scroll_y = 0.0;
+        }
+    }
+
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn clear_layout_cache(&mut self) {
+        self.row_heights.clear();
+        self.header_h = 0.0;
+    }
+
+    #[cfg(not(lumus_mobile))]
+    fn row_height(&self, link: &str) -> f32 {
+        self.row_heights
+            .get(link)
+            .copied()
+            .unwrap_or(ESTIMATED_ROW_H)
+    }
+
+    #[cfg(not(lumus_mobile))]
+    fn ensure_meta(
+        &self,
+        posts: &[Post],
+        saved_only: bool,
+        studies: &Studies,
+    ) -> std::cell::Ref<'_, [CachedMeta]> {
+        let first_link = posts.first().map_or("", |p| p.link.as_str());
+        let last_link = posts.last().map_or("", |p| p.link.as_str());
+        let first_title = posts.first().map_or("", |p| p.title.as_str());
+        {
+            let cache = self.meta_cache.borrow();
+            if cache.saved_only == saved_only
+                && cache.studies == *studies
+                && cache.year == self.year
+                && cache.posts_rev == self.posts_rev
+                && cache.len == posts.len()
+                && cache.first_link == first_link
+                && cache.last_link == last_link
+                && cache.first_title == first_title
+                && cache.entries.len() == posts.len()
+            {
+                return std::cell::Ref::map(cache, |c| c.entries.as_slice());
+            }
+        }
+        let entries = posts
+            .iter()
+            .map(|post| CachedMeta {
+                hidden: post.hidden(studies, self.year),
+                reason: post.reason(studies, self.year),
+            })
+            .collect();
+        {
+            let mut cache = self.meta_cache.borrow_mut();
+            cache.saved_only = saved_only;
+            cache.studies = *studies;
+            cache.year = self.year;
+            cache.posts_rev = self.posts_rev;
+            cache.len = posts.len();
+            cache.first_link = first_link.to_owned();
+            cache.last_link = last_link.to_owned();
+            cache.first_title = first_title.to_owned();
+            cache.entries = entries;
+        }
+        std::cell::Ref::map(self.meta_cache.borrow(), |c| c.entries.as_slice())
     }
 
     pub(super) fn invalidate_profile(&mut self) {
@@ -617,6 +814,12 @@ impl State {
         self.end = false;
         self.error = None;
         self.shown_limit = NEWS_PAGE_SIZE;
+        #[cfg(not(lumus_mobile))]
+        {
+            self.scroll_y = 0.0;
+            self.clear_layout_cache();
+            self.posts_rev = self.posts_rev.wrapping_add(1);
+        }
     }
 }
 
@@ -629,6 +832,7 @@ impl App {
         if self.news.batches == 0 && self.news.error.is_none() && !self.news.loading {
             if let Ok(bytes) = fs::read(cache_path()) {
                 self.news.posts = unpack(&bytes);
+                self.news.posts_rev = self.news.posts_rev.wrapping_add(1);
             }
             return self.news_action(Action::Refresh);
         }
@@ -653,17 +857,9 @@ impl App {
         intake
     }
 
-    pub(super) fn news_scroll_cursor(&self) -> Option<(usize, u32)> {
-        let page = self.news_rows();
-        let shown = page.posts.len();
-        let can_reveal = shown < page.total;
-        let can_fetch = !self.news.saved_only
-            && !self.news.loading
-            && !self.news.end
-            && self.news.error.is_none()
-            && self.news.batches > 0
-            && self.query.trim().is_empty();
-        (can_reveal || can_fetch).then_some((shown, self.news.batches))
+    pub(super) fn news_scroll_cursor(&self) -> (usize, u32) {
+        let shown = self.news_rows().posts.len();
+        (shown, self.news.batches)
     }
 
     pub(super) fn detect_intake(&mut self) -> Task<Msg> {
@@ -729,6 +925,7 @@ impl App {
                 state.fetch_gen += 1;
                 let generation = state.fetch_gen;
                 state.shown_limit = NEWS_PAGE_SIZE;
+                state.scroll_y = 0.0;
                 state.loading = true;
                 state.failed_link = None;
                 state.error = None;
@@ -779,12 +976,39 @@ impl App {
                 };
                 return self.news_action(next);
             }
+            Action::Measure { link, height } => {
+                if height.is_finite()
+                    && height > 20.0
+                    && state
+                        .row_heights
+                        .get(&link)
+                        .is_none_or(|&prev| (prev - height).abs() >= 0.5)
+                {
+                    state.row_heights.insert(link, height);
+                }
+                return Task::none();
+            }
+            Action::MeasureHeader(height) => {
+                if height.is_finite()
+                    && height > 20.0
+                    && (state.header_h - height).abs() >= 1.0
+                {
+                    state.header_h = height;
+                }
+                return Task::none();
+            }
             Action::Scroll {
                 shown,
                 batches,
                 remaining,
+                offset_y,
+                viewport_h,
             } => {
                 self.below = remaining;
+                self.news.scroll_y = offset_y.max(0.0);
+                if viewport_h > 0.0 {
+                    self.news.viewport_h = viewport_h;
+                }
                 if self.section != NEWS || remaining > 300. {
                     return Task::none();
                 }
@@ -832,6 +1056,7 @@ impl App {
                 }
                 merged.sort_by_key(|p| std::cmp::Reverse(p.date));
                 state.posts = merged;
+                state.posts_rev = state.posts_rev.wrapping_add(1);
                 if let Some(first) = before
                     && self.news_rows().posts.len() > first
                 {
@@ -879,6 +1104,13 @@ impl App {
                                 state.shown_limit.max(state.posts.len()).max(NEWS_PAGE_SIZE);
                         }
                         state.end = next_cursor.is_exhausted();
+                        if reset {
+                            state.row_heights.retain(|link, _| {
+                                state.posts.iter().any(|p| &p.link == link)
+                                    || state.saved.iter().any(|p| &p.link == link)
+                            });
+                        }
+                        state.posts_rev = state.posts_rev.wrapping_add(1);
                         if !self.preview && (reset || state.posts.len() <= CACHE_LIMIT) {
                             save_snapshot(&state.posts, &next_cursor);
                         }
@@ -939,6 +1171,7 @@ impl App {
                 state.preference_error = None;
                 state.undo = removed.map(|(idx, post)| Undo::Bookmark(idx, Box::new(post)));
                 state.saved = saved;
+                state.posts_rev = state.posts_rev.wrapping_add(1);
                 return Task::none();
             }
             Action::Ignore(link) => {
@@ -989,6 +1222,7 @@ impl App {
                         }
                         state.preference_error = None;
                         state.saved = saved;
+                        state.posts_rev = state.posts_rev.wrapping_add(1);
                     }
                     Undo::Ignore(link) => {
                         let mut hidden = state.ignored.clone();
@@ -1046,31 +1280,40 @@ impl App {
     fn news_rows(&self) -> NewsPage<'_> {
         let state = &self.news;
         let query = words(&self.query);
-        let mut posts: Vec<_> = (if state.saved_only {
+        let source_posts = if state.saved_only {
             &state.saved
         } else {
             &state.posts
-        })
-        .iter()
-        .filter(|post| state.topic.is_none_or(|t| post.topic == t) && post.matches(&query))
-        .filter_map(|post| {
-            let why = if state.ignored.contains(&post.link) {
-                Some("Không quan tâm")
-            } else {
-                post.hidden(&self.studies, state.year)
-            };
-            (state.saved_only || state.all || why.is_none()).then_some((post, why))
-        })
-        .collect();
+        };
+        let meta = state.ensure_meta(source_posts, state.saved_only, &self.studies);
+        let mut rows: Vec<_> = source_posts
+            .iter()
+            .enumerate()
+            .filter(|(_, post)| {
+                state.topic.is_none_or(|t| post.topic == t) && post.matches(&query)
+            })
+            .filter_map(|(idx, post)| {
+                let why = if state.ignored.contains(&post.link) {
+                    Some("Không quan tâm")
+                } else {
+                    meta[idx].hidden
+                };
+                (state.saved_only || state.all || why.is_none()).then_some((idx, post, why))
+            })
+            .collect();
         if !query.is_empty() {
-            posts.sort_by_key(|(p, _)| std::cmp::Reverse(p.relevance(&query)));
+            rows.sort_by_key(|(_, p, _)| std::cmp::Reverse(p.relevance(&query)));
         }
-        let total = posts.len();
-        let featured = posts.iter().position(|(_, reason)| reason.is_none());
+        let total = rows.len();
+        let featured = rows.iter().position(|(_, _, reason)| reason.is_none());
         let min_rows = ((self.height - HEADER - 200.).max(200.) / 84.).ceil().max(4.) as usize;
         let limit = state.shown_limit.max(NEWS_PAGE_SIZE).max(min_rows);
         let shown = total.min(limit);
-        posts.truncate(shown);
+        rows.truncate(shown);
+        let posts = rows
+            .into_iter()
+            .map(|(idx, post, why)| (post, why, meta[idx].reason.clone()))
+            .collect();
         NewsPage {
             posts,
             total,
@@ -1201,20 +1444,19 @@ impl App {
                 Action::Topic(Some(topic)),
             ));
         }
-        let mut list = column![
+        let mut header_col = column![
             container(title).center_y(48),
             audience,
             topics.wrap().vertical_spacing(4),
             line(p.line)
         ]
         .width(Fill)
-        .max_width(LIST_WIDTH)
         .spacing(8);
         if let Some(error) = state.preference_error {
             let amber = self.amber().scale_alpha(p.ink.a);
             let wash = self.amber_wash().scale_alpha(p.ink.a);
             let edge = amber.scale_alpha(0.32);
-            list = list.push(
+            header_col = header_col.push(
                 container(
                     row![
                         icon("alert", 16, amber),
@@ -1234,7 +1476,7 @@ impl App {
                 Undo::Bookmark(..) => "Đã bỏ lưu tin",
                 Undo::Ignore(_) => "Đã ẩn tin khỏi Dành cho bạn",
             };
-            list = list.push(
+            header_col = header_col.push(
                 container(
                     row![
                         label(text, 14, p.ink).width(Fill),
@@ -1260,8 +1502,15 @@ impl App {
             } else {
                 error
             };
-            list = list.push(self.notice(p, message));
+            header_col = header_col.push(self.notice(p, message));
         }
+        let mut list = column![
+            widget::sensor(header_col)
+                .on_resize(|s| Msg::News(Action::MeasureHeader(s.height)))
+        ]
+        .width(Fill)
+        .max_width(LIST_WIDTH)
+        .spacing(8);
         if posts.is_empty() && state.loading {
             list = list.push(self.skeleton(p));
         } else if posts.is_empty()
@@ -1311,114 +1560,156 @@ impl App {
                 action.map(|(name, a)| row![p.btn(label(name, 14, p.blue), Msg::News(a), p.next)]),
             ));
         }
-        for (i, (post, reason)) in posts.into_iter().enumerate() {
-            let alpha = self.row_alpha(t, i);
-            let p = colors.fade(alpha);
-            let latest = featured == Some(i);
-            let accent = if latest { p.blue } else { p.muted };
-            let month = if post.date.year() == self.now.year() {
-                format!("Thg {}", post.date.month())
+        if !posts.is_empty() {
+            let viewport_h = if state.viewport_h > 0.0 {
+                state.viewport_h
             } else {
-                post.date.format("%m/%Y").to_string()
+                (self.height - HEADER).max(400.0)
             };
-            let weight = if latest { BOLD } else { FONT };
-            let title_color = if reason.is_some() { p.muted } else { p.ink };
-            let date = column![
-                label(post.date.format("%d").to_string(), 22, accent).font(weight),
-                label(month, 12, accent)
-            ]
-            .align_x(Center)
-            .width(DATE_WIDTH);
-            let mut content = column![label(&post.title, 16, title_color).font(weight).width(Fill)]
-                .width(Fill)
-                .spacing(4);
-            if state.failed_link.as_ref() == Some(&post.link) {
-                content = content.push(label(
-                    "Không mở được trình duyệt. Bấm vào bài để thử lại.",
-                    14,
-                    p.danger,
-                ));
-            }
-            let mut meta = row![
-                icon(post.topic_icon(), 14, accent),
-                label(post.topic, 12, accent)
-            ]
-            .spacing(6)
-            .align_y(Center);
-            if let Some(why) = reason {
-                meta = meta.push(label(format!("({why})"), 12, p.muted));
-            } else if let Some(why) = post.reason(&self.studies, state.year) {
-                meta = meta.push(label(format!("({why})"), 12, p.muted));
-            } else if let Some(origin) = sources::origin_label(&post.origin) {
-                meta = meta.push(label(format!("({origin})"), 12, p.muted));
-            }
-            let row = row![
-                date,
-                content.push(meta.wrap().vertical_spacing(2)),
-                icon("open", ARROW, accent)
-            ]
-            .spacing(ENTRY_GAP)
-            .align_y(Center);
-            // Move only newly revealed stories without shifting the rows below.
-            let entry = p
-                .rounded_btn(
-                    row,
-                    if self.preview {
-                        Msg::News(Action::Sample(post.title.clone()))
-                    } else {
-                        Msg::Open(post.link.clone())
-                    },
-                    if latest { p.next } else { CLEAR },
-                    12,
-                )
-                .width(Fill)
-                .padding(row_padding(8., ENTRY_PAD as f32, alpha));
-            let divider = container(line(p.line))
-                .padding(padding::left(ENTRY_PAD + DATE_WIDTH + ENTRY_GAP).right(ENTRY_PAD));
-            let saved = state.saved.iter().any(|s| s.link == post.link);
-            let hidden = state.ignored.contains(&post.link);
-            let action = |name, hint, on: bool, msg| {
-                p.tip(
-                    p.btn(
-                        container(icon(name, 16, if on { p.blue } else { p.muted })).center(34),
-                        msg,
-                        if on { p.tint } else { CLEAR },
+            let header_h = if state.header_h > 0.0 {
+                state.header_h
+            } else {
+                DEFAULT_HEADER_H
+            };
+            let win = compute_window(
+                shown,
+                (state.scroll_y - header_h).max(0.0),
+                viewport_h,
+                OVERSCAN_PX,
+                |i| state.row_height(&posts[i].0.link),
+            );
+            let mut windowed: Vec<(u64, El<'_>)> =
+                Vec::with_capacity(win.end.saturating_sub(win.start) + 2);
+            windowed.push((TOP_SPACER_KEY, space().height(win.top_spacer).into()));
+            for (i, (post, reason, cached_reason)) in
+                posts.iter().enumerate().take(win.end).skip(win.start)
+            {
+                let alpha = self.row_alpha(t, i);
+                let p = colors.fade(alpha);
+                let latest = featured == Some(i);
+                let accent = if latest { p.blue } else { p.muted };
+                let month = if post.date.year() == self.now.year() {
+                    format!("Thg {}", post.date.month())
+                } else {
+                    post.date.format("%m/%Y").to_string()
+                };
+                let weight = if latest { BOLD } else { FONT };
+                let title_color = if reason.is_some() { p.muted } else { p.ink };
+                let date = column![
+                    label(post.date.format("%d").to_string(), 22, accent).font(weight),
+                    label(month, 12, accent)
+                ]
+                .align_x(Center)
+                .width(DATE_WIDTH);
+                let mut content =
+                    column![label(&post.title, 16, title_color).font(weight).width(Fill)]
+                        .width(Fill)
+                        .spacing(4);
+                if state.failed_link.as_ref() == Some(&post.link) {
+                    content = content.push(label(
+                        "Không mở được trình duyệt. Bấm vào bài để thử lại.",
+                        14,
+                        p.danger,
+                    ));
+                }
+                let mut meta = row![
+                    icon(post.topic_icon(), 14, accent),
+                    label(post.topic, 12, accent)
+                ]
+                .spacing(6)
+                .align_y(Center);
+                if let Some(why) = reason {
+                    meta = meta.push(label(format!("({why})"), 12, p.muted));
+                } else if let Some(why) = cached_reason {
+                    meta = meta.push(label(format!("({why})"), 12, p.muted));
+                } else if let Some(origin) = sources::origin_label(&post.origin) {
+                    meta = meta.push(label(format!("({origin})"), 12, p.muted));
+                }
+                let row = row![
+                    date,
+                    content.push(meta.wrap().vertical_spacing(2)),
+                    icon("open", ARROW, accent)
+                ]
+                .spacing(ENTRY_GAP)
+                .align_y(Center);
+                // Move only newly revealed stories without shifting the rows below.
+                let entry = p
+                    .rounded_btn(
+                        row,
+                        if self.preview {
+                            Msg::News(Action::Sample(post.title.clone()))
+                        } else {
+                            Msg::Open(post.link.clone())
+                        },
+                        if latest { p.next } else { CLEAR },
+                        12,
                     )
-                    .padding(0),
-                    hint,
-                )
-            };
-            let mut actions = row![
-                action(
-                    "bookmark",
-                    if saved { "Bỏ lưu" } else { "Lưu tin" },
-                    saved,
-                    Msg::News(Action::Bookmark(post.link.clone()))
-                ),
-                action(
-                    "bell",
-                    "Nhắc tôi",
-                    false,
-                    Msg::News(Action::Remind(post.link.clone()))
-                ),
-            ]
-            .spacing(3);
-            if !state.saved_only {
-                actions = actions.push(action(
-                    if hidden { "eye" } else { "minus" },
-                    if hidden {
-                        "Hiện lại"
-                    } else {
-                        "Không quan tâm"
-                    },
-                    false,
-                    Msg::News(Action::Ignore(post.link.clone())),
-                ));
+                    .width(Fill)
+                    .padding(row_padding(8., ENTRY_PAD as f32, alpha));
+                let divider = container(line(p.line))
+                    .padding(padding::left(ENTRY_PAD + DATE_WIDTH + ENTRY_GAP).right(ENTRY_PAD));
+                let saved = state.saved.iter().any(|s| s.link == post.link);
+                let hidden = state.ignored.contains(&post.link);
+                let action = |name, hint, on: bool, msg| {
+                    p.tip(
+                        p.btn(
+                            container(icon(name, 16, if on { p.blue } else { p.muted })).center(34),
+                            msg,
+                            if on { p.tint } else { CLEAR },
+                        )
+                        .padding(0),
+                        hint,
+                    )
+                };
+                let mut actions = row![
+                    action(
+                        "bookmark",
+                        if saved { "Bỏ lưu" } else { "Lưu tin" },
+                        saved,
+                        Msg::News(Action::Bookmark(post.link.clone()))
+                    ),
+                    action(
+                        "bell",
+                        "Nhắc tôi",
+                        false,
+                        Msg::News(Action::Remind(post.link.clone()))
+                    ),
+                ]
+                .spacing(3);
+                if !state.saved_only {
+                    actions = actions.push(action(
+                        if hidden { "eye" } else { "minus" },
+                        if hidden {
+                            "Hiện lại"
+                        } else {
+                            "Không quan tâm"
+                        },
+                        false,
+                        Msg::News(Action::Ignore(post.link.clone())),
+                    ));
+                }
+                let mut slot =
+                    column![row![entry, actions].align_y(Center).spacing(6)].spacing(8);
+                if i + 1 < shown {
+                    slot = slot.push(divider);
+                }
+                let slot = container(slot)
+                    .width(Fill)
+                    .padding(padding::bottom(if i + 1 < shown { 8 } else { 0 }));
+                let link = post.link.clone();
+                let measured = widget::sensor(slot)
+                    .key(post.link.clone())
+                    .on_resize(move |s| {
+                        Msg::News(Action::Measure {
+                            link: link.clone(),
+                            height: s.height,
+                        })
+                    });
+                windowed.push((row_key(&post.link), measured.into()));
             }
-            list = list.push(row![entry, actions].align_y(Center).spacing(6));
-            if i + 1 < shown {
-                list = list.push(divider);
-            }
+            windowed.push((BOTTOM_SPACER_KEY, space().height(win.bottom_spacer).into()));
+            let rows_col = widget::keyed_column(windowed).width(Fill).spacing(0);
+            list = list.push(rows_col);
         }
         let at_end_of_loaded = shown == total;
         if !state.saved_only && shown > 0 {
@@ -2019,6 +2310,8 @@ mod tests {
             shown,
             batches: 0,
             remaining: 301.,
+            offset_y: 0.,
+            viewport_h: 460.,
         });
         assert_eq!(app.news_rows().posts.len(), shown);
 
@@ -2027,6 +2320,8 @@ mod tests {
             shown,
             batches: 0,
             remaining: 150.,
+            offset_y: 0.,
+            viewport_h: 460.,
         });
         assert_eq!(app.news_rows().posts.len(), shown + NEWS_PAGE_SIZE);
         // Duplicate scroll frame with stale shown count is ignored.
@@ -2034,6 +2329,8 @@ mod tests {
             shown,
             batches: 0,
             remaining: 120.,
+            offset_y: 0.,
+            viewport_h: 460.,
         });
         assert_eq!(app.news_rows().posts.len(), shown + NEWS_PAGE_SIZE);
 
@@ -2072,6 +2369,8 @@ mod tests {
             shown,
             batches: 0,
             remaining: 150.,
+            offset_y: 0.,
+            viewport_h: 460.,
         });
         assert_eq!(app.news_rows().posts.len(), shown + NEWS_PAGE_SIZE);
         let _ = app.news_action(Action::Topic(Some(TOPICS[1])));
@@ -2906,5 +3205,138 @@ mod tests {
         if let Some(warm_ms) = warm_target {
             println!("cntt-std warm_refresh: {warm_ms}ms");
         }
+    }
+
+    #[test]
+    fn virtual_window_bounds_rows_and_preserves_total_height() {
+        let empty = compute_window(0, 100.0, 600.0, OVERSCAN_PX, |_| 88.0);
+        assert_eq!(
+            empty,
+            VirtualWindow {
+                start: 0,
+                end: 0,
+                top_spacer: 0.0,
+                bottom_spacer: 0.0,
+            }
+        );
+
+        let heights_10 = [80.0_f32; 10];
+        let win_10 = compute_window(10, 0.0, 600.0, OVERSCAN_PX, |i| heights_10[i]);
+        assert_eq!(win_10.start, 0);
+        assert_eq!(win_10.end, 10);
+        assert_eq!(win_10.top_spacer, 0.0);
+        assert_eq!(win_10.bottom_spacer, 0.0);
+
+        let heights_500: Vec<f32> = (0..500).map(|i| 72.0 + (i % 4) as f32 * 24.0).collect();
+        let total: f32 = heights_500.iter().sum();
+        for scroll_y in [0.0, 1200.0, 25_000.0, 999_999.0] {
+            let w = compute_window(500, scroll_y, 700.0, OVERSCAN_PX, |i| heights_500[i]);
+            assert!(w.start < w.end && w.end <= 500, "scroll={scroll_y}: {w:?}");
+            assert!(
+                w.end - w.start <= 30,
+                "scroll={scroll_y} rendered {} rows",
+                w.end - w.start
+            );
+            let visible_sum: f32 = heights_500[w.start..w.end].iter().sum();
+            let reconstructed = w.top_spacer + visible_sum + w.bottom_spacer;
+            assert!(
+                (reconstructed - total).abs() < 0.1,
+                "scroll={scroll_y}: reconstructed={reconstructed} total={total}"
+            );
+        }
+    }
+
+    #[test]
+    fn scroll_updates_virtual_offset_measure_and_meta_cache() {
+        let mut app = App::new(true).0;
+        let _ = app.update(Msg::Section(NEWS));
+        app.news.end = true;
+        app.news.posts = vec![
+            Post {
+                title: "Thông báo tuyển sinh khóa 2025".into(),
+                words: words("Thông báo tuyển sinh khóa 2025"),
+                origin: "hcmus".into(),
+                ..parse(SAMPLE).unwrap().remove(0)
+            },
+            Post {
+                title: "Lịch thi cuối kỳ đại trà".into(),
+                words: words("Lịch thi cuối kỳ đại trà"),
+                origin: "cntt".into(),
+                ..parse(&SAMPLE.replace("/tin/", "/tin-2/"))
+                    .unwrap()
+                    .remove(0)
+            },
+        ];
+        app.news.posts_rev = app.news.posts_rev.wrapping_add(1);
+        app.news.year = Some(2024);
+        app.studies.faculty = Some(FACULTIES[0]);
+        app.studies.program = Some(STANDARD);
+
+        // Scroll keeps updating scroll_y and viewport_h even when remaining > 300 and end == true.
+        let _ = app.news_action(Action::Scroll {
+            shown: 2,
+            batches: 1,
+            remaining: 900.,
+            offset_y: 420.,
+            viewport_h: 640.,
+        });
+        assert_eq!(app.news.scroll_y, 420.0);
+        assert_eq!(app.news.viewport_h, 640.0);
+
+        // Measure and MeasureHeader store finite > 20.0 values and ignore invalid ones.
+        let link = app.news.posts[0].link.clone();
+        let _ = app.news_action(Action::Measure {
+            link: link.clone(),
+            height: 112.0,
+        });
+        let _ = app.news_action(Action::Measure {
+            link: link.clone(),
+            height: f32::NAN,
+        });
+        let _ = app.news_action(Action::Measure {
+            link: link.clone(),
+            height: 10.0,
+        });
+        let _ = app.news_action(Action::MeasureHeader(188.0));
+        let _ = app.news_action(Action::MeasureHeader(f32::INFINITY));
+        assert_eq!(app.news.row_height(&link), 112.0);
+        assert_eq!(app.news.header_h, 188.0);
+
+        app.news.all = true;
+        // Meta cache matches direct Post::hidden() and Post::reason(), and invalidates on studies/year change.
+        let rows = app.news_rows();
+        assert_eq!(rows.posts.len(), app.news.posts.len());
+        assert_eq!(rows.posts[0].1, Some("Khóa khác"));
+        for &(post, why, ref cached_reason) in &rows.posts {
+            assert_eq!(why, post.hidden(&app.studies, app.news.year));
+            assert_eq!(*cached_reason, post.reason(&app.studies, app.news.year));
+        }
+
+        app.studies.program = Some(ENGLISH);
+        app.news.year = Some(2025);
+        let updated = app.news_rows();
+        assert_eq!(updated.posts.len(), app.news.posts.len());
+        assert_eq!(updated.posts[0].1, None);
+        assert_eq!(updated.posts[1].1, Some("Chương trình khác"));
+        for &(post, why, ref cached_reason) in &updated.posts {
+            assert_eq!(why, post.hidden(&app.studies, app.news.year));
+            assert_eq!(*cached_reason, post.reason(&app.studies, app.news.year));
+        }
+
+        // Width resize clears layout cache, and reset_scroll() zeroes scroll_y.
+        let old_width = app.width;
+        let _ = app.update(Msg::Resize(Size::new(old_width + 120.0, app.height)));
+        assert_eq!(app.news.row_height(&link), ESTIMATED_ROW_H);
+        assert_eq!(app.news.header_h, 0.0);
+
+        let _ = app.news_action(Action::Scroll {
+            shown: 2,
+            batches: 1,
+            remaining: 600.,
+            offset_y: 350.,
+            viewport_h: 640.,
+        });
+        app.news.reset_scroll();
+        assert_eq!(app.news.scroll_y, 0.0);
     }
 }
