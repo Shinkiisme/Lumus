@@ -48,7 +48,7 @@
     <div>
       <article id="vi" lang="vi">
         <h1>Chính sách quyền riêng tư</h1>
-        <p class="meta">Hiệu lực từ 17/12/2026</p>
+        <p class="meta">Hiệu lực từ 18/12/2026</p>
         <p class="sum">Lumus là ứng dụng trên máy tính và Android chạy trực tiếp trên thiết bị của bạn. Nhà phát triển không vận hành máy chủ nào nhận dữ liệu của bạn, không dùng công cụ phân tích hay quảng cáo, và không bán hay chia sẻ dữ liệu. Ứng dụng chỉ kết nối tới các dịch vụ liệt kê dưới đây, và hầu hết chỉ khi bạn bấm.</p>
 
         <p>Chính sách này áp dụng cho ứng dụng Lumus và trang web này. Lumus do Shinkii phát triển như một dự án cá nhân, mã nguồn mở theo giấy phép Apache 2.0 tại <a href="https://github.com/Shinkiisme/Lumus">github.com/Shinkiisme/Lumus</a>. Lumus không phải sản phẩm chính thức của Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.</p>
@@ -65,9 +65,9 @@
         <h2 id="vi-ngoai">Khi nào Lumus kết nối ra ngoài</h2>
         <ul>
           <li><b>Courses FIT, HCMUS và CTĐA</b> (Moodle của trường): khi đồng bộ, bằng mã truy cập Courses cấp sau khi bạn đăng nhập qua trình duyệt. Bài nộp chỉ được gửi khi bạn xác nhận.</li>
-          <li><b>Khảo thí HCMUS</b>. Lumus tải lịch thi công khai mà không cần đăng nhập. Việc đối chiếu với môn học từ Courses diễn ra trên máy của bạn.</li>
-          <li><b>Portal HCMUS</b>: chỉ khi bạn bấm <b>Lấy từ Portal</b>. Bạn đăng nhập trên trang chính thức. Lumus không thấy mật khẩu hay cookie, chỉ nhận thời khoá biểu và lịch thi của học kỳ.</li>
-          <li><b>Trang tin HCMUS và Google Drive công khai</b>: tải tin và các tệp PDF công khai (kế hoạch năm học, chương trình đào tạo). Không cần đăng nhập Google.</li>
+          <li><b>Khảo thí HCMUS và ctda.hcmus.edu.vn</b>: Lumus tải lịch thi công khai (kể cả bảng lịch thi chi tiết cho Chương trình Đề án khoa CNTT) mà không cần đăng nhập. Việc đối chiếu với môn học từ Courses diễn ra trên máy của bạn.</li>
+          <li><b>Portal HCMUS</b>: chỉ khi bạn bấm <b>Lấy từ Portal</b>. Bạn đăng nhập trên trang chính thức. Lumus không thấy mật khẩu hay cookie, chỉ nhận thời khoá biểu và lịch thi của học kỳ (riêng Chương trình Đề án CNTT dùng Portal khác nên chưa hỗ trợ).</li>
+          <li><b>Trang tin HCMUS, web các khoa, ctda.hcmus.edu.vn và Google Drive công khai</b>: tải tin và các tệp PDF công khai (kế hoạch năm học, chương trình đào tạo và thời khoá biểu PDF cho Chương trình Đề án CNTT). Không cần đăng nhập Google.</li>
           <li><b>Google Calendar</b>: chỉ khi bạn bấm <b>Kết nối</b>. Xem mục dưới.</li>
           <li><b>GitHub</b>: mỗi ngày một lần ứng dụng gửi một yêu cầu công khai để kiểm tra bản mới. Yêu cầu này không kèm tài khoản hay dữ liệu của bạn. Bạn có thể tắt trong Cài đặt.</li>
           <li><b>Google Forms</b>: chỉ khi bạn bấm <b>Gửi</b> trong mục Góp ý. Dữ liệu gồm nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành.</li>
@@ -79,7 +79,7 @@
         <h3>Quyền ứng dụng xin</h3>
         <p>Lumus dùng <code>openid</code> và <code>email</code> để nhận diện tài khoản, <code>calendar.calendarlist.readonly</code> để liệt kê lịch và <code>calendar.app.created</code> để quản lý lịch do ứng dụng tạo. Lumus chỉ đọc và ghi sự kiện trong lịch Lumus đã liên kết.</p>
         <h3>Dữ liệu được gửi tới Google</h3>
-        <p>Tên môn, giờ học, phòng, ca thi, tên bài tập và hạn nộp, tên việc cá nhân. Dữ liệu đi thẳng từ máy bạn tới Google Calendar API, không qua máy chủ nào của nhà phát triển.</p>
+        <p>Chỉ các nhóm dữ liệu bạn đang bật (Lịch học, Lịch thi, Hạn nộp, Việc riêng): tên môn, giờ học, phòng, ca thi, tên bài tập và hạn nộp, tên việc cá nhân. Dữ liệu đi thẳng từ máy bạn tới Google Calendar API, không qua máy chủ nào của nhà phát triển.</p>
         <h3>Cách dùng và lưu trữ</h3>
         <p>Máy lưu mã tài khoản, email, danh sách lịch Lumus, tiêu đề, thời gian, địa điểm, liên kết sự kiện và các thay đổi chờ đồng bộ. Android dùng Dịch vụ Google Play. Trên desktop, mã làm mới do Google cấp được lưu trong kho bảo mật của hệ điều hành trên máy bạn và chỉ dùng để cập nhật lịch Lumus. Nhà phát triển không nhận, không xem và không lưu dữ liệu Google của bạn. Dữ liệu này không được dùng cho quảng cáo, không được bán, không được dùng để huấn luyện mô hình AI, và không được chia sẻ cho bên thứ ba.</p>
         <p>Việc Lumus sử dụng và chuyển giao thông tin nhận từ Google API tuân thủ <a href="https://developers.google.com/terms/api-services-user-data-policy">Chính sách dữ liệu người dùng của Google API Services</a>, bao gồm các yêu cầu về Sử dụng giới hạn (Limited Use).</p>
@@ -104,7 +104,7 @@
 
       <article id="en" lang="en">
         <h1>Privacy Policy</h1>
-        <p class="meta">Effective December 17, 2026</p>
+        <p class="meta">Effective December 18, 2026</p>
         <p class="sum">Lumus is an app for desktop and Android that runs locally on your device. The developer runs no server that receives your data, uses no analytics or advertising, and does not sell or share data. The app connects only to the services listed below, most of them only when you click.</p>
 
         <p>This policy covers the Lumus app and this website. Lumus is a personal project by Shinkii, open source under the Apache 2.0 license at <a href="https://github.com/Shinkiisme/Lumus">github.com/Shinkiisme/Lumus</a>. It is not an official product of the University of Science, VNU-HCM (HCMUS).</p>
@@ -121,9 +121,9 @@
         <h2 id="en-network">When Lumus connects out</h2>
         <ul>
           <li><b>Courses FIT, HCMUS and CTĐA</b> (the university's Moodle sites): during sync, using the access token Courses issues after you sign in through your browser. Submissions are sent only after you confirm.</li>
-          <li><b>HCMUS examination website</b>. Lumus downloads the public exam schedule without signing in and matches it to your Courses subjects on your device.</li>
-          <li><b>HCMUS Portal</b>: only when you click <b>Lấy từ Portal</b>. You sign in on the official page. Lumus never sees your password or cookies; it receives only the term's timetable and exam schedule.</li>
-          <li><b>HCMUS news and public Google Drive files</b>: news posts and public PDFs (academic calendar, curriculum). No Google sign-in is involved.</li>
+          <li><b>HCMUS examination website and ctda.hcmus.edu.vn</b>: Lumus downloads public exam schedules (including detailed schedules for the FIT Đề án programs) without signing in and matches them to your Courses subjects on your device.</li>
+          <li><b>HCMUS Portal</b>: only when you click <b>Lấy từ Portal</b>. You sign in on the official page. Lumus never sees your password or cookies; it receives only the term's timetable and exam schedule (the separate FIT Đề án Portal is not supported).</li>
+          <li><b>HCMUS news, faculty sites, ctda.hcmus.edu.vn and public Google Drive files</b>: news posts and public PDFs (academic calendar, curriculum, and FIT Đề án timetable PDF). No Google sign-in is involved.</li>
           <li><b>Google Calendar</b>: only when you click <b>Kết nối</b> (Connect). See below.</li>
           <li><b>GitHub</b>: once a day the app sends one public request to check for a new version, carrying no account or personal data. You can turn it off in Settings.</li>
           <li><b>Google Forms</b>: only when you click <b>Gửi</b> (Send) in Feedback. It carries what you typed, contact details if you entered any, the app version and the operating system.</li>
@@ -135,7 +135,7 @@
         <h3>Scopes requested</h3>
         <p>Lumus uses <code>openid</code> and <code>email</code> for account identification, <code>calendar.calendarlist.readonly</code> to list calendars and <code>calendar.app.created</code> to manage calendars created by the app. Lumus reads and writes events only in the linked Lumus calendar.</p>
         <h3>Data sent to Google</h3>
-        <p>Course names, class times, rooms, exam sessions, assignment names and due dates, and personal task names. Data goes directly from your device to the Google Calendar API, never through a developer server.</p>
+        <p>Only the categories you enable (class schedule, exams, deadlines, personal tasks): course names, class times, rooms, exam sessions, assignment names and due dates, and personal task names. Data goes directly from your device to the Google Calendar API, never through a developer server.</p>
         <h3>Use and storage</h3>
         <p>Your device stores the account identifier, email, list of Lumus calendars, event titles, times, locations, links and pending edits. Android uses Google Play services. On desktop the refresh token Google issues is stored in your operating system's secure store on your device and is used only to keep the linked calendar up to date. The developer does not receive, view or store your Google data. It is not used for advertising, not sold, not used to train AI models, and not shared with third parties.</p>
         <p>Lumus's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>

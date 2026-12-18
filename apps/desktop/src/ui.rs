@@ -286,7 +286,7 @@ struct App {
     tab_from: f32,
     group: Group,
     exams: exams::State,
-    school: [school::State; 2],
+    school: [school::State; 3],
     news: news::State,
     subjects: subjects::State,
     ended: subjects::Ended,
@@ -470,6 +470,18 @@ fn avoid_software_gpu() {
 // Uninstall must not race a startup worker that can register a new reminder.
 static UNINSTALLING: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 
+#[cfg(debug_assertions)]
+fn shot_window_size(preview: bool) -> Option<(f32, f32)> {
+    if !preview || std::env::var_os("LUMUS_SHOTS").is_none() {
+        return None;
+    }
+    let raw = std::env::var("LUMUS_SHOT_SIZE").ok()?;
+    let (w, h) = raw.split_once('x')?;
+    let w = w.parse::<f32>().ok()?.max(640.);
+    let h = h.parse::<f32>().ok()?.max(460.);
+    Some((w, h))
+}
+
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
@@ -519,6 +531,11 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         app.sync_copy();
         task
     };
+    #[cfg(debug_assertions)]
+    let shot_size = shot_window_size(preview);
+    #[cfg(not(debug_assertions))]
+    let shot_size: Option<(f32, f32)> = None;
+    let (win_w, win_h) = shot_size.unwrap_or((1000., 600.));
     iced::application(boot, update, App::view)
         .title(if preview {
             "Lumus - Dữ liệu mẫu"
@@ -531,9 +548,15 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .theme(|app: &App| if app.dark { Theme::Dark } else { Theme::Light })
         .window(window::Settings {
             // Small enough to sit whole on a 1366x768 laptop, title bar and taskbar included.
-            size: Size::new(1000., 600.),
+            size: Size::new(win_w, win_h),
             position: window::Position::Centered,
-            min_size: Some(Size::new(640., 460.)),
+            min_size: Some(if shot_size.is_some() {
+                Size::new(win_w, win_h)
+            } else {
+                Size::new(640., 460.)
+            }),
+            max_size: shot_size.map(|(w, h)| Size::new(w, h)),
+            resizable: shot_size.is_none(),
             // Without this Windows shows its generic program icon on the title bar.
             #[cfg(windows)]
             icon: window::icon::from_rgba(
@@ -878,6 +901,11 @@ impl App {
                 fs::read_to_string(platform::config_dir().join(name)).unwrap_or_default()
             }
         };
+        let studies = if preview {
+            Studies::default()
+        } else {
+            Studies::saved()
+        };
         let (section, group) = preferences(&read("section"), &read("group"));
         let personal = if preview {
             Ok(vec![])
@@ -887,8 +915,12 @@ impl App {
         let portal = if preview {
             portal::Data::preview(now)
         } else {
-            portal::load()
+            portal::active_load(&studies)
         };
+        #[cfg(debug_assertions)]
+        let (init_w, init_h) = shot_window_size(preview).unwrap_or((1000., 600.));
+        #[cfg(not(debug_assertions))]
+        let (init_w, init_h) = (1000., 600.);
         let mut app = Self {
             personal_error: personal.is_err(),
             personal: personal.unwrap_or_default(),
@@ -937,7 +969,7 @@ impl App {
             google_waiting: None,
             google_error: None,
             google_checked: None,
-            width: 1000.,
+            width: init_w,
             now,
             calendar_date: now.date(),
             show_month: false,
@@ -955,14 +987,10 @@ impl App {
             above: 0.,
             below: 0.,
             stale: vec![],
-            height: 600.,
+            height: init_h,
             busy: false,
             connecting: None,
-            studies: if preview {
-                Studies::default()
-            } else {
-                Studies::saved()
-            },
+            studies,
             off: if preview { vec![] } else { crate::saved_off() },
             again: false,
             error: None,
@@ -1618,11 +1646,12 @@ impl App {
             // Only the first run goes back: nothing has synced yet.
             Msg::Back => {
                 // From the programs go back to the majors, from the majors to the faculties.
-                if self.major_asked {
+                if self.major_asked && !self.studies.faculty.is_some_and(|f| f.majors.len() <= 1) {
                     self.major_asked = false;
                     self.studies.major = None;
                     self.save_setting(platform::config_dir().join("major"), "");
                 } else {
+                    self.major_asked = false;
                     self.studies = Studies::default();
                 }
                 self.reset_scroll_fades();
@@ -1635,17 +1664,22 @@ impl App {
                 let dir = platform::config_dir();
                 match msg {
                     Msg::Faculty(f) if self.studies.faculty != Some(f) => {
-                        self.major_asked = false;
+                        let major = (f.majors.len() == 1).then(|| f.majors[0]);
+                        let available = f.available_programs(major);
+                        let program = (available.len() == 1).then(|| available[0]);
+                        self.major_asked = major.is_some();
                         self.studies = Studies {
                             faculty: Some(f),
-                            ..Studies::default()
+                            major,
+                            program,
                         };
-                        self.save_setting(dir.join("program"), "");
-                        self.save_setting(dir.join("major"), "");
+                        self.save_setting(dir.join("program"), program.map_or("", |p| p.key));
+                        self.save_setting(dir.join("major"), major.map_or("", |m| m.0));
                         self.save_setting(dir.join("faculty"), f.key);
                     }
                     Msg::Major(major) => {
                         self.major_asked = true;
+                        let was_none = self.studies.program.is_none();
                         self.studies.major = major;
                         self.save_setting(dir.join("major"), major.map_or("", |m| m.0));
                         if let (Some(f), Some(p)) = (self.studies.faculty, self.studies.program)
@@ -1653,6 +1687,17 @@ impl App {
                         {
                             self.studies.program = None;
                             self.save_setting(dir.join("program"), "");
+                        }
+                        if let Some(f) = self.studies.faculty
+                            && self.studies.program.is_none()
+                            && (was_none || f.key != FACULTIES[0].key)
+                        {
+                            let available = f.available_programs(major);
+                            if available.len() == 1 {
+                                let program = available[0];
+                                self.studies.program = Some(program);
+                                self.save_setting(dir.join("program"), program.key);
+                            }
                         }
                     }
                     Msg::Program(program) => {
@@ -1664,6 +1709,14 @@ impl App {
                 let changed = profile != self.studies;
                 if changed {
                     self.news.invalidate_profile();
+                    if !self.preview {
+                        let portal = portal::active_load(&self.studies);
+                        self.exams.portal = portal.exams.clone();
+                        self.exams.merge_portal();
+                        self.portal = portal;
+                        self.scanned.clear();
+                        self.scan_changes();
+                    }
                 }
                 let reload = if self.sites() == before {
                     Task::none()
@@ -1955,7 +2008,7 @@ impl App {
             #[cfg(debug_assertions)]
             Msg::Shot(shot) => return self.shot(shot),
             Msg::Portal(None) => {
-                if self.preview || self.portal_busy {
+                if self.preview || self.portal_busy || !self.studies.portal_supported() {
                     return Task::none();
                 }
                 let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -4035,23 +4088,21 @@ impl App {
             None
         };
         let news_cursor = news.then(|| self.news_scroll_cursor());
-        let book_scroll = scroll(book, "book")
-            .width(Fill)
-            .on_scroll(move |v| {
-                let offset_y = v.absolute_offset().y;
-                let remaining = v.absolute_offset_reversed().y;
-                if let Some((shown_n, batches)) = news_cursor {
-                    Msg::News(news::Action::Scroll {
-                        shown: shown_n,
-                        batches,
-                        remaining,
-                        offset_y,
-                        viewport_h: v.bounds().height,
-                    })
-                } else {
-                    Msg::Scroll(assignments_more, offset_y, remaining)
-                }
-            });
+        let book_scroll = scroll(book, "book").width(Fill).on_scroll(move |v| {
+            let offset_y = v.absolute_offset().y;
+            let remaining = v.absolute_offset_reversed().y;
+            if let Some((shown_n, batches)) = news_cursor {
+                Msg::News(news::Action::Scroll {
+                    shown: shown_n,
+                    batches,
+                    remaining,
+                    offset_y,
+                    viewport_h: v.bounds().height,
+                })
+            } else {
+                Msg::Scroll(assignments_more, offset_y, remaining)
+            }
+        });
         let left_col: El<'_> = stack![book_scroll, scroll_fades(p.paper, self.above, self.below)]
             .width(Fill)
             .into();
@@ -4533,7 +4584,7 @@ impl App {
                 ),
             );
         }
-        if live {
+        if live || self.preview {
             note =
                 note.push(space().height(14))
                     .push(self.guided(p, 3, self.portal_section(p, pad)));
@@ -4542,6 +4593,48 @@ impl App {
     }
     // The timetable and exams from the Portal: what was read and when, and the button to read again.
     fn portal_section(&self, p: Colors, pad: u16) -> El<'static> {
+        if !self.preview && !self.studies.portal_supported() {
+            let status = self.school_status(school::Kind::Timetable);
+            let bad_pdf = self.school_error(school::Kind::Timetable);
+            let label_text = match status {
+                "Mở PDF" => "Mở TKB (PDF)",
+                "Đang tải PDF…" => "Đang tải…",
+                _ => "Tải TKB (PDF)",
+            };
+            let mut words = column![
+                label("Chưa hỗ trợ Portal riêng của Chương trình Đề án.", 14, p.ink),
+                label(
+                    "Thời khoá biểu (PDF), lịch thi chi tiết và kế hoạch năm học lấy từ ctda.hcmus.edu.vn.",
+                    12,
+                    p.muted,
+                ),
+            ]
+            .spacing(3);
+            if bad_pdf {
+                words = words.push(label(status, 12, p.danger));
+            }
+            let action = p.btn(
+                row![
+                    label(label_text, 14, p.blue).font(BOLD),
+                    icon("file", 14, p.blue),
+                ]
+                .spacing(6)
+                .align_y(Center),
+                school::Kind::Timetable.open(),
+                p.next,
+            );
+            return column![
+                label("Portal HCMUS", 16, p.ink).font(BOLD),
+                p.settings_group(vec![
+                    container(row![words.width(Fill), action].spacing(12).align_y(Center))
+                        .padding([pad, 14])
+                        .width(Fill)
+                        .into(),
+                ]),
+            ]
+            .spacing(if pad < 12 { 6 } else { 10 })
+            .into();
+        }
         let (first, second, bad) = if self.portal_busy {
             (
                 "Đăng nhập trong cửa sổ Portal vừa mở. Cửa sổ tự ẩn khi xong.".to_owned(),
@@ -4641,6 +4734,20 @@ impl App {
     }
     fn study_rows(&self, c: Colors) -> Vec<El<'static>> {
         let short = self.short_settings();
+        let pad = [if short { 7 } else { 13 }, 14];
+        let fixed_row = |name: &'static str, value: &'static str| -> El<'static> {
+            container(
+                row![
+                    label(name, 14, c.ink),
+                    label(value, 14, c.muted).width(Fill).align_x(iced::Right),
+                ]
+                .spacing(10)
+                .align_y(Center),
+            )
+            .padding(pad)
+            .width(Fill)
+            .into()
+        };
         let choice = |name: &'static str, value: &'static str, picker| {
             let required = self.guide.step == 1
                 && !self.ready()
@@ -4659,7 +4766,7 @@ impl App {
             .spacing(10)
             .align_y(Center);
             c.settings_btn(content, Msg::Pick(picker))
-                .padding([if short { 7 } else { 13 }, 14])
+                .padding(pad)
                 .width(Fill)
                 .into()
         };
@@ -4669,17 +4776,38 @@ impl App {
             faculty.map_or("Chọn khoa", |f| f.name),
             Picker::Faculty,
         )];
-        if faculty.is_some() {
-            choices.push(choice(
-                "Ngành",
-                self.studies.major.map_or(NO_MAJOR, |m| m.0),
-                Picker::Major,
-            ));
-            choices.push(choice(
-                "Chương trình",
-                self.studies.program.map_or("Chọn chương trình", |p| p.name),
-                Picker::Program,
-            ));
+        if let Some(f) = faculty {
+            if f.majors.len() <= 1 {
+                choices.push(fixed_row(
+                    "Ngành",
+                    self.studies
+                        .major
+                        .or_else(|| f.majors.first().copied())
+                        .map_or(NO_MAJOR, |m| m.0),
+                ));
+            } else {
+                choices.push(choice(
+                    "Ngành",
+                    self.studies.major.map_or(NO_MAJOR, |m| m.0),
+                    Picker::Major,
+                ));
+            }
+            let programs = f.available_programs(self.studies.major);
+            if programs.len() <= 1 {
+                choices.push(fixed_row(
+                    "Chương trình",
+                    self.studies
+                        .program
+                        .or_else(|| programs.first().copied())
+                        .map_or(crate::STANDARD.name, |p| p.name),
+                ));
+            } else {
+                choices.push(choice(
+                    "Chương trình",
+                    self.studies.program.map_or("Chọn chương trình", |p| p.name),
+                    Picker::Program,
+                ));
+            }
         }
         choices
     }

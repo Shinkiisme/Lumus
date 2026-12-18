@@ -31,6 +31,40 @@ fn term(year: &str, hk: &str) -> Option<Term> {
     let hk = hk.parse().ok()?;
     (year % 100 == (year / 100 + 1) % 100 && (1..=3).contains(&hk)).then_some((year, hk))
 }
+fn parse_term_after_hk(rest: &str) -> Option<Term> {
+    let mut chars = rest.trim_start().chars();
+    let hk_ch = chars.next()?;
+    if !('1'..='3').contains(&hk_ch) {
+        return None;
+    }
+    let hk = hk_ch.to_string();
+    let after = chars.as_str().trim_start();
+    let after = after
+        .strip_prefix('/')
+        .or_else(|| after.strip_prefix('_'))
+        .or_else(|| after.strip_prefix('-'))
+        .unwrap_or(after)
+        .trim_start();
+    let after = after.strip_prefix("nam hoc").unwrap_or(after).trim_start();
+    let after = after.strip_prefix('/').unwrap_or(after).trim_start();
+    let token: String = after
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '-')
+        .collect();
+    let token = token.trim_matches('-');
+    if let Some((a, b)) = token.split_once('-') {
+        let short = if a.len() == 4 && b.len() == 4 {
+            format!("{}{}", &a[2..4], &b[2..4])
+        } else {
+            format!("{a}{b}")
+        };
+        term(&short, &hk)
+    } else if token.len() == 4 {
+        term(token, &hk)
+    } else {
+        None
+    }
+}
 fn title(s: &str) -> Option<Term> {
     if s.contains("tu xa")
         || s.contains("dttx")
@@ -38,10 +72,17 @@ fn title(s: &str) -> Option<Term> {
     {
         return None;
     }
-    let (_, tail) = s.split_once("hk")?;
-    let (hk, years) = tail.split_once('/')?;
-    let (a, b) = years.split_whitespace().next()?.split_once('-')?;
-    term(&format!("{a}{b}"), hk)
+    for (idx, _) in s.match_indices("hk") {
+        if let Some(t) = parse_term_after_hk(&s[idx + 2..]) {
+            return Some(t);
+        }
+    }
+    for (idx, _) in s.match_indices("hoc ky") {
+        if let Some(t) = parse_term_after_hk(&s[idx + 6..]) {
+            return Some(t);
+        }
+    }
+    None
 }
 fn applies(s: &str, faculty: &str, program: &str) -> bool {
     if !matches!(program, "tcta" | "tientien" | "clc" | "vietphap") {
@@ -72,7 +113,84 @@ fn pick_plan(html: &str, program: &str) -> Option<String> {
         .then(|| url.into())
     })
 }
-pub(super) fn plan_link(program: &str) -> Option<String> {
+fn ctda_media_pdfs(http: &Client, post_id: u64) -> Option<Vec<(String, String)>> {
+    let url = format!(
+        "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/media?parent={post_id}&per_page=15&_fields=source_url,title,mime_type"
+    );
+    let parsed = Url::parse(&url).ok()?;
+    let bytes = download(http, parsed).ok()?;
+    let items: Vec<serde_json::Value> = serde_json::from_slice(&bytes).ok()?;
+    Some(
+        items
+            .into_iter()
+            .filter_map(|m| {
+                let raw = m["source_url"].as_str()?;
+                let link = news::pdf::target(raw)?;
+                if !link.to_ascii_lowercase().contains(".pdf")
+                    && m["mime_type"].as_str() != Some("application/pdf")
+                {
+                    return None;
+                }
+                let title =
+                    reminders::html_text(m["title"]["rendered"].as_str().unwrap_or_default());
+                Some((link, normalize(&format!("{raw} {title}"))))
+            })
+            .collect(),
+    )
+}
+pub(super) fn ctda_timetable_link(program: &str) -> Option<String> {
+    let http = client().ok()?;
+    let parsed = Url::parse(
+        "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?search=thoi+khoa+bieu&per_page=12&_fields=id,title",
+    )
+    .ok()?;
+    let bytes = download(&http, parsed).ok()?;
+    let posts: Vec<serde_json::Value> = serde_json::from_slice(&bytes).ok()?;
+    let post_id = posts.into_iter().find_map(|p| {
+        let id = p["id"].as_u64()?;
+        let t = normalize(&reminders::html_text(p["title"]["rendered"].as_str()?));
+        (t.contains("thoi khoa bieu") && (t.contains("hk") || t.contains("hoc ky"))).then_some(id)
+    })?;
+    let pdfs = ctda_media_pdfs(&http, post_id)?;
+    let matches_any = |label: &str, keys: &[&str]| keys.iter().any(|k| label.contains(k));
+    let picked = match program {
+        "tientien" => pdfs
+            .iter()
+            .find(|(_, l)| matches_any(l, &["schedule", "cttt", "apcs", "tien tien"])),
+        "vietphap" => pdfs
+            .iter()
+            .find(|(_, l)| matches_any(l, &["vp", "viet phap", "ctvp"]))
+            .or_else(|| pdfs.iter().find(|(_, l)| l.contains("clc"))),
+        _ => pdfs.iter().find(|(_, l)| matches_any(l, &["clc", "tcta"])),
+    };
+    picked.or_else(|| pdfs.first()).map(|(u, _)| u.clone())
+}
+fn ctda_plan_link() -> Option<String> {
+    let http = client().ok()?;
+    let parsed = Url::parse(
+        "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?categories=1239&per_page=10&_fields=id,title",
+    )
+    .ok()?;
+    let bytes = download(&http, parsed).ok()?;
+    let posts: Vec<serde_json::Value> = serde_json::from_slice(&bytes).ok()?;
+    let post_id = posts.into_iter().find_map(|p| {
+        let id = p["id"].as_u64()?;
+        let t = normalize(&reminders::html_text(p["title"]["rendered"].as_str()?));
+        (t.contains("ke hoach nam")).then_some(id)
+    })?;
+    let pdfs = ctda_media_pdfs(&http, post_id)?;
+    pdfs.iter()
+        .find(|(_, l)| l.contains("ctda"))
+        .or_else(|| pdfs.first())
+        .map(|(u, _)| u.clone())
+}
+pub(super) fn plan_link(faculty: &str, program: &str) -> Option<String> {
+    if faculty == "cntt"
+        && matches!(program, "tcta" | "tientien" | "clc" | "vietphap")
+        && let Some(link) = ctda_plan_link()
+    {
+        return Some(link);
+    }
     let post = pick_plan(&school_page(PLANS).ok()?, program)?;
     let html = school_page(&post).ok()?;
     news::pdf::links(&html)
@@ -106,19 +224,47 @@ fn school_url(base: &Url, raw: &str) -> Option<Url> {
         && url.password().is_none())
     .then_some(url)
 }
-// Only the student’s own intake.
-fn pick_curriculum_post(html: &str, year: i32) -> Option<String> {
+// Only the student’s own intake, matching program-specific posts when published separately.
+fn pick_curriculum_post(html: &str, year: i32, program: &str) -> Option<String> {
     let base = Url::parse(CURRICULA).ok()?;
     let want = format!("khoa {year}");
-    html.split("<a ").skip(1).find_map(|tag| {
-        let (attrs, body) = tag.split_once('>')?;
-        let name = normalize(body.split_once('<')?.0);
-        let url = school_url(&base, agenda::href(attrs)?)?;
-        (name.starts_with("chuong trinh dao tao")
+    let word = PROGRAMMES.iter().find(|p| p.0 == program).map(|p| p.1);
+    let is_project = matches!(program, "tcta" | "tientien" | "clc" | "vietphap");
+    let mut specific: Option<String> = None;
+    let mut generic: Option<String> = None;
+    for tag in html.split("<a ").skip(1) {
+        let Some((attrs, body)) = tag.split_once('>') else {
+            continue;
+        };
+        let Some(text) = body.split_once('<').map(|x| x.0) else {
+            continue;
+        };
+        let name = normalize(text);
+        let Some(href) = agenda::href(attrs) else {
+            continue;
+        };
+        let Some(url) = school_url(&base, href) else {
+            continue;
+        };
+        if !(name.starts_with("chuong trinh dao tao")
             && name.contains(&want)
             && !url.path().starts_with("/tag/"))
-        .then(|| url.into())
-    })
+        {
+            continue;
+        }
+        let names_program = PROGRAMMES.iter().any(|p| name.contains(p.1)) || name.contains("de an");
+        if !names_program {
+            if generic.is_none() {
+                generic = Some(url.into());
+            }
+            continue;
+        }
+        let fits = word.is_some_and(|w| name.contains(w)) || (is_project && name.contains("de an"));
+        if fits && specific.is_none() {
+            specific = Some(url.into());
+        }
+    }
+    specific.or(generic)
 }
 fn plain(html: &str) -> String {
     let mut depth: i32 = 0;
@@ -188,7 +334,7 @@ fn pick_curriculum_pdf(html: &str, major: &str, program: &str) -> Option<String>
         .map(|(_, url)| url)
 }
 pub(super) fn curriculum_link(major: &str, program: &str, year: i32) -> Option<String> {
-    let post = pick_curriculum_post(&school_page(CURRICULA).ok()?, year)?;
+    let post = pick_curriculum_post(&school_page(CURRICULA).ok()?, year, program)?;
     let link = pick_curriculum_pdf(&school_page(&post).ok()?, major, program)?;
     news::pdf::target(&link)
 }
@@ -199,9 +345,19 @@ fn links(html: &str) -> impl Iterator<Item = (Url, &str)> {
         Some((url, body.split_once('<')?.0.trim()))
     })
 }
+fn ctda_trusted(url: &Url) -> bool {
+    url.scheme() == "https"
+        && matches!(
+            url.host_str(),
+            Some("www.ctda.hcmus.edu.vn" | "ctda.hcmus.edu.vn")
+        )
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
 fn trusted(url: &Url) -> bool {
     url.scheme() == "https"
-        && url.host_str() == Some("ktdbcl.hcmus.edu.vn")
+        && (url.host_str() == Some("ktdbcl.hcmus.edu.vn") || ctda_trusted(url))
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none()
@@ -238,13 +394,31 @@ impl Exam {
     }
 }
 pub(super) fn valid(code: &str) -> bool {
-    code.len() == 8
-        && code.as_bytes()[..3].iter().all(u8::is_ascii_uppercase)
-        && code.as_bytes()[3..].iter().all(u8::is_ascii_digit)
+    let bytes = code.as_bytes();
+    (bytes.len() == 8
+        && bytes[..3].iter().all(u8::is_ascii_uppercase)
+        && bytes[3..].iter().all(u8::is_ascii_digit))
+        || ((5..=7).contains(&bytes.len())
+            && bytes[..bytes.len() - 3].iter().all(u8::is_ascii_uppercase)
+            && bytes[bytes.len() - 3..].iter().all(u8::is_ascii_digit))
+}
+fn cell_text(row: &[Data], i: usize) -> String {
+    match row.get(i) {
+        Some(Data::String(s)) => s.trim().to_owned(),
+        Some(Data::Int(n)) => n.to_string(),
+        Some(Data::Float(n)) if n.is_finite() => {
+            if n.fract() == 0.0 {
+                format!("{}", *n as i64)
+            } else {
+                n.to_string()
+            }
+        }
+        _ => String::new(),
+    }
 }
 fn extract(sheet: &Range<Data>) -> Vec<(String, Exam)> {
     let mut rows = sheet.rows();
-    let Some((code, class, date, time, teacher, place)) = rows.find_map(|row| {
+    let Some((code, class, date, time, teacher, room, place)) = rows.find_map(|row| {
         let names: Vec<_> = row
             .iter()
             .map(|c| {
@@ -256,50 +430,88 @@ fn extract(sheet: &Range<Data>) -> Vec<(String, Exam)> {
             .collect();
         let col = |s: &str| names.iter().position(|n| n == s);
         Some((
-            col("ma mh")?,
-            col("ma lop")?,
-            col("ngay thi")?,
-            col("gio thi")?,
+            col("ma mh").or_else(|| col("mamh"))?,
+            col("ma lop").or_else(|| col("lop"))?,
+            col("ngay thi").or_else(|| col("ngay"))?,
+            col("gio thi").or_else(|| col("giothi"))?,
             col("ho ten cbgd"),
-            col("dd").or_else(|| col("dia diem")),
+            col("phong thi").or_else(|| col("phongthi")),
+            col("dd")
+                .or_else(|| col("dia diem"))
+                .or_else(|| col("diadiem")),
         ))
     }) else {
         return vec![];
     };
-    rows.filter_map(|row| {
-        let field = |i: usize| {
-            row.get(i)
-                .and_then(Data::get_string)
-                .unwrap_or_default()
-                .trim()
-                .to_string()
-        };
-        let code = field(code);
-        let class = match row.get(class)? {
-            Data::Int(n) => n.to_string(),
-            Data::Float(n) if n.is_finite() => n.to_string(),
-            _ => field(class),
-        };
-        if !valid(&code) || class.is_empty() {
-            return None;
+    let mut seen: std::collections::HashMap<
+        (String, String, NaiveDateTime, String, String),
+        usize,
+    > = std::collections::HashMap::new();
+    let mut grouped: Vec<((String, Exam), BTreeSet<String>)> = vec![];
+    for row in rows {
+        let field = |i: usize| cell_text(row, i);
+        let code_val = field(code);
+        let class_val = field(class);
+        if !valid(&code_val) || class_val.is_empty() {
+            continue;
         }
-        let day = row
-            .get(date)?
-            .as_date()
-            .or_else(|| NaiveDate::parse_from_str(&field(date), "%d/%m/%Y").ok())?;
-        let hour =
-            NaiveTime::parse_from_str(&field(time).replace(['g', 'h'], ":"), "%H:%M").ok()?;
-        Some((
-            code,
-            Exam {
-                at: day.and_time(hour),
-                class,
-                teacher: teacher.map(field).unwrap_or_default(),
-                place: place.map(field).unwrap_or_default(),
-            },
-        ))
-    })
-    .collect()
+        let Some(day) = row
+            .get(date)
+            .and_then(|d| d.as_date())
+            .or_else(|| NaiveDate::parse_from_str(&field(date), "%d/%m/%Y").ok())
+        else {
+            continue;
+        };
+        let Ok(hour) = NaiveTime::parse_from_str(&field(time).replace(['g', 'h'], ":"), "%H:%M")
+        else {
+            continue;
+        };
+        let at = day.and_time(hour);
+        let teacher_val = teacher.map(field).unwrap_or_default();
+        let base_place = place.map(field).unwrap_or_default();
+        let room_val = room.map(field).unwrap_or_default();
+        let key = (
+            code_val.clone(),
+            class_val.clone(),
+            at,
+            teacher_val.clone(),
+            base_place.clone(),
+        );
+        let idx = if let Some(&idx) = seen.get(&key) {
+            idx
+        } else {
+            let idx = grouped.len();
+            seen.insert(key, idx);
+            grouped.push((
+                (
+                    code_val,
+                    Exam {
+                        at,
+                        class: class_val,
+                        teacher: teacher_val,
+                        place: base_place,
+                    },
+                ),
+                BTreeSet::new(),
+            ));
+            idx
+        };
+        if !room_val.is_empty() {
+            grouped[idx].1.insert(room_val);
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|((code, mut exam), rooms)| {
+            let rooms_joined = rooms.into_iter().collect::<Vec<_>>().join(" / ");
+            exam.place = match (rooms_joined.is_empty(), exam.place.is_empty()) {
+                (false, false) => format!("{rooms_joined}, {}", exam.place),
+                (false, true) => rooms_joined,
+                (true, _) => exam.place,
+            };
+            (code, exam)
+        })
+        .collect()
 }
 fn parse(bytes: &[u8]) -> Vec<(String, Exam)> {
     std::panic::catch_unwind(|| {
@@ -368,6 +580,82 @@ fn fetch_article(
     Ok(found)
 }
 
+type ExamSheetArticle = (Term, bool, String, Vec<(String, Exam)>);
+
+fn ctda_exam_articles(http: &Client) -> Vec<ExamSheetArticle> {
+    let Ok(list_url) = Url::parse(
+        "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?search=lich+thi&per_page=15&_fields=id,title,link",
+    ) else {
+        return vec![];
+    };
+    let Ok(bytes) = download(http, list_url) else {
+        return vec![];
+    };
+    let Ok(posts) = serde_json::from_slice::<Vec<serde_json::Value>>(&bytes) else {
+        return vec![];
+    };
+    let candidates: Vec<(Term, bool, u64, String)> = posts
+        .into_iter()
+        .filter_map(|p| {
+            let id = p["id"].as_u64()?;
+            let link = p["link"].as_str()?.to_owned();
+            let post_url = Url::parse(&link).ok()?;
+            if !ctda_trusted(&post_url) {
+                return None;
+            }
+            let norm = normalize(&reminders::html_text(p["title"]["rendered"].as_str()?));
+            if norm.contains("thay doi thoi gian") || norm.contains("doi phong thi") {
+                return None;
+            }
+            let t = title(&norm)?;
+            Some((t, norm.contains("giua ky"), id, link))
+        })
+        .collect();
+    let Some(latest) = candidates.iter().map(|c| c.0).max() else {
+        return vec![];
+    };
+    let prev = candidates.iter().map(|c| c.0).filter(|&t| t < latest).max();
+    let mut out = vec![];
+    for (term, mid, id, link) in candidates
+        .into_iter()
+        .filter(|(t, _, _, _)| *t == latest || Some(*t) == prev)
+    {
+        let Ok(media_url) = Url::parse(&format!(
+            "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/media?parent={id}&per_page=10&_fields=source_url,mime_type"
+        )) else {
+            continue;
+        };
+        let Ok(m_bytes) = download(http, media_url) else {
+            continue;
+        };
+        let Ok(media) = serde_json::from_slice::<Vec<serde_json::Value>>(&m_bytes) else {
+            continue;
+        };
+        let mut rows = vec![];
+        for item in media {
+            let Some(raw) = item["source_url"].as_str() else {
+                continue;
+            };
+            let Ok(file_url) = Url::parse(raw) else {
+                continue;
+            };
+            let lower_path = file_url.path().to_ascii_lowercase();
+            if !ctda_trusted(&file_url)
+                || !(lower_path.ends_with(".xls") || lower_path.ends_with(".xlsx"))
+            {
+                continue;
+            }
+            if let Ok(xls_bytes) = download(http, file_url) {
+                rows.extend(parse(&xls_bytes));
+            }
+        }
+        if !rows.is_empty() {
+            out.push((term, mid, link, rows));
+        }
+    }
+    out
+}
+
 fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>, Schedule, Pages)> {
     let http = Client::builder()
         .timeout(Duration::from_secs(25))
@@ -380,50 +668,91 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>,
         }))
         .build()
         .map_err(|_| NETWORK)?;
+    let is_ctda = faculty == "cntt" && matches!(program, "tcta" | "tientien" | "clc" | "vietphap");
+    let ctda_rows = if is_ctda {
+        ctda_exam_articles(&http)
+    } else {
+        vec![]
+    };
     let html = |url| String::from_utf8(download(&http, url)?).map_err(|_| NETWORK);
-    let source = Url::parse(SOURCE).map_err(|_| NETWORK)?;
-    let prefix = format!("{}/", source.path());
-    let index = html(source)?;
-    let articles: Vec<_> = links(&index)
-        .filter_map(|(url, name)| {
-            if !trusted(&url) {
-                return None;
-            }
-            let id = url
-                .path()
-                .strip_prefix(&prefix)?
-                .split_once('-')?
-                .0
-                .parse::<u32>()
-                .ok()?;
-            let name = normalize(name);
-            Some((title(&name)?, name, url, id))
-        })
-        .collect();
-    let (latest, prev, selected) = pick_articles(&articles, faculty, program).ok_or(NONE)?;
     let mut schedule = Schedule::new();
     let mut pages = Pages::new();
-    let mut visited = BTreeSet::new();
-    for (url, id, name, term) in selected {
-        if !visited.insert(id) {
-            continue;
+    let mut kt_terms: Option<(Term, Option<Term>)> = None;
+    let mut kt_err: Option<&'static str> = None;
+    match Url::parse(SOURCE)
+        .map_err(|_| NETWORK)
+        .and_then(|source| Ok((source.clone(), html(source)?)))
+    {
+        Ok((source, index)) => {
+            let prefix = format!("{}/", source.path());
+            let articles: Vec<_> = links(&index)
+                .filter_map(|(url, name)| {
+                    if !trusted(&url) {
+                        return None;
+                    }
+                    let id = url
+                        .path()
+                        .strip_prefix(&prefix)?
+                        .split_once('-')?
+                        .0
+                        .parse::<u32>()
+                        .ok()?;
+                    let name = normalize(name);
+                    Some((title(&name)?, name, url, id))
+                })
+                .collect();
+            if let Some((latest, prev, selected)) = pick_articles(&articles, faculty, program) {
+                kt_terms = Some((latest, prev));
+                let mut visited = BTreeSet::new();
+                for (url, id, name, term) in selected {
+                    if !visited.insert(id) {
+                        continue;
+                    }
+                    match fetch_article(&http, &html, &url, id, &name) {
+                        Ok(found) => {
+                            for (code, mid, row) in found {
+                                pages
+                                    .entry((term, code.clone(), mid))
+                                    .or_insert_with(|| url.to_string());
+                                schedule.entry((term, code, mid)).or_default().push(row);
+                            }
+                        }
+                        Err(e) if term == latest => kt_err = Some(e),
+                        Err(_) => {}
+                    }
+                }
+            }
         }
-        // The previous term is optional, so its failure must not hide the latest term's exams.
-        let found = match fetch_article(&http, &html, &url, id, &name) {
-            Ok(found) => found,
-            Err(_) if term != latest => continue,
-            Err(e) => return Err(e),
-        };
-        for (code, mid, row) in found {
-            pages
+        Err(e) => kt_err = Some(e),
+    }
+    let mut ctda_slots: BTreeMap<(Term, String, bool), Vec<Exam>> = BTreeMap::new();
+    let mut ctda_pages: BTreeMap<(Term, String, bool), String> = BTreeMap::new();
+    for (term, mid, link, rows) in ctda_rows {
+        for (code, row) in rows {
+            ctda_pages
                 .entry((term, code.clone(), mid))
-                .or_insert_with(|| url.to_string());
-            schedule.entry((term, code, mid)).or_default().push(row)
+                .or_insert_with(|| link.clone());
+            ctda_slots.entry((term, code, mid)).or_default().push(row);
+        }
+    }
+    for (key, rows) in ctda_slots {
+        schedule.insert(key.clone(), rows);
+        if let Some(link) = ctda_pages.remove(&key) {
+            pages.insert(key, link);
+        }
+    }
+    let mut all_terms: BTreeSet<Term> = schedule.keys().map(|(t, _, _)| *t).collect();
+    if let Some((l, p)) = kt_terms {
+        all_terms.insert(l);
+        if let Some(p) = p {
+            all_terms.insert(p);
         }
     }
     if schedule.is_empty() {
-        return Err(if visited.is_empty() { NONE } else { NETWORK });
+        return Err(kt_err.unwrap_or(NONE));
     }
+    let latest = all_terms.iter().copied().max().ok_or(NONE)?;
+    let prev = all_terms.iter().copied().filter(|&t| t < latest).max();
     for rows in schedule.values_mut() {
         rows.sort();
         rows.dedup()
@@ -543,9 +872,7 @@ fn enrollment(short: &str, start: i64, now: i64, semester: Term) -> Option<(Stri
         return None;
     }
     let code = short
-        .as_bytes()
-        .windows(8)
-        .filter_map(|w| std::str::from_utf8(w).ok())
+        .split(|c: char| !c.is_ascii_alphanumeric())
         .find(|s| valid(s))?;
     Some((code.into(), String::new()))
 }
@@ -570,7 +897,8 @@ impl Slot {
     // Only a page on the school's own site is ever opened.
     fn page(&self) -> Option<&str> {
         let url = Url::parse(&self.page).ok()?;
-        (trusted(&url) && self.page.starts_with(&format!("{SOURCE}/"))).then_some(&self.page)
+        ((trusted(&url) && self.page.starts_with(&format!("{SOURCE}/"))) || ctda_trusted(&url))
+            .then_some(&self.page)
     }
     fn kind(&self) -> &str {
         if !self.label.is_empty() {
@@ -1925,7 +2253,7 @@ pub(crate) fn alerts(
         .and_then(|b| serde_json::from_slice(&b).ok());
     let prev = prior.filter(|(profile, _)| *profile == key).map(|v| v.1);
     let (choices, mut slots, stamp) = read_cache(Some(key.clone()));
-    let portal = portal::load();
+    let portal = portal::active_load(studies);
     let none = stamp == 0 && portal.exams.is_empty();
     let now = Local::now();
     let retry = platform::data_dir().join("exam-check.json");
@@ -2189,14 +2517,15 @@ mod tests {
             <h2><a href="https://hcmus.edu.vn/ct-2025/">Chương trình đào tạo trình độ đại học khóa 2025</a></h2>
             <h2><a href="https://hcmus.edu.vn/ct-2024/">Chương trình đào tạo trình độ đại học Khóa 2024</a></h2>"#;
         assert_eq!(
-            pick_curriculum_post(tag, 2025).unwrap(),
+            pick_curriculum_post(tag, 2025, "chuan").unwrap(),
             "https://hcmus.edu.vn/ct-2025/"
         );
         assert_eq!(
-            pick_curriculum_post(tag, 2026).unwrap(),
+            pick_curriculum_post(tag, 2026, "tientien").unwrap(),
             "https://hcmus.edu.vn/ct-2026/"
         );
-        assert_eq!(pick_curriculum_post(tag, 2019), None);
+        assert_eq!(pick_curriculum_post(tag, 2026, "chuan"), None);
+        assert_eq!(pick_curriculum_post(tag, 2019, "chuan"), None);
         let post = r#"<p><a href="https://hcmus.edu.vn/u/HTTT.pdf">CTDT ngành Hệ thống thông tin 2025</a></p>
             <p><a href="https://hcmus.edu.vn/u/KHMT.pdf">CTDT </a><a href="https://hcmus.edu.vn/u/HTTT.pdf">ngành</a><a href="https://hcmus.edu.vn/u/KHMT.pdf"> Khoa học máy tính 2025</a></p>
             <p><a href="https://hcmus.edu.vn/u/APCS.pdf">CTDT ngành Khoa học máy tính – chương trình tiên tiến 2025</a></p>
@@ -2258,8 +2587,47 @@ mod tests {
     #[ignore = "reads the school site"]
     fn live_year_plan() {
         for program in ["", "clc"] {
-            assert!(plan_link(program).is_some());
+            assert!(plan_link("cntt", program).is_some());
         }
+    }
+    #[test]
+    fn ctda_titles_apcs_codes_and_multiroom_exam_sheets() {
+        assert_eq!(
+            title(&normalize("[CTĐA] Lịch thi chi tiết cuối kỳ HK1/2627")),
+            Some((2627, 1))
+        );
+        assert_eq!(
+            title(&normalize("Lịch thi cuối kỳ HK2_2025-2026")),
+            Some((2526, 2))
+        );
+        assert!(valid("CS412"));
+        assert!(valid("MTH251"));
+        assert!(valid("STAT451"));
+        assert!(!valid("E203"));
+        assert!(!valid("CNTN2024"));
+        assert_eq!(
+            enrollment("2627_CS412_APCS23", 1_790_000_000, 1_790_000_100, (2627, 1)),
+            Some(("CS412".into(), String::new()))
+        );
+
+        let mut cells = Range::new((0, 0), (3, 5));
+        for (i, values) in [
+            ["mamh", "lop", "ngay", "giothi", "phongthi", "diadiem"],
+            ["CS412", "23TT", "24/12/2026", "13g30", "I41", "NVC"],
+            ["CS412", "23TT", "24/12/2026", "13g30", "I42", "NVC"],
+            ["CS412", "23TT", "24/12/2026", "13g30", "I41", "NVC"],
+        ]
+        .iter()
+        .enumerate()
+        {
+            for (j, s) in values.iter().enumerate() {
+                cells.set_value((i as u32, j as u32), Data::String(s.to_string()));
+            }
+        }
+        let rows = extract(&cells);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "CS412");
+        assert_eq!(rows[0].1.place, "I41 / I42, NVC");
     }
     #[test]
     fn typing_a_private_time_adds_the_separators_itself() {

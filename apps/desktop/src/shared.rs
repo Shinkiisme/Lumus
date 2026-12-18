@@ -72,9 +72,9 @@ pub(crate) const FACULTIES: [Faculty; 10] = [
                 "Công nghệ thông tin",
                 &[STANDARD, ENGLISH, TALENT, CLC, VIET_PHAP],
             ),
-            ("Kỹ thuật phần mềm", &[STANDARD, CLC]),
-            ("Hệ thống thông tin", &[STANDARD, CLC]),
-            ("Khoa học máy tính", &[STANDARD, ADVANCED, CLC]),
+            ("Kỹ thuật phần mềm", &[STANDARD, ENGLISH, CLC]),
+            ("Hệ thống thông tin", &[STANDARD, ENGLISH, CLC]),
+            ("Khoa học máy tính", &[STANDARD, ENGLISH, ADVANCED, CLC]),
             ("Trí tuệ nhân tạo", &[STANDARD]),
         ],
     ),
@@ -168,6 +168,17 @@ impl Faculty {
                 .any(|(_, programs)| programs.contains(&program)),
         }
     }
+    pub(crate) fn available_programs(self, major: Option<Major>) -> Vec<Program> {
+        PROGRAMS
+            .into_iter()
+            .filter(|p| self.offers(major, *p))
+            .collect()
+    }
+}
+
+pub(crate) fn is_fit_ctda(faculty: Option<Faculty>, program: Option<Program>) -> bool {
+    matches!(faculty, Some(f) if f.key == FACULTIES[0].key)
+        && matches!(program, Some(ENGLISH | ADVANCED | CLC | VIET_PHAP))
 }
 
 pub(crate) fn sites_for(faculty: Option<Faculty>, program: Option<Program>) -> &'static [Site] {
@@ -193,16 +204,33 @@ impl Studies {
             return Self::default();
         };
         let name = read("major");
-        let major = faculty.majors.iter().copied().find(|m| m.0 == name.trim());
+        let major = faculty
+            .majors
+            .iter()
+            .copied()
+            .find(|m| m.0 == name.trim())
+            .or_else(|| (faculty.majors.len() == 1).then_some(faculty.majors[0]));
         let key = read("program");
-        let program = PROGRAMS
+        let mut program = PROGRAMS
             .into_iter()
             .find(|p| p.key == key.trim() && faculty.offers(major, *p));
+        if program.is_none() {
+            let available = faculty.available_programs(major);
+            if available.len() == 1 {
+                program = Some(available[0]);
+            }
+        }
         Self {
             faculty: Some(faculty),
             major,
             program,
         }
+    }
+    pub(crate) fn is_fit_ctda(&self) -> bool {
+        is_fit_ctda(self.faculty, self.program)
+    }
+    pub(crate) fn portal_supported(&self) -> bool {
+        !self.is_fit_ctda()
     }
 }
 
@@ -444,5 +472,39 @@ mod performance_tests {
         });
         assert_eq!(loaded, ["hcmus", "fit"]);
         assert!(across_sites(&[], |s| s.key).is_empty());
+    }
+    #[test]
+    fn ctda_detection_and_major_programs_match_study_tracks() {
+        let fit = FACULTIES[0];
+        for major_name in [
+            "Kỹ thuật phần mềm",
+            "Hệ thống thông tin",
+            "Khoa học máy tính",
+        ] {
+            let major = fit
+                .majors
+                .iter()
+                .copied()
+                .find(|m| m.0 == major_name)
+                .unwrap();
+            assert!(fit.offers(Some(major), ENGLISH), "{major_name}");
+        }
+        assert!(is_fit_ctda(Some(fit), Some(ENGLISH)));
+        assert!(is_fit_ctda(Some(fit), Some(ADVANCED)));
+        assert!(is_fit_ctda(Some(fit), Some(CLC)));
+        assert!(is_fit_ctda(Some(fit), Some(VIET_PHAP)));
+        assert!(!is_fit_ctda(Some(fit), Some(STANDARD)));
+        assert!(!is_fit_ctda(Some(fit), Some(TALENT)));
+        assert!(!is_fit_ctda(Some(FACULTIES[5]), Some(ENGLISH)));
+
+        let hoa = FACULTIES[5];
+        let cnkthh = hoa
+            .majors
+            .iter()
+            .copied()
+            .find(|m| m.0 == "Công nghệ kỹ thuật hóa học")
+            .unwrap();
+        assert_eq!(hoa.available_programs(Some(cnkthh)), vec![ENGLISH]);
+        assert_eq!(FACULTIES[9].available_programs(None), vec![STANDARD]);
     }
 }

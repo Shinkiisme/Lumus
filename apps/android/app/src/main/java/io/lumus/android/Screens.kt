@@ -105,7 +105,7 @@ fun LumusScreen(model: LumusModel, onClose: () -> Unit) {
         if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
             PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
         }
-        ui.tour?.let { TourOverlay(it, model) }
+        ui.tour?.let { TourOverlay(it, ui, model) }
     }
 }
 
@@ -253,9 +253,11 @@ private fun TabCapsule(selected: Tab, choose: (Tab) -> Unit) {
                 val active = selected == tab
                 val ink = if (active) colors.primary else colors.onSurfaceVariant
                 val spot = when (tab) {
+                    Tab.TODAY -> Modifier.tourSpot(TourSpot.TAB_TODAY)
+                    Tab.DEADLINES -> Modifier.tourSpot(TourSpot.TAB_DEADLINES)
                     Tab.SUBJECTS -> Modifier.tourSpot(TourSpot.TAB_SUBJECTS)
                     Tab.EXAMS -> Modifier.tourSpot(TourSpot.TAB_EXAMS)
-                    else -> Modifier
+                    Tab.NEWS -> Modifier.tourSpot(TourSpot.TAB_NEWS)
                 }
                 Column(
                     spot.weight(if (tab == Tab.NEWS) 1.12f else 1f)
@@ -320,12 +322,15 @@ fun SetupScreen(
     var major by rememberSaveable { mutableStateOf(saved?.major) }
     var program by rememberSaveable { mutableStateOf(saved?.program) }
     val chosen = faculties.firstOrNull { it.key == faculty }
+    val singleMajor = chosen?.majors?.singleOrNull()?.name
+    val effectiveMajor = singleMajor ?: major
     // Without a major, any program of the faculty is allowed, as on the desktop.
     val programs = chosen?.majors
-        ?.filter { major == null || it.name == major }
+        ?.filter { effectiveMajor == null || it.name == effectiveMajor }
         ?.flatMap { it.programs }
         ?.distinctBy { it.key }
         .orEmpty()
+    val effectiveProgram = programs.singleOrNull()?.key ?: program
     val needProgram = needsProgram(chosen, faculties, programs)
     FadingColumn(modifier) {
         if (saved?.ready != true) {
@@ -338,34 +343,52 @@ fun SetupScreen(
         StudyField("Chọn khoa", faculties.associate { it.key to it.name }, faculty, optional = false) {
             if (faculty != it) {
                 faculty = it
-                major = null
-                program = null
+                val nextChosen = faculties.firstOrNull { f -> f.key == it }
+                val nextMajor = nextChosen?.majors?.singleOrNull()?.name
+                val nextPrograms = nextChosen?.majors
+                    ?.filter { nextMajor == null || it.name == nextMajor }
+                    ?.flatMap { it.programs }
+                    ?.distinctBy { it.key }
+                    .orEmpty()
+                major = nextMajor
+                program = nextPrograms.singleOrNull()?.key
             }
         }
         if (chosen != null && chosen.majors.isNotEmpty()) {
-            SectionHeader("Ngành (không bắt buộc)")
-            StudyField("Chọn ngành", chosen.majors.associate { it.name to it.name }, major) { name ->
-                major = name
-                val next = chosen.majors.firstOrNull { it.name == name }
-                if (next != null && next.programs.none { it.key == program }) program = null
+            if (chosen.majors.size == 1) {
+                SectionHeader("Ngành")
+                Group { GroupRow(chosen.majors.single().name) }
+            } else {
+                SectionHeader("Ngành (không bắt buộc)")
+                StudyField("Chọn ngành", chosen.majors.associate { it.name to it.name }, effectiveMajor) { name ->
+                    major = name
+                    val next = chosen.majors.firstOrNull { it.name == name }
+                    if (next != null && next.programs.none { it.key == program }) program = null
+                    if (program == null) program = next?.programs?.singleOrNull()?.key
+                }
             }
         }
         if (programs.isNotEmpty()) {
-            SectionHeader(if (needProgram) "Chương trình" else "Chương trình (không bắt buộc)")
-            StudyField(
-                "Chọn chương trình",
-                programs.associate { it.key to it.name },
-                program,
-                optional = !needProgram,
-            ) { program = it }
-            if (needProgram && program == null) {
-                Muted("Cần chọn để xác định trang Courses của bạn.", Modifier.padding(top = 6.dp), small = true)
+            if (programs.size == 1) {
+                SectionHeader("Chương trình")
+                Group { GroupRow(programs.single().name) }
+            } else {
+                SectionHeader(if (needProgram) "Chương trình" else "Chương trình (không bắt buộc)")
+                StudyField(
+                    "Chọn chương trình",
+                    programs.associate { it.key to it.name },
+                    effectiveProgram,
+                    optional = !needProgram,
+                ) { program = it }
+                if (needProgram && effectiveProgram == null) {
+                    Muted("Cần chọn để xác định trang Courses của bạn.", Modifier.padding(top = 6.dp), small = true)
+                }
             }
         }
         LButton(
-            "Lưu", { faculty?.let { onSave(it, major, program) } },
+            "Lưu", { faculty?.let { onSave(it, effectiveMajor, effectiveProgram) } },
             Modifier.fillMaxWidth().padding(top = 24.dp),
-            enabled = chosen != null && (!needProgram || program != null),
+            enabled = chosen != null && (!needProgram || effectiveProgram != null),
         )
     }
 }
@@ -545,7 +568,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val major = ui.studies?.major?.takeUnless { it.equals(faculty?.name, ignoreCase = true) }
     FadingColumn(modifier) {
         SectionHeader("Hồ sơ học tập")
-        Group {
+        Group(Modifier.tourSpot(TourSpot.PROFILE)) {
             GroupRow(
                 faculty?.name ?: "Chọn khoa",
                 listOfNotNull(major, program?.name).joinToString(", "),
@@ -561,20 +584,36 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
         GoogleSettings(ui, model, Modifier.tourSpot(TourSpot.GOOGLE))
         SectionHeader("Portal")
+        val portalSupported = ui.portal?.supported != false
+        val context = LocalContext.current
         Group(Modifier.tourSpot(TourSpot.PORTAL)) {
-            GroupRow(
-                if (portal == null) "Thời khoá biểu" else "Xem thời khoá biểu",
-                if (portal == null) "Mỗi học kỳ lấy một lần" else
-                    listOfNotNull(
-                        portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
-                        "Đã lấy ngày ${dateText(portal.fetched)}",
-                    ).joinToString("\n"),
-                onClick = if (portal != null) ({ model.openWeek() }) else null,
-            ) {
-                if (ui.portalPhase == PortalPhase.Idle) {
-                    LButton(if (portal == null) "Lấy từ Portal" else "Lấy lại", model::startPortal, kind = Kind.Tint)
-                } else {
-                    Muted("Đang tải…", Modifier.padding(end = 8.dp), small = true)
+            if (!portalSupported) {
+                GroupRow(
+                    "Chưa hỗ trợ Portal riêng",
+                    "Thời khoá biểu (PDF), lịch thi chi tiết và kế hoạch năm học lấy từ ctda.hcmus.edu.vn.",
+                    onClick = { model.timetableDocument { openFile(context, it, model::notify) } },
+                ) {
+                    LButton(
+                        if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
+                        { model.timetableDocument { openFile(context, it, model::notify) } },
+                        kind = Kind.Tint,
+                    )
+                }
+            } else {
+                GroupRow(
+                    if (portal == null) "Thời khoá biểu" else "Xem thời khoá biểu",
+                    if (portal == null) "Mỗi học kỳ lấy một lần" else
+                        listOfNotNull(
+                            portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
+                            "Đã lấy ngày ${dateText(portal.fetched)}",
+                        ).joinToString("\n"),
+                    onClick = if (portal != null) ({ model.openWeek() }) else null,
+                ) {
+                    if (ui.portalPhase == PortalPhase.Idle) {
+                        LButton(if (portal == null) "Lấy từ Portal" else "Lấy lại", model::startPortal, kind = Kind.Tint)
+                    } else {
+                        Muted("Đang tải…", Modifier.padding(end = 8.dp), small = true)
+                    }
                 }
             }
         }

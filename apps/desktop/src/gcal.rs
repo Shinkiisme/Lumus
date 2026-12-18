@@ -226,7 +226,11 @@ fn wanted(
     let from = now.date() - chrono::Days::new(DAYS_BACK);
     let to = now.date() + chrono::Days::new(DAYS_AHEAD);
     let mut events = vec![];
-    let portal = portal::strict_load()?;
+    let portal = if crate::Studies::saved().portal_supported() {
+        portal::strict_load()?
+    } else {
+        portal::Data::default()
+    };
     let classes = &portal.classes;
     let ended = subjects::Ended::load()?;
     let changes = adjust::strict_load()?;

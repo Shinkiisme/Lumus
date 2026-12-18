@@ -26,21 +26,24 @@ pub struct PortalInfo {
     pub fetched: i64,
     pub terms: Vec<String>,
     pub classes: u32,
+    pub supported: bool,
 }
 
-fn info(data: &Data) -> PortalInfo {
+fn info(data: &Data, supported: bool) -> PortalInfo {
     PortalInfo {
         fetched: chrono::DateTime::from_timestamp(data.fetched, 0)
             .filter(|_| data.fetched > 0)
             .map_or(0, |t| unix(t.naive_utc())),
         terms: data.terms.clone(),
         classes: data.classes.len() as u32,
+        supported,
     }
 }
 
 #[uniffi::export]
 pub fn portal_info() -> PortalInfo {
-    info(&load())
+    let studies = Studies::saved();
+    info(&active_load(&studies), studies.portal_supported())
 }
 
 /// The page script for the Portal, asking for this term and the next.
@@ -65,6 +68,9 @@ pub fn portal_prepare() {
 #[uniffi::export]
 pub fn portal_save(answer: String) -> std::result::Result<PortalInfo, LumusError> {
     let studies = Studies::saved();
+    if !studies.portal_supported() {
+        return Err("Chương trình Đề án khoa CNTT dùng Portal riêng, hiện chưa hỗ trợ.".into());
+    }
     let sites = crate::synced_sites(&studies, &crate::saved_off());
     let now = Local::now().naive_local();
     let raw: Raw = serde_json::from_str(&answer).map_err(|_| READ)?;
@@ -77,14 +83,15 @@ pub fn portal_save(answer: String) -> std::result::Result<PortalInfo, LumusError
     let data = parse(raw, &asked, &dates, now)?;
     save(&data)?;
     super::exams::mobile::forget();
-    Ok(info(&data))
+    Ok(info(&data, true))
 }
 
 /// Distinct, sorted subject names overlapping `[ref_date - 45d, ref_date + 45d]`
 /// so the Android timetable keeps a stable per-subject palette across weeks.
 #[uniffi::export]
 pub fn timetable_subjects(ref_date: String) -> Vec<String> {
-    subjects_for_classes(&load().classes, &ref_date)
+    let data = active_load(&Studies::saved());
+    subjects_for_classes(&data.classes, &ref_date)
 }
 
 /// Distinct, sorted subject names for sample timetable mode.
@@ -118,7 +125,7 @@ fn subjects_for_classes(classes: &[Class], ref_date: &str) -> Vec<String> {
 /// The lessons of `days` days from `from` ("2026-12-14"), with the applied changes.
 #[uniffi::export]
 pub fn lessons(from: String, days: u32) -> Vec<LessonDay> {
-    let data = load();
+    let data = active_load(&Studies::saved());
     let changes = super::adjust::load();
     let ended = super::subjects::Ended::load().unwrap_or_default();
     lesson_days(&data.classes, &changes, &ended, &from, days)

@@ -493,7 +493,10 @@ pub(super) enum Action {
         viewport_h: f32,
     },
     #[cfg(not(lumus_mobile))]
-    Measure { link: String, height: f32 },
+    Measure {
+        link: String,
+        height: f32,
+    },
     #[cfg(not(lumus_mobile))]
     MeasureHeader(f32),
     #[cfg(not(lumus_mobile))]
@@ -976,10 +979,7 @@ impl App {
                 return Task::none();
             }
             Action::MeasureHeader(height) => {
-                if height.is_finite()
-                    && height > 20.0
-                    && (state.header_h - height).abs() >= 1.0
-                {
+                if height.is_finite() && height > 20.0 && (state.header_h - height).abs() >= 1.0 {
                     state.header_h = height;
                 }
                 return Task::none();
@@ -1278,9 +1278,7 @@ impl App {
         let mut rows: Vec<_> = source_posts
             .iter()
             .enumerate()
-            .filter(|(_, post)| {
-                state.topic.is_none_or(|t| post.topic == t) && post.matches(&query)
-            })
+            .filter(|(_, post)| state.topic.is_none_or(|t| post.topic == t) && post.matches(&query))
             .filter_map(|(idx, post)| {
                 let why = if state.ignored.contains(&post.link) {
                     Some("Không quan tâm")
@@ -1295,7 +1293,9 @@ impl App {
         }
         let total = rows.len();
         let featured = rows.iter().position(|(_, _, reason)| reason.is_none());
-        let min_rows = ((self.height - HEADER - 200.).max(200.) / 84.).ceil().max(4.) as usize;
+        let min_rows = ((self.height - HEADER - 200.).max(200.) / 84.)
+            .ceil()
+            .max(4.) as usize;
         let limit = state.shown_limit.max(NEWS_PAGE_SIZE).max(min_rows);
         let shown = total.min(limit);
         rows.truncate(shown);
@@ -1494,8 +1494,7 @@ impl App {
             header_col = header_col.push(self.notice(p, message));
         }
         let mut list = column![
-            widget::sensor(header_col)
-                .on_resize(|s| Msg::News(Action::MeasureHeader(s.height)))
+            widget::sensor(header_col).on_resize(|s| Msg::News(Action::MeasureHeader(s.height)))
         ]
         .width(Fill)
         .max_width(LIST_WIDTH)
@@ -1676,8 +1675,7 @@ impl App {
                         Msg::News(Action::Ignore(post.link.clone())),
                     ));
                 }
-                let mut slot =
-                    column![row![entry, actions].align_y(Center).spacing(6)].spacing(8);
+                let mut slot = column![row![entry, actions].align_y(Center).spacing(6)].spacing(8);
                 if i + 1 < shown {
                     slot = slot.push(divider);
                 }
@@ -1717,7 +1715,8 @@ impl App {
         let at_end_of_loaded = shown == total;
         if !state.saved_only && shown > 0 {
             if state.loading && state.batches > 0 {
-                list = list.push(container(label("Đang tải thêm tin cũ…", 14, p.muted)).center_x(Fill));
+                list = list
+                    .push(container(label("Đang tải thêm tin cũ…", 14, p.muted)).center_x(Fill));
             } else if state.error.is_some() && !state.retry_initial {
                 let retry = p.btn(
                     label("Thử lại", 14, p.blue),
@@ -1726,8 +1725,14 @@ impl App {
                 );
                 list = list.push(container(retry).center_x(Fill));
             } else if state.end && at_end_of_loaded {
-                list = list.push(container(label("Đã hiển thị hết tin", 14, p.muted)).center_x(Fill));
-            } else if !state.end && at_end_of_loaded && state.batches >= AUTO_FILL_MAX_BATCHES && room_for_more && self.query.trim().is_empty() {
+                list =
+                    list.push(container(label("Đã hiển thị hết tin", 14, p.muted)).center_x(Fill));
+            } else if !state.end
+                && at_end_of_loaded
+                && state.batches >= AUTO_FILL_MAX_BATCHES
+                && room_for_more
+                && self.query.trim().is_empty()
+            {
                 let more = p.btn(
                     label("Tải thêm tin cũ", 14, p.blue),
                     Msg::News(Action::FetchMore),
@@ -2467,7 +2472,10 @@ mod tests {
         let _ = app.news_action(Action::Loaded {
             generation: g,
             reset: true,
-            result: Ok((parse(SAMPLE).unwrap(), sources::FeedCursor::has_more_for_test())),
+            result: Ok((
+                parse(SAMPLE).unwrap(),
+                sources::FeedCursor::has_more_for_test(),
+            )),
         });
         let _ = app.news_action(Action::Loaded {
             generation: g,
@@ -2520,7 +2528,9 @@ mod tests {
                 &sources::SourceCursor::BeforeTimestamp("2026-12-10T08:00:00+07:00".into()),
             )
             .as_deref(),
-            Some("https://hcmus.edu.vn/wp-json/wp/v2/posts?categories=3&per_page=2&_fields=date,link,title,content&before=2026-12-10T08:00:00%2B07:00")
+            Some(
+                "https://hcmus.edu.vn/wp-json/wp/v2/posts?categories=3&per_page=2&_fields=date,link,title,content&before=2026-12-10T08:00:00%2B07:00"
+            )
         );
         assert!(sources::source_url_for(wp_spec, &sources::SourceCursor::Exhausted).is_none());
 
@@ -2534,8 +2544,11 @@ mod tests {
             force_jobs: false,
         };
         assert_eq!(
-            sources::source_url_for(chem_spec, &sources::SourceCursor::LessThanId(30101)).as_deref(),
-            Some("https://chemistry.hcmus.edu.vn/api/blog-posts?size=10&sort=id,desc&id.lessThan=30101")
+            sources::source_url_for(chem_spec, &sources::SourceCursor::LessThanId(30101))
+                .as_deref(),
+            Some(
+                "https://chemistry.hcmus.edu.vn/api/blog-posts?size=10&sort=id,desc&id.lessThan=30101"
+            )
         );
 
         let ctsv_spec = sources::SourceSpec {
@@ -2649,7 +2662,11 @@ mod tests {
             program: Some(ENGLISH),
         });
         assert!(fit_en.iter().any(|s| s.origin == "ctda"));
-        assert!(!fit_en.iter().any(|s| s.url.contains("thong-bao-he-chinh-quy")));
+        assert!(
+            !fit_en
+                .iter()
+                .any(|s| s.url.contains("thong-bao-he-chinh-quy"))
+        );
 
         let chem_1 = sources::specs_for(&Studies {
             faculty: Some(FACULTIES[5]),
@@ -2662,9 +2679,11 @@ mod tests {
             major: Some(FACULTIES[2].majors[5]),
             program: Some(STANDARD),
         });
-        assert!(phys_ocean
-            .iter()
-            .any(|s| s.url.contains("oceanology") && s.timeout_secs == 2));
+        assert!(
+            phys_ocean
+                .iter()
+                .any(|s| s.url.contains("oceanology") && s.timeout_secs == 2)
+        );
     }
 
     #[test]
@@ -2688,8 +2707,13 @@ mod tests {
             program: Some(STANDARD),
         };
         assert_eq!(
-            make("Tuyển viên chức giảng viên năm 2026", "", "hcmus", TOPICS[3])
-                .hidden(&std_cntt, Some(2024)),
+            make(
+                "Tuyển viên chức giảng viên năm 2026",
+                "",
+                "hcmus",
+                TOPICS[3]
+            )
+            .hidden(&std_cntt, Some(2024)),
             Some("Viên chức & giảng viên")
         );
         assert_eq!(
@@ -2712,8 +2736,13 @@ mod tests {
             Some("Chương trình khác")
         );
         assert_eq!(
-            make("Trang bị công nghệ tiên tiến cho phòng lab", "", "hcmus", TOPICS[4])
-                .hidden(&std_cntt, Some(2024)),
+            make(
+                "Trang bị công nghệ tiên tiến cho phòng lab",
+                "",
+                "hcmus",
+                TOPICS[4]
+            )
+            .hidden(&std_cntt, Some(2024)),
             None
         );
         assert_eq!(
@@ -2727,8 +2756,13 @@ mod tests {
             program: Some(STANDARD),
         };
         assert_eq!(
-            make("Đăng ký chuyên ngành Khoa học Dữ liệu", "", "toan", TOPICS[0])
-                .hidden(&toan, Some(2024)),
+            make(
+                "Đăng ký chuyên ngành Khoa học Dữ liệu",
+                "",
+                "toan",
+                TOPICS[0]
+            )
+            .hidden(&toan, Some(2024)),
             Some("Khác ngành")
         );
         assert_eq!(
@@ -2742,7 +2776,9 @@ mod tests {
             None
         );
         assert_eq!(
-            topic(&words("Công ty ABC tuyển dụng thực tập sinh AI Intern 2026")),
+            topic(&words(
+                "Công ty ABC tuyển dụng thực tập sinh AI Intern 2026"
+            )),
             TOPICS[5]
         );
         let mut balanced = crate::alerts::Preferences::default();
@@ -2753,7 +2789,8 @@ mod tests {
         assert!(!wanted(&job_post, &balanced, &std_cntt, Some(2026)));
         assert!(wanted(&job_post, &full, &std_cntt, Some(2026)));
 
-        let lang_reg = "Quy định về việc học ngoại ngữ và chuẩn trình độ ngoại ngữ khi tốt nghiệp đại học";
+        let lang_reg =
+            "Quy định về việc học ngoại ngữ và chuẩn trình độ ngoại ngữ khi tốt nghiệp đại học";
         let reg_topic = topic(&words(lang_reg));
         assert_eq!(reg_topic, TOPICS[0]);
         assert_eq!(
@@ -2879,7 +2916,9 @@ mod tests {
         let cached_post = Post {
             fetched: 100,
             origin: "hcmus".into(),
-            ..parse(&SAMPLE.replace("/tin/", "/cached/")).unwrap().remove(0)
+            ..parse(&SAMPLE.replace("/tin/", "/cached/"))
+                .unwrap()
+                .remove(0)
         };
         app.news.posts = vec![cached_post];
         app.news.loading = true;
@@ -2891,7 +2930,9 @@ mod tests {
             origin: "ctsv".into(),
             words: words("Tin mới từ Preview"),
             date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
-            ..parse(&SAMPLE.replace("/tin/", "/fresh/")).unwrap().remove(0)
+            ..parse(&SAMPLE.replace("/tin/", "/fresh/"))
+                .unwrap()
+                .remove(0)
         };
 
         // Stale generation preview is ignored.
@@ -2927,7 +2968,8 @@ mod tests {
                 .unwrap()
                 .remove(0)
         };
-        let cursor = sources::FeedCursor::with_buffered_for_test(vec![buffered_ready, buffered_lazy]);
+        let cursor =
+            sources::FeedCursor::with_buffered_for_test(vec![buffered_ready, buffered_lazy]);
         let _ = app.news_action(Action::Loaded {
             generation: 2,
             reset: true,
@@ -2949,9 +2991,21 @@ mod tests {
 
         let snap = snapshot_posts(&app.news.posts, &cursor);
         let round_trip = unpack(&pack(&snap));
-        assert!(round_trip.iter().any(|p| p.link == "https://hcmus.edu.vn/fresh/"));
-        assert!(round_trip.iter().any(|p| p.link == "https://hcmus.edu.vn/buf-ready/"));
-        assert!(!round_trip.iter().any(|p| p.link == "https://hcmus.edu.vn/buf-lazy/"));
+        assert!(
+            round_trip
+                .iter()
+                .any(|p| p.link == "https://hcmus.edu.vn/fresh/")
+        );
+        assert!(
+            round_trip
+                .iter()
+                .any(|p| p.link == "https://hcmus.edu.vn/buf-ready/")
+        );
+        assert!(
+            !round_trip
+                .iter()
+                .any(|p| p.link == "https://hcmus.edu.vn/buf-lazy/")
+        );
     }
 
     #[test]
@@ -2969,18 +3023,17 @@ mod tests {
                 let id = d["id"].as_str().unwrap().to_owned();
                 let title = d["title"].as_str().unwrap_or_default().to_owned();
                 let raw_files = d["files"].as_str().unwrap_or_default();
-                let body = words(&format!("{raw_files} {}", d["body"].as_str().unwrap_or_default()));
+                let body = words(&format!(
+                    "{raw_files} {}",
+                    d["body"].as_str().unwrap_or_default()
+                ));
                 let origin = d["source"].as_str().unwrap_or("hcmus").to_owned();
                 let mut p = Post {
                     words: words(&title),
                     tags: words(&title),
                     title,
                     link: d["url"].as_str().unwrap_or_default().to_owned(),
-                    date: d["date"]
-                        .as_str()
-                        .unwrap()
-                        .parse()
-                        .unwrap(),
+                    date: d["date"].as_str().unwrap().parse().unwrap(),
                     topic: "Tin chung",
                     body,
                     source: String::new(),
@@ -3006,14 +3059,21 @@ mod tests {
             let prof_txt = prof_txt.strip_prefix('\u{feff}').unwrap_or(&prof_txt);
             let mut profiles = std::collections::BTreeMap::new();
             for line in prof_txt.lines().skip(1).filter(|l| !l.trim().is_empty()) {
-                let cols: Vec<_> = line.split(',').map(|s| s.trim_matches(['"', '\r'])).collect();
+                let cols: Vec<_> = line
+                    .split(',')
+                    .map(|s| s.trim_matches(['"', '\r']))
+                    .collect();
                 let id = cols[0].to_owned();
                 let fkey = cols[1];
                 let major_name = cols[3];
                 let prog_code = cols[4];
                 let year: i32 = cols[6].parse().unwrap();
                 let faculty = FACULTIES.into_iter().find(|f| f.key == fkey).unwrap();
-                let major = faculty.majors.iter().copied().find(|(n, _)| *n == major_name);
+                let major = faculty
+                    .majors
+                    .iter()
+                    .copied()
+                    .find(|(n, _)| *n == major_name);
                 let program = Some(match prog_code {
                     "S" => STANDARD,
                     "T" => ENGLISH,
@@ -3046,7 +3106,10 @@ mod tests {
                 .collect();
             let mut stats = [(0usize, 0usize, 0usize); 3]; // 0=central, 1=in_feed, 2=all_routed
             for line in lines {
-                let cols: Vec<_> = line.split(',').map(|s| s.trim_matches(['"', '\r'])).collect();
+                let cols: Vec<_> = line
+                    .split(',')
+                    .map(|s| s.trim_matches(['"', '\r']))
+                    .collect();
                 let post = &posts[cols[0]];
                 let is_central = post.origin == "hcmus" || post.origin == "ctda";
                 for (pid, val) in header[1..].iter().zip(&cols[1..]) {
@@ -3078,7 +3141,9 @@ mod tests {
                 } else {
                     2.0 * tp as f64 / (2 * tp + fp + fn_) as f64
                 };
-                println!("{label_file} [{name}]: TP={tp} FP={fp} FN={fn_} P={p:.4} R={r:.4} F1={f1:.4}");
+                println!(
+                    "{label_file} [{name}]: TP={tp} FP={fp} FN={fn_} P={p:.4} R={r:.4} F1={f1:.4}"
+                );
                 f1
             };
             (
@@ -3156,7 +3221,11 @@ mod tests {
             for p in &b1 {
                 assert!(!p.title.trim().is_empty(), "{name} empty title");
                 assert!(p.link.starts_with("https://"), "{name} bad link {}", p.link);
-                assert!(seen1.insert(p.link.clone()), "{name} duplicate in b1: {}", p.link);
+                assert!(
+                    seen1.insert(p.link.clone()),
+                    "{name} duplicate in b1: {}",
+                    p.link
+                );
             }
             assert!(
                 b1.windows(2).all(|w| w[0].date >= w[1].date),
@@ -3170,7 +3239,11 @@ mod tests {
                 assert!(!p.title.trim().is_empty(), "{name} empty title in b2");
                 assert!(p.link.starts_with("https://"), "{name} bad link {}", p.link);
                 assert!(!seen1.contains(&p.link), "{name} duplicate {}", p.link);
-                assert!(seen2.insert(p.link.clone()), "{name} duplicate in b2: {}", p.link);
+                assert!(
+                    seen2.insert(p.link.clone()),
+                    "{name} duplicate in b2: {}",
+                    p.link
+                );
             }
             assert!(
                 b2.windows(2).all(|w| w[0].date >= w[1].date),
@@ -3184,10 +3257,8 @@ mod tests {
                     b2[0].date
                 );
             }
-            let preview_str = preview_info.map_or_else(
-                || "none".into(),
-                |(n, ms)| format!("{n}@{ms}ms"),
-            );
+            let preview_str =
+                preview_info.map_or_else(|| "none".into(), |(n, ms)| format!("{n}@{ms}ms"));
             println!(
                 "{name}: preview={preview_str}, batch1={} posts ({}ms) [{}..{}], batch2={} posts ({}ms)",
                 b1.len(),
@@ -3455,5 +3526,82 @@ mod tests {
         let mut saw = false;
         check_tree(&tree, row_sensor_tag, hdr_sensor_tag, &mut saw);
         assert!(saw);
+    }
+
+    #[test]
+    fn filters_unsupported_modes_and_skips_english_ctda_posts() {
+        let make = |title: &str, body: &str, origin: &str| Post {
+            title: title.into(),
+            link: "https://hcmus.edu.vn/x/".into(),
+            date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
+            topic: TOPICS[0],
+            words: words(title),
+            tags: words(title),
+            body: words(body),
+            source: String::new(),
+            files: String::new(),
+            fetched: 0,
+            origin: origin.into(),
+        };
+        let std_cntt = Studies {
+            faculty: Some(FACULTIES[0]),
+            major: Some(FACULTIES[0].majors[4]),
+            program: Some(STANDARD),
+        };
+        for title in [
+            "Thông báo lịch thi hệ đào tạo từ xa",
+            "Tuyển sinh vừa làm vừa học đợt 2",
+            "Thông báo học vụ văn bằng 2",
+        ] {
+            assert_eq!(
+                make(title, "", "hcmus").hidden(&std_cntt, Some(2024)),
+                Some("Hệ đào tạo khác"),
+                "{title}"
+            );
+        }
+        assert_eq!(
+            make(
+                "Lịch nghỉ Tết đối với sinh viên hệ chính quy, vừa làm vừa học",
+                "",
+                "hcmus"
+            )
+            .hidden(&std_cntt, Some(2024)),
+            None
+        );
+        assert_eq!(
+            make("Thông báo tuyển sinh liên thông ĐH-ThS", "", "cntt")
+                .hidden(&std_cntt, Some(2024)),
+            Some("Sau đại học")
+        );
+        assert_eq!(
+            make(
+                "Học bổng Thạc sĩ Khoa học",
+                "tuyển các bạn sinh viên đã tốt nghiệp đại học",
+                "hcmus"
+            )
+            .hidden(&std_cntt, Some(2024)),
+            Some("Sau đại học")
+        );
+        assert_eq!(
+            make(
+                "Thông báo chuyển tiếp sinh viên đại học lên thạc sĩ",
+                "",
+                "cntt"
+            )
+            .hidden(&std_cntt, Some(2023)),
+            None
+        );
+
+        let raw = r#"[
+            {"date":"2026-12-10T09:00:00","link":"https://www.ctda.hcmus.edu.vn/en/sample-post/","title":{"rendered":"English notice"},"content":{"rendered":""}},
+            {"date":"2026-12-11T09:00:00","link":"https://www.ctda.hcmus.edu.vn/vi/thong-bao-mau/","title":{"rendered":"Thông báo tiếng Việt"},"content":{"rendered":""}}
+        ]"#;
+        let (posts, _, raw_len) = sources::parse_wp_json_with_cursor(raw, "ctda", false).unwrap();
+        assert_eq!(raw_len, 2);
+        assert_eq!(posts.len(), 1);
+        assert_eq!(
+            posts[0].link,
+            "https://www.ctda.hcmus.edu.vn/vi/thong-bao-mau/"
+        );
     }
 }

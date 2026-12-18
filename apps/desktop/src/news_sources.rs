@@ -87,7 +87,10 @@ pub(super) fn school_link(raw: &str) -> Option<String> {
 }
 
 pub(super) fn origin_from_url(link: &str) -> &'static str {
-    let Some(host) = Url::parse(link).ok().and_then(|u| u.host_str().map(str::to_owned)) else {
+    let Some(host) = Url::parse(link)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+    else {
         return "hcmus";
     };
     match host.as_str() {
@@ -96,9 +99,10 @@ pub(super) fn origin_from_url(link: &str) -> &'static str {
         "www.ctda.hcmus.edu.vn" | "ctda.hcmus.edu.vn" => "ctda",
         "www.fit.hcmus.edu.vn" | "fit.hcmus.edu.vn" => "cntt",
         "math.hcmus.edu.vn" => "toan",
-        "phys.hcmus.edu.vn" | "vlhn-hcmus.com" | "www.vlhn-hcmus.com" | "oceanology.hcmus.edu.vn" => {
-            "vatly"
-        }
+        "phys.hcmus.edu.vn"
+        | "vlhn-hcmus.com"
+        | "www.vlhn-hcmus.com"
+        | "oceanology.hcmus.edu.vn" => "vatly",
         "chemistry.hcmus.edu.vn" => "hoa",
         "fetel.hcmus.edu.vn" | "www.fetel.hcmus.edu.vn" => "dtvt",
         "fbb.hcmus.edu.vn" => "sinh",
@@ -190,7 +194,10 @@ pub(super) fn unescape_html(input: &str) -> String {
         let after = &rest[amp + 1..];
         if let Some(semi) = after.find(';').filter(|&i| i > 0 && i <= 10) {
             let entity = &after[..semi];
-            let decoded = if let Some(hex) = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+            let decoded = if let Some(hex) = entity
+                .strip_prefix("#x")
+                .or_else(|| entity.strip_prefix("#X"))
+            {
                 u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
             } else if let Some(dec) = entity.strip_prefix('#') {
                 dec.parse::<u32>().ok().and_then(char::from_u32)
@@ -356,19 +363,21 @@ pub(super) fn extract_content(html: &str) -> &str {
         .or_else(|| find_tag_start(&lower, base, "itemprop=\"articlebody\"", false))
         .or_else(|| find_tag_start(&lower, base, "itemprop='articlebody'", false))
         .or_else(|| {
-            lower[base..].match_indices("<article").find_map(|(rel, _)| {
-                let tag_start = base + rel;
-                let after = tag_start + "<article".len();
-                if !lower
-                    .as_bytes()
-                    .get(after)
-                    .is_none_or(|b| b.is_ascii_whitespace() || *b == b'>')
-                {
-                    return None;
-                }
-                let tag_end = lower[tag_start..].find('>')?;
-                Some(("article", tag_start + tag_end + 1))
-            })
+            lower[base..]
+                .match_indices("<article")
+                .find_map(|(rel, _)| {
+                    let tag_start = base + rel;
+                    let after = tag_start + "<article".len();
+                    if !lower
+                        .as_bytes()
+                        .get(after)
+                        .is_none_or(|b| b.is_ascii_whitespace() || *b == b'>')
+                    {
+                        return None;
+                    }
+                    let tag_end = lower[tag_start..].find('>')?;
+                    Some(("article", tag_start + tag_end + 1))
+                })
         });
     let mut slice = match container {
         Some((tag, start)) => balanced_slice(&html[start..], tag),
@@ -450,15 +459,6 @@ pub(super) fn specs_for(studies: &Studies) -> Vec<SourceSpec> {
                 spec(
                     "cntt",
                     Kind::FitHtml,
-                    "https://www.fit.hcmus.edu.vn/tin-tuc/c/thong-bao-lien-thong-dh-ths",
-                    4,
-                    10,
-                    false,
-                    false,
-                ),
-                spec(
-                    "cntt",
-                    Kind::FitHtml,
                     "https://www.fit.hcmus.edu.vn/tin-tuc/c/thong-tin-tuyen-dung",
                     5,
                     10,
@@ -466,19 +466,27 @@ pub(super) fn specs_for(studies: &Studies) -> Vec<SourceSpec> {
                     true,
                 ),
             ]);
-            if matches!(
-                studies.program,
-                Some(ENGLISH | ADVANCED | CLC | VIET_PHAP)
-            ) {
-                out.push(spec(
-                    "ctda",
-                    Kind::WpJson,
-                    "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?categories_exclude=9,20,22,16,13,61,2,44&per_page=10&_fields=date,link,title,content",
-                    10,
-                    10,
-                    true,
-                    false,
-                ));
+            if matches!(studies.program, Some(ENGLISH | ADVANCED | CLC | VIET_PHAP)) {
+                out.extend([
+                    spec(
+                        "ctda",
+                        Kind::WpJson,
+                        "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?categories_exclude=9,20,22,16,13,61,44,59,1241,1244&per_page=10&_fields=date,link,title,content",
+                        10,
+                        10,
+                        true,
+                        false,
+                    ),
+                    spec(
+                        "ctda",
+                        Kind::WpJson,
+                        "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?categories=9&per_page=5&_fields=date,link,title,content",
+                        5,
+                        10,
+                        true,
+                        true,
+                    ),
+                ]);
             } else {
                 out.extend([
                     spec(
@@ -790,7 +798,7 @@ pub(super) fn specs_for(studies: &Studies) -> Vec<SourceSpec> {
                 spec(
                     "liennganh",
                     Kind::WpJson,
-                    "https://fis.hcmus.edu.vn/wp-json/wp/v2/posts?categories=265,216,237,89&categories_exclude=267,235,239&per_page=10&_fields=date,link,title,content",
+                    "https://fis.hcmus.edu.vn/wp-json/wp/v2/posts?categories=265,216,237,89,233&categories_exclude=267,235,239&per_page=10&_fields=date,link,title,content",
                     10,
                     12,
                     true,
@@ -920,7 +928,11 @@ fn get_body_with_cache(
         let response = req.send().ok()?;
         let code = response.status().as_u16();
         if matches!(code, 301 | 302 | 307 | 308) && hop == 0 {
-            let loc = response.headers().get(reqwest::header::LOCATION)?.to_str().ok()?;
+            let loc = response
+                .headers()
+                .get(reqwest::header::LOCATION)?
+                .to_str()
+                .ok()?;
             let next = parsed.join(loc).ok()?;
             current = school_link(next.as_str())?;
             continue;
@@ -1055,7 +1067,9 @@ pub(super) fn parse_rss(xml: &str, origin: &str, force_jobs: bool) -> Result<Vec
                 .text()
                 .map(str::trim)
         };
-        let Some(raw_title) = field("title").map(unescape_html).filter(|s| !s.trim().is_empty())
+        let Some(raw_title) = field("title")
+            .map(unescape_html)
+            .filter(|s| !s.trim().is_empty())
         else {
             continue;
         };
@@ -1082,7 +1096,11 @@ pub(super) fn parse_rss(xml: &str, origin: &str, force_jobs: bool) -> Result<Vec
             .and_then(|n| n.text())
             .unwrap_or_default();
         let desc = field("description").unwrap_or_default();
-        let snippet = if encoded.len() > desc.len() { encoded } else { desc };
+        let snippet = if encoded.len() > desc.len() {
+            encoded
+        } else {
+            desc
+        };
         let (files, body) = extract_article_parts(snippet);
         let inline_source = clean_source(snippet);
         let full_inline = inline_source.chars().count() >= 120;
@@ -1097,10 +1115,18 @@ pub(super) fn parse_rss(xml: &str, origin: &str, force_jobs: bool) -> Result<Vec
             link,
             date,
             body,
-            if full_inline { inline_source } else { String::new() },
+            if full_inline {
+                inline_source
+            } else {
+                String::new()
+            },
             files,
             &cats.join(" "),
-            if full_inline { Local::now().timestamp() } else { 0 },
+            if full_inline {
+                Local::now().timestamp()
+            } else {
+                0
+            },
             force_jobs,
         ));
     }
@@ -1135,6 +1161,9 @@ pub(super) fn parse_wp_json_with_cursor(
         let Some(link) = item["link"].as_str().and_then(school_link) else {
             continue;
         };
+        if origin == "ctda" && Url::parse(&link).is_ok_and(|u| u.path().starts_with("/en/")) {
+            continue;
+        }
         let raw_title = item["title"]["rendered"].as_str().unwrap_or_default();
         let title = plain(raw_title);
         if title.trim().is_empty() {
@@ -1216,16 +1245,7 @@ pub(super) fn parse_ctsv_json_with_cursor(json_str: &str) -> Result<(Vec<Post>, 
         let source = clean_source(content_html);
         let cat = item["category"]["name"].as_str().unwrap_or_default();
         posts.push(make_post(
-            "ctsv",
-            title,
-            link,
-            date,
-            body,
-            source,
-            files,
-            cat,
-            now,
-            false,
+            "ctsv", title, link, date, body, source, files, cat, now, false,
         ));
     }
     Ok((posts, total_pages, raw_len))
@@ -1305,7 +1325,8 @@ pub(super) fn parse_phys_json_with_cursor(
         let Some(slug) = item["slug"].as_str().filter(|s| !s.is_empty()) else {
             continue;
         };
-        let Some(link) = school_link(&format!("https://phys.hcmus.edu.vn/vi/tin-tuc/{slug}")) else {
+        let Some(link) = school_link(&format!("https://phys.hcmus.edu.vn/vi/tin-tuc/{slug}"))
+        else {
             continue;
         };
         let title = item["title"]["vi"]
@@ -1369,7 +1390,10 @@ fn parse_fit_html(html: &str, spec: SourceSpec, fallback: NaiveDate) -> Vec<(Pos
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     for chunk in html.split("class=\"post-content\"").skip(1) {
-        let block = chunk.split("class=\"post-content\"").next().unwrap_or(chunk);
+        let block = chunk
+            .split("class=\"post-content\"")
+            .next()
+            .unwrap_or(chunk);
         let Some(cap) = LINK.captures(block) else {
             continue;
         };
@@ -1400,10 +1424,18 @@ fn parse_fit_html(html: &str, spec: SourceSpec, fallback: NaiveDate) -> Vec<(Pos
                 link,
                 date.unwrap_or(fallback),
                 body,
-                if skip_detail { clean_exc } else { String::new() },
+                if skip_detail {
+                    clean_exc
+                } else {
+                    String::new()
+                },
                 String::new(),
                 "",
-                if skip_detail { Local::now().timestamp() } else { 0 },
+                if skip_detail {
+                    Local::now().timestamp()
+                } else {
+                    0
+                },
                 spec.force_jobs,
             ),
             date.is_some(),
@@ -1417,7 +1449,10 @@ fn parse_fbb_html(html: &str, spec: SourceSpec, fallback: NaiveDate) -> Vec<(Pos
         Regex::new(r#"(?is)<div\s+class=["']dstitle["'][^>]*>\s*<h\d[^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>"#).unwrap()
     });
     static VDATE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?is)<div\s+class=["']vdateall["'][^>]*>\s*<span[^>]*>\s*(\d{1,2}/\d{1,2}/20\d\d)"#).unwrap()
+        Regex::new(
+            r#"(?is)<div\s+class=["']vdateall["'][^>]*>\s*<span[^>]*>\s*(\d{1,2}/\d{1,2}/20\d\d)"#,
+        )
+        .unwrap()
     });
     let base = Url::parse("https://fbb.hcmus.edu.vn/").unwrap();
     let mut out = Vec::new();
@@ -1758,13 +1793,12 @@ fn fetch_spec_cursor(
     } else {
         1_500_000
     };
-    let Some((code, body)) = get_body_with_cache(&url, spec.timeout_secs, limit, accept, true) else {
+    let Some((code, body)) = get_body_with_cache(&url, spec.timeout_secs, limit, accept, true)
+    else {
         return Err(NETWORK);
     };
     if code == 404
-        || (code == 400
-            && !matches!(prev, SourceCursor::Initial)
-            && spec.kind == Kind::WpJson)
+        || (code == 400 && !matches!(prev, SourceCursor::Initial) && spec.kind == Kind::WpJson)
     {
         return Ok((vec![], SourceCursor::Exhausted));
     }
@@ -1882,7 +1916,10 @@ fn fetch_spec_cursor(
 
 fn fetch_chem_detail(link: &str) -> Option<(String, String, String)> {
     let rest = link.strip_prefix("https://chemistry.hcmus.edu.vn/blog-post/")?;
-    let id = rest.split('/').next().filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))?;
+    let id = rest
+        .split('/')
+        .next()
+        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))?;
     let (_, raw) = get_body(
         &format!("https://chemistry.hcmus.edu.vn/api/blog-posts/{id}"),
         8,
@@ -1974,7 +2011,9 @@ fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
         return;
     }
     if post.origin == "hoa"
-        && post.link.starts_with("https://chemistry.hcmus.edu.vn/blog-post/")
+        && post
+            .link
+            .starts_with("https://chemistry.hcmus.edu.vn/blog-post/")
     {
         if let Some((files, body, source)) = fetch_chem_detail(&post.link) {
             post.files = files;
@@ -2030,18 +2069,20 @@ fn enrich_posts(posts: &mut Vec<Post>, known: &[Post]) {
         let next = AtomicUsize::new(0);
         std::thread::scope(|scope| {
             for _ in 0..slots.len().min(10) {
-                scope.spawn(|| loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(slot) = slots.get(i) else {
-                        break;
-                    };
-                    let (idx, mut post) = slot
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .take()
-                        .unwrap();
-                    enrich_one(&mut post, true, known, now);
-                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((idx, post));
+                scope.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(slot) = slots.get(i) else {
+                            break;
+                        };
+                        let (idx, mut post) = slot
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .take()
+                            .unwrap();
+                        enrich_one(&mut post, true, known, now);
+                        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((idx, post));
+                    }
                 });
             }
         });
@@ -2120,17 +2161,19 @@ fn fetch_round_streaming(
         let workers = selected.len().min(10);
         for _ in 0..workers {
             let tx = tx.clone();
-            scope.spawn(move || loop {
-                let i = next_ref.fetch_add(1, Ordering::Relaxed);
-                let Some(&spec) = selected.get(i) else {
-                    break;
-                };
-                let prev_cur = sources_ref
-                    .get(spec.url)
-                    .map(|s| &s.cursor)
-                    .unwrap_or(&SourceCursor::Initial);
-                let res = fetch_spec_cursor(spec, prev_cur);
-                let _ = tx.send((i, res));
+            scope.spawn(move || {
+                loop {
+                    let i = next_ref.fetch_add(1, Ordering::Relaxed);
+                    let Some(&spec) = selected.get(i) else {
+                        break;
+                    };
+                    let prev_cur = sources_ref
+                        .get(spec.url)
+                        .map(|s| &s.cursor)
+                        .unwrap_or(&SourceCursor::Initial);
+                    let res = fetch_spec_cursor(spec, prev_cur);
+                    let _ = tx.send((i, res));
+                }
             });
         }
         drop(tx);
@@ -2196,8 +2239,10 @@ fn fetch_round_streaming(
                     unseen_for_spec += 1;
                     pending.push((spec.url, post, date_known));
                 }
-                if matches!(prev_cur, SourceCursor::HtmlPage(_) | SourceCursor::HtmlOffset(_))
-                    && unseen_for_spec == 0
+                if matches!(
+                    prev_cur,
+                    SourceCursor::HtmlPage(_) | SourceCursor::HtmlOffset(_)
+                ) && unseen_for_spec == 0
                 {
                     next_cursor = SourceCursor::Exhausted;
                 }
@@ -2227,7 +2272,10 @@ fn fetch_round_streaming(
         hydrate_from_cache(&mut post, known, now);
         if !date_known && post.fetched == 0 {
             pending_opts.push(None);
-            undated_slots.push(std::sync::Mutex::new(Some((idx, (spec_url, post, date_known)))));
+            undated_slots.push(std::sync::Mutex::new(Some((
+                idx,
+                (spec_url, post, date_known),
+            ))));
         } else {
             pending_opts.push(Some((spec_url, post, date_known)));
         }
@@ -2236,19 +2284,21 @@ fn fetch_round_streaming(
         let enrich_idx = AtomicUsize::new(0);
         std::thread::scope(|scope| {
             for _ in 0..undated_slots.len().min(8) {
-                scope.spawn(|| loop {
-                    let i = enrich_idx.fetch_add(1, Ordering::Relaxed);
-                    let Some(slot) = undated_slots.get(i) else {
-                        break;
-                    };
-                    let (idx, (spec_url, mut post, date_known)) = slot
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .take()
-                        .unwrap();
-                    enrich_one(&mut post, date_known, known, now);
-                    *slot.lock().unwrap_or_else(|e| e.into_inner()) =
-                        Some((idx, (spec_url, post, date_known)));
+                scope.spawn(|| {
+                    loop {
+                        let i = enrich_idx.fetch_add(1, Ordering::Relaxed);
+                        let Some(slot) = undated_slots.get(i) else {
+                            break;
+                        };
+                        let (idx, (spec_url, mut post, date_known)) = slot
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .take()
+                            .unwrap();
+                        enrich_one(&mut post, date_known, known, now);
+                        *slot.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some((idx, (spec_url, post, date_known)));
+                    }
                 });
             }
         });
@@ -2413,7 +2463,3 @@ pub(super) fn fetch_batch(
     let known = load_known_posts();
     finish_batch(cursor, &specs, &known, true)
 }
-
-
-
-

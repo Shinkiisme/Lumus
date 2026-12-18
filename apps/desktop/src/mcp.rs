@@ -439,6 +439,11 @@ fn notice_id(link: &str) -> String {
     format!("{:x}", Sha256::digest(link))[..16].to_owned()
 }
 fn schedule(tool: &str, args: &Value) -> Result<Value> {
+    if !crate::Studies::saved().portal_supported() {
+        return Err(
+            "Chương trình Đề án khoa CNTT dùng Portal riêng nên Lumus chưa hỗ trợ đồng bộ thời khoá biểu từ Portal.",
+        );
+    }
     let portal: Value = std::fs::read(platform::data_dir().join("portal.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())

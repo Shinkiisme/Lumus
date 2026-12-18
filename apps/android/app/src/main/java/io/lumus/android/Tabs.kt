@@ -516,6 +516,15 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
 /** The ways to settle an exam's time: a listed session, a time of its own, or no exam. */
 @Composable
 fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
+    if (e.fixed != null) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            Muted(e.fixed!!, Modifier.padding(horizontal = Gutter, vertical = 8.dp))
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                LButton("Ẩn ${e.kind.lowercase()}", { model.chooseExam(e.key, "!"); onDone() }, kind = Kind.Quiet)
+            }
+        }
+        return
+    }
     val scope = rememberCoroutineScope()
     var typed by remember(e.key) { mutableStateOf(TextFieldValue(e.typed.digits())) }
     var invalid by remember(e.key) { mutableStateOf(false) }

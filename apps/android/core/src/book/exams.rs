@@ -30,6 +30,7 @@ pub struct ExamRow {
     pub mid: bool,
     pub options: Vec<ExamOption>,
     pub typed: String,
+    pub fixed: Option<String>,
 }
 
 #[derive(uniffi::Record)]
@@ -60,8 +61,8 @@ fn current() -> (Studies, Vec<Site>, String) {
 }
 
 // Reads the saved schedule once per profile, like the desktop does at startup.
-fn opened(profile: &str) -> State {
-    let data = portal::load();
+fn opened(studies: &Studies, profile: &str) -> State {
+    let data = portal::active_load(studies);
     let mut state = State::with_portal(&data);
     state.forum = super::super::adjust::forum_exams(&super::super::adjust::load(), &data.classes);
     let (choices, slots, stamp) = read_cache(Some(profile.into()));
@@ -80,22 +81,32 @@ fn opened(profile: &str) -> State {
 
 fn row(state: &State, slot: &Slot, exam: Option<Exam>, now: NaiveDateTime) -> ExamRow {
     let choice = state.choices.get(&slot.key);
+    let fixed = slot.portal.as_ref().map(|_| {
+        if slot.page == "forum" {
+            "Ca thi từ diễn đàn môn học.".to_owned()
+        } else {
+            "Ca thi được đồng bộ từ Portal HCMUS.".to_owned()
+        }
+    });
     let auto = slot.selected(None);
-    let options = slot
-        .rows
-        .iter()
-        .filter(|r| r.at >= now && exam.as_ref() != Some(*r))
-        .map(|r| ExamOption {
-            value: slot.choice(r),
-            at: unix(r.at),
-            details: [r.class.as_str(), &r.place, &r.teacher]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(", "),
-            first: auto.as_ref() == Some(r),
-        })
-        .collect();
+    let options = if fixed.is_some() {
+        vec![]
+    } else {
+        slot.rows
+            .iter()
+            .filter(|r| r.at >= now && exam.as_ref() != Some(*r))
+            .map(|r| ExamOption {
+                value: slot.choice(r),
+                at: unix(r.at),
+                details: [r.class.as_str(), &r.place, &r.teacher]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                first: auto.as_ref() == Some(r),
+            })
+            .collect()
+    };
     let manual_at = choice
         .and_then(|c| manual(c.trim_start_matches('!').strip_prefix('@')?))
         .map(|at| at.format(TYPED).to_string());
@@ -106,12 +117,13 @@ fn row(state: &State, slot: &Slot, exam: Option<Exam>, now: NaiveDateTime) -> Ex
         at: exam.as_ref().map(|r| unix(r.at)),
         class: exam.as_ref().map(|r| r.class.clone()).unwrap_or_default(),
         place: exam.as_ref().map(|r| r.place.clone()).unwrap_or_default(),
-        separate: choice.is_some_and(|s| s.starts_with('@')),
+        separate: fixed.is_none() && choice.is_some_and(|s| s.starts_with('@')),
         chosen: choice.is_some(),
         automatic: auto.is_some(),
         mid: slot.mid,
         options,
         typed: manual_at.unwrap_or_default(),
+        fixed,
     }
 }
 
@@ -123,7 +135,7 @@ pub fn cached_exams() -> Option<ExamBook> {
     }
     let mut book = guard();
     if book.as_ref().is_none_or(|(p, _)| *p != profile) {
-        *book = Some((profile.clone(), opened(&profile)));
+        *book = Some((profile.clone(), opened(&studies, &profile)));
     }
     let state = &book.as_ref()?.1;
     (!state.slots.is_empty()).then(|| summary(state, false))
@@ -169,7 +181,7 @@ pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {
     let due = {
         let mut book = guard();
         if book.as_ref().is_none_or(|(p, _)| *p != profile) {
-            *book = Some((profile.clone(), opened(&profile)));
+            *book = Some((profile.clone(), opened(&studies, &profile)));
         }
         let state = &book.as_ref().unwrap().1;
         refresh || state.due()

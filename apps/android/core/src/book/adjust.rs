@@ -71,7 +71,11 @@ fn update(
 ) -> Result<Vec<ChangeInfo>> {
     let _guard = lock()?;
     let prefs = crate::alerts::Preferences::load()?;
-    let classes = portal::strict_load()?.classes;
+    let classes = if Studies::saved().portal_supported() {
+        portal::strict_load()?.classes
+    } else {
+        vec![]
+    };
     let mut entries = personal::load()?;
     let now = Local::now().naive_local();
     let old = strict_load()?;

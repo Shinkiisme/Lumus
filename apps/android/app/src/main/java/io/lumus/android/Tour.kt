@@ -52,19 +52,27 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /** The step-by-step tour of the desktop's guide.rs: a dimmed screen with one highlighted area and a caption. */
-enum class TourSpot { GEAR, BELL, TAB_SUBJECTS, TAB_EXAMS, COURSES, GOOGLE, PORTAL, ALERTS }
+enum class TourSpot {
+    TAB_TODAY, TAB_DEADLINES, TAB_SUBJECTS, TAB_EXAMS, TAB_NEWS,
+    BELL, GEAR,
+    PROFILE, COURSES, GOOGLE, PORTAL, ALERTS,
+}
 
 class TourStep(val spot: TourSpot, val settings: Boolean, val title: String, val text: String)
 
 val TOUR = listOf(
-    TourStep(TourSpot.GEAR, false, "Cài đặt", "Chọn khoa, kết nối Courses, Portal và Google Calendar ở đây."),
+    TourStep(TourSpot.TAB_TODAY, false, "Hôm nay", "Xem nhanh việc cần làm trong ngày, buổi học sắp tới, thay đổi lịch và thông báo mới."),
+    TourStep(TourSpot.TAB_DEADLINES, false, "Deadline", "Theo dõi bài tập theo ngày hoặc môn, thêm việc cá nhân và nộp bài ngay trong ứng dụng."),
+    TourStep(TourSpot.TAB_SUBJECTS, false, "Môn học", "Xem giảng viên, chương trình đào tạo và tải tài liệu từng môn để mở ngoại tuyến."),
+    TourStep(TourSpot.TAB_EXAMS, false, "Lịch thi", "Xem ca thi tự khớp theo môn và lớp, chọn lại ca thi hoặc mở kế hoạch năm học."),
+    TourStep(TourSpot.TAB_NEWS, false, "Tin trường", "Đọc thông báo đã lọc theo khoa, chương trình và khoá học; tạo lời nhắc từ hạn trong tin và PDF."),
     TourStep(TourSpot.BELL, false, "Hộp thông báo", "Mọi lời nhắc Lumus đã gửi nằm ở chuông. Chạm một tin để đọc, ghim hoặc xoá."),
-    TourStep(TourSpot.TAB_SUBJECTS, false, "Môn học", "Xem tài liệu từng môn và tải về để đọc khi mất mạng."),
-    TourStep(TourSpot.TAB_EXAMS, false, "Lịch thi", "Lumus tìm ca thi theo môn và lớp của bạn. Chọn lại nếu chưa đúng."),
-    TourStep(TourSpot.COURSES, true, "Kết nối Courses", "Đăng nhập trang Courses bạn học để lấy bài tập và hạn nộp."),
-    TourStep(TourSpot.GOOGLE, true, "Google Calendar", "Tuỳ chọn: chép buổi học, ca thi và hạn nộp lên lịch Lumus trong tài khoản Google."),
-    TourStep(TourSpot.PORTAL, true, "Thời khoá biểu", "Mỗi học kỳ lấy một lần từ Portal để thấy buổi học và ca thi cá nhân."),
-    TourStep(TourSpot.ALERTS, true, "Tuỳ chỉnh thông báo", "Chọn mốc nhắc, giờ yên lặng và loại tin cần báo."),
+    TourStep(TourSpot.GEAR, false, "Cài đặt", "Mở Cài đặt để chọn hồ sơ học tập, kết nối tài khoản và tuỳ chỉnh thông báo."),
+    TourStep(TourSpot.PROFILE, true, "Hồ sơ học tập", "Chọn khoa, ngành và chương trình học để Lumus lấy đúng trang Courses, lịch thi và nguồn tin."),
+    TourStep(TourSpot.COURSES, true, "Kết nối Courses", "Đăng nhập trang Courses bạn học để đồng bộ bài tập, môn học và tin diễn đàn."),
+    TourStep(TourSpot.GOOGLE, true, "Google Calendar", "Tuỳ chọn: đồng bộ hai chiều sự kiện trong lịch Lumus trên tài khoản Google của bạn."),
+    TourStep(TourSpot.PORTAL, true, "Portal & thời khoá biểu", "Mỗi học kỳ lấy thời khoá biểu từ Portal (hoặc mở PDF thời khoá biểu với Chương trình Đề án CNTT)."),
+    TourStep(TourSpot.ALERTS, true, "Tuỳ chỉnh thông báo", "Chọn chế độ nhắc, mốc báo trước hạn, giờ yên lặng và tự động cập nhật thay đổi lịch."),
 )
 
 /**
@@ -107,8 +115,13 @@ fun Modifier.tourSpot(spot: TourSpot): Modifier = composed {
 }
 
 @Composable
-fun TourOverlay(step: Int, model: LumusModel) {
+fun TourOverlay(step: Int, ui: UiState, model: LumusModel) {
     val s = TOUR[step]
+    val activeSteps = (0 until TOUR.size).filter { it !in ui.tourMissing }
+    val pos = (activeSteps.indexOf(step) + 1).coerceAtLeast(1)
+    val total = activeSteps.size.coerceAtLeast(1)
+    val hasPrev = nextTourStep(step, -1, TOUR.size, ui.tourMissing) != null
+    val hasNext = nextTourStep(step, 1, TOUR.size, ui.tourMissing) != null
     val rect = TourBounds.rects[s.spot]
     val density = LocalDensity.current
     var measuredHeight by remember { mutableFloatStateOf(0f) }
@@ -152,7 +165,7 @@ fun TourOverlay(step: Int, model: LumusModel) {
             tonalElevation = 6.dp,
         ) {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Muted("${step + 1}/${TOUR.size}", small = true)
+                Muted("$pos/$total", small = true)
                 Text(s.title, style = MaterialTheme.typography.titleMedium)
                 Text(s.text, style = MaterialTheme.typography.bodyMedium)
                 Row(
@@ -162,8 +175,8 @@ fun TourOverlay(step: Int, model: LumusModel) {
                 ) {
                     LButton("Bỏ qua", model::endTour, kind = Kind.Quiet)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (step > 0) LButton("Trước", model::tourPrev, kind = Kind.Quiet)
-                        LButton(if (step == TOUR.lastIndex) "Xong" else "Tiếp", model::tourNext)
+                        if (hasPrev) LButton("Trước", model::tourPrev, kind = Kind.Quiet)
+                        LButton(if (hasNext) "Tiếp" else "Xong", model::tourNext)
                     }
                 }
             }

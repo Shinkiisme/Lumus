@@ -112,6 +112,7 @@ pub fn save_studies(faculty: String, major: Option<String>, program: Option<Stri
                 .find(|m| m.0 == name)
                 .ok_or(INVALID)?,
         ),
+        None if f.majors.len() == 1 => Some(f.majors[0]),
         None => None,
     };
     let p = match &program {
@@ -121,6 +122,10 @@ pub fn save_studies(faculty: String, major: Option<String>, program: Option<Stri
                 .find(|p| p.key == key && f.offers(m, *p))
                 .ok_or(INVALID)?,
         ),
+        None if f.key != FACULTIES[0].key => {
+            let available = f.available_programs(m);
+            (available.len() == 1).then(|| available[0])
+        }
         None => None,
     };
     let dir = platform::config_dir();
@@ -133,6 +138,7 @@ pub fn save_studies(faculty: String, major: Option<String>, program: Option<Stri
     ] {
         crate::reminders::save(&dir.join(name), value.as_bytes()).map_err(|_| error)?;
     }
+    crate::ui::exams::mobile::forget();
     crate::ui::news::mobile::forget();
     Ok(())
 }
@@ -210,6 +216,7 @@ pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<(
     let _ = fs::remove_file(platform::data_dir().join("last-check"));
     invalidate_agenda();
     crate::forget_metadata();
+    crate::ui::exams::mobile::forget();
     crate::ui::news::mobile::forget();
     crate::ui::exams::mobile::forget();
     crate::ui::subjects::mobile::forget();

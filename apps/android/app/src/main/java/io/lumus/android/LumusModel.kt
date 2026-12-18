@@ -6,6 +6,7 @@ import uniffi.lumus_core.scanChanges
 import uniffi.lumus_core.changeAction
 import uniffi.lumus_core.subjectSetEnded
 import uniffi.lumus_core.schoolPdf
+import uniffi.lumus_core.schoolTimetablePdf
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebStorage
@@ -193,6 +194,7 @@ data class UiState(
     val sample: Boolean = false,
     // The step of the tour being shown, if any.
     val tour: Int? = null,
+    val tourMissing: Set<Int> = emptySet(),
     val canGoBack: Boolean = false,
     val submit: SubmitSession? = null,
 )
@@ -375,6 +377,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         subjectJob?.cancel()
         state.update {
             it.copy(agenda = null, subjects = null, subject = null, subjectTerm = null,
+                portal = null, lessonsAhead = emptyList(), week = emptyList(),
                 subjectsLoading = false, exams = null, news = null, newsLoading = false, newsLoadingMore = false)
         }
         refresh()
@@ -1131,7 +1134,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         missing.clear()
         back.clear()
         back.addAll(realBack)
-        state.value = before.copy(canGoBack = back.isNotEmpty())
+        state.value = before.copy(canGoBack = back.isNotEmpty(), tourMissing = emptySet())
     }
 
     private fun showStep(step: Int) {
@@ -1141,13 +1144,14 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             state.update { it.copy(screen = Screen.Home, canGoBack = false) }
             if (settings) go(Screen.Settings)
         }
-        state.update { it.copy(tour = step, query = null) }
+        state.update { it.copy(tour = step, tourMissing = missing.toSet(), query = null) }
     }
 
     /** Starts the tour. Before the first setup there is nothing to show, so it runs on the sample data. */
     fun startTour() {
         app.introSeen = true
         missing.clear()
+        state.update { it.copy(tourMissing = emptySet()) }
         if (state.value.studies?.ready != true && !sampling) {
             tourSample = true
             startSample { showStep(0) }
@@ -1168,6 +1172,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun tourMissing(step: Int) {
         if (state.value.tour != step) return
         missing.add(step)
+        state.update { it.copy(tourMissing = missing.toSet()) }
         tourMove(step, 1)
     }
 
@@ -1179,7 +1184,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun endTour() {
         if (state.value.tour == null) return
         TourBounds.current = null
-        state.update { it.copy(tour = null) }
+        missing.clear()
+        state.update { it.copy(tour = null, tourMissing = emptySet()) }
         back.clear()
         state.update { it.copy(screen = Screen.Home, canGoBack = false) }
         if (tourSample) {
@@ -1231,6 +1237,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun startPortal() {
         if (blocked()) return
+        if (state.value.portal?.supported == false) return
         if (state.value.portalPhase == PortalPhase.Idle) state.update { it.copy(portalPhase = PortalPhase.Login) }
     }
 
@@ -1403,6 +1410,20 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         try {
             val path = io { schoolPdf(curriculum) }
             if (gen == sessionGen && state.value.screen == Screen.Home && state.value.tab == (if (curriculum) Tab.SUBJECTS else Tab.EXAMS)) open(path)
+        } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
+        finally { if (gen == sessionGen) state.update { it.copy(pdfLoading = false) } }
+    }
+
+    fun timetableDocument(open: (String) -> Unit) = viewModelScope.launch {
+        if (blocked()) return@launch
+        if (state.value.pdfLoading) return@launch
+        val gen = sessionGen
+        val screen = state.value.screen
+        val tab = state.value.tab
+        state.update { it.copy(pdfLoading = true) }
+        try {
+            val path = io { schoolTimetablePdf() }
+            if (gen == sessionGen && state.value.screen == screen && (screen != Screen.Home || state.value.tab == tab)) open(path)
         } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
         finally { if (gen == sessionGen) state.update { it.copy(pdfLoading = false) } }
     }

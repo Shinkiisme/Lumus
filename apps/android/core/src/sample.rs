@@ -71,6 +71,7 @@ fn build(today: NaiveDate) -> SampleData {
             fetched: unix(now),
             terms: vec![subjects.current.clone()],
             classes: 4,
+            supported: true,
         },
         subjects,
         details,

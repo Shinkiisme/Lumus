@@ -8,3 +8,8 @@ https://github.com/tesseract-ocr/tessdata_fast
 Microsoft Edge WebView2 Evergreen Bootstrapper (MicrosoftEdgeWebview2Setup.exe)
 Redistributed unmodified by the Windows installer, only when the WebView2 Runtime is missing
 https://developer.microsoft.com/microsoft-edge/webview2/
+
+Geist Font (apps/desktop/assets/Geist-Regular.ttf, Geist-SemiBold.ttf, site/assets/fonts/)
+Copyright 2026 The Geist Project Authors
+SIL Open Font License, Version 1.1 (apps/desktop/assets/OFL.txt)
+https://github.com/vercel/geist-font

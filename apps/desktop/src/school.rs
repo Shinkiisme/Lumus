@@ -12,11 +12,13 @@ const LIMIT: u64 = 32 * 1024 * 1024;
 pub(super) enum Kind {
     Plan,
     Curriculum,
+    Timetable,
 }
 use Kind::*;
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(super) struct Document {
     kind: Kind,
+    faculty: &'static str,
     program: &'static str,
     intake: Option<(&'static str, i32)>,
 }
@@ -26,6 +28,7 @@ impl Kind {
         Msg::School(Action::Open(self))
     }
     fn document(self, studies: &crate::Studies, year: Option<i32>) -> Result<Document> {
+        let faculty = studies.faculty.map_or("", |f| f.key);
         let program = studies.program.map_or("", |p| p.key);
         let intake = match self {
             Plan => None,
@@ -33,9 +36,16 @@ impl Kind {
                 studies.major.ok_or("Cần chọn ngành")?.0,
                 year.ok_or("Chờ xác định khoá")?,
             )),
+            Timetable => {
+                if !studies.is_fit_ctda() {
+                    return Err("Chỉ dành cho CTĐA Khoa CNTT");
+                }
+                None
+            }
         };
         Ok(Document {
             kind: self,
+            faculty,
             program,
             intake,
         })
@@ -44,6 +54,7 @@ impl Kind {
         match self {
             Plan => "ke-hoach-nam-hoc",
             Curriculum => "chuong-trinh-dao-tao",
+            Timetable => "thoi-khoa-bieu",
         }
     }
     fn file(self, dir: &Path, key: &[u8; 32]) -> PathBuf {
@@ -74,15 +85,22 @@ fn folder() -> PathBuf {
 
 impl Document {
     fn key(self) -> [u8; 32] {
-        Sha256::digest(format!("{}:{:?}", self.program, self.intake)).into()
+        Sha256::digest(format!(
+            "{}:{}:{:?}",
+            self.faculty, self.program, self.intake
+        ))
+        .into()
     }
     fn path(self, dir: &Path) -> PathBuf {
         self.kind.file(dir, &self.key())
     }
     fn url(self) -> Result<String> {
-        match self.intake {
-            None => exams::plan_link(self.program),
-            Some((major, year)) => exams::curriculum_link(major, self.program, year),
+        match self.kind {
+            Plan => exams::plan_link(self.faculty, self.program),
+            Curriculum => self
+                .intake
+                .and_then(|(major, year)| exams::curriculum_link(major, self.program, year)),
+            Timetable => exams::ctda_timetable_link(self.program),
         }
         .ok_or(ERROR)
     }
@@ -199,7 +217,7 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
 
 pub(crate) fn background(studies: &crate::Studies) {
     let year = news::saved_intake();
-    for kind in [Plan, Curriculum] {
+    for kind in [Plan, Curriculum, Timetable] {
         if let Ok(doc) = kind.document(studies, year) {
             let _ = doc.refresh(&folder(), true);
         }
@@ -251,7 +269,11 @@ impl App {
                 .is_some_and(|e| e != "Mở PDF đã lưu")
     }
     pub(super) fn sync_school(&mut self) -> Task<Msg> {
-        Task::batch([self.fetch_school(Plan), self.fetch_school(Curriculum)])
+        Task::batch([
+            self.fetch_school(Plan),
+            self.fetch_school(Curriculum),
+            self.fetch_school(Timetable),
+        ])
     }
     pub(super) fn fetch_school(&mut self, kind: Kind) -> Task<Msg> {
         if self.preview {
@@ -278,11 +300,12 @@ impl App {
         }
         match action {
             Action::Open(kind) => {
-                if self.studies.faculty.is_none() {
-                    return self.update(Msg::Pick(Picker::Faculty));
-                }
-                if self.studies.program.is_none() {
-                    return self.update(Msg::Pick(Picker::Program));
+                if !self.ready() {
+                    return self.update(Msg::Pick(if self.studies.faculty.is_none() {
+                        Picker::Faculty
+                    } else {
+                        Picker::Program
+                    }));
                 }
                 if kind == Curriculum && self.studies.major.is_none() {
                     return self.update(Msg::Pick(Picker::Major));
@@ -374,7 +397,12 @@ mod tests {
     #[test]
     fn replaces_only_complete_pdfs() {
         let dir = scratch();
-        let doc = Plan.document(&crate::Studies::default(), None).unwrap();
+        let doc = Document {
+            kind: Plan,
+            faculty: "cntt",
+            program: "",
+            intake: None,
+        };
         let path = doc.path(&dir);
         let first = b"%PDF-1.4\nxref\nstartxref\n9\n%%EOF\n";
         let next = b"%PDF-1.7\nxref\nstartxref\n9\n%%EOF";
@@ -401,13 +429,20 @@ mod tests {
     fn live_school_pdfs() {
         let dir = scratch();
         let mut last = None;
-        for (kind, program, intake) in [
-            (Plan, "chuan", None),
-            (Plan, "clc", None),
-            (Curriculum, "chuan", Some(("Khoa học máy tính", 2025))),
+        for (kind, faculty, program, intake) in [
+            (Plan, "cntt", "chuan", None),
+            (Plan, "cntt", "clc", None),
+            (Timetable, "cntt", "tientien", None),
+            (
+                Curriculum,
+                "cntt",
+                "chuan",
+                Some(("Khoa học máy tính", 2025)),
+            ),
         ] {
             let doc = Document {
                 kind,
+                faculty,
                 program,
                 intake,
             };
@@ -432,17 +467,15 @@ mod tests {
 }
 
 #[cfg(lumus_mobile)]
-#[uniffi::export]
-pub fn school_pdf(curriculum: bool) -> std::result::Result<String, crate::api::LumusError> {
+fn mobile_pdf(kind: Kind) -> std::result::Result<String, crate::api::LumusError> {
     let studies = Studies::saved();
-    let year = news::saved_intake().or_else(|| {
-        let sites = crate::synced_sites(&studies, &crate::saved_off());
-        news::detect(sites).ok().flatten()
-    });
-    let kind = if curriculum {
-        Kind::Curriculum
+    let year = if kind == Kind::Curriculum {
+        news::saved_intake().or_else(|| {
+            let sites = crate::synced_sites(&studies, &crate::saved_off());
+            news::detect(sites).ok().flatten()
+        })
     } else {
-        Kind::Plan
+        None
     };
     let doc = kind.document(&studies, year)?;
     let dir = folder();
@@ -453,4 +486,20 @@ pub fn school_pdf(curriculum: bool) -> std::result::Result<String, crate::api::L
         return Err(error.into());
     }
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[cfg(lumus_mobile)]
+#[uniffi::export]
+pub fn school_pdf(curriculum: bool) -> std::result::Result<String, crate::api::LumusError> {
+    mobile_pdf(if curriculum {
+        Kind::Curriculum
+    } else {
+        Kind::Plan
+    })
+}
+
+#[cfg(lumus_mobile)]
+#[uniffi::export]
+pub fn school_timetable_pdf() -> std::result::Result<String, crate::api::LumusError> {
+    mobile_pdf(Kind::Timetable)
 }

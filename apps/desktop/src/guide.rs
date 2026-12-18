@@ -95,12 +95,12 @@ const SLIDES: [(&str, &str); 2] = [
 const PRIVACY: [(&str, &str, &str); 4] = [
     (
         "Máy lưu những gì?",
-        "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn bấm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Bạn có thể xoá bản lưu trong từng môn hoặc trong Tài khoản và dữ liệu. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khoá học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khoá, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
+        "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn bấm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Bạn có thể xoá bản lưu trong từng môn hoặc trong Tài khoản và dữ liệu. Máy cũng lưu lựa chọn của bạn, tối đa 200 thông báo gần nhất, việc cá nhân, tin đã lưu và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khoá học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khoá, không lưu mã số.\n\nNếu bật Kết nối AI, trợ lý có thể gửi dữ liệu được cấp quyền cho nhà cung cấp. Kết nối AI không truy cập dữ liệu Google Calendar. Người dùng chung tài khoản máy tính có thể đọc các tệp đã lưu. Hãy khoá màn hình khi rời máy.",
         "",
     ),
     (
         "Thông tin nào được gửi tới trường?",
-        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext). Khi đồng bộ, ứng dụng tải PDF kế hoạch năm học và chương trình đào tạo từ trang trường hoặc Google Drive để bạn mở ngoại tuyến. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu. Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS và Google Drive. Riêng với tệp đính kèm tin trường, Lumus nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB rồi bỏ PDF và ảnh trang. Việc lọc tin theo từ khoá, theo khoá học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, tên môn, giờ học, phòng, ca thi, tên bài và việc cá nhân được chép lên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus đã liên kết.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
+        "Khi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Trên biểu mẫu FIT mở trong trình duyệt, tệp có thể được tải lên ngay khi bạn chọn. Ứng dụng tải lịch thi và tin công khai từ trang của trường (HCMUS, CTSV, Khảo thí, các khoa và ctda.hcmus.edu.vn; đọc lại bài sau 6 giờ và trích chữ từ PDF công khai đủ điều kiện khi có pdftotext). Khi đồng bộ, ứng dụng tải PDF kế hoạch năm học, chương trình đào tạo và (với Chương trình Đề án khoa CNTT) thời khoá biểu PDF từ trang trường hoặc Google Drive để bạn mở ngoại tuyến. Khi bạn bấm Lấy từ Portal, bạn đăng nhập trang Portal HCMUS chính thức trong cửa sổ riêng; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu (riêng Chương trình Đề án CNTT dùng Portal khác nên chưa hỗ trợ). Khi bạn bấm chuông ở Tin trường, ứng dụng có thể tải PDF công khai từ HCMUS, web khoa, ctda.hcmus.edu.vn và Google Drive. Riêng với tệp đính kèm tin trường, Lumus nhận dạng chữ trên máy, lưu chữ và nguồn tối đa 10 MB rồi bỏ PDF và ảnh trang. Việc lọc tin theo từ khoá, theo khoá học và việc tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp trong tin đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, chỉ các nhóm bạn đang bật (Lịch học, Lịch thi, Hạn nộp, Việc riêng) mới được đồng bộ hai chiều trên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus đã liên kết.\n\nTác vụ nhắc việc có thể tiếp tục kiểm tra khi bạn đóng cửa sổ.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Tự kiểm tra bản mới. Bạn cũng có thể bấm Kiểm tra ngay bất cứ lúc nào.\n\nChỉ khi bạn bấm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và hệ điều hành mới được gửi tới nhà phát triển qua Google Forms.",
         "",
     ),
     (
@@ -119,12 +119,12 @@ const HELP_TABS: [Section; 4] = [ASSIGNMENTS, EXAMS, NEWS, SUBJECTS];
 const HELP: [(&str, &str, &str); 12] = [
     (
         "Chọn khoa và chương trình học",
-        "1. Mở Cài đặt và chọn khoa bạn đang học. Nếu học tại khoa Công nghệ Thông tin, chọn thêm chương trình học.\n\n2. Chọn ngành nếu bạn muốn tải chương trình đào tạo. Bạn có thể bổ sung ngành sau.\n\n3. Kết nối Courses để Lumus xác định khoá nhập học. Khi có PDF phù hợp, bấm Chương trình đào tạo trong Cài đặt để mở bản trên máy.\n\nBạn có thể xem trước giao diện bằng dữ liệu mẫu trước khi đăng nhập.",
+        "1. Mở Cài đặt và chọn khoa bạn đang học. Nếu khoa hoặc ngành chỉ có một lựa chọn ngành hay chương trình, Lumus tự điền sẵn. Nếu học tại khoa Công nghệ Thông tin, chọn thêm chương trình học.\n\n2. Chọn ngành nếu bạn muốn tải chương trình đào tạo. Bạn có thể bổ sung ngành sau.\n\n3. Kết nối Courses để Lumus xác định khoá nhập học. Khi có PDF phù hợp, bấm Chương trình đào tạo trong Cài đặt để mở bản trên máy.\n\nBạn có thể xem trước giao diện bằng dữ liệu mẫu trước khi đăng nhập.",
         "Thử dữ liệu mẫu",
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "1. Mở Cài đặt. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ tìm Portal HCMUS trong Cài đặt rồi chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Kiểm tra buổi học ở Hôm nay. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
+        "1. Mở Cài đặt. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ tìm Portal HCMUS trong Cài đặt rồi chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Riêng Chương trình Đề án khoa CNTT (Tăng cường tiếng Anh, Tiên tiến, Chất lượng cao, Việt – Pháp) dùng Portal riêng nên chưa hỗ trợ: dùng nút Mở TKB (PDF) trong Cài đặt hoặc trên tiêu đề lịch tuần để xem thời khoá biểu từ ctda.hcmus.edu.vn. Kiểm tra buổi học ở Hôm nay. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
         "Mở Cài đặt",
     ),
     (
@@ -134,12 +134,12 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Thiết lập lịch thi",
-        "Bạn có thể xem lịch thi công khai trên trang Khảo thí HCMUS mà không cần đăng nhập. Khi bạn kết nối Courses, Lumus đối chiếu môn và lớp của bạn với lịch trường để tìm ca thi. Portal là tuỳ chọn. Khi bạn lấy thời khoá biểu, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố trên Portal.\n\nBấm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học được thêm vào đây với tên riêng, ví dụ Vấn đáp. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở PDF kế hoạch giảng dạy và học tập đã tải về máy. Khi có bản mới, ứng dụng tự thay bản cũ sau khi tải thành công.",
+        "Bạn có thể xem lịch thi công khai trên trang Khảo thí HCMUS (và bảng chi tiết trên ctda.hcmus.edu.vn nếu học Chương trình Đề án CNTT) mà không cần đăng nhập. Khi bạn kết nối Courses, Lumus đối chiếu môn và lớp của bạn với lịch trường để tìm ca thi. Portal HCMUS là tuỳ chọn: với các chương trình dùng Portal HCMUS, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố trên Portal.\n\nBấm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học được thêm vào đây với tên riêng, ví dụ Vấn đáp. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở PDF kế hoạch giảng dạy và học tập đã tải về máy. Khi có bản mới, ứng dụng tự thay bản cũ sau khi tải thành công.",
         "Mở Lịch thi",
     ),
     (
         "Theo dõi tin trường",
-        "Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc bấm Xem tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác; khoá lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
+        "Lumus lấy tin từ HCMUS, CTSV, Khảo thí, trang web khoa bạn chọn và (với Chương trình Đề án CNTT) ctda.hcmus.edu.vn, đồng thời tự ẩn tin sau đại học và hệ đào tạo khác (từ xa, vừa làm vừa học, văn bằng 2). Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc cuộn để nạp thêm tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác; khoá lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để mở bài gốc. Dùng biểu tượng đánh dấu để lưu, chuông để tạo việc cá nhân hoặc dấu trừ để ẩn tin. Vào Tất cả để hiện lại.\n\nKhi bấm chuông, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
         "Mở Tin trường",
     ),
     (
@@ -153,13 +153,13 @@ const HELP: [(&str, &str, &str); 12] = [
         "Mở Tài khoản và dữ liệu",
     ),
     (
-        "Chương trình đào tạo và kế hoạch năm học",
-        "Trong Cài đặt, chọn ngành và chương trình học nếu được yêu cầu. Kết nối Courses để Lumus xác định khoá nhập học. Khi đủ thông tin, bấm Chương trình đào tạo để mở PDF đúng ngành và khoá.\n\nỞ cuối Lịch thi, bấm Kế hoạch năm học để xem kế hoạch giảng dạy. Tệp này được tải theo chương trình học ngay cả khi chưa biết ngành hoặc khoá.\n\nHai PDF tự tải khi đồng bộ. Khi mất mạng, bấm vào mục tương ứng để mở bản đã lưu. Bản mới chỉ thay bản cũ sau khi tải và kiểm tra xong. Nếu chưa có tệp, kiểm tra mạng rồi bấm lại. Nếu tệp đã tải nhưng không mở được, chọn ứng dụng đọc PDF mặc định trên máy.",
+        "Chương trình đào tạo, kế hoạch năm học và TKB (PDF)",
+        "Trong Cài đặt, chọn ngành và chương trình học nếu được yêu cầu. Kết nối Courses để Lumus xác định khoá nhập học. Khi đủ thông tin, bấm Chương trình đào tạo để mở PDF đúng ngành và khoá.\n\nỞ cuối Lịch thi, bấm Kế hoạch năm học để xem kế hoạch giảng dạy. Tệp này được tải theo chương trình học ngay cả khi chưa biết ngành hoặc khoá. Riêng Chương trình Đề án khoa CNTT có thêm nút Mở TKB (PDF) trong Cài đặt và trên tiêu đề lịch tuần để tải thời khoá biểu PDF từ ctda.hcmus.edu.vn.\n\nCác PDF công khai tự tải khi đồng bộ. Khi mất mạng, bấm vào mục tương ứng để mở bản đã lưu. Bản mới chỉ thay bản cũ sau khi tải và kiểm tra xong. Nếu chưa có tệp, kiểm tra mạng rồi bấm lại. Nếu tệp đã tải nhưng không mở được, chọn ứng dụng đọc PDF mặc định trên máy.",
         "Mở Cài đặt",
     ),
     (
         "Đồng bộ Google Calendar",
-        "1. Trong Cài đặt, tìm Google Calendar và bấm Kết nối. Đăng nhập trong trình duyệt và cấp quyền. Nếu đã đóng trang đăng nhập, bấm Huỷ rồi thử lại. Chưa thấy mục này? Hãy hoàn tất chọn khoa và chương trình học, rồi kiểm tra bản Lumus có hỗ trợ Google Calendar không.\n\n2. Mở Google Calendar và bật hiển thị lịch Lumus (lịch cũ có thể mang tên CourseFlow). Lịch gồm buổi học, ca thi, hạn chưa nộp và việc cá nhân từ hôm qua đến 35 ngày tới. Thiếu buổi học? Vào Cài đặt, tìm Portal HCMUS và chọn Lấy từ Portal hoặc Lấy lại.\n\n3. Các buổi cùng tên môn dùng cùng màu. Có 8 màu cho môn học, nhiều hơn 8 môn có thể trùng màu. Ca thi màu đỏ, hạn nộp màu cam, việc cá nhân màu xám.\n\nChọn cùng lịch Lumus trên cả hai máy. Khi tạo sự kiện trên Google, chọn lịch Lumus để sự kiện hiện trong ứng dụng. Nếu cả hai bên cùng sửa, chọn bản cần giữ trong Cài đặt. Ngắt kết nối giữ nguyên lịch Google.",
+        "1. Trong Cài đặt, tìm Google Calendar và bấm Kết nối. Đăng nhập trong trình duyệt và cấp quyền. Nếu đã đóng trang đăng nhập, bấm Huỷ rồi thử lại. Chưa thấy mục này? Hãy hoàn tất chọn khoa và chương trình học, rồi kiểm tra bản Lumus có hỗ trợ Google Calendar không.\n\n2. Mở Google Calendar và bật hiển thị lịch Lumus (lịch cũ có thể mang tên CourseFlow). Bạn có thể bật hoặc tắt từng nhóm dữ liệu đồng bộ: Lịch học, Lịch thi, Hạn nộp và Việc riêng, từ hôm qua đến 35 ngày tới. Nếu tự quản lý thời khoá biểu trên Google Calendar, tắt mục Lịch học để không bị ghi đè. Thiếu buổi học? Với chương trình hỗ trợ Portal HCMUS, vào Cài đặt → Portal HCMUS chọn Lấy từ Portal hoặc Lấy lại.\n\n3. Các buổi cùng tên môn dùng cùng màu. Có 8 màu cho môn học, nhiều hơn 8 môn có thể trùng màu. Ca thi màu đỏ, hạn nộp màu cam, việc cá nhân màu xám.\n\nChọn cùng lịch Lumus trên cả hai máy. Khi tạo sự kiện trên Google, chọn lịch Lumus để sự kiện hiện trong ứng dụng. Nếu cả hai bên cùng sửa, chọn bản cần giữ trong Cài đặt. Ngắt kết nối giữ nguyên lịch Google.",
         "Mở Cài đặt",
     ),
     (
@@ -306,7 +306,8 @@ impl App {
         if !self.ready() && !self.preview {
             self.guide.step = 1;
         }
-        if self.guide.step == 4 && !gcal::available() {
+        let has_gcal = self.preview || gcal::available();
+        if self.guide.step == 4 && !has_gcal {
             self.guide.step = 5;
         }
         self.page = match self.guide.step {
@@ -321,7 +322,8 @@ impl App {
     }
 
     fn set_step(&mut self, mut step: u8) -> Task<Msg> {
-        if step == 4 && self.guide.step == 5 && !gcal::available() {
+        let has_gcal = self.preview || gcal::available();
+        if step == 4 && self.guide.step == 5 && !has_gcal {
             step = 3;
         }
         if self.guide.step == 4 && self.google_waiting.is_some() {
@@ -390,19 +392,27 @@ impl App {
     pub(super) fn setup_hint(&self, p: Colors) -> El<'static> {
         let step = self.guide.step;
         let p = p.fade(self.step_progress());
-        let count = if gcal::available() { 6 } else { 5 };
+        let has_gcal = self.preview || gcal::available();
+        let count = if has_gcal { 6 } else { 5 };
         let number = if step > 4 { step + count - 6 } else { step };
+        let ctda = !self.preview && !self.studies.portal_supported();
         let waiting = SITES.into_iter().any(|s| self.waiting(s));
         let hint = match step {
             1 if self.studies.faculty.is_none() => "Bấm Khoa để chọn khoa bạn đang học.",
             1 if !self.ready() => "Chọn chương trình học. Bạn có thể chọn ngành sau.",
-            1 => "Chọn ngành để tự tải chương trình đào tạo khi xác định được khoá.",
+            1 if self.studies.major.is_none() => {
+                "Chọn ngành để tự tải chương trình đào tạo khi xác định được khoá."
+            }
+            1 => "Đã chọn thông tin học tập. Bấm Tiếp theo để sang kết nối Courses.",
             2 if self.busy => {
                 "Đang chờ Courses. Nếu trình duyệt mở, hãy đăng nhập và cho phép mở lại Lumus."
             }
             2 if waiting => "Bấm Kết nối ở trang bạn học, rồi đăng nhập trong trình duyệt.",
             2 if self.error.is_some() => "Chưa tải được bài tập. Bạn có thể thử lại sau.",
             2 => "Các trang Courses đang bật đã được kiểm tra.",
+            3 if ctda => {
+                "Chương trình Đề án dùng Portal riêng (chưa hỗ trợ). Bấm TKB (PDF) để mở thời khoá biểu từ ctda.hcmus.edu.vn."
+            }
             3 if self.portal.terms.is_empty() => {
                 "Bấm Lấy từ Portal rồi đăng nhập để lấy thời khoá biểu."
             }
@@ -429,7 +439,7 @@ impl App {
         };
         let next = match step {
             2 if waiting || self.busy || self.error.is_some() => "Để sau",
-            3 if self.portal.terms.is_empty() => "Để sau",
+            3 if !ctda && self.portal.terms.is_empty() => "Để sau",
             4 if self.google.is_none() => "Để sau",
             6 => "Hoàn tất",
             _ => "Tiếp theo",
@@ -999,13 +1009,14 @@ mod tests {
         let _ = app.update(Msg::Guide(Forward));
         assert_eq!(app.guide.step, 3);
         let _ = app.update(Msg::Guide(Forward));
-        if gcal::available() {
+        let has_gcal = app.preview || gcal::available();
+        if has_gcal {
             assert_eq!(app.guide.step, 4);
             let _ = app.update(Msg::Guide(Forward));
         }
         assert_eq!((app.guide.step, app.page), (5, Page::Agenda));
         let _ = app.update(Msg::Guide(Back));
-        assert_eq!(app.guide.step, if gcal::available() { 4 } else { 3 });
+        assert_eq!(app.guide.step, if has_gcal { 4 } else { 3 });
         let _ = app.update(Msg::Guide(Skip));
         assert_eq!(app.guide.step, 0);
         app.guide.step = Guide::saved_step("step-6");

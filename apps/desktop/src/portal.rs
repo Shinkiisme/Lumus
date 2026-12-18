@@ -166,6 +166,13 @@ fn path() -> std::path::PathBuf {
 pub(super) fn load() -> Data {
     strict_load().unwrap_or_default()
 }
+pub(super) fn active_load(studies: &crate::Studies) -> Data {
+    if studies.portal_supported() {
+        load()
+    } else {
+        Data::default()
+    }
+}
 pub(super) fn strict_load() -> Result<Data> {
     Ok(super::read_optional(path())?.unwrap_or_default())
 }

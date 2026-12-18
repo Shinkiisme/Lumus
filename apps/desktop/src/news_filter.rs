@@ -75,10 +75,7 @@ const FACULTY_KHOA_ALIASES: &[(&str, &[&str])] = &[
         "cntt",
         &["khoa cong nghe thong tin", "khoa cntt", "fit hcmus"],
     ),
-    (
-        "toan",
-        &["khoa toan tin hoc", "khoa toan tin", "khoa toan"],
-    ),
+    ("toan", &["khoa toan tin hoc", "khoa toan tin", "khoa toan"]),
     (
         "vatly",
         &[
@@ -88,10 +85,7 @@ const FACULTY_KHOA_ALIASES: &[(&str, &[&str])] = &[
             "bo mon vat ly",
         ],
     ),
-    (
-        "dtvt",
-        &["khoa dien tu vien thong", "khoa dtvt", "fetel"],
-    ),
+    ("dtvt", &["khoa dien tu vien thong", "khoa dtvt", "fetel"]),
     (
         "vatlieu",
         &[
@@ -241,11 +235,7 @@ fn excludes_faculty(text: &str, faculty_key: &str) -> bool {
     false
 }
 
-fn for_program_inner(
-    text: &str,
-    program: crate::Program,
-    file_shorthands: bool,
-) -> Option<bool> {
+fn for_program_inner(text: &str, program: crate::Program, file_shorthands: bool) -> Option<bool> {
     let has = |p: &str| has_phrase(text, p);
     let standard = has("dai tra")
         || has("chuong trinh chuan")
@@ -257,16 +247,14 @@ fn for_program_inner(
     let project = has("chuong trinh de an")
         || has("ct de an")
         || has("ctda")
-        || (file_shorthands
-            && has("de an")
-            && !has("de an tuyen sinh")
-            && !has("de an mon hoc"));
+        || (file_shorthands && has("de an") && !has("de an tuyen sinh") && !has("de an mon hoc"));
     let has_talent = has("chuong trinh tai nang")
         || has("cu nhan tai nang")
         || has("ct tai nang")
         || has("cntn");
     let clc_combo = has("tcta chat luong cao") || has("chat luong cao tcta");
-    let has_clc = has("chat luong cao") || has("clc") || has("clcao") || has("ct clcao") || clc_combo;
+    let has_clc =
+        has("chat luong cao") || has("clc") || has("clcao") || has("ct clcao") || clc_combo;
     let has_english = has("tang cuong tieng anh") || has("tcta") || has("ct tcta") || clc_combo;
     // Contextual Advanced-program patterns only (never bare "tien tien").
     let has_advanced = has("apcs")
@@ -324,7 +312,11 @@ fn major_aliases(faculty_key: &str, major_name: &str) -> &'static [&'static str]
         ("cntt", "Hệ thống thông tin") => &["he thong thong tin", "httt"],
         ("cntt", "Khoa học máy tính") => &["khoa hoc may tinh", "khmt"],
         ("cntt", "Trí tuệ nhân tạo") => &["tri tue nhan tao", "ttnt", "nganh ai"],
-        ("toan", "Toán học") => &["nganh toan hoc", "cu nhan toan hoc", "chuyen nganh toan hoc"],
+        ("toan", "Toán học") => &[
+            "nganh toan hoc",
+            "cu nhan toan hoc",
+            "chuyen nganh toan hoc",
+        ],
         ("toan", "Toán ứng dụng") => &["toan ung dung"],
         ("toan", "Toán tin") => &["toan tin"],
         ("toan", "Khoa học dữ liệu") => &["khoa hoc du lieu", "khdl"],
@@ -352,7 +344,11 @@ fn major_aliases(faculty_key: &str, major_name: &str) -> &'static [&'static str]
         ("hoa", "Công nghệ kỹ thuật hóa học") => {
             &["cong nghe ky thuat hoa hoc", "ckh", "cnkt hoa hoc"]
         }
-        ("sinh", "Sinh học") => &["nganh sinh hoc", "chuyen nganh sinh hoc", "cu nhan sinh hoc"],
+        ("sinh", "Sinh học") => &[
+            "nganh sinh hoc",
+            "chuyen nganh sinh hoc",
+            "cu nhan sinh hoc",
+        ],
         ("sinh", "Công nghệ sinh học") => {
             &["nganh cong nghe sinh hoc", "cong nghe sinh hoc", "cnsh"]
         }
@@ -360,8 +356,12 @@ fn major_aliases(faculty_key: &str, major_name: &str) -> &'static [&'static str]
         ("diachat", "Kinh tế đất đai") => &["kinh te dat dai"],
         ("diachat", "Kỹ thuật địa chất") => &["ky thuat dia chat"],
         ("moitruong", "Khoa học môi trường") => &["khoa hoc moi truong"],
-        ("moitruong", "Quản lý tài nguyên và môi trường") => &["quan ly tai nguyen va moi truong"],
-        ("moitruong", "Công nghệ kỹ thuật môi trường") => &["cong nghe ky thuat moi truong"],
+        ("moitruong", "Quản lý tài nguyên và môi trường") => {
+            &["quan ly tai nguyen va moi truong"]
+        }
+        ("moitruong", "Công nghệ kỹ thuật môi trường") => {
+            &["cong nghe ky thuat moi truong"]
+        }
         ("liennganh", "Công nghệ giáo dục") => &["cong nghe giao duc", "edtech"],
         _ => &[],
     }
@@ -369,7 +369,10 @@ fn major_aliases(faculty_key: &str, major_name: &str) -> &'static [&'static str]
 
 fn mask_faculty_headers(text: &str, faculty_key: &str) -> String {
     let mut masked = text.to_owned();
-    if let Some((_, aliases)) = FACULTY_KHOA_ALIASES.iter().find(|&&(k, _)| k == faculty_key) {
+    if let Some((_, aliases)) = FACULTY_KHOA_ALIASES
+        .iter()
+        .find(|&&(k, _)| k == faculty_key)
+    {
         let mut sorted = aliases.to_vec();
         sorted.sort_by_key(|a| std::cmp::Reverse(a.len()));
         for alias in sorted {
@@ -378,10 +381,7 @@ fn mask_faculty_headers(text: &str, faculty_key: &str) -> String {
             }
         }
     }
-    masked
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    masked.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn other_major_in_faculty(
@@ -439,13 +439,19 @@ fn requires_masters_degree(text: &str) -> bool {
         "trinh do thac sy",
         "tot nghiep thac si",
         "tot nghiep thac sy",
+        "da tot nghiep dai hoc",
+        "tot nghiep trinh do dai hoc",
+        "da co bang dai hoc",
+        "co bang dai hoc",
+        "da co bang cu nhan",
+        "co bang cu nhan",
     ]
     .iter()
     .any(|&p| has_phrase(text, p))
 }
 
 fn is_postgrad_only(h: &str, aud_clauses: &str, aud_win: &str) -> bool {
-    const HARD_TITLE: [&str; 17] = [
+    const HARD_TITLE: [&str; 20] = [
         "bao ve luan an",
         "bao ve lats",
         "bao ve de tai tot nghiep thac si",
@@ -458,13 +464,16 @@ fn is_postgrad_only(h: &str, aud_clauses: &str, aud_win: &str) -> bool {
         "tuyen sinh trinh do thac si",
         "tuyen thang trinh do thac si",
         "tuyen sinh thac si",
+        "dh ths",
+        "lien thong thac si",
+        "lien thong dai hoc thac si",
         "sinh hoat cho hoc vien",
         "sinh hoat dau khoa hoc vien",
         "bo tuc kien thuc",
         "dao tao trinh do thac si",
         "dao tao trinh do tien si",
     ];
-    if !has_phrase(h, "lien thong") && HARD_TITLE.iter().any(|&p| has_phrase(h, p)) {
+    if HARD_TITLE.iter().any(|&p| has_phrase(h, p)) {
         return true;
     }
 
@@ -482,8 +491,7 @@ fn is_postgrad_only(h: &str, aud_clauses: &str, aud_win: &str) -> bool {
         "masters",
     ];
     if TITLE_MARKERS.iter().any(|&p| has_phrase(h, p)) {
-        let allow_undergrad = has_phrase(h, "lien thong")
-            || has_phrase(h, "sinh vien")
+        let allow_undergrad = has_phrase(h, "sinh vien")
             || has_phrase(h, "bac dai hoc")
             || has_phrase(h, "cu nhan")
             || (has_phrase(aud_win, "sinh vien") && !requires_masters_degree(aud_win));
@@ -492,20 +500,44 @@ fn is_postgrad_only(h: &str, aud_clauses: &str, aud_win: &str) -> bool {
         }
     }
 
-    const BODY_MARKERS: [&str; 6] = [
+    const BODY_MARKERS: [&str; 7] = [
         "trinh do thac si",
         "trinh do thac sy",
         "trinh do tien si",
         "da hoan thanh bang thac si",
         "hoc vien cao hoc",
         "nghien cuu sinh",
+        "lien thong dai hoc thac si",
     ];
     BODY_MARKERS.iter().any(|&p| has_phrase(aud_clauses, p))
         && !has_phrase(h, "sinh vien")
         && !has_phrase(aud_clauses, "sinh vien")
         && !has_phrase(aud_clauses, "bac dai hoc")
         && !has_phrase(aud_clauses, "cu nhan")
-        && !has_phrase(h, "lien thong")
+}
+
+fn is_unsupported_mode(h: &str, aud_clauses: &str, aud_win: &str) -> bool {
+    const MODES: [&str; 15] = [
+        "dao tao tu xa",
+        "he tu xa",
+        "tu xa qua mang",
+        "dttx",
+        "e learning",
+        "vua lam vua hoc",
+        "vlvh",
+        "van bang 2",
+        "van bang hai",
+        "vb2",
+        "hoan chinh dai hoc",
+        "hoan chinh kien thuc",
+        "trinh do cao dang",
+        "he cao dang",
+        "lien thong cao dang",
+    ];
+    let hit = MODES
+        .iter()
+        .any(|&p| has_phrase(h, p) || has_phrase(aud_clauses, p));
+    hit && !has_phrase(h, "chinh quy") && !has_phrase(aud_win, "chinh quy")
 }
 
 #[derive(Default)]
@@ -550,7 +582,8 @@ fn parse_cohort_years(text: &str, allow_short_k: bool) -> CohortSpec {
         } else {
             // Check explicit range: "y1 den/toi y2" or directly adjacent "y1 y2" (e.g. "2023-2025").
             let has_range_word = has_phrase(tail, "den") || has_phrase(tail, "toi");
-            let has_sep_word = has_phrase(tail, "va") || has_phrase(tail, "khoa") || has_phrase(tail, "k");
+            let has_sep_word =
+                has_phrase(tail, "va") || has_phrase(tail, "khoa") || has_phrase(tail, "k");
             if raw_years.len() == 2 && (has_range_word || !has_sep_word) {
                 raw_years.sort_unstable();
                 let (lo, hi) = (raw_years[0], raw_years[1]);
@@ -653,6 +686,10 @@ pub(super) fn hidden(post: &Post, studies: &Studies, year: Option<i32>) -> Optio
         return Some("Sau đại học");
     }
 
+    if is_unsupported_mode(h, &aud_clauses, &aud_win) {
+        return Some("Hệ đào tạo khác");
+    }
+
     if post.origin == "ctda" {
         if studies.faculty.is_some_and(|f| f.key != "cntt") {
             return Some("Khoa khác");
@@ -685,15 +722,13 @@ pub(super) fn hidden(post: &Post, studies: &Studies, year: Option<i32>) -> Optio
     }
 
     if let Some(program) = studies.program {
-        let cq_fit = post.origin == "cntt"
-            && h.starts_with("cq ")
-            && matches!(program, STANDARD | TALENT);
+        let cq_fit =
+            post.origin == "cntt" && h.starts_with("cq ") && matches!(program, STANDARD | TALENT);
         let title_res = if has_phrase(h, "cac chuong trinh") {
             None
         } else {
-            for_program(h, program).or_else(|| {
-                (post.origin == "cntt" && h.starts_with("cq ")).then_some(cq_fit)
-            })
+            for_program(h, program)
+                .or_else(|| (post.origin == "cntt" && h.starts_with("cq ")).then_some(cq_fit))
         };
         let named = title_res
             .or_else(|| for_program_files(&post.files, program))

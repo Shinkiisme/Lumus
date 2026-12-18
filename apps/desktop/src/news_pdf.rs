@@ -275,6 +275,115 @@ fn ctsv_links(url: &str) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
+fn is_ctda_url(url: &str) -> bool {
+    Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        .is_some_and(|h| matches!(h.as_str(), "www.ctda.hcmus.edu.vn" | "ctda.hcmus.edu.vn"))
+}
+
+fn digits_after<'a>(haystack: &'a str, needle: &str) -> Option<&'a str> {
+    let mut rest = haystack;
+    while let Some(pos) = rest.find(needle) {
+        let after = &rest[pos + needle.len()..];
+        let len = after
+            .as_bytes()
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        if len > 0 {
+            return Some(&after[..len]);
+        }
+        rest = after;
+    }
+    None
+}
+
+fn ctda_post_id(html: &str) -> Option<u64> {
+    ["wp/v2/posts/", "postid-", "id=\"post-", "id='post-"]
+        .into_iter()
+        .find_map(|marker| digits_after(html, marker))
+        .and_then(|s| s.parse::<u64>().ok())
+}
+
+fn parse_ctda_media(raw: &str) -> Vec<(String, String)> {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for item in val.as_array().into_iter().flatten() {
+        let Some(raw_url) = item["source_url"].as_str() else {
+            continue;
+        };
+        let mime = item["mime_type"].as_str().unwrap_or_default();
+        if !mime.is_empty() && !mime.eq_ignore_ascii_case("application/pdf") {
+            continue;
+        }
+        let Some(link) = target(raw_url.trim()) else {
+            continue;
+        };
+        if out.iter().any(|(l, _)| l == &link) {
+            continue;
+        }
+        let title = item["title"]["rendered"]
+            .as_str()
+            .map(plain)
+            .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        let tail = link
+            .split(['?', '#'])
+            .next()
+            .unwrap_or_default()
+            .rsplit('/')
+            .next()
+            .unwrap_or_default();
+        let name = if title.is_empty() {
+            percent_encoding::percent_decode_str(tail)
+                .decode_utf8_lossy()
+                .into_owned()
+        } else {
+            title
+        };
+        out.push((link, name.chars().take(96).collect()));
+    }
+    out
+}
+
+fn ctda_links(url: &str, html: &str) -> Vec<(String, String)> {
+    let mut id = ctda_post_id(html);
+    if id.is_none()
+        && let Ok(parsed) = Url::parse(url)
+        && let Some(slug) = parsed
+            .path_segments()
+            .and_then(|mut segs| segs.rfind(|s| !s.is_empty()))
+        && let Ok(api) = Url::parse_with_params(
+            "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts",
+            &[("slug", slug), ("_fields", "id")],
+        )
+        && let Some((_, raw)) =
+            super::sources::get_body(api.as_str(), 8, 250_000, "application/json")
+                .filter(|(code, _)| *code == 200)
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        id = val
+            .as_array()
+            .and_then(|arr| arr.first())
+            .and_then(|item| item["id"].as_u64());
+    }
+    let Some(post_id) = id else {
+        return Vec::new();
+    };
+    let media_api = format!(
+        "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/media?parent={post_id}&per_page=20&_fields=source_url,title,mime_type"
+    );
+    let Some((_, raw)) = super::sources::get_body(&media_api, 8, 1_000_000, "application/json")
+        .filter(|(code, _)| *code == 200)
+    else {
+        return Vec::new();
+    };
+    parse_ctda_media(&raw)
+}
+
 fn needs_ocr(text: &str) -> bool {
     // The school's scanned notices often have a corrupt text layer with digits inside words.
     let letters = text.chars().filter(|c| c.is_alphabetic()).count();
@@ -479,7 +588,15 @@ impl Scan {
             ctsv_links(url).ok_or(PARTIAL)?
         } else {
             let html = article(&school_link(url).ok_or(PARTIAL)?).ok_or(PARTIAL)?;
-            links_with_base(&html, Some(url))
+            let mut found = links_with_base(&html, Some(url));
+            if is_ctda_url(url) {
+                for (link, name) in ctda_links(url, &html) {
+                    if !found.iter().any(|(l, _)| l == &link) {
+                        found.push((link, name));
+                    }
+                }
+            }
+            found
         };
         files.sort_by_key(|(_, name)| self.audience.rank(name));
         let mut truncated = files.len() > MAX_FILES;
@@ -729,8 +846,10 @@ mod tests {
         ] {
             assert_eq!(target(good).as_deref(), Some(good), "{good}");
         }
-        let rel_html = r#"<div class="entry-content"><a href="./uploads/ke-hoach.pdf">Tải về</a></div>"#;
-        let resolved = links_with_base(rel_html, Some("https://www.fit.hcmus.edu.vn/tin-tuc/d/abc"));
+        let rel_html =
+            r#"<div class="entry-content"><a href="./uploads/ke-hoach.pdf">Tải về</a></div>"#;
+        let resolved =
+            links_with_base(rel_html, Some("https://www.fit.hcmus.edu.vn/tin-tuc/d/abc"));
         assert_eq!(resolved.len(), 1);
         assert_eq!(
             resolved[0].0,
@@ -813,6 +932,27 @@ mod tests {
             fs::remove_file(dir.join(file)).unwrap();
         }
         fs::remove_dir(dir).unwrap();
+    }
+    #[test]
+    fn ctda_post_id_and_media_attachments_extract_pdfs() {
+        let html = r#"<link rel="alternate" type="application/json" href="https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts/10326" /><body class="post-template-default single postid-10326">"#;
+        assert_eq!(ctda_post_id(html), Some(10326));
+        assert_eq!(ctda_post_id(r#"<article id="post-10455">"#), Some(10455));
+
+        let raw = r#"[
+            {"source_url":"https://www.ctda.hcmus.edu.vn/wp-content/uploads/2026/08/Schedule-term-1.pdf","title":{"rendered":"Schedule &amp; TKB"},"mime_type":"application/pdf"},
+            {"source_url":"https://www.ctda.hcmus.edu.vn/wp-content/uploads/2026/08/banner.png","title":{"rendered":"Banner"},"mime_type":"image/png"}
+        ]"#;
+        let parsed = parse_ctda_media(raw);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(
+            parsed[0],
+            (
+                "https://www.ctda.hcmus.edu.vn/wp-content/uploads/2026/08/Schedule-term-1.pdf"
+                    .into(),
+                "Schedule & TKB".into()
+            )
+        );
     }
 }
 

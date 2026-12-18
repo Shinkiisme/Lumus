@@ -99,6 +99,16 @@ fun LessonRow(l: LessonInfo, now: Long, first: Boolean, last: Boolean, palette: 
 
 /** Asks for the Portal while Lumus has no timetable yet. */
 fun LazyListScope.portalPrompt(ui: UiState, model: LumusModel) {
+    if (ui.portal?.supported == false) {
+        item(key = "portal") {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            Banner(
+                "Chương trình Đề án dùng Portal riêng (chưa hỗ trợ). Xem thời khoá biểu PDF từ ctda.hcmus.edu.vn.",
+                if (ui.pdfLoading) "Đang tải…" else "Mở TKB (PDF)",
+            ) { model.timetableDocument { openFile(context, it, model::notify) } }
+        }
+        return
+    }
     if (ui.portal?.fetched != 0L) return
     item(key = "portal") {
         if (ui.portalPhase == PortalPhase.Idle) {
@@ -158,6 +168,13 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 Text(if (ui.month) "Tháng ${selected.monthValue}, ${selected.year}" else weekTitle(days.first()),
                     Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
                 IconButton({ shift(1) }) { Icon(icon("right"), if (ui.month) "Tháng sau" else "Tuần sau") }
+            }
+            if (ui.portal?.supported == false) {
+                Spacer(Modifier.height(6.dp))
+                Banner(
+                    "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
+                    if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
+                ) { model.timetableDocument { openFile(context, it, model::notify) } }
             }
         }
         item("calendar") {

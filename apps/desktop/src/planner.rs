@@ -231,18 +231,34 @@ fn subject_accent(p: Colors, palette: &BTreeMap<String, usize>, title: &str) -> 
 fn vn_base_upper(ch: char) -> char {
     match ch {
         'a' | 'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'A' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' => 'A',
-        'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ' => 'Ă',
-        'â' | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' | 'Â' | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'Â',
+        'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ' => {
+            'Ă'
+        }
+        'â' | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' | 'Â' | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => {
+            'Â'
+        }
         'đ' | 'Đ' => 'Đ',
-        'e' | 'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'E' | 'È' | 'É' | 'Ẻ' | 'Ẽ' | 'Ẹ' => 'E',
-        'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'Ê',
+        'e' | 'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'E' | 'È' | 'É' | 'Ẻ' | 'Ẽ' | 'Ẹ' => {
+            'E'
+        }
+        'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => {
+            'Ê'
+        }
         'i' | 'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'I' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'I',
         'o' | 'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'O' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' => 'O',
-        'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ' => 'Ô',
-        'ơ' | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' | 'Ơ' | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => 'Ơ',
+        'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ' => {
+            'Ô'
+        }
+        'ơ' | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' | 'Ơ' | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => {
+            'Ơ'
+        }
         'u' | 'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'U' | 'Ù' | 'Ú' | 'Ủ' | 'Ũ' | 'Ụ' => 'U',
-        'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'Ư',
-        'y' | 'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Y' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'Y',
+        'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => {
+            'Ư'
+        }
+        'y' | 'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Y' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => {
+            'Y'
+        }
         _ => ch.to_uppercase().next().unwrap_or(ch),
     }
 }
@@ -275,13 +291,12 @@ fn abbrev_name(raw: &str) -> String {
         };
     }
     let last = *tokens.last().unwrap();
-    let (main_slice, suffix) = if is_short_number_token(last)
-        || matches!(last, "I" | "II" | "III" | "IV" | "V")
-    {
-        (&tokens[..tokens.len() - 1], Some(last))
-    } else {
-        (&tokens[..], None)
-    };
+    let (main_slice, suffix) =
+        if is_short_number_token(last) || matches!(last, "I" | "II" | "III" | "IV" | "V") {
+            (&tokens[..tokens.len() - 1], Some(last))
+        } else {
+            (&tokens[..], None)
+        };
     const CONNECTORS: [&str; 13] = [
         "và", "của", "cho", "trong", "với", "về", "các", "từ", "and", "of", "for", "in", "to",
     ];
@@ -669,7 +684,8 @@ impl App {
         const HOUR: f32 = 13.;
         let days = self.week_days();
         let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
-        let palette = self.subject_palette(days[0], blocks.iter().flatten().map(|b| b.title.as_str()));
+        let palette =
+            self.subject_palette(days[0], blocks.iter().flatten().map(|b| b.title.as_str()));
         let (from, to) = span(&blocks);
         let mut head = Row::new().push(space().width(GUTTER));
         let mut dots = Row::new().push(space().width(GUTTER)).height(8);
@@ -735,8 +751,17 @@ impl App {
                 .center_x(Fill),
             );
             grid = grid.push(
-                container(self.day_column(p, day, &blocks[n], (from, to), HOUR, false, &palette, 0.))
-                    .padding([0, 1]),
+                container(self.day_column(
+                    p,
+                    day,
+                    &blocks[n],
+                    (from, to),
+                    HOUR,
+                    false,
+                    &palette,
+                    0.,
+                ))
+                .padding([0, 1]),
             );
         }
         column![
@@ -783,7 +808,13 @@ impl App {
             let personal = due.iter().filter(|i| i.site == agenda::PERSONAL).count();
             let mut summary = day_summary(lessons, due.len() - personal, exams, personal + google);
             if summary.is_empty() {
-                summary = "Tuần này chưa có việc nào".into();
+                summary = if !self.preview && !self.studies.portal_supported() {
+                    "Portal CTĐA chưa hỗ trợ · mở TKB (PDF) để xem lịch học".into()
+                } else {
+                    "Tuần này chưa có việc nào".into()
+                };
+            } else if lessons == 0 && !self.preview && !self.studies.portal_supported() {
+                summary.push_str(" · Portal CTĐA chưa hỗ trợ");
             }
             (format!("Tuần {}", week_title(days[0])), summary)
         } else {
@@ -827,6 +858,14 @@ impl App {
             p.square("right", Msg::Shift(1)),
             if week { "Tuần sau" } else { "Tháng sau" },
         );
+        let ctda_btn = (!self.preview && !self.studies.portal_supported()).then(|| {
+            p.text_action(
+                row![label("TKB (PDF)", 14, p.blue), icon("file", 14, p.blue)]
+                    .spacing(4)
+                    .align_y(Center),
+                school::Kind::Timetable.open(),
+            )
+        });
         let add_btn = self
             .google
             .as_ref()
@@ -843,9 +882,17 @@ impl App {
                 row![words.width(Fill), close_btn]
                     .spacing(6)
                     .align_y(Center),
-                row![views, gap(), today_btn, prev_btn, next_btn, add_btn]
-                    .spacing(4)
-                    .align_y(Center),
+                row![
+                    views,
+                    gap(),
+                    today_btn,
+                    prev_btn,
+                    next_btn,
+                    ctda_btn,
+                    add_btn
+                ]
+                .spacing(4)
+                .align_y(Center),
             ]
             .spacing(8)
             .into()
@@ -855,6 +902,7 @@ impl App {
                 today_btn,
                 prev_btn,
                 next_btn,
+                ctda_btn,
                 add_btn,
                 views,
                 close_btn
@@ -991,16 +1039,9 @@ impl App {
                     CLEAR
                 };
                 grid = grid.push(rule().height((to - from) as f32 * hour)).push(
-                    container(self.day_column(
-                        p,
-                        day,
-                        &blocks[n],
-                        span,
-                        hour,
-                        true,
-                        &palette,
-                        day_width,
-                    ))
+                    container(
+                        self.day_column(p, day, &blocks[n], span, hour, true, &palette, day_width),
+                    )
                     .width(Fill)
                     .style(move |_| panel(tint, 0)),
                 );
