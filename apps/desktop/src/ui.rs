@@ -192,8 +192,8 @@ enum Msg {
     Opened(window::Id, Size),
     Resize(Size),
     Frame(Instant),
-    // The cursor is set only while more rows wait to be shown; the number is the distance left to scroll.
-    Scroll(Option<Cursor>, f32),
+    // The cursor is set only while more rows wait to be shown; the numbers are scrolled top distance and distance left below.
+    Scroll(Option<Cursor>, f32, f32),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
@@ -305,7 +305,8 @@ struct App {
     detail: Option<(Site, u64)>,
     items: Vec<Item>,
     through: Option<Cursor>,
-    // How far the page still scrolls down; a fade at the bottom says there is more.
+    // How far the page has scrolled down and how far remains; fades at top and bottom say more waits off-screen.
+    above: f32,
     below: f32,
     // Rows showing a status from the previous sync, still to be checked again.
     stale: Vec<(Site, u64)>,
@@ -952,6 +953,7 @@ impl App {
             detail: None,
             items: vec![],
             through: None,
+            above: 0.,
             below: 0.,
             stale: vec![],
             height: 600.,
@@ -1134,6 +1136,10 @@ impl App {
         } else {
             alpha
         }
+    }
+    fn reset_scroll_fades(&mut self) {
+        self.above = 0.;
+        self.below = 0.;
     }
     fn show(&mut self, link: &str) {
         self.clear_popup();
@@ -1500,7 +1506,7 @@ impl App {
             }
             Msg::ClearFilter => {
                 self.filter = None;
-                self.below = 0.;
+                self.reset_scroll_fades();
             }
             Msg::Ai(request) => {
                 if self.accounts.is_some()
@@ -1540,6 +1546,7 @@ impl App {
             }
             Msg::Source(s) => {
                 self.source = s;
+                self.reset_scroll_fades();
                 return top();
             }
             Msg::Filter(status) => {
@@ -1619,6 +1626,7 @@ impl App {
                 } else {
                     self.studies = Studies::default();
                 }
+                self.reset_scroll_fades();
                 return top();
             }
             Msg::Faculty(_) | Msg::Major(_) | Msg::Program(_) => {
@@ -1677,6 +1685,7 @@ impl App {
                 return if self.page == Page::Settings {
                     reload
                 } else {
+                    self.reset_scroll_fades();
                     Task::batch([reload, top()])
                 };
             }
@@ -1879,7 +1888,7 @@ impl App {
                 let width_changed = (size.width - self.width).abs() > 1.0;
                 self.reveal = None;
                 self.frost = None;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 self.width = size.width;
                 self.height = size.height;
                 if width_changed {
@@ -1887,8 +1896,9 @@ impl App {
                 }
                 return Task::batch([self.check_page(), self.start_news()]);
             }
-            Msg::Scroll(cursor, remaining) => {
-                self.below = remaining;
+            Msg::Scroll(cursor, above, remaining) => {
+                self.above = above.max(0.);
+                self.below = remaining.max(0.);
                 let Some(cursor) = cursor else {
                     return Task::none();
                 };
@@ -2112,6 +2122,7 @@ impl App {
             Msg::Pick(picker) => {
                 self.picker = Some(picker);
                 if self.guide.step != 0 {
+                    self.reset_scroll_fades();
                     return top();
                 }
                 return Task::none();
@@ -2143,7 +2154,7 @@ impl App {
             Msg::Escape if self.page == Page::Inbox => {
                 if self.alerts.editing {
                     self.alerts.editing = false;
-                    self.below = 0.;
+                    self.reset_scroll_fades();
                     self.enter_page();
                     return if self.alerts.from_settings {
                         self.alerts.from_settings = false;
@@ -2154,7 +2165,7 @@ impl App {
                     };
                 }
                 self.page = Page::Agenda;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 self.enter_page();
                 return Task::none();
             }
@@ -2252,7 +2263,7 @@ impl App {
             }
             Msg::Settings => {
                 self.suggestion = None;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 if self.page == Page::Settings {
                     self.page = self.under;
                 } else {
@@ -2266,7 +2277,7 @@ impl App {
                 self.pins.show = false;
                 self.pins.error = None;
                 self.suggestion = None;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 self.page = if self.page == Page::Inbox {
                     Page::Agenda
                 } else {
@@ -2285,7 +2296,7 @@ impl App {
                 self.suggestion = None;
                 self.calendar_date = self.now.date();
                 self.day = None;
-                self.below = 0.;
+                self.reset_scroll_fades();
             }
             Msg::ToggleMonth => self.show_month = !self.show_month,
             Msg::CalendarView(week) => {
@@ -2314,7 +2325,7 @@ impl App {
                 self.day = Some(day);
                 self.calendar_date = day;
                 self.show_month = false;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 self.animate(Change::Rows(0));
                 return Task::batch([close, self.check_page()]);
             }
@@ -2355,7 +2366,7 @@ impl App {
                 let from_other_page = self.page != Page::Agenda;
                 self.page = Page::Agenda;
                 self.suggestion = None;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 if section != self.section {
                     self.query.clear();
                 }
@@ -2370,7 +2381,7 @@ impl App {
             }
             Msg::Group(group) => {
                 self.group = group;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 self.save_setting(
                     platform::config_dir().join("group"),
                     match group {
@@ -2387,11 +2398,11 @@ impl App {
                 self.day = (self.day != Some(d)).then_some(d);
                 self.calendar_date = d;
                 self.show_month = false;
-                self.below = 0.;
+                self.reset_scroll_fades();
             }
             Msg::Search(q) => {
                 self.page = Page::Agenda;
-                self.below = 0.;
+                self.reset_scroll_fades();
                 // Search looks through assignments, so typing on Today moves there.
                 if self.section == TODAY && !q.trim().is_empty() {
                     self.section = ASSIGNMENTS;
@@ -2868,19 +2879,27 @@ fn panel(bg: Color, r: u32) -> container::Style {
         .background(bg)
         .border(border::rounded(r))
 }
-// Fades the page into its background where more waits below, and goes as the end comes near.
-fn bottom_fade<'a>(paper: Color, below: f32) -> El<'a> {
+// Fades the page into its background where more waits off-screen, above or below.
+fn scroll_fades<'a>(paper: Color, above: f32, below: f32) -> El<'a> {
     const HEIGHT: f32 = 48.;
-    let strength = (below / HEIGHT).clamp(0., 1.);
-    let veil = iced::gradient::Linear::new(std::f32::consts::PI)
+    let top_strength = (above / HEIGHT).clamp(0., 1.);
+    let bottom_strength = (below / HEIGHT).clamp(0., 1.);
+    let top_veil = iced::gradient::Linear::new(std::f32::consts::PI)
+        .add_stop(0., paper.scale_alpha(top_strength))
+        .add_stop(1., paper.scale_alpha(0.));
+    let bottom_veil = iced::gradient::Linear::new(std::f32::consts::PI)
         .add_stop(0., paper.scale_alpha(0.))
-        .add_stop(1., paper.scale_alpha(strength));
+        .add_stop(1., paper.scale_alpha(bottom_strength));
     column![
+        container(space())
+            .width(Fill)
+            .height(HEIGHT)
+            .style(move |_| container::Style::default().background(top_veil)),
         space().height(Fill),
         container(space())
             .width(Fill)
             .height(HEIGHT)
-            .style(move |_| container::Style::default().background(veil))
+            .style(move |_| container::Style::default().background(bottom_veil)),
     ]
     .into()
 }
@@ -4020,20 +4039,21 @@ impl App {
         let book_scroll = scroll(book, "book")
             .width(Fill)
             .on_scroll(move |v| {
+                let offset_y = v.absolute_offset().y;
                 let remaining = v.absolute_offset_reversed().y;
                 if let Some((shown_n, batches)) = news_cursor {
                     Msg::News(news::Action::Scroll {
                         shown: shown_n,
                         batches,
                         remaining,
-                        offset_y: v.absolute_offset().y,
+                        offset_y,
                         viewport_h: v.bounds().height,
                     })
                 } else {
-                    Msg::Scroll(assignments_more, remaining)
+                    Msg::Scroll(assignments_more, offset_y, remaining)
                 }
             });
-        let left_col: El<'_> = stack![book_scroll, bottom_fade(p.paper, self.below)]
+        let left_col: El<'_> = stack![book_scroll, scroll_fades(p.paper, self.above, self.below)]
             .width(Fill)
             .into();
         let mut layout = row![left_col].spacing(if compact { 16 } else { 32 });
@@ -6760,13 +6780,15 @@ mod tests {
     fn course_mode_loads_every_row_and_date_mode_pages_again() {
         let mut app = many_items();
         let first = app.through.unwrap();
-        let _ = app.update(Msg::Scroll(Some(first), 0.));
+        let _ = app.update(Msg::Scroll(Some(first), 120., 0.));
+        assert_eq!(app.above, 120.);
         let _ = app.update(Msg::Group(Group::Course));
+        assert_eq!(app.above, 0.);
         assert!(app.items.iter().all(|i| app.loaded(i)));
         let _ = app.update(Msg::Group(Group::Date));
         assert_eq!(app.through, Some(first));
         assert!(!app.loaded(app.items.last().unwrap()));
-        let _ = app.update(Msg::Scroll(Some(first), 0.));
+        let _ = app.update(Msg::Scroll(Some(first), 0., 0.));
         assert_eq!(app.through.unwrap().1, 32);
     }
 
@@ -6775,13 +6797,13 @@ mod tests {
         let mut app = many_items();
         let first = app.through.unwrap();
         assert_eq!(first.1, 16);
-        let _ = app.update(Msg::Scroll(Some(first), 301.));
+        let _ = app.update(Msg::Scroll(Some(first), 0., 301.));
         assert_eq!(app.through, Some(first));
         for _ in 0..3 {
-            let _ = app.update(Msg::Scroll(Some(first), 150.));
+            let _ = app.update(Msg::Scroll(Some(first), 0., 150.));
         }
         assert_eq!(app.through.unwrap().1, 32);
-        let _ = app.update(Msg::Scroll(Some(app.through.unwrap()), 0.));
+        let _ = app.update(Msg::Scroll(Some(app.through.unwrap()), 0., 0.));
         assert_eq!(app.through.unwrap().1, 39);
         let _ = app.update(Msg::Search("lab 39".into()));
         assert_eq!(app.through.unwrap().1, 39);
@@ -6794,7 +6816,7 @@ mod tests {
         let mut app = many_items();
         let _ = app.update(Msg::Checked(SITES[0], Ok(vec![(16, Status::Submitted)])));
         assert_eq!(app.through.unwrap().1, 16);
-        let _ = app.update(Msg::Scroll(Some(app.through.unwrap()), 50.));
+        let _ = app.update(Msg::Scroll(Some(app.through.unwrap()), 0., 50.));
         let ids: Vec<_> = app
             .items
             .iter()

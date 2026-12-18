@@ -930,6 +930,7 @@ impl App {
                     }));
                 });
                 let load = Task::stream(rx);
+                self.reset_scroll_fades();
                 return Task::batch([load, self.detect_intake(), top()]);
             }
             Action::FetchMore => {
@@ -990,7 +991,8 @@ impl App {
                 offset_y,
                 viewport_h,
             } => {
-                self.below = remaining;
+                self.above = offset_y.max(0.);
+                self.below = remaining.max(0.);
                 self.news.scroll_y = offset_y.max(0.0);
                 if viewport_h > 0.0 {
                     self.news.viewport_h = viewport_h;
@@ -1259,6 +1261,7 @@ impl App {
             }
         }
         state.reset_scroll();
+        self.reset_scroll_fades();
         self.animate(Change::Rows(0));
         Task::batch([top(), self.start_news()])
     }
@@ -3280,6 +3283,7 @@ mod tests {
             offset_y: 420.,
             viewport_h: 640.,
         });
+        assert_eq!(app.above, 420.0);
         assert_eq!(app.news.scroll_y, 420.0);
         assert_eq!(app.news.viewport_h, 640.0);
 
@@ -3338,6 +3342,17 @@ mod tests {
         });
         app.news.reset_scroll();
         assert_eq!(app.news.scroll_y, 0.0);
+        let _ = app.news_action(Action::Scroll {
+            shown: 2,
+            batches: 1,
+            remaining: 600.,
+            offset_y: 200.,
+            viewport_h: 640.,
+        });
+        assert_eq!(app.above, 200.0);
+        let _ = app.news_action(Action::Reset);
+        assert_eq!(app.above, 0.0);
+        assert_eq!(app.below, 0.0);
     }
 
     #[test]

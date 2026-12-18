@@ -952,6 +952,7 @@ impl App {
                 state.message = None;
                 state.error = false;
                 self.query.clear();
+                self.reset_scroll_fades();
                 return top();
             }
             AskEnd(ask) => state.ask_end = ask,
@@ -1015,10 +1016,12 @@ impl App {
                         name: "Bài đọc thêm (Google Drive)".into(),
                         url: "https://drive.google.com/file/d/example/view".into(),
                     }];
+                    self.reset_scroll_fades();
                     return top();
                 }
                 let contact = s.clone();
                 state.contacts_loading = true;
+                self.reset_scroll_fades();
                 return Task::batch([
                     top(),
                     worker(move || detail(&s, false), move |r| msg(Details(g, r))),
@@ -1034,6 +1037,7 @@ impl App {
                 state.error = false;
                 state.copied_email = None;
                 state.confirm = None;
+                self.reset_scroll_fades();
                 return top();
             }
             Contacts(g, r) if state.generation == g => {
