@@ -3772,6 +3772,12 @@ impl App {
         .into()
     }
     fn view<'a>(&'a self) -> El<'a> {
+        if let Some(splash) = &self.splash
+            && splash.is_opaque()
+        {
+            let p = if self.dark { DARK } else { LIGHT };
+            return splash.view(p);
+        }
         let base: El<'a> = if let Some(reveal) = &self.reveal {
             let old = Column::with_children(reveal.strips.iter().map(|(strip, height)| {
                 image(strip.clone())

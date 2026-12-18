@@ -56,4 +56,18 @@ class LogoRevealTest {
         assertEquals(0f, splashOverlayAlpha(SPLASH_TOTAL_MS), 1e-4f)
         assertEquals(1.04f, splashOverlayScale(SPLASH_TOTAL_MS), 1e-4f)
     }
+
+    @Test fun coldStartShowsBadgeImmediatelyAndExitHelpersMatch() {
+        val coldStart = logoStage(0f, coldStart = true)
+        assertEquals(1f, coldStart.badgeAlpha, 1e-4f)
+        assertEquals(0.92f, coldStart.badgeScale, 1e-4f)
+        assertEquals(0f, coldStart.left, 1e-4f)
+
+        assertEquals(1f, splashExitAlpha(0f), 1e-4f)
+        assertEquals(1f, splashExitScale(0f), 1e-4f)
+        assertTrue(splashExitAlpha(0.5f) in 0.05f..0.5f)
+        assertTrue(splashExitScale(0.5f) in 1.01f..1.04f)
+        assertEquals(0f, splashExitAlpha(1f), 1e-4f)
+        assertEquals(1.04f, splashExitScale(1f), 1e-4f)
+    }
 }

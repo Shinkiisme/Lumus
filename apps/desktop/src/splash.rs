@@ -10,10 +10,14 @@ pub(super) const COLD_TOTAL_MS: f32 = COLD_ASSEMBLY_MS + COLD_HOLD_MS + COLD_FAD
 const SPRITE: u32 = 192;
 const VIEW_UNITS: f32 = 96.;
 
-static SETTLED_LIGHT_HALO: LazyLock<image::Handle> = LazyLock::new(|| rasterize(1., false, true));
-static SETTLED_DARK_HALO: LazyLock<image::Handle> = LazyLock::new(|| rasterize(1., true, true));
-static SETTLED_LIGHT_PLAIN: LazyLock<image::Handle> = LazyLock::new(|| rasterize(1., false, false));
-static SETTLED_DARK_PLAIN: LazyLock<image::Handle> = LazyLock::new(|| rasterize(1., true, false));
+static SETTLED_LIGHT_HALO: LazyLock<image::Handle> =
+    LazyLock::new(|| rasterize(1., false, true, false));
+static SETTLED_DARK_HALO: LazyLock<image::Handle> =
+    LazyLock::new(|| rasterize(1., true, true, false));
+static SETTLED_LIGHT_PLAIN: LazyLock<image::Handle> =
+    LazyLock::new(|| rasterize(1., false, false, false));
+static SETTLED_DARK_PLAIN: LazyLock<image::Handle> =
+    LazyLock::new(|| rasterize(1., true, false, false));
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Stage {
@@ -39,7 +43,7 @@ fn window(t: f32, start: f32, end: f32) -> f32 {
     ease_out_cubic((t - start) / (end - start))
 }
 
-pub(super) fn stage(progress: f32) -> Stage {
+pub(super) fn stage_for(progress: f32, cold_start: bool) -> Stage {
     let t = progress.clamp(0., 1.);
     let badge = window(t, 0.00, 0.24);
     let halo_rise = window(t, 0.12, 0.55);
@@ -48,8 +52,12 @@ pub(super) fn stage(progress: f32) -> Stage {
     let sheen = ((t - 0.54) / 0.36).clamp(0., 1.);
     let wordmark = window(t, 0.42, 0.72);
     Stage {
-        badge_scale: 0.86 + 0.14 * badge,
-        badge_alpha: badge,
+        badge_scale: if cold_start {
+            0.92 + 0.08 * badge
+        } else {
+            0.86 + 0.14 * badge
+        },
+        badge_alpha: if cold_start { 1. } else { badge },
         halo_alpha,
         left: window(t, 0.08, 0.36),
         center: window(t, 0.15, 0.44),
@@ -59,6 +67,10 @@ pub(super) fn stage(progress: f32) -> Stage {
         wordmark_alpha: wordmark,
         wordmark_shift: 1. - wordmark,
     }
+}
+
+pub(super) fn stage(progress: f32) -> Stage {
+    stage_for(progress, false)
 }
 
 pub(super) fn cold_overlay_alpha(elapsed_ms: f32) -> f32 {
@@ -138,8 +150,8 @@ fn convex_quad_inward(px: f32, py: f32, pts: [(f32, f32); 4], dx: f32, dy: f32) 
     min_dist
 }
 
-fn rasterize(progress: f32, dark: bool, show_halo: bool) -> image::Handle {
-    let st = stage(progress);
+fn rasterize(progress: f32, dark: bool, show_halo: bool, cold_start: bool) -> image::Handle {
+    let st = stage_for(progress, cold_start);
     let size = SPRITE as usize;
     let px_per_unit = SPRITE as f32 / VIEW_UNITS;
     let badge_top = hex(0x09278A);
@@ -252,11 +264,16 @@ pub(super) fn settled_logo(dark: bool, show_halo: bool) -> image::Handle {
     }
 }
 
-pub(super) fn render_logo(progress: f32, dark: bool, show_halo: bool) -> image::Handle {
+pub(super) fn render_logo(
+    progress: f32,
+    dark: bool,
+    show_halo: bool,
+    cold_start: bool,
+) -> image::Handle {
     if progress >= 0.999 {
         settled_logo(dark, show_halo)
     } else {
-        rasterize(progress, dark, show_halo)
+        rasterize(progress, dark, show_halo, cold_start)
     }
 }
 
@@ -273,8 +290,12 @@ impl ColdSplash {
             started: at,
             elapsed_ms: 0.,
             dark,
-            frame: render_logo(0., dark, true),
+            frame: render_logo(0., dark, true, true),
         }
+    }
+
+    pub(super) fn is_opaque(&self) -> bool {
+        cold_overlay_alpha(self.elapsed_ms) >= 0.999
     }
 
     pub(super) fn tick(&mut self, at: Instant, dark: bool) -> bool {
@@ -285,7 +306,7 @@ impl ColdSplash {
         let progress = (self.elapsed_ms / COLD_ASSEMBLY_MS).clamp(0., 1.);
         if progress < 0.999 || self.dark != dark {
             self.dark = dark;
-            self.frame = render_logo(progress, dark, true);
+            self.frame = render_logo(progress, dark, true, true);
         }
         true
     }
@@ -294,7 +315,7 @@ impl ColdSplash {
         let alpha = cold_overlay_alpha(self.elapsed_ms);
         let scale = cold_overlay_scale(self.elapsed_ms);
         let logo_progress = (self.elapsed_ms / COLD_ASSEMBLY_MS).clamp(0., 1.);
-        let st = stage(logo_progress);
+        let st = stage_for(logo_progress, true);
         let logo_size = 114. * scale;
         let mark = image(self.frame.clone())
             .width(logo_size)
@@ -326,7 +347,7 @@ impl IntroLogo {
         let frame = if done {
             settled_logo(dark, true)
         } else {
-            render_logo(0., dark, true)
+            render_logo(0., dark, true, false)
         };
         Self {
             started: at,
@@ -352,7 +373,7 @@ impl IntroLogo {
         }
         let progress = (elapsed_ms / INTRO_MS).clamp(0., 1.);
         self.dark = dark;
-        self.frame = render_logo(progress, dark, true);
+        self.frame = render_logo(progress, dark, true, false);
     }
 
     pub(super) fn handle(&self, dark: bool) -> image::Handle {
@@ -405,7 +426,7 @@ mod tests {
 
     #[test]
     fn rendered_logo_has_expected_size_center_color_and_stable_cache() {
-        let handle = render_logo(1., false, true);
+        let handle = render_logo(1., false, true, false);
         let image::Handle::Rgba {
             width,
             height,
@@ -423,5 +444,13 @@ mod tests {
         let a = settled_logo(false, true);
         let b = settled_logo(false, true);
         assert_eq!(a.id(), b.id());
+    }
+
+    #[test]
+    fn cold_start_shows_badge_immediately() {
+        let cold = stage_for(0., true);
+        assert_eq!(cold.badge_alpha, 1.);
+        assert!((cold.badge_scale - 0.92).abs() < 1e-4);
+        assert_eq!(cold.left, 0.);
     }
 }

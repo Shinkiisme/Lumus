@@ -60,13 +60,15 @@ class LumusApp : Application() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH),
         )
-        // Android runs periodic work at most every 15 minutes; the core decides when Courses is asked.
-        val work = PeriodicWorkRequestBuilder<ReminderWorker>(15, TimeUnit.MINUTES)
-            .build()
-        WorkManager.getInstance(this)
-            .enqueueUniquePeriodicWork("reminders", ExistingPeriodicWorkPolicy.KEEP, work)
-        // Alarms do not survive a reboot or an update; the periodic pass also re-arms it.
-        Thread { ReminderAlarm.schedule(this) }.start()
+        // Keep WorkManager initialization and alarm scheduling off the main startup path.
+        Thread {
+            val work = PeriodicWorkRequestBuilder<ReminderWorker>(15, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(this)
+                .enqueueUniquePeriodicWork("reminders", ExistingPeriodicWorkPolicy.KEEP, work)
+            // Alarms do not survive a reboot or an update; the periodic pass also re-arms it.
+            ReminderAlarm.schedule(this)
+        }.start()
     }
 
     companion object {

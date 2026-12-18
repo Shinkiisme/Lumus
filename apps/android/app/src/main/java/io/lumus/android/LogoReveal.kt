@@ -18,7 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,6 +40,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 const val INTRO_LOGO_MS = 1150
 const val SPLASH_ASSEMBLY_MS = 560L
@@ -65,7 +71,7 @@ private fun easeOutCubic(raw: Float): Float {
 private fun windowProgress(t: Float, start: Float, end: Float): Float =
     easeOutCubic((t - start) / (end - start))
 
-fun logoStage(progress: Float): LogoStage {
+fun logoStage(progress: Float, coldStart: Boolean = false): LogoStage {
     val t = progress.coerceIn(0f, 1f)
     val badge = windowProgress(t, 0.00f, 0.24f)
     val haloRise = windowProgress(t, 0.12f, 0.55f)
@@ -74,8 +80,8 @@ fun logoStage(progress: Float): LogoStage {
     val sheenRaw = ((t - 0.54f) / 0.36f).coerceIn(0f, 1f)
     val wordmark = windowProgress(t, 0.42f, 0.72f)
     return LogoStage(
-        badgeScale = 0.86f + 0.14f * badge,
-        badgeAlpha = badge,
+        badgeScale = if (coldStart) 0.92f + 0.08f * badge else 0.86f + 0.14f * badge,
+        badgeAlpha = if (coldStart) 1f else badge,
         haloAlpha = haloAlpha,
         left = windowProgress(t, 0.08f, 0.36f),
         center = windowProgress(t, 0.15f, 0.44f),
@@ -87,18 +93,22 @@ fun logoStage(progress: Float): LogoStage {
     )
 }
 
+fun splashExitAlpha(exitProgress: Float): Float = 1f - easeOutCubic(exitProgress)
+
+fun splashExitScale(exitProgress: Float): Float = 1f + 0.04f * easeOutCubic(exitProgress)
+
 fun splashOverlayAlpha(elapsedMs: Long): Float {
     val fadeStart = SPLASH_ASSEMBLY_MS + SPLASH_HOLD_MS
     if (elapsedMs <= fadeStart) return 1f
     val x = ((elapsedMs - fadeStart).toFloat() / SPLASH_FADE_MS.toFloat()).coerceIn(0f, 1f)
-    return 1f - easeOutCubic(x)
+    return splashExitAlpha(x)
 }
 
 fun splashOverlayScale(elapsedMs: Long): Float {
     val fadeStart = SPLASH_ASSEMBLY_MS + SPLASH_HOLD_MS
     if (elapsedMs <= fadeStart) return 1f
     val x = ((elapsedMs - fadeStart).toFloat() / SPLASH_FADE_MS.toFloat()).coerceIn(0f, 1f)
-    return 1f + 0.04f * easeOutCubic(x)
+    return splashExitScale(x)
 }
 
 private val BADGE_TOP = Color(0xFF09278A)
@@ -126,16 +136,17 @@ private fun Path.setQuad(
 
 @Composable
 fun LumusLogoMark(
-    progress: Float,
+    progress: () -> Float,
     modifier: Modifier = Modifier,
     size: Dp = 80.dp,
     showHalo: Boolean = true,
+    coldStart: Boolean = false,
 ) {
     val dark = lumus.dark
     val clip = remember { Path() }
     val piece = remember { Path() }
     Canvas(modifier.size(size)) {
-        val st = logoStage(progress)
+        val st = logoStage(progress(), coldStart = coldStart)
         val dim = this.size.minDimension
         val unit = dim / 64f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
@@ -232,36 +243,52 @@ fun LumusLogoMark(
 }
 
 @Composable
-fun LaunchSplashOverlay(visible: Boolean, onFinished: () -> Unit) {
+fun LaunchSplashOverlay(
+    visible: Boolean,
+    contentMounted: Boolean,
+    onMountContent: () -> Unit,
+    onFinished: () -> Unit,
+) {
     if (!visible) return
     val reduced = LocalReducedMotion.current
-    val elapsed = remember { Animatable(0f) }
+    val assembly = remember { Animatable(0f) }
+    val exit = remember { Animatable(0f) }
+    val isMounted by rememberUpdatedState(contentMounted)
     LaunchedEffect(reduced) {
         if (reduced) {
             onFinished()
             return@LaunchedEffect
         }
-        elapsed.snapTo(0f)
-        elapsed.animateTo(
-            targetValue = SPLASH_TOTAL_MS.toFloat(),
-            animationSpec = tween(durationMillis = SPLASH_TOTAL_MS.toInt(), easing = LinearEasing),
+        assembly.snapTo(0f)
+        exit.snapTo(0f)
+        // Let frame 0 draw the visible badge before starting the animation clock.
+        withFrameNanos {}
+        assembly.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = SPLASH_ASSEMBLY_MS.toInt(), easing = LinearEasing),
+        )
+        // Mount AppContent only after assembly finishes, behind the opaque static splash.
+        onMountContent()
+        snapshotFlow { isMounted }.first { it }
+        withFrameNanos {}
+        withFrameNanos {}
+        delay(SPLASH_HOLD_MS)
+        exit.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = SPLASH_FADE_MS.toInt(), easing = LinearEasing),
         )
         onFinished()
     }
     if (reduced) return
-    val ms = elapsed.value.toLong()
-    val logoProgress = (elapsed.value / SPLASH_ASSEMBLY_MS.toFloat()).coerceIn(0f, 1f)
-    val st = logoStage(logoProgress)
-    val alpha = splashOverlayAlpha(ms)
-    val scale = splashOverlayScale(ms)
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                this.alpha = alpha
-                scaleX = scale
-                scaleY = scale
+                alpha = splashExitAlpha(exit.value)
+                val s = splashExitScale(exit.value)
+                scaleX = s
+                scaleY = s
             }
             .background(MaterialTheme.colorScheme.background)
             .clickable(interactionSource = interaction, indication = null, onClick = onFinished),
@@ -271,14 +298,20 @@ fun LaunchSplashOverlay(visible: Boolean, onFinished: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            LumusLogoMark(progress = logoProgress, size = 92.dp, showHalo = true)
+            LumusLogoMark(
+                progress = { assembly.value },
+                size = 92.dp,
+                showHalo = true,
+                coldStart = true,
+            )
             Spacer(Modifier.height(16.dp))
             Text(
                 "Lumus",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.graphicsLayer {
-                    this.alpha = st.wordmarkAlpha
+                    val st = logoStage(assembly.value, coldStart = true)
+                    alpha = st.wordmarkAlpha
                     translationY = st.wordmarkShift * 10.dp.toPx()
                 },
             )

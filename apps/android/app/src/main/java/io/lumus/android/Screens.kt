@@ -99,13 +99,16 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     val app = LocalContext.current.applicationContext as LumusApp
     val reduced = LocalReducedMotion.current
     var splashDismissed by rememberSaveable { mutableStateOf(launchedFromLink || reduced) }
+    var contentMounted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ui.bootReady, ui.screen) {
         if (ui.bootReady && ui.screen == GuideScreen.Intro) {
             splashDismissed = true
+            contentMounted = true
         }
     }
     val showSplash = !splashDismissed && !reduced && (app.introSeen || (ui.bootReady && ui.screen != GuideScreen.Intro))
     val awaitingFirstIntro = !splashDismissed && !ui.bootReady && !app.introSeen
+    val shouldMountContent = !awaitingFirstIntro && (!showSplash || contentMounted)
     val interceptBack = ui.tour != null ||
         ui.portalPhase == PortalPhase.Login ||
         (ui.screen == Screen.Home && ui.query != null) ||
@@ -123,16 +126,25 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     }
     // Resize the viewport itself so even the last field can scroll above the keyboard.
     Box(Modifier.fillMaxSize().imePadding()) {
-        AppContent(ui, model)
-        ui.submit?.let { SubmitSheet(it, model) }
-        if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
-            PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
-        }
-        ui.tour?.let { TourOverlay(it, ui, model) }
-        if (awaitingFirstIntro) {
+        if (shouldMountContent) {
+            AppContent(ui, model)
+            ui.submit?.let { SubmitSheet(it, model) }
+            if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
+                PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
+            }
+            ui.tour?.let { TourOverlay(it, ui, model) }
+        } else {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         }
-        LaunchSplashOverlay(visible = showSplash) { splashDismissed = true }
+        LaunchSplashOverlay(
+            visible = showSplash,
+            contentMounted = shouldMountContent,
+            onMountContent = { contentMounted = true },
+            onFinished = {
+                contentMounted = true
+                splashDismissed = true
+            },
+        )
     }
 }
 

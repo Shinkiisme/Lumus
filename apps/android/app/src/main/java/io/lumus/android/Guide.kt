@@ -163,19 +163,19 @@ fun IntroScreen(modifier: Modifier, model: LumusModel) {
                     }
                 }
             }
-            val stage = logoStage(logoProgress.value)
             Column {
                 if (activePage == 0) {
                     Column(horizontalAlignment = Alignment.Start) {
-                        LumusLogoMark(progress = logoProgress.value, size = 80.dp, showHalo = true)
+                        LumusLogoMark(progress = { logoProgress.value }, size = 80.dp, showHalo = true)
                         Spacer(Modifier.height(12.dp))
                         Text(
                             "Lumus",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.graphicsLayer {
-                                alpha = stage.wordmarkAlpha
-                                translationY = stage.wordmarkShift * 8.dp.toPx()
+                                val st = logoStage(logoProgress.value)
+                                alpha = st.wordmarkAlpha
+                                translationY = st.wordmarkShift * 8.dp.toPx()
                             },
                         )
                     }
@@ -191,8 +191,9 @@ fun IntroScreen(modifier: Modifier, model: LumusModel) {
                 Column(
                     modifier = if (activePage == 0 && !reduced) {
                         Modifier.graphicsLayer {
-                            alpha = 0.25f + 0.75f * stage.wordmarkAlpha
-                            translationY = stage.wordmarkShift * 10.dp.toPx()
+                            val st = logoStage(logoProgress.value)
+                            alpha = 0.25f + 0.75f * st.wordmarkAlpha
+                            translationY = st.wordmarkShift * 10.dp.toPx()
                         }
                     } else {
                         Modifier
