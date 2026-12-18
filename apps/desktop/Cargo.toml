@@ -11,7 +11,7 @@ sha2 = "0.10"
 rfd = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 regex-lite = "0.1"
-calamine = { version = "0.31", features = ["dates"] }
+calamine = { version = "0.40", features = ["dates"] }
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "svg", "image-without-codecs", "wayland", "x11", "tokio", "advanced-shaping", "advanced", "crisp"] }
 tokio = { version = "1", features = ["rt"] }
 unicode-normalization = "0.1"

@@ -26,6 +26,10 @@ jobs:
       - run: cargo +stable fmt --check
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Check desktop dependencies for known vulnerabilities
+        run: |
+          cargo +stable install cargo-audit --locked
+          cargo audit
       - name: Check Android Rust core
         working-directory: apps/android/core
         run: |
