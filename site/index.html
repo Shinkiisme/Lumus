@@ -239,32 +239,73 @@
   <section class="download" id="tai-ve" aria-labelledby="h-download">
     <div class="wrap">
       <h2 id="h-download">Tải Lumus</h2>
-      <p class="lede">Bản máy tính <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.6.6">v0.6.6</a> · bản Android <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0">0.1.0</a>. Ứng dụng tự báo khi có bản mới để bạn tự chọn lúc cập nhật.</p>
+      <p class="lede">Bản máy tính <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.6.6">v0.6.6</a> · bản Android <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0">0.1.0</a>. Miễn phí, không cần tài khoản riêng: bạn đăng nhập bằng tài khoản Courses của trường. Lumus tự báo khi có bản mới.</p>
       <div class="os">
         <div id="os-windows">
           <h3>Windows 10/11</h3>
-          <p>Bản 64-bit, không cần quyền quản trị. Đã kèm công cụ đọc PDF và nhận dạng chữ tiếng Việt.</p>
+          <p>Máy 64-bit, không cần quyền quản trị. Đã kèm công cụ đọc PDF và nhận dạng chữ tiếng Việt. Nếu máy chưa có WebView2 (cần cho cửa sổ Portal), bộ cài tự cài thêm, lúc đó cần mạng.</p>
           <a class="button light" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe"><svg class="icon"><use href="#i-download"/></svg>Lumus-Setup.exe</a>
         </div>
         <div id="os-macos">
           <h3>macOS 12+</h3>
-          <p>Máy Mac chip Apple (M1 trở lên). Nên cài bằng lệnh: mở <b>Terminal</b> (bấm <kbd>⌘</kbd> <kbd>Space</kbd>, gõ Terminal), dán lệnh dưới rồi nhấn <kbd>Return</kbd>. Lumus tự cài vào Applications, tự mở và macOS không chặn. Chạy lại lệnh này để cập nhật.</p>
+          <p>Máy Mac chip Apple (M1 trở lên). Nên cài bằng lệnh: mở <b>Terminal</b> (bấm <kbd>⌘</kbd> <kbd>Space</kbd>, gõ Terminal), dán lệnh dưới rồi nhấn <kbd>Return</kbd>. Lumus tự cài vào Applications, tự mở và macOS không chặn.</p>
           <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install-macos.sh | sh</code><button type="button" data-copy>Chép</button></div>
           <p class="alt">Hoặc <a href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg">tải tệp DMG</a>: lần đầu mở, macOS sẽ chặn vì bản này chưa được Apple ký, bạn phải vào <b>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật</b> và chọn <b>Vẫn mở</b>.</p>
         </div>
         <div id="os-linux">
-          <h3>Linux x86_64</h3>
-          <p>Ubuntu 22.04, Debian 12, Fedora 39, Arch và mới hơn, không cần cài thêm gì. Riêng cửa sổ Portal cần WebKitGTK 4.1, lệnh cài sẽ hiện ngay khi cài Lumus.</p>
-          <a class="button light" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz"><svg class="icon"><use href="#i-download"/></svg>Bản tar.gz</a>
+          <h3>Linux có Flatpak</h3>
+          <p>Fedora, Linux Mint, Pop!_OS, Zorin OS, elementary OS và các máy đã cài Flatpak. Kèm sẵn mọi thứ: cửa sổ Portal, đọc PDF, nhận dạng chữ. Mở tệp bằng trình quản lý ứng dụng (Software, Discover), hoặc chạy lệnh dưới trong thư mục chứa tệp. Lần đầu cài sẽ tải thêm nền GNOME từ Flathub, khoảng vài trăm MB.</p>
+          <a class="button light" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux.flatpak"><svg class="icon"><use href="#i-download"/></svg>Lumus-Linux.flatpak</a>
+          <div class="cmd"><code>flatpak install --user Lumus-Linux.flatpak</code><button type="button" data-copy>Chép</button></div>
+        </div>
+        <div id="os-linux-cmd">
+          <h3>Linux không có Flatpak</h3>
+          <p>Ubuntu 22.04+, Debian 12+, Arch và bản khác trên máy x86_64. Ubuntu không cài sẵn Flatpak nên dùng cách này. Mở Terminal, dán lệnh dưới: Lumus cài vào thư mục của bạn, không cần <code>sudo</code>. Lịch và hạn nộp chạy được ngay. Cửa sổ Portal cần thêm WebKitGTK 4.1, đọc PDF cần Poppler, ảnh scan cần Tesseract. Máy còn thiếu gói nào thì lệnh cài sẽ in lệnh cài gói đó cho đúng bản Linux của bạn.</p>
           <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh</code><button type="button" data-copy>Chép</button></div>
+          <p class="alt">Hoặc <a href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz">tải bản tar.gz</a>, giải nén rồi chạy <code>./install.sh</code> trong thư mục đó.</p>
         </div>
         <div id="os-android">
           <h3>Android 8.0+</h3>
-          <p>Hỗ trợ nhắc hạn nền, lịch tuần, xem tài liệu, nộp bài và đồng bộ Google Calendar. Tải bản <code>arm64-v8a</code> cho đa số điện thoại, hoặc xem <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0">bản x86_64 trên GitHub</a>.</p>
+          <p>Hỗ trợ nhắc hạn nền, lịch tuần, xem tài liệu, nộp bài và đồng bộ Google Calendar. Tải bản <code>arm64-v8a</code> cho đa số điện thoại, hoặc xem <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0">bản x86_64 trên GitHub</a>. Lần đầu cài, Android hỏi có cho trình duyệt cài ứng dụng không, hãy chọn Cho phép.</p>
           <a class="button light" href="https://github.com/Shinkiisme/Lumus/releases/download/android-v0.1.0/lumus-android-0.1.0-arm64-v8a.apk"><svg class="icon"><use href="#i-download"/></svg>Bản APK (arm64)</a>
         </div>
       </div>
-      <p class="fine">Bộ cài máy tính chưa được ký số: nếu Windows SmartScreen chặn thì chọn <b>More info → Run anyway</b>. Trên macOS, cài bằng lệnh Terminal ở trên để không bị chặn. Bản Android phát hành trực tiếp dạng APK (chưa lên Google Play), lần đầu cần bật cho phép cài từ nguồn này. Lumus là dự án cá nhân độc lập với Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.</p>
+      <div class="faq">
+        <h3>Câu hỏi khi cài</h3>
+        <details name="install">
+          <summary>Cập nhật thế nào?<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Khi có bản mới, Lumus hiện thông báo kèm nút mở trang tải. Bạn cài bản mới đè lên bản cũ, không cần gỡ trước, đăng nhập và dữ liệu vẫn giữ nguyên.</p>
+            <p><b>Windows:</b> tải và chạy lại <code>Lumus-Setup.exe</code>. <b>macOS</b> và <b>Linux không có Flatpak:</b> chạy lại đúng lệnh cài ở trên. <b>Linux có Flatpak:</b> tải tệp <code>.flatpak</code> mới rồi cài lại như lần đầu. <b>Android:</b> tải APK mới rồi cài đè.</p>
+          </div>
+        </details>
+        <details name="install">
+          <summary>Máy tôi không có trong danh sách<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Chưa có bản cho Mac chip Intel, Linux trên chip ARM và iPhone. Bản Linux cần Ubuntu 22.04, Debian 12, Fedora 39 hoặc mới hơn; bản cũ hơn thiếu thư viện hệ thống nên Lumus không mở được.</p>
+          </div>
+        </details>
+        <details name="install">
+          <summary>Windows hoặc trình duyệt cảnh báo tệp lạ<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Bộ cài chưa được ký số vì đây là dự án cá nhân. Nếu Windows SmartScreen chặn, chọn <b>More info → Run anyway</b>. Muốn chắc tệp không bị sửa, so mã SHA-256 của tệp với tệp <a href="https://github.com/Shinkiisme/Lumus/releases/latest/download/SHA256SUMS">SHA256SUMS</a> của cùng bản phát hành.</p>
+          </div>
+        </details>
+        <details name="install">
+          <summary>Linux báo không lưu được đăng nhập<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Lumus cất mã đăng nhập vào kho mật khẩu của máy (GNOME Keyring, KWallet). Máy không có kho mật khẩu thì Lumus lưu vào một tệp riêng chỉ tài khoản của bạn đọc được. Nếu kho mật khẩu có nhưng đang khoá, hãy đăng xuất rồi đăng nhập lại máy để mở khoá, sau đó bấm Thử lại.</p>
+          </div>
+        </details>
+        <details name="install">
+          <summary>Gỡ Lumus thế nào?<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+          <div class="topic">
+            <p>Trên Windows, macOS và Linux không có Flatpak: mở <b>Cài đặt</b> trong Lumus, chọn <b>Gỡ Lumus…</b>. Lumus xoá đăng nhập, dữ liệu trên máy và lịch nhắc nền. Trên Windows cũng gỡ được trong <b>Cài đặt → Ứng dụng</b>.</p>
+            <p>Bản Flatpak: gỡ trong trình quản lý ứng dụng, hoặc chạy <code>flatpak uninstall --delete-data io.github.Shinkiisme.Lumus</code>. Bài trên Courses và lịch trên Google không bị ảnh hưởng.</p>
+          </div>
+        </details>
+      </div>
+      <p class="fine">Lumus là dự án cá nhân độc lập với Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM. Bản Android phát hành trực tiếp dạng APK, chưa có trên Google Play.</p>
     </div>
   </section>
 </main>

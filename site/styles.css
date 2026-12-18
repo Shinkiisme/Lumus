@@ -245,6 +245,13 @@ figcaption {font-size:14px;color:var(--muted);margin-top:22px;text-align:center}
 .download .fine { margin-top: 26px; font-size: 15px; color: #dce8fb; max-width: 64ch; }
 .download a:not(.button) { color: #fff; }
 .download :focus-visible { outline-color: #fff; }
+.download .faq { margin-top: 40px; max-width: 78ch; }
+.download .faq h3 { font-size: 22px; margin-bottom: 6px; }
+.download .faq details { border-top: 1px solid rgb(255 255 255 / 0.14); }
+.download .faq summary { font-size: 18px; letter-spacing: -0.01em; }
+.download .faq summary:hover, .download .faq details[open] summary { color: var(--sun); }
+.download .faq .topic { color: #dce8fb; font-size: 16px; }
+.download .faq code { color: #fff; overflow-wrap: anywhere; }
 
 /* Footer */
 .foot { padding: 36px 0 44px; font-size: 15px; color: var(--muted); }
