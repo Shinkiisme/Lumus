@@ -133,10 +133,15 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     var editing by remember(selected) { mutableStateOf<String?>(null) }
-    var editingGoogle by remember(selected) { mutableStateOf<GoogleEvent?>(null) }
-    var adding by remember(selected) { mutableStateOf(false) }
-    if (adding) GoogleEditor(model, selected, null) { adding = false }
-    editingGoogle?.let { ev -> GoogleEditor(model, selected, ev) { editingGoogle = null } }
+    var editingGoogle by remember { mutableStateOf<GoogleEvent?>(null) }
+    var addingDay by remember { mutableStateOf<LocalDate?>(null) }
+    var openDay by remember { mutableStateOf<LocalDate?>(null) }
+    var sheetEditingExam by remember(openDay) { mutableStateOf<String?>(null) }
+    addingDay?.let { targetDay -> GoogleEditor(model, targetDay, null) { addingDay = null } }
+    editingGoogle?.let { ev ->
+        val editDay = runCatching { LocalDate.parse(ev.start.take(10)) }.getOrDefault(openDay ?: selected)
+        GoogleEditor(model, editDay, ev) { editingGoogle = null }
+    }
     fun shift(n: Long) = model.showCalendar(if (ui.month) selected.plusMonths(n) else selected.plusWeeks(n))
     val listState = rememberLazyListState()
     var detail by remember(days) { mutableStateOf<CalendarItem?>(null) }
@@ -145,9 +150,37 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     detail?.let { event ->
         BlockSheet(event, now, { detail = null }) {
             detail = null
-            model.showCalendar(dayOf(event.at))
-            reveal = event
+            val targetDay = dayOf(event.at)
+            model.showCalendar(targetDay)
+            if (ui.month) {
+                reveal = event
+            } else {
+                openDay = targetDay
+                sheetEditingExam = event.exam?.key
+            }
         }
+    }
+    openDay?.let { sheetDay ->
+        val sheetRows = events[sheetDay].orEmpty()
+        val sheetKeys = remember(sheetRows) {
+            uniqueKeys(sheetRows.map { "${it.kind}-${it.key}-${it.at}-${it.lesson?.details.orEmpty()}" })
+        }
+        val canAddForSheet = ui.google.target.isNotEmpty() && sheetDay >= today.minusDays(1) && sheetDay <= today.plusDays(35)
+        DaySheet(
+            sheetDay = sheetDay,
+            rows = sheetRows,
+            keys = sheetKeys,
+            now = now,
+            palette = palette,
+            canAdd = canAddForSheet,
+            editingExam = sheetEditingExam,
+            onToggleExam = { key -> sheetEditingExam = if (sheetEditingExam == key) null else key },
+            onAdd = { addingDay = sheetDay },
+            onEditGoogle = { editingGoogle = it },
+            onOpenLink = { openLink(context, it) },
+            model = model,
+            dismiss = { openDay = null },
+        )
     }
     LaunchedEffect(reveal, selected) {
         val event = reveal ?: return@LaunchedEffect
@@ -158,6 +191,50 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         val target = if (editing != null && examIndex >= 0) 3 + (if (canAdd) 1 else 0) + examIndex else 2
         listState.animateScrollToItem(target)
         reveal = null
+    }
+    if (!ui.month) {
+        Column(modifier.fillMaxSize().padding(horizontal = Gutter).padding(top = 4.dp, bottom = 4.dp)) {
+            Segmented(listOf("Tuần", "Tháng"), 0, { openDay = null; model.showCalendar(selected, it == 1) })
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ shift(-1) }) { Icon(icon("left"), "Tuần trước") }
+                Text(
+                    weekTitle(days.first()),
+                    Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (today !in days) {
+                    LButton("Hôm nay", { model.showCalendar(today) }, kind = Kind.Quiet)
+                }
+                IconButton({ shift(1) }) { Icon(icon("right"), "Tuần sau") }
+            }
+            if (ui.portal?.supported == false) {
+                Spacer(Modifier.height(4.dp))
+                Banner(
+                    "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
+                    if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
+                ) { model.timetableDocument { openFile(context, it, model::notify) } }
+                Spacer(Modifier.height(4.dp))
+            }
+            Group(Modifier.weight(1f).fillMaxWidth()) {
+                WeekTimetableGrid(
+                    days = days,
+                    selected = selected,
+                    events = events,
+                    palette = palette,
+                    now = now,
+                    modifier = Modifier.fillMaxSize(),
+                    choose = { date ->
+                        model.showCalendar(date)
+                        openDay = date
+                    },
+                    open = { detail = it },
+                )
+            }
+            CalendarLegend()
+        }
+        return
     }
     FadingList(modifier, state = listState) {
         item("controls") {
@@ -179,42 +256,99 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
         item("calendar") {
             Group {
-                if (ui.month) CalendarGrid(days, selected, events) { model.showCalendar(it) }
-                else WeekTimetableGrid(days, selected, events, palette, now,
-                    choose = { model.showCalendar(it) }, open = { detail = it })
+                CalendarGrid(days, selected, events) { model.showCalendar(it) }
             }
         }
         item("day") {
             SectionHeader(day(selected), if (today != selected) "Hôm nay" else null) { model.showCalendar(today) }
         }
         if (canAdd) item("add") {
-            LButton("Thêm sự kiện", { adding = true }, kind = Kind.Tint, leading = icon("plus"))
+            LButton("Thêm sự kiện", { addingDay = selected }, kind = Kind.Tint, leading = icon("plus"))
         }
         if (rows.isEmpty() && ui.week.isNotEmpty()) item("empty") { Empty("today", "Ngày này không có sự kiện.") }
-        itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, event ->
-            val first = i == 0
-            val last = i == rows.lastIndex
-            event.google?.let { ev ->
-                val allDay = ev.start.length == 10
-                TimelineRow(
-                    time = if (allDay) "Cả ngày" else ev.start.substring(11, 16),
-                    below = if (allDay) null else ev.end.substring(11, 16),
-                    title = ev.title,
-                    subtitle = listOf(ev.source, ev.location).filter(String::isNotBlank).joinToString(", "),
-                    first = first,
-                    last = last,
-                    onClick = if (ev.editable) ({ editingGoogle = ev }) else if (ev.link.isNotEmpty()) ({ openLink(context, ev.link) }) else null,
-                )
-            }
-            event.lesson?.let { LessonRow(it, now, first, last, palette) }
-            event.deadline?.let { DeadlineRow(it, model, now, false, first, last) }
-            event.exam?.let { exam ->
-                ExamTimeline(exam, now, false, first, last) {
-                    editing = if (editing == exam.key) null else exam.key
-                }
-                if (editing == exam.key) Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(exam, model) { editing = null } }
-            }
+        dayAgendaItems(
+            rows = rows,
+            keys = keys,
+            now = now,
+            palette = palette,
+            editingExam = editing,
+            onToggleExam = { key -> editing = if (editing == key) null else key },
+            onEditGoogle = { editingGoogle = it },
+            onOpenLink = { openLink(context, it) },
+            model = model,
+        )
+    }
+}
+
+private fun LazyListScope.dayAgendaItems(
+    rows: List<CalendarItem>,
+    keys: List<String>,
+    now: Long,
+    palette: Map<String, Int>,
+    editingExam: String?,
+    onToggleExam: (String) -> Unit,
+    onEditGoogle: (GoogleEvent) -> Unit,
+    onOpenLink: (String) -> Unit,
+    model: LumusModel,
+) {
+    itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, event ->
+        val first = i == 0
+        val last = i == rows.lastIndex
+        event.google?.let { ev ->
+            val allDay = ev.start.length == 10
+            TimelineRow(
+                time = if (allDay) "Cả ngày" else ev.start.substring(11, 16),
+                below = if (allDay) null else ev.end.substring(11, 16),
+                title = ev.title,
+                subtitle = listOf(ev.source, ev.location).filter(String::isNotBlank).joinToString(", "),
+                first = first,
+                last = last,
+                onClick = if (ev.editable) ({ onEditGoogle(ev) }) else if (ev.link.isNotEmpty()) ({ onOpenLink(ev.link) }) else null,
+            )
         }
+        event.lesson?.let { LessonRow(it, now, first, last, palette) }
+        event.deadline?.let { DeadlineRow(it, model, now, false, first, last) }
+        event.exam?.let { exam ->
+            ExamTimeline(exam, now, false, first, last) { onToggleExam(exam.key) }
+            if (editingExam == exam.key) Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(exam, model) { onToggleExam(exam.key) } }
+        }
+    }
+}
+
+@Composable
+private fun DaySheet(
+    sheetDay: LocalDate,
+    rows: List<CalendarItem>,
+    keys: List<String>,
+    now: Long,
+    palette: Map<String, Int>,
+    canAdd: Boolean,
+    editingExam: String?,
+    onToggleExam: (String) -> Unit,
+    onAdd: () -> Unit,
+    onEditGoogle: (GoogleEvent) -> Unit,
+    onOpenLink: (String) -> Unit,
+    model: LumusModel,
+    dismiss: () -> Unit,
+) {
+    ChoiceSheet(day(sheetDay), dismiss) {
+        if (canAdd) item("add") {
+            LButton("Thêm sự kiện", onAdd, Modifier.fillMaxWidth().padding(bottom = 8.dp), kind = Kind.Tint, leading = icon("plus"))
+        }
+        if (rows.isEmpty()) item("empty") {
+            Empty("today", "Ngày này không có sự kiện.")
+        }
+        dayAgendaItems(
+            rows = rows,
+            keys = keys,
+            now = now,
+            palette = palette,
+            editingExam = editingExam,
+            onToggleExam = onToggleExam,
+            onEditGoogle = onEditGoogle,
+            onOpenLink = onOpenLink,
+            model = model,
+        )
     }
 }
 

@@ -458,6 +458,7 @@ impl App {
     ) -> El<'a> {
         let (from, to) = span;
         let height = (to - from) as f32 * hour;
+        let stack_h = height + f32::from(big);
         let y = |t: NaiveTime| ((hours_of(t) - from as f32) * hour).clamp(0., height);
         let mut lines = Column::new().width(Fill);
         for _ in from..to {
@@ -475,9 +476,9 @@ impl App {
             day_width / lanes.len() as f32
         };
         let abbreviate = !big || lane_w < 104.;
-        let mut lanes_row = Row::new().spacing(2).height(height).width(Fill);
+        let mut lanes_row = Row::new().spacing(2).height(stack_h).width(Fill);
         for lane in lanes {
-            let mut stack = widget::Stack::new().width(Fill).height(height);
+            let mut stack = widget::Stack::new().width(Fill).height(stack_h);
             for b in lane {
                 let top = y(b.start);
                 let min_h = if big { 22. } else { 6. };
@@ -491,7 +492,7 @@ impl App {
         }
         let mut layers = widget::Stack::new()
             .width(Fill)
-            .height(height)
+            .height(stack_h)
             .push(lines)
             .push(container(lanes_row).padding([0, if big { 3 } else { 1 }]));
         let now = self.now;
@@ -954,9 +955,56 @@ impl App {
                 .height(Fill)
                 .style(move |_| panel(p.line, 0))
         };
+        let day_due: Vec<Vec<&Item>> = days.iter().map(|&d| Self::due_on(items, d)).collect();
+        let day_google: Vec<Vec<_>> = days.iter().map(|&d| self.google_on(d)).collect();
+        let has_lane =
+            day_due.iter().any(|d| !d.is_empty()) || day_google.iter().any(|g| !g.is_empty());
+        let can_expand = (0..7).any(|n| day_due[n].len() + day_google[n].len() > 2);
         let mut head = Row::new().push(space().width(gutter_w));
+        let due_label: El<'static> = if can_expand {
+            let arrow = crate::icons::rotated_icon(
+                "right",
+                11,
+                p.muted,
+                if self.planner_due_expanded { -90. } else { 90. },
+            );
+            let btn = p
+                .btn(
+                    row![label("Hạn", 11, p.muted), arrow]
+                        .spacing(2)
+                        .align_y(Center),
+                    Msg::PlannerToggleDue,
+                    CLEAR,
+                )
+                .padding([2, 0]);
+            #[cfg(debug_assertions)]
+            let btn: El<'static> = if self.shots.is_some() {
+                btn.into()
+            } else {
+                p.tip(
+                    btn,
+                    if self.planner_due_expanded {
+                        "Thu gọn danh sách hạn"
+                    } else {
+                        "Mở rộng danh sách hạn"
+                    },
+                )
+            };
+            #[cfg(not(debug_assertions))]
+            let btn: El<'static> = p.tip(
+                btn,
+                if self.planner_due_expanded {
+                    "Thu gọn danh sách hạn"
+                } else {
+                    "Mở rộng danh sách hạn"
+                },
+            );
+            btn
+        } else {
+            label("Hạn", 11, p.muted).into()
+        };
         let mut lane = Row::new().push(
-            container(label("Hạn", 11, p.muted))
+            container(due_label)
                 .width(gutter_w)
                 .padding(padding::top(4)),
         );
@@ -973,48 +1021,78 @@ impl App {
             )
             .center(if compact { 28 } else { 36 })
             .style(move |_| panel(if today { p.blue } else { CLEAR }, 18));
-            let due = Self::due_on(items, day);
+            let due = &day_due[n];
+            let google = &day_google[n];
             head = head.push(rule().height(64)).push(
-                container(
-                    column![
-                        label(name, 12, if today { p.blue } else { p.muted }),
-                        pill,
-                        week_marks(p, &blocks[n], &due, !self.google_on(day).is_empty())
-                    ]
-                    .spacing(2)
-                    .align_x(Center),
+                p.btn(
+                    container(
+                        column![
+                            label(name, 12, if today { p.blue } else { p.muted }),
+                            pill,
+                            week_marks(p, &blocks[n], due, !google.is_empty())
+                        ]
+                        .spacing(2)
+                        .align_x(Center),
+                    )
+                    .center_x(Fill),
+                    Msg::PlannerDay(day),
+                    CLEAR,
                 )
-                .center_x(Fill),
+                .padding([2, 0])
+                .width(Fill),
             );
             let mut chips = Column::new().spacing(2).width(Fill).padding([0, 3]);
-            let google = self.google_on(day);
-            for e in google.iter().take(2) {
-                chips = chips.push(self.google_chip(p, e));
-            }
-            let due_cap = if google.is_empty() { 3 } else { 2 };
-            for i in due.iter().take(due_cap) {
-                chips = chips.push(self.due_chip(p, i, compact, !compact));
-            }
-            let hidden_count = google.len().saturating_sub(2) + due.len().saturating_sub(due_cap);
-            if hidden_count > 0 {
-                chips = chips.push(
-                    p.text_action(
-                        label(format!("+{hidden_count} việc"), 11, p.blue),
-                        Msg::PlannerDay(day),
-                    )
-                    .padding([2, 6]),
-                );
+            if self.planner_due_expanded {
+                for &e in google {
+                    chips = chips.push(self.google_chip_compact(p, e));
+                }
+                for &i in due {
+                    chips = chips.push(self.due_chip(p, i, compact, false));
+                }
+            } else {
+                let total = google.len() + due.len();
+                let show_cap = if total > 2 { 1 } else { 2 };
+                let mut shown = 0usize;
+                for &e in google.iter().take(show_cap) {
+                    chips = chips.push(self.google_chip_compact(p, e));
+                    shown += 1;
+                }
+                for &i in due.iter().take(show_cap.saturating_sub(shown)) {
+                    chips = chips.push(self.due_chip(p, i, compact, false));
+                    shown += 1;
+                }
+                let hidden_count = total.saturating_sub(shown);
+                if hidden_count > 0 {
+                    chips = chips.push(
+                        p.text_action(
+                            label(format!("+{hidden_count} việc"), 11, p.blue),
+                            Msg::PlannerToggleDue,
+                        )
+                        .padding([2, 6]),
+                    );
+                }
             }
             lane = lane.push(rule().height(Fill)).push(chips);
         }
-        let lane = container(lane.height(iced::Length::Shrink)).padding([6, 0]);
+        let lane_section = has_lane.then(|| {
+            let content = container(lane.height(iced::Length::Shrink)).padding([6, 0]);
+            if self.planner_due_expanded {
+                container(vertical_scroll(p, content).width(Fill)).max_height(180.)
+            } else {
+                container(content)
+            }
+        });
         // The hours share whatever height is left, so the week fits without scrolling
         // until an hour would be too thin to read.
         let grid = widget::responsive(move |size| {
             const PAD: f32 = 8.;
+            const END_LABEL: f32 = 15.;
             let (from, to) = span;
-            let fit = ((size.height - 2. * PAD) / (to - from) as f32).floor();
+            let hours_count = (to - from) as f32;
+            let fit = ((size.height - 2. * PAD - END_LABEL) / hours_count).floor();
             let hour = fit.max(26.);
+            let grid_h = hours_count * hour;
+            let total_h = grid_h + 2. * PAD + END_LABEL;
             let mut gutter = Column::new().width(gutter_w);
             for h in from..to {
                 gutter = gutter.push(
@@ -1030,6 +1108,18 @@ impl App {
                     .height(hour),
                 );
             }
+            gutter = gutter.push(
+                container(label(
+                    if compact {
+                        format!("{to}")
+                    } else {
+                        format!("{to:02}:00")
+                    },
+                    11,
+                    p.muted,
+                ))
+                .height(END_LABEL),
+            );
             let mut grid = Row::new().width(Fill).push(gutter);
             let day_width = ((size.width - gutter_w - 7.) / 7.).max(0.);
             for (n, &day) in days.iter().enumerate() {
@@ -1038,7 +1128,7 @@ impl App {
                 } else {
                     CLEAR
                 };
-                grid = grid.push(rule().height((to - from) as f32 * hour)).push(
+                grid = grid.push(rule().height(grid_h + 1.)).push(
                     container(
                         self.day_column(p, day, &blocks[n], span, hour, true, &palette, day_width),
                     )
@@ -1048,20 +1138,30 @@ impl App {
             }
             let grid = container(grid).padding([PAD, 0.]);
             if hour > fit {
-                vertical_scroll(p, grid).height(Fill).into()
+                let below = if self.planner_above == 0. && self.planner_below == 0. {
+                    (total_h - size.height).max(0.)
+                } else {
+                    self.planner_below
+                };
+                stack![
+                    vertical_scroll(p, grid)
+                        .height(Fill)
+                        .on_scroll(|v| Msg::PlannerScroll(
+                            v.absolute_offset().y,
+                            v.absolute_offset_reversed().y,
+                        )),
+                    scroll_fades(p.paper, self.planner_above, below)
+                ]
+                .into()
             } else {
                 grid.into()
             }
         });
-        column![
-            head,
-            line(p.line),
-            lane,
-            line(p.line),
-            space().height(8),
-            grid
-        ]
-        .into()
+        let mut col = column![head, line(p.line)];
+        if let Some(lane) = lane_section {
+            col = col.push(lane).push(line(p.line));
+        }
+        col.push(space().height(6)).push(grid).into()
     }
     // A deadline as a line that opens the work. In the week there is room to wrap the title.
     fn due_chip<'a>(&self, p: Colors, i: &'a Item, compact: bool, wrap: bool) -> El<'a> {
@@ -1096,7 +1196,11 @@ impl App {
             )
             .padding([3, 4])
             .width(Fill);
-        if compact {
+        if !wrap {
+            #[cfg(debug_assertions)]
+            if self.shots.is_some() {
+                return btn.into();
+            }
             p.tip(btn, full)
         } else {
             btn.into()

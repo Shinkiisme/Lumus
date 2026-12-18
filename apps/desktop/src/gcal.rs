@@ -959,6 +959,54 @@ mod desktop {
                     .into()
             }
         }
+        pub(crate) fn google_chip_compact(&self, p: Colors, e: &bridge::RowData) -> El<'static> {
+            let name = self
+                .google
+                .as_ref()
+                .map(|s| s.book.name(&e.calendar))
+                .unwrap_or_default();
+            let full = [
+                format!("{} {}", e.when(), e.title),
+                format!("{name} {}", e.location).trim().to_owned(),
+            ]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+            let one = format!("{} {}", e.when(), e.title);
+            let editable = self
+                .google
+                .as_ref()
+                .is_some_and(|s| s.calendar == e.calendar)
+                && e.mark.is_empty();
+            let color = if editable || !e.link.is_empty() {
+                p.blue
+            } else {
+                p.ink
+            };
+            let text = label(one, 12, color).wrapping(text::Wrapping::None);
+            let content = container(text).width(Fill).clip(true);
+            let msg = if editable {
+                Some(Msg::Google(Action::Edit(e.id.clone())))
+            } else if !e.link.is_empty() {
+                Some(Msg::Open(e.link.clone()))
+            } else {
+                None
+            };
+            let body: El<'static> = if let Some(msg) = msg {
+                p.btn(content, msg, CLEAR)
+                    .padding([3, 4])
+                    .width(Fill)
+                    .into()
+            } else {
+                container(content).padding([3, 4]).width(Fill).into()
+            };
+            #[cfg(debug_assertions)]
+            if self.shots.is_some() {
+                return body;
+            }
+            p.tip(body, full)
+        }
         pub(crate) fn google_section(&self, p: Colors, pad: u16) -> El<'static> {
             let sample = self.preview.then(|| State {
                 events: 42,

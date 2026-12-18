@@ -54,6 +54,13 @@ class SubjectStyleTest {
         assertEquals(0..24, computeHourSpan(listOf(block(0, 1500))))
     }
 
+    @Test fun weekHourStepFitsSingleScreenAndClampsExtremes() {
+        assertEquals(48f, computeHourStepDp(480f, 10), 0.01f)
+        assertEquals(32f, computeHourStepDp(448f, 14), 0.01f)
+        assertEquals(18f, computeHourStepDp(100f, 12), 0.01f)
+        assertEquals(56f, computeHourStepDp(900f, 10), 0.01f)
+    }
+
     @Test fun overlapsUseFirstFreeLane() {
         val a = block(420, 470)
         val b = block(420, 540)

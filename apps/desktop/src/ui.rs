@@ -158,6 +158,8 @@ enum Msg {
     PlannerDay(NaiveDate),
     PlannerToday,
     PlannerExams,
+    PlannerToggleDue,
+    PlannerScroll(f32, f32),
     Section(Section),
     SectionShortcut(Section),
     Group(Group),
@@ -299,6 +301,9 @@ struct App {
     planner: bool,
     // Work opened from the large calendar goes back to it when closed.
     planner_back: bool,
+    planner_due_expanded: bool,
+    planner_above: f32,
+    planner_below: f32,
     day: Option<NaiveDate>,
     query: String,
     suggestion: Option<usize>,
@@ -978,6 +983,9 @@ impl App {
                     .is_ok_and(|v| v == "week"),
             planner: false,
             planner_back: false,
+            planner_due_expanded: false,
+            planner_above: 0.,
+            planner_below: 0.,
             day: None,
             query: String::new(),
             suggestion: None,
@@ -2353,19 +2361,33 @@ impl App {
             Msg::ToggleMonth => self.show_month = !self.show_month,
             Msg::CalendarView(week) => {
                 self.calendar_week = week;
+                self.planner_due_expanded = false;
+                self.planner_above = 0.;
+                self.planner_below = 0.;
                 self.save_setting(
                     platform::config_dir().join("calendar-view"),
                     if week { "week" } else { "month" },
                 );
             }
-            Msg::Planner => return self.capture(Overlay::Calendar),
+            Msg::Planner => {
+                self.planner_due_expanded = false;
+                self.planner_above = 0.;
+                self.planner_below = 0.;
+                return self.capture(Overlay::Calendar);
+            }
             Msg::PlannerToday => {
                 self.calendar_date = self.now.date();
                 self.day = None;
+                self.planner_due_expanded = false;
+                self.planner_above = 0.;
+                self.planner_below = 0.;
                 self.animate(Change::Calendar(0));
             }
             Msg::PlannerWeek(day) => {
                 self.calendar_date = day;
+                self.planner_due_expanded = false;
+                self.planner_above = 0.;
+                self.planner_below = 0.;
                 if !self.calendar_week {
                     return self.update(Msg::CalendarView(true));
                 }
@@ -2385,6 +2407,15 @@ impl App {
                 let close = self.update(Msg::Close);
                 return Task::batch([close, self.update(Msg::Section(EXAMS))]);
             }
+            Msg::PlannerToggleDue => {
+                self.planner_due_expanded = !self.planner_due_expanded;
+                self.planner_above = 0.;
+                self.planner_below = 0.;
+            }
+            Msg::PlannerScroll(above, below) => {
+                self.planner_above = above;
+                self.planner_below = below;
+            }
             Msg::Shift(n) => {
                 let next = if self.week_mode() {
                     self.calendar_date
@@ -2402,6 +2433,9 @@ impl App {
                         m
                     };
                     self.day = None;
+                    self.planner_due_expanded = false;
+                    self.planner_above = 0.;
+                    self.planner_below = 0.;
                 }
             }
             Msg::School(action) => return self.school_action(action),
@@ -2548,6 +2582,9 @@ impl App {
     fn clear_popup(&mut self) {
         self.planner = false;
         self.planner_back = false;
+        self.planner_due_expanded = false;
+        self.planner_above = 0.;
+        self.planner_below = 0.;
         self.google_draft = None;
         self.frost = None;
         self.reading = None;
@@ -6657,6 +6694,22 @@ mod tests {
         let _ = app.update(Msg::PlannerToday);
         assert_eq!(app.calendar_date, app.now.date());
         assert_eq!(app.day, None);
+    }
+
+    #[test]
+    fn planner_due_toggle_expands_and_resets() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Planner);
+        assert!(!app.planner_due_expanded);
+        let _ = app.update(Msg::PlannerToggleDue);
+        assert!(app.planner_due_expanded);
+        let _ = app.update(Msg::Shift(1));
+        assert!(!app.planner_due_expanded);
+        let _ = app.update(Msg::PlannerToggleDue);
+        assert!(app.planner_due_expanded);
+        let _ = app.update(Msg::Close);
+        let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(FADE)));
+        assert!(!app.planner_due_expanded);
     }
 
     #[test]

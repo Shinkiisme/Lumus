@@ -71,6 +71,9 @@ fun computeHourSpan(blocks: List<TimetableBlock>): IntRange {
     return from.coerceIn(0, 7)..to.coerceIn(17, 24)
 }
 
+fun computeHourStepDp(availableHeightDp: Float, hourCount: Int): Float =
+    (availableHeightDp / hourCount.coerceAtLeast(1)).coerceIn(18f, 56f)
+
 fun assignLanes(blocks: List<TimetableBlock>): List<List<TimetableBlock>> {
     val lanes = mutableListOf<MutableList<TimetableBlock>>()
     for (block in blocks.sortedWith(compareBy({ it.startMinute }, { it.endMinute }))) {
