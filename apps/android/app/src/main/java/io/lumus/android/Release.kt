@@ -44,7 +44,7 @@ fun latestAndroidRelease(releasesJson: String): Pair<String, String?>? {
             .mapNotNull { name -> androidAsset.matchEntire(name)?.groupValues?.get(1) }
             .filter { parseVersion(it) != null }
             .firstOrNull() ?: continue
-        val url = obj.optString("html_url").takeIf { it.contains("/releases/tag/") }
+        val url = obj.optString("html_url").takeIf { it.startsWith("$RELEASES_PAGE/tag/") }
         if (best == null || isNewer(version, best.first)) {
             best = version to url
         }

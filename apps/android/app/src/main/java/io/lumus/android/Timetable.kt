@@ -43,6 +43,16 @@ import uniffi.lumus_core.LessonInfo
 import uniffi.lumus_core.portalScript
 
 private const val PORTAL = "https://new-portal4.hcmus.edu.vn"
+
+/** Same rule as the desktop's lumus-portal: the school's https pages and Google's reCAPTCHA frame, nothing else. */
+fun allowedPortalUrl(raw: String): Boolean {
+    if (raw == "about:blank") return true
+    val url = runCatching { java.net.URI(raw) }.getOrNull() ?: return false
+    val host = url.host?.lowercase() ?: return false
+    return url.scheme == "https" && url.rawUserInfo == null &&
+        (host == "hcmus.edu.vn" || host.endsWith(".hcmus.edu.vn") ||
+            (host in setOf("www.google.com", "www.recaptcha.net") && (url.rawPath ?: "").startsWith("/recaptcha/")))
+}
 // Two schedules of a term are a few dozen rows; anything far larger is not from the Portal page.
 private const val LIMIT = 2 shl 20
 
@@ -200,7 +210,7 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
                         }
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
-                                req.url.scheme != "https"
+                                !allowedPortalUrl(req.url.toString())
 
                             override fun onPageFinished(view: WebView, url: String) {
                                 if (!done && url.startsWith("$PORTAL/")) {

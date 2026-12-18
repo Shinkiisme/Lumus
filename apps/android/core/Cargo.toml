@@ -16,7 +16,7 @@ required-features = ["uniffi/cli"]
 
 [dependencies]
 base64 = "0.22"
-calamine = { version = "0.31", features = ["dates"] }
+calamine = { version = "0.40", features = ["dates"] }
 chrono = { version = "0.4", features = ["serde"] }
 getrandom = "0.4"
 md5 = "0.8"

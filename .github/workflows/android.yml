@@ -48,6 +48,11 @@ jobs:
           cargo +stable fmt --check
           cargo +stable clippy --locked --all-targets -- -D warnings
           cargo +stable test --locked
+      - name: Check Android Rust dependencies for known vulnerabilities
+        working-directory: apps/android/core
+        run: |
+          cargo +stable install cargo-audit --locked
+          cargo audit
       - name: Prepare signing keystore
         if: inputs.sign
         env:
