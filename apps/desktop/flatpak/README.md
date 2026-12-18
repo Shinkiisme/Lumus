@@ -21,7 +21,7 @@ Không có `--filesystem=*`. Đăng nhập lưu qua portal Secret (tệp riêng 
 - Ẩn nút Gỡ Lumus: Flatpak lo việc gỡ (`flatpak uninstall --delete-data io.github.Shinkiisme.Lumus`). Mục Tự kiểm tra bản mới vẫn bật, vì cài từ file `.flatpak` thì Flatpak không tự cập nhật.
 - Ổ cắm và khoá nằm ở `$XDG_RUNTIME_DIR/app/io.github.Shinkiisme.Lumus`, thư mục duy nhất các lần chạy của cùng một gói dùng chung.
 - Cấu hình MCP trong Cài đặt dùng `flatpak run io.github.Shinkiisme.Lumus --mcp`.
-- Bản dựng trên Flathub không có khoá OAuth, nên Google Calendar bị ẩn.
+- Có Google Calendar khi CI dựng với secret `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`; dựng trên máy không có khoá thì mục này bị ẩn.
 
 ## Dựng thử
 
@@ -41,10 +41,6 @@ flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest io.githu
 
 Tạo bản `.flatpak` để chia sẻ: thêm `--repo=repo` rồi `flatpak build-bundle repo Lumus-Linux.flatpak io.github.Shinkiisme.Lumus`. CI làm việc này trong `.github/workflows/flatpak.yml` và đính kèm vào bản phát hành.
 
-## Đăng lên Flathub (chưa làm)
+## Flathub
 
-1. Đẩy tag phát hành, rồi trong manifest đổi nguồn `lumus` từ `type: dir` sang `type: git` với `url` và `tag`/`commit` của tag đó, `path` thành thư mục `apps/desktop` (Flathub cần nguồn tải được, không dùng đường dẫn máy).
-2. Chạy lại `./generate-sources.sh` với `Cargo.lock` của tag, kiểm tra `flatpak-builder-lint` (hai lệnh trên) và `--no-lint` không còn lỗi.
-3. Fork `https://github.com/flathub/flathub`, tạo nhánh từ `new-pr`, thêm `io.github.Shinkiisme.Lumus.yml`, `cargo-sources.json` (metainfo và desktop lấy từ kho nguồn), mở PR vào nhánh `new-pr` theo <https://docs.flathub.org/docs/for-app-authors/submission>.
-4. Xác minh id: đăng nhập Flathub bằng tài khoản GitHub sở hữu repo `Shinkiisme/Lumus`, vào Developer Portal, chọn app, bấm Verification. Id theo GitHub nên không cần tên miền. Chỉ bản Flatpak dùng id này; bản tar.gz, Windows và macOS vẫn là `io.lumus.Desktop` (xem `app_id()` trong `src/main.rs`).
-5. Giải thích với người duyệt vì sao cần `--talk-name=org.freedesktop.Notifications` và `--share=network`.
+Lumus không đăng lên Flathub. Bản Flatpak chỉ phát hành dưới dạng tệp `Lumus-Linux.flatpak` trên trang Releases, và Lumus tự báo khi có bản mới.

@@ -43,7 +43,8 @@ Từ phiên bản 0.6.1, ứng dụng dùng tên Lumus cho tệp chạy, thư m�
 |---|---|---|
 | **Windows 10/11 64-bit** | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) | Không cần quyền quản trị |
 | **macOS 12+ (chip Apple)** | Lệnh Terminal bên dưới (nên dùng), hoặc [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
-| **Linux x86_64** | [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 39, Arch) và GLib; không cần cài thêm gì. WebKitGTK 4.1 chỉ cho cửa sổ Portal |
+| **Linux x86_64, có Flatpak** | [Lumus-Linux.flatpak](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux.flatpak) | Mọi bản Linux có Flatpak (Fedora, Mint, Pop!_OS…); kèm sẵn Portal, đọc PDF và nhận dạng chữ |
+| **Linux x86_64, không Flatpak** | Lệnh cài bên dưới, hoặc [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 39, Arch). Portal cần WebKitGTK 4.1, đọc PDF cần Poppler, ảnh scan cần Tesseract |
 | **Android 8.0+** | [lumus-android-0.1.0-arm64-v8a.apk](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.1.0/lumus-android-0.1.0-arm64-v8a.apk) | Điện thoại 64-bit ARM ([bản x86_64 trên Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.1.0)) |
 
 **Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
@@ -369,7 +370,7 @@ cargo run --locked --bin lumus                # chạy thật
 cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
 ```
 
-Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/Lumus/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
+Mỗi lần đẩy lên `main`, GitHub Actions chạy kiểm thử, Clippy và build cho Linux, Windows và macOS. Để phát hành: chạy `./release.sh` (hoặc `./release.sh X.Y.Z`). Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow **Release** build cả ba hệ điều hành cùng bản Flatpak và đăng bộ cài lên [Releases](https://github.com/Shinkiisme/Lumus/releases). Chi tiết kiến trúc, đăng nhập và giới hạn: [apps/desktop/README.md](apps/desktop/README.md).
 
 Trong `apps/android` (và `apps/android/core` cho lõi Rust):
 
