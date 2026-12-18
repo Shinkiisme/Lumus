@@ -17,6 +17,15 @@
         ],
         "createdAt": "2026-12-16T14:54:15.943Z",
         "reason": "Codex verified the dialog assigns image.src before showModal and all six screenshots decode at three viewport sizes."
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-18T19:40:43.780Z",
+        "reason": "Agent review in Chromium: across 32 widths (320–1920px), the full-width sections and disclosures inset their text through inner wrappers and summaries. The video fills the dialog and its title and caption have 20px horizontal padding or margin. The static parser reports the outer wrappers."
       }
     ]
   }
