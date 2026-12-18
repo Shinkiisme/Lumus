@@ -58,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus Android __VERSION__** làm mới toàn bộ giao diện, bổ sung lưới lịch tuần theo giờ gọn trọn một màn hình 7 ngày (chạm ngày để xem chi tiết), hiển thị sớm tin trường kèm hiệu ứng mờ hai đầu cuộn, tách Tài khoản và Tài liệu đã tải thành trang riêng trong Cài đặt, hỗ trợ nguồn công khai CTĐA (`ctda.hcmus.edu.vn`), thêm công tắc đồng bộ từng nhóm Google Calendar và dọn bỏ hai lựa chọn cũ Chất lượng cao và Việt – Pháp.
+            **Lumus Android __VERSION__** bổ sung hệ thống chuyển động Material & Porcelain Deck xuyên suốt ứng dụng, sửa lỗi nút pill chớp tối khi chuyển, thêm hiệu ứng mở đầu logo Lumus cho màn giới thiệu lần đầu và splash khởi động nhanh không chớp màn hình đen/không giật, tự động tôn trọng chế độ giảm chuyển động của Android.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 

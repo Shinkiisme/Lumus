@@ -322,15 +322,14 @@ impl ColdSplash {
             .height(logo_size)
             .filter_method(image::FilterMethod::Linear)
             .opacity(alpha);
-        let wordmark = container(
-            label("Lumus", 24, p.ink.scale_alpha(st.wordmark_alpha * alpha)).font(BOLD),
-        )
-        .padding(padding::top(6. + st.wordmark_shift * 8.));
+        let wordmark =
+            container(label("Lumus", 24, p.ink.scale_alpha(st.wordmark_alpha * alpha)).font(BOLD))
+                .padding(padding::top(6. + st.wordmark_shift * 8.));
         let body = column![mark, wordmark].align_x(Center);
         let backdrop = container(body)
             .center(Fill)
             .style(move |_| panel(p.paper.scale_alpha(alpha), 0));
-        opaque(mouse_area(backdrop).on_press(Msg::DismissSplash)).into()
+        opaque(mouse_area(backdrop).on_press(Msg::DismissSplash))
     }
 }
 
@@ -409,7 +408,10 @@ mod tests {
         assert_eq!(sweeping.base, 1.);
         assert!(sweeping.sheen > 0.1 && sweeping.sheen < 0.9);
         let end = stage(1.);
-        assert_eq!((end.badge_scale, end.badge_alpha, end.wordmark_alpha), (1., 1., 1.));
+        assert_eq!(
+            (end.badge_scale, end.badge_alpha, end.wordmark_alpha),
+            (1., 1., 1.)
+        );
     }
 
     #[test]
@@ -439,7 +441,11 @@ mod tests {
         assert_eq!((*width, *height), (SPRITE, SPRITE));
         let center_idx = ((SPRITE / 2) * SPRITE + (SPRITE / 2)) as usize * 4;
         // Center pixel sits on the white middle bar.
-        assert!(pixels[center_idx] > 230 && pixels[center_idx + 1] > 230 && pixels[center_idx + 2] > 230);
+        assert!(
+            pixels[center_idx] > 230
+                && pixels[center_idx + 1] > 230
+                && pixels[center_idx + 2] > 230
+        );
         assert_eq!(pixels[center_idx + 3], 255);
         let a = settled_logo(false, true);
         let b = settled_logo(false, true);

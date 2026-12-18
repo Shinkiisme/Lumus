@@ -45,7 +45,7 @@ Từ phiên bản 0.6.1, ứng dụng dùng tên Lumus cho tệp chạy, thư m�
 | **macOS 12+ (chip Apple)** | Lệnh Terminal bên dưới (nên dùng), hoặc [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
 | **Linux x86_64, có Flatpak** | [Lumus-Linux.flatpak](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux.flatpak) | Mọi bản Linux có Flatpak (Fedora, Mint, Pop!_OS…); kèm sẵn Portal, đọc PDF và nhận dạng chữ |
 | **Linux x86_64, không Flatpak** | Lệnh cài bên dưới, hoặc [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 39, Arch). Portal cần WebKitGTK 4.1, đọc PDF cần Poppler, ảnh scan cần Tesseract |
-| **Android 8.0+** | [lumus-android-0.2.0-arm64-v8a.apk](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.2.0/lumus-android-0.2.0-arm64-v8a.apk) | Điện thoại 64-bit ARM ([bản x86_64 trên Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.2.0)) |
+| **Android 8.0+** | [lumus-android-0.2.1-arm64-v8a.apk](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.2.1/lumus-android-0.2.1-arm64-v8a.apk) | Điện thoại 64-bit ARM ([bản x86_64 trên Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.2.1)) |
 
 **Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 
@@ -67,7 +67,7 @@ Hoặc dùng Flatpak, chạy được trên mọi bản Linux, kèm sẵn WebKit
 
 Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Máy không cần cài thêm gói nào: đăng nhập dùng Secret Service qua D-Bus (không có thì lưu trong tệp riêng của bạn), thông báo gửi thẳng qua D-Bus, nhắc hạn dùng systemd timer hoặc mục tự khởi động nếu máy không có systemd. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu WebKitGTK thì chỉ cửa sổ Portal bị tắt, script in một lệnh cài cho Arch, Fedora, Ubuntu và Debian; thiếu Poppler hoặc Tesseract thì app vẫn chạy. Nếu đã tải `Lumus-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
 
-**Android:** tải `lumus-android-0.2.0-arm64-v8a.apk` (cho đa số điện thoại) hoặc `lumus-android-0.2.0-x86_64.apk` (cho trình giả lập/máy x86_64) từ [Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.2.0) rồi mở tệp để cài. Bản phát hành chưa lên Google Play nên lần đầu cần bật cho phép cài ứng dụng từ nguồn này. Nếu máy đang cài bản debug thử nghiệm, hãy gỡ bản cũ trước vì khác chữ ký.
+**Android:** tải `lumus-android-0.2.1-arm64-v8a.apk` (cho đa số điện thoại) hoặc `lumus-android-0.2.1-x86_64.apk` (cho trình giả lập/máy x86_64) từ [Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.2.1) rồi mở tệp để cài. Bản phát hành chưa lên Google Play nên lần đầu cần bật cho phép cài ứng dụng từ nguồn này. Nếu máy đang cài bản debug thử nghiệm, hãy gỡ bản cũ trước vì khác chữ ký.
 
 <details>
 <summary><b>Build từ mã nguồn (Linux)</b></summary>
@@ -132,7 +132,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 ## Android
 
-Bản Android hiện phát hành tại [android-v0.2.0](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.2.0), dùng chung lõi Rust với bản máy tính. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
+Bản Android hiện phát hành tại [android-v0.2.1](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.2.1), dùng chung lõi Rust với bản máy tính. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
 
 <table>
   <tr>

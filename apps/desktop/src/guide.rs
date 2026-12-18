@@ -923,10 +923,9 @@ impl App {
                     .filter_method(image::FilterMethod::Linear),
             ]
             .align_y(Center);
-            let word = container(
-                label("Lumus", 14, p.blue.scale_alpha(st.wordmark_alpha)).font(BOLD),
-            )
-            .padding(padding::top(st.wordmark_shift * 6.));
+            let word =
+                container(label("Lumus", 14, p.blue.scale_alpha(st.wordmark_alpha)).font(BOLD))
+                    .padding(padding::top(st.wordmark_shift * 6.));
             column![
                 column![hero, word].spacing(2),
                 label(title, if short { 22 } else { 28 }, c.ink).font(BOLD),
