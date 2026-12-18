@@ -11,12 +11,13 @@ Gói chạy trong sandbox trên mọi bản Linux, kèm sẵn WebKitGTK (từ ru
 | `--device=dri` | Vẽ bằng GPU (Vulkan/GL) cho cửa sổ và Portal. |
 | `--share=network` | Gọi Courses, trang trường, Google Calendar. |
 | `--talk-name=org.freedesktop.Notifications` | Popup nhắc hạn gửi thẳng tới daemon thông báo để bấm vào mở được Lumus (portal Notification chưa đủ cho việc này). |
+| `--own-name=io.lumus.Login` | Lần đăng nhập đang chờ giữ tên D-Bus này, trùng tên bản tar.gz dùng. Nhờ vậy mã đăng nhập từ trình duyệt tới đúng Lumus đang chờ dù máy cài cả hai bản. |
 
 Không có `--filesystem=*`. Đăng nhập lưu qua portal Secret (tệp riêng 0600 trong `~/.var/app/io.github.Shinkiisme.Lumus` nếu không có), chọn tệp nộp bài qua portal FileChooser (`rfd`), mở liên kết và PDF qua portal OpenURI (GIO tự dùng trong sandbox), nhắc hạn nền qua portal Background (`RequestBackground` với `autostart` và `lumus --remind-loop`).
 
 ## Khác bản thường
 
-- Liên kết đăng nhập `lumus://` và `moodlemobile://` do tệp desktop đã xuất (`MimeType`) nhận; Lumus không đăng ký thêm lúc chạy. Lần đầu trình duyệt có thể hỏi mở bằng ứng dụng nào, hãy chọn Lumus.
+- Liên kết đăng nhập `lumus://` và `moodlemobile://` do tệp desktop đã xuất (`MimeType`) nhận; Lumus không đăng ký thêm lúc chạy. Bản đó chuyển liên kết qua D-Bus tới `io.lumus.Login`, nên nếu bản tar.gz đang giữ liên kết thì mã vẫn tới được bản Flatpak, và ngược lại. Lần đầu trình duyệt có thể hỏi mở bằng ứng dụng nào, hãy chọn Lumus.
 - Ẩn nút Gỡ Lumus và mục Tự kiểm tra bản mới: Flatpak lo cập nhật và gỡ (`flatpak uninstall --delete-data io.github.Shinkiisme.Lumus`).
 - Ổ cắm và khoá nằm ở `$XDG_RUNTIME_DIR/app/io.github.Shinkiisme.Lumus`, thư mục duy nhất các lần chạy của cùng một gói dùng chung.
 - Cấu hình MCP trong Cài đặt dùng `flatpak run io.github.Shinkiisme.Lumus --mcp`.

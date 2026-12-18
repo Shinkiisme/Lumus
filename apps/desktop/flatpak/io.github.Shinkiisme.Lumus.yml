@@ -18,6 +18,9 @@ finish-args:
   - --share=network
   # Reminder popups are sent straight to the notification daemon so a click can open Lumus.
   - --talk-name=org.freedesktop.Notifications
+  # The sign-in waits under this name, the one the tar.gz build uses too, so the token from the
+  # browser reaches whichever Lumus is waiting when both are installed.
+  - --own-name=io.lumus.Login
   # Where the Tesseract models are installed, for tools run from outside Lumus.
   - --env=TESSDATA_PREFIX=/app/share/tessdata
   # Nothing else: logins go through the secret portal, files through the file chooser portal,

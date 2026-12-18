@@ -377,12 +377,13 @@ fn register_handler(scheme: &str) -> Result<()> {
     let filename = format!("{APP}.desktop");
     let dir = glib::user_data_dir().join("applications");
     let path = dir.join(&filename);
-    let current = gio::AppInfo::default_for_uri_scheme(scheme);
-    if current.is_some_and(|info| {
-        info.id().as_deref() != Some(filename.as_str())
-            && info.id().as_deref() != Some("io.courseflow.Login.desktop")
-    }) {
-        return Err(TAKEN);
+    let current = gio::AppInfo::default_for_uri_scheme(scheme).and_then(|info| info.id());
+    match current.as_deref() {
+        None | Some("io.courseflow.Login.desktop") => (),
+        Some(id) if id == filename => (),
+        // A Flatpak Lumus owns it, and its `lumus <link>` forwards the link here.
+        Some(id) if id.strip_suffix(".desktop") == Some(crate::FLATPAK_ID) => return Ok(()),
+        Some(_) => return Err(TAKEN),
     }
     let entry = format!(
         "[Desktop Entry]\nType=Application\nName=Lumus\nNoDisplay=true\nDBusActivatable=true\nExec={} launch {APP} %u\nMimeType=x-scheme-handler/lumus;x-scheme-handler/moodlemobile;\n",
@@ -422,67 +423,34 @@ fn login_page(site: Site) -> Result<(String, String)> {
     Ok((url, expected.to_string()))
 }
 
-fn login_socket() -> std::path::PathBuf {
-    runtime().join("login.sock")
-}
-
-// In a Flatpak the exported desktop file owns the scheme and the browser starts a second
-// `lumus <link>`; that one hands the link over this socket to the sign-in waiting here.
-fn browser_sandboxed(site: Site) -> Result<String> {
-    let path = login_socket();
-    let _ = ensure_dir(&runtime());
-    if UnixStream::connect(&path).is_ok() {
-        return Err(LOGIN_BUSY);
-    }
-    let _ = fs::remove_file(&path);
-    let listener = UnixListener::bind(&path).map_err(|_| LOGIN_BUSY)?;
-    listener.set_nonblocking(true).map_err(|_| LOGIN_BUSY)?;
-    let (url, expected) = login_page(site)?;
-    println!(
-        "Đăng nhập trên Courses {} và cho phép mở Lumus. Chờ tối đa 3 phút…",
-        site.name
-    );
-    let opened = open_url(&url);
-    let start = std::time::Instant::now();
-    let mut token = None;
-    while opened.is_ok() && token.is_none() && start.elapsed() < Duration::from_secs(180) {
-        match listener.accept() {
-            Ok((mut stream, _)) if same_uid(&stream) => {
-                let _ = stream.set_nonblocking(false);
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-                let mut link = String::new();
-                if (&mut stream).take(2100).read_to_string(&mut link).is_ok() {
-                    token = crate::login::callback(&link, site.scheme, &expected);
-                }
-            }
-            Ok(_) => (),
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
-        }
-    }
-    let _ = fs::remove_file(&path);
-    opened?;
-    token.ok_or(LOGIN_TIMEOUT)
-}
-
-// `lumus lumus://token=…`, started by the browser: pass the link to the sign-in that is waiting.
+// `lumus lumus://token=…`, started by the browser in a Flatpak: pass the link to whichever Lumus
+// waits under the shared name, so a Flatpak and a tar.gz install on one machine both receive it.
 pub fn hand_over(link: &str) -> Result<()> {
-    let mut waiting = UnixStream::connect(login_socket()).map_err(
-        |_| "Không có lần đăng nhập nào đang chờ. Hãy bấm đăng nhập trong Lumus rồi thử lại.",
-    )?;
-    waiting.write_all(link.as_bytes()).map_err(|_| LOGIN_BUSY)
+    let app = gio::Application::new(Some(APP), gio::ApplicationFlags::HANDLES_OPEN);
+    app.register(None::<&gio::Cancellable>)
+        .map_err(|_| REG_ERROR)?;
+    if !app.is_remote() {
+        return Err("Không có lần đăng nhập nào đang chờ. Hãy bấm đăng nhập trong Lumus rồi thử lại.");
+    }
+    app.open(&[gio::File::for_uri(link)], "");
+    // The open call is queued on the bus; send it before this process exits.
+    app.dbus_connection()
+        .ok_or(LOGIN_BUSY)?
+        .flush_sync(None::<&gio::Cancellable>)
+        .map_err(|_| LOGIN_BUSY)
 }
 
 pub fn browser(site: Site) -> Result<String> {
-    if crate::flatpak() {
-        return browser_sandboxed(site);
-    }
     let app = gio::Application::new(Some(APP), gio::ApplicationFlags::HANDLES_OPEN);
     app.register(None::<&gio::Cancellable>)
         .map_err(|_| REG_ERROR)?;
     if app.is_remote() || app.dbus_connection().is_none() {
         return Err(LOGIN_BUSY);
     }
-    register_handler(site.scheme)?;
+    // In a Flatpak the exported desktop file owns the scheme and its `lumus <link>` forwards here.
+    if !crate::flatpak() {
+        register_handler(site.scheme)?;
+    }
     let (url, expected) = login_page(site)?;
     let result = Rc::new(RefCell::new(None));
     let received = result.clone();
