@@ -158,7 +158,7 @@ mod tests {
                 .unwrap();
             let out = r.send(all()).unwrap();
             assert!(out.status.is_none());
-            assert!(out.message.contains("Không gửi lên Courses"));
+            assert!(out.message.contains("Chưa có gì được gửi lên Courses"));
         }
     }
 
