@@ -72,9 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus __VERSION__** sửa ô CAPTCHA không hiện khi mở Portal trên Linux và macOS, và đồng bộ lịch Google không còn để lại sự kiện cũ hay mất bản đang sửa khi gặp lỗi. Lịch thi được tách theo học kỳ.
-
-            Khi bắt đầu, Lumus hỏi thêm ngành của bạn (có thể bỏ qua). Cài đặt gọn trong một màn hình, không còn thanh cuộn. Khi đang đồng bộ, chờ đăng nhập hay mở Portal sẽ có biểu tượng đang tải. Các thông báo lỗi được viết lại cho dễ hiểu.
+            **Lumus __VERSION__** vá lỗ hổng trong thư viện đọc tệp Excel: một tệp lịch thi bị làm hỏng có thể khiến Lumus thoát đột ngột hoặc dùng hết bộ nhớ. Giao diện và dữ liệu không đổi.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 

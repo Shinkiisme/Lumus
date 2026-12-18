@@ -58,7 +58,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus Android __VERSION__** đã ký phát hành trực tiếp. Gỡ bản cài đặt debug/unsigned cũ (nếu có) trước khi cài bản chính thức vì khác chữ ký.
+            **Lumus Android __VERSION__** vá lỗ hổng trong thư viện đọc tệp Excel, giữ cửa sổ Portal trong trang của trường và khung CAPTCHA, và mang theo các bản sửa của bản máy tính: đồng bộ Google Calendar không còn để lại sự kiện cũ, lịch thi tách theo học kỳ, thông báo lỗi dễ hiểu hơn.
+
+            Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
             - `lumus-android-__VERSION__-arm64-v8a.apk`: cho đa số điện thoại Android hiện nay.
             - `lumus-android-__VERSION__-x86_64.apk`: cho trình giả lập hoặc thiết bị x86_64.
