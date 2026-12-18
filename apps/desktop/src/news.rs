@@ -525,20 +525,6 @@ const ESTIMATED_ROW_H: f32 = 88.0;
 const OVERSCAN_PX: f32 = 560.0;
 #[cfg(not(lumus_mobile))]
 const DEFAULT_HEADER_H: f32 = 160.0;
-#[cfg(not(lumus_mobile))]
-const TOP_SPACER_KEY: u64 = 0;
-#[cfg(not(lumus_mobile))]
-const BOTTOM_SPACER_KEY: u64 = 1;
-
-#[cfg(not(lumus_mobile))]
-fn row_key(link: &str) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for &b in link.as_bytes() {
-        hash ^= u64::from(b);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash.max(2)
-}
 
 #[cfg(not(lumus_mobile))]
 #[derive(Clone)]
@@ -1578,9 +1564,8 @@ impl App {
                 OVERSCAN_PX,
                 |i| state.row_height(&posts[i].0.link),
             );
-            let mut windowed: Vec<(u64, El<'_>)> =
-                Vec::with_capacity(win.end.saturating_sub(win.start) + 2);
-            windowed.push((TOP_SPACER_KEY, space().height(win.top_spacer).into()));
+            let mut rendered_rows: Vec<El<'_>> =
+                Vec::with_capacity(win.end.saturating_sub(win.start));
             for (i, (post, reason, cached_reason)) in
                 posts.iter().enumerate().take(win.end).skip(win.start)
             {
@@ -1696,20 +1681,35 @@ impl App {
                 let slot = container(slot)
                     .width(Fill)
                     .padding(padding::bottom(if i + 1 < shown { 8 } else { 0 }));
-                let link = post.link.clone();
+                let link_show = post.link.clone();
+                let link_resize = post.link.clone();
                 let measured = widget::sensor(slot)
-                    .key(post.link.clone())
+                    .key_ref(post.link.as_str())
+                    .anticipate(1200.)
+                    .on_show(move |s| {
+                        Msg::News(Action::Measure {
+                            link: link_show.clone(),
+                            height: s.height,
+                        })
+                    })
                     .on_resize(move |s| {
                         Msg::News(Action::Measure {
-                            link: link.clone(),
+                            link: link_resize.clone(),
                             height: s.height,
                         })
                     });
-                windowed.push((row_key(&post.link), measured.into()));
+                rendered_rows.push(measured.into());
             }
-            windowed.push((BOTTOM_SPACER_KEY, space().height(win.bottom_spacer).into()));
-            let rows_col = widget::keyed_column(windowed).width(Fill).spacing(0);
-            list = list.push(rows_col);
+            let rows_col = Column::with_children(rendered_rows).width(Fill).spacing(0);
+            list = list.push(
+                column![
+                    space().height(win.top_spacer),
+                    rows_col,
+                    space().height(win.bottom_spacer),
+                ]
+                .width(Fill)
+                .spacing(0),
+            );
         }
         let at_end_of_loaded = shown == total;
         if !state.saved_only && shown > 0 {
@@ -3338,5 +3338,107 @@ mod tests {
         });
         app.news.reset_scroll();
         assert_eq!(app.news.scroll_y, 0.0);
+    }
+
+    #[test]
+    fn news_list_tree_diff_survives_scroll_growth_and_reset() {
+        use iced::advanced::widget::Tree;
+        use iced::advanced::widget::tree::{State as TreeState, Tag};
+
+        let row_sensor_sample: El<'_> = widget::sensor(space()).key_ref("k").into();
+        let row_sensor_tag = Tree::new(row_sensor_sample.as_widget()).tag;
+        let hdr_sensor_sample: El<'_> = widget::sensor(space()).into();
+        let hdr_sensor_tag = Tree::new(hdr_sensor_sample.as_widget()).tag;
+
+        fn check_tree(tree: &Tree, row_tag: Tag, hdr_tag: Tag, saw_row_sensor: &mut bool) {
+            if tree.tag != Tag::stateless() {
+                assert!(
+                    !matches!(tree.state, TreeState::None),
+                    "stateful tag {:?} paired with State::None",
+                    tree.tag
+                );
+            }
+            if tree.tag == row_tag || tree.tag == hdr_tag {
+                assert!(matches!(tree.state, TreeState::Some(_)));
+                if tree.tag == row_tag {
+                    *saw_row_sensor = true;
+                }
+            }
+            for child in &tree.children {
+                check_tree(child, row_tag, hdr_tag, saw_row_sensor);
+            }
+        }
+
+        let mut app = App::new(true).0;
+        let _ = app.update(Msg::Section(NEWS));
+        app.width = 960.;
+        app.height = 720.;
+        let all_posts: Vec<Post> = (0..60)
+            .map(|i| Post {
+                title: format!("Thông báo số {i}"),
+                link: format!("https://hcmus.edu.vn/post-{i}/"),
+                date: NaiveDate::from_ymd_opt(2026, 12, 18)
+                    .unwrap()
+                    .checked_sub_days(chrono::Days::new(i))
+                    .unwrap(),
+                origin: "hcmus".into(),
+                ..parse(SAMPLE).unwrap().remove(0)
+            })
+            .collect();
+        app.news.posts = all_posts.clone();
+        app.news.posts_rev = app.news.posts_rev.wrapping_add(1);
+        app.news.shown_limit = 20;
+
+        let mut tree = {
+            let el0: El<'_> = app.news_list(LIGHT, 1.0).into();
+            Tree::new(el0.as_widget())
+        };
+        let mut saw = false;
+        check_tree(&tree, row_sensor_tag, hdr_sensor_tag, &mut saw);
+        assert!(saw);
+
+        for limit in [21usize, 40, 60] {
+            app.news.shown_limit = limit;
+            {
+                let el: El<'_> = app.news_list(LIGHT, 1.0).into();
+                tree.diff(el.as_widget());
+            }
+            let mut saw = false;
+            check_tree(&tree, row_sensor_tag, hdr_sensor_tag, &mut saw);
+            assert!(saw);
+        }
+
+        for scroll_y in [0.0_f32, 800.0, 2500.0, 4000.0, 0.0] {
+            app.news.scroll_y = scroll_y;
+            {
+                let el: El<'_> = app.news_list(LIGHT, 1.0).into();
+                tree.diff(el.as_widget());
+            }
+            let mut saw = false;
+            check_tree(&tree, row_sensor_tag, hdr_sensor_tag, &mut saw);
+            assert!(saw);
+        }
+
+        // Emptying and restoring posts transitions cleanly through state_block without tag mismatch.
+        app.news.posts.clear();
+        app.news.posts_rev = app.news.posts_rev.wrapping_add(1);
+        {
+            let empty_el: El<'_> = app.news_list(LIGHT, 1.0).into();
+            tree.diff(empty_el.as_widget());
+        }
+        let mut saw = false;
+        check_tree(&tree, row_sensor_tag, hdr_sensor_tag, &mut saw);
+        assert!(!saw);
+
+        app.news.posts = all_posts;
+        app.news.posts_rev = app.news.posts_rev.wrapping_add(1);
+        app.news.reset_scroll();
+        {
+            let restored_el: El<'_> = app.news_list(LIGHT, 1.0).into();
+            tree.diff(restored_el.as_widget());
+        }
+        let mut saw = false;
+        check_tree(&tree, row_sensor_tag, hdr_sensor_tag, &mut saw);
+        assert!(saw);
     }
 }
