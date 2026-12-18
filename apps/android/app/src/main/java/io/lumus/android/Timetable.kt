@@ -104,7 +104,7 @@ fun LazyListScope.portalPrompt(ui: UiState, model: LumusModel) {
         if (ui.portalPhase == PortalPhase.Idle) {
             Banner("Chưa có thời khoá biểu cho học kỳ này.", "Lấy từ Portal", onAction = model::startPortal)
         } else {
-            Muted("Đang cập nhật thời khoá biểu…")
+            Muted("Đang cập nhật thời khoá biểu…", Modifier.padding(vertical = 8.dp))
         }
     }
 }

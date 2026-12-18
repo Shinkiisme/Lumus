@@ -98,7 +98,7 @@ private fun LazyListScope.signIn(ui: UiState, model: LumusModel) {
     val out = ui.sites.filter { !it.signedIn }
     if (out.isEmpty()) return
     item(key = "sign-in") {
-        GroupOf(out, Modifier.padding(top = 8.dp)) { site ->
+        GroupOf(out, Modifier.padding(vertical = 8.dp)) { site ->
             GroupRow("Courses ${site.name}", trailing = {
                 LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
             })
@@ -359,7 +359,7 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             signIn(ui, model)
             item("grouping") {
-                Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1; if (!ui.sample) app.deadlineGrouped = grouped })
+                Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1; if (!ui.sample) app.deadlineGrouped = grouped }, Modifier.padding(top = 4.dp))
             }
             item("status") { StatusFilters(upcoming, status) { status = it; if (!ui.sample) app.deadlineStatus = it } }
             if (list.isEmpty() && !ui.loading) {
