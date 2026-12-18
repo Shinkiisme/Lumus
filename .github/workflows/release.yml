@@ -72,9 +72,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus __VERSION__** khi cài đè trên Linux, tự dọn tiến trình thông báo, socket và liên kết `courseflow`, `moodlemobile` còn sót của bản CourseFlow cũ. Gỡ qua Cài đặt Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong Lumus xoá vĩnh viễn Lumus.app. Bài trên Courses và lịch trên Google vẫn được giữ.
+            **Lumus __VERSION__** sửa ô CAPTCHA không hiện khi mở Portal trên Linux và macOS, và đồng bộ lịch Google không còn để lại sự kiện cũ hay mất bản đang sửa khi gặp lỗi. Lịch thi được tách theo học kỳ.
 
-            Khi nâng cấp, Lumus dọn tác vụ nhắc CourseFlow cũ và chuyển hồ sơ nếu chưa có hồ sơ Lumus. Nếu có cả hai, chỉ các tệp cũ trùng đường dẫn và nội dung mới bị xoá. Trên macOS, hãy mở Lumus sau khi chép vào Applications.
+            Khi bắt đầu, Lumus hỏi thêm ngành của bạn (có thể bỏ qua). Cài đặt gọn trong một màn hình, không còn thanh cuộn. Khi đang đồng bộ, chờ đăng nhập hay mở Portal sẽ có biểu tượng đang tải. Các thông báo lỗi được viết lại cho dễ hiểu.
+
+            **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
             **Để cập nhật**, đóng Lumus và cài đè bản mới. Đừng gỡ trước nếu bạn muốn giữ đăng nhập, cài đặt và tài liệu đã tải.
 
