@@ -151,11 +151,7 @@ fn merge_preview_posts(existing: &mut Vec<Post>, incoming: Vec<Post>) {
 }
 
 // The desktop's Loaded step: newer posts replace their older copies, keeping the cached tail.
-fn loaded(
-    mobile: &mut MobileNews,
-    reset: bool,
-    result: Result<(Vec<Post>, sources::FeedCursor)>,
-) {
+fn loaded(mobile: &mut MobileNews, reset: bool, result: Result<(Vec<Post>, sources::FeedCursor)>) {
     let state = &mut mobile.state;
     state.loading = false;
     match result {
@@ -481,8 +477,8 @@ mod tests {
     use super::*;
 
     fn sample_post(title: &str, link: &str, days_ago: u64, origin: &str) -> Post {
-        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()
-            - chrono::Days::new(days_ago);
+        let day =
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 18).unwrap() - chrono::Days::new(days_ago);
         let words = words(title);
         Post {
             title: title.into(),

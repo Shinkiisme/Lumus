@@ -58,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus Android __VERSION__** vá lỗ hổng trong thư viện đọc tệp Excel, giữ cửa sổ Portal trong trang của trường và khung CAPTCHA, và mang theo các bản sửa của bản máy tính: đồng bộ Google Calendar không còn để lại sự kiện cũ, lịch thi tách theo học kỳ, thông báo lỗi dễ hiểu hơn.
+            **Lumus Android __VERSION__** làm mới toàn bộ giao diện, bổ sung lưới lịch tuần theo giờ gọn trọn một màn hình 7 ngày (chạm ngày để xem chi tiết), hiển thị sớm tin trường kèm hiệu ứng mờ hai đầu cuộn, tách Tài khoản và Tài liệu đã tải thành trang riêng trong Cài đặt, hỗ trợ nguồn công khai CTĐA (`ctda.hcmus.edu.vn`), thêm công tắc đồng bộ từng nhóm Google Calendar và dọn bỏ hai lựa chọn cũ Chất lượng cao và Việt – Pháp.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 

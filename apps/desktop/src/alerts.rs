@@ -101,7 +101,8 @@ impl Preferences {
                 .extend([Forum, News, Academic, Scholarship, Fees, Graduation]);
         }
         if m == Mode::Full {
-            self.flags.extend([AllStudents, Admin, Events, Jobs, General]);
+            self.flags
+                .extend([AllStudents, Admin, Events, Jobs, General]);
             self.task_hours.extend([1, 6, 72]);
             self.exam_hours.extend([168, 72]);
         }

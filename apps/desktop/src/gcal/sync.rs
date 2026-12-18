@@ -117,7 +117,10 @@ mod tests {
         };
         assert_eq!(s.kinds, SyncKinds::default());
         for (key, check) in [
-            ("lessons", &(|k: SyncKinds| k.lessons) as &dyn Fn(SyncKinds) -> bool),
+            (
+                "lessons",
+                &(|k: SyncKinds| k.lessons) as &dyn Fn(SyncKinds) -> bool,
+            ),
             ("exams", &|k: SyncKinds| k.exams),
             ("deadlines", &|k: SyncKinds| k.deadlines),
             ("personal", &|k: SyncKinds| k.personal),
