@@ -304,6 +304,7 @@ impl App {
                     ]
                     .spacing(8)
                     .padding([13, 14])
+                    .width(Fill)
                     .into()
                 ])
             ]
