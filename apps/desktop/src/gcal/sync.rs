@@ -8,6 +8,7 @@ mod tests {
         assert_eq!(s.calendar, "old");
         assert_eq!(s.subject_colors["A"], 2);
         assert_eq!(s.at, 12);
+        assert_eq!(s.kinds, SyncKinds::default());
         assert!(s.book.account.is_empty());
     }
     #[test]
@@ -107,6 +108,96 @@ mod tests {
         )
         .unwrap();
         assert_eq!(e.days_from("2024-02-29".parse().unwrap()).len(), 2);
+    }
+    #[test]
+    fn toggling_sync_kinds_persists_and_invalidates_digest() {
+        let mut s = State {
+            pushed: "abc".into(),
+            ..Default::default()
+        };
+        assert_eq!(s.kinds, SyncKinds::default());
+        for (key, check) in [
+            ("lessons", &(|k: SyncKinds| k.lessons) as &dyn Fn(SyncKinds) -> bool),
+            ("exams", &|k: SyncKinds| k.exams),
+            ("deadlines", &|k: SyncKinds| k.deadlines),
+            ("personal", &|k: SyncKinds| k.personal),
+        ] {
+            s.pushed = "abc".into();
+            assert!(edit(&mut s, &format!("kind:{key}")).unwrap());
+            assert!(!check(s.kinds));
+            assert!(s.pushed.is_empty());
+        }
+        assert!(edit(&mut s, "kind:unknown").is_err());
+        let encoded = serde_json::to_vec(&s).unwrap();
+        let decoded: State = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(decoded.kinds, s.kinds);
+    }
+    #[test]
+    fn manual_lesson_overlap_skips_matching_manual_event_only() {
+        let at = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").unwrap();
+        let mut lesson = Event::new(
+            "lesson|HDH",
+            "Hệ điều hành - CQ2024/21".into(),
+            9,
+            at("2026-12-21T07:30:00"),
+            at("2026-12-21T10:50:00"),
+        );
+        lesson.lesson = true;
+        let manual = |id: &str, title: &str, start: &str, end: &str, mark: &str| RowData {
+            id: id.into(),
+            title: title.into(),
+            start: start.into(),
+            end: end.into(),
+            mark: mark.into(),
+            ..Default::default()
+        };
+        let mut remote = BTreeMap::new();
+        remote.insert(
+            "other".into(),
+            manual(
+                "other",
+                "Họp nhóm",
+                "2026-12-21T08:00:00",
+                "2026-12-21T09:00:00",
+                "",
+            ),
+        );
+        remote.insert(
+            "allday".into(),
+            manual("allday", "Hệ điều hành", "2026-12-21", "2026-12-22", ""),
+        );
+        remote.insert(
+            "tagged".into(),
+            manual(
+                "tagged",
+                "Hệ điều hành",
+                "2026-12-21T07:30:00",
+                "2026-12-21T10:50:00",
+                "lumus-hash",
+            ),
+        );
+        remote.insert(
+            "disjoint".into(),
+            manual(
+                "disjoint",
+                "Hệ điều hành",
+                "2026-12-21T13:30:00",
+                "2026-12-21T16:00:00",
+                "",
+            ),
+        );
+        assert!(!manual_lesson_overlap(&remote, &lesson));
+        remote.insert(
+            "user_class".into(),
+            manual(
+                "user_class",
+                "Thực hành Hệ điều hành",
+                "2026-12-21T08:00:00",
+                "2026-12-21T10:00:00",
+                "",
+            ),
+        );
+        assert!(manual_lesson_overlap(&remote, &lesson));
     }
 }
 
@@ -427,6 +518,15 @@ pub(super) fn edit(s: &mut State, cmd: &str) -> Result<bool> {
         if let Some(task) = l.task {
             personal::google_update(task, &r.title, &r.end, r.deleted, r.done)?;
         }
+    } else if let Some(kind) = cmd.strip_prefix("kind:") {
+        match kind {
+            "lessons" => s.kinds.lessons = !s.kinds.lessons,
+            "exams" => s.kinds.exams = !s.kinds.exams,
+            "deadlines" => s.kinds.deadlines = !s.kinds.deadlines,
+            "personal" => s.kinds.personal = !s.kinds.personal,
+            _ => return Err(OFFLINE),
+        }
+        s.pushed.clear();
     } else if let Some(raw) = cmd.strip_prefix("event:") {
         let mut e: RowData = serde_json::from_str(raw).map_err(|_| OFFLINE)?;
         if e.id.is_empty() && (!e.etag.is_empty() || e.deleted) {
@@ -477,6 +577,45 @@ pub(super) fn edit(s: &mut State, cmd: &str) -> Result<bool> {
     Ok(true)
 }
 const DESCRIPTION: &str = "Lumus / Calendar v2";
+fn strip_class_code(name: &str) -> &str {
+    match name.rsplit_once(" - ") {
+        Some((course, class))
+            if !class.contains(' ') && class.chars().any(|c| c.is_ascii_digit()) =>
+        {
+            course
+        }
+        _ => name,
+    }
+}
+fn lesson_title_matches(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        strip_class_code(s)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    let na = norm(a);
+    let nb = norm(b);
+    !na.is_empty()
+        && !nb.is_empty()
+        && (na == nb
+            || (na.chars().count() >= 4 && nb.contains(&na))
+            || (nb.chars().count() >= 4 && na.contains(&nb)))
+}
+fn manual_lesson_overlap(remote: &BTreeMap<String, RowData>, e: &Event) -> bool {
+    let parse_dt = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").ok();
+    remote.values().any(|r| {
+        r.mark.is_empty()
+            && !r.deleted
+            && r.start.len() > 10
+            && r.end.len() > 10
+            && parse_dt(&r.start)
+                .zip(parse_dt(&r.end))
+                .is_some_and(|(rs, re)| rs < e.end && e.start < re)
+            && lesson_title_matches(&r.title, &e.summary)
+    })
+}
 pub(super) fn run(s: &mut State, token: &str, events: &[Event], cmd: &str) -> Result<()> {
     let api = Remote {
         http: crate::client()?,
@@ -581,15 +720,17 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         }
     }
     s.book.pending.retain(|_, p| p.mark.is_empty());
-    for (id, old) in &s.book.base {
-        if let Some(task) = old.task
-            && !tasks.iter().any(|i| i.id == task)
-            && personal::removed(task)?
-            && !old.deleted
-        {
-            let mut deletion = old.clone();
-            deletion.deleted = true;
-            s.book.pending.insert(id.clone(), deletion);
+    if s.kinds.personal {
+        for (id, old) in &s.book.base {
+            if let Some(task) = old.task
+                && !tasks.iter().any(|i| i.id == task)
+                && personal::removed(task)?
+                && !old.deleted
+            {
+                let mut deletion = old.clone();
+                deletion.deleted = true;
+                s.book.pending.insert(id.clone(), deletion);
+            }
         }
     }
 
@@ -597,10 +738,27 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
     // to an untagged event has no other durable source and must survive every retry.
 
     for e in events {
-        if e.retired {
-            if let Some(old) = s.book.base.get(&e.id)
-                && !old.mark.is_empty()
-                && !old.deleted
+        let retired = e.retired || (e.lesson && manual_lesson_overlap(&remote, e));
+        if retired {
+            let removable = s
+                .book
+                .base
+                .get(&e.id)
+                .filter(|old| !old.mark.is_empty() && old.task.is_none() && !old.deleted)
+                .or_else(|| {
+                    let expected_start = e.start.format("%Y-%m-%dT%H:%M:%S").to_string();
+                    let expected_end = e.end.format("%Y-%m-%dT%H:%M:%S").to_string();
+                    remote.get(&e.id).filter(|r| {
+                        !r.mark.is_empty()
+                            && r.task.is_none()
+                            && !r.deleted
+                            && r.mark == e.hash()
+                            && r.title == e.summary
+                            && r.start == expected_start
+                            && r.end == expected_end
+                    })
+                });
+            if let Some(old) = removable
                 && remote.contains_key(&e.id)
                 && !s.book.ignored.contains_key(&e.id)
             {
@@ -759,7 +917,8 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         if let Some(task) = e.task
             && event_id(&format!("due|{}|{task}", agenda::PERSONAL.key)) == id
         {
-            if !s.book.base.contains_key(&id)
+            if s.kinds.personal
+                && !s.book.base.contains_key(&id)
                 && !tasks.iter().any(|i| i.id == task)
                 && !personal::removed(task)?
                 && e.end.len() > 10
@@ -767,7 +926,7 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
                 personal::google_update(task, &e.title, &e.end, false, e.done)?;
                 s.book.base.insert(id, e);
             }
-        } else if e.mark.is_empty() || s.book.ignored.contains_key(&id) {
+        } else if e.task.is_none() && (e.mark.is_empty() || s.book.ignored.contains_key(&id)) {
             rows.push(e);
         }
     }

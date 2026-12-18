@@ -3,6 +3,7 @@
 use super::*;
 use chrono::{Days, NaiveTime};
 use iced::widget::{column, row};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -156,6 +157,31 @@ fn lanes(blocks: &[Block]) -> Vec<Vec<&Block>> {
     }
     lanes
 }
+const SUBJECT_LIGHT: [Color; 10] = [
+    color!(0x1d5fbf), // cobalt blue
+    color!(0x0d8a6a), // emerald teal
+    color!(0x7048c6), // violet
+    color!(0xb86b00), // amber ochre
+    color!(0x0284a8), // sky cyan
+    color!(0xb03a7e), // plum magenta
+    color!(0x4f8419), // moss green
+    color!(0x3f51b5), // indigo
+    color!(0xb4532a), // terracotta bronze
+    color!(0x3b7a8c), // steel teal
+];
+const SUBJECT_DARK: [Color; 10] = [
+    color!(0x7eb4ff),
+    color!(0x5ad6b2),
+    color!(0xb69bff),
+    color!(0xf2b65e),
+    color!(0x5ccbe8),
+    color!(0xea8fc4),
+    color!(0x9ed16b),
+    color!(0x92a0f8),
+    color!(0xe89c78),
+    color!(0x83bfd0),
+];
+
 // "Lập trình hướng đối tượng - CQ2024/21" reads as the course; the class code is noise here.
 fn short_name(name: &str) -> &str {
     match name.rsplit_once(" - ") {
@@ -166,6 +192,128 @@ fn short_name(name: &str) -> &str {
         }
         _ => name,
     }
+}
+fn subject_key(name: &str) -> String {
+    short_name(name).trim().to_lowercase()
+}
+fn subject_palette_keys(keys: BTreeSet<String>) -> BTreeMap<String, usize> {
+    keys.into_iter()
+        .enumerate()
+        .map(|(idx, key)| (key, idx % SUBJECT_LIGHT.len()))
+        .collect()
+}
+#[cfg(test)]
+fn subject_palette_from<'a>(names: impl IntoIterator<Item = &'a str>) -> BTreeMap<String, usize> {
+    let keys: BTreeSet<String> = names
+        .into_iter()
+        .map(subject_key)
+        .filter(|k| !k.is_empty())
+        .collect();
+    subject_palette_keys(keys)
+}
+fn subject_accent(p: Colors, palette: &BTreeMap<String, usize>, title: &str) -> Color {
+    let colors = if p.dark() {
+        &SUBJECT_DARK
+    } else {
+        &SUBJECT_LIGHT
+    };
+    let key = subject_key(title);
+    let idx = palette.get(&key).copied().unwrap_or_else(|| {
+        let mut hash = 2166136261u32;
+        for b in key.as_bytes() {
+            hash ^= u32::from(*b);
+            hash = hash.wrapping_mul(16777619);
+        }
+        hash as usize % colors.len()
+    });
+    colors[idx % colors.len()]
+}
+fn vn_base_upper(ch: char) -> char {
+    match ch {
+        'a' | 'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'A' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' => 'A',
+        'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ' => 'Ă',
+        'â' | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' | 'Â' | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'Â',
+        'đ' | 'Đ' => 'Đ',
+        'e' | 'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'E' | 'È' | 'É' | 'Ẻ' | 'Ẽ' | 'Ẹ' => 'E',
+        'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'Ê',
+        'i' | 'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'I' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'I',
+        'o' | 'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'O' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' => 'O',
+        'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ' => 'Ô',
+        'ơ' | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' | 'Ơ' | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => 'Ơ',
+        'u' | 'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'U' | 'Ù' | 'Ú' | 'Ủ' | 'Ũ' | 'Ụ' => 'U',
+        'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'Ư',
+        'y' | 'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Y' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'Y',
+        _ => ch.to_uppercase().next().unwrap_or(ch),
+    }
+}
+fn is_short_number_token(t: &str) -> bool {
+    let bytes = t.as_bytes();
+    if bytes.is_empty() || bytes.len() > 3 {
+        return false;
+    }
+    if bytes.iter().all(u8::is_ascii_digit) {
+        return true;
+    }
+    bytes.len() >= 2
+        && bytes[..bytes.len() - 1].iter().all(u8::is_ascii_digit)
+        && bytes[bytes.len() - 1].is_ascii_alphabetic()
+}
+fn abbrev_name(raw: &str) -> String {
+    let clean = short_name(raw).trim();
+    let tokens: Vec<&str> = clean
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let Some(&first) = tokens.first() else {
+        return String::new();
+    };
+    if tokens.len() == 1 {
+        return if first.chars().count() <= 5 {
+            first.to_owned()
+        } else {
+            first.chars().take(4).collect()
+        };
+    }
+    let last = *tokens.last().unwrap();
+    let (main_slice, suffix) = if is_short_number_token(last)
+        || matches!(last, "I" | "II" | "III" | "IV" | "V")
+    {
+        (&tokens[..tokens.len() - 1], Some(last))
+    } else {
+        (&tokens[..], None)
+    };
+    const CONNECTORS: [&str; 13] = [
+        "và", "của", "cho", "trong", "với", "về", "các", "từ", "and", "of", "for", "in", "to",
+    ];
+    let filtered: Vec<&str> = main_slice
+        .iter()
+        .copied()
+        .filter(|t| {
+            let lower = t.to_lowercase();
+            !CONNECTORS.contains(&lower.as_str())
+        })
+        .collect();
+    let chosen: &[&str] = if filtered.len() >= 2 {
+        &filtered
+    } else {
+        main_slice
+    };
+    let mut body = String::new();
+    for &t in chosen {
+        let len = t.chars().count();
+        if ((2..=4).contains(&len) && t.chars().all(|c| c.is_ascii_uppercase()))
+            || is_short_number_token(t)
+        {
+            body.push_str(t);
+        } else if let Some(ch) = t.chars().next() {
+            body.push(vn_base_upper(ch));
+        }
+    }
+    let mut out: String = body.chars().take(6).collect();
+    if let Some(s) = suffix {
+        out.push_str(s);
+    }
+    out
 }
 fn hours_of(t: NaiveTime) -> f32 {
     t.hour() as f32 + t.minute() as f32 / 60.
@@ -197,6 +345,38 @@ pub(super) fn week_title(start: NaiveDate) -> String {
 const SHORT: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
 impl App {
+    fn subject_palette<'b>(
+        &self,
+        ref_day: NaiveDate,
+        extra: impl IntoIterator<Item = &'b str>,
+    ) -> BTreeMap<String, usize> {
+        let win_start = ref_day - Days::new(45);
+        let win_end = ref_day + Days::new(45);
+        let mut keys = BTreeSet::new();
+        let insert = |keys: &mut BTreeSet<String>, name: &str| {
+            let key = subject_key(name);
+            if !key.is_empty() {
+                keys.insert(key);
+            }
+        };
+        for c in self
+            .portal
+            .classes
+            .iter()
+            .filter(|c| c.from <= win_end && c.until >= win_start)
+        {
+            insert(&mut keys, &c.name);
+        }
+        if keys.is_empty() {
+            for c in &self.portal.classes {
+                insert(&mut keys, &c.name);
+            }
+        }
+        for name in extra {
+            insert(&mut keys, name);
+        }
+        subject_palette_keys(keys)
+    }
     fn blocks(&self, day: NaiveDate) -> Vec<Block> {
         let mut list: Vec<Block> = self
             .lessons_on(day)
@@ -249,6 +429,7 @@ impl App {
         list
     }
     // The hours of one day: hour lines, its lessons and exams in lanes, and the time now.
+    #[allow(clippy::too_many_arguments)]
     fn day_column<'a>(
         &self,
         p: Colors,
@@ -257,6 +438,8 @@ impl App {
         span: (u32, u32),
         hour: f32,
         big: bool,
+        palette: &BTreeMap<String, usize>,
+        day_width: f32,
     ) -> El<'a> {
         let (from, to) = span;
         let height = (to - from) as f32 * hour;
@@ -270,14 +453,24 @@ impl App {
         if big {
             lines = lines.push(line(p.line.scale_alpha(0.9)));
         }
+        let lanes = lanes(blocks);
+        let lane_w = if lanes.is_empty() {
+            day_width
+        } else {
+            day_width / lanes.len() as f32
+        };
+        let abbreviate = !big || lane_w < 104.;
         let mut lanes_row = Row::new().spacing(2).height(height).width(Fill);
-        for lane in lanes(blocks) {
+        for lane in lanes {
             let mut stack = widget::Stack::new().width(Fill).height(height);
             for b in lane {
                 let top = y(b.start);
                 let min_h = if big { 22. } else { 6. };
                 let h = (y(b.end) - top).max(min_h).min((height - top).max(min_h));
-                stack = stack.push(column![space().height(top), self.block(p, b, h, big)]);
+                stack = stack.push(column![
+                    space().height(top),
+                    self.block(p, b, h, big, palette, abbreviate)
+                ]);
             }
             lanes_row = lanes_row.push(stack);
         }
@@ -296,7 +489,15 @@ impl App {
         }
         layers.into()
     }
-    fn block<'a>(&self, p: Colors, b: &Block, height: f32, big: bool) -> El<'a> {
+    fn block<'a>(
+        &self,
+        p: Colors,
+        b: &Block,
+        height: f32,
+        big: bool,
+        palette: &BTreeMap<String, usize>,
+        abbreviate: bool,
+    ) -> El<'a> {
         // Solid fills, so the hour lines stop at a block instead of running through it.
         let base = if big { p.paper } else { p.sky }.scale_alpha(p.ink.a);
         let soft_lesson = if p.dark() {
@@ -304,13 +505,29 @@ impl App {
         } else {
             mix(p.ink, p.muted, 0.55)
         };
+        let accent = subject_accent(p, palette, &b.title);
         let (bg, edge, ink, soft) = match b.kind {
-            Kind::Lesson => (
-                mix(base, p.blue, 0.16),
-                mix(base, p.blue, 0.42),
-                p.ink,
-                soft_lesson,
-            ),
+            Kind::Lesson => {
+                let fill_k = if big {
+                    if p.dark() { 0.20 } else { 0.15 }
+                } else if p.dark() {
+                    0.26
+                } else {
+                    0.20
+                };
+                let edge_k = if p.dark() { 0.52 } else { 0.45 };
+                let ink = if !big && !p.dark() {
+                    mix(p.ink, accent, 0.35)
+                } else {
+                    p.ink
+                };
+                (
+                    mix(base, accent, fill_k),
+                    mix(base, accent, edge_k),
+                    ink,
+                    soft_lesson,
+                )
+            }
             Kind::Off => (base, p.rule.scale_alpha(0.6), p.muted, p.muted),
             Kind::Exam => (
                 mix(base, p.danger, 0.15),
@@ -330,10 +547,21 @@ impl App {
         );
         let time = time.trim_end_matches('–').to_owned();
         let name = short_name(&b.title);
+        let abbrev = abbrev_name(name);
+        let shown = if abbreviate && !abbrev.is_empty() {
+            abbrev.as_str()
+        } else {
+            name
+        };
         let title = match b.kind {
-            Kind::Off => format!("Nghỉ: {name}"),
-            Kind::Exam => format!("Thi: {name}"),
-            Kind::Lesson => name.to_owned(),
+            Kind::Off => format!("Nghỉ: {shown}"),
+            Kind::Exam => format!("Thi: {shown}"),
+            Kind::Lesson => shown.to_owned(),
+        };
+        let full_title = match b.kind {
+            Kind::Off => format!("Nghỉ: {}", b.title),
+            Kind::Exam => format!("Thi: {}", b.title),
+            Kind::Lesson => b.title.clone(),
         };
         let mut about = time.clone();
         if !b.detail.is_empty() {
@@ -395,6 +623,23 @@ impl App {
             } else {
                 card.style(style).into()
             }
+        } else if height >= 14. && !abbrev.is_empty() {
+            let size = if abbrev.chars().count() <= 4 && height >= 18. {
+                10
+            } else {
+                9
+            };
+            container(
+                label(abbrev, size, ink)
+                    .font(BOLD)
+                    .wrapping(text::Wrapping::None),
+            )
+            .center_x(Fill)
+            .center_y(height)
+            .padding([0, 1])
+            .clip(true)
+            .style(style)
+            .into()
         } else {
             container(space())
                 .width(Fill)
@@ -403,7 +648,7 @@ impl App {
                 .into()
         };
         let caption = container(column![
-            label(title.replace(name, &b.title), 13, p.ink).font(BOLD),
+            label(full_title, 13, p.ink).font(BOLD),
             label(about, 12, p.muted)
         ])
         .padding([6, 10])
@@ -424,6 +669,7 @@ impl App {
         const HOUR: f32 = 13.;
         let days = self.week_days();
         let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
+        let palette = self.subject_palette(days[0], blocks.iter().flatten().map(|b| b.title.as_str()));
         let (from, to) = span(&blocks);
         let mut head = Row::new().push(space().width(GUTTER));
         let mut dots = Row::new().push(space().width(GUTTER)).height(8);
@@ -489,7 +735,7 @@ impl App {
                 .center_x(Fill),
             );
             grid = grid.push(
-                container(self.day_column(p, day, &blocks[n], (from, to), HOUR, false))
+                container(self.day_column(p, day, &blocks[n], (from, to), HOUR, false, &palette, 0.))
                     .padding([0, 1]),
             );
         }
@@ -651,6 +897,8 @@ impl App {
         let gutter_w: f32 = if compact { 34. } else { 52. };
         let days = self.week_days();
         let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
+        let palette =
+            self.subject_palette(days[0], blocks.iter().flatten().map(|b| b.title.as_str()));
         let span = span(&blocks);
         let rule = move || {
             container(space())
@@ -735,6 +983,7 @@ impl App {
                 );
             }
             let mut grid = Row::new().width(Fill).push(gutter);
+            let day_width = ((size.width - gutter_w - 7.) / 7.).max(0.);
             for (n, &day) in days.iter().enumerate() {
                 let tint = if day == self.now.date() {
                     p.blue.scale_alpha(0.035)
@@ -742,9 +991,18 @@ impl App {
                     CLEAR
                 };
                 grid = grid.push(rule().height((to - from) as f32 * hour)).push(
-                    container(self.day_column(p, day, &blocks[n], span, hour, true))
-                        .width(Fill)
-                        .style(move |_| panel(tint, 0)),
+                    container(self.day_column(
+                        p,
+                        day,
+                        &blocks[n],
+                        span,
+                        hour,
+                        true,
+                        &palette,
+                        day_width,
+                    ))
+                    .width(Fill)
+                    .style(move |_| panel(tint, 0)),
                 );
             }
             let grid = container(grid).padding([PAD, 0.]);
@@ -808,6 +1066,14 @@ impl App {
         let start = m - Days::new(m.weekday().num_days_from_monday() as u64);
         let next = m.checked_add_months(Months::new(1)).unwrap_or(m);
         let weeks = ((next - start).num_days() + 6) / 7;
+        let palette = self.subject_palette(
+            m,
+            (0..weeks * 7).flat_map(|d| {
+                self.lessons_on(start + Days::new(d as u64))
+                    .into_iter()
+                    .map(|l| l.name)
+            }),
+        );
         let cell = (room / weeks as f32 - 1.).max(if compact { 64. } else { 84. });
         // Wide cells wrap and grow; narrow ones keep one line each and count the rest.
         let lines_fit = (((cell - 30.) / 19.).floor() as usize).max(1);
@@ -907,12 +1173,18 @@ impl App {
                 // In a wide cell each lesson is named, in the lesson wash, after what is due.
                 if !compact {
                     for l in &lessons {
+                        let accent = subject_accent(p, &palette, l.name);
+                        let tint = mix(
+                            p.paper.scale_alpha(p.ink.a),
+                            accent,
+                            if p.dark() { 0.22 } else { 0.16 },
+                        );
                         let words = format!("{} {}", l.start.format("%H:%M"), short_name(l.name));
                         lines.push(
                             container(label(words, 11, p.ink).wrapping(wrap))
                                 .padding([2, 6])
                                 .width(Fill)
-                                .style(move |_| panel(lesson_tint(p), 4))
+                                .style(move |_| panel(tint, 4))
                                 .into(),
                         );
                     }
@@ -1029,5 +1301,47 @@ mod tests {
             .map(|l| l.iter().map(|b| b.start.hour()).collect())
             .collect();
         assert_eq!(starts, [vec![7, 10], vec![9]]);
+    }
+    #[test]
+    fn abbreviates_vietnamese_and_numbered_course_names() {
+        assert_eq!(abbrev_name("Hệ điều hành"), "HĐH");
+        assert_eq!(abbrev_name("Cơ sở dữ liệu - CQ2024/21"), "CSDL");
+        assert_eq!(abbrev_name("Lập trình hướng đối tượng"), "LTHĐT");
+        assert_eq!(abbrev_name("Toán ứng dụng và thống kê"), "TƯDTK");
+        assert_eq!(abbrev_name("Cấu trúc dữ liệu và giải thuật"), "CTDLGT");
+        assert_eq!(abbrev_name("Xử lý ảnh"), "XLA");
+        assert_eq!(abbrev_name("Giải tích 2"), "GT2");
+        assert_eq!(abbrev_name("Giải tích II"), "GTII");
+        assert_eq!(abbrev_name("Cơ sở AI"), "CSAI");
+        assert_eq!(abbrev_name("Linux"), "Linux");
+    }
+    #[test]
+    fn distinct_subjects_receive_distinct_colors_and_same_subject_matches() {
+        let palette = subject_palette_from([
+            "Hệ điều hành - CQ2024/1",
+            "Hệ điều hành - CQ2024/2",
+            "Cơ sở dữ liệu",
+            "Mạng máy tính",
+            "Lập trình hướng đối tượng",
+            "Toán ứng dụng và thống kê",
+        ]);
+        let same_a = subject_accent(LIGHT, &palette, "Hệ điều hành - CQ2024/1");
+        let same_b = subject_accent(LIGHT, &palette, "Hệ điều hành");
+        assert_eq!(same_a, same_b);
+        let accents: Vec<Color> = [
+            "Hệ điều hành",
+            "Cơ sở dữ liệu",
+            "Mạng máy tính",
+            "Lập trình hướng đối tượng",
+            "Toán ứng dụng và thống kê",
+        ]
+        .into_iter()
+        .map(|name| subject_accent(LIGHT, &palette, name))
+        .collect();
+        for i in 0..accents.len() {
+            for j in (i + 1)..accents.len() {
+                assert_ne!(accents[i], accents[j]);
+            }
+        }
     }
 }

@@ -60,6 +60,33 @@ pub(crate) fn available() -> bool {
     credentials().is_some()
 }
 
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct SyncKinds {
+    #[serde(default = "default_true")]
+    pub lessons: bool,
+    #[serde(default = "default_true")]
+    pub exams: bool,
+    #[serde(default = "default_true")]
+    pub deadlines: bool,
+    #[serde(default = "default_true")]
+    pub personal: bool,
+}
+impl Default for SyncKinds {
+    fn default() -> Self {
+        Self {
+            lessons: true,
+            exams: true,
+            deadlines: true,
+            personal: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct State {
     #[serde(default)]
@@ -67,6 +94,8 @@ pub(super) struct State {
     pub(super) calendar: String,
     #[serde(default)]
     subject_colors: BTreeMap<String, u8>,
+    #[serde(default)]
+    pub(super) kinds: SyncKinds,
     // Digest of the events last written, so an unchanged schedule costs no request.
     pushed: String,
     // When the calendar last matched, and when a run last tried.
@@ -104,6 +133,8 @@ struct Event {
     #[serde(skip)]
     retired: bool,
     #[serde(skip)]
+    lesson: bool,
+    #[serde(skip)]
     id: String,
     summary: String,
     color: u8,
@@ -134,6 +165,7 @@ impl Event {
             task: None,
             done: false,
             retired: false,
+            lesson: false,
             id: event_id(key),
             summary,
             color,
@@ -186,7 +218,11 @@ fn subject_color(colors: &mut BTreeMap<String, u8>, name: &str) -> u8 {
 }
 
 // Every event the calendar should hold between yesterday and five weeks ahead.
-fn wanted(now: NaiveDateTime, colors: &mut BTreeMap<String, u8>) -> Result<Vec<Event>> {
+fn wanted(
+    now: NaiveDateTime,
+    colors: &mut BTreeMap<String, u8>,
+    kinds: SyncKinds,
+) -> Result<Vec<Event>> {
     let from = now.date() - chrono::Days::new(DAYS_BACK);
     let to = now.date() + chrono::Days::new(DAYS_AHEAD);
     let mut events = vec![];
@@ -218,7 +254,8 @@ fn wanted(now: NaiveDateTime, colors: &mut BTreeMap<String, u8>) -> Result<Vec<E
             day.and_time(l.start),
             day.and_time(l.end),
         );
-        e.retired = retired;
+        e.lesson = true;
+        e.retired = retired || !kinds.lessons;
         e.location = portal::place(l.room);
         e.description = [
             (!l.kind.is_empty()).then(|| l.kind.to_owned()),
@@ -246,6 +283,7 @@ fn wanted(now: NaiveDateTime, colors: &mut BTreeMap<String, u8>) -> Result<Vec<E
             }
             let end = at + Span::minutes(EXAM_MINUTES);
             let mut e = Event::new(&format!("exam|{key}"), format!("Thi {name}"), 11, at, end);
+            e.retired = !kinds.exams;
             e.location = place;
             e.description = format!("{detail}\nGiờ kết thúc chỉ là ước tính.");
             events.push(e);
@@ -258,6 +296,9 @@ fn wanted(now: NaiveDateTime, colors: &mut BTreeMap<String, u8>) -> Result<Vec<E
         .map(|i| (i, false))
         .chain(personal::items()?.into_iter().map(|i| (i, true)))
     {
+        if mine && !kinds.personal {
+            continue;
+        }
         // A completed personal task keeps its ID and completion flag on both devices.
         if i.due.date() < from || i.due.date() > to {
             continue;
@@ -275,7 +316,7 @@ fn wanted(now: NaiveDateTime, colors: &mut BTreeMap<String, u8>) -> Result<Vec<E
             i.due - Span::minutes(DEADLINE_MINUTES),
             i.due,
         );
-        e.retired = !mine && i.status == Status::Submitted;
+        e.retired = !mine && (i.status == Status::Submitted || !kinds.deadlines);
         if mine {
             e.task = Some(i.id);
             e.done = i.status == Status::Submitted;
@@ -406,7 +447,7 @@ mod desktop {
     fn sync_locked(force: bool) -> Result<State> {
         let mut state = load().ok_or(NOT_SET)?;
         let now = Local::now();
-        let events = match wanted(now.naive_local(), &mut state.subject_colors) {
+        let events = match wanted(now.naive_local(), &mut state.subject_colors, state.kinds) {
             Ok(events) => events,
             Err(e) => {
                 state.error = Some(e.into());
@@ -801,6 +842,9 @@ mod desktop {
                                 )?;
                             }
                             store(&state)?;
+                            if cmd.starts_with("kind:") && state.calendar.is_empty() {
+                                return Ok(());
+                            }
                             sync_locked(true).map(|_| ())
                         },
                         |r| Msg::Google(Action::Done(r)),
@@ -1129,14 +1173,52 @@ mod desktop {
                     }
                 }
             }
+            let mut group_rows: Vec<El<'static>> = vec![
+                container(row![words.width(Fill), action].spacing(12).align_y(Center))
+                    .padding([pad, 14])
+                    .width(Fill)
+                    .into(),
+            ];
+            if let Some(s) = state.filter(|s| !self.preview && !s.book.account.is_empty()) {
+                let busy = self.google_busy;
+                let row_pad = pad.clamp(8, 11);
+                let kind_row = |title: &'static str,
+                                subtitle: Option<&'static str>,
+                                on: bool,
+                                key: &'static str| {
+                    let text_col: El<'static> = if let Some(sub) = subtitle {
+                        column![label(title, 15, p.ink), label(sub, 12, p.muted)]
+                            .spacing(2)
+                            .width(Fill)
+                            .into()
+                    } else {
+                        label(title, 15, p.ink).width(Fill).into()
+                    };
+                    let cmd = format!("kind:{key}");
+                    p.settings_btn(
+                        row![text_col, toggle(p, if on { 1. } else { 0. })]
+                            .spacing(12)
+                            .align_y(Center),
+                        Msg::Google(Action::Command(cmd.clone())),
+                    )
+                    .on_press_maybe((!busy).then_some(Msg::Google(Action::Command(cmd))))
+                    .padding([row_pad, 14])
+                    .width(Fill)
+                    .into()
+                };
+                group_rows.push(kind_row(
+                    "Lịch học",
+                    Some("Tắt nếu bạn đã tự tạo lịch học trên Google Calendar"),
+                    s.kinds.lessons,
+                    "lessons",
+                ));
+                group_rows.push(kind_row("Lịch thi", None, s.kinds.exams, "exams"));
+                group_rows.push(kind_row("Hạn nộp", None, s.kinds.deadlines, "deadlines"));
+                group_rows.push(kind_row("Việc riêng", None, s.kinds.personal, "personal"));
+            }
             column![
                 label("Google Calendar", 16, p.ink).font(BOLD),
-                p.settings_group(vec![
-                    container(row![words.width(Fill), action].spacing(12).align_y(Center))
-                        .padding([pad, 14])
-                        .width(Fill)
-                        .into()
-                ])
+                p.settings_group(group_rows)
             ]
             .spacing(if pad < 12 { 6 } else { 10 })
             .into()

@@ -16,7 +16,7 @@ pub fn google_calendar(token: String, command: String) -> std::result::Result<St
             let is_sync = command == "sync" || force;
             let now = Local::now();
             let events = if is_sync {
-                match wanted(now.naive_local(), &mut s.subject_colors) {
+                match wanted(now.naive_local(), &mut s.subject_colors, s.kinds) {
                     Ok(events) => events,
                     Err(e) => {
                         let mut previous = bridge::read()?;
@@ -69,5 +69,5 @@ pub fn google_calendar(token: String, command: String) -> std::result::Result<St
     if s.book.detached || s.book.account.is_empty() {
         return Ok("{}".into());
     }
-    Ok(json!({"email":s.book.email,"calendar":s.calendar,"at":s.at,"error":s.error,"options":bridge::options(&s),"rows":s.book.rows.iter().map(|e|json!({"event":e,"source":s.book.name(&e.calendar)})).collect::<Vec<_>>()}).to_string())
+    Ok(json!({"email":s.book.email,"calendar":s.calendar,"at":s.at,"error":s.error,"kinds":s.kinds,"options":bridge::options(&s),"rows":s.book.rows.iter().map(|e|json!({"event":e,"source":s.book.name(&e.calendar)})).collect::<Vec<_>>()}).to_string())
 }

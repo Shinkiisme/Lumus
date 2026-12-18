@@ -33,7 +33,9 @@ private fun request() = AuthorizationRequest.builder().setRequestedScopes(buildL
 
 data class GoogleData(val email: String = "", val target: String = "",
     val at: Long = 0, val error: String = "", val options: List<Pair<String,String>> = emptyList(),
-    val events: List<GoogleEvent> = emptyList())
+    val events: List<GoogleEvent> = emptyList(),
+    val lessons: Boolean = true, val exams: Boolean = true,
+    val deadlines: Boolean = true, val personal: Boolean = true)
 
 data class GoogleEvent(val raw: String, val source: String, val editable: Boolean) {
     private val data = JSONObject(raw)
@@ -60,6 +62,7 @@ fun googleData(): GoogleData {
     val target = o.optString("calendar")
     val options = o.optJSONArray("options")
     val rows = o.optJSONArray("rows")
+    val kinds = o.optJSONObject("kinds")
     return GoogleData(o.optString("email"), target, o.optLong("at"),
         if (o.isNull("error")) "" else o.getString("error"),
         List(options?.length() ?: 0) { options!!.getJSONArray(it).let { a -> a.getString(0) to a.getString(1) } },
@@ -67,19 +70,24 @@ fun googleData(): GoogleData {
             val row = rows!!.getJSONObject(it)
             val e = row.getJSONObject("event")
             GoogleEvent(e.toString(), row.getString("source"), target == e.getString("calendar") && e.optString("mark").isEmpty())
-        }.distinctBy { it.key })
+        }.distinctBy { it.key },
+        lessons = kinds?.optBoolean("lessons", true) ?: true,
+        exams = kinds?.optBoolean("exams", true) ?: true,
+        deadlines = kinds?.optBoolean("deadlines", true) ?: true,
+        personal = kinds?.optBoolean("personal", true) ?: true)
 }
 
 // Workers may reuse an existing grant, but never launch consent UI.
 fun syncGoogle(context: Context, cmd: String, granted: String? = null) {
     if (cmd == "disconnect") { googleCalendar("", cmd); return }
-    if (cmd.substringBefore(':') in listOf("event","local","remote")) googleCalendar("", cmd)
+    if (cmd.substringBefore(':') in listOf("event","local","remote","kind")) googleCalendar("", cmd)
     val cached = googleData()
+    if (cmd.startsWith("kind:") && cached.target.isBlank()) return
     if (cached.email.isBlank() && granted == null) return
     val token = granted ?: Tasks.await(Identity.getAuthorizationClient(context).authorize(request()),
         25, TimeUnit.SECONDS).accessToken ?: error("Cần kết nối lại Google Calendar.")
     if (cmd in listOf("connect","create") || cmd.startsWith("target:")) googleCalendar(token, cmd)
-    googleCalendar(token, if (cmd == "sync:force") "sync:force" else "sync")
+    googleCalendar(token, if (cmd == "sync:force" || cmd.startsWith("kind:")) "sync:force" else "sync")
 }
 
 @Composable
@@ -125,6 +133,21 @@ fun GoogleSettings(ui: UiState, model: LumusModel, modifier: Modifier = Modifier
                 Hairline(start = Gutter)
                 GroupRow("Kết nối", onClick = { authorize() }, chevron = true)
             } else {
+                @Composable
+                fun kindRow(title: String, note: String?, on: Boolean, key: String) {
+                    Hairline(start = Gutter)
+                    GroupRow(
+                        title,
+                        note,
+                        onClick = { model.google("kind:$key") },
+                        switchState = on,
+                        trailing = { Switch(checked = on, onCheckedChange = null) },
+                    )
+                }
+                kindRow("Lịch học", "Tắt nếu bạn đã tự tạo lịch học trên Google Calendar", g.lessons, "lessons")
+                kindRow("Lịch thi", null, g.exams, "exams")
+                kindRow("Hạn nộp", null, g.deadlines, "deadlines")
+                kindRow("Việc riêng", null, g.personal, "personal")
                 for ((name, cmd) in g.options) {
                     Hairline(start = Gutter)
                     GroupRow(name, onClick = { model.google(cmd) }, chevron = true)

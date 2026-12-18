@@ -377,6 +377,9 @@ struct App {
 fn theme_path() -> std::path::PathBuf {
     platform::config_dir().join("theme")
 }
+fn theme_is_dark(saved: Option<&str>) -> bool {
+    saved.map(str::trim) == Some("dark")
+}
 fn preferences(section: &str, group: &str) -> (Section, Group) {
     // Older versions stored the exam schedule as an assignment grouping.
     let key = if section.is_empty() && group == "exams" {
@@ -787,10 +790,6 @@ fn mix(a: Color, b: Color, k: f32) -> Color {
     Color::from_rgba(at(a.r, b.r), at(a.g, b.g), at(a.b, b.b), at(a.a, b.a))
 }
 // The track and knob of an on/off control, `k` running from 0 (off) to 1 (on).
-// The same blue wash as a lesson block in the week view.
-fn lesson_tint(p: Colors) -> Color {
-    mix(p.sky, p.blue, 0.16)
-}
 fn toggle(p: Colors, k: f32) -> El<'static> {
     let dark = p.dark();
     let off_track = if dark {
@@ -903,7 +902,7 @@ impl App {
             ai: mcp_settings::Settings::default(),
             submission: None,
             preview,
-            dark: preview || fs::read_to_string(theme_path()).as_deref().ok() != Some("light"),
+            dark: !preview && theme_is_dark(fs::read_to_string(theme_path()).ok().as_deref()),
             section,
             tab_from: tab_index(section),
             group,
@@ -7023,5 +7022,14 @@ mod tests {
         assert_eq!(app.day, None);
         let _ = app.update(Msg::Reset);
         assert_eq!(app.calendar_date, app.now.date());
+    }
+    #[test]
+    fn default_theme_is_light_unless_dark_was_saved() {
+        assert!(!theme_is_dark(None));
+        assert!(!theme_is_dark(Some("")));
+        assert!(!theme_is_dark(Some("light")));
+        assert!(theme_is_dark(Some("dark")));
+        assert!(theme_is_dark(Some("dark\n")));
+        assert!(!App::new(true).0.dark);
     }
 }
