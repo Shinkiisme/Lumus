@@ -73,6 +73,10 @@ import uniffi.lumus_core.finishLogin
 import uniffi.lumus_core.lessons
 import uniffi.lumus_core.logout
 import uniffi.lumus_core.news
+import uniffi.lumus_core.NewsPreview
+import uniffi.lumus_core.newsStream
+import uniffi.lumus_core.timetableSubjects
+import uniffi.lumus_core.sampleTimetableSubjects
 import uniffi.lumus_core.newsBookmark
 import uniffi.lumus_core.newsIgnore
 import uniffi.lumus_core.newsMore
@@ -164,7 +168,9 @@ data class UiState(
     val scan: Scan? = null,
     val portal: PortalInfo? = null,
     val portalPhase: PortalPhase = PortalPhase.Idle,
-    // Today and tomorrow, for the Today tab.
+    // Browsing another term must leave Today's colors unchanged.
+    val termSubjects: List<String> = emptyList(),
+    val todaySubjects: List<String> = emptyList(),
     val lessonsAhead: List<LessonDay> = emptyList(),
     val month: Boolean = false,
     val selectedDay: java.time.LocalDate? = null,
@@ -932,11 +938,25 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val gen = sessionGen
         newsJob = viewModelScope.launch {
             state.update { it.copy(newsLoading = true, newsLoadingMore = false) }
+            val cachedQuery = state.value.newsQuery
             if (state.value.news == null) {
-                val cached = io { cachedNews(state.value.newsQuery) }
-                if (gen == sessionGen && cached.posts.isNotEmpty()) state.update { it.copy(news = cached) }
+                val cached = io { cachedNews(cachedQuery) }
+                if (gen == sessionGen && cachedQuery == state.value.newsQuery && cached.posts.isNotEmpty()) {
+                    state.update { it.copy(news = cached) }
+                }
             }
-            val book = fetchNews { news(refresh, it) }
+            val book = fetchNews { query ->
+                newsStream(refresh, query, object : NewsPreview {
+                    override fun onPreview(book: NewsBook) {
+                        // A child of this load, dispatched back to Main from the UniFFI callback.
+                        launch {
+                            if (gen == sessionGen && query == state.value.newsQuery && state.value.newsLoading) {
+                                state.update { it.copy(news = book) }
+                            }
+                        }
+                    }
+                })
+            }
             if (gen != sessionGen) return@launch
             state.update { it.copy(news = book, newsLoading = false) }
             syncChanges()
@@ -960,9 +980,14 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     private suspend fun fetchNews(fetch: (String) -> NewsBook): NewsBook {
-        val query = state.value.newsQuery
-        val book = io { fetch(query) }
-        return if (query == state.value.newsQuery) book else io { cachedNews(state.value.newsQuery) }
+        var query = state.value.newsQuery
+        var book = io { fetch(query) }
+        // A search can change again while reading the filtered cache.
+        while (query != state.value.newsQuery) {
+            query = state.value.newsQuery
+            book = io { cachedNews(query) }
+        }
+        return book
     }
 
     fun searchNews(query: String) {
@@ -1075,7 +1100,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         viewModelScope.launch {
             try {
                 val d = io { sampleData() }
-                val ahead = io { sampleLessons(java.time.LocalDate.now().toString(), 2u) }
+                val today = java.time.LocalDate.now().toString()
+                val (ahead, names) = io { sampleLessons(today, 2u) to sampleTimetableSubjects(today) }
                 val before = state.value
                 real = before.copy(loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
                 realBack = back.toList()
@@ -1085,7 +1111,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     sample = true, faculties = before.faculties, sites = d.sites,
                     studies = uniffi.lumus_core.StudiesInfo(before.faculties.firstOrNull()?.key, null, null, true),
                     agenda = d.deadlines, inbox = Inbox(d.notices), exams = d.exams, news = d.news, subjects = d.subjects,
-                    portal = d.portal, lessonsAhead = ahead,
+                    portal = d.portal, lessonsAhead = ahead, termSubjects = names, todaySubjects = names,
                 )
                 then()
             } finally {
@@ -1166,8 +1192,15 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private suspend fun loadLessons() {
         val from = java.time.LocalDate.now()
         if (sampling) return
-        val (info, ahead) = io { portalInfo() to lessons(from.toString(), 2u) }
-        state.update { it.copy(portal = info, lessonsAhead = ahead) }
+        val gen = sessionGen
+        val (info, ahead, names) = io {
+            Triple(portalInfo(), lessons(from.toString(), 2u), timetableSubjects(from.toString()))
+        }
+        if (gen != sessionGen || sampling) return
+        state.update {
+            it.copy(portal = info, lessonsAhead = ahead, todaySubjects = names,
+                termSubjects = if (it.selectedDay == null || it.selectedDay == from) names else it.termSubjects)
+        }
     }
 
     fun openWeek() {
@@ -1185,8 +1218,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (same && !force && (previous.week.isNotEmpty() || calendarJob?.isActive == true)) return
         calendarJob?.cancel()
         calendarJob = viewModelScope.launch {
-            val days = io { if (sampling) sampleLessons(range.first().toString(), range.size.toUInt()) else lessons(range.first().toString(), range.size.toUInt()) }
-            state.update { it.copy(week = days) }
+            val start = range.first().toString()
+            val count = range.size.toUInt()
+            val (days, names) = io {
+                if (previous.sample) sampleLessons(start, count) to sampleTimetableSubjects(day.toString())
+                else lessons(start, count) to timetableSubjects(day.toString())
+            }
+            state.update { it.copy(week = days, termSubjects = names) }
         }
     }
 

@@ -1,6 +1,14 @@
 package io.lumus.android
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,7 +63,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -64,16 +71,67 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Lumus's pieces on a phone: hairline groups instead of shadowed cards, the desktop's timeline rows,
-// day headers ruled to the edge, a segmented switch, selection sheets and one blue for what matters.
-
-/** Side margin of every page. */
 val Gutter = 16.dp
 
 fun pagePadding() = PaddingValues(start = Gutter, end = Gutter, top = 8.dp, bottom = 32.dp)
 
-private val Tabular: TextStyle
-    @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
+/** ScrollState and LazyListState both expose their actual edges through ScrollableState. */
+@Composable
+fun ScrollFadeBox(
+    state: ScrollableState,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.background,
+    content: @Composable () -> Unit,
+) {
+    val top = animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "top edge")
+    val bottom = animateFloatAsState(if (state.canScrollForward) 1f else 0f, label = "bottom edge")
+    Box(modifier, propagateMinConstraints = true) {
+        content()
+        Box(Modifier.matchParentSize()) {
+            val clear = color.copy(alpha = 0f)
+            val strip = Modifier.fillMaxWidth().height(32.dp)
+            Box(strip.align(Alignment.TopCenter).graphicsLayer { alpha = top.value }
+                .background(Brush.verticalGradient(listOf(color, clear))))
+            Box(strip.align(Alignment.BottomCenter).graphicsLayer { alpha = bottom.value }
+                .background(Brush.verticalGradient(listOf(clear, color))))
+        }
+    }
+}
+
+@Composable
+fun FadingList(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = pagePadding(),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    color: Color = MaterialTheme.colorScheme.background,
+    content: LazyListScope.() -> Unit,
+) {
+    ScrollFadeBox(state, modifier, color) {
+        LazyColumn(Modifier.fillMaxWidth(), state, contentPadding, verticalArrangement = verticalArrangement, content = content)
+    }
+}
+
+@Composable
+fun FadingColumn(
+    modifier: Modifier = Modifier,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    contentPadding: PaddingValues = pagePadding(),
+    color: Color = MaterialTheme.colorScheme.background,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val state = rememberScrollState()
+    ScrollFadeBox(state, modifier, color) {
+        Column(Modifier.fillMaxWidth().verticalScroll(state).padding(contentPadding),
+            verticalArrangement = verticalArrangement, content = content)
+    }
+}
+
+@Composable
+fun StatusPill(text: String, colors: PillColors) {
+    Text(text, Modifier.background(colors.fill, CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
+        color = colors.ink, style = MaterialTheme.typography.labelMedium)
+}
 
 @Composable
 fun Muted(text: String, modifier: Modifier = Modifier, small: Boolean = false, maxLines: Int = Int.MAX_VALUE) = Text(
@@ -87,7 +145,7 @@ fun Muted(text: String, modifier: Modifier = Modifier, small: Boolean = false, m
 
 @Composable
 fun Hairline(modifier: Modifier = Modifier, start: Dp = 0.dp) =
-    HorizontalDivider(modifier.padding(start = start), thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(modifier.padding(start = start), thickness = 1.dp, color = lumus.divider)
 
 /** The page's state in one muted sentence, right under the top bar. */
 @Composable
@@ -116,13 +174,13 @@ fun DayHeader(name: String, meta: String, color: Color = MaterialTheme.colorSche
     }
 }
 
-/** Rows that belong together, on sky behind a hairline. */
+/** One porcelain surface per group of related rows. */
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = MaterialTheme.shapes.large
     Column(
         modifier.fillMaxWidth().clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
         content = content,
     )
@@ -183,14 +241,14 @@ fun GroupRow(
 
 /** The desktop's rail: a dot on a thin line that joins the rows above and below. */
 @Composable
-private fun Rail(active: Boolean, above: Boolean, below: Boolean) {
-    val line = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
-    val dot = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+private fun Rail(active: Boolean, above: Boolean, below: Boolean, accent: Color?) {
+    val line = lumus.hairline
+    val dot = accent ?: if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     Column(Modifier.width(12.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.width(1.dp).weight(1f).background(if (above) line else Color.Transparent))
         Box(
             Modifier.size(12.dp).clip(CircleShape)
-                .background(if (active) dot else MaterialTheme.colorScheme.background)
+                .background(if (active || accent != null) dot else MaterialTheme.colorScheme.background)
                 .border(2.dp, dot, CircleShape),
         )
         Box(Modifier.width(1.dp).weight(1f).background(if (below) line else Color.Transparent))
@@ -214,6 +272,8 @@ fun TimelineRow(
     faded: Boolean = false,
     struck: Boolean = false,
     urgent: Boolean = false,
+    accent: Color? = null,
+    pill: PillColors? = null,
     first: Boolean = true,
     last: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -232,16 +292,16 @@ fun TimelineRow(
             above?.let { Muted(it, small = true) }
             Text(
                 time,
-                style = Tabular,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (active) colors.primary else if (faded) colors.onSurfaceVariant else colors.onSurface,
             )
-            below?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant) }
+            below?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }
         Spacer(Modifier.width(10.dp))
-        Rail(active, !first, !last)
+        Rail(active, !first, !last, accent)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 title,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
@@ -259,15 +319,11 @@ fun TimelineRow(
                 )
             }
             if (remain.isNotEmpty()) {
-                Text(
-                    remain,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = when {
-                        urgent -> colors.error
-                        active -> colors.primary
-                        else -> colors.onSurfaceVariant
-                    },
-                )
+                StatusPill(remain, pill ?: when {
+                    urgent -> lumus.urgent
+                    active -> lumus.active
+                    else -> lumus.pending
+                })
             }
         }
         trailing?.invoke()
@@ -283,7 +339,7 @@ fun ChoiceSheet(title: String, dismiss: () -> Unit, content: LazyListScope.() ->
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Text(title, Modifier.padding(horizontal = Gutter), style = MaterialTheme.typography.titleLarge)
-        LazyColumn(contentPadding = pagePadding(), content = content)
+        FadingList(color = MaterialTheme.colorScheme.surface, content = content)
     }
 }
 
@@ -312,7 +368,7 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.secondaryContainer),
+        modifier.fillMaxWidth().clip(CircleShape).background(lumus.well),
     ) {
         options.forEachIndexed { i, label ->
             val on = i == selected
@@ -328,15 +384,15 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedShape8)
-                        .background(if (on) colors.background else Color.Transparent)
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(CircleShape)
+                        .background(if (on) colors.surface else Color.Transparent)
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         label,
                         style = if (on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
-                        color = if (on) colors.onSurface else colors.onSurfaceVariant,
+                        color = if (on) colors.primary else colors.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -346,8 +402,6 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
         }
     }
 }
-
-private val RoundedShape8 = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
 
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, autoFocus: Boolean = false) {
@@ -368,9 +422,9 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-                    .background(colors.surfaceContainer)
-                    .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.medium)
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape)
+                    .background(colors.surface)
+                    .border(1.dp, colors.outlineVariant, CircleShape)
                     .padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -426,27 +480,29 @@ fun LButton(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
-    val content: @Composable RowScope.() -> Unit = {
+    val primary = kind == Kind.Primary
+    val fill = when (kind) {
+        Kind.Primary -> colors.primary
+        Kind.Tint -> colors.primaryContainer
+        else -> Color.Transparent
+    }
+    val ink = when (kind) {
+        Kind.Primary -> colors.onPrimary
+        Kind.Danger -> colors.error
+        else -> colors.primary
+    }
+    Button(
+        onClick, modifier.heightIn(min = if (primary) 52.dp else 48.dp), enabled,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
+        contentPadding = PaddingValues(horizontal = if (primary) 16.dp else 10.dp, vertical = 8.dp),
+    ) {
         if (leading != null) {
             Icon(leading, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    when (kind) {
-        Kind.Primary -> Button(onClick, modifier, enabled, shape = shape, content = content)
-        Kind.Tint -> Button(
-            onClick, modifier, enabled, shape = shape,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.primary),
-            content = content,
-        )
-        Kind.Quiet -> TextButton(onClick, modifier, enabled, shape = shape, content = content)
-        Kind.Danger -> TextButton(
-            onClick, modifier, enabled, shape = shape,
-            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-            content = content,
-        )
+        Text(text, style = if (primary) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center)
     }
 }
 
@@ -479,7 +535,7 @@ fun Banner(text: String, action: String? = null, error: Boolean = false, onDismi
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
         if (action != null) {
-            Row(
+            androidx.compose.foundation.layout.FlowRow(
                 Modifier.padding(start = 34.dp, end = Gutter, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {

@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,7 +92,7 @@ private fun TermPicker(term: String, current: String, counts: Map<String, Int>, 
     if (!open) return
     ChoiceSheet("Chọn học kỳ", { open = false }) {
         for ((year, terms) in counts.keys.sortedDescending().groupBy(::academicYear)) {
-            item { DayHeader(year.ifEmpty { "Khác" }, "") }
+            item("year-$year") { DayHeader(year.ifEmpty { "Khác" }, "") }
             items(terms, key = { it }) { option ->
                 ChoiceRow(
                     semester(option), option == term,
@@ -120,11 +120,13 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
     val term = ui.subjectTerm?.takeIf { it in counts } ?: current
     val query = searchKey(ui.query.orEmpty())
-    val shown = list?.subjects.orEmpty().filter {
-        it.term == term && (query.isEmpty() || query in searchKey("${it.name} ${it.short} ${it.listCode}"))
+    val shown = remember(list, term, query) {
+        list?.subjects.orEmpty().filter {
+            it.term == term && (query.isEmpty() || query in searchKey("${it.name} ${it.short} ${it.listCode}"))
+        }
     }
     PullToRefreshBox(isRefreshing = ui.subjectsLoading, onRefresh = { model.loadSubjects(true) }, modifier = modifier) {
-        LazyColumn(contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Keep the first key stable while the cached catalog is loading.
             item(key = "terms") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,7 +196,8 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
         )
     }
     val detail = ui.subject?.takeIf { it.id == info.id }
-    LazyColumn(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val documents = remember(detail) { detail?.docs.orEmpty().groupBy { it.section } }
+    FadingList(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "head") {
             Column {
                 Text(info.name, style = MaterialTheme.typography.headlineSmall)
@@ -226,7 +229,7 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                     Muted("Không tải được môn học.")
                 }
             }
-            return@LazyColumn
+            return@FadingList
         }
         items(detail.errors, key = { "e-$it" }) { Text(it, color = MaterialTheme.colorScheme.error) }
         if (detail.teachers.isNotEmpty()) {
@@ -244,7 +247,7 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
         if (detail.docs.isNotEmpty()) item(key = "d-h") { SectionHeader("Tài liệu") }
         else if (detail.links.isEmpty() && detail.errors.isEmpty()) item(key = "d-empty") { Muted("Môn này chưa có tài liệu.") }
         // Documents stay grouped under the course section they were posted in.
-        for ((section, docs) in detail.docs.groupBy { it.section }) {
+        for ((section, docs) in documents) {
             if (section.isNotEmpty()) item(key = "s-$section") { Muted(section, Modifier.padding(top = 8.dp)) }
             item(key = "docs-$section") {
                 GroupOf(docs) { d ->

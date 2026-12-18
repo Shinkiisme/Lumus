@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -126,7 +124,7 @@ fun IntroScreen(modifier: Modifier, model: LumusModel) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = page > 0) { page-- }
     val (title, copy) = SLIDES[page]
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.Center) {
+    FadingColumn(modifier, verticalArrangement = Arrangement.Center) {
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SLIDES.indices.forEach { i ->
                 Box(
@@ -164,7 +162,7 @@ fun IntroScreen(modifier: Modifier, model: LumusModel) {
 
 @Composable
 fun TopicsScreen(modifier: Modifier, model: LumusModel) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding())) {
+    FadingColumn(modifier) {
         SectionHeader("Chủ đề")
         Group {
             TOPICS.forEachIndexed { i, t ->
@@ -178,7 +176,7 @@ fun TopicsScreen(modifier: Modifier, model: LumusModel) {
 @Composable
 fun ArticleScreen(index: Int, modifier: Modifier, model: LumusModel) {
     val t = TOPICS[index]
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FadingColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(t.title, style = MaterialTheme.typography.titleLarge)
         Text(t.body, style = MaterialTheme.typography.bodyLarge)
         LButton(t.action, { t.open(model) }, Modifier.fillMaxWidth(), kind = Kind.Tint)
@@ -187,7 +185,7 @@ fun ArticleScreen(index: Int, modifier: Modifier, model: LumusModel) {
 
 @Composable
 fun PrivacyScreen(modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FadingColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((q, a) in PRIVACY) {
             SectionHeader(q)
             Text(a, style = MaterialTheme.typography.bodyLarge)

@@ -1,11 +1,8 @@
 package io.lumus.android
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,8 +59,9 @@ private fun FeedbackDialog(version: String, onSent: () -> Unit, close: () -> Uni
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Góp ý và báo lỗi") },
         text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
+            FadingColumn(
+                color = MaterialTheme.colorScheme.surface,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Segmented(FeedbackKind.entries.map { it.label }, kind.ordinal, { kind = FeedbackKind.entries[it] })

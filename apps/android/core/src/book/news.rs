@@ -1,11 +1,16 @@
 // The school news tab for Android: the desktop's feed, filters and bookmarks behind plain calls.
 use super::*;
 use crate::api::{LumusError, unix};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-static NEWS: Mutex<Option<State>> = Mutex::new(None);
+static NEWS: Mutex<Option<MobileNews>> = Mutex::new(None);
 // What reading a post's attachments is doing now, for the reminder form.
 pub(crate) static SCAN: Mutex<String> = Mutex::new(String::new());
+
+#[uniffi::export(with_foreign)]
+pub trait NewsPreview: Send + Sync {
+    fn on_preview(&self, book: NewsBook);
+}
 
 #[derive(uniffi::Record)]
 pub struct NewsPost {
@@ -35,10 +40,81 @@ pub struct NewsBook {
     pub year: Option<i32>,
 }
 
+#[derive(Default)]
+struct MobileMetaSlot {
+    studies: Studies,
+    year: Option<i32>,
+    posts_rev: u64,
+    len: usize,
+    first_link: String,
+    last_link: String,
+    first_title: String,
+    entries: Vec<(Option<&'static str>, Option<String>)>,
+}
+
+impl MobileMetaSlot {
+    fn meta_for<'a>(
+        &'a mut self,
+        posts: &[Post],
+        studies: &Studies,
+        year: Option<i32>,
+        posts_rev: u64,
+    ) -> &'a [(Option<&'static str>, Option<String>)] {
+        let first_link = posts.first().map_or("", |p| p.link.as_str());
+        let last_link = posts.last().map_or("", |p| p.link.as_str());
+        let first_title = posts.first().map_or("", |p| p.title.as_str());
+        let hit = self.posts_rev == posts_rev
+            && self.studies == *studies
+            && self.year == year
+            && self.len == posts.len()
+            && self.first_link == first_link
+            && self.last_link == last_link
+            && self.first_title == first_title;
+        if !hit {
+            self.studies = *studies;
+            self.year = year;
+            self.posts_rev = posts_rev;
+            self.len = posts.len();
+            self.first_link = first_link.to_owned();
+            self.last_link = last_link.to_owned();
+            self.first_title = first_title.to_owned();
+            self.entries = posts
+                .iter()
+                .map(|post| {
+                    (
+                        post.hidden(studies, year),
+                        post.reason(studies, year)
+                            .or_else(|| sources::origin_label(&post.origin).map(str::to_owned)),
+                    )
+                })
+                .collect();
+        }
+        &self.entries
+    }
+}
+
+struct MobileNews {
+    state: State,
+    posts_rev: u64,
+    posts_meta: MobileMetaSlot,
+    saved_meta: MobileMetaSlot,
+}
+
+impl MobileNews {
+    fn from_state(state: State) -> Self {
+        Self {
+            state,
+            posts_rev: 1,
+            posts_meta: MobileMetaSlot::default(),
+            saved_meta: MobileMetaSlot::default(),
+        }
+    }
+}
+
 pub(in crate::ui) fn change_posts() -> Vec<Post> {
     let mut posts = fs::read(platform::data_dir().join("news-front.json"))
         .map_or_else(|_| vec![], |b| unpack(&b));
-    posts.extend(guard().as_ref().unwrap().posts.iter().cloned());
+    posts.extend(guard().as_ref().unwrap().state.posts.iter().cloned());
     posts
 }
 
@@ -47,23 +123,40 @@ pub(crate) fn forget() {
     *NEWS.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-fn guard() -> MutexGuard<'static, Option<State>> {
+fn guard() -> MutexGuard<'static, Option<MobileNews>> {
     let mut news = NEWS.lock().unwrap_or_else(|e| e.into_inner());
     if news.is_none() {
         let mut state = State::new(false);
         state.posts = cached();
         state.year = saved_intake();
-        *news = Some(state);
+        *news = Some(MobileNews::from_state(state));
     }
     news
 }
 
+fn merge_preview_posts(existing: &mut Vec<Post>, incoming: Vec<Post>) {
+    if incoming.is_empty() {
+        return;
+    }
+    let prev = std::mem::take(existing);
+    let mut merged = Vec::with_capacity(incoming.len() + prev.len());
+    let mut seen = std::collections::BTreeSet::new();
+    for post in incoming.into_iter().chain(prev) {
+        if seen.insert(post.link.clone()) {
+            merged.push(post);
+        }
+    }
+    merged.sort_by_key(|p| std::cmp::Reverse(p.date));
+    *existing = merged;
+}
+
 // The desktop's Loaded step: newer posts replace their older copies, keeping the cached tail.
 fn loaded(
-    state: &mut State,
+    mobile: &mut MobileNews,
     reset: bool,
     result: Result<(Vec<Post>, sources::FeedCursor)>,
 ) {
+    let state = &mut mobile.state;
     state.loading = false;
     match result {
         Err(e) => {
@@ -96,6 +189,7 @@ fn loaded(
                 save_snapshot(&state.posts, &next_cursor);
             }
             state.cursor = Some(next_cursor);
+            mobile.posts_rev = mobile.posts_rev.wrapping_add(1);
         }
     }
 }
@@ -105,19 +199,46 @@ fn fetch_cursor(
     prev: Option<sources::FeedCursor>,
     fetch_gen: u64,
     ep: u64,
+    query: &str,
+    preview: Option<&Arc<dyn NewsPreview>>,
 ) {
     let studies = Studies::saved();
-    let result = fetch_batch(prev.as_ref(), &studies);
+    let result = if reset
+        && prev.is_none()
+        && let Some(cb) = preview
+    {
+        sources::fetch_initial_with_preview(&studies, |fast_posts| {
+            if fast_posts.is_empty() {
+                return;
+            }
+            let book = {
+                let mut news = guard();
+                let mobile = news.as_mut().unwrap();
+                if crate::account::epoch() != ep
+                    || mobile.state.fetch_gen != fetch_gen
+                    || !mobile.state.loading
+                {
+                    return;
+                }
+                merge_preview_posts(&mut mobile.state.posts, fast_posts);
+                mobile.posts_rev = mobile.posts_rev.wrapping_add(1);
+                render_cached(mobile, &studies, query)
+            };
+            cb.on_preview(book);
+        })
+    } else {
+        fetch_batch(prev.as_ref(), &studies)
+    };
     let mut news = guard();
-    let state = news.as_mut().unwrap();
+    let mobile = news.as_mut().unwrap();
     if crate::account::epoch() != ep {
-        state.loading = false;
+        mobile.state.loading = false;
         return;
     }
-    if state.fetch_gen != fetch_gen {
+    if mobile.state.fetch_gen != fetch_gen {
         return;
     }
-    loaded(state, reset, result);
+    loaded(mobile, reset, result);
 }
 
 #[uniffi::export]
@@ -126,49 +247,88 @@ pub fn cached_news(query: String) -> NewsBook {
 }
 
 fn view(query: &str) -> NewsBook {
-    render(guard().as_ref().unwrap(), &Studies::saved(), query)
+    let mut news = guard();
+    let mobile = news.as_mut().unwrap();
+    render_cached(mobile, &Studies::saved(), query)
 }
 
 /// The desktop preview's posts as of `today`; reads and writes nothing.
 pub(crate) fn sample(today: chrono::NaiveDate) -> NewsBook {
-    render(&State::samples(today), &Studies::default(), "")
+    let mut mobile = MobileNews::from_state(State::samples(today));
+    render_cached(&mut mobile, &Studies::default(), "")
 }
 
-fn render(state: &State, studies: &Studies, query: &str) -> NewsBook {
+#[allow(clippy::too_many_arguments)]
+fn render_list(
+    posts: &[Post],
+    meta_slot: &mut MobileMetaSlot,
+    studies: &Studies,
+    year: Option<i32>,
+    posts_rev: u64,
+    saved: &std::collections::BTreeSet<&str>,
+    ignored_set: &std::collections::BTreeSet<String>,
+    query: &str,
+) -> Vec<NewsPost> {
+    let meta = meta_slot.meta_for(posts, studies, year, posts_rev);
+    let mut rows: Vec<(usize, &Post)> = posts
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.matches(query))
+        .collect();
+    if !query.is_empty() {
+        rows.sort_by_key(|(_, p)| std::cmp::Reverse(p.relevance(query)));
+    }
+    rows.into_iter()
+        .map(|(idx, post)| {
+            let ignored = ignored_set.contains(&post.link);
+            let (cached_hidden, cached_reason) = &meta[idx];
+            NewsPost {
+                title: post.title.clone(),
+                link: post.link.clone(),
+                day: unix(post.date.and_time(chrono::NaiveTime::MIN)),
+                topic: post.topic.into(),
+                hidden: if ignored {
+                    Some("Không quan tâm".into())
+                } else {
+                    cached_hidden.map(str::to_owned)
+                },
+                reason: cached_reason.clone(),
+                saved: saved.contains(post.link.as_str()),
+                ignored,
+            }
+        })
+        .collect()
+}
+
+fn render_cached(mobile: &mut MobileNews, studies: &Studies, query: &str) -> NewsBook {
     let query = words(query);
+    let state = &mobile.state;
     let saved: std::collections::BTreeSet<&str> =
         state.saved.iter().map(|p| p.link.as_str()).collect();
-    let list = |posts: &[Post]| {
-        let mut list: Vec<&Post> = posts.iter().filter(|p| p.matches(&query)).collect();
-        if !query.is_empty() {
-            list.sort_by_key(|p| std::cmp::Reverse(p.relevance(&query)));
-        }
-        list.into_iter()
-            .map(|post| {
-                let ignored = state.ignored.contains(&post.link);
-                NewsPost {
-                    title: post.title.clone(),
-                    link: post.link.clone(),
-                    day: unix(post.date.and_time(chrono::NaiveTime::MIN)),
-                    topic: post.topic.into(),
-                    hidden: if ignored {
-                        Some("Không quan tâm".into())
-                    } else {
-                        post.hidden(studies, state.year).map(str::to_owned)
-                    },
-                    reason: post
-                        .reason(studies, state.year)
-                        .or_else(|| sources::origin_label(&post.origin).map(str::to_owned)),
-                    saved: saved.contains(post.link.as_str()),
-                    ignored,
-                }
-            })
-            .collect()
-    };
+    let posts = render_list(
+        &state.posts,
+        &mut mobile.posts_meta,
+        studies,
+        state.year,
+        mobile.posts_rev,
+        &saved,
+        &state.ignored,
+        &query,
+    );
+    let saved_posts = render_list(
+        &state.saved,
+        &mut mobile.saved_meta,
+        studies,
+        state.year,
+        mobile.posts_rev,
+        &saved,
+        &state.ignored,
+        &query,
+    );
     let early = too_early(state.year, Local::now().date_naive());
     NewsBook {
-        posts: list(&state.posts),
-        saved: list(&state.saved),
+        posts,
+        saved: saved_posts,
         // Graduation news is only for students from year four on.
         topics: TOPICS
             .iter()
@@ -184,13 +344,11 @@ fn render(state: &State, studies: &Studies, query: &str) -> NewsBook {
     }
 }
 
-/// School news. `refresh` fetches the latest cursor batch; otherwise the kept copy is shown.
-#[uniffi::export]
-pub fn news(refresh: bool, query: String) -> NewsBook {
+fn news_inner(refresh: bool, query: String, preview: Option<Arc<dyn NewsPreview>>) -> NewsBook {
     let ep = crate::account::epoch();
     let (first, fetch_gen, check) = {
         let mut news = guard();
-        let state = news.as_mut().unwrap();
+        let state = &mut news.as_mut().unwrap().state;
         let first = (refresh || state.batches == 0) && !state.loading;
         if first {
             state.fetch_gen += 1;
@@ -213,7 +371,7 @@ pub fn news(refresh: bool, query: String) -> NewsBook {
                     && crate::account::epoch() == ep
                 {
                     let mut news = guard();
-                    let state = news.as_mut().unwrap();
+                    let state = &mut news.as_mut().unwrap().state;
                     if let Some(year) = found {
                         state.year = Some(year);
                     }
@@ -224,10 +382,22 @@ pub fn news(refresh: bool, query: String) -> NewsBook {
             });
         }
         if first {
-            fetch_cursor(true, None, fetch_gen, ep);
+            fetch_cursor(true, None, fetch_gen, ep, &query, preview.as_ref());
         }
     });
     view(&query)
+}
+
+/// School news. `refresh` fetches the latest cursor batch; otherwise the kept copy is shown.
+#[uniffi::export]
+pub fn news(refresh: bool, query: String) -> NewsBook {
+    news_inner(refresh, query, None)
+}
+
+/// School news with incremental preview callbacks before the full initial batch resolves.
+#[uniffi::export]
+pub fn news_stream(refresh: bool, query: String, preview: Arc<dyn NewsPreview>) -> NewsBook {
+    news_inner(refresh, query, Some(preview))
 }
 
 /// Older posts, one cursor batch at a time.
@@ -236,7 +406,7 @@ pub fn news_more(query: String) -> NewsBook {
     let ep = crate::account::epoch();
     let next = {
         let mut news = guard();
-        let state = news.as_mut().unwrap();
+        let state = &mut news.as_mut().unwrap().state;
         (!state.loading && !state.end && state.batches > 0).then(|| {
             state.loading = true;
             state.error = None;
@@ -244,7 +414,7 @@ pub fn news_more(query: String) -> NewsBook {
         })
     };
     if let Some((prev, fetch_gen)) = next {
-        fetch_cursor(false, prev, fetch_gen, ep);
+        fetch_cursor(false, prev, fetch_gen, ep, &query, None);
     }
     view(&query)
 }
@@ -253,11 +423,11 @@ pub fn news_more(query: String) -> NewsBook {
 #[uniffi::export]
 pub fn news_bookmark(link: String) -> std::result::Result<(), LumusError> {
     let mut news = guard();
-    let state = news.as_mut().unwrap();
-    let mut saved = state.saved.clone();
+    let mobile = news.as_mut().unwrap();
+    let mut saved = mobile.state.saved.clone();
     if let Some(i) = saved.iter().position(|p| p.link == link) {
         saved.remove(i);
-    } else if let Some(post) = state.posts.iter().find(|p| p.link == link) {
+    } else if let Some(post) = mobile.state.posts.iter().find(|p| p.link == link) {
         if saved.len() >= SAVED_LIMIT {
             return Err("Đã lưu 30 tin. Bỏ lưu một tin trước khi thêm.".into());
         }
@@ -266,7 +436,8 @@ pub fn news_bookmark(link: String) -> std::result::Result<(), LumusError> {
     fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được tin.")?;
     reminders::save(&platform::data_dir().join("news-saved.json"), &pack(&saved))
         .map_err(|_| "Không lưu được tin.")?;
-    state.saved = saved;
+    mobile.state.saved = saved;
+    mobile.posts_rev = mobile.posts_rev.wrapping_add(1);
     Ok(())
 }
 
@@ -274,8 +445,8 @@ pub fn news_bookmark(link: String) -> std::result::Result<(), LumusError> {
 #[uniffi::export]
 pub fn news_ignore(link: String) -> std::result::Result<(), LumusError> {
     let mut news = guard();
-    let state = news.as_mut().unwrap();
-    let mut hidden = state.ignored.clone();
+    let mobile = news.as_mut().unwrap();
+    let mut hidden = mobile.state.ignored.clone();
     if !hidden.remove(&link) {
         hidden.insert(link);
     }
@@ -283,23 +454,90 @@ pub fn news_ignore(link: String) -> std::result::Result<(), LumusError> {
     fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được lựa chọn.")?;
     reminders::save(&platform::data_dir().join("news-ignored.json"), &bytes)
         .map_err(|_| "Không lưu được lựa chọn.")?;
-    state.ignored = hidden;
+    mobile.state.ignored = hidden;
+    mobile.posts_rev = mobile.posts_rev.wrapping_add(1);
     Ok(())
 }
 
 /// The intake year read from the student number, for ranking a post's attachments.
 pub(crate) fn year() -> Option<i32> {
-    guard().as_ref().and_then(|s| s.year)
+    guard().as_ref().and_then(|s| s.state.year)
 }
 
 /// The deadlines a post's text mentions, for "Nhắc tôi".
 pub(crate) fn post_source(link: &str) -> Option<(String, String)> {
     let news = guard();
-    let state = news.as_ref()?;
+    let state = &news.as_ref()?.state;
     state
         .posts
         .iter()
         .chain(&state.saved)
         .find(|p| p.link == link)
         .map(|p| (p.title.clone(), p.source.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_post(title: &str, link: &str, days_ago: u64, origin: &str) -> Post {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()
+            - chrono::Days::new(days_ago);
+        let words = words(title);
+        Post {
+            title: title.into(),
+            link: link.into(),
+            date: day,
+            topic: topic(&words),
+            words,
+            tags: String::new(),
+            body: String::new(),
+            source: String::new(),
+            files: String::new(),
+            fetched: 1,
+            origin: origin.into(),
+        }
+    }
+
+    #[test]
+    fn merge_preview_posts_deduplicates_and_sorts_newest_first() {
+        let mut existing = vec![
+            sample_post("Tin cũ", "https://hcmus.edu.vn/a", 5, "hcmus"),
+            sample_post("Bản cũ hơn", "https://hcmus.edu.vn/shared", 3, "hcmus"),
+        ];
+        let incoming = vec![
+            sample_post("Bản mới hơn", "https://hcmus.edu.vn/shared", 1, "hcmus"),
+            sample_post("Tin khoa mới", "https://fit.hcmus.edu.vn/b", 0, "cntt"),
+        ];
+        merge_preview_posts(&mut existing, incoming);
+        assert_eq!(existing.len(), 3);
+        assert_eq!(existing[0].link, "https://fit.hcmus.edu.vn/b");
+        assert_eq!(existing[1].title, "Bản mới hơn");
+        assert_eq!(existing[2].link, "https://hcmus.edu.vn/a");
+    }
+
+    #[test]
+    fn mobile_meta_cache_reuses_and_invalidates_on_revision_or_profile_change() {
+        let posts = vec![sample_post(
+            "Thông báo học vụ khóa 2024",
+            "https://fit.hcmus.edu.vn/1",
+            0,
+            "cntt",
+        )];
+        let mut slot = MobileMetaSlot::default();
+        let studies = Studies::default();
+        let first = slot.meta_for(&posts, &studies, Some(2024), 1);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].1.as_deref(), Some("Đúng khóa 2024"));
+
+        let second = slot.meta_for(&posts, &studies, Some(2024), 1);
+        assert_eq!(second.len(), 1);
+
+        let after_rev = slot.meta_for(&posts, &studies, Some(2024), 2);
+        assert_eq!(after_rev.len(), 1);
+        assert_eq!(slot.posts_rev, 2);
+
+        let after_year = slot.meta_for(&posts, &studies, Some(2025), 2);
+        assert_eq!(after_year[0].0, Some("Khóa khác"));
+    }
 }

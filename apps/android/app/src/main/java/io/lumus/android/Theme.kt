@@ -18,83 +18,91 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// The desktop's palette (apps/desktop/src/ui.rs, Colors) mapped onto Material roles:
-// paper is the surface, sky and hover the container steps, line and rule the outlines, one blue.
-private val light = lightColorScheme(
-    primary = Color(0xFF1D5FBF),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEAF3FF),
-    onPrimaryContainer = Color(0xFF1D5FBF),
-    inversePrimary = Color(0xFFA7CCFF),
-    secondary = Color(0xFF1D5FBF),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEFF0F2),
-    onSecondaryContainer = Color(0xFF161719),
-    tertiary = Color(0xFF1D5FBF),
-    onTertiary = Color.White,
-    background = Color.White,
-    onBackground = Color(0xFF161719),
-    surface = Color.White,
-    onSurface = Color(0xFF161719),
-    surfaceVariant = Color(0xFFF7F8F9),
-    onSurfaceVariant = Color(0xFF64676E),
-    surfaceTint = Color.White,
-    inverseSurface = Color(0xFF161719),
-    inverseOnSurface = Color.White,
-    error = Color(0xFFB42328),
-    onError = Color.White,
-    errorContainer = Color(0xFFFCEBEC),
-    onErrorContainer = Color(0xFFB42328),
-    outline = Color(0xFFC9CBD0),
-    outlineVariant = Color(0xFFE6E7EA),
-    surfaceBright = Color.White,
-    surfaceDim = Color(0xFFEFF0F2),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF7F8F9),
-    surfaceContainer = Color(0xFFF7F8F9),
-    surfaceContainerHigh = Color(0xFFEFF0F2),
-    surfaceContainerHighest = Color(0xFFEFF0F2),
-)
-private val dark = darkColorScheme(
-    primary = Color(0xFFA7CCFF),
-    onPrimary = Color(0xFF141519),
-    primaryContainer = Color(0xFF2C3A50),
-    onPrimaryContainer = Color(0xFFA7CCFF),
-    inversePrimary = Color(0xFF1D5FBF),
-    secondary = Color(0xFFA7CCFF),
-    onSecondary = Color(0xFF141519),
-    secondaryContainer = Color(0xFF30333C),
-    onSecondaryContainer = Color(0xFFF3F4F8),
-    tertiary = Color(0xFFA7CCFF),
-    onTertiary = Color(0xFF141519),
-    background = Color(0xFF141519),
-    onBackground = Color(0xFFF3F4F8),
-    surface = Color(0xFF141519),
-    onSurface = Color(0xFFF3F4F8),
-    surfaceVariant = Color(0xFF22242B),
-    onSurfaceVariant = Color(0xFFB9BDC9),
-    surfaceTint = Color(0xFF141519),
-    inverseSurface = Color(0xFFF3F4F8),
-    inverseOnSurface = Color(0xFF141519),
-    error = Color(0xFFFF9999),
-    onError = Color(0xFF141519),
-    errorContainer = Color(0xFF4A2326),
-    onErrorContainer = Color(0xFFFF9999),
-    outline = Color(0xFF767A88),
-    outlineVariant = Color(0xFF30333C),
-    surfaceBright = Color(0xFF22242B),
-    surfaceDim = Color(0xFF141519),
-    surfaceContainerLowest = Color(0xFF141519),
-    surfaceContainerLow = Color(0xFF18191E),
-    surfaceContainer = Color(0xFF22242B),
-    surfaceContainerHigh = Color(0xFF30333C),
-    surfaceContainerHighest = Color(0xFF30333C),
+data class PillColors(val fill: Color, val ink: Color)
+
+data class LumusTokens(
+    val dark: Boolean,
+    val canvas: Color,
+    val surface: Color,
+    val well: Color,
+    val hairline: Color,
+    val divider: Color,
+    val ink: Color,
+    val secondary: Color,
+    val tertiary: Color,
+    val cobalt: Color,
+    val container: Color,
+    val wash: Color,
+    val deadline: Color,
+    val personal: Color,
+    val active: PillColors,
+    val submitted: PillColors,
+    val pending: PillColors,
+    val urgent: PillColors,
 )
 
-// The desktop's "next" colour, behind the item that comes up next; Material has no role for it.
-private val LocalNext = staticCompositionLocalOf { Color(0xFFEAF3FF) }
+private val porcelain = LumusTokens(
+    dark = false,
+    canvas = Color(0xFFF6F7F9), surface = Color.White, well = Color(0xFFECEEF2),
+    hairline = Color(0xFFE1E4EA), divider = Color(0xFFECEEF2),
+    ink = Color(0xFF14161B), secondary = Color(0xFF5F646F), tertiary = Color(0xFF8B909C),
+    cobalt = Color(0xFF1D5FBF), container = Color(0xFFE8F1FF), wash = Color(0xFFEEF5FF),
+    deadline = Color(0xFFB45309), personal = Color(0xFF04765F),
+    active = PillColors(Color(0xFFE8F1FF), Color(0xFF1D5FBF)),
+    submitted = PillColors(Color(0xFFDFF3EC), Color(0xFF0A6A56)),
+    pending = PillColors(Color(0xFFFDF0D5), Color(0xFF9A4D09)),
+    urgent = PillColors(Color(0xFFFDECEC), Color(0xFFB42328)),
+)
+
+private val midnight = LumusTokens(
+    dark = true,
+    canvas = Color(0xFF141519), surface = Color(0xFF1D1F25), well = Color(0xFF262932),
+    hairline = Color(0xFF2F3340), divider = Color(0xFF262A34),
+    ink = Color(0xFFF3F4F8), secondary = Color(0xFFB2B7C4), tertiary = Color(0xFF7A8090),
+    cobalt = Color(0xFFA7CCFF), container = Color(0xFF253650), wash = Color(0xFF222B3B),
+    deadline = Color(0xFFFFBD78), personal = Color(0xFF69DBBB),
+    active = PillColors(Color(0xFF22324B), Color(0xFFA7CCFF)),
+    submitted = PillColors(Color(0xFF1D3831), Color(0xFF69DBBB)),
+    pending = PillColors(Color(0xFF3D3018), Color(0xFFFFBD78)),
+    urgent = PillColors(Color(0xFF422125), Color(0xFFFF9999)),
+)
+
+internal val SUBJECT_LIGHT = arrayOf(
+    Color(0xFF1D5FBF), Color(0xFF0D8A6A), Color(0xFF7048C6), Color(0xFFB86B00), Color(0xFF0284A8),
+    Color(0xFFB03A7E), Color(0xFF4F8419), Color(0xFF3F51B5), Color(0xFFB4532A), Color(0xFF3B7A8C),
+)
+internal val SUBJECT_DARK = arrayOf(
+    Color(0xFF7EB4FF), Color(0xFF5AD6B2), Color(0xFFB69BFF), Color(0xFFF2B65E), Color(0xFF5CCBE8),
+    Color(0xFFEA8FC4), Color(0xFF9ED16B), Color(0xFF92A0F8), Color(0xFFE89C78), Color(0xFF83BFD0),
+)
+
+private fun LumusTokens.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+    primary = cobalt, onPrimary = if (dark) canvas else surface,
+    primaryContainer = container, onPrimaryContainer = cobalt,
+    inversePrimary = if (dark) porcelain.cobalt else midnight.cobalt,
+    secondary = cobalt, onSecondary = if (dark) canvas else surface,
+    secondaryContainer = well, onSecondaryContainer = ink,
+    tertiary = personal, onTertiary = if (dark) canvas else surface,
+    tertiaryContainer = submitted.fill, onTertiaryContainer = submitted.ink,
+    background = canvas, onBackground = ink,
+    surface = surface, onSurface = ink, surfaceTint = surface,
+    surfaceVariant = well, onSurfaceVariant = secondary,
+    inverseSurface = ink, inverseOnSurface = canvas,
+    error = urgent.ink, onError = if (dark) canvas else surface,
+    errorContainer = urgent.fill, onErrorContainer = urgent.ink,
+    outline = tertiary, outlineVariant = hairline,
+    surfaceBright = surface, surfaceDim = canvas, surfaceContainerLowest = canvas,
+    surfaceContainerLow = surface, surfaceContainer = surface,
+    surfaceContainerHigh = well, surfaceContainerHighest = well,
+)
+
+private val light = porcelain.scheme()
+private val dark = midnight.scheme()
+private val LocalLumus = staticCompositionLocalOf { porcelain }
+val lumus: LumusTokens
+    @Composable @ReadOnlyComposable get() = LocalLumus.current
 val nextColor: Color
-    @Composable @ReadOnlyComposable get() = LocalNext.current
+    @Composable @ReadOnlyComposable get() = lumus.wash
 
 private val Geist = FontFamily(
     Font(R.font.geist_regular, FontWeight.Normal),
@@ -106,31 +114,34 @@ private fun style(size: Int, line: Int, bold: Boolean = false) = TextStyle(
     fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
     fontSize = size.sp,
     lineHeight = line.sp,
-    letterSpacing = 0.sp,
+    letterSpacing = if (size >= 24) (-0.4).sp else 0.sp,
+    fontFeatureSettings = "tnum",
 )
 
 // Geist ships 400 and 600 only, so every style names one of the two.
 private val type = Typography(
+    displayLarge = style(52, 58, true),
+    displayMedium = style(44, 50, true),
     displaySmall = style(36, 44, true),
     headlineLarge = style(30, 38, true),
     headlineMedium = style(26, 34, true),
-    headlineSmall = style(24, 32, true),
+    headlineSmall = style(25, 32, true),
     titleLarge = style(20, 28, true),
-    titleMedium = style(16, 24, true),
+    titleMedium = style(17, 23, true),
     titleSmall = style(14, 20, true),
     bodyLarge = style(16, 24),
-    bodyMedium = style(14, 20),
-    bodySmall = style(12, 16),
+    bodyMedium = style(15, 21),
+    bodySmall = style(13, 18),
     labelLarge = style(14, 20, true),
     labelMedium = style(12, 16, true),
     labelSmall = style(11, 16, true),
 )
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
+    extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(18.dp),
     extraLarge = RoundedCornerShape(24.dp),
 )
 
@@ -146,7 +157,7 @@ enum class ThemeMode(val label: String) {
 
 @Composable
 fun LumusTheme(night: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalNext provides if (night) Color(0xFF262B36) else Color(0xFFEAF3FF)) {
+    CompositionLocalProvider(LocalLumus provides if (night) midnight else porcelain) {
         MaterialTheme(colorScheme = if (night) dark else light, typography = type, shapes = shapes, content = content)
     }
 }

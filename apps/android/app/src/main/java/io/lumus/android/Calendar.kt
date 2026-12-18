@@ -2,6 +2,8 @@ package io.lumus.android
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
@@ -71,20 +73,30 @@ internal fun calendarDayDescription(
 }.joinToString(", ")
 
 @Composable
-private fun CalendarMark(kind: CalendarKind) {
+internal fun CalendarMark(kind: CalendarKind) {
     val colors = MaterialTheme.colorScheme
-    val dark = colors.surface.red < 0.5f
     val mark = when (kind) {
         CalendarKind.Class -> Modifier.size(9.dp, 4.dp).background(colors.primary, RoundedCornerShape(2.dp))
-        CalendarKind.Due -> Modifier.size(6.dp).rotate(45f).background(if (dark) Color(0xFFFFBD78) else Color(0xFFB45309))
+        CalendarKind.Due -> Modifier.size(6.dp).rotate(45f).background(lumus.deadline)
         CalendarKind.Exam -> Modifier.size(7.dp).background(colors.error, RoundedCornerShape(1.dp))
-        CalendarKind.Personal -> Modifier.size(4.dp, 8.dp).background(if (dark) Color(0xFF69DBBB) else Color(0xFF04765F))
+        CalendarKind.Personal -> Modifier.size(4.dp, 8.dp).background(lumus.personal)
     }
     Box(mark)
 }
 
 @Composable
 fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>, choose: (LocalDate) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = maxOf(maxWidth, 48.dp * 7)
+        Column(Modifier.horizontalScroll(rememberScrollState()).width(width)) {
+            CalendarCells(days, selected, events, choose)
+        }
+    }
+    CalendarLegend()
+}
+
+@Composable
+private fun CalendarCells(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>, choose: (LocalDate) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row {
         for (label in listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")) {
@@ -126,6 +138,10 @@ fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDa
             }
         }
     }
+}
+
+@Composable
+internal fun CalendarLegend() {
     FlowRow(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),

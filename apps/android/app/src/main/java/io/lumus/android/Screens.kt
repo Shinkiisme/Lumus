@@ -12,7 +12,20 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +41,9 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,9 +52,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -139,6 +146,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         topBar = {
             Column {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = if (actions) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     if (screen != Screen.Home && !((screen == Screen.Setup || screen == GuideScreen.Intro) && ui.studies?.ready != true)) {
@@ -176,36 +184,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             }
         },
         bottomBar = {
-            if (screen == Screen.Home && !keyboardOpen) Column {
-                Hairline()
-                NavigationBar(
-                    containerColor = if (MaterialTheme.colorScheme.surface.red < 0.5f) {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    tonalElevation = 0.dp,
-                ) {
-                    for (tab in Tab.entries) {
-                        NavigationBarItem(
-                            selected = ui.tab == tab,
-                            onClick = { model.selectTab(tab) },
-                            modifier = when (tab) {
-                                Tab.SUBJECTS -> Modifier.tourSpot(TourSpot.TAB_SUBJECTS)
-                                Tab.EXAMS -> Modifier.tourSpot(TourSpot.TAB_EXAMS)
-                                else -> Modifier
-                            },
-                            icon = { Icon(tabIcon(tab), contentDescription = null) },
-                            label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                        )
-                    }
-                }
-            }
+            if (screen == Screen.Home && !keyboardOpen) TabCapsule(ui.tab, model::selectTab)
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -255,6 +234,45 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     }
 }
 
+@Composable
+private fun TabCapsule(selected: Tab, choose: (Tab) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = CircleShape,
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        shadowElevation = 6.dp,
+    ) {
+        Row(Modifier.fillMaxWidth().selectableGroup().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (tab in Tab.entries) {
+                val active = selected == tab
+                val ink = if (active) colors.primary else colors.onSurfaceVariant
+                val spot = when (tab) {
+                    Tab.SUBJECTS -> Modifier.tourSpot(TourSpot.TAB_SUBJECTS)
+                    Tab.EXAMS -> Modifier.tourSpot(TourSpot.TAB_EXAMS)
+                    else -> Modifier
+                }
+                Column(
+                    spot.weight(if (tab == Tab.NEWS) 1.12f else 1f)
+                        .clip(CircleShape)
+                        .background(if (active) colors.primaryContainer else colors.surface)
+                        .selectable(active, role = Role.Tab) { choose(tab) }
+                        .heightIn(min = 56.dp).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(tabIcon(tab), null, Modifier.size(22.dp), tint = ink)
+                    Text(tab.label, color = ink, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
 internal fun needsProgram(
     faculty: FacultyInfo?,
     faculties: List<FacultyInfo>,
@@ -282,8 +300,8 @@ private fun StudyField(
         )
     }
     if (open) ChoiceSheet(label, { open = false }) {
-        if (optional) item { ChoiceRow("Chưa chọn", selected == null) { open = false; onPick(null) } }
-        items(options.keys.toList()) { key ->
+        if (optional) item("none") { ChoiceRow("Chưa chọn", selected == null) { open = false; onPick(null) } }
+        items(options.keys.toList(), key = { "option-$it" }) { key ->
             ChoiceRow(options.getValue(key), key == selected) { open = false; onPick(key) }
         }
     }
@@ -307,7 +325,7 @@ fun SetupScreen(
         ?.distinctBy { it.key }
         .orEmpty()
     val needProgram = needsProgram(chosen, faculties, programs)
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding())) {
+    FadingColumn(modifier) {
         if (saved?.ready != true) {
             Muted(
                 "Chọn khoa và chương trình để Lumus lấy đúng trang Courses, lịch thi và tin trường.",
@@ -375,7 +393,7 @@ fun openLink(context: android.content.Context, url: String) {
 @Composable
 fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FadingColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(d.title, style = MaterialTheme.typography.headlineSmall)
         if (d.course.isNotBlank()) Muted(d.course)
         Group {
@@ -419,7 +437,7 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         return
     }
     val unreadCount = inbox.items.count { it !in inbox.read }
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 32.dp)) {
+    FadingList(modifier, contentPadding = PaddingValues(bottom = 32.dp)) {
         if (unreadCount > 0) item(key = "read-all") {
             Row(
                 Modifier.fillMaxWidth().padding(start = Gutter, end = 4.dp, top = 4.dp),
@@ -429,7 +447,7 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 LButton("Đánh dấu đã đọc", { model.noticeAction(NoticeAction.ReadAll) }, kind = Kind.Quiet)
             }
         }
-        itemsIndexed(inbox.items) { index, n ->
+        itemsIndexed(inbox.items, key = { _, notice -> noticeKey(notice) }) { index, n ->
             if (index > 0 || unreadCount > 0) Hairline(Modifier.padding(horizontal = Gutter))
             val unread = n !in inbox.read
             val pinned = n in inbox.pinned
@@ -444,9 +462,9 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     }
                     if (pinned) {
                         Icon(icon("bookmark", filled = true), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text("Đã ghim", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                        StatusPill("Đã ghim", lumus.active)
                     } else if (unread) {
-                        Text("Chưa đọc", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                        StatusPill("Chưa đọc", lumus.active)
                     }
                 }
             }
@@ -472,22 +490,22 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
     )
     val pinned = n in ui.inbox.pinned
     val read = n in ui.inbox.read
-    LazyColumn(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Muted("${n.kind} · ${dueText(n.at)}", small = true) }
-        item { Text(n.body, style = MaterialTheme.typography.titleLarge) }
+    FadingList(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item("meta") { Muted("${n.kind} · ${dueText(n.at)}", small = true) }
+        item("title") { Text(n.body, style = MaterialTheme.typography.titleLarge) }
         if (n.content.isNotBlank() && n.content != n.body) {
-            item {
+            item("content") {
                 androidx.compose.foundation.text.selection.SelectionContainer {
                     Text(n.content, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
         if (n.link.startsWith("https://") || n.link.startsWith("http://")) {
-            item {
+            item("source") {
                 LButton("Mở nguồn", { openLink(context, n.link) }, Modifier.fillMaxWidth(), kind = Kind.Tint, leading = icon("open"))
             }
         }
-        item {
+        item("actions") {
             Group(Modifier.padding(top = 8.dp)) {
                 GroupRow(
                     if (pinned) "Bỏ ghim" else "Ghim thông báo",
@@ -523,7 +541,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val program = faculty?.majors?.flatMap { it.programs }?.firstOrNull { it.key == ui.studies?.program }
     val portal = ui.portal?.takeIf { it.fetched > 0 }
     val major = ui.studies?.major?.takeUnless { it.equals(faculty?.name, ignoreCase = true) }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding())) {
+    FadingColumn(modifier) {
         SectionHeader("Hồ sơ học tập")
         Group {
             GroupRow(
@@ -568,7 +586,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 Icon(icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (themeOpen) ChoiceSheet("Giao diện", { themeOpen = false }) {
-                items(ThemeMode.entries) { mode ->
+                items(ThemeMode.entries, key = { it.name }) { mode ->
                     ChoiceRow(mode.label, app.themeMode == mode) {
                         themeOpen = false
                         app.selectTheme(mode)
@@ -600,6 +618,7 @@ fun LoginScreen(site: SiteInfo, request: LoginRequest, onBack: () -> Unit, onTok
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = { Text("Courses ${site.name}") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(icon("close"), "Huỷ đăng nhập") } },
             )

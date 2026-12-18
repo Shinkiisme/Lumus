@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -208,7 +206,11 @@ fun GoogleEditor(model: LumusModel, date: LocalDate, event: GoogleEvent?, close:
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(if (deleting) "Xoá sự kiện?" else if (event?.series == true) "Sửa lần này" else "Sự kiện Lumus") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FadingColumn(
+                color = MaterialTheme.colorScheme.surface,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (deleting) Text(title) else {
                     OutlinedTextField(title, { title = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Tên sự kiện") })
                     OutlinedTextField(start, { start = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Bắt đầu") }, singleLine = true)

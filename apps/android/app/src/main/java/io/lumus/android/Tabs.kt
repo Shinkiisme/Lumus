@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -135,9 +135,10 @@ fun DeadlineRow(
         time = clockText(d.due),
         above = above,
         title = d.title,
-        subtitle = listOfNotNull(d.course.takeIf { showCourse && it.isNotEmpty() }, statusNote(d)).joinToString(", "),
+        subtitle = listOfNotNull(d.course.takeIf { showCourse && it.isNotEmpty() }, statusNote(d).takeUnless { done }).joinToString(", "),
         note = nightNote(d.due),
-        remain = remain,
+        remain = if (done) statusNote(d).orEmpty() else remain,
+        pill = if (done) lumus.submitted else null,
         urgent = d.due <= now && !done,
         active = active,
         faded = done,
@@ -159,6 +160,7 @@ fun ExamTimeline(e: ExamRow, now: Long, active: Boolean, first: Boolean, last: B
         time = clockText(at),
         title = e.name,
         subtitle = examDetails(e),
+        remain = "Lịch thi", pill = lumus.urgent, accent = lumus.urgent.ink,
         active = active,
         faded = at < now,
         first = first,
@@ -192,36 +194,48 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val tomorrow = today.plusDays(1)
     val studyToday = studyDay(now)
     val studyTomorrow = studyToday.plusDays(1)
-    val open = allDeadlines(ui, now).filter { it.status != DeadlineStatus.SUBMITTED }.sortedBy { it.due }
-    val dueToday = open.filter { studyDay(it.due) == studyToday }
-    val dueTomorrow = open.filter { studyDay(it.due) == studyTomorrow }
+    val open = remember(ui.agenda, ui.personal, now) { allDeadlines(ui, now).filter { it.status != DeadlineStatus.SUBMITTED }.sortedBy { it.due } }
+    val dueToday = remember(open, studyToday) { open.filter { studyDay(it.due) == studyToday } }
+    val dueTomorrow = remember(open, studyTomorrow) { open.filter { studyDay(it.due) == studyTomorrow } }
     val next = dueToday.firstOrNull { it.due > now }
-    val exams = ui.exams?.rows.orEmpty().filter { it.at != null }
+    val exams = remember(ui.exams) { ui.exams?.rows.orEmpty().filter { it.at != null } }
     fun examsOn(d: LocalDate) = exams.filter { dayOf(it.at!!) == d }
-    val examsToday = examsOn(today)
-    val examsTomorrow = examsOn(tomorrow)
+    val examsToday = remember(exams, today) { examsOn(today) }
+    val examsTomorrow = remember(exams, tomorrow) { examsOn(tomorrow) }
     val since = now - 86_400
-    val recent = ui.inbox.items.filter { it.at >= since && it !in ui.inbox.read }.take(3)
+    val recent = remember(ui.inbox, since) { ui.inbox.items.filter { it.at >= since && it !in ui.inbox.read }.take(3) }
     fun lessonsOn(d: LocalDate) = ui.lessonsAhead.firstOrNull { it.date == d.toString() }?.lessons.orEmpty()
     // A lesson that has ended is no longer news.
-    val lessonsToday = lessonsOn(today).filter { it.end > now }
-    val lessonsTomorrow = lessonsOn(tomorrow).filter { !it.off }
+    val lessonsToday = remember(ui.lessonsAhead, today, now) { lessonsOn(today).filter { it.end > now } }
+    val lessonsTomorrow = remember(ui.lessonsAhead, tomorrow) { lessonsOn(tomorrow).filter { !it.off } }
+    val google = remember(ui.google.events, today) { ui.google.events.filter { googleOn(it.start, it.end, today) } }
+    val week = remember(open, exams, today) { weekAhead(open, exams, today) }
+    val palette = remember(ui.todaySubjects) { subjectPalette(ui.todaySubjects) }
+    val todayKeys = remember(lessonsToday) { lessonKeys(lessonsToday) }
     // Tomorrow is one run in time order: exams, lessons and the first few deadlines.
-    val ahead = buildList {
-        for (e in examsTomorrow) add(Entry(e.at!!, "em-" + e.key) { f, l -> ExamTimeline(e, now, false, f, l) { model.selectTab(Tab.EXAMS) } })
-        lessonsTomorrow.forEachIndexed { i, x -> add(Entry(x.start, "lm-$i") { f, l -> LessonRow(x, now, f, l) }) }
-        for (d in dueTomorrow.take(3)) add(Entry(d.due, "m-" + d.site + d.id) { f, l -> DeadlineRow(d, model, now, false, f, l, dayOf(d.due).takeIf { it != tomorrow }?.let(::shortDate)) })
-    }.sortedBy { it.at }
+    val ahead = remember(examsTomorrow, lessonsTomorrow, dueTomorrow, palette, now, model) {
+        val keys = lessonKeys(lessonsTomorrow)
+        buildList {
+            for (e in examsTomorrow) add(Entry(e.at!!, "em-" + e.key) { f, l ->
+                ExamTimeline(e, now, false, f, l) { model.selectTab(Tab.EXAMS) }
+            })
+            lessonsTomorrow.forEachIndexed { i, x ->
+                add(Entry(x.start, "lm-" + keys[i]) { f, l -> LessonRow(x, now, f, l, palette) })
+            }
+            for (d in dueTomorrow.take(3)) add(Entry(d.due, "m-" + d.site + d.id) { f, l ->
+                DeadlineRow(d, model, now, false, f, l, dayOf(d.due).takeIf { it != tomorrow }?.let(::shortDate))
+            })
+        }.sortedBy { it.at }
+    }
     PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh(); model.loadExams(false) }, modifier = modifier) {
-        LazyColumn(contentPadding = pagePadding()) {
+        FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             item(key = "date") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Muted(longDay(today), Modifier.weight(1f))
                     LButton("Lịch", { model.openWeek() }, kind = Kind.Tint, leading = icon("today"))
                 }
             }
-            val google = ui.google.events.filter { googleOn(it.start, it.end, today) }
-            if (google.isNotEmpty()) item {
+            if (google.isNotEmpty()) item("google") {
                 SectionHeader("Google Calendar")
                 GroupOf(google) { GoogleRow(it, model) }
             }
@@ -268,7 +282,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (lessonsToday.isNotEmpty()) {
                 item(key = "lessons-h") { SectionHeader("Lịch học") }
-                itemsIndexed(lessonsToday, key = { i, _ -> "l-$i" }) { i, l -> LessonRow(l, now, i == 0, i == lessonsToday.lastIndex) }
+                itemsIndexed(lessonsToday, key = { i, _ -> "l-" + todayKeys[i] }) { i, l -> LessonRow(l, now, i == 0, i == lessonsToday.lastIndex, palette) }
             }
             if (ahead.isNotEmpty()) {
                 item(key = "tomorrow-h") { SectionHeader("Ngày mai") }
@@ -278,7 +292,6 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             if (dueToday.isEmpty() && examsToday.isEmpty() && lessonsToday.isEmpty()) {
-                val week = weekAhead(open, exams, today)
                 if (week.isNotEmpty()) {
                     item(key = "week-h") { SectionHeader("Làm trước cho tuần này", "Tất cả") { model.selectTab(Tab.DEADLINES) } }
                     itemsIndexed(week, key = { _, r -> "wk-" + (r.exam?.key ?: (r.deadline!!.site + r.deadline.id)) }) { i, r ->
@@ -314,9 +327,9 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
 }
 
-private fun dayOf(at: Long): LocalDate = Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault()).toLocalDate()
+internal fun dayOf(at: Long): LocalDate = Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
-private fun examDetails(e: ExamRow): String =
+internal fun examDetails(e: ExamRow): String =
     listOf(e.kind, e.`class`, e.place).filter { it.isNotEmpty() }.joinToString(", ")
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -330,11 +343,14 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val found = remember(ui.agenda, ui.personal, now, query) {
         allDeadlines(ui, now).filter { query.isEmpty() || query in searchKey("${it.title} ${it.course}") }
     }
-    val list = remember(found, status) { sections(filterByStatus(found, status), now) }
-    val next = list.flatMap { it.items }.firstOrNull { it.due > now && it.status != DeadlineStatus.SUBMITTED }
+    val list = remember(found, status, now) { sections(filterByStatus(found, status), now) }
+    val flat = remember(list) { list.flatMap { it.items } }
+    val groupedRows = remember(flat, grouped) { if (grouped) byCourse(flat) else emptyMap() }
+    val upcoming = remember(found, now) { found.filter { it.due > now } }
+    val next = flat.firstOrNull { it.due > now && it.status != DeadlineStatus.SUBMITTED }
     val today = LocalDate.now()
     PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh() }, modifier = modifier) {
-        LazyColumn(contentPadding = pagePadding()) {
+        FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             ui.agenda?.let { a ->
                 item(key = "summary") {
                     if (a.synced > 0) Summary(syncText(a.synced, now))
@@ -345,12 +361,12 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             item("grouping") {
                 Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1; if (!ui.sample) app.deadlineGrouped = grouped })
             }
-            item("status") { StatusFilters(found.filter { it.due > now }, status) { status = it; if (!ui.sample) app.deadlineStatus = it } }
+            item("status") { StatusFilters(upcoming, status) { status = it; if (!ui.sample) app.deadlineStatus = it } }
             if (list.isEmpty() && !ui.loading) {
                 item(key = "empty") { Empty("hourglass", if (query.isEmpty() && status == null) "Không có hạn nộp nào sắp tới." else "Không tìm thấy kết quả.") }
             }
-            if (grouped) for ((key, rows) in byCourse(list.flatMap { it.items })) {
-                item { SectionHeader(if (key.first == PERSONAL) key.second else "${key.second} (${key.first.uppercase()})") }
+            if (grouped) for ((key, rows) in groupedRows) {
+                item("course-${key.first}-${key.second}") { SectionHeader(if (key.first == PERSONAL) key.second else "${key.second} (${key.first.uppercase()})") }
                 itemsIndexed(rows, key = { _, d -> d.site + "-" + d.id }) { i, d ->
                     DeadlineRow(d, model, now, d == next, i == 0, i == rows.lastIndex, shortDate(dayOf(d.due)), showCourse = false)
                 }
@@ -382,9 +398,10 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
     val now = now()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val (scheduled, waiting) = remember(book) { book?.rows.orEmpty().partition { it.at != null } }
     var showHidden by rememberSaveable { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = ui.examsLoading, onRefresh = { model.loadExams(true) }, modifier = modifier) {
-        LazyColumn(contentPadding = pagePadding()) {
+        FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             item("plan") {
                 LButton(
                     if (ui.pdfLoading) "Đang tải PDF…" else "Kế hoạch năm học",
@@ -399,7 +416,7 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         Note("Đang tải lịch thi…")
                     }
                 }
-                return@LazyColumn
+                return@FadingList
             }
             if (book.refreshed > 0) item(key = "sync") { Summary(syncText(book.refreshed, now)) }
             if (book.login) {
@@ -412,8 +429,6 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     else Banner(status)
                 }
             }
-            val scheduled = book.rows.filter { it.at != null }
-            val waiting = book.rows.filter { it.at == null }
             val next = scheduled.firstOrNull { it.at!! > now }
             if (book.rows.isEmpty() && book.hidden.isEmpty() && !ui.examsLoading && (query.isNotEmpty() || book.status == null && !book.login)) {
                 item(key = "empty") { Empty("exam", if (query.isEmpty()) "Không có lịch thi sắp tới." else "Không tìm thấy kết quả.") }
@@ -426,7 +441,7 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         above = shortDate(dayOf(e.at!!)),
                         title = e.name,
                         subtitle = examDetails(e),
-                        remain = countdown(e.at!!, now),
+                        remain = countdown(e.at!!, now), pill = lumus.urgent, accent = lumus.urgent.ink,
                         active = e == next,
                         faded = e.at!! < now,
                         first = i == 0,
@@ -564,13 +579,15 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     BackHandler(enabled = ui.newsQuery.isNotEmpty()) { model.searchNews("") }
     val book = ui.news
-    val posts = when (ui.newsFilter) {
-        NewsFilter.SAVED -> book?.saved.orEmpty()
-        NewsFilter.ALL -> book?.posts.orEmpty()
-        NewsFilter.FOR_YOU -> book?.posts.orEmpty().filter { it.hidden == null }
-    }.filter { ui.newsTopic == null || it.topic == ui.newsTopic }
-    // The newest post meant for the student stands out, as on the desktop.
-    val featured = posts.indexOfFirst { it.hidden == null }
+    val posts = remember(book, ui.newsFilter, ui.newsTopic) {
+        when (ui.newsFilter) {
+            NewsFilter.SAVED -> book?.saved.orEmpty()
+            NewsFilter.ALL -> book?.posts.orEmpty()
+            NewsFilter.FOR_YOU -> book?.posts.orEmpty().filter { it.hidden == null }
+        }.filter { ui.newsTopic == null || it.topic == ui.newsTopic }
+        // The newest post meant for the student stands out, as on the desktop.
+    }
+    val featured = remember(posts) { posts.indexOfFirst { it.hidden == null } }
     val side = Modifier.padding(horizontal = Gutter)
     val listState = rememberLazyListState()
     LaunchedEffect(
@@ -603,7 +620,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
     }
     PullToRefreshBox(isRefreshing = ui.newsLoading && book != null, onRefresh = { model.loadNews(true) }, modifier = modifier) {
-        LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
+        FadingList(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
             item(key = "search") {
                 var topicsOpen by remember { mutableStateOf(false) }
                 Column(side.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -635,8 +652,8 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     }
                 }
                 if (topicsOpen) ChoiceSheet("Chủ đề", { topicsOpen = false }) {
-                    item { ChoiceRow("Tất cả chủ đề", ui.newsTopic == null) { model.topicNews(null); topicsOpen = false } }
-                    items(book?.topics.orEmpty()) { topic ->
+                    item("all") { ChoiceRow("Tất cả chủ đề", ui.newsTopic == null) { model.topicNews(null); topicsOpen = false } }
+                    items(book?.topics.orEmpty(), key = { "topic-$it" }) { topic ->
                         ChoiceRow(topic, ui.newsTopic == topic) { model.topicNews(topic); topicsOpen = false }
                     }
                 }
@@ -780,15 +797,15 @@ private fun NewsRow(post: NewsPost, featured: Boolean, showTopic: Boolean, model
 
 @Composable
 fun StatusLabel(d: Deadline) {
-    val color = when (d.status) {
-        DeadlineStatus.SUBMITTED -> MaterialTheme.colorScheme.primary
-        DeadlineStatus.UNKNOWN -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val pill = when (d.status) {
+        DeadlineStatus.SUBMITTED -> lumus.submitted
+        DeadlineStatus.UNKNOWN -> lumus.urgent
+        else -> lumus.pending
     }
     val text = when {
         d.site == PERSONAL -> if (d.status == DeadlineStatus.SUBMITTED) "Đã xong" else "Việc cá nhân"
         d.quiz -> "Bài kiểm tra, " + statusText(d.status)
         else -> statusText(d.status)
     }
-    Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+    StatusPill(text, pill)
 }

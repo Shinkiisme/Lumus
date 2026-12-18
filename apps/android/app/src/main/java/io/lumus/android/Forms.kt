@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -143,8 +141,8 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
         dismissButton = { TextButton({ confirmDelete = false }) { Text("Huỷ") } },
     )
     Column(modifier) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(pagePadding()),
+        FadingColumn(
+            Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (reminder != null) {
@@ -319,7 +317,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
     }
 
-    Column(modifier.verticalScroll(rememberScrollState()).padding(pagePadding())) {
+    FadingColumn(modifier) {
         Group {
             Switched(
                 "Enabled",
@@ -327,7 +325,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 sub = if (!has("Enabled")) "Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu." else null,
             )
         }
-        if (!has("Enabled")) return@Column
+        if (!has("Enabled")) return@FadingColumn
         SectionHeader("Chế độ nhanh")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LButton("Tối giản", { model.preset(AlertMode.MINIMAL) }, Modifier.weight(1f), kind = Kind.Tint)
@@ -444,7 +442,7 @@ private fun HourPicker(title: String, value: UInt, onPick: (UInt) -> Unit) {
     var open by remember { mutableStateOf(false) }
     LButton("%02d:00".format(value.toInt()), { open = true }, kind = Kind.Tint)
     if (open) ChoiceSheet(title, { open = false }) {
-        items((0 until 24).toList()) { h ->
+        items((0 until 24).toList(), key = { it }) { h ->
             ChoiceRow("%02d:00".format(h), h.toUInt() == value) {
                 open = false
                 onPick(h.toUInt())

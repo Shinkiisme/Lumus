@@ -80,6 +80,41 @@ pub fn portal_save(answer: String) -> std::result::Result<PortalInfo, LumusError
     Ok(info(&data))
 }
 
+/// Distinct, sorted subject names overlapping `[ref_date - 45d, ref_date + 45d]`
+/// so the Android timetable keeps a stable per-subject palette across weeks.
+#[uniffi::export]
+pub fn timetable_subjects(ref_date: String) -> Vec<String> {
+    subjects_for_classes(&load().classes, &ref_date)
+}
+
+/// Distinct, sorted subject names for sample timetable mode.
+#[uniffi::export]
+pub fn sample_timetable_subjects(ref_date: String) -> Vec<String> {
+    let data = Data::preview(Local::now().naive_local());
+    subjects_for_classes(&data.classes, &ref_date)
+}
+
+fn subjects_for_classes(classes: &[Class], ref_date: &str) -> Vec<String> {
+    let ref_day = NaiveDate::parse_from_str(ref_date, "%Y-%m-%d")
+        .unwrap_or_else(|_| Local::now().date_naive());
+    let win_start = ref_day - chrono::Days::new(45);
+    let win_end = ref_day + chrono::Days::new(45);
+    let mut names = std::collections::BTreeSet::new();
+    for c in classes {
+        if c.from <= win_end && c.until >= win_start && !c.name.trim().is_empty() {
+            names.insert(c.name.clone());
+        }
+    }
+    if names.is_empty() {
+        for c in classes {
+            if !c.name.trim().is_empty() {
+                names.insert(c.name.clone());
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
 /// The lessons of `days` days from `from` ("2026-12-14"), with the applied changes.
 #[uniffi::export]
 pub fn lessons(from: String, days: u32) -> Vec<LessonDay> {
@@ -144,5 +179,14 @@ mod tests {
             .collect();
         assert!(!script.contains("__TERMS__"));
         assert!(script.contains(&format!("const TERMS = {asked:?};")));
+    }
+
+    #[test]
+    fn timetable_subjects_returns_sorted_distinct_names() {
+        let now = chrono::Local::now().naive_local();
+        let data = super::Data::preview(now);
+        let names = super::subjects_for_classes(&data.classes, &now.date().to_string());
+        assert_eq!(names.len(), 4);
+        assert!(names.windows(2).all(|w| w[0] < w[1]));
     }
 }
