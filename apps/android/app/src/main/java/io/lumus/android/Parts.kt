@@ -568,9 +568,16 @@ fun Empty(iconName: String, text: String) {
     }
 }
 
-/** Something the student should know about this page, with the one thing to do about it. */
+/** Something the student should know about this page, with optional actions. */
 @Composable
-fun Banner(text: String, action: String? = null, error: Boolean = false, onDismiss: (() -> Unit)? = null, onAction: () -> Unit = {}) {
+fun Banner(
+    text: String,
+    action: String? = null,
+    error: Boolean = false,
+    onDismiss: (() -> Unit)? = null,
+    secondaryAction: (@Composable () -> Unit)? = null,
+    onAction: () -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     Group(Modifier.padding(vertical = 8.dp)) {
         Row(Modifier.padding(start = Gutter, end = Gutter, top = 14.dp, bottom = if (action == null) 14.dp else 0.dp)) {
@@ -586,6 +593,7 @@ fun Banner(text: String, action: String? = null, error: Boolean = false, onDismi
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LButton(action, onAction, kind = Kind.Quiet)
+                secondaryAction?.invoke()
                 if (onDismiss != null) LButton("Bỏ qua", onDismiss, kind = Kind.Quiet)
             }
         }

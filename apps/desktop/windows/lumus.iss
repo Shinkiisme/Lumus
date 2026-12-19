@@ -44,11 +44,17 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: s
 
 [Run]
 Filename: "{app}\Lumus.exe"; Description: "Mở Lumus"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Lumus.exe"; Flags: nowait postinstall; Check: ShouldRelaunch
 
 [UninstallRun]
 Filename: "{app}\Lumus.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "LumusProtocols"
 
 [Code]
+function ShouldRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 function XmlText(Value: String): String;
 var
   I, Code, Next: Integer;

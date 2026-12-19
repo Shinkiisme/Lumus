@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as LumusApp).updates.onAppResume(this)
         model.resume()
     }
 

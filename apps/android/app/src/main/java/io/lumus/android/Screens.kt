@@ -286,10 +286,17 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 Screen.Home -> {
                     val updates = (LocalContext.current.applicationContext as LumusApp).updates
                     Column(inner) {
-                        updates.latest?.takeIf { it != updates.dismissed }?.let { v ->
-                            Box(Modifier.padding(horizontal = Gutter)) {
-                                val context = LocalContext.current
-                                Banner("Lumus $v đã có, bạn đang dùng ${updates.current}.", "Mở trang tải", onDismiss = updates::dismiss) { openLink(context, updates.page) }
+                        val idle = updates.installState == InstallState.Idle
+                        if (!idle || (updates.on && updates.latest != updates.dismissed)) {
+                            updateAction(updates)?.let { action ->
+                                Box(Modifier.padding(horizontal = Gutter)) {
+                                    Banner(
+                                        action.message, action.label, error = action.error,
+                                        onDismiss = if (idle) updates::dismiss else null,
+                                        secondaryAction = if (action.error) ({ DownloadLink() }) else null,
+                                        onAction = action.run,
+                                    )
+                                }
                             }
                         }
                         AnimatedVisibility(

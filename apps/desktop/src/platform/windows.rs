@@ -6,11 +6,14 @@ use crate::{Result, SITES, Site, login, reminders::Notice, ui};
 use std::{
     env,
     fs::File,
-    os::windows::process::CommandExt,
+    os::windows::{
+        io::{FromRawHandle, OwnedHandle},
+        process::CommandExt,
+    },
     path::PathBuf,
     process::Command,
     ptr::{null, null_mut},
-    sync::OnceLock,
+    sync::{Mutex, OnceLock},
     time::{Duration, Instant},
 };
 use windows::{
@@ -20,7 +23,7 @@ use windows::{
 };
 use windows_registry::{CLASSES_ROOT, CURRENT_USER};
 use windows_sys::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_NOT_FOUND, GetLastError},
+    Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NOT_FOUND, GetLastError},
     Security::Credentials::*,
     System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx},
     System::Console::{ATTACH_PARENT_PROCESS, AttachConsole},
@@ -395,16 +398,23 @@ pub fn browser(site: Site) -> Result<String> {
 }
 
 static WINDOW: OnceLock<File> = OnceLock::new();
-static APP_MUTEX: OnceLock<usize> = OnceLock::new();
+static APP_MUTEX: Mutex<Option<OwnedHandle>> = Mutex::new(None);
+
+pub fn acquire_instance_mutex() {
+    let mutex = unsafe { CreateMutexW(null(), 0, HSTRING::from(format!("Local\\{APP}")).as_ptr()) };
+    if !mutex.is_null() {
+        // CreateMutexW returns a handle we own even when the object already exists.
+        *APP_MUTEX.lock().unwrap() = Some(unsafe { OwnedHandle::from_raw_handle(mutex) });
+    }
+}
+
+pub fn release_instance_mutex() {
+    APP_MUTEX.lock().unwrap().take();
+}
 
 pub fn single_instance(open: Option<&str>) -> Result<bool> {
     if let Ok(pipe) = pipe::bind("window") {
-        let _ = APP_MUTEX.get_or_init(|| {
-            let mutex =
-                unsafe { CreateMutexW(null(), 0, HSTRING::from(format!("Local\\{APP}")).as_ptr()) };
-            let _ = unsafe { GetLastError() == ERROR_ALREADY_EXISTS };
-            mutex as usize
-        });
+        acquire_instance_mutex();
         let _ = WINDOW.set(pipe);
         return Ok(true);
     }
