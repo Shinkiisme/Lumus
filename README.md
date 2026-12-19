@@ -96,6 +96,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 |---|---|
 | ☀️ **Hôm nay** | Trang mở đầu: tách rõ **Hôm nay**, **Ngày mai** và **Sắp tới** (`2–14` ngày kèm ca thi gần nhất và nút **Xem tất cả**). Hiện bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay/ngày mai, thông báo chưa đọc, và lịch học ngày mai mỗi khi hôm nay không còn tiết. Việc chưa hoàn thành vẫn hiện sau khi quá hạn đến 5 giờ sáng hôm sau. |
 | 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** thu gọn mỗi mục thành 1 dòng (tối đa 2 dòng/cột khi thu gọn, có tooltip tên đầy đủ và nút mở rộng/thu gọn) để giữ trọn lưới giờ cả ngày (`07:00–17:00`, tự mở rộng khi có lớp tối), vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Vạch ngang xanh dương chỉ buổi học, hình thoi cam chỉ deadline, ô vuông đỏ chỉ ca thi và vạch đứng xanh lá chỉ việc riêng. Ngày có nhiều loại sự kiện hiện đủ ký hiệu. Buổi đã báo nghỉ không được tính là buổi học. |
+| ✅ **Đánh dấu xong** | Ô vuông nhỏ ở đầu mỗi dòng trong **Hôm nay** và **Deadline**: bấm để đánh dấu bài **đã nộp**, buổi học **đã kết thúc** (chỉ buổi đó, các tuần sau giữ nguyên) hoặc việc riêng **đã xong**. Mục vừa đánh dấu tự ẩn và ngừng nhắc; mở **Đã xong** để xem lại hoặc hoàn tác. Trạng thái lưu trên máy, giữ nguyên sau khi đồng bộ và không nộp bài lên Courses. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong Lumus. Mặc định tắt. |
@@ -112,7 +113,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
 | 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt** (khoa hoặc ngành chỉ có một lựa chọn được điền tự động). Dòng **Chương trình đào tạo** mở PDF đã lưu trên máy khi đã chọn ngành và xác định được khoá nhập học từ Courses. |
 | 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. Giao diện sáng được tăng độ tương phản để chữ dễ đọc trên nền trắng. |
-| 🔤 **Cỡ chữ** | Chỉnh nhanh 4 mức **90% · 100% · 110% · 125%** trong **Cài đặt** (bản máy tính thu phóng đồng bộ kèm phím tắt **Ctrl/Cmd + / - / 0**, bản Android nhân theo cỡ chữ hệ thống). |
+| 🔤 **Cỡ chữ** | Chỉnh nhanh 4 mức **90% · 100% · 110% · 125%** trong **Cài đặt** (bản máy tính thu phóng đồng bộ kèm phím tắt **Ctrl/Cmd + / - / 0**, bản Android nhân theo cỡ chữ hệ thống). Trên máy tính, mức bạn chọn là mức tối đa: khi thu nhỏ cửa sổ, Lumus tự giảm cỡ chữ vừa đủ để không tràn bố cục (thấp nhất 90%) và trở lại khi mở rộng, không đổi lựa chọn trong Cài đặt. |
 | 📋 **Chép chữ** | Bôi đen nội dung thông báo hoặc mô tả bài tập rồi bấm Ctrl+C (⌘C trên macOS) để chép. |
 | 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
 
@@ -157,6 +158,7 @@ Bản Android hiện phát hành tại [android-v0.4.1](https://github.com/Shink
 - Mở **Kế hoạch năm học** từ Lịch thi, **Chương trình đào tạo** từ Môn học hoặc **TKB (PDF)** (với CTĐA) từ Cài đặt/Hôm nay/Lịch. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
 - **Hôm nay** luôn tách rõ **Hôm nay**, **Ngày mai** và **Sắp tới** (deadline và ca thi gần nhất trong `2–14` ngày; ngày trống hạn trong 7 ngày giữ tiêu đề **Làm trước cho tuần này**), đồng thời hiện lịch học ngày mai mỗi khi hôm nay hết tiết. Giao diện sáng đã tăng độ tương phản và tự co giãn gọn trên màn hình rộng / máy tính bảng.
 - **Đăng nhập Courses** đóng ngay màn hình đăng nhập khi nhận phiên, lưu tạm mã hoá bằng Android Keystore và hoàn tất xác thực + đồng bộ đầu tiên ở nền qua `WorkManager`. Trong **Cài đặt → Tuỳ chọn**, bạn có thể chỉnh **Cỡ chữ** 4 mức (`90% · 100% · 110% · 125%`) nhân theo cỡ chữ hệ thống.
+- **Hôm nay** và **Deadline** có ô vuông ở đầu mỗi dòng để đánh dấu bài đã nộp, buổi học đã kết thúc hoặc việc riêng đã xong. Mục đánh dấu tự ẩn, ngừng nhắc và nằm trong **Đã xong** để xem lại hoặc hoàn tác. Chi tiết bài vẫn hiện trạng thái thật trên Courses.
 - **Deadline** có bộ lọc theo trạng thái (**Chưa nộp**, **Bản nháp**, **Đã nộp**, **Cần kiểm tra**; việc riêng là **Cần làm** và **Đã xong**), kèm số lượng, kết hợp với tìm kiếm và cách nhóm. Bấm lại để bỏ lọc.
 - Hạn từ 00:00 đến 04:59 có dòng chú thích thuộc đêm hôm trước, giống bản máy tính.
 - **Chuông** mở hộp thông báo. Chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá khỏi hộp thư. Hôm nay chỉ hiện tin gần đây chưa đọc.

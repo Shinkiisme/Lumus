@@ -12,7 +12,29 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 3] = ["settings", "today", "home"];
+const SCENES: [&str; 21] = [
+    "today",
+    "exams",
+    "news",
+    "planner-month",
+    "subjects",
+    "subject",
+    "settings",
+    "mcp",
+    "home",
+    "detail",
+    "inbox",
+    "welcome",
+    "faculty",
+    "guide",
+    "guide-article",
+    "guide-article-dark",
+    "guide-keys",
+    "notifications",
+    "submit-compose",
+    "submit-review",
+    "planner",
+];
 
 impl Run {
     pub(super) fn from_env(preview: bool) -> Option<Self> {

@@ -66,7 +66,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Quản lý deadline",
-        "Hôm nay tách rõ việc cần làm hôm nay, ngày mai và mục Sắp tới (deadline và ca thi gần nhất trong 2–14 ngày; ngày trống hạn trong 7 ngày giữ tiêu đề Làm trước cho tuần này). Buổi học đã xong tự ẩn; khi hôm nay không còn tiết, trang hiện luôn lịch học ngày mai. Chạm một dòng để mở chi tiết.\n\nTab Deadline cho phép nhóm theo ngày hoặc theo môn và tìm không dấu. Chạm dấu + để thêm việc cá nhân, lưu trên máy và dùng chung mốc nhắc với deadline. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước.",
+        "Hôm nay tách rõ việc cần làm hôm nay, ngày mai và mục Sắp tới (deadline và ca thi gần nhất trong 2–14 ngày; ngày trống hạn trong 7 ngày giữ tiêu đề Làm trước cho tuần này). Buổi học đã xong tự ẩn; khi hôm nay không còn tiết, trang hiện luôn lịch học ngày mai. Chạm một dòng để mở chi tiết. Chạm ô vuông ở đầu dòng để đánh dấu đã nộp, đã kết thúc buổi học hoặc đã xong việc riêng: mục đó tự ẩn và ngừng nhắc. Mở Đã xong để xem lại hoặc hoàn tác. Đánh dấu chỉ lưu trên máy, không nộp bài lên Courses.\n\nTab Deadline cho phép nhóm theo ngày hoặc theo môn và tìm không dấu. Chạm dấu + để thêm việc cá nhân, lưu trên máy và dùng chung mốc nhắc với deadline. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước.",
         "Mở Deadline", tab(Tab.DEADLINES),
     ),
     Topic(
