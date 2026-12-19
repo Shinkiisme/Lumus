@@ -58,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus Android __VERSION__** cải thiện độ tương phản ở chế độ Sáng, tối ưu bố cục cho màn hình rộng / máy tính bảng và làm mới trang Hôm nay (tách rõ Hôm nay / Ngày mai, luôn hiện mục Sắp tới 2–14 ngày và Lịch học ngày mai khi hôm nay hết tiết), tăng tốc đồng bộ Courses, đóng ngay màn hình đăng nhập khi nhận phiên để hoàn tất xác thực và đồng bộ ngầm qua WorkManager (mã hoá tạm bằng Android Keystore), đồng thời bổ sung tuỳ chọn Cỡ chữ 4 mức (90% · 100% · 110% · 125%) nhân theo cỡ chữ hệ thống.
+            **Lumus Android __VERSION__** bổ sung công tắc bật/tắt đồng bộ riêng cho từng trang Courses (FIT, HCMUS, CTĐA) ngay trong Cài đặt mà vẫn giữ phiên đăng nhập, tự ẩn lời nhắc đăng nhập và cập nhật trạng thái trống cho các trang đang tắt, đồng thời cập nhật hướng dẫn sử dụng trong ứng dụng.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
