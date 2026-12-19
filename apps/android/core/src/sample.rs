@@ -83,6 +83,7 @@ fn build(today: NaiveDate) -> SampleData {
                 name: s.name.into(),
                 url: s.url.into(),
                 signed_in: true,
+                enabled: true,
             })
             .collect(),
     }
@@ -118,7 +119,7 @@ mod tests {
                 .iter()
                 .all(|i| s.details.iter().any(|d| d.id == i.id))
         );
-        assert!(s.sites.iter().all(|x| x.signed_in));
+        assert!(s.sites.iter().all(|x| x.signed_in && x.enabled));
         // The timetable repeats weekly, so any week has lessons.
         let week = sample_lessons(today.to_string(), 7);
         assert_eq!(week.len(), 7);

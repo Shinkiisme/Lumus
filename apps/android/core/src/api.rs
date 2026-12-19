@@ -149,23 +149,52 @@ pub struct SiteInfo {
     pub name: String,
     pub url: String,
     pub signed_in: bool,
+    pub enabled: bool,
 }
 
 /// The Courses sites that apply to the saved studies.
 #[uniffi::export]
 pub fn sites() -> Result<Vec<SiteInfo>> {
     let studies = Studies::saved();
-    crate::synced_sites(&studies, &crate::saved_off())
-        .into_iter()
+    let off = crate::saved_off();
+    crate::sites_for(studies.faculty, studies.program)
+        .iter()
+        .copied()
         .map(|s| {
             Ok(SiteInfo {
                 key: s.key.into(),
                 name: s.name.into(),
                 url: s.url.into(),
                 signed_in: login::saved(s)?.is_some(),
+                enabled: !off.contains(&s),
             })
         })
         .collect()
+}
+
+/// Enables or pauses syncing a Courses site without deleting its saved login.
+#[uniffi::export]
+pub fn set_site_enabled(site_key: String, enabled: bool) -> Result<()> {
+    let s = site(&site_key)?;
+    let mut off = crate::saved_off();
+    let was_enabled = !off.contains(&s);
+    if was_enabled == enabled {
+        return Ok(());
+    }
+    off.retain(|x| *x != s);
+    if !enabled {
+        off.push(s);
+    }
+    let keys: Vec<_> = off.iter().map(|x| x.key).collect();
+    fs::create_dir_all(platform::config_dir()).map_err(|_| "Không lưu được cài đặt đồng bộ.")?;
+    crate::reminders::save(&crate::off_path(), keys.join("\n").as_bytes())?;
+    crate::account::bump_epoch();
+    let _ = fs::remove_file(platform::data_dir().join("last-check"));
+    invalidate_agenda();
+    crate::ui::subjects::mobile::forget();
+    crate::ui::exams::mobile::forget();
+    crate::ui::news::mobile::forget();
+    Ok(())
 }
 
 fn site(key: &str) -> Result<Site> {
@@ -608,9 +637,40 @@ mod tests {
         let chosen = studies();
         assert!(chosen.ready);
         assert_eq!(chosen.program.as_deref(), Some("tcta"));
-        let keys: Vec<_> = sites().unwrap().into_iter().map(|s| s.key).collect();
+        let list = sites().unwrap();
+        let keys: Vec<_> = list.iter().map(|s| s.key.as_str()).collect();
         // TCTA is taught on HCMUS and CTĐA, not FIT.
         assert_eq!(keys, ["hcmus", "ctda"]);
+        assert!(list.iter().all(|s| s.enabled));
+
+        set_site_enabled("hcmus".into(), false).unwrap();
+        let after_disable = sites().unwrap();
+        assert_eq!(
+            after_disable
+                .iter()
+                .map(|s| (s.key.as_str(), s.enabled))
+                .collect::<Vec<_>>(),
+            vec![("hcmus", false), ("ctda", true)]
+        );
+        assert_eq!(
+            crate::synced_sites(&Studies::saved(), &crate::saved_off())
+                .into_iter()
+                .map(|s| s.key)
+                .collect::<Vec<_>>(),
+            vec!["ctda"]
+        );
+
+        set_site_enabled("hcmus".into(), true).unwrap();
+        let after_enable = sites().unwrap();
+        assert!(after_enable.iter().all(|s| s.enabled));
+        assert_eq!(
+            crate::synced_sites(&Studies::saved(), &crate::saved_off())
+                .into_iter()
+                .map(|s| s.key)
+                .collect::<Vec<_>>(),
+            vec!["hcmus", "ctda"]
+        );
+        assert!(set_site_enabled("nope".into(), false).is_err());
 
         let request = begin_login("hcmus".into()).unwrap();
         assert_eq!(request.scheme, "moodlemobile");
@@ -656,6 +716,9 @@ mod tests {
         .unwrap();
         assert_eq!(cached_deadlines().unwrap().items.len(), 1);
         assert_eq!(cached_deadline("test".into()).unwrap().id, 1);
+        set_site_enabled("hcmus".into(), false).unwrap();
+        assert!(cached_deadlines().is_none());
+        set_site_enabled("hcmus".into(), true).unwrap();
         invalidate_agenda();
         assert!(cached_deadlines().is_none());
         let early_morning =

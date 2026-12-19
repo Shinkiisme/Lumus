@@ -77,6 +77,7 @@ import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.NewsPost
 import uniffi.lumus_core.NoticeInfo
+import uniffi.lumus_core.SiteInfo
 import uniffi.lumus_core.examMask
 
 @Composable
@@ -99,9 +100,18 @@ fun allDeadlines(ui: UiState, now: Long): List<Deadline> {
     return ui.agenda?.items.orEmpty() + personal
 }
 
+internal fun pendingSignInSites(sites: List<SiteInfo>): List<SiteInfo> =
+    sites.filter { it.enabled && !it.signedIn }
+
+internal fun deadlinesEmptyText(sites: List<SiteInfo>, hasQueryOrFilter: Boolean): String = when {
+    hasQueryOrFilter -> "Không tìm thấy kết quả."
+    sites.isNotEmpty() && sites.none { it.enabled } -> "Đã tắt đồng bộ Courses. Bật lại trong Cài đặt nếu cần."
+    else -> "Không có hạn nộp nào sắp tới."
+}
+
 /** One compact group for the Courses sites still signed out, instead of a card each. */
 private fun LazyListScope.signIn(ui: UiState, model: LumusModel) {
-    val out = ui.sites.filter { !it.signedIn }
+    val out = pendingSignInSites(ui.sites)
     if (out.isEmpty()) return
     item(key = "sign-in") {
         GroupOf(out, Modifier.padding(vertical = 8.dp)) { site ->
@@ -481,7 +491,7 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             item("status") { StatusFilters(upcoming, status) { status = it; if (!ui.sample) app.deadlineStatus = it } }
             if (list.isEmpty() && !ui.loading) {
-                item(key = "empty") { Empty("hourglass", if (query.isEmpty() && status == null) "Không có hạn nộp nào sắp tới." else "Không tìm thấy kết quả.") }
+                item(key = "empty") { Empty("hourglass", deadlinesEmptyText(ui.sites, query.isNotEmpty() || status != null)) }
             }
             if (grouped) for ((key, rows) in groupedRows) {
                 item("course-${key.first}-${key.second}") { SectionHeader(if (key.first == PERSONAL) key.second else "${key.second} (${key.first.uppercase()})") }

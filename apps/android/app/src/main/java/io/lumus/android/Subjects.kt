@@ -46,7 +46,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
 import uniffi.lumus_core.DocInfo
+import uniffi.lumus_core.SiteInfo
 import uniffi.lumus_core.SubjectInfo
+
+internal fun subjectsEmptyText(sites: List<SiteInfo>, hasQuery: Boolean): String = when {
+    hasQuery -> "Không tìm thấy kết quả."
+    sites.isNotEmpty() && sites.none { it.enabled } -> "Đã tắt đồng bộ Courses. Bật lại trong Cài đặt để xem môn học."
+    sites.none { it.enabled && it.signedIn } -> "Đăng nhập Courses để xem môn học."
+    else -> "Không có môn nào trong kỳ này."
+}
 
 /** Opens a downloaded document in whichever app handles its type. */
 fun openFile(context: Context, path: String, onError: ((String) -> Unit)? = null) {
@@ -166,7 +174,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             items(list?.errors.orEmpty(), key = { "err-$it" }) { Text(it, color = MaterialTheme.colorScheme.error) }
             if (list != null && shown.isEmpty() && !ui.subjectsLoading) {
                 item(key = "empty") {
-                    Empty("book", if (query.isNotEmpty()) "Không tìm thấy kết quả." else if (ui.sites.none { it.signedIn }) "Đăng nhập Courses để xem môn học." else "Không có môn nào trong kỳ này.")
+                    Empty("book", subjectsEmptyText(ui.sites, query.isNotEmpty()))
                 }
             }
             if (shown.isNotEmpty()) item(key = "subjects") {

@@ -36,8 +36,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -693,6 +696,14 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
     }
 }
 
+internal fun siteStatusSubtitle(signedIn: Boolean, enabled: Boolean, connecting: Boolean): String = when {
+    connecting -> "Đang kết nối và đồng bộ ở nền…"
+    !enabled && signedIn -> "Đã tắt đồng bộ · Giữ phiên"
+    !enabled -> "Đã tắt đồng bộ"
+    signedIn -> "Đang đồng bộ"
+    else -> "Chưa đăng nhập"
+}
+
 @Composable
 fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val faculty = ui.faculties.firstOrNull { it.key == ui.studies?.faculty }
@@ -711,11 +722,24 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         SectionHeader("Courses")
         GroupOf(ui.sites, Modifier.tourSpot(TourSpot.COURSES)) { site ->
             val connecting = site.key in ui.connectingSites
-            GroupRow(site.name, sub = if (connecting) "Đang kết nối và đồng bộ ở nền…" else null) {
-                when {
-                    connecting -> LButton("Đang đồng bộ…", {}, kind = Kind.Quiet, enabled = false)
-                    site.signedIn -> LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
-                    else -> LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
+            GroupRow(site.name, sub = siteStatusSubtitle(site.signedIn, site.enabled, connecting)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when {
+                        connecting -> LButton("Đang đồng bộ…", {}, kind = Kind.Quiet, enabled = false)
+                        site.signedIn -> LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
+                        site.enabled -> LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
+                    }
+                    Switch(
+                        checked = site.enabled,
+                        onCheckedChange = { model.setSiteEnabled(site, it) },
+                        enabled = !connecting,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Đồng bộ Courses ${site.name}"
+                        },
+                    )
                 }
             }
         }

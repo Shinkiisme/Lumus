@@ -95,6 +95,7 @@ import uniffi.lumus_core.sampleData
 import uniffi.lumus_core.sampleLessons
 import uniffi.lumus_core.saveAlertSettings
 import uniffi.lumus_core.saveStudies
+import uniffi.lumus_core.setSiteEnabled as coreSetSiteEnabled
 import uniffi.lumus_core.sites
 import uniffi.lumus_core.statuses
 import uniffi.lumus_core.studies
@@ -463,7 +464,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             state.update { it.copy(sites = list) }
             loadPersonal()
             loadLessons()
-            if (list.none { it.signedIn }) {
+            if (list.none { it.enabled && it.signedIn }) {
                 if (gen == sessionGen) state.update { it.copy(loading = false, agenda = null) }
                 return
             }
@@ -630,6 +631,33 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             null
         } catch (e: LumusException) {
             e.message ?: "Chưa xoá được."
+        }
+    }
+
+    fun setSiteEnabled(site: SiteInfo, enabled: Boolean) = viewModelScope.launch {
+        if (blocked()) return@launch
+        if (site.enabled == enabled) return@launch
+        val gen = ++sessionGen
+        cancelActiveWork(includeGoogleAndPersonal = false)
+        if (!enabled) app.loginSync.cancelSite(site.key)
+        state.update { s ->
+            s.copy(sites = s.sites.map { if (it.key == site.key) it.copy(enabled = enabled) else it })
+        }
+        try {
+            io { coreSetSiteEnabled(site.key, enabled) }
+            if (gen != sessionGen) return@launch
+            val freshSites = io { sites() }
+            if (gen != sessionGen) return@launch
+            state.update { it.copy(sites = freshSites) }
+            io { ReminderAlarm.schedule(app) }
+            reloadProfile()
+            syncChanges()
+        } catch (e: LumusException) {
+            if (gen == sessionGen) {
+                val freshSites = runCatching { io { sites() } }.getOrNull()
+                if (freshSites != null) state.update { it.copy(sites = freshSites) }
+                fail(e)
+            }
         }
     }
 
