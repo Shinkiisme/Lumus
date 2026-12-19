@@ -460,7 +460,7 @@ impl App {
             )
             .push(space().height(6))
             .push(label(tomorrow.join(", "), 14, p.muted));
-        if free && !tomorrow_lessons.is_empty() {
+        if show_tomorrow_lessons(lessons.is_empty(), !tomorrow_lessons.is_empty()) {
             let rows = tomorrow_lessons
                 .iter()
                 .map(|c| lesson_row(colors.fade(next_alpha()), c, next_cal_day, now, &palette))
@@ -486,33 +486,40 @@ impl App {
                 ));
             }
         }
-        // A free day is the time to start what is due later in the week.
-        if free {
-            let ahead = upcoming(
-                self.items
-                    .iter()
-                    .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site)),
-                now,
-            );
-            let exam = (2..=14)
-                .map(|d| cal_day + chrono::Days::new(d))
-                .find_map(|d| self.exams_on(d).into_iter().next());
-            let mut rows: Vec<_> = ahead
+        // Show upcoming work and the nearest exam (2..=14 days) even when today still has items.
+        let ahead = upcoming(
+            self.items
                 .iter()
-                .map(|i| today_task_row(colors.fade(next_alpha()), i, now, false, true))
-                .collect();
-            if let Some(exam) = exam {
-                let pos = ahead.partition_point(|i| i.due <= exam.0);
-                rows.insert(
-                    pos,
-                    today_exam_row(colors.fade(next_alpha()), exam, cal_day),
-                );
-            }
-            if !rows.is_empty() {
-                page = page
-                    .push(heading("Sắp tới", p))
-                    .push(p.settings_group(rows));
-            }
+                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site)),
+            now,
+        );
+        let exam = (2..=14)
+            .map(|d| cal_day + chrono::Days::new(d))
+            .find_map(|d| self.exams_on(d).into_iter().next());
+        let mut rows: Vec<_> = ahead
+            .iter()
+            .map(|i| today_task_row(colors.fade(next_alpha()), i, now, false, true))
+            .collect();
+        if let Some(exam) = exam {
+            let pos = ahead.partition_point(|i| i.due <= exam.0);
+            rows.insert(
+                pos,
+                today_exam_row(colors.fade(next_alpha()), exam, cal_day),
+            );
+        }
+        if !rows.is_empty() {
+            let target = if ahead.is_empty() { EXAMS } else { ASSIGNMENTS };
+            page = page
+                .push(space().height(28))
+                .push(
+                    row![
+                        label("Sắp tới", 16, p.ink).font(BOLD).width(Fill),
+                        p.text_action(label("Xem tất cả", 14, p.blue), Msg::Section(target))
+                    ]
+                    .align_y(Center),
+                )
+                .push(space().height(10))
+                .push(p.settings_group(rows));
         }
         page
     }
@@ -732,6 +739,10 @@ fn today_exam_row<'a>(
     .into()
 }
 
+fn show_tomorrow_lessons(today_lessons_empty: bool, tomorrow_lessons_not_empty: bool) -> bool {
+    today_lessons_empty && tomorrow_lessons_not_empty
+}
+
 // Prefer this week, looking a week further only if it has no open work.
 fn upcoming<'a>(items: impl Iterator<Item = &'a Item>, now: NaiveDateTime) -> Vec<&'a Item> {
     let day = study_day(now);
@@ -787,6 +798,26 @@ mod tests {
         assert_eq!(ids(0), [2, 7]);
         assert_eq!(ids(2), [8, 14]);
         assert!(ids(5).is_empty());
+    }
+
+    #[test]
+    fn show_tomorrow_lessons_only_when_today_has_no_remaining_lessons() {
+        assert!(show_tomorrow_lessons(true, true));
+        assert!(!show_tomorrow_lessons(false, true));
+        assert!(!show_tomorrow_lessons(true, false));
+        assert!(!show_tomorrow_lessons(false, false));
+    }
+
+    #[test]
+    fn upcoming_still_returns_ahead_work_when_today_is_busy() {
+        let now = item(0, "2026-12-19 15:42", Status::Open).due;
+        let items = [
+            item(1, "2026-12-20 00:00", Status::Open),
+            item(2, "2026-12-20 23:59", Status::Open),
+            item(3, "2026-12-27 23:59", Status::Open),
+        ];
+        let ids: Vec<_> = upcoming(items.iter(), now).iter().map(|i| i.id).collect();
+        assert_eq!(ids, [3]);
     }
 
     #[test]

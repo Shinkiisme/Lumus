@@ -105,9 +105,15 @@ private fun LazyListScope.signIn(ui: UiState, model: LumusModel) {
     if (out.isEmpty()) return
     item(key = "sign-in") {
         GroupOf(out, Modifier.padding(vertical = 8.dp)) { site ->
-            GroupRow("Courses ${site.name}", trailing = {
-                LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
-            })
+            val connecting = site.key in ui.connectingSites
+            GroupRow(
+                "Courses ${site.name}",
+                sub = if (connecting) "Đang hoàn tất ở nền…" else null,
+                trailing = {
+                    if (connecting) LButton("Đang đồng bộ…", {}, kind = Kind.Quiet, enabled = false)
+                    else LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
+                },
+            )
         }
     }
 }
@@ -318,7 +324,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val week = remember(open, exams, today) { weekAhead(open, exams, today) }
     val palette = remember(ui.todaySubjects) { subjectPalette(ui.todaySubjects) }
     val free = dueToday.isEmpty() && examsToday.isEmpty() && lessonsToday.isEmpty()
-    val showLessonsTomorrow = free && lessonsTomorrow.isNotEmpty()
+    val showLessonsTomorrow = showTomorrowLessons(lessonsToday.isEmpty(), lessonsTomorrow.isNotEmpty())
     PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh(); model.loadExams(false) }, modifier = modifier) {
         FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             item(key = "date") {
@@ -409,9 +415,10 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     }
                 }
             }
-            if (free && week.isNotEmpty()) item("week") {
-                val heading = if (week.any { it.days > 7 }) "Sắp tới" else "Làm trước cho tuần này"
-                SectionHeader(heading, "Tất cả") { model.selectTab(Tab.DEADLINES) }
+            if (week.isNotEmpty()) item("week") {
+                val heading = aheadHeading(free, week)
+                val target = if (week.all { it.exam != null }) Tab.EXAMS else Tab.DEADLINES
+                SectionHeader(heading, "Tất cả") { model.selectTab(target) }
                 GroupOf(week) { row ->
                     if (row.exam != null) {
                         TodayExamCardRow(row.exam, today) { model.selectTab(Tab.EXAMS) }

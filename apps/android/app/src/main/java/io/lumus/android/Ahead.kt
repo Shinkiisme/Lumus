@@ -84,3 +84,9 @@ fun weekAhead(
 }
 
 fun daysLeft(days: Long): String = "Còn $days ngày"
+
+fun showTomorrowLessons(lessonsTodayEmpty: Boolean, lessonsTomorrowNotEmpty: Boolean): Boolean =
+    lessonsTodayEmpty && lessonsTomorrowNotEmpty
+
+fun aheadHeading(free: Boolean, week: List<AheadRow>): String =
+    if (free && week.none { it.days > 7 }) "Làm trước cho tuần này" else "Sắp tới"

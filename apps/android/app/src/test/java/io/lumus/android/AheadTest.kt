@@ -58,4 +58,22 @@ class AheadTest {
         assertEquals("Cần làm", StatusFilter.OPEN.label(true))
         assertEquals("Chưa nộp", StatusFilter.OPEN.label(false))
     }
+
+    @Test
+    fun showTomorrowLessonsDependsOnlyOnRemainingTodayLessons() {
+        assertTrue(showTomorrowLessons(lessonsTodayEmpty = true, lessonsTomorrowNotEmpty = true))
+        assertFalse(showTomorrowLessons(lessonsTodayEmpty = false, lessonsTomorrowNotEmpty = true))
+        assertFalse(showTomorrowLessons(lessonsTodayEmpty = true, lessonsTomorrowNotEmpty = false))
+        assertFalse(showTomorrowLessons(lessonsTodayEmpty = false, lessonsTomorrowNotEmpty = false))
+    }
+
+    @Test
+    fun aheadHeadingReflectsFreeDayAndHorizon() {
+        val soon = listOf(AheadRow(at(13), item(1, at(13)), null, 3L))
+        val later = listOf(AheadRow(at(18), item(2, at(18)), null, 8L))
+        assertEquals("Làm trước cho tuần này", aheadHeading(free = true, week = soon))
+        assertEquals("Sắp tới", aheadHeading(free = true, week = later))
+        assertEquals("Sắp tới", aheadHeading(free = false, week = soon))
+        assertEquals("Sắp tới", aheadHeading(free = false, week = later))
+    }
 }

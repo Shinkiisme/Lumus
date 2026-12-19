@@ -33,6 +33,7 @@ class LumusApp : Application() {
         set(value) { preferences.edit().putString("deadlineStatus", value?.name).apply() }
 
     val updates by lazy { UpdateChecker(this) }
+    val loginSync by lazy { LoginSyncCoordinator(this) }
 
     var themeMode by mutableStateOf(ThemeMode.System)
         private set

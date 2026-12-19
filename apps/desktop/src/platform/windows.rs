@@ -362,6 +362,8 @@ pub fn uninstall() -> Vec<String> {
     errors
 }
 
+pub fn focus_app() {}
+
 pub fn connect(site: Site) -> Result<()> {
     crate::authenticated(site, "--login")
 }

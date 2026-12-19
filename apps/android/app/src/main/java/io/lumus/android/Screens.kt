@@ -710,9 +710,13 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
         SectionHeader("Courses")
         GroupOf(ui.sites, Modifier.tourSpot(TourSpot.COURSES)) { site ->
-            GroupRow(site.name) {
-                if (site.signedIn) LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
-                else LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
+            val connecting = site.key in ui.connectingSites
+            GroupRow(site.name, sub = if (connecting) "Đang kết nối và đồng bộ ở nền…" else null) {
+                when {
+                    connecting -> LButton("Đang đồng bộ…", {}, kind = Kind.Quiet, enabled = false)
+                    site.signedIn -> LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
+                    else -> LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
+                }
             }
         }
         GoogleSettings(ui, model, Modifier.tourSpot(TourSpot.GOOGLE))

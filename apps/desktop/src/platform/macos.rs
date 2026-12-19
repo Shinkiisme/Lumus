@@ -193,6 +193,8 @@ fn login_socket() -> PathBuf {
     socket_dir().join("login.sock")
 }
 
+pub fn focus_app() {}
+
 pub fn browser(site: Site) -> Result<String> {
     let helper = bundle()
         .ok_or("Mở Lumus từ thư mục Applications để đăng nhập.")?

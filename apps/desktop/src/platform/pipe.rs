@@ -180,7 +180,7 @@ fn connect(channel: &str, duplex: bool) -> Result<File> {
         }
     };
     let pid = verify(pipe.as_raw_handle(), &sid, true)?;
-    if matches!(channel, "window" | "mcp") {
+    if matches!(channel, "window" | "mcp" | "login") {
         unsafe {
             AllowSetForegroundWindow(pid);
         }

@@ -70,7 +70,6 @@ import uniffi.lumus_core.examRestore
 import uniffi.lumus_core.examTime
 import uniffi.lumus_core.exams
 import uniffi.lumus_core.faculties
-import uniffi.lumus_core.finishLogin
 import uniffi.lumus_core.lessons
 import uniffi.lumus_core.logout
 import uniffi.lumus_core.news
@@ -153,6 +152,7 @@ data class UiState(
     val studies: StudiesInfo? = null,
     val faculties: List<FacultyInfo> = emptyList(),
     val sites: List<SiteInfo> = emptyList(),
+    val connectingSites: Set<String> = emptySet(),
     val agenda: Deadlines? = null,
     val google: GoogleData = GoogleData(),
     val googleBusy: Boolean = false,
@@ -233,6 +233,64 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private val changesLock = kotlinx.coroutines.sync.Mutex()
 
     init {
+        viewModelScope.launch {
+            app.loginSync.connecting.collect { active ->
+                state.update { it.copy(connectingSites = active) }
+            }
+        }
+        viewModelScope.launch {
+            app.loginSync.events.collect { event ->
+                if (sampling || state.value.studies?.ready != true) return@collect
+                val gen = sessionGen
+                when (event) {
+                    is LoginSyncEvent.Authenticated -> {
+                        val list = runCatching { io { sites() } }.getOrNull() ?: return@collect
+                        if (gen == sessionGen) state.update { it.copy(sites = list) }
+                    }
+                    is LoginSyncEvent.Completed -> {
+                        val list = runCatching { io { sites() } }.getOrNull() ?: state.value.sites
+                        if (gen != sessionGen) return@collect
+                        val loaded = event.deadlines
+                        if (loaded != null) {
+                            val failed = loaded.failures.joinToString("\n") { f ->
+                                "${list.firstOrNull { it.key == f.site }?.name ?: f.site}: ${f.message}"
+                            }
+                            val previous = state.value.agenda?.items.orEmpty().associateBy { it.site to it.id }
+                            val display = loaded.copy(items = loaded.items.map { item ->
+                                val old = previous[item.site to item.id]
+                                if (item.status == DeadlineStatus.PENDING && old?.due == item.due)
+                                    item.copy(status = old.status) else item
+                            })
+                            state.update {
+                                it.copy(
+                                    sites = list,
+                                    agenda = display,
+                                    loading = false,
+                                    subjects = null,
+                                    subject = null,
+                                    subjectTerm = null,
+                                    exams = null,
+                                    news = null,
+                                    message = failed.ifEmpty { "Đã đăng nhập Courses ${event.siteName}." },
+                                )
+                            }
+                            reopen()
+                            viewModelScope.launch { checkStatuses(loaded, gen) }
+                            loadExams(true)
+                            if (state.value.tab == Tab.SUBJECTS) loadSubjects(true)
+                            if (state.value.tab == Tab.NEWS) loadNews(true)
+                        } else {
+                            state.update { it.copy(sites = list, message = "Đã đăng nhập Courses ${event.siteName}.") }
+                            if (app.loginSync.connecting.value.isEmpty()) reloadProfile()
+                        }
+                    }
+                    is LoginSyncEvent.Failed -> {
+                        val list = runCatching { io { sites() } }.getOrNull() ?: state.value.sites
+                        if (gen == sessionGen) state.update { it.copy(sites = list, message = event.message) }
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             val (s, f, cached) = io { Triple(studies(), faculties(), cachedDeadlines()) }
             if (s.ready && !app.introSeen) app.introSeen = true
@@ -471,34 +529,15 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun finishLogin(site: SiteInfo, request: LoginRequest, uri: String) {
         if (blocked()) return
-        val gen = sessionGen
         loginJob?.cancel()
-        loginJob = viewModelScope.launch {
-            val self = coroutineContext[Job]
-            var handoffToRefresh = false
-            state.update { it.copy(loading = true) }
-            try {
-                io { finishLogin(site.key, uri, request.expected) }
-                if (gen != sessionGen) return@launch
-                if (loginJob === self) loginJob = null
-                goBack()
-                say("Đã đăng nhập Courses ${site.name}.")
-                handoffToRefresh = true
-                reloadProfile()
-            } catch (e: LumusException) {
-                if (gen != sessionGen) return@launch
-                if (loginJob === self) loginJob = null
-                goBack()
-                fail(e)
-            } finally {
-                if (loginJob === self) {
-                    loginJob = null
-                    if (!handoffToRefresh && gen == sessionGen && refreshJob?.isActive != true) {
-                        state.update { it.copy(loading = false) }
-                    }
-                }
-            }
+        loginJob = null
+        goBack()
+        if (!validLoginCallback(uri, request.scheme, request.expected)) {
+            say("Moodle chưa trả về phiên hợp lệ cho Lumus.")
+            return
         }
+        app.loginSync.enqueue(site.key, site.name, uri, request.expected)
+        say("Đang hoàn tất đăng nhập Courses ${site.name} ở nền…")
     }
 
     private fun cancelActiveWork(includeGoogleAndPersonal: Boolean) {
@@ -537,6 +576,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (blocked()) return null
         sessionGen++
         cancelActiveWork(includeGoogleAndPersonal = true)
+        app.loginSync.cancelAll()
         WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
         return try {
             io { coreSignOutAll() }
@@ -559,6 +599,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (blocked()) return null
         sessionGen++
         cancelActiveWork(includeGoogleAndPersonal = true)
+        app.loginSync.cancelAll()
         WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
         return try {
             io { coreSignOutAndWipe() }
@@ -596,6 +637,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (blocked()) return@launch
         val gen = ++sessionGen
         cancelActiveWork(includeGoogleAndPersonal = false)
+        app.loginSync.cancelSite(site.key)
         try {
             io { logout(site.key) }
             clearSiteCookies(site.url)
@@ -848,7 +890,16 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun resume() {
         if (sampling) return
         if (state.value.studies?.ready != true) return
-        viewModelScope.launch { loadNotices(); readGoogle(); loadPersonal() }
+        viewModelScope.launch {
+            loadNotices(); readGoogle(); loadPersonal()
+            val gen = sessionGen
+            val (freshSites, cached) = io { sites() to cachedDeadlines() }
+            if (gen != sessionGen) return@launch
+            state.update { s ->
+                val nextAgenda = if (cached != null && (s.agenda == null || cached.synced > s.agenda.synced)) cached else s.agenda
+                if (freshSites != s.sites || nextAgenda !== s.agenda) s.copy(sites = freshSites, agenda = nextAgenda) else s
+            }
+        }
         syncChanges()
     }
 

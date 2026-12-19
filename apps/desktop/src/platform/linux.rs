@@ -476,6 +476,7 @@ pub fn browser(site: Site) -> Result<String> {
     main_loop.run();
     let token = result.take().ok_or(LOGIN_TIMEOUT)?;
     timer.remove();
+    focus_app();
     Ok(token)
 }
 
@@ -773,14 +774,7 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
         if let Ok(mut running) = UnixStream::connect(&path) {
             let _ = running.set_write_timeout(Some(Duration::from_secs(2)));
             if running.write_all(message.as_bytes()).is_ok() {
-                if let Some(windows) = niri_windows()
-                    && let Some(id) = windows
-                        .iter()
-                        .find(|w| w["app_id"] == crate::app_id())
-                        .and_then(|w| w["id"].as_u64())
-                {
-                    focus_window(id);
-                }
+                focus_app();
                 return Ok(false);
             }
         }
@@ -808,6 +802,21 @@ fn focus_window(id: u64) {
     let _ = Command::new("niri")
         .args(["msg", "action", "focus-window", "--id", &id.to_string()])
         .status();
+}
+
+fn lumus_window(windows: &[serde_json::Value], app_id: &str) -> Option<u64> {
+    windows
+        .iter()
+        .find(|w| w["app_id"] == app_id)
+        .and_then(|w| w["id"].as_u64())
+}
+
+pub fn focus_app() {
+    if let Some(windows) = niri_windows()
+        && let Some(id) = lumus_window(&windows, crate::app_id())
+    {
+        focus_window(id);
+    }
 }
 
 fn browser_window(
@@ -1732,6 +1741,17 @@ mod tests {
         let before = windows.clone();
         windows[2]["title"] = json!("New tab");
         assert_eq!(browser_window(&windows, &before, &ids), Some(3));
+    }
+
+    #[test]
+    fn lumus_window_matches_app_id() {
+        use serde_json::json;
+        let windows = vec![
+            json!({"id": 1, "app_id": "brave-browser"}),
+            json!({"id": 42, "app_id": "io.lumus.Desktop"}),
+        ];
+        assert_eq!(lumus_window(&windows, "io.lumus.Desktop"), Some(42));
+        assert_eq!(lumus_window(&windows, "io.github.Shinkiisme.Lumus"), None);
     }
 
     #[test]

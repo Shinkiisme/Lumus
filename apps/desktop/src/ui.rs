@@ -1593,11 +1593,7 @@ impl App {
                 if let Some(link) = link {
                     self.show(&link);
                 }
-                #[cfg(not(target_os = "linux"))]
-                return window::latest()
-                    .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
-                #[cfg(target_os = "linux")]
-                return window::latest().and_then(window::gain_focus);
+                return focus_window_task();
             }
             Msg::Accounts(a) => return self.account_action(a),
             Msg::Personal(a) => return self.personal_action(a),
@@ -1808,11 +1804,16 @@ impl App {
                 } else {
                     self.update(Msg::Reload)
                 };
+                #[cfg(not(test))]
+                if !self.preview {
+                    platform::focus_app();
+                }
                 return Task::batch([
                     reload,
                     self.start_exams(false),
                     self.detect_intake(),
                     self.start_news(),
+                    focus_window_task(),
                 ]);
             }
             Msg::Reload if !self.busy && !self.preview && self.ready() => {
@@ -3004,6 +3005,14 @@ fn label<'a>(s: impl Into<std::borrow::Cow<'a, str>>, size: u32, c: Color) -> wi
         .color(c)
         .wrapping(text::Wrapping::WordOrGlyph)
 }
+fn focus_window_task() -> Task<Msg> {
+    #[cfg(not(target_os = "linux"))]
+    return window::latest()
+        .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
+    #[cfg(target_os = "linux")]
+    return window::latest().and_then(window::gain_focus);
+}
+
 fn panel(bg: Color, r: u32) -> container::Style {
     container::Style::default()
         .background(bg)
