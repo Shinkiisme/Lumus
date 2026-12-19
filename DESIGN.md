@@ -18,7 +18,7 @@ typography:
     fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "min(6.2vw, 84px)"
     fontWeight: 600
-    lineHeight: 1.07
+    lineHeight: 1.05
     letterSpacing: "-0.04em"
   headline:
     fontFamily: "Geist, system-ui, sans-serif"
@@ -78,26 +78,26 @@ spacing:
   container: "1352px"
 components:
   button-primary:
-    backgroundColor: "{colors.blue}"
+    backgroundColor: "{colors.ink}"
     textColor: "{colors.paper}"
     typography: "{typography.nav}"
     rounded: "{rounded.pill}"
     padding: "0 21px"
     height: "46px"
   button-primary-hover:
-    backgroundColor: "{colors.blue-deep}"
+    backgroundColor: "{colors.blue}"
     textColor: "{colors.paper}"
   button-primary-big:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.blue-deep}"
+    backgroundColor: "{colors.blue}"
+    textColor: "{colors.paper}"
     rounded: "{rounded.pill}"
     padding: "0 22px"
     height: "52px"
   button-primary-big-hover:
-    backgroundColor: "{colors.tint}"
+    backgroundColor: "{colors.blue-deep}"
   feature-tab-active:
     backgroundColor: "{colors.paper}"
-    textColor: "{colors.blue-deep}"
+    textColor: "{colors.stage}"
     rounded: "{rounded.tab}"
     height: "46px"
   preview:
@@ -141,13 +141,13 @@ Use real app captures with sample data so students can see where to find a room,
 
 **Key Characteristics**
 
-- A continuous blue background behind the introduction and feature tour.
+- A blue title on white above a blue panel that frames the selected screen and its controls.
 - One real app screen at a time, paired with the selected feature.
 - A visible sample data label on screenshots and the weekly planner.
 
 ## Colors
 
-Use stage blue behind the opening white type and screenshots. Use blue for links and primary actions on light backgrounds, deepening it on hover. The reminder example and footer use ink, the planner sits on pale grey, and the download area and legal summaries use the light blue tint.
+Use stage blue for the opening title and the panel behind the screenshots. Use blue for links and primary actions on light backgrounds, deepening it on hover. The reminder example and footer use ink, the planner sits on pale grey, and the download area and legal summaries use the light blue tint.
 
 **The Focus Rule.** Use a 2px blue focus outline on light backgrounds and a light outline on blue or ink. Inset the ring on controls inside the image viewer.
 
@@ -160,7 +160,7 @@ Use self-hosted Geist 400 for prose and 600 for headings and actions. The openin
 ## Layout
 
 - Centre the page in a 1352px container with 20–64px gutters. Keep the white header sticky. At 760px and below, use a compact menu and stack the introduction above the actions.
-- Place the selected screenshot on the left at 68% width, narrowing to 65% at 1150px. Put the feature choices and explanation on the right.
+- Align the screenshot with the left page gutter and give it 66% of the content width. Keep all six feature choices in fixed positions to the right, with the explanation below them. Extend the blue background into the gutters.
 - At 960px and below, place the choices above the screenshot and the explanation below it. At 760px and below, split the six choices into two rows of three. At 560px and below, show the Android capture first when available and link to the desktop view.
 - Keep the data flow table under its own summary. Stack the cells at 820px and allow long destination names to wrap.
 
@@ -177,7 +177,7 @@ Use gently rounded corners (16px) for screenshots, the planner and sample notifi
 ### Product media
 
 - Use the desktop and Android screenshots in `site/assets/app/` and the source captures in `docs/`. Open on “Hôm nay” and keep “Dữ liệu mẫu” visible with the selected screenshot.
-- Change the screen and explanation together. Support arrow keys on the feature choices, zoom in the image viewer and touch swipes between unzoomed images.
+- Change the screen and explanation together. Support arrow keys on the feature choices, zoom around the chosen point in the image viewer and support touch swipes between unzoomed images.
 - Play the existing `site/assets/lumus.mp4` only on request. Use `site/assets/app/demo.webp` as the poster and `site/assets/lumus.vi.vtt` for Vietnamese captions.
 
 ### Interactive examples
@@ -187,7 +187,7 @@ Use gently rounded corners (16px) for screenshots, the planner and sample notifi
 
 ### Downloads
 
-Use a white download button with deep blue text in the introduction. Centre the platform selector above the installer links and expandable instructions. Prefer the linked platform, then the detected system.
+Use an ink download button in the home header and a blue one in the introduction. Centre the platform selector above the installer links and expandable instructions. Prefer the linked platform, then the detected system.
 
 ### Legal Read Layout
 - **Language switch:** a hover-grey segmented track (12px radius, 4px padding). The active option is a paper segment with ink text and the selected-segment shadow, and inactive options are muted 600. The active option follows whichever language article is in view.

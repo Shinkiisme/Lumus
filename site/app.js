@@ -143,6 +143,7 @@
   if (viewer?.showModal) {
     const image = viewer.querySelector("img");
     const scale = image.parentElement;
+    const frame = scale.parentElement;
     const desktop = [...document.querySelectorAll(".shot, .remind .zoom")];
     const phones = [...document.querySelectorAll(".phone")];
     let shots = desktop;
@@ -154,6 +155,7 @@
       current = (index + shots.length) % shots.length;
       const shot = shots[current];
       scale.setAttribute("aria-pressed", "false");
+      frame.scrollTo(0, 0);
       viewer.classList.toggle("portrait", shot.classList.contains("phone"));
       image.src = shot.href;
       image.alt = shot.querySelector("img").alt;
@@ -193,8 +195,17 @@
         viewer.showModal();
       });
     });
-    scale.addEventListener("click", () => {
-      scale.setAttribute("aria-pressed", String(scale.getAttribute("aria-pressed") !== "true"));
+    scale.addEventListener("click", (event) => {
+      const zoomIn = scale.getAttribute("aria-pressed") === "false";
+      const rect = image.getBoundingClientRect();
+      // Keep the chosen part of the screenshot in view. Keyboard activation targets the centre.
+      const x = event.detail ? (event.clientX - rect.left) / rect.width : 0.5;
+      const y = event.detail ? (event.clientY - rect.top) / rect.height : 0.5;
+      scale.setAttribute("aria-pressed", String(zoomIn));
+      if (zoomIn) {
+        frame.scrollTo(image.clientWidth * x - frame.clientWidth / 2,
+          image.clientHeight * y - frame.clientHeight / 2);
+      }
     });
     viewer.addEventListener("click", (event) => {
       if (event.target === viewer) viewer.close();
