@@ -316,10 +316,13 @@ pub fn load(site: Site) -> Result<Option<Loaded>> {
         return Ok(None);
     };
     let client = crate::client()?;
+    let course_ids = crate::active_courses(site, &client, &token)?;
     let (data, quizzes) = std::thread::scope(|scope| {
-        let quiz = scope.spawn(|| request(site, &client, &token, crate::QUIZZES, None));
+        let quiz = scope.spawn(|| {
+            crate::request_courses(site, &client, &token, crate::QUIZZES, course_ids.as_deref())
+        });
         (
-            request(site, &client, &token, LIST, None),
+            crate::request_courses(site, &client, &token, LIST, course_ids.as_deref()),
             quiz.join().unwrap(),
         )
     });
@@ -440,24 +443,53 @@ pub(crate) fn status(data: &Value, team: bool) -> Status {
     }
 }
 
+fn statuses_with(
+    ids: &[(u64, bool)],
+    fetch: impl Fn(u64, bool) -> Result<Status> + Sync,
+) -> Result<Vec<(u64, Status)>> {
+    if ids.len() < 2 {
+        return ids
+            .iter()
+            .copied()
+            .map(|(id, team)| match fetch(id, team) {
+                Ok(s) => Ok((id, s)),
+                Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
+                Err(e) => {
+                    eprintln!("{e}");
+                    Ok((id, Status::Unknown))
+                }
+            })
+            .collect();
+    }
+    let results: Vec<Result<(u64, Status)>> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = ids
+            .iter()
+            .copied()
+            .map(|(id, team)| {
+                let fetch = &fetch;
+                scope.spawn(move || match fetch(id, team) {
+                    Ok(s) => Ok((id, s)),
+                    Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        Ok((id, Status::Unknown))
+                    }
+                })
+            })
+            .collect();
+        jobs.into_iter().map(|job| job.join().unwrap()).collect()
+    });
+    results.into_iter().collect()
+}
+
 pub fn statuses(site: Site, ids: Vec<(u64, bool)>) -> Result<Vec<(u64, Status)>> {
     let token = crate::login::saved(site)?.ok_or(crate::INVALID_TOKEN)?;
     let client = crate::client()?;
-    let mut updates = vec![];
-    for (id, team) in ids {
-        let state = match lookup(id, team, |method, arg| {
+    statuses_with(&ids, |id, team| {
+        lookup(id, team, |method, arg| {
             request(site, &client, &token, method, arg)
-        }) {
-            Ok(s) => s,
-            Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
-            Err(e) => {
-                eprintln!("{e}");
-                Status::Unknown
-            }
-        };
-        updates.push((id, state));
-    }
-    Ok(updates)
+        })
+    })
 }
 
 #[cfg(test)]
@@ -606,6 +638,37 @@ mod tests {
         );
         assert_eq!(normalize(&item.course), "he dieu hanh");
         assert_eq!(status(&json!({}), false), Status::Unknown);
+    }
+
+    #[test]
+    fn parallel_statuses_preserve_order_and_propagate_expired_token() {
+        let ids = [(10, false), (20, true), (30, false)];
+        let barrier = std::sync::Barrier::new(3);
+        let rows = statuses_with(&ids, |id, team| {
+            barrier.wait();
+            match (id, team) {
+                (10, false) => Ok(Status::Submitted),
+                (20, true) => Err("temporary"),
+                _ => Ok(Status::Draft),
+            }
+        })
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (10, Status::Submitted),
+                (20, Status::Unknown),
+                (30, Status::Draft)
+            ]
+        );
+        let expired = statuses_with(&ids, |id, _| {
+            if id == 20 {
+                Err(crate::INVALID_TOKEN)
+            } else {
+                Ok(Status::Open)
+            }
+        });
+        assert_eq!(expired, Err(crate::INVALID_TOKEN));
     }
 }
 

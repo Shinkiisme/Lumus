@@ -61,23 +61,22 @@ fn masked(info: &serde_json::Value) -> String {
 }
 
 fn labels(active: Vec<Site>) -> Result<Vec<(Site, String)>> {
-    let mut rows = vec![];
-    for site in SITES {
+    let rows = crate::across_sites(&SITES, |site| {
         let name = match platform::saved(site) {
-            Ok(None) => continue,
+            Ok(None) => return None,
             Err(_) => "Chưa đọc được đăng nhập".into(),
             Ok(Some(_)) if !active.contains(&site) => "Đã tắt đồng bộ".into(),
             Ok(Some(token)) => crate::client_with_timeout(Duration::from_secs(5))
-                .and_then(|c| crate::request(site, &c, &token, crate::INFO, None))
+                .and_then(|c| crate::site_data(site, &c, &token, false))
                 .and_then(|v| {
                     crate::check(&v)?;
                     Ok(masked(&v))
                 })
                 .unwrap_or_else(|_| "Chưa xác minh".into()),
         };
-        rows.push((site, name));
-    }
-    Ok(rows)
+        Some((site, name))
+    });
+    Ok(rows.into_iter().flatten().collect())
 }
 
 fn purge(choice: Choice) -> Result<()> {

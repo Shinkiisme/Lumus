@@ -339,6 +339,144 @@ pub(crate) fn site_data(site: Site, http: &Client, token: &str, courses: bool) -
     Ok(data)
 }
 
+pub(crate) fn active_courses(site: Site, client: &Client, token: &str) -> Result<Option<Vec<u64>>> {
+    match site_data(site, client, token, true) {
+        Ok(Value::Array(list)) if !list.is_empty() => Ok(Some(active_course_ids(
+            &list,
+            chrono::Local::now().naive_local(),
+        ))),
+        Err(INVALID_TOKEN) => Err(INVALID_TOKEN),
+        _ => Ok(None),
+    }
+}
+
+pub(crate) fn current_term(day: chrono::NaiveDate) -> (i32, u8) {
+    use chrono::Datelike;
+    let y = day.year();
+    match day.month() {
+        9..=12 => (y, 1),
+        1 => (y - 1, 1),
+        2..=6 => (y - 1, 2),
+        _ => (y - 1, 3),
+    }
+}
+
+fn parse_term_pair(year: &str, hk: &str) -> Option<(i32, u8)> {
+    let hk: u8 = hk.parse().ok()?;
+    if !(1..=3).contains(&hk) || year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let y1: i32 = year[..2].parse().ok()?;
+    let y2: i32 = year[2..].parse().ok()?;
+    if y2 == (y1 + 1) % 100 {
+        return Some((2000 + y1, hk));
+    }
+    let full: i32 = year.parse().ok()?;
+    (2000..=2099).contains(&full).then_some((full, hk))
+}
+
+fn parse_course_term(short: &str) -> Option<(i32, u8)> {
+    let parts: Vec<&str> = short.split('_').map(str::trim).collect();
+    if let Some(first) = parts.first()
+        && let Some(fit) = first.strip_prefix("CQ")
+        && let Some((year, hk)) = fit.split_once("HK")
+        && let Some(term) = parse_term_pair(year, hk)
+    {
+        return Some(term);
+    }
+    if parts.len() >= 2 {
+        let raw = parts[1].trim_start_matches("NH");
+        if raw.len() == 5
+            && let Some((year, hk)) = raw.split_at_checked(4)
+            && let Some(term) = parse_term_pair(year, hk)
+        {
+            return Some(term);
+        }
+        if parts.len() >= 3
+            && let Some(term) = parse_term_pair(raw, parts[2].trim_start_matches("HK"))
+        {
+            return Some(term);
+        }
+    }
+    // Check trailing tokens too (e.g. CSC10001_CQ_2627_HK1 or M_NH2627_1).
+    for (idx, part) in parts.iter().enumerate().skip(1) {
+        let raw = part.trim_start_matches("NH");
+        if raw.len() == 5
+            && let Some((year, hk)) = raw.split_at_checked(4)
+            && let Some(term) = parse_term_pair(year, hk)
+        {
+            return Some(term);
+        }
+        if let Some(next) = parts.get(idx + 1)
+            && let Some(term) = parse_term_pair(raw, next.trim_start_matches("HK"))
+        {
+            return Some(term);
+        }
+        if let Some((year, hk)) = raw.split_once("HK")
+            && let Some(term) = parse_term_pair(year, hk)
+        {
+            return Some(term);
+        }
+    }
+    None
+}
+
+pub(crate) fn active_course_ids(courses: &[Value], now: chrono::NaiveDateTime) -> Vec<u64> {
+    use chrono::Datelike;
+    let now_ts = now
+        .and_local_timezone(chrono::Local)
+        .earliest()
+        .map_or_else(|| now.and_utc().timestamp(), |dt| dt.timestamp());
+    let cur = current_term(now.date());
+    let ord = |(y, hk): (i32, u8)| y * 3 + i32::from(hk);
+    let handover = matches!(now.date().month(), 9 | 2 | 7);
+    let mut ids = Vec::new();
+    let mut all = Vec::new();
+    for c in courses {
+        let Some(id) = c["id"].as_u64().filter(|id| *id > 0) else {
+            continue;
+        };
+        let start = c["startdate"].as_i64().unwrap_or(0);
+        let end = c["enddate"].as_i64().unwrap_or(0);
+        all.push((start, id));
+        let keep = if end > 0 {
+            end >= now_ts - 14 * 86_400
+        } else if let Some(term) = c["shortname"].as_str().and_then(parse_course_term) {
+            ord(term) >= ord(cur) || (handover && ord(term) == ord(cur) - 1)
+        } else {
+            !(start > 0 && start < now_ts - 210 * 86_400)
+        };
+        if keep {
+            ids.push(id);
+        }
+    }
+    if ids.is_empty() && !all.is_empty() {
+        all.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+        ids.extend(all.into_iter().take(5).map(|(_, id)| id));
+    }
+    ids
+}
+
+pub(crate) fn request_courses(
+    site: Site,
+    client: &Client,
+    token: &str,
+    method: &str,
+    course_ids: Option<&[u64]>,
+) -> Result<Value> {
+    let Some(ids) = course_ids.filter(|ids| !ids.is_empty()) else {
+        return request(site, client, token, method, None);
+    };
+    let keys: Vec<String> = (0..ids.len()).map(|i| format!("courseids[{i}]")).collect();
+    let vals: Vec<String> = ids.iter().map(u64::to_string).collect();
+    let fields: Vec<(&str, &str)> = keys
+        .iter()
+        .zip(&vals)
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    request_fields(site, client, token, method, &fields)
+}
+
 pub(crate) fn request(
     site: Site,
     client: &Client,
@@ -476,6 +614,43 @@ mod performance_tests {
         assert_eq!(loaded, ["hcmus", "fit"]);
         assert!(across_sites(&[], |s| s.key).is_empty());
     }
+    #[test]
+    fn course_term_and_active_course_filter() {
+        use chrono::NaiveDate;
+        use serde_json::json;
+
+        assert_eq!(parse_course_term("CQ2627HK1_CSC10007"), Some((2026, 1)));
+        assert_eq!(parse_course_term("BAA00001_26271"), Some((2026, 1)));
+        assert_eq!(parse_course_term("MTH00001_NH2026_HK1"), Some((2026, 1)));
+        assert_eq!(parse_course_term("CSC10001_2526_HK2"), Some((2025, 2)));
+        assert_eq!(parse_course_term("GENERAL_NOTICE"), None);
+
+        let now = NaiveDate::from_ymd_opt(2026, 12, 19)
+            .unwrap()
+            .and_hms_opt(15, 0, 0)
+            .unwrap();
+        let now_ts = now
+            .and_local_timezone(chrono::Local)
+            .earliest()
+            .unwrap()
+            .timestamp();
+        let courses = vec![
+            json!({"id": 1, "shortname": "CQ2627HK1_CSC10007", "startdate": now_ts - 60 * 86_400, "enddate": 0}),
+            json!({"id": 2, "shortname": "CQ2526HK2_CSC10002", "startdate": now_ts - 300 * 86_400, "enddate": 0}),
+            json!({"id": 3, "shortname": "OLD_ENDED", "startdate": now_ts - 90 * 86_400, "enddate": now_ts - 20 * 86_400}),
+            json!({"id": 4, "shortname": "RECENT_ENDED", "startdate": now_ts - 90 * 86_400, "enddate": now_ts - 5 * 86_400}),
+            json!({"id": 5, "shortname": "UNKNOWN_RECENT", "startdate": now_ts - 30 * 86_400, "enddate": 0}),
+            json!({"id": 6, "shortname": "UNKNOWN_OLD", "startdate": now_ts - 250 * 86_400, "enddate": 0}),
+            json!({"id": 7, "shortname": "CQ2627HK2_FUTURE", "startdate": now_ts + 30 * 86_400, "enddate": 0}),
+        ];
+        assert_eq!(active_course_ids(&courses, now), vec![1, 4, 5, 7]);
+
+        let all_old: Vec<Value> = (1..=7)
+            .map(|id| json!({"id": id, "shortname": "CQ2425HK1_OLD", "startdate": now_ts - (400 - id) * 86_400, "enddate": 0}))
+            .collect();
+        assert_eq!(active_course_ids(&all_old, now), vec![7, 6, 5, 4, 3]);
+    }
+
     #[test]
     fn ctda_detection_and_major_programs_match_study_tracks() {
         let fit = FACULTIES[0];

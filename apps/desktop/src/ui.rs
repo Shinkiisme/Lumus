@@ -322,6 +322,7 @@ struct App {
     stale: Vec<(Site, u64)>,
     height: f32,
     busy: bool,
+    rechecking: bool,
     connecting: Option<Site>,
     studies: Studies,
     off: Vec<Site>,
@@ -1011,6 +1012,7 @@ impl App {
             stale: vec![],
             height: init_h,
             busy: false,
+            rechecking: false,
             connecting: None,
             studies,
             off: if preview { vec![] } else { crate::saved_off() },
@@ -1093,6 +1095,7 @@ impl App {
                 app.start_news(),
                 app.start_update_check(),
                 app.ensure_subjects(),
+                app.sync_school(),
             ])
         };
         (app, task)
@@ -1669,8 +1672,7 @@ impl App {
                 self.guide.logo_tick(at, self.dark);
                 return self.guide.scroll_frame(at);
             }
-            Msg::Connect(site) if !self.busy && !self.preview && self.ready() => {
-                self.busy = true;
+            Msg::Connect(site) if self.connecting.is_none() && !self.preview && self.ready() => {
                 self.connecting = Some(site);
                 return worker(
                     move || platform::connect(site),
@@ -1793,7 +1795,6 @@ impl App {
                 return Task::batch([self.resync(), self.start_exams(false), self.detect_intake()]);
             }
             Msg::Connected(site, result) => {
-                self.busy = false;
                 self.connecting = None;
                 if let Err(e) = result {
                     self.error = Some(format!("{}: {e}", site.name));
@@ -1801,8 +1802,14 @@ impl App {
                 }
                 self.news.invalidate_profile();
                 self.subjects.reset();
+                let reload = if self.busy {
+                    self.again = true;
+                    Task::none()
+                } else {
+                    self.update(Msg::Reload)
+                };
                 return Task::batch([
-                    self.update(Msg::Reload),
+                    reload,
                     self.start_exams(false),
                     self.detect_intake(),
                     self.start_news(),
@@ -1810,6 +1817,7 @@ impl App {
             }
             Msg::Reload if !self.busy && !self.preview && self.ready() => {
                 self.busy = true;
+                self.rechecking = false;
                 self.refreshed = Some(Local::now().naive_local());
                 self.again = false;
                 self.error = None;
@@ -1837,7 +1845,7 @@ impl App {
                 } else {
                     Task::none()
                 };
-                return Task::batch([load, intake, self.sync_school()]);
+                return Task::batch([load, intake]);
             }
             Msg::Reload => {
                 self.again = self.busy;
@@ -1909,6 +1917,7 @@ impl App {
                 self.personal_items();
                 self.check_exam_login();
                 self.busy = false;
+                self.rechecking = false;
                 self.advance_clock(Local::now().naive_local());
                 self.save_cache();
                 if self.guide.step == 2
@@ -1927,10 +1936,12 @@ impl App {
             Msg::Loaded(Err(e)) => {
                 self.error = Some(e.into());
                 self.busy = false;
+                self.rechecking = false;
                 return Task::none();
             }
             Msg::Checked(site, Err(e)) => {
                 self.busy = false;
+                self.rechecking = false;
                 self.site_error(site, e);
                 self.stale.retain(|key| key.0 != site);
                 for item in &mut self.items {
@@ -1942,6 +1953,7 @@ impl App {
             }
             Msg::Checked(site, Ok(states)) => {
                 self.busy = false;
+                self.rechecking = false;
                 let mut submitted = false;
                 let query = self.assignment_query();
                 for (id, status) in states {
@@ -2718,12 +2730,14 @@ impl App {
             return Task::none();
         }
         let site = pending[0].site;
-        let ids = pending
+        let ids: Vec<_> = pending
             .into_iter()
             .filter(|i| i.site == site)
             .take(4)
             .map(|i| (i.id, i.team))
             .collect();
+        self.rechecking =
+            self.synced.is_some() && ids.iter().all(|(id, _)| self.stale.contains(&(site, *id)));
         self.busy = true;
         worker(
             move || agenda::statuses(site, ids),
@@ -4533,7 +4547,8 @@ impl App {
                     "Kết nối"
                 };
                 let msg = Msg::Connect(site);
-                let color = if self.busy { p.muted } else { p.blue };
+                let locked = self.connecting.is_some();
+                let color = if locked { p.muted } else { p.blue };
                 let content: El<'static> = if self.connecting == Some(site) {
                     row![
                         self.spinner(14, p.blue),
@@ -4548,7 +4563,7 @@ impl App {
                         .into()
                 };
                 p.btn(content, msg.clone(), p.next)
-                    .on_press_maybe((!self.busy).then_some(msg))
+                    .on_press_maybe((!locked).then_some(msg))
                     .into()
             })
     }
@@ -4558,8 +4573,6 @@ impl App {
             "Dữ liệu mẫu, 18:30".into()
         } else if let Some(site) = self.connecting {
             format!("Đang chờ bạn đăng nhập {} trên trình duyệt…", site.name)
-        } else if self.busy {
-            "Đang đồng bộ…".into()
         } else if self.ready() && !enabled {
             "Đã tắt đồng bộ".into()
         } else if let Some(time) = self.synced {
@@ -4573,6 +4586,8 @@ impl App {
                 status.push_str(&format!(", kiểm tra nhắc hạn lúc {}", check.format(fmt)));
             }
             status
+        } else if self.busy {
+            "Đang tải bài tập…".into()
         } else {
             "Chưa đồng bộ".into()
         };
@@ -4599,12 +4614,14 @@ impl App {
                     .padding([8, 8]),
             );
         } else if self.busy && !self.preview {
-            let busy = row![
-                self.spinner(14, p.blue),
-                label("Đang đồng bộ…", 14, p.muted)
-            ]
-            .align_y(Center)
-            .spacing(6);
+            let label_text = if self.rechecking {
+                "Kiểm tra trạng thái…"
+            } else {
+                "Đang đồng bộ…"
+            };
+            let busy = row![self.spinner(14, p.blue), label(label_text, 14, p.muted)]
+                .align_y(Center)
+                .spacing(6);
             sync = sync.push(
                 p.btn(busy, Msg::Reload, if settings { p.sky } else { CLEAR })
                     .padding([8, 8])
@@ -4623,9 +4640,34 @@ impl App {
                 let n = SITES.iter().position(|s| *s == site).unwrap_or(0);
                 let k = self.switches[n].interpolate(0., 1., self.frame);
                 let on = !self.off.contains(&site);
-                let content = row![label(site.name, 14, p.ink), gap(), toggle(p, k)]
-                    .spacing(8)
-                    .align_y(Center);
+                let site_status = if !on {
+                    "Đã tắt".to_owned()
+                } else if self.connecting == Some(site) {
+                    "Đang đăng nhập…".to_owned()
+                } else if self.expired.contains(&site) {
+                    "Phiên hết hạn".to_owned()
+                } else if self.disconnected.contains(&site) {
+                    "Chưa kết nối".to_owned()
+                } else if self.busy && self.synced.is_none() {
+                    "Đang đồng bộ…".to_owned()
+                } else if self.synced.is_some() {
+                    let count = self
+                        .items
+                        .iter()
+                        .filter(|i| i.site == site && today::keep(i, self.now))
+                        .count();
+                    format!("Đã kết nối · {count} bài")
+                } else {
+                    "Chưa đồng bộ".to_owned()
+                };
+                let content = row![
+                    label(site.name, 14, p.ink),
+                    gap(),
+                    label(site_status, 12, p.muted),
+                    toggle(p, k)
+                ]
+                .spacing(8)
+                .align_y(Center);
                 rows.push(
                     p.settings_btn(content, Msg::Sync(site, !on))
                         .padding([pad, 14])
@@ -6832,6 +6874,22 @@ mod tests {
         assert_eq!(app.studies.major, None);
         assert_eq!(app.studies.program, None);
         assert_eq!(app.page, Page::Settings);
+    }
+
+    #[test]
+    fn connect_runs_while_reload_is_busy_and_queues_resync() {
+        let mut app = many_items();
+        app.preview = false;
+        app.studies.faculty = Some(FACULTIES[0]);
+        app.studies.program = Some(crate::STANDARD);
+        app.busy = true;
+        let _ = app.update(Msg::Connect(SITES[1]));
+        assert_eq!(app.connecting, Some(SITES[1]));
+        assert!(app.busy);
+        let _ = app.update(Msg::Connected(SITES[1], Ok(())));
+        assert_eq!(app.connecting, None);
+        assert!(app.busy);
+        assert!(app.again);
     }
 
     #[test]

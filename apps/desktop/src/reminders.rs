@@ -557,7 +557,8 @@ fn forums(
     dir: &std::path::Path,
     account: u64,
     courses: &Value,
-    fetch: impl Fn(&str, Option<u64>) -> Result<Value>,
+    forums: Result<Value>,
+    fetch: impl Fn(&str, Option<u64>) -> Result<Value> + Sync,
     batch: &mut Vec<Notice>,
 ) -> Result<State> {
     let path = dir.join(filename(site, "forums", account));
@@ -572,50 +573,60 @@ fn forums(
     let state = |seen: &BTreeSet<u64>| serde_json::to_vec(&(since, seen)).map_err(|_| STATE_ERROR);
     // Written now so that `since` stays fixed even if this run fails later.
     save(&path, &state(&seen)?)?;
-    let forums = fetch(FORUMS, None)?;
-    for forum in forums
+    let forums = forums?;
+    let active: Vec<&Value> = forums
         .as_array()
         .ok_or("Chưa đọc được dữ liệu diễn đàn từ Courses.")?
-    {
-        let Some(id) = forum["id"].as_u64() else {
-            continue;
-        };
-        if forum["numdiscussions"] == 0 {
-            continue;
-        }
-        let data = match fetch(DISCUSSIONS, Some(id)) {
-            Ok(data) => data,
-            Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
-            // One closed forum must not hide the others.
-            Err(e) => {
-                eprintln!("{e}");
-                continue;
-            }
-        };
-        let course = courses["courses"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|c| c["id"] == forum["course"])
-            .and_then(|c| c["fullname"].as_str())
-            .or(forum["name"].as_str())
-            .unwrap_or_default();
-        for (topic, title, author) in fresh(&data, since, &seen) {
-            let message = data["discussions"]
+        .iter()
+        .filter(|forum| forum["id"].as_u64().is_some() && forum["numdiscussions"] != 0)
+        .collect();
+    for chunk in active.chunks(4) {
+        let fetched: Vec<_> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = chunk
+                .iter()
+                .map(|forum| {
+                    let id = forum["id"].as_u64().unwrap();
+                    let fetch = &fetch;
+                    scope.spawn(move || (forum, fetch(DISCUSSIONS, Some(id))))
+                })
+                .collect();
+            jobs.into_iter().map(|job| job.join().unwrap()).collect()
+        });
+        for (forum, result) in fetched {
+            let data = match result {
+                Ok(data) => data,
+                Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
+                // One closed forum must not hide the others.
+                Err(e) => {
+                    eprintln!("{e}");
+                    continue;
+                }
+            };
+            let course = courses["courses"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|d| d["discussion"].as_u64() == Some(topic))
-                .and_then(|d| d["message"].as_str())
+                .find(|c| c["id"] == forum["course"])
+                .and_then(|c| c["fullname"].as_str())
+                .or(forum["name"].as_str())
                 .unwrap_or_default();
-            batch.push((
-                chrono::Utc::now().timestamp(),
-                "Bài mới trên diễn đàn".into(),
-                format!("{title}\n{course} · {author}"),
-                format!("{}/mod/forum/discuss.php?d={topic}", site.url),
-                html_text(message),
-            ));
-            seen.insert(topic);
+            for (topic, title, author) in fresh(&data, since, &seen) {
+                let message = data["discussions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|d| d["discussion"].as_u64() == Some(topic))
+                    .and_then(|d| d["message"].as_str())
+                    .unwrap_or_default();
+                batch.push((
+                    chrono::Utc::now().timestamp(),
+                    "Bài mới trên diễn đàn".into(),
+                    format!("{title}\n{course} · {author}"),
+                    format!("{}/mod/forum/discuss.php?d={topic}", site.url),
+                    html_text(message),
+                ));
+                seen.insert(topic);
+            }
         }
     }
     let bytes = state(&seen)?;
@@ -630,19 +641,54 @@ fn sync(
     quiet: bool,
 ) -> Result<Pending> {
     let client = client()?;
-    let fetch = |method: &str, id| {
-        let data = request(site, &client, token, method, id)?;
+    let check_data = |data: Result<Value>| -> Result<Value> {
+        let data = data?;
         // The forum list is a bare array, which carries no error fields.
         if !data.is_array() {
             check(&data)?;
         }
-        Ok::<_, &'static str>(data)
+        Ok(data)
     };
-    let account = crate::account(&fetch(crate::INFO, None)?)?;
+    let fetch = |method: &str, id| check_data(request(site, &client, token, method, id));
+    let info = crate::site_data(site, &client, token, false)?;
+    let account = crate::account(&info)?;
+    let course_ids = crate::active_courses(site, &client, token)?;
+    let want_forums = prefs.has(Enabled) && prefs.has(Forum);
+    let (list, quizzes, forum_list) = std::thread::scope(|scope| {
+        let quiz = scope.spawn(|| {
+            check_data(crate::request_courses(
+                site,
+                &client,
+                token,
+                crate::QUIZZES,
+                course_ids.as_deref(),
+            ))
+        });
+        let forum_job = want_forums.then(|| {
+            scope.spawn(|| {
+                check_data(crate::request_courses(
+                    site,
+                    &client,
+                    token,
+                    FORUMS,
+                    course_ids.as_deref(),
+                ))
+            })
+        });
+        let list = check_data(crate::request_courses(
+            site,
+            &client,
+            token,
+            LIST,
+            course_ids.as_deref(),
+        ));
+        let forum_list = forum_job.map(|job| job.join().unwrap());
+        (list, quiz.join().unwrap(), forum_list)
+    });
     let path = dir.join(filename(site, "reminders", account));
-    let list = fetch(LIST, None)?;
+    let list = list?;
     let mut items = agenda::parse(site, &list)?;
-    let quiz_missing = match fetch(crate::QUIZZES, None) {
+    let quiz_missing = match quizzes {
         Ok(data) if data["quizzes"].is_array() => {
             agenda::add_quizzes(&mut items, site, &list, &data);
             false
@@ -651,15 +697,8 @@ fn sync(
     };
     let mut batch = Vec::new();
     // Forum trouble must not stop deadline reminders.
-    let forum_state = if !prefs.has(Enabled) || !prefs.has(Forum) {
-        // Advance the cutoff without fetching discussions while notifications are off.
-        Some((
-            dir.join(filename(site, "forums", account)),
-            serde_json::to_vec(&(chrono::Utc::now().timestamp(), BTreeSet::<u64>::new()))
-                .map_err(|_| STATE_ERROR)?,
-        ))
-    } else {
-        match forums(site, dir, account, &list, fetch, &mut batch) {
+    let forum_state = if let Some(forum_list) = forum_list {
+        match forums(site, dir, account, &list, forum_list, fetch, &mut batch) {
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
             Err(e) => {
                 eprintln!("Diễn đàn: {e}");
@@ -667,6 +706,13 @@ fn sync(
             }
             Ok(state) => Some(state),
         }
+    } else {
+        // Advance the cutoff without fetching discussions while notifications are off.
+        Some((
+            dir.join(filename(site, "forums", account)),
+            serde_json::to_vec(&(chrono::Utc::now().timestamp(), BTreeSet::<u64>::new()))
+                .map_err(|_| STATE_ERROR)?,
+        ))
     };
     let mut pending = Pending::default();
     for n in batch.drain(..) {
