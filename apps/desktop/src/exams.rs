@@ -872,7 +872,10 @@ fn manual(input: &str) -> Option<NaiveDateTime> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MatchKind {
     Explicit,
+    // No term in the name; the start date falls in the term.
     Guessed,
+    // No term in the name, and the start date does not say; only the Portal can confirm it.
+    Unlabeled,
 }
 
 fn term_to_year_hk(t: Term) -> (i32, u8) {
@@ -886,6 +889,14 @@ fn year_hk_to_term((y, hk): (i32, u8)) -> Term {
 }
 
 fn enrollment_course(
+    c: &serde_json::Value,
+    now: i64,
+    semester: Term,
+) -> Option<(String, String, MatchKind)> {
+    enrollment_any(c, now, semester).filter(|(.., kind)| *kind != MatchKind::Unlabeled)
+}
+
+fn enrollment_any(
     c: &serde_json::Value,
     now: i64,
     semester: Term,
@@ -923,18 +934,19 @@ fn enrollment_course(
     {
         return None;
     }
-    let start = c["startdate"].as_i64().unwrap_or_default();
-    if start <= 0 || start > now {
-        return None;
-    }
-    let start_term = crate::term_from_startdate(start)?;
-    if year_hk_to_term(start_term) != semester {
-        return None;
-    }
     let code = short
         .split(|ch: char| !ch.is_ascii_alphanumeric())
         .find(|s| valid(s))?;
-    Some((code.into(), String::new(), MatchKind::Guessed))
+    let start = c["startdate"].as_i64().unwrap_or_default();
+    let started_this_term = start > 0
+        && start <= now
+        && crate::term_from_startdate(start).is_some_and(|t| year_hk_to_term(t) == semester);
+    let kind = if started_this_term {
+        MatchKind::Guessed
+    } else {
+        MatchKind::Unlabeled
+    };
+    Some((code.into(), String::new(), kind))
 }
 
 #[derive(Clone, Debug)]
@@ -1209,26 +1221,26 @@ fn collect_enrolled(
         .collect();
     let mut enrolled = BTreeMap::new();
     for c in courses {
-        let (term, code, class) =
-            if let Some((code, class, kind)) = enrollment_course(c, now.timestamp(), semester) {
-                if kind == MatchKind::Guessed
-                    && !portal_codes.is_empty()
-                    && !portal_codes.contains(&code.to_ascii_uppercase())
-                {
-                    continue;
-                }
-                (semester, code, class)
-            } else if let Some(prev) = prev
-                && let Some((code, class, MatchKind::Explicit)) =
-                    enrollment_course(c, now.timestamp(), prev)
-                && schedule.iter().any(|((t, c_code, _), rows)| {
-                    *t == prev && c_code == &code && rows.iter().any(|r| r.at >= now.naive_local())
-                })
-            {
-                (prev, code, class)
-            } else {
-                continue;
-            };
+        let (term, code, class) = if let Some((code, class, _)) =
+            enrollment_any(c, now.timestamp(), semester).filter(|(code, _, kind)| match kind {
+                MatchKind::Explicit => true,
+                // The Portal knows this term's classes; a start date is only a guess without it.
+                _ if !portal_codes.is_empty() => portal_codes.contains(&code.to_ascii_uppercase()),
+                MatchKind::Guessed => true,
+                MatchKind::Unlabeled => false,
+            }) {
+            (semester, code, class)
+        } else if let Some(prev) = prev
+            && let Some((code, class, MatchKind::Explicit)) =
+                enrollment_course(c, now.timestamp(), prev)
+            && schedule.iter().any(|((t, c_code, _), rows)| {
+                *t == prev && c_code == &code && rows.iter().any(|r| r.at >= now.naive_local())
+            })
+        {
+            (prev, code, class)
+        } else {
+            continue;
+        };
         let term_label = portal::names(term_to_year_hk(term)).0;
         if ended.hidden(&term_label, &code, now.date_naive()) {
             continue;
@@ -2688,6 +2700,17 @@ mod tests {
             &portal_with_che,
         );
         assert!(kept_by_portal.contains_key(&((2627, 1), "CHE00001".into())));
+        // A course set up before the term starts is still this term's when the Portal lists it.
+        let early_with_portal = collect_enrolled(
+            std::slice::from_ref(&unlabeled_prev),
+            now_dt,
+            (2627, 1),
+            Some((2526, 3)),
+            &schedule,
+            &empty_ended,
+            &portal_with_che,
+        );
+        assert!(early_with_portal.contains_key(&((2627, 1), "CHE00001".into())));
 
         let ended_che: super::subjects::Ended = serde_json::from_value(serde_json::json!([[
             "26-27/1",

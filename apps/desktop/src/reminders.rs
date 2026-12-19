@@ -544,7 +544,9 @@ impl HtmlFormatter {
                     self.request_break(2);
                 }
             }
-            "div" | "section" | "article" | "header" | "footer" | "dt" | "dd" => {
+            "div" | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside"
+            | "address" | "center" | "figure" | "figcaption" | "details" | "summary" | "dl"
+            | "dt" | "dd" | "caption" => {
                 if self.li_marker_start.is_some() {
                     return;
                 }
@@ -582,36 +584,35 @@ pub(crate) fn html_text(html: &str) -> String {
             fmt.push_text(&rest[..lt]);
         }
         let after_lt = &rest[lt + 1..];
-        if let Some(after_comment) = after_lt.strip_prefix("!--") {
-            if let Some(end) = after_comment.find("-->") {
-                rest = &after_comment[end + 3..];
-                continue;
-            }
-            break;
+        // An unclosed comment, CDATA or declaration falls through and keeps its "<" as text.
+        if let Some(after_comment) = after_lt.strip_prefix("!--")
+            && let Some(end) = after_comment.find("-->")
+        {
+            rest = &after_comment[end + 3..];
+            continue;
         }
-        if let Some(after_cdata) = after_lt.strip_prefix("![CDATA[") {
-            if let Some(end) = after_cdata.find("]]>") {
-                if skip_tag.is_none() {
-                    fmt.push_text(&after_cdata[..end]);
-                }
-                rest = &after_cdata[end + 3..];
-                continue;
+        if let Some(after_cdata) = after_lt.strip_prefix("![CDATA[")
+            && let Some(end) = after_cdata.find("]]>")
+        {
+            if skip_tag.is_none() {
+                fmt.push_text(&after_cdata[..end]);
             }
-            break;
+            rest = &after_cdata[end + 3..];
+            continue;
         }
-        if after_lt.starts_with('?') {
-            if let Some(end) = after_lt.find("?>") {
-                rest = &after_lt[end + 2..];
-                continue;
-            }
-            break;
+        if after_lt.starts_with('?')
+            && let Some(end) = after_lt.find("?>")
+        {
+            rest = &after_lt[end + 2..];
+            continue;
         }
-        if after_lt.starts_with('!') {
-            if let Some(end) = find_tag_end(after_lt) {
-                rest = &after_lt[end + 1..];
-                continue;
-            }
-            break;
+        if after_lt.starts_with('!')
+            && !after_lt.starts_with("!--")
+            && !after_lt.starts_with("![CDATA[")
+            && let Some(end) = find_tag_end(after_lt)
+        {
+            rest = &after_lt[end + 1..];
+            continue;
         }
         let starts_tag = match after_lt.as_bytes() {
             [b'/', b, ..] => b.is_ascii_alphabetic(),
@@ -1560,6 +1561,18 @@ mod tests {
         assert_eq!(
             html_text(pre_and_attrs),
             "Dùng Link khi x <= 5\n\nfn main() {\n  println!(\"hi\");\n}\n\n[Ảnh] [Ảnh: Sơ đồ lớp]"
+        );
+
+        // Unclosed markup keeps the text before it once, and its "<" as text.
+        assert_eq!(html_text("Trước <!-- chưa đóng"), "Trước <!-- chưa đóng");
+        assert_eq!(html_text("Điểm <? 5"), "Điểm <? 5");
+        assert_eq!(html_text("Lưu ý <!quan trọng"), "Lưu ý <!quan trọng");
+        assert_eq!(html_text("A <![CDATA[ x"), "A <![CDATA[ x");
+        assert_eq!(
+            html_text(
+                "<p>A</p><figure><img alt=\"Hình\"><figcaption>Chú thích</figcaption></figure>"
+            ),
+            "A\n\n[Ảnh: Hình]\nChú thích"
         );
 
         let dup = serde_json::json!({

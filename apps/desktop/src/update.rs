@@ -503,13 +503,18 @@ impl Download {
         let _ = fs::remove_file(&installer);
         fs::rename(file, &installer).map_err(|_| STORAGE_ERROR)?;
         platform::release_instance_mutex();
-        if Command::new(&installer)
-            .args(["/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART", "/RELAUNCH=1"])
-            .creation_flags(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
+        let spawn = |flags| {
+            Command::new(&installer)
+                .args(["/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART", "/RELAUNCH=1"])
+                .creation_flags(flags)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+        };
+        // A job without breakaway rights refuses the flag; the uninstaller retries the same way.
+        if spawn(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB)
+            .or_else(|_| spawn(DETACHED_PROCESS))
             .is_err()
         {
             platform::acquire_instance_mutex();

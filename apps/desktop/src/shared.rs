@@ -513,10 +513,10 @@ pub(crate) fn active_course_ids(courses: &[Value], now: chrono::NaiveDateTime) -
             ord(term) >= ord(cur) || (handover && ord(term) == ord(cur) - 1)
         } else if let Some(year) = short.and_then(parse_course_academic_year) {
             year >= cur.0 || (handover && cur.1 == 1 && year == cur.0 - 1)
-        } else if let Some(term) = term_from_startdate(start) {
-            ord(term) >= ord(cur) || (handover && ord(term) == ord(cur) - 1)
         } else {
-            false
+            // A start date alone cannot tell this term's course from last term's, and syncing an
+            // old course only costs requests, while skipping a current one loses its deadlines.
+            !(start > 0 && start < now_ts - 210 * 86_400)
         };
         if keep {
             ids.push(id);
@@ -742,8 +742,11 @@ mod performance_tests {
             json!({"id": 8, "shortname": "DONE_CURRENT", "startdate": now_ts - 30 * 86_400, "completed": true}),
             json!({"id": 9, "shortname": "HIDDEN_CURRENT", "startdate": now_ts - 30 * 86_400, "hidden": true}),
             json!({"id": 10, "shortname": "CHE00001_Hóa đại cương 1_24HE1", "startdate": ts(2026, 7, 7), "enddate": 0}),
+            json!({"id": 11, "shortname": "NO_START", "startdate": 0}),
+            json!({"id": 12, "shortname": "MTH00001_2425_LOP", "startdate": now_ts - 30 * 86_400}),
         ];
-        assert_eq!(active_course_ids(&courses, now), vec![1, 4, 5, 7]);
+        // Unlabeled courses stay synced for 210 days; a past academic year in the name does not.
+        assert_eq!(active_course_ids(&courses, now), vec![1, 4, 5, 7, 10, 11]);
 
         let all_old: Vec<Value> = (1..=7)
             .map(|id| json!({"id": id, "shortname": "CQ2425HK1_OLD", "startdate": now_ts - (400 - id) * 86_400, "enddate": 0}))
