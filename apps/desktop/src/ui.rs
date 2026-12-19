@@ -1891,7 +1891,7 @@ impl App {
                 } else {
                     self.update(Msg::Reload)
                 };
-                #[cfg(not(test))]
+                #[cfg(all(target_os = "linux", not(test)))]
                 if !self.preview {
                     platform::focus_app();
                 }
