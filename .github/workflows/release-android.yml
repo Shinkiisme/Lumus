@@ -64,3 +64,26 @@ jobs:
 
             - `lumus-android-__VERSION__-arm64-v8a.apk`: cho đa số điện thoại Android hiện nay.
             - `lumus-android-__VERSION__-x86_64.apk`: cho trình giả lập hoặc thiết bị x86_64.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: repo
+          token: ${{ github.token }}
+      - name: Update website download links
+        working-directory: repo
+        run: |
+          VERSION="${GITHUB_REF_NAME#android-v}"
+          python3 scripts/update-site-release.py android "$VERSION"
+          if git diff --quiet; then
+            echo "Website already up to date for Android $VERSION."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/index.html README.md PRODUCT.md
+          git commit -m "Update website download links to Android $VERSION"
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1

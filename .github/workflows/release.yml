@@ -97,3 +97,26 @@ jobs:
             **Flatpak (mọi bản Linux, kèm sẵn Poppler, Tesseract và WebKitGTK):** tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. Gói chạy trong sandbox, không cần cài thêm gói nào.
 
             Chạy ở thư mục nào cũng được, script tự tải bản mới nhất. Đọc PDF và bản scan trong tin trường cần thêm Poppler và Tesseract, script sẽ nhắc nếu máy chưa có.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: repo
+          token: ${{ github.token }}
+      - name: Update website download links
+        working-directory: repo
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 scripts/update-site-release.py desktop "$VERSION"
+          if git diff --quiet; then
+            echo "Website already up to date for desktop $VERSION."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/index.html
+          git commit -m "Update website download links to desktop $VERSION"
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1
