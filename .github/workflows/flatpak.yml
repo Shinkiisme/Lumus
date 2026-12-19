@@ -20,6 +20,15 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v7
+      - name: Match AppStream to the bundled version
+        working-directory: apps/desktop
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test -n "$version"
+          meta=flatpak/io.github.Shinkiisme.Lumus.metainfo.xml
+          if ! grep -Fq "<release version=\"$version\"" "$meta"; then
+            sed -i "/<releases>/a\    <release version=\"$version\" date=\"$(date -u +%F)\" />" "$meta"
+          fi
       # The other builds get the Google Calendar keys the same way; without them the app hides Calendar.
       - name: Add the Google Calendar keys
         env:

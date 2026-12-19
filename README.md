@@ -43,7 +43,7 @@ Từ phiên bản 0.6.1, ứng dụng dùng tên Lumus cho tệp chạy, thư m�
 |---|---|---|
 | **Windows 10/11 64-bit** | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) | Không cần quyền quản trị |
 | **macOS 12+ (chip Apple)** | Lệnh Terminal bên dưới (nên dùng), hoặc [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) | Máy Mac M1 trở lên |
-| **Linux x86_64, có Flatpak** | [Lumus-Linux.flatpak](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux.flatpak) | Mọi bản Linux có Flatpak (Fedora, Mint, Pop!_OS…); kèm sẵn Portal, đọc PDF và nhận dạng chữ |
+| **Linux x86_64, có Flatpak** | [Lumus.flatpakref](https://shinkiisme.github.io/Lumus/Lumus.flatpakref) | Mọi bản Linux có Flatpak (Fedora, Mint, Pop!_OS…); kèm sẵn Portal, đọc PDF và nhận dạng chữ |
 | **Linux x86_64, không Flatpak** | Lệnh cài bên dưới, hoặc [Lumus-Linux-x86_64.tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 39, Arch). Portal cần WebKitGTK 4.1, đọc PDF cần Poppler, ảnh scan cần Tesseract |
 | **Android 8.0+** | [lumus-android-0.3.2-arm64-v8a.apk](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.3.2/lumus-android-0.3.2-arm64-v8a.apk) | Điện thoại 64-bit ARM ([bản x86_64 trên Releases](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.3.2)) |
 
@@ -63,7 +63,7 @@ Script tải bản mới nhất, chép Lumus vào `/Applications` (hoặc `~/App
 curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
 ```
 
-Hoặc dùng Flatpak, chạy được trên mọi bản Linux, kèm sẵn WebKitGTK, Poppler và Tesseract (tiếng Việt, tiếng Anh): tải `Lumus-Linux.flatpak` ở [trang phát hành](https://github.com/Shinkiisme/Lumus/releases/latest) rồi chạy `flatpak install --user Lumus-Linux.flatpak`. Xem [apps/desktop/flatpak](apps/desktop/flatpak/README.md).
+Hoặc dùng Flatpak, chạy được trên mọi bản Linux, kèm sẵn WebKitGTK, Poppler và Tesseract (tiếng Việt, tiếng Anh): chạy `flatpak install --user https://shinkiisme.github.io/Lumus/Lumus.flatpakref`. Nếu đã cài tệp rời, xem [cách chuyển sang kho Lumus](apps/desktop/flatpak/README.md).
 
 Chạy ở thư mục nào cũng được. Script tải bản mới nhất, chép ứng dụng vào `~/.local/bin`, tạo biểu tượng trong menu và bật nhắc deadline. Chạy lại để cập nhật. Máy không cần cài thêm gói nào: đăng nhập dùng Secret Service qua D-Bus (không có thì lưu trong tệp riêng của bạn), thông báo gửi thẳng qua D-Bus, nhắc hạn dùng systemd timer hoặc mục tự khởi động nếu máy không có systemd. Cửa sổ Portal cần WebKitGTK 4.1, còn đọc PDF và bản scan trong tin trường cần Poppler và Tesseract. Thiếu WebKitGTK thì chỉ cửa sổ Portal bị tắt, script in một lệnh cài cho Arch, Fedora, Ubuntu và Debian; thiếu Poppler hoặc Tesseract thì app vẫn chạy. Nếu đã tải `Lumus-Linux-x86_64.tar.gz` bằng trình duyệt, giải nén rồi chạy `install.sh` trong thư mục vừa giải nén.
 
@@ -84,7 +84,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 </details>
 
-**Cập nhật:** Lumus mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Trên **Windows x64** và **Linux x86_64 (`tar.gz`)**, bấm **Cập nhật** để ứng dụng tải bản mới, kiểm tra mã SHA-256, cài đè và tự mở lại (giữ nguyên đăng nhập và dữ liệu). Trên **macOS** và **Linux Flatpak**, bấm **Mở trang tải** để tải tại `lumus-app.vercel.app`. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
+**Cập nhật:** Lumus mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Trên **Windows x64** và **Linux x86_64 (`tar.gz`)**, bấm **Cập nhật** để ứng dụng tải bản mới, kiểm tra mã SHA-256, cài đè và tự mở lại (giữ nguyên đăng nhập và dữ liệu). Trên **macOS**, bấm **Mở trang tải** để tải tại `lumus-app.vercel.app`. Trên Flatpak, cập nhật qua kho Lumus rồi mở lại ứng dụng. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
 
 **Khi cập nhật**, đóng Lumus rồi cài đè để giữ dữ liệu. Khi mở, ứng dụng kiểm tra tác vụ nhắc hạn và dọn các tệp CourseFlow trùng đường dẫn và nội dung với hồ sơ Lumus. Các tệp riêng và tệp khác nội dung vẫn được giữ. Nếu ứng dụng báo chưa dọn xong, hãy kiểm tra quyền truy cập và mở lại.
 

@@ -40,6 +40,10 @@ fn web_download_page() -> &'static str {
 }
 
 #[cfg(target_os = "linux")]
+#[path = "flatpak_update.rs"]
+mod flatpak_update;
+
+#[cfg(target_os = "linux")]
 fn linux_tarball_target() -> Option<PathBuf> {
     let target = PathBuf::from(std::env::var_os("HOME")?).join(".local/bin/lumus");
     let exe = std::env::current_exe().ok()?;
@@ -55,7 +59,7 @@ fn can_self_update() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        !crate::flatpak() && cfg!(target_arch = "x86_64") && linux_tarball_target().is_some()
+        crate::flatpak() || (cfg!(target_arch = "x86_64") && linux_tarball_target().is_some())
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
@@ -73,6 +77,8 @@ pub(super) struct ReleaseInfo {
 
 #[derive(Debug, PartialEq, Eq)]
 enum InstallState {
+    #[cfg(target_os = "linux")]
+    Reopen(String),
     Idle,
     Downloading {
         version: String,
@@ -89,6 +95,8 @@ enum InstallState {
 
 #[derive(Clone, Debug)]
 pub(super) enum InstallEvent {
+    #[cfg(target_os = "linux")]
+    Reopen(String),
     ReleaseChanged(Option<ReleaseInfo>),
     Progress(Option<u8>),
     Installing(String),
@@ -426,6 +434,10 @@ impl Download {
     }
 
     fn run(&self, version: &str, cached: Option<ReleaseInfo>) -> Result<InstallEvent> {
+        #[cfg(target_os = "linux")]
+        if crate::flatpak() {
+            return flatpak_update::update(self, version);
+        }
         const MISSING: &str = "Không tìm thấy tệp cập nhật phù hợp cho phiên bản này.";
         let release = match cached
             .filter(|r| r.version == version && r.asset_url.is_some() && r.sha256sums_url.is_some())
@@ -831,6 +843,11 @@ impl App {
                         self.update.latest_release = None;
                         self.update.install = InstallState::Error { version, message };
                     }
+                    #[cfg(target_os = "linux")]
+                    InstallEvent::Reopen(version) => {
+                        self.update.cancel = None;
+                        self.update.install = InstallState::Reopen(version);
+                    }
                     InstallEvent::Restart => return quit(),
                 }
             }
@@ -888,6 +905,13 @@ impl App {
             .align_y(Center)
         };
         match &self.update.install {
+            #[cfg(target_os = "linux")]
+            InstallState::Reopen(_) => line(
+                "Đã cập nhật Flatpak. Đóng rồi mở lại Lumus để dùng bản mới.".into(),
+                p.ink,
+            )
+            .push(self.update_button(p, "Đóng Lumus", Msg::Exit, p.blue))
+            .into(),
             InstallState::Idle => {
                 let message = if banner {
                     format!("Lumus {version} đã có, bạn đang dùng {CURRENT}.")
@@ -1040,6 +1064,8 @@ impl State {
             InstallState::Downloading { version, .. }
             | InstallState::Installing { version }
             | InstallState::Error { version, .. } => Some(version),
+            #[cfg(target_os = "linux")]
+            InstallState::Reopen(version) => Some(version),
             InstallState::Idle => match &self.manual {
                 Manual::Found(version) => Some(version),
                 _ => self.latest.as_deref(),

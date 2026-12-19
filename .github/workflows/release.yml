@@ -49,7 +49,16 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pages: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: published
       - uses: actions/download-artifact@v8
         with:
           name: Lumus-Linux-x86_64
@@ -62,6 +71,19 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: Lumus-macOS
+      - name: Prepare signed Flatpak repository and update-enabled bundle
+        env:
+          FLATPAK_SIGNING_KEY: ${{ secrets.FLATPAK_SIGNING_KEY }}
+          GNUPGHOME: ${{ runner.temp }}/lumus-signing
+        run: |
+          test -n "$FLATPAK_SIGNING_KEY"
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s' "$FLATPAK_SIGNING_KEY" | gpg --batch --quiet --import
+          unset FLATPAK_SIGNING_KEY
+          bash source/scripts/flatpak-repo.sh Lumus-Linux.flatpak pages signed.flatpak
+          mv signed.flatpak Lumus-Linux.flatpak
       - run: |
           VERSION="${GITHUB_REF_NAME#v}"
           NOTES="${NOTES/__VERSION__/$VERSION}"
@@ -72,7 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus __VERSION__** thêm nút **Cập nhật** ngay trong ứng dụng: trên Windows và Linux (bản tar.gz), Lumus tự tải bản mới, kiểm tra mã SHA-256, cài đè rồi mở lại; trên macOS và Flatpak, nút **Mở trang tải** đưa bạn tới lumus-app.vercel.app. Lịch thi không còn hiện lại môn đã học ở kỳ trước (ưu tiên đối chiếu với thời khoá biểu Portal và bỏ qua môn đã kết thúc trên Courses), và nội dung bài tập từ Courses hiển thị gọn gàng hơn: gạch đầu dòng, danh sách đánh số, bảng và ký tự đặc biệt không còn bị vỡ dòng.
+            **Lumus __VERSION__** thêm nút **Cập nhật** ngay trong ứng dụng: trên Windows và Linux (bản tar.gz), Lumus tự tải bản mới, kiểm tra mã SHA-256, cài đè rồi mở lại; trên Flatpak, ứng dụng yêu cầu hệ thống cài bản mới từ kho Lumus. Lịch thi không còn hiện lại môn đã học ở kỳ trước (ưu tiên đối chiếu với thời khoá biểu Portal và bỏ qua môn đã kết thúc trên Courses), và nội dung bài tập từ Courses hiển thị gọn gàng hơn: gạch đầu dòng, danh sách đánh số, bảng và ký tự đặc biệt không còn bị vỡ dòng.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
@@ -94,9 +116,20 @@ jobs:
             curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install.sh | sh
             ```
 
-            **Flatpak (mọi bản Linux, kèm sẵn Poppler, Tesseract và WebKitGTK):** tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. Gói chạy trong sandbox, không cần cài thêm gói nào.
+            **Flatpak (mọi bản Linux, kèm sẵn Poppler, Tesseract và WebKitGTK):** chạy `flatpak install --user https://shinkiisme.github.io/Lumus/Lumus.flatpakref`. [Chuyển từ gói cũ sang kho Lumus](https://github.com/Shinkiisme/Lumus/tree/main/apps/desktop/flatpak).
 
             Chạy ở thư mục nào cũng được, script tự tải bản mới nhất. Đọc PDF và bản scan trong tin trường cần thêm Poppler và Tesseract, script sẽ nhắc nếu máy chưa có.
+      - name: Publish Flatpak repository for the latest desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$GITHUB_REF_NAME"
+          git -C published config user.name "github-actions[bot]"
+          git -C published config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git --git-dir=published/.git --work-tree="$PWD/pages" add -A -- . ":!flatpak/.lock"
+          git -C published commit -m "Publish signed Flatpak repository for $GITHUB_REF_NAME"
+          git -C published push origin HEAD:gh-pages
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
       - uses: actions/checkout@v7
         with:
           ref: main

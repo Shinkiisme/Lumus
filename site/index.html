@@ -311,7 +311,7 @@
         <summary>Cập nhật có mất dữ liệu không?<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
         <div class="topic">
           <p>Bạn cứ cài bản mới lên bản cũ. Lumus giữ nguyên dữ liệu và trạng thái đăng nhập. Khi có bản mới, bạn có thể mở trang tải ngay từ thông báo.</p>
-          <p>Trên Windows, tải và chạy lại <code>Lumus-Setup.exe</code>. Trên macOS hoặc Linux không có Flatpak, chạy lại lệnh trong phần Tải Lumus. Nếu dùng Flatpak, tải tệp <code>.flatpak</code> mới rồi cài lại như lần đầu. Trên Android, tải tệp APK mới rồi cài đè.</p>
+          <p>Trên Windows, tải và chạy lại <code>Lumus-Setup.exe</code>. Trên macOS hoặc Linux không có Flatpak, chạy lại lệnh trong phần Tải Lumus. Nếu dùng Flatpak, cập nhật bằng trình quản lý phần mềm hoặc <a href="#os-linux">chuyển từ tệp cũ sang kho Lumus</a>. Trên Android, tải tệp APK mới rồi cài đè.</p>
         </div>
       </details>
       <details name="install">
@@ -373,13 +373,14 @@
         <details id="os-linux" name="platform">
           <summary><svg class="icon"><use href="#i-linux"/></svg>Flatpak</summary>
           <div class="installer">
-            <a class="button" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux.flatpak"><svg class="icon"><use href="#i-download"/></svg>Tải bản Flatpak</a>
+            <a class="button" href="https://shinkiisme.github.io/Lumus/Lumus.flatpakref"><svg class="icon"><use href="#i-download"/></svg>Tải bản Flatpak</a>
             <button class="instructions" type="button" aria-expanded="false" aria-controls="guide-os-linux" hidden>Hướng dẫn cài<svg class="icon"><path d="m6 9 6 6 6-6"/></svg></button>
           </div>
           <p class="releases">Linux · Có Flatpak · <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.8.2">v0.8.2</a></p>
           <div class="guide" id="guide-os-linux">
-            <p>Dùng bản Linux này nếu máy đã có Flatpak, chẳng hạn trên Fedora, Linux Mint, Pop!_OS, Zorin OS hoặc elementary OS. Bản cài có sẵn cửa sổ Portal, công cụ đọc PDF và nhận dạng chữ. Mở tệp bằng Software hoặc Discover, hoặc chạy lệnh dưới đây trong thư mục chứa tệp. Lần đầu cài, máy sẽ tải thêm vài trăm MB thư viện GNOME từ Flathub.</p>
-            <div class="cmd"><code>flatpak install --user Lumus-Linux.flatpak</code><button type="button" data-copy>Chép</button></div>
+            <p>Dùng bản Linux này nếu máy đã có Flatpak, chẳng hạn trên Fedora, Linux Mint, Pop!_OS, Zorin OS hoặc elementary OS. Bản cài có sẵn cửa sổ Portal, công cụ đọc PDF và nhận dạng chữ. Mở tệp bằng Software hoặc Discover, hoặc chạy lệnh dưới đây để cài từ kho Lumus. Lần đầu cài, máy sẽ tải thêm vài trăm MB thư viện GNOME từ Flathub.</p>
+            <div class="cmd"><code>flatpak install --user https://shinkiisme.github.io/Lumus/Lumus.flatpakref</code><button type="button" data-copy>Chép</button></div>
+            <p>Đã cài tệp .flatpak cũ? <a href="https://github.com/Shinkiisme/Lumus/tree/main/apps/desktop/flatpak">Chuyển sang kho Lumus</a> để nhận cập nhật và giữ dữ liệu.</p>
           </div>
         </details>
         <details id="os-linux-cmd" name="platform">
