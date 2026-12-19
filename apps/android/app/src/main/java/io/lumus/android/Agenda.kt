@@ -114,6 +114,18 @@ fun studyDay(at: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate {
     return if (t.hour < 5) t.toLocalDate().minusDays(1) else t.toLocalDate()
 }
 
+/**
+ * Splits open work into Today and Ngày mai. Days follow the calendar, so after midnight Ngày mai
+ * still means the date shown beside it; last night's deadlines (before 05:00) stay in Today until morning.
+ */
+fun splitTodayTomorrow(open: List<Deadline>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<List<Deadline>, List<Deadline>> {
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+    val night = studyDay(now, zone)
+    val tomorrow = today.plusDays(1)
+    return open.filter { studyDay(it.due, zone).let { d -> d == today || d == night } } to
+        open.filter { studyDay(it.due, zone) == tomorrow }
+}
+
 /** Keep tonight’s early deadlines visible after midnight, with their actual date. */
 fun agendaDay(at: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): LocalDate {
     val date = Instant.ofEpochSecond(at).atZone(zone).toLocalDate()
@@ -151,7 +163,7 @@ fun todayRemaining(d: Deadline, now: Long, zone: ZoneId = ZoneId.systemDefault()
     return if (deltaSeconds < 48L * 3600) {
         "Còn ${((deltaSeconds / 60 + 30) / 60).coerceAtLeast(1)} giờ"
     } else {
-        daysLeft(ChronoUnit.DAYS.between(studyDay(now, zone), studyDay(d.due, zone)))
+        daysLeft(ChronoUnit.DAYS.between(Instant.ofEpochSecond(now).atZone(zone).toLocalDate(), studyDay(d.due, zone)))
     }
 }
 

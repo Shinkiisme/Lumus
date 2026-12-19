@@ -355,13 +355,10 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val now = now()
     val today = dayOf(now)
     val tomorrow = today.plusDays(1)
-    val studyToday = studyDay(now)
-    val studyTomorrow = studyToday.plusDays(1)
     var showDone by rememberSaveable { mutableStateOf(false) }
     val all = remember(ui.agenda, ui.personal, ui.completed, now) { allDeadlines(ui, now) }
     val open = remember(all) { all.filter { it.status != DeadlineStatus.SUBMITTED }.sortedBy { it.due } }
-    val dueToday = remember(open, studyToday) { open.filter { studyDay(it.due) == studyToday } }
-    val dueTomorrow = remember(open, studyTomorrow) { open.filter { studyDay(it.due) == studyTomorrow } }
+    val (dueToday, dueTomorrow) = remember(open, today, now) { splitTodayTomorrow(open, now) }
     val next = dueToday.firstOrNull { it.due > now }
     val exams = remember(ui.exams) { ui.exams?.rows.orEmpty().filter { it.at != null } }
     fun examsOn(d: LocalDate) = exams.filter { dayOf(it.at!!) == d }

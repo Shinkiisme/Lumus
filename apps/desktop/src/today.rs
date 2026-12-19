@@ -51,13 +51,16 @@ pub(super) fn plan_with<'a>(
     now: NaiveDateTime,
     since: i64,
 ) -> Plan<'a> {
-    let today = study_day(now);
+    // Days follow the calendar, so after midnight Ngày mai still means the date shown beside
+    // it. Last night's deadlines (before 05:00) stay in Today until morning.
+    let today = now.date();
+    let night = study_day(now);
     let mut open: Vec<&Item> = items.filter(|i| i.status != Status::Submitted).collect();
     open.sort_by_key(|i| i.due);
     let mut plan = Plan::default();
     for i in open {
         let day = study_day(i.due);
-        if day == today {
+        if day == today || day == night {
             plan.today.push(i);
         } else if day == today + chrono::Days::new(1) {
             plan.tomorrow.push(i);
@@ -619,7 +622,7 @@ fn today_remaining(i: &Item, now: NaiveDateTime) -> String {
     if delta.num_hours() < 48 {
         format!("Còn {} giờ", ((delta.num_minutes() + 30) / 60).max(1))
     } else {
-        exams::countdown(study_day(i.due), study_day(now))
+        exams::countdown(study_day(i.due), now.date())
     }
 }
 
@@ -837,7 +840,7 @@ fn show_tomorrow_lessons(today_lessons_empty: bool, tomorrow_lessons_not_empty: 
 
 // Prefer this week, looking a week further only if it has no open work.
 fn upcoming<'a>(items: impl Iterator<Item = &'a Item>, now: NaiveDateTime) -> Vec<&'a Item> {
-    let day = study_day(now);
+    let day = now.date();
     let mut list: Vec<&Item> = items
         .filter(|i| i.status != Status::Submitted)
         .filter(|i| (2..=14).contains(&(study_day(i.due) - day).num_days()))
@@ -969,6 +972,27 @@ mod tests {
         assert_eq!(ids(&plan.tomorrow), [5]);
         assert_eq!(plan.drafts, 1);
         assert_eq!(plan.late, 1);
+    }
+
+    #[test]
+    fn after_midnight_tomorrow_is_the_next_calendar_day() {
+        let now = NaiveDateTime::parse_from_str("2026-12-20 01:55", "%Y-%m-%d %H:%M").unwrap();
+        let items = vec![
+            // Last night's work stays in Today until 05:00.
+            item(1, "2026-12-19 20:00", Status::Open),
+            item(2, "2026-12-20 00:30", Status::Open),
+            // Due this evening: Today, not Ngày mai.
+            item(3, "2026-12-20 21:00", Status::Open),
+            item(4, "2026-12-21 09:00", Status::Open),
+            item(5, "2026-12-22 12:00", Status::Open),
+        ];
+        let plan = plan(&items, &[], &BTreeSet::new(), now, 0);
+        let ids = |rows: &[&Item]| rows.iter().map(|i| i.id).collect::<Vec<_>>();
+        assert_eq!(ids(&plan.today), [1, 2, 3]);
+        assert_eq!(ids(&plan.tomorrow), [4]);
+        let ahead: Vec<_> = upcoming(items.iter(), now).iter().map(|i| i.id).collect();
+        assert_eq!(ahead, [5]);
+        assert_eq!(today_remaining(&items[4], now), "Còn 2 ngày");
     }
 
     #[test]

@@ -97,6 +97,16 @@ class AgendaTest {
     }
 
     @Test
+    fun afterMidnightTomorrowIsTheNextCalendarDay() {
+        val now = LocalDateTime.of(2026, 12, 20, 1, 55).atZone(zone).toEpochSecond()
+        val open = listOf(item(1, at(19, 20)), item(2, at(20, 0)), item(3, at(20, 21)), item(4, at(21, 9)), item(5, at(22, 12)))
+        val (today, tomorrow) = splitTodayTomorrow(open, now, zone)
+        assertEquals(listOf(1L, 2L, 3L), today.map { it.id.toLong() })
+        assertEquals(listOf(4L), tomorrow.map { it.id.toLong() })
+        assertEquals("Còn 2 ngày", todayRemaining(item(5, at(22, 12)), now, zone))
+    }
+
+    @Test
     fun countsDownOnlyOnTheDayItIsDue() {
         val now = at(17, 9)
         assertEquals("Còn 14 giờ 0 phút", remaining(item(1, at(17, 23)), now, zone))
