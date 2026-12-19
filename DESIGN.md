@@ -188,7 +188,7 @@ Use gently rounded corners (16px) for screenshots, the planner and sample notifi
 ### Product media
 
 - Open on “Hôm nay” with “Dữ liệu mẫu” visible. The desktop images in `site/assets/app/` come from the captures in `docs/`.
-- The six `android-*.webp` images come from Lumus Android v0.2.1 in sample mode on an emulator, with the system bar cropped out. Match the desktop example on Sunday 13 December 2026 at 18:30. The weekly planner shows 14–20 December.
+- The six `android-*.webp` images come from Lumus Android v0.3.0 in sample mode on an emulator, with the system bar cropped out. Match the desktop example on Sunday 13 December 2026 at 18:30. The weekly planner shows 14–20 December.
 - Change both screens, the explanation and the next action together. Support arrow keys, switching devices within a topic, zooming around the selected point and swiping between unzoomed images.
 - Play `site/assets/lumus.mp4` only on request, inline in the FAQ or in a dialog with eight chapters. Use `site/assets/app/demo.webp` as the poster and `site/assets/lumus.vi.vtt` for Vietnamese captions.
 

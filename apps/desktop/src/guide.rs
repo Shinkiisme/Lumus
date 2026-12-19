@@ -126,12 +126,12 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "1. Mở Cài đặt. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ tìm Portal HCMUS trong Cài đặt rồi chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Riêng Chương trình Đề án khoa CNTT (Tăng cường tiếng Anh, Tiên tiến) dùng Portal riêng nên chưa hỗ trợ: dùng nút Mở TKB (PDF) trong Cài đặt hoặc trên tiêu đề lịch tuần để xem thời khoá biểu từ ctda.hcmus.edu.vn. Kiểm tra buổi học ở Hôm nay. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch. Trong lịch lớn, hàng Hạn gom mỗi mục thành một dòng (rê chuột xem tên đầy đủ, bấm mũi tên Hạn hoặc +N việc để mở rộng) để khung giờ cả ngày luôn hiển thị trọn vẹn.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
+        "1. Mở Cài đặt. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus; Lumus sẽ tự quay lại phía trước và đồng bộ song song các môn đang học. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó. Trong Cài đặt → Ứng dụng, bạn có thể chỉnh Cỡ chữ 4 mức (90% · 100% · 110% · 125%) hoặc bấm Ctrl/Cmd + / - / 0.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ tìm Portal HCMUS trong Cài đặt rồi chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Riêng Chương trình Đề án khoa CNTT (Tăng cường tiếng Anh, Tiên tiến) dùng Portal riêng nên chưa hỗ trợ: dùng nút Mở TKB (PDF) trong Cài đặt hoặc trên tiêu đề lịch tuần để xem thời khoá biểu từ ctda.hcmus.edu.vn. Kiểm tra buổi học ở Hôm nay. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch. Trong lịch lớn, hàng Hạn gom mỗi mục thành một dòng (rê chuột xem tên đầy đủ, bấm mũi tên Hạn hoặc +N việc để mở rộng) để khung giờ cả ngày luôn hiển thị trọn vẹn.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
         "Mở Cài đặt",
     ),
     (
         "Quản lý deadline",
-        "Hôm nay gom việc cần làm trong ngày (tính tới 5 giờ sáng hôm sau), bài đã quá hạn, buổi học còn lại, ca thi hôm nay và ngày mai, thông báo chưa đọc và việc của ngày mai. Buổi học đã xong tự ẩn. Khi hôm nay đã xong, trang cho xem buổi học ngày mai kèm giờ và phòng, cùng mục Làm trước cho tuần này. Bấm một dòng để mở bài.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
+        "Hôm nay tách rõ việc cần làm hôm nay (tính tới 5 giờ sáng hôm sau), ngày mai và mục Sắp tới (2–14 ngày cùng ca thi gần nhất). Buổi học đã xong tự ẩn; khi hôm nay không còn tiết, trang hiện luôn lịch học ngày mai kèm giờ và phòng. Bấm một dòng để mở bài.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Nếu FIT yêu cầu chọn cá nhân hoặc nhóm, Nộp bài sẽ mở biểu mẫu trong trình duyệt.",
         "Mở Deadline",
     ),
     (
@@ -181,7 +181,7 @@ const CMD: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl"
 };
-const KEYS: [(&str, &[&str]); 12] = [
+const KEYS: [(&str, &[&str]); 15] = [
     ("Hôm nay", &[CMD, "1"]),
     ("Deadline", &[CMD, "2"]),
     ("Môn học", &[CMD, "3"]),
@@ -191,6 +191,9 @@ const KEYS: [(&str, &[&str]); 12] = [
     ("Tìm kiếm nhanh", &["/"]),
     ("Mở ô tìm kiếm", &[CMD, "K"]),
     ("Mở ô tìm kiếm (khác)", &[CMD, "F"]),
+    ("Phóng to giao diện", &[CMD, "+"]),
+    ("Thu nhỏ giao diện", &[CMD, "-"]),
+    ("Cỡ chữ mặc định (100%)", &[CMD, "0"]),
     ("Di chuyển giữa các ô", &["Tab"]),
     ("Quay lại hoặc đóng hộp thoại", &["Esc"]),
     ("Đổi trang hoặc chuyển tuần", &["←", "→"]),

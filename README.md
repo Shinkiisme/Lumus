@@ -94,7 +94,7 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 | | |
 |---|---|
-| ☀️ **Hôm nay** | Trang mở đầu: việc cần làm trong ngày, bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay và ngày mai, thông báo chưa đọc và xem trước ngày mai. Ngày đã xong việc thì hiện buổi học ngày mai kèm giờ và phòng, cùng mục **Làm trước cho tuần này**. Việc chưa hoàn thành vẫn hiện sau khi quá hạn đến 5 giờ sáng hôm sau. |
+| ☀️ **Hôm nay** | Trang mở đầu: tách rõ **Hôm nay**, **Ngày mai** và **Sắp tới** (`2–14` ngày kèm ca thi gần nhất và nút **Xem tất cả**). Hiện bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay/ngày mai, thông báo chưa đọc, và lịch học ngày mai mỗi khi hôm nay không còn tiết. Việc chưa hoàn thành vẫn hiện sau khi quá hạn đến 5 giờ sáng hôm sau. |
 | 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** thu gọn mỗi mục thành 1 dòng (tối đa 2 dòng/cột khi thu gọn, có tooltip tên đầy đủ và nút mở rộng/thu gọn) để giữ trọn lưới giờ cả ngày (`07:00–17:00`, tự mở rộng khi có lớp tối), vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Vạch ngang xanh dương chỉ buổi học, hình thoi cam chỉ deadline, ô vuông đỏ chỉ ca thi và vạch đứng xanh lá chỉ việc riêng. Ngày có nhiều loại sự kiện hiện đủ ký hiệu. Buổi đã báo nghỉ không được tính là buổi học. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
@@ -111,7 +111,8 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 | 💬 **Diễn đàn** | Báo chủ đề mới của các môn. |
 | 🌙 **Hạn lúc nửa đêm** | Ghi rõ thuộc đêm nào, ví dụ 00:00 Thứ Hai là “tức 24:00 Chủ nhật”. |
 | 🎛️ **Theo khoa** | Chọn khoa, ngành và chương trình học trong **Cài đặt** (khoa hoặc ngành chỉ có một lựa chọn được điền tự động). Dòng **Chương trình đào tạo** mở PDF đã lưu trên máy khi đã chọn ngành và xác định được khoá nhập học từ Courses. |
-| 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. |
+| 🎨 **Sáng và tối** | Đổi giao diện với vòng tròn lan ra từ nút bấm. Giao diện sáng được tăng độ tương phản để chữ dễ đọc trên nền trắng. |
+| 🔤 **Cỡ chữ** | Chỉnh nhanh 4 mức **90% · 100% · 110% · 125%** trong **Cài đặt** (bản máy tính thu phóng đồng bộ kèm phím tắt **Ctrl/Cmd + / - / 0**, bản Android nhân theo cỡ chữ hệ thống). |
 | 📋 **Chép chữ** | Bôi đen nội dung thông báo hoặc mô tả bài tập rồi bấm Ctrl+C (⌘C trên macOS) để chép. |
 | 💡 **Góp ý** | Gửi góp ý hoặc báo lỗi ngay trong app, không cần tài khoản. |
 
@@ -154,7 +155,9 @@ Bản Android hiện phát hành tại [android-v0.3.0](https://github.com/Shink
 - **Hôm nay → Lịch** hiển thị tuần theo giờ trong trọn một màn hình không cuộn (7 cột T2–CN, mỗi môn một màu riêng và tự rút gọn tên môn, chạm buổi học hoặc ô ngày để mở bảng chi tiết trong ngày) hoặc tháng. Portal chỉ cần để lấy thời khoá biểu và bổ sung ca thi cá nhân; riêng **Chương trình Đề án** CNTT dùng Portal khác chưa hỗ trợ nên dùng nút **TKB (PDF)** để mở thời khoá biểu PDF công khai từ `ctda.hcmus.edu.vn`. Lịch thi công khai của trường (cùng lịch thi chi tiết trên CTĐA) xem được mà không cần Portal. Kết nối Courses để khớp lớp.
 - **Deadline, Môn học, Lịch thi và Tin trường** dùng danh sách có mờ dần hai đầu khi cuộn. Deadline có tìm kiếm không dấu, nhóm theo ngày hoặc môn và lọc theo trạng thái. **Tin trường** tải cuốn chiếu bài đầu tiên rồi nạp thêm khi cuộn gần cuối. Trong chi tiết môn, chọn **Đánh dấu đã kết thúc** để ẩn buổi học và học bù từ hôm nay khi khớp mã môn và học kỳ. **Mở lại môn** khôi phục các buổi này.
 - Mở **Kế hoạch năm học** từ Lịch thi, **Chương trình đào tạo** từ Môn học hoặc **TKB (PDF)** (với CTĐA) từ Cài đặt/Hôm nay/Lịch. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
-- Khi hôm nay đã xong, **Hôm nay** hiện mục **Làm trước cho tuần này**: tối đa 3 việc hạn từ ngày kia đến 7 ngày tới và ca thi gần nhất trong 2 tuần, mỗi dòng ghi còn mấy ngày. **Deadline** có bộ lọc theo trạng thái (**Chưa nộp**, **Bản nháp**, **Đã nộp**, **Cần kiểm tra**; việc riêng là **Cần làm** và **Đã xong**), kèm số lượng, kết hợp với tìm kiếm và cách nhóm. Bấm lại để bỏ lọc.
+- **Hôm nay** luôn tách rõ **Hôm nay**, **Ngày mai** và **Sắp tới** (deadline và ca thi gần nhất trong `2–14` ngày; ngày trống hạn trong 7 ngày giữ tiêu đề **Làm trước cho tuần này**), đồng thời hiện lịch học ngày mai mỗi khi hôm nay hết tiết. Giao diện sáng đã tăng độ tương phản và tự co giãn gọn trên màn hình rộng / máy tính bảng.
+- **Đăng nhập Courses** đóng ngay màn hình đăng nhập khi nhận phiên, lưu tạm mã hoá bằng Android Keystore và hoàn tất xác thực + đồng bộ đầu tiên ở nền qua `WorkManager`. Trong **Cài đặt → Tuỳ chọn**, bạn có thể chỉnh **Cỡ chữ** 4 mức (`90% · 100% · 110% · 125%`) nhân theo cỡ chữ hệ thống.
+- **Deadline** có bộ lọc theo trạng thái (**Chưa nộp**, **Bản nháp**, **Đã nộp**, **Cần kiểm tra**; việc riêng là **Cần làm** và **Đã xong**), kèm số lượng, kết hợp với tìm kiếm và cách nhóm. Bấm lại để bỏ lọc.
 - Hạn từ 00:00 đến 04:59 có dòng chú thích thuộc đêm hôm trước, giống bản máy tính.
 - **Chuông** mở hộp thông báo. Chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá khỏi hộp thư. Hôm nay chỉ hiện tin gần đây chưa đọc.
 - **Cài đặt thông báo → Thay đổi lịch** cho phép theo dõi nghỉ học, học bù, đổi phòng, ca thi riêng và gia hạn việc tạo từ tin trường. Trên Hôm nay, chọn **Xem nguồn** để kiểm tra thông tin, **Áp dụng** hoặc **Bỏ qua** đề xuất. Có thể **Hoàn tác** khi lịch đã cập nhật. Nếu hạn đã được sửa bằng tay, Lumus giữ nguyên hạn đó khi hoàn tác.
@@ -172,7 +175,7 @@ Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. Lumus sẽ t�
 <p align="center"><img src="docs/welcome.png" width="720" alt="Màn giới thiệu với ví dụ thông tin học tập và nút Bắt đầu thiết lập"></p>
 
 1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
-2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường. Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở**. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
+2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường (hỗ trợ cả Google / Microsoft SSO). Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở** — trên máy tính Lumus tự quay lại phía trước, lọc các môn đang học và đồng bộ song song kèm trạng thái từng trang. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
 3. **Lấy thời khoá biểu (tuỳ chọn).** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Bạn có thể bỏ qua bước này và vẫn xem lịch thi công khai. (Riêng Chương trình Đề án khoa CNTT dùng Portal khác chưa hỗ trợ, bấm **Mở TKB (PDF)** để xem thời khoá biểu từ `ctda.hcmus.edu.vn`.)
 4. **Đồng bộ Google Calendar nếu muốn.** Nếu bản cài có mục này, bấm **Kết nối** hoặc **Để sau**.
 5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch thi** để xem ca thi và kế hoạch năm học.
@@ -205,7 +208,9 @@ Lumus kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (syst
 | Phím | Việc |
 |---|---|
 | **Ctrl+1 / 2 / 3 / 4 / 5** | Mở Hôm nay, Deadline, Môn học, Lịch thi, Tin trường |
-| **/** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
+| **Ctrl+,** | Mở Cài đặt |
+| **Ctrl+K / Ctrl+F / /** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
+| **Ctrl++ / Ctrl+- / Ctrl+0** | Phóng to, thu nhỏ hoặc đưa cỡ chữ về 100% |
 | **Esc** | Quay lại từ bài hướng dẫn, đóng chi tiết, lịch lớn, Cài đặt hoặc xoá tìm kiếm |
 | **Ctrl+O** | Chọn tệp khi nộp bài |
 | **Ctrl+L** | Nhập nội dung bài nộp |
