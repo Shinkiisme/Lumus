@@ -1025,7 +1025,7 @@ impl App {
         let now_instant = Instant::now();
         let dark = !preview && theme_is_dark(fs::read_to_string(theme_path()).ok().as_deref());
         let text_scale = if preview {
-            TextScale::ExtraLarge
+            TextScale::Normal
         } else {
             TextScale::parse(fs::read_to_string(text_scale_path()).ok().as_deref())
         };
