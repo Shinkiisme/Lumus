@@ -16,7 +16,7 @@ colors:
 typography:
   display:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "min(6.2vw, 84px)"
+    fontSize: "min(6.85vw, 94px)"
     fontWeight: 600
     lineHeight: 1.05
     letterSpacing: "-0.04em"
@@ -98,8 +98,19 @@ components:
   feature-tab-active:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.stage}"
+    rounded: "{rounded.control}"
+    height: "48px"
+  feature-tab-active-compact:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.stage}"
     rounded: "{rounded.tab}"
     height: "46px"
+  reminder-input:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.tab}"
+    height: "46px"
+    padding: "6px 10px"
   preview:
     rounded: "{rounded.card}"
   summary-panel:
@@ -141,27 +152,27 @@ Use real app captures with sample data so students can see where to find a room,
 
 **Key Characteristics**
 
-- A blue title on white above a blue panel that frames the selected screen and its controls.
-- One real app screen at a time, paired with the selected feature.
+- Two questions about today's classes and assignments, the first in ink and the second in blue.
+- Six fixed controls above matching desktop and Android screenshots of the selected feature.
 - A visible sample data label on screenshots and the weekly planner.
 
 ## Colors
 
-Use stage blue for the opening title and the panel behind the screenshots. Use blue for links and primary actions on light backgrounds, deepening it on hover. The reminder example and footer use ink, the planner sits on pale grey, and the download area and legal summaries use the light blue tint.
+Use stage blue for the second question and the panel behind the screenshots. Use blue for links and primary actions on light backgrounds, deepening it on hover. The reminder example and footer use ink, the planner sits on pale grey, and the download area and legal summaries use the light blue tint.
 
 **The Focus Rule.** Use a 2px blue focus outline on light backgrounds and a light outline on blue or ink. Inset the ring on controls inside the image viewer.
 
 ## Typography
 
-Use self-hosted Geist 400 for prose and 600 for headings and actions. The opening title scales down to `min(10vw, 64px)` at 760px and below. Use tabular numerals for the schedule and reminder time. Set commands in the system monospace font. Geist uses the SIL Open Font License.
+Use self-hosted Geist 400 for prose and 600 for headings and actions. The title scales to `6.65vw` at 1150px, `6.2vw` at 960px and `min(11.4vw, 70px)` at 760px and below. Use tabular numerals for the schedule and reminder time. Set commands in the system monospace font. Geist uses the SIL Open Font License.
 
 **The Vietnamese Type Rule.** Keep diacritics clear of adjacent lines.
 
 ## Layout
 
 - Centre the page in a 1352px container with 20–64px gutters. Keep the white header sticky. At 760px and below, use a compact menu and stack the introduction above the actions.
-- Align the screenshot with the left page gutter and give it 66% of the content width. Keep all six feature choices in fixed positions to the right, with the explanation below them. Extend the blue background into the gutters.
-- At 960px and below, place the choices above the screenshot and the explanation below it. At 760px and below, split the six choices into two rows of three. At 560px and below, show the Android capture first when available and link to the desktop view.
+- Keep all six controls in place above the captures. Above 960px, show desktop on the left and Android on the right in a 3.17 to 1 grid so both screenshots have the same height. Extend the blue panel into the gutters.
+- From 561px to 960px show the desktop screen with a link to Android. At 560px and below show Android with a link to desktop. Split the six controls into two rows of three at 760px and below.
 - Keep the data flow table under its own summary. Stack the cells at 820px and allow long destination names to wrap.
 
 ## Elevation & Depth
@@ -170,20 +181,21 @@ Place screenshots directly on the blue background. Use a soft shadow (`0 10px 42
 
 ## Shapes
 
-Use gently rounded corners (16px) for screenshots, the planner and sample notification. Use pill buttons for downloads and reminder choices. The selected feature on compact screens has tighter corners (10px).
+Use gently rounded corners (16px) for screenshots, the planner and sample notification. Use pill buttons for downloads and reminder choices. The selected feature has 12px corners, reduced to 10px at 960px and below. The blue panel has 24px corners, reduced to 18px at 760px and below.
 
 ## Components
 
 ### Product media
 
-- Use the desktop and Android screenshots in `site/assets/app/` and the source captures in `docs/`. Open on “Hôm nay” and keep “Dữ liệu mẫu” visible with the selected screenshot.
-- Change the screen and explanation together. Support arrow keys on the feature choices, zoom around the chosen point in the image viewer and support touch swipes between unzoomed images.
-- Play the existing `site/assets/lumus.mp4` only on request. Use `site/assets/app/demo.webp` as the poster and `site/assets/lumus.vi.vtt` for Vietnamese captions.
+- Open on “Hôm nay” with “Dữ liệu mẫu” visible. The desktop images in `site/assets/app/` come from the captures in `docs/`.
+- The six `android-*.webp` images come from Lumus Android v0.2.1 in sample mode on an emulator, with the system bar cropped out. Match the desktop example on Sunday 13 December 2026 at 18:30. The weekly planner shows 14–20 December.
+- Change both screens, the explanation and the next action together. Support arrow keys, switching devices within a topic, zooming around the selected point and swiping between unzoomed images.
+- Play `site/assets/lumus.mp4` only on request, inline in the FAQ or in a dialog with eight chapters. Use `site/assets/app/demo.webp` as the poster and `site/assets/lumus.vi.vtt` for Vietnamese captions.
 
 ### Interactive examples
 
 - Let visitors add a make-up class, try a room change and undo either action in the sample planner. Keep the sample label visible.
-- Show the time of the sample notification for the selected lead time, including the previous day for midnight deadlines.
+- Use Lab 05 at 21:00 and SQL at 23:59 from the screenshots, plus a midnight example. Let visitors edit the deadline and select a reminder 15, 30 or 60 minutes earlier. Show the resulting day and time, including reminders on the previous day.
 
 ### Downloads
 

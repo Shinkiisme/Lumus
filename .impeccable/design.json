@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-19T04:32:34.875Z",
+  "generatedAt": "2026-12-19T05:28:25.362Z",
   "title": "Design System: Lumus website",
   "extensions": {
     "colorMeta": {
@@ -73,7 +73,7 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Opening title in blue Geist on white."
+        "purpose": "Two questions set in Geist on white, first in ink and second in stage blue."
       },
       "headline": {
         "displayName": "Headline",
@@ -139,7 +139,7 @@
     ],
     "breakpoints": [
       {
-        "name": "narrow-tour",
+        "name": "narrow-intro",
         "value": "1150px"
       },
       {
@@ -192,18 +192,18 @@
     {
       "name": "Compact feature choice",
       "kind": "nav",
-      "refersTo": "feature-tab-active",
+      "refersTo": "feature-tab-active-compact",
       "description": "A selected feature above the screenshot on smaller screens.",
-      "html": "<div class=\"ds-stage\"><details class=\"ds-feature\" open><summary>Hôm nay</summary><p>Xem phòng học, ca thi và bài cần nộp trong ngày.</p></details></div>",
-      "css": ".ds-stage{background:var(--stage,#1448ca);padding:16px}.ds-feature{color:white;font:400 16px/1.55 Geist,system-ui,sans-serif}.ds-feature summary{display:flex;align-items:center;justify-content:center;width:33.33%;min-height:46px;color:#e4edff;border-radius:10px;list-style:none;cursor:pointer;font-weight:600;letter-spacing:-.02em}.ds-feature summary:hover{color:white}.ds-feature[open] summary{color:var(--stage,#1448ca);background:white}.ds-feature summary:focus-visible{outline:2px solid white;outline-offset:3px}"
+      "html": "<div class=\"ds-stage\"><details class=\"ds-feature\" open><summary>Hôm nay</summary><p>Lab 05 đến hạn lúc 21:00, bài SQL lúc 23:59. Mở Hôm nay để xem cả hạn nộp, phòng học và ca thi trong ngày.</p></details></div>",
+      "css": ".ds-stage{background:var(--stage,#1448ca);padding:16px}.ds-feature{color:white;font:400 16px/1.55 Geist,system-ui,sans-serif}.ds-feature summary{display:flex;align-items:center;justify-content:center;width:33.33%;min-height:46px;color:#e4edff;border-radius:10px;list-style:none;cursor:pointer;font-weight:600;letter-spacing:-.02em}.ds-feature:not([open]) summary:hover{background:#ffffff1a;color:white}.ds-feature[open] summary{color:var(--stage,#1448ca);background:white}.ds-feature summary:focus-visible{outline:2px solid white;outline-offset:3px}"
     },
     {
       "name": "App preview",
       "kind": "card",
       "refersTo": "preview",
-      "description": "Real desktop screenshot with a visible sample data label. Use Android first when available at 560px and below.",
-      "html": "<figure class=\"ds-stage ds-preview\"><img src=\"/assets/app/today.webp?v=068\" alt=\"Trang Hôm nay của Lumus\"><figcaption>Dữ liệu mẫu</figcaption></figure>",
-      "css": ".ds-stage{background:var(--stage,#1448ca);padding:16px}.ds-preview{margin:0;color:#d9e7ff;font:400 15px/1.55 Geist,system-ui,sans-serif}.ds-preview img{display:block;width:100%;border-radius:16px}.ds-preview figcaption{display:flex;align-items:center;min-height:48px}"
+      "description": "Show both devices above 960px, desktop alone at 561–960px and Android alone up to 560px.",
+      "html": "<figure class=\"ds-stage ds-preview\"><img src=\"/assets/app/today.webp?v=068\" alt=\"Trang Hôm nay của Lumus\"><img src=\"/assets/app/android-today.webp?v=021\" alt=\"Hôm nay trên Android\"><figcaption>Dữ liệu mẫu</figcaption></figure>",
+      "css": ".ds-stage{background:var(--stage,#1448ca);padding:16px}.ds-preview{display:grid;grid-template-columns:minmax(0,3.17fr) minmax(0,1fr);column-gap:16px;margin:0;color:#d9e7ff;font:400 15px/1.55 Geist,system-ui,sans-serif}.ds-preview img{display:block;width:100%;border-radius:16px}.ds-preview figcaption{display:flex;align-items:center;min-height:44px;grid-column:1/-1}@media(max-width:960px){.ds-preview{display:block}.ds-preview figcaption{min-height:48px}.ds-preview img:nth-child(2){display:none}}@media(max-width:560px){.ds-preview img:first-child{display:none}.ds-preview img:nth-child(2){display:block;max-width:330px;margin:auto}}"
     },
     {
       "name": "Download area",
@@ -226,8 +226,8 @@
     "northStar": "A student's schedule",
     "overview": "The static website in `site/` uses the Lumus Prism logo, Geist type and screenshots from the desktop and Android apps. Its own palette and layout are independent of native app themes.\n\nUse real app captures with sample data so students can see where to find a room, an exam or a deadline. The interactive planner and reminder let them try a change and see the result.",
     "keyCharacteristics": [
-      "A blue title on white above a blue panel that frames the selected screen and its controls.",
-      "One real app screen at a time, paired with the selected feature.",
+      "Two questions about today's classes and assignments, the first in ink and the second in blue.",
+      "Six fixed controls above matching desktop and Android screenshots of the selected feature.",
       "A visible sample data label on screenshots and the weekly planner."
     ],
     "rules": [

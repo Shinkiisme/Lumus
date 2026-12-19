@@ -61,20 +61,51 @@
         preview.unobserve(entry.target);
       }
     }, { threshold: .25 });
-    document.querySelectorAll(".update, .notification").forEach(el => preview.observe(el));
+    document.querySelectorAll(".planner, .update, .alert-sample time, .notification, .film-inline, .os")
+      .forEach(el => preview.observe(el));
   }
 
   const advance = document.querySelector(".advance");
   if (advance) {
     const sample = document.querySelector(".alert-sample");
+    const task = document.querySelector(".due select");
+    const due = document.querySelector(".due input");
+    const days = ["thứ Bảy", "Chủ nhật", "thứ Hai"];
+    const two = n => String(n).padStart(2, "0");
+    task.closest(".due").hidden = false;
     advance.hidden = false;
     const remind = () => {
       const minutes = Number(advance.querySelector(":checked").value);
       const duration = minutes === 60 ? "1 giờ" : minutes + " phút";
-      sample.querySelector("time").textContent = "23:" + String(60 - minutes).padStart(2, "0");
+      const selected = task.selectedOptions[0];
+      const day = Number(selected.dataset.day);
+      const offset = due.valueAsNumber / 60000 - minutes;
+      if (!Number.isFinite(offset)) return;
+      const clock = (offset + 1440) % 1440;
+      const when = days[offset < 0 ? day - 1 : day];
+      due.previousElementSibling.textContent = "Hạn nộp " + days[day];
+      sample.querySelector("span").textContent = when[0].toUpperCase() + when.slice(1);
+      sample.querySelector("time").textContent = two(Math.floor(clock / 60)) + ":" + two(clock % 60);
       sample.querySelector("strong").textContent = "Còn " + duration + " để nộp bài";
+      sample.querySelector(".notification span").textContent =
+        selected.text + " · Hạn nộp lúc " + due.value + " " + days[day];
     };
+    const chooseTask = () => {
+      due.value = task.value;
+      remind();
+    };
+    task.addEventListener("change", chooseTask);
+    document.querySelectorAll("[data-due]").forEach(link => link.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      task.value = link.dataset.due;
+      chooseTask();
+    }));
     remind();
+    due.addEventListener("input", remind);
+    due.addEventListener("blur", () => {
+      if (!due.value) due.value = task.value;
+      remind();
+    });
     advance.addEventListener("change", () => {
       remind();
       revealChange(sample);
@@ -147,7 +178,7 @@
     const desktop = [...document.querySelectorAll(".shot, .remind .zoom")];
     const phones = [...document.querySelectorAll(".phone")];
     let shots = desktop;
-    const [previous, next] = viewer.querySelectorAll("nav button");
+    const [device, previous, next] = viewer.querySelectorAll("nav button");
     const position = viewer.querySelector("output");
     let current = 0;
     const show = (index) => {
@@ -156,12 +187,19 @@
       const shot = shots[current];
       scale.setAttribute("aria-pressed", "false");
       frame.scrollTo(0, 0);
-      viewer.classList.toggle("portrait", shot.classList.contains("phone"));
+      viewer.classList.toggle("portrait", shots === phones);
+      device.hidden = !shot.closest(".preview");
+      device.querySelector("span").textContent = shots === phones ? "Máy tính" : "Android";
       image.src = shot.href;
       image.alt = shot.querySelector("img").alt;
       if (viewer.open) revealChange(image, direction);
       position.value = `${current + 1} / ${shots.length}`;
     };
+    device.addEventListener("click", () => {
+      const pair = shots[current].closest(".preview");
+      shots = shots === phones ? desktop : phones;
+      show(shots.findIndex(link => pair.contains(link)));
+    });
     previous.addEventListener("click", () => show(current - 1));
     next.addEventListener("click", () => show(current + 1));
     let start;
@@ -214,19 +252,43 @@
 
   const demo = document.querySelector("#demo");
   if (demo?.showModal) {
-    const video = demo.querySelector("video");
-    const play = (event) => {
+    const inline = document.querySelector(".film-inline");
+    const video = inline.querySelector("video");
+    const chapterBar = demo.querySelector(".chapters");
+    const chapters = [...chapterBar.querySelectorAll("button")];
+    const openDemo = () => {
+      chapterBar.before(video);
+      demo.showModal();
+    };
+    const play = () => video.play().catch(() => video.focus());
+    document.querySelectorAll(".watch, [data-chapter]").forEach(link => link.addEventListener("click", event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      demo.showModal();
-      video.play().catch(() => video.focus());
-    };
-    document.querySelectorAll(".watch").forEach((link) => link.addEventListener("click", play));
+      openDemo();
+      if (link.dataset.chapter) video.currentTime = Number(link.dataset.chapter);
+      else if (video.ended) video.currentTime = 0;
+      play();
+    }));
+    chapters.forEach(button => button.addEventListener("click", () => {
+      video.currentTime = Number(button.value);
+      play();
+    }));
+    video.addEventListener("timeupdate", () => {
+      if (!demo.open) return;
+      const active = chapters.findLast(button => Number(button.value) <= video.currentTime);
+      const previous = chapterBar.querySelector("[aria-current]");
+      if (previous === active) return;
+      previous?.removeAttribute("aria-current");
+      active?.setAttribute("aria-current", "true");
+    });
     demo.addEventListener("click", (event) => {
       if (event.target === demo) demo.close();
     });
-    demo.addEventListener("close", () => video.pause());
-    if (location.hash === "#demo") demo.showModal();
+    demo.addEventListener("close", () => {
+      video.pause();
+      inline.prepend(video);
+    });
+    if (location.hash === "#demo") openDemo();
   }
 
   const langs = [...document.querySelectorAll(".lang a")];
