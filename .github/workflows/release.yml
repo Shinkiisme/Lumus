@@ -72,11 +72,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus __VERSION__** cải thiện độ tương phản ở chế độ Sáng, tối ưu bố cục màn hình rộng và làm mới trang Hôm nay (tách rõ Hôm nay / Ngày mai, luôn hiện mục Sắp tới 2–14 ngày và Lịch học ngày mai khi hôm nay hết tiết), tăng tốc đồng bộ Courses nhờ lọc môn đang học và tải song song, tự động đưa cửa sổ Lumus trở lại phía trước sau khi đăng nhập trình duyệt, đồng thời bổ sung tuỳ chọn Cỡ chữ 4 mức (90% · 100% · 110% · 125%) kèm phím tắt Ctrl/Cmd + / - / 0.
+            **Lumus __VERSION__** thêm nút **Cập nhật** ngay trong ứng dụng: trên Windows và Linux (bản tar.gz), Lumus tự tải bản mới, kiểm tra mã SHA-256, cài đè rồi mở lại; trên macOS và Flatpak, nút **Mở trang tải** đưa bạn tới lumus-app.vercel.app. Lịch thi không còn hiện lại môn đã học ở kỳ trước (ưu tiên đối chiếu với thời khoá biểu Portal và bỏ qua môn đã kết thúc trên Courses), và nội dung bài tập từ Courses hiển thị gọn gàng hơn: gạch đầu dòng, danh sách đánh số, bảng và ký tự đặc biệt không còn bị vỡ dòng.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
-            **Để cập nhật**, đóng Lumus và cài đè bản mới. Đừng gỡ trước nếu bạn muốn giữ đăng nhập, cài đặt và tài liệu đã tải.
+            **Để cập nhật** lên bản này, đóng Lumus và cài đè bản mới. Đừng gỡ trước nếu bạn muốn giữ đăng nhập, cài đặt và tài liệu đã tải. Từ bản này trở đi, trên Windows và Linux (tar.gz) bạn chỉ cần bấm **Cập nhật** trong ứng dụng.
 
             **Windows 64-bit:** tải `Lumus-Setup.exe` rồi chạy. Đã kèm Tesseract và Poppler. Tệp `Lumus-Windows-PDF-Sources.zip` chỉ dành cho người cần mã nguồn của các thành phần bên thứ ba. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 

@@ -58,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus Android __VERSION__** bổ sung công tắc bật/tắt đồng bộ riêng cho từng trang Courses (FIT, HCMUS, CTĐA) ngay trong Cài đặt mà vẫn giữ phiên đăng nhập, tự ẩn lời nhắc đăng nhập và cập nhật trạng thái trống cho các trang đang tắt, đồng thời cập nhật hướng dẫn sử dụng trong ứng dụng.
+            **Lumus Android __VERSION__** thêm nút **Cập nhật** ngay trong ứng dụng: Lumus tải đúng bản APK cho máy, kiểm tra mã SHA-256 rồi mở trình cài đặt của Android (lần đầu cần cho phép Lumus cài ứng dụng). Lịch thi không còn hiện lại môn đã học ở kỳ trước, đánh dấu môn đã kết thúc cập nhật Lịch thi ngay, và nội dung bài tập từ Courses hiển thị gọn gàng hơn: gạch đầu dòng, danh sách đánh số, bảng và ký tự đặc biệt không còn bị vỡ dòng.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
