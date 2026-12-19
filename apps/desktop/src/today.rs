@@ -200,7 +200,7 @@ impl App {
                                 p.ink
                             )
                             .width(Fill),
-                            task_tick(p, i, manual)
+                            task_tick(p, i, manual, p.blue)
                         ]
                         .align_y(Center)
                         .into(),
@@ -224,7 +224,13 @@ impl App {
                                     p.ink
                                 )
                                 .width(Fill),
-                                completion_tick(p, true, Msg::Complete(key, false), "Hoàn tác")
+                                completion_tick(
+                                    p,
+                                    true,
+                                    Msg::Complete(key, false),
+                                    "Hoàn tác",
+                                    p.blue
+                                )
                             ]
                             .align_y(Center)
                             .into(),
@@ -680,7 +686,17 @@ fn lesson_row<'a>(
     let room = portal::place(c.room);
     let content = row![
         time,
-        container(dot).center_x(14),
+        if c.off {
+            container(dot).center_x(20).into()
+        } else {
+            completion_tick(
+                p,
+                false,
+                Msg::Complete(lesson_key(day, c), true),
+                "Đánh dấu đã kết thúc",
+                accent,
+            )
+        },
         info,
         c.off.then(|| pill("Nghỉ", p.muted, p.hover)),
         live.then(|| pill("Đang học", p.blue, p.tint)),
@@ -688,12 +704,6 @@ fn lesson_row<'a>(
             .padding([4, 9])
             .style(move |_| panel(p.paper.scale_alpha(p.ink.a), 12)
                 .border(border::rounded(12).width(1).color(p.line)))),
-        (!c.off).then(|| completion_tick(
-            p,
-            false,
-            Msg::Complete(lesson_key(day, c), true),
-            "Đánh dấu đã kết thúc"
-        ))
     ]
     .spacing(10)
     .align_y(Center);
@@ -769,21 +779,31 @@ fn today_task_row<'a>(
         };
         pill(text, ink.scale_alpha(p.ink.a), bg.scale_alpha(p.ink.a))
     };
-    let details = p
-        .settings_btn(
-            row![
-                time,
-                container(planner::Mark::due(i).view(p)).center_x(14),
-                info,
-                countdown
-            ]
-            .spacing(10)
-            .align_y(Center),
-            Msg::Detail(i.key()),
-        )
-        .width(Fill)
-        .padding(row_padding(13., 14., p.ink.a));
-    row![details, task_tick(p, i, false)].align_y(Center).into()
+    p.settings_btn(
+        row![
+            time,
+            task_tick(
+                p,
+                i,
+                false,
+                if late {
+                    p.danger
+                } else if active || personal {
+                    p.blue
+                } else {
+                    p.rule
+                }
+            ),
+            info,
+            countdown
+        ]
+        .spacing(10)
+        .align_y(Center),
+        Msg::Detail(i.key()),
+    )
+    .width(Fill)
+    .padding(row_padding(13., 14., p.ink.a))
+    .into()
 }
 
 fn today_exam_row<'a>(

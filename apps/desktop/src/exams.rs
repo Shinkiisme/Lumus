@@ -2283,6 +2283,7 @@ impl App {
                 list = list.push(self.timeline_row(
                     p,
                     TimelineRow {
+                        tick: None,
                         alpha,
                         at: r.at,
                         title: &slot.name,

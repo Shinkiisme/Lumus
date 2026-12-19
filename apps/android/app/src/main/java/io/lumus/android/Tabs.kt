@@ -55,6 +55,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -95,23 +97,32 @@ internal fun Deadline.completionKey() = "d:$site:$id"
 internal fun LessonInfo.completionKey() = "l:$start:$kind:$group:$name"
 
 @Composable
-internal fun CompletionTick(done: Boolean, description: String, onClick: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
+internal fun CompletionTick(done: Boolean, description: String, accent: Color = MaterialTheme.colorScheme.outline, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val circle = RoundedCornerShape(50)
-    Box(Modifier.size(44.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(
-            icon("done"), if (done) "Hoàn tác" else description,
-            Modifier.size(23.dp).background(if (done) primary else lumus.wash, circle)
-                .border(1.dp, if (done) primary else lumus.hairline, circle).padding(4.dp),
-            tint = if (done) MaterialTheme.colorScheme.onPrimary else primary,
-        )
+    val edge = if (done) colors.primary else accent
+    Box(
+        Modifier.size(48.dp).clip(circle)
+            .semantics { contentDescription = if (done) "Hoàn tác" else description }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(20.dp).border(1.5.dp, edge, circle)
+                .background(if (done) edge else Color.Transparent, circle),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) Icon(icon("tick"), null, Modifier.size(15.dp), tint = colors.onPrimary)
+        }
     }
 }
 
 @Composable
-private fun TaskTick(d: Deadline, model: LumusModel) {
+private fun TaskTick(d: Deadline, model: LumusModel, active: Boolean = false) {
     val done = d.status == DeadlineStatus.SUBMITTED
-    CompletionTick(done, if (d.site == PERSONAL) "Đánh dấu đã xong" else "Đánh dấu đã nộp trong Lumus") {
+    CompletionTick(done, if (d.site == PERSONAL) "Đánh dấu đã xong" else "Đánh dấu đã nộp trong Lumus",
+        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+    ) {
         if (d.site == PERSONAL) model.setDone(d.id, !done)
         else model.markComplete(d.completionKey(), !done)
     }
@@ -202,8 +213,8 @@ fun DeadlineRow(
         first = first,
         last = last,
         onClick = { openDeadline(model, d) },
-        trailing = if (!done || manual || d.site == PERSONAL) {
-            { TaskTick(d, model) }
+        marker = if (!done || manual || d.site == PERSONAL) {
+            { TaskTick(d, model, active) }
         } else {
             null
         },
@@ -245,26 +256,28 @@ private fun TodayActionRow(
     time: String,
     label: String,
     timeColor: Color,
-    mark: Modifier,
+    mark: Modifier? = null,
     title: String,
     subtitle: String,
     remain: String,
     pill: PillColors,
     onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
+    tick: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp)
-            .padding(start = Gutter, end = if (trailing == null) Gutter else 8.dp, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = Gutter, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (tick == null) 10.dp else 0.dp),
     ) {
         Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.End) {
             Text(time, fontWeight = FontWeight.SemiBold, color = timeColor)
             Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
-        Box(Modifier.padding(top = 7.dp).size(8.dp, 10.dp), contentAlignment = Alignment.Center) {
-            Box(mark)
+        if (tick != null) {
+            Box(Modifier.align(Alignment.CenterVertically)) { tick() }
+        } else if (mark != null) {
+            Box(Modifier.padding(top = 7.dp).size(8.dp, 10.dp), contentAlignment = Alignment.Center) { Box(mark) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -274,9 +287,8 @@ private fun TodayActionRow(
             if (subtitle.isNotEmpty()) Muted(subtitle, small = true)
             if (remain.isNotEmpty()) StatusPill(remain, pill)
         }
-        Box(Modifier.align(Alignment.CenterVertically)) {
-            if (trailing != null) trailing()
-            else Icon(icon("right"), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        if (tick == null) Box(Modifier.align(Alignment.CenterVertically)) {
+            Icon(icon("right"), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
     }
 }
@@ -300,11 +312,6 @@ private fun TodayDeadlineCardRow(d: Deadline, model: LumusModel, now: Long, acti
             active -> colors.primary
             else -> colors.onSurface
         },
-        mark = if (personal) {
-            Modifier.size(4.dp, 10.dp).background(lumus.personal, RoundedCornerShape(2.dp))
-        } else {
-            Modifier.size(8.dp).rotate(45f).background(lumus.deadline, RoundedCornerShape(1.5.dp))
-        },
         title = d.title,
         subtitle = listOfNotNull(course, statusNote(d), nightNote(d.due)).filter { it.isNotBlank() }.joinToString(" · "),
         remain = todayRemaining(d, now),
@@ -315,7 +322,7 @@ private fun TodayDeadlineCardRow(d: Deadline, model: LumusModel, now: Long, acti
             else -> lumus.pending
         },
         onClick = { openDeadline(model, d) },
-        trailing = { TaskTick(d, model) },
+        tick = { TaskTick(d, model, active) },
     )
 }
 

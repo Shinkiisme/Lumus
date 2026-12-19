@@ -260,12 +260,12 @@ fun GroupRow(
 
 /** The desktop's rail: a dot on a thin line that joins the rows above and below. */
 @Composable
-private fun Rail(active: Boolean, above: Boolean, below: Boolean, accent: Color?) {
+private fun Rail(active: Boolean, above: Boolean, below: Boolean, accent: Color?, marker: (@Composable () -> Unit)?) {
     val line = lumus.hairline
     val dot = accent ?: if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    Column(Modifier.width(12.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(if (marker == null) 12.dp else 48.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.width(1.dp).weight(1f).background(if (above) line else Color.Transparent))
-        Box(
+        if (marker != null) marker() else Box(
             Modifier.size(12.dp).clip(CircleShape)
                 .background(if (active || accent != null) dot else MaterialTheme.colorScheme.background)
                 .border(2.dp, dot, CircleShape),
@@ -296,6 +296,7 @@ fun TimelineRow(
     first: Boolean = true,
     last: Boolean = true,
     onClick: (() -> Unit)? = null,
+    marker: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -317,9 +318,9 @@ fun TimelineRow(
             )
             below?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }
-        Spacer(Modifier.width(10.dp))
-        Rail(active, !first, !last, accent)
-        Spacer(Modifier.width(12.dp))
+        if (marker == null) Spacer(Modifier.width(10.dp))
+        Rail(active, !first, !last, accent, marker)
+        if (marker == null) Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 title,

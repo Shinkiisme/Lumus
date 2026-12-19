@@ -250,6 +250,7 @@ enum Uninstall {
 }
 
 struct TimelineRow<'a> {
+    tick: Option<El<'static>>,
     alpha: f32,
     at: NaiveDateTime,
     title: &'a str,
@@ -2970,24 +2971,33 @@ fn bucket(i: &Item) -> Status {
         i.status
     }
 }
-fn completion_tick(p: Colors, done: bool, msg: Msg, hint: &'static str) -> El<'static> {
-    let mark = container(icon("done", 14, if done { p.paper } else { p.blue }))
-        .center_x(23)
-        .center_y(23)
-        .style(move |_| {
-            panel(if done { p.blue } else { p.tint }, 12).border(
-                border::rounded(12)
-                    .width(1)
-                    .color(if done { p.blue } else { p.line }),
-            )
+fn completion_tick(
+    p: Colors,
+    done: bool,
+    msg: Msg,
+    hint: &'static str,
+    accent: Color,
+) -> El<'static> {
+    // Match the idle fill to the check so only the ring shows until hover.
+    let check = icon("tick", 14, if done { Color::WHITE } else { p.paper });
+    let mark = button(check)
+        .padding(3)
+        .on_press(msg)
+        .style(move |_, status| {
+            let selected =
+                done || matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let fill = if selected { p.blue } else { p.paper };
+            let edge = if selected { p.blue } else { accent };
+            button::Style {
+                background: Some(fill.into()),
+                border: border::rounded(10).width(1.3).color(edge),
+                ..Default::default()
+            }
         });
-    p.tip(
-        p.btn(mark, msg, CLEAR).padding(5),
-        if done { "Hoàn tác" } else { hint },
-    )
+    p.tip(mark, if done { "Hoàn tác" } else { hint })
 }
 
-fn task_tick(p: Colors, i: &Item, manual: bool) -> Option<El<'static>> {
+fn task_tick(p: Colors, i: &Item, manual: bool, accent: Color) -> Option<El<'static>> {
     if i.site == agenda::PERSONAL {
         let done = i.status == Status::Submitted;
         Some(completion_tick(
@@ -2995,6 +3005,7 @@ fn task_tick(p: Colors, i: &Item, manual: bool) -> Option<El<'static>> {
             done,
             Msg::FinishTask(i.id, !done),
             "Đánh dấu đã xong",
+            accent,
         ))
     } else if i.status != Status::Submitted || manual {
         Some(completion_tick(
@@ -3002,6 +3013,7 @@ fn task_tick(p: Colors, i: &Item, manual: bool) -> Option<El<'static>> {
             manual,
             Msg::Complete(i.completion_key(), !manual),
             "Đánh dấu đã nộp trong Lumus",
+            accent,
         ))
     } else {
         None
@@ -5968,6 +5980,18 @@ impl App {
                 TimelineRow {
                     alpha,
                     at: i.due,
+                    tick: task_tick(
+                        p,
+                        i,
+                        manual,
+                        if overdue {
+                            p.danger
+                        } else if next_task == Some(idx) {
+                            p.blue
+                        } else {
+                            p.rule
+                        },
+                    ),
                     title: &i.title,
                     subtitle,
                     remain: if manual {
@@ -5984,12 +6008,18 @@ impl App {
                     next,
                 },
             );
-            list = list
-                .push(row![container(row).width(Fill), task_tick(p, i, manual)].align_y(Center));
+            list = list.push(row);
         }
         list.into()
     }
-    fn rail(p: Colors, accent: Color, active: bool, prev: bool, next: bool) -> El<'static> {
+    fn rail(
+        p: Colors,
+        accent: Color,
+        active: bool,
+        prev: bool,
+        next: bool,
+        tick: Option<El<'static>>,
+    ) -> El<'static> {
         let axis = |visible| {
             container(space()).width(1).height(Fill).style(move |_| {
                 panel(
@@ -6006,8 +6036,8 @@ impl App {
             panel(if active { accent } else { p.paper }, 6)
                 .border(border::rounded(6).color(accent).width(2))
         });
-        column![axis(prev), dot, axis(next)]
-            .width(12)
+        column![axis(prev), tick.unwrap_or_else(|| dot.into()), axis(next)]
+            .width(20)
             .height(Fill)
             .align_x(Center)
             .into()
@@ -6033,7 +6063,7 @@ impl App {
             .spacing(12)
             .width(Fill);
             list = list.push(
-                row![time, Self::rail(p, p.rule, false, i > 0, i < 2), info]
+                row![time, Self::rail(p, p.rule, false, i > 0, i < 2, None), info]
                     .spacing(if narrow { 8 } else { 16 })
                     .padding([0, if narrow { 4 } else { 12 }])
                     .align_y(Center)
@@ -6044,6 +6074,7 @@ impl App {
     }
     fn timeline_row<'a>(&self, p: Colors, entry: TimelineRow<'a>) -> El<'a> {
         let TimelineRow {
+            tick,
             alpha,
             at,
             title,
@@ -6072,7 +6103,7 @@ impl App {
         } else {
             p.rule
         };
-        let rail = Self::rail(p, rail_color, active, prev, next);
+        let rail = Self::rail(p, rail_color, active, prev, next, tick);
         let mut info = column![label(title, 16, p.ink).font(if active { BOLD } else { FONT })]
             .spacing(8)
             .width(Fill);
@@ -6165,7 +6196,7 @@ impl App {
             .style(move |_| panel(p.rule.scale_alpha(if p.dark() { 0.6 } else { 0.85 }), 0));
         column![
             entry,
-            container(container(connector).center_x(12))
+            container(container(connector).center_x(20))
                 .padding(padding::left(u32::from(inset) + time_width + spacing))
         ]
         .into()

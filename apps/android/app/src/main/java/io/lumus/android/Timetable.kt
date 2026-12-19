@@ -107,13 +107,16 @@ internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, I
         .ifEmpty { if (l.room.isEmpty()) l.details else "" }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (l.off) 10.dp else 0.dp),
     ) {
         Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.End) {
             Text(clockText(l.start), fontWeight = FontWeight.SemiBold, color = if (live) colors.primary else ink)
             Muted(clockText(l.end), small = true)
         }
-        Box(Modifier.padding(top = 8.dp).size(8.dp).background(accent, CircleShape))
+        if (l.off) Box(Modifier.padding(top = 8.dp).size(8.dp).background(accent, CircleShape))
+        else Box(Modifier.align(Alignment.CenterVertically)) {
+            CompletionTick(false, "Đánh dấu đã kết thúc", accent, onDone)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = ink,
@@ -132,7 +135,6 @@ internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, I
                 }
             }
         }
-        if (!l.off) CompletionTick(false, "Đánh dấu đã kết thúc", onDone)
     }
 }
 
