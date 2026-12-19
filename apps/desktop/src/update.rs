@@ -1005,7 +1005,7 @@ impl App {
 
     pub(super) fn update_setting(&self, p: Colors) -> El<'static> {
         let short = self.short_settings();
-        let row_pad = [if short { 7 } else { 13 }, 14];
+        let row_pad = [self.settings_pad(), 14];
         let k = self.switch_progress(Change::UpdateAuto, self.update.on);
         let auto = row![
             icon("clock", 16, p.muted),

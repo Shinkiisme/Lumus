@@ -4146,7 +4146,7 @@ impl App {
             && (self.error.is_none() || self.busy)
             && SITES.iter().any(|&site| self.waiting(site));
         let settings = self.page == Page::Settings;
-        let short = (settings || choosing) && self.height < 560.;
+        let short = (settings && self.short_settings()) || (choosing && self.height < 560.);
         let top_padding = if short { 12. } else { self.book_top() };
         let calendar = || {
             let pad = if compact { 6. } else { 16. };
@@ -4422,6 +4422,7 @@ impl App {
         } else {
             (self.guided(p, 0, self.header(p)), body.into())
         };
+        let header = (!settings || self.height >= 565. || self.guide.step != 0).then_some(header);
         let page = stack![
             container(column![header, body])
                 .width(Fill)
@@ -4830,7 +4831,7 @@ impl App {
     }
     fn sync_panel(&self, p: Colors) -> Column<'_, Msg> {
         let live = !self.preview && self.ready();
-        let pad = if self.short_settings() { 6 } else { 12 };
+        let pad = self.settings_pad().min(12);
         // Courses: which sites to follow, and how often, in one card.
         let mut rows: Vec<El<'static>> = Vec::new();
         if live {
@@ -4875,7 +4876,7 @@ impl App {
             }
             let every = segmented(
                 p,
-                34,
+                if self.width < 800. { 25 } else { 34 },
                 reminders::SYNC_CHOICES
                     .into_iter()
                     .map(|m| (m.to_string(), self.sync_minutes == m, Msg::SyncEvery(m)))
@@ -4915,9 +4916,9 @@ impl App {
             );
         }
         if live || self.preview {
-            note =
-                note.push(space().height(14))
-                    .push(self.guided(p, 3, self.portal_section(p, pad)));
+            note = note
+                .push(space().height(if self.short_settings() { 4 } else { 14 }))
+                .push(self.guided(p, 3, self.portal_section(p, pad)));
         }
         note
     }
@@ -5076,11 +5077,24 @@ impl App {
     }
     // Two columns on a laptop screen: rows tighten so both halves fit without scrolling.
     fn short_settings(&self) -> bool {
-        self.height < 560. || (self.width >= 700. && self.height < 800.)
+        self.height < 900.
+    }
+    // Iced reports logical dimensions after system and text scaling.
+    fn settings_pad(&self) -> u16 {
+        if !self.short_settings() {
+            13
+        } else if self.height < 540. {
+            1
+        } else if self.height < 660. {
+            2
+        } else if self.height < 760. {
+            5
+        } else {
+            8
+        }
     }
     fn study_rows(&self, c: Colors) -> Vec<El<'static>> {
-        let short = self.short_settings();
-        let pad = [if short { 7 } else { 13 }, 14];
+        let pad = [self.settings_pad(), 14];
         let fixed_row = |name: &'static str, value: &'static str| -> El<'static> {
             container(
                 row![
@@ -5159,7 +5173,7 @@ impl App {
     }
     fn settings(&self, c: Colors) -> Column<'_, Msg> {
         let short = self.short_settings();
-        let row_pad = [if short { 7 } else { 13 }, 14];
+        let row_pad = [self.settings_pad(), 14];
         let head = row![
             c.tip(c.square("left", Msg::Settings), "Quay lại (Esc)"),
             label("Cài đặt", if self.width < 850. { 22 } else { 28 }, c.ink).font(BOLD)
@@ -5219,7 +5233,7 @@ impl App {
                     c.tip(
                         segmented_sized(
                             c,
-                            42,
+                            if self.width < 800. { 36 } else { 42 },
                             12,
                             TextScale::ALL
                                 .into_iter()
@@ -5327,44 +5341,45 @@ impl App {
         ]);
         let spacing = if !short {
             20
-        } else if self.height >= 560. {
+        } else if self.height >= 760. {
             16
-        } else if self.error.is_some() || SITES.into_iter().any(|site| self.waiting(site)) {
+        } else if self.height >= 660. {
+            12
+        } else if self.height < 560.
+            || self.error.is_some()
+            || SITES.into_iter().any(|site| self.waiting(site))
+        {
             5
         } else {
             10
         };
         let error = self.error.as_deref().map(|message| self.notice(c, message));
         let google = (self.preview || (self.ready() && gcal::available()))
-            .then(|| self.guided(c, 4, self.google_section(c, if short { 6 } else { 12 })));
+            .then(|| self.guided(c, 4, self.google_section(c, self.settings_pad().min(12))));
         let links = self.guided(c, 0, section("Ứng dụng", links));
         let update = self.guided(c, 0, self.update_setting(c));
         let about = self.guided(c, 0, self.about(c));
-        // Two balanced columns from 700px, so the whole page fits without scrolling.
-        if self.width >= 700. {
-            // Signed in, the left column carries the study rows, both sites and the Portal.
-            let left = column![studies, self.sync_panel(c)]
-                .spacing(spacing)
-                .width(Fill);
-            let right = column![google, links, update, about]
-                .spacing(spacing)
-                .width(Fill);
-            return column![head, error, row![left, right].spacing(28)]
-                .spacing(spacing)
-                .max_width(1120);
-        }
+        // On short windows the title bar has room for the footer.
+        let mut left = column![studies, self.sync_panel(c)]
+            .spacing(spacing)
+            .width(Fill);
+        let head = if self.inline_about() {
+            head.push(gap()).push(about)
+        } else {
+            left = left.push(about);
+            head
+        };
+        let right = column![google, links, update].spacing(spacing).width(Fill);
         column![
             head,
             error,
-            studies,
-            self.sync_panel(c),
-            google,
-            links,
-            update,
-            about
+            row![left, right].spacing(if self.width < 800. { 12 } else { 28 })
         ]
         .spacing(spacing)
-        .max_width(680)
+        .max_width(1120)
+    }
+    fn inline_about(&self) -> bool {
+        self.width < 960. || self.height < 660.
     }
     // Who made the app, and the two things nobody opens often: the source and the uninstaller.
     fn about(&self, p: Colors) -> El<'static> {
@@ -5397,7 +5412,15 @@ impl App {
         let actions = row![
             link(
                 row![
-                    label("Mã nguồn trên GitHub", 13, p.blue),
+                    label(
+                        if self.width < 800. {
+                            "GitHub"
+                        } else {
+                            "Mã nguồn trên GitHub"
+                        },
+                        13,
+                        p.blue
+                    ),
                     icon("open", 13, p.blue)
                 ]
                 .spacing(6)
@@ -5409,10 +5432,15 @@ impl App {
         ]
         .spacing(12)
         .align_y(Center);
-        column![row![logo, name].spacing(10).align_y(Center), actions]
-            .spacing(8)
-            .padding([0, 14])
-            .into()
+        let identity = row![logo, name].spacing(10).align_y(Center);
+        if self.inline_about() {
+            row![identity, actions].spacing(16).align_y(Center).into()
+        } else {
+            row![identity, gap(), actions]
+                .align_y(Center)
+                .padding([0, 10])
+                .into()
+        }
     }
     fn picker_list(&self, p: Colors, picker: Picker) -> Column<'static, Msg> {
         let height = if self.height < 560. { 56 } else { 64 };
