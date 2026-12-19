@@ -142,9 +142,14 @@
           if (current && current !== choice) {
             revealChange(choice.parentElement.querySelector(".preview"), i > choices.indexOf(current) ? 1 : -1);
           }
-          if (group.getBoundingClientRect().top < top.offsetHeight) {
-            requestAnimationFrame(() => group.scrollIntoView({ block: "start" }));
-          }
+          // Wait for the disclosure to open before measuring its visible screenshots.
+          requestAnimationFrame(() => {
+            const below = [...group.querySelectorAll("[open] .preview img")]
+              .some(img => img.getBoundingClientRect().bottom > innerHeight);
+            if (below || group.getBoundingClientRect().top < top.offsetHeight - 1) {
+              group.scrollIntoView({ block: "start" });
+            }
+          });
         }
       });
       choice.addEventListener("keydown", event => {
