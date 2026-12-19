@@ -361,21 +361,53 @@ pub(crate) fn current_term(day: chrono::NaiveDate) -> (i32, u8) {
     }
 }
 
-fn parse_term_pair(year: &str, hk: &str) -> Option<(i32, u8)> {
-    let hk: u8 = hk.parse().ok()?;
-    if !(1..=3).contains(&hk) || year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
+fn parse_academic_year_token(raw: &str) -> Option<i32> {
+    let token = raw.trim().trim_start_matches("NH");
+    if let Some((a, b)) = token.split_once('-') {
+        if a.len() == 2
+            && b.len() == 2
+            && a.bytes().all(|c| c.is_ascii_digit())
+            && b.bytes().all(|c| c.is_ascii_digit())
+        {
+            let y1: i32 = a.parse().ok()?;
+            let y2: i32 = b.parse().ok()?;
+            return ((20..=99).contains(&y1) && y2 == (y1 + 1) % 100).then_some(2000 + y1);
+        }
+        if a.len() == 4
+            && b.len() == 4
+            && a.bytes().all(|c| c.is_ascii_digit())
+            && b.bytes().all(|c| c.is_ascii_digit())
+        {
+            let y1: i32 = a.parse().ok()?;
+            let y2: i32 = b.parse().ok()?;
+            return ((2020..=2099).contains(&y1) && y2 == y1 + 1).then_some(y1);
+        }
         return None;
     }
-    let y1: i32 = year[..2].parse().ok()?;
-    let y2: i32 = year[2..].parse().ok()?;
-    if y2 == (y1 + 1) % 100 {
-        return Some((2000 + y1, hk));
+    if token.len() == 4 && token.bytes().all(|c| c.is_ascii_digit()) {
+        let y1: i32 = token[..2].parse().ok()?;
+        let y2: i32 = token[2..].parse().ok()?;
+        return ((20..=99).contains(&y1) && y2 == (y1 + 1) % 100).then_some(2000 + y1);
     }
-    let full: i32 = year.parse().ok()?;
-    (2000..=2099).contains(&full).then_some((full, hk))
+    None
 }
 
-fn parse_course_term(short: &str) -> Option<(i32, u8)> {
+fn parse_term_pair(year: &str, hk: &str) -> Option<(i32, u8)> {
+    let hk: u8 = hk.parse().ok()?;
+    if !(1..=3).contains(&hk) {
+        return None;
+    }
+    if let Some(y) = parse_academic_year_token(year) {
+        return Some((y, hk));
+    }
+    if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) {
+        let full: i32 = year.parse().ok()?;
+        return (2000..=2099).contains(&full).then_some((full, hk));
+    }
+    None
+}
+
+pub(crate) fn parse_course_term(short: &str) -> Option<(i32, u8)> {
     let parts: Vec<&str> = short.split('_').map(str::trim).collect();
     if let Some(first) = parts.first()
         && let Some(fit) = first.strip_prefix("CQ")
@@ -398,8 +430,7 @@ fn parse_course_term(short: &str) -> Option<(i32, u8)> {
             return Some(term);
         }
     }
-    // Check trailing tokens too (e.g. CSC10001_CQ_2627_HK1 or M_NH2627_1).
-    for (idx, part) in parts.iter().enumerate().skip(1) {
+    for (idx, part) in parts.iter().enumerate() {
         let raw = part.trim_start_matches("NH");
         if raw.len() == 5
             && let Some((year, hk)) = raw.split_at_checked(4)
@@ -407,10 +438,17 @@ fn parse_course_term(short: &str) -> Option<(i32, u8)> {
         {
             return Some(term);
         }
-        if let Some(next) = parts.get(idx + 1)
-            && let Some(term) = parse_term_pair(raw, next.trim_start_matches("HK"))
-        {
-            return Some(term);
+        if let Some(next) = parts.get(idx + 1) {
+            if let Some(term) = parse_term_pair(raw, next.trim_start_matches("HK")) {
+                return Some(term);
+            }
+            if let Some(hk) = raw.strip_prefix("HK")
+                && let Some(y) = parse_academic_year_token(next)
+                && let Ok(hk_num) = hk.parse::<u8>()
+                && (1..=3).contains(&hk_num)
+            {
+                return Some((y, hk_num));
+            }
         }
         if let Some((year, hk)) = raw.split_once("HK")
             && let Some(term) = parse_term_pair(year, hk)
@@ -419,6 +457,36 @@ fn parse_course_term(short: &str) -> Option<(i32, u8)> {
         }
     }
     None
+}
+
+pub(crate) fn parse_course_academic_year(text: &str) -> Option<i32> {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+        .find_map(parse_academic_year_token)
+}
+
+pub(crate) fn term_from_startdate(start: i64) -> Option<(i32, u8)> {
+    use chrono::Datelike;
+    if start <= 0 {
+        return None;
+    }
+    let day = chrono::DateTime::from_timestamp(start, 0)?
+        .with_timezone(&chrono::Local)
+        .date_naive();
+    let y = day.year();
+    Some(match (day.month(), day.day()) {
+        (8, 10..=31) | (9..=12, _) => (y, 1),
+        (1, 1..=14) => (y - 1, 1),
+        (1, 15..=31) | (2..=5, _) | (6, 1..=14) => (y - 1, 2),
+        _ => (y - 1, 3),
+    })
+}
+
+pub(crate) fn course_inactive(c: &Value, now_ts: i64) -> bool {
+    if c["completed"].as_bool() == Some(true) || c["hidden"].as_bool() == Some(true) {
+        return true;
+    }
+    let end = c["enddate"].as_i64().unwrap_or(0);
+    end > 0 && end < now_ts - 14 * 86_400
 }
 
 pub(crate) fn active_course_ids(courses: &[Value], now: chrono::NaiveDateTime) -> Vec<u64> {
@@ -437,14 +505,18 @@ pub(crate) fn active_course_ids(courses: &[Value], now: chrono::NaiveDateTime) -
             continue;
         };
         let start = c["startdate"].as_i64().unwrap_or(0);
-        let end = c["enddate"].as_i64().unwrap_or(0);
+        let short = c["shortname"].as_str();
         all.push((start, id));
-        let keep = if end > 0 {
-            end >= now_ts - 14 * 86_400
-        } else if let Some(term) = c["shortname"].as_str().and_then(parse_course_term) {
+        let keep = if course_inactive(c, now_ts) {
+            false
+        } else if let Some(term) = short.and_then(parse_course_term) {
+            ord(term) >= ord(cur) || (handover && ord(term) == ord(cur) - 1)
+        } else if let Some(year) = short.and_then(parse_course_academic_year) {
+            year >= cur.0 || (handover && cur.1 == 1 && year == cur.0 - 1)
+        } else if let Some(term) = term_from_startdate(start) {
             ord(term) >= ord(cur) || (handover && ord(term) == ord(cur) - 1)
         } else {
-            !(start > 0 && start < now_ts - 210 * 86_400)
+            false
         };
         if keep {
             ids.push(id);
@@ -619,11 +691,36 @@ mod performance_tests {
         use chrono::NaiveDate;
         use serde_json::json;
 
+        let ts = |y, m, d| {
+            NaiveDate::from_ymd_opt(y, m, d)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap()
+                .and_local_timezone(chrono::Local)
+                .earliest()
+                .unwrap()
+                .timestamp()
+        };
         assert_eq!(parse_course_term("CQ2627HK1_CSC10007"), Some((2026, 1)));
         assert_eq!(parse_course_term("BAA00001_26271"), Some((2026, 1)));
         assert_eq!(parse_course_term("MTH00001_NH2026_HK1"), Some((2026, 1)));
         assert_eq!(parse_course_term("CSC10001_2526_HK2"), Some((2025, 2)));
+        assert_eq!(parse_course_term("CHE00001_2024-2025_HK1"), Some((2024, 1)));
+        assert_eq!(parse_course_term("HK2_25-26"), Some((2025, 2)));
+        assert_eq!(parse_course_term("24-25_HK1"), Some((2024, 1)));
         assert_eq!(parse_course_term("GENERAL_NOTICE"), None);
+        assert_eq!(parse_course_academic_year("2425_CS412_APCS23"), Some(2024));
+        assert_eq!(
+            parse_course_academic_year("CHE00001_Hóa đại cương 1_24HE1"),
+            None
+        );
+        assert_eq!(parse_course_academic_year("MTH_24-25"), Some(2024));
+        assert_eq!(parse_course_academic_year("MTH_2025-2026"), Some(2025));
+        assert_eq!(term_from_startdate(0), None);
+        assert_eq!(term_from_startdate(ts(2026, 8, 20)), Some((2026, 1)));
+        assert_eq!(term_from_startdate(ts(2026, 7, 10)), Some((2025, 3)));
+        assert_eq!(term_from_startdate(ts(2026, 1, 20)), Some((2025, 2)));
+        assert_eq!(term_from_startdate(ts(2026, 1, 5)), Some((2025, 1)));
 
         let now = NaiveDate::from_ymd_opt(2026, 12, 19)
             .unwrap()
@@ -642,6 +739,9 @@ mod performance_tests {
             json!({"id": 5, "shortname": "UNKNOWN_RECENT", "startdate": now_ts - 30 * 86_400, "enddate": 0}),
             json!({"id": 6, "shortname": "UNKNOWN_OLD", "startdate": now_ts - 250 * 86_400, "enddate": 0}),
             json!({"id": 7, "shortname": "CQ2627HK2_FUTURE", "startdate": now_ts + 30 * 86_400, "enddate": 0}),
+            json!({"id": 8, "shortname": "DONE_CURRENT", "startdate": now_ts - 30 * 86_400, "completed": true}),
+            json!({"id": 9, "shortname": "HIDDEN_CURRENT", "startdate": now_ts - 30 * 86_400, "hidden": true}),
+            json!({"id": 10, "shortname": "CHE00001_Hóa đại cương 1_24HE1", "startdate": ts(2026, 7, 7), "enddate": 0}),
         ];
         assert_eq!(active_course_ids(&courses, now), vec![1, 4, 5, 7]);
 

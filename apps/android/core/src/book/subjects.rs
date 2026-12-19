@@ -365,6 +365,7 @@ pub fn subject_set_ended(subject: String, ended: bool) -> std::result::Result<()
     let mut saved = Ended::load()?;
     if saved.contains(&term, code) != ended {
         saved.toggle(term, code, Local::now().date_naive(), false)?;
+        crate::ui::exams::mobile::forget();
     }
     Ok(())
 }

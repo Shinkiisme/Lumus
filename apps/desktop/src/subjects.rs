@@ -139,13 +139,8 @@ fn course(v: &Value) -> Option<Course> {
     let short = v["shortname"].as_str()?.trim().to_owned();
     let term = exams::course(&short)
         .map(|((y, h), _, _)| (2000 + i32::from(y / 100), h))
-        .or_else(|| {
-            let start = v["startdate"].as_i64().filter(|t| *t > 0)?;
-            let day = chrono::DateTime::from_timestamp(start, 0)?
-                .with_timezone(&Local)
-                .date_naive();
-            Some(portal::terms(day)[0])
-        });
+        .or_else(|| crate::parse_course_term(&short))
+        .or_else(|| v["startdate"].as_i64().and_then(crate::term_from_startdate));
     Some(Course {
         id: v["id"].as_u64()?,
         name: reminders::html_text(v["fullname"].as_str()?),
@@ -973,7 +968,11 @@ impl App {
                 state.message = None;
                 state.error = false;
                 self.google_checked = None;
-                return self.google_tick();
+                return if self.preview {
+                    self.google_tick()
+                } else {
+                    Task::batch([self.google_tick(), self.start_exams(false)])
+                };
             }
             Select(i) => {
                 state.ask_end = false;
@@ -2077,8 +2076,18 @@ mod tests {
         };
         assert_eq!(sample("CQ2627HK1_CSC10001_24", 0), Some((2026, 1)));
         assert_eq!(sample("CSC10001_25262_24", 0), Some((2025, 2)));
+        assert_eq!(sample("CSC10001_CQ_2526_HK2", 0), Some((2025, 2)));
         assert_eq!(sample("other", 0), None);
         assert_eq!(sample("other", 1792108800), Some((2026, 1)));
+        let aug_20 = NaiveDate::from_ymd_opt(2026, 8, 20)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_local_timezone(Local)
+            .earliest()
+            .unwrap()
+            .timestamp();
+        assert_eq!(sample("other", aug_20), Some((2026, 1)));
     }
     #[test]
     fn only_course_files_from_the_right_site_are_offered() {

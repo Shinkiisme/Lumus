@@ -869,17 +869,72 @@ fn manual(input: &str) -> Option<NaiveDateTime> {
     (at.format(FORMAT).to_string() == input).then_some(at)
 }
 
-fn enrollment(short: &str, start: i64, now: i64, semester: Term) -> Option<(String, String)> {
-    if let Some((term, code, class)) = course(short) {
-        return (term == semester).then(|| (code.into(), class));
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MatchKind {
+    Explicit,
+    Guessed,
+}
+
+fn term_to_year_hk(t: Term) -> (i32, u8) {
+    (2000 + i32::from(t.0 / 100), t.1)
+}
+
+fn year_hk_to_term((y, hk): (i32, u8)) -> Term {
+    let a = (y % 100) as u16;
+    let b = ((y + 1) % 100) as u16;
+    (a * 100 + b, hk)
+}
+
+fn enrollment_course(
+    c: &serde_json::Value,
+    now: i64,
+    semester: Term,
+) -> Option<(String, String, MatchKind)> {
+    if crate::course_inactive(c, now) {
+        return None;
     }
-    if !(now - 180 * 86400..=now).contains(&start) {
+    let short = c["shortname"].as_str().unwrap_or_default();
+    if let Some((term, code, class)) = course(short) {
+        return (term == semester).then(|| (code.into(), class, MatchKind::Explicit));
+    }
+    if let Some(parsed) = crate::parse_course_term(short) {
+        if year_hk_to_term(parsed) != semester {
+            return None;
+        }
+        let code = short
+            .split(|ch: char| !ch.is_ascii_alphanumeric())
+            .find(|s| valid(s))?;
+        return Some((code.into(), String::new(), MatchKind::Explicit));
+    }
+    let sem_year = term_to_year_hk(semester).0;
+    if let Some(year) = crate::parse_course_academic_year(short)
+        && year != sem_year
+    {
+        return None;
+    }
+    let fullname = c["fullname"].as_str().unwrap_or_default();
+    if let Some(parsed) = crate::parse_course_term(fullname)
+        && year_hk_to_term(parsed) != semester
+    {
+        return None;
+    }
+    if let Some(year) = crate::parse_course_academic_year(fullname)
+        && year != sem_year
+    {
+        return None;
+    }
+    let start = c["startdate"].as_i64().unwrap_or_default();
+    if start <= 0 || start > now {
+        return None;
+    }
+    let start_term = crate::term_from_startdate(start)?;
+    if year_hk_to_term(start_term) != semester {
         return None;
     }
     let code = short
-        .split(|c: char| !c.is_ascii_alphanumeric())
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
         .find(|s| valid(s))?;
-    Some((code.into(), String::new()))
+    Some((code.into(), String::new(), MatchKind::Guessed))
 }
 
 #[derive(Clone, Debug)]
@@ -1115,20 +1170,76 @@ pub(super) fn course_dates(sites: Vec<Site>, terms: &[Term]) -> Vec<BTreeMap<Str
     };
     let now = Local::now().timestamp();
     for c in courses(&http, sites).0 {
-        let short = c["shortname"].as_str().unwrap_or_default();
         let start = c["startdate"].as_i64().unwrap_or_default();
         let end = c["enddate"].as_i64().unwrap_or_default();
         for (i, &term) in terms.iter().enumerate() {
-            // A name without its term is only guessed to be the current one.
-            if i > 0 && course(short).is_none() {
-                continue;
-            }
-            if let Some((code, _)) = enrollment(short, start, now, term) {
+            if let Some((code, _, kind)) = enrollment_course(&c, now, term) {
+                // A name without its term is only guessed to be the current one.
+                if i > 0 && kind != MatchKind::Explicit {
+                    continue;
+                }
                 dates[i].insert(code, (start, end));
             }
         }
     }
     dates
+}
+fn collect_enrolled(
+    courses: &[serde_json::Value],
+    now: chrono::DateTime<Local>,
+    semester: Term,
+    prev: Option<Term>,
+    schedule: &Schedule,
+    ended: &super::subjects::Ended,
+    portal: &portal::Data,
+) -> BTreeMap<(Term, String), (String, Vec<String>)> {
+    let sem_label = portal::names(term_to_year_hk(semester)).0;
+    let portal_codes: BTreeSet<String> = portal
+        .classes
+        .iter()
+        .filter(|c| c.term == sem_label)
+        .map(|c| c.code.to_ascii_uppercase())
+        .chain(
+            portal
+                .exams
+                .iter()
+                .filter(|e| e.term == sem_label)
+                .map(|e| e.code.to_ascii_uppercase()),
+        )
+        .collect();
+    let mut enrolled = BTreeMap::new();
+    for c in courses {
+        let (term, code, class) =
+            if let Some((code, class, kind)) = enrollment_course(c, now.timestamp(), semester) {
+                if kind == MatchKind::Guessed
+                    && !portal_codes.is_empty()
+                    && !portal_codes.contains(&code.to_ascii_uppercase())
+                {
+                    continue;
+                }
+                (semester, code, class)
+            } else if let Some(prev) = prev
+                && let Some((code, class, MatchKind::Explicit)) =
+                    enrollment_course(c, now.timestamp(), prev)
+                && schedule.iter().any(|((t, c_code, _), rows)| {
+                    *t == prev && c_code == &code && rows.iter().any(|r| r.at >= now.naive_local())
+                })
+            {
+                (prev, code, class)
+            } else {
+                continue;
+            };
+        let term_label = portal::names(term_to_year_hk(term)).0;
+        if ended.hidden(&term_label, &code, now.date_naive()) {
+            continue;
+        }
+        let name = reminders::html_text(c["fullname"].as_str().unwrap_or(&code));
+        let (_, guesses) = enrolled.entry((term, code)).or_insert((name, vec![]));
+        if !class.is_empty() {
+            guesses.push(class)
+        }
+    }
+    enrolled
 }
 fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bool)> {
     let http = client()?;
@@ -1141,29 +1252,17 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
     }
     let (semester, prev, mut schedule, mut pages) = schedule?;
     let now = Local::now();
-    let mut enrolled = BTreeMap::new();
-    for c in courses {
-        let short = c["shortname"].as_str().unwrap_or_default();
-        let start = c["startdate"].as_i64().unwrap_or_default();
-        let (term, code, class) =
-            if let Some((code, class)) = enrollment(short, start, now.timestamp(), semester) {
-                (semester, code, class)
-            } else if let Some(prev) = prev
-                && let Some((code, class)) = enrollment(short, start, now.timestamp(), prev)
-                && schedule.iter().any(|((t, c, _), rows)| {
-                    *t == prev && c == &code && rows.iter().any(|r| r.at >= now.naive_local())
-                })
-            {
-                (prev, code, class)
-            } else {
-                continue;
-            };
-        let name = reminders::html_text(c["fullname"].as_str().unwrap_or(&code));
-        let (_, guesses) = enrolled.entry((term, code)).or_insert((name, vec![]));
-        if !class.is_empty() {
-            guesses.push(class)
-        }
-    }
+    let ended = super::subjects::Ended::load().unwrap_or_default();
+    let portal_data = portal::active_load(&crate::Studies::saved());
+    let enrolled = collect_enrolled(
+        &courses,
+        now,
+        semester,
+        prev,
+        &schedule,
+        &ended,
+        &portal_data,
+    );
     let midterms = schedule
         .iter()
         .any(|((_, _, mid), rows)| *mid && rows.iter().any(|r| r.at >= now.naive_local()));
@@ -2165,7 +2264,7 @@ pub(super) fn countdown(at: NaiveDate, today: NaiveDate) -> String {
 }
 fn profile(studies: &Studies, sites: &[Site]) -> String {
     format!(
-        "{}-{}-{}",
+        "v2-{}-{}-{}",
         studies.faculty.map_or("", |f| f.key),
         studies.program.map_or("", |p| p.key),
         sites.iter().map(|s| s.key).collect::<Vec<_>>().join("-")
@@ -2416,15 +2515,197 @@ mod tests {
             assert!(name.contains(code));
             assert_eq!(class, guess);
         }
-        let now = 1_800_000_000;
-        let recent = |s, start| enrollment(s, start, now, (2627, 1));
-        assert!(recent("PHY00001_2425_HK2_24CTT5", now).is_none());
-        assert!(recent("unknown", now).is_none());
-        assert!(recent("PHY00001_unknown", now - 181 * 86400).is_none());
-        assert_eq!(
-            recent("PHY00001_unknown", now - 180 * 86400),
-            Some(("PHY00001".into(), String::new()))
+        let local_ts = |y, m, d| {
+            chrono::NaiveDate::from_ymd_opt(y, m, d)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap()
+                .and_local_timezone(Local)
+                .earliest()
+                .unwrap()
+                .timestamp()
+        };
+        let now_dt = chrono::NaiveDate::from_ymd_opt(2026, 12, 19)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_local_timezone(Local)
+            .earliest()
+            .unwrap();
+        let now = now_dt.timestamp();
+        let course_json = |short: &str, start: i64| serde_json::json!({"shortname": short, "fullname": short, "startdate": start, "enddate": 0});
+        assert!(
+            enrollment_course(
+                &course_json("PHY00001_2425_HK2_24CTT5", now),
+                now,
+                (2627, 1)
+            )
+            .is_none()
         );
+        assert!(enrollment_course(&course_json("unknown", now), now, (2627, 1)).is_none());
+        assert!(
+            enrollment_course(
+                &course_json("CHE00001_Hóa đại cương 1_24HE1", local_ts(2026, 7, 7)),
+                now,
+                (2627, 1),
+            )
+            .is_none()
+        );
+        assert!(
+            enrollment_course(
+                &course_json("CHE00001_Hóa đại cương 1_24HE1", local_ts(2024, 9, 10)),
+                now,
+                (2627, 1),
+            )
+            .is_none()
+        );
+        assert_eq!(
+            enrollment_course(
+                &course_json("CHE00001_Hóa đại cương 1_24HE1", local_ts(2026, 9, 10)),
+                now,
+                (2627, 1),
+            ),
+            Some(("CHE00001".into(), String::new(), MatchKind::Guessed))
+        );
+        assert!(
+            enrollment_course(
+                &course_json("2425_CS412_APCS23", local_ts(2026, 9, 10)),
+                now,
+                (2627, 1),
+            )
+            .is_none()
+        );
+        assert!(
+            enrollment_course(
+                &serde_json::json!({
+                    "shortname": "CHE00001_Hóa đại cương 1_24HE1",
+                    "fullname": "Hóa đại cương 1",
+                    "startdate": local_ts(2026, 9, 10),
+                    "enddate": now - 20 * 86_400,
+                }),
+                now,
+                (2627, 1),
+            )
+            .is_none()
+        );
+        assert!(
+            enrollment_course(
+                &serde_json::json!({
+                    "shortname": "CHE00001_Hóa đại cương 1_24HE1",
+                    "fullname": "Hóa đại cương 1",
+                    "startdate": local_ts(2026, 9, 10),
+                    "completed": true,
+                }),
+                now,
+                (2627, 1),
+            )
+            .is_none()
+        );
+        assert!(
+            enrollment_course(
+                &serde_json::json!({
+                    "shortname": "CHE00001_Hóa đại cương 1_24HE1",
+                    "fullname": "Hóa đại cương 1",
+                    "startdate": local_ts(2026, 9, 10),
+                    "hidden": true,
+                }),
+                now,
+                (2627, 1),
+            )
+            .is_none()
+        );
+
+        let mut schedule = Schedule::new();
+        schedule.insert(
+            ((2526, 3), "CHE00001".into(), false),
+            vec![Exam {
+                at: now_dt.naive_local() + chrono::Duration::days(5),
+                class: "24HE1".into(),
+                teacher: String::new(),
+                place: String::new(),
+            }],
+        );
+        let che_current = course_json("CHE00001_Hóa đại cương 1_24HE1", local_ts(2026, 9, 10));
+        let explicit_csc = course_json("CQ2627HK1_CSC10006_24TN", local_ts(2026, 9, 10));
+        let unlabeled_prev = course_json("CHE00001_Hóa đại cương 1_24HE1", local_ts(2026, 7, 10));
+        let empty_ended = super::subjects::Ended::default();
+        let empty_portal = portal::Data::default();
+        let kept_no_portal = collect_enrolled(
+            &[
+                che_current.clone(),
+                explicit_csc.clone(),
+                unlabeled_prev.clone(),
+            ],
+            now_dt,
+            (2627, 1),
+            Some((2526, 3)),
+            &schedule,
+            &empty_ended,
+            &empty_portal,
+        );
+        assert!(kept_no_portal.contains_key(&((2627, 1), "CHE00001".into())));
+        assert!(kept_no_portal.contains_key(&((2627, 1), "CSC10006".into())));
+        assert!(!kept_no_portal.contains_key(&((2526, 3), "CHE00001".into())));
+
+        let portal_with_other = portal::Data {
+            terms: vec!["26-27/1".into()],
+            classes: vec![portal::Class {
+                term: "26-27/1".into(),
+                code: "CSC10009".into(),
+                name: "Hệ thống máy tính".into(),
+                group: "24TN".into(),
+                kind: String::new(),
+                room: "cs2:F206".into(),
+                day: 0,
+                start: chrono::NaiveTime::from_hms_opt(7, 30, 0).unwrap(),
+                end: chrono::NaiveTime::from_hms_opt(11, 0, 0).unwrap(),
+                from: now_dt.date_naive(),
+                until: now_dt.date_naive(),
+            }],
+            ..portal::Data::default()
+        };
+        let filtered_by_portal = collect_enrolled(
+            &[che_current.clone(), explicit_csc.clone()],
+            now_dt,
+            (2627, 1),
+            Some((2526, 3)),
+            &schedule,
+            &empty_ended,
+            &portal_with_other,
+        );
+        assert!(!filtered_by_portal.contains_key(&((2627, 1), "CHE00001".into())));
+        assert!(filtered_by_portal.contains_key(&((2627, 1), "CSC10006".into())));
+
+        let mut portal_with_che = portal_with_other;
+        portal_with_che.classes[0].code = "CHE00001".into();
+        let kept_by_portal = collect_enrolled(
+            &[che_current.clone(), explicit_csc.clone()],
+            now_dt,
+            (2627, 1),
+            Some((2526, 3)),
+            &schedule,
+            &empty_ended,
+            &portal_with_che,
+        );
+        assert!(kept_by_portal.contains_key(&((2627, 1), "CHE00001".into())));
+
+        let ended_che: super::subjects::Ended = serde_json::from_value(serde_json::json!([[
+            "26-27/1",
+            "CHE00001",
+            now_dt.date_naive().to_string()
+        ]]))
+        .unwrap();
+        let filtered_by_ended = collect_enrolled(
+            &[che_current, explicit_csc],
+            now_dt,
+            (2627, 1),
+            Some((2526, 3)),
+            &schedule,
+            &ended_che,
+            &portal_with_che,
+        );
+        assert!(!filtered_by_ended.contains_key(&((2627, 1), "CHE00001".into())));
+        assert!(filtered_by_ended.contains_key(&((2627, 1), "CSC10006".into())));
     }
     #[test]
     fn spreadsheet() {
@@ -2611,8 +2892,16 @@ mod tests {
         assert!(!valid("E203"));
         assert!(!valid("CNTN2024"));
         assert_eq!(
-            enrollment("2627_CS412_APCS23", 1_790_000_000, 1_790_000_100, (2627, 1)),
-            Some(("CS412".into(), String::new()))
+            enrollment_course(
+                &serde_json::json!({
+                    "shortname": "2627_CS412_APCS23",
+                    "startdate": 1_790_000_000,
+                    "enddate": 0,
+                }),
+                1_790_000_100,
+                (2627, 1),
+            ),
+            Some(("CS412".into(), String::new(), MatchKind::Guessed))
         );
 
         let mut cells = Range::new((0, 0), (3, 5));

@@ -1482,6 +1482,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             loadLessons()
             state.value.selectedDay?.let { showCalendar(it, force = true) }
             refreshSubjects(false, gen)
+            loadExams(true)
         } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
     }
 
