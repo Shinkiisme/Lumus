@@ -130,6 +130,8 @@ enum Msg {
     Forget(usize),
     Feedback(feedback::Action),
     Alerts(notification_settings::Action),
+    TextScale(TextScale),
+    Zoom(i32),
     External(Option<String>),
     Reload,
     Connect(Site),
@@ -289,6 +291,7 @@ struct App {
     uninstall: Option<Uninstall>,
     preview: bool,
     dark: bool,
+    text_scale: TextScale,
     section: Section,
     tab_from: f32,
     group: Group,
@@ -391,6 +394,64 @@ fn theme_path() -> std::path::PathBuf {
 }
 fn theme_is_dark(saved: Option<&str>) -> bool {
     saved.map(str::trim) == Some("dark")
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TextScale {
+    Small,
+    Normal,
+    Large,
+    ExtraLarge,
+}
+impl TextScale {
+    const ALL: [Self; 4] = [Self::Small, Self::Normal, Self::Large, Self::ExtraLarge];
+    fn key(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Normal => "normal",
+            Self::Large => "large",
+            Self::ExtraLarge => "xlarge",
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Small => "Nhỏ",
+            Self::Normal => "Mặc định",
+            Self::Large => "Lớn",
+            Self::ExtraLarge => "Rất lớn",
+        }
+    }
+    fn percent(self) -> &'static str {
+        match self {
+            Self::Small => "90%",
+            Self::Normal => "100%",
+            Self::Large => "110%",
+            Self::ExtraLarge => "125%",
+        }
+    }
+    fn factor(self) -> f32 {
+        match self {
+            Self::Small => 0.9,
+            Self::Normal => 1.0,
+            Self::Large => 1.1,
+            Self::ExtraLarge => 1.25,
+        }
+    }
+    fn parse(saved: Option<&str>) -> Self {
+        match saved.map(str::trim) {
+            Some("small") => Self::Small,
+            Some("large") => Self::Large,
+            Some("xlarge") => Self::ExtraLarge,
+            _ => Self::Normal,
+        }
+    }
+    fn step(self, delta: i32) -> Self {
+        let idx = Self::ALL.iter().position(|&s| s == self).unwrap_or(1) as i32;
+        let next = (idx + delta).clamp(0, (Self::ALL.len() - 1) as i32) as usize;
+        Self::ALL[next]
+    }
+}
+fn text_scale_path() -> std::path::PathBuf {
+    platform::config_dir().join("text-scale")
 }
 fn preferences(section: &str, group: &str) -> (Section, Group) {
     // Older versions stored the exam schedule as an assignment grouping.
@@ -559,6 +620,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .font(&include_bytes!("../assets/Geist-SemiBold.ttf")[..])
         .default_font(FONT)
         .theme(|app: &App| if app.dark { Theme::Dark } else { Theme::Light })
+        .scale_factor(|app: &App| app.text_scale.factor())
         .window(window::Settings {
             // Small enough to sit whole on a 1366x768 laptop, title bar and taskbar included.
             size: Size::new(win_w, win_h),
@@ -725,6 +787,9 @@ fn glide(t: f32) -> f32 {
 }
 
 fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
+    if modifiers == (keyboard::Modifiers::COMMAND | keyboard::Modifiers::SHIFT) {
+        return matches!(key, "+" | "=").then_some(Msg::Zoom(1));
+    }
     if modifiers != keyboard::Modifiers::COMMAND {
         return None;
     }
@@ -736,6 +801,9 @@ fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
         "5" => Some(Msg::SectionShortcut(SECTIONS[4].0)),
         "," => Some(Msg::Settings),
         "k" | "K" | "f" | "F" => Some(Msg::Focus),
+        "=" | "+" => Some(Msg::Zoom(1)),
+        "-" => Some(Msg::Zoom(-1)),
+        "0" => Some(Msg::TextScale(TextScale::Normal)),
         _ => None,
     }
 }
@@ -938,6 +1006,11 @@ impl App {
         let (init_w, init_h) = (1000., 600.);
         let now_instant = Instant::now();
         let dark = !preview && theme_is_dark(fs::read_to_string(theme_path()).ok().as_deref());
+        let text_scale = if preview {
+            TextScale::Normal
+        } else {
+            TextScale::parse(fs::read_to_string(text_scale_path()).ok().as_deref())
+        };
         let guide = guide::Guide::new(preview, dark, now_instant);
         let splash = (!preview && motion_allowed() && !guide.visible())
             .then(|| splash::ColdSplash::new(now_instant, dark));
@@ -955,6 +1028,7 @@ impl App {
             submission: None,
             preview,
             dark,
+            text_scale,
             section,
             tab_from: tab_index(section),
             group,
@@ -989,7 +1063,7 @@ impl App {
             google_waiting: None,
             google_error: None,
             google_checked: None,
-            width: init_w,
+            width: init_w / text_scale.factor(),
             now,
             calendar_date: now.date(),
             show_month: false,
@@ -1010,7 +1084,7 @@ impl App {
             above: 0.,
             below: 0.,
             stale: vec![],
-            height: init_h,
+            height: init_h / text_scale.factor(),
             busy: false,
             rechecking: false,
             connecting: None,
@@ -1287,6 +1361,19 @@ impl App {
     fn switch_theme(&mut self) {
         self.dark = !self.dark;
         self.save_setting(theme_path(), if self.dark { "dark" } else { "light" });
+    }
+    fn set_text_scale(&mut self, next: TextScale) -> Task<Msg> {
+        if self.text_scale == next {
+            return Task::none();
+        }
+        let ratio = self.text_scale.factor() / next.factor();
+        self.text_scale = next;
+        self.save_setting(text_scale_path(), next.key());
+        // Iced updates Viewport without emitting Resized on scale_factor changes.
+        self.update(Msg::Resize(Size::new(
+            self.width * ratio,
+            self.height * ratio,
+        )))
     }
     // An open window refreshes the list itself, unless the person is in the middle of something.
     fn refresh_due(&self) -> bool {
@@ -2321,6 +2408,8 @@ impl App {
                 self.switch_theme();
                 return Task::none();
             }
+            Msg::TextScale(scale) => return self.set_text_scale(scale),
+            Msg::Zoom(delta) => return self.set_text_scale(self.text_scale.step(delta)),
             Msg::Snapshot(shot) => {
                 // The theme button sits one button in from the right end of the centred header bar.
                 let bar = (self.width - 2. * f32::from(self.pad())).min(HEADER_MAX);
@@ -4998,6 +5087,42 @@ impl App {
             section("Thông tin học tập", c.settings_group(choices)),
         );
         let links = c.settings_group(vec![
+            container(
+                row![
+                    row![
+                        icon("type", 16, c.muted),
+                        column![
+                            label("Cỡ chữ", 14, c.ink),
+                            label(self.text_scale.label(), 12, c.muted)
+                        ]
+                        .spacing(2)
+                    ]
+                    .spacing(8)
+                    .align_y(Center),
+                    gap(),
+                    c.tip(
+                        segmented_sized(
+                            c,
+                            42,
+                            12,
+                            TextScale::ALL
+                                .into_iter()
+                                .map(|s| (
+                                    s.percent().into(),
+                                    self.text_scale == s,
+                                    Msg::TextScale(s),
+                                ))
+                                .collect(),
+                        ),
+                        "Phím tắt: Ctrl + / - / 0",
+                    )
+                ]
+                .align_y(Center)
+                .spacing(8),
+            )
+            .padding(row_pad)
+            .width(Fill)
+            .into(),
             c.settings_btn(
                 row![
                     icon("bell", 16, c.muted),
@@ -7332,5 +7457,43 @@ mod tests {
         assert!(theme_is_dark(Some("dark")));
         assert!(theme_is_dark(Some("dark\n")));
         assert!(!App::new(true).0.dark);
+    }
+    #[test]
+    fn text_scale_parses_saved_values_and_steps_within_bounds() {
+        assert_eq!(TextScale::parse(None), TextScale::Normal);
+        assert_eq!(TextScale::parse(Some("")), TextScale::Normal);
+        assert_eq!(TextScale::parse(Some("invalid")), TextScale::Normal);
+        assert_eq!(TextScale::parse(Some("small\n")), TextScale::Small);
+        assert_eq!(TextScale::parse(Some(" large ")), TextScale::Large);
+        assert_eq!(TextScale::parse(Some("xlarge")), TextScale::ExtraLarge);
+        assert_eq!(TextScale::Small.factor(), 0.9);
+        assert_eq!(TextScale::Normal.factor(), 1.0);
+        assert_eq!(TextScale::Large.factor(), 1.1);
+        assert_eq!(TextScale::ExtraLarge.factor(), 1.25);
+        assert_eq!(TextScale::Small.step(-1), TextScale::Small);
+        assert_eq!(TextScale::Small.step(1), TextScale::Normal);
+        assert_eq!(TextScale::ExtraLarge.step(1), TextScale::ExtraLarge);
+        assert_eq!(TextScale::ExtraLarge.step(-1), TextScale::Large);
+    }
+    #[test]
+    fn zoom_shortcuts_and_scale_change_rescale_logical_dimensions() {
+        let cmd = keyboard::Modifiers::COMMAND;
+        let cmd_shift = cmd | keyboard::Modifiers::SHIFT;
+        assert!(matches!(shortcut("=", cmd), Some(Msg::Zoom(1))));
+        assert!(matches!(shortcut("+", cmd), Some(Msg::Zoom(1))));
+        assert!(matches!(shortcut("+", cmd_shift), Some(Msg::Zoom(1))));
+        assert!(matches!(shortcut("-", cmd), Some(Msg::Zoom(-1))));
+        assert!(matches!(
+            shortcut("0", cmd),
+            Some(Msg::TextScale(TextScale::Normal))
+        ));
+        let (mut app, _) = App::new(true);
+        assert_eq!(app.text_scale, TextScale::Normal);
+        let orig_w = app.width;
+        let orig_h = app.height;
+        let _ = app.update(Msg::Zoom(1));
+        assert_eq!(app.text_scale, TextScale::Large);
+        assert!((app.width - orig_w / 1.1).abs() < 0.01);
+        assert!((app.height - orig_h / 1.1).abs() < 0.01);
     }
 }

@@ -20,13 +20,14 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         val launchedFromLink = intent?.getStringExtra(EXTRA_LINK) != null
         setContent {
-            val dark = (application as LumusApp).themeMode.isDark(isSystemInDarkTheme())
+            val app = application as LumusApp
+            val dark = app.themeMode.isDark(isSystemInDarkTheme())
             LaunchedEffect(dark) {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                 bars.isAppearanceLightStatusBars = !dark
                 bars.isAppearanceLightNavigationBars = !dark
             }
-            LumusTheme(dark) { LumusScreen(model, launchedFromLink = launchedFromLink, onClose = ::finish) }
+            LumusTheme(dark, textScale = app.textScale) { LumusScreen(model, launchedFromLink = launchedFromLink, onClose = ::finish) }
         }
     }
 

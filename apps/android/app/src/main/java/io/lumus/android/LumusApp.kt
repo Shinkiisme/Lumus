@@ -38,13 +38,22 @@ class LumusApp : Application() {
     var themeMode by mutableStateOf(ThemeMode.System)
         private set
 
+    var textScale by mutableStateOf(TextScale.Normal)
+        private set
+
     fun selectTheme(mode: ThemeMode) {
         themeMode = mode
         preferences.edit().putString("theme", mode.name).apply()
     }
 
+    fun selectTextScale(scale: TextScale) {
+        textScale = scale
+        preferences.edit().putString("textScale", scale.name).apply()
+    }
+
     fun resetAppearance() {
         themeMode = ThemeMode.System
+        textScale = TextScale.Normal
         preferences.edit().clear().commit()
     }
 
@@ -52,6 +61,7 @@ class LumusApp : Application() {
         super.onCreate()
         val saved = preferences.getString("theme", null)
         themeMode = ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System
+        textScale = TextScale.parse(preferences.getString("textScale", null))
         // The core keeps the same files as the desktop app: settings in config, caches and history in data.
         uniffi.lumus_core.`init`(
             filesDir.resolve("config").path,

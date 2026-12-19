@@ -772,6 +772,21 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             Hairline(start = Gutter)
+            var scaleOpen by remember { mutableStateOf(false) }
+            GroupRow("Cỡ chữ", onClick = { scaleOpen = true }, leading = { Icon(icon("type"), null) }) {
+                Muted("${app.textScale.label} (${app.textScale.detail})")
+                Spacer(Modifier.width(4.dp))
+                Icon(icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (scaleOpen) ChoiceSheet("Cỡ chữ", { scaleOpen = false }) {
+                items(TextScale.entries, key = { it.name }) { scale ->
+                    ChoiceRow("${scale.label} (${scale.detail})", app.textScale == scale) {
+                        scaleOpen = false
+                        app.selectTextScale(scale)
+                    }
+                }
+            }
+            Hairline(start = Gutter)
             Box(Modifier.tourSpot(TourSpot.ALERTS)) {
                 GroupRow(
                     "Thông báo", "Mốc nhắc, giờ yên lặng và tự cập nhật",

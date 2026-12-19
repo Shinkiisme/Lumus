@@ -177,6 +177,7 @@ fn spec(name: &str) -> (&'static str, &'static str) {
             "briefcase",
             "M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z",
         ),
+        "type" => ("type", "M4 7V4h16v3M9 20h6M12 4v16"),
         _ => unreachable!(),
     }
 }

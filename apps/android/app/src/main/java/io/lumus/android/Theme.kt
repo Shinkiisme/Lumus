@@ -11,10 +11,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -155,11 +157,28 @@ enum class ThemeMode(val label: String) {
     }
 }
 
+enum class TextScale(val label: String, val detail: String, val factor: Float) {
+    Small("Nhỏ", "90%", 0.90f),
+    Normal("Mặc định", "100%", 1.00f),
+    Large("Lớn", "110%", 1.10f),
+    ExtraLarge("Rất lớn", "125%", 1.25f);
+
+    companion object {
+        fun parse(name: String?): TextScale =
+            entries.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) } ?: Normal
+    }
+}
+
+fun scaledFontScale(systemFontScale: Float, scale: TextScale): Float =
+    (systemFontScale * scale.factor).coerceIn(0.75f, 2.5f)
+
 @Composable
-fun LumusTheme(night: Boolean, content: @Composable () -> Unit) {
+fun LumusTheme(night: Boolean, textScale: TextScale = TextScale.Normal, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
     CompositionLocalProvider(
         LocalLumus provides if (night) midnight else porcelain,
         LocalReducedMotion provides rememberReducedMotion(),
+        LocalDensity provides Density(density.density, scaledFontScale(density.fontScale, textScale)),
     ) {
         MaterialTheme(colorScheme = if (night) dark else light, typography = type, shapes = shapes, content = content)
     }
