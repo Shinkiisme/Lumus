@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-18T19:57:08.692Z",
+  "generatedAt": "2026-12-19T04:32:34.875Z",
   "title": "Design System: Lumus website",
   "extensions": {
     "colorMeta": {
@@ -19,10 +19,20 @@
         "displayName": "Tint",
         "canonical": "#eaf3ff"
       },
-      "lamplight": {
-        "role": "accent",
-        "displayName": "Lamplight",
-        "canonical": "#ffdb99"
+      "stage": {
+        "role": "surface",
+        "displayName": "Stage blue",
+        "canonical": "#1448ca",
+        "tonalRamp": [
+          "oklch(15% 0.06 263)",
+          "oklch(26% 0.107 263)",
+          "oklch(38% 0.165 263)",
+          "oklch(49% 0.21 263)",
+          "oklch(61% 0.185 263)",
+          "oklch(72% 0.136 263)",
+          "oklch(84% 0.075 263)",
+          "oklch(95% 0.022 263)"
+        ]
       },
       "ink": {
         "role": "neutral",
@@ -58,22 +68,12 @@
         "role": "neutral",
         "displayName": "Paper",
         "canonical": "#ffffff"
-      },
-      "morning": {
-        "role": "surface",
-        "displayName": "Morning",
-        "canonical": "#eef6ff"
-      },
-      "night": {
-        "role": "surface",
-        "displayName": "Night",
-        "canonical": "#061331"
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Campus headline in Geist."
+        "purpose": "Opening title in white Geist on blue."
       },
       "headline": {
         "displayName": "Headline",
@@ -81,7 +81,7 @@
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Feature and FAQ disclosures."
+        "purpose": "Disclosure headings on light backgrounds."
       },
       "doc-heading": {
         "displayName": "Doc heading",
@@ -106,22 +106,13 @@
       "code": {
         "displayName": "Code",
         "purpose": "Install commands, inline code."
-      },
-      "emphasis": {
-        "displayName": "Emphasis",
-        "purpose": "Newsreader italic for the closing phrase of the opening headline."
       }
     },
     "shadows": [
       {
-        "name": "desktop",
-        "value": "0 8px 8px -3px #0006",
-        "purpose": "Laptop base resting on the classroom desk."
-      },
-      {
-        "name": "phone",
-        "value": "0 12px 16px -6px #0006",
-        "purpose": "Phone overlapping the desktop screenshot."
+        "name": "schedule-update",
+        "value": "0 10px 42px -14px #00000028",
+        "purpose": "Separate the update prompt from the weekly planner."
       }
     ],
     "motion": [
@@ -131,32 +122,26 @@
         "purpose": "House easing for slides, fades, presses."
       },
       {
-        "name": "glide",
-        "value": "1.25s cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Paper plane arrival."
-      },
-      {
-        "name": "sunset",
-        "value": ".92s cubic-bezier(.5,0,.16,1)",
-        "purpose": "Circular reveal from the sky switch."
-      },
-      {
         "name": "unfold",
-        "value": ".6s cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Sample planner and illustrations as they enter the viewport."
+        "value": ".32s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Feature explanations, installer options and sample notifications."
+      },
+      {
+        "name": "change",
+        "value": "260ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Switch screenshots and reveal changes to the schedule and reminder."
       },
       {
         "name": "add-class",
         "value": ".46s ease-out",
-        "purpose": "Add a Tuesday class to the sample calendar."
-      },
-      {
-        "name": "open-screen",
-        "value": "1.1s ease-out",
-        "purpose": "Lift the laptop screen from its bottom hinge."
+        "purpose": "Highlight the added class or changed room in the sample calendar."
       }
     ],
     "breakpoints": [
+      {
+        "name": "narrow-tour",
+        "value": "1150px"
+      },
       {
         "name": "compact-tour",
         "value": "960px"
@@ -166,12 +151,20 @@
         "value": "820px"
       },
       {
-        "name": "portrait",
+        "name": "compact-menu",
         "value": "760px"
+      },
+      {
+        "name": "android-preview",
+        "value": "560px"
       },
       {
         "name": "four-day-week",
         "value": "530px"
+      },
+      {
+        "name": "small-body",
+        "value": "520px"
       },
       {
         "name": "small",
@@ -184,33 +177,41 @@
       "name": "Download",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Default download action.",
-      "html": "<button class=\"ds-download\">Tải Lumus</button>",
-      "css": ".ds-download{border:0;border-radius:999px;min-height:46px;padding:0 21px;background:#164fda;color:white;font:600 17px Geist,system-ui,sans-serif}.ds-download:hover{background:#1539af}"
+      "description": "Download action in the white header.",
+      "html": "<a href=\"#tai-ve\" class=\"ds-download\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3\"/></svg>Tải Lumus</a>",
+      "css": ".ds-download{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:999px;min-height:46px;padding:0 21px;background:var(--blue,#164fda);color:white;font:600 16px Geist,system-ui,sans-serif;text-decoration:none}.ds-download:hover{background:var(--blue-deep,#1539af)}.ds-download:focus-visible{outline:2px solid var(--blue,#164fda);outline-offset:3px}.ds-download:active{transform:translateY(1px)}"
     },
     {
-      "name": "Campus switch",
-      "kind": "custom",
-      "refersTo": "campus-switch",
-      "description": "The time and sample assignment change with the scene.",
-      "html": "<div class=\"ds-moment\"><time>07:30</time><span><strong>Cơ sở dữ liệu</strong><br>Phòng E207</span></div>",
-      "css": ".ds-moment{display:flex;align-items:center;gap:16px;width:max-content;padding:13px 21px;border-radius:22px;color:#0b2247;background:#ffffffd9;font:400 14px/1.4 Geist,system-ui,sans-serif}.ds-moment time{font-size:28px;font-weight:600}.ds-moment strong{font-size:16px;font-weight:600}"
+      "name": "Opening download",
+      "kind": "button",
+      "refersTo": "button-primary-big",
+      "description": "Primary action on the blue introduction.",
+      "html": "<div class=\"ds-stage\"><a href=\"#tai-ve\" class=\"ds-download\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3\"/></svg>Tải Lumus</a></div>",
+      "css": ".ds-stage{background:var(--stage,#1448ca);padding:16px}.ds-download{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:999px;min-height:46px;padding:0 21px;background:var(--blue,#164fda);color:white;font:600 16px Geist,system-ui,sans-serif;text-decoration:none}.ds-download:hover{background:var(--blue-deep,#1539af)}.ds-download:focus-visible{outline:2px solid var(--blue,#164fda);outline-offset:3px}.ds-download:active{transform:translateY(1px)}.ds-download{min-height:52px;padding:0 22px;gap:9px;font-size:17px;background:white;color:var(--blue-deep,#1539af)}.ds-download:hover{background:var(--tint,#eaf3ff)}.ds-download:focus-visible{outline-color:white}"
+    },
+    {
+      "name": "Compact feature choice",
+      "kind": "nav",
+      "refersTo": "feature-tab-active",
+      "description": "A selected feature above the screenshot on smaller screens.",
+      "html": "<div class=\"ds-stage\"><details class=\"ds-feature\" open><summary>Hôm nay</summary><p>Xem phòng học, ca thi và bài cần nộp trong ngày.</p></details></div>",
+      "css": ".ds-stage{background:var(--stage,#1448ca);padding:16px}.ds-feature{color:white;font:400 16px/1.55 Geist,system-ui,sans-serif}.ds-feature summary{display:flex;align-items:center;justify-content:center;width:33.33%;min-height:46px;color:#c6dcff;border-radius:10px;list-style:none;cursor:pointer;font-weight:600;letter-spacing:-.02em}.ds-feature summary:hover{color:white}.ds-feature[open] summary{color:var(--blue-deep,#1539af);background:white}.ds-feature summary:focus-visible{outline:2px solid white;outline-offset:3px}"
     },
     {
       "name": "App preview",
       "kind": "card",
       "refersTo": "preview",
-      "description": "Desktop screenshot with sample data.",
-      "html": "<img class=\"ds-preview\" src=\"/assets/app/today.webp?v=068\" alt=\"Hôm nay trong Lumus\">",
-      "css": ".ds-preview{width:100%;box-sizing:border-box;background:#162030;color:white;padding:1.67% 1.38% 2.53%;border-radius:2.6% / 4%;border:2px solid #546071}"
+      "description": "Real desktop screenshot with a visible sample data label. Use Android first when available at 560px and below.",
+      "html": "<figure class=\"ds-stage ds-preview\"><img src=\"/assets/app/today.webp?v=068\" alt=\"Trang Hôm nay của Lumus\"><figcaption>Dữ liệu mẫu</figcaption></figure>",
+      "css": ".ds-stage{background:var(--stage,#1448ca);padding:16px}.ds-preview{margin:0;color:#d9e7ff;font:400 15px/1.55 Geist,system-ui,sans-serif}.ds-preview img{display:block;width:100%;border-radius:16px}.ds-preview figcaption{display:flex;align-items:center;min-height:48px}"
     },
     {
-      "name": "Campus at sunset",
+      "name": "Download area",
       "kind": "custom",
       "refersTo": "download-band",
-      "description": "Platform selector and expandable installation instructions above the closing campus view.",
-      "html": "<section class=\"ds-band\"><h2>Tải Lumus <em>miễn phí.</em></h2></section>",
-      "css": ".ds-band{background:#c2dbff url(/assets/sunset.webp) 16% bottom/cover;color:#0b2247;text-align:center;padding:max(120px,9vw) 0 max(275px,23vw);font-family:Geist,system-ui,sans-serif}.ds-band h2{font-weight:600;letter-spacing:-.05em}.ds-band em{font-style:normal;letter-spacing:-.035em;color:#164fda}"
+      "description": "Light blue area above the footer with a platform selector and expandable installation instructions.",
+      "html": "<section class=\"ds-band\"><h2>Tải Lumus miễn phí</h2><p>Đăng nhập bằng tài khoản Courses của trường là dùng được.</p></section>",
+      "css": ".ds-band{background:var(--tint,#eaf3ff);color:var(--ink,#0b2247);text-align:center;padding:var(--space,clamp(76px,8vw,124px)) 0;font:400 18px/1.55 Geist,system-ui,sans-serif}.ds-band h2{margin:0;font-size:clamp(36px,3.8vw,56px);line-height:1.12;font-weight:600;letter-spacing:-.04em}.ds-band p{margin:14px 0 0;text-wrap:balance}"
     },
     {
       "name": "Language Switch",
@@ -222,39 +223,34 @@
     }
   ],
   "narrative": {
-    "northStar": "A day on campus",
-    "overview": "The students and bicycle on the path at the start of the page reappear on a hill at sunset. Between those scenes, show actual Lumus screenshots on a classroom desk, a weekly planner and a reminder beside a reading lamp. Use sample data in every demonstration.",
+    "northStar": "A student's schedule",
+    "overview": "The static website in `site/` uses the Lumus Prism logo, Geist type and screenshots from the desktop and Android apps. Its own palette and layout are independent of native app themes.\n\nUse real app captures with sample data so students can see where to find a room, an exam or a deadline. The interactive planner and reminder let them try a change and see the result.",
     "keyCharacteristics": [
-      "Matching morning and night paintings for landscape and portrait screens.",
-      "Upright Geist section headings with Newsreader italic reserved for the opening slogan.",
-      "An interactive sample schedule and real application screenshots."
+      "A continuous blue background behind the introduction and feature tour.",
+      "One real app screen at a time, paired with the selected feature.",
+      "A visible sample data label on screenshots and the weekly planner."
     ],
     "rules": [
       {
-        "name": "Night contrast",
-        "body": "Use white text with warm yellow emphasis on dark blue skies and walls.",
+        "name": "Focus",
+        "body": "Use a 2px blue focus outline on light backgrounds and a light outline on blue or ink. Inset the ring on controls inside the image viewer.",
         "section": "colors"
       },
       {
-        "name": "Vietnamese type",
+        "name": "Vietnamese Type",
         "body": "Keep diacritics clear of adjacent lines.",
         "section": "typography"
-      },
-      {
-        "name": "Depth",
-        "body": "Use soft neutral shadows beneath the weekly calendar and device images.",
-        "section": "elevation"
       }
     ],
     "dos": [
-      "Keep both sample times accessible with the keyboard.",
-      "Respect reduced motion for the plane, the scene switch and the interactive examples.",
-      "Keep all installation links accessible without scripting."
+      "Keep diagrams and fonts local, preserve visible keyboard focus and make the page usable without animation.",
+      "Keep sample data distinguishable from real student information.",
+      "Use only published download links. Keep downloads and installation instructions accessible without scripting."
     ],
     "donts": [
-      "Avoid fictional usage data or reviews.",
+      "Avoid AI-generated imagery, decorative illustrations and simulated device frames on the landing page.",
       "Keep decorative illustrations off the legal pages.",
-      "Avoid remote fonts, scripts or analytics."
+      "Avoid fabricated metrics, testimonials, third-party scripts and analytics."
     ]
   }
 }

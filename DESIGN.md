@@ -1,11 +1,11 @@
 ---
 name: Lumus website
-description: The public site for Lumus, illustrated from morning classes to evening study.
+description: The public site for Lumus, with real desktop and Android screenshots and interactive examples.
 colors:
   blue: "#164fda"
   blue-deep: "#1539af"
   tint: "#eaf3ff"
-  lamplight: "#ffdb99"
+  stage: "#1448ca"
   ink: "#0b2247"
   muted: "#45516a"
   rule: "#c9cbd0"
@@ -13,33 +13,24 @@ colors:
   hover: "#eff0f2"
   sky: "#f7f8f9"
   paper: "#ffffff"
-  morning: "#eef6ff"
-  night: "#061331"
 typography:
   display:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "clamp(78px, 7.6vw, 118px)"
+    fontSize: "min(6.2vw, 84px)"
     fontWeight: 600
-    lineHeight: 1.02
-    letterSpacing: "-0.058em"
-  emphasis:
-    fontFamily: "Newsreader, Georgia, serif"
-    fontStyle: "italic"
-    fontWeight: 500
-    fontSize: "1.1em"
-    lineHeight: 1
-    letterSpacing: "-0.045em"
+    lineHeight: 1.07
+    letterSpacing: "-0.04em"
   headline:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "clamp(38px, 4.25vw, 68px)"
+    fontSize: "clamp(36px, 3.8vw, 56px)"
     fontWeight: 600
     lineHeight: 1.12
-    letterSpacing: "-0.05em"
+    letterSpacing: "-0.04em"
   title:
     fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "22px"
     fontWeight: 600
-    lineHeight: 1.12
+    lineHeight: 1.55
     letterSpacing: "-0.025em"
   doc-heading:
     fontFamily: "Geist, system-ui, sans-serif"
@@ -97,22 +88,20 @@ components:
     backgroundColor: "{colors.blue-deep}"
     textColor: "{colors.paper}"
   button-primary-big:
-    backgroundColor: "{colors.blue}"
-    textColor: "{colors.paper}"
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.blue-deep}"
     rounded: "{rounded.pill}"
-    padding: "0 25px"
-    height: "56px"
-  campus-switch:
-    backgroundColor: "#ffffffd9"
-    textColor: "{colors.ink}"
-    rounded: "22px"
-    padding: "13px 15px 13px 21px"
-  campus-switch-evening:
-    backgroundColor: "#061331d9"
-    textColor: "{colors.paper}"
+    padding: "0 22px"
+    height: "52px"
+  button-primary-big-hover:
+    backgroundColor: "{colors.tint}"
+  feature-tab-active:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.blue-deep}"
+    rounded: "{rounded.tab}"
+    height: "46px"
   preview:
-    backgroundColor: "#162030"
-    rounded: "2.6% / 4%"
+    rounded: "{rounded.card}"
   summary-panel:
     backgroundColor: "{colors.tint}"
     textColor: "{colors.ink}"
@@ -130,9 +119,9 @@ components:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
   download-band:
-    backgroundColor: "#c2dbff"
+    backgroundColor: "{colors.tint}"
     textColor: "{colors.ink}"
-    padding: "max(120px, 9vw) 0 max(275px, 23vw)"
+    padding: "clamp(76px, 8vw, 124px) 0"
   command-strip:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.paper}"
@@ -142,36 +131,79 @@ components:
 
 # Design System: Lumus website
 
-The static website in `site/` uses the Lumus logo, Geist type and screenshots from the desktop and Android apps. Its own palette and layout are independent of native app themes.
+## Overview
 
-## Direction
+**Creative North Star: "A student's schedule"**
 
-The students and bicycle on the path at the start of the page reappear on a hill at sunset. Between those scenes, show actual Lumus screenshots on a classroom desk, a weekly planner and a reminder beside a reading lamp. Use sample data in every demonstration.
+The static website in `site/` uses the Lumus Prism logo, Geist type and screenshots from the desktop and Android apps. Its own palette and layout are independent of native app themes.
+
+Use real app captures with sample data so students can see where to find a room, an exam or a deadline. The interactive planner and reminder let them try a change and see the result.
+
+**Key Characteristics**
+
+- A continuous blue background behind the introduction and feature tour.
+- One real app screen at a time, paired with the selected feature.
+- A visible sample data label on screenshots and the weekly planner.
+
+## Colors
+
+Use stage blue behind the opening white type and screenshots. Use blue for links and primary actions on light backgrounds, deepening it on hover. The reminder example and footer use ink, the planner sits on pale grey, and the download area and legal summaries use the light blue tint.
+
+**The Focus Rule.** Use a 2px blue focus outline on light backgrounds and a light outline on blue or ink. Inset the ring on controls inside the image viewer.
 
 ## Typography
 
-Use self-hosted Geist 400 and 600 for text and controls. Reserve Newsreader Medium Italic for “Lumus lo nhớ.” in the opening headline. Use upright Geist 600 for section headings and highlight the closing phrase in blue or warm yellow. Keep Vietnamese accents clear of adjacent lines. Set commands in the system monospace font. Both bundled fonts use the SIL Open Font License.
+Use self-hosted Geist 400 for prose and 600 for headings and actions. The opening title scales down to `min(10vw, 64px)` at 760px and below. Use tabular numerals for the schedule and reminder time. Set commands in the system monospace font. Geist uses the SIL Open Font License.
 
-## Layout and components
+**The Vietnamese Type Rule.** Keep diacritics clear of adjacent lines.
 
-- Centre the page in a 1352px container with 20–64px gutters. Keep the header transparent above the opening title and opaque while reading. On phones use a compact menu.
-- Use the portrait campus paintings at 760px and below. Keep the students and path visible at the bottom. Match the initial scene to local time, with evening from 18:00 until 06:00. The switch pairs the 07:30 class with the 23:59 deadline. Both are examples.
-- As the reader scrolls, the paper plane crosses the gap above the feature tour and descends towards the calendar. With reduced motion, keep the plane still and switch scenes instantly. Play the captioned video only on request.
-- Place the feature choices above the classroom. At 760px and below use two rows, with the text above the devices. Keep keyboard controls and touch swipes in the image viewer.
-- Let visitors add a make-up class, try a room change and undo either action in the sample planner. Keep the sample label visible.
-- Place the reminder controls on the dark wall. Show the time of the sample notification for the selected lead time, including the previous day for midnight deadlines.
+## Layout
+
+- Centre the page in a 1352px container with 20–64px gutters. Keep the white header sticky. At 760px and below, use a compact menu and stack the introduction above the actions.
+- Place the selected screenshot on the left at 68% width, narrowing to 65% at 1150px. Put the feature choices and explanation on the right.
+- At 960px and below, place the choices above the screenshot and the explanation below it. At 760px and below, split the six choices into two rows of three. At 560px and below, show the Android capture first when available and link to the desktop view.
 - Keep the data flow table under its own summary. Stack the cells at 820px and allow long destination names to wrap.
-- Pair the backpack with the privacy explanation and the books with the FAQ. Keep legal pages free of the illustrative scenes.
-- End with the platform selector in the open sky above the sunset. Prefer the linked platform, then the detected system. Keep downloads and installation instructions accessible without scripting.
+
+## Elevation & Depth
+
+Place screenshots directly on the blue background. Use a soft shadow (`0 10px 42px -14px #00000028`) beneath the update prompt where it overlaps the weekly planner. Dim the page behind the image and video dialogs.
+
+## Shapes
+
+Use gently rounded corners (16px) for screenshots, the planner and sample notification. Use pill buttons for downloads and reminder choices. The selected feature on compact screens has tighter corners (10px).
+
+## Components
+
+### Product media
+
+- Use the desktop and Android screenshots in `site/assets/app/` and the source captures in `docs/`. Open on “Hôm nay” and keep “Dữ liệu mẫu” visible with the selected screenshot.
+- Change the screen and explanation together. Support arrow keys on the feature choices, zoom in the image viewer and touch swipes between unzoomed images.
+- Play the existing `site/assets/lumus.mp4` only on request. Use `site/assets/app/demo.webp` as the poster and `site/assets/lumus.vi.vtt` for Vietnamese captions.
+
+### Interactive examples
+
+- Let visitors add a make-up class, try a room change and undo either action in the sample planner. Keep the sample label visible.
+- Show the time of the sample notification for the selected lead time, including the previous day for midnight deadlines.
+
+### Downloads
+
+Use a white download button with deep blue text in the introduction. Centre the platform selector above the installer links and expandable instructions. Prefer the linked platform, then the detected system.
 
 ### Legal Read Layout
 - **Language switch:** a hover-grey segmented track (12px radius, 4px padding). The active option is a paper segment with ink text and the selected-segment shadow, and inactive options are muted 600. The active option follows whichever language article is in view.
 - **TOC:** an ordered list without numbers, with a hairline left edge, muted links in 15px (ink on hover), and a separate list for each language (`ol[lang]`). Only the list for the article in view is shown.
 - **Article:** a summary panel in tint (16px radius), 68ch paragraphs, rule-grey list markers, and inline code in sky with a hairline and 6px radius. The two language versions are separated by a rule-grey divider and an "about the other language" link.
 
-### Focus
-Use a 2px blue focus outline on light backgrounds and a warm yellow outline over the night sky. Inset the ring on controls inside the image viewer.
+## Do's and Don'ts
 
-## Guardrails
+### Do
 
-Keep diagrams and fonts local, preserve visible keyboard focus and make the page usable without animation. Keep sample data distinguishable from real student information. Use only published download links. Avoid fabricated metrics, testimonials, third-party scripts and analytics.
+- Keep diagrams and fonts local, preserve visible keyboard focus and make the page usable without animation.
+- Keep sample data distinguishable from real student information.
+- Use only published download links. Keep downloads and installation instructions accessible without scripting.
+
+### Don't
+
+- Avoid AI-generated imagery, decorative illustrations and simulated device frames on the landing page.
+- Keep decorative illustrations off the legal pages.
+- Avoid fabricated metrics, testimonials, third-party scripts and analytics.

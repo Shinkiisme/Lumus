@@ -53,14 +53,25 @@
     });
   }
 
+  if (motion.matches && document.querySelector(".example")) {
+    const preview = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("in-view");
+        preview.unobserve(entry.target);
+      }
+    }, { threshold: .25 });
+    document.querySelectorAll(".update, .notification").forEach(el => preview.observe(el));
+  }
+
   const advance = document.querySelector(".advance");
   if (advance) {
     const sample = document.querySelector(".alert-sample");
-    advance.hidden = sample.hidden = false;
+    advance.hidden = false;
     const remind = () => {
       const minutes = Number(advance.querySelector(":checked").value);
       const duration = minutes === 60 ? "1 giờ" : minutes + " phút";
-      sample.querySelector("time").textContent = "23:" + String(60 - minutes).padStart(2, "0") + " Chủ nhật";
+      sample.querySelector("time").textContent = "23:" + String(60 - minutes).padStart(2, "0");
       sample.querySelector("strong").textContent = "Còn " + duration + " để nộp bài";
     };
     remind();
@@ -68,110 +79,6 @@
       remind();
       revealChange(sample);
     });
-  }
-
-  const hero = document.querySelector(".hero");
-  if (hero) {
-    const moment = hero.querySelector(".moment");
-    const setEvening = (evening) => {
-      document.body.classList.toggle("dusk", evening);
-      moment.setAttribute("aria-checked", String(evening));
-      document.querySelector('meta[name="theme-color"]').content = evening ? "#061331" : "#b4ddff";
-    };
-    const hour = new Date().getHours();
-    setEvening(hour < 6 || hour >= 18);
-    moment.hidden = false;
-    moment.addEventListener("click", () => {
-      const swap = () => setEvening(!document.body.classList.contains("dusk"));
-      if (!motion.matches || !document.startViewTransition) return swap();
-      const toggle = moment.querySelector(".sky-switch").getBoundingClientRect();
-      document.documentElement.style.setProperty("--origin",
-        (toggle.left + toggle.width / 2) + "px " + (toggle.top + toggle.height / 2) + "px");
-      document.startViewTransition(swap);
-    });
-
-    const flight = hero.querySelector(".flight");
-    const journey = document.querySelector(".journey");
-    const route = journey.querySelector("path");
-    const plane = journey.querySelector("use");
-    const title = document.querySelector("#h-tour");
-    const calendar = document.querySelector(".planner-top svg");
-    let sky, turn, length, landing, size, lastOpacity;
-    function updateScroll() {
-      const y = Math.max(0, scrollY);
-      const opacity = 1 - (1 - Math.min(1, y / 144)) ** 2;
-      if (opacity !== lastOpacity) {
-        top.style.setProperty("--header-opacity", opacity);
-        lastOpacity = opacity;
-      }
-      if (!landing || !motion.matches) return;
-      const flying = y > 0 && y < landing;
-      document.body.classList.toggle("flying", flying);
-      if (!flying) {
-        flight.style.opacity = "";
-        return;
-      }
-      flight.style.opacity = Math.max(0, 1 - y / 140);
-      // Give the wide turn and the descent their own share of the scroll.
-      const split = sky - Math.min(sky, innerHeight) * .14;
-      const distance = y < split ? turn * y / split
-        : turn + (length - turn) * (y - split) / (landing - split);
-      const p = route.getPointAtLength(distance);
-      const next = route.getPointAtLength(distance + 3);
-      const heading = Math.atan2(next.y - p.y, next.x - p.x) * 180 / Math.PI;
-      const scale = size * (1 - .52 * Math.min(1, distance / turn)) * Math.min(1, (length - distance) / 80);
-      journey.classList.toggle("over-paper", p.y > sky);
-      journey.style.opacity = Math.min(1, (length - distance) / 100);
-      route.setAttribute("stroke-dashoffset", 146 - distance);
-      plane.setAttribute("transform", `translate(${p.x} ${p.y}) rotate(${heading + 30}) scale(${scale}) translate(-264 -44)`);
-    }
-    function plot() {
-      if (!motion.matches) {
-        updateScroll();
-        flight.style.opacity = "";
-        document.body.classList.remove("flying");
-        return;
-      }
-      const start = flight.getBoundingClientRect();
-      const end = calendar.getBoundingClientRect();
-      const w = hero.offsetWidth;
-      const x = end.left + end.width / 2;
-      const bottom = end.top + scrollY + end.height / 2;
-      const heading = title.getBoundingClientRect();
-      const gutter = heading.left / 2;
-      sky = hero.offsetHeight;
-      size = start.width / 330;
-      const mid = (sky + heading.top + scrollY) / 2;
-      const right = w - Math.max(gutter, w * .04);
-      const cx = start.left + 264 * size;
-      const cy = start.top + scrollY + 44 * size;
-      const reach = Math.min(90, (w - cx) * .6);
-      const dive = `M${cx} ${cy} c${reach} ${-reach * .58} ${right - cx} 0 ${right - cx} ${reach}
-        C${right} ${mid - 50} ${w * .86} ${mid} ${w * .5} ${mid}
-        S${gutter} ${mid + 8} ${gutter} ${mid + 150}`;
-      journey.setAttribute("height", bottom + 40);
-      route.setAttribute("d", dive);
-      turn = route.getTotalLength();
-      route.setAttribute("d", dive + `
-        C${gutter * 2} ${mid + 420} 0 ${bottom - 360} ${gutter} ${bottom - 100}
-        Q${gutter} ${bottom} ${x} ${bottom}`);
-      length = route.getTotalLength();
-      landing = bottom - Math.min(innerHeight * .43, 400);
-      updateScroll();
-    }
-    const layout = new ResizeObserver(plot);
-    [hero, title.parentElement, document.querySelector(".changes")].forEach(el => layout.observe(el));
-    motion.addEventListener("change", plot);
-    addEventListener("scroll", updateScroll, { passive: true });
-
-    const reveal = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.classList.add("in-view");
-        reveal.unobserve(entry.target);
-      }
-    }, { threshold: 0.14 });
-    document.querySelectorAll(".topics details[open] .preview, .example, .books, .bag").forEach((el) => reveal.observe(el));
   }
 
   const menu = document.querySelector(".menu");
@@ -202,15 +109,17 @@
         if (group.classList.contains("topics")) {
           const current = group.querySelector("[open] summary");
           if (current && current !== choice) {
-            current.parentElement.querySelector(".preview").classList.remove("in-view");
             revealChange(choice.parentElement.querySelector(".preview"), i > choices.indexOf(current) ? 1 : -1);
           }
-          requestAnimationFrame(() => group.scrollIntoView({ block: "start" }));
+          if (group.getBoundingClientRect().top < top.offsetHeight) {
+            requestAnimationFrame(() => group.scrollIntoView({ block: "start" }));
+          }
         }
       });
       choice.addEventListener("keydown", event => {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
-        const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1
+          : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
         if (!step) return;
         event.preventDefault();
         const next = choices[(i + step + choices.length) % choices.length];
@@ -222,7 +131,10 @@
   const topics = [...document.querySelectorAll(".topics details")];
   const followHash = () => {
     const topic = topics.find((el) => el.id === location.hash.slice(1));
-    if (topic) topic.open = true;
+    if (topic) {
+      topic.open = true;
+      topic.closest(".topics").scrollIntoView({ block: "start" });
+    }
   };
   followHash();
   addEventListener("hashchange", followHash);
@@ -364,7 +276,7 @@
     };
     openInstaller(location.hash.startsWith("#os-") ? location.hash : preferred?.hash || "#os-windows");
     addEventListener("hashchange", () => openInstaller(location.hash));
-    hero.addEventListener("click", (event) => {
+    primary.closest(".hero").addEventListener("click", (event) => {
       openInstaller(event.target.closest("a")?.hash);
     });
   }
