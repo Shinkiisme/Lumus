@@ -12,7 +12,7 @@ enum Kind {
     Exam,
 }
 #[derive(Clone, Copy)]
-enum Mark {
+pub(super) enum Mark {
     Lesson,
     Deadline,
     Exam,
@@ -20,7 +20,7 @@ enum Mark {
 }
 
 impl Mark {
-    fn due(item: &Item) -> Self {
+    pub(super) fn due(item: &Item) -> Self {
         if item.site == agenda::PERSONAL {
             Self::Personal
         } else {
@@ -28,7 +28,7 @@ impl Mark {
         }
     }
 
-    fn view(self, p: Colors) -> El<'static> {
+    pub(super) fn view(self, p: Colors) -> El<'static> {
         let dark = p.paper.r < 0.5;
         let (width, height, radius, color) = match self {
             Self::Lesson => (9, 4, 2, p.blue),
@@ -211,7 +211,7 @@ fn subject_palette_from<'a>(names: impl IntoIterator<Item = &'a str>) -> BTreeMa
         .collect();
     subject_palette_keys(keys)
 }
-fn subject_accent(p: Colors, palette: &BTreeMap<String, usize>, title: &str) -> Color {
+pub(super) fn subject_accent(p: Colors, palette: &BTreeMap<String, usize>, title: &str) -> Color {
     let colors = if p.dark() {
         &SUBJECT_DARK
     } else {
@@ -360,7 +360,7 @@ pub(super) fn week_title(start: NaiveDate) -> String {
 const SHORT: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
 impl App {
-    fn subject_palette<'b>(
+    pub(super) fn subject_palette<'b>(
         &self,
         ref_day: NaiveDate,
         extra: impl IntoIterator<Item = &'b str>,

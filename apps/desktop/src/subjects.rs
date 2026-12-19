@@ -1318,7 +1318,7 @@ impl State {
             .spacing(12)
         ]
         .width(Fill)
-        .max_width(820)
+        .max_width(960)
         .spacing(14);
         let (term, code) = s.end_key();
         let done = ended.contains(&term, code);
@@ -1833,7 +1833,7 @@ impl App {
             .vertical_spacing(6)
         ]
         .width(Fill)
-        .max_width(820)
+        .max_width(1160)
         .padding(slide)
         .spacing(16);
         for error in &state.data.errors {
@@ -1925,6 +1925,14 @@ impl App {
                 desc,
                 action.map(|(name, m)| row![p.btn(label(name, 14, p.blue), m, p.next)]),
             ))
+        } else if self.width >= 1060. && rows.len() >= 2 {
+            let mut grid = Column::new().spacing(12);
+            let mut cards = rows.into_iter().map(|item| p.settings_group(vec![item]));
+            while let Some(left) = cards.next() {
+                let right = cards.next().unwrap_or_else(|| space().width(Fill).into());
+                grid = grid.push(row![left, right].spacing(12));
+            }
+            body.push(grid)
         } else {
             body.push(p.settings_group(rows))
         }

@@ -213,6 +213,8 @@ const EXAMS: Section = Section("exams");
 const SUBJECTS: Section = Section("subjects");
 const NEWS: Section = Section("news");
 const HEADER: f32 = 76.;
+const HEADER_MAX: f32 = 1400.;
+const BODY_MAX: f32 = 1408.;
 const NO_MAJOR: &str = "Không chọn ngành";
 const SECTIONS: &[(Section, &str, &str)] = &[
     (TODAY, "today", "Hôm nay"),
@@ -2308,7 +2310,7 @@ impl App {
             }
             Msg::Snapshot(shot) => {
                 // The theme button sits one button in from the right end of the centred header bar.
-                let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
+                let bar = (self.width - 2. * f32::from(self.pad())).min(HEADER_MAX);
                 let y = if self.save_error { 78. } else { 37.5 };
                 let button = ((self.width + bar) / 2. - 70., y);
                 self.switch_theme();
@@ -2970,11 +2972,11 @@ const DARK: Colors = Colors {
 const LIGHT: Colors = Colors {
     ink: color!(0x161719),
     paper: Color::WHITE,
-    sky: color!(0xf7f8f9),
-    hover: color!(0xeff0f2),
-    line: color!(0xe6e7ea),
-    muted: color!(0x64676e),
-    rule: color!(0xc9cbd0),
+    sky: color!(0xf5f6f8),
+    hover: color!(0xecedf0),
+    line: color!(0xd9dde3),
+    muted: color!(0x4b505b),
+    rule: color!(0xa3a9b3),
     blue: color!(0x1d5fbf),
     danger: color!(0xb42328),
     tint: color!(0xdfecff),
@@ -3374,7 +3376,9 @@ impl App {
             brand = brand.push(label("Lumus", 22, p.ink).font(BOLD));
         }
         // Say what it looks through: the narrow field has room for less.
-        let hint = if self.section == SUBJECTS {
+        let hint = if self.width < 740. {
+            "Tìm kiếm"
+        } else if self.section == SUBJECTS {
             if small {
                 "Tìm môn"
             } else {
@@ -3520,7 +3524,7 @@ impl App {
             let bar = row![container(brand).center_y(HEADER), tour]
                 .spacing(16)
                 .width(Fill);
-            return container(container(bar).max_width(1176))
+            return container(container(bar).max_width(HEADER_MAX))
                 .padding([0, self.pad()])
                 .center_x(Fill)
                 .style(move |_| panel(p.bar, 0))
@@ -3568,7 +3572,7 @@ impl App {
             .width(Fill)
             .height(HEADER)
             .style(move |_| panel(p.bar, 0));
-        let bar = container(container(bar).max_width(1176))
+        let bar = container(container(bar).max_width(HEADER_MAX))
             .padding([0, self.pad()])
             .center_x(Fill)
             .center_y(HEADER);
@@ -3660,7 +3664,13 @@ impl App {
         if self.width < 940. { 12. } else { 28. }
     }
     fn pad(&self) -> u16 {
-        if self.width < 1024. { 16 } else { 40 }
+        if self.width < 1024. {
+            16
+        } else if self.width < 1440. {
+            32
+        } else {
+            48
+        }
     }
     fn field_width(&self) -> f32 {
         if self.width < 740. {
@@ -3669,12 +3679,14 @@ impl App {
             150.
         } else if self.width < 1230. {
             180.
-        } else {
+        } else if self.width < 1440. {
             230.
+        } else {
+            280.
         }
     }
     fn field_left(&self) -> f32 {
-        let bar = (self.width - 2. * f32::from(self.pad())).min(1176.);
+        let bar = (self.width - 2. * f32::from(self.pad())).min(HEADER_MAX);
         (self.width + bar) / 2. - self.field_width() - 3. * (40. + 10.)
     }
     fn search_menu(&self, p: Colors, index: usize) -> El<'_> {
@@ -3762,7 +3774,7 @@ impl App {
         .spacing(10)
         .align_y(Center);
         container(column![
-            container(container(inner).max_width(1176))
+            container(container(inner).max_width(HEADER_MAX))
                 .padding([6, self.pad()])
                 .center_x(Fill),
             line(p.line)
@@ -3938,7 +3950,7 @@ impl App {
             }
             container(self.calendar(p, &found, &upcoming))
                 .padding(inset)
-                .style(move |_| panel(p.sky, 12))
+                .style(move |_| p.surface(12))
         };
         let sync = || {
             if exams {
@@ -3976,7 +3988,7 @@ impl App {
             if self.alerts.editing {
                 self.alert_settings(faded)
             } else {
-                self.recent(p, t).max_width(680)
+                self.recent(p, t).max_width(820)
             }
         } else if choosing {
             column![self.questions(p, t).max_width(760)]
@@ -4178,12 +4190,18 @@ impl App {
         let left_col: El<'_> = stack![book_scroll, scroll_fades(p.paper, self.above, self.below)]
             .width(Fill)
             .into();
-        let mut layout = row![left_col].spacing(if compact { 16 } else { 32 });
+        let mut layout = row![left_col].spacing(if compact {
+            16
+        } else if self.width >= 1440. {
+            40
+        } else {
+            32
+        });
         if agenda && !compact {
             let side = column![calendar(), sync()].spacing(8).width(Fill);
-            layout = layout.push(scroll(side, "side").width((self.width * 0.30).clamp(208., 364.)));
+            layout = layout.push(scroll(side, "side").width((self.width * 0.31).clamp(260., 440.)));
         }
-        let body = container(container(layout).max_width(1184))
+        let body = container(container(layout).max_width(BODY_MAX))
             .center_x(Fill)
             .padding([0, self.pad().saturating_sub(4)]);
         // Keep the input in the same widget tree when suggestions appear.
@@ -4206,7 +4224,7 @@ impl App {
             self.personal_view(faded, form)
         } else if self.planner {
             let pad = if self.height < 560. { 24. } else { 64. };
-            wide = (self.width - 48.).min(1180.);
+            wide = (self.width - 48.).min(1440.);
             self.planner_view(faded, wide, (self.height - pad).max(320.))
         } else if let Some(notice) = &self.reading {
             self.reader(faded, notice)
@@ -5041,7 +5059,7 @@ impl App {
                 .width(Fill);
             return column![head, error, row![left, right].spacing(28)]
                 .spacing(spacing)
-                .max_width(960);
+                .max_width(1120);
         }
         column![
             head,
@@ -5596,12 +5614,12 @@ impl App {
                         )
                         .font(BOLD)
                         .width(Fill),
-                        label(format!("{count} {unit}"), 12, p.muted)
+                        label(format!("{count} {unit}"), 13, p.muted)
                     ]
                 } else {
                     row![
                         label(day_name(day, self.now.date()), 16, p.ink).font(BOLD),
-                        label(format!("{date}, {count} {unit}"), 12, p.muted),
+                        label(format!("{date}, {count} {unit}"), 13, p.muted),
                         line(p.line)
                     ]
                 };
@@ -5650,7 +5668,7 @@ impl App {
             container(space()).width(1).height(Fill).style(move |_| {
                 panel(
                     if visible {
-                        p.rule.scale_alpha(0.55)
+                        p.rule.scale_alpha(if p.dark() { 0.6 } else { 0.85 })
                     } else {
                         CLEAR
                     },
@@ -5818,7 +5836,7 @@ impl App {
         let connector = container(space())
             .width(1)
             .height(4)
-            .style(move |_| panel(p.rule.scale_alpha(0.55), 0));
+            .style(move |_| panel(p.rule.scale_alpha(if p.dark() { 0.6 } else { 0.85 }), 0));
         column![
             entry,
             container(container(connector).center_x(12))
