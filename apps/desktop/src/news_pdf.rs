@@ -436,34 +436,88 @@ fn stage_model(model: &std::path::Path, parent: &std::path::Path) -> Result<()> 
 
 #[cfg(all(not(target_os = "macos"), not(lumus_mobile)))]
 fn recognize(bytes: &[u8], page: usize, dir: &std::path::Path) -> Result<String> {
-    let mut renderer = tool("pdftoppm").ok_or(TOOLS)?;
     let mut engine = tool("tesseract").ok_or(TOOLS)?;
     stage_model(&dir.join("vie.traineddata"), dir)?;
     // A bounded grayscale page stays in memory. No PDF or page image is saved.
-    let image = run(
-        renderer.args([
-            "-singlefile",
-            "-gray",
-            "-scale-to",
-            "3508",
-            "-f",
-            &page.to_string(),
-            "-",
-        ]),
-        bytes,
-        13_000_000,
-    )
-    .ok_or(PARTIAL)?;
+    let rendered;
+    let image = if page == 0 {
+        bytes
+    } else {
+        rendered = run(
+            tool("pdftoppm").ok_or(TOOLS)?.args([
+                "-singlefile",
+                "-gray",
+                "-scale-to",
+                "3508",
+                "-f",
+                &page.to_string(),
+                "-",
+            ]),
+            bytes,
+            13_000_000,
+        )
+        .ok_or(PARTIAL)?;
+        &rendered
+    };
     let text = run(
         engine
             .args(["stdin", "stdout", "--tessdata-dir"])
             .arg(dir)
             .args(["-l", "vie"]),
-        &image,
+        image,
         128 * 1024,
     )
     .ok_or(PARTIAL)?;
     String::from_utf8(text).map_err(|_| PARTIAL)
+}
+
+// Exam attachments use the same bounded, local text/OCR pipeline as school news.
+// Page zero denotes a single raster image, never a PDF page.
+pub(in crate::ui) fn exam_text(bytes: Vec<u8>) -> Option<String> {
+    let pdf = bytes.starts_with(b"%PDF-");
+    if !pdf && !bytes.starts_with(b"\x89PNG\r\n\x1a\n") && !bytes.starts_with(b"\xff\xd8\xff") {
+        return None;
+    }
+    let dir = platform::data_dir();
+    #[cfg(not(lumus_mobile))]
+    let raw = if pdf {
+        String::from_utf8(run(
+            tool("pdftotext")?.args([
+                "-layout",
+                "-l",
+                &MAX_PAGES.to_string(),
+                "-enc",
+                "UTF-8",
+                "-",
+                "-",
+            ]),
+            &bytes,
+            512 * 1024,
+        )?)
+        .ok()?
+    } else {
+        return recognize(&bytes, 0, &dir).ok();
+    };
+    #[cfg(lumus_mobile)]
+    let (_session, raw) = platform::PdfSession::open(bytes, if pdf { MAX_PAGES as u32 } else { 0 });
+    #[cfg(lumus_mobile)]
+    let raw = raw?;
+    let mut out = String::new();
+    for (i, layer) in raw.split_terminator('\x0c').take(MAX_PAGES).enumerate() {
+        if needs_ocr(layer) {
+            #[cfg(not(lumus_mobile))]
+            let text = recognize(&bytes, i + 1, &dir).ok();
+            #[cfg(lumus_mobile)]
+            let text = prepare_model(&dir)
+                .ok()
+                .and_then(|_| platform::ocr_page((i + 1) as u32, &dir));
+            out.push_str(text.as_deref().unwrap_or(layer));
+        } else {
+            out.push_str(layer)
+        }
+        out.push('\n');
+    }
+    Some(out)
 }
 
 // Android renders the page and runs Tesseract in the app, with the same Vietnamese model.

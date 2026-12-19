@@ -104,7 +104,7 @@ pub fn data_dir() -> PathBuf {
 }
 
 // Lumus.app when this program runs from inside one.
-fn bundle() -> Option<PathBuf> {
+pub(crate) fn bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let app = exe.parent()?.parent()?.parent()?;
     (exe.parent()?.ends_with("Contents/MacOS")
@@ -671,7 +671,7 @@ pub fn uninstall() -> Vec<String> {
 const MAX_PDF: u64 = 12 * 1024 * 1024;
 const NO_PDF: &str = "Không đọc được PDF.";
 
-fn stdin_pdf() -> Result<Retained<objc2_pdf_kit::PDFDocument>> {
+fn stdin_data() -> Result<Retained<NSData>> {
     let mut bytes = Vec::new();
     std::io::stdin()
         .take(MAX_PDF + 1)
@@ -680,7 +680,10 @@ fn stdin_pdf() -> Result<Retained<objc2_pdf_kit::PDFDocument>> {
     if bytes.len() as u64 > MAX_PDF {
         return Err(NO_PDF);
     }
-    let data = NSData::with_bytes(&bytes);
+    Ok(NSData::with_bytes(&bytes))
+}
+fn stdin_pdf() -> Result<Retained<objc2_pdf_kit::PDFDocument>> {
+    let data = stdin_data()?;
     unsafe { objc2_pdf_kit::PDFDocument::initWithData(objc2_pdf_kit::PDFDocument::alloc(), &data) }
         .ok_or(NO_PDF)
 }
@@ -774,17 +777,21 @@ pub fn ocr() -> Result<()> {
     let page = std::env::args()
         .nth(2)
         .and_then(|p| p.parse::<usize>().ok())
-        .filter(|p| *p > 0)
         .ok_or(NO_PDF)?;
     autoreleasepool(|_| {
-        let doc = stdin_pdf()?;
-        let page = unsafe { doc.pageAtIndex(page - 1) }.ok_or(NO_PDF)?;
-        let bounds = unsafe { page.boundsForBox(objc2_pdf_kit::PDFDisplayBox::MediaBox) };
-        // About A4 at 300 dpi, the size the Tesseract path renders at.
-        let scale = 3508. / bounds.size.width.max(bounds.size.height).max(1.);
-        let size = NSSize::new(bounds.size.width * scale, bounds.size.height * scale);
-        let image =
-            unsafe { page.thumbnailOfSize_forBox(size, objc2_pdf_kit::PDFDisplayBox::MediaBox) };
+        let image = if page == 0 {
+            use objc2_app_kit::NSImage;
+            let data = stdin_data()?;
+            NSImage::initWithData(NSImage::alloc(), &data).ok_or(NO_PDF)?
+        } else {
+            let doc = stdin_pdf()?;
+            let page = unsafe { doc.pageAtIndex(page - 1) }.ok_or(NO_PDF)?;
+            let bounds = unsafe { page.boundsForBox(objc2_pdf_kit::PDFDisplayBox::MediaBox) };
+            // About A4 at 300 dpi, the size the Tesseract path renders at.
+            let scale = 3508. / bounds.size.width.max(bounds.size.height).max(1.);
+            let size = NSSize::new(bounds.size.width * scale, bounds.size.height * scale);
+            unsafe { page.thumbnailOfSize_forBox(size, objc2_pdf_kit::PDFDisplayBox::MediaBox) }
+        };
         let picture =
             unsafe { image.CGImageForProposedRect_context_hints(std::ptr::null_mut(), None, None) }
                 .ok_or(NO_PDF)?;

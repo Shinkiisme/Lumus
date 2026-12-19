@@ -27,6 +27,7 @@ type Result<T> = std::result::Result<T, LumusError>;
 #[uniffi::export]
 pub fn init(config_dir: String, data_dir: String, host: Arc<dyn platform::Host>) {
     platform::init(PathBuf::from(config_dir), PathBuf::from(data_dir), host);
+    std::thread::spawn(crate::academic::refresh);
 }
 
 #[derive(uniffi::Record)]
@@ -38,6 +39,7 @@ pub struct ProgramInfo {
 pub struct MajorInfo {
     pub name: String,
     pub programs: Vec<ProgramInfo>,
+    pub preferred_program: Option<String>,
 }
 #[derive(uniffi::Record)]
 pub struct FacultyInfo {
@@ -66,6 +68,8 @@ pub fn faculties() -> Vec<FacultyInfo> {
                 .iter()
                 .map(|(name, programs)| MajorInfo {
                     name: (*name).into(),
+                    preferred_program: crate::preferred_program(Some((*name, *programs)))
+                        .map(|p| p.key.into()),
                     programs: programs
                         .iter()
                         .map(|p| ProgramInfo {
@@ -124,7 +128,7 @@ pub fn save_studies(faculty: String, major: Option<String>, program: Option<Stri
         ),
         None if f.key != FACULTIES[0].key => {
             let available = f.available_programs(m);
-            (available.len() == 1).then(|| available[0])
+            crate::preferred_program(m).or_else(|| (available.len() == 1).then(|| available[0]))
         }
         None => None,
     };
@@ -576,6 +580,20 @@ pub fn notices() -> Vec<NoticeInfo> {
             content,
         })
         .collect()
+}
+
+#[uniffi::export]
+pub fn completed_keys() -> Vec<String> {
+    agenda::completed()
+        .unwrap_or_default()
+        .into_iter()
+        .collect()
+}
+
+#[uniffi::export]
+pub fn set_completed(key: String, done: bool) -> Result<()> {
+    agenda::set_completed(key, done)?;
+    Ok(())
 }
 
 #[cfg(test)]

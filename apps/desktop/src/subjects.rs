@@ -854,7 +854,7 @@ impl App {
             return Task::none();
         }
         let online = self.section == SUBJECTS;
-        let current = portal::terms(self.now.date())[0];
+        let current = self.studies.term(self.now.date());
         if self.subjects.current != Some(current) && !self.preview {
             if self.subjects.downloading() {
                 return Task::none();
@@ -871,7 +871,7 @@ impl App {
         }
         let sites = crate::synced_sites(&self.studies, &self.off);
         let state = &mut self.subjects;
-        state.current = Some(portal::terms(self.now.date())[0]);
+        state.current = Some(self.studies.term(self.now.date()));
         state.term = state.current;
         if self.preview {
             state.loaded = true;
@@ -1138,7 +1138,7 @@ impl App {
             }
             ToggleOld(i) => {
                 if let Some(item) = state.data.local.get(i)
-                    && state.old(&item.subject, portal::terms(self.now.date())[0])
+                    && state.old(&item.subject, self.studies.term(self.now.date()))
                     && let Some(chosen) = &mut state.review
                 {
                     if let Some(index) = chosen.iter().position(|s| s.same_term(&item.subject)) {
@@ -1149,7 +1149,7 @@ impl App {
                 }
             }
             SelectAllOld => {
-                let current = portal::terms(self.now.date())[0];
+                let current = self.studies.term(self.now.date());
                 if state.current == Some(current) && state.review.is_some() {
                     let mut all = vec![];
                     for item in &state.data.local {
@@ -1167,7 +1167,7 @@ impl App {
                 state.review_error = None;
             }
             FinishReview(delete) if !self.preview && !state.downloading() => {
-                let current = portal::terms(self.now.date())[0];
+                let current = self.studies.term(self.now.date());
                 if state.current == Some(current) {
                     state.review_error = state.finish_review(current, delete).err();
                 }
@@ -1588,7 +1588,7 @@ impl State {
 impl App {
     pub(super) fn term_notice(&self, p: Colors) -> Option<El<'static>> {
         let state = &self.subjects;
-        let current = portal::terms(self.now.date())[0];
+        let current = self.studies.term(self.now.date());
         if self.page != Page::Agenda
             || self.guide.step != 0
             || state.current != Some(current)
@@ -1753,7 +1753,7 @@ impl App {
                 .course_view(p, s, &self.ended, self.preview, self.width < 760.)
                 .padding(slide);
         }
-        let current = portal::terms(self.now.date())[0];
+        let current = self.studies.term(self.now.date());
         let (year, hk) = state.term.unwrap_or(current);
         let choose = |t| msg(Term(Some(t)));
         let no_term = state.term.is_none();

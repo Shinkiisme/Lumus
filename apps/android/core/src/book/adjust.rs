@@ -71,11 +71,7 @@ fn update(
 ) -> Result<Vec<ChangeInfo>> {
     let _guard = lock()?;
     let prefs = crate::alerts::Preferences::load()?;
-    let classes = if Studies::saved().portal_supported() {
-        portal::strict_load()?.classes
-    } else {
-        vec![]
-    };
+    let classes = portal::strict_load()?.classes;
     let mut entries = personal::load()?;
     let now = Local::now().naive_local();
     let old = strict_load()?;
@@ -115,7 +111,7 @@ fn update(
             next.moves.push((a.task, from, to));
         }
     } else {
-        let mut fresh = discover(
+        let (mut fresh, edited) = discover(
             &prefs,
             notices,
             &news::mobile::change_posts(),
@@ -124,6 +120,7 @@ fn update(
             now,
             &mut Default::default(),
         );
+        reconcile(&mut next.changes, &fresh, &edited);
         retain_new(&next.changes, &mut fresh);
         for a in &fresh {
             if a.kind == Kind::Due && a.state == State::Applied {
@@ -170,8 +167,8 @@ fn update(
 }
 
 pub(crate) fn background(extra: impl Iterator<Item = reminders::Notice>) -> Result<()> {
-    let mut notices = reminders::recent();
-    notices.extend(extra);
+    let mut notices: Vec<_> = extra.collect();
+    notices.extend(reminders::recent());
     update(None, &notices).map(drop)
 }
 

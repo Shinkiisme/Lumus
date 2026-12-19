@@ -157,8 +157,13 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         TermPicker(term, current, counts, shown.size, model::chooseTerm)
                     }
                     LButton(
-                        if (ui.pdfLoading) "Đang tải PDF…" else "Chương trình đào tạo",
-                        { model.schoolDocument(true) { openFile(context, it, model::notify) } },
+                        if (ui.pdfLoading) "Đang mở…" else "Chương trình đào tạo",
+                        {
+                            model.schoolDocument(true) {
+                                if (it.startsWith("https://")) openLink(context, it)
+                                else openFile(context, it, model::notify)
+                            }
+                        },
                         kind = Kind.Tint, leading = icon("file"),
                     )
                 }

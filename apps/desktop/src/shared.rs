@@ -60,8 +60,12 @@ pub(crate) const fn faculty(
 ) -> Faculty {
     Faculty { key, name, majors }
 }
-// 2026 admissions (tuyensinh.hcmus.edu.vn); CLC was renamed to Tăng cường tiếng Anh (ENGLISH).
-pub(crate) const FACULTIES: [Faculty; 10] = [
+// Available profiles across cohorts, including older published curricula; CLC was renamed to Tăng cường tiếng Anh (ENGLISH).
+#[path = "academic.rs"]
+pub(crate) mod academic;
+pub(crate) static FACULTIES: std::sync::LazyLock<[Faculty; 10]> =
+    std::sync::LazyLock::new(academic::faculties);
+const BASE_FACULTIES: [Faculty; 10] = [
     faculty(
         "cntt",
         "Công nghệ Thông tin",
@@ -101,7 +105,7 @@ pub(crate) const FACULTIES: [Faculty; 10] = [
         "Điện tử – Viễn thông",
         &[
             ("Kỹ thuật điện tử – viễn thông", &[STANDARD, ENGLISH]),
-            ("Thiết kế vi mạch", &[STANDARD]),
+            ("Thiết kế vi mạch", &[STANDARD, TALENT]),
         ],
     ),
     faculty(
@@ -109,7 +113,7 @@ pub(crate) const FACULTIES: [Faculty; 10] = [
         "Khoa học và Công nghệ Vật liệu",
         &[
             ("Khoa học vật liệu", &[STANDARD, ENGLISH]),
-            ("Công nghệ vật liệu", &[STANDARD, ENGLISH]),
+            ("Công nghệ vật liệu", &[STANDARD, ENGLISH, TALENT]),
         ],
     ),
     faculty(
@@ -152,6 +156,13 @@ pub(crate) const FACULTIES: [Faculty; 10] = [
         &[("Công nghệ giáo dục", &[STANDARD])],
     ),
 ];
+
+pub(crate) fn preferred_program(major: Option<Major>) -> Option<Program> {
+    match major {
+        Some(("Thiết kế vi mạch", _)) => Some(TALENT),
+        _ => None,
+    }
+}
 
 impl Faculty {
     pub(crate) fn offers(self, major: Option<Major>, program: Program) -> bool {
@@ -216,7 +227,8 @@ impl Studies {
         let normalized_key = normalize_program_key(&key);
         let mut program = PROGRAMS
             .into_iter()
-            .find(|p| p.key == normalized_key && faculty.offers(major, *p));
+            .find(|p| p.key == normalized_key && faculty.offers(major, *p))
+            .or_else(|| preferred_program(major));
         if program.is_none() {
             let available = faculty.available_programs(major);
             if available.len() == 1 {
@@ -229,11 +241,27 @@ impl Studies {
             program,
         }
     }
+    pub(crate) fn is_project(&self) -> bool {
+        matches!(self.program, Some(ENGLISH | ADVANCED))
+    }
+    pub(crate) fn term(&self, day: chrono::NaiveDate) -> (i32, u8) {
+        if self.is_project() {
+            project_term(day)
+        } else {
+            current_term(day)
+        }
+    }
     pub(crate) fn is_fit_ctda(&self) -> bool {
         is_fit_ctda(self.faculty, self.program)
     }
-    pub(crate) fn portal_supported(&self) -> bool {
-        !self.is_fit_ctda()
+    pub(crate) fn portal_file(&self) -> &'static str {
+        if !self.is_fit_ctda() {
+            "portal.json"
+        } else if self.program == Some(ADVANCED) {
+            "portal-apcs.json"
+        } else {
+            "portal-tcta.json"
+        }
     }
 }
 
@@ -343,6 +371,7 @@ pub(crate) fn active_courses(site: Site, client: &Client, token: &str) -> Result
     match site_data(site, client, token, true) {
         Ok(Value::Array(list)) if !list.is_empty() => Ok(Some(active_course_ids(
             &list,
+            Studies::saved().is_project(),
             chrono::Local::now().naive_local(),
         ))),
         Err(INVALID_TOKEN) => Err(INVALID_TOKEN),
@@ -352,13 +381,34 @@ pub(crate) fn active_courses(site: Site, client: &Client, token: &str) -> Result
 
 pub(crate) fn current_term(day: chrono::NaiveDate) -> (i32, u8) {
     use chrono::Datelike;
-    let y = day.year();
-    match day.month() {
-        9..=12 => (y, 1),
-        1 => (y - 1, 1),
-        2..=6 => (y - 1, 2),
-        _ => (y - 1, 3),
+    let start = |y| {
+        academic::starts(false, y).unwrap_or_else(|| {
+            [(9, 1), (2, 1), (7, 1)]
+                .map(|(m, d)| chrono::NaiveDate::from_ymd_opt(y + i32::from(m < 9), m, d).unwrap())
+        })
+    };
+    let year = day.year() - i32::from(day < start(day.year())[0]);
+    (year, start(year).partition_point(|&d| d <= day) as u8)
+}
+
+// Week 1 in the published CTĐA plans (shared by all faculties). Keep the
+// preceding term through its exam period. Approximate only unpublished years.
+fn project_starts(year: i32) -> [chrono::NaiveDate; 3] {
+    if let Some(dates) = academic::starts(true, year) {
+        return dates;
     }
+    let dates = match year {
+        2025 => [(10, 6), (1, 12), (5, 18)],
+        2026 => [(9, 28), (1, 4), (5, 10)],
+        _ => [(9, 28), (1, 8), (5, 15)],
+    };
+    dates.map(|(m, d)| chrono::NaiveDate::from_ymd_opt(year + i32::from(m < 9), m, d).unwrap())
+}
+pub(crate) fn project_term(day: chrono::NaiveDate) -> (i32, u8) {
+    use chrono::Datelike;
+    let year = day.year() - i32::from(day < project_starts(day.year())[0]);
+    let starts = project_starts(year);
+    (year, starts.partition_point(|&d| d <= day) as u8)
 }
 
 fn parse_academic_year_token(raw: &str) -> Option<i32> {
@@ -489,15 +539,29 @@ pub(crate) fn course_inactive(c: &Value, now_ts: i64) -> bool {
     end > 0 && end < now_ts - 14 * 86_400
 }
 
-pub(crate) fn active_course_ids(courses: &[Value], now: chrono::NaiveDateTime) -> Vec<u64> {
+pub(crate) fn active_course_ids(
+    courses: &[Value],
+    project: bool,
+    now: chrono::NaiveDateTime,
+) -> Vec<u64> {
     use chrono::Datelike;
     let now_ts = now
         .and_local_timezone(chrono::Local)
         .earliest()
         .map_or_else(|| now.and_utc().timestamp(), |dt| dt.timestamp());
-    let cur = current_term(now.date());
+    let cur = if project {
+        project_term(now.date())
+    } else {
+        current_term(now.date())
+    };
     let ord = |(y, hk): (i32, u8)| y * 3 + i32::from(hk);
-    let handover = matches!(now.date().month(), 9 | 2 | 7);
+    let handover = if let Some(starts) = academic::starts(project, cur.0) {
+        (now.date() - starts[cur.1 as usize - 1]).num_days() < 30
+    } else if project {
+        (now.date() - project_starts(cur.0)[cur.1 as usize - 1]).num_days() < 30
+    } else {
+        matches!(now.date().month(), 9 | 2 | 7)
+    };
     let mut ids = Vec::new();
     let mut all = Vec::new();
     for c in courses {
@@ -687,6 +751,27 @@ mod performance_tests {
         assert!(across_sites(&[], |s| s.key).is_empty());
     }
     #[test]
+    fn project_boundaries_are_shared_across_faculties() {
+        for (m, d, expected) in [
+            (1, 3, (2026, 1)),
+            (1, 4, (2026, 2)),
+            (5, 9, (2026, 2)),
+            (5, 10, (2026, 3)),
+        ] {
+            let day = chrono::NaiveDate::from_ymd_opt(2027, m, d).unwrap();
+            for faculty in [FACULTIES[0], FACULTIES[5]] {
+                let mut studies = Studies {
+                    faculty: Some(faculty),
+                    program: Some(ENGLISH),
+                    major: None,
+                };
+                assert_eq!(studies.term(day), expected);
+                studies.program = Some(STANDARD);
+                assert_eq!(studies.term(day), current_term(day));
+            }
+        }
+    }
+    #[test]
     fn course_term_and_active_course_filter() {
         use chrono::NaiveDate;
         use serde_json::json;
@@ -746,12 +831,15 @@ mod performance_tests {
             json!({"id": 12, "shortname": "MTH00001_2425_LOP", "startdate": now_ts - 30 * 86_400}),
         ];
         // Unlabeled courses stay synced for 210 days; a past academic year in the name does not.
-        assert_eq!(active_course_ids(&courses, now), vec![1, 4, 5, 7, 10, 11]);
+        assert_eq!(
+            active_course_ids(&courses, false, now),
+            vec![1, 4, 5, 7, 10, 11]
+        );
 
         let all_old: Vec<Value> = (1..=7)
             .map(|id| json!({"id": id, "shortname": "CQ2425HK1_OLD", "startdate": now_ts - (400 - id) * 86_400, "enddate": 0}))
             .collect();
-        assert_eq!(active_course_ids(&all_old, now), vec![7, 6, 5, 4, 3]);
+        assert_eq!(active_course_ids(&all_old, false, now), vec![7, 6, 5, 4, 3]);
     }
 
     #[test]

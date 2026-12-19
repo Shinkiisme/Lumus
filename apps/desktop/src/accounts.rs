@@ -123,6 +123,8 @@ fn purge_inner(choice: Choice) -> Result<()> {
         clear(config.join("exam-choices.json"))?;
         crate::mcp::Permissions::default().save()?;
         clear(data.join("portal.json"))?;
+        clear(data.join("portal-tcta.json"))?;
+        clear(data.join("portal-apcs.json"))?;
         // The Portal window's own browser profile, with its sign-in.
         match fs::remove_dir_all(data.join("portal-webview")) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),

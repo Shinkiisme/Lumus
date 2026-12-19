@@ -28,7 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
+import uniffi.lumus_core.LessonInfo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,13 +91,41 @@ fun now(): Long {
     return time
 }
 
+internal fun Deadline.completionKey() = "d:$site:$id"
+internal fun LessonInfo.completionKey() = "l:$start:$kind:$group:$name"
+
+@Composable
+internal fun CompletionTick(done: Boolean, description: String, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val circle = RoundedCornerShape(50)
+    Box(Modifier.size(44.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(
+            icon("done"), if (done) "Hoàn tác" else description,
+            Modifier.size(23.dp).background(if (done) primary else lumus.wash, circle)
+                .border(1.dp, if (done) primary else lumus.hairline, circle).padding(4.dp),
+            tint = if (done) MaterialTheme.colorScheme.onPrimary else primary,
+        )
+    }
+}
+
+@Composable
+private fun TaskTick(d: Deadline, model: LumusModel) {
+    val done = d.status == DeadlineStatus.SUBMITTED
+    CompletionTick(done, if (d.site == PERSONAL) "Đánh dấu đã xong" else "Đánh dấu đã nộp trong Lumus") {
+        if (d.site == PERSONAL) model.setDone(d.id, !done)
+        else model.markComplete(d.completionKey(), !done)
+    }
+}
+
 /** Moodle deadlines and personal tasks, as the desktop lists them together. */
 fun allDeadlines(ui: UiState, now: Long): List<Deadline> {
     val today = studyDay(now)
     val personal = ui.personal.mapNotNull(::asDeadline)
         // Finished tasks drop off once their study day ends, like the desktop's list.
-        .filter { it.due > now || (it.status != DeadlineStatus.SUBMITTED && studyDay(it.due) == today) }
-    return ui.agenda?.items.orEmpty() + personal
+        .filter { it.due > now || studyDay(it.due) == today }
+    return ui.agenda?.items.orEmpty().map {
+        if (it.completionKey() in ui.completed) it.copy(status = DeadlineStatus.SUBMITTED) else it
+    } + personal
 }
 
 internal fun pendingSignInSites(sites: List<SiteInfo>): List<SiteInfo> =
@@ -129,7 +157,13 @@ private fun LazyListScope.signIn(ui: UiState, model: LumusModel) {
 }
 
 fun openDeadline(model: LumusModel, d: Deadline) {
-    if (d.site == PERSONAL) model.editTask(d.id) else model.go(Screen.Detail(d))
+    if (d.site == PERSONAL) {
+        model.editTask(d.id)
+    } else {
+        // The detail view shows the real Courses status even after a local checkmark.
+        val original = model.ui.value.agenda?.items?.firstOrNull { it.site == d.site && it.id == d.id }
+        model.go(Screen.Detail(original ?: d))
+    }
 }
 
 /** The state worth a glance after a deadline's course; an open Moodle item says nothing. */
@@ -150,6 +184,7 @@ fun DeadlineRow(
     last: Boolean,
     above: String? = null,
     showCourse: Boolean = true,
+    manual: Boolean = false,
 ) {
     val done = d.status == DeadlineStatus.SUBMITTED
     val remain = remaining(d, now)
@@ -159,7 +194,7 @@ fun DeadlineRow(
         title = d.title,
         subtitle = listOfNotNull(d.course.takeIf { showCourse && it.isNotEmpty() }, statusNote(d).takeUnless { done }).joinToString(", "),
         note = nightNote(d.due),
-        remain = if (done) statusNote(d).orEmpty() else remain,
+        remain = if (manual) "Đã xong" else if (done) statusNote(d).orEmpty() else remain,
         pill = if (done) lumus.submitted else null,
         urgent = d.due <= now && !done,
         active = active,
@@ -167,8 +202,8 @@ fun DeadlineRow(
         first = first,
         last = last,
         onClick = { openDeadline(model, d) },
-        trailing = if (d.site == PERSONAL) {
-            { Checkbox(checked = done, onCheckedChange = { model.setDone(d.id, it) }) }
+        trailing = if (!done || manual || d.site == PERSONAL) {
+            { TaskTick(d, model) }
         } else {
             null
         },
@@ -280,9 +315,7 @@ private fun TodayDeadlineCardRow(d: Deadline, model: LumusModel, now: Long, acti
             else -> lumus.pending
         },
         onClick = { openDeadline(model, d) },
-        trailing = if (personal) {
-            { Checkbox(checked = done, onCheckedChange = { model.setDone(d.id, it) }) }
-        } else null,
+        trailing = { TaskTick(d, model) },
     )
 }
 
@@ -316,7 +349,9 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val tomorrow = today.plusDays(1)
     val studyToday = studyDay(now)
     val studyTomorrow = studyToday.plusDays(1)
-    val open = remember(ui.agenda, ui.personal, now) { allDeadlines(ui, now).filter { it.status != DeadlineStatus.SUBMITTED }.sortedBy { it.due } }
+    var showDone by rememberSaveable { mutableStateOf(false) }
+    val all = remember(ui.agenda, ui.personal, ui.completed, now) { allDeadlines(ui, now) }
+    val open = remember(all) { all.filter { it.status != DeadlineStatus.SUBMITTED }.sortedBy { it.due } }
     val dueToday = remember(open, studyToday) { open.filter { studyDay(it.due) == studyToday } }
     val dueTomorrow = remember(open, studyTomorrow) { open.filter { studyDay(it.due) == studyTomorrow } }
     val next = dueToday.firstOrNull { it.due > now }
@@ -328,8 +363,8 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val recent = remember(ui.inbox, since) { ui.inbox.items.filter { it.at >= since && it !in ui.inbox.read }.take(3) }
     fun lessonsOn(d: LocalDate) = ui.lessonsAhead.firstOrNull { it.date == d.toString() }?.lessons.orEmpty()
     // A lesson that has ended is no longer news.
-    val lessonsToday = remember(ui.lessonsAhead, today, now) { lessonsOn(today).filter { it.end > now } }
-    val lessonsTomorrow = remember(ui.lessonsAhead, tomorrow) { lessonsOn(tomorrow).filter { !it.off } }
+    val lessonsToday = remember(ui.lessonsAhead, today, now, ui.completed) { lessonsOn(today).filter { it.end > now && it.completionKey() !in ui.completed } }
+    val lessonsTomorrow = remember(ui.lessonsAhead, tomorrow, ui.completed) { lessonsOn(tomorrow).filter { !it.off && it.completionKey() !in ui.completed } }
     val google = remember(ui.google.events, today) { ui.google.events.filter { googleOn(it.start, it.end, today) } }
     val week = remember(open, exams, today) { weekAhead(open, exams, today) }
     val palette = remember(ui.todaySubjects) { subjectPalette(ui.todaySubjects) }
@@ -340,7 +375,28 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             item(key = "date") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Muted(longDay(today), Modifier.weight(1f))
+                    LButton("Đã xong", { showDone = !showDone }, kind = if (showDone) Kind.Tint else Kind.Quiet)
                     LButton("Lịch", { model.openWeek() }, kind = Kind.Tint, leading = icon("today"))
+                }
+            }
+            if (showDone) item("completed") {
+                val tasks = all.filter { it.status == DeadlineStatus.SUBMITTED }
+                val classes = (lessonsOn(today) + lessonsOn(tomorrow)).filter { it.completionKey() in ui.completed }
+                Column {
+                    if (tasks.isEmpty() && classes.isEmpty()) Muted("Chưa có mục nào đã xong.")
+                    tasks.forEach { d ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${shortDate(dayOf(d.due))} · ${d.title}", Modifier.weight(1f))
+                            if (d.site == PERSONAL || d.completionKey() in ui.completed) TaskTick(d, model)
+                            else Muted("Đã nộp")
+                        }
+                    }
+                    classes.forEach { l ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${shortDate(dayOf(l.start))} ${clockText(l.start)} · ${l.name}", Modifier.weight(1f))
+                            CompletionTick(true, "Đã kết thúc") { model.markComplete(l.completionKey(), false) }
+                        }
+                    }
                 }
             }
             if (free) item("free") {
@@ -397,7 +453,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (lessonsToday.isNotEmpty()) item("lessons") {
                 SectionHeader("Lịch học")
-                GroupOf(lessonsToday) { TodayLessonCardRow(it, now, palette) }
+                GroupOf(lessonsToday) { TodayLessonCardRow(it, now, palette) { model.markComplete(it.completionKey(), true) } }
             }
             if (showLessonsTomorrow || dueTomorrow.isNotEmpty() || examsTomorrow.isNotEmpty()) item("tomorrow") {
                 val personal = dueTomorrow.count { it.site == PERSONAL }
@@ -415,7 +471,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 Summary(summary.joinToString(", "))
                 if (showLessonsTomorrow) {
                     TomorrowLabel("Lịch học")
-                    GroupOf(lessonsTomorrow) { TodayLessonCardRow(it, now, palette) }
+                    GroupOf(lessonsTomorrow) { TodayLessonCardRow(it, now, palette) { model.markComplete(it.completionKey(), true) } }
                 }
                 if (dueTomorrow.isNotEmpty()) {
                     TomorrowLabel(heading)
@@ -468,13 +524,19 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     var grouped by remember { mutableStateOf(app.deadlineGrouped) }
     var status by remember { mutableStateOf(app.deadlineStatus) }
     val query = searchKey(ui.query.orEmpty())
-    val found = remember(ui.agenda, ui.personal, now, query) {
+    val found = remember(ui.agenda, ui.personal, ui.completed, now, query) {
         allDeadlines(ui, now).filter { query.isEmpty() || query in searchKey("${it.title} ${it.course}") }
     }
-    val list = remember(found, status, now) { sections(filterByStatus(found, status), now) }
+    val list = remember(found, status, now) {
+        val rows = if (status == null) found.filterNot { it.status == DeadlineStatus.SUBMITTED }
+            else filterByStatus(found, status)
+        sections(rows, now, includeDoneToday = status == StatusFilter.SUBMITTED)
+    }
     val flat = remember(list) { list.flatMap { it.items } }
     val groupedRows = remember(flat, grouped) { if (grouped) byCourse(flat) else emptyMap() }
-    val upcoming = remember(found, now) { found.filter { it.due > now } }
+    val upcoming = remember(found, now) {
+        found.filter { it.due > now || (it.status == DeadlineStatus.SUBMITTED && studyDay(it.due) == studyDay(now)) }
+    }
     val next = flat.firstOrNull { it.due > now && it.status != DeadlineStatus.SUBMITTED }
     val today = LocalDate.now()
     PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh() }, modifier = modifier) {
@@ -497,7 +559,7 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 item("course-${key.first}-${key.second}") { SectionHeader(if (key.first == PERSONAL) key.second else "${key.second} (${key.first.uppercase()})") }
                 itemsIndexed(rows, key = { _, d -> d.site + "-" + d.id }) { i, d ->
                     Box(Modifier.animateItem()) {
-                        DeadlineRow(d, model, now, d == next, i == 0, i == rows.lastIndex, shortDate(dayOf(d.due)), showCourse = false)
+                        DeadlineRow(d, model, now, d == next, i == 0, i == rows.lastIndex, shortDate(dayOf(d.due)), showCourse = false, manual = d.completionKey() in ui.completed)
                     }
                 }
             } else for (section in list) {
@@ -510,7 +572,7 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 itemsIndexed(section.items, key = { _, d -> d.site + "-" + d.id }) { i, d ->
                     Box(Modifier.animateItem()) {
                         DeadlineRow(
-                            d, model, now, d == next, i == 0, i == section.items.lastIndex,
+                            d, model, now, d == next, i == 0, i == section.items.lastIndex, manual = d.completionKey() in ui.completed,
                         )
                     }
                 }

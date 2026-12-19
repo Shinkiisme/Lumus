@@ -241,11 +241,13 @@ pub fn next_reminder_at(now: i64) -> Option<i64> {
         return None;
     }
     let tasks = if p.allows(Deadline, DueTask) {
+        let completed = crate::agenda::completed().unwrap_or_default();
         let mut tasks: Vec<i64> = crate::api::cached_deadlines()
             .map(|d| {
                 d.items
                     .into_iter()
                     .filter(|i| !matches!(i.status, crate::api::DeadlineStatus::Submitted))
+                    .filter(|i| !completed.contains(&format!("d:{}:{}", i.site, i.id)))
                     .map(|i| i.due)
                     .collect()
             })

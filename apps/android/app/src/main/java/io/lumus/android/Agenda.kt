@@ -70,9 +70,11 @@ fun statusText(s: DeadlineStatus): String = when (s) {
     DeadlineStatus.UNKNOWN -> "Cần kiểm tra"
 }
 
-fun sections(items: List<Deadline>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Section> {
+fun sections(items: List<Deadline>, now: Long, zone: ZoneId = ZoneId.systemDefault(), includeDoneToday: Boolean = false): List<Section> {
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    val coming = items.filter { it.due > now }.groupBy {
+    val coming = items.filter {
+        it.due > now || (includeDoneToday && it.status == DeadlineStatus.SUBMITTED && studyDay(it.due, zone) == studyDay(now, zone))
+    }.groupBy {
         Instant.ofEpochSecond(it.due).atZone(zone).toLocalDate()
     }
     val result = mutableListOf<Section>()

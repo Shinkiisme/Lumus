@@ -1,0 +1,62 @@
+name: Academic catalog
+
+on:
+  schedule:
+    - cron: '17 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: academic-catalog
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr
+      - run: python3 -B -m unittest discover -s scripts -p test_academic.py
+      - run: python3 -B scripts/academic.py
+        env:
+          OMP_THREAD_LIMIT: '1'
+      - id: diff
+        run: |
+          if ! git diff --quiet -- apps/desktop/src/academic.json; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.diff.outputs.changed == 'true'
+        run: cargo test --locked --manifest-path apps/android/core/Cargo.toml --lib academic::tests
+      - if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: catalog
+          path: apps/desktop/src/academic.json
+          retention-days: 1
+  publish:
+    needs: scan
+    if: needs.scan.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: catalog
+          path: ${{ runner.temp }}/catalog
+      - name: Publish only the validated snapshot
+        run: |
+          cp "$RUNNER_TEMP/catalog/academic.json" apps/desktop/src/academic.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- apps/desktop/src/academic.json
+          git commit -m 'Refresh public academic catalog'
+          git push origin HEAD:main

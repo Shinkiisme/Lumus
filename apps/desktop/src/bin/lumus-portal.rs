@@ -62,7 +62,14 @@ fn main() {
         eprintln!("usage: lumus-portal <profile-dir> <yy-yy/n>...");
         std::process::exit(2);
     };
-    if terms.is_empty() || !terms.iter().all(|t| term(t)) {
+    let ctda = terms.len() == 2 && terms[0] == "ctda" && (terms[1].is_empty() || term(&terms[1]));
+    let host = if ctda {
+        "portal.ctdb.hcmus.edu.vn"
+    } else {
+        HOST
+    };
+    let start = if ctda { "Login?returnurl=%2f" } else { "" };
+    if !ctda && (terms.is_empty() || !terms.iter().all(|t| term(t))) {
         std::process::exit(2);
     }
     let event_loop = EventLoopBuilder::<String>::with_user_event().build();
@@ -74,14 +81,18 @@ fn main() {
         .expect("window");
     let mut context = WebContext::new(Some(profile.into()));
     let builder = WebViewBuilder::new_with_web_context(&mut context)
-        .with_url(format!("https://{HOST}/"))
-        .with_initialization_script(script().replace("__TERMS__", &format!("{terms:?}")))
+        .with_url(format!("https://{host}/{start}"))
+        .with_initialization_script(if ctda {
+            include_str!("ctda.js").replace("__CURRENT__", &terms[1])
+        } else {
+            script().replace("__TERMS__", &format!("{terms:?}"))
+        })
         .with_navigation_handler(|url| allowed_portal_url(&url))
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |request| {
             let uri = request.uri();
             if uri.scheme_str() == Some("https")
-                && uri.host() == Some(HOST)
+                && uri.host() == Some(host)
                 && request.body().len() <= LIMIT
             {
                 let _ = proxy.send_event(request.into_body());

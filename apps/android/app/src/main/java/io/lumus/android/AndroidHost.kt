@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -102,6 +103,7 @@ class AndroidHost(context: Context) : Host {
     }
 
     // Rust serializes PDF sessions and closes each one even on cancellation.
+    private var image: Bitmap? = null
     private var renderer: PdfRenderer? = null
     private var pdfFd: ParcelFileDescriptor? = null
     private var engine: TessBaseAPI? = null
@@ -113,6 +115,8 @@ class AndroidHost(context: Context) : Host {
     override fun closePdf() {
         engine?.recycle()
         engine = null
+        image?.recycle()
+        image = null
         renderer?.close()
         renderer = null
         runCatching { pdfFd?.close() }
@@ -121,6 +125,26 @@ class AndroidHost(context: Context) : Host {
 
     override fun pdfText(pdf: ByteArray, pages: UInt): String? = try {
         closePdf()
+        if (pages == 0u) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(pdf, 0, pdf.size, bounds)
+            val options = BitmapFactory.Options()
+            while (maxOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 3508) {
+                options.inSampleSize *= 2
+            }
+            image = BitmapFactory.decodeByteArray(pdf, 0, pdf.size, options)
+            image?.let { "\u000c" }
+        } else {
+            renderPdf(pdf, pages)
+        }
+    } catch (e: OutOfMemoryError) {
+        null
+    } catch (e: Exception) {
+        Log.w(TAG, "Attachment not readable", e)
+        null
+    }
+
+    private fun renderPdf(pdf: ByteArray, pages: UInt): String {
         val file = File.createTempFile("attachment", ".pdf", app.cacheDir)
         var fd: ParcelFileDescriptor? = null
         val doc = try {
@@ -136,7 +160,7 @@ class AndroidHost(context: Context) : Host {
         }
         pdfFd = fd
         renderer = doc
-        (0 until minOf(doc.pageCount, pages.toInt())).joinToString("") { i ->
+        return (0 until minOf(doc.pageCount, pages.toInt())).joinToString("") { i ->
             val text = if (Build.VERSION.SDK_INT >= 35) {
                 doc.openPage(i).use { page -> page.textContents.joinToString("\n") { it.text } }
             } else {
@@ -144,15 +168,10 @@ class AndroidHost(context: Context) : Host {
             }
             text + "\u000c"
         }
-    } catch (e: Exception) {
-        Log.w(TAG, "PDF not readable", e)
-        null
     }
 
     override fun ocrPage(page: UInt, data: String): String? {
-        val doc = renderer ?: return null
-        val index = page.toInt() - 1
-        if (index !in 0 until doc.pageCount) return null
+
         return try {
             val tess = engine ?: TessBaseAPI().also {
                 engine = it
@@ -162,6 +181,13 @@ class AndroidHost(context: Context) : Host {
                     return null
                 }
             }
+            image?.let {
+                tess.setImage(it)
+                return tess.getUTF8Text()
+            }
+            val doc = renderer ?: return null
+            val index = page.toInt() - 1
+            if (index !in 0 until doc.pageCount) return null
             doc.openPage(index).use { p ->
                 val scale = 3508f / maxOf(p.width, p.height).coerceAtLeast(1)
                 val w = (p.width * scale).toInt().coerceAtLeast(1)

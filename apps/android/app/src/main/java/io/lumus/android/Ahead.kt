@@ -29,7 +29,7 @@ fun bucket(d: Deadline): StatusFilter = when (d.status) {
 fun StatusFilter.label(personal: Boolean): String = when (this) {
     StatusFilter.OPEN -> if (personal) "Cần làm" else "Chưa nộp"
     StatusFilter.DRAFT -> "Bản nháp"
-    StatusFilter.SUBMITTED -> if (personal) "Đã xong" else "Đã nộp"
+    StatusFilter.SUBMITTED -> "Đã xong"
     StatusFilter.UNKNOWN -> "Cần kiểm tra"
 }
 

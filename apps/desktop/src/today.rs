@@ -18,7 +18,9 @@ fn study_day(at: NaiveDateTime) -> NaiveDate {
 }
 
 pub(super) fn keep(item: &Item, now: NaiveDateTime) -> bool {
-    item.due > now || (item.status != Status::Submitted && study_day(item.due) == study_day(now))
+    item.due > now
+        || ((item.site == agenda::PERSONAL || item.status != Status::Submitted)
+            && study_day(item.due) == study_day(now))
 }
 #[derive(Default)]
 pub(super) struct Plan<'a> {
@@ -91,7 +93,8 @@ impl App {
         let plan = plan_with(
             self.items
                 .iter()
-                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site)),
+                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
+                .filter(|i| !self.completed.contains(&i.completion_key())),
             &self.notices,
             &self.read,
             now,
@@ -104,13 +107,15 @@ impl App {
         let lessons: Vec<_> = self
             .lessons_on(cal_day)
             .into_iter()
-            .filter(|l| cal_day.and_time(l.end) > now)
+            .filter(|l| {
+                cal_day.and_time(l.end) > now && !self.completed.contains(&lesson_key(cal_day, l))
+            })
             .collect();
         let held = lessons.iter().filter(|l| !l.off).count();
         let tomorrow_lessons: Vec<_> = self
             .lessons_on(next_cal_day)
             .into_iter()
-            .filter(|l| !l.off)
+            .filter(|l| !l.off && !self.completed.contains(&lesson_key(next_cal_day, l)))
             .collect();
         let free = plan.today.is_empty() && lessons.is_empty() && exams_today.is_empty();
         let palette = self.subject_palette(
@@ -157,6 +162,12 @@ impl App {
                 .width(Fill)
         ]
         .align_y(Center);
+        head_row = head_row.spacing(6).push(filter_button(
+            p,
+            "Đã xong".into(),
+            self.show_done,
+            Msg::ShowDone,
+        ));
         if self.width < 940. {
             head_row = head_row.push(
                 p.btn(
@@ -172,6 +183,65 @@ impl App {
             );
         }
         let mut page = column![container(head_row).center_y(48)].width(Fill);
+        if self.show_done {
+            let mut done = Vec::<El>::new();
+            for i in self
+                .items
+                .iter()
+                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
+            {
+                let manual = self.completed.contains(&i.completion_key());
+                if manual || i.status == Status::Submitted {
+                    done.push(
+                        row![
+                            label(
+                                format!("{} · {}", i.due.format("%d/%m"), i.title),
+                                14,
+                                p.ink
+                            )
+                            .width(Fill),
+                            task_tick(p, i, manual)
+                        ]
+                        .align_y(Center)
+                        .into(),
+                    );
+                }
+            }
+            for day in [cal_day, next_cal_day] {
+                for l in self.lessons_on(day) {
+                    let key = lesson_key(day, &l);
+                    if self.completed.contains(&key) {
+                        done.push(
+                            row![
+                                label(
+                                    format!(
+                                        "{} {} · {}",
+                                        day.format("%d/%m"),
+                                        l.start.format("%H:%M"),
+                                        l.name
+                                    ),
+                                    14,
+                                    p.ink
+                                )
+                                .width(Fill),
+                                completion_tick(p, true, Msg::Complete(key, false), "Hoàn tác")
+                            ]
+                            .align_y(Center)
+                            .into(),
+                        );
+                    }
+                }
+            }
+            if done.is_empty() {
+                done.push(label("Chưa có mục nào đã xong.", 14, p.muted).into());
+            }
+            page = page.push(
+                container(column(done).spacing(4))
+                    .padding(10)
+                    .width(Fill)
+                    .style(move |_| panel(p.paper, 12)),
+            );
+        }
         page = if free {
             page.push(
                 container(
@@ -490,7 +560,8 @@ impl App {
         let ahead = upcoming(
             self.items
                 .iter()
-                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site)),
+                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
+                .filter(|i| !self.completed.contains(&i.completion_key())),
             now,
         );
         let exam = (2..=14)
@@ -572,6 +643,10 @@ fn pill(text: impl Into<String>, ink: Color, bg: Color) -> El<'static> {
         .into()
 }
 
+fn lesson_key(day: NaiveDate, l: &adjust::Lesson<'_>) -> String {
+    format!("l:{day}:{}:{}:{}:{}", l.start, l.kind, l.group, l.name)
+}
+
 fn lesson_row<'a>(
     p: Colors,
     c: &adjust::Lesson<'a>,
@@ -612,7 +687,13 @@ fn lesson_row<'a>(
         (!room.is_empty()).then(|| container(label(room, 13, ink).font(BOLD))
             .padding([4, 9])
             .style(move |_| panel(p.paper.scale_alpha(p.ink.a), 12)
-                .border(border::rounded(12).width(1).color(p.line))))
+                .border(border::rounded(12).width(1).color(p.line)))),
+        (!c.off).then(|| completion_tick(
+            p,
+            false,
+            Msg::Complete(lesson_key(day, c), true),
+            "Đánh dấu đã kết thúc"
+        ))
     ]
     .spacing(10)
     .align_y(Center);
@@ -688,21 +769,21 @@ fn today_task_row<'a>(
         };
         pill(text, ink.scale_alpha(p.ink.a), bg.scale_alpha(p.ink.a))
     };
-    p.settings_btn(
-        row![
-            time,
-            container(planner::Mark::due(i).view(p)).center_x(14),
-            info,
-            countdown,
-            icon("right", 15, p.muted)
-        ]
-        .spacing(10)
-        .align_y(Center),
-        Msg::Detail(i.key()),
-    )
-    .width(Fill)
-    .padding(row_padding(13., 14., p.ink.a))
-    .into()
+    let details = p
+        .settings_btn(
+            row![
+                time,
+                container(planner::Mark::due(i).view(p)).center_x(14),
+                info,
+                countdown
+            ]
+            .spacing(10)
+            .align_y(Center),
+            Msg::Detail(i.key()),
+        )
+        .width(Fill)
+        .padding(row_padding(13., 14., p.ink.a));
+    row![details, task_tick(p, i, false)].align_y(Center).into()
 }
 
 fn today_exam_row<'a>(
@@ -830,6 +911,25 @@ mod tests {
         assert_eq!(text("2026-12-02 13:30", Status::Open), "Còn 26 giờ");
         assert_eq!(text("2026-12-03 12:00", Status::Open), "Còn 2 ngày");
         assert_eq!(text("2026-12-04 01:00", Status::Open), "Còn 2 ngày");
+    }
+
+    #[test]
+    fn completing_one_lesson_does_not_hide_another_session() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+        let mut l = adjust::Lesson {
+            name: "Toán",
+            group: "A",
+            kind: "LT",
+            room: "",
+            start: "07:30:00".parse().unwrap(),
+            end: "09:00:00".parse().unwrap(),
+            off: false,
+            note: None,
+        };
+        let key = lesson_key(day, &l);
+        assert_ne!(key, lesson_key(day + chrono::Days::new(7), &l));
+        l.kind = "TH";
+        assert_ne!(key, lesson_key(day, &l));
     }
 
     #[test]

@@ -31,6 +31,8 @@ jobs:
           LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Build app and disk image
         run: ./macos/bundle.sh
+      - name: Test DMG installation and rollback in a temporary directory
+        run: cargo +stable test --locked --bin lumus macos_dmg_replacement -- --ignored
       - name: Smoke test
         run: |
           app=target/macos/Lumus.app

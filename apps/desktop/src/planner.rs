@@ -809,13 +809,7 @@ impl App {
             let personal = due.iter().filter(|i| i.site == agenda::PERSONAL).count();
             let mut summary = day_summary(lessons, due.len() - personal, exams, personal + google);
             if summary.is_empty() {
-                summary = if !self.preview && !self.studies.portal_supported() {
-                    "Portal CTĐA chưa hỗ trợ · mở TKB (PDF) để xem lịch học".into()
-                } else {
-                    "Tuần này chưa có việc nào".into()
-                };
-            } else if lessons == 0 && !self.preview && !self.studies.portal_supported() {
-                summary.push_str(" · Portal CTĐA chưa hỗ trợ");
+                summary = "Tuần này chưa có việc nào".into();
             }
             (format!("Tuần {}", week_title(days[0])), summary)
         } else {
@@ -859,7 +853,7 @@ impl App {
             p.square("right", Msg::Shift(1)),
             if week { "Tuần sau" } else { "Tháng sau" },
         );
-        let ctda_btn = (!self.preview && !self.studies.portal_supported()).then(|| {
+        let ctda_btn = (!self.preview && self.studies.is_fit_ctda()).then(|| {
             p.text_action(
                 row![label("TKB (PDF)", 14, p.blue), icon("file", 14, p.blue)]
                     .spacing(4)

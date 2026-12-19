@@ -330,11 +330,17 @@ impl App {
     }
     // Moves a task's deadline and saves the list; false when it could not be saved.
     pub(super) fn move_due(&mut self, id: u64, due: &str) -> bool {
+        self.update_task(id, |e| due.clone_into(&mut e.due))
+    }
+    pub(super) fn finish_task(&mut self, id: u64, done: bool) -> bool {
+        self.update_task(id, |e| e.done = done)
+    }
+    fn update_task(&mut self, id: u64, edit: impl FnOnce(&mut Entry)) -> bool {
         if self.preview {
             let Some(e) = self.personal.iter_mut().find(|e| e.id == id) else {
                 return false;
             };
-            due.clone_into(&mut e.due);
+            edit(e);
             self.personal_items();
             return true;
         }
@@ -350,7 +356,7 @@ impl App {
         let Some(e) = entries.iter_mut().find(|e| e.id == id) else {
             return false;
         };
-        due.clone_into(&mut e.due);
+        edit(e);
         if fs::create_dir_all(platform::data_dir()).is_err()
             || reminders::save(&path(), &serde_json::to_vec(&entries).unwrap()).is_err()
         {

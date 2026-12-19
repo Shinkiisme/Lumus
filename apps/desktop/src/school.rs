@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 const ERROR: &str = "Chưa tải được PDF. Thử lại.";
 const LIMIT: u64 = 32 * 1024 * 1024;
+const CURRICULUM_LIMIT: u64 = 96 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(super) enum Kind {
@@ -79,6 +80,15 @@ impl Cache {
     }
 }
 
+pub(super) fn timetable(studies: &crate::Studies, refresh: bool) -> Option<PathBuf> {
+    let doc = Timetable.document(studies, None).ok()?;
+    let dir = folder();
+    if refresh || !doc.path(&dir).is_file() {
+        let _ = doc.refresh(&dir, !refresh);
+    }
+    let path = doc.path(&dir);
+    path.is_file().then_some(path)
+}
 fn folder() -> PathBuf {
     platform::data_dir().join("school")
 }
@@ -94,6 +104,15 @@ impl Document {
     fn path(self, dir: &Path) -> PathBuf {
         self.kind.file(dir, &self.key())
     }
+    // Physics publishes this curriculum as a web page, not a downloadable file.
+    fn web_page(self) -> Option<&'static str> {
+        match (self.kind, self.faculty, self.program, self.intake) {
+            (Curriculum, "vatly", "tcta", Some(("Vật lý học", 2024))) => Some(
+                "https://phys.hcmus.edu.vn/vi/chuong-trinh-dao-tao-nganh-vat-ly-hoc-chuong-trinh-tang-cuong-tieng-anh-nam-2024",
+            ),
+            _ => None,
+        }
+    }
     fn url(self) -> Result<String> {
         match self.kind {
             Plan => exams::plan_link(self.faculty, self.program),
@@ -105,6 +124,9 @@ impl Document {
         .ok_or(ERROR)
     }
     fn refresh(self, dir: &Path, use_cache: bool) -> Result<()> {
+        if self.web_page().is_some() {
+            return Ok(());
+        }
         let meta = dir.join(format!("{}.json", self.kind.name()));
         let path = self.path(dir);
         let cached = path.is_file();
@@ -119,7 +141,33 @@ impl Document {
         {
             return Ok(());
         }
-        self.fetch(dir, self.url()?)
+        let url = self.url().ok();
+        if let Some(primary) = &url
+            && self.fetch(dir, primary.clone()).is_ok()
+        {
+            return Ok(());
+        }
+        // A current index can still point at a removed or non-PDF attachment.
+        let fallback = match self.kind {
+            Curriculum => self
+                .intake
+                .and_then(|(major, year)| exams::faculty_curriculum(major, self.program, year)),
+            Plan => {
+                let day = chrono::Local::now().date_naive();
+                let project = matches!(self.program, "tcta" | "tientien");
+                let year = if project {
+                    crate::project_term(day).0
+                } else {
+                    crate::current_term(day).0
+                };
+                crate::academic::plan(project, year).and_then(|u| news::pdf::target(&u))
+            }
+            Timetable => None,
+        };
+        self.fetch(
+            dir,
+            fallback.filter(|u| Some(u) != url.as_ref()).ok_or(ERROR)?,
+        )
     }
 
     fn fetch(self, dir: &Path, url: String) -> Result<()> {
@@ -185,13 +233,21 @@ impl Document {
             etag: get(ETAG),
             modified: get(LAST_MODIFIED),
         };
-        let bytes = news::pdf::read_pdf(response, LIMIT).ok_or(ERROR)?;
+        let limit = if self.kind == Curriculum {
+            CURRICULUM_LIMIT
+        } else {
+            LIMIT
+        };
+        if response.content_length().is_some_and(|n| n > limit) {
+            return Err(ERROR);
+        }
+        fs::create_dir_all(dir).map_err(|_| ERROR)?;
+        let staged = stage(&path, response, limit)?;
         let stopped = exams::STOPPED.lock().unwrap_or_else(|e| e.into_inner());
         if *stopped {
             return Err(ERROR);
         }
-        fs::create_dir_all(dir).map_err(|_| ERROR)?;
-        replace(&path, &bytes)?;
+        staged.install(&path)?;
         reminders::save(&meta, &serde_json::to_vec(&cache).map_err(|_| ERROR)?)?;
         if let Some(old) = previous
             && old.profile != cache.profile
@@ -202,17 +258,76 @@ impl Document {
     }
 }
 
-fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
-    if !bytes.starts_with(b"%PDF-")
-        || !bytes.trim_ascii_end().ends_with(b"%%EOF")
-        || !bytes.windows(9).rev().take(1024).any(|s| s == b"startxref")
+// Scanned curricula can exceed 85 MiB. Stream to a sibling file under
+// the school lock, leaving the last good document intact on interruption.
+struct Staged(PathBuf);
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+impl Staged {
+    fn install(self, path: &Path) -> Result<()> {
+        use std::io::BufRead;
+        if let Ok(old) = fs::File::open(path) {
+            let mut a = std::io::BufReader::new(old);
+            let mut b = std::io::BufReader::new(fs::File::open(&self.0).map_err(|_| ERROR)?);
+            loop {
+                let x = a.fill_buf().map_err(|_| ERROR)?;
+                let y = b.fill_buf().map_err(|_| ERROR)?;
+                if x != y {
+                    break;
+                }
+                if x.is_empty() {
+                    return Ok(());
+                }
+                let n = x.len();
+                a.consume(n);
+                b.consume(n);
+            }
+        }
+        fs::rename(&self.0, path).map_err(|_| ERROR)
+    }
+}
+fn stage(path: &Path, input: impl std::io::Read, limit: u64) -> Result<Staged> {
+    use std::io::{Read, Seek, SeekFrom};
+    let temp = path.with_extension(format!(
+        "{}.{}.part",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    ));
+    let output = fs::File::options()
+        .create_new(true)
+        .read(true)
+        .write(true)
+        .open(&temp)
+        .map_err(|_| ERROR)?;
+    let staged = Staged(temp);
+    let mut file = output;
+    let size = std::io::copy(&mut input.take(limit + 1), &mut file).map_err(|_| ERROR)?;
+    if size > limit {
+        return Err(ERROR);
+    }
+    let mut header = [0; 5];
+    file.rewind()
+        .and_then(|_| file.read_exact(&mut header))
+        .map_err(|_| ERROR)?;
+    let mut tail = Vec::new();
+    file.seek(SeekFrom::Start(size.saturating_sub(1032)))
+        .and_then(|_| file.read_to_end(&mut tail))
+        .map_err(|_| ERROR)?;
+    if &header != b"%PDF-"
+        || !tail.trim_ascii_end().ends_with(b"%%EOF")
+        || !tail.windows(9).any(|w| w == b"startxref")
     {
         return Err(ERROR);
     }
-    if fs::read(path).is_ok_and(|existing| existing == bytes) {
-        return Ok(());
-    }
-    reminders::save(path, bytes)
+    file.sync_all().map_err(|_| ERROR)?;
+    Ok(staged)
+}
+#[cfg(test)]
+fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
+    stage(path, bytes, LIMIT)?.install(path)
 }
 
 pub(crate) fn background(studies: &crate::Studies) {
@@ -250,6 +365,9 @@ impl App {
             Ok(d) => d,
             Err(e) => return e,
         };
+        if doc.web_page().is_some() {
+            return "Mở trang khoa";
+        }
         let state = &self.school[kind as usize];
         if let Some(e) = state.error {
             return e;
@@ -282,6 +400,9 @@ impl App {
         let Ok(doc) = self.document(kind) else {
             return Task::none();
         };
+        if doc.web_page().is_some() {
+            return Task::none();
+        }
         let state = &mut self.school[kind as usize];
         if state.loading.is_some() {
             return Task::none();
@@ -313,6 +434,9 @@ impl App {
                 let Ok(doc) = self.document(kind) else {
                     return Task::none();
                 };
+                if let Some(url) = doc.web_page() {
+                    return self.update(Msg::Open(url.into()));
+                }
                 let path = doc.path(&folder());
                 let state = &mut self.school[kind as usize];
                 if !path.is_file() {
@@ -395,6 +519,21 @@ mod tests {
         assert!(!cache.matches(&headers, 12));
     }
     #[test]
+    fn physics_web_curriculum_is_specific_to_2024_english() {
+        let mut doc = Document {
+            kind: Curriculum,
+            faculty: "vatly",
+            program: "tcta",
+            intake: Some(("Vật lý học", 2024)),
+        };
+        assert!(doc.web_page().is_some());
+        doc.program = "chuan";
+        assert!(doc.web_page().is_none());
+        doc.program = "tcta";
+        doc.intake = Some(("Vật lý học", 2025));
+        assert!(doc.web_page().is_none());
+    }
+    #[test]
     fn replaces_only_complete_pdfs() {
         let dir = scratch();
         let doc = Document {
@@ -406,6 +545,7 @@ mod tests {
         let path = doc.path(&dir);
         let first = b"%PDF-1.4\nxref\nstartxref\n9\n%%EOF\n";
         let next = b"%PDF-1.7\nxref\nstartxref\n9\n%%EOF";
+        assert!(stage(&path, first.as_slice(), 10).is_err());
         replace(&path, first).unwrap();
         assert!(doc.fetch(&dir, "http://127.0.0.1:0/".into()).is_err());
         assert_eq!(fs::read(&path).unwrap(), first);
@@ -423,6 +563,34 @@ mod tests {
         fs::remove_file(path).unwrap();
         fs::remove_dir(&dir).unwrap();
         let _ = fs::remove_file(dir.with_extension("lock"));
+    }
+    #[test]
+    #[ignore = "checks public faculty sources including a large scan"]
+    fn live_faculty_curricula() {
+        let dir = scratch();
+        for (faculty, program, major, year) in [
+            ("toan", "chuan", "Toán tin", 2026),
+            ("sinh", "tcta", "Công nghệ sinh học", 2023),
+            ("vatlieu", "tainang", "Công nghệ vật liệu", 2026),
+            ("dtvt", "tcta", "Kỹ thuật điện tử – viễn thông", 2026),
+            ("hoa", "tcta", "Hóa học", 2025),
+            ("moitruong", "tcta", "Khoa học môi trường", 2025),
+        ] {
+            let doc = Document {
+                kind: Curriculum,
+                faculty,
+                program,
+                intake: Some((major, year)),
+            };
+            doc.refresh(&dir, false)
+                .unwrap_or_else(|err| panic!("{major} {year} {err}"));
+            let len = fs::metadata(doc.path(&dir)).unwrap().len();
+            println!("{major} {year} {len}");
+            if faculty == "moitruong" {
+                assert!(len > LIMIT);
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     #[ignore = "downloads public PDFs to an isolated temporary directory"]
@@ -478,6 +646,9 @@ fn mobile_pdf(kind: Kind) -> std::result::Result<String, crate::api::LumusError>
         None
     };
     let doc = kind.document(&studies, year)?;
+    if let Some(url) = doc.web_page() {
+        return Ok(url.into());
+    }
     let dir = folder();
     let path = doc.path(&dir);
     if let Err(error) = doc.refresh(&dir, true)

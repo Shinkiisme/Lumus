@@ -1,11 +1,12 @@
 [package]
 name = "lumus"
-version = "0.8.2"
+version = "0.9.0"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
 
 [dependencies]
+pdf-extract = "0.12.1"
 getrandom = "0.4"
 sha2 = "0.10"
 rfd = "0.15"

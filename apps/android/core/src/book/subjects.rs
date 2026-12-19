@@ -114,7 +114,7 @@ pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
                 saved: data.local.iter().filter(|r| r.subject.same(s)).count() as u32,
             })
             .collect(),
-        current: term_name(Some(portal::terms(Local::now().date_naive())[0])),
+        current: term_name(Some(studies.term(Local::now().date_naive()))),
         errors: data.errors.clone(),
     };
     let mut book = guard();

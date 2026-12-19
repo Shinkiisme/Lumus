@@ -15,6 +15,7 @@ path = "uniffi-bindgen.rs"
 required-features = ["uniffi/cli"]
 
 [dependencies]
+pdf-extract = "0.12.1"
 base64 = "0.22"
 calamine = { version = "0.40", features = ["dates"] }
 chrono = { version = "0.4", features = ["serde"] }

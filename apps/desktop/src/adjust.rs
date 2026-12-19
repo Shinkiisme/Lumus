@@ -162,7 +162,7 @@ fn dates(folded: &str, posted: NaiveDate) -> Vec<NaiveDate> {
     dated(folded, posted).into_iter().map(|d| d.2).collect()
 }
 // The same, with where each is written.
-fn dated(folded: &str, posted: NaiveDate) -> Vec<(usize, usize, NaiveDate)> {
+pub(super) fn dated(folded: &str, posted: NaiveDate) -> Vec<(usize, usize, NaiveDate)> {
     let mut found: Vec<(usize, usize, NaiveDate)> = vec![];
     for c in DATE.captures_iter(folded) {
         let whole = c.get(0).unwrap();
@@ -360,7 +360,11 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
             }
         }
     }
-    found.extend(exams(source, classes));
+    if let [code] = in_post.as_slice()
+        && let Some(class) = classes.iter().find(|c| c.code == *code)
+    {
+        found.extend(exams(source, class));
+    }
     found
 }
 
@@ -387,19 +391,7 @@ const EXAM: [(&str, &str); 16] = [
 const HAND_IN: [&str; 4] = ["han nop", "nop bai", "deadline", "nop truoc"];
 // Exams a lecturer announces in their course forum. Each line with a day and a time is one sitting;
 // a post with only one applies on its own, one with several (one per group) waits for the student.
-fn exams(source: &Source, classes: &[Class]) -> Vec<Adjust> {
-    let Some(course) = source.course else {
-        return vec![];
-    };
-    let course = normalize(course);
-    let own: Vec<&Class> = classes
-        .iter()
-        .filter(|c| course.contains(&c.code.to_lowercase()) || course.contains(&normalize(&c.name)))
-        .collect();
-    // A forum shared by two of the student's courses cannot say whose exam it is.
-    let Some(class) = own.first().filter(|c| own.iter().all(|o| o.code == c.code)) else {
-        return vec![];
-    };
+fn exams(source: &Source, class: &Class) -> Vec<Adjust> {
     let (_, title) = fold(source.title);
     let (_, text) = fold(source.text);
     let Some((word, name)) = EXAM
@@ -409,9 +401,36 @@ fn exams(source: &Source, classes: &[Class]) -> Vec<Adjust> {
     else {
         return vec![];
     };
+    let cancelled = |s: &str| {
+        [
+            "huy lich thi",
+            "huy ca thi",
+            "khong thi",
+            "hoan thi",
+            "khong to chuc thi",
+        ]
+        .iter()
+        .any(|v| s.contains(v))
+    };
+    if cancelled(&title)
+        || (source.course.is_none()
+            && !matches!(
+                *name,
+                "Vấn đáp" | "Thi thực hành" | "Bảo vệ đồ án" | "Seminar" | "Thuyết trình"
+            ))
+    {
+        return vec![];
+    }
     let mut found: Vec<Adjust> = vec![];
     for line in source.text.split(['\n', ';']).flat_map(|l| l.split(". ")) {
         let (original, folded) = fold(line);
+        if cancelled(&folded)
+            || (source.course.is_none()
+                && !line.contains(&class.code)
+                && !source.title.contains(&class.code))
+        {
+            continue;
+        }
         let named = EXAM.iter().any(|(w, _)| folded.contains(w));
         let lesson = [&OFF[..], &MAKEUP, &ROOM, &ONLINE]
             .concat()
@@ -450,7 +469,10 @@ fn exams(source: &Source, classes: &[Class]) -> Vec<Adjust> {
                 quote: clip_quote(line),
                 link: source.link.into(),
                 // Applies alone only when the title or the line itself says it is an exam.
-                auto: named || title.contains(word),
+                auto: source.course.is_some()
+                    && (named || title.contains(word))
+                    && !folded.contains("nhom ")
+                    && !folded.contains(" sang "),
                 state: State::Pending,
                 task: 0,
                 before: String::new(),
@@ -465,7 +487,7 @@ fn exams(source: &Source, classes: &[Class]) -> Vec<Adjust> {
     }
     found
 }
-fn clock(folded: &str) -> Option<NaiveTime> {
+pub(super) fn clock(folded: &str) -> Option<NaiveTime> {
     let c = CLOCK.captures(folded)?;
     let minute = c
         .get(2)
@@ -887,8 +909,9 @@ fn discover<'a>(
     tasks: impl IntoIterator<Item = (u64, &'a str, &'a str, &'a str, &'a str)>,
     now: NaiveDateTime,
     scanned: &mut std::collections::HashSet<String>,
-) -> Vec<Adjust> {
+) -> (Vec<Adjust>, BTreeSet<String>) {
     use crate::alerts::Flag::*;
+    let mut edited = BTreeSet::new();
 
     // The group switch turns off both readers.
     let lessons = prefs.has(Lessons);
@@ -897,9 +920,19 @@ fn discover<'a>(
     let mut sources = vec![];
     // While reading is off, nothing is marked read, so turning it on reads what came meanwhile.
     if lessons {
+        let mut latest = BTreeSet::new();
         for (at, kind, body, link, content) in notices {
-            if kind != "Bài mới trên diễn đàn" || scanned.contains(link) {
+            if !matches!(kind.as_str(), reminders::FORUM_NEW | reminders::FORUM_EDIT)
+                || !latest.insert(link)
+            {
                 continue;
+            }
+            let key = format!("{link}|{at}");
+            if !scanned.insert(key) {
+                continue;
+            }
+            if kind == reminders::FORUM_EDIT {
+                edited.insert(link.clone());
             }
             let (title, about) = body.split_once('\n').unwrap_or((body, ""));
             let course = about.rsplit_once(" · ").map_or(about, |(c, _)| c);
@@ -948,7 +981,27 @@ fn discover<'a>(
             }
         }
     }
-    fresh
+    (fresh, edited)
+}
+
+// Supersede the old automatic reading of a revised post. Keep manual decisions.
+fn reconcile(changes: &mut Vec<Adjust>, fresh: &[Adjust], edited: &BTreeSet<String>) -> bool {
+    let count = changes.len();
+    changes.retain(|a| {
+        !edited.contains(&a.link)
+            || a.kind == Kind::Due
+            || (!a.auto && a.state != State::Pending)
+            || fresh.iter().any(|b| {
+                a.id == b.id
+                    && a.start == b.start
+                    && a.end == b.end
+                    && a.room == b.room
+                    && a.lasting == b.lasting
+                    && a.label == b.label
+                    && a.quote == b.quote
+            })
+    });
+    changes.len() != count
 }
 
 #[cfg(not(lumus_mobile))]
@@ -963,7 +1016,7 @@ impl App {
         };
         let mut scanned = std::mem::take(&mut self.scanned);
         let tasks = self.tasks_from_news();
-        fresh.extend(discover(
+        let (found, edited) = discover(
             &self.alerts.prefs,
             &self.notices,
             &self.news.posts,
@@ -971,10 +1024,12 @@ impl App {
             tasks,
             self.now,
             &mut scanned,
-        ));
+        );
+        fresh.extend(found);
         self.scanned = scanned;
+        let mut changed = reconcile(&mut self.changes, &fresh, &edited);
         retain_new(&self.changes, &mut fresh);
-        let mut changed = !fresh.is_empty();
+        changed |= !fresh.is_empty();
         for a in &mut fresh {
             if a.kind == Kind::Due && a.state == State::Applied && !self.move_due(a.task, &a.due())
             {
@@ -1414,6 +1469,46 @@ mod tests {
         assert_eq!(
             dates("ngay 5/1", day(12, 14)),
             [NaiveDate::from_ymd_opt(2027, 1, 5).unwrap()]
+        );
+    }
+    #[test]
+    fn a_revised_post_replaces_automatic_sittings_only() {
+        let classes = sample();
+        let source = forum(
+            "Thi thực hành",
+            "Thi thực hành ngày 19/12 lúc 8h",
+            "Cơ sở dữ liệu",
+        );
+        let mut old = detect(&source, &classes);
+        assert_eq!(old.len(), 1);
+        let fresh = detect(
+            &Source {
+                text: "Thi thực hành ngày 20/12 lúc 8h",
+                ..source
+            },
+            &classes,
+        );
+        assert!(reconcile(
+            &mut old,
+            &fresh,
+            &BTreeSet::from([source.link.to_string()])
+        ));
+        assert!(old.is_empty());
+        let school = Source {
+            course: None,
+            title: "CSC10006 - Thi thực hành",
+            ..source
+        };
+        assert_eq!(detect(&school, &classes)[0].state, State::Pending);
+        assert!(
+            detect(
+                &Source {
+                    text: "Hủy lịch thi ngày 19/12 lúc 8h",
+                    ..source
+                },
+                &classes
+            )
+            .is_empty()
         );
     }
     #[test]

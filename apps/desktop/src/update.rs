@@ -52,7 +52,15 @@ fn linux_tarball_target() -> Option<PathBuf> {
     .then_some(target)
 }
 
+#[cfg(target_os = "macos")]
+#[path = "macos_update.rs"]
+mod macos;
+
 fn can_self_update() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::target().is_some()
+    }
     #[cfg(target_os = "windows")]
     {
         cfg!(target_arch = "x86_64")
@@ -61,7 +69,7 @@ fn can_self_update() -> bool {
     {
         crate::flatpak() || (cfg!(target_arch = "x86_64") && linux_tarball_target().is_some())
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         false
     }
@@ -136,10 +144,22 @@ pub(super) struct State {
     cancel: Option<Arc<AtomicBool>>,
 }
 impl State {
+    pub(super) fn updating(&self) -> bool {
+        self.cancel.is_some()
+    }
+
+    // Compete with begin_install on the same flag. Once handoff has started,
+    // keep the process alive until the installer can finish or report failure.
+    pub(super) fn can_exit(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_none_or(|cancel| !cancel.swap(true, Ordering::AcqRel))
+    }
+
     pub(super) fn new(preview: bool) -> Self {
         if !preview {
             let dir = update_dir();
-            // On macOS this path is the check timestamp file. Never follow links here.
+            // Clear abandoned downloads only, never follow links here.
             if fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
                 let _ = fs::remove_dir_all(dir);
             }
@@ -274,6 +294,10 @@ fn parse_sha256sums(text: &str, filename: &str) -> Option<String> {
 }
 
 fn pick_desktop_release(releases: &Value) -> Option<ReleaseInfo> {
+    pick_release_for(releases, std::env::consts::OS)
+}
+
+fn pick_release_for(releases: &Value, os: &str) -> Option<ReleaseInfo> {
     releases.as_array()?.iter().find_map(|release| {
         if release["draft"] == true || release["prerelease"] == true {
             return None;
@@ -295,7 +319,8 @@ fn pick_desktop_release(releases: &Value) -> Option<ReleaseInfo> {
                 .filter(|url| is_allowed_download_url(url, true))
                 .map(str::to_owned)
         };
-        let name = match std::env::consts::OS {
+        let name = match os {
+            "macos" => Some("Lumus-macOS.dmg"),
             "windows" => Some("Lumus-Setup.exe"),
             "linux" => Some("Lumus-Linux-x86_64.tar.gz"),
             _ => None,
@@ -497,6 +522,8 @@ impl Download {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
+        #[cfg(target_os = "macos")]
+        let file = file.with_extension("dmg");
         let output = fs::File::create_new(&file).map_err(|_| STORAGE_ERROR)?;
         let result = self
             .stream(response, length, output, &expected)
@@ -504,6 +531,13 @@ impl Download {
             .and_then(|()| self.install(&file, version));
         let _ = fs::remove_file(file);
         result.map(|()| InstallEvent::Restart)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn install(&self, file: &Path, version: &str) -> Result<()> {
+        let target = macos::target().ok_or(macos::FAILED)?;
+        self.begin_install(version)?;
+        macos::install(file, version, &target)
     }
 
     #[cfg(target_os = "windows")]
@@ -590,7 +624,7 @@ impl Download {
         Ok(())
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     fn install(&self, _: &Path, version: &str) -> Result<()> {
         self.begin_install(version)?;
         Err("Vui lòng tải bản mới từ trang tải Lumus.")
@@ -1278,6 +1312,44 @@ mod tests {
         }
         let found = pick_desktop_release(&releases).unwrap();
         assert!(found.sha256sums_url.is_none() && found.asset_url.is_none());
+    }
+
+    #[test]
+    fn macos_selects_only_the_disk_image_and_matching_checksum() {
+        let base = "https://github.com/Shinkiisme/Lumus/releases/download/v2";
+        let assets = ["Lumus-Setup.exe", "SHA256SUMS", "Lumus-macOS.dmg"].map(|name|
+            serde_json::json!({"name": name, "browser_download_url":format!("{base}/{name}")}));
+        let mut releases = serde_json::json!([{"tag_name":"v2","assets":assets}]);
+        let release = pick_release_for(&releases, "macos").unwrap();
+        assert_eq!(release.asset_name.as_deref(), Some("Lumus-macOS.dmg"));
+        assert_eq!(release.asset_url, Some(format!("{base}/Lumus-macOS.dmg")));
+        assert_eq!(release.sha256sums_url, Some(format!("{base}/SHA256SUMS")));
+        releases[0]["assets"].as_array_mut().unwrap().pop();
+        assert!(
+            pick_release_for(&releases, "macos")
+                .unwrap()
+                .asset_url
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn closing_the_window_cancels_a_download_but_waits_for_installation() {
+        for installing in [false, true] {
+            let mut state = State::new(true);
+            let cancel = Arc::new(AtomicBool::new(false));
+            state.cancel = Some(cancel.clone());
+            let (send, _recv) = iced::futures::channel::mpsc::unbounded();
+            let job = Download { cancel, send };
+            assert!(state.updating());
+            if installing {
+                job.begin_install("2").unwrap();
+                assert!(!state.can_exit());
+            } else {
+                assert!(state.can_exit());
+                assert_eq!(job.begin_install("2"), Err(CANCELLED));
+            }
+        }
     }
 
     #[test]

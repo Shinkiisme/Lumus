@@ -186,10 +186,11 @@ pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {
         let state = &book.as_ref().unwrap().1;
         refresh || state.due()
     };
-    // Every Courses site is signed out: the school's list cannot be matched to any course.
-    let login = sites
-        .iter()
-        .all(|s| crate::login::saved(*s).ok().flatten().is_none());
+    // The imported timetable also identifies registered classes.
+    let login = portal::active_load(&studies).classes.is_empty()
+        && sites
+            .iter()
+            .all(|s| crate::login::saved(*s).ok().flatten().is_none());
     if due && !login {
         let ep = crate::account::epoch();
         let faculty = studies.faculty.map_or("", |f| f.key);

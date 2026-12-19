@@ -98,7 +98,7 @@ internal fun lessonKeys(lessons: List<LessonInfo>) =
     uniqueKeys(lessons.map { "${it.start}-${it.end}-${it.name}-${it.details}" })
 
 @Composable
-internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, Int>) {
+internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, Int>, onDone: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val live = !l.off && now >= l.start && now < l.end
     val ink = if (l.off) colors.onSurfaceVariant else colors.onSurface
@@ -132,6 +132,7 @@ internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, I
                 }
             }
         }
+        if (!l.off) CompletionTick(false, "Đánh dấu đã kết thúc", onDone)
     }
 }
 
@@ -151,16 +152,6 @@ fun LessonRow(l: LessonInfo, now: Long, first: Boolean, last: Boolean, palette: 
 
 /** Asks for the Portal while Lumus has no timetable yet. */
 fun LazyListScope.portalPrompt(ui: UiState, model: LumusModel) {
-    if (ui.portal?.supported == false) {
-        item(key = "portal") {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            Banner(
-                "Chương trình Đề án dùng Portal riêng (chưa hỗ trợ). Xem thời khoá biểu PDF từ ctda.hcmus.edu.vn.",
-                if (ui.pdfLoading) "Đang tải…" else "Mở TKB (PDF)",
-            ) { model.timetableDocument { openFile(context, it, model::notify) } }
-        }
-        return
-    }
     if (ui.portal?.fetched != 0L) return
     item(key = "portal") {
         if (ui.portalPhase == PortalPhase.Idle) {
@@ -277,10 +268,10 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     }
                     IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "Tuần sau") }
                 }
-                if (ui.portal?.supported == false) {
+                if (ui.portal?.ctda == true) {
                     Spacer(Modifier.height(4.dp))
                     Banner(
-                        "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
+                        "Thời khoá biểu CTĐA của khoa CNTT",
                         if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
                     ) { model.timetableDocument { openFile(context, it, model::notify) } }
                     Spacer(Modifier.height(4.dp))
@@ -324,10 +315,10 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                             Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
                         IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "Tháng sau") }
                     }
-                    if (ui.portal?.supported == false) {
+                    if (ui.portal?.ctda == true) {
                         Spacer(Modifier.height(6.dp))
                         Banner(
-                            "Portal CTĐA chưa hỗ trợ. Mở PDF thời khoá biểu từ ctda.hcmus.edu.vn.",
+                            "Thời khoá biểu CTĐA của khoa CNTT",
                             if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
                         ) { model.timetableDocument { openFile(context, it, model::notify) } }
                     }
@@ -495,7 +486,12 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
         }
     }
     var done by remember { mutableStateOf(false) }
-    val script = remember { portalScript() }
+    val ctda = remember { model.ui.value.portal?.ctda == true }
+    val origin = if (ctda) "https://portal.ctdb.hcmus.edu.vn" else PORTAL
+    val start = if (ctda) "$origin/Login?returnurl=%2f" else "$origin/"
+    val script by androidx.compose.runtime.produceState<String?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { portalScript() }
+    }
     val supported = remember { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
     // Keep the same WebView mounted while Portal fetches the tables.
     Scaffold(
@@ -503,7 +499,7 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text("Portal HCMUS") },
+                title = { Text(if (ctda) "Portal CTĐA · CNTT" else "Portal HCMUS") },
                 navigationIcon = { IconButton(onClick = model::closePortal) { Icon(icon("close"), "Huỷ đăng nhập") } },
             )
         },
@@ -514,6 +510,11 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
                     "WebView trên máy đã cũ, chưa đọc được Portal. Cập nhật Android System WebView rồi thử lại.",
                     Modifier.padding(16.dp),
                 )
+                return@Box
+            }
+            val pageScript = script
+            if (pageScript == null) {
+                Text("Đang chuẩn bị lịch học…", Modifier.align(Alignment.Center))
                 return@Box
             }
             AndroidView(
@@ -531,11 +532,11 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
                         // Only the Portal's own top page can post to Lumus.
-                        WebViewCompat.addWebMessageListener(this, "ipc", setOf(PORTAL)) { _, message, _, mainFrame, _ ->
+                        WebViewCompat.addWebMessageListener(this, "ipc", setOf(origin)) { _, message, _, mainFrame, _ ->
                             val body = message.data
                             if (!mainFrame || done || body == null) return@addWebMessageListener
                             if (body == "show" && model.ui.value.portalPhase == PortalPhase.Reading) {
-                                loadUrl("$PORTAL/")
+                                loadUrl(start)
                             }
                             done = body != "hide" && body != "show"
                             model.portalMessage(if (body.length <= LIMIT) body else """{"error":"size"}""")
@@ -545,7 +546,7 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
                                 !allowedPortalUrl(req.url.toString())
 
                             override fun onPageFinished(view: WebView, url: String) {
-                                if (!done && url.startsWith("$PORTAL/")) {
+                                if (!done && url.startsWith("$origin/")) {
                                     if (url.substringBefore('?').endsWith("/login.aspx", ignoreCase = true)) {
                                         model.portalMessage("show")
                                     }
@@ -553,11 +554,11 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
                                         "document.querySelector('input[type=password]')?.scrollIntoView({block:'nearest',inline:'center'})",
                                         null,
                                     )
-                                    view.evaluateJavascript(script, null)
+                                    view.evaluateJavascript(pageScript, null)
                                 }
                             }
                         }
-                        loadUrl("$PORTAL/")
+                        loadUrl(start)
                     }
                 },
                 update = { view ->

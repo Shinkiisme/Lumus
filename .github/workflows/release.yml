@@ -94,7 +94,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus __VERSION__** thêm nút **Cập nhật** ngay trong ứng dụng: trên Windows và Linux (bản tar.gz), Lumus tự tải bản mới, kiểm tra mã SHA-256, cài đè rồi mở lại; trên Flatpak, ứng dụng yêu cầu hệ thống cài bản mới từ kho Lumus. Lịch thi không còn hiện lại môn đã học ở kỳ trước (ưu tiên đối chiếu với thời khoá biểu Portal và bỏ qua môn đã kết thúc trên Courses), và nội dung bài tập từ Courses hiển thị gọn gàng hơn: gạch đầu dòng, danh sách đánh số, bảng và ký tự đặc biệt không còn bị vỡ dòng.
+            **Lumus __VERSION__**
+
+            - Bấm ✓ trong **Hôm nay** hoặc **Deadline** để ẩn bài đã làm hoặc buổi học đã kết thúc. Mở **Đã xong** để xem lại và hoàn tác. Dấu ✓ lưu trên thiết bị, bạn vẫn cần nộp bài trên Courses.
+            - Thêm hỗ trợ lấy lịch học từ Portal CTĐA khoa CNTT, đối chiếu phòng học và dùng mốc học kỳ riêng cho CTĐA.
+            - Bổ sung nguồn lịch thi và tài liệu chương trình đào tạo. Lumus có thể làm mới danh mục học vụ mà không cần cài bản mới.
+            - Hỗ trợ cập nhật trên macOS và qua kho Flatpak có chữ ký của Lumus.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 

@@ -789,9 +789,20 @@ pub(crate) fn forget(notice: &Notice) -> Result<()> {
     Ok(())
 }
 
-fn record(path: &std::path::Path, notice: Notice) -> Result<()> {
+fn record(path: &std::path::Path, batch: impl IntoIterator<Item = Notice>) -> Result<()> {
+    let mut incoming = batch.into_iter().peekable();
+    if incoming.peek().is_none() {
+        return Ok(());
+    }
     let mut all = try_read_notices(path)?;
-    all.insert(0, notice);
+    for notice in incoming {
+        if notice.1 == FORUM_EDIT {
+            all.retain(|old| old.3 != notice.3);
+        }
+        all.push(notice);
+    }
+    // Backfilled posts must not push more recent activity from another site out of the inbox.
+    all.sort_by_key(|n| std::cmp::Reverse(n.0));
     all.truncate(KEPT);
     save(path, &serde_json::to_vec(&all).map_err(|_| STATE_ERROR)?)
 }
@@ -891,6 +902,9 @@ fn run_with(force: bool) -> Result<()> {
             Local::now().timestamp(),
             sync_minutes(),
         );
+    if due {
+        crate::academic::refresh();
+    }
     let sites = if due { active.as_slice() } else { &[] };
     let results = crate::across_sites(sites, |site| {
         login::saved(site).and_then(|token| {
@@ -967,10 +981,11 @@ fn run_with(force: bool) -> Result<()> {
     if !pending.notices.is_empty() {
         println!("Đã gộp {} thông báo.", pending.notices.len());
     }
-    for notice in pending.silent.into_iter().chain(pending.notices) {
-        if let Err(e) = record(&dir.join("notices.json"), notice) {
-            eprintln!("{e}");
-        }
+    if let Err(e) = record(
+        &dir.join("notices.json"),
+        pending.silent.into_iter().chain(pending.notices),
+    ) {
+        eprintln!("{e}");
     }
     if due && result.is_ok() {
         // Only a clean run counts, so a stale time in the app points at trouble.
@@ -1102,17 +1117,53 @@ impl Pending {
     }
 }
 
-// (discussion id, title, author) of unseen topics created after `since`; replies are ignored.
-fn fresh(data: &Value, since: i64, seen: &BTreeSet<u64>) -> Vec<(u64, String, String)> {
-    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+pub(crate) const FORUM_NEW: &str = "Bài mới trên diễn đàn";
+pub(crate) const FORUM_EDIT: &str = "Bài diễn đàn đã chỉnh sửa";
+
+// A zero cutoff includes everything returned for active courses on first connection.
+// Older installations stored only the IDs. Establish their baseline without replaying them.
+type ForumHistory = BTreeMap<u64, String>;
+fn forum_history(bytes: &[u8]) -> Result<(i64, ForumHistory)> {
+    if let Ok(history) = serde_json::from_slice(bytes) {
+        return Ok(history);
+    }
+    let (since, ids): (i64, BTreeSet<u64>) =
+        serde_json::from_slice(bytes).map_err(|_| STATE_ERROR)?;
+    Ok((
+        since,
+        ids.into_iter().map(|id| (id, String::new())).collect(),
+    ))
+}
+
+fn fresh<'a>(data: &'a Value, since: i64, seen: &mut ForumHistory) -> Vec<(&'a Value, bool)> {
+    use sha2::{Digest, Sha256};
     data["discussions"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|d| d["created"].as_i64().is_some_and(|at| at > since))
         .filter_map(|d| {
             let id = d["discussion"].as_u64()?;
-            (!seen.contains(&id)).then(|| (id, text(&d["name"]), text(&d["userfullname"])))
+            let created = d["created"].as_i64()?;
+            // Reply counts and discussion timestamps also change on replies.
+            let content = (
+                &d["name"],
+                &d["message"],
+                &d["attachments"],
+                &d["messageinlinefiles"],
+            );
+            let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&content).ok()?));
+            match seen.entry(id) {
+                std::collections::btree_map::Entry::Vacant(e) => {
+                    e.insert(fingerprint);
+                    (created > since).then_some((d, false))
+                }
+                std::collections::btree_map::Entry::Occupied(mut e) => {
+                    if *e.get() == fingerprint {
+                        return None;
+                    }
+                    (!e.insert(fingerprint).is_empty()).then_some((d, true))
+                }
+            }
         })
         .collect()
 }
@@ -1127,17 +1178,11 @@ fn forums(
     batch: &mut Vec<Notice>,
 ) -> Result<State> {
     let path = dir.join(filename(site, "forums", account));
-    let (since, mut seen): (i64, BTreeSet<u64>) = match fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?,
-        // The first run reaches back one day instead of announcing every old topic.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            (chrono::Utc::now().timestamp() - 24 * 3600, BTreeSet::new())
-        }
+    let (since, mut seen) = match fs::read(&path) {
+        Ok(bytes) => forum_history(&bytes)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (0, ForumHistory::new()),
         Err(_) => return Err(STATE_ERROR),
     };
-    let state = |seen: &BTreeSet<u64>| serde_json::to_vec(&(since, seen)).map_err(|_| STATE_ERROR);
-    // Written now so that `since` stays fixed even if this run fails later.
-    save(&path, &state(&seen)?)?;
     let forums = forums?;
     let active: Vec<&Value> = forums
         .as_array()
@@ -1175,26 +1220,30 @@ fn forums(
                 .and_then(|c| c["fullname"].as_str())
                 .or(forum["name"].as_str())
                 .unwrap_or_default();
-            for (topic, title, author) in fresh(&data, since, &seen) {
-                let message = data["discussions"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|d| d["discussion"].as_u64() == Some(topic))
-                    .and_then(|d| d["message"].as_str())
-                    .unwrap_or_default();
+            for (post, edited) in fresh(&data, since, &mut seen) {
+                let topic = post["discussion"].as_u64().unwrap();
+                let title = post["name"].as_str().unwrap_or_default();
+                let author = post["userfullname"].as_str().unwrap_or_default();
+                let at = if edited {
+                    chrono::Utc::now().timestamp()
+                } else {
+                    post["created"].as_i64().unwrap()
+                };
                 batch.push((
-                    chrono::Utc::now().timestamp(),
-                    "Bài mới trên diễn đàn".into(),
+                    at,
+                    if edited { FORUM_EDIT } else { FORUM_NEW }.into(),
                     format!("{title}\n{course} · {author}"),
                     format!("{}/mod/forum/discuss.php?d={topic}", site.url),
-                    html_text(message),
+                    html_text(post["message"].as_str().unwrap_or_default()),
                 ));
-                seen.insert(topic);
             }
         }
     }
-    let bytes = state(&seen)?;
+    batch.sort_by_key(|n| n.0);
+    if batch.len() > KEPT {
+        batch.drain(..batch.len() - KEPT);
+    }
+    let bytes = serde_json::to_vec(&(since, seen)).map_err(|_| STATE_ERROR)?;
     Ok((path, bytes))
 }
 
@@ -1311,7 +1360,11 @@ fn sync(
         }
         Err(_) => return Err(STATE_ERROR),
     };
+    let completed = agenda::completed().unwrap_or_default();
     for item in fresh_items {
+        if completed.contains(&item.completion_key()) {
+            continue;
+        }
         let due = item.due.and_utc().timestamp();
         let now = Local::now().naive_local().and_utc().timestamp();
         let old = history.get(&item.id).copied();
@@ -1482,7 +1535,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("cf-notices-{}.json", std::process::id()));
         for at in 0..KEPT as i64 + 2 {
             let notice = (at, "Bài tập mới".into(), "Lab".into(), "".into(), "".into());
-            record(&path, notice).unwrap();
+            record(&path, [notice]).unwrap();
         }
         let all = read_notices(&path);
         fs::remove_file(&path).unwrap();
@@ -1602,8 +1655,25 @@ mod tests {
             {"discussion": 2, "created": 150, "name": "seen", "userfullname": "A"},
             {"discussion": 3, "created": 150, "name": "new", "userfullname": "B"},
         ]});
-        let topics = fresh(&data, 100, &BTreeSet::from([2]));
-        assert_eq!(topics, [(3, "new".into(), "B".into())]);
+        let (since, mut old) = forum_history(b"[100,[2]]").unwrap();
+        assert_eq!(
+            fresh(&data, since, &mut old),
+            [(&data["discussions"][2], false)]
+        );
+        let mut seen = ForumHistory::new();
+        assert_eq!(fresh(&data, 0, &mut seen).len(), 3);
+        let mut edited = data.clone();
+        edited["discussions"][0]["numreplies"] = 2.into();
+        edited["discussions"][0]["timemodified"] = 500.into();
+        assert!(fresh(&edited, 0, &mut seen).is_empty());
+        edited["discussions"][1]["message"] = "Đổi phòng".into();
+        assert_eq!(
+            fresh(&edited, 0, &mut seen),
+            [(&edited["discussions"][1], true)]
+        );
+        assert!(fresh(&edited, 0, &mut seen).is_empty());
+        let raw = serde_json::to_vec(&(0, &seen)).unwrap();
+        assert_eq!(forum_history(&raw).unwrap().1, seen);
     }
     #[test]
     fn multiple_thresholds_migrate_old_unsent_state_and_skip_duplicates() {

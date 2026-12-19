@@ -160,36 +160,33 @@ struct Table {
     rows: Vec<Vec<String>>,
 }
 
-fn path() -> std::path::PathBuf {
-    platform::data_dir().join("portal.json")
-}
-pub(super) fn load() -> Data {
-    strict_load().unwrap_or_default()
-}
+#[path = "ctda.rs"]
+mod ctda;
 pub(super) fn active_load(studies: &crate::Studies) -> Data {
-    if studies.portal_supported() {
-        load()
-    } else {
-        Data::default()
-    }
+    super::read_optional(platform::data_dir().join(studies.portal_file()))
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 pub(super) fn strict_load() -> Result<Data> {
-    Ok(super::read_optional(path())?.unwrap_or_default())
+    Ok(
+        super::read_optional(platform::data_dir().join(crate::Studies::saved().portal_file()))?
+            .unwrap_or_default(),
+    )
 }
 pub(super) fn save(data: &Data) -> Result<()> {
     fs::create_dir_all(platform::data_dir()).map_err(|_| READ)?;
-    reminders::save(&path(), &serde_json::to_vec(data).map_err(|_| READ)?)
+    reminders::save(
+        &platform::data_dir().join(crate::Studies::saved().portal_file()),
+        &serde_json::to_vec(data).map_err(|_| READ)?,
+    )
 }
 
-// The term on now (HK1 from September, HK2 from February, HK3 from July) and the one after it.
+// Current and following terms on the standard academic calendar.
 pub(super) fn terms(day: NaiveDate) -> [(i32, u8); 2] {
-    let y = day.year();
-    let now = match day.month() {
-        9..=12 => (y, 1),
-        1 => (y - 1, 1),
-        2..=6 => (y - 1, 2),
-        _ => (y - 1, 3),
-    };
+    term_pair(crate::current_term(day))
+}
+fn term_pair(now: (i32, u8)) -> [(i32, u8); 2] {
     let next = if now.1 == 3 {
         (now.0 + 1, 1)
     } else {
@@ -214,7 +211,11 @@ pub(super) fn fetch(
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Data> {
     use std::{io::Read, sync::atomic::Ordering};
-    let asked: Vec<String> = terms(now.date()).into_iter().map(|t| names(t).0).collect();
+    let studies = crate::Studies::saved();
+    let asked: Vec<String> = term_pair(studies.term(now.date()))
+        .into_iter()
+        .map(|t| names(t).0)
+        .collect();
     let exe = std::env::current_exe()
         .map_err(|_| MISSING)?
         .with_file_name(if cfg!(windows) {
@@ -227,8 +228,13 @@ pub(super) fn fetch(
     }
     const LIMIT: u64 = 2 << 20;
     let mut cmd = std::process::Command::new(exe);
+    let ctda = studies.is_fit_ctda();
     cmd.arg(platform::data_dir().join("portal-webview"))
-        .args(&asked)
+        .args(if ctda {
+            vec!["ctda".into(), ctda::current(&studies, now.date())]
+        } else {
+            asked.clone()
+        })
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
@@ -265,7 +271,13 @@ pub(super) fn fetch(
         }
         buf
     });
-    let dates = std::thread::spawn(move || course_dates(sites, now));
+    let dates = std::thread::spawn(move || {
+        if ctda {
+            vec![]
+        } else {
+            course_dates(sites, now)
+        }
+    });
     let status = loop {
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
@@ -299,6 +311,12 @@ pub(super) fn fetch(
             CLOSED
         });
     }
+    if studies != crate::Studies::saved() {
+        return Err(READ);
+    }
+    if ctda {
+        return ctda::import(&stdout, &studies, now);
+    }
     let raw: Raw = serde_json::from_slice(&stdout).map_err(|_| READ)?;
     if raw.error.is_some() {
         return parse(raw, &asked, &[], now);
@@ -307,7 +325,7 @@ pub(super) fn fetch(
 }
 
 fn course_dates(sites: Vec<Site>, now: NaiveDateTime) -> Vec<BTreeMap<String, (i64, i64)>> {
-    let courses = terms(now.date()).map(|term| names(term).1);
+    let courses = term_pair(crate::Studies::saved().term(now.date())).map(|term| names(term).1);
     exams::course_dates(sites, &courses)
 }
 

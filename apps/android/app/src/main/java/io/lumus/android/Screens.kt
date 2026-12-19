@@ -504,8 +504,9 @@ fun SetupScreen(
             } else {
                 SectionHeader("Ngành (không bắt buộc)")
                 StudyField("Chọn ngành", chosen.majors.associate { it.name to it.name }, effectiveMajor) { name ->
-                    major = name
                     val next = chosen.majors.firstOrNull { it.name == name }
+                    if (major != name) next?.preferredProgram?.let { program = it }
+                    major = name
                     if (next != null && next.programs.none { it.key == program }) program = null
                     if (program == null) program = next?.programs?.singleOrNull()?.key
                 }
@@ -752,12 +753,12 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
         GoogleSettings(ui, model, Modifier.tourSpot(TourSpot.GOOGLE))
         SectionHeader("Portal")
-        val portalSupported = ui.portal?.supported != false
+        val ctda = ui.portal?.ctda == true
         val context = LocalContext.current
         Group(Modifier.tourSpot(TourSpot.PORTAL)) {
-            if (!portalSupported) {
+            if (ctda) {
                 GroupRow(
-                    "Chưa hỗ trợ Portal riêng",
+                    "Thời khoá biểu CTĐA",
                     "Thời khoá biểu (PDF), lịch thi chi tiết và kế hoạch năm học lấy từ ctda.hcmus.edu.vn.",
                     onClick = { model.timetableDocument { openFile(context, it, model::notify) } },
                 ) {
@@ -767,21 +768,20 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                         kind = Kind.Tint,
                     )
                 }
-            } else {
-                GroupRow(
-                    if (portal == null) "Thời khoá biểu" else "Xem thời khoá biểu",
-                    if (portal == null) "Mỗi học kỳ lấy một lần" else
-                        listOfNotNull(
-                            portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
-                            "Đã lấy ngày ${dateText(portal.fetched)}",
-                        ).joinToString("\n"),
-                    onClick = if (portal != null) ({ model.openWeek() }) else null,
-                ) {
-                    if (ui.portalPhase == PortalPhase.Idle) {
-                        LButton(if (portal == null) "Lấy từ Portal" else "Lấy lại", model::startPortal, kind = Kind.Tint)
-                    } else {
-                        Muted("Đang tải…", Modifier.padding(end = 8.dp), small = true)
-                    }
+            }
+            GroupRow(
+                if (portal == null) "Thời khoá biểu" else "Xem thời khoá biểu",
+                if (portal == null) "Mỗi học kỳ lấy một lần" else
+                    listOfNotNull(
+                        portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
+                        "Đã lấy ngày ${dateText(portal.fetched)}",
+                    ).joinToString("\n"),
+                onClick = if (portal != null) ({ model.openWeek() }) else null,
+            ) {
+                if (ui.portalPhase == PortalPhase.Idle) {
+                    LButton(if (portal == null) "Lấy từ Portal" else "Lấy lại", model::startPortal, kind = Kind.Tint)
+                } else {
+                    Muted("Đang tải…", Modifier.padding(end = 8.dp), small = true)
                 }
             }
         }

@@ -29,30 +29,40 @@ pub struct PortalInfo {
     pub fetched: i64,
     pub terms: Vec<String>,
     pub classes: u32,
-    pub supported: bool,
+    pub ctda: bool,
 }
 
-fn info(data: &Data, supported: bool) -> PortalInfo {
+fn info(data: &Data, ctda: bool) -> PortalInfo {
     PortalInfo {
         fetched: chrono::DateTime::from_timestamp(data.fetched, 0)
             .filter(|_| data.fetched > 0)
             .map_or(0, |t| unix(t.naive_utc())),
         terms: data.terms.clone(),
         classes: data.classes.len() as u32,
-        supported,
+        ctda,
     }
 }
 
 #[uniffi::export]
 pub fn portal_info() -> PortalInfo {
     let studies = Studies::saved();
-    info(&active_load(&studies), studies.portal_supported())
+    info(&active_load(&studies), studies.is_fit_ctda())
 }
 
 /// The page script for the Portal, asking for this term and the next.
 #[uniffi::export]
 pub fn portal_script() -> String {
-    let asked: Vec<String> = terms(Local::now().date_naive())
+    script_for(&Studies::saved())
+}
+
+fn script_for(studies: &Studies) -> String {
+    if studies.is_fit_ctda() {
+        return include_str!("../../../../desktop/src/bin/ctda.js").replace(
+            "__CURRENT__",
+            &ctda::current(studies, Local::now().date_naive()),
+        );
+    }
+    let asked: Vec<String> = term_pair(studies.term(Local::now().date_naive()))
         .into_iter()
         .map(|t| names(t).0)
         .collect();
@@ -71,13 +81,16 @@ pub fn portal_prepare() {
 #[uniffi::export]
 pub fn portal_save(answer: String) -> std::result::Result<PortalInfo, LumusError> {
     let studies = Studies::saved();
-    if !studies.portal_supported() {
-        return Err("Chương trình Đề án khoa CNTT dùng Portal riêng, hiện chưa hỗ trợ.".into());
+    if studies.is_fit_ctda() {
+        let data = ctda::import(answer.as_bytes(), &studies, Local::now().naive_local())?;
+        save(&data)?;
+        super::exams::mobile::forget();
+        return Ok(info(&data, true));
     }
     let sites = crate::synced_sites(&studies, &crate::saved_off());
     let now = Local::now().naive_local();
     let raw: Raw = serde_json::from_str(&answer).map_err(|_| READ)?;
-    let asked = terms(now.date()).map(|t| names(t).0);
+    let asked = term_pair(studies.term(now.date())).map(|t| names(t).0);
     let dates = if raw.error.is_none() {
         course_dates(sites, now)
     } else {
@@ -86,7 +99,7 @@ pub fn portal_save(answer: String) -> std::result::Result<PortalInfo, LumusError
     let data = parse(raw, &asked, &dates, now)?;
     save(&data)?;
     super::exams::mobile::forget();
-    Ok(info(&data, true))
+    Ok(info(&data, false))
 }
 
 /// Distinct, sorted subject names overlapping `[ref_date - 45d, ref_date + 45d]`
@@ -201,7 +214,7 @@ mod tests {
 
     #[test]
     fn the_page_script_asks_for_this_term_and_the_next() {
-        let script = super::portal_script();
+        let script = super::script_for(&crate::Studies::default());
         let asked: Vec<String> = super::terms(chrono::Local::now().date_naive())
             .into_iter()
             .map(|t| super::names(t).0)

@@ -86,6 +86,8 @@ import uniffi.lumus_core.newsScanProgress
 import uniffi.lumus_core.notices
 import uniffi.lumus_core.personalDelete
 import uniffi.lumus_core.personalDone
+import uniffi.lumus_core.completedKeys
+import uniffi.lumus_core.setCompleted
 import uniffi.lumus_core.personalSave
 import uniffi.lumus_core.personalTasks
 import uniffi.lumus_core.portalInfo
@@ -158,6 +160,7 @@ data class UiState(
     val google: GoogleData = GoogleData(),
     val googleBusy: Boolean = false,
     val googleError: String = "",
+    val completed: Set<String> = emptySet(),
     val personal: List<PersonalTask> = emptyList(),
     val changes: List<ChangeInfo> = emptyList(),
     val applying: Boolean = false,
@@ -294,9 +297,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
         viewModelScope.launch {
             val (s, f, cached) = io { Triple(studies(), faculties(), cachedDeadlines()) }
+            val completed = io { completedKeys().toSet() }
             if (s.ready && !app.introSeen) app.introSeen = true
             // Keep a screen a notification already opened; only an unfinished setup takes over.
-            state.update { it.copy(studies = s, faculties = f, agenda = cached, screen = if (s.ready) it.screen else if (app.introSeen) Screen.Setup else GuideScreen.Intro, bootReady = true) }
+            state.update { it.copy(studies = s, faculties = f, agenda = cached, completed = completed, screen = if (s.ready) it.screen else if (app.introSeen) Screen.Setup else GuideScreen.Intro, bootReady = true) }
             loadNotices()
             readGoogle()
             if (s.ready) {
@@ -1320,7 +1324,6 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun startPortal() {
         if (blocked()) return
-        if (state.value.portal?.supported == false) return
         if (state.value.portalPhase == PortalPhase.Idle) state.update { it.copy(portalPhase = PortalPhase.Login) }
     }
 
@@ -1395,6 +1398,16 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             loadPersonal()
             syncChanges()
             goBack()
+        } catch (e: LumusException) {
+            fail(e)
+        }
+    }
+
+    fun markComplete(key: String, done: Boolean) = viewModelScope.launch {
+        if (blocked()) return@launch
+        try {
+            io { setCompleted(key, done) }
+            state.update { it.copy(completed = if (done) it.completed + key else it.completed - key) }
         } catch (e: LumusException) {
             fail(e)
         }

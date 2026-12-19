@@ -433,28 +433,29 @@ pub struct LessonChange {
     pub label: String,
 }
 pub const PROPOSALS: &str = "lesson-proposals.json";
-const NOTICE_KIND: &str = "Bài mới trên diễn đàn";
+
 fn notice_id(link: &str) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(link))[..16].to_owned()
 }
 fn schedule(tool: &str, args: &Value) -> Result<Value> {
-    if !crate::Studies::saved().portal_supported() {
-        return Err(
-            "Chương trình Đề án khoa CNTT dùng Portal riêng nên Lumus chưa hỗ trợ đồng bộ thời khoá biểu từ Portal.",
-        );
-    }
-    let portal: Value = std::fs::read(platform::data_dir().join("portal.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
+    let portal: Value =
+        std::fs::read(platform::data_dir().join(crate::Studies::saved().portal_file()))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
     let classes = portal["classes"].as_array().cloned().unwrap_or_default();
     if classes.is_empty() {
         return Err("Chưa lấy thời khoá biểu từ Portal trong Lumus.");
     }
     let notices: Vec<_> = crate::reminders::recent()
         .into_iter()
-        .filter(|n| n.1 == NOTICE_KIND)
+        .filter(|n| {
+            matches!(
+                n.1.as_str(),
+                crate::reminders::FORUM_NEW | crate::reminders::FORUM_EDIT
+            )
+        })
         .take(30)
         .collect();
     if tool == TOOLS[3] {

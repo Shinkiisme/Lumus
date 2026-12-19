@@ -194,6 +194,9 @@ enum Msg {
     ReadAll,
     Source(&'static str),
     Filter(Status),
+    Complete(String, bool),
+    FinishTask(u64, bool),
+    ShowDone,
     Tick,
     Opened(window::Id, Size),
     Resize(Size),
@@ -364,6 +367,8 @@ struct App {
     read: std::collections::BTreeSet<String>,
     source: &'static str,
     filter: Option<Status>,
+    completed: agenda::Completed,
+    show_done: bool,
     personal: Vec<personal::Entry>,
     personal_mtime: Option<std::time::SystemTime>,
     personal_error: bool,
@@ -566,6 +571,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     #[cfg(target_os = "linux")]
     if !preview {
         platform::background();
+    }
+    if !preview {
+        std::thread::spawn(crate::academic::refresh);
     }
     avoid_software_gpu();
     let boot = move || {
@@ -1110,6 +1118,12 @@ impl App {
             shots: shots::Run::from_env(preview),
             alerts: notification_settings::Panel::new(preview),
             filter: None,
+            completed: if preview {
+                Default::default()
+            } else {
+                agenda::completed().unwrap_or_default()
+            },
+            show_done: false,
             source: "Tất cả",
             read: serde_json::from_str(&read("read.json")).unwrap_or_default(),
             notices: if preview {
@@ -1188,7 +1202,8 @@ impl App {
         self.google_draft = None;
     }
     pub(super) fn any_worker_busy(&self) -> bool {
-        self.busy
+        self.update.updating()
+            || self.busy
             || self.connecting.is_some()
             || self.subjects.downloading()
             || (self.google_busy && self.google_waiting.is_none())
@@ -1398,7 +1413,11 @@ impl App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         if matches!(msg, Msg::Exit) {
-            return quit();
+            return if self.update.can_exit() {
+                quit()
+            } else {
+                Task::none()
+            };
         }
         if matches!(msg, Msg::DismissSplash) {
             self.splash = None;
@@ -1693,6 +1712,28 @@ impl App {
                 self.reset_scroll_fades();
                 return top();
             }
+            Msg::ShowDone => self.show_done = !self.show_done,
+            Msg::FinishTask(id, done) => {
+                if !self.finish_task(id, done) {
+                    self.error = Some("Không lưu được việc cá nhân.".into());
+                }
+                return self.check_page();
+            }
+            Msg::Complete(key, done) => {
+                if self.preview {
+                    if done {
+                        self.completed.insert(key);
+                    } else {
+                        self.completed.remove(&key);
+                    }
+                } else {
+                    match agenda::set_completed(key, done) {
+                        Ok(keys) => self.completed = keys,
+                        Err(e) => self.error = Some(e.into()),
+                    }
+                }
+                return self.check_page();
+            }
             Msg::Filter(status) => {
                 self.filter = if self.filter == Some(status) {
                     None
@@ -1802,7 +1843,13 @@ impl App {
                         let was_none = self.studies.program.is_none();
                         self.studies.major = major;
                         self.save_setting(dir.join("major"), major.map_or("", |m| m.0));
-                        if let (Some(f), Some(p)) = (self.studies.faculty, self.studies.program)
+                        if profile.major != major
+                            && let Some(p) = crate::preferred_program(major)
+                        {
+                            self.studies.program = Some(p);
+                            self.save_setting(dir.join("program"), p.key);
+                        } else if let (Some(f), Some(p)) =
+                            (self.studies.faculty, self.studies.program)
                             && !f.offers(major, p)
                         {
                             self.studies.program = None;
@@ -2143,7 +2190,7 @@ impl App {
             #[cfg(debug_assertions)]
             Msg::Shot(shot) => return self.shot(shot),
             Msg::Portal(None) => {
-                if self.preview || self.portal_busy || !self.studies.portal_supported() {
+                if self.preview || self.portal_busy {
                     return Task::none();
                 }
                 let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -2763,7 +2810,20 @@ impl App {
             String::new()
         }
     }
+    fn display_status(&self, i: &Item) -> Status {
+        if self.completed.contains(&i.completion_key()) {
+            Status::Submitted
+        } else {
+            bucket(i)
+        }
+    }
     fn in_scope(&self, item: &Item, query: &str) -> bool {
+        if self.section == ASSIGNMENTS
+            && self.filter.is_none()
+            && self.display_status(item) == Status::Submitted
+        {
+            return false;
+        }
         self.day.is_none_or(|day| day == item.due.date()) && self.matches(item, query)
     }
     fn loaded(&self, item: &Item) -> bool {
@@ -2910,6 +2970,44 @@ fn bucket(i: &Item) -> Status {
         i.status
     }
 }
+fn completion_tick(p: Colors, done: bool, msg: Msg, hint: &'static str) -> El<'static> {
+    let mark = container(icon("done", 14, if done { p.paper } else { p.blue }))
+        .center_x(23)
+        .center_y(23)
+        .style(move |_| {
+            panel(if done { p.blue } else { p.tint }, 12).border(
+                border::rounded(12)
+                    .width(1)
+                    .color(if done { p.blue } else { p.line }),
+            )
+        });
+    p.tip(
+        p.btn(mark, msg, CLEAR).padding(5),
+        if done { "Hoàn tác" } else { hint },
+    )
+}
+
+fn task_tick(p: Colors, i: &Item, manual: bool) -> Option<El<'static>> {
+    if i.site == agenda::PERSONAL {
+        let done = i.status == Status::Submitted;
+        Some(completion_tick(
+            p,
+            done,
+            Msg::FinishTask(i.id, !done),
+            "Đánh dấu đã xong",
+        ))
+    } else if i.status != Status::Submitted || manual {
+        Some(completion_tick(
+            p,
+            manual,
+            Msg::Complete(i.completion_key(), !manual),
+            "Đánh dấu đã nộp trong Lumus",
+        ))
+    } else {
+        None
+    }
+}
+
 fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> widget::Button<'static, Msg> {
     let mut c = p;
     if !on {
@@ -3968,13 +4066,13 @@ impl App {
                     },
                 ),
                 (Status::Draft, "Bản nháp"),
-                (
-                    Status::Submitted,
-                    if personal { "Đã xong" } else { "Đã nộp" },
-                ),
+                (Status::Submitted, "Đã xong"),
                 (Status::Unknown, "Cần kiểm tra"),
             ] {
-                let count = rows.iter().filter(|i| bucket(i) == status).count();
+                let count = rows
+                    .iter()
+                    .filter(|i| self.display_status(i) == status)
+                    .count();
                 let active = self.filter == Some(status);
                 if count > 0 || active {
                     filters = filters.push(filter_button(
@@ -3986,7 +4084,9 @@ impl App {
                 }
             }
             if let Some(status) = self.filter {
-                rows.retain(|i| bucket(i) == status);
+                rows.retain(|i| self.display_status(i) == status);
+            } else {
+                rows.retain(|i| self.display_status(i) != Status::Submitted);
             }
         }
         let shown = rows.partition_point(|i| self.loaded(i));
@@ -4823,7 +4923,7 @@ impl App {
     }
     // The timetable and exams from the Portal: what was read and when, and the button to read again.
     fn portal_section(&self, p: Colors, pad: u16) -> El<'static> {
-        if !self.preview && !self.studies.portal_supported() {
+        let pdf = if !self.preview && self.studies.is_fit_ctda() {
             let status = self.school_status(school::Kind::Timetable);
             let bad_pdf = self.school_error(school::Kind::Timetable);
             let label_text = match status {
@@ -4832,7 +4932,7 @@ impl App {
                 _ => "Tải TKB (PDF)",
             };
             let mut words = column![
-                label("Chưa hỗ trợ Portal riêng của Chương trình Đề án.", 14, p.ink),
+                label("Thời khoá biểu CTĐA", 14, p.ink),
                 label(
                     "Thời khoá biểu (PDF), lịch thi chi tiết và kế hoạch năm học lấy từ ctda.hcmus.edu.vn.",
                     12,
@@ -4853,18 +4953,19 @@ impl App {
                 school::Kind::Timetable.open(),
                 p.next,
             );
-            return column![
-                label("Portal HCMUS", 16, p.ink).font(BOLD),
-                p.settings_group(vec![
+            Some(
+                column![p.settings_group(vec![
                     container(row![words.width(Fill), action].spacing(12).align_y(Center))
                         .padding([pad, 14])
                         .width(Fill)
                         .into(),
-                ]),
-            ]
-            .spacing(if pad < 12 { 6 } else { 10 })
-            .into();
-        }
+                ]),]
+                .spacing(if pad < 12 { 6 } else { 10 })
+                .into(),
+            )
+        } else {
+            None::<El>
+        };
         let (first, second, bad) = if self.portal_busy {
             (
                 "Đăng nhập trong cửa sổ Portal vừa mở. Cửa sổ tự ẩn khi xong.".to_owned(),
@@ -4876,7 +4977,12 @@ impl App {
                 (e.to_owned(), None, true)
             } else {
                 (
-                    "Lấy thời khoá biểu và lịch thi một lần mỗi học kỳ.".to_owned(),
+                    if self.studies.is_fit_ctda() {
+                        "Đăng nhập Portal CTĐA để lấy lịch học."
+                    } else {
+                        "Lấy thời khoá biểu và lịch thi một lần mỗi học kỳ."
+                    }
+                    .to_owned(),
                     None,
                     false,
                 )
@@ -4947,7 +5053,16 @@ impl App {
             words = words.push(label(format!("{e} Dữ liệu cũ vẫn được giữ."), 12, p.danger));
         }
         column![
-            label("Portal HCMUS", 16, p.ink).font(BOLD),
+            label(
+                if self.studies.is_fit_ctda() {
+                    "Portal CTĐA · CNTT"
+                } else {
+                    "Portal HCMUS"
+                },
+                16,
+                p.ink
+            )
+            .font(BOLD),
             p.settings_group(vec![
                 container(row![words.width(Fill), action].spacing(12).align_y(Center))
                     .padding([pad, 14])
@@ -4955,6 +5070,7 @@ impl App {
                     .into()
             ])
         ]
+        .extend(pdf)
         .spacing(if pad < 12 { 6 } else { 10 })
         .into()
     }
@@ -5742,7 +5858,7 @@ impl App {
         let next_task = rows
             .iter()
             .take(shown)
-            .position(|i| i.status != Status::Submitted);
+            .position(|i| self.display_status(i) != Status::Submitted);
         for (idx, i) in rows.iter().take(shown).enumerate() {
             let mut alpha = self.row_alpha(t, idx);
             if matches!(&self.change, Some(Change::Sites(sites)) if sites.contains(&i.site)) {
@@ -5811,13 +5927,14 @@ impl App {
                 (false, false) if i.course.is_empty() => i.site.name.to_owned(),
                 (false, false) => format!("{}, {}", i.site.name, i.course),
             };
-            if i.status != Status::Open {
+            if i.status != Status::Open && !self.completed.contains(&i.completion_key()) {
                 if !subtitle.is_empty() {
                     subtitle.push_str(", ");
                 }
                 subtitle.push_str(task_label(i).1)
             }
-            let overdue = i.due <= self.now && i.status != Status::Submitted;
+            let manual = self.completed.contains(&i.completion_key());
+            let overdue = !manual && i.due <= self.now && i.status != Status::Submitted;
             let row = self.timeline_row(
                 p,
                 TimelineRow {
@@ -5825,7 +5942,11 @@ impl App {
                     at: i.due,
                     title: &i.title,
                     subtitle,
-                    remain: remaining(i, self.now),
+                    remain: if manual {
+                        "Đã xong".into()
+                    } else {
+                        remaining(i, self.now)
+                    },
                     action: Some(Msg::Detail(i.key())),
                     active: next_task == Some(idx),
                     show_date: self.group == Group::Course,
@@ -5835,7 +5956,8 @@ impl App {
                     next,
                 },
             );
-            list = list.push(row);
+            list = list
+                .push(row![container(row).width(Fill), task_tick(p, i, manual)].align_y(Center));
         }
         list.into()
     }
@@ -6610,6 +6732,21 @@ mod tests {
         app
     }
     #[test]
+    fn completion_is_local_to_one_site_and_reversible() {
+        let mut app = many_items();
+        let item = app.items[0].clone();
+        let key = item.completion_key();
+        let _ = app.update(Msg::Complete(key.clone(), true));
+        assert_eq!(app.items[0].status, Status::Pending);
+        assert_eq!(app.display_status(&item), Status::Submitted);
+        assert!(!app.in_scope(&item, ""));
+        let mut other = item.clone();
+        other.site = *SITES.iter().find(|s| **s != item.site).unwrap();
+        assert_ne!(app.display_status(&other), Status::Submitted);
+        let _ = app.update(Msg::Complete(key, false));
+        assert_eq!(app.display_status(&item), bucket(&item));
+    }
+    #[test]
     fn read_and_filter_do_not_mix_notices_with_matching_links() {
         let mut app = App::new(true).0;
         let mut n = app.notices[0].clone();
@@ -6988,6 +7125,26 @@ mod tests {
     }
 
     #[test]
+    fn chip_design_defaults_to_talent_and_keeps_an_explicit_choice() {
+        let mut app = many_items();
+        let _ = app.update(Msg::Settings);
+        let faculty = FACULTIES.into_iter().find(|f| f.key == "dtvt").unwrap();
+        let major = faculty
+            .majors
+            .iter()
+            .copied()
+            .find(|m| m.0 == "Thiết kế vi mạch")
+            .unwrap();
+        let _ = app.update(Msg::Faculty(faculty));
+        let _ = app.update(Msg::Program(crate::STANDARD));
+        let _ = app.update(Msg::Major(Some(major)));
+        assert_eq!(app.studies.program, Some(crate::TALENT));
+        let _ = app.update(Msg::Program(crate::STANDARD));
+        let _ = app.update(Msg::Major(Some(major)));
+        assert_eq!(app.studies.program, Some(crate::STANDARD));
+    }
+
+    #[test]
     fn settings_keep_only_compatible_choices() {
         let mut app = many_items();
         let _ = app.update(Msg::Settings);
@@ -7092,7 +7249,7 @@ mod tests {
     #[test]
     fn sites_follow_faculty_and_program() {
         assert_eq!(crate::sites_for(None, None), &SITES[..2]);
-        for faculty in FACULTIES {
+        for faculty in *FACULTIES {
             for program in PROGRAMS.into_iter().map(Some).chain([None]) {
                 let expected = if faculty != FACULTIES[0] {
                     &SITES[1..2]
@@ -7237,10 +7394,10 @@ mod tests {
         assert!(!app.loaded(app.items.last().unwrap()));
     }
     #[test]
-    fn submitted_cursor_stays_visible_without_skipping_the_next_row() {
+    fn submitted_cursor_is_hidden_without_skipping_the_next_row() {
         let mut app = many_items();
         let _ = app.update(Msg::Checked(SITES[0], Ok(vec![(16, Status::Submitted)])));
-        assert_eq!(app.through.unwrap().1, 16);
+        assert_eq!(app.through.unwrap().1, 17);
         let _ = app.update(Msg::Scroll(Some(app.through.unwrap()), 0., 50.));
         let ids: Vec<_> = app
             .items
@@ -7248,9 +7405,9 @@ mod tests {
             .filter(|i| app.loaded(i) && app.in_scope(i, ""))
             .map(|i| i.id)
             .collect();
-        assert_eq!(ids, (1..=32).collect::<Vec<_>>());
+        assert_eq!(ids, (1..=33).filter(|id| *id != 16).collect::<Vec<_>>());
         let _ = app.update(Msg::Day(app.now.date()));
-        assert_eq!(app.through.unwrap().1, 16);
+        assert_eq!(app.through.unwrap().1, 17);
     }
     #[test]
     fn offline_cleanup_keeps_submitted_status_until_due_and_preserves_sync_time() {

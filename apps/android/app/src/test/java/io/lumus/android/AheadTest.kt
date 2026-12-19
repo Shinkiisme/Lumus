@@ -42,6 +42,18 @@ class AheadTest {
     }
 
     @Test
+    fun manualCompletionKeepsOriginalStatusAndOtherSites() {
+        val task = item(1, at(11))
+        val agenda = uniffi.lumus_core.Deadlines(at(10), listOf(task, task.copy(site = "other")), emptyList(), false)
+        val ui = UiState(agenda = agenda, completed = setOf(task.completionKey()))
+        val shown = allDeadlines(ui, at(10))
+        assertEquals(DeadlineStatus.SUBMITTED, shown.first().status)
+        assertEquals(DeadlineStatus.OPEN, shown.last().status)
+        assertEquals(DeadlineStatus.OPEN, task.status)
+        assertEquals(agenda.items, allDeadlines(ui.copy(completed = emptySet()), at(10)))
+    }
+
+    @Test
     fun statusFiltersBucketAndCount() {
         val items = listOf(
             item(1, at(12)), item(2, at(12), DeadlineStatus.PENDING), item(3, at(12), DeadlineStatus.UNKNOWN),

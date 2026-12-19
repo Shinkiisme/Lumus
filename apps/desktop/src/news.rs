@@ -3,6 +3,10 @@ use super::*;
 mod filter;
 #[path = "news_pdf.rs"]
 pub(super) mod pdf;
+
+pub(crate) fn academic_pdf(url: &str) -> bool {
+    pdf::target(url).is_some()
+}
 #[path = "news_sources.rs"]
 mod sources;
 use crate::{ADVANCED, ENGLISH, STANDARD, TALENT};
@@ -2641,7 +2645,7 @@ mod tests {
         assert!(body.contains("Thông báo thực tập đại học"), "{body}");
         assert!(!body.contains("tiến sĩ"), "{body}");
 
-        for &f in &FACULTIES {
+        for &f in &*FACULTIES {
             let specs = sources::specs_for(&Studies {
                 faculty: Some(f),
                 major: None,

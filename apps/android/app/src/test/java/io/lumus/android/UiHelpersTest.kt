@@ -16,8 +16,8 @@ class UiHelpersTest {
     @Test
     fun programIsRequiredOnlyForTheFirstFacultyWithPrograms() {
         val programs = listOf(ProgramInfo("cq", "Chính quy"))
-        val fit = FacultyInfo("fit", "Công nghệ Thông tin", listOf(MajorInfo("Khoa học máy tính", programs)))
-        val math = FacultyInfo("math", "Toán - Tin học", listOf(MajorInfo("Toán học", programs)))
+        val fit = FacultyInfo("fit", "Công nghệ Thông tin", listOf(MajorInfo("Khoa học máy tính", programs, null)))
+        val math = FacultyInfo("math", "Toán - Tin học", listOf(MajorInfo("Toán học", programs, null)))
         val faculties = listOf(fit, math)
 
         assertTrue(needsProgram(fit, faculties, programs))

@@ -492,6 +492,43 @@ pub fn statuses(site: Site, ids: Vec<(u64, bool)>) -> Result<Vec<(u64, Status)>>
     })
 }
 
+pub(crate) type Completed = std::collections::BTreeSet<String>;
+
+impl Item {
+    pub(crate) fn completion_key(&self) -> String {
+        format!("d:{}:{}", self.site.key, self.id)
+    }
+}
+
+pub(crate) fn completed() -> Result<Completed> {
+    let path = crate::platform::data_dir().join("completed.json");
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            serde_json::from_slice(&bytes).map_err(|_| "Không đọc được danh sách đã xong.")
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Completed::new()),
+        Err(_) => Err("Không đọc được danh sách đã xong."),
+    }
+}
+
+pub(crate) fn set_completed(key: String, done: bool) -> Result<Completed> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut keys = completed()?;
+    if done {
+        keys.insert(key);
+    } else {
+        keys.remove(&key);
+    }
+    let dir = crate::platform::data_dir();
+    std::fs::create_dir_all(&dir).map_err(|_| "Không lưu được danh sách đã xong.")?;
+    reminders::save(
+        &dir.join("completed.json"),
+        &serde_json::to_vec(&keys).unwrap(),
+    )?;
+    Ok(keys)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
