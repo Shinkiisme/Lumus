@@ -58,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            **Lumus Android __VERSION__** bổ sung hệ thống chuyển động Material & Porcelain Deck xuyên suốt ứng dụng, sửa lỗi nút pill chớp tối khi chuyển, thêm hiệu ứng mở đầu logo Lumus cho màn giới thiệu lần đầu và splash khởi động nhanh không chớp màn hình đen/không giật, tự động tôn trọng chế độ giảm chuyển động của Android.
+            **Lumus Android __VERSION__** cải thiện độ tương phản ở chế độ Sáng, tối ưu bố cục cho màn hình rộng / máy tính bảng và làm mới trang Hôm nay (tách rõ Hôm nay / Ngày mai, luôn hiện mục Sắp tới 2–14 ngày và Lịch học ngày mai khi hôm nay hết tiết), tăng tốc đồng bộ Courses, đóng ngay màn hình đăng nhập khi nhận phiên để hoàn tất xác thực và đồng bộ ngầm qua WorkManager (mã hoá tạm bằng Android Keystore), đồng thời bổ sung tuỳ chọn Cỡ chữ 4 mức (90% · 100% · 110% · 125%) nhân theo cỡ chữ hệ thống.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
