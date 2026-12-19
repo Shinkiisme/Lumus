@@ -13,7 +13,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewCompat
@@ -90,6 +96,44 @@ private fun uniqueKeys(keys: List<String>): List<String> {
 
 internal fun lessonKeys(lessons: List<LessonInfo>) =
     uniqueKeys(lessons.map { "${it.start}-${it.end}-${it.name}-${it.details}" })
+
+@Composable
+internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, Int>) {
+    val colors = MaterialTheme.colorScheme
+    val live = !l.off && now >= l.start && now < l.end
+    val ink = if (l.off) colors.onSurfaceVariant else colors.onSurface
+    val accent = if (l.off) lumus.tertiary else subjectAccent(palette, l.name, lumus.dark)
+    val metadata = listOf(l.note, l.kind, l.group).filter { it.isNotBlank() }.joinToString(" · ")
+        .ifEmpty { if (l.room.isEmpty()) l.details else "" }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.End) {
+            Text(clockText(l.start), fontWeight = FontWeight.SemiBold, color = if (live) colors.primary else ink)
+            Muted(clockText(l.end), small = true)
+        }
+        Box(Modifier.padding(top = 8.dp).size(8.dp).background(accent, CircleShape))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = ink,
+                textDecoration = if (l.off) TextDecoration.LineThrough else null,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (metadata.isNotEmpty()) Muted(metadata, small = true)
+            if (l.room.isNotEmpty() || live || l.off) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (l.room.isNotEmpty()) StatusPill(l.room, PillColors(lumus.well, lumus.ink))
+                    if (live) StatusPill("Đang học", lumus.active)
+                    if (l.off) StatusPill("Nghỉ", PillColors(lumus.well, lumus.secondary))
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun LessonRow(l: LessonInfo, now: Long, first: Boolean, last: Boolean, palette: Map<String, Int> = emptyMap()) {

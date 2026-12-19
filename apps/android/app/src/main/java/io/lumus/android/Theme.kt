@@ -44,8 +44,8 @@ data class LumusTokens(
 private val porcelain = LumusTokens(
     dark = false,
     canvas = Color(0xFFF6F7F9), surface = Color.White, well = Color(0xFFECEEF2),
-    hairline = Color(0xFFE1E4EA), divider = Color(0xFFECEEF2),
-    ink = Color(0xFF14161B), secondary = Color(0xFF5F646F), tertiary = Color(0xFF8B909C),
+    hairline = Color(0xFFD9DDE3), divider = Color(0xFFE3E6EC),
+    ink = Color(0xFF14161B), secondary = Color(0xFF4B505B), tertiary = Color(0xFF686E7A),
     cobalt = Color(0xFF1D5FBF), container = Color(0xFFE8F1FF), wash = Color(0xFFEEF5FF),
     deadline = Color(0xFFB45309), personal = Color(0xFF04765F),
     active = PillColors(Color(0xFFE8F1FF), Color(0xFF1D5FBF)),

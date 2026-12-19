@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.PersonalTask
@@ -138,6 +139,18 @@ fun remaining(d: Deadline, now: Long, zone: ZoneId = ZoneId.systemDefault()): St
     if (due.toLocalDate() != Instant.ofEpochSecond(now).atZone(zone).toLocalDate() && !tonight) return ""
     val mins = (d.due - now + 59) / 60
     return if (mins < 60) "Còn $mins phút" else "Còn ${mins / 60} giờ ${mins % 60} phút"
+}
+
+fun todayRemaining(d: Deadline, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    if (d.status == DeadlineStatus.SUBMITTED) return ""
+    val current = remaining(d, now, zone)
+    if (current.isNotEmpty()) return current
+    val deltaSeconds = d.due - now
+    return if (deltaSeconds < 48L * 3600) {
+        "Còn ${((deltaSeconds / 60 + 30) / 60).coerceAtLeast(1)} giờ"
+    } else {
+        daysLeft(ChronoUnit.DAYS.between(studyDay(now, zone), studyDay(d.due, zone)))
+    }
 }
 
 fun clockText(at: Long, zone: ZoneId = ZoneId.systemDefault()): String =

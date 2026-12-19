@@ -76,7 +76,7 @@ Lumus adopts Porcelain Deck's lifted card craft, crisp 1dp hairlines, generous b
 
 - **Typography**: Use the bundled **Geist** family (`R.font.geist_regular` 400 and `R.font.geist_semibold` 600) across ALL display, heading, body, label, and tab roles for sharp Vietnamese diacritics and Desktop consistency (do NOT use Serif / New York). Apply tabular numerals (`fontFeatureSettings = "tnum"`) on times, countdowns, dates, and numeric counts.
 - **Color Palette & Lumus Brand Accent**:
-  - **Light**: canvas `#F6F7F9` (cool porcelain off-white), elevated card surface `#FFFFFF`, subtle well `#ECEEF2`, hairlines `#E1E4EA` (borders) & `#ECEEF2` (dividers), ink `#14161B`, secondary `#5F646F`, tertiary `#8B909C`.
+  - **Light**: canvas `#F6F7F9` (cool porcelain off-white), elevated card surface `#FFFFFF`, subtle well `#ECEEF2`, hairlines `#D9DDE3` (borders) & `#E3E6EC` (dividers), ink `#14161B`, secondary `#4B505B`, tertiary `#686E7A`.
   - **Dark**: canvas `#141519` (matches Desktop), elevated card surface `#1D1F25`, subtle well `#262932`, hairlines `#2F3340` (borders) & `#262A34` (dividers), ink `#F3F4F8`, secondary `#B2B7C4`, tertiary `#7A8090`.
   - **Primary Accent**: Lumus Cobalt Blue `#1D5FBF` (light) / `#A7CCFF` (dark), soft container `#E8F1FF` (light) / `#253650` (dark), and active next-item wash `#EEF5FF` (light) / `#222B3B` (dark) instead of Porcelain Deck's pure black primary or terracotta dot.
   - **Semantic Calendar Marks & Status**: Exam `#B42328` (light) / `#FF9999` (dark); Deadline `#B45309` (light) / `#FFBD78` (dark); Personal `#04765F` (light) / `#69DBBB` (dark).

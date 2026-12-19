@@ -28,7 +28,17 @@ class AheadTest {
         assertEquals(listOf(2L, 3L, 4L), rows.map { it.deadline!!.id.toLong() })
         assertEquals(listOf(2L, 3L, 4L), rows.map { it.days })
         assertEquals(6L, weekAhead(listOf(item(6, at(17, 4))), emptyList(), today, zone).single().days)
-        assertEquals(emptyList<AheadRow>(), weekAhead(listOf(item(7, at(18))), emptyList(), today, zone))
+    }
+
+    @Test
+    fun weekAheadOnlyFallsBackToDaysEightThroughFourteenWhenNeeded() {
+        val later = listOf(item(1, at(24)), item(2, at(18)), item(3, at(25)))
+        val firstWeek = item(4, at(17))
+        fun days(items: List<Deadline>) = weekAhead(items, emptyList(), today, zone).map { it.days }
+        assertEquals(listOf(7L), days(later + firstWeek))
+        assertEquals(listOf(8L, 14L), days(later + firstWeek.copy(status = DeadlineStatus.SUBMITTED)))
+        assertEquals(listOf(8L, 9L, 10L), days(later + listOf(item(5, at(19)), item(6, at(20)))))
+        assertTrue(days(listOf(item(7, at(25)))).isEmpty())
     }
 
     @Test

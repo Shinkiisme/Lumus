@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -104,6 +106,14 @@ fun ScrollFadeBox(
 }
 
 @Composable
+private fun ReadableContent(contentPadding: PaddingValues, content: @Composable (PaddingValues) -> Unit) {
+    BoxWithConstraints(propagateMinConstraints = true) {
+        val extra = ((maxWidth - 760.dp) / 2).coerceAtLeast(0.dp)
+        content(contentPadding + PaddingValues(horizontal = extra))
+    }
+}
+
+@Composable
 fun FadingList(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
@@ -113,7 +123,9 @@ fun FadingList(
     content: LazyListScope.() -> Unit,
 ) {
     ScrollFadeBox(state, modifier, color) {
-        LazyColumn(Modifier.fillMaxWidth(), state, contentPadding, verticalArrangement = verticalArrangement, content = content)
+        ReadableContent(contentPadding) { padding ->
+            LazyColumn(Modifier.fillMaxWidth(), state, padding, verticalArrangement = verticalArrangement, content = content)
+        }
     }
 }
 
@@ -127,8 +139,10 @@ fun FadingColumn(
 ) {
     val state = rememberScrollState()
     ScrollFadeBox(state, modifier, color) {
-        Column(Modifier.fillMaxWidth().verticalScroll(state).padding(contentPadding),
-            verticalArrangement = verticalArrangement, content = content)
+        ReadableContent(contentPadding) { padding ->
+            Column(Modifier.fillMaxWidth().verticalScroll(state).padding(padding),
+                verticalArrangement = verticalArrangement, content = content)
+        }
     }
 }
 

@@ -22,7 +22,10 @@ class CalendarTest {
         val exam = CalendarItem(100L, CalendarKind.Exam, "a")
         val lesson = CalendarItem(101L, CalendarKind.Class, "b")
         val due = CalendarItem(102L, CalendarKind.Due, "c")
-        val off = lesson.copy(lesson = uniffi.lumus_core.LessonInfo("A", "", 101L, 110L, true))
+        val off = lesson.copy(lesson = uniffi.lumus_core.LessonInfo(
+            name = "A", details = "", kind = "", group = "", room = "", note = "",
+            start = 101L, end = 110L, off = true,
+        ))
         assertEquals(listOf(CalendarKind.Class, CalendarKind.Due, CalendarKind.Exam),
             markers(listOf(exam, lesson, due, lesson)))
         assertEquals(listOf(CalendarKind.Due), markers(listOf(off, due)))

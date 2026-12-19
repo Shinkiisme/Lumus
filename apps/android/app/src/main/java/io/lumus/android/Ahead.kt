@@ -65,7 +65,7 @@ data class AheadRow(val at: Long, val deadline: Deadline?, val exam: ExamRow?, v
 
 private const val AHEAD_ROWS = 3
 
-/** Up to three open items due from the day after tomorrow to 7 days ahead, plus the nearest exam in 2 weeks, by time. */
+/** Show second-week work only if the first week is clear. Include the nearest exam in either week. */
 fun weekAhead(
     items: List<Deadline>,
     exams: List<ExamRow>,
@@ -73,8 +73,11 @@ fun weekAhead(
     zone: ZoneId = ZoneId.systemDefault(),
 ): List<AheadRow> {
     fun days(at: Long) = ChronoUnit.DAYS.between(today, studyDay(at, zone))
-    val work = items.filter { it.status != DeadlineStatus.SUBMITTED && days(it.due) in 2..7 }
-        .sortedBy { it.due }.take(AHEAD_ROWS).map { AheadRow(it.due, it, null, days(it.due)) }
+    val upcoming = items.filter { it.status != DeadlineStatus.SUBMITTED }
+        .map { AheadRow(it.due, it, null, days(it.due)) }
+        .filter { it.days in 2..14 }
+    val work = upcoming.filter { it.days <= 7 }.ifEmpty { upcoming }
+        .sortedBy { it.at }.take(AHEAD_ROWS)
     val exam = exams.filter { it.at != null && days(it.at!!) in 2..14 }.minByOrNull { it.at!! }
         ?.let { AheadRow(it.at!!, null, it, days(it.at!!)) }
     return (work + listOfNotNull(exam)).sortedBy { it.at }

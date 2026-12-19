@@ -109,6 +109,17 @@ class AgendaTest {
     }
 
     @Test
+    fun todayCountdownKeepsSameDayPrecisionAndExtendsToFutureStudyDays() {
+        val now = at(17, 9)
+        assertEquals("", todayRemaining(item(1, at(18, 9), DeadlineStatus.SUBMITTED), now, zone))
+        assertEquals("Đã quá hạn", todayRemaining(item(2, at(17, 8)), now, zone))
+        assertEquals("Còn 30 phút", todayRemaining(item(3, now + 30 * 60), now, zone))
+        assertEquals("Còn 25 giờ", todayRemaining(item(4, at(18, 9) + 30 * 60), now, zone))
+        assertEquals("Còn 2 ngày", todayRemaining(item(5, at(19, 9)), now, zone))
+        assertEquals("Còn 2 ngày", todayRemaining(item(6, at(20, 4)), now, zone))
+    }
+
+    @Test
     fun asksForTheNearestUncheckedItemsPerSite() {
         val now = at(17, 9)
         val list = (1L..6L).map { item(it, at(17 + it.toInt() % 3, 10), DeadlineStatus.PENDING) } +

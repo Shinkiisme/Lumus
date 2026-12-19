@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import uniffi.lumus_core.ChangeAction
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -186,8 +189,108 @@ fun NoticeRow(n: NoticeInfo, onClick: (() -> Unit)?) {
     }
 }
 
-/** Something on a day's timeline, drawn once its place in the run is known. */
-private class Entry(val at: Long, val key: String, val draw: @Composable (first: Boolean, last: Boolean) -> Unit)
+@Composable
+private fun TodayActionRow(
+    time: String,
+    label: String,
+    timeColor: Color,
+    mark: Modifier,
+    title: String,
+    subtitle: String,
+    remain: String,
+    pill: PillColors,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp)
+            .padding(start = Gutter, end = if (trailing == null) Gutter else 8.dp, top = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.End) {
+            Text(time, fontWeight = FontWeight.SemiBold, color = timeColor)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        }
+        Box(Modifier.padding(top = 7.dp).size(8.dp, 10.dp), contentAlignment = Alignment.Center) {
+            Box(mark)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotEmpty()) Muted(subtitle, small = true)
+            if (remain.isNotEmpty()) StatusPill(remain, pill)
+        }
+        Box(Modifier.align(Alignment.CenterVertically)) {
+            if (trailing != null) trailing()
+            else Icon(icon("right"), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TodayDeadlineCardRow(d: Deadline, model: LumusModel, now: Long, active: Boolean, showDate: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val personal = d.site == PERSONAL
+    val done = d.status == DeadlineStatus.SUBMITTED
+    val overdue = !done && d.due <= now
+    val course = d.course.ifEmpty { if (personal) "Cá nhân" else "" }
+    TodayActionRow(
+        time = clockText(d.due),
+        label = when {
+            showDate -> shortDate(dayOf(d.due))
+            personal -> "Việc riêng"
+            else -> "Hạn nộp"
+        },
+        timeColor = when {
+            overdue -> lumus.urgent.ink
+            active -> colors.primary
+            else -> colors.onSurface
+        },
+        mark = if (personal) {
+            Modifier.size(4.dp, 10.dp).background(lumus.personal, RoundedCornerShape(2.dp))
+        } else {
+            Modifier.size(8.dp).rotate(45f).background(lumus.deadline, RoundedCornerShape(1.5.dp))
+        },
+        title = d.title,
+        subtitle = listOfNotNull(course, statusNote(d), nightNote(d.due)).filter { it.isNotBlank() }.joinToString(" · "),
+        remain = todayRemaining(d, now),
+        pill = when {
+            overdue -> lumus.urgent
+            active -> lumus.active
+            personal -> lumus.submitted
+            else -> lumus.pending
+        },
+        onClick = { openDeadline(model, d) },
+        trailing = if (personal) {
+            { Checkbox(checked = done, onCheckedChange = { model.setDone(d.id, it) }) }
+        } else null,
+    )
+}
+
+@Composable
+private fun TodayExamCardRow(e: ExamRow, today: LocalDate, onClick: () -> Unit) {
+    val at = e.at!!
+    val date = dayOf(at)
+    val whenText = when (date) {
+        today -> "Hôm nay"
+        today.plusDays(1) -> "Ngày mai"
+        else -> daysLeft(ChronoUnit.DAYS.between(today, date))
+    }
+    TodayActionRow(
+        time = shortDate(date),
+        label = clockText(at),
+        timeColor = MaterialTheme.colorScheme.onSurface,
+        mark = Modifier.size(8.dp).background(lumus.urgent.ink, RoundedCornerShape(2.dp)),
+        title = e.name,
+        subtitle = examDetails(e),
+        remain = whenText,
+        pill = lumus.urgent,
+        onClick = onClick,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -214,28 +317,26 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val google = remember(ui.google.events, today) { ui.google.events.filter { googleOn(it.start, it.end, today) } }
     val week = remember(open, exams, today) { weekAhead(open, exams, today) }
     val palette = remember(ui.todaySubjects) { subjectPalette(ui.todaySubjects) }
-    val todayKeys = remember(lessonsToday) { lessonKeys(lessonsToday) }
-    // Tomorrow is one run in time order: exams, lessons and the first few deadlines.
-    val ahead = remember(examsTomorrow, lessonsTomorrow, dueTomorrow, palette, now, model) {
-        val keys = lessonKeys(lessonsTomorrow)
-        buildList {
-            for (e in examsTomorrow) add(Entry(e.at!!, "em-" + e.key) { f, l ->
-                ExamTimeline(e, now, false, f, l) { model.selectTab(Tab.EXAMS) }
-            })
-            lessonsTomorrow.forEachIndexed { i, x ->
-                add(Entry(x.start, "lm-" + keys[i]) { f, l -> LessonRow(x, now, f, l, palette) })
-            }
-            for (d in dueTomorrow.take(3)) add(Entry(d.due, "m-" + d.site + d.id) { f, l ->
-                DeadlineRow(d, model, now, false, f, l, dayOf(d.due).takeIf { it != tomorrow }?.let(::shortDate))
-            })
-        }.sortedBy { it.at }
-    }
+    val free = dueToday.isEmpty() && examsToday.isEmpty() && lessonsToday.isEmpty()
+    val showLessonsTomorrow = free && lessonsTomorrow.isNotEmpty()
     PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh(); model.loadExams(false) }, modifier = modifier) {
         FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             item(key = "date") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Muted(longDay(today), Modifier.weight(1f))
                     LButton("Lịch", { model.openWeek() }, kind = Kind.Tint, leading = icon("today"))
+                }
+            }
+            if (free) item("free") {
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).background(lumus.wash, shape)
+                        .border(1.dp, lumus.hairline, shape).padding(horizontal = Gutter, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon("done"), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("Hôm nay không có lịch học hay deadline nào", style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (google.isNotEmpty()) item("google") {
@@ -268,66 +369,55 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     }
                 }
             }
-            if (examsToday.isNotEmpty()) {
-                item(key = "exams-h") { SectionHeader("Lịch thi") }
-                itemsIndexed(examsToday, key = { _, e -> "et-" + e.key }) { i, e ->
-                    Box(Modifier.animateItem()) {
-                        ExamTimeline(e, now, e.at!! > now, i == 0, i == examsToday.lastIndex) { model.selectTab(Tab.EXAMS) }
+            if (examsToday.isNotEmpty() || examsTomorrow.isNotEmpty()) item("exams") {
+                SectionHeader("Lịch thi")
+                GroupOf(examsToday + examsTomorrow) { e ->
+                    TodayExamCardRow(e, today) { model.selectTab(Tab.EXAMS) }
+                }
+            }
+            if (dueToday.isNotEmpty()) item("today") {
+                SectionHeader("Cần làm hôm nay")
+                GroupOf(dueToday) { d -> TodayDeadlineCardRow(d, model, now, active = d == next) }
+            }
+            if (lessonsToday.isNotEmpty()) item("lessons") {
+                SectionHeader("Lịch học")
+                GroupOf(lessonsToday) { TodayLessonCardRow(it, now, palette) }
+            }
+            if (showLessonsTomorrow || dueTomorrow.isNotEmpty() || examsTomorrow.isNotEmpty()) item("tomorrow") {
+                val personal = dueTomorrow.count { it.site == PERSONAL }
+                val (heading, unit) = when (personal) {
+                    0 -> "Deadline" to "deadline"
+                    dueTomorrow.size -> "Việc riêng" to "việc riêng"
+                    else -> "Việc cần làm" to "việc"
+                }
+                val summary = buildList {
+                    if (showLessonsTomorrow) add("${lessonsTomorrow.size} buổi học")
+                    if (dueTomorrow.isNotEmpty()) add("${dueTomorrow.size} $unit")
+                    if (examsTomorrow.isNotEmpty()) add("${examsTomorrow.size} ca thi ở trên")
+                }
+                DayHeader("Ngày mai", day(tomorrow))
+                Summary(summary.joinToString(", "))
+                if (showLessonsTomorrow) {
+                    TomorrowLabel("Lịch học")
+                    GroupOf(lessonsTomorrow) { TodayLessonCardRow(it, now, palette) }
+                }
+                if (dueTomorrow.isNotEmpty()) {
+                    TomorrowLabel(heading)
+                    GroupOf(dueTomorrow.take(3)) { TodayDeadlineCardRow(it, model, now, active = false) }
+                    if (dueTomorrow.size > 3) {
+                        LButton("Xem cả ${dueTomorrow.size} việc trong Deadline", { model.selectTab(Tab.DEADLINES) }, kind = Kind.Quiet)
                     }
                 }
             }
-            if (dueToday.isNotEmpty()) {
-                item(key = "today-h") { SectionHeader("Việc hôm nay") }
-                itemsIndexed(dueToday, key = { _, d -> "t-" + d.site + d.id }) { i, d ->
-                    Box(Modifier.animateItem()) {
-                        DeadlineRow(
-                            d, model, now, d == next, i == 0, i == dueToday.lastIndex,
-                            above = dayOf(d.due).takeIf { it != today }?.let(::shortDate),
-                        )
+            if (free && week.isNotEmpty()) item("week") {
+                val heading = if (week.any { it.days > 7 }) "Sắp tới" else "Làm trước cho tuần này"
+                SectionHeader(heading, "Tất cả") { model.selectTab(Tab.DEADLINES) }
+                GroupOf(week) { row ->
+                    if (row.exam != null) {
+                        TodayExamCardRow(row.exam, today) { model.selectTab(Tab.EXAMS) }
+                    } else {
+                        TodayDeadlineCardRow(row.deadline!!, model, now, active = false, showDate = true)
                     }
-                }
-            }
-            if (lessonsToday.isNotEmpty()) {
-                item(key = "lessons-h") { SectionHeader("Lịch học") }
-                itemsIndexed(lessonsToday, key = { i, _ -> "l-" + todayKeys[i] }) { i, l ->
-                    Box(Modifier.animateItem()) { LessonRow(l, now, i == 0, i == lessonsToday.lastIndex, palette) }
-                }
-            }
-            if (ahead.isNotEmpty()) {
-                item(key = "tomorrow-h") { SectionHeader("Ngày mai") }
-                itemsIndexed(ahead, key = { _, e -> e.key }) { i, e ->
-                    Box(Modifier.animateItem()) { e.draw(i == 0, i == ahead.lastIndex) }
-                }
-                if (dueTomorrow.size > 3) item(key = "more") {
-                    LButton("Xem thêm ${dueTomorrow.size - 3} việc", { model.selectTab(Tab.DEADLINES) }, kind = Kind.Quiet)
-                }
-            }
-            if (dueToday.isEmpty() && examsToday.isEmpty() && lessonsToday.isEmpty()) {
-                if (week.isNotEmpty()) {
-                    item(key = "week-h") { SectionHeader("Làm trước cho tuần này", "Tất cả") { model.selectTab(Tab.DEADLINES) } }
-                    itemsIndexed(week, key = { _, r -> "wk-" + (r.exam?.key ?: (r.deadline!!.site + r.deadline.id)) }) { i, r ->
-                        val first = i == 0
-                        val last = i == week.lastIndex
-                        Box(Modifier.animateItem()) {
-                            if (r.exam != null) {
-                                TimelineRow(
-                                    time = clockText(r.at), above = shortDate(dayOf(r.at)), title = r.exam.name,
-                                    subtitle = examDetails(r.exam), remain = daysLeft(r.days), first = first, last = last,
-                                    onClick = { model.selectTab(Tab.EXAMS) },
-                                )
-                            } else {
-                                val d = r.deadline!!
-                                TimelineRow(
-                                    time = clockText(d.due), above = shortDate(dayOf(d.due)), title = d.title,
-                                    subtitle = listOfNotNull(d.course.ifEmpty { null }, statusNote(d)).joinToString(", "),
-                                    note = nightNote(d.due), remain = daysLeft(r.days), first = first, last = last,
-                                    onClick = { openDeadline(model, d) },
-                                )
-                            }
-                        }
-                    }
-                } else if (ahead.isEmpty() && ui.sites.any { it.signedIn } && !ui.loading) {
-                    item(key = "free") { Empty("today", "Hôm nay và ngày mai chưa có việc.") }
                 }
             }
             signIn(ui, model)
@@ -338,6 +428,14 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
         }
     }
+}
+
+@Composable
+private fun TomorrowLabel(text: String) {
+    Text(
+        text, Modifier.padding(top = 10.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 internal fun dayOf(at: Long): LocalDate = Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault()).toLocalDate()

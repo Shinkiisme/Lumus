@@ -6,8 +6,11 @@ use crate::api::{LumusError, unix};
 #[derive(uniffi::Record)]
 pub struct LessonInfo {
     pub name: String,
-    // "Nghỉ", the kind, the group and the room, as the desktop's Today page lists them.
     pub details: String,
+    pub kind: String,
+    pub group: String,
+    pub room: String,
+    pub note: String,
     pub start: i64,
     pub end: i64,
     pub off: bool,
@@ -137,6 +140,14 @@ pub(crate) fn sample_lessons(from: &str, days: u32, now: NaiveDateTime) -> Vec<L
     lesson_days(&data.classes, &[], &Default::default(), from, days)
 }
 
+fn lesson_kind(kind: &str) -> &str {
+    match kind {
+        "LT" => "Lý thuyết",
+        "TH" => "Thực hành",
+        _ => kind,
+    }
+}
+
 fn lesson_days(
     classes: &[Class],
     changes: &[super::adjust::Adjust],
@@ -154,21 +165,25 @@ fn lesson_days(
             date: day.to_string(),
             lessons: super::adjust::lessons(classes, changes, day, ended)
                 .into_iter()
-                .map(|l| LessonInfo {
-                    name: l.name.into(),
-                    details: [
-                        l.note.filter(|_| !l.off).unwrap_or(""),
-                        l.kind,
-                        l.group,
-                        &place(l.room),
-                    ]
-                    .into_iter()
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                    start: unix(day.and_time(l.start)),
-                    end: unix(day.and_time(l.end)),
-                    off: l.off,
+                .map(|l| {
+                    let note = l.note.filter(|_| !l.off).unwrap_or("");
+                    let kind = lesson_kind(l.kind);
+                    let room = place(l.room);
+                    LessonInfo {
+                        name: l.name.into(),
+                        details: [note, kind, l.group, &room]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        kind: kind.into(),
+                        group: l.group.into(),
+                        room,
+                        note: note.into(),
+                        start: unix(day.and_time(l.start)),
+                        end: unix(day.and_time(l.end)),
+                        off: l.off,
+                    }
                 })
                 .collect(),
         })
@@ -177,6 +192,13 @@ fn lesson_days(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn expands_known_lesson_kinds() {
+        assert_eq!(super::lesson_kind("LT"), "Lý thuyết");
+        assert_eq!(super::lesson_kind("TH"), "Thực hành");
+        assert_eq!(super::lesson_kind("Seminar"), "Seminar");
+    }
+
     #[test]
     fn the_page_script_asks_for_this_term_and_the_next() {
         let script = super::portal_script();

@@ -54,6 +54,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -340,7 +342,8 @@ private fun TabCapsule(selected: Tab, choose: (Tab) -> Unit) {
     Surface(
         modifier = Modifier.navigationBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 520.dp),
         shape = CircleShape,
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
