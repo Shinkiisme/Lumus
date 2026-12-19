@@ -12,29 +12,7 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 21] = [
-    "today",
-    "exams",
-    "news",
-    "planner-month",
-    "subjects",
-    "subject",
-    "settings",
-    "mcp",
-    "home",
-    "detail",
-    "inbox",
-    "welcome",
-    "faculty",
-    "guide",
-    "guide-article",
-    "guide-article-dark",
-    "guide-keys",
-    "notifications",
-    "submit-compose",
-    "submit-review",
-    "planner",
-];
+const SCENES: [&str; 3] = ["settings", "today", "home"];
 
 impl Run {
     pub(super) fn from_env(preview: bool) -> Option<Self> {
@@ -108,6 +86,9 @@ impl App {
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name == "planner" { 1 } else { 0 });
         // Leave whatever the last screen opened.
+        self.studies.faculty = Some(FACULTIES[0]);
+        self.studies.major = FACULTIES[0].majors.first().copied();
+        self.studies.program = Some(crate::STANDARD);
         self.splash = None;
         self.clear_popup();
         self.submission = None;

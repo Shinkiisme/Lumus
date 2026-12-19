@@ -685,18 +685,19 @@ fn lesson_row<'a>(
     let info = row_info(p, c.name, ink, details);
     let room = portal::place(c.room);
     let content = row![
-        time,
         if c.off {
-            container(dot).center_x(20).into()
+            space().width(20).into()
         } else {
             completion_tick(
                 p,
                 false,
                 Msg::Complete(lesson_key(day, c), true),
                 "Đánh dấu đã kết thúc",
-                accent,
+                p.rule,
             )
         },
+        time,
+        container(dot).center_x(14),
         info,
         c.off.then(|| pill("Nghỉ", p.muted, p.hover)),
         live.then(|| pill("Đang học", p.blue, p.tint)),
@@ -781,19 +782,9 @@ fn today_task_row<'a>(
     };
     p.settings_btn(
         row![
+            task_tick(p, i, false, if active { p.blue } else { p.rule }),
             time,
-            task_tick(
-                p,
-                i,
-                false,
-                if late {
-                    p.danger
-                } else if active || personal {
-                    p.blue
-                } else {
-                    p.rule
-                }
-            ),
+            container(planner::Mark::due(i).view(p)).center_x(14),
             info,
             countdown
         ]

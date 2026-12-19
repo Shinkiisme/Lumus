@@ -250,6 +250,7 @@ enum Uninstall {
 }
 
 struct TimelineRow<'a> {
+    mark: Option<planner::Mark>,
     tick: Option<El<'static>>,
     alpha: f32,
     at: NaiveDateTime,
@@ -296,6 +297,7 @@ struct App {
     preview: bool,
     dark: bool,
     text_scale: TextScale,
+    display_scale: f32,
     section: Section,
     tab_from: f32,
     group: Group,
@@ -410,6 +412,13 @@ enum TextScale {
 }
 impl TextScale {
     const ALL: [Self; 4] = [Self::Small, Self::Normal, Self::Large, Self::ExtraLarge];
+    // Use the user's preference as a ceiling. Leave enough layout space for
+    // the toolbar and both settings columns even at laptop window sizes.
+    fn fit(self, width: f32, height: f32) -> f32 {
+        (width / 760.)
+            .min(height / 540.)
+            .clamp(Self::Small.factor(), self.factor())
+    }
     fn key(self) -> &'static str {
         match self {
             Self::Small => "small",
@@ -629,7 +638,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .font(&include_bytes!("../assets/Geist-SemiBold.ttf")[..])
         .default_font(FONT)
         .theme(|app: &App| if app.dark { Theme::Dark } else { Theme::Light })
-        .scale_factor(|app: &App| app.text_scale.factor())
+        .scale_factor(|app: &App| app.display_scale)
         .window(window::Settings {
             // Small enough to sit whole on a 1366x768 laptop, title bar and taskbar included.
             size: Size::new(win_w, win_h),
@@ -694,7 +703,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 iced::time::every(interval).map(|_| Msg::Tick),
                 #[cfg(debug_assertions)]
                 if app.shots.is_some() {
-                    iced::time::every(Duration::from_millis(1500)).map(|_| Msg::Shot(None))
+                    iced::time::every(Duration::from_millis(350)).map(|_| Msg::Shot(None))
                 } else {
                     Subscription::none()
                 },
@@ -1016,10 +1025,11 @@ impl App {
         let now_instant = Instant::now();
         let dark = !preview && theme_is_dark(fs::read_to_string(theme_path()).ok().as_deref());
         let text_scale = if preview {
-            TextScale::Normal
+            TextScale::ExtraLarge
         } else {
             TextScale::parse(fs::read_to_string(text_scale_path()).ok().as_deref())
         };
+        let display_scale = text_scale.fit(init_w, init_h);
         let guide = guide::Guide::new(preview, dark, now_instant);
         let splash = (!preview && motion_allowed() && !guide.visible())
             .then(|| splash::ColdSplash::new(now_instant, dark));
@@ -1038,6 +1048,7 @@ impl App {
             preview,
             dark,
             text_scale,
+            display_scale,
             section,
             tab_from: tab_index(section),
             group,
@@ -1072,7 +1083,7 @@ impl App {
             google_waiting: None,
             google_error: None,
             google_checked: None,
-            width: init_w / text_scale.factor(),
+            width: init_w / display_scale,
             now,
             calendar_date: now.date(),
             show_month: false,
@@ -1093,7 +1104,7 @@ impl App {
             above: 0.,
             below: 0.,
             stale: vec![],
-            height: init_h / text_scale.factor(),
+            height: init_h / display_scale,
             busy: false,
             rechecking: false,
             connecting: None,
@@ -1382,14 +1393,10 @@ impl App {
         if self.text_scale == next {
             return Task::none();
         }
-        let ratio = self.text_scale.factor() / next.factor();
         self.text_scale = next;
         self.save_setting(text_scale_path(), next.key());
         // Iced updates Viewport without emitting Resized on scale_factor changes.
-        self.update(Msg::Resize(Size::new(
-            self.width * ratio,
-            self.height * ratio,
-        )))
+        self.update(Msg::Resize(Size::new(self.width, self.height)))
     }
     // An open window refreshes the list itself, unless the person is in the middle of something.
     fn refresh_due(&self) -> bool {
@@ -2120,6 +2127,11 @@ impl App {
                 return Task::batch([watch, self.update(Msg::Resize(size))]);
             }
             Msg::Resize(size) => {
+                // Iced reports sizes in the previous viewport's logical units.
+                let width = size.width * self.display_scale;
+                let height = size.height * self.display_scale;
+                self.display_scale = self.text_scale.fit(width, height);
+                let size = Size::new(width / self.display_scale, height / self.display_scale);
                 let width_changed = (size.width - self.width).abs() > 1.0;
                 self.reveal = None;
                 self.frost = None;
@@ -2987,10 +2999,14 @@ fn completion_tick(
             let selected =
                 done || matches!(status, button::Status::Hovered | button::Status::Pressed);
             let fill = if selected { p.blue } else { p.paper };
-            let edge = if selected { p.blue } else { accent };
+            let edge = if selected {
+                p.blue
+            } else {
+                mix(accent, p.muted, 0.22)
+            };
             button::Style {
                 background: Some(fill.into()),
-                border: border::rounded(10).width(1.3).color(edge),
+                border: border::rounded(5).width(1.4).color(edge),
                 ..Default::default()
             }
         });
@@ -4839,10 +4855,12 @@ impl App {
                     .on_press_maybe(None),
             );
         }
-        container(sync).padding([6, 0]).into()
+        container(sync)
+            .padding([if settings && self.height < 660. { 0 } else { 6 }, 0])
+            .into()
     }
     fn sync_panel(&self, p: Colors) -> Column<'_, Msg> {
-        let live = !self.preview && self.ready();
+        let live = self.preview || self.ready();
         let pad = self.settings_pad().min(12);
         // Courses: which sites to follow, and how often, in one card.
         let mut rows: Vec<El<'static>> = Vec::new();
@@ -5235,7 +5253,15 @@ impl App {
                         icon("type", 16, c.muted),
                         column![
                             label("Cỡ chữ", 14, c.ink),
-                            label(self.text_scale.label(), 12, c.muted)
+                            label(
+                                if self.display_scale < self.text_scale.factor() {
+                                    format!("Đang dùng {:.0}%", self.display_scale * 100.)
+                                } else {
+                                    self.text_scale.label().to_owned()
+                                },
+                                12,
+                                c.muted
+                            )
                         ]
                         .spacing(2)
                     ]
@@ -5980,6 +6006,7 @@ impl App {
                 TimelineRow {
                     alpha,
                     at: i.due,
+                    mark: Some(planner::Mark::due(i)),
                     tick: task_tick(
                         p,
                         i,
@@ -6018,7 +6045,7 @@ impl App {
         active: bool,
         prev: bool,
         next: bool,
-        tick: Option<El<'static>>,
+        mark: Option<planner::Mark>,
     ) -> El<'static> {
         let axis = |visible| {
             container(space()).width(1).height(Fill).style(move |_| {
@@ -6036,11 +6063,15 @@ impl App {
             panel(if active { accent } else { p.paper }, 6)
                 .border(border::rounded(6).color(accent).width(2))
         });
-        column![axis(prev), tick.unwrap_or_else(|| dot.into()), axis(next)]
-            .width(20)
-            .height(Fill)
-            .align_x(Center)
-            .into()
+        column![
+            axis(prev),
+            mark.map_or_else(|| El::from(dot), |m| container(m.view(p)).center(14).into()),
+            axis(next)
+        ]
+        .width(14)
+        .height(Fill)
+        .align_x(Center)
+        .into()
     }
     fn skeleton(&self, p: Colors) -> El<'static> {
         use iced::Length::FillPortion;
@@ -6074,6 +6105,7 @@ impl App {
     }
     fn timeline_row<'a>(&self, p: Colors, entry: TimelineRow<'a>) -> El<'a> {
         let TimelineRow {
+            mark,
             tick,
             alpha,
             at,
@@ -6103,7 +6135,7 @@ impl App {
         } else {
             p.rule
         };
-        let rail = Self::rail(p, rail_color, active, prev, next, tick);
+        let rail = Self::rail(p, rail_color, active, prev, next, mark);
         let mut info = column![label(title, 16, p.ink).font(if active { BOLD } else { FONT })]
             .spacing(8)
             .width(Fill);
@@ -6157,7 +6189,9 @@ impl App {
         } else {
             time.width(time_width).align_x(iced::Right).into()
         };
+        let leading = (!exam).then(|| tick.unwrap_or_else(|| space().width(20).into()));
         let mut content = row![
+            leading,
             when,
             rail,
             container(info).padding(row_padding(if narrow { 10. } else { 16. }, 0., alpha))
@@ -6196,8 +6230,9 @@ impl App {
             .style(move |_| panel(p.rule.scale_alpha(if p.dark() { 0.6 } else { 0.85 }), 0));
         column![
             entry,
-            container(container(connector).center_x(20))
-                .padding(padding::left(u32::from(inset) + time_width + spacing))
+            container(container(connector).center_x(14)).padding(padding::left(
+                u32::from(inset) + time_width + spacing + if exam { 0 } else { 20 + spacing }
+            ))
         ]
         .into()
     }
@@ -7690,6 +7725,28 @@ mod tests {
         assert_eq!(TextScale::Small.step(1), TextScale::Normal);
         assert_eq!(TextScale::ExtraLarge.step(1), TextScale::ExtraLarge);
         assert_eq!(TextScale::ExtraLarge.step(-1), TextScale::Large);
+    }
+    #[test]
+    fn small_window_temporarily_limits_zoom_without_changing_the_preference() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::TextScale(TextScale::ExtraLarge));
+        for (w, h, scale) in [
+            (640., 460., 0.9),
+            (760., 540., 1.),
+            (950., 675., 1.25),
+            (1200., 540., 1.),
+            (760., 900., 1.),
+        ] {
+            let _ = app.update(Msg::Resize(Size::new(
+                w / app.display_scale,
+                h / app.display_scale,
+            )));
+            assert_eq!(app.text_scale, TextScale::ExtraLarge);
+            assert!((app.display_scale - scale).abs() < 0.001);
+            assert!((app.width * app.display_scale - w).abs() < 0.01);
+            assert!((app.height * app.display_scale - h).abs() < 0.01);
+        }
+        assert_eq!(TextScale::Small.fit(1600., 900.), 0.9);
     }
     #[test]
     fn zoom_shortcuts_and_scale_change_rescale_logical_dimensions() {

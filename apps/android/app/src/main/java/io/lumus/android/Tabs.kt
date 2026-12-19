@@ -99,17 +99,17 @@ internal fun LessonInfo.completionKey() = "l:$start:$kind:$group:$name"
 @Composable
 internal fun CompletionTick(done: Boolean, description: String, accent: Color = MaterialTheme.colorScheme.outline, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val circle = RoundedCornerShape(50)
+    val boxShape = RoundedCornerShape(5.dp)
     val edge = if (done) colors.primary else accent
     Box(
-        Modifier.size(48.dp).clip(circle)
+        Modifier.size(48.dp).clip(RoundedCornerShape(50))
             .semantics { contentDescription = if (done) "Hoàn tác" else description }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(20.dp).border(1.5.dp, edge, circle)
-                .background(if (done) edge else Color.Transparent, circle),
+            Modifier.size(20.dp).border(1.5.dp, edge, boxShape)
+                .background(if (done) edge else Color.Transparent, boxShape),
             contentAlignment = Alignment.Center,
         ) {
             if (done) Icon(icon("tick"), null, Modifier.size(15.dp), tint = colors.onPrimary)
@@ -213,7 +213,8 @@ fun DeadlineRow(
         first = first,
         last = last,
         onClick = { openDeadline(model, d) },
-        marker = if (!done || manual || d.site == PERSONAL) {
+        marker = if (d.site == PERSONAL) CalendarKind.Personal else CalendarKind.Due,
+        leading = if (!done || manual || d.site == PERSONAL) {
             { TaskTick(d, model, active) }
         } else {
             null
@@ -256,7 +257,7 @@ private fun TodayActionRow(
     time: String,
     label: String,
     timeColor: Color,
-    mark: Modifier? = null,
+    mark: CalendarKind,
     title: String,
     subtitle: String,
     remain: String,
@@ -267,17 +268,16 @@ private fun TodayActionRow(
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp)
-            .padding(horizontal = Gutter, vertical = 12.dp),
+            .padding(start = if (tick == null) Gutter else 0.dp, end = Gutter, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if (tick == null) 10.dp else 0.dp),
     ) {
+        if (tick != null) Box(Modifier.align(Alignment.CenterVertically)) { tick() }
         Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.End) {
             Text(time, fontWeight = FontWeight.SemiBold, color = timeColor)
             Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
-        if (tick != null) {
-            Box(Modifier.align(Alignment.CenterVertically)) { tick() }
-        } else if (mark != null) {
-            Box(Modifier.padding(top = 7.dp).size(8.dp, 10.dp), contentAlignment = Alignment.Center) { Box(mark) }
+        Box(Modifier.padding(top = 7.dp).width(if (tick == null) 8.dp else 28.dp), contentAlignment = Alignment.Center) {
+            CalendarMark(mark)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -322,6 +322,7 @@ private fun TodayDeadlineCardRow(d: Deadline, model: LumusModel, now: Long, acti
             else -> lumus.pending
         },
         onClick = { openDeadline(model, d) },
+        mark = if (personal) CalendarKind.Personal else CalendarKind.Due,
         tick = { TaskTick(d, model, active) },
     )
 }
@@ -339,7 +340,7 @@ private fun TodayExamCardRow(e: ExamRow, today: LocalDate, onClick: () -> Unit) 
         time = shortDate(date),
         label = clockText(at),
         timeColor = MaterialTheme.colorScheme.onSurface,
-        mark = Modifier.size(8.dp).background(lumus.urgent.ink, RoundedCornerShape(2.dp)),
+        mark = CalendarKind.Exam,
         title = e.name,
         subtitle = examDetails(e),
         remain = whenText,
