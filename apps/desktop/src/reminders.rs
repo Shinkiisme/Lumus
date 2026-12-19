@@ -38,47 +38,611 @@ const KEPT: usize = 200;
 const STATE_ERROR: &str =
     "Lumus chưa đọc hoặc ghi được lịch sử nhắc hạn. Kiểm tra quyền ghi trong thư mục dữ liệu.";
 
-pub(crate) fn html_text(html: &str) -> String {
-    let mut text = String::new();
-    for (n, part) in html.split('<').enumerate() {
-        let rest = match part.split_once('>') {
-            Some((tag, rest)) if n > 0 => {
-                let name = tag
-                    .split([' ', '/', '\t', '\n', '\r'])
-                    .find(|s| !s.is_empty())
-                    .unwrap_or("");
-                match name {
-                    n if n.eq_ignore_ascii_case("img") => text.push_str("[Ảnh]"),
-                    "br" | "p" | "div" | "tr" | "h1" | "h2" | "h3" | "h4" => text.push('\n'),
-                    "li" if !tag.starts_with('/') => text.push_str("\n• "),
-                    _ => (),
-                }
-                rest
+fn decode_entities(input: &str) -> String {
+    if !input.contains('&') {
+        return input.to_owned();
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        if let Some(semi) = after.find(';').filter(|&i| i <= 12) {
+            let entity = &after[..semi];
+            if let Some(decoded) = decode_entity(entity) {
+                out.push_str(decoded);
+                rest = &after[semi + 1..];
+                continue;
             }
-            _ => {
-                if n > 0 {
-                    text.push('<');
+            if let Some(ch) = decode_numeric_entity(entity) {
+                if ch != '\0' && (!ch.is_control() || matches!(ch, '\t' | '\n' | '\r')) {
+                    out.push(ch);
                 }
-                part
+                rest = &after[semi + 1..];
+                continue;
             }
+        }
+        out.push('&');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn decode_entity(entity: &str) -> Option<&'static str> {
+    Some(match entity {
+        "nbsp" | "ensp" | "emsp" | "thinsp" => " ",
+        "amp" => "&",
+        "lt" => "<",
+        "gt" => ">",
+        "quot" => "\"",
+        "apos" => "'",
+        "ndash" => "–",
+        "mdash" => "—",
+        "hellip" => "…",
+        "bull" => "•",
+        "lsquo" => "‘",
+        "rsquo" => "’",
+        "ldquo" => "“",
+        "rdquo" => "”",
+        "laquo" => "«",
+        "raquo" => "»",
+        "rarr" => "→",
+        "larr" => "←",
+        "harr" => "↔",
+        "times" => "×",
+        "divide" => "÷",
+        "le" => "≤",
+        "ge" => "≥",
+        "ne" => "≠",
+        "plusmn" => "±",
+        "copy" => "©",
+        "reg" => "®",
+        "deg" => "°",
+        "shy" | "zwj" | "zwnj" => "",
+        _ => return None,
+    })
+}
+
+fn decode_numeric_entity(entity: &str) -> Option<char> {
+    let num = entity.strip_prefix('#')?;
+    let code = if let Some(hex) = num.strip_prefix(['x', 'X']) {
+        u32::from_str_radix(hex, 16).ok()?
+    } else {
+        num.parse::<u32>().ok()?
+    };
+    char::from_u32(code)
+}
+
+fn parse_attr<'a>(mut attrs: &'a str, target: &str) -> Option<&'a str> {
+    loop {
+        attrs = attrs.trim_start();
+        if attrs.is_empty() {
+            return None;
+        }
+        let name_end = attrs
+            .find(|c: char| c.is_ascii_whitespace() || c == '=' || c == '/')
+            .unwrap_or(attrs.len());
+        if name_end == 0 {
+            attrs = &attrs[1..];
+            continue;
+        }
+        let name = &attrs[..name_end];
+        attrs = attrs[name_end..].trim_start();
+        let value = if let Some(after_eq) = attrs.strip_prefix('=') {
+            let after_eq = after_eq.trim_start();
+            if let Some(quote @ ('"' | '\'')) = after_eq.chars().next() {
+                let inner = &after_eq[1..];
+                let (val, rest) = inner.split_once(quote)?;
+                attrs = rest;
+                Some(val)
+            } else {
+                let end = after_eq
+                    .find(|c: char| c.is_ascii_whitespace())
+                    .unwrap_or(after_eq.len());
+                let val = &after_eq[..end];
+                attrs = &after_eq[end..];
+                Some(val)
+            }
+        } else {
+            None
         };
-        text.push_str(&rest.replace(['\r', '\n'], " "));
+        if name.eq_ignore_ascii_case(target) {
+            return value;
+        }
     }
-    // &amp; goes last so that escaped entities are not decoded twice.
-    for (entity, c) in [
-        ("&nbsp;", " "),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&quot;", "\""),
-        ("&#39;", "'"),
-        ("&#039;", "'"),
-        ("&amp;", "&"),
-    ] {
-        text = text.replace(entity, c);
+}
+
+fn find_tag_end(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut quote: Option<u8> = None;
+    for (i, &b) in bytes.iter().enumerate() {
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None if b == b'"' || b == b'\'' => quote = Some(b),
+            None if b == b'>' => return Some(i),
+            None => {}
+        }
     }
-    let mut lines: Vec<&str> = text.lines().map(str::trim).collect();
-    lines.dedup_by(|a, b| a.is_empty() && b.is_empty());
-    lines.join("\n").trim().to_string()
+    None
+}
+
+fn parse_tag(raw: &str) -> Option<(bool, bool, String, &str)> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (closing, rest) = if let Some(after) = trimmed.strip_prefix('/') {
+        (true, after.trim_start())
+    } else {
+        (false, trimmed)
+    };
+    let name_end = rest
+        .find(|c: char| c.is_ascii_whitespace() || c == '/')
+        .unwrap_or(rest.len());
+    let name_raw = &rest[..name_end];
+    if !name_raw
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic())
+        || !name_raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b':')
+    {
+        return None;
+    }
+    let attrs_raw = rest[name_end..].trim();
+    let (self_closing, attrs) = if !closing && let Some(before) = attrs_raw.strip_suffix('/') {
+        (true, before.trim_end())
+    } else {
+        (false, attrs_raw)
+    };
+    Some((closing, self_closing, name_raw.to_ascii_lowercase(), attrs))
+}
+
+fn is_skip_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "style" | "script" | "head" | "title" | "xml" | "noscript" | "template"
+    )
+}
+
+#[derive(Clone, Copy)]
+enum ListKind {
+    Unordered,
+    Ordered(u64),
+}
+
+struct ListLevel {
+    kind: ListKind,
+    li_open: bool,
+}
+
+struct HtmlFormatter {
+    out: String,
+    pending_breaks: u8,
+    from_br: bool,
+    pending_space: bool,
+    in_pre: usize,
+    list_stack: Vec<ListLevel>,
+    li_marker_start: Option<(usize, u8)>,
+    in_cell: bool,
+    row_cells: usize,
+    cell_has_content: bool,
+    row_has_content: bool,
+    pending_cell_sep: bool,
+}
+
+impl HtmlFormatter {
+    fn new() -> Self {
+        Self {
+            out: String::new(),
+            pending_breaks: 0,
+            from_br: false,
+            pending_space: false,
+            in_pre: 0,
+            list_stack: Vec::new(),
+            li_marker_start: None,
+            in_cell: false,
+            row_cells: 0,
+            cell_has_content: false,
+            row_has_content: false,
+            pending_cell_sep: false,
+        }
+    }
+
+    fn in_li(&self) -> bool {
+        self.list_stack.last().is_some_and(|l| l.li_open)
+    }
+
+    fn request_break(&mut self, level: u8) {
+        if self.out.is_empty() {
+            return;
+        }
+        self.pending_space = false;
+        if level > self.pending_breaks {
+            self.pending_breaks = level;
+            self.from_br = false;
+        }
+    }
+
+    fn request_br(&mut self) {
+        if self.out.is_empty() {
+            return;
+        }
+        self.pending_space = false;
+        if self.pending_breaks == 0 {
+            self.pending_breaks = 1;
+            self.from_br = true;
+        } else if self.pending_breaks == 1 && self.from_br {
+            self.pending_breaks = 2;
+        } else if self.pending_breaks >= 1 && !self.from_br {
+            self.from_br = true;
+        }
+    }
+
+    fn flush_before_content(&mut self, indent_continuation: bool) {
+        if self.in_cell && self.pending_cell_sep {
+            if self.row_has_content {
+                self.out.push_str(" | ");
+            }
+            self.pending_cell_sep = false;
+            self.pending_space = false;
+        }
+        if self.pending_breaks > 0 && !self.out.is_empty() {
+            for _ in 0..self.pending_breaks {
+                self.out.push('\n');
+            }
+            if indent_continuation && self.in_li() && self.li_marker_start.is_none() {
+                for _ in 0..self.list_stack.len() {
+                    self.out.push_str("  ");
+                }
+            }
+            self.pending_breaks = 0;
+            self.from_br = false;
+            self.pending_space = false;
+        } else if self.pending_space {
+            if !self.out.is_empty() && !self.out.ends_with(['\n', ' ']) {
+                self.out.push(' ');
+            }
+            self.pending_space = false;
+        }
+    }
+
+    fn close_li(&mut self) {
+        if let Some(level) = self.list_stack.last_mut()
+            && level.li_open
+        {
+            level.li_open = false;
+            if let Some((start, saved_breaks)) = self.li_marker_start.take() {
+                self.out.truncate(start);
+                self.pending_breaks = saved_breaks.max(if self.out.is_empty() { 0 } else { 1 });
+                self.from_br = false;
+            } else {
+                self.request_break(1);
+            }
+            self.pending_space = false;
+        }
+    }
+
+    fn push_text(&mut self, raw: &str) {
+        let decoded = decode_entities(raw);
+        if self.in_pre > 0 {
+            let normalized = decoded.replace("\r\n", "\n").replace('\r', "\n");
+            let cleaned: String = normalized
+                .chars()
+                .filter(|&c| !matches!(c, '\u{00AD}' | '\u{200B}' | '\u{FEFF}'))
+                .collect();
+            if cleaned.is_empty() {
+                return;
+            }
+            self.li_marker_start = None;
+            self.flush_before_content(false);
+            self.out.push_str(&cleaned);
+            if self.in_cell {
+                self.cell_has_content = true;
+                self.row_has_content = true;
+            }
+            return;
+        }
+        for ch in decoded.chars() {
+            if matches!(ch, '\u{00AD}' | '\u{200B}' | '\u{FEFF}') {
+                continue;
+            }
+            if ch.is_whitespace() || ch == '\u{00A0}' {
+                if self.li_marker_start.is_none()
+                    && !self.out.is_empty()
+                    && self.pending_breaks == 0
+                {
+                    self.pending_space = true;
+                }
+                continue;
+            }
+            self.li_marker_start = None;
+            self.flush_before_content(true);
+            self.out.push(ch);
+            if self.in_cell {
+                self.cell_has_content = true;
+                self.row_has_content = true;
+            }
+        }
+    }
+
+    fn push_inline_label(&mut self, label: &str) {
+        self.li_marker_start = None;
+        self.flush_before_content(true);
+        self.out.push_str(label);
+        if self.in_cell {
+            self.cell_has_content = true;
+            self.row_has_content = true;
+        }
+    }
+
+    fn handle_tag(&mut self, closing: bool, self_closing: bool, tag: &str, attrs: &str) {
+        match tag {
+            "ul" | "ol" => {
+                if closing {
+                    self.close_li();
+                    if self.list_stack.pop().is_some() {
+                        self.request_break(1);
+                    }
+                } else if !self_closing {
+                    let nested = !self.list_stack.is_empty();
+                    if nested {
+                        self.li_marker_start = None;
+                        self.request_break(1);
+                    } else {
+                        self.request_break(2);
+                    }
+                    let kind = if tag == "ol" {
+                        let start = parse_attr(attrs, "start")
+                            .and_then(|v| decode_entities(v).trim().parse::<u64>().ok())
+                            .unwrap_or(1);
+                        ListKind::Ordered(start)
+                    } else {
+                        ListKind::Unordered
+                    };
+                    self.list_stack.push(ListLevel {
+                        kind,
+                        li_open: false,
+                    });
+                }
+            }
+            "li" => {
+                if closing {
+                    self.close_li();
+                } else {
+                    if self.list_stack.is_empty() {
+                        self.request_break(2);
+                        self.list_stack.push(ListLevel {
+                            kind: ListKind::Unordered,
+                            li_open: false,
+                        });
+                    } else {
+                        self.close_li();
+                        let depth = self.list_stack.len();
+                        let break_level = if depth == 1 && self.pending_breaks >= 2 {
+                            2
+                        } else {
+                            1
+                        };
+                        self.request_break(break_level);
+                    }
+                    let saved_breaks = self.pending_breaks;
+                    let marker_start = self.out.len();
+                    self.flush_before_content(false);
+                    let depth = self.list_stack.len();
+                    for _ in 0..depth.saturating_sub(1) {
+                        self.out.push_str("  ");
+                    }
+                    if let Some(level) = self.list_stack.last_mut() {
+                        match &mut level.kind {
+                            ListKind::Unordered => self.out.push_str("• "),
+                            ListKind::Ordered(n) => {
+                                self.out.push_str(&format!("{n}. "));
+                                *n += 1;
+                            }
+                        }
+                        level.li_open = true;
+                    }
+                    self.li_marker_start = Some((marker_start, saved_breaks));
+                }
+            }
+            "tr" => {
+                self.request_break(1);
+                self.in_cell = false;
+                self.row_cells = 0;
+                self.cell_has_content = false;
+                self.row_has_content = false;
+                self.pending_cell_sep = false;
+            }
+            "td" | "th" => {
+                if closing {
+                    self.in_cell = false;
+                    self.cell_has_content = false;
+                    self.pending_space = false;
+                } else {
+                    if self.row_cells > 0 {
+                        self.pending_cell_sep = true;
+                    }
+                    self.row_cells += 1;
+                    self.in_cell = true;
+                    self.cell_has_content = false;
+                    self.pending_space = false;
+                }
+            }
+            "table" => {
+                self.in_cell = false;
+                self.row_cells = 0;
+                self.cell_has_content = false;
+                self.row_has_content = false;
+                self.pending_cell_sep = false;
+                self.request_break(if closing { 1 } else { 2 });
+            }
+            "pre" => {
+                if closing {
+                    self.in_pre = self.in_pre.saturating_sub(1);
+                    self.request_break(1);
+                } else if !self_closing {
+                    self.request_break(2);
+                    self.in_pre += 1;
+                }
+            }
+            "br" if !closing => {
+                if self.li_marker_start.is_some() {
+                    return;
+                }
+                if self.in_cell {
+                    if self.cell_has_content {
+                        self.pending_space = true;
+                    }
+                    return;
+                }
+                if self.in_li() {
+                    self.request_break(1);
+                } else {
+                    self.request_br();
+                }
+            }
+            "hr" if !closing => {
+                self.li_marker_start = None;
+                self.request_break(2);
+                self.flush_before_content(false);
+                self.out.push_str("───");
+                self.request_break(2);
+            }
+            "img" if !closing => {
+                let alt = parse_attr(attrs, "alt")
+                    .map(|raw| {
+                        decode_entities(raw)
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .filter(|s| !s.is_empty());
+                match alt {
+                    Some(alt) if alt.chars().count() <= 80 => {
+                        self.push_inline_label(&format!("[Ảnh: {alt}]"));
+                    }
+                    _ => self.push_inline_label("[Ảnh]"),
+                }
+            }
+            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" => {
+                if self.li_marker_start.is_some() {
+                    return;
+                }
+                if self.in_cell {
+                    if self.cell_has_content {
+                        self.pending_space = true;
+                    }
+                    return;
+                }
+                if self.in_li() {
+                    self.request_break(1);
+                } else {
+                    self.request_break(2);
+                }
+            }
+            "div" | "section" | "article" | "header" | "footer" | "dt" | "dd" => {
+                if self.li_marker_start.is_some() {
+                    return;
+                }
+                if self.in_cell {
+                    if self.cell_has_content {
+                        self.pending_space = true;
+                    }
+                    return;
+                }
+                self.request_break(1);
+            }
+            _ => {}
+        }
+    }
+
+    fn finish(mut self) -> String {
+        self.close_li();
+        let trimmed: Vec<&str> = self.out.lines().map(str::trim_end).collect();
+        let start = trimmed.iter().position(|l| !l.is_empty());
+        let end = trimmed.iter().rposition(|l| !l.is_empty());
+        match (start, end) {
+            (Some(s), Some(e)) => trimmed[s..=e].join("\n"),
+            _ => String::new(),
+        }
+    }
+}
+
+pub(crate) fn html_text(html: &str) -> String {
+    let mut fmt = HtmlFormatter::new();
+    let mut rest = html;
+    let mut skip_tag: Option<String> = None;
+
+    while let Some(lt) = rest.find('<') {
+        if skip_tag.is_none() && lt > 0 {
+            fmt.push_text(&rest[..lt]);
+        }
+        let after_lt = &rest[lt + 1..];
+        if let Some(after_comment) = after_lt.strip_prefix("!--") {
+            if let Some(end) = after_comment.find("-->") {
+                rest = &after_comment[end + 3..];
+                continue;
+            }
+            break;
+        }
+        if let Some(after_cdata) = after_lt.strip_prefix("![CDATA[") {
+            if let Some(end) = after_cdata.find("]]>") {
+                if skip_tag.is_none() {
+                    fmt.push_text(&after_cdata[..end]);
+                }
+                rest = &after_cdata[end + 3..];
+                continue;
+            }
+            break;
+        }
+        if after_lt.starts_with('?') {
+            if let Some(end) = after_lt.find("?>") {
+                rest = &after_lt[end + 2..];
+                continue;
+            }
+            break;
+        }
+        if after_lt.starts_with('!') {
+            if let Some(end) = find_tag_end(after_lt) {
+                rest = &after_lt[end + 1..];
+                continue;
+            }
+            break;
+        }
+        let starts_tag = match after_lt.as_bytes() {
+            [b'/', b, ..] => b.is_ascii_alphabetic(),
+            [b, ..] => b.is_ascii_alphabetic(),
+            _ => false,
+        };
+        if starts_tag
+            && let Some(end) = find_tag_end(after_lt)
+            && let Some((closing, self_closing, name, attrs)) = parse_tag(&after_lt[..end])
+        {
+            if let Some(ref skipping) = skip_tag {
+                if closing && &name == skipping {
+                    skip_tag = None;
+                }
+            } else if !closing && !self_closing && is_skip_tag(&name) {
+                skip_tag = Some(name);
+            } else {
+                fmt.handle_tag(closing, self_closing, &name, attrs);
+            }
+            rest = &after_lt[end + 1..];
+            continue;
+        }
+        if skip_tag.is_none() {
+            fmt.push_text("<");
+        }
+        rest = after_lt;
+    }
+    if skip_tag.is_none() && !rest.is_empty() {
+        fmt.push_text(rest);
+    }
+    fmt.finish()
 }
 
 // Assignment pages use the course module ID, not the assignment ID.
@@ -87,14 +651,14 @@ pub(crate) fn assign_page(site: Site, a: &Value) -> (String, String) {
         .as_u64()
         .map(|cmid| format!("{}/mod/assign/view.php?id={cmid}", site.url))
         .unwrap_or_default();
-    let description = ["intro", "activity"]
+    let mut parts: Vec<String> = ["intro", "activity"]
         .iter()
         .filter_map(|key| a[key].as_str())
         .map(html_text)
         .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    (link, description)
+        .collect();
+    parts.dedup();
+    (link, parts.join("\n\n"))
 }
 
 fn plan(
@@ -958,6 +1522,52 @@ mod tests {
         );
         assert_eq!(text, "Nộp A &lt; B\n\n• một\nhết");
         assert_eq!(html_text("a < b"), "a < b");
+    }
+    #[test]
+    fn html_text_formats_moodle_lists_tables_styles_and_entities() {
+        let seminar = "<p>Các nhóm nộp bản mô tả nội dung seminar.</p>\
+            <p>1. Yêu cầu hình thức</p>\
+            <ul>\
+            <li><p>Độ dài: 2 trang A4.</p></li>\
+            <li><p>&nbsp;</p></li>\
+            <li><p>&#8203;</p></li>\
+            <li><br/></li>\
+            <li><p>Định dạng: File PDF hoặc Word (.docx).</p></li>\
+            </ul>";
+        assert_eq!(
+            html_text(seminar),
+            "Các nhóm nộp bản mô tả nội dung seminar.\n\n1. Yêu cầu hình thức\n\n• Độ dài: 2 trang A4.\n• Định dạng: File PDF hoặc Word (.docx)."
+        );
+
+        let ordered_nested = "<ol start=\"3\"><li><p>Mục ba</p><p>Chi tiết</p><ul><li>Con</li></ul></li><li>Mục bốn</li></ol>";
+        assert_eq!(
+            html_text(ordered_nested),
+            "3. Mục ba\n  Chi tiết\n  • Con\n4. Mục bốn"
+        );
+
+        let word_table = "<style>p{color:red}</style><script>alert(1)</script><!--[if gte mso 9]><xml>bad</xml><![endif]-->\
+            <P>Bảng &ndash; điểm &amp;lt; 10 &#x2019;ok&#8217; &#273;ủ</P>\
+            <TABLE><TR><TD><P>Cột 1</P></TD><TD><P>Cột 2</P></TD></TR>\
+            <TR><TD>A</TD><TD>B</TD></TR></TABLE>";
+        assert_eq!(
+            html_text(word_table),
+            "Bảng – điểm &lt; 10 ’ok’ đủ\n\nCột 1 | Cột 2\nA | B"
+        );
+
+        let pre_and_attrs = "<p>Dùng <a title=\"a > b\">Link</a> khi x <= 5</p>\
+            <pre><code>fn main() {\n  println!(\"hi\");\n}</code></pre>\
+            <p><img src=\"x\"> <img src=\"y\" alt=\"Sơ đồ lớp\"></p>";
+        assert_eq!(
+            html_text(pre_and_attrs),
+            "Dùng Link khi x <= 5\n\nfn main() {\n  println!(\"hi\");\n}\n\n[Ảnh] [Ảnh: Sơ đồ lớp]"
+        );
+
+        let dup = serde_json::json!({
+            "cmid": 9,
+            "intro": "<p>Nội dung trùng</p>",
+            "activity": "<p>Nội dung trùng</p>"
+        });
+        assert_eq!(assign_page(SITES[0], &dup).1, "Nội dung trùng");
     }
     #[test]
     fn popups_are_grouped() {
