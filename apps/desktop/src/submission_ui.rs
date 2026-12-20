@@ -1,9 +1,10 @@
 use super::*;
 use crate::{
     mcp::Ticket,
-    submission::{self, Consent, Draft, Outcome, Review, Snapshot},
+    search::score,
+    submission::{self, Consent, Draft, FitNhom, FitNhomKind, Outcome, Review, Snapshot},
 };
-use iced::widget::{checkbox, column, text_editor};
+use iced::widget::{checkbox, column, text_editor, text_input};
 use std::{path::PathBuf, sync::Arc};
 use subjects::size;
 
@@ -16,6 +17,9 @@ pub(super) enum Action {
     Picked(Arc<()>, Result<Vec<PathBuf>>),
     Remove(usize),
     Keep(String, bool),
+    FitNhomKind(FitNhomKind),
+    FitNhomQuery(String),
+    FitNhomToggle(u64),
     Edit(text_editor::Action),
     Review(bool),
     Prepared(Arc<()>, Result<Box<Review>>),
@@ -88,6 +92,7 @@ pub(super) struct Flow {
     snapshot: Option<Snapshot>,
     editor: text_editor::Content,
     draft: Draft,
+    fitnhom_query: String,
     file_sizes: Vec<u64>,
     consent: Consent,
     phase: Phase,
@@ -127,10 +132,18 @@ impl Flow {
     fn dirty(&self) -> bool {
         matches!(self.phase, Phase::Edit)
             && self.snapshot.as_ref().is_some_and(|s| {
+                let fitnhom_dirty = s.fitnhom.as_ref().is_some_and(|f| {
+                    self.draft.fitnhom_kind != f.selected_kind
+                        || submission::normalized_members(
+                            self.draft.fitnhom_kind,
+                            &self.draft.fitnhom_members,
+                        ) != f.selected_members
+                });
                 s.can_edit()
                     && (self.editor.text() != s.text.as_deref().unwrap_or("")
                         || !self.draft.add.is_empty()
-                        || !self.draft.remove.is_empty())
+                        || !self.draft.remove.is_empty()
+                        || fitnhom_dirty)
             })
     }
     fn opens_browser(&self) -> bool {
@@ -139,7 +152,7 @@ impl Flow {
                 .snapshot
                 .as_ref()
                 .and_then(|s| s.web_form.as_ref())
-                .is_some_and(|form| form.fitnhom)
+                .is_some_and(|form| form.fitnhom && !form.needs_relogin)
     }
     fn load(&mut self, result: Result<Box<Snapshot>>) {
         let s = match result {
@@ -175,9 +188,27 @@ impl Flow {
         let retrying = self.snapshot.is_some();
         if retrying {
             self.draft.remove.retain(|n| s.files.contains(n));
-        } else if self.draft.text.is_empty() {
-            self.draft.text = s.text.clone().unwrap_or_default();
+            if let Some(f) = &s.fitnhom {
+                self.draft
+                    .fitnhom_members
+                    .retain(|id| f.options.iter().any(|m| m.id == *id));
+            } else {
+                self.draft.fitnhom_kind = None;
+                self.draft.fitnhom_members.clear();
+            }
+        } else {
+            if self.draft.text.is_empty() {
+                self.draft.text = s.text.clone().unwrap_or_default();
+            }
+            if let Some(f) = &s.fitnhom {
+                self.draft.fitnhom_kind = f.selected_kind;
+                self.draft.fitnhom_members = f.selected_members.clone();
+            } else {
+                self.draft.fitnhom_kind = None;
+                self.draft.fitnhom_members.clear();
+            }
         }
+        self.fitnhom_query.clear();
         if !s.allow_text && !self.draft.text.is_empty() {
             self.error = Some("Bài này không nhận nội dung gõ vào. Hãy chọn tệp từ máy.");
             self.draft.text.clear();
@@ -304,6 +335,7 @@ impl App {
                 text,
                 ..Default::default()
             },
+            fitnhom_query: String::new(),
             file_sizes: vec![],
             consent: Consent::default(),
             phase: Phase::Loading,
@@ -485,6 +517,48 @@ impl App {
                 }
                 f.confirm_back = false;
                 f.error = None;
+            }
+            FitNhomKind(kind)
+                if editing
+                    && f.snapshot
+                        .as_ref()
+                        .is_some_and(|s| s.can_edit() && s.fitnhom.is_some()) =>
+            {
+                f.draft.fitnhom_kind = Some(kind);
+                if kind == submission::FitNhomKind::Solo {
+                    f.fitnhom_query.clear();
+                }
+                f.confirm_back = false;
+                f.error = None;
+                return Task::none();
+            }
+            FitNhomQuery(q)
+                if editing
+                    && f.snapshot
+                        .as_ref()
+                        .is_some_and(|s| s.can_edit() && s.fitnhom.is_some()) =>
+            {
+                f.fitnhom_query = q;
+                return Task::none();
+            }
+            FitNhomToggle(uid)
+                if editing
+                    && f.snapshot.as_ref().is_some_and(|s| {
+                        s.can_edit()
+                            && s.fitnhom
+                                .as_ref()
+                                .is_some_and(|fit| fit.options.iter().any(|m| m.id == uid))
+                    }) =>
+            {
+                f.draft.fitnhom_kind = Some(submission::FitNhomKind::Group);
+                if let Some(pos) = f.draft.fitnhom_members.iter().position(|&id| id == uid) {
+                    f.draft.fitnhom_members.remove(pos);
+                } else {
+                    f.draft.fitnhom_members.push(uid);
+                }
+                f.confirm_back = false;
+                f.error = None;
+                return Task::none();
             }
             FocusText
                 if editing
@@ -798,7 +872,9 @@ impl Flow {
             column![
                 label("Hoàn tất trong trình duyệt", 16, p.ink).font(BOLD),
                 label(
-                    if form.fitnhom {
+                    if form.needs_relogin {
+                        "Kết nối lại FIT một lần trong Cài đặt để chọn bài nhóm và nộp ngay trong Lumus, hoặc mở biểu mẫu trên trình duyệt."
+                    } else if form.fitnhom {
                         "Chọn cá nhân hoặc nhóm, thêm bài, tích cam kết rồi lưu. Bài nhóm: tìm bạn bằng MSSV hoặc họ tên."
                     } else {
                         "Thêm tệp hoặc nội dung, tích cam kết rồi lưu."
@@ -1044,6 +1120,149 @@ impl Flow {
                         p.danger,
                     ));
                 }
+                if let Some(fitnhom) = &s.fitnhom {
+                    let kind_btn = |title: &'static str, kind: FitNhomKind| -> El<'static> {
+                        let active = self.draft.fitnhom_kind == Some(kind);
+                        let bg = if active { p.tint } else { p.sky };
+                        let border_color = if active { p.blue } else { p.line };
+                        let text_color = if active { p.blue } else { p.ink };
+                        let body = label(title, 14, text_color).font(if active {
+                            BOLD
+                        } else {
+                            FONT
+                        });
+                        if editable {
+                            button(body)
+                                .padding([9, 14])
+                                .on_press(msg(Action::FitNhomKind(kind)))
+                                .style(move |_, status| button::Style {
+                                    background: Some(
+                                        if matches!(status, button::Status::Hovered) && !active {
+                                            p.tint.into()
+                                        } else {
+                                            bg.into()
+                                        },
+                                    ),
+                                    border: border::rounded(8).width(1).color(border_color),
+                                    ..Default::default()
+                                })
+                                .into()
+                        } else {
+                            container(body)
+                                .padding([9, 14])
+                                .style(move |_| {
+                                    panel(bg, 8).border(border::rounded(8).width(1).color(border_color))
+                                })
+                                .into()
+                        }
+                    };
+                    let mut card = column![
+                        column![
+                            caption("Thành viên nhóm"),
+                            label("Bắt buộc chọn hình thức nộp bài.", 14, p.muted)
+                        ]
+                        .spacing(5),
+                        row![
+                            kind_btn("Em làm một mình", FitNhomKind::Solo),
+                            kind_btn("Bài nhóm", FitNhomKind::Group),
+                        ]
+                        .spacing(8)
+                        .align_y(Center),
+                    ]
+                    .spacing(9);
+                    if self.draft.fitnhom_kind == Some(FitNhomKind::Group) {
+                        let selected: Vec<_> = fitnhom
+                            .options
+                            .iter()
+                            .filter(|m| self.draft.fitnhom_members.contains(&m.id))
+                            .collect();
+                        if selected.is_empty() {
+                            card = card.push(label("Chưa chọn bạn nào.", 14, p.muted));
+                        } else {
+                            card = card.push(label(
+                                format!("Các bạn cùng làm ({})", selected.len()),
+                                14,
+                                p.ink,
+                            ));
+                            for m in selected {
+                                let id = m.id;
+                                card = card.push(
+                                    row![
+                                        label(&m.label, 14, p.ink).width(Fill),
+                                        editable.then(|| p.text_action(
+                                            label("Bỏ", 14, p.blue),
+                                            msg(Action::FitNhomToggle(id))
+                                        ))
+                                    ]
+                                    .align_y(Center)
+                                    .spacing(8),
+                                );
+                            }
+                        }
+                        if editable {
+                            let query = normalize(&self.fitnhom_query);
+                            let mut matches: Vec<_> = fitnhom
+                                .options
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(idx, m)| {
+                                    score(&query, &m.label).map(|rank| (rank, idx, m))
+                                })
+                                .collect();
+                            if !query.is_empty() {
+                                matches.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+                            }
+                            card = card.push(
+                                text_input("Gõ MSSV hoặc họ tên…", &self.fitnhom_query)
+                                    .on_input(|q| msg(Action::FitNhomQuery(q)))
+                                    .size(14)
+                                    .padding([9, 12])
+                                    .style(move |_, status| text_input::Style {
+                                        background: p.sky.into(),
+                                        border: border::rounded(8).width(1).color(match status {
+                                            text_input::Status::Focused { .. } => p.blue,
+                                            text_input::Status::Hovered => p.rule,
+                                            _ => p.line,
+                                        }),
+                                        icon: p.muted,
+                                        placeholder: p.muted,
+                                        value: p.ink,
+                                        selection: p.selection,
+                                    }),
+                            );
+                            let mut list = column![].spacing(6);
+                            if matches.is_empty() {
+                                list = list.push(label(
+                                    "Không tìm thấy bạn cùng lớp phù hợp.",
+                                    14,
+                                    p.muted,
+                                ));
+                            } else {
+                                for (_, _, m) in matches {
+                                    let id = m.id;
+                                    let checked = self.draft.fitnhom_members.contains(&id);
+                                    list = list.push(
+                                        checkbox(checked)
+                                            .label(&m.label)
+                                            .text_size(14)
+                                            .style(p.checkbox_style())
+                                            .on_toggle(move |_| msg(Action::FitNhomToggle(id))),
+                                    );
+                                }
+                            }
+                            card = card.push(
+                                container(vertical_scroll(p, container(list).padding(padding::right(10))))
+                                    .max_height(180.),
+                            );
+                        }
+                    }
+                    content = content.push(
+                        container(card)
+                            .padding(if compact { 12 } else { 16 })
+                            .width(Fill)
+                            .style(move |_| p.surface(12)),
+                    );
+                }
                 if s.max_files > 0 && (editable || !s.files.is_empty()) {
                     let mut rules = format!("Tối đa {} tệp", s.max_files);
                     if s.max_bytes > 0 {
@@ -1191,6 +1410,36 @@ impl Flow {
             }
             (Review(review), Some(s)) => {
                 let mut changes = column![].spacing(9);
+                if let Some(fitnhom) = &s.fitnhom {
+                    let norm_new = submission::normalized_members(
+                        self.draft.fitnhom_kind,
+                        &self.draft.fitnhom_members,
+                    );
+                    let changed = self.draft.fitnhom_kind != fitnhom.selected_kind
+                        || norm_new != fitnhom.selected_members;
+                    if changed && fitnhom.selected_kind.is_some() {
+                        changes = changes
+                            .push(label("Thành viên nhóm cũ (sẽ bị thay đổi)", 14, p.danger))
+                            .push(label(
+                                fitnhom_summary(
+                                    fitnhom,
+                                    fitnhom.selected_kind,
+                                    &fitnhom.selected_members,
+                                ),
+                                14,
+                                p.muted,
+                            ))
+                            .push(line(p.line));
+                    }
+                    changes = changes
+                        .push(caption("Thành viên nhóm"))
+                        .push(label(
+                            fitnhom_summary(fitnhom, self.draft.fitnhom_kind, &norm_new),
+                            14,
+                            p.ink,
+                        ))
+                        .push(line(p.line));
+                }
                 for name in &s.files {
                     let (change, color) = if self.draft.remove.contains(name) {
                         ("Bỏ", p.danger)
@@ -1359,6 +1608,21 @@ impl Flow {
     }
 }
 
+fn fitnhom_summary(fitnhom: &FitNhom, kind: Option<FitNhomKind>, members: &[u64]) -> String {
+    match kind {
+        Some(FitNhomKind::Solo) => "Em làm một mình".into(),
+        Some(FitNhomKind::Group) => {
+            let names: Vec<_> = members
+                .iter()
+                .filter_map(|id| fitnhom.options.iter().find(|m| m.id == *id))
+                .map(|m| m.label.as_str())
+                .collect();
+            format!("Bài nhóm: {}", names.join(", "))
+        }
+        None => "Chưa chọn".into(),
+    }
+}
+
 #[cfg(debug_assertions)]
 impl Flow {
     // For the README pictures made by shots.rs.
@@ -1387,6 +1651,7 @@ mod tests {
         snapshot.web_form = Some(submission::WebForm {
             url: flow.item.page.clone(),
             fitnhom: true,
+            needs_relogin: false,
         });
         flow.draft.text = "Nội dung mẫu".into();
         flow.suggested = vec!["Bai.zip".into()];
@@ -1413,6 +1678,7 @@ mod tests {
             snapshot.web_form = Some(submission::WebForm {
                 url: flow.item.page.clone(),
                 fitnhom,
+                needs_relogin: false,
             });
             flow.phase = Phase::Loading;
             assert!(flow.quiet());
@@ -1439,6 +1705,7 @@ mod tests {
         flow.snapshot.as_mut().unwrap().web_form = Some(submission::WebForm {
             url: flow.item.page.clone(),
             fitnhom: true,
+            needs_relogin: false,
         });
         flow.phase = Phase::Web;
         app.preview = false;
@@ -1612,5 +1879,64 @@ mod tests {
         assert!(app.submission.as_ref().unwrap().confirm_back);
         let _ = app.update(Msg::Escape);
         assert!(app.submission.is_none());
+    }
+
+    #[test]
+    fn fitnhom_selection_dirty_state_review_and_relogin_fallback() {
+        let mut app = preview();
+        let flow = app.submission.as_mut().unwrap();
+        let mut s = flow.snapshot.take().unwrap();
+        s.draft_enabled = false;
+        s.fitnhom = Some(FitNhom {
+            options: vec![
+                submission::FitNhomMember {
+                    id: 19682,
+                    label: "CQ-CNTT – Nguyễn Văn A".into(),
+                },
+                submission::FitNhomMember {
+                    id: 19925,
+                    label: "CQ-CNTT – Trần Thị B".into(),
+                },
+            ],
+            selected_kind: None,
+            selected_members: vec![],
+        });
+        flow.phase = Phase::Loading;
+        flow.load(Ok(Box::new(s)));
+        assert!(!app.submission.as_ref().unwrap().dirty());
+        let _ = app.update(msg(Action::FitNhomKind(FitNhomKind::Group)));
+        assert!(app.submission.as_ref().unwrap().dirty());
+        let _ = app.update(msg(Action::FitNhomQuery("tran b".into())));
+        assert_eq!(app.submission.as_ref().unwrap().fitnhom_query, "tran b");
+        let _ = app.update(msg(Action::FitNhomToggle(19925)));
+        let _ = app.view();
+        app.submission.as_mut().unwrap().editor = text_editor::Content::with_text("Link bài");
+        let _ = app.update(msg(Action::Review(false)));
+        let f = app.submission.as_mut().unwrap();
+        assert!(matches!(f.phase, Phase::Preparing));
+        let rev = submission::review(f.snapshot.clone().unwrap(), f.draft.clone()).unwrap();
+        let tag = f.id.clone();
+        let _ = app.update(msg(Action::Prepared(tag, Ok(Box::new(rev)))));
+        assert!(matches!(app.submission.as_ref().unwrap().phase, Phase::Review(_)));
+        let _ = app.view();
+
+        // When needs_relogin is true, stay on Phase::Web instead of auto-opening the browser.
+        let mut app = preview();
+        let flow = app.submission.as_mut().unwrap();
+        let mut s = flow.snapshot.take().unwrap();
+        s.web_form = Some(submission::WebForm {
+            url: flow.item.page.clone(),
+            fitnhom: true,
+            needs_relogin: true,
+        });
+        flow.phase = Phase::Loading;
+        let tag = flow.id.clone();
+        let task = app.update(msg(Action::Loaded(tag, Ok(Box::new(s)))));
+        assert!(app.submission.is_some());
+        assert!(!app.submission.as_ref().unwrap().opens_browser());
+        assert!(matches!(app.submission.as_ref().unwrap().phase, Phase::Web));
+        // Only the scroll-to-top task runs; no browser open task is scheduled.
+        assert_eq!(task.units(), 1);
+        let _ = app.view();
     }
 }

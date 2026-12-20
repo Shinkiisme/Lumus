@@ -13,14 +13,54 @@ const INVALID: &str = "Lumus chưa đọc được bài này. Hãy mở bài tr�
 const CHANGED: &str =
     "Bài hoặc tệp vừa thay đổi, hoặc bạn đã bị đăng xuất. Hãy mở lại bài rồi nộp lại.";
 const LIMIT: u64 = 128 * 1024 * 1024;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FitNhomKind {
+    Solo,
+    Group,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FitNhomMember {
+    pub id: u64,
+    pub label: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FitNhom {
+    pub options: Vec<FitNhomMember>,
+    pub selected_kind: Option<FitNhomKind>,
+    pub selected_members: Vec<u64>,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct WebForm {
     pub url: String,
     pub fitnhom: bool,
+    pub needs_relogin: bool,
+}
+#[derive(Clone, Debug)]
+struct WebPost {
+    cmid: u64,
+    action_url: String,
+    sesskey: String,
+    lastmodified: String,
+    expanded: Option<String>,
+    form_draft_itemid: Option<u64>,
+    onlinetext_itemid: Option<u64>,
+    has_statement: bool,
+    has_fitnhom: bool,
+    submit_label: String,
+}
+impl PartialEq for WebPost {
+    // Moodle regenerates draft itemids, sesskey and lastmodified on each GET editsubmission.
+    fn eq(&self, other: &Self) -> bool {
+        self.cmid == other.cmid
+            && self.action_url == other.action_url
+            && self.has_statement == other.has_statement
+            && self.has_fitnhom == other.has_fitnhom
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub web_form: Option<WebForm>,
+    pub fitnhom: Option<FitNhom>,
     pub account: u64,
     pub status: Status,
     pub group: Option<u64>,
@@ -38,6 +78,7 @@ pub struct Snapshot {
     id: u64,
     mock: bool,
     web_editable: bool,
+    web_post: Option<WebPost>,
     edit: bool,
     submit: bool,
     attempt: u64,
@@ -63,6 +104,7 @@ struct Remote {
 pub fn mock(site: Site, id: u64) -> Snapshot {
     Snapshot {
         web_form: None,
+        fitnhom: None,
         site,
         id,
         account: 0,
@@ -80,6 +122,7 @@ pub fn mock(site: Site, id: u64) -> Snapshot {
         due: 0,
         mock: true,
         web_editable: false,
+        web_post: None,
         edit: true,
         submit: true,
         attempt: 0,
@@ -96,6 +139,17 @@ pub struct Draft {
     pub add: Vec<PathBuf>,
     pub remove: Vec<String>,
     pub save_draft: bool,
+    pub fitnhom_kind: Option<FitNhomKind>,
+    pub fitnhom_members: Vec<u64>,
+}
+pub(crate) fn normalized_members(kind: Option<FitNhomKind>, members: &[u64]) -> Vec<u64> {
+    if kind != Some(FitNhomKind::Group) {
+        return Vec::new();
+    }
+    let mut out = members.to_vec();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 #[derive(Clone, Debug, Default)]
 pub struct Consent {
@@ -161,11 +215,30 @@ fn local(path: &std::path::Path, limit: u64) -> Result<Vec<u8>> {
     }
     Ok(buf)
 }
-pub fn review(s: Snapshot, d: Draft) -> Result<Review> {
+pub fn review(s: Snapshot, mut d: Draft) -> Result<Review> {
     if s.web_form.is_some()
         || d.save_draft && !s.draft_enabled
         || !s.allow_text && !d.text.is_empty()
     {
+        return Err(INVALID);
+    }
+    d.fitnhom_members = normalized_members(d.fitnhom_kind, &d.fitnhom_members);
+    if let Some(f) = &s.fitnhom {
+        let Some(kind) = d.fitnhom_kind else {
+            return Err("Hãy chọn em làm một mình hoặc bài nhóm.");
+        };
+        if kind == FitNhomKind::Group {
+            if d.fitnhom_members.is_empty() {
+                return Err("Hãy chọn ít nhất một bạn cùng làm cho bài nhóm.");
+            }
+            if d.fitnhom_members
+                .iter()
+                .any(|id| !f.options.iter().any(|m| m.id == *id))
+            {
+                return Err(INVALID);
+            }
+        }
+    } else if d.fitnhom_kind.is_some() || !d.fitnhom_members.is_empty() {
         return Err(INVALID);
     }
     if s.max_words > 0 && d.text.split_whitespace().count() > s.max_words {
@@ -186,8 +259,13 @@ pub fn review(s: Snapshot, d: Draft) -> Result<Review> {
     if names.is_empty() && d.add.is_empty() && d.text.trim().is_empty() {
         return Err("Chưa có gì để nộp. Hãy thêm tệp hoặc viết bài trước.");
     }
-    let changed =
-        d.text != s.text.as_deref().unwrap_or("") || !d.add.is_empty() || !d.remove.is_empty();
+    let fitnhom_changed = s.fitnhom.as_ref().is_some_and(|f| {
+        d.fitnhom_kind != f.selected_kind || d.fitnhom_members != f.selected_members
+    });
+    let changed = d.text != s.text.as_deref().unwrap_or("")
+        || !d.add.is_empty()
+        || !d.remove.is_empty()
+        || fitnhom_changed;
     if (changed && !s.edit)
         || (!changed && (d.save_draft || !s.submit || s.status != Status::Draft))
     {
@@ -452,6 +530,10 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
             && (s.text.as_ref() != Some(&d.text) || current.raw_text == s.raw_text)
             && current.files.len() == hashes.len()
             && current.text.as_deref().unwrap_or("").trim() == d.text.trim()
+            && (s.fitnhom.is_none()
+                || current.fitnhom.as_ref().is_none_or(|f| {
+                    f.selected_kind == d.fitnhom_kind && f.selected_members == d.fitnhom_members
+                }))
     };
     let matches = |current: &Snapshot| {
         matches_meta(current)
@@ -542,6 +624,8 @@ mod tests {
         waiting: bool,
         timeout: bool,
         change_statement: bool,
+        mismatch_fitnhom: bool,
+        lock_after_save: bool,
     }
     impl Fake {
         fn new(s: &Snapshot) -> Self {
@@ -551,6 +635,8 @@ mod tests {
                 waiting: false,
                 timeout: false,
                 change_statement: false,
+                mismatch_fitnhom: false,
+                lock_after_save: false,
             }
         }
     }
@@ -575,6 +661,14 @@ mod tests {
                 Status::Submitted
             };
             now.text = Some(r.draft.text.clone());
+            if let Some(f) = now.fitnhom.as_mut() {
+                if self.lock_after_save {
+                    now.fitnhom = None;
+                } else if !self.mismatch_fitnhom {
+                    f.selected_kind = r.draft.fitnhom_kind;
+                    f.selected_members = r.draft.fitnhom_members.clone();
+                }
+            }
             if self.change_statement {
                 now.statement = Some("Cam kết mới".into());
             }
@@ -744,5 +838,130 @@ mod tests {
         let r = review(s, d).unwrap();
         assert!(run(&api, &r, &|| true).status.is_none());
         assert_eq!(api.writes.get(), 1);
+    }
+    #[test]
+    fn fitnhom_validation_normalization_and_verification() {
+        let mut s = sample();
+        s.draft_enabled = false;
+        s.fitnhom = Some(FitNhom {
+            options: vec![
+                FitNhomMember {
+                    id: 19682,
+                    label: "CQ-CNTT – A".into(),
+                },
+                FitNhomMember {
+                    id: 19925,
+                    label: "CQ-CNTT – B".into(),
+                },
+            ],
+            selected_kind: None,
+            selected_members: vec![],
+        });
+        assert!(review(s.clone(), text()).is_err());
+        assert!(
+            review(
+                s.clone(),
+                Draft {
+                    fitnhom_kind: Some(FitNhomKind::Group),
+                    ..text()
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            review(
+                s.clone(),
+                Draft {
+                    fitnhom_kind: Some(FitNhomKind::Group),
+                    fitnhom_members: vec![99999],
+                    ..text()
+                }
+            )
+            .is_err()
+        );
+        let solo = review(
+            s.clone(),
+            Draft {
+                fitnhom_kind: Some(FitNhomKind::Solo),
+                fitnhom_members: vec![19682],
+                ..text()
+            },
+        )
+        .unwrap();
+        assert!(solo.draft.fitnhom_members.is_empty());
+
+        let r = review(
+            s.clone(),
+            Draft {
+                fitnhom_kind: Some(FitNhomKind::Group),
+                fitnhom_members: vec![19925, 19682, 19925],
+                ..text()
+            },
+        )
+        .unwrap();
+        assert_eq!(r.draft.fitnhom_members, vec![19682, 19925]);
+        assert!(r.changed);
+
+        // Changing only fitnhom on an already-submitted assignment counts as changed and overwrites.
+        let mut submitted = s.clone();
+        submitted.status = Status::Submitted;
+        submitted.text = Some(text().text);
+        submitted.fitnhom.as_mut().unwrap().selected_kind = Some(FitNhomKind::Solo);
+        let change_only = review(
+            submitted.clone(),
+            Draft {
+                fitnhom_kind: Some(FitNhomKind::Group),
+                fitnhom_members: vec![19682],
+                ..text()
+            },
+        )
+        .unwrap();
+        assert!(change_only.changed);
+        assert!(change_only.overwrites);
+        let api = Fake::new(&submitted);
+        assert_eq!(
+            run(&api, &change_only, &|| true).status,
+            Some(Status::Submitted)
+        );
+        assert_eq!(api.writes.get(), 1);
+
+        // Post-save fitnhom mismatch fails verification.
+        let mut mismatch = Fake::new(&submitted);
+        mismatch.mismatch_fitnhom = true;
+        assert!(run(&mismatch, &change_only, &|| true).status.is_none());
+
+        // Post-submit lock (current.fitnhom == None) passes when status/text/files match.
+        let mut locked = Fake::new(&s);
+        locked.lock_after_save = true;
+        assert_eq!(run(&locked, &r, &|| true).status, Some(Status::Submitted));
+
+        // WebPost equality ignores ephemeral form fields.
+        let mut a = sample();
+        let mut b = sample();
+        a.web_post = Some(WebPost {
+            cmid: 42,
+            action_url: "https://courses.fit.hcmus.edu.vn/mod/assign/view.php".into(),
+            sesskey: "k1".into(),
+            lastmodified: "100".into(),
+            expanded: Some("1".into()),
+            form_draft_itemid: Some(111),
+            onlinetext_itemid: Some(222),
+            has_statement: true,
+            has_fitnhom: true,
+            submit_label: "Lưu".into(),
+        });
+        b.web_post = Some(WebPost {
+            cmid: 42,
+            action_url: "https://courses.fit.hcmus.edu.vn/mod/assign/view.php".into(),
+            sesskey: "k2".into(),
+            lastmodified: "999".into(),
+            expanded: None,
+            form_draft_itemid: Some(333),
+            onlinetext_itemid: Some(444),
+            has_statement: true,
+            has_fitnhom: true,
+            submit_label: "Lưu những thay đổi".into(),
+        });
+        assert_eq!(a, b);
     }
 }

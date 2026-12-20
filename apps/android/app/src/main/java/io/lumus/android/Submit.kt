@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 import uniffi.lumus_core.Deadline
+import uniffi.lumus_core.FitNhomChoice
+import uniffi.lumus_core.FitNhomInfo
 import uniffi.lumus_core.SubmitConsent
 import uniffi.lumus_core.SubmitForm
 import uniffi.lumus_core.SubmitInfo
@@ -123,6 +127,9 @@ data class SubmitSession(
     val text: String = "",
     val picked: List<SubmitPicked> = emptyList(),
     val removed: List<String> = emptyList(),
+    val fitnhomKind: FitNhomChoice? = null,
+    val fitnhomMembers: List<ULong> = emptyList(),
+    val fitnhomQuery: String = "",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -162,8 +169,11 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                     if (info == null && session.error == null) Muted("Đang kiểm tra quyền nộp bài trên Courses…")
                     session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (info?.webUrl != null) Muted(
-                        if (info.fitnhom) "Bài này chọn làm một mình hoặc theo nhóm và đọc cam kết trên Courses."
-                        else "Bài này dùng biểu mẫu chưa hỗ trợ trong Lumus.",
+                        when {
+                            info.needsRelogin -> "Kết nối lại FIT một lần trong Cài đặt để chọn bài nhóm và nộp ngay trong Lumus, hoặc mở trên Courses."
+                            info.fitnhom -> "Bài này chọn làm một mình hoặc theo nhóm và đọc cam kết trên Courses."
+                            else -> "Bài này dùng biểu mẫu chưa hỗ trợ trong Lumus."
+                        },
                     )
                     val url = info?.webUrl ?: d.page
                     if (info != null || session.error != null) {
@@ -171,10 +181,16 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                     }
                 }
                 session.step is SubmitStep.Review -> ReviewStep(
-                    info, session.step, session.removed, session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
+                    info, session.step, session.removed, session.fitnhomKind, session.fitnhomMembers,
+                    session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
                 )
                 else -> ComposeStep(
-                    info, session.text, model::setSubmitText, session.picked, session.removed, session.error, session.busy,
+                    info, session.text, model::setSubmitText, session.picked, session.removed,
+                    session.fitnhomKind, session.fitnhomMembers, session.fitnhomQuery,
+                    onFitNhomKind = model::setSubmitFitNhomKind,
+                    onFitNhomQuery = model::setSubmitFitNhomQuery,
+                    onFitNhomToggle = model::toggleSubmitFitNhomMember,
+                    session.error, session.busy,
                     onToggleRemove = model::toggleSubmitRemove,
                     onRemovePicked = model::removeSubmitPicked,
                     pick = { chooser.launch(arrayOf("*/*")) },
@@ -190,6 +206,8 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
 @Composable
 private fun ComposeStep(
     info: SubmitInfo, text: String, onText: (String) -> Unit, picked: List<SubmitPicked>, removed: List<String>,
+    fitnhomKind: FitNhomChoice?, fitnhomMembers: List<ULong>, fitnhomQuery: String,
+    onFitNhomKind: (FitNhomChoice) -> Unit, onFitNhomQuery: (String) -> Unit, onFitNhomToggle: (ULong) -> Unit,
     error: String?, busy: Boolean, onToggleRemove: (String) -> Unit, onRemovePicked: (SubmitPicked) -> Unit,
     pick: () -> Unit, review: (Boolean) -> Unit, open: () -> Unit, hasPage: Boolean,
 ) {
@@ -200,6 +218,9 @@ private fun ComposeStep(
         if (info.maxWords > 0uL) add("văn bản tối đa ${info.maxWords} từ")
     }.joinToString(", ")
     if (info.group) Muted("Bài nhóm: thay đổi nội dung ảnh hưởng cả nhóm.")
+    info.fitnhomInfo?.let { fit ->
+        FitNhomPicker(fit, fitnhomKind, fitnhomMembers, fitnhomQuery, busy, onFitNhomKind, onFitNhomQuery, onFitNhomToggle)
+    }
     if (info.allowText) OutlinedTextField(text, onText, Modifier.fillMaxWidth(), label = { Text("Nội dung") }, minLines = 4)
     if (info.files.isNotEmpty() || picked.isNotEmpty()) {
         Group {
@@ -241,9 +262,94 @@ private fun ComposeStep(
 }
 
 @Composable
+private fun FitNhomPicker(
+    fit: FitNhomInfo,
+    kind: FitNhomChoice?,
+    members: List<ULong>,
+    query: String,
+    busy: Boolean,
+    onKind: (FitNhomChoice) -> Unit,
+    onQuery: (String) -> Unit,
+    onToggle: (ULong) -> Unit,
+) {
+    Text("Thành viên nhóm", style = MaterialTheme.typography.titleMedium)
+    Muted("Bắt buộc chọn hình thức nộp bài.", small = true)
+    Group {
+        listOf(
+            FitNhomChoice.SOLO to "Em làm một mình",
+            FitNhomChoice.GROUP to "Bài nhóm",
+        ).forEachIndexed { idx, (choice, label) ->
+            if (idx > 0) Hairline(start = Gutter)
+            val selected = kind == choice
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = selected, enabled = !busy, role = Role.RadioButton) { onKind(choice) }
+                    .padding(horizontal = Gutter),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null, enabled = !busy)
+                Text(label, Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+    if (kind == FitNhomChoice.GROUP) {
+        val chosen = fit.options.filter { it.id in members }
+        if (chosen.isEmpty()) {
+            Muted("Chưa chọn bạn nào.", small = true)
+        } else {
+            Group {
+                chosen.forEachIndexed { i, m ->
+                    if (i > 0) Hairline(start = Gutter)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Gutter, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(m.label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        TextButton({ onToggle(m.id) }, enabled = !busy) { Text("Bỏ") }
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            query,
+            onQuery,
+            Modifier.fillMaxWidth(),
+            label = { Text("Gõ MSSV hoặc họ tên…") },
+            singleLine = true,
+            enabled = !busy,
+        )
+        val key = searchKey(query)
+        val filtered = fit.options.filter { key.isEmpty() || key in searchKey(it.label) }
+        val shown = filtered.take(10)
+        if (shown.isEmpty()) {
+            Muted("Không tìm thấy bạn cùng lớp phù hợp.", small = true)
+        } else {
+            Group {
+                shown.forEachIndexed { i, m ->
+                    if (i > 0) Hairline(start = Gutter)
+                    Confirm(m.label, m.id in members) { onToggle(m.id) }
+                }
+            }
+            if (filtered.size > shown.size) {
+                Muted("Còn ${filtered.size - shown.size} bạn khác. Gõ tên hoặc MSSV để lọc thêm.", small = true)
+            }
+        }
+    }
+}
+
+private fun fitnhomSummary(fit: FitNhomInfo, kind: FitNhomChoice?, members: List<ULong>): String = when (kind) {
+    FitNhomChoice.SOLO -> "Em làm một mình"
+    FitNhomChoice.GROUP -> "Bài nhóm: " + fit.options.filter { it.id in members }.joinToString(", ") { it.label }
+    null -> "Chưa chọn"
+}
+
+@Composable
 private fun ReviewStep(
-    info: SubmitInfo, s: SubmitStep.Review, removed: List<String>, error: String?, busy: Boolean,
-    back: () -> Unit, send: (SubmitConsent) -> Unit,
+    info: SubmitInfo, s: SubmitStep.Review, removed: List<String>,
+    fitnhomKind: FitNhomChoice?, fitnhomMembers: List<ULong>,
+    error: String?, busy: Boolean, back: () -> Unit, send: (SubmitConsent) -> Unit,
 ) {
     val overwrites = s.review.overwrites()
     val sizes = s.review.sizes()
@@ -252,6 +358,22 @@ private fun ReviewStep(
     var group by remember { mutableStateOf(false) }
     var statement by remember { mutableStateOf(false) }
     Text(if (s.draft) "Xem lại trước khi lưu nháp" else "Xem lại trước khi nộp", style = MaterialTheme.typography.titleMedium)
+    info.fitnhomInfo?.let { fit ->
+        val normNew = if (fitnhomKind == FitNhomChoice.GROUP) fitnhomMembers.distinct().sorted() else emptyList()
+        val changed = fitnhomKind != fit.selectedKind || normNew != fit.selectedMembers.distinct().sorted()
+        Group {
+            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Thành viên nhóm", style = MaterialTheme.typography.labelLarge)
+                if (changed && fit.selectedKind != null) {
+                    Text(
+                        "Cũ: " + fitnhomSummary(fit, fit.selectedKind, fit.selectedMembers),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Text(fitnhomSummary(fit, fitnhomKind, normNew))
+            }
+        }
+    }
     val kept = info.files.filter { it !in removed }
     if (kept.isNotEmpty() || s.added.isNotEmpty() || removed.isNotEmpty()) {
         Group {

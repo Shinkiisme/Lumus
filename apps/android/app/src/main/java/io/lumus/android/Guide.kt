@@ -71,7 +71,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Nộp bài và lưu nháp",
-        "Trong chi tiết deadline, chọn Nộp bài để nhập nội dung và chọn tệp từ máy. Bạn xem lại toàn bộ trước khi gửi.\n\nChọn Lưu nháp nếu bài cho phép: bài chưa nộp chính thức và bạn có thể sửa tiếp. Muốn nộp, xác nhận ở bước xem lại. Lumus chỉ gửi nội dung và tệp tới Courses sau khi bạn xác nhận.\n\nBài dùng biểu mẫu riêng hoặc FIT yêu cầu chọn cá nhân hoặc nhóm sẽ không nộp được trong ứng dụng. Chọn Mở trên Courses để nộp trên trang của trường.",
+        "Trong chi tiết deadline, chọn Nộp bài để nhập nội dung và chọn tệp từ máy. Bạn xem lại toàn bộ trước khi gửi.\n\nChọn Lưu nháp nếu bài cho phép: bài chưa nộp chính thức và bạn có thể sửa tiếp. Muốn nộp, xác nhận ở bước xem lại. Lumus chỉ gửi nội dung và tệp tới Courses sau khi bạn xác nhận.\n\nBài FIT chọn cá nhân hoặc nhóm và cam kết nộp bài cũng thao tác ngay trong Lumus (nếu đăng nhập từ bản cũ, kết nối lại FIT một lần trong Cài đặt). Biểu mẫu tuỳ biến chưa hỗ trợ sẽ mở bằng Mở trên Courses.",
         "Mở Deadline", tab(Tab.DEADLINES),
     ),
     Topic(

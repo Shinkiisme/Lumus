@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.lumus_core.FitNhomChoice
 import uniffi.lumus_core.SubmitConsent
 import uniffi.lumus_core.SubmitOutcome
 import uniffi.lumus_core.removeDownloadedSubject
@@ -708,8 +709,18 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             try {
                 val f = io { submitInspect(d.site, d.id) }
                 if (gen != sessionGen) return@launch
+                val info = f.info()
                 state.update { s ->
-                    s.copy(submit = s.submit?.takeIf { it.deadline.site == d.site && it.deadline.id == d.id }?.copy(form = f, text = f.info().text.orEmpty()))
+                    s.copy(
+                        submit = s.submit
+                            ?.takeIf { it.deadline.site == d.site && it.deadline.id == d.id }
+                            ?.copy(
+                                form = f,
+                                text = info.text.orEmpty(),
+                                fitnhomKind = info.fitnhomInfo?.selectedKind,
+                                fitnhomMembers = info.fitnhomInfo?.selectedMembers.orEmpty(),
+                            ),
+                    )
                 }
             } catch (e: LumusException) {
                 if (gen != sessionGen) return@launch
@@ -732,6 +743,27 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun setSubmitText(v: String) = state.update { s -> s.copy(submit = s.submit?.copy(text = v, error = null)) }
+
+    fun setSubmitFitNhomKind(kind: FitNhomChoice) = state.update { s ->
+        val cur = s.submit ?: return@update s
+        s.copy(
+            submit = cur.copy(
+                fitnhomKind = kind,
+                fitnhomQuery = if (kind == FitNhomChoice.SOLO) "" else cur.fitnhomQuery,
+                error = null,
+            ),
+        )
+    }
+
+    fun setSubmitFitNhomQuery(query: String) = state.update { s ->
+        s.copy(submit = s.submit?.copy(fitnhomQuery = query))
+    }
+
+    fun toggleSubmitFitNhomMember(id: ULong) = state.update { s ->
+        val cur = s.submit ?: return@update s
+        val next = if (id in cur.fitnhomMembers) cur.fitnhomMembers - id else cur.fitnhomMembers + id
+        s.copy(submit = cur.copy(fitnhomKind = FitNhomChoice.GROUP, fitnhomMembers = next, error = null))
+    }
 
     fun toggleSubmitRemove(name: String) = state.update { s ->
         val cur = s.submit ?: return@update s
@@ -791,7 +823,16 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         submitJob = viewModelScope.launch {
             state.update { s -> s.copy(submit = s.submit?.copy(busy = true, error = null)) }
             try {
-                val r = io { f.review(cur.text, cur.picked.map { it.path }, cur.removed, draft) }
+                val r = io {
+                    f.review(
+                        cur.text,
+                        cur.picked.map { it.path },
+                        cur.removed,
+                        draft,
+                        cur.fitnhomKind,
+                        if (cur.fitnhomKind == FitNhomChoice.GROUP) cur.fitnhomMembers else emptyList(),
+                    )
+                }
                 if (gen != sessionGen) return@launch
                 state.update { s -> s.copy(submit = s.submit?.copy(step = SubmitStep.Review(r, draft, cur.picked), busy = false)) }
             } catch (e: LumusException) {

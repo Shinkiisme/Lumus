@@ -247,7 +247,7 @@ pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<(
     let site = site(&site_key)?;
     let token = login::callback(&uri, site.scheme, &expected)
         .ok_or("Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
-    let info = crate::request(site, &client()?, &token, INFO, None)?;
+    let info = crate::request(site, &client()?, login::ws_token(&token), INFO, None)?;
     check(&info)?;
     crate::account(&info)?;
     crate::account::bump_epoch();

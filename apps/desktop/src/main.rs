@@ -357,7 +357,7 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
     }
     if mode != "--token" {
         let token = login::browser(site)?;
-        verify_token(&token)?;
+        verify_token(login::ws_token(&token))?;
         login::save(site, &token)?;
         println!("Đã kiểm tra đăng nhập và lưu vào kho mật khẩu của máy.");
         return Ok(());

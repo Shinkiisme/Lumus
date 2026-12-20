@@ -5,11 +5,48 @@ use std::{path::PathBuf, sync::Arc};
 
 type Fail = LumusError;
 
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FitNhomChoice {
+    Solo,
+    Group,
+}
+impl From<FitNhomKind> for FitNhomChoice {
+    fn from(k: FitNhomKind) -> Self {
+        match k {
+            FitNhomKind::Solo => Self::Solo,
+            FitNhomKind::Group => Self::Group,
+        }
+    }
+}
+impl From<FitNhomChoice> for FitNhomKind {
+    fn from(c: FitNhomChoice) -> Self {
+        match c {
+            FitNhomChoice::Solo => Self::Solo,
+            FitNhomChoice::Group => Self::Group,
+        }
+    }
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct FitNhomOption {
+    pub id: u64,
+    pub label: String,
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct FitNhomInfo {
+    pub options: Vec<FitNhomOption>,
+    pub selected_kind: Option<FitNhomChoice>,
+    pub selected_members: Vec<u64>,
+}
+
 #[derive(uniffi::Record)]
 pub struct SubmitInfo {
     /// Set when the assignment must be filled in on Courses; `fitnhom` is the FIT group-or-solo form.
     pub web_url: Option<String>,
     pub fitnhom: bool,
+    pub needs_relogin: bool,
+    pub fitnhom_info: Option<FitNhomInfo>,
     pub status: DeadlineStatus,
     pub group: bool,
     pub draft_enabled: bool,
@@ -51,6 +88,19 @@ impl SubmitForm {
         SubmitInfo {
             web_url: s.web_form.as_ref().map(|w| w.url.clone()),
             fitnhom: s.web_form.as_ref().is_some_and(|w| w.fitnhom),
+            needs_relogin: s.web_form.as_ref().is_some_and(|w| w.needs_relogin),
+            fitnhom_info: s.fitnhom.as_ref().map(|f| FitNhomInfo {
+                options: f
+                    .options
+                    .iter()
+                    .map(|m| FitNhomOption {
+                        id: m.id,
+                        label: m.label.clone(),
+                    })
+                    .collect(),
+                selected_kind: f.selected_kind.map(Into::into),
+                selected_members: f.selected_members.clone(),
+            }),
             status: s.status.into(),
             group: s.group.is_some(),
             draft_enabled: s.draft_enabled,
@@ -88,12 +138,16 @@ impl SubmitForm {
         add: Vec<String>,
         remove: Vec<String>,
         save_draft: bool,
+        fitnhom_kind: Option<FitNhomChoice>,
+        fitnhom_members: Vec<u64>,
     ) -> std::result::Result<Arc<SubmitReview>, Fail> {
         let draft = Draft {
             text,
             add: add.into_iter().map(PathBuf::from).collect(),
             remove,
             save_draft,
+            fitnhom_kind: fitnhom_kind.map(Into::into),
+            fitnhom_members,
         };
         Ok(Arc::new(SubmitReview(
             review(self.0.clone(), draft)?,
@@ -154,7 +208,7 @@ mod tests {
     fn mock_draft_and_final_never_reach_courses() {
         for save_draft in [true, false] {
             let r = form()
-                .review("Bài".into(), vec![], vec![], save_draft)
+                .review("Bài".into(), vec![], vec![], save_draft, None, vec![])
                 .unwrap();
             let out = r.send(all()).unwrap();
             assert!(out.status.is_none());
@@ -164,7 +218,9 @@ mod tests {
 
     #[test]
     fn consent_is_required() {
-        let r = form().review("Bài".into(), vec![], vec![], false).unwrap();
+        let r = form()
+            .review("Bài".into(), vec![], vec![], false, None, vec![])
+            .unwrap();
         assert!(
             r.send(SubmitConsent {
                 confirmed: false,
@@ -177,23 +233,91 @@ mod tests {
     #[test]
     fn review_rules_survive_the_glue() {
         let f = form();
-        assert!(f.review(String::new(), vec![], vec![], false).is_err());
         assert!(
-            f.review("x".into(), vec!["relative.txt".into()], vec![], false)
+            f.review(String::new(), vec![], vec![], false, None, vec![])
                 .is_err()
         );
         assert!(
-            f.review("x".into(), vec![], vec!["nope".into()], false)
-                .is_err()
+            f.review(
+                "x".into(),
+                vec!["relative.txt".into()],
+                vec![],
+                false,
+                None,
+                vec![]
+            )
+            .is_err()
+        );
+        assert!(
+            f.review(
+                "x".into(),
+                vec![],
+                vec!["nope".into()],
+                false,
+                None,
+                vec![]
+            )
+            .is_err()
         );
         let mut s = mock(crate::SITES[0], 9);
         s.draft_enabled = false;
         assert!(
             SubmitForm(s)
-                .review("x".into(), vec![], vec![], true)
+                .review("x".into(), vec![], vec![], true, None, vec![])
                 .is_err()
         );
         assert_eq!(f.info().max_files, 5);
+    }
+
+    #[test]
+    fn fitnhom_glue_maps_options_and_validates_selection() {
+        let mut s = mock(crate::SITES[0], 9);
+        s.draft_enabled = false;
+        s.fitnhom = Some(FitNhom {
+            options: vec![
+                FitNhomMember {
+                    id: 19682,
+                    label: "CQ-CNTT – A".into(),
+                },
+                FitNhomMember {
+                    id: 19925,
+                    label: "CQ-CNTT – B".into(),
+                },
+            ],
+            selected_kind: Some(FitNhomKind::Group),
+            selected_members: vec![19682],
+        });
+        let f = SubmitForm(s);
+        let info = f.info().fitnhom_info.unwrap();
+        assert_eq!(info.options.len(), 2);
+        assert_eq!(info.selected_kind, Some(FitNhomChoice::Group));
+        assert_eq!(info.selected_members, vec![19682]);
+        assert!(
+            f.review("x".into(), vec![], vec![], false, None, vec![])
+                .is_err()
+        );
+        assert!(
+            f.review(
+                "x".into(),
+                vec![],
+                vec![],
+                false,
+                Some(FitNhomChoice::Group),
+                vec![]
+            )
+            .is_err()
+        );
+        assert!(
+            f.review(
+                "x".into(),
+                vec![],
+                vec![],
+                false,
+                Some(FitNhomChoice::Group),
+                vec![19925]
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -208,6 +332,8 @@ mod tests {
                 vec![p.to_string_lossy().into()],
                 vec![],
                 false,
+                None,
+                vec![],
             )
             .unwrap();
         assert_eq!(r.sizes(), vec![3]);
