@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -31,15 +32,19 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +56,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.File
+import java.net.URI
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.FitNhomChoice
 import uniffi.lumus_core.FitNhomInfo
@@ -155,20 +166,220 @@ data class SubmitSession(
     val fitnhomQuery: String = "",
 )
 
+internal fun sameCoursesOrigin(raw: String, siteUrl: String): Boolean {
+    val site = runCatching { URI(siteUrl) }.getOrNull() ?: return false
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+    val siteHost = site.host?.lowercase() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    return uri.scheme == "https" &&
+        uri.rawUserInfo == null &&
+        (uri.port == -1 || uri.port == 443) &&
+        host == siteHost
+}
+
+internal fun allowedCoursesUrl(raw: String, siteUrl: String): Boolean {
+    if (raw == "about:blank") return true
+    if (sameCoursesOrigin(raw, siteUrl)) return true
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    val path = uri.rawPath ?: ""
+    if (uri.scheme != "https" || uri.rawUserInfo != null || (uri.port != -1 && uri.port != 443)) {
+        return false
+    }
+    return host == "hcmus.edu.vn" ||
+        host.endsWith(".hcmus.edu.vn") ||
+        host in setOf(
+            "accounts.google.com",
+            "accounts.youtube.com",
+            "oauth2.googleapis.com",
+            "login.microsoftonline.com",
+            "login.live.com",
+            "login.microsoft.com",
+            "account.live.com",
+        ) ||
+        host.endsWith(".msauth.net") ||
+        host.endsWith(".msftauth.net") ||
+        (host in setOf("www.google.com", "www.recaptcha.net") &&
+            (path.startsWith("/recaptcha/") || path.startsWith("/accounts/")))
+}
+
+internal suspend fun clearCoursesSiteCookies(siteUrl: String) = withContext(Dispatchers.Main) {
+    val mgr = CookieManager.getInstance()
+    val probePaths = listOf(
+        "/",
+        "/my/",
+        "/mod/assign/view.php",
+        "/repository/draftfiles_ajax.php",
+        "/lib/ajax/service.php",
+    )
+    val clearPaths = listOf(
+        "/",
+        "/my",
+        "/my/",
+        "/mod",
+        "/mod/assign",
+        "/mod/assign/",
+        "/repository",
+        "/repository/",
+        "/lib",
+        "/lib/ajax",
+    )
+    val names = LinkedHashSet<String>()
+    for (p in probePaths) {
+        val header = mgr.getCookie("$siteUrl$p") ?: continue
+        for (pair in header.split(';')) {
+            val name = pair.substringBefore('=').trim()
+            if (name.isNotEmpty()) names.add(name)
+        }
+    }
+    val host = runCatching { URI(siteUrl).host?.lowercase() }.getOrNull()
+    val domains = buildList {
+        add(null)
+        if (!host.isNullOrEmpty()) {
+            add(host)
+            if (host.endsWith(".hcmus.edu.vn")) {
+                add(".hcmus.edu.vn")
+                val parts = host.split('.')
+                if (parts.size >= 4) {
+                    add("." + parts.takeLast(3).joinToString("."))
+                }
+            }
+        }
+    }
+    if (names.isNotEmpty()) {
+        val lastName = names.last()
+        val lastUrl = "$siteUrl${clearPaths.last()}"
+        val lastHeader = "$lastName=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=${clearPaths.last()}; Secure"
+        for (name in names) {
+            for (path in clearPaths) {
+                for (domain in domains) {
+                    val domAttr = if (domain != null) "; Domain=$domain" else ""
+                    mgr.setCookie(
+                        "$siteUrl$path",
+                        "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=$path$domAttr; Secure",
+                    )
+                }
+            }
+        }
+        suspendCancellableCoroutine<Unit> { cont ->
+            mgr.setCookie(lastUrl, lastHeader) {
+                if (cont.isActive) cont.resume(Unit)
+            }
+        }
+    }
+    mgr.flush()
+}
+
+internal enum class SubmitStage { Compose, Review, Done }
+
+internal fun SubmitStep.stage(): SubmitStage = when (this) {
+    SubmitStep.Compose -> SubmitStage.Compose
+    is SubmitStep.Review -> SubmitStage.Review
+    is SubmitStep.Done -> SubmitStage.Done
+}
+
+internal enum class SubmitDismissAction { Ignore, BackToCompose, ConfirmDiscard, Close }
+
+internal fun isSubmitDirty(session: SubmitSession, info: SubmitInfo?): Boolean {
+    if (info == null || info.webUrl != null || session.step !is SubmitStep.Compose) return false
+    val fitDirty = info.fitnhomInfo?.let { fit ->
+        val normNew = if (session.fitnhomKind == FitNhomChoice.GROUP) {
+            session.fitnhomMembers.distinct().sorted()
+        } else {
+            emptyList()
+        }
+        val normOld = fit.selectedMembers.distinct().sorted()
+        session.fitnhomKind != fit.selectedKind || normNew != normOld
+    } ?: false
+    return session.text != info.text.orEmpty() ||
+        session.picked.isNotEmpty() ||
+        session.removed.isNotEmpty() ||
+        fitDirty
+}
+
+internal fun submitDismissAction(busy: Boolean, stage: SubmitStage, dirty: Boolean): SubmitDismissAction = when {
+    busy -> SubmitDismissAction.Ignore
+    stage == SubmitStage.Review -> SubmitDismissAction.BackToCompose
+    stage == SubmitStage.Compose && dirty -> SubmitDismissAction.ConfirmDiscard
+    else -> SubmitDismissAction.Close
+}
+
+internal fun submitDismissAction(busy: Boolean, step: SubmitStep, dirty: Boolean): SubmitDismissAction =
+    submitDismissAction(busy, step.stage(), dirty)
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun shouldAllowSheetTransition(
+    target: SheetValue,
+    busy: Boolean,
+    stage: SubmitStage,
+    dirty: Boolean,
+    onBackToCompose: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+): Boolean {
+    if (target != SheetValue.Hidden) return true
+    return when (submitDismissAction(busy, stage, dirty)) {
+        SubmitDismissAction.Ignore -> false
+        SubmitDismissAction.BackToCompose -> {
+            onBackToCompose()
+            false
+        }
+        SubmitDismissAction.ConfirmDiscard -> {
+            onConfirmDiscard()
+            false
+        }
+        SubmitDismissAction.Close -> true
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun shouldAllowSheetTransition(
+    target: SheetValue,
+    busy: Boolean,
+    step: SubmitStep,
+    dirty: Boolean,
+    onBackToCompose: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+): Boolean = shouldAllowSheetTransition(target, busy, step.stage(), dirty, onBackToCompose, onConfirmDiscard)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubmitSheet(session: SubmitSession, model: LumusModel) {
     val context = LocalContext.current
     val d = session.deadline
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !session.busy })
+    val info = remember(session.form) { session.form?.info() }
+    val dirty = isSubmitDirty(session, info)
+    val confirmDiscardState = remember { mutableStateOf(false) }
+    LaunchedEffect(d.site, d.id) { confirmDiscardState.value = false }
+    val latestBusy = rememberUpdatedState(session.busy)
+    val latestStep = rememberUpdatedState(session.step)
+    val latestDirty = rememberUpdatedState(dirty)
+    val latestModel = rememberUpdatedState(model)
+    val confirmChange = remember {
+        { target: SheetValue ->
+            shouldAllowSheetTransition(
+                target = target,
+                busy = latestBusy.value,
+                step = latestStep.value,
+                dirty = latestDirty.value,
+                onBackToCompose = { latestModel.value.backSubmitToCompose() },
+                onConfirmDiscard = { confirmDiscardState.value = true },
+            )
+        }
+    }
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmChange)
     var webLoginInfo by remember(d.site, d.id) { mutableStateOf<SubmitInfo?>(null) }
 
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         model.addSubmitFiles(uris)
     }
 
-    BackHandler(enabled = session.step is SubmitStep.Review && !session.busy) {
-        model.backSubmitToCompose()
+    val handleDismiss = {
+        when (submitDismissAction(latestBusy.value, latestStep.value, latestDirty.value)) {
+            SubmitDismissAction.Ignore -> Unit
+            SubmitDismissAction.BackToCompose -> latestModel.value.backSubmitToCompose()
+            SubmitDismissAction.ConfirmDiscard -> confirmDiscardState.value = true
+            SubmitDismissAction.Close -> latestModel.value.closeSubmit()
+        }
     }
 
     webLoginInfo?.let { loginInfo ->
@@ -183,21 +394,37 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
     }
 
     ModalBottomSheet(
-        onDismissRequest = {
-            if (session.step is SubmitStep.Review && !session.busy) model.backSubmitToCompose()
-            else model.closeSubmit()
-        },
+        onDismissRequest = handleDismiss,
         sheetState = state,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !session.busy && session.step !is SubmitStep.Review),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
+        BackHandler(enabled = true) { handleDismiss() }
+        if (confirmDiscardState.value) {
+            AlertDialog(
+                onDismissRequest = { confirmDiscardState.value = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Bỏ bài đang soạn?") },
+                text = { Text("Nội dung và tệp bạn vừa chỉnh sẽ không được giữ lại.") },
+                confirmButton = {
+                    TextButton({
+                        confirmDiscardState.value = false
+                        model.closeSubmit()
+                    }) {
+                        Text("Rời khỏi", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton({ confirmDiscardState.value = false }) { Text("Ở lại") }
+                },
+            )
+        }
         FadingColumn(
             color = MaterialTheme.colorScheme.surface,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("Nộp bài", style = MaterialTheme.typography.titleLarge)
             Muted(d.title)
-            val info = session.form?.info()
             val outcome = (session.step as? SubmitStep.Done)?.outcome
             if ((info == null && session.error == null) || session.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -212,7 +439,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                     session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (info?.webUrl != null) Muted(
                         when {
-                            info.needsWebLogin -> "Đăng nhập phiên web Courses một lần ngay trong app để chọn cá nhân/nhóm và nộp bài, hoặc mở trên Courses."
+                            info.needsWebLogin -> "Đăng nhập phiên web Courses trong cửa sổ tích hợp (dùng lại khi còn hiệu lực) để chọn cá nhân/nhóm và nộp bài, hoặc mở trên Courses."
                             info.fitnhom -> "Bài này chọn làm một mình hoặc theo nhóm và đọc cam kết trên Courses."
                             else -> "Bài này dùng biểu mẫu chưa hỗ trợ trong Lumus."
                         },
@@ -251,8 +478,10 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun CoursesWebLoginDialog(info: SubmitInfo, onDone: () -> Unit, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
     var finished by remember { mutableStateOf(false) }
     var wrongAccount by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableStateOf(0) }
     Dialog(
         onDismissRequest = onClose,
@@ -277,19 +506,18 @@ private fun CoursesWebLoginDialog(info: SubmitInfo, onDone: () -> Unit, onClose:
                         LButton(
                             "Xoá phiên web và thử lại",
                             {
-                                val mgr = CookieManager.getInstance()
-                                mgr.getCookie(info.siteUrl)?.split(';')?.forEach { pair ->
-                                    val name = pair.substringBefore('=').trim()
-                                    if (name.isNotEmpty()) {
-                                        mgr.setCookie(info.siteUrl, "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/")
-                                    }
+                                if (clearing) return@LButton
+                                clearing = true
+                                scope.launch {
+                                    clearCoursesSiteCookies(info.siteUrl)
+                                    clearing = false
+                                    wrongAccount = false
+                                    finished = false
+                                    reloadKey++
                                 }
-                                mgr.flush()
-                                wrongAccount = false
-                                finished = false
-                                reloadKey++
                             },
                             Modifier.fillMaxWidth(),
+                            enabled = !clearing,
                         )
                     }
                 }
@@ -304,26 +532,31 @@ private fun CoursesWebLoginDialog(info: SubmitInfo, onDone: () -> Unit, onClose:
                                 settings.allowContentAccess = false
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
-                                        !req.url.toString().startsWith("https://")
+                                        !allowedCoursesUrl(req.url.toString(), info.siteUrl)
 
                                     override fun onPageFinished(view: WebView, url: String) {
-                                        if (finished || !url.startsWith(info.siteUrl)) return
+                                        if (finished || clearing || !sameCoursesOrigin(url, info.siteUrl)) return
+                                        if (url.contains("/login/", ignoreCase = true)) return
                                         val js = """
                                             (() => {
-                                              const attr = document.querySelector('[data-userid]')?.dataset?.userid;
-                                              if (attr && /^\d+$/.test(attr) && attr !== '0' && attr !== '1') return attr;
-                                              for (const a of document.querySelectorAll('a[href*="user/profile.php"]')) {
-                                                const m = a.href.match(/[?&]id=(\d+)/);
-                                                if (m && m[1] !== '0' && m[1] !== '1') return m[1];
-                                              }
+                                              if (window !== window.top) return '';
+                                              const cfg = window.M && window.M.cfg;
+                                              if (!cfg || typeof cfg.sesskey !== 'string' || !cfg.sesskey) return '';
+                                              if (cfg.userId === undefined || cfg.userId === null) return '__probe__';
+                                              const uid = String(cfg.userId);
+                                              if (/^\d+$/.test(uid) && uid !== '0' && uid !== '1') return uid;
                                               return '';
                                             })();
                                         """.trimIndent()
                                         view.evaluateJavascript(js) { raw ->
-                                            if (finished) return@evaluateJavascript
+                                            if (finished || clearing) return@evaluateJavascript
+                                            val currentUrl = view.url.orEmpty()
+                                            if (!sameCoursesOrigin(currentUrl, info.siteUrl) || currentUrl.contains("/login/", ignoreCase = true)) {
+                                                return@evaluateJavascript
+                                            }
                                             val uid = raw?.trim('"').orEmpty()
                                             if (uid.isEmpty()) return@evaluateJavascript
-                                            if (uid == info.account.toString()) {
+                                            if (uid == info.account.toString() || uid == "__probe__") {
                                                 val cookies = CookieManager.getInstance()
                                                 cookies.flush()
                                                 val hasSession = cookies.getCookie("${info.siteUrl}/mod/assign/view.php")

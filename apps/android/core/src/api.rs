@@ -198,7 +198,14 @@ pub fn set_site_enabled(site_key: String, enabled: bool) -> Result<()> {
     let keys: Vec<_> = off.iter().map(|x| x.key).collect();
     fs::create_dir_all(platform::config_dir()).map_err(|_| "Không lưu được cài đặt đồng bộ.")?;
     crate::reminders::save(&crate::off_path(), keys.join("\n").as_bytes())?;
+    let _login = crate::account::LOGIN_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if !enabled {
+        crate::account::clear_site_login_locked(s);
+    }
     crate::account::bump_epoch();
+    drop(_login);
     let _ = fs::remove_file(platform::data_dir().join("last-check"));
     invalidate_agenda();
     crate::ui::subjects::mobile::forget();
@@ -241,24 +248,44 @@ pub fn begin_login(site_key: String) -> Result<LoginRequest> {
     })
 }
 
-/// Checks the token with Moodle before keeping it.
 #[uniffi::export]
-pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<()> {
+pub fn register_login(site_key: String, request_id: String) -> Result<()> {
     let site = site(&site_key)?;
-    let ep = crate::account::epoch();
-    let token = login::callback(&uri, site.scheme, &expected)
-        .ok_or("Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
-    let info = crate::request(site, &client()?, &token, INFO, None)?;
-    check(&info)?;
-    crate::account(&info)?;
+    if request_id.trim().is_empty() {
+        return Err("Yêu cầu đăng nhập không hợp lệ.".into());
+    }
+    crate::account::register_site_login(site, request_id.trim())
+}
+
+#[uniffi::export]
+pub fn cancel_login(site_key: String) -> Result<()> {
+    let site = site(&site_key)?;
     let _login = crate::account::LOGIN_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    if crate::account::epoch() != ep {
+    crate::account::clear_site_login_locked(site);
+    Ok(())
+}
+
+#[uniffi::export]
+pub fn cancel_all_logins() -> Result<()> {
+    let _login = crate::account::LOGIN_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::account::clear_all_site_logins_locked();
+    Ok(())
+}
+
+fn commit_login(site: Site, token: &str, request_id: &str) -> Result<()> {
+    let _login = crate::account::LOGIN_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if crate::account::active_site_login_locked(site).as_deref() != Some(request_id) {
         return Err("Phiên đăng nhập đã bị huỷ.".into());
     }
+    crate::account::clear_site_login_locked(site);
     crate::account::bump_epoch();
-    login::save(site, &token)?;
+    login::save(site, token)?;
     let _ = fs::remove_file(platform::data_dir().join("last-check"));
     invalidate_agenda();
     crate::forget_metadata();
@@ -268,12 +295,42 @@ pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<(
     Ok(())
 }
 
+/// Checks the token with Moodle before keeping it.
+#[uniffi::export]
+pub fn finish_login(
+    site_key: String,
+    uri: String,
+    expected: String,
+    request_id: String,
+) -> Result<()> {
+    let site = site(&site_key)?;
+    let req_id = request_id.trim();
+    if req_id.is_empty() {
+        return Err("Phiên đăng nhập đã bị huỷ.".into());
+    }
+    {
+        let _login = crate::account::LOGIN_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if crate::account::active_site_login_locked(site).as_deref() != Some(req_id) {
+            return Err("Phiên đăng nhập đã bị huỷ.".into());
+        }
+    }
+    let token = login::callback(&uri, site.scheme, &expected)
+        .ok_or("Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
+    let info = crate::request(site, &client()?, &token, INFO, None)?;
+    check(&info)?;
+    crate::account(&info)?;
+    commit_login(site, &token, req_id)
+}
+
 #[uniffi::export]
 pub fn logout(site_key: String) -> Result<()> {
     let s = site(&site_key)?;
     let _login = crate::account::LOGIN_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    crate::account::clear_site_login_locked(s);
     crate::account::bump_epoch();
     login::logout(s)?;
     invalidate_agenda();
@@ -452,10 +509,33 @@ type StatusGen = (u64, std::collections::BTreeMap<(Site, u64), u64>);
 static STATUS_GEN: std::sync::Mutex<StatusGen> =
     std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
 
-pub(crate) fn commit_submitted_status(site: Site, id: u64, status: Status) {
+pub(crate) fn status_seq() -> u64 {
+    STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner()).0
+}
+
+pub(crate) fn status_committed_since(site: Site, id: u64, since: u64) -> bool {
+    STATUS_GEN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .1
+        .get(&(site, id))
+        .copied()
+        .unwrap_or(0)
+        > since
+}
+
+pub(crate) fn commit_submitted_status_if(
+    site: Site,
+    id: u64,
+    status: Status,
+    valid: impl FnOnce() -> bool,
+) -> bool {
     let _guard = crate::reminders::AGENDA_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    if !valid() {
+        return false;
+    }
     {
         let mut st = STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner());
         st.0 += 1;
@@ -463,6 +543,7 @@ pub(crate) fn commit_submitted_status(site: Site, id: u64, status: Status) {
         st.1.insert((site, id), seq);
     }
     write_cached_statuses(site, &[(id, status)]);
+    true
 }
 
 fn write_cached_statuses(site: Site, updates: &[(u64, Status)]) {
@@ -493,6 +574,7 @@ fn write_cached_statuses(site: Site, updates: &[(u64, Status)]) {
 #[uniffi::export]
 pub fn deadlines() -> Result<Deadlines> {
     let ep = crate::account::epoch();
+    let started_status = status_seq();
     let version = {
         let mut version = AGENDA_VERSION.lock().unwrap_or_else(|e| e.into_inner());
         *version += 1;
@@ -537,12 +619,21 @@ pub fn deadlines() -> Result<Deadlines> {
             .and_then(|bytes| agenda::unpack(&bytes))
         {
             let known: std::collections::BTreeMap<(Site, u64, NaiveDateTime), Status> = old_items
-                .into_iter()
+                .iter()
                 .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
                 .map(|i| ((i.site, i.id, i.due), i.status))
                 .collect();
+            let known_by_id: std::collections::BTreeMap<(Site, u64), Status> = old_items
+                .into_iter()
+                .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
+                .map(|i| ((i.site, i.id), i.status))
+                .collect();
             for item in &mut items {
-                if item.status == Status::Pending
+                if status_committed_since(item.site, item.id, started_status)
+                    && let Some(&status) = known_by_id.get(&(item.site, item.id))
+                {
+                    item.status = status;
+                } else if item.status == Status::Pending
                     && let Some(&status) = known.get(&(item.site, item.id, item.due))
                 {
                     item.status = status;
@@ -692,7 +783,9 @@ mod tests {
                 .map(|(_, t)| t.clone())
         }
         fn save_login(&self, site: String, token: String) -> bool {
-            self.0.lock().unwrap().push((site, token));
+            let mut logins = self.0.lock().unwrap();
+            logins.retain(|(s, _)| *s != site);
+            logins.push((site, token));
             true
         }
         fn clear_login(&self, site: String) -> bool {
@@ -702,6 +795,7 @@ mod tests {
         fn web_cookies(&self, _: String) -> Option<String> {
             None
         }
+        fn set_web_cookie(&self, _: String, _: String) {}
         fn notify(&self, _: String, _: String, _: String) -> bool {
             true
         }
@@ -806,9 +900,114 @@ mod tests {
         );
         assert_eq!(request.expected, expected);
         // A callback for another login is refused before any network call.
-        assert!(finish_login("hcmus".into(), "moodlemobile://token=xyz".into(), expected).is_err());
+        register_login("hcmus".into(), "req-bad".into()).unwrap();
+        assert!(
+            finish_login(
+                "hcmus".into(),
+                "moodlemobile://token=xyz".into(),
+                expected,
+                "req-bad".into()
+            )
+            .is_err()
+        );
+        cancel_login("hcmus".into()).unwrap();
         assert!(sites().unwrap().iter().all(|s| !s.signed_in));
         assert!(begin_login("nope".into()).is_err());
+
+        // R5: per-site login registration protects against logout, wipe, replacement,
+        // and does not spuriously cancel overlapping logins to different sites.
+        let tok_a = "11111111111111111111111111111111";
+        let tok_b = "22222222222222222222222222222222";
+        register_login("fit".into(), "fit-1".into()).unwrap();
+        logout("fit".into()).unwrap();
+        assert!(commit_login(SITES[0], tok_a, "fit-1").is_err());
+        assert_eq!(login::saved(SITES[0]).unwrap(), None);
+
+        register_login("fit".into(), "fit-2".into()).unwrap();
+        crate::account::sign_out_all().unwrap();
+        assert!(commit_login(SITES[0], tok_a, "fit-2").is_err());
+        assert_eq!(login::saved(SITES[0]).unwrap(), None);
+
+        register_login("fit".into(), "fit-old".into()).unwrap();
+        register_login("fit".into(), "fit-new".into()).unwrap();
+        assert!(commit_login(SITES[0], tok_a, "fit-old").is_err());
+        assert!(commit_login(SITES[0], tok_a, "fit-new").is_ok());
+        assert_eq!(login::saved(SITES[0]).unwrap().as_deref(), Some(tok_a));
+
+        register_login("fit".into(), "overlap-fit".into()).unwrap();
+        register_login("hcmus".into(), "overlap-hcmus".into()).unwrap();
+        assert!(commit_login(SITES[0], tok_a, "overlap-fit").is_ok());
+        assert!(commit_login(SITES[1], tok_b, "overlap-hcmus").is_ok());
+        assert_eq!(login::saved(SITES[1]).unwrap().as_deref(), Some(tok_b));
+
+        // R12: legacy 7486f33 Moodle pair migrates to WS token only; opaque Google token stays untouched.
+        let packed = format!("{tok_a}:PrivTokAbc123");
+        platform::save(SITES[0], &packed).unwrap();
+        assert_eq!(login::saved(SITES[0]).unwrap().as_deref(), Some(tok_a));
+        assert_eq!(
+            platform::read_login(SITES[0], false).unwrap().as_deref(),
+            Some(tok_a)
+        );
+        let gcal_tok = "opaque:google:refresh";
+        platform::save(crate::ui::gcal::ACCOUNT, gcal_tok).unwrap();
+        assert_eq!(
+            login::saved(crate::ui::gcal::ACCOUNT).unwrap().as_deref(),
+            Some(gcal_tok)
+        );
+
+        // R6 & R11: commit_submitted_status_if enforces valid() inside AGENDA_LOCK, and delayed
+        // reminder merge cannot revert a newly committed Submitted status back to Open.
+        fs::create_dir_all(platform::data_dir()).unwrap();
+        let due_dt = Local::now().naive_local() + chrono::Duration::days(1);
+        let base_item = Item {
+            site: SITES[0],
+            id: 77,
+            team: false,
+            title: "Lab".into(),
+            course: "CS".into(),
+            due: due_dt,
+            status: Status::Open,
+            description: "".into(),
+            links: vec![],
+            page: "https://courses.fit.hcmus.edu.vn/mod/assign/view.php?id=77".into(),
+        };
+        fs::write(
+            cache_path(),
+            agenda::pack(Local::now().naive_local(), std::slice::from_ref(&base_item)),
+        )
+        .unwrap();
+        assert!(!commit_submitted_status_if(
+            SITES[0],
+            77,
+            Status::Submitted,
+            || false
+        ));
+        let (_, items_after_rejected) = agenda::unpack(&fs::read(cache_path()).unwrap()).unwrap();
+        assert_eq!(items_after_rejected[0].status, Status::Open);
+
+        let started = status_seq();
+        let ep_before = crate::account::epoch();
+        assert!(commit_submitted_status_if(
+            SITES[0],
+            77,
+            Status::Submitted,
+            || true
+        ));
+        crate::reminders::merge_agenda(
+            &platform::data_dir(),
+            vec![(
+                SITES[0],
+                agenda::Loaded {
+                    items: vec![base_item],
+                    quiz_missing: false,
+                },
+            )],
+            started,
+            ep_before,
+        );
+        let (_, items_after_merge) = agenda::unpack(&fs::read(cache_path()).unwrap()).unwrap();
+        assert_eq!(items_after_merge[0].status, Status::Submitted);
+        crate::account::sign_out_all().unwrap();
         let mut old = Item {
             site: SITES[1],
             id: 1,

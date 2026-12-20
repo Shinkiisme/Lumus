@@ -998,7 +998,11 @@ pub fn connect(site: Site) -> Result<()> {
         });
     }
     match cmd.output() {
-        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) if out.status.success() => {
+            crate::submission::clear_web_session(site);
+            crate::login::clear_courses_profile(site);
+            Ok(())
+        }
         Ok(out) => Err(login_error(&out.stderr)),
         Err(_) => Err("Không đăng nhập được. Vui lòng thử lại."),
     }

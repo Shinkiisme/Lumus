@@ -195,10 +195,13 @@ impl SubmitReview {
                 && crate::login::saved(site).is_ok_and(|t| t.as_deref() == Some(token.as_str()))
         };
         let out = send(approved, still_valid);
+        if !self.0.snap.mock && !still_valid() {
+            return Err("Phiên đăng nhập vừa thay đổi. Hãy mở lại bài tập để kiểm tra.".into());
+        }
         if let Some(status) = out.status
-            && still_valid()
+            && !crate::api::commit_submitted_status_if(site, self.0.snap.id, status, still_valid)
         {
-            crate::api::commit_submitted_status(site, self.0.snap.id, status);
+            return Err("Phiên đăng nhập vừa thay đổi. Hãy mở lại bài tập để kiểm tra.".into());
         }
         Ok(SubmitOutcome {
             waiting_team: out.waiting_team,

@@ -22,10 +22,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import uniffi.lumus_core.FitNhomChoice
 import uniffi.lumus_core.SubmitConsent
 import uniffi.lumus_core.SubmitOutcome
+import uniffi.lumus_core.cancelAllLogins
+import uniffi.lumus_core.cancelLogin
+import uniffi.lumus_core.registerLogin
 import uniffi.lumus_core.removeDownloadedSubject
 import uniffi.lumus_core.signOutAll as coreSignOutAll
 import uniffi.lumus_core.signOutAndWipe as coreSignOutAndWipe
@@ -237,6 +243,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private val alertLock = kotlinx.coroutines.sync.Mutex()
     private val inboxLock = kotlinx.coroutines.sync.Mutex()
     private val changesLock = kotlinx.coroutines.sync.Mutex()
+    private val loginOpsLock = kotlinx.coroutines.sync.Mutex()
 
     init {
         viewModelScope.launch {
@@ -479,6 +486,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 if (gen == sessionGen) state.update { it.copy(loading = false, agenda = null) }
                 return
             }
+            val startedStatus = statusSeq
             val loaded = io { deadlines() }
             if (gen != sessionGen) return
             val failed = loaded.failures.joinToString("\n") { f ->
@@ -487,8 +495,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             val previous = state.value.agenda?.items.orEmpty().associateBy { it.site to it.id }
             val display = loaded.copy(items = loaded.items.map { item ->
                 val old = previous[item.site to item.id]
-                if (item.status == DeadlineStatus.PENDING && old?.due == item.due)
-                    item.copy(status = old.status) else item
+                when {
+                    old != null && (submittedSeq[item.site to item.id] ?: 0L) > startedStatus ->
+                        item.copy(status = old.status)
+                    item.status == DeadlineStatus.PENDING && old?.due == item.due ->
+                        item.copy(status = old.status)
+                    else -> item
+                }
             })
             state.update { it.copy(agenda = display, loading = false, message = failed.ifEmpty { null }) }
             reopen()
@@ -556,8 +569,23 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             say("Moodle chưa trả về phiên hợp lệ cho Lumus.")
             return
         }
-        app.loginSync.enqueue(site.key, site.name, uri, request.expected)
+        val gen = sessionGen
+        val entry = app.loginSync.prepare(site.key, site.name, uri, request.expected)
         say("Đang hoàn tất đăng nhập Courses ${site.name} ở nền…")
+        viewModelScope.launch {
+            loginOpsLock.withLock {
+                if (gen != sessionGen || !app.loginSync.isActive(site.key, entry.id)) {
+                    return@withLock
+                }
+                try {
+                    io { registerLogin(site.key, entry.id) }
+                } catch (e: LumusException) {
+                    app.loginSync.failPrepared(entry, e.message ?: "Không đăng nhập được Courses ${site.name}.")
+                    return@withLock
+                }
+                app.loginSync.enqueuePrepared(entry)
+            }
+        }
     }
 
     private fun cancelActiveWork(includeGoogleAndPersonal: Boolean) {
@@ -573,23 +601,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     private suspend fun clearAllWebData() = withContext(Dispatchers.Main) {
         val cookies = CookieManager.getInstance()
-        cookies.removeAllCookies(null)
+        suspendCancellableCoroutine<Unit> { cont ->
+            cookies.removeAllCookies {
+                if (cont.isActive) cont.resume(Unit)
+            }
+        }
         cookies.flush()
         WebStorage.getInstance().deleteAllData()
-    }
-
-    private suspend fun clearSiteCookies(url: String) = withContext(Dispatchers.Main) {
-        val mgr = CookieManager.getInstance()
-        val existing = mgr.getCookie(url)
-        if (!existing.isNullOrBlank()) {
-            for (pair in existing.split(';')) {
-                val name = pair.substringBefore('=').trim()
-                if (name.isNotEmpty()) {
-                    mgr.setCookie(url, "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/")
-                }
-            }
-            mgr.flush()
-        }
     }
 
     suspend fun signOutAll(): String? {
@@ -599,7 +617,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         app.loginSync.cancelAll()
         WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
         return try {
-            io { coreSignOutAll() }
+            loginOpsLock.withLock {
+                io {
+                    cancelAllLogins()
+                    coreSignOutAll()
+                }
+            }
             clearAllWebData()
             runCatching { NotificationManagerCompat.from(app).cancelAll() }
             io {
@@ -622,7 +645,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         app.loginSync.cancelAll()
         WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
         return try {
-            io { coreSignOutAndWipe() }
+            loginOpsLock.withLock {
+                io {
+                    cancelAllLogins()
+                    coreSignOutAndWipe()
+                }
+            }
             clearAllWebData()
             runCatching { NotificationManagerCompat.from(app).cancelAll() }
             io {
@@ -663,7 +691,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             s.copy(sites = s.sites.map { if (it.key == site.key) it.copy(enabled = enabled) else it })
         }
         try {
-            io { coreSetSiteEnabled(site.key, enabled) }
+            loginOpsLock.withLock {
+                io {
+                    if (!enabled) cancelLogin(site.key)
+                    coreSetSiteEnabled(site.key, enabled)
+                }
+            }
             if (gen != sessionGen) return@launch
             val freshSites = io { sites() }
             if (gen != sessionGen) return@launch
@@ -686,8 +719,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         cancelActiveWork(includeGoogleAndPersonal = false)
         app.loginSync.cancelSite(site.key)
         try {
-            io { logout(site.key) }
-            clearSiteCookies(site.url)
+            loginOpsLock.withLock {
+                io {
+                    cancelLogin(site.key)
+                    logout(site.key)
+                }
+            }
+            clearCoursesSiteCookies(site.url)
             if (gen != sessionGen) return@launch
             io { ReminderAlarm.schedule(app) }
             loadNotices()

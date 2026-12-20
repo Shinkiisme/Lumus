@@ -133,7 +133,18 @@ impl Flow {
     pub(super) fn quiet(&self) -> bool {
         self.ticket.is_none() && matches!(self.phase, Phase::Loading)
     }
+    fn has_retained_draft(&self) -> bool {
+        self.ticket.is_none()
+            && self.retrying
+            && (!self.draft.text.is_empty()
+                || !self.draft.add.is_empty()
+                || !self.draft.remove.is_empty()
+                || self.draft.fitnhom_kind.is_some())
+    }
     fn dirty(&self) -> bool {
+        if matches!(self.phase, Phase::Web) && self.has_retained_draft() {
+            return true;
+        }
         matches!(self.phase, Phase::Edit)
             && self.snapshot.as_ref().is_some_and(|s| {
                 let fitnhom_dirty = s.fitnhom.as_ref().is_some_and(|f| {
@@ -193,7 +204,7 @@ impl Flow {
             self.snapshot = Some(s);
             return;
         }
-        let retrying = self.retrying || self.snapshot.is_some();
+        let retrying = self.retrying;
         if retrying {
             self.draft.remove.retain(|n| s.files.contains(n));
             if let Some(f) = &s.fitnhom {
@@ -221,6 +232,7 @@ impl Flow {
                 self.draft.fitnhom_members.clear();
             }
         }
+        self.retrying = false;
         self.fitnhom_query.clear();
         if !s.allow_text && !self.draft.text.is_empty() {
             self.error = Some("Bài này không nhận nội dung gõ vào. Hãy chọn tệp từ máy.");
@@ -435,13 +447,16 @@ impl App {
                 return Task::batch([self.check_page(), reload]);
             }
             RetryEdit
-                if matches!(f.phase, Phase::Done(..))
-                    && f.snapshot.as_ref().is_some_and(Snapshot::can_edit) =>
+                if (matches!(f.phase, Phase::Done(..))
+                    && f.snapshot.as_ref().is_some_and(Snapshot::can_edit))
+                    || (matches!(f.phase, Phase::Web) && f.has_retained_draft()) =>
             {
                 if f.ticket.as_ref().is_some_and(|t| !t.valid()) {
                     f.ticket = None;
                 }
-                f.draft.text = f.editor.text();
+                if matches!(f.phase, Phase::Done(..)) {
+                    f.draft.text = f.editor.text();
+                }
                 let next_id = Arc::new(());
                 f.id = next_id.clone();
                 f.phase = Phase::Loading;
@@ -670,12 +685,24 @@ impl App {
                     }
                 };
                 let ticket = f.ticket.clone();
+                let site = f.item.site;
+                let preview = self.preview;
+                let expected_token = if preview {
+                    None
+                } else {
+                    crate::login::saved(site).ok().flatten()
+                };
                 f.phase = Phase::Sending;
                 f.error = None;
                 return worker(
                     move || {
                         Ok(submission::send(approved, || {
                             ticket.as_ref().is_none_or(Ticket::valid)
+                                && (preview
+                                    || expected_token.as_ref().is_some_and(|tok| {
+                                        crate::login::saved(site).ok().flatten().as_deref()
+                                            == Some(tok.as_str())
+                                    }))
                         }))
                     },
                     move |result| msg(Finished(id.clone(), result)),
@@ -699,6 +726,7 @@ impl App {
             WebLogin
                 if matches!(f.phase, Phase::Web)
                     && !self.preview
+                    && f.ticket.is_none()
                     && f.snapshot
                         .as_ref()
                         .and_then(|s| s.web_form.as_ref())
@@ -723,11 +751,6 @@ impl App {
                         f.id = next_id.clone();
                         f.phase = Phase::Loading;
                         f.error = None;
-                        f.retrying = f.retrying
-                            || !f.draft.text.is_empty()
-                            || !f.draft.add.is_empty()
-                            || !f.draft.remove.is_empty()
-                            || f.draft.fitnhom_kind.is_some();
                         let (site, assign_id) = f.item.key();
                         return worker(
                             move || submission::inspect(site, assign_id).map(Box::new),
@@ -930,8 +953,8 @@ impl Flow {
             line(p.line),
         ]
         .spacing(if compact { 12 } else { 18 });
+        let need_login = form.needs_web_login && !preview && self.ticket.is_none();
         if !done {
-            let need_login = form.needs_web_login && !preview;
             card = card.push(
                 column![
                     label(
@@ -946,7 +969,7 @@ impl Flow {
                     .font(BOLD),
                     label(
                         if need_login {
-                            "Đăng nhập phiên web Courses một lần trong cửa sổ riêng để chọn cá nhân/nhóm và nộp ngay trong Lumus, hoặc mở trên trình duyệt."
+                            "Đăng nhập phiên web Courses trong cửa sổ riêng (dùng lại khi còn hiệu lực) để chọn cá nhân/nhóm và nộp ngay trong Lumus, hoặc mở trên trình duyệt."
                         } else if form.fitnhom {
                             "Chọn cá nhân hoặc nhóm, thêm bài, tích cam kết rồi lưu. Bài nhóm: tìm bạn bằng MSSV hoặc họ tên."
                         } else {
@@ -971,7 +994,16 @@ impl Flow {
         if !self.draft.text.is_empty() {
             card = card.push(
                 column![
-                    label("Nội dung AI gợi ý", 14, p.ink).font(BOLD),
+                    label(
+                        if self.ticket.is_some() {
+                            "Nội dung AI gợi ý"
+                        } else {
+                            "Nội dung đã soạn"
+                        },
+                        14,
+                        p.ink
+                    )
+                    .font(BOLD),
                     label(&self.draft.text, 14, p.ink),
                     p.text_action(
                         label("Sao chép nội dung", 14, p.blue),
@@ -1034,11 +1066,22 @@ impl Flow {
         let actions = row![gap()].spacing(8).align_y(Center);
         card = card.push(if checking {
             actions.push(when_ready(p, "Đang kiểm tra…", false, Action::Verify))
+        } else if self.confirm_back {
+            actions
+                .push(label("Bỏ bài đang soạn?", 14, p.ink))
+                .push(p.text_action(label("Ở lại", 14, p.blue), msg(Action::KeepEditing)))
+                .push(p.danger_btn(label("Rời khỏi", 14, p.danger), msg(Action::Discard)))
         } else if done {
             actions
                 .push(again)
                 .push(primary(p, "Đóng", msg(Action::Back)))
-        } else if form.needs_web_login && !preview {
+        } else if need_login {
+            let actions = if self.has_retained_draft() {
+                actions
+                    .push(p.text_action(label("Thử tải lại", 14, p.blue), msg(Action::RetryEdit)))
+            } else {
+                actions
+            };
             actions
                 .push(p.text_action(label("Mở trên trình duyệt", 14, p.blue), open))
                 .push(primary(
@@ -1047,6 +1090,12 @@ impl Flow {
                     msg(Action::WebLogin),
                 ))
         } else {
+            let actions = if self.has_retained_draft() {
+                actions
+                    .push(p.text_action(label("Thử tải lại", 14, p.blue), msg(Action::RetryEdit)))
+            } else {
+                actions
+            };
             actions
                 .push(p.text_action(label(check, 14, p.blue), msg(Action::Verify)))
                 .push(primary(p, "Mở biểu mẫu nộp bài", open))
@@ -2088,5 +2137,99 @@ mod tests {
         let f = app.submission.as_ref().unwrap();
         assert_eq!(f.draft.fitnhom_members, vec![19682]);
         assert!(f.error.is_some());
+    }
+
+    #[test]
+    fn web_logged_initial_load_preserves_saved_text_and_fitnhom() {
+        let mut app = preview();
+        app.preview = false;
+        let f = app.submission.as_mut().unwrap();
+        let mut placeholder = f.snapshot.clone().unwrap();
+        placeholder.web_form = Some(submission::WebForm {
+            url: f.item.page.clone(),
+            fitnhom: true,
+            needs_web_login: true,
+        });
+        f.phase = Phase::Loading;
+        let tag = f.id.clone();
+        let _ = app.update(msg(Action::Loaded(tag, Ok(Box::new(placeholder)))));
+        assert!(matches!(app.submission.as_ref().unwrap().phase, Phase::Web));
+
+        let f = app.submission.as_mut().unwrap();
+        f.phase = Phase::WebLogin;
+        let tag = f.id.clone();
+        let _ = app.update(msg(Action::WebLogged(tag, Ok(()))));
+        let f = app.submission.as_mut().unwrap();
+        assert!(matches!(f.phase, Phase::Loading));
+        assert!(!f.retrying);
+
+        let mut loaded = submission::mock(f.item.site, f.item.id);
+        loaded.text = Some("Bài đã lưu".into());
+        loaded.fitnhom = Some(FitNhom {
+            options: vec![submission::FitNhomMember {
+                id: 19682,
+                label: "CQ-CNTT – Nguyễn Văn A".into(),
+            }],
+            selected_kind: Some(FitNhomKind::Group),
+            selected_members: vec![19682],
+        });
+        let tag = f.id.clone();
+        let _ = app.update(msg(Action::Loaded(tag, Ok(Box::new(loaded)))));
+        let f = app.submission.as_ref().unwrap();
+        assert!(matches!(f.phase, Phase::Edit));
+        assert_eq!(f.editor.text(), "Bài đã lưu");
+        assert_eq!(f.draft.fitnhom_kind, Some(FitNhomKind::Group));
+        assert_eq!(f.draft.fitnhom_members, vec![19682]);
+        assert!(!f.dirty());
+    }
+
+    #[test]
+    fn mcp_web_form_stays_browser_only_and_retained_web_draft_prompts_exit() {
+        // MCP proposal hitting WebForm(needs_web_login: true) stays browser-only.
+        let mut app = preview();
+        app.preview = false;
+        let site = app.submission.as_ref().unwrap().item.site;
+        let status = Arc::new(std::sync::Mutex::new("pending".to_owned()));
+        let ticket = crate::mcp::test_ticket(site, 0, status.clone());
+        let f = app.submission.as_mut().unwrap();
+        f.ticket = Some(ticket);
+        let mut web = f.snapshot.clone().unwrap();
+        web.web_form = Some(submission::WebForm {
+            url: f.item.page.clone(),
+            fitnhom: true,
+            needs_web_login: true,
+        });
+        f.phase = Phase::Loading;
+        let tag = f.id.clone();
+        let _ = app.update(msg(Action::Loaded(tag, Ok(Box::new(web)))));
+        assert_eq!(status.lock().unwrap().as_str(), "requires_courses");
+        assert!(matches!(app.submission.as_ref().unwrap().phase, Phase::Web));
+        let _ = app.update(msg(Action::WebLogin));
+        assert!(matches!(app.submission.as_ref().unwrap().phase, Phase::Web));
+        let _ = app.view();
+
+        // Retained retry draft on Phase::Web guards Back and allows RetryEdit.
+        let mut app = preview();
+        let f = app.submission.as_mut().unwrap();
+        f.draft.text = "Bài đang sửa".into();
+        f.retrying = true;
+        let mut fallback = f.snapshot.clone().unwrap();
+        fallback.web_form = Some(submission::WebForm {
+            url: f.item.page.clone(),
+            fitnhom: true,
+            needs_web_login: false,
+        });
+        f.phase = Phase::Loading;
+        let tag = f.id.clone();
+        let _ = app.update(msg(Action::Loaded(tag, Ok(Box::new(fallback)))));
+        let f = app.submission.as_ref().unwrap();
+        assert!(matches!(f.phase, Phase::Web));
+        assert!(f.dirty());
+        let _ = app.update(Msg::Escape);
+        assert!(app.submission.as_ref().unwrap().confirm_back);
+        let _ = app.update(msg(Action::KeepEditing));
+        assert!(!app.submission.as_ref().unwrap().confirm_back);
+        let _ = app.update(msg(Action::RetryEdit));
+        assert_eq!(app.submission.as_ref().unwrap().draft.text, "Bài đang sửa");
     }
 }

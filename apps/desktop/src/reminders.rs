@@ -1084,8 +1084,16 @@ pub fn run_alarm() -> Result<()> {
 pub(crate) static AGENDA_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(lumus_mobile)]
-fn merge_agenda(dir: &std::path::Path, fresh: Vec<(Site, agenda::Loaded)>) {
+pub(crate) fn merge_agenda(
+    dir: &std::path::Path,
+    fresh: Vec<(Site, agenda::Loaded)>,
+    started_status: u64,
+    ep: u64,
+) {
     let _guard = AGENDA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if crate::account::epoch() != ep {
+        return;
+    }
     let path = dir.join("agenda.json");
     let old = fs::read(&path)
         .ok()
@@ -1097,6 +1105,11 @@ fn merge_agenda(dir: &std::path::Path, fresh: Vec<(Site, agenda::Loaded)>) {
         .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
         .map(|i| ((i.site, i.id, i.due), i.status))
         .collect();
+    let known_by_id: BTreeMap<(Site, u64), Status> = old
+        .iter()
+        .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
+        .map(|i| ((i.site, i.id), i.status))
+        .collect();
     let refreshed: BTreeSet<Site> = fresh.iter().map(|(s, _)| *s).collect();
     let mut items: Vec<agenda::Item> = old
         .into_iter()
@@ -1104,7 +1117,11 @@ fn merge_agenda(dir: &std::path::Path, fresh: Vec<(Site, agenda::Loaded)>) {
         .collect();
     for (_, loaded) in fresh {
         for mut item in loaded.items {
-            if item.status == Status::Pending
+            if crate::api::status_committed_since(item.site, item.id, started_status)
+                && let Some(&status) = known_by_id.get(&(item.site, item.id))
+            {
+                item.status = status;
+            } else if item.status == Status::Pending
                 && let Some(&status) = known.get(&(item.site, item.id, item.due))
             {
                 item.status = status;
@@ -1138,6 +1155,8 @@ fn run_with(force: bool) -> Result<()> {
         crate::academic::refresh();
     }
     let sites = if due { active.as_slice() } else { &[] };
+    #[cfg(lumus_mobile)]
+    let (started_status, account_ep) = (crate::api::status_seq(), crate::account::epoch());
     let results = crate::across_sites(sites, |site| {
         login::saved(site).and_then(|token| {
             token
@@ -1193,7 +1212,7 @@ fn run_with(force: bool) -> Result<()> {
     crate::ui::gcal::background(pending.courses);
     #[cfg(lumus_mobile)]
     if !pending.courses.is_empty() {
-        merge_agenda(&dir, pending.courses);
+        merge_agenda(&dir, pending.courses, started_status, account_ep);
     }
     // State is saved only after the popup, so a failed one is retried next run.
     retain_since(&mut pending.notices, installed());

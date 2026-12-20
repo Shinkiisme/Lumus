@@ -2,30 +2,80 @@ pub use crate::platform::browser;
 use crate::{Result, Site, platform};
 use base64::{Engine, engine::general_purpose::STANDARD};
 
+fn is_moodle_site(site: Site) -> bool {
+    crate::SITES.contains(&site)
+}
+
+fn unpack_legacy_moodle_pair(raw: &str) -> Option<&str> {
+    let (ws, priv_tok) = raw.split_once(':')?;
+    if ws.len() == 32
+        && ws.bytes().all(|b| b.is_ascii_hexdigit())
+        && !priv_tok.is_empty()
+        && priv_tok.len() <= 256
+        && priv_tok.bytes().all(|b| b.is_ascii_alphanumeric())
+    {
+        Some(ws)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(lumus_mobile))]
+pub(crate) fn clear_courses_profile(site: Site) {
+    if is_moodle_site(site) {
+        let _ = std::fs::remove_dir_all(
+            crate::platform::data_dir()
+                .join("courses-webview")
+                .join(site.key),
+        );
+    }
+}
+
 pub fn save(site: Site, token: &str) -> Result<()> {
     crate::submission::clear_web_session(site);
+    #[cfg(not(lumus_mobile))]
+    clear_courses_profile(site);
     let saved = platform::save(site, token);
     crate::submission::clear_web_session(site);
+    #[cfg(not(lumus_mobile))]
+    clear_courses_profile(site);
     saved
 }
 
 pub fn saved(site: Site) -> Result<Option<String>> {
     if let Some(token) = platform::read_login(site, false)? {
+        if is_moodle_site(site)
+            && let Some(ws) = unpack_legacy_moodle_pair(&token)
+        {
+            if platform::save(site, ws).is_ok() {
+                let _ = platform::read_login(site, false);
+            }
+            return Ok(Some(ws.to_owned()));
+        }
         return Ok(Some(token));
     }
     let old = platform::read_login(site, true)?;
     // Only retire the old key after reading the new one back successfully.
-    if let Some(token) = &old
-        && platform::save(site, token).is_ok()
-        && platform::read_login(site, false)? == old
-    {
-        let _ = platform::clear_login(site, true);
+    if let Some(raw) = old {
+        let migrated = if is_moodle_site(site) {
+            unpack_legacy_moodle_pair(&raw).unwrap_or(&raw).to_owned()
+        } else {
+            raw
+        };
+        if platform::save(site, &migrated).is_ok()
+            && platform::read_login(site, false)?.as_deref() == Some(migrated.as_str())
+        {
+            let _ = platform::clear_login(site, true);
+        }
+        return Ok(Some(migrated));
     }
-    Ok(old)
+    Ok(None)
 }
 
 pub fn logout(site: Site) -> Result<()> {
     crate::submission::clear_web_session(site);
+    #[cfg(not(lumus_mobile))]
+    clear_courses_profile(site);
     let old = platform::clear_login(site, true);
     old.and(platform::clear_login(site, false))
 }
@@ -93,5 +143,28 @@ mod tests {
             callback(&two_field, "lumus", "expected").as_ref(),
             Some(&token)
         );
+    }
+
+    #[test]
+    fn legacy_moodle_pair_migration_is_strict() {
+        let ws = "0123456789abcdef0123456789abcdef";
+        let packed = format!("{ws}:PrivTok123");
+        assert_eq!(unpack_legacy_moodle_pair(&packed), Some(ws));
+        assert_eq!(unpack_legacy_moodle_pair(ws), None);
+        assert_eq!(unpack_legacy_moodle_pair(&format!("{ws}:")), None);
+        assert_eq!(unpack_legacy_moodle_pair(&format!("{ws}:a:b")), None);
+        assert_eq!(unpack_legacy_moodle_pair("short:PrivTok123"), None);
+        assert_eq!(
+            unpack_legacy_moodle_pair(&format!("{ws}:{}", "a".repeat(257))),
+            None
+        );
+        assert_eq!(unpack_legacy_moodle_pair("1//0g_opaque:refresh"), None);
+        assert!(is_moodle_site(crate::SITES[0]));
+        assert!(!is_moodle_site(Site {
+            key: "google",
+            name: "Google Calendar",
+            url: "https://calendar.google.com",
+            scheme: "lumus",
+        }));
     }
 }

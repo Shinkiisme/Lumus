@@ -12,10 +12,7 @@ use serde_json::Value;
 use std::{
     cell::RefCell,
     io::Read,
-    sync::{
-        Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Mutex,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -40,6 +37,7 @@ struct StoredCookie {
 #[derive(Clone, Debug)]
 struct WebSession {
     cookies: Vec<StoredCookie>,
+    allowed_host: String,
     created_at: Instant,
 }
 
@@ -95,9 +93,10 @@ fn parse_http_date(raw: &str) -> Option<SystemTime> {
 }
 
 impl WebSession {
-    fn new(cookies: Vec<StoredCookie>) -> Self {
+    fn new(cookies: Vec<StoredCookie>, allowed_host: String) -> Self {
         Self {
             cookies,
+            allowed_host: allowed_host.to_ascii_lowercase(),
             created_at: Instant::now(),
         }
     }
@@ -208,6 +207,9 @@ impl WebSession {
         let Some(host) = url.host_str() else {
             return Vec::new();
         };
+        if !self.allowed_host.is_empty() && !host.eq_ignore_ascii_case(&self.allowed_host) {
+            return Vec::new();
+        }
         let req_path = if url.path().is_empty() {
             "/"
         } else {
@@ -238,6 +240,7 @@ impl WebSession {
     }
 }
 
+#[cfg(any(not(lumus_mobile), test))]
 struct CachedWebSession {
     site: Site,
     token_hash: [u8; 32],
@@ -245,65 +248,502 @@ struct CachedWebSession {
     session: WebSession,
 }
 
-static WEB_SESSIONS: Mutex<Vec<CachedWebSession>> = Mutex::new(Vec::new());
-static WEB_SESSION_GEN: AtomicU64 = AtomicU64::new(0);
+#[cfg(lumus_mobile)]
+const ANDROID_VERIFY_TTL: Duration = Duration::from_secs(5 * 60);
+
+#[cfg(lumus_mobile)]
+struct VerifiedAndroidSession {
+    site: Site,
+    token_hash: [u8; 32],
+    account: u64,
+    cookie_hash: [u8; 32],
+    verified_at: Instant,
+}
+
+struct WebSessionStore {
+    gens: [u64; crate::SITES.len()],
+    #[cfg(any(not(lumus_mobile), test))]
+    entries: Vec<CachedWebSession>,
+    #[cfg(lumus_mobile)]
+    android_verified: Vec<VerifiedAndroidSession>,
+}
+
+static WEB_SESSIONS: Mutex<WebSessionStore> = Mutex::new(WebSessionStore {
+    gens: [0; crate::SITES.len()],
+    #[cfg(any(not(lumus_mobile), test))]
+    entries: Vec::new(),
+    #[cfg(lumus_mobile)]
+    android_verified: Vec::new(),
+});
+
+fn site_index(site: Site) -> usize {
+    crate::SITES.iter().position(|s| *s == site).unwrap_or(0)
+}
+
+fn site_gen(site: Site) -> u64 {
+    let store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    store.gens[site_index(site)]
+}
 
 fn token_hash(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
 pub fn clear_web_session(site: Site) {
-    WEB_SESSION_GEN.fetch_add(1, Ordering::SeqCst);
-    WEB_SESSIONS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .retain(|entry| entry.site != site);
+    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let idx = site_index(site);
+    store.gens[idx] = store.gens[idx].wrapping_add(1);
+    #[cfg(any(not(lumus_mobile), test))]
+    store.entries.retain(|entry| entry.site != site);
+    #[cfg(lumus_mobile)]
+    store.android_verified.retain(|entry| entry.site != site);
 }
 
 #[cfg(lumus_mobile)]
 pub fn clear_all_web_sessions() {
-    WEB_SESSION_GEN.fetch_add(1, Ordering::SeqCst);
-    WEB_SESSIONS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clear();
+    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    for g in &mut store.gens {
+        *g = g.wrapping_add(1);
+    }
+    #[cfg(test)]
+    store.entries.clear();
+    store.android_verified.clear();
 }
 
-fn cached_web_session(site: Site, hash: [u8; 32], account: u64) -> Option<WebSession> {
-    let mut cache = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
-    cache.retain(|entry| !entry.session.is_expired());
-    cache
+#[cfg(any(not(lumus_mobile), test))]
+fn cached_web_session(site: Site, hash: [u8; 32], account: u64) -> Option<(WebSession, u64)> {
+    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    store.entries.retain(|entry| !entry.session.is_expired());
+    let session_gen = store.gens[site_index(site)];
+    store
+        .entries
         .iter()
         .find(|entry| entry.site == site && entry.token_hash == hash && entry.account == account)
-        .map(|entry| entry.session.clone())
+        .map(|entry| (entry.session.clone(), session_gen))
 }
 
+#[cfg(any(not(lumus_mobile), test))]
 fn store_web_session(
     site: Site,
     hash: [u8; 32],
     account: u64,
     session: WebSession,
     expected_gen: u64,
-) {
-    if WEB_SESSION_GEN.load(Ordering::SeqCst) != expected_gen {
-        return;
+) -> bool {
+    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let idx = site_index(site);
+    if store.gens[idx] != expected_gen {
+        return false;
     }
-    let mut cache = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
-    if WEB_SESSION_GEN.load(Ordering::SeqCst) != expected_gen {
-        return;
-    }
-    if let Some(entry) = cache
+    if let Some(entry) = store
+        .entries
         .iter_mut()
         .find(|entry| entry.site == site && entry.token_hash == hash && entry.account == account)
     {
         entry.session = session;
     } else {
-        cache.push(CachedWebSession {
+        store.entries.push(CachedWebSession {
             site,
             token_hash: hash,
             account,
             session,
         });
+    }
+    true
+}
+
+fn evict_web_session(site: Site, hash: [u8; 32], account: u64, expected_gen: u64) {
+    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let idx = site_index(site);
+    if store.gens[idx] != expected_gen {
+        return;
+    }
+    store.gens[idx] = store.gens[idx].wrapping_add(1);
+    #[cfg(any(not(lumus_mobile), test))]
+    store.entries.retain(|entry| {
+        !(entry.site == site && entry.token_hash == hash && entry.account == account)
+    });
+    #[cfg(lumus_mobile)]
+    store.android_verified.retain(|entry| {
+        !(entry.site == site && entry.token_hash == hash && entry.account == account)
+    });
+}
+
+#[cfg(lumus_mobile)]
+fn moodle_session_hash(cookie_header: &str) -> Option<[u8; 32]> {
+    let mut pairs: Vec<(&str, &str)> = cookie_header
+        .split(';')
+        .filter_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            let name = name.trim();
+            let value = value.trim();
+            (name.starts_with("MoodleSession") && !value.is_empty()).then_some((name, value))
+        })
+        .collect();
+    if pairs.is_empty() {
+        return None;
+    }
+    pairs.sort_unstable();
+    let mut hasher = Sha256::new();
+    for (k, v) in pairs {
+        hasher.update(k.as_bytes());
+        hasher.update(b"=");
+        hasher.update(v.as_bytes());
+        hasher.update(b";");
+    }
+    Some(hasher.finalize().into())
+}
+
+#[cfg(lumus_mobile)]
+fn android_session_verified(
+    site: Site,
+    hash: [u8; 32],
+    account: u64,
+    cookie_hash: [u8; 32],
+) -> Option<u64> {
+    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    store
+        .android_verified
+        .retain(|e| e.verified_at.elapsed() < ANDROID_VERIFY_TTL);
+    let session_gen = store.gens[site_index(site)];
+    store
+        .android_verified
+        .iter()
+        .any(|e| {
+            e.site == site
+                && e.token_hash == hash
+                && e.account == account
+                && e.cookie_hash == cookie_hash
+        })
+        .then_some(session_gen)
+}
+
+#[cfg(lumus_mobile)]
+fn mark_android_session_verified(
+    site: Site,
+    hash: [u8; 32],
+    account: u64,
+    cookie_hash: [u8; 32],
+    expected_gen: u64,
+) -> bool {
+    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let idx = site_index(site);
+    if store.gens[idx] != expected_gen {
+        return false;
+    }
+    store.android_verified.retain(|e| {
+        !(e.site == site && e.token_hash == hash && e.account == account)
+            && e.verified_at.elapsed() < ANDROID_VERIFY_TTL
+    });
+    store.android_verified.push(VerifiedAndroidSession {
+        site,
+        token_hash: hash,
+        account,
+        cookie_hash,
+        verified_at: Instant::now(),
+    });
+    true
+}
+
+enum WebCookies {
+    #[cfg(any(not(lumus_mobile), test))]
+    Jar(WebSession),
+    #[cfg(lumus_mobile)]
+    Android,
+}
+
+impl WebCookies {
+    fn header_for(&self, url: &Url, now: SystemTime) -> String {
+        match self {
+            #[cfg(any(not(lumus_mobile), test))]
+            Self::Jar(jar) => jar.cookie_header_for(url, now),
+            #[cfg(lumus_mobile)]
+            Self::Android => {
+                let _ = now;
+                crate::platform::web_cookies(url.as_str()).unwrap_or_default()
+            }
+        }
+    }
+    fn has_moodle_session(&self, url: &Url, now: SystemTime) -> bool {
+        match self {
+            #[cfg(any(not(lumus_mobile), test))]
+            Self::Jar(jar) => jar.has_moodle_session(url, now),
+            #[cfg(lumus_mobile)]
+            Self::Android => moodle_session_hash(&self.header_for(url, now)).is_some(),
+        }
+    }
+    fn apply_headers(&mut self, headers: &HeaderMap, req_url: &Url, now: SystemTime) {
+        match self {
+            #[cfg(any(not(lumus_mobile), test))]
+            Self::Jar(jar) => jar.apply_headers(headers, req_url, now),
+            #[cfg(lumus_mobile)]
+            Self::Android => {
+                let _ = now;
+                for raw in headers
+                    .get_all(SET_COOKIE)
+                    .iter()
+                    .filter_map(|v| v.to_str().ok())
+                {
+                    crate::platform::set_web_cookie(req_url.as_str(), raw);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WebIdentity {
+    Verified,
+    WrongAccount,
+    NeedsLogin,
+    Fallback,
+}
+
+fn parse_moodle_cfg(html: &str, site_url: &str) -> Option<(String, Option<u64>)> {
+    let mut pos = 0;
+    while let Some(rel) = html[pos..].find('<') {
+        let start = pos + rel;
+        let after = &html[start + 1..];
+        if let Some(after_comment) = after.strip_prefix("!--") {
+            pos = start
+                + 4
+                + after_comment
+                    .find("-->")
+                    .map_or(after_comment.len(), |i| i + 3);
+            continue;
+        }
+        if tag_name_eq(after, "script")
+            && let Some(open_end) = find_tag_end(after)
+        {
+            let body_start = start + 1 + open_end + 1;
+            let body_tail = &html[body_start..];
+            let (body, next_pos) = match find_script_close(body_tail, "script") {
+                Some((close_rel, close_end)) => (&body_tail[..close_rel], body_start + close_end),
+                None => (body_tail, html.len()),
+            };
+            if let Some(parsed) = extract_moodle_cfg_object(body, site_url) {
+                return Some(parsed);
+            }
+            pos = next_pos;
+            continue;
+        }
+        if let Some(open_end) = find_tag_end(after) {
+            pos = start + 1 + open_end + 1;
+        } else {
+            pos = start + 1;
+        }
+    }
+    None
+}
+
+fn extract_moodle_cfg_object(script: &str, site_url: &str) -> Option<(String, Option<u64>)> {
+    let mut search = 0;
+    while let Some(rel) = script[search..].find("M.cfg") {
+        let idx = search + rel;
+        search = idx + 5;
+        if idx > 0 {
+            let prev = script.as_bytes()[idx - 1];
+            if prev.is_ascii_alphanumeric() || prev == b'_' || prev == b'$' {
+                continue;
+            }
+        }
+        let rest = script[idx + 5..].trim_start();
+        let Some(rest) = rest.strip_prefix('=') else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        if !rest.starts_with('{') {
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut escaped = false;
+        let mut end = None;
+        for (i, ch) in rest.char_indices() {
+            if in_str {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    in_str = false;
+                }
+            } else {
+                match ch {
+                    '"' => in_str = true,
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = Some(i + 1);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let Some(obj_end) = end else { continue };
+        let Ok(val) = serde_json::from_str::<Value>(&rest[..obj_end]) else {
+            continue;
+        };
+        let Some(wwwroot) = val["wwwroot"].as_str().map(|s| s.trim_end_matches('/')) else {
+            continue;
+        };
+        if wwwroot != site_url.trim_end_matches('/') {
+            continue;
+        }
+        let Some(sesskey) = val["sesskey"].as_str().filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let sesskey = sesskey.to_owned();
+        let uid = match val.get("userId") {
+            Some(Value::Number(n)) => n.as_u64(),
+            Some(Value::String(s)) => s.trim().parse::<u64>().ok(),
+            _ => None,
+        };
+        return Some((sesskey, uid));
+    }
+    None
+}
+
+fn verify_web_session_user(
+    client: &Client,
+    site: Site,
+    expected_account: u64,
+    cookies: &mut WebCookies,
+) -> WebIdentity {
+    let Ok(my_url) = Url::parse(&format!("{}/my/index.php", site.url)) else {
+        return WebIdentity::Fallback;
+    };
+    let now = SystemTime::now();
+    let cookie = cookies.header_for(&my_url, now);
+    if cookie.is_empty() {
+        return WebIdentity::NeedsLogin;
+    }
+    let Ok(response) = client.get(my_url.clone()).header(COOKIE, cookie).send() else {
+        return WebIdentity::Fallback;
+    };
+    cookies.apply_headers(response.headers(), &my_url, now);
+    let status = response.status();
+    if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
+        let to_login = response
+            .headers()
+            .get(LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|loc| my_url.join(loc).ok())
+            .is_some_and(|next| {
+                next.origin().ascii_serialization() == site.url && next.path().contains("/login/")
+            });
+        return if to_login {
+            WebIdentity::NeedsLogin
+        } else {
+            WebIdentity::Fallback
+        };
+    }
+    if !status.is_success() {
+        return WebIdentity::Fallback;
+    }
+    if !cookies.has_moodle_session(&my_url, now) {
+        return WebIdentity::NeedsLogin;
+    }
+    let mut bytes = Vec::new();
+    if response
+        .take(MAX_FORM_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() as u64 > MAX_FORM_BYTES
+    {
+        return WebIdentity::Fallback;
+    }
+    let Ok(html) = String::from_utf8(bytes) else {
+        return WebIdentity::Fallback;
+    };
+    let Some((sesskey, cfg_uid)) = parse_moodle_cfg(&html, site.url) else {
+        return WebIdentity::Fallback;
+    };
+    if let Some(uid) = cfg_uid {
+        return match uid {
+            0 | 1 => WebIdentity::NeedsLogin,
+            u if u == expected_account => WebIdentity::Verified,
+            _ => WebIdentity::WrongAccount,
+        };
+    }
+    let Ok(mut ajax_url) = Url::parse(&format!("{}/lib/ajax/service.php", site.url)) else {
+        return WebIdentity::Fallback;
+    };
+    ajax_url
+        .query_pairs_mut()
+        .append_pair("sesskey", &sesskey)
+        .append_pair("info", "core_session_time_remaining");
+    let now = SystemTime::now();
+    let ajax_cookie = cookies.header_for(&ajax_url, now);
+    if ajax_cookie.is_empty() {
+        return WebIdentity::NeedsLogin;
+    }
+    let body = serde_json::json!([{
+        "index": 0,
+        "methodname": "core_session_time_remaining",
+        "args": {}
+    }]);
+    let Ok(resp) = client
+        .post(ajax_url.clone())
+        .header(COOKIE, ajax_cookie)
+        .header(REFERER, my_url.as_str())
+        .json(&body)
+        .send()
+    else {
+        return WebIdentity::Fallback;
+    };
+    cookies.apply_headers(resp.headers(), &ajax_url, now);
+    if !resp.status().is_success() {
+        return WebIdentity::Fallback;
+    }
+    if !cookies.has_moodle_session(&ajax_url, now) {
+        return WebIdentity::NeedsLogin;
+    }
+    let Ok(json) = resp.json::<Value>() else {
+        return WebIdentity::Fallback;
+    };
+    let Some(entry) = json.as_array().and_then(|arr| arr.first()) else {
+        return WebIdentity::Fallback;
+    };
+    if entry["error"].as_bool() != Some(false) {
+        return WebIdentity::NeedsLogin;
+    }
+    let Some(uid) = entry["data"]["userid"]
+        .as_u64()
+        .or_else(|| entry["data"]["userid"].as_str()?.trim().parse().ok())
+    else {
+        return WebIdentity::Fallback;
+    };
+    match uid {
+        0 | 1 => WebIdentity::NeedsLogin,
+        u if u == expected_account => WebIdentity::Verified,
+        _ => WebIdentity::WrongAccount,
+    }
+}
+
+#[cfg(any(not(lumus_mobile), test))]
+fn map_portal_error(stderr: &str) -> &'static str {
+    const WEBKIT: &str = "Máy chưa cài thành phần trình duyệt (WebKitGTK 4.1) để mở cửa sổ đăng nhập Courses. Hãy dùng Mở trên trình duyệt.";
+    const WEBVIEW2: &str = "Máy chưa có Microsoft Edge WebView2 Runtime để mở cửa sổ đăng nhập Courses. Hãy dùng Mở trên trình duyệt.";
+    const TIMEOUT: &str = "Đã hết thời gian chờ đăng nhập phiên web Courses. Hãy thử lại.";
+    const MISSING_SESSION: &str =
+        "Courses chưa trả về cookie phiên đăng nhập. Hãy đăng nhập lại rồi thử lại.";
+    const CLOSED: &str = "Cửa sổ đăng nhập Courses đã đóng trước khi hoàn tất.";
+
+    let error = stderr.to_lowercase();
+    if error.contains("timed out") {
+        TIMEOUT
+    } else if error.contains("missing-session") {
+        MISSING_SESSION
+    } else if cfg!(windows) && error.contains("webview2-missing") {
+        WEBVIEW2
+    } else if cfg!(target_os = "linux") && error.contains("webkit") {
+        WEBKIT
+    } else {
+        CLOSED
     }
 }
 
@@ -311,14 +751,12 @@ fn store_web_session(
 pub fn web_login(site: Site, account: u64) -> Result<()> {
     const MISSING: &str =
         "Chưa mở được cửa sổ đăng nhập Courses. Hãy dùng Mở trên trình duyệt để nộp.";
-    const WEBKIT: &str = "Máy chưa cài thành phần trình duyệt (WebKitGTK 4.1) để mở cửa sổ đăng nhập Courses. Hãy dùng Mở trên trình duyệt.";
-    const WEBVIEW2: &str = "Máy chưa có Microsoft Edge WebView2 Runtime để mở cửa sổ đăng nhập Courses. Hãy dùng Mở trên trình duyệt.";
-    const TIMEOUT: &str = "Đã hết thời gian chờ đăng nhập phiên web Courses. Hãy thử lại.";
-    const CLOSED: &str = "Cửa sổ đăng nhập Courses đã đóng trước khi hoàn tất.";
+    const MISSING_SESSION: &str =
+        "Courses chưa trả về cookie phiên đăng nhập. Hãy đăng nhập lại rồi thử lại.";
     const WRONG_ACCOUNT: &str = "Phiên web đang đăng nhập tài khoản khác với tài khoản trong Lumus. Hãy thử lại và đăng nhập đúng tài khoản.";
 
     let token = login::saved(site)?.ok_or(crate::INVALID_TOKEN)?;
-    let expected_gen = WEB_SESSION_GEN.load(Ordering::SeqCst);
+    let expected_gen = site_gen(site);
     let exe = std::env::current_exe()
         .map_err(|_| MISSING)?
         .with_file_name(if cfg!(windows) {
@@ -376,21 +814,7 @@ pub fn web_login(site: Site, account: u64) -> Result<()> {
     let stdout = read_out.join().unwrap_or_default();
     let stderr = read_err.join().unwrap_or_default();
     if !status.success() {
-        let error = String::from_utf8_lossy(&stderr).to_lowercase();
-        if error.contains("wrong-account") {
-            clear_web_session(site);
-            let _ = std::fs::remove_dir_all(&profile);
-            return Err(WRONG_ACCOUNT);
-        }
-        return Err(if error.contains("timed out") {
-            TIMEOUT
-        } else if cfg!(windows) && error.contains("webview2-missing") {
-            WEBVIEW2
-        } else if cfg!(target_os = "linux") && error.contains("webkit") {
-            WEBKIT
-        } else {
-            CLOSED
-        });
+        return Err(map_portal_error(&String::from_utf8_lossy(&stderr)));
     }
     if stdout.len() as u64 > LIMIT {
         return Err(MISSING);
@@ -399,19 +823,33 @@ pub fn web_login(site: Site, account: u64) -> Result<()> {
     let jar = parse_exported_cookies(&stdout, &view_url)?;
     let now = SystemTime::now();
     if !jar.has_moodle_session(&view_url, now) {
-        return Err(MISSING);
+        return Err(MISSING_SESSION);
     }
+    let hash = token_hash(&token);
+    let mut cookies = WebCookies::Jar(jar);
+    match verify_web_session_user(&crate::client()?, site, account, &mut cookies) {
+        WebIdentity::Verified => {}
+        WebIdentity::WrongAccount => {
+            evict_web_session(site, hash, account, expected_gen);
+            return Err(WRONG_ACCOUNT);
+        }
+        WebIdentity::NeedsLogin => return Err(MISSING_SESSION),
+        WebIdentity::Fallback => return Err(MISSING),
+    }
+    let WebCookies::Jar(jar) = cookies;
     if login::saved(site)?.as_ref() != Some(&token) {
         return Err(CHANGED);
     }
-    store_web_session(site, token_hash(&token), account, jar, expected_gen);
+    if !store_web_session(site, hash, account, jar, expected_gen) {
+        return Err(CHANGED);
+    }
     Ok(())
 }
 
 #[cfg(any(not(lumus_mobile), test))]
 fn parse_exported_cookies(bytes: &[u8], site_url: &Url) -> Result<WebSession> {
     let raw: Vec<Value> = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    let host = site_url.host_str().ok_or(INVALID)?;
+    let host_lower = site_url.host_str().ok_or(INVALID)?.to_ascii_lowercase();
     let now = SystemTime::now();
     let mut cookies = Vec::new();
     for item in raw {
@@ -421,16 +859,19 @@ fn parse_exported_cookies(bytes: &[u8], site_url: &Url) -> Result<WebSession> {
         let Some(value) = item["value"].as_str().filter(|s| !s.is_empty()) else {
             continue;
         };
+        // cookie::Cookie::domain() strips any leading dot, so accept matching parent domains
+        // and confine the resulting WebSession strictly to `host_lower`.
         let (domain, host_only) = match item["domain"].as_str().filter(|s| !s.is_empty()) {
             Some(dom) => {
                 let starts_dot = dom.starts_with('.');
                 let cleaned = dom.trim_start_matches('.').to_ascii_lowercase();
-                if !domain_matches(host, &cleaned, !starts_dot) {
+                if !domain_matches(&host_lower, &cleaned, false) {
                     continue;
                 }
-                (cleaned, !starts_dot)
+                let host_only = cleaned == host_lower && !starts_dot;
+                (cleaned, host_only)
             }
-            None => (host.to_ascii_lowercase(), true),
+            None => (host_lower.clone(), true),
         };
         let path = item["path"]
             .as_str()
@@ -458,33 +899,7 @@ fn parse_exported_cookies(bytes: &[u8], site_url: &Url) -> Result<WebSession> {
             expires_at,
         });
     }
-    Ok(WebSession::new(cookies))
-}
-
-#[cfg(lumus_mobile)]
-fn load_android_web_session(url: &Url) -> Option<WebSession> {
-    let raw = crate::platform::web_cookies(url.as_str())?;
-    let host = url.host_str()?.to_ascii_lowercase();
-    let cookies = raw
-        .split(';')
-        .filter_map(|pair| {
-            let (name, value) = pair.split_once('=')?;
-            let name = name.trim();
-            let value = value.trim();
-            (!name.is_empty() && !value.is_empty()).then(|| StoredCookie {
-                name: name.to_owned(),
-                value: value.to_owned(),
-                domain: host.clone(),
-                host_only: true,
-                path: "/".into(),
-                secure: true,
-                expires_at: None,
-            })
-        })
-        .collect();
-    let jar = WebSession::new(cookies);
-    jar.has_moodle_session(url, SystemTime::now())
-        .then_some(jar)
+    Ok(WebSession::new(cookies, host_lower))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -537,18 +952,66 @@ impl Session {
             latest_web_post: RefCell::new(None),
         })
     }
-    fn active_web_session(&self, account: u64, url: &Url) -> Option<WebSession> {
+    fn active_web_session(
+        &self,
+        account: u64,
+        url: &Url,
+    ) -> std::result::Result<(WebCookies, u64), bool /* wrong_or_missing */> {
         let hash = token_hash(&self.token);
-        if let Some(jar) = cached_web_session(self.site, hash, account)
-            && jar.has_moodle_session(url, SystemTime::now())
+        #[cfg(not(lumus_mobile))]
+        let now = SystemTime::now();
+        #[cfg(not(lumus_mobile))]
         {
-            return Some(jar);
+            if let Some((jar, session_gen)) = cached_web_session(self.site, hash, account)
+                && jar.has_moodle_session(url, now)
+            {
+                return Ok((WebCookies::Jar(jar), session_gen));
+            }
+            Err(true)
         }
         #[cfg(lumus_mobile)]
-        if let Some(jar) = load_android_web_session(url) {
-            return Some(jar);
+        {
+            let _ = url;
+            let Ok(my_url) = Url::parse(&format!("{}/my/index.php", self.site.url)) else {
+                return Err(false);
+            };
+            let initial_cookie = crate::platform::web_cookies(my_url.as_str()).unwrap_or_default();
+            let Some(cookie_hash) = moodle_session_hash(&initial_cookie) else {
+                return Err(true);
+            };
+            if let Some(session_gen) =
+                android_session_verified(self.site, hash, account, cookie_hash)
+            {
+                return Ok((WebCookies::Android, session_gen));
+            }
+            let expected_gen = site_gen(self.site);
+            let mut cookies = WebCookies::Android;
+            match verify_web_session_user(&self.client, self.site, account, &mut cookies) {
+                WebIdentity::Verified => {
+                    let final_cookie =
+                        crate::platform::web_cookies(my_url.as_str()).unwrap_or_default();
+                    let Some(final_hash) = moodle_session_hash(&final_cookie) else {
+                        evict_web_session(self.site, hash, account, expected_gen);
+                        return Err(true);
+                    };
+                    if !mark_android_session_verified(
+                        self.site,
+                        hash,
+                        account,
+                        final_hash,
+                        expected_gen,
+                    ) {
+                        return Err(false);
+                    }
+                    Ok((cookies, expected_gen))
+                }
+                WebIdentity::WrongAccount | WebIdentity::NeedsLogin => {
+                    evict_web_session(self.site, hash, account, expected_gen);
+                    Err(true)
+                }
+                WebIdentity::Fallback => Err(false),
+            }
         }
-        None
     }
     fn fetch_web_form(
         &self,
@@ -557,9 +1020,9 @@ impl Session {
         fitnhom_mode: FitNhomMode,
         allow_text: bool,
         need_statement: bool,
-        mut jar: WebSession,
+        web: (WebCookies, u64),
     ) -> std::result::Result<(WebPost, Option<FitNhom>), bool /* needs_web_login */> {
-        let expected_gen = WEB_SESSION_GEN.load(Ordering::SeqCst);
+        let (mut cookies, expected_gen) = web;
         let hash = token_hash(&self.token);
         let raw_url = format!(
             "{}/mod/assign/view.php?id={cmid}&action=editsubmission",
@@ -569,14 +1032,15 @@ impl Session {
             return Err(false);
         };
         let now = SystemTime::now();
-        let cookie = jar.cookie_header_for(&url, now);
-        if cookie.is_empty() {
+        let cookie = cookies.header_for(&url, now);
+        if cookie.is_empty() || !cookies.has_moodle_session(&url, now) {
+            evict_web_session(self.site, hash, account, expected_gen);
             return Err(true);
         }
         let Ok(response) = self.client.get(url.clone()).header(COOKIE, cookie).send() else {
             return Err(false);
         };
-        jar.apply_headers(response.headers(), &url, now);
+        cookies.apply_headers(response.headers(), &url, now);
         let status = response.status();
         if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
             let to_login = response
@@ -584,9 +1048,12 @@ impl Session {
                 .get(LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .and_then(|loc| url.join(loc).ok())
-                .is_some_and(|next| next.path().contains("/login/"));
+                .is_some_and(|next| {
+                    next.origin().ascii_serialization() == self.site.url
+                        && next.path().contains("/login/")
+                });
             if to_login {
-                clear_web_session(self.site);
+                evict_web_session(self.site, hash, account, expected_gen);
                 return Err(true);
             }
             return Err(false);
@@ -594,8 +1061,9 @@ impl Session {
         if !status.is_success() {
             return Err(false);
         }
-        if jar.has_moodle_session(&url, now) {
-            store_web_session(self.site, hash, account, jar, expected_gen);
+        if !cookies.has_moodle_session(&url, now) {
+            evict_web_session(self.site, hash, account, expected_gen);
+            return Err(true);
         }
         let mut bytes = Vec::new();
         if response
@@ -609,7 +1077,7 @@ impl Session {
         let Ok(html) = String::from_utf8(bytes) else {
             return Err(false);
         };
-        parse_web_form(
+        match parse_web_form(
             self.site.url,
             cmid,
             account,
@@ -617,8 +1085,21 @@ impl Session {
             fitnhom_mode,
             allow_text,
             need_statement,
-        )
-        .map_err(|_| false)
+        ) {
+            Ok(parsed) => {
+                #[cfg(not(lumus_mobile))]
+                {
+                    let WebCookies::Jar(jar) = cookies;
+                    store_web_session(self.site, hash, account, jar, expected_gen);
+                }
+                Ok(parsed)
+            }
+            Err(FormError::WrongAccount) => {
+                evict_web_session(self.site, hash, account, expected_gen);
+                Err(true)
+            }
+            Err(FormError::Invalid) => Err(false),
+        }
     }
     fn save_web_form(
         &self,
@@ -631,12 +1112,11 @@ impl Session {
         if fresh.lastmodified != reviewed.lastmodified {
             return Err(CHANGED);
         }
-        let expected_gen = WEB_SESSION_GEN.load(Ordering::SeqCst);
         let hash = token_hash(&self.token);
         let action_url = Url::parse(&fresh.action_url).map_err(|_| INVALID)?;
-        let mut jar = self
+        let (mut cookies, expected_gen) = self
             .active_web_session(r.snap.account, &action_url)
-            .ok_or(CHANGED)?;
+            .map_err(|_| CHANGED)?;
         let referer = format!(
             "{}/mod/assign/view.php?id={}&action=editsubmission",
             self.site.url, fresh.cmid
@@ -667,13 +1147,14 @@ impl Session {
                         return Err(CHANGED);
                     }
                     let now = SystemTime::now();
-                    if !jar.has_moodle_session(&delete_url, now) {
+                    if !cookies.has_moodle_session(&delete_url, now) {
+                        evict_web_session(self.site, hash, r.snap.account, expected_gen);
                         return Err(CHANGED);
                     }
-                    let resp: Value = self
+                    let res = self
                         .client
                         .post(delete_url.clone())
-                        .header(COOKIE, jar.cookie_header_for(&delete_url, now))
+                        .header(COOKIE, cookies.header_for(&delete_url, now))
                         .header(REFERER, &referer)
                         .form(&[
                             ("sesskey", fresh.sesskey.as_str()),
@@ -682,7 +1163,14 @@ impl Session {
                             ("filename", name.as_str()),
                         ])
                         .send()
-                        .and_then(|res| res.error_for_status())
+                        .map_err(|_| INVALID)?;
+                    cookies.apply_headers(res.headers(), &delete_url, now);
+                    if !cookies.has_moodle_session(&delete_url, now) {
+                        evict_web_session(self.site, hash, r.snap.account, expected_gen);
+                        return Err(CHANGED);
+                    }
+                    let resp: Value = res
+                        .error_for_status()
                         .and_then(|res| res.json())
                         .map_err(|_| INVALID)?;
                     if !draftfiles_delete_ok(&resp) {
@@ -698,10 +1186,14 @@ impl Session {
                 ))
                 .map_err(|_| INVALID)?;
                 let now = SystemTime::now();
-                let listing: Value = self
+                if !cookies.has_moodle_session(&list_url, now) {
+                    evict_web_session(self.site, hash, r.snap.account, expected_gen);
+                    return Err(CHANGED);
+                }
+                let res = self
                     .client
                     .post(list_url.clone())
-                    .header(COOKIE, jar.cookie_header_for(&list_url, now))
+                    .header(COOKIE, cookies.header_for(&list_url, now))
                     .header(REFERER, &referer)
                     .form(&[
                         ("sesskey", fresh.sesskey.as_str()),
@@ -709,7 +1201,14 @@ impl Session {
                         ("filepath", "/"),
                     ])
                     .send()
-                    .and_then(|res| res.error_for_status())
+                    .map_err(|_| INVALID)?;
+                cookies.apply_headers(res.headers(), &list_url, now);
+                if !cookies.has_moodle_session(&list_url, now) {
+                    evict_web_session(self.site, hash, r.snap.account, expected_gen);
+                    return Err(CHANGED);
+                }
+                let listing: Value = res
+                    .error_for_status()
                     .and_then(|res| res.json())
                     .map_err(|_| INVALID)?;
                 if !listing["list"].as_array().is_some_and(Vec::is_empty) {
@@ -763,13 +1262,14 @@ impl Session {
             return Err(CHANGED);
         }
         let now = SystemTime::now();
-        if !jar.has_moodle_session(&action_url, now) {
+        if !cookies.has_moodle_session(&action_url, now) {
+            evict_web_session(self.site, hash, r.snap.account, expected_gen);
             return Err(CHANGED);
         }
         let response = self
             .client
             .post(action_url.clone())
-            .header(COOKIE, jar.cookie_header_for(&action_url, now))
+            .header(COOKIE, cookies.header_for(&action_url, now))
             .header(REFERER, &referer)
             .form(&fields)
             .send()
@@ -780,18 +1280,27 @@ impl Session {
             .get(LOCATION)
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
-        jar.apply_headers(response.headers(), &action_url, now);
-        if jar.has_moodle_session(&action_url, now) {
-            store_web_session(self.site, hash, r.snap.account, jar, expected_gen);
+        cookies.apply_headers(response.headers(), &action_url, now);
+        if cookies.has_moodle_session(&action_url, now) {
+            #[cfg(not(lumus_mobile))]
+            {
+                let WebCookies::Jar(jar) = cookies;
+                store_web_session(self.site, hash, r.snap.account, jar, expected_gen);
+            }
+        } else {
+            evict_web_session(self.site, hash, r.snap.account, expected_gen);
         }
         let result =
             check_web_save_response(self.site.url, fresh.cmid, status, location.as_deref());
         if result == Err(CHANGED) {
-            clear_web_session(self.site);
+            evict_web_session(self.site, hash, r.snap.account, expected_gen);
         }
         result
     }
     fn write(&self, method: &str, fields: &[(&str, String)]) -> Result<()> {
+        if !self.token_valid() {
+            return Err(CHANGED);
+        }
         let response: Value = self
             .client
             .post(format!("{}/webservice/rest/server.php", self.site.url))
@@ -980,9 +1489,7 @@ fn attr_val<'a>(attrs: &'a [Attr], name: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_deref().unwrap_or(""))
 }
 
-fn skip_script_or_style(s: &str, tag: &str) -> usize {
-    let open_end = find_tag_end(s).map_or(s.len(), |i| i + 1);
-    let body = &s[open_end..];
+fn find_rawtext_close(body: &str, tag: &str) -> Option<(usize, usize)> {
     let mut pos = 0;
     while let Some(rel) = body[pos..].find("</") {
         let start = pos + rel;
@@ -990,15 +1497,27 @@ fn skip_script_or_style(s: &str, tag: &str) -> usize {
         if tag_name_eq(after, tag)
             && let Some(end) = after.find('>')
         {
-            return open_end + start + 2 + end + 1;
+            return Some((start, start + 2 + end + 1));
         }
         pos = start + 2;
     }
-    s.len()
+    None
+}
+
+fn find_script_close(body: &str, tag: &str) -> Option<(usize, usize)> {
+    find_rawtext_close(body, tag)
+}
+
+fn skip_rawtext(s: &str, tag: &str) -> usize {
+    let open_end = find_tag_end(s).map_or(s.len(), |i| i + 1);
+    let body = &s[open_end..];
+    find_rawtext_close(body, tag).map_or(s.len(), |(_, end)| open_end + end)
 }
 
 fn find_closing_tag(s: &str, name: &str) -> Option<(usize, usize)> {
-    let skip_code = !name.eq_ignore_ascii_case("script") && !name.eq_ignore_ascii_case("style");
+    let skip_raw = !name.eq_ignore_ascii_case("script")
+        && !name.eq_ignore_ascii_case("style")
+        && !name.eq_ignore_ascii_case("textarea");
     let mut pos = 0;
     while let Some(rel) = s[pos..].find('<') {
         let start = pos + rel;
@@ -1011,14 +1530,20 @@ fn find_closing_tag(s: &str, name: &str) -> Option<(usize, usize)> {
                     .map_or(after_comment.len(), |i| i + 3);
             continue;
         }
-        if skip_code && (tag_name_eq(after, "script") || tag_name_eq(after, "style")) {
-            let tag = if tag_name_eq(after, "script") {
-                "script"
+        if skip_raw {
+            let raw_tag = if tag_name_eq(after, "script") {
+                Some("script")
+            } else if tag_name_eq(after, "style") {
+                Some("style")
+            } else if tag_name_eq(after, "textarea") {
+                Some("textarea")
             } else {
-                "style"
+                None
             };
-            pos = start + 1 + skip_script_or_style(after, tag);
-            continue;
+            if let Some(tag) = raw_tag {
+                pos = start + 1 + skip_rawtext(after, tag);
+                continue;
+            }
         }
         if let Some(closing) = after.strip_prefix('/')
             && tag_name_eq(closing, name)
@@ -1026,7 +1551,11 @@ fn find_closing_tag(s: &str, name: &str) -> Option<(usize, usize)> {
         {
             return Some((start, start + 2 + end + 1));
         }
-        pos = start + 1;
+        if let Some(open_end) = find_tag_end(after) {
+            pos = start + 1 + open_end + 1;
+        } else {
+            pos = start + 1;
+        }
     }
     None
 }
@@ -1044,20 +1573,28 @@ fn has_qf_submission_marker(inner: &str) -> bool {
                     .map_or(after_comment.len(), |i| i + 3);
             continue;
         }
-        if tag_name_eq(after, "script") || tag_name_eq(after, "style") {
-            let tag = if tag_name_eq(after, "script") {
-                "script"
-            } else {
-                "style"
-            };
-            pos = start + 1 + skip_script_or_style(after, tag);
+        let raw_tag = if tag_name_eq(after, "script") {
+            Some("script")
+        } else if tag_name_eq(after, "style") {
+            Some("style")
+        } else if tag_name_eq(after, "textarea") {
+            Some("textarea")
+        } else {
+            None
+        };
+        if let Some(tag) = raw_tag {
+            pos = start + 1 + skip_rawtext(after, tag);
             continue;
         }
         if tag_name_eq(after, "input")
             && let Some(open_end) = find_tag_end(after)
         {
             let attrs = parse_attrs(&after[5..open_end]);
-            if attr_val(&attrs, "name") == Some("_qf__mod_assign_submission_form")
+            let input_type = attr_val(&attrs, "type")
+                .unwrap_or("text")
+                .to_ascii_lowercase();
+            if input_type == "hidden"
+                && attr_val(&attrs, "name") == Some("_qf__mod_assign_submission_form")
                 && attr_val(&attrs, "value") == Some("1")
                 && !has_attr(&attrs, "disabled")
             {
@@ -1066,7 +1603,11 @@ fn has_qf_submission_marker(inner: &str) -> bool {
             pos = start + 1 + open_end + 1;
             continue;
         }
-        pos = start + 1;
+        if let Some(open_end) = find_tag_end(after) {
+            pos = start + 1 + open_end + 1;
+        } else {
+            pos = start + 1;
+        }
     }
     false
 }
@@ -1084,13 +1625,17 @@ fn find_submission_form(html: &str) -> Result<(Vec<Attr>, &str)> {
                     .map_or(after_comment.len(), |i| i + 3);
             continue;
         }
-        if tag_name_eq(after, "script") || tag_name_eq(after, "style") {
-            let tag = if tag_name_eq(after, "script") {
-                "script"
-            } else {
-                "style"
-            };
-            pos = start + 1 + skip_script_or_style(after, tag);
+        let raw_tag = if tag_name_eq(after, "script") {
+            Some("script")
+        } else if tag_name_eq(after, "style") {
+            Some("style")
+        } else if tag_name_eq(after, "textarea") {
+            Some("textarea")
+        } else {
+            None
+        };
+        if let Some(tag) = raw_tag {
+            pos = start + 1 + skip_rawtext(after, tag);
             continue;
         }
         if tag_name_eq(after, "form")
@@ -1111,9 +1656,19 @@ fn find_submission_form(html: &str) -> Result<(Vec<Attr>, &str)> {
             pos = inner_start + close_end;
             continue;
         }
-        pos = start + 1;
+        if let Some(open_end) = find_tag_end(after) {
+            pos = start + 1 + open_end + 1;
+        } else {
+            pos = start + 1;
+        }
     }
     Err(INVALID)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FormError {
+    WrongAccount,
+    Invalid,
 }
 
 fn allowed_field_name(name: &str, fitnhom_mode: FitNhomMode) -> bool {
@@ -1146,9 +1701,21 @@ fn set_unique(slot: &mut Option<String>, val: &str) -> Result<()> {
     Ok(())
 }
 
+fn set_unique_u64(slot: &mut Option<u64>, val: &str) -> Result<()> {
+    let parsed = val.trim().parse::<u64>().map_err(|_| INVALID)?;
+    if let Some(existing) = *slot
+        && existing != parsed
+    {
+        return Err(INVALID);
+    }
+    *slot = Some(parsed);
+    Ok(())
+}
+
 fn parse_select_options(inner: &str, account: u64) -> Result<(Vec<FitNhomMember>, Vec<u64>)> {
     let mut options: Vec<FitNhomMember> = Vec::new();
     let mut selected = Vec::new();
+    let mut disabled_optgroup = false;
     let mut pos = 0;
     while let Some(rel) = inner[pos..].find('<') {
         let start = pos + rel;
@@ -1161,6 +1728,22 @@ fn parse_select_options(inner: &str, account: u64) -> Result<(Vec<FitNhomMember>
                     .map_or(after_comment.len(), |i| i + 3);
             continue;
         }
+        if tag_name_eq(after, "optgroup")
+            && let Some(open_end) = find_tag_end(after)
+        {
+            let attrs = parse_attrs(&after[8..open_end]);
+            disabled_optgroup = has_attr(&attrs, "disabled");
+            pos = start + 1 + open_end + 1;
+            continue;
+        }
+        if let Some(closing) = after.strip_prefix('/')
+            && tag_name_eq(closing, "optgroup")
+            && let Some(end) = closing.find('>')
+        {
+            disabled_optgroup = false;
+            pos = start + 2 + end + 1;
+            continue;
+        }
         if tag_name_eq(after, "option")
             && let Some(open_end) = find_tag_end(after)
         {
@@ -1170,11 +1753,15 @@ fn parse_select_options(inner: &str, account: u64) -> Result<(Vec<FitNhomMember>
             let Some((close_rel, close_end)) = find_closing_tag(body, "option") else {
                 return Err(INVALID);
             };
-            if !has_attr(&attrs, "disabled")
-                && let Some(id) = attr_val(&attrs, "value")
-                    .and_then(|v| v.trim().parse::<u64>().ok())
-                    .filter(|&id| id > 0 && id != account)
-            {
+            let is_disabled = disabled_optgroup || has_attr(&attrs, "disabled");
+            let is_selected = has_attr(&attrs, "selected");
+            let parsed_id = attr_val(&attrs, "value")
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .filter(|&id| id > 0);
+            if is_selected && (is_disabled || parsed_id.is_none() || parsed_id == Some(account)) {
+                return Err(INVALID);
+            }
+            if !is_disabled && let Some(id) = parsed_id.filter(|&id| id != account) {
                 let label = html_text(&body[..close_rel]).trim().to_owned();
                 if let Some(existing) = options.iter().find(|m| m.id == id) {
                     if existing.label != label {
@@ -1183,14 +1770,18 @@ fn parse_select_options(inner: &str, account: u64) -> Result<(Vec<FitNhomMember>
                 } else {
                     options.push(FitNhomMember { id, label });
                 }
-                if has_attr(&attrs, "selected") && !selected.contains(&id) {
+                if is_selected && !selected.contains(&id) {
                     selected.push(id);
                 }
             }
             pos = body_start + close_end;
             continue;
         }
-        pos = start + 1;
+        if let Some(open_end) = find_tag_end(after) {
+            pos = start + 1 + open_end + 1;
+        } else {
+            pos = start + 1;
+        }
     }
     selected.sort_unstable();
     selected.dedup();
@@ -1205,21 +1796,23 @@ fn parse_web_form(
     fitnhom_mode: FitNhomMode,
     allow_text: bool,
     need_statement: bool,
-) -> Result<(WebPost, Option<FitNhom>)> {
-    let (form_attrs, inner) = find_submission_form(html)?;
+) -> std::result::Result<(WebPost, Option<FitNhom>), FormError> {
+    let invalid = |_| FormError::Invalid;
+    let (form_attrs, inner) = find_submission_form(html).map_err(invalid)?;
     let raw_action = attr_val(&form_attrs, "action").unwrap_or("");
-    let base = Url::parse(&format!("{site_url}/mod/assign/view.php")).map_err(|_| INVALID)?;
+    let base =
+        Url::parse(&format!("{site_url}/mod/assign/view.php")).map_err(|_| FormError::Invalid)?;
     let action_url = if raw_action.is_empty() {
         base
     } else {
-        base.join(raw_action).map_err(|_| INVALID)?
+        base.join(raw_action).map_err(|_| FormError::Invalid)?
     };
     if action_url.origin().ascii_serialization() != site_url
         || !action_url.username().is_empty()
         || action_url.password().is_some()
         || action_url.path() != "/mod/assign/view.php"
     {
-        return Err(INVALID);
+        return Err(FormError::Invalid);
     }
     let mut id_val = None;
     let mut action_val = None;
@@ -1259,7 +1852,7 @@ fn parse_web_form(
             } else {
                 "style"
             };
-            pos = start + 1 + skip_script_or_style(after, tag);
+            pos = start + 1 + skip_rawtext(after, tag);
             continue;
         }
         if tag_name_eq(after, "input")
@@ -1268,8 +1861,8 @@ fn parse_web_form(
             let attrs = parse_attrs(&after[5..open_end]);
             let disabled = has_attr(&attrs, "disabled");
             if let Some(name) = attr_val(&attrs, "name").filter(|n| !n.is_empty()) {
-                if !allowed_field_name(name, fitnhom_mode) {
-                    return Err(INVALID);
+                if !allowed_field_name(name, fitnhom_mode) || name == "fitnhom_tv[]" {
+                    return Err(FormError::Invalid);
                 }
                 let input_type = attr_val(&attrs, "type")
                     .unwrap_or("text")
@@ -1277,53 +1870,64 @@ fn parse_web_form(
                 let val = attr_val(&attrs, "value").unwrap_or("");
                 match name {
                     "id" => {
-                        if disabled {
-                            return Err(INVALID);
+                        if disabled || input_type != "hidden" {
+                            return Err(FormError::Invalid);
                         }
-                        set_unique(&mut id_val, val)?;
+                        set_unique(&mut id_val, val).map_err(invalid)?;
                     }
                     "action" => {
-                        if disabled {
-                            return Err(INVALID);
+                        if disabled || input_type != "hidden" {
+                            return Err(FormError::Invalid);
                         }
-                        set_unique(&mut action_val, val)?;
+                        set_unique(&mut action_val, val).map_err(invalid)?;
                     }
                     "userid" => {
-                        if disabled {
-                            return Err(INVALID);
+                        if disabled || input_type != "hidden" {
+                            return Err(FormError::Invalid);
                         }
-                        set_unique(&mut userid_val, val)?;
+                        set_unique(&mut userid_val, val).map_err(invalid)?;
                     }
                     "sesskey" => {
-                        if disabled {
-                            return Err(INVALID);
+                        if disabled || input_type != "hidden" {
+                            return Err(FormError::Invalid);
                         }
-                        set_unique(&mut sesskey_val, val)?;
+                        set_unique(&mut sesskey_val, val).map_err(invalid)?;
                     }
                     "lastmodified" => {
-                        if disabled {
-                            return Err(INVALID);
+                        if disabled || input_type != "hidden" {
+                            return Err(FormError::Invalid);
                         }
-                        set_unique(&mut lastmodified_val, val)?;
+                        set_unique(&mut lastmodified_val, val).map_err(invalid)?;
+                    }
+                    "_qf__mod_assign_submission_form" => {
+                        if disabled || input_type != "hidden" || val != "1" {
+                            return Err(FormError::Invalid);
+                        }
                     }
                     "mform_isexpanded_id_submissionheader" if !disabled => {
-                        expanded = Some(val.to_owned());
+                        set_unique(&mut expanded, val).map_err(invalid)?;
                     }
-                    "files_filemanager" if !disabled => {
-                        form_draft_itemid = val.parse::<u64>().ok();
+                    "files_filemanager" => {
+                        if disabled || input_type != "hidden" {
+                            return Err(FormError::Invalid);
+                        }
+                        set_unique_u64(&mut form_draft_itemid, val).map_err(invalid)?;
                     }
-                    "onlinetext_editor[itemid]" if !disabled => {
-                        onlinetext_itemid = val.parse::<u64>().ok();
+                    "onlinetext_editor[itemid]" => {
+                        if disabled || input_type != "hidden" {
+                            return Err(FormError::Invalid);
+                        }
+                        set_unique_u64(&mut onlinetext_itemid, val).map_err(invalid)?;
                     }
                     "onlinetext_editor[text]" => {
                         if disabled {
-                            return Err(INVALID);
+                            return Err(FormError::Invalid);
                         }
                         has_onlinetext_text = true;
                     }
                     "submissionstatement" => {
                         if disabled || input_type != "checkbox" {
-                            return Err(INVALID);
+                            return Err(FormError::Invalid);
                         }
                         has_statement_field = true;
                     }
@@ -1334,38 +1938,45 @@ fn parse_web_form(
                     }
                     "fitnhom_tv" => {
                         saw_any_fitnhom = true;
-                        if disabled || input_type != "hidden" {
-                            return Err(INVALID);
+                        if disabled
+                            || input_type != "hidden"
+                            || val != "_qf__force_multiselect_submission"
+                        {
+                            return Err(FormError::Invalid);
                         }
-                        if val == "_qf__force_multiselect_submission" {
-                            has_fitnhom_tv_hidden = true;
-                        }
+                        has_fitnhom_tv_hidden = true;
                     }
                     "fitnhom_loai" => {
                         saw_any_fitnhom = true;
                         if disabled || input_type != "radio" {
-                            return Err(INVALID);
+                            return Err(FormError::Invalid);
                         }
                         match val {
                             "MOT" => {
+                                if has_mot {
+                                    return Err(FormError::Invalid);
+                                }
                                 has_mot = true;
                                 if has_attr(&attrs, "checked") {
                                     if selected_kind.is_some() {
-                                        return Err(INVALID);
+                                        return Err(FormError::Invalid);
                                     }
                                     selected_kind = Some(FitNhomKind::Solo);
                                 }
                             }
                             "NHOM" => {
+                                if has_nhom {
+                                    return Err(FormError::Invalid);
+                                }
                                 has_nhom = true;
                                 if has_attr(&attrs, "checked") {
                                     if selected_kind.is_some() {
-                                        return Err(INVALID);
+                                        return Err(FormError::Invalid);
                                     }
                                     selected_kind = Some(FitNhomKind::Group);
                                 }
                             }
-                            _ => return Err(INVALID),
+                            _ => return Err(FormError::Invalid),
                         }
                     }
                     _ => {}
@@ -1381,11 +1992,11 @@ fn parse_web_form(
             let body_start = start + 1 + open_end + 1;
             let body = &inner[body_start..];
             let Some((close_rel, close_end)) = find_closing_tag(body, "button") else {
-                return Err(INVALID);
+                return Err(FormError::Invalid);
             };
             if let Some(name) = attr_val(&attrs, "name").filter(|n| !n.is_empty()) {
-                if !allowed_field_name(name, fitnhom_mode) {
-                    return Err(INVALID);
+                if !matches!(name, "submitbutton" | "cancel") {
+                    return Err(FormError::Invalid);
                 }
                 let btn_type = attr_val(&attrs, "type")
                     .unwrap_or("submit")
@@ -1412,19 +2023,17 @@ fn parse_web_form(
         {
             let attrs = parse_attrs(&after[8..open_end]);
             if let Some(name) = attr_val(&attrs, "name").filter(|n| !n.is_empty()) {
-                if !allowed_field_name(name, fitnhom_mode) {
-                    return Err(INVALID);
+                if name != "onlinetext_editor[text]" {
+                    return Err(FormError::Invalid);
                 }
-                if name == "onlinetext_editor[text]" {
-                    if has_attr(&attrs, "disabled") {
-                        return Err(INVALID);
-                    }
-                    has_onlinetext_text = true;
+                if has_attr(&attrs, "disabled") {
+                    return Err(FormError::Invalid);
                 }
+                has_onlinetext_text = true;
             }
             let body_start = start + 1 + open_end + 1;
             let body = &inner[body_start..];
-            let close = find_closing_tag(body, "textarea").map_or(body.len(), |(_, end)| end);
+            let close = find_rawtext_close(body, "textarea").map_or(body.len(), |(_, end)| end);
             pos = body_start + close;
             continue;
         }
@@ -1432,56 +2041,79 @@ fn parse_web_form(
             && let Some(open_end) = find_tag_end(after)
         {
             let attrs = parse_attrs(&after[6..open_end]);
-            if let Some(name) = attr_val(&attrs, "name").filter(|n| !n.is_empty())
-                && !allowed_field_name(name, fitnhom_mode)
+            let name_opt = attr_val(&attrs, "name").filter(|n| !n.is_empty());
+            if let Some(name) = name_opt
+                && !matches!(name, "fitnhom_tv[]" | "onlinetext_editor[format]")
             {
-                return Err(INVALID);
+                return Err(FormError::Invalid);
             }
             let body_start = start + 1 + open_end + 1;
             let body = &inner[body_start..];
             let Some((close_rel, close_end)) = find_closing_tag(body, "select") else {
-                return Err(INVALID);
+                return Err(FormError::Invalid);
             };
-            if attr_val(&attrs, "id") == Some("id_fitnhom_tv")
-                || attr_val(&attrs, "name") == Some("fitnhom_tv[]")
-            {
+            if name_opt == Some("fitnhom_tv[]") && fitnhom_mode == FitNhomMode::Forbidden {
+                return Err(FormError::Invalid);
+            }
+            if attr_val(&attrs, "id") == Some("id_fitnhom_tv") || name_opt == Some("fitnhom_tv[]") {
+                if has_fitnhom_select {
+                    return Err(FormError::Invalid);
+                }
                 saw_any_fitnhom = true;
                 if has_attr(&attrs, "disabled")
+                    || !has_attr(&attrs, "multiple")
                     || attr_val(&attrs, "id") != Some("id_fitnhom_tv")
-                    || attr_val(&attrs, "name") != Some("fitnhom_tv[]")
+                    || name_opt != Some("fitnhom_tv[]")
                 {
-                    return Err(INVALID);
+                    return Err(FormError::Invalid);
                 }
                 has_fitnhom_select = true;
-                let (opts, sel) = parse_select_options(&body[..close_rel], account)?;
+                let (opts, sel) =
+                    parse_select_options(&body[..close_rel], account).map_err(invalid)?;
                 options = opts;
                 selected_members = sel;
             }
             pos = body_start + close_end;
             continue;
         }
-        pos = start + 1;
+        if let Some(open_end) = find_tag_end(after) {
+            pos = start + 1 + open_end + 1;
+        } else {
+            pos = start + 1;
+        }
     }
 
-    let sesskey = sesskey_val.filter(|s| !s.is_empty()).ok_or(INVALID)?;
+    if userid_val.as_deref() != Some(&account.to_string()) {
+        return if userid_val
+            .as_deref()
+            .and_then(|s| s.parse::<u64>().ok())
+            .is_some_and(|u| u > 1 && u != account)
+        {
+            Err(FormError::WrongAccount)
+        } else {
+            Err(FormError::Invalid)
+        };
+    }
+    let sesskey = sesskey_val
+        .filter(|s| !s.is_empty())
+        .ok_or(FormError::Invalid)?;
     let lastmodified = lastmodified_val
         .as_deref()
         .and_then(|s| s.parse::<i64>().ok())
         .filter(|&n| n >= 0)
-        .ok_or(INVALID)?;
-    let submit_label = submit_label.ok_or(INVALID)?;
+        .ok_or(FormError::Invalid)?;
+    let submit_label = submit_label.ok_or(FormError::Invalid)?;
     if id_val.as_deref() != Some(&cmid.to_string())
         || action_val.as_deref() != Some("savesubmission")
-        || userid_val.as_deref() != Some(&account.to_string())
     {
-        return Err(INVALID);
+        return Err(FormError::Invalid);
     }
     let has_fitnhom = fitnhom_mode == FitNhomMode::Required || saw_any_fitnhom;
     if (need_statement && !has_statement_field)
         || (allow_text && !has_onlinetext_text)
         || (has_fitnhom && (!has_mot || !has_nhom || !has_fitnhom_tv_hidden || !has_fitnhom_select))
     {
-        return Err(INVALID);
+        return Err(FormError::Invalid);
     }
     let fitnhom = has_fitnhom.then_some(FitNhom {
         options,
@@ -1781,6 +2413,7 @@ impl Courses for Session {
             return Err(CHANGED);
         }
         let (mut s, mut meta) = parse_api(self.site, a, &info, &status["lastattempt"])?;
+        s.token_hash = token_hash(&self.token);
         *self.latest_web_post.borrow_mut() = None;
         let ambiguous_fit = self.site.key == "fit" && meta.sub_is_null && !meta.fitnhom_detected;
         let needs_web =
@@ -1802,15 +2435,18 @@ impl Courses for Session {
                     self.site.url, meta.cmid
                 ))
                 .map_err(|_| INVALID)?;
-                let Some(jar) = self.active_web_session(s.account, &view_url) else {
-                    fallback_web_form(
-                        self.site,
-                        meta.cmid,
-                        meta.fitnhom_detected || ambiguous_fit,
-                        true,
-                        &mut s,
-                    );
-                    return Ok(s);
+                let (cookies, expected_gen) = match self.active_web_session(s.account, &view_url) {
+                    Ok(pair) => pair,
+                    Err(needs_web_login) => {
+                        fallback_web_form(
+                            self.site,
+                            meta.cmid,
+                            meta.fitnhom_detected || ambiguous_fit,
+                            needs_web_login,
+                            &mut s,
+                        );
+                        return Ok(s);
+                    }
                 };
                 let fitnhom_mode = if meta.fitnhom_detected {
                     FitNhomMode::Required
@@ -1826,7 +2462,7 @@ impl Courses for Session {
                     fitnhom_mode,
                     s.allow_text,
                     need_statement,
-                    jar,
+                    (cookies, expected_gen),
                 ) {
                     Ok((web_post, fitnhom_form)) => {
                         // Opening editsubmission on Moodle can create the initial submission row.
@@ -1835,8 +2471,9 @@ impl Courses for Session {
                             if login::saved(self.site)?.as_ref() != Some(&self.token) {
                                 return Err(CHANGED);
                             }
-                            let (next_s, next_meta) =
+                            let (mut next_s, next_meta) =
                                 parse_api(self.site, a, &info, &refreshed["lastattempt"])?;
+                            next_s.token_hash = token_hash(&self.token);
                             s = next_s;
                             meta = next_meta;
                         }
@@ -1890,7 +2527,13 @@ impl Courses for Session {
         }
         Ok(s)
     }
+    fn token_valid(&self) -> bool {
+        login::saved(self.site).ok().flatten().as_deref() == Some(self.token.as_str())
+    }
     fn download(&self, m: &Remote) -> Result<Vec<u8>> {
+        if !self.token_valid() {
+            return Err(CHANGED);
+        }
         let url = reqwest::Url::parse(&m.url).map_err(|_| INVALID)?;
         if url.origin().ascii_serialization() != self.site.url
             || url.password().is_some()
@@ -1916,6 +2559,9 @@ impl Courses for Session {
         Ok(buf)
     }
     fn upload(&self, item: u64, n: &str, b: &[u8]) -> Result<u64> {
+        if !self.token_valid() {
+            return Err(CHANGED);
+        }
         let size = b.len();
         let form = Form::new()
             .text("token", self.token.clone())
@@ -2234,8 +2880,7 @@ mod tests {
                 FitNhomMode::Required,
                 true,
                 true,
-            )
-            .is_err()
+            ) == Err(FormError::WrongAccount)
         );
         assert!(
             parse_web_form(
@@ -2274,6 +2919,90 @@ mod tests {
             .is_err()
         );
 
+        // R9 hardening: </form> inside textarea & quoted attr are ignored; duplicate/malformed itemids,
+        // missing multiple, duplicate select, disabled selected option/optgroup, and wrong element types fail.
+        let with_tricky_text = html("", "", "", r#"<div data-x="</form>"></div>"#, btn_input)
+            .replace(
+                r#"<textarea name="onlinetext_editor[text]"></textarea>"#,
+                r#"<textarea name="onlinetext_editor[text]">literal </form> <input name="evil"></textarea>"#,
+            );
+        assert!(
+            parse_web_form(
+                site_url,
+                42,
+                15001,
+                &with_tricky_text,
+                FitNhomMode::Required,
+                true,
+                true,
+            )
+            .is_ok()
+        );
+        for bad_extra in [
+            r#"<input type="hidden" name="files_filemanager" value="999">"#,
+            r#"<input type="hidden" name="onlinetext_editor[itemid]" value="999">"#,
+            r#"<input type="hidden" name="files_filemanager" value="not-num">"#,
+            r#"<select name="fitnhom_tv[]" id="id_fitnhom_tv" multiple=""></select>"#,
+            r#"<input type="hidden" name="fitnhom_tv[]" value="19682">"#,
+            r#"<textarea name="fitnhom_loai">MOT</textarea>"#,
+        ] {
+            assert!(
+                parse_web_form(
+                    site_url,
+                    42,
+                    15001,
+                    &html("", "", "", bad_extra, btn_input),
+                    FitNhomMode::Required,
+                    true,
+                    true,
+                )
+                .is_err(),
+                "expected rejection for {bad_extra}"
+            );
+        }
+        assert!(
+            parse_web_form(
+                site_url,
+                42,
+                15001,
+                &html("", "", "", "", btn_input).replace(r#"multiple="""#, ""),
+                FitNhomMode::Required,
+                true,
+                true,
+            )
+            .is_err()
+        );
+        assert!(
+            parse_web_form(
+                site_url,
+                42,
+                15001,
+                &html("", "", "", "", btn_input).replace(
+                    r#"<option value="19999" disabled>CQ-CNTT – Disabled</option>"#,
+                    r#"<option value="19999" disabled selected>CQ-CNTT – Disabled</option>"#,
+                ),
+                FitNhomMode::Required,
+                true,
+                true,
+            )
+            .is_err()
+        );
+        assert!(
+            parse_web_form(
+                site_url,
+                42,
+                15001,
+                &html("", "", "", "", btn_input).replace(
+                    r#"<option value="19999" disabled>CQ-CNTT – Disabled</option>"#,
+                    r#"<optgroup label="x" disabled><option value="19999" selected>Disabled</option></optgroup>"#,
+                ),
+                FitNhomMode::Required,
+                true,
+                true,
+            )
+            .is_err()
+        );
+
         let (_, nhom) = parse_web_form(
             site_url,
             42,
@@ -2296,7 +3025,7 @@ mod tests {
         let other_host = Url::parse("https://evil.example/mod/assign/view.php").unwrap();
         let now = SystemTime::now();
 
-        let mut jar = WebSession::new(vec![]);
+        let mut jar = WebSession::new(vec![], "courses.fit.hcmus.edu.vn".into());
         let mut headers = HeaderMap::new();
         headers.append(
             SET_COOKIE,
@@ -2328,27 +3057,127 @@ mod tests {
         jar.apply_headers(&expired, &base_url, now);
         assert!(!jar.has_moodle_session(&base_url, now));
 
-        // Stale generation cannot repopulate after clear_web_session.
-        let site = crate::SITES[0];
+        // Parent-domain cookies exported without a leading dot (as cookie::Cookie::domain() emits)
+        // are accepted, confined strictly to the configured host, and rotated/deleted properly.
+        let exported = serde_json::to_vec(&json!([
+            {
+                "name": "MoodleSession",
+                "value": "parent1",
+                "domain": "hcmus.edu.vn",
+                "path": "/",
+                "secure": true,
+                "expires": null
+            },
+            {
+                "name": "Evil",
+                "value": "drop",
+                "domain": "evil.example",
+                "path": "/",
+                "secure": true,
+                "expires": null
+            }
+        ]))
+        .unwrap();
+        let mut parent_jar = parse_exported_cookies(&exported, &base_url).unwrap();
+        assert!(parent_jar.has_moodle_session(&base_url, now));
+        let sibling = Url::parse("https://courses.hcmus.edu.vn/mod/assign/view.php").unwrap();
+        assert!(parent_jar.cookie_header_for(&sibling, now).is_empty());
+        let mut rot = HeaderMap::new();
+        rot.append(
+            SET_COOKIE,
+            "MoodleSession=deleted; Domain=.hcmus.edu.vn; Path=/; Max-Age=0"
+                .parse()
+                .unwrap(),
+        );
+        parent_jar.apply_headers(&rot, &base_url, now);
+        assert!(!parent_jar.has_moodle_session(&base_url, now));
+
+        // Per-site generation isolation: clearing site B must not reject site A;
+        // stale eviction must not remove a newer session.
+        let site_a = crate::SITES[0];
+        let site_b = crate::SITES[1];
         let hash = token_hash("tok-test");
-        let stale_gen = WEB_SESSION_GEN.load(Ordering::SeqCst);
-        clear_web_session(site);
-        store_web_session(
-            site,
+        let gen_a = site_gen(site_a);
+        clear_web_session(site_b);
+        let stored_ok = store_web_session(
+            site_a,
             hash,
             42,
-            WebSession::new(vec![StoredCookie {
-                name: "MoodleSession".into(),
-                value: "stale".into(),
-                domain: "courses.fit.hcmus.edu.vn".into(),
-                host_only: true,
-                path: "/".into(),
-                secure: true,
-                expires_at: None,
-            }]),
-            stale_gen,
+            WebSession::new(
+                vec![StoredCookie {
+                    name: "MoodleSession".into(),
+                    value: "fresh".into(),
+                    domain: "courses.fit.hcmus.edu.vn".into(),
+                    host_only: true,
+                    path: "/".into(),
+                    secure: true,
+                    expires_at: None,
+                }],
+                "courses.fit.hcmus.edu.vn".into(),
+            ),
+            gen_a,
         );
-        assert!(cached_web_session(site, hash, 42).is_none());
+        assert!(stored_ok);
+        let stale_gen = gen_a;
+        clear_web_session(site_a);
+        assert!(!store_web_session(
+            site_a,
+            hash,
+            42,
+            WebSession::new(vec![], "courses.fit.hcmus.edu.vn".into()),
+            stale_gen,
+        ));
+        assert!(cached_web_session(site_a, hash, 42).is_none());
+        let gen_a2 = site_gen(site_a);
+        assert!(store_web_session(
+            site_a,
+            hash,
+            42,
+            WebSession::new(
+                vec![StoredCookie {
+                    name: "MoodleSession".into(),
+                    value: "newer".into(),
+                    domain: "courses.fit.hcmus.edu.vn".into(),
+                    host_only: true,
+                    path: "/".into(),
+                    secure: true,
+                    expires_at: None,
+                }],
+                "courses.fit.hcmus.edu.vn".into(),
+            ),
+            gen_a2,
+        ));
+        evict_web_session(site_a, hash, 42, stale_gen);
+        assert!(cached_web_session(site_a, hash, 42).is_some());
+        evict_web_session(site_a, hash, 42, gen_a2);
+        assert!(cached_web_session(site_a, hash, 42).is_none());
+
+        // parse_moodle_cfg extracts M.cfg with escaped slashes/nested braces and ignores comments/wrong wwwroot.
+        let cfg_html = r#"<html><head>
+        <!-- <script>M.cfg = {"wwwroot":"https:\/\/courses.fit.hcmus.edu.vn","sesskey":"bad","userId":1};</script> -->
+        <script>
+          const fakeM = {};
+          fakeM.cfg = {"wwwroot":"https:\/\/courses.fit.hcmus.edu.vn","sesskey":"nope","userId":2};
+          M.cfg = {"wwwroot":"https:\/\/courses.fit.hcmus.edu.vn","sesskey":"good123","meta":{"note":"} { \"x\""},"userId":15001};
+        </script></head></html>"#;
+        assert_eq!(
+            parse_moodle_cfg(cfg_html, "https://courses.fit.hcmus.edu.vn"),
+            Some(("good123".into(), Some(15001)))
+        );
+        assert_eq!(
+            parse_moodle_cfg(cfg_html, "https://courses.hcmus.edu.vn"),
+            None
+        );
+        let no_uid = r#"<script>M.cfg={}; M.cfg={"wwwroot":"https:\/\/courses.fit.hcmus.edu.vn","sesskey":"k9"};</script>"#;
+        assert_eq!(
+            parse_moodle_cfg(no_uid, "https://courses.fit.hcmus.edu.vn"),
+            Some(("k9".into(), None))
+        );
+
+        // map_portal_error maps missing-session explicitly.
+        assert!(map_portal_error("lumus-portal: missing-session").contains("cookie"));
+        assert!(map_portal_error("lumus-portal: timed out").contains("hết thời gian"));
+        assert!(map_portal_error("other").contains("đóng"));
 
         // draftfiles_delete_ok rejects JSON false and error objects.
         assert!(!draftfiles_delete_ok(&json!(false)));

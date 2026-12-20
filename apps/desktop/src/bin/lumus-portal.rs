@@ -56,14 +56,49 @@ fn courses_host(key: &str) -> Option<&'static str> {
     }
 }
 
-fn allowed_courses_url(raw: &str) -> bool {
+fn allowed_courses_url(raw: &str, site_host: &str) -> bool {
     if raw == "about:blank" {
         return true;
     }
     let Ok(url) = reqwest::Url::parse(raw) else {
         return false;
     };
-    url.scheme() == "https" && url.username().is_empty() && url.password().is_none()
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+    {
+        return false;
+    }
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    let site_host = site_host.to_ascii_lowercase();
+    let path = url.path();
+    host == site_host
+        || host == "hcmus.edu.vn"
+        || host.ends_with(".hcmus.edu.vn")
+        || matches!(
+            host.as_str(),
+            "accounts.google.com"
+                | "accounts.youtube.com"
+                | "oauth2.googleapis.com"
+                | "login.microsoftonline.com"
+                | "login.live.com"
+                | "login.microsoft.com"
+                | "account.live.com"
+        )
+        || host.ends_with(".msauth.net")
+        || host.ends_with(".msftauth.net")
+        || (matches!(host.as_str(), "www.google.com" | "www.recaptcha.net")
+            && (path.starts_with("/recaptcha/") || path.starts_with("/accounts/")))
+}
+
+fn ipc_origin_ok(uri: &wry::http::Uri, host: &str) -> bool {
+    uri.scheme_str() == Some("https")
+        && uri.host().is_some_and(|h| h.eq_ignore_ascii_case(host))
+        && matches!(uri.port_u16(), None | Some(443))
+        && uri.authority().is_some_and(|a| !a.as_str().contains('@'))
 }
 
 // Debug builds can try another page script, to look at the Portal's forms while fixing a read.
@@ -142,18 +177,14 @@ fn main() {
         .with_initialization_script(init_script)
         .with_navigation_handler(move |url| {
             if is_courses {
-                allowed_courses_url(&url)
+                allowed_courses_url(&url, host)
             } else {
                 allowed_portal_url(&url)
             }
         })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |request| {
-            let uri = request.uri();
-            if uri.scheme_str() == Some("https")
-                && uri.host() == Some(host)
-                && request.body().len() <= ipc_limit
-            {
+            if ipc_origin_ok(request.uri(), host) && request.body().len() <= ipc_limit {
                 let _ = proxy.send_event(request.into_body());
             }
         });
@@ -198,37 +229,53 @@ fn main() {
                 window.set_visible(body == "show");
             }
             Event::UserEvent(body) if is_courses && body == "wrong-account" => {
-                eprintln!("lumus-portal: wrong-account");
-                std::process::exit(1);
+                window.set_title("Sai tài khoản Courses – hãy đăng xuất rồi đăng nhập lại - Lumus");
+                window.set_visible(true);
             }
             Event::UserEvent(body) if is_courses && body == "ready" => {
-                let cookies =
-                    match webview.cookies_for_url(&format!("https://{host}/mod/assign/view.php")) {
+                let paths = [
+                    "/mod/assign/view.php",
+                    "/my/index.php",
+                    "/repository/draftfiles_ajax.php",
+                    "/lib/ajax/service.php",
+                ];
+                let mut seen = std::collections::BTreeSet::new();
+                let mut exported: Vec<serde_json::Value> = Vec::new();
+                let mut has_session = false;
+                for (idx, path) in paths.iter().enumerate() {
+                    let cookies = match webview.cookies_for_url(&format!("https://{host}{path}")) {
                         Ok(list) => list,
                         Err(error) => {
-                            eprintln!("lumus-portal: {error}");
-                            std::process::exit(1);
+                            if idx == 0 {
+                                eprintln!("lumus-portal: {error}");
+                                std::process::exit(1);
+                            }
+                            continue;
                         }
                     };
-                let exported: Vec<serde_json::Value> = cookies
-                    .into_iter()
-                    .map(|c| {
-                        serde_json::json!({
-                            "name": c.name(),
-                            "value": c.value(),
-                            "domain": c.domain(),
-                            "path": c.path(),
-                            "secure": c.secure().unwrap_or(false),
-                            "expires": c.expires_datetime().map(|dt| dt.unix_timestamp()),
-                        })
-                    })
-                    .collect();
-                let has_session = exported.iter().any(|c| {
-                    c["name"]
-                        .as_str()
-                        .is_some_and(|n| n.starts_with("MoodleSession"))
-                        && c["value"].as_str().is_some_and(|v| !v.is_empty())
-                });
+                    if idx == 0 {
+                        has_session = cookies.iter().any(|c| {
+                            c.name().starts_with("MoodleSession") && !c.value().is_empty()
+                        });
+                    }
+                    for c in cookies {
+                        let key = (
+                            c.name().to_owned(),
+                            c.domain().unwrap_or("").to_owned(),
+                            c.path().unwrap_or("/").to_owned(),
+                        );
+                        if seen.insert(key) {
+                            exported.push(serde_json::json!({
+                                "name": c.name(),
+                                "value": c.value(),
+                                "domain": c.domain(),
+                                "path": c.path(),
+                                "secure": c.secure().unwrap_or(false),
+                                "expires": c.expires_datetime().map(|dt| dt.unix_timestamp()),
+                            }));
+                        }
+                    }
+                }
                 if !has_session {
                     eprintln!("lumus-portal: missing-session");
                     std::process::exit(1);
@@ -300,30 +347,95 @@ mod tests {
 
     #[test]
     fn courses_hosts_and_navigation_rules() {
-        assert_eq!(super::courses_host("fit"), Some("courses.fit.hcmus.edu.vn"));
+        let host = "courses.fit.hcmus.edu.vn";
+        assert_eq!(super::courses_host("fit"), Some(host));
         assert_eq!(super::courses_host("hcmus"), Some("courses.hcmus.edu.vn"));
         assert_eq!(
             super::courses_host("ctda"),
             Some("courses.ctda.hcmus.edu.vn")
         );
         assert_eq!(super::courses_host("evil"), None);
-        assert!(super::allowed_courses_url("about:blank"));
+        assert!(super::allowed_courses_url("about:blank", host));
         assert!(super::allowed_courses_url(
-            "https://courses.fit.hcmus.edu.vn/my/"
+            "https://courses.fit.hcmus.edu.vn/my/",
+            host
         ));
         assert!(super::allowed_courses_url(
-            "https://accounts.google.com/o/oauth2/v2/auth"
+            "https://sso.hcmus.edu.vn/cas/login",
+            host
         ));
         assert!(super::allowed_courses_url(
-            "https://login.microsoftonline.com/common"
+            "https://accounts.google.com/o/oauth2/v2/auth",
+            host
+        ));
+        assert!(super::allowed_courses_url(
+            "https://www.google.com/recaptcha/api2/anchor",
+            host
+        ));
+        assert!(super::allowed_courses_url(
+            "https://www.google.com/accounts/ServiceLogin",
+            host
+        ));
+        assert!(super::allowed_courses_url(
+            "https://login.microsoftonline.com/common",
+            host
+        ));
+        assert!(super::allowed_courses_url(
+            "https://aadcdn.msauth.net/shared/1.0/content/js/app.js",
+            host
         ));
         assert!(!super::allowed_courses_url(
-            "http://courses.fit.hcmus.edu.vn/my/"
+            "https://evil.example/login",
+            host
         ));
         assert!(!super::allowed_courses_url(
-            "https://user:pass@courses.fit.hcmus.edu.vn/"
+            "https://courses.fit.hcmus.edu.vn.evil.com/my/",
+            host
         ));
-        assert!(!super::allowed_courses_url("javascript:alert(1)"));
-        assert!(!super::allowed_courses_url("file:///etc/passwd"));
+        assert!(!super::allowed_courses_url(
+            "https://courses.fit.hcmus.edu.vn:8443/my/",
+            host
+        ));
+        assert!(!super::allowed_courses_url(
+            "https://www.google.com/search?q=x",
+            host
+        ));
+        assert!(!super::allowed_courses_url(
+            "http://courses.fit.hcmus.edu.vn/my/",
+            host
+        ));
+        assert!(!super::allowed_courses_url(
+            "https://user:pass@courses.fit.hcmus.edu.vn/",
+            host
+        ));
+        assert!(!super::allowed_courses_url("javascript:alert(1)", host));
+        assert!(!super::allowed_courses_url("file:///etc/passwd", host));
+
+        assert!(super::ipc_origin_ok(
+            &"https://courses.fit.hcmus.edu.vn/my/".parse().unwrap(),
+            host
+        ));
+        assert!(super::ipc_origin_ok(
+            &"https://courses.fit.hcmus.edu.vn:443/my/".parse().unwrap(),
+            host
+        ));
+        assert!(!super::ipc_origin_ok(
+            &"http://courses.fit.hcmus.edu.vn/my/".parse().unwrap(),
+            host
+        ));
+        assert!(!super::ipc_origin_ok(
+            &"https://courses.fit.hcmus.edu.vn:8443/my/".parse().unwrap(),
+            host
+        ));
+        assert!(!super::ipc_origin_ok(
+            &"https://user@courses.fit.hcmus.edu.vn/my/".parse().unwrap(),
+            host
+        ));
+        assert!(!super::ipc_origin_ok(
+            &"https://courses.fit.hcmus.edu.vn.evil.com/my/"
+                .parse()
+                .unwrap(),
+            host
+        ));
     }
 }

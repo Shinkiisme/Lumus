@@ -75,6 +75,14 @@ class AndroidHost(context: Context) : Host {
     override fun webCookies(url: String): String? =
         runCatching { CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() } }.getOrNull()
 
+    override fun setWebCookie(url: String, header: String) {
+        runCatching {
+            val mgr = CookieManager.getInstance()
+            mgr.setCookie(url, header)
+            mgr.flush()
+        }
+    }
+
     override fun notify(title: String, body: String, link: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

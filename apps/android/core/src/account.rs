@@ -8,6 +8,60 @@ const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và th
 
 static ACCOUNT_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub(crate) static LOGIN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static ACTIVE_LOGINS: std::sync::Mutex<[Option<String>; SITES.len()]> =
+    std::sync::Mutex::new([const { None }; SITES.len()]);
+
+fn site_idx(site: crate::Site) -> Option<usize> {
+    SITES.iter().position(|s| *s == site)
+}
+
+fn login_req_path(data: &Path, site: crate::Site) -> std::path::PathBuf {
+    data.join(format!("login-req-{}.id", site.key))
+}
+
+pub(crate) fn register_site_login(site: crate::Site, request_id: &str) -> Result<(), LumusError> {
+    let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(idx) = site_idx(site) else {
+        return Err("Không có trang Courses này.".into());
+    };
+    let dir = platform::data_dir();
+    fs::create_dir_all(&dir).map_err(|_| ERROR)?;
+    reminders::save(&login_req_path(&dir, site), request_id.as_bytes())?;
+    ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner())[idx] = Some(request_id.to_owned());
+    Ok(())
+}
+
+pub(crate) fn clear_site_login_locked(site: crate::Site) {
+    if let Some(idx) = site_idx(site) {
+        ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner())[idx] = None;
+    }
+    let _ = remove_file(&login_req_path(&platform::data_dir(), site));
+}
+
+pub(crate) fn clear_all_site_logins_locked() {
+    let mut map = ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = platform::data_dir();
+    for (idx, site) in SITES.into_iter().enumerate() {
+        map[idx] = None;
+        let _ = remove_file(&login_req_path(&dir, site));
+    }
+}
+
+pub(crate) fn active_site_login_locked(site: crate::Site) -> Option<String> {
+    let idx = site_idx(site)?;
+    let mut map = ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(id) = map[idx].clone() {
+        return Some(id);
+    }
+    let disk = fs::read_to_string(login_req_path(&platform::data_dir(), site))
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    if let Some(ref id) = disk {
+        map[idx] = Some(id.clone());
+    }
+    disk
+}
 
 pub(crate) fn epoch() -> u64 {
     ACCOUNT_EPOCH.load(std::sync::atomic::Ordering::Acquire)
@@ -91,6 +145,9 @@ fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
         remove_file(&data.join(f))?;
     }
     remove_file(&config.join("exam-choices.json"))?;
+    for site in SITES {
+        remove_file(&login_req_path(data, site))?;
+    }
     scrub_notices(data, |n| {
         n.1.contains("thi")
             || SITES.iter().any(|s| {
@@ -182,6 +239,7 @@ fn sign_out_everywhere() -> Result<(), LumusError> {
 #[uniffi::export]
 pub fn sign_out_all() -> Result<(), LumusError> {
     let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    clear_all_site_logins_locked();
     bump_epoch();
     let lock = retry_lock(reminders::lock)?;
     let _ = lock.set_len(0);
@@ -197,6 +255,7 @@ pub fn sign_out_all() -> Result<(), LumusError> {
 #[uniffi::export]
 pub fn sign_out_and_wipe() -> Result<(), LumusError> {
     let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    clear_all_site_logins_locked();
     bump_epoch();
     let lock = retry_lock(reminders::lock)?;
     let _ = lock.set_len(0);

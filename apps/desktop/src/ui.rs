@@ -1950,6 +1950,8 @@ impl App {
                     self.error = Some(format!("{}: {e}", site.name));
                     return Task::none();
                 }
+                crate::submission::clear_web_session(site);
+                crate::login::clear_courses_profile(site);
                 self.news.invalidate_profile();
                 self.subjects.reset();
                 let reload = if self.busy {

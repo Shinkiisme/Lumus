@@ -1,10 +1,30 @@
 package io.lumus.android
 
 import java.util.Base64
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
+import uniffi.lumus_core.Deadlines
 
 class LoginSyncTest {
+    private class MemoryPendingStore : PendingStore {
+        private val map = LinkedHashMap<String, PendingLogin>()
+        override fun put(entry: PendingLogin) {
+            map[entry.siteKey] = entry
+        }
+        override fun get(siteKey: String): PendingLogin? = map[siteKey]
+        override fun remove(siteKey: String, expectedId: String?) {
+            if (expectedId == null || map[siteKey]?.id == expectedId) map.remove(siteKey)
+        }
+        override fun clearAll() {
+            map.clear()
+        }
+        override fun activeKeys(): Set<String> = map.keys.toSet()
+    }
+
     private val expected = "0123456789abcdef0123456789abcdef"
     private val token = "abcdef0123456789abcdef0123456789"
 
@@ -62,5 +82,138 @@ class LoginSyncTest {
         assertTrue(isSyncSupersededError("Phiên đồng bộ đã đổi."))
         assertFalse(isSyncSupersededError("Không có mạng."))
         assertFalse(isSyncSupersededError(null))
+    }
+
+    @Test
+    fun executeLoginSyncCompletesAfterConsumingPendingStore() = runBlocking {
+        val store = MemoryPendingStore()
+        val tracker = LoginSyncTracker(store)
+        val events = mutableListOf<LoginSyncEvent>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { tracker.events.collect { events.add(it) } }
+        val entry = tracker.prepare("fit", "FIT", "lumus://token=abc", expected)
+        assertTrue(tracker.commitQueued(entry))
+        assertEquals(setOf("fit"), tracker.connecting.value)
+
+        var deadlinesCalled = 0
+        var alarmScheduled = 0
+        val emptyDeadlines = Deadlines(0L, emptyList(), emptyList(), false)
+        val outcome = executeLoginSync(
+            tracker = tracker,
+            siteKey = "fit",
+            siteName = "FIT",
+            id = entry.id,
+            runAttemptCount = 0,
+            doFinishLogin = { s, _, _, reqId ->
+                assertEquals("fit", s)
+                assertEquals(entry.id, reqId)
+            },
+            doDeadlines = {
+                deadlinesCalled++
+                assertNull(store.get("fit"))
+                emptyDeadlines
+            },
+            doSchedule = { alarmScheduled++ },
+        )
+        yield()
+        assertEquals(LoginWorkOutcome.Success, outcome)
+        assertEquals(1, deadlinesCalled)
+        assertEquals(1, alarmScheduled)
+        assertTrue(tracker.connecting.value.isEmpty())
+        assertTrue(events.any { it is LoginSyncEvent.Authenticated && it.siteKey == "fit" })
+        assertTrue(events.any { it is LoginSyncEvent.Completed && it.siteKey == "fit" && it.deadlines == emptyDeadlines })
+        collector.cancel()
+    }
+
+    @Test
+    fun executeLoginSyncRespectsCancellationReplacementAndConcurrentSites() = runBlocking {
+        val store = MemoryPendingStore()
+        val tracker = LoginSyncTracker(store)
+        val events = mutableListOf<LoginSyncEvent>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { tracker.events.collect { events.add(it) } }
+
+        // Cancelled mid-finishLogin emits nothing and never schedules alarms.
+        val e1 = tracker.prepare("fit", "FIT", "lumus://token=1", expected)
+        tracker.commitQueued(e1)
+        var scheduled = 0
+        val out1 = executeLoginSync(
+            tracker = tracker,
+            siteKey = "fit",
+            siteName = "FIT",
+            id = e1.id,
+            runAttemptCount = 0,
+            doFinishLogin = { _, _, _, _ -> tracker.cancelSite("fit") },
+            doDeadlines = { error("must not run") },
+            doSchedule = { scheduled++ },
+        )
+        assertEquals(LoginWorkOutcome.Success, out1)
+        assertEquals(0, scheduled)
+        assertTrue(events.isEmpty())
+
+        // Cancelled mid-deadlines skips alarm and Completed emission.
+        val e2 = tracker.prepare("fit", "FIT", "lumus://token=2", expected)
+        tracker.commitQueued(e2)
+        val emptyDeadlines = Deadlines(0L, emptyList(), emptyList(), false)
+        executeLoginSync(
+            tracker = tracker,
+            siteKey = "fit",
+            siteName = "FIT",
+            id = e2.id,
+            runAttemptCount = 0,
+            doFinishLogin = { _, _, _, _ -> },
+            doDeadlines = {
+                tracker.cancelSite("fit")
+                emptyDeadlines
+            },
+            doSchedule = { scheduled++ },
+        )
+        assertEquals(0, scheduled)
+        assertTrue(events.none { it is LoginSyncEvent.Completed })
+
+        // Replacement login ignores old worker; concurrent logins to two sites both complete.
+        val oldFit = tracker.prepare("fit", "FIT", "lumus://token=old", expected)
+        tracker.commitQueued(oldFit)
+        val newFit = tracker.prepare("fit", "FIT", "lumus://token=new", expected)
+        tracker.commitQueued(newFit)
+        val hcmus = tracker.prepare("hcmus", "HCMUS", "moodlemobile://token=h", expected)
+        tracker.commitQueued(hcmus)
+
+        executeLoginSync(
+            tracker = tracker,
+            siteKey = "fit",
+            siteName = "FIT",
+            id = oldFit.id,
+            runAttemptCount = 0,
+            doFinishLogin = { _, _, _, _ -> error("old worker must be skipped") },
+            doDeadlines = { error("old worker must be skipped") },
+            doSchedule = { scheduled++ },
+        )
+        executeLoginSync(
+            tracker = tracker,
+            siteKey = "fit",
+            siteName = "FIT",
+            id = newFit.id,
+            runAttemptCount = 0,
+            doFinishLogin = { _, _, _, _ -> },
+            doDeadlines = { emptyDeadlines },
+            doSchedule = { scheduled++ },
+        )
+        executeLoginSync(
+            tracker = tracker,
+            siteKey = "hcmus",
+            siteName = "HCMUS",
+            id = hcmus.id,
+            runAttemptCount = 0,
+            doFinishLogin = { _, _, _, _ -> },
+            doDeadlines = { emptyDeadlines },
+            doSchedule = { scheduled++ },
+        )
+        yield()
+        assertEquals(2, scheduled)
+        assertEquals(
+            setOf("fit", "hcmus"),
+            events.filterIsInstance<LoginSyncEvent.Completed>().map { it.siteKey }.toSet(),
+        )
+        assertTrue(tracker.connecting.value.isEmpty())
+        collector.cancel()
     }
 }

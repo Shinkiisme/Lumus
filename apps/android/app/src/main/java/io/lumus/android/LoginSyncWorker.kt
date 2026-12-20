@@ -105,11 +105,19 @@ data class PendingLogin(
     val expected: String,
 )
 
+internal interface PendingStore {
+    fun put(entry: PendingLogin)
+    fun get(siteKey: String): PendingLogin?
+    fun remove(siteKey: String, expectedId: String? = null)
+    fun clearAll()
+    fun activeKeys(): Set<String>
+}
+
 /**
  * Holds pending Moodle callback URIs encrypted with the app's Android Keystore AES/GCM key
  * so secrets are never written into WorkManager's plaintext SQLite input data.
  */
-internal class PendingLoginStore(context: Context) {
+internal class PendingLoginStore(context: Context) : PendingStore {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("pending_logins", Context.MODE_PRIVATE)
     private val cache = ConcurrentHashMap<String, PendingLogin>()
@@ -127,7 +135,7 @@ internal class PendingLoginStore(context: Context) {
         return generator.generateKey()
     }
 
-    fun put(entry: PendingLogin) {
+    override fun put(entry: PendingLogin) {
         synchronized(this) {
             cache[entry.siteKey] = entry
             val payload = JSONObject()
@@ -148,7 +156,7 @@ internal class PendingLoginStore(context: Context) {
         }
     }
 
-    fun get(siteKey: String): PendingLogin? {
+    override fun get(siteKey: String): PendingLogin? {
         synchronized(this) {
             cache[siteKey]?.let { return it }
             val sealed = prefs.getString(siteKey, null) ?: return null
@@ -171,7 +179,7 @@ internal class PendingLoginStore(context: Context) {
         }
     }
 
-    fun remove(siteKey: String, expectedId: String? = null) {
+    override fun remove(siteKey: String, expectedId: String?) {
         synchronized(this) {
             if (expectedId != null) {
                 val current = get(siteKey) ?: return
@@ -182,14 +190,14 @@ internal class PendingLoginStore(context: Context) {
         }
     }
 
-    fun clearAll() {
+    override fun clearAll() {
         synchronized(this) {
             cache.clear()
             prefs.edit().clear().commit()
         }
     }
 
-    fun activeKeys(): Set<String> {
+    override fun activeKeys(): Set<String> {
         synchronized(this) {
             return (cache.keys + prefs.all.keys).toSet()
         }
@@ -209,17 +217,29 @@ sealed interface LoginSyncEvent {
     data class Failed(val siteKey: String, val siteName: String, val message: String) : LoginSyncEvent
 }
 
-class LoginSyncCoordinator(context: Context) {
-    private val app = context.applicationContext
-    internal val store = PendingLoginStore(app)
+internal enum class LoginWorkOutcome { Success, Retry, Failure }
+
+/**
+ * Tracks active login request IDs independently of the consumed PendingStore entry so
+ * post-authentication deadline sync, alarm scheduling, and Completed emission run once.
+ */
+internal class LoginSyncTracker(private val store: PendingStore) {
     private val lock = Any()
     private val activeIds = HashMap<String, String>()
-    private val _connecting = MutableStateFlow(store.activeKeys())
+    private val _connecting = MutableStateFlow(emptySet<String>())
     val connecting: StateFlow<Set<String>> = _connecting.asStateFlow()
     private val _events = MutableSharedFlow<LoginSyncEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<LoginSyncEvent> = _events.asSharedFlow()
 
-    fun enqueue(siteKey: String, siteName: String, uri: String, expected: String) {
+    init {
+        val keys = store.activeKeys()
+        for (k in keys) {
+            store.get(k)?.let { activeIds[k] = it.id }
+        }
+        _connecting.value = keys
+    }
+
+    fun prepare(siteKey: String, siteName: String, uri: String, expected: String): PendingLogin {
         val entry = PendingLogin(
             id = UUID.randomUUID().toString(),
             siteKey = siteKey,
@@ -227,35 +247,41 @@ class LoginSyncCoordinator(context: Context) {
             uri = uri,
             expected = expected,
         )
-        store.put(entry)
         synchronized(lock) {
             activeIds[siteKey] = entry.id
             _connecting.value = _connecting.value + siteKey
         }
-        val work = OneTimeWorkRequestBuilder<LoginSyncWorker>()
-            .addTag(LoginSyncWorker.TAG)
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .setInputData(
-                workDataOf(
-                    LoginSyncWorker.KEY_SITE to siteKey,
-                    LoginSyncWorker.KEY_NAME to siteName,
-                    LoginSyncWorker.KEY_ID to entry.id,
-                ),
-            )
-            .build()
-        WorkManager.getInstance(app)
-            .enqueueUniqueWork(uniqueName(siteKey), ExistingWorkPolicy.REPLACE, work)
+        return entry
     }
 
-    internal fun markAuthenticated(siteKey: String, id: String, siteName: String) {
+    fun commitQueued(entry: PendingLogin): Boolean = synchronized(lock) {
+        if (activeIds[entry.siteKey] != entry.id) return false
+        store.put(entry)
+        true
+    }
+
+    fun pending(siteKey: String): PendingLogin? = store.get(siteKey)
+
+    fun isActive(siteKey: String, id: String): Boolean = synchronized(lock) {
+        activeIds[siteKey] == id
+    }
+
+    fun markAuthenticated(siteKey: String, id: String, siteName: String): Boolean {
         store.remove(siteKey, expectedId = id)
-        _events.tryEmit(LoginSyncEvent.Authenticated(siteKey, siteName))
+        val emit = synchronized(lock) {
+            if (activeIds[siteKey] == id) {
+                true
+            } else {
+                false
+            }
+        }
+        if (emit) _events.tryEmit(LoginSyncEvent.Authenticated(siteKey, siteName))
+        return emit
     }
 
-    internal fun finishCompleted(siteKey: String, id: String, siteName: String, loaded: Deadlines?) {
+    fun finishCompleted(siteKey: String, id: String, siteName: String, loaded: Deadlines?): Boolean {
         val emit = synchronized(lock) {
-            val current = activeIds[siteKey]
-            if (current == null || current == id) {
+            if (activeIds[siteKey] == id) {
                 activeIds.remove(siteKey)
                 _connecting.value = _connecting.value - siteKey
                 true
@@ -264,13 +290,13 @@ class LoginSyncCoordinator(context: Context) {
             }
         }
         if (emit) _events.tryEmit(LoginSyncEvent.Completed(siteKey, siteName, loaded))
+        return emit
     }
 
-    internal fun finishFailed(siteKey: String, id: String, siteName: String, message: String) {
+    fun finishFailed(siteKey: String, id: String, siteName: String, message: String): Boolean {
         store.remove(siteKey, expectedId = id)
         val emit = synchronized(lock) {
-            val current = activeIds[siteKey]
-            if (current == null || current == id) {
+            if (activeIds[siteKey] == id) {
                 activeIds.remove(siteKey)
                 _connecting.value = _connecting.value - siteKey
                 true
@@ -279,23 +305,115 @@ class LoginSyncCoordinator(context: Context) {
             }
         }
         if (emit) _events.tryEmit(LoginSyncEvent.Failed(siteKey, siteName, message))
+        return emit
     }
 
     fun cancelSite(siteKey: String) {
-        store.remove(siteKey)
         synchronized(lock) {
             activeIds.remove(siteKey)
             _connecting.value = _connecting.value - siteKey
+            store.remove(siteKey)
         }
+    }
+
+    fun cancelAll() {
+        synchronized(lock) {
+            activeIds.clear()
+            _connecting.value = emptySet()
+            store.clearAll()
+        }
+    }
+}
+
+internal suspend fun executeLoginSync(
+    tracker: LoginSyncTracker,
+    siteKey: String,
+    siteName: String,
+    id: String,
+    runAttemptCount: Int,
+    doFinishLogin: (siteKey: String, uri: String, expected: String, requestId: String) -> Unit,
+    doDeadlines: () -> Deadlines,
+    doSchedule: () -> Unit,
+): LoginWorkOutcome {
+    val pending = tracker.pending(siteKey)
+    if (pending == null || pending.id != id || !tracker.isActive(siteKey, id)) {
+        return LoginWorkOutcome.Success
+    }
+    try {
+        doFinishLogin(siteKey, pending.uri, pending.expected, id)
+    } catch (e: LumusException) {
+        if (shouldRetryLoginError(e.message, runAttemptCount) && tracker.isActive(siteKey, id)) {
+            return LoginWorkOutcome.Retry
+        }
+        tracker.finishFailed(siteKey, id, siteName, e.message ?: "Không đăng nhập được Courses $siteName.")
+        return LoginWorkOutcome.Failure
+    }
+    if (!tracker.isActive(siteKey, id)) {
+        return LoginWorkOutcome.Success
+    }
+    if (!tracker.markAuthenticated(siteKey, id, siteName)) {
+        return LoginWorkOutcome.Success
+    }
+    if (!tracker.isActive(siteKey, id)) {
+        return LoginWorkOutcome.Success
+    }
+    val loaded = try {
+        doDeadlines()
+    } catch (e: LumusException) {
+        if (!isSyncSupersededError(e.message)) {
+            Log.w("Lumus", "Post-login sync failed: ${e.message}")
+        }
+        null
+    }
+    if (!tracker.isActive(siteKey, id)) {
+        return LoginWorkOutcome.Success
+    }
+    runCatching { doSchedule() }
+    tracker.finishCompleted(siteKey, id, siteName, loaded)
+    return LoginWorkOutcome.Success
+}
+
+class LoginSyncCoordinator(context: Context) {
+    private val app = context.applicationContext
+    internal val store = PendingLoginStore(app)
+    internal val tracker = LoginSyncTracker(store)
+    val connecting: StateFlow<Set<String>> = tracker.connecting
+    val events: SharedFlow<LoginSyncEvent> = tracker.events
+
+    internal fun prepare(siteKey: String, siteName: String, uri: String, expected: String): PendingLogin =
+        tracker.prepare(siteKey, siteName, uri, expected)
+
+    internal fun isActive(siteKey: String, id: String): Boolean = tracker.isActive(siteKey, id)
+
+    internal fun enqueuePrepared(entry: PendingLogin): Boolean {
+        if (!tracker.commitQueued(entry)) return false
+        val work = OneTimeWorkRequestBuilder<LoginSyncWorker>()
+            .addTag(LoginSyncWorker.TAG)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(
+                workDataOf(
+                    LoginSyncWorker.KEY_SITE to entry.siteKey,
+                    LoginSyncWorker.KEY_NAME to entry.siteName,
+                    LoginSyncWorker.KEY_ID to entry.id,
+                ),
+            )
+            .build()
+        WorkManager.getInstance(app)
+            .enqueueUniqueWork(uniqueName(entry.siteKey), ExistingWorkPolicy.REPLACE, work)
+        return true
+    }
+
+    internal fun failPrepared(entry: PendingLogin, message: String) {
+        tracker.finishFailed(entry.siteKey, entry.id, entry.siteName, message)
+    }
+
+    fun cancelSite(siteKey: String) {
+        tracker.cancelSite(siteKey)
         WorkManager.getInstance(app).cancelUniqueWork(uniqueName(siteKey))
     }
 
     fun cancelAll() {
-        store.clearAll()
-        synchronized(lock) {
-            activeIds.clear()
-            _connecting.value = emptySet()
-        }
+        tracker.cancelAll()
         WorkManager.getInstance(app).cancelAllWorkByTag(LoginSyncWorker.TAG)
     }
 
@@ -309,37 +427,22 @@ class LoginSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val siteKey = inputData.getString(KEY_SITE) ?: return@withContext Result.failure()
         val siteName = inputData.getString(KEY_NAME) ?: siteKey.uppercase()
         val id = inputData.getString(KEY_ID) ?: return@withContext Result.failure()
-        val pending = coordinator.store.get(siteKey)
-        if (pending == null || pending.id != id) {
-            return@withContext Result.success()
+        when (
+            executeLoginSync(
+                tracker = coordinator.tracker,
+                siteKey = siteKey,
+                siteName = siteName,
+                id = id,
+                runAttemptCount = runAttemptCount,
+                doFinishLogin = { s, u, e, reqId -> finishLogin(s, u, e, reqId) },
+                doDeadlines = { deadlines() },
+                doSchedule = { ReminderAlarm.schedule(applicationContext) },
+            )
+        ) {
+            LoginWorkOutcome.Success -> Result.success()
+            LoginWorkOutcome.Retry -> Result.retry()
+            LoginWorkOutcome.Failure -> Result.failure()
         }
-        try {
-            finishLogin(siteKey, pending.uri, pending.expected)
-        } catch (e: LumusException) {
-            if (shouldRetryLoginError(e.message, runAttemptCount) && coordinator.store.get(siteKey)?.id == id) {
-                return@withContext Result.retry()
-            }
-            coordinator.finishFailed(siteKey, id, siteName, e.message ?: "Không đăng nhập được Courses $siteName.")
-            return@withContext Result.failure()
-        }
-        if (coordinator.store.get(siteKey)?.id != id) {
-            return@withContext Result.success()
-        }
-        coordinator.markAuthenticated(siteKey, id, siteName)
-        if (coordinator.store.get(siteKey)?.id != id) {
-            return@withContext Result.success()
-        }
-        val loaded = try {
-            deadlines()
-        } catch (e: LumusException) {
-            if (!isSyncSupersededError(e.message)) {
-                Log.w("Lumus", "Post-login sync failed: ${e.message}")
-            }
-            null
-        }
-        runCatching { ReminderAlarm.schedule(applicationContext) }
-        coordinator.finishCompleted(siteKey, id, siteName, loaded)
-        Result.success()
     }
 
     override suspend fun getForegroundInfo() = ForegroundInfo(

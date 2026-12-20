@@ -58,6 +58,7 @@ mod tests {
             id: "request".into(),
             expires: Instant::now(),
             state: Arc::new(Mutex::new("pending".into())),
+            always_valid: false,
         };
         assert!(!t.valid());
         assert_eq!(t.result()["status"], "expired");
@@ -189,6 +190,8 @@ pub struct Ticket {
     session: String,
     expires: Instant,
     state: Arc<Mutex<String>>,
+    #[cfg(test)]
+    always_valid: bool,
 }
 impl std::fmt::Debug for Ticket {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -197,6 +200,10 @@ impl std::fmt::Debug for Ticket {
 }
 impl Ticket {
     pub fn valid(&self) -> bool {
+        #[cfg(test)]
+        if self.always_valid {
+            return self.state.lock().is_ok_and(|s| *s == "pending");
+        }
         self.generation == epoch()
             && Instant::now() < self.expires
             && Permissions::load().allows(TOOLS[2])
@@ -215,6 +222,19 @@ impl Ticket {
             self.finish("expired");
         }
         json!({"request_id":self.id,"status":self.state.lock().map(|s|s.clone()).unwrap_or_default()})
+    }
+}
+#[cfg(test)]
+pub(crate) fn test_ticket(site: Site, account: u64, state: Arc<Mutex<String>>) -> Ticket {
+    Ticket {
+        account,
+        generation: epoch(),
+        site,
+        id: "test".into(),
+        session: "test".into(),
+        expires: Instant::now() + std::time::Duration::from_secs(60),
+        state,
+        always_valid: true,
     }
 }
 #[derive(Clone)]
@@ -311,6 +331,8 @@ impl Server {
             session: session.to_owned(),
             expires: Instant::now() + Duration::from_secs(300),
             state: Arc::new(Mutex::new("pending".into())),
+            #[cfg(test)]
+            always_valid: false,
         };
         if !send(Incoming {
             key,

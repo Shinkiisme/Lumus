@@ -84,6 +84,7 @@ pub struct Snapshot {
     mock: bool,
     web_editable: bool,
     web_post: Option<WebPost>,
+    token_hash: [u8; 32],
     edit: bool,
     submit: bool,
     attempt: u64,
@@ -126,8 +127,9 @@ pub fn mock(site: Site, id: u64) -> Snapshot {
         max_words: 0,
         due: 0,
         mock: true,
-        web_editable: false,
+        web_editable: true,
         web_post: None,
+        token_hash: [0; 32],
         edit: true,
         submit: true,
         attempt: 0,
@@ -320,16 +322,19 @@ pub fn review(s: Snapshot, mut d: Draft) -> Result<Review> {
         changed,
     })
 }
-fn result(status: Status) -> Outcome {
-    Outcome {
-        waiting_team: false,
-        status: Some(status),
-        message: match status {
-            Status::Submitted => "Courses đã nhận bài nộp của bạn.",
-            Status::Draft => "Courses đang giữ bản nháp, bạn chưa nộp.",
-            _ => "Courses chưa ghi nhận bài nộp nào.",
-        },
+fn result_for(orig: &Snapshot, final_snap: &Snapshot) -> Outcome {
+    if orig.fitnhom.is_some()
+        && final_snap.fitnhom.is_none()
+        && !final_snap.web_editable
+        && final_snap.status == Status::Submitted
+    {
+        return Outcome {
+            waiting_team: false,
+            status: Some(Status::Submitted),
+            message: "Courses đã nhận bài nộp của bạn, nhưng bài đã khoá chỉnh sửa nên Lumus không đọc lại được danh sách thành viên nhóm. Hãy kiểm tra trên Courses nếu cần.",
+        };
     }
+    result(final_snap.status)
 }
 fn error(message: &'static str) -> Outcome {
     Outcome {
@@ -489,23 +494,41 @@ fn filetype_extensions(token: &str) -> &'static [&'static str] {
     }
 }
 
+fn result(status: Status) -> Outcome {
+    Outcome {
+        waiting_team: false,
+        status: Some(status),
+        message: match status {
+            Status::Submitted => "Courses đã nhận bài nộp của bạn.",
+            Status::Draft => "Courses đang giữ bản nháp, bạn chưa nộp.",
+            _ => "Courses chưa ghi nhận bài nộp nào.",
+        },
+    }
+}
 trait Courses {
     fn inspect(&self) -> Result<Snapshot>;
     fn download(&self, meta: &Remote) -> Result<Vec<u8>>;
     fn upload(&self, item: u64, name: &str, b: &[u8]) -> Result<u64>;
     fn save(&self, r: &Review, item: u64, valid: &dyn Fn() -> bool) -> Result<()>;
     fn submit(&self, statement: bool) -> Result<()>;
+    fn token_valid(&self) -> bool {
+        true
+    }
 }
 fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
     let s = &r.snap;
     let d = &r.draft;
-    if !valid() || api.inspect().as_ref() != Ok(s) {
+    let still_valid = || valid() && api.token_valid();
+    if !still_valid() || api.inspect().as_ref() != Ok(s) {
         return error(CHANGED);
     }
     let mut staged: Vec<(&str, Cow<'_, [u8]>)> = Vec::new();
     for (n, m) in s.files.iter().zip(&s.remote) {
         if d.remove.contains(n) {
             continue;
+        }
+        if !still_valid() {
+            return error(CHANGED);
         }
         let Ok(bytes) = api.download(m) else {
             return error(
@@ -540,7 +563,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
                     Some(f) => {
                         f.selected_kind == d.fitnhom_kind && f.selected_members == d.fitnhom_members
                     }
-                    None => !current.edit && current.status == Status::Submitted,
+                    None => !current.web_editable && current.status == Status::Submitted,
                 })
     };
     let matches = |current: &Snapshot| {
@@ -555,7 +578,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
     if r.changed {
         let mut item = 0;
         for (n, b) in staged {
-            if !valid() {
+            if !still_valid() {
                 return error(
                     "Đã dừng giữa chừng. Có thể vài tệp đã được tải lên nhưng bài chưa được lưu.",
                 );
@@ -567,10 +590,10 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
             };
             item = next;
         }
-        if api.inspect().as_ref() != Ok(s) || !valid() {
+        if api.inspect().as_ref() != Ok(s) || !still_valid() {
             return error("Bài vừa thay đổi hoặc bạn không còn quyền nộp. Bài chưa được lưu.");
         }
-        let saved = api.save(r, item, valid);
+        let saved = api.save(r, item, &still_valid);
         let Ok(current) = api.inspect() else {
             return error(
                 "Không chắc bài đã được lưu chưa. Hãy mở bài trên Courses để xem trước khi nộp lại.",
@@ -587,7 +610,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
                 } else {
                     Status::Submitted
                 } {
-                result(state.status)
+                result_for(s, &state)
             } else {
                 error("Bài đang ở trạng thái không như dự kiến. Hãy mở bài trên Courses để xem.")
             };
@@ -596,7 +619,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
     if !state.submit
         || state.status != Status::Draft
         || api.inspect().as_ref() != Ok(&state)
-        || !valid()
+        || !still_valid()
     {
         return error("Đã dừng trước khi nộp. Hãy mở bản nháp trên Courses để xem lại.");
     }
@@ -615,7 +638,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
         return error("Không chắc nội dung đã nộp đúng chưa. Hãy mở bài trên Courses để xem.");
     }
     if after.status == Status::Submitted {
-        return result(Status::Submitted);
+        return result_for(s, &after);
     }
     if submitted.is_ok() && waiting(&after) {
         return team_result();
@@ -942,10 +965,122 @@ mod tests {
         mismatch.mismatch_fitnhom = true;
         assert!(run(&mismatch, &change_only, &|| true).status.is_none());
 
-        // Post-submit lock (current.fitnhom == None, edit == false, Submitted) passes when text/files match.
+        // Post-submit lock (current.fitnhom == None, web_editable == false, Submitted) passes
+        // and discloses that locked membership could not be reread.
         let mut locked = Fake::new(&s);
         locked.lock_after_save = true;
-        assert_eq!(run(&locked, &r, &|| true).status, Some(Status::Submitted));
+        let locked_out = run(&locked, &r, &|| true);
+        assert_eq!(locked_out.status, Some(Status::Submitted));
+        assert!(locked_out.message.contains("không đọc lại được"));
+
+        // Local capability loss (edit == false, web_editable == true) with missing fitnhom MUST fail.
+        struct LocalLossFitnhom(RefCell<Snapshot>);
+        impl Courses for LocalLossFitnhom {
+            fn inspect(&self) -> Result<Snapshot> {
+                Ok(self.0.borrow().clone())
+            }
+            fn download(&self, _: &Remote) -> Result<Vec<u8>> {
+                panic!("unexpected download")
+            }
+            fn upload(&self, _: u64, _: &str, _: &[u8]) -> Result<u64> {
+                panic!("unexpected upload")
+            }
+            fn save(&self, r: &Review, _: u64, _: &dyn Fn() -> bool) -> Result<()> {
+                let mut now = self.0.borrow_mut();
+                now.status = Status::Submitted;
+                now.text = Some(r.draft.text.clone());
+                now.fitnhom = None;
+                now.edit = false;
+                now.web_editable = true;
+                Ok(())
+            }
+            fn submit(&self, _: bool) -> Result<()> {
+                panic!("unexpected submit")
+            }
+        }
+        let local_loss = LocalLossFitnhom(RefCell::new(s.clone()));
+        assert!(run(&local_loss, &r, &|| true).status.is_none());
+
+        // Token invalidation before download or between uploads stops before saving.
+        struct FlipValid {
+            state: Snapshot,
+            downloads: Cell<usize>,
+            uploads: Cell<usize>,
+            saves: Cell<usize>,
+            token_ok: Cell<bool>,
+        }
+        impl Courses for FlipValid {
+            fn inspect(&self) -> Result<Snapshot> {
+                Ok(self.state.clone())
+            }
+            fn download(&self, _: &Remote) -> Result<Vec<u8>> {
+                self.downloads.set(self.downloads.get() + 1);
+                self.token_ok.set(false);
+                Ok(b"old".to_vec())
+            }
+            fn upload(&self, _: u64, _: &str, _: &[u8]) -> Result<u64> {
+                self.uploads.set(self.uploads.get() + 1);
+                self.token_ok.set(false);
+                Ok(11)
+            }
+            fn save(&self, _: &Review, _: u64, _: &dyn Fn() -> bool) -> Result<()> {
+                self.saves.set(self.saves.get() + 1);
+                Ok(())
+            }
+            fn submit(&self, _: bool) -> Result<()> {
+                panic!("unexpected submit")
+            }
+            fn token_valid(&self) -> bool {
+                self.token_ok.get()
+            }
+        }
+        let mut with_file = sample();
+        with_file.files = vec!["old.txt".into()];
+        with_file.remote = vec![Remote {
+            url: "https://courses.fit.hcmus.edu.vn/webservice/pluginfile.php/1/old.txt".into(),
+            size: 3,
+        }];
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let r_file = review(
+            with_file.clone(),
+            Draft {
+                text: "new".into(),
+                add: vec![p],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let flip_dl = FlipValid {
+            state: with_file.clone(),
+            downloads: Cell::new(0),
+            uploads: Cell::new(0),
+            saves: Cell::new(0),
+            token_ok: Cell::new(true),
+        };
+        assert!(run(&flip_dl, &r_file, &|| true).status.is_none());
+        assert_eq!(flip_dl.downloads.get(), 1);
+        assert_eq!(flip_dl.uploads.get(), 0);
+        assert_eq!(flip_dl.saves.get(), 0);
+
+        let flip_ul = FlipValid {
+            state: sample(),
+            downloads: Cell::new(0),
+            uploads: Cell::new(0),
+            saves: Cell::new(0),
+            token_ok: Cell::new(true),
+        };
+        let p2 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let r_ul = review(
+            sample(),
+            Draft {
+                add: vec![p2],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(run(&flip_ul, &r_ul, &|| true).status.is_none());
+        assert_eq!(flip_ul.uploads.get(), 1);
+        assert_eq!(flip_ul.saves.get(), 0);
 
         // Disappearing fitnhom metadata on a still-editable submission must fail verification.
         struct DropEditableFitnhom(RefCell<Snapshot>);
