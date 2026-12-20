@@ -499,11 +499,15 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    private var statusSeq = 0L
+    private val submittedSeq = mutableMapOf<Pair<String, ULong>, Long>()
+
     // Submission states cost one request per item, so ask for the nearest ones only.
     private suspend fun checkStatuses(agenda: Deadlines, gen: Long) = coroutineScope {
         val now = System.currentTimeMillis() / 1000
         for ((site, items) in unchecked(agenda.items, now)) {
             launch {
+                val started = statusSeq
                 val updates = try {
                     io { statuses(site, items.map { StatusRequest(it.id, it.team) }) }
                 } catch (e: LumusException) {
@@ -516,7 +520,11 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     s.copy(
                         agenda = current.copy(
                             items = current.items.map { d ->
-                                if (d.site == site) byId[d.id]?.let { d.copy(status = it) } ?: d else d
+                                if (d.site == site && (submittedSeq[site to d.id] ?: 0L) <= started) {
+                                    byId[d.id]?.let { d.copy(status = it) } ?: d
+                                } else {
+                                    d
+                                }
                             },
                         ),
                     )
@@ -690,13 +698,17 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     /** A submission just changed this deadline's state: show it in the list and the open detail. */
-    fun submitStatus(d: Deadline, status: DeadlineStatus) = state.update { st ->
-        fun upd(x: Deadline) = if (x.site == d.site && x.id == d.id) x.copy(status = status) else x
-        val screen = st.screen
-        st.copy(
-            agenda = st.agenda?.let { a -> a.copy(items = a.items.map(::upd)) },
-            screen = if (screen is Screen.Detail) Screen.Detail(upd(screen.item)) else screen,
-        )
+    fun submitStatus(d: Deadline, status: DeadlineStatus) {
+        statusSeq++
+        submittedSeq[d.site to d.id] = statusSeq
+        state.update { st ->
+            fun upd(x: Deadline) = if (x.site == d.site && x.id == d.id) x.copy(status = status) else x
+            val screen = st.screen
+            st.copy(
+                agenda = st.agenda?.let { a -> a.copy(items = a.items.map(::upd)) },
+                screen = if (screen is Screen.Detail) Screen.Detail(upd(screen.item)) else screen,
+            )
+        }
     }
 
     fun openSubmit(d: Deadline) {
@@ -742,10 +754,15 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.update { it.copy(submit = null) }
     }
 
-    fun setSubmitText(v: String) = state.update { s -> s.copy(submit = s.submit?.copy(text = v, error = null)) }
+    fun setSubmitText(v: String) = state.update { s ->
+        val cur = s.submit ?: return@update s
+        if (cur.busy) return@update s
+        s.copy(submit = cur.copy(text = v, error = null))
+    }
 
     fun setSubmitFitNhomKind(kind: FitNhomChoice) = state.update { s ->
         val cur = s.submit ?: return@update s
+        if (cur.busy) return@update s
         s.copy(
             submit = cur.copy(
                 fitnhomKind = kind,
@@ -756,28 +773,35 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun setSubmitFitNhomQuery(query: String) = state.update { s ->
-        s.copy(submit = s.submit?.copy(fitnhomQuery = query))
+        val cur = s.submit ?: return@update s
+        if (cur.busy) return@update s
+        s.copy(submit = cur.copy(fitnhomQuery = query))
     }
 
     fun toggleSubmitFitNhomMember(id: ULong) = state.update { s ->
         val cur = s.submit ?: return@update s
+        if (cur.busy) return@update s
         val next = if (id in cur.fitnhomMembers) cur.fitnhomMembers - id else cur.fitnhomMembers + id
         s.copy(submit = cur.copy(fitnhomKind = FitNhomChoice.GROUP, fitnhomMembers = next, error = null))
     }
 
     fun toggleSubmitRemove(name: String) = state.update { s ->
         val cur = s.submit ?: return@update s
+        if (cur.busy) return@update s
         val next = if (name in cur.removed) cur.removed - name else cur.removed + name
         s.copy(submit = cur.copy(removed = next, error = null))
     }
 
     fun removeSubmitPicked(p: SubmitPicked) = state.update { s ->
         val cur = s.submit ?: return@update s
+        if (cur.busy) return@update s
         s.copy(submit = cur.copy(picked = cur.picked - p, error = null))
     }
 
     fun backSubmitToCompose() = state.update { s ->
-        s.copy(submit = s.submit?.copy(step = SubmitStep.Compose, error = null))
+        val cur = s.submit ?: return@update s
+        if (cur.busy) return@update s
+        s.copy(submit = cur.copy(step = SubmitStep.Compose, error = null))
     }
 
     fun addSubmitFiles(uris: List<Uri>) {
@@ -818,6 +842,11 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val cur = state.value.submit ?: return
         val f = cur.form ?: return
         if (cur.busy) return
+        val snapText = cur.text
+        val snapPicked = cur.picked.toList()
+        val snapRemoved = cur.removed.toList()
+        val snapKind = cur.fitnhomKind
+        val snapMembers = if (snapKind == FitNhomChoice.GROUP) cur.fitnhomMembers.distinct().sorted() else emptyList()
         val gen = sessionGen
         submitJob?.cancel()
         submitJob = viewModelScope.launch {
@@ -825,16 +854,24 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             try {
                 val r = io {
                     f.review(
-                        cur.text,
-                        cur.picked.map { it.path },
-                        cur.removed,
+                        snapText,
+                        snapPicked.map { it.path },
+                        snapRemoved,
                         draft,
-                        cur.fitnhomKind,
-                        if (cur.fitnhomKind == FitNhomChoice.GROUP) cur.fitnhomMembers else emptyList(),
+                        snapKind,
+                        snapMembers,
                     )
                 }
                 if (gen != sessionGen) return@launch
-                state.update { s -> s.copy(submit = s.submit?.copy(step = SubmitStep.Review(r, draft, cur.picked), busy = false)) }
+                state.update { s ->
+                    val active = s.submit ?: return@update s
+                    s.copy(
+                        submit = active.copy(
+                            step = SubmitStep.Review(r, draft, snapText, snapPicked, snapRemoved, snapKind, snapMembers),
+                            busy = false,
+                        ),
+                    )
+                }
             } catch (e: LumusException) {
                 if (gen != sessionGen) return@launch
                 state.update { s -> s.copy(submit = s.submit?.copy(error = e.message, busy = false)) }

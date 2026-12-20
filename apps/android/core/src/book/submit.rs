@@ -45,7 +45,9 @@ pub struct SubmitInfo {
     /// Set when the assignment must be filled in on Courses; `fitnhom` is the FIT group-or-solo form.
     pub web_url: Option<String>,
     pub fitnhom: bool,
-    pub needs_relogin: bool,
+    pub needs_web_login: bool,
+    pub account: u64,
+    pub site_url: String,
     pub fitnhom_info: Option<FitNhomInfo>,
     pub status: DeadlineStatus,
     pub group: bool,
@@ -78,17 +80,19 @@ pub struct SubmitOutcome {
 }
 
 #[derive(uniffi::Object)]
-pub struct SubmitForm(Snapshot);
+pub struct SubmitForm(Snapshot, u64, String);
 
 #[derive(uniffi::Object)]
-pub struct SubmitReview(Review, Site);
+pub struct SubmitReview(Review, Site, u64, String);
 
 impl SubmitForm {
     fn info_of(s: &Snapshot) -> SubmitInfo {
         SubmitInfo {
             web_url: s.web_form.as_ref().map(|w| w.url.clone()),
             fitnhom: s.web_form.as_ref().is_some_and(|w| w.fitnhom),
-            needs_relogin: s.web_form.as_ref().is_some_and(|w| w.needs_relogin),
+            needs_web_login: s.web_form.as_ref().is_some_and(|w| w.needs_web_login),
+            account: s.account,
+            site_url: s.site.url.into(),
             fitnhom_info: s.fitnhom.as_ref().map(|f| FitNhomInfo {
                 options: f
                     .options
@@ -123,7 +127,15 @@ pub fn submit_inspect(site_key: String, id: u64) -> std::result::Result<Arc<Subm
         .into_iter()
         .find(|s| s.key == site_key)
         .ok_or("Không có trang Courses này.")?;
-    Ok(Arc::new(SubmitForm(inspect(site, id)?)))
+    let ep = crate::account::epoch();
+    let token = crate::login::saved(site)?.ok_or(crate::INVALID_TOKEN)?;
+    let snap = inspect(site, id)?;
+    if crate::account::epoch() != ep
+        || crate::login::saved(site)?.as_deref() != Some(token.as_str())
+    {
+        return Err("Phiên đăng nhập vừa thay đổi. Hãy mở lại bài tập.".into());
+    }
+    Ok(Arc::new(SubmitForm(snap, ep, token)))
 }
 
 #[uniffi::export]
@@ -152,6 +164,8 @@ impl SubmitForm {
         Ok(Arc::new(SubmitReview(
             review(self.0.clone(), draft)?,
             self.0.site,
+            self.1,
+            self.2.clone(),
         )))
     }
 }
@@ -174,11 +188,17 @@ impl SubmitReview {
             statement: consent.statement,
         })?;
         let site = self.1;
-        let out = send(approved, || {
-            crate::login::saved(site).is_ok_and(|t| t.is_some())
-        });
-        if let Some(status) = out.status {
-            crate::api::update_cached_statuses(site, &[(self.0.snap.id, status)]);
+        let ep = self.2;
+        let token = self.3.clone();
+        let still_valid = || {
+            crate::account::epoch() == ep
+                && crate::login::saved(site).is_ok_and(|t| t.as_deref() == Some(token.as_str()))
+        };
+        let out = send(approved, still_valid);
+        if let Some(status) = out.status
+            && still_valid()
+        {
+            crate::api::commit_submitted_status(site, self.0.snap.id, status);
         }
         Ok(SubmitOutcome {
             waiting_team: out.waiting_team,
@@ -193,7 +213,7 @@ mod tests {
     use super::*;
 
     fn form() -> SubmitForm {
-        SubmitForm(mock(crate::SITES[0], 9))
+        SubmitForm(mock(crate::SITES[0], 9), 0, String::new())
     }
     fn all() -> SubmitConsent {
         SubmitConsent {
@@ -249,20 +269,13 @@ mod tests {
             .is_err()
         );
         assert!(
-            f.review(
-                "x".into(),
-                vec![],
-                vec!["nope".into()],
-                false,
-                None,
-                vec![]
-            )
-            .is_err()
+            f.review("x".into(), vec![], vec!["nope".into()], false, None, vec![])
+                .is_err()
         );
         let mut s = mock(crate::SITES[0], 9);
         s.draft_enabled = false;
         assert!(
-            SubmitForm(s)
+            SubmitForm(s, 0, String::new())
                 .review("x".into(), vec![], vec![], true, None, vec![])
                 .is_err()
         );
@@ -287,7 +300,7 @@ mod tests {
             selected_kind: Some(FitNhomKind::Group),
             selected_members: vec![19682],
         });
-        let f = SubmitForm(s);
+        let f = SubmitForm(s, 0, String::new());
         let info = f.info().fitnhom_info.unwrap();
         assert_eq!(info.options.len(), 2);
         assert_eq!(info.selected_kind, Some(FitNhomChoice::Group));

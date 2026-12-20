@@ -47,6 +47,25 @@ fn allowed_portal_url(raw: &str) -> bool {
         })
 }
 
+fn courses_host(key: &str) -> Option<&'static str> {
+    match key {
+        "fit" => Some("courses.fit.hcmus.edu.vn"),
+        "hcmus" => Some("courses.hcmus.edu.vn"),
+        "ctda" => Some("courses.ctda.hcmus.edu.vn"),
+        _ => None,
+    }
+}
+
+fn allowed_courses_url(raw: &str) -> bool {
+    if raw == "about:blank" {
+        return true;
+    }
+    let Ok(url) = reqwest::Url::parse(raw) else {
+        return false;
+    };
+    url.scheme() == "https" && url.username().is_empty() && url.password().is_none()
+}
+
 // Debug builds can try another page script, to look at the Portal's forms while fixing a read.
 fn script() -> String {
     #[cfg(debug_assertions)]
@@ -62,38 +81,78 @@ fn main() {
         eprintln!("usage: lumus-portal <profile-dir> <yy-yy/n>...");
         std::process::exit(2);
     };
-    let ctda = terms.len() == 2 && terms[0] == "ctda" && (terms[1].is_empty() || term(&terms[1]));
-    let host = if ctda {
+    let courses_mode = if terms.len() == 3 && terms[0] == "courses" {
+        let Some(host) = courses_host(&terms[1]) else {
+            std::process::exit(2);
+        };
+        let Some(uid) = terms[2].parse::<u64>().ok().filter(|&n| n > 0) else {
+            std::process::exit(2);
+        };
+        Some((host, uid))
+    } else {
+        None
+    };
+    let ctda = courses_mode.is_none()
+        && terms.len() == 2
+        && terms[0] == "ctda"
+        && (terms[1].is_empty() || term(&terms[1]));
+    let host = if let Some((h, _)) = courses_mode {
+        h
+    } else if ctda {
         "portal.ctdb.hcmus.edu.vn"
     } else {
         HOST
     };
-    let start = if ctda { "Login?returnurl=%2f" } else { "" };
-    if !ctda && (terms.is_empty() || !terms.iter().all(|t| term(t))) {
+    let start = if courses_mode.is_some() {
+        "my/"
+    } else if ctda {
+        "Login?returnurl=%2f"
+    } else {
+        ""
+    };
+    if courses_mode.is_none() && !ctda && (terms.is_empty() || !terms.iter().all(|t| term(t))) {
         std::process::exit(2);
     }
     let event_loop = EventLoopBuilder::<String>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let title = if courses_mode.is_some() {
+        "Đăng nhập Courses - Lumus"
+    } else {
+        "Đăng nhập Portal HCMUS - Lumus"
+    };
     let window = WindowBuilder::new()
-        .with_title("Đăng nhập Portal HCMUS - Lumus")
+        .with_title(title)
         .with_inner_size(LogicalSize::new(1040.0, 780.0))
         .build(&event_loop)
         .expect("window");
     let mut context = WebContext::new(Some(profile.into()));
+    let init_script = if let Some((h, uid)) = courses_mode {
+        include_str!("courses.js")
+            .replace("__ORIGIN__", &format!("https://{h}"))
+            .replace("__USERID__", &uid.to_string())
+    } else if ctda {
+        include_str!("ctda.js").replace("__CURRENT__", &terms[1])
+    } else {
+        script().replace("__TERMS__", &format!("{terms:?}"))
+    };
+    let is_courses = courses_mode.is_some();
+    let ipc_limit = if is_courses { 4096 } else { LIMIT };
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(format!("https://{host}/{start}"))
-        .with_initialization_script(if ctda {
-            include_str!("ctda.js").replace("__CURRENT__", &terms[1])
-        } else {
-            script().replace("__TERMS__", &format!("{terms:?}"))
+        .with_initialization_script(init_script)
+        .with_navigation_handler(move |url| {
+            if is_courses {
+                allowed_courses_url(&url)
+            } else {
+                allowed_portal_url(&url)
+            }
         })
-        .with_navigation_handler(|url| allowed_portal_url(&url))
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |request| {
             let uri = request.uri();
             if uri.scheme_str() == Some("https")
                 && uri.host() == Some(host)
-                && request.body().len() <= LIMIT
+                && request.body().len() <= ipc_limit
             {
                 let _ = proxy.send_event(request.into_body());
             }
@@ -138,7 +197,52 @@ fn main() {
             Event::UserEvent(body) if body == "hide" || body == "show" => {
                 window.set_visible(body == "show");
             }
+            Event::UserEvent(body) if is_courses && body == "wrong-account" => {
+                eprintln!("lumus-portal: wrong-account");
+                std::process::exit(1);
+            }
+            Event::UserEvent(body) if is_courses && body == "ready" => {
+                let cookies =
+                    match webview.cookies_for_url(&format!("https://{host}/mod/assign/view.php")) {
+                        Ok(list) => list,
+                        Err(error) => {
+                            eprintln!("lumus-portal: {error}");
+                            std::process::exit(1);
+                        }
+                    };
+                let exported: Vec<serde_json::Value> = cookies
+                    .into_iter()
+                    .map(|c| {
+                        serde_json::json!({
+                            "name": c.name(),
+                            "value": c.value(),
+                            "domain": c.domain(),
+                            "path": c.path(),
+                            "secure": c.secure().unwrap_or(false),
+                            "expires": c.expires_datetime().map(|dt| dt.unix_timestamp()),
+                        })
+                    })
+                    .collect();
+                let has_session = exported.iter().any(|c| {
+                    c["name"]
+                        .as_str()
+                        .is_some_and(|n| n.starts_with("MoodleSession"))
+                        && c["value"].as_str().is_some_and(|v| !v.is_empty())
+                });
+                if !has_session {
+                    eprintln!("lumus-portal: missing-session");
+                    std::process::exit(1);
+                }
+                let ok = serde_json::to_vec(&exported).ok().is_some_and(|bytes| {
+                    let mut out = std::io::stdout().lock();
+                    out.write_all(&bytes).and_then(|_| out.flush()).is_ok()
+                });
+                std::process::exit(if ok { 0 } else { 1 });
+            }
             Event::UserEvent(body) => {
+                if is_courses {
+                    return;
+                }
                 let mut out = std::io::stdout().lock();
                 let ok = out.write_all(body.as_bytes()).and_then(|_| out.flush());
                 std::process::exit(if ok.is_ok() { 0 } else { 1 });
@@ -192,5 +296,34 @@ mod tests {
         assert!(!super::allowed_portal_url(
             "http://www.google.com/recaptcha/a"
         ));
+    }
+
+    #[test]
+    fn courses_hosts_and_navigation_rules() {
+        assert_eq!(super::courses_host("fit"), Some("courses.fit.hcmus.edu.vn"));
+        assert_eq!(super::courses_host("hcmus"), Some("courses.hcmus.edu.vn"));
+        assert_eq!(
+            super::courses_host("ctda"),
+            Some("courses.ctda.hcmus.edu.vn")
+        );
+        assert_eq!(super::courses_host("evil"), None);
+        assert!(super::allowed_courses_url("about:blank"));
+        assert!(super::allowed_courses_url(
+            "https://courses.fit.hcmus.edu.vn/my/"
+        ));
+        assert!(super::allowed_courses_url(
+            "https://accounts.google.com/o/oauth2/v2/auth"
+        ));
+        assert!(super::allowed_courses_url(
+            "https://login.microsoftonline.com/common"
+        ));
+        assert!(!super::allowed_courses_url(
+            "http://courses.fit.hcmus.edu.vn/my/"
+        ));
+        assert!(!super::allowed_courses_url(
+            "https://user:pass@courses.fit.hcmus.edu.vn/"
+        ));
+        assert!(!super::allowed_courses_url("javascript:alert(1)"));
+        assert!(!super::allowed_courses_url("file:///etc/passwd"));
     }
 }

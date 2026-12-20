@@ -15,6 +15,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -70,6 +71,9 @@ class AndroidHost(context: Context) : Host {
     }
 
     override fun clearLogin(site: String): Boolean = prefs.edit().remove(site).commit()
+
+    override fun webCookies(url: String): String? =
+        runCatching { CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() } }.getOrNull()
 
     override fun notify(title: String, body: String, link: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&

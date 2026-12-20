@@ -9,6 +9,8 @@ pub trait Host: Send + Sync {
     fn read_login(&self, site: String) -> Option<String>;
     fn save_login(&self, site: String, token: String) -> bool;
     fn clear_login(&self, site: String) -> bool;
+    /// Cookies from the app's WebView CookieManager for an HTTPS Courses URL.
+    fn web_cookies(&self, url: String) -> Option<String>;
     /// `link` is the Courses link of one notice, or empty for a group.
     fn notify(&self, title: String, body: String, link: String) -> bool;
     /// The text layer of the first `pages` pages, each followed by a form feed; empty pages
@@ -67,6 +69,9 @@ pub fn save(site: Site, token: &str) -> Result<()> {
     } else {
         Err(STORE_ERROR)
     }
+}
+pub fn web_cookies(url: &str) -> Option<String> {
+    host().web_cookies(url.into())
 }
 // The app opens the login page in its own WebView and hands the callback to `finish_login`.
 pub fn browser(_site: Site) -> Result<String> {

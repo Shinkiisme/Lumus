@@ -7,6 +7,7 @@ use std::{fs, io::ErrorKind, path::Path};
 const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và thử lại.";
 
 static ACCOUNT_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(crate) static LOGIN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub(crate) fn epoch() -> u64 {
     ACCOUNT_EPOCH.load(std::sync::atomic::Ordering::Acquire)
@@ -125,7 +126,13 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
     ] {
         remove_file(&data.join(f))?;
     }
-    for d in ["materials", "school", "removed-tasks", "portal-webview"] {
+    for d in [
+        "materials",
+        "school",
+        "removed-tasks",
+        "portal-webview",
+        "courses-webview",
+    ] {
         remove_dir(&data.join(d))?;
     }
     for f in [
@@ -149,6 +156,7 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
 
 /// The in-memory copies of what was just deleted from disk.
 fn forget_memory() {
+    crate::submission::clear_all_web_sessions();
     crate::api::invalidate_agenda();
     crate::forget_metadata();
     crate::ui::subjects::mobile::forget();
@@ -173,6 +181,7 @@ fn sign_out_everywhere() -> Result<(), LumusError> {
 /// Keeps documents, personal tasks and saved news.
 #[uniffi::export]
 pub fn sign_out_all() -> Result<(), LumusError> {
+    let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     bump_epoch();
     let lock = retry_lock(reminders::lock)?;
     let _ = lock.set_len(0);
@@ -187,6 +196,7 @@ pub fn sign_out_all() -> Result<(), LumusError> {
 /// Signs out and wipes everything of the student's on this phone. The app is left as on first run.
 #[uniffi::export]
 pub fn sign_out_and_wipe() -> Result<(), LumusError> {
+    let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     bump_epoch();
     let lock = retry_lock(reminders::lock)?;
     let _ = lock.set_len(0);

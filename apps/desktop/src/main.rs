@@ -357,17 +357,21 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
     }
     if mode != "--token" {
         let token = login::browser(site)?;
-        verify_token(login::ws_token(&token))?;
+        verify_token(&token)?;
         login::save(site, &token)?;
         println!("Đã kiểm tra đăng nhập và lưu vào kho mật khẩu của máy.");
         return Ok(());
     }
     let token = rpassword::prompt_password("Token Web Services được cấp cho Lumus (nhập ẩn): ")
         .map_err(|_| "Cần terminal tương tác.")?;
-    if token.trim().is_empty() {
+    let token = token.trim();
+    if token.is_empty() {
         return Err("Chưa nhập token.");
     }
-    verify_token(token.trim())
+    if token.contains(':') || token.contains(char::is_whitespace) {
+        return Err("Chỉ nhập token Web Services, không dán cặp token.");
+    }
+    verify_token(token)
 }
 
 fn legacy_dir(dir: &std::path::Path) -> std::path::PathBuf {

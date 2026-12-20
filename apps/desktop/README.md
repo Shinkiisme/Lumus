@@ -169,11 +169,11 @@ Chọn **Mở trên Courses** nếu bài dùng tiện ích chưa hỗ trợ, t�
 
 Dùng `--preview` để thử màn soạn và duyệt bằng dữ liệu mẫu. Chế độ này không gửi bài.
 
-### Biểu mẫu FIT
+### Biểu mẫu FIT và cam kết trực tiếp
 
-Với bài dùng `fitnhom` (chọn cá nhân hoặc nhóm), bấm **Nộp bài** sẽ mở thẳng biểu mẫu trong trình duyệt, dùng phiên đăng nhập sẵn có của trình duyệt. Trên Courses, chọn **Em làm một mình** hoặc **Bài nhóm**, đính kèm bài và xác nhận cam kết. Với bài nhóm, tìm từng thành viên bằng MSSV hoặc họ tên. FIT có thể tải tệp lên ngay khi bạn chọn. Sau khi nộp, đồng bộ lại Lumus để cập nhật trạng thái.
+Với bài dùng `fitnhom` (chọn cá nhân hoặc nhóm) hoặc yêu cầu cam kết ngay khi lưu, Lumus đọc và gửi biểu mẫu ngay trong ứng dụng thông qua phiên web Courses đăng nhập trong cửa sổ WebView tích hợp (`lumus-portal`). Bạn chỉ cần đăng nhập phiên web khi chưa có phiên hoặc khi phiên hết hạn; sau đó chọn **Em làm một mình** hoặc **Bài nhóm** (tìm bạn cùng lớp không dấu), đính kèm bài, tích cam kết và xem lại trước khi nộp.
 
-Bài yêu cầu cam kết ngay khi lưu cũng làm trên Courses, qua nút **Mở biểu mẫu nộp bài**. Nếu AI đã chuẩn bị bài, Lumus không tự mở trình duyệt mà hiển thị tên tệp gợi ý và cho bạn sao chép nội dung trước. MCP trả trạng thái `requires_courses` cho các trường hợp này. Các bài dùng được API, kể cả HCMUS, giữ nguyên cách nộp.
+Nếu máy không có WebKitGTK 4.1 (Linux) / WebView2 (Windows), bạn đóng cửa sổ đăng nhập, hoặc biểu mẫu phía Courses thay đổi có trường chưa hỗ trợ, Lumus giữ nguyên phương án mở biểu mẫu trên trình duyệt (**Mở trên trình duyệt** / **Mở biểu mẫu nộp bài**). Nếu AI đã chuẩn bị bài, Lumus không tự mở trình duyệt mà hiển thị tên tệp gợi ý và cho bạn sao chép nội dung trước. MCP trả trạng thái `requires_courses` cho các trường hợp chưa mở được trực tiếp. Các bài dùng được API, kể cả HCMUS, giữ nguyên cách nộp.
 
 ## Google Calendar
 

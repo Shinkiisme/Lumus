@@ -1,13 +1,20 @@
 package io.lumus.android
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -15,14 +22,19 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.FitNhomChoice
@@ -114,7 +129,15 @@ fun SubmitEntry(d: Deadline, model: LumusModel, primary: Boolean = false) {
 
 sealed interface SubmitStep {
     data object Compose : SubmitStep
-    data class Review(val review: SubmitReview, val draft: Boolean, val added: List<SubmitPicked>) : SubmitStep
+    data class Review(
+        val review: SubmitReview,
+        val draft: Boolean,
+        val text: String,
+        val added: List<SubmitPicked>,
+        val removed: List<String>,
+        val fitnhomKind: FitNhomChoice?,
+        val fitnhomMembers: List<ULong>,
+    ) : SubmitStep
     data class Done(val outcome: SubmitOutcome) : SubmitStep
 }
 
@@ -138,15 +161,34 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
     val context = LocalContext.current
     val d = session.deadline
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !session.busy })
+    var webLoginInfo by remember(d.site, d.id) { mutableStateOf<SubmitInfo?>(null) }
 
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         model.addSubmitFiles(uris)
     }
 
+    BackHandler(enabled = session.step is SubmitStep.Review && !session.busy) {
+        model.backSubmitToCompose()
+    }
+
+    webLoginInfo?.let { loginInfo ->
+        CoursesWebLoginDialog(
+            info = loginInfo,
+            onDone = {
+                webLoginInfo = null
+                model.openSubmit(d)
+            },
+            onClose = { webLoginInfo = null },
+        )
+    }
+
     ModalBottomSheet(
-        onDismissRequest = { model.closeSubmit() },
+        onDismissRequest = {
+            if (session.step is SubmitStep.Review && !session.busy) model.backSubmitToCompose()
+            else model.closeSubmit()
+        },
         sheetState = state,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !session.busy),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !session.busy && session.step !is SubmitStep.Review),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         FadingColumn(
@@ -170,19 +212,21 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                     session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (info?.webUrl != null) Muted(
                         when {
-                            info.needsRelogin -> "Kết nối lại FIT một lần trong Cài đặt để chọn bài nhóm và nộp ngay trong Lumus, hoặc mở trên Courses."
+                            info.needsWebLogin -> "Đăng nhập phiên web Courses một lần ngay trong app để chọn cá nhân/nhóm và nộp bài, hoặc mở trên Courses."
                             info.fitnhom -> "Bài này chọn làm một mình hoặc theo nhóm và đọc cam kết trên Courses."
                             else -> "Bài này dùng biểu mẫu chưa hỗ trợ trong Lumus."
                         },
                     )
                     val url = info?.webUrl ?: d.page
-                    if (info != null || session.error != null) {
+                    if (info?.needsWebLogin == true) {
+                        LButton("Đăng nhập phiên web Courses", { webLoginInfo = info }, Modifier.fillMaxWidth())
+                        if (url.isNotEmpty()) TextButton({ openLink(context, url) }, Modifier.fillMaxWidth()) { Text("Mở trên Courses") }
+                    } else if (info != null || session.error != null) {
                         if (url.isNotEmpty()) LButton("Mở trên Courses", { openLink(context, url) }, Modifier.fillMaxWidth(), leading = icon("open"))
                     }
                 }
                 session.step is SubmitStep.Review -> ReviewStep(
-                    info, session.step, session.removed, session.fitnhomKind, session.fitnhomMembers,
-                    session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
+                    info, session.step, session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
                 )
                 else -> ComposeStep(
                     info, session.text, model::setSubmitText, session.picked, session.removed,
@@ -198,6 +242,112 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                     open = { openLink(context, d.page) },
                     hasPage = d.page.isNotEmpty(),
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun CoursesWebLoginDialog(info: SubmitInfo, onDone: () -> Unit, onClose: () -> Unit) {
+    var finished by remember { mutableStateOf(false) }
+    var wrongAccount by remember { mutableStateOf(false) }
+    var reloadKey by remember { mutableStateOf(0) }
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    title = { Text("Phiên web Courses") },
+                    navigationIcon = { IconButton(onClick = onClose) { Icon(icon("close"), "Đóng") } },
+                )
+            },
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                if (wrongAccount) {
+                    Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Phiên web đang đăng nhập tài khoản khác với tài khoản trong Lumus. Hãy đăng xuất và đăng nhập đúng tài khoản.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        LButton(
+                            "Xoá phiên web và thử lại",
+                            {
+                                val mgr = CookieManager.getInstance()
+                                mgr.getCookie(info.siteUrl)?.split(';')?.forEach { pair ->
+                                    val name = pair.substringBefore('=').trim()
+                                    if (name.isNotEmpty()) {
+                                        mgr.setCookie(info.siteUrl, "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/")
+                                    }
+                                }
+                                mgr.flush()
+                                wrongAccount = false
+                                finished = false
+                                reloadKey++
+                            },
+                            Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                androidx.compose.runtime.key(reloadKey) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { context ->
+                            WebView(context).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
+                                        !req.url.toString().startsWith("https://")
+
+                                    override fun onPageFinished(view: WebView, url: String) {
+                                        if (finished || !url.startsWith(info.siteUrl)) return
+                                        val js = """
+                                            (() => {
+                                              const attr = document.querySelector('[data-userid]')?.dataset?.userid;
+                                              if (attr && /^\d+$/.test(attr) && attr !== '0' && attr !== '1') return attr;
+                                              for (const a of document.querySelectorAll('a[href*="user/profile.php"]')) {
+                                                const m = a.href.match(/[?&]id=(\d+)/);
+                                                if (m && m[1] !== '0' && m[1] !== '1') return m[1];
+                                              }
+                                              return '';
+                                            })();
+                                        """.trimIndent()
+                                        view.evaluateJavascript(js) { raw ->
+                                            if (finished) return@evaluateJavascript
+                                            val uid = raw?.trim('"').orEmpty()
+                                            if (uid.isEmpty()) return@evaluateJavascript
+                                            if (uid == info.account.toString()) {
+                                                val cookies = CookieManager.getInstance()
+                                                cookies.flush()
+                                                val hasSession = cookies.getCookie("${info.siteUrl}/mod/assign/view.php")
+                                                    .orEmpty()
+                                                    .contains("MoodleSession")
+                                                if (hasSession) {
+                                                    finished = true
+                                                    onDone()
+                                                }
+                                            } else {
+                                                wrongAccount = true
+                                            }
+                                        }
+                                    }
+                                }
+                                loadUrl("${info.siteUrl}/my/")
+                            }
+                        },
+                        onRelease = { view ->
+                            view.stopLoading()
+                            view.destroy()
+                        },
+                    )
+                }
             }
         }
     }
@@ -221,7 +371,7 @@ private fun ComposeStep(
     info.fitnhomInfo?.let { fit ->
         FitNhomPicker(fit, fitnhomKind, fitnhomMembers, fitnhomQuery, busy, onFitNhomKind, onFitNhomQuery, onFitNhomToggle)
     }
-    if (info.allowText) OutlinedTextField(text, onText, Modifier.fillMaxWidth(), label = { Text("Nội dung") }, minLines = 4)
+    if (info.allowText) OutlinedTextField(text, onText, Modifier.fillMaxWidth(), label = { Text("Nội dung") }, minLines = 4, enabled = !busy)
     if (info.files.isNotEmpty() || picked.isNotEmpty()) {
         Group {
             info.files.forEachIndexed { i, name ->
@@ -238,7 +388,7 @@ private fun ComposeStep(
                         overflow = TextOverflow.Ellipsis,
                         color = if (gone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
-                    TextButton({ onToggleRemove(name) }) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
+                    TextButton({ onToggleRemove(name) }, enabled = !busy) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
                 }
             }
             picked.forEachIndexed { i, p ->
@@ -248,7 +398,7 @@ private fun ComposeStep(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("${p.name} (mới)", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    TextButton({ onRemovePicked(p) }) { Text("Bỏ") }
+                    TextButton({ onRemovePicked(p) }, enabled = !busy) { Text("Bỏ") }
                 }
             }
         }
@@ -321,19 +471,35 @@ private fun FitNhomPicker(
             enabled = !busy,
         )
         val key = searchKey(query)
-        val filtered = fit.options.filter { key.isEmpty() || key in searchKey(it.label) }
-        val shown = filtered.take(10)
+        var showAll by remember(query) { mutableStateOf(false) }
+        val filtered = fit.options
+            .mapIndexedNotNull { idx, m ->
+                val norm = searchKey(m.label)
+                val rank = when {
+                    key.isEmpty() -> 0
+                    norm.startsWith(key) -> 3
+                    norm.split(' ', '-', '–', '_').any { it.startsWith(key) } -> 2
+                    key in norm -> 1
+                    else -> return@mapIndexedNotNull null
+                }
+                Triple(rank, idx, m)
+            }
+            .sortedWith(compareByDescending<Triple<Int, Int, uniffi.lumus_core.FitNhomOption>> { it.first }.thenBy { it.second })
+            .map { it.third }
+        val shown = if (showAll) filtered else filtered.take(10)
         if (shown.isEmpty()) {
             Muted("Không tìm thấy bạn cùng lớp phù hợp.", small = true)
         } else {
             Group {
                 shown.forEachIndexed { i, m ->
                     if (i > 0) Hairline(start = Gutter)
-                    Confirm(m.label, m.id in members) { onToggle(m.id) }
+                    Confirm(m.label, m.id in members, enabled = !busy) { onToggle(m.id) }
                 }
             }
             if (filtered.size > shown.size) {
-                Muted("Còn ${filtered.size - shown.size} bạn khác. Gõ tên hoặc MSSV để lọc thêm.", small = true)
+                TextButton({ showAll = true }, enabled = !busy) {
+                    Text("Hiện tất cả (${filtered.size})")
+                }
             }
         }
     }
@@ -347,8 +513,7 @@ private fun fitnhomSummary(fit: FitNhomInfo, kind: FitNhomChoice?, members: List
 
 @Composable
 private fun ReviewStep(
-    info: SubmitInfo, s: SubmitStep.Review, removed: List<String>,
-    fitnhomKind: FitNhomChoice?, fitnhomMembers: List<ULong>,
+    info: SubmitInfo, s: SubmitStep.Review,
     error: String?, busy: Boolean, back: () -> Unit, send: (SubmitConsent) -> Unit,
 ) {
     val overwrites = s.review.overwrites()
@@ -359,8 +524,8 @@ private fun ReviewStep(
     var statement by remember { mutableStateOf(false) }
     Text(if (s.draft) "Xem lại trước khi lưu nháp" else "Xem lại trước khi nộp", style = MaterialTheme.typography.titleMedium)
     info.fitnhomInfo?.let { fit ->
-        val normNew = if (fitnhomKind == FitNhomChoice.GROUP) fitnhomMembers.distinct().sorted() else emptyList()
-        val changed = fitnhomKind != fit.selectedKind || normNew != fit.selectedMembers.distinct().sorted()
+        val normNew = if (s.fitnhomKind == FitNhomChoice.GROUP) s.fitnhomMembers.distinct().sorted() else emptyList()
+        val changed = s.fitnhomKind != fit.selectedKind || normNew != fit.selectedMembers.distinct().sorted()
         Group {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Thành viên nhóm", style = MaterialTheme.typography.labelLarge)
@@ -370,25 +535,42 @@ private fun ReviewStep(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Text(fitnhomSummary(fit, fitnhomKind, normNew))
+                Text(fitnhomSummary(fit, s.fitnhomKind, normNew))
             }
         }
     }
-    val kept = info.files.filter { it !in removed }
-    if (kept.isNotEmpty() || s.added.isNotEmpty() || removed.isNotEmpty()) {
+    val kept = info.files.filter { it !in s.removed }
+    if (kept.isNotEmpty() || s.added.isNotEmpty() || s.removed.isNotEmpty()) {
         Group {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 kept.forEach { Text("Giữ: $it") }
                 s.added.forEachIndexed { i, p -> Text("Thêm: ${p.name}" + sizes.getOrNull(i)?.let { " (${mib(it.toLong())})" }.orEmpty()) }
-                removed.forEach { Text("Bỏ: $it", color = MaterialTheme.colorScheme.error) }
+                s.removed.forEach { Text("Bỏ: $it", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+    val oldText = info.text
+    if (oldText != null && oldText != s.text || s.text.isNotEmpty()) {
+        Group {
+            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (oldText != null && oldText != s.text) {
+                    Text("Nội dung cũ (sẽ thay thế)", color = MaterialTheme.colorScheme.error)
+                    Muted(oldText)
+                }
+                if (s.text.isNotEmpty()) {
+                    Text(if (oldText == s.text) "Giữ nguyên nội dung" else "Nội dung mới", style = MaterialTheme.typography.labelLarge)
+                    Text(s.text)
+                } else if (oldText != null) {
+                    Text("Sẽ bỏ phần văn bản.", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }
     info.statement?.let { Muted(it) }
-    Confirm("Tôi đã xem lại và muốn ${if (s.draft) "lưu nháp" else "nộp bài"}.", sure) { sure = it }
-    if (overwrites) Confirm("Thay nội dung đã lưu trên Courses.", overwrite) { overwrite = it }
-    if (info.group) Confirm("Đây là bài nhóm, thay đổi áp dụng cho cả nhóm.", group) { group = it }
-    if (info.statement != null) Confirm("Tôi đồng ý với cam kết ở trên.", statement) { statement = it }
+    Confirm("Tôi đã xem lại và muốn ${if (s.draft) "lưu nháp" else "nộp bài"}.", sure, enabled = !busy) { sure = it }
+    if (overwrites) Confirm("Thay nội dung đã lưu trên Courses.", overwrite, enabled = !busy) { overwrite = it }
+    if (info.group) Confirm("Đây là bài nhóm, thay đổi áp dụng cho cả nhóm.", group, enabled = !busy) { group = it }
+    if (info.statement != null) Confirm("Tôi đồng ý với cam kết ở trên.", statement, enabled = !busy) { statement = it }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     val ready = sure && (overwrite || !overwrites) && (group || !info.group) && (statement || info.statement == null)
     LButton(if (s.draft) "Lưu nháp" else "Nộp bài", { send(SubmitConsent(sure, group, overwrite, statement)) },
@@ -397,12 +579,12 @@ private fun ReviewStep(
 }
 
 @Composable
-private fun Confirm(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Confirm(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked, null)
+        Checkbox(checked, null, enabled = enabled)
         Text(label, Modifier.padding(start = 8.dp))
     }
 }

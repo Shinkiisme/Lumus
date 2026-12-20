@@ -4,7 +4,11 @@ use std::{borrow::Cow, path::PathBuf, sync::Arc};
 // Explicit path: Android includes this file with #[path], which looks beside it.
 #[path = "submission/moodle.rs"]
 mod moodle;
-pub use moodle::inspect;
+#[cfg(lumus_mobile)]
+pub use moodle::clear_all_web_sessions;
+#[cfg(not(lumus_mobile))]
+pub use moodle::web_login;
+pub use moodle::{clear_web_session, inspect};
 #[cfg(lumus_mobile)]
 #[path = "../../android/core/src/book/submit.rs"]
 pub(crate) mod mobile;
@@ -33,14 +37,14 @@ pub struct FitNhom {
 pub struct WebForm {
     pub url: String,
     pub fitnhom: bool,
-    pub needs_relogin: bool,
+    pub needs_web_login: bool,
 }
 #[derive(Clone, Debug)]
 struct WebPost {
     cmid: u64,
     action_url: String,
     sesskey: String,
-    lastmodified: String,
+    lastmodified: i64,
     expanded: Option<String>,
     form_draft_itemid: Option<u64>,
     onlinetext_itemid: Option<u64>,
@@ -49,10 +53,11 @@ struct WebPost {
     submit_label: String,
 }
 impl PartialEq for WebPost {
-    // Moodle regenerates draft itemids, sesskey and lastmodified on each GET editsubmission.
+    // Only ephemeral per-GET tokens are ignored; lastmodified guards against concurrent saves.
     fn eq(&self, other: &Self) -> bool {
         self.cmid == other.cmid
             && self.action_url == other.action_url
+            && self.lastmodified == other.lastmodified
             && self.has_statement == other.has_statement
             && self.has_fitnhom == other.has_fitnhom
     }
@@ -488,7 +493,7 @@ trait Courses {
     fn inspect(&self) -> Result<Snapshot>;
     fn download(&self, meta: &Remote) -> Result<Vec<u8>>;
     fn upload(&self, item: u64, name: &str, b: &[u8]) -> Result<u64>;
-    fn save(&self, r: &Review, item: u64) -> Result<()>;
+    fn save(&self, r: &Review, item: u64, valid: &dyn Fn() -> bool) -> Result<()>;
     fn submit(&self, statement: bool) -> Result<()>;
 }
 fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
@@ -531,9 +536,12 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
             && current.files.len() == hashes.len()
             && current.text.as_deref().unwrap_or("").trim() == d.text.trim()
             && (s.fitnhom.is_none()
-                || current.fitnhom.as_ref().is_none_or(|f| {
-                    f.selected_kind == d.fitnhom_kind && f.selected_members == d.fitnhom_members
-                }))
+                || match &current.fitnhom {
+                    Some(f) => {
+                        f.selected_kind == d.fitnhom_kind && f.selected_members == d.fitnhom_members
+                    }
+                    None => !current.edit && current.status == Status::Submitted,
+                })
     };
     let matches = |current: &Snapshot| {
         matches_meta(current)
@@ -562,7 +570,7 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
         if api.inspect().as_ref() != Ok(s) || !valid() {
             return error("Bài vừa thay đổi hoặc bạn không còn quyền nộp. Bài chưa được lưu.");
         }
-        let saved = api.save(r, item);
+        let saved = api.save(r, item, valid);
         let Ok(current) = api.inspect() else {
             return error(
                 "Không chắc bài đã được lưu chưa. Hãy mở bài trên Courses để xem trước khi nộp lại.",
@@ -652,7 +660,8 @@ mod tests {
         fn download(&self, _: &Remote) -> Result<Vec<u8>> {
             panic!("unexpected download")
         }
-        fn save(&self, r: &Review, _: u64) -> Result<()> {
+        fn save(&self, r: &Review, _: u64, valid: &dyn Fn() -> bool) -> Result<()> {
+            assert!(valid());
             self.writes.set(self.writes.get() + 1);
             let mut now = self.state.borrow_mut();
             now.status = if now.draft_enabled {
@@ -664,6 +673,9 @@ mod tests {
             if let Some(f) = now.fitnhom.as_mut() {
                 if self.lock_after_save {
                     now.fitnhom = None;
+                    now.edit = false;
+                    now.submit = false;
+                    now.web_editable = false;
                 } else if !self.mismatch_fitnhom {
                     f.selected_kind = r.draft.fitnhom_kind;
                     f.selected_members = r.draft.fitnhom_members.clone();
@@ -930,19 +942,46 @@ mod tests {
         mismatch.mismatch_fitnhom = true;
         assert!(run(&mismatch, &change_only, &|| true).status.is_none());
 
-        // Post-submit lock (current.fitnhom == None) passes when status/text/files match.
+        // Post-submit lock (current.fitnhom == None, edit == false, Submitted) passes when text/files match.
         let mut locked = Fake::new(&s);
         locked.lock_after_save = true;
         assert_eq!(run(&locked, &r, &|| true).status, Some(Status::Submitted));
 
-        // WebPost equality ignores ephemeral form fields.
+        // Disappearing fitnhom metadata on a still-editable submission must fail verification.
+        struct DropEditableFitnhom(RefCell<Snapshot>);
+        impl Courses for DropEditableFitnhom {
+            fn inspect(&self) -> Result<Snapshot> {
+                Ok(self.0.borrow().clone())
+            }
+            fn download(&self, _: &Remote) -> Result<Vec<u8>> {
+                panic!("unexpected download")
+            }
+            fn upload(&self, _: u64, _: &str, _: &[u8]) -> Result<u64> {
+                panic!("unexpected upload")
+            }
+            fn save(&self, r: &Review, _: u64, _: &dyn Fn() -> bool) -> Result<()> {
+                let mut now = self.0.borrow_mut();
+                now.status = Status::Submitted;
+                now.text = Some(r.draft.text.clone());
+                now.fitnhom = None;
+                now.edit = true;
+                Ok(())
+            }
+            fn submit(&self, _: bool) -> Result<()> {
+                panic!("unexpected submit")
+            }
+        }
+        let dropped = DropEditableFitnhom(RefCell::new(s.clone()));
+        assert!(run(&dropped, &r, &|| true).status.is_none());
+
+        // WebPost equality ignores ephemeral form tokens, but MUST detect lastmodified changes.
         let mut a = sample();
         let mut b = sample();
         a.web_post = Some(WebPost {
             cmid: 42,
             action_url: "https://courses.fit.hcmus.edu.vn/mod/assign/view.php".into(),
             sesskey: "k1".into(),
-            lastmodified: "100".into(),
+            lastmodified: 100,
             expanded: Some("1".into()),
             form_draft_itemid: Some(111),
             onlinetext_itemid: Some(222),
@@ -954,7 +993,7 @@ mod tests {
             cmid: 42,
             action_url: "https://courses.fit.hcmus.edu.vn/mod/assign/view.php".into(),
             sesskey: "k2".into(),
-            lastmodified: "999".into(),
+            lastmodified: 100,
             expanded: None,
             form_draft_itemid: Some(333),
             onlinetext_itemid: Some(444),
@@ -963,5 +1002,7 @@ mod tests {
             submit_label: "Lưu những thay đổi".into(),
         });
         assert_eq!(a, b);
+        b.web_post.as_mut().unwrap().lastmodified = 999;
+        assert_ne!(a, b);
     }
 }

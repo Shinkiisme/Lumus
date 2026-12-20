@@ -245,11 +245,18 @@ pub fn begin_login(site_key: String) -> Result<LoginRequest> {
 #[uniffi::export]
 pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<()> {
     let site = site(&site_key)?;
+    let ep = crate::account::epoch();
     let token = login::callback(&uri, site.scheme, &expected)
         .ok_or("Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
-    let info = crate::request(site, &client()?, login::ws_token(&token), INFO, None)?;
+    let info = crate::request(site, &client()?, &token, INFO, None)?;
     check(&info)?;
     crate::account(&info)?;
+    let _login = crate::account::LOGIN_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if crate::account::epoch() != ep {
+        return Err("Phiên đăng nhập đã bị huỷ.".into());
+    }
     crate::account::bump_epoch();
     login::save(site, &token)?;
     let _ = fs::remove_file(platform::data_dir().join("last-check"));
@@ -257,7 +264,6 @@ pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<(
     crate::forget_metadata();
     crate::ui::exams::mobile::forget();
     crate::ui::news::mobile::forget();
-    crate::ui::exams::mobile::forget();
     crate::ui::subjects::mobile::forget();
     Ok(())
 }
@@ -265,6 +271,9 @@ pub fn finish_login(site_key: String, uri: String, expected: String) -> Result<(
 #[uniffi::export]
 pub fn logout(site_key: String) -> Result<()> {
     let s = site(&site_key)?;
+    let _login = crate::account::LOGIN_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     crate::account::bump_epoch();
     login::logout(s)?;
     invalidate_agenda();
@@ -439,13 +448,27 @@ fn cache_path() -> PathBuf {
     platform::data_dir().join("agenda.json")
 }
 
-pub(crate) fn update_cached_statuses(site: Site, updates: &[(u64, Status)]) {
-    if updates.is_empty() {
-        return;
-    }
+type StatusGen = (u64, std::collections::BTreeMap<(Site, u64), u64>);
+static STATUS_GEN: std::sync::Mutex<StatusGen> =
+    std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
+
+pub(crate) fn commit_submitted_status(site: Site, id: u64, status: Status) {
     let _guard = crate::reminders::AGENDA_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    {
+        let mut st = STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner());
+        st.0 += 1;
+        let seq = st.0;
+        st.1.insert((site, id), seq);
+    }
+    write_cached_statuses(site, &[(id, status)]);
+}
+
+fn write_cached_statuses(site: Site, updates: &[(u64, Status)]) {
+    if updates.is_empty() {
+        return;
+    }
     if let Some((synced, mut items)) = fs::read(cache_path())
         .ok()
         .and_then(|bytes| agenda::unpack(&bytes))
@@ -565,12 +588,33 @@ pub struct StatusUpdate {
 pub fn statuses(site_key: String, ids: Vec<StatusRequest>) -> Result<Vec<StatusUpdate>> {
     let site = site(&site_key)?;
     let ep = crate::account::epoch();
+    let before: std::collections::BTreeMap<u64, u64> = {
+        let st = STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner());
+        ids.iter()
+            .map(|r| (r.id, st.1.get(&(site, r.id)).copied().unwrap_or(0)))
+            .collect()
+    };
     let ids = ids.into_iter().map(|r| (r.id, r.team)).collect();
     let updates = agenda::statuses(site, ids)?;
-    if crate::account::epoch() == ep {
-        update_cached_statuses(site, &updates);
-    }
-    Ok(updates
+    let fresh: Vec<(u64, Status)> = {
+        let _guard = crate::reminders::AGENDA_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if crate::account::epoch() != ep {
+            return Ok(vec![]);
+        }
+        let st = STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner());
+        let kept: Vec<(u64, Status)> = updates
+            .into_iter()
+            .filter(|(id, _)| {
+                st.1.get(&(site, *id)).copied().unwrap_or(0) == before.get(id).copied().unwrap_or(0)
+            })
+            .collect();
+        drop(st);
+        write_cached_statuses(site, &kept);
+        kept
+    };
+    Ok(fresh
         .into_iter()
         .map(|(id, s)| StatusUpdate {
             id,
@@ -654,6 +698,9 @@ mod tests {
         fn clear_login(&self, site: String) -> bool {
             self.0.lock().unwrap().retain(|(s, _)| *s != site);
             true
+        }
+        fn web_cookies(&self, _: String) -> Option<String> {
+            None
         }
         fn notify(&self, _: String, _: String, _: String) -> bool {
             true

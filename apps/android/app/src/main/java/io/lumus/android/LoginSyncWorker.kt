@@ -322,7 +322,13 @@ class LoginSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             coordinator.finishFailed(siteKey, id, siteName, e.message ?: "Không đăng nhập được Courses $siteName.")
             return@withContext Result.failure()
         }
+        if (coordinator.store.get(siteKey)?.id != id) {
+            return@withContext Result.success()
+        }
         coordinator.markAuthenticated(siteKey, id, siteName)
+        if (coordinator.store.get(siteKey)?.id != id) {
+            return@withContext Result.success()
+        }
         val loaded = try {
             deadlines()
         } catch (e: LumusException) {

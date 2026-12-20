@@ -94,9 +94,16 @@ fn purge_inner(choice: Choice) -> Result<()> {
     let config = platform::config_dir();
     let mut failed = false;
     for site in SITES.into_iter().filter(|s| choice.includes(*s)) {
+        crate::submission::clear_web_session(site);
         failed |= platform::logout(site).is_err();
         if choice == Choice::Clear {
             failed |= subjects::clear(site).is_err();
+        }
+        match fs::remove_dir_all(data.join("courses-webview").join(site.key)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                failed = true;
+            }
+            _ => {}
         }
     }
     const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và thử lại.";
@@ -125,10 +132,12 @@ fn purge_inner(choice: Choice) -> Result<()> {
         clear(data.join("portal.json"))?;
         clear(data.join("portal-tcta.json"))?;
         clear(data.join("portal-apcs.json"))?;
-        // The Portal window's own browser profile, with its sign-in.
-        match fs::remove_dir_all(data.join("portal-webview")) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
-            _ => {}
+        // The Portal and Courses WebView profiles, with their sign-ins.
+        for dir in ["portal-webview", "courses-webview"] {
+            match fs::remove_dir_all(data.join(dir)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(ERROR),
+                _ => {}
+            }
         }
     }
     for file in ["notices.json", "pinned.json"] {
