@@ -60,9 +60,9 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - **Thông báo** hiển thị loại tin, nguồn nếu có và tiêu đề. Mở từng tin để đọc nội dung.
-            - Trong **Hôm nay** và **Deadline**, bấm vòng tròn dưới giờ học hoặc hạn nộp để đánh dấu hoàn thành. **Đã xong** hiển thị số mục và cho phép hoàn tác những mục bạn tự đánh dấu. Bạn vẫn cần nộp bài trên Courses.
-            - Khi có bản mới, biểu tượng **Cài đặt** có chấm báo. Mở **Cài đặt → Cập nhật** để xem phiên bản hoặc tự kiểm tra ngay cả khi đã tắt kiểm tra tự động.
+            - **Liên kết trên Courses** giữ đúng vị trí trong mô tả bài tập, bài kiểm tra và bài đăng diễn đàn. Bạn có thể bấm trực tiếp vào chữ hoặc URL được gắn liên kết, kể cả khi nhiều liên kết trùng tên.
+            - **Tệp và liên kết** nằm dưới mô tả bài tập. Các dấu đầu dòng trong thông báo đã lưu hiển thị cùng dòng với nội dung.
+            - Sau khi cập nhật, bấm **Làm mới** để lấy lại liên kết trong bài tập đã đồng bộ trước đây. Thông báo cũ có thể thiếu liên kết nếu bản trước chỉ lưu văn bản.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 

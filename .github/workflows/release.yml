@@ -96,9 +96,9 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - **Thông báo** hiển thị loại tin, nguồn nếu có và tiêu đề. Mở từng tin để đọc nội dung.
-            - Trong **Hôm nay** và **Deadline**, bấm vòng tròn trước cột giờ để đánh dấu hoàn thành. **Đã xong** hiển thị số mục và cho phép hoàn tác những mục bạn tự đánh dấu. Bạn vẫn cần nộp bài trên Courses.
-            - Khi có bản mới, biểu tượng **Cài đặt** có chấm báo. Mở **Cài đặt → Cập nhật** để xem phiên bản hoặc tự kiểm tra ngay cả khi đã tắt kiểm tra tự động.
+            - **Liên kết trên Courses** giữ đúng vị trí trong mô tả bài tập, bài kiểm tra và bài đăng diễn đàn. Bạn có thể bấm trực tiếp vào chữ hoặc URL được gắn liên kết, kể cả khi nhiều liên kết trùng tên.
+            - **Tệp và liên kết** nằm dưới mô tả bài tập. Các dấu đầu dòng trong thông báo đã lưu hiển thị cùng dòng với nội dung.
+            - Sau khi cập nhật, bấm **Làm mới** để lấy lại liên kết trong bài tập đã đồng bộ trước đây. Thông báo cũ có thể thiếu liên kết nếu bản trước chỉ lưu văn bản.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
