@@ -11,6 +11,10 @@ test -n "$id"
 gpg --batch --list-secret-keys "$id" >/dev/null
 mkdir "$2"
 touch "$2/.nojekyll"
+# Vercel reads its project config from site/ on the pushed branch.
+# Publish this with every Pages snapshot so Flatpak pushes skip previews.
+mkdir "$2/site"
+printf '%s\n' '{"git":{"deploymentEnabled":{"gh-pages":false}}}' >"$2/site/vercel.json"
 repo=$2/flatpak
 ostree init --repo="$repo" --mode=archive
 flatpak build-import-bundle --gpg-sign="$id" "$repo" "$1"
