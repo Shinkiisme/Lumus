@@ -903,6 +903,54 @@ fn summary(batch: &[Notice]) -> Option<(String, String)> {
     }
 }
 
+// Anchor notification history to the profile, never to the updated executable.
+static INSTALLED: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+
+#[cfg(lumus_mobile)]
+pub(crate) fn set_installed(at: i64) {
+    let _ = INSTALLED.set(at);
+}
+
+fn installed() -> i64 {
+    *INSTALLED.get_or_init(|| {
+        let dir = data_dir();
+        let path = dir.join("notification-start");
+        if let Ok(text) = fs::read_to_string(&path)
+            && let Ok(at) = text.trim().parse::<i64>()
+            && at > 0
+        {
+            return at;
+        }
+        // Existing profiles predate this marker. Use their birth time where available.
+        let now = Local::now().timestamp();
+        // Inno keeps the same installation directory across in-place upgrades.
+        #[cfg(windows)]
+        let installed_dir = std::env::var_os("LOCALAPPDATA")
+            .map(|root| std::path::PathBuf::from(root).join(r"Programs\Lumus"))
+            .filter(|path| path.join("Lumus.exe").is_file());
+        #[cfg(not(windows))]
+        let installed_dir: Option<std::path::PathBuf> = None;
+        let at = [dir.clone(), crate::platform::config_dir()]
+            .into_iter()
+            .chain(installed_dir)
+            .filter_map(|d| fs::metadata(d).ok()?.created().ok())
+            .map(|t| chrono::DateTime::<chrono::Utc>::from(t).timestamp())
+            .filter(|&at| at > 0 && at <= now)
+            .min()
+            .unwrap_or(now);
+        if fs::create_dir_all(&dir).is_ok() {
+            let _ = save(&path, at.to_string().as_bytes());
+        }
+        at
+    })
+}
+
+fn retain_since(list: &mut Vec<Notice>, start: i64) {
+    let day =
+        chrono::DateTime::from_timestamp(start, 0).map(|t| t.with_timezone(&Local).date_naive());
+    list.retain(|n| n.0 >= start && (n.1 != "Tin trường" || notice_day(n) >= day));
+}
+
 // Keep the original timestamp for notice IDs, read state and pins.
 pub(crate) fn notice_day(n: &Notice) -> Option<chrono::NaiveDate> {
     if n.1 == "Tin trường"
@@ -944,6 +992,7 @@ pub fn recent() -> Vec<Notice> {
 
 pub(crate) fn try_recent() -> Result<Vec<Notice>> {
     let mut list = try_read_notices(&data_dir().join("notices.json"))?;
+    retain_since(&mut list, installed());
     newest_first(&mut list);
     Ok(list)
 }
@@ -1144,6 +1193,8 @@ fn run_with(force: bool) -> Result<()> {
         merge_agenda(&dir, pending.courses);
     }
     // State is saved only after the popup, so a failed one is retried next run.
+    retain_since(&mut pending.notices, installed());
+    retain_since(&mut pending.silent, installed());
     newest_first(&mut pending.notices);
     if let Some((title, body)) = summary(&pending.notices) {
         // A single item opens itself; a group opens the notification list.
@@ -1301,7 +1352,7 @@ impl Pending {
 pub(crate) const FORUM_NEW: &str = "Bài mới trên diễn đàn";
 pub(crate) const FORUM_EDIT: &str = "Bài diễn đàn đã chỉnh sửa";
 
-// A zero cutoff includes everything returned for active courses on first connection.
+// Legacy histories can have a zero cutoff. Clamp them to the installation below.
 // Older installations stored only the IDs. Establish their baseline without replaying them.
 type ForumHistory = BTreeMap<u64, String>;
 fn forum_history(bytes: &[u8]) -> Result<(i64, ForumHistory)> {
@@ -1364,6 +1415,8 @@ fn forums(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (0, ForumHistory::new()),
         Err(_) => return Err(STATE_ERROR),
     };
+    // fresh() uses a strict comparison. Keep posts created in the install second.
+    let since = since.max(installed().saturating_sub(1));
     let forums = forums?;
     let active: Vec<&Value> = forums
         .as_array()
@@ -1837,6 +1890,42 @@ mod tests {
                 .unwrap()
                 .1
                 .starts_with("Tin trường: Bài 03/12/2026")
+        );
+    }
+
+    #[test]
+    fn pre_install_notices_are_excluded_even_when_news_arrives_late() {
+        let start = chrono::DateTime::parse_from_rfc3339("2026-12-20T10:00:00+07:00")
+            .unwrap()
+            .timestamp();
+        let mut notices: Vec<Notice> = vec![
+            (
+                start + 1,
+                "Tin trường".into(),
+                "Tin cũ\nHọc vụ · 07/11/2026".into(),
+                "".into(),
+                "".into(),
+            ),
+            (
+                start - 1,
+                FORUM_NEW.into(),
+                "Cũ".into(),
+                "".into(),
+                "".into(),
+            ),
+            (start, FORUM_NEW.into(), "Mới".into(), "".into(), "".into()),
+            (
+                start + 1,
+                FORUM_EDIT.into(),
+                "Đã sửa".into(),
+                "".into(),
+                "".into(),
+            ),
+        ];
+        retain_since(&mut notices, start);
+        assert_eq!(
+            notices.iter().map(|n| n.2.as_str()).collect::<Vec<_>>(),
+            ["Mới", "Đã sửa"]
         );
     }
 

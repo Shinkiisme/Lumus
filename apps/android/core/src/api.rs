@@ -25,7 +25,13 @@ impl From<&'static str> for LumusError {
 type Result<T> = std::result::Result<T, LumusError>;
 
 #[uniffi::export]
-pub fn init(config_dir: String, data_dir: String, host: Arc<dyn platform::Host>) {
+pub fn init(
+    config_dir: String,
+    data_dir: String,
+    host: Arc<dyn platform::Host>,
+    installed_at: i64,
+) {
+    crate::reminders::set_installed(installed_at);
     platform::init(PathBuf::from(config_dir), PathBuf::from(data_dir), host);
     std::thread::spawn(crate::academic::refresh);
 }
@@ -687,6 +693,7 @@ mod tests {
             dir.join("config").display().to_string(),
             dir.join("data").display().to_string(),
             Arc::new(Fake(Mutex::new(vec![]))),
+            1,
         );
         assert!(!studies().ready);
         assert!(save_studies("cntt".into(), None, Some("bogus".into())).is_err());

@@ -179,7 +179,7 @@ class AgendaTest {
     }
     @Test fun schoolNewsUsesPublicationDateWithinEachPinGroup() {
         val posts = listOf("07/11/2026", "30/11/2026", "03/12/2026").map {
-            uniffi.lumus_core.NoticeInfo(1800000000L, "Tin trường", "Bài đăng\nHọc vụ · $it", "", "")
+            uniffi.lumus_core.NoticeInfo(1800000000L, "Tin trường", "Bài đăng\nHọc vụ, $it", "", "")
         }
         assertEquals(posts.reversed(), posts.sortedWith(noticeOrder(emptySet())))
         assertEquals(listOf(posts[0], posts[2], posts[1]), posts.sortedWith(noticeOrder(setOf(posts[0]))))

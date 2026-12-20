@@ -67,6 +67,7 @@ class LumusApp : Application() {
             filesDir.resolve("config").path,
             filesDir.resolve("data").path,
             AndroidHost(this),
+            packageManager.getPackageInfo(packageName, 0).firstInstallTime / 1000L,
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH),

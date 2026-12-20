@@ -12,7 +12,7 @@ private val publicationDate = DateTimeFormatter.ofPattern("dd/MM/uuuu").withReso
 
 internal fun NoticeInfo.schoolDate(): LocalDate? {
     if (kind != "Tin trường") return null
-    return runCatching { LocalDate.parse(body.substringAfterLast(" · "), publicationDate) }.getOrNull()
+    return runCatching { LocalDate.parse(body.substringAfterLast(" · ").substringAfterLast(", "), publicationDate) }.getOrNull()
 }
 
 internal fun noticeOrder(pinned: Set<NoticeInfo>) =
