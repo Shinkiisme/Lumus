@@ -198,6 +198,123 @@ pub(crate) fn link_title<'a>(name: &'a str, url: &str) -> &'a str {
     }
 }
 
+// Older notices stored the bullet as its own paragraph. Repair only at display
+// time so that read, pin and delete still use the original notice identity.
+pub(crate) fn readable_text(text: &str) -> String {
+    if !text.contains('•') {
+        return text.to_owned();
+    }
+    let mut lines = text.lines();
+    let mut out = Vec::new();
+    let mut after_item = false;
+    while let Some(line) = lines.next() {
+        if line.trim() == "•" {
+            let mut rest = lines.clone();
+            if let Some(next) = rest.find(|l| !l.trim().is_empty())
+                && !next.trim_start().starts_with('•')
+            {
+                if after_item {
+                    while out.last().is_some_and(|s: &String| s.trim().is_empty()) {
+                        out.pop();
+                    }
+                }
+                out.push(format!("{} {}", line.trim_end(), next.trim_start()));
+                lines = rest;
+                after_item = true;
+                continue;
+            }
+        }
+        if !line.trim().is_empty() {
+            after_item = false;
+        }
+        out.push(line.to_owned());
+    }
+    out.join("\n")
+}
+
+// Match labels only when their destination is unambiguous. A file name or a
+// link title can also occur in the query string, so split URLs off first.
+fn named_parts(
+    mut text: &str,
+    links: &[(String, String)],
+    out: &mut Vec<(String, Option<String>)>,
+) {
+    while !text.is_empty() {
+        let found = links
+            .iter()
+            .filter_map(|(name, target)| {
+                let label = name.trim();
+                if label.is_empty() || label == "Mở liên kết" || label.contains("://") {
+                    return None;
+                }
+                let (pos, _) = text.match_indices(label).find(|(pos, _)| {
+                    !text[..*pos].ends_with(char::is_alphanumeric)
+                        && !text[*pos + label.len()..].starts_with(char::is_alphanumeric)
+                })?;
+                if links
+                    .iter()
+                    .any(|(other, url)| other.trim() == label && url != target)
+                {
+                    return None;
+                }
+                Some((pos, label, target))
+            })
+            .min_by_key(|(pos, label, _)| (*pos, std::cmp::Reverse(label.len())));
+        let Some((pos, label, target)) = found else {
+            out.push((text.to_owned(), None));
+            break;
+        };
+        if pos > 0 {
+            out.push((text[..pos].to_owned(), None));
+        }
+        out.push((label.to_owned(), browser_url(target)));
+        text = &text[pos + label.len()..];
+    }
+}
+
+pub(crate) fn article_parts(
+    text: &str,
+    links: &[(String, String)],
+) -> Vec<(String, Option<String>)> {
+    let mut parts = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let mut rest = line;
+        while let Some(pos) = rest
+            .find("https://")
+            .into_iter()
+            .chain(rest.find("http://"))
+            .min()
+        {
+            let token = rest[pos..]
+                .split([' ', '\t', '\r', '\n', '<', '>', '"'])
+                .next()
+                .unwrap();
+            let mut addr = token.trim_end_matches(['.', ',', ';', ':', '!']);
+            for (open, close) in [('(', ')'), ('[', ']')] {
+                if addr.ends_with(close) && addr.matches(close).count() > addr.matches(open).count()
+                {
+                    addr = &addr[..addr.len() - 1];
+                }
+            }
+            let prefix = &rest[..pos];
+            rest = &rest[pos + addr.len()..];
+            let Some(url) = browser_url(addr) else {
+                parts.push((format!("{prefix}{addr}"), None));
+                continue;
+            };
+            named_parts(prefix, links, &mut parts);
+            let shown = if reqwest::Url::parse(addr).is_ok_and(|u| u.as_str() != url) {
+                url.clone()
+            } else {
+                addr.to_owned()
+            };
+            parts.push((shown, Some(url)));
+        }
+        named_parts(rest, links, &mut parts);
+    }
+    parts
+}
+
 fn assignment_links(site: Site, a: &Value) -> Vec<(String, String)> {
     let mut links = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -533,6 +650,55 @@ pub(crate) fn set_completed(key: String, done: bool) -> Result<Completed> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn legacy_notice_lists_keep_paragraphs_and_indentation() {
+        let old = "1. Yêu cầu hình thức\n\n•\n\nĐộ dài: 2 trang A4.\n\n•\n\nĐịnh dạng: PDF.\n\n2. Nội dung";
+        let fixed =
+            "1. Yêu cầu hình thức\n\n• Độ dài: 2 trang A4.\n• Định dạng: PDF.\n\n2. Nội dung";
+        assert_eq!(readable_text(old), fixed);
+        assert_eq!(readable_text(fixed), fixed);
+        assert_eq!(readable_text("  •\r\n\r\n  Con\r\n\r\n•"), "  • Con\n\n•");
+    }
+
+    #[test]
+    fn project_description_links_preserve_the_destination_and_context() {
+        let url = "https://docs.google.com/document/d/sample/edit?usp=drive_link&rtpof=true#here";
+        let links = vec![(url.to_owned(), url.to_owned())];
+        assert_eq!(
+            article_parts(&format!("Yêu cầu: {url}"), &links),
+            vec![("Yêu cầu: ".into(), None), (url.into(), Some(url.into()))]
+        );
+        let named = vec![("Đề bài".into(), url.into())];
+        assert_eq!(
+            article_parts("Xem Đề bài ngay.", &named),
+            vec![
+                ("Xem ".into(), None),
+                ("Đề bài".into(), Some(url.into())),
+                (" ngay.".into(), None)
+            ]
+        );
+        assert_eq!(
+            article_parts("Xem (https://example.org/test?token=hidden&a=1).", &[]),
+            vec![
+                ("Xem (".into(), None),
+                (
+                    "https://example.org/test?a=1".into(),
+                    Some("https://example.org/test?a=1".into())
+                ),
+                (").".into(), None)
+            ]
+        );
+        let ambiguous = vec![
+            ("Đề".into(), url.into()),
+            ("Đề".into(), "https://example.org/".into()),
+        ];
+        assert_eq!(article_parts("Đề", &ambiguous), vec![("Đề".into(), None)]);
+        assert_eq!(
+            article_parts("Tệp", &[("Tệp".into(), "file:///tmp/test".into())]),
+            vec![("Tệp".into(), None)]
+        );
+    }
+
     #[test]
     fn assignment_content_and_cache() {
         let site = SITES[1];

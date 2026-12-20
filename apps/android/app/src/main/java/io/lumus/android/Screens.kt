@@ -41,6 +41,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -552,6 +558,28 @@ fun openLink(context: android.content.Context, url: String) {
 }
 
 @Composable
+private fun ArticleText(content: String, links: List<uniffi.lumus_core.Link> = emptyList()) {
+    val context = LocalContext.current
+    val color = MaterialTheme.colorScheme.primary
+    val parts = remember(content, links) { uniffi.lumus_core.articleParts(content, links) }
+    val text = remember(parts, color, context) {
+        val styles = TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+        buildAnnotatedString {
+            for (part in parts) {
+                val url = part.url
+                if (url == null) append(part.text)
+                else withLink(LinkAnnotation.Url(url, styles) { openLink(context, url) }) {
+                    append(part.text)
+                }
+            }
+        }
+    }
+    androidx.compose.foundation.text.selection.SelectionContainer {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
 fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     FadingColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -571,11 +599,10 @@ fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
         SubmitEntry(d, model, primary = d.page.isEmpty())
         val description = remember(d) { detailDescription(d) }
         if (description.isNotBlank()) {
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(description, style = MaterialTheme.typography.bodyLarge)
-            }
+            ArticleText(description, d.links)
         }
         if (d.links.isNotEmpty()) {
+            Text("Tệp và liên kết", style = MaterialTheme.typography.titleMedium)
             GroupOf(d.links) { link ->
                 GroupRow(
                     link.name, Uri.parse(link.url).host,
@@ -639,9 +666,7 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
         item("title") { Text(n.body, style = MaterialTheme.typography.titleLarge) }
         if (n.content.isNotBlank() && n.content != n.body) {
             item("content") {
-                androidx.compose.foundation.text.selection.SelectionContainer {
-                    Text(n.content, style = MaterialTheme.typography.bodyLarge)
-                }
+                ArticleText(n.content)
             }
         }
         if (n.link.startsWith("https://") || n.link.startsWith("http://")) {

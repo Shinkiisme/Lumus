@@ -295,6 +295,24 @@ pub struct Link {
     pub url: String,
 }
 #[derive(uniffi::Record)]
+pub struct ArticlePart {
+    pub text: String,
+    pub url: Option<String>,
+}
+
+#[uniffi::export]
+pub fn article_parts(text: String, links: Vec<Link>) -> Vec<ArticlePart> {
+    let links = links
+        .into_iter()
+        .map(|l| (l.name, l.url))
+        .collect::<Vec<_>>();
+    agenda::article_parts(&agenda::readable_text(&text), &links)
+        .into_iter()
+        .map(|(text, url)| ArticlePart { text, url })
+        .collect()
+}
+
+#[derive(uniffi::Record)]
 pub struct Deadline {
     pub site: String,
     pub id: u64,

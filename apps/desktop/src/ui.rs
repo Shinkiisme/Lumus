@@ -107,6 +107,7 @@ enum Msg {
     Google(gcal::Action),
     DismissSaveError,
     CopyText(text_editor::Action),
+    CopyArticle,
     Ai(crate::mcp::Incoming),
     AiSettings(mcp_settings::Action),
     Submit(submission_ui::Action),
@@ -2287,6 +2288,7 @@ impl App {
                 }
                 return Task::none();
             }
+            Msg::CopyArticle => return iced::clipboard::write(self.copy.1.text()),
             Msg::CopyText(action) => {
                 if !action.is_edit() {
                     self.copy.1.perform(action);
@@ -2745,11 +2747,36 @@ impl App {
     fn sync_copy(&mut self) {
         if self.copy.0 != self.article_text() {
             let text = self.article_text().to_owned();
-            self.copy = (text.clone(), text_editor::Content::with_text(&text));
+            let readable = agenda::readable_text(&text);
+            self.copy = (text, text_editor::Content::with_text(&readable));
         }
     }
     // Text that can be selected and copied but not changed.
-    fn copyable(&self, p: Colors) -> El<'_> {
+    fn copyable(&self, p: Colors, links: &[(String, String)]) -> El<'_> {
+        if !links.is_empty() || self.copy.0.contains("://") {
+            let parts = agenda::article_parts(&self.copy.1.text(), links);
+            if parts.iter().any(|(_, url)| url.is_some()) {
+                let spans = parts
+                    .into_iter()
+                    .map(|(value, url)| {
+                        let span = widget::span(value);
+                        match url {
+                            Some(link) => span.color(p.blue).underline(true).link(link),
+                            None => span.color(p.ink),
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                return column![
+                    widget::rich_text(spans)
+                        .wrapping(text::Wrapping::WordOrGlyph)
+                        .size(16)
+                        .on_link_click(Msg::Open),
+                    p.text_action(label("Sao chép nội dung", 14, p.blue), Msg::CopyArticle),
+                ]
+                .spacing(8)
+                .into();
+            }
+        }
         text_editor(&self.copy.1)
             .on_action(Msg::CopyText)
             .size(16)
@@ -6665,7 +6692,7 @@ impl App {
         let body_text = if body.is_empty() {
             label("Không có nội dung.", 14, p.muted).into()
         } else {
-            self.copyable(p)
+            self.copyable(p, &[])
         };
         content = content.push(body_text);
         self.article(
@@ -6838,7 +6865,11 @@ impl App {
         .align_x(iced::Right)
         .spacing(6);
         let mut body = column![row![due, gap(), status].align_y(Center), line(p.line)].spacing(16);
-        // Above the description, which can be long enough to hide them.
+        if i.description.is_empty() {
+            body = body.push(label("Không có mô tả.", 14, p.muted));
+        } else {
+            body = body.push(self.copyable(p, &i.links));
+        }
         if !i.links.is_empty() {
             body = body.push(label("Tệp và liên kết", 14, p.muted).font(BOLD));
             for (name, url) in &i.links {
@@ -6854,11 +6885,6 @@ impl App {
                 .spacing(4);
                 body = body.push(p.btn(link, Msg::Open(url.clone()), p.next).width(Fill));
             }
-        }
-        if i.description.is_empty() {
-            body = body.push(label("Không có mô tả.", 14, p.muted));
-        } else {
-            body = body.push(self.copyable(p));
         }
         let personal_edit =
             (i.site == agenda::PERSONAL).then_some((i.id, i.status == Status::Submitted));
