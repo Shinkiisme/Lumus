@@ -1462,9 +1462,10 @@ impl Flow {
                                 }
                             }
                             card = card.push(
-                                container(vertical_scroll(
-                                    p,
-                                    container(list).padding(padding::right(10)),
+                                container(scroll_with_fade(
+                                    p.sky,
+                                    24.,
+                                    container(list).width(Fill).padding(padding::right(10)),
                                 ))
                                 .max_height(180.),
                             );

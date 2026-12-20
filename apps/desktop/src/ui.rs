@@ -3765,14 +3765,25 @@ fn hidden_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> 
 // Put the gradient inside the scroller. Iced supplies the visible rectangle in
 // content coordinates, including after resizes and programmatic scrolling.
 fn vertical_scroll<'a>(p: Colors, content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
+    scroll_with_fade(p.paper, 48., content)
+}
+
+fn scroll_with_fade<'a>(
+    background: Color,
+    height: f32,
+    content: impl Into<El<'a>>,
+) -> widget::Scrollable<'a, Msg> {
     hidden_scroll(
         widget::Stack::new()
             .push(content)
-            .push(Element::new(ScrollFade(p.paper))),
+            .push(Element::new(ScrollFade { background, height })),
     )
 }
 
-struct ScrollFade(Color);
+struct ScrollFade {
+    background: Color,
+    height: f32,
+}
 
 impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for ScrollFade {
     fn size(&self) -> Size<iced::Length> {
@@ -3803,7 +3814,7 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for ScrollFade {
         let Some(view) = bounds.intersection(viewport) else {
             return;
         };
-        let height = 48_f32.min(view.height / 3.);
+        let height = self.height.min(view.height / 3.);
         for (top, distance) in [
             (true, view.y - bounds.y),
             (false, bounds.y + bounds.height - (view.y + view.height)),
@@ -3816,7 +3827,7 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for ScrollFade {
             } else {
                 view.y + view.height - height
             };
-            let fade = edge_gradient(self.0, (distance / height).min(1.), top);
+            let fade = edge_gradient(self.background, (distance / height).min(1.), top);
             renderer.fill_quad(
                 Quad {
                     bounds: iced::Rectangle { y, height, ..view },
