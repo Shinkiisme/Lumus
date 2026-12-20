@@ -72,10 +72,16 @@ pub(super) fn plan_with<'a>(
         .filter(|i| i.status == Status::Draft)
         .count();
     plan.late = plan.today.iter().filter(|i| i.due <= now).count();
+    let since_day =
+        chrono::DateTime::from_timestamp(since, 0).map(|t| t.with_timezone(&Local).date_naive());
     plan.notices = notices
         .iter()
         .enumerate()
-        .filter(|(_, n)| n.0 >= since && !read.contains(&notice_key(n)))
+        .filter(|(_, n)| {
+            n.0 >= since
+                && (n.1 != "Tin trường" || reminders::notice_day(n) >= since_day)
+                && !read.contains(&notice_key(n))
+        })
         .map(|(i, _)| i)
         .take(ATTENTION)
         .collect();
@@ -422,6 +428,7 @@ impl App {
                 let p = colors.fade(alpha);
                 let (at, kind, body, _, _) = &self.notices[n];
                 let time = chrono::DateTime::from_timestamp(*at, 0)
+                    .filter(|_| kind != "Tin trường")
                     .map(|t| {
                         let local = t.with_timezone(&Local);
                         if local.date_naive() < cal_day {
@@ -975,6 +982,8 @@ mod tests {
                 String::new().into(),
             )
         };
+        let mut stale = notice(450, "Bài cũ\nHọc vụ · 07/11/2026");
+        stale.1 = "Tin trường".into();
         let notices = vec![
             notice(500, "a"),
             notice(400, "b"),
@@ -985,5 +994,17 @@ mod tests {
         let read = BTreeSet::from([notice_key(&notices[1])]);
         let plan = plan(&[], &notices, &read, now, 100);
         assert_eq!(plan.notices, [0, 2, 3]);
+        let since = now
+            .and_local_timezone(Local)
+            .earliest()
+            .unwrap()
+            .timestamp()
+            - 86_400;
+        stale.0 = since + 100;
+        assert!(
+            self::plan(&[], &[stale], &read, now, since)
+                .notices
+                .is_empty()
+        );
     }
 }

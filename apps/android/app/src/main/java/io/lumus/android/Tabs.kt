@@ -308,7 +308,7 @@ fun NoticeRow(n: NoticeInfo, unread: Boolean = false, pinned: Boolean = false, o
             if (pinned) Icon(icon("bookmark", filled = true), "Đã ghim", Modifier.size(15.dp), tint = lumus.cobalt)
             if (unread) Box(Modifier.size(7.dp).background(lumus.cobalt, RoundedCornerShape(50))
                 .semantics { contentDescription = "Chưa đọc" })
-            Muted(stamp, small = true)
+            if (n.schoolDate() == null) Muted(stamp, small = true)
         }
         Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val detail = n.body.lineSequence().drop(1).firstOrNull()
@@ -429,7 +429,12 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val examsToday = remember(exams, today) { examsOn(today) }
     val examsTomorrow = remember(exams, tomorrow) { examsOn(tomorrow) }
     val since = now - 86_400
-    val recent = remember(ui.inbox, since) { ui.inbox.items.filter { it.at >= since && it !in ui.inbox.read }.take(3) }
+    val recent = remember(ui.inbox, since) {
+        val firstDay = dayOf(since)
+        ui.inbox.items.filter {
+            it.at >= since && it !in ui.inbox.read && it.schoolDate()?.isBefore(firstDay) != true
+        }.take(3)
+    }
     fun lessonsOn(d: LocalDate) = ui.lessonsAhead.firstOrNull { it.date == d.toString() }?.lessons.orEmpty()
     // A lesson that has ended is no longer news.
     val lessonsToday = remember(ui.lessonsAhead, today, now, ui.completed) { lessonsOn(today).filter { it.end > now && it.completionKey() !in ui.completed } }

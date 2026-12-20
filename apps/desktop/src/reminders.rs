@@ -903,8 +903,25 @@ fn summary(batch: &[Notice]) -> Option<(String, String)> {
     }
 }
 
+// Keep the original timestamp for notice IDs, read state and pins.
+pub(crate) fn notice_day(n: &Notice) -> Option<chrono::NaiveDate> {
+    if n.1 == "Tin trường"
+        && let Some((_, date)) = n.2.rsplit_once(" · ")
+        && let Ok(day) = chrono::NaiveDate::parse_from_str(date, "%d/%m/%Y")
+    {
+        return Some(day);
+    }
+    chrono::DateTime::from_timestamp(n.0, 0).map(|t| t.with_timezone(&Local).date_naive())
+}
+
+pub(crate) fn newest_first(list: &mut [Notice]) {
+    list.sort_by_cached_key(|n| std::cmp::Reverse((notice_day(n), n.0)));
+}
+
 pub fn pinned() -> Vec<Notice> {
-    read_notices(&data_dir().join("pinned.json"))
+    let mut list = read_notices(&data_dir().join("pinned.json"));
+    newest_first(&mut list);
+    list
 }
 pub(crate) fn save_pinned(list: &[Notice]) -> Result<()> {
     write_notices(&data_dir().join("pinned.json"), list)
@@ -926,7 +943,9 @@ pub fn recent() -> Vec<Notice> {
 }
 
 pub(crate) fn try_recent() -> Result<Vec<Notice>> {
-    try_read_notices(&data_dir().join("notices.json"))
+    let mut list = try_read_notices(&data_dir().join("notices.json"))?;
+    newest_first(&mut list);
+    Ok(list)
 }
 
 pub(crate) fn try_read_notices(path: &std::path::Path) -> Result<Vec<Notice>> {
@@ -963,7 +982,7 @@ fn record(path: &std::path::Path, batch: impl IntoIterator<Item = Notice>) -> Re
         all.push(notice);
     }
     // Backfilled posts must not push more recent activity from another site out of the inbox.
-    all.sort_by_key(|n| std::cmp::Reverse(n.0));
+    newest_first(&mut all);
     all.truncate(KEPT);
     save(path, &serde_json::to_vec(&all).map_err(|_| STATE_ERROR)?)
 }
@@ -1125,6 +1144,7 @@ fn run_with(force: bool) -> Result<()> {
         merge_agenda(&dir, pending.courses);
     }
     // State is saved only after the popup, so a failed one is retried next run.
+    newest_first(&mut pending.notices);
     if let Some((title, body)) = summary(&pending.notices) {
         // A single item opens itself; a group opens the notification list.
         let id = match pending.notices.as_slice() {
@@ -1798,6 +1818,28 @@ mod tests {
         });
         assert_eq!(assign_page(SITES[0], &dup).1.as_str(), "Nội dung trùng");
     }
+    #[test]
+    fn school_notices_received_together_use_publication_day() {
+        let mut list = ["07/11/2026", "30/11/2026", "03/12/2026"].map(|day| {
+            (
+                1800000000,
+                "Tin trường".into(),
+                format!("Bài {day}\nHọc vụ · {day}"),
+                day.into(),
+                "".into(),
+            )
+        });
+        let old = list.clone();
+        newest_first(&mut list);
+        assert_eq!(list, [old[2].clone(), old[1].clone(), old[0].clone()]);
+        assert!(
+            summary(&list)
+                .unwrap()
+                .1
+                .starts_with("Tin trường: Bài 03/12/2026")
+        );
+    }
+
     #[test]
     fn popups_are_grouped() {
         let one: Notice = (0, "K".into(), "Lab\nMôn".into(), "".into(), "".into());

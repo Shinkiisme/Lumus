@@ -95,7 +95,7 @@ impl App {
         } else {
             next.push(notice);
             // Newest first, like the recent list.
-            next.sort_by_key(|n| std::cmp::Reverse(n.0));
+            reminders::newest_first(&mut next);
             None
         };
         if !self.preview

@@ -177,6 +177,14 @@ class AgendaTest {
         assertNull(progressFor("a", "a", 0uL, 0uL))
         assertEquals(0.5f, progressFor("a", "a", 5uL, 10uL))
     }
+    @Test fun schoolNewsUsesPublicationDateWithinEachPinGroup() {
+        val posts = listOf("07/11/2026", "30/11/2026", "03/12/2026").map {
+            uniffi.lumus_core.NoticeInfo(1800000000L, "Tin trường", "Bài đăng\nHọc vụ · $it", "", "")
+        }
+        assertEquals(posts.reversed(), posts.sortedWith(noticeOrder(emptySet())))
+        assertEquals(listOf(posts[0], posts[2], posts[1]), posts.sortedWith(noticeOrder(setOf(posts[0]))))
+    }
+
     @Test fun noticesKeepIndependentState() {
         val a = uniffi.lumus_core.NoticeInfo(9L, "Tin", "A", "https://x/a", "")
         val b = a.copy(link = "https://x/b")

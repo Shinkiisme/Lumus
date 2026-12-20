@@ -1802,6 +1802,20 @@ fn wanted(
     })
 }
 
+// Sources can recover independently. An unseen link from before the previous
+// successful poll is backlog, not a new announcement. Feeds only share a date.
+fn new_announcements<'a>(
+    posts: &'a [Post],
+    seen: &[String],
+    since: NaiveDate,
+    today: NaiveDate,
+) -> Vec<&'a Post> {
+    posts
+        .iter()
+        .filter(|p| (since..=today).contains(&p.date) && !seen.contains(&p.link))
+        .collect()
+}
+
 pub(crate) fn alerts(
     studies: &Studies,
     sites: &[Site],
@@ -1837,12 +1851,18 @@ pub(crate) fn alerts(
     if reminders::save(&platform::data_dir().join("news-front.json"), &pack(&posts)).is_err() {
         eprintln!("Không lưu được nội dung tin trường.");
     }
-    let mut links: Vec<_> = posts.iter().map(|post| post.link.clone()).collect();
-    if let Some((_, seen)) = previous {
-        let new: Vec<_> = posts
-            .iter()
-            .filter(|post| !seen.contains(&post.link))
-            .collect();
+    let today = Local::now().date_naive();
+    // Do not mark future-dated posts seen until their publication day.
+    let mut links: Vec<_> = posts
+        .iter()
+        .filter(|post| post.date <= today)
+        .map(|post| post.link.clone())
+        .collect();
+    if let Some((last, seen)) = previous {
+        let since = chrono::DateTime::from_timestamp(last, 0)
+            .map(|t| t.with_timezone(&Local).date_naive())
+            .unwrap_or(today);
+        let new = new_announcements(&posts, &seen, since, today);
         let year = if !new.is_empty()
             && (!p.has(AllStudents) || new.iter().any(|post| post.topic == TOPICS[2]))
         {
@@ -1853,7 +1873,6 @@ pub(crate) fn alerts(
         let hidden = ignored();
         for post in new
             .into_iter()
-            .rev()
             .filter(|post| !hidden.contains(&post.link) && wanted(post, p, studies, year))
         {
             pending.queue(
@@ -1997,6 +2016,31 @@ mod tests {
             );
             assert_eq!(wanted(&post, &prefs, &Studies::default(), year), eligible);
         }
+    }
+
+    #[test]
+    fn recovered_feeds_do_not_notify_old_posts_or_reverse_new_ones() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let posts: Vec<_> = [1, 0, -1, -2, -17, -20, -43]
+            .into_iter()
+            .map(|days| {
+                let mut post = parse(SAMPLE).unwrap().remove(0);
+                post.date = today + chrono::Duration::days(days);
+                post.link = days.to_string();
+                post
+            })
+            .collect();
+        let new = new_announcements(
+            &posts,
+            &["-1".into()],
+            today - chrono::Duration::days(2),
+            today,
+        );
+        assert_eq!(
+            new.iter().map(|p| p.link.as_str()).collect::<Vec<_>>(),
+            ["0", "-2"]
+        );
+        assert_eq!(new_announcements(&posts, &[], today, today).len(), 1);
     }
 
     #[test]

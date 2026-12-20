@@ -662,7 +662,7 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
     val pinned = n in ui.inbox.pinned
     val read = n in ui.inbox.read
     FadingList(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item("meta") { Muted("${n.kind} · ${dueText(n.at)}", small = true) }
+        item("meta") { Muted(if (n.schoolDate() != null) n.kind else "${n.kind} · ${dueText(n.at)}", small = true) }
         item("title") { Text(n.body, style = MaterialTheme.typography.titleLarge) }
         if (n.content.isNotBlank() && n.content != n.body) {
             item("content") {

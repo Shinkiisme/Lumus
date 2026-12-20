@@ -2,8 +2,23 @@
 package io.lumus.android
 
 import android.content.Context
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import org.json.JSONArray
 import uniffi.lumus_core.NoticeInfo
+
+private val publicationDate = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT)
+
+internal fun NoticeInfo.schoolDate(): LocalDate? {
+    if (kind != "Tin trường") return null
+    return runCatching { LocalDate.parse(body.substringAfterLast(" · "), publicationDate) }.getOrNull()
+}
+
+internal fun noticeOrder(pinned: Set<NoticeInfo>) =
+    compareByDescending<NoticeInfo> { it in pinned }
+        .thenByDescending { it.schoolDate() ?: dayOf(it.at) }
+        .thenByDescending { it.at }
 
 fun noticeKey(n: NoticeInfo): String {
     val data = listOf(n.at.toString(), n.kind, n.link, n.body, n.content)
@@ -94,7 +109,7 @@ class InboxStore(context: Context) {
                 .putStringSet("deleted", deleted).putStringSet("pins", pins).commit())
         }
         val items = keys.keys.filter { keys[it] !in deleted }
-            .sortedWith(compareByDescending<NoticeInfo> { it in pinned }.thenByDescending { it.at })
+            .sortedWith(noticeOrder(pinned))
         return Inbox(items, items.filterTo(mutableSetOf()) { keys[it] in read }, pinned)
     }
 }

@@ -6030,11 +6030,11 @@ impl App {
         let p = colors.entrance(stage(t, 0));
         let mut page = Column::new().width(Fill);
         let stamp = |at| chrono::DateTime::from_timestamp(at, 0).map(|t| t.with_timezone(&Local));
-        let date = |at| stamp(at).map(|t| t.date_naive());
+        let date = reminders::notice_day;
         let mut index = 0;
         let mut visible = 0;
-        for day in list.chunk_by(|a, b| date(a.0) == date(b.0)) {
-            let name = date(day[0].0).map_or_else(
+        for day in list.chunk_by(|a, b| date(a) == date(b)) {
+            let name = date(&day[0]).map_or_else(
                 || "Khác".into(),
                 |day| match (self.now.date() - day).num_days() {
                     0 => "Hôm nay".into(),
@@ -6052,7 +6052,11 @@ impl App {
                 let (at, kind, body, _, _) = notice;
                 let alpha = row_stage(t, visible);
                 let p = colors.fade(alpha);
-                let time = stamp(*at).map_or_else(String::new, |t| t.format("%H:%M").to_string());
+                let time = if kind == "Tin trường" {
+                    String::new()
+                } else {
+                    stamp(*at).map_or_else(String::new, |t| t.format("%H:%M").to_string())
+                };
                 let entry = notice_summary(p, kind, body);
                 let pinned = self.pins.has(notice);
                 let pin = p.tip(
