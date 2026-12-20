@@ -1034,6 +1034,12 @@ impl App {
         let guide = guide::Guide::new(preview, dark, now_instant);
         let splash = (!preview && motion_allowed() && !guide.visible())
             .then(|| splash::ColdSplash::new(now_instant, dark));
+        let completed = if preview {
+            Ok(Default::default())
+        } else {
+            agenda::completed()
+        };
+        let completion_error = completed.as_ref().err().map(|e| e.to_string());
         let mut app = Self {
             personal_error: personal.is_err(),
             personal: personal.unwrap_or_default(),
@@ -1112,7 +1118,7 @@ impl App {
             studies,
             off: if preview { vec![] } else { crate::saved_off() },
             again: false,
-            error: None,
+            error: completion_error,
             disconnected: vec![],
             expired: vec![],
             synced: None,
@@ -1131,11 +1137,7 @@ impl App {
             shots: shots::Run::from_env(preview),
             alerts: notification_settings::Panel::new(preview),
             filter: None,
-            completed: if preview {
-                Default::default()
-            } else {
-                agenda::completed().unwrap_or_default()
-            },
+            completed: completed.unwrap_or_default(),
             show_done: false,
             source: "Tất cả",
             read: serde_json::from_str(&read("read.json")).unwrap_or_default(),
@@ -1323,6 +1325,15 @@ impl App {
         }
     }
     fn mark_read(&mut self, keys: Vec<String>) {
+        if !self.preview
+            && read_optional::<std::collections::BTreeSet<String>>(
+                platform::config_dir().join("read.json"),
+            )
+            .is_err()
+        {
+            self.save_error = true;
+            return;
+        }
         self.read.extend(keys);
         let known: std::collections::BTreeSet<_> = self
             .notices

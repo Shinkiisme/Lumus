@@ -623,11 +623,8 @@ pub fn notices() -> Vec<NoticeInfo> {
 }
 
 #[uniffi::export]
-pub fn completed_keys() -> Vec<String> {
-    agenda::completed()
-        .unwrap_or_default()
-        .into_iter()
-        .collect()
+pub fn completed_keys() -> Result<Vec<String>> {
+    Ok(agenda::completed()?.into_iter().collect())
 }
 
 #[uniffi::export]
@@ -815,6 +812,26 @@ mod tests {
         );
         assert_eq!(kept.into_iter().map(|d| d.id).collect::<Vec<_>>(), vec![1]);
         crate::ui::adjust::mobile::verify_recovery();
+        // Use the isolated profile initialized above, including the real mobile file paths.
+        let mut prefs = crate::settings::alert_settings().unwrap();
+        prefs.keywords = "seminar".into();
+        prefs.sync_minutes = 30;
+        prefs.task_hours = vec![6, 24];
+        crate::settings::save_alert_settings(prefs).unwrap();
+        for key in ["d:fit:7", "l:42"] {
+            set_completed(key.into(), true).unwrap();
+        }
+        crate::ui::exams::mobile::verify_choice_recovery();
+        crate::ui::news::mobile::verify_saved_news();
+        assert_eq!(completed_keys().unwrap(), ["d:fit:7", "l:42"]);
+        let saved = crate::settings::alert_settings().unwrap();
+        assert_eq!(saved.keywords, "seminar");
+        assert_eq!(saved.task_hours, [6, 24]);
+        assert_eq!(saved.sync_minutes, 30);
+        let path = platform::config_dir().join("alerts.json");
+        fs::write(&path, b"invalid").unwrap();
+        assert!(crate::settings::save_alert_settings(saved).is_err());
+        assert_eq!(fs::read(path).unwrap(), b"invalid");
         let _ = fs::remove_dir_all(dir);
     }
 }

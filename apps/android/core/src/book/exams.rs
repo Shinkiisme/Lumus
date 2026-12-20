@@ -220,9 +220,6 @@ pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {
                 state.merge_portal();
                 state.status = None;
                 state.cached_at = Some(state.refreshed);
-                if state.prune_choices(now) {
-                    save_choices(state.choices.clone());
-                }
                 state.prune(now);
                 save_cache(p.clone(), state.refreshed, &state.slots);
             }
@@ -260,8 +257,9 @@ fn change(
     if key.is_empty() {
         return Err("Thiếu mã kỳ thi.".into());
     }
-    if edit(&mut state.choices) {
-        save_choices(state.choices.clone());
+    let mut next = state.choices.clone();
+    if edit(&mut next) {
+        state.choices = save_choice(key, next.get(key).map(String::as_str))?;
     }
     Ok(())
 }
@@ -324,4 +322,22 @@ pub fn exam_restore(key: String) -> std::result::Result<(), LumusError> {
 #[uniffi::export]
 pub fn exam_mask(old: String, new: String) -> String {
     mask(&old, &new)
+}
+
+#[cfg(test)]
+pub(crate) fn verify_choice_recovery() {
+    let hidden = "2627-1-CSC10004-true";
+    let separate = "2627-1-CSC10004-false";
+    *guard() = Some(("test".into(), State::default()));
+    exam_choose(hidden.into(), "!".into()).unwrap();
+    exam_choose(separate.into(), "@".into()).unwrap();
+    forget();
+    fs::write(cache_path(), b"invalid cache").unwrap();
+    let (choices, slots, _) = read_cache(Some("test".into()));
+    assert!(slots.is_empty());
+    assert_eq!(choices[hidden], "!");
+    assert_eq!(choices[separate], "@");
+    fs::write(choices_path(), b"invalid choices").unwrap();
+    assert!(save_choice(hidden, None).is_err());
+    assert_eq!(fs::read(choices_path()).unwrap(), b"invalid choices");
 }

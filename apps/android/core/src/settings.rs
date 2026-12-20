@@ -62,7 +62,7 @@ pub fn alert_preset(current: AlertSettings, mode: AlertMode) -> Result<AlertSett
 }
 
 fn preferences(s: &AlertSettings) -> Result<Preferences, LumusError> {
-    let mut p = Preferences::load().unwrap_or_default();
+    let mut p = Preferences::load()?;
     p.flags = s
         .flags
         .iter()

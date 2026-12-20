@@ -429,9 +429,7 @@ pub fn news_bookmark(link: String) -> std::result::Result<(), LumusError> {
         }
         saved.insert(0, post.clone());
     }
-    fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được tin.")?;
-    reminders::save(&platform::data_dir().join("news-saved.json"), &pack(&saved))
-        .map_err(|_| "Không lưu được tin.")?;
+    save_bookmarks(&saved)?;
     mobile.state.saved = saved;
     mobile.posts_rev = mobile.posts_rev.wrapping_add(1);
     Ok(())
@@ -446,10 +444,7 @@ pub fn news_ignore(link: String) -> std::result::Result<(), LumusError> {
     if !hidden.remove(&link) {
         hidden.insert(link);
     }
-    let bytes = serde_json::to_vec(&hidden).map_err(|_| "Không lưu được lựa chọn.")?;
-    fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được lựa chọn.")?;
-    reminders::save(&platform::data_dir().join("news-ignored.json"), &bytes)
-        .map_err(|_| "Không lưu được lựa chọn.")?;
+    save_ignored(&hidden)?;
     mobile.state.ignored = hidden;
     mobile.posts_rev = mobile.posts_rev.wrapping_add(1);
     Ok(())
@@ -470,6 +465,21 @@ pub(crate) fn post_source(link: &str) -> Option<(String, String)> {
         .chain(&state.saved)
         .find(|p| p.link == link)
         .map(|p| (p.title.clone(), p.source.clone()))
+}
+
+#[cfg(test)]
+pub(crate) fn verify_saved_news() {
+    let dir = platform::data_dir();
+    let partial = br#"[["unrecognized"]]"#;
+    fs::write(dir.join("news-saved.json"), partial).unwrap();
+    assert!(save_bookmarks(&[]).is_err());
+    assert_eq!(fs::read(dir.join("news-saved.json")).unwrap(), partial);
+    let hidden = std::collections::BTreeSet::from(["https://hcmus.edu.vn/article".to_string()]);
+    save_ignored(&hidden).unwrap();
+    assert_eq!(ignored(), hidden);
+    fs::write(dir.join("news-ignored.json"), b"broken").unwrap();
+    assert!(save_ignored(&hidden).is_err());
+    assert_eq!(fs::read(dir.join("news-ignored.json")).unwrap(), b"broken");
 }
 
 #[cfg(test)]

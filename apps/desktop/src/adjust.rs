@@ -89,7 +89,8 @@ pub(super) fn strict_load() -> Result<Vec<Adjust>> {
 }
 pub(super) fn save(list: &[Adjust]) {
     if let Ok(bytes) = serde_json::to_vec(list)
-        && (fs::create_dir_all(platform::data_dir()).is_err()
+        && (strict_load().is_err()
+            || fs::create_dir_all(platform::data_dir()).is_err()
             || reminders::save(&path(), &bytes).is_err())
     {
         super::SAVE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);

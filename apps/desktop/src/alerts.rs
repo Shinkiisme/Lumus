@@ -140,6 +140,8 @@ impl Preferences {
         }
     }
     pub fn save(&self) -> Result<()> {
+        // A default panel shown after a read error must never overwrite the original.
+        Self::load()?;
         let dir = platform::config_dir();
         let error = "Chưa lưu được tuỳ chỉnh thông báo. Kiểm tra quyền ghi rồi thử lại.";
         fs::create_dir_all(&dir).map_err(|_| error)?;

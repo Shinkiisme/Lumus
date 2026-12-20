@@ -972,7 +972,10 @@ pub fn pinned() -> Vec<Notice> {
     list
 }
 pub(crate) fn save_pinned(list: &[Notice]) -> Result<()> {
-    write_notices(&data_dir().join("pinned.json"), list)
+    let path = data_dir().join("pinned.json");
+    crate::read_optional::<Vec<Notice>>(path.clone())
+        .map_err(|_| "Không đọc được thông báo đã ghim.")?;
+    write_notices(&path, list)
 }
 fn write_notices(path: &std::path::Path, list: &[Notice]) -> Result<()> {
     if let Some(dir) = path.parent() {

@@ -279,6 +279,32 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
         .collect()
 }
 
+// A newer build may skip rows it cannot decode. Never replace the saved
+// collection with that partial view on the next bookmark or undo.
+fn save_bookmarks(posts: &[Post]) -> Result<()> {
+    let path = platform::data_dir().join("news-saved.json");
+    let error = "Không đọc được danh sách tin đã lưu.";
+    match fs::read(&path) {
+        Ok(bytes) => {
+            let rows: Vec<Vec<String>> = serde_json::from_slice(&bytes).map_err(|_| error)?;
+            if unpack(&bytes).len() != rows.len() {
+                return Err(error);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(error),
+    }
+    fs::create_dir_all(platform::data_dir()).map_err(|_| error)?;
+    reminders::save(&path, &pack(posts))
+}
+
+fn save_ignored(hidden: &std::collections::BTreeSet<String>) -> Result<()> {
+    let path = platform::data_dir().join("news-ignored.json");
+    super::read_optional::<std::collections::BTreeSet<String>>(path.clone())?;
+    fs::create_dir_all(platform::data_dir()).map_err(|_| "Không lưu được lựa chọn.")?;
+    reminders::save(&path, &serde_json::to_vec(hidden).unwrap())
+}
+
 fn ignored() -> std::collections::BTreeSet<String> {
     fs::read(platform::data_dir().join("news-ignored.json"))
         .ok()
@@ -1167,10 +1193,7 @@ impl App {
                 } else {
                     None
                 };
-                if !self.preview
-                    && reminders::save(&platform::data_dir().join("news-saved.json"), &pack(&saved))
-                        .is_err()
-                {
+                if !self.preview && save_bookmarks(&saved).is_err() {
                     state.preference_error = Some("Chưa lưu được tin này. Thử lại.");
                     return Task::none();
                 }
@@ -1186,13 +1209,7 @@ impl App {
                 if hid {
                     hidden.insert(link.clone());
                 }
-                if !self.preview
-                    && reminders::save(
-                        &platform::data_dir().join("news-ignored.json"),
-                        &serde_json::to_vec(&hidden).unwrap(),
-                    )
-                    .is_err()
-                {
+                if !self.preview && save_ignored(&hidden).is_err() {
                     state.preference_error = Some("Chưa lưu được lựa chọn của bạn. Thử lại.");
                     return Task::none();
                 }
@@ -1216,13 +1233,7 @@ impl App {
                             }
                             saved.insert(idx.min(saved.len()), *post);
                         }
-                        if !self.preview
-                            && reminders::save(
-                                &platform::data_dir().join("news-saved.json"),
-                                &pack(&saved),
-                            )
-                            .is_err()
-                        {
+                        if !self.preview && save_bookmarks(&saved).is_err() {
                             state.preference_error = Some("Chưa lưu được tin này. Thử lại.");
                             return Task::none();
                         }
@@ -1233,13 +1244,7 @@ impl App {
                     Undo::Ignore(link) => {
                         let mut hidden = state.ignored.clone();
                         hidden.remove(&link);
-                        if !self.preview
-                            && reminders::save(
-                                &platform::data_dir().join("news-ignored.json"),
-                                &serde_json::to_vec(&hidden).unwrap(),
-                            )
-                            .is_err()
-                        {
+                        if !self.preview && save_ignored(&hidden).is_err() {
                             state.preference_error =
                                 Some("Chưa lưu được lựa chọn của bạn. Thử lại.");
                             return Task::none();

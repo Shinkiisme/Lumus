@@ -428,7 +428,29 @@ mod tests {
             let old = root.join(old);
             let new = root.join(new);
             fs::create_dir(&old).unwrap();
-            fs::write(old.join("faculty"), "cntt").unwrap();
+            let settings = [
+                ("faculty", "cntt"),
+                ("program", "tcta"),
+                ("major", "CNTT"),
+                ("theme", "dark"),
+                ("text-scale", "110"),
+                ("calendar-view", "month"),
+                ("off", "fit"),
+                ("sync-minutes", "30"),
+                ("alerts.json", r#"{"flags":["Forum"]}"#),
+                ("completed.json", r#"["d:fit:7","l:42"]"#),
+                ("exam-choices.json", r#"{"a":"!","b":"@"}"#),
+                ("personal.json", "[1]"),
+                ("read.json", "[2]"),
+                ("pinned.json", "[3]"),
+                ("news-saved.json", "[4]"),
+                ("news-ignored.json", "[5]"),
+                ("lesson-changes.json", "[6]"),
+                ("portal.json", "[7]"),
+            ];
+            for (file, contents) in settings {
+                fs::write(old.join(file), contents).unwrap();
+            }
             migrate_dir(&new).unwrap();
             migrate_dir(&new).unwrap();
             assert!(!old.exists());
@@ -446,6 +468,13 @@ mod tests {
             std::os::unix::fs::symlink(&new, old.join("linked")).unwrap();
             prune_duplicate(&old, &new).unwrap();
             prune_duplicate(&old, &new).unwrap();
+            for (file, contents) in settings {
+                assert_eq!(
+                    fs::read_to_string(new.join(file)).unwrap(),
+                    contents,
+                    "{file}"
+                );
+            }
             assert!(!old.join("docs").exists());
             assert!(new.join("docs/copy").exists());
             assert!(old.join("unique").exists());

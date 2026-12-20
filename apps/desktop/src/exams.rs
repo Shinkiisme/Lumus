@@ -1351,18 +1351,36 @@ fn queue_save(write: impl FnOnce() + Send + 'static) {
         eprintln!("Không lưu được dữ liệu lịch thi.")
     }
 }
-fn save_choices(choices: Choices) {
-    queue_save(move || {
-        if let Ok(data) = serde_json::to_vec(&choices)
-            && (fs::create_dir_all(platform::config_dir()).is_err()
-                || reminders::save(&choices_path(), &data).is_err())
-        {
-            super::SAVE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-    });
+// User choices are term-specific. Only an explicit edit may change them.
+// Commit before acknowledging the edit, even if the app exits immediately.
+fn save_choice(key: &str, value: Option<&str>) -> Result<Choices> {
+    const ERROR: &str = "Không lưu được lựa chọn lịch thi.";
+    let stopped = STOPPED.lock().unwrap_or_else(|e| e.into_inner());
+    if *stopped {
+        return Err(ERROR);
+    }
+    let mut choices: Choices = super::read_optional(choices_path())?.unwrap_or_default();
+    if let Some(value) = value {
+        choices.insert(key.into(), value.into());
+    } else {
+        choices.remove(key);
+    }
+    fs::create_dir_all(platform::config_dir()).map_err(|_| ERROR)?;
+    reminders::save(
+        &choices_path(),
+        &serde_json::to_vec(&choices).map_err(|_| ERROR)?,
+    )?;
+    Ok(choices)
 }
 fn read_cache(profile: Option<String>) -> (Choices, Vec<Slot>, i64) {
-    checked_cache(profile).unwrap_or_default()
+    // The downloaded schedule is disposable. Its format may change between releases.
+    checked_cache(profile).unwrap_or_else(|_| {
+        let choices = super::read_optional(choices_path())
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        (choices, vec![], 0)
+    })
 }
 fn checked_cache(profile: Option<String>) -> Result<(Choices, Vec<Slot>, i64)> {
     let choices = super::read_optional(choices_path())?.unwrap_or_default();
@@ -1812,26 +1830,6 @@ impl State {
         });
         changed
     }
-    fn prune_choices(&mut self, now: NaiveDateTime) -> bool {
-        let semester = |key: &str| {
-            let mut parts = key.split('-');
-            term(parts.next()?, parts.next()?)
-        };
-        let Some(current) = self.slots.iter().filter_map(|s| semester(&s.key)).min() else {
-            return false;
-        };
-        let before = self.choices.len();
-        self.choices.retain(|key, value| {
-            semester(key).is_none_or(|t| t >= current)
-                || value
-                    .strip_prefix('!')
-                    .unwrap_or(value)
-                    .strip_prefix('@')
-                    .and_then(manual)
-                    .is_some_and(|at| at >= now)
-        });
-        before != self.choices.len()
-    }
     pub(super) fn due(&self) -> bool {
         !self.loading
             && !(0..TTL).contains(&Local::now().timestamp().saturating_sub(self.refreshed))
@@ -1839,6 +1837,20 @@ impl State {
 }
 #[cfg(not(lumus_mobile))]
 impl State {
+    fn edit_choice(&mut self, key: String, value: Option<String>, preview: bool) {
+        if preview {
+            if let Some(value) = value {
+                self.choices.insert(key, value);
+            } else {
+                self.choices.remove(&key);
+            }
+        } else {
+            match save_choice(&key, value.as_deref()) {
+                Ok(saved) => self.choices = saved,
+                Err(error) => self.status = Some(error),
+            }
+        }
+    }
     pub(super) fn cancel_edit(&mut self) -> bool {
         if self.editing.is_empty() {
             return false;
@@ -1980,9 +1992,6 @@ impl App {
                         state.merge_portal();
                         state.status = None;
                         state.cached_at = Some(state.refreshed);
-                        if state.prune_choices(self.now) && !self.preview {
-                            save_choices(state.choices.clone());
-                        }
                         state.prune(self.now);
                         self.save_exam_cache();
                     }
@@ -2052,10 +2061,7 @@ impl App {
                 } else {
                     value
                 };
-                state.choices.insert(key, value);
-                if !self.preview {
-                    save_choices(state.choices.clone())
-                }
+                state.edit_choice(key, Some(value), self.preview);
                 if focus_input {
                     return widget::operation::focus("exam-date");
                 }
@@ -2067,22 +2073,14 @@ impl App {
             }
             Action::Reset(key) => {
                 state.editing.clear();
-                if state.choices.remove(&key).is_some() && !self.preview {
-                    save_choices(state.choices.clone())
-                }
+                state.edit_choice(key, None, self.preview);
             }
             Action::Restore(key) => {
                 let Some(prior) = state.choices.get(&key).and_then(|s| s.strip_prefix('!')) else {
                     return Task::none();
                 };
-                if prior.is_empty() {
-                    state.choices.remove(&key);
-                } else {
-                    state.choices.insert(key, prior.to_owned());
-                }
-                if !self.preview {
-                    save_choices(state.choices.clone())
-                }
+                let value = (!prior.is_empty()).then(|| prior.to_owned());
+                state.edit_choice(key, value, self.preview);
             }
             _ => (),
         }
@@ -3608,8 +3606,69 @@ mod tests {
         assert_eq!(state.slots[0].rows.len(), 1);
     }
 
+    // Two fresh processes exercise the actual profile paths without changing
+    // environment variables in the parallel test runner.
+    #[cfg(any(target_os = "linux", windows))]
     #[test]
-    fn only_complete_new_term_prunes_old_choices() {
+    fn preferences_survive_restart_with_an_incompatible_schedule() {
+        const CHILD: &str = "LUMUS_TEST_RESTART_DIR";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let root = std::path::PathBuf::from(root);
+            assert!(platform::config_dir().starts_with(root.join("config")));
+            assert!(platform::data_dir().starts_with(root.join("data")));
+            let key = "2627-1-CSC10004-true";
+            let hidden = "2627-1-CSC10004-false";
+            if !cache_path().exists() {
+                agenda::set_completed("d:fit:7".into(), true).unwrap();
+                agenda::set_completed("l:42".into(), true).unwrap();
+                let prefs = crate::alerts::Preferences {
+                    keywords: "seminar".into(),
+                    ..Default::default()
+                };
+                prefs.save().unwrap();
+                fs::write(cache_path(), b"old format").unwrap();
+                save_choice(key, Some("@20/12/2026 09:00")).unwrap();
+                save_choice(hidden, Some("!")).unwrap();
+            } else {
+                let (choices, slots, _) = read_cache(Some("test".into()));
+                assert!(slots.is_empty());
+                assert_eq!(choices[key], "@20/12/2026 09:00");
+                assert_eq!(choices[hidden], "!");
+                assert_eq!(
+                    agenda::completed().unwrap(),
+                    BTreeSet::from(["d:fit:7".into(), "l:42".into()])
+                );
+                assert_eq!(
+                    crate::alerts::Preferences::load().unwrap().keywords,
+                    "seminar"
+                );
+                fs::write(root.join("verified"), b"ok").unwrap();
+            }
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("lumus-restart-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        for _ in 0..2 {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "ui::exams::tests::preferences_survive_restart_with_an_incompatible_schedule",
+                ])
+                .env(CHILD, &root)
+                .env("XDG_CONFIG_HOME", root.join("config"))
+                .env("XDG_DATA_HOME", root.join("data"))
+                .env("APPDATA", root.join("config"))
+                .env("LOCALAPPDATA", root.join("data"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        assert!(root.join("verified").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn refreshing_a_new_term_preserves_user_choices() {
         let mut app = App::new(true).0;
         let old = "2526-3-CSC10004-true";
         let hidden = "2627-1-CSC10004-true";
@@ -3624,7 +3683,7 @@ mod tests {
         let _ = app.exam_action(Action::Loaded(0, Ok((vec![slot.clone()], true))));
         assert_eq!(app.exams.choices.len(), 3);
         let _ = app.exam_action(Action::Loaded(0, Ok((vec![slot], false))));
-        assert!(!app.exams.choices.contains_key(old));
+        assert_eq!(app.exams.choices[old], "24TN");
         assert_eq!(app.exams.choices[hidden], "!");
         assert_eq!(app.exams.choices[private], "!@20/12/2026 09:00");
     }

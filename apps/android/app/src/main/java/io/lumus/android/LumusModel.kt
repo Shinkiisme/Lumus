@@ -233,6 +233,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private var startingSample = false
 
     private val inboxStore = InboxStore(app)
+    private val alertLock = kotlinx.coroutines.sync.Mutex()
     private val inboxLock = kotlinx.coroutines.sync.Mutex()
     private val changesLock = kotlinx.coroutines.sync.Mutex()
 
@@ -297,7 +298,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
         viewModelScope.launch {
             val (s, f, cached) = io { Triple(studies(), faculties(), cachedDeadlines()) }
-            val completed = io { completedKeys().toSet() }
+            val completed = try {
+                io { completedKeys().toSet() }
+            } catch (e: LumusException) {
+                fail(e)
+                emptySet()
+            }
             if (s.ready && !app.introSeen) app.introSeen = true
             // Keep a screen a notification already opened; only an unfinished setup takes over.
             state.update { it.copy(studies = s, faculties = f, agenda = cached, completed = completed, screen = if (s.ready) it.screen else if (app.introSeen) Screen.Setup else GuideScreen.Intro, bootReady = true) }
@@ -1427,32 +1433,43 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     // Notification settings
 
     private fun loadAlerts() = viewModelScope.launch {
+        alertLock.lock()
         try {
             val s = io { alertSettings() }
             state.update { it.copy(alerts = s) }
         } catch (e: LumusException) {
             fail(e)
+        } finally {
+            alertLock.unlock()
         }
     }
 
-    /** Saves at once, as the desktop does. The background check reads the interval each run. */
+    // Keep typing responsive, but commit snapshots in the order they were edited.
     fun saveAlerts(s: AlertSettings) = viewModelScope.launch {
         if (blocked()) return@launch
+        val gen = sessionGen
         state.update { it.copy(alerts = s) }
+        alertLock.lock()
         try {
+            if (gen != sessionGen) return@launch
             io { saveAlertSettings(s) }
-            io { ReminderAlarm.schedule(getApplication()) }
-            syncChanges()
         } catch (e: LumusException) {
             fail(e)
+            if (state.value.alerts === s) loadAlerts()
+            return@launch
+        } finally {
+            alertLock.unlock()
         }
+        io { ReminderAlarm.schedule(getApplication()) }
+        syncChanges()
     }
 
     fun preset(mode: AlertMode) = viewModelScope.launch {
         if (blocked()) return@launch
         val current = state.value.alerts ?: return@launch
         try {
-            saveAlerts(io { alertPreset(current, mode) })
+            val next = io { alertPreset(current, mode) }
+            if (state.value.alerts === current) saveAlerts(next)
         } catch (e: LumusException) {
             fail(e)
         }
