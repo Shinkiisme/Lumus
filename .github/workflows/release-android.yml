@@ -60,8 +60,8 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - **Thông báo tốt nghiệp** chỉ hiện trong tùy chỉnh và được gửi từ năm tư, kể cả khi bạn bật tất cả chủ đề hoặc đặt từ khoá ưu tiên. Khi chưa xác định được khóa nhập học, Lumus tạm ẩn mục này.
-            - **Lịch tháng** trên màn hình hẹp có hiệu ứng mờ ở mép trái hoặc phải khi còn ngày bị khuất. Vuốt ngang để xem các ngày đó. Khi cả tuần vừa màn hình, hai mép hiện rõ.
+            - **Thông báo** xếp tin trường theo ngày đăng, mới nhất trước. Các bài tải về cùng lúc được nhóm đúng ngày.
+            - **Khi mới cài Lumus**, bài diễn đàn cũ và tin trường từ những đợt trước không còn hiện thành thông báo mới. Bài đã ghi nhận vẫn có thể báo khi giảng viên chỉnh sửa.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 

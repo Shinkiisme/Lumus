@@ -96,10 +96,9 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - **Thông báo tốt nghiệp** chỉ hiện trong tùy chỉnh và được gửi từ năm tư, kể cả khi bạn bật tất cả chủ đề hoặc đặt từ khoá ưu tiên. Khi chưa xác định được khóa nhập học, Lumus tạm ẩn mục này.
-            - **Thông báo và chi tiết deadline** cuộn được ngay cả khi con trỏ nằm trên chữ. Bạn vẫn có thể bôi đen và sao chép nội dung.
-            - **Lịch, hướng dẫn, biểu mẫu và hộp thoại** có hiệu ứng mờ ở mép còn nội dung. Khi cuộn đến cuối, dòng cuối cùng hiện rõ.
-            - Nếu bạn đang dùng 0.9.4, bản này cũng sửa dấu đầu dòng bị tách khỏi nội dung trong thông báo cũ.
+            - **Thông báo** xếp tin trường theo ngày đăng, mới nhất trước. Các bài tải về cùng lúc được nhóm đúng ngày.
+            - **Khi mới cài Lumus**, bài diễn đàn cũ và tin trường từ những đợt trước không còn hiện thành thông báo mới. Bài đã ghi nhận vẫn có thể báo khi giảng viên chỉnh sửa.
+            - **Cập nhật trên Windows** chờ Lumus thoát trước khi cài. Nếu bạn mở trình cài thủ công khi Lumus đang chạy, trình cài sẽ hỏi trước khi đóng ứng dụng.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
