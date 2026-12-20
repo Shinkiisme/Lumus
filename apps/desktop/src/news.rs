@@ -362,7 +362,7 @@ fn intake_path() -> std::path::PathBuf {
     platform::data_dir().join("intake.json")
 }
 // The intake year last read from the student number, so it is known before the accounts answer.
-pub(super) fn saved_intake() -> Option<i32> {
+pub(crate) fn saved_intake() -> Option<i32> {
     fs::read(intake_path())
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -466,6 +466,20 @@ impl Post {
 fn too_early(year: Option<i32>, day: NaiveDate) -> bool {
     year.and_then(|y| NaiveDate::from_ymd_opt(y + 3, 9, 1))
         .is_some_and(|d| day < d)
+}
+
+fn graduation_alerts(year: Option<i32>, day: NaiveDate) -> bool {
+    year.is_some() && !too_early(year, day)
+}
+
+pub(crate) fn alert_topics(
+    year: Option<i32>,
+    day: NaiveDate,
+) -> impl Iterator<Item = (crate::alerts::Flag, &'static str)> + Clone {
+    let graduation = graduation_alerts(year, day);
+    crate::alerts::TOPICS
+        .into_iter()
+        .filter(move |(flag, _)| *flag != crate::alerts::Flag::Graduation || graduation)
 }
 
 // Android drives this tab through plain calls instead of the Iced state machine.
@@ -1759,6 +1773,10 @@ fn wanted(
     if !p.has(Enabled) || !p.has(News) {
         return false;
     }
+    // Audience and keyword overrides must not bypass the year requirement.
+    if post.topic == TOPICS[2] && !graduation_alerts(year, post.date) {
+        return false;
+    }
     if p.keywords
         .split([',', ';'])
         .map(words)
@@ -1825,7 +1843,9 @@ pub(crate) fn alerts(
             .iter()
             .filter(|post| !seen.contains(&post.link))
             .collect();
-        let year = if !new.is_empty() && !p.has(AllStudents) {
+        let year = if !new.is_empty()
+            && (!p.has(AllStudents) || new.iter().any(|post| post.topic == TOPICS[2]))
+        {
             detect(sites.to_vec()).ok().flatten().or_else(saved_intake)
         } else {
             None
@@ -1955,6 +1975,30 @@ mod tests {
         prefs.flags.remove(&Enabled);
         assert!(!wanted(&post, &prefs, &studies, None));
     }
+    #[test]
+    fn graduation_settings_and_delivery_wait_for_fourth_year() {
+        use crate::alerts::{Flag::*, Preferences};
+        let mut prefs = Preferences::default();
+        prefs.flags.insert(AllStudents);
+        prefs.keywords = "FIT".into();
+        let mut post = parse(SAMPLE).unwrap().remove(0);
+        post.topic = TOPICS[2];
+        for (year, month, day, eligible) in [
+            (None, 9, 1, false),
+            (Some(2024), 9, 1, false),
+            (Some(2023), 8, 31, false),
+            (Some(2023), 9, 1, true),
+            (Some(2022), 9, 1, true),
+        ] {
+            post.date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            assert_eq!(
+                alert_topics(year, post.date).any(|(f, _)| f == Graduation),
+                eligible
+            );
+            assert_eq!(wanted(&post, &prefs, &Studies::default(), year), eligible);
+        }
+    }
+
     #[test]
     fn only_school_posts_with_valid_dates() {
         let items = parse(SAMPLE).unwrap();

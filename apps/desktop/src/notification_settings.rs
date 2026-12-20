@@ -1,7 +1,7 @@
 use super::*;
 use crate::alerts::{
     Flag::{self, *},
-    Mode, Preferences, TOPICS,
+    Mode, Preferences,
 };
 use iced::widget::column;
 
@@ -186,6 +186,7 @@ impl App {
     pub(super) fn alert_settings(&self, p: Colors) -> Column<'_, Msg> {
         let settings = &self.alerts;
         let prefs = &settings.prefs;
+        let topics = news::alert_topics(self.news.year, self.now.date());
         let chip_with = |pal: Colors, name: &'static str, active: bool, action| {
             pal.btn(
                 label(name, 14, if active { pal.blue } else { pal.muted }).font(if active {
@@ -324,7 +325,7 @@ impl App {
             let summary = match group {
                 News => format!(
                     "{} chủ đề",
-                    TOPICS.iter().filter(|(f, _)| prefs.has(*f)).count()
+                    topics.clone().filter(|(f, _)| prefs.has(*f)).count()
                 ),
                 Quiet => format!("{:02}:00 – {:02}:00", prefs.start, prefs.end),
                 Lessons => if prefs.has(LessonsAuto) {
@@ -457,7 +458,7 @@ impl App {
                                 ("Tất cả".into(), all, toggle()),
                             ],
                         )));
-                        for (f, title) in TOPICS {
+                        for (f, title) in topics.clone() {
                             body = body.push(option_with(sub, f, title));
                         }
                         body = body

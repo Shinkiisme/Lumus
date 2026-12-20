@@ -124,8 +124,9 @@ pub struct NewsTopic {
 /// The news topics a student can follow, with the flag each one sets.
 #[uniffi::export]
 pub fn news_topics() -> Vec<NewsTopic> {
-    crate::alerts::TOPICS
-        .iter()
+    use crate::ui::news;
+    let year = news::mobile::year().or_else(news::saved_intake);
+    news::alert_topics(year, chrono::Local::now().date_naive())
         .filter_map(|(f, name)| {
             Some(NewsTopic {
                 flag: serde_json::to_value(f).ok()?.as_str()?.to_owned(),

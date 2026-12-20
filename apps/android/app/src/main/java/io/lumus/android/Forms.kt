@@ -367,7 +367,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             if (has("News")) {
                 Hairline()
                 Switched("AllStudents", "Cả tin ngoài hồ sơ học tập")
-                for (t in remember { newsTopics() }) {
+                for (t in remember(ui.news?.year, LocalDate.now()) { newsTopics() }) {
                     Hairline(start = Gutter)
                     Switched(t.flag, t.name)
                 }
