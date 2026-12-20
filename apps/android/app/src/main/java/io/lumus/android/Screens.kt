@@ -558,10 +558,10 @@ fun openLink(context: android.content.Context, url: String) {
 }
 
 @Composable
-private fun ArticleText(content: String, links: List<uniffi.lumus_core.Link> = emptyList()) {
+private fun ArticleText(content: String, anchors: String?) {
     val context = LocalContext.current
     val color = MaterialTheme.colorScheme.primary
-    val parts = remember(content, links) { uniffi.lumus_core.articleParts(content, links) }
+    val parts = remember(content, anchors) { uniffi.lumus_core.articleParts(content, anchors) }
     val text = remember(parts, color, context) {
         val styles = TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline))
         buildAnnotatedString {
@@ -599,7 +599,7 @@ fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
         SubmitEntry(d, model, primary = d.page.isEmpty())
         val description = remember(d) { detailDescription(d) }
         if (description.isNotBlank()) {
-            ArticleText(description, d.links)
+            ArticleText(description, d.anchors)
         }
         if (d.links.isNotEmpty()) {
             Text("Tệp và liên kết", style = MaterialTheme.typography.titleMedium)
@@ -666,7 +666,7 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
         item("title") { Text(n.body, style = MaterialTheme.typography.titleLarge) }
         if (n.content.isNotBlank() && n.content != n.body) {
             item("content") {
-                ArticleText(n.content)
+                ArticleText(n.content, n.anchors)
             }
         }
         if (n.link.startsWith("https://") || n.link.startsWith("http://")) {

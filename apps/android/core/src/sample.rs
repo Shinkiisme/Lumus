@@ -54,12 +54,16 @@ fn build(today: NaiveDate) -> SampleData {
         },
         notices: crate::preview::notices()
             .into_iter()
-            .map(|(at, kind, body, link, content)| NoticeInfo {
-                at: at + shift.num_seconds(),
-                kind,
-                body: crate::reminders::tidy(&body),
-                link,
-                content,
+            .map(|(at, kind, body, link, content)| {
+                let (content, anchors) = content.mobile();
+                NoticeInfo {
+                    at: at + shift.num_seconds(),
+                    kind,
+                    body: crate::reminders::tidy(&body),
+                    link,
+                    content,
+                    anchors,
+                }
             })
             .collect(),
         // The preview's exams sit on 16/12; move the first to three days from today.

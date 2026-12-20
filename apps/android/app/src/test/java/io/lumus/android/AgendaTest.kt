@@ -68,6 +68,7 @@ class AgendaTest {
             links = listOf(uniffi.lumus_core.Link("Đề bài", url)),
         )
         assertEquals("Xem $url trước khi nộp.\nhttps://example.org/other", detailDescription(d))
+        assertEquals(d.description, detailDescription(d.copy(anchors = "[]")))
     }
 
     @Test

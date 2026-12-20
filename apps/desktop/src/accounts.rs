@@ -454,7 +454,7 @@ fn account_actions_are_scoped_and_preview_never_logs_out() {
         "Lab".into(),
         String::new(),
         format!("{}/mod/assign/", SITES[0].url),
-        String::new(),
+        String::new().into(),
     );
     assert!(belongs(&n, Choice::Site(SITES[0])));
     assert!(!belongs(&n, Choice::Site(SITES[1])));

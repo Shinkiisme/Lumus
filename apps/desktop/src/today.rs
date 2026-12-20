@@ -835,7 +835,7 @@ mod tests {
             course: "Môn".into(),
             due: NaiveDateTime::parse_from_str(due, "%Y-%m-%d %H:%M").unwrap(),
             status,
-            description: String::new(),
+            description: String::new().into(),
             page: String::new(),
             links: vec![],
         }
@@ -972,7 +972,7 @@ mod tests {
                 "Bài tập mới".into(),
                 body.into(),
                 String::new(),
-                String::new(),
+                String::new().into(),
             )
         };
         let notices = vec![

@@ -2680,7 +2680,7 @@ fn exam_events(
                     kind.into(),
                     format!("{} · {}\n{when} · {place}", slot.name, slot.kind()),
                     format!("{}#{}", slot.page().unwrap_or(SOURCE), slot.key),
-                    content,
+                    content.into(),
                 ),
                 quiet && !(p.has(Urgent) && left <= 7200),
             );

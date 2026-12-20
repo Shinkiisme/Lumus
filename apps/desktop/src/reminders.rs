@@ -16,7 +16,105 @@ use std::{
 // Per account, store only assignment IDs, due timestamps and the last reminder window.
 type History = BTreeMap<u64, (i64, i64)>;
 // Sent notifications, newest first: (unix seconds, kind, body, Courses link, content).
-pub type Notice = (i64, String, String, String, String);
+pub type Notice = (i64, String, String, String, Article);
+// Keep pre-existing plain strings readable, including pinned notifications.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Article {
+    Plain(String),
+    Courses {
+        text: String,
+        anchors: Vec<(usize, usize, String)>,
+    },
+}
+impl From<String> for Article {
+    fn from(text: String) -> Self {
+        Self::Plain(text)
+    }
+}
+impl From<&str> for Article {
+    fn from(text: &str) -> Self {
+        Self::Plain(text.into())
+    }
+}
+impl std::ops::Deref for Article {
+    type Target = String;
+    fn deref(&self) -> &String {
+        match self {
+            Self::Plain(s) | Self::Courses { text: s, .. } => s,
+        }
+    }
+}
+impl Article {
+    #[cfg(lumus_mobile)]
+    pub fn mobile(self) -> (String, Option<String>) {
+        match self {
+            Self::Plain(text) => (text, None),
+            Self::Courses { text, anchors } => (text, serde_json::to_string(&anchors).ok()),
+        }
+    }
+    #[cfg(not(lumus_mobile))]
+    pub fn has_links(&self) -> bool {
+        match self {
+            Self::Plain(text) => text.contains("://"),
+            Self::Courses { anchors, .. } => !anchors.is_empty(),
+        }
+    }
+    pub fn parts(&self) -> Vec<(String, Option<String>)> {
+        let Self::Courses { text, anchors } = self else {
+            return agenda::article_parts(&agenda::readable_text(self));
+        };
+        let mut parts = Vec::new();
+        let mut cursor = 0;
+        for (start, end, url) in anchors {
+            if *start < cursor || end <= start {
+                continue;
+            }
+            let Some(label) = text.get(*start..*end) else {
+                continue;
+            };
+            let Some(target) = agenda::browser_url(url) else {
+                continue;
+            };
+            if cursor < *start {
+                parts.push((text[cursor..*start].into(), None));
+            }
+            parts.push((label.into(), Some(target)));
+            cursor = *end;
+        }
+        if cursor < text.len() {
+            parts.push((text[cursor..].into(), None));
+        }
+        parts
+    }
+    fn join(self, separator: &str, other: Self) -> Self {
+        let (mut text, mut anchors) = self.into_fields();
+        let (tail, links) = other.into_fields();
+        text.push_str(separator);
+        let offset = text.len();
+        anchors.extend(
+            links
+                .into_iter()
+                .map(|(a, b, url)| (a + offset, b + offset, url)),
+        );
+        text.push_str(&tail);
+        Self::Courses { text, anchors }
+    }
+    fn into_fields(self) -> (String, Vec<(usize, usize, String)>) {
+        match self {
+            Self::Plain(text) => (text, vec![]),
+            Self::Courses { text, anchors } => (text, anchors),
+        }
+    }
+    pub fn prepend(self, prefix: String) -> Self {
+        if prefix.is_empty() {
+            self
+        } else {
+            Self::Plain(prefix).join("\n", self)
+        }
+    }
+}
+
 type State = (std::path::PathBuf, Vec<u8>);
 #[derive(Default)]
 pub(crate) struct Pending {
@@ -232,6 +330,7 @@ struct HtmlFormatter {
     cell_has_content: bool,
     row_has_content: bool,
     pending_cell_sep: bool,
+    active_link: Option<(Option<usize>, String)>,
 }
 
 impl HtmlFormatter {
@@ -249,6 +348,7 @@ impl HtmlFormatter {
             cell_has_content: false,
             row_has_content: false,
             pending_cell_sep: false,
+            active_link: None,
         }
     }
 
@@ -307,6 +407,18 @@ impl HtmlFormatter {
                 self.out.push(' ');
             }
             self.pending_space = false;
+        }
+        // Separators, indentation and other pending layout belong outside the link.
+        if let Some((start, _)) = &mut self.active_link {
+            start.get_or_insert(self.out.len());
+        }
+    }
+
+    fn close_link(&mut self, anchors: &mut Vec<(usize, usize, String)>) {
+        if let Some((Some(start), url)) = self.active_link.take()
+            && start < self.out.len()
+        {
+            anchors.push((start, self.out.len(), url));
         }
     }
 
@@ -562,19 +674,41 @@ impl HtmlFormatter {
         }
     }
 
-    fn finish(mut self) -> String {
+    fn finish(mut self, mut anchors: Vec<(usize, usize, String)>) -> Article {
         self.close_li();
-        let trimmed: Vec<&str> = self.out.lines().map(str::trim_end).collect();
-        let start = trimmed.iter().position(|l| !l.is_empty());
-        let end = trimmed.iter().rposition(|l| !l.is_empty());
-        match (start, end) {
-            (Some(s), Some(e)) => trimmed[s..=e].join("\n"),
-            _ => String::new(),
+        // Trimming trailing whitespace must also shift the byte ranges on later lines.
+        let mut text = String::new();
+        let mut raw = 0;
+        let mut ends = anchors.iter_mut().flat_map(|(a, b, _)| [a, b]).peekable();
+        for line in self.out.split_inclusive('\n') {
+            let trimmed = line.trim_end();
+            while let Some(pos) = ends.next_if(|pos| **pos < raw + line.len()) {
+                *pos = text.len() + pos.saturating_sub(raw).min(trimmed.len());
+            }
+            raw += line.len();
+            text.push_str(trimmed);
+            if line.ends_with('\n') && !text.is_empty() {
+                text.push('\n');
+            }
         }
+        text.truncate(text.trim_end().len());
+        for pos in ends {
+            *pos = text.len();
+        }
+        anchors.retain_mut(|(a, b, _)| {
+            *b = (*b).min(text.len());
+            *a < *b
+        });
+        Article::Courses { text, anchors }
     }
 }
 
 pub(crate) fn html_text(html: &str) -> String {
+    html_article(html, "").into_fields().0
+}
+
+pub(crate) fn html_article(html: &str, base: &str) -> Article {
+    let mut anchors = Vec::new();
     let mut fmt = HtmlFormatter::new();
     let mut rest = html;
     let mut skip_tag: Option<String> = None;
@@ -630,6 +764,16 @@ pub(crate) fn html_text(html: &str) -> String {
             } else if !closing && !self_closing && is_skip_tag(&name) {
                 skip_tag = Some(name);
             } else {
+                if name == "a" && !base.is_empty() {
+                    fmt.close_link(&mut anchors);
+                    if !closing
+                        && !self_closing
+                        && let Some(raw) = parse_attr(attrs, "href")
+                        && let Some(url) = course_url(base, raw)
+                    {
+                        fmt.active_link = Some((None, url));
+                    }
+                }
                 fmt.handle_tag(closing, self_closing, &name, attrs);
             }
             rest = &after_lt[end + 1..];
@@ -643,23 +787,40 @@ pub(crate) fn html_text(html: &str) -> String {
     if skip_tag.is_none() && !rest.is_empty() {
         fmt.push_text(rest);
     }
-    fmt.finish()
+    fmt.close_link(&mut anchors);
+    fmt.finish(anchors)
+}
+
+fn course_url(base: &str, raw: &str) -> Option<String> {
+    let decoded = decode_entities(raw);
+    let href = decoded.trim();
+    if href.is_empty() || href.starts_with('#') {
+        return None;
+    }
+    let url = reqwest::Url::parse(base).ok()?.join(href).ok()?;
+    agenda::browser_url(url.as_str())
 }
 
 // Assignment pages use the course module ID, not the assignment ID.
-pub(crate) fn assign_page(site: Site, a: &Value) -> (String, String) {
+pub(crate) fn assign_page(site: Site, a: &Value) -> (String, Article) {
     let link = a["cmid"]
         .as_u64()
         .map(|cmid| format!("{}/mod/assign/view.php?id={cmid}", site.url))
         .unwrap_or_default();
-    let mut parts: Vec<String> = ["intro", "activity"]
+    let mut parts: Vec<Article> = ["intro", "activity"]
         .iter()
         .filter_map(|key| a[key].as_str())
-        .map(html_text)
+        .map(|h| html_article(h, if link.is_empty() { site.url } else { &link }))
         .filter(|text| !text.is_empty())
         .collect();
     parts.dedup();
-    (link, parts.join("\n\n"))
+    (
+        link,
+        parts
+            .into_iter()
+            .reduce(|a, b| a.join("\n\n", b))
+            .unwrap_or_else(|| "".into()),
+    )
 }
 
 fn plan(
@@ -1229,12 +1390,14 @@ fn forums(
                 } else {
                     post["created"].as_i64().unwrap()
                 };
+                let page = format!("{}/mod/forum/discuss.php?d={topic}", site.url);
+                let content = html_article(post["message"].as_str().unwrap_or_default(), &page);
                 batch.push((
                     at,
                     if edited { FORUM_EDIT } else { FORUM_NEW }.into(),
                     format!("{title}\n{course} · {author}"),
-                    format!("{}/mod/forum/discuss.php?d={topic}", site.url),
-                    html_text(post["message"].as_str().unwrap_or_default()),
+                    page,
+                    content,
                 ));
             }
         }
@@ -1574,7 +1737,7 @@ mod tests {
             link,
             "https://courses.hcmus.edu.vn/mod/assign/view.php?id=42"
         );
-        assert_eq!(text, "Nộp A &lt; B\n\n• một\nhết");
+        assert_eq!(text.as_str(), "Nộp A &lt; B\n\n• một\nhết");
         assert_eq!(html_text("a < b"), "a < b");
     }
     #[test]
@@ -1633,7 +1796,7 @@ mod tests {
             "intro": "<p>Nội dung trùng</p>",
             "activity": "<p>Nội dung trùng</p>"
         });
-        assert_eq!(assign_page(SITES[0], &dup).1, "Nội dung trùng");
+        assert_eq!(assign_page(SITES[0], &dup).1.as_str(), "Nội dung trùng");
     }
     #[test]
     fn popups_are_grouped() {

@@ -31,7 +31,7 @@ pub struct Item {
     pub course: String,
     pub due: NaiveDateTime,
     pub status: Status,
-    pub description: String,
+    pub description: reminders::Article,
     pub page: String,
     pub links: Vec<(String, String)>,
 }
@@ -72,7 +72,7 @@ struct Row(
     String,
     i64,
     u8,
-    String,
+    reminders::Article,
     String,
     Vec<(String, String)>,
     #[serde(default)] bool,
@@ -232,50 +232,8 @@ pub(crate) fn readable_text(text: &str) -> String {
     out.join("\n")
 }
 
-// Match labels only when their destination is unambiguous. A file name or a
-// link title can also occur in the query string, so split URLs off first.
-fn named_parts(
-    mut text: &str,
-    links: &[(String, String)],
-    out: &mut Vec<(String, Option<String>)>,
-) {
-    while !text.is_empty() {
-        let found = links
-            .iter()
-            .filter_map(|(name, target)| {
-                let label = name.trim();
-                if label.is_empty() || label == "Mở liên kết" || label.contains("://") {
-                    return None;
-                }
-                let (pos, _) = text.match_indices(label).find(|(pos, _)| {
-                    !text[..*pos].ends_with(char::is_alphanumeric)
-                        && !text[*pos + label.len()..].starts_with(char::is_alphanumeric)
-                })?;
-                if links
-                    .iter()
-                    .any(|(other, url)| other.trim() == label && url != target)
-                {
-                    return None;
-                }
-                Some((pos, label, target))
-            })
-            .min_by_key(|(pos, label, _)| (*pos, std::cmp::Reverse(label.len())));
-        let Some((pos, label, target)) = found else {
-            out.push((text.to_owned(), None));
-            break;
-        };
-        if pos > 0 {
-            out.push((text[..pos].to_owned(), None));
-        }
-        out.push((label.to_owned(), browser_url(target)));
-        text = &text[pos + label.len()..];
-    }
-}
-
-pub(crate) fn article_parts(
-    text: &str,
-    links: &[(String, String)],
-) -> Vec<(String, Option<String>)> {
+// Only legacy plain text lacks HTML anchor information.
+pub(crate) fn article_parts(text: &str) -> Vec<(String, Option<String>)> {
     let mut parts = Vec::new();
     for line in text.split_inclusive('\n') {
         let mut rest = line;
@@ -302,7 +260,9 @@ pub(crate) fn article_parts(
                 parts.push((format!("{prefix}{addr}"), None));
                 continue;
             };
-            named_parts(prefix, links, &mut parts);
+            if !prefix.is_empty() {
+                parts.push((prefix.to_owned(), None));
+            }
             let shown = if reqwest::Url::parse(addr).is_ok_and(|u| u.as_str() != url) {
                 url.clone()
             } else {
@@ -310,12 +270,18 @@ pub(crate) fn article_parts(
             };
             parts.push((shown, Some(url)));
         }
-        named_parts(rest, links, &mut parts);
+        if !rest.is_empty() {
+            parts.push((rest.to_owned(), None));
+        }
     }
     parts
 }
 
-fn assignment_links(site: Site, a: &Value) -> Vec<(String, String)> {
+fn assignment_links(
+    site: Site,
+    a: &Value,
+    description: &reminders::Article,
+) -> Vec<(String, String)> {
     let mut links = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut add = |label: &str, raw: &str| {
@@ -342,25 +308,10 @@ fn assignment_links(site: Site, a: &Value) -> Vec<(String, String)> {
             &format!("{}{path}", site.url),
         );
     }
-    for html in ["intro", "activity"]
-        .iter()
-        .filter_map(|key| a[key].as_str())
-    {
-        let mut anchor: Option<(usize, String)> = None;
-        for (pos, _) in html.match_indices('<') {
-            let Some((tag, _)) = html[pos + 1..].split_once('>') else {
-                break;
-            };
-            if tag.trim().eq_ignore_ascii_case("/a") {
-                if let Some((start, url)) = anchor.take()
-                    && start <= pos
-                {
-                    add(&reminders::html_text(&html[start..pos]), &url);
-                }
-            } else if let Some((name, attrs)) = tag.split_once(char::is_whitespace)
-                && name.eq_ignore_ascii_case("a")
-            {
-                anchor = href(attrs).map(|url| (pos + tag.len() + 2, url.replace("&amp;", "&")));
+    if let reminders::Article::Courses { text, anchors } = description {
+        for (a, b, url) in anchors {
+            if let Some(label) = text.get(*a..*b) {
+                add(label, url);
             }
         }
     }
@@ -396,8 +347,8 @@ pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
             items.push(Item {
                 team: a["teamsubmission"] == 1,
                 page,
+                links: assignment_links(site, a, &description),
                 description,
-                links: assignment_links(site, a),
                 site,
                 id,
                 // Moodle sends names HTML-escaped, so "=>" arrives as "=&gt;".
@@ -499,9 +450,8 @@ pub fn add_quizzes(items: &mut Vec<Item>, site: Site, list: &Value, data: &Value
                 limit % 60
             ));
         }
-        description.push(reminders::html_text(
-            q["intro"].as_str().unwrap_or_default(),
-        ));
+        let page = format!("{}/mod/quiz/view.php?id={cm}", site.url);
+        let intro = reminders::html_article(q["intro"].as_str().unwrap_or_default(), &page);
         items.push(Item {
             site,
             id: id | QUIZ,
@@ -510,8 +460,8 @@ pub fn add_quizzes(items: &mut Vec<Item>, site: Site, list: &Value, data: &Value
             course: reminders::html_text(course),
             due: due.with_timezone(&Local).naive_local(),
             status: Status::Pending,
-            description: description.join("\n"),
-            page: format!("{}/mod/quiz/view.php?id={cm}", site.url),
+            description: intro.prepend(description.join("\n")),
+            page,
             links: vec![],
         });
     }
@@ -663,40 +613,47 @@ mod tests {
     #[test]
     fn project_description_links_preserve_the_destination_and_context() {
         let url = "https://docs.google.com/document/d/sample/edit?usp=drive_link&rtpof=true#here";
-        let links = vec![(url.to_owned(), url.to_owned())];
+        let site = SITES[0];
+        let article =
+            reminders::html_article(&format!("Yêu cầu: <a href='{url}'>{url}</a>"), site.url);
         assert_eq!(
-            article_parts(&format!("Yêu cầu: {url}"), &links),
+            article.parts(),
             vec![("Yêu cầu: ".into(), None), (url.into(), Some(url.into()))]
         );
-        let named = vec![("Đề bài".into(), url.into())];
+        let html = "Đề · <a href='/a'><b>Đề</b></a> · <a href='/b'>Đề</a> https://plain.test";
+        let article = reminders::html_article(html, site.url);
         assert_eq!(
-            article_parts("Xem Đề bài ngay.", &named),
+            article.parts(),
             vec![
-                ("Xem ".into(), None),
-                ("Đề bài".into(), Some(url.into())),
-                (" ngay.".into(), None)
+                ("Đề · ".into(), None),
+                ("Đề".into(), Some(format!("{}/a", site.url))),
+                (" · ".into(), None),
+                ("Đề".into(), Some(format!("{}/b", site.url))),
+                (" https://plain.test".into(), None)
             ]
         );
+    }
+
+    #[test]
+    fn notice_links_survive_formatting_and_storage() {
+        let html = "<pre>  a   </pre><table><tr><td>Đề</td><td><a href='file.php?a=1&amp;b=2'>Đề &amp; bài</a></td></tr></table>";
+        let article = reminders::html_article(html, "https://example.org/mod/view.php")
+            .prepend("Lưu ý".into());
+        let notice: reminders::Notice = (1, "Tin".into(), "Bài".into(), "".into(), article);
+        let cached: reminders::Notice =
+            serde_json::from_slice(&serde_json::to_vec(&notice).unwrap()).unwrap();
+        let parts = cached.4.parts();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].1, None);
         assert_eq!(
-            article_parts("Xem (https://example.org/test?token=hidden&a=1).", &[]),
-            vec![
-                ("Xem (".into(), None),
-                (
-                    "https://example.org/test?a=1".into(),
-                    Some("https://example.org/test?a=1".into())
-                ),
-                (").".into(), None)
-            ]
+            parts[1],
+            (
+                "Đề & bài".into(),
+                Some("https://example.org/mod/file.php?a=1&b=2".into())
+            )
         );
-        let ambiguous = vec![
-            ("Đề".into(), url.into()),
-            ("Đề".into(), "https://example.org/".into()),
-        ];
-        assert_eq!(article_parts("Đề", &ambiguous), vec![("Đề".into(), None)]);
-        assert_eq!(
-            article_parts("Tệp", &[("Tệp".into(), "file:///tmp/test".into())]),
-            vec![("Tệp".into(), None)]
-        );
+        let old: reminders::Notice = serde_json::from_str(r#"[1,"Tin","Bài","","Đề"]"#).unwrap();
+        assert_eq!(old.4.parts(), vec![("Đề".into(), None)]);
     }
 
     #[test]
@@ -715,7 +672,7 @@ mod tests {
         }]}]});
         let items = parse(site, &data).unwrap();
         let item = &items[0];
-        assert_eq!(item.description, "[Ảnh] Đề\n\nĐề SQL");
+        assert_eq!(item.description.as_str(), "[Ảnh] Đề\n\nĐề SQL");
         assert_eq!(item.page, format!("{}/mod/assign/view.php?id=42", site.url));
         assert_eq!(
             item.links,
@@ -741,9 +698,17 @@ mod tests {
     }
 
     #[test]
-    fn only_absolute_web_links() {
+    fn only_web_links() {
         let a = json!({"intro":"<a href='javascript:alert(1)'>x</a><a href='/doc'>x</a><a href='//host'>x</a><a href='file:///doc'>x</a>"});
-        assert!(assignment_links(SITES[0], &a).is_empty());
+        let site = SITES[0];
+        let (_, article) = reminders::assign_page(site, &a);
+        assert_eq!(
+            assignment_links(site, &a, &article),
+            vec![
+                ("x".into(), format!("{}/doc", site.url)),
+                ("x".into(), "https://host/".into())
+            ]
+        );
         assert_eq!(
             browser_url("https://example.org/?%74oken=x&TOKEN=y").as_deref(),
             Some("https://example.org/")

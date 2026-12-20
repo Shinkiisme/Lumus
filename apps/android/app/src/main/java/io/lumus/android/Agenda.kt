@@ -58,6 +58,7 @@ fun syncText(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String
 
 /** Keep inline instructions and remove only URLs already offered as a separate action. */
 fun detailDescription(d: Deadline): String {
+    if (d.anchors != null) return d.description
     val links = d.links.map { it.url }.toSet()
     return d.description.lineSequence().filterNot { it.trim() in links }.joinToString("\n").trim()
 }

@@ -301,12 +301,17 @@ pub struct ArticlePart {
 }
 
 #[uniffi::export]
-pub fn article_parts(text: String, links: Vec<Link>) -> Vec<ArticlePart> {
-    let links = links
-        .into_iter()
-        .map(|l| (l.name, l.url))
-        .collect::<Vec<_>>();
-    agenda::article_parts(&agenda::readable_text(&text), &links)
+pub fn article_parts(text: String, anchors: Option<String>) -> Vec<ArticlePart> {
+    use crate::reminders::Article;
+    let article = match anchors {
+        None => Article::Plain(text),
+        Some(json) => Article::Courses {
+            text,
+            anchors: serde_json::from_str(&json).unwrap_or_default(),
+        },
+    };
+    article
+        .parts()
         .into_iter()
         .map(|(text, url)| ArticlePart { text, url })
         .collect()
@@ -327,6 +332,8 @@ pub struct Deadline {
     /// The Courses page, also the link a reminder carries.
     pub page: String,
     pub links: Vec<Link>,
+    #[uniffi(default = None)]
+    pub anchors: Option<String>,
 }
 #[derive(uniffi::Record)]
 pub struct SiteFailure {
@@ -351,16 +358,19 @@ pub(crate) fn unix(t: NaiveDateTime) -> i64 {
         .map_or_else(|| t.and_utc().timestamp(), |t| t.timestamp())
 }
 pub(crate) fn deadline(i: Item) -> Deadline {
+    let quiz = i.quiz();
+    let (description, anchors) = i.description.mobile();
     Deadline {
         site: i.site.key.into(),
         id: i.id,
         team: i.team,
-        quiz: i.quiz(),
+        quiz,
         due: unix(i.due),
         status: i.status.into(),
         title: i.title,
         course: i.course,
-        description: i.description,
+        description,
+        anchors,
         page: i.page,
         links: i
             .links
@@ -583,6 +593,8 @@ pub struct NoticeInfo {
     pub body: String,
     pub link: String,
     pub content: String,
+    #[uniffi(default = None)]
+    pub anchors: Option<String>,
 }
 
 /// Notices already sent, newest first.
@@ -590,12 +602,16 @@ pub struct NoticeInfo {
 pub fn notices() -> Vec<NoticeInfo> {
     crate::reminders::recent()
         .into_iter()
-        .map(|(at, kind, body, link, content)| NoticeInfo {
-            at,
-            kind,
-            body: crate::reminders::tidy(&body),
-            link,
-            content,
+        .map(|(at, kind, body, link, content)| {
+            let (content, anchors) = content.mobile();
+            NoticeInfo {
+                at,
+                kind,
+                body: crate::reminders::tidy(&body),
+                link,
+                content,
+                anchors,
+            }
         })
         .collect()
 }
@@ -647,6 +663,21 @@ mod tests {
         fn ocr_page(&self, _: u32, _: String) -> Option<String> {
             None
         }
+    }
+
+    #[test]
+    fn courses_mobile_preserves_anchor_positions() {
+        let article = crate::reminders::html_article(
+            "Đề <a href='/1'>Đề</a><a href='/2'>Đề</a>",
+            "https://example.org",
+        );
+        let (text, anchors) = article.mobile();
+        let parts = article_parts(text, anchors);
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0].text, "Đề ");
+        assert_eq!(parts[0].url, None);
+        assert_eq!(parts[1].url.as_deref(), Some("https://example.org/1"));
+        assert_eq!(parts[2].url.as_deref(), Some("https://example.org/2"));
     }
 
     #[test]
@@ -735,7 +766,7 @@ mod tests {
             course: "Test".into(),
             due: Local::now().naive_local() - chrono::Duration::days(2),
             status: Status::Pending,
-            description: String::new(),
+            description: "".into(),
             links: vec![],
             page: "test".into(),
         };
@@ -767,7 +798,7 @@ mod tests {
             course: "Môn".into(),
             due: NaiveDateTime::parse_from_str("2026-12-16 23:59", "%Y-%m-%d %H:%M").unwrap(),
             status,
-            description: String::new(),
+            description: "".into(),
             links: vec![],
             page: String::new(),
         };

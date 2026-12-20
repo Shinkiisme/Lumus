@@ -2752,9 +2752,9 @@ impl App {
         }
     }
     // Text that can be selected and copied but not changed.
-    fn copyable(&self, p: Colors, links: &[(String, String)]) -> El<'_> {
-        if !links.is_empty() || self.copy.0.contains("://") {
-            let parts = agenda::article_parts(&self.copy.1.text(), links);
+    fn copyable(&self, p: Colors, article: &reminders::Article) -> El<'_> {
+        if article.has_links() {
+            let parts = article.parts();
             if parts.iter().any(|(_, url)| url.is_some()) {
                 let spans = parts
                     .into_iter()
@@ -6653,7 +6653,7 @@ impl App {
         grid.into()
     }
     fn reader<'a>(&'a self, p: Colors, notice: &'a Notice) -> El<'a> {
-        let (_, kind, body, link, _) = notice;
+        let (_, kind, body, link, article) = notice;
         let pinned = self.pins.has(notice);
         let body = reminders::tidy(body);
         let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
@@ -6689,10 +6689,10 @@ impl App {
         if !source.is_empty() {
             content = content.push(label(source.to_owned(), 14, p.muted));
         }
-        let body_text = if body.is_empty() {
+        let body_text = if article.is_empty() {
             label("Không có nội dung.", 14, p.muted).into()
         } else {
-            self.copyable(p, &[])
+            self.copyable(p, article)
         };
         content = content.push(body_text);
         self.article(
@@ -6868,7 +6868,7 @@ impl App {
         if i.description.is_empty() {
             body = body.push(label("Không có mô tả.", 14, p.muted));
         } else {
-            body = body.push(self.copyable(p, &i.links));
+            body = body.push(self.copyable(p, &i.description));
         }
         if !i.links.is_empty() {
             body = body.push(label("Tệp và liên kết", 14, p.muted).font(BOLD));

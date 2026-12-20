@@ -232,7 +232,7 @@ impl Entry {
             } else {
                 Status::Open
             },
-            description,
+            description: description.into(),
             page,
             links: vec![],
         })

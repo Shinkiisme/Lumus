@@ -43,7 +43,7 @@ class InboxStore(context: Context) {
         val deleted = prefs.getStringSet("deleted", null).orEmpty().toMutableSet()
         val pinned = prefs.getStringSet("pins", null).orEmpty().map {
             val a = JSONArray(it)
-            NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4))
+            NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4), if (a.isNull(5)) null else a.getString(5))
         }.filter { n ->
             val remove = isAccountNotice(n)
             if (remove) {
@@ -53,7 +53,7 @@ class InboxStore(context: Context) {
             }
             !remove
         }
-        val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content)).toString() }.toSet()
+        val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content, it.anchors)).toString() }.toSet()
         check(
             prefs.edit()
                 .putStringSet("read", read)
@@ -69,7 +69,7 @@ class InboxStore(context: Context) {
         val deleted = prefs.getStringSet("deleted", null).orEmpty().toMutableSet()
         val pinned = prefs.getStringSet("pins", null).orEmpty().map {
             val a = JSONArray(it)
-            NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4))
+            NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4), if (a.isNull(5)) null else a.getString(5))
         }.toMutableSet()
         val recent = uniffi.lumus_core.notices()
         for (n in selection) {
@@ -89,7 +89,7 @@ class InboxStore(context: Context) {
         }
         val keys = (recent + pinned).associateWith(::noticeKey)
         if (action != null) {
-            val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content)).toString() }.toSet()
+            val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content, it.anchors)).toString() }.toSet()
             check(prefs.edit().putStringSet("read", read)
                 .putStringSet("deleted", deleted).putStringSet("pins", pins).commit())
         }

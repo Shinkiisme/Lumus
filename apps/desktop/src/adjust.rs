@@ -1441,7 +1441,7 @@ mod tests {
                 "Bài mới trên diễn đàn".to_owned(),
                 "Nghỉ học\nCơ sở dữ liệu - 24TN · Thầy A".to_owned(),
                 link.to_owned(),
-                format!("Lớp nghỉ học ngày {}.", monday.format("%d/%m/%Y")),
+                format!("Lớp nghỉ học ngày {}.", monday.format("%d/%m/%Y")).into(),
             )
         };
         app.notices = vec![notice("https://courses/1")];
