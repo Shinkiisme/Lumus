@@ -338,7 +338,7 @@
     if (/Android/i.test(ua)) platform = "android";
     else if (/Windows NT/i.test(ua)) platform = "windows";
     else if (/Macintosh/i.test(ua) && navigator.maxTouchPoints < 2) platform = "macos";
-    else if (/Linux|X11/i.test(ua)) platform = "linux";
+    else if (/Linux|X11/i.test(ua)) platform = "linux-cmd";
 
     const preferred = document.querySelector(`.also a[href="#os-${platform}"]`);
     if (preferred) {
