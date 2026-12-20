@@ -7319,6 +7319,27 @@ mod tests {
     }
 
     #[test]
+    fn inbox_reader_repairs_saved_bullets_without_changing_the_notice() {
+        let mut app = many_items();
+        let old = "Yêu cầu\n\n•\n\nĐộ dài: 2 trang A4.\n\n•\n\nĐịnh dạng: PDF.";
+        let _ = app.update(Msg::Inbox);
+        app.notices = vec![(
+            1,
+            "Sắp đến hạn".into(),
+            "Seminar".into(),
+            String::new(),
+            old.into(),
+        )];
+        let _ = app.update(Msg::Read(0));
+        app.sync_copy();
+        assert_eq!(
+            app.copy.1.text(),
+            "Yêu cầu\n\n• Độ dài: 2 trang A4.\n• Định dạng: PDF."
+        );
+        assert_eq!(app.reading.as_ref().unwrap().4.as_str(), old);
+    }
+
+    #[test]
     fn preview_detail_opens_without_a_screenshot() {
         let mut app = many_items();
         let id = app.items[0].key();
