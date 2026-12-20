@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     process::Command,
     ptr::{null, null_mut},
-    sync::{Mutex, OnceLock},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 use windows::{
@@ -398,18 +398,14 @@ pub fn browser(site: Site) -> Result<String> {
 }
 
 static WINDOW: OnceLock<File> = OnceLock::new();
-static APP_MUTEX: Mutex<Option<OwnedHandle>> = Mutex::new(None);
+static APP_MUTEX: OnceLock<OwnedHandle> = OnceLock::new();
 
-pub fn acquire_instance_mutex() {
+fn acquire_instance_mutex() {
     let mutex = unsafe { CreateMutexW(null(), 0, HSTRING::from(format!("Local\\{APP}")).as_ptr()) };
     if !mutex.is_null() {
         // CreateMutexW returns a handle we own even when the object already exists.
-        *APP_MUTEX.lock().unwrap() = Some(unsafe { OwnedHandle::from_raw_handle(mutex) });
+        let _ = APP_MUTEX.set(unsafe { OwnedHandle::from_raw_handle(mutex) });
     }
-}
-
-pub fn release_instance_mutex() {
-    APP_MUTEX.lock().unwrap().take();
 }
 
 pub fn single_instance(open: Option<&str>) -> Result<bool> {

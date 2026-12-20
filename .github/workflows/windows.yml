@@ -59,6 +59,7 @@ jobs:
           name: Lumus-installer-logs
           path: |
             apps/desktop/target/setup.log
+            apps/desktop/target/repeat-setup.log
             apps/desktop/target/uninstall.log
       - uses: actions/upload-artifact@v7
         with:

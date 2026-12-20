@@ -16,7 +16,7 @@ UninstallDisplayIcon={app}\Lumus.exe
 AppMutex=Local\{#AppIdName}
 OutputDir=..\target
 OutputBaseFilename=Lumus-Setup
-CloseApplications=force
+CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=yes
 WizardStyle=modern
@@ -53,6 +53,70 @@ Filename: "{app}\Lumus.exe"; Parameters: "--unregister"; Flags: runhidden waitun
 function ShouldRelaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+function WindowProcessId(Wnd: HWND; var PID: Cardinal): Cardinal;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
+function OpenAppProcess(Access: Cardinal; Inherit: Boolean; PID: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function ProcessImage(Process: THandle; Flags: Cardinal; Path: String; var Size: Cardinal): Boolean;
+  external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
+function CloseAppHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+{ A window title alone is not sufficient to identify the installed application. }
+function InstalledWindow: HWND;
+var
+  Wnd: HWND;
+  PID, Size: Cardinal;
+  Handle: THandle;
+  Path: String;
+begin
+  Result := 0;
+  Wnd := FindWindowByWindowName('Lumus');
+  if Wnd = 0 then exit;
+  if WindowProcessId(Wnd, PID) = 0 then exit;
+  Handle := OpenAppProcess($1000, False, PID);
+  if Handle = 0 then exit;
+  try
+    Size := 32768;
+    SetLength(Path, Size);
+    if ProcessImage(Handle, 0, Path, Size) then begin
+      SetLength(Path, Size);
+      if CompareText(Path, ExpandConstant('{localappdata}\Programs\Lumus\Lumus.exe')) = 0 then
+        Result := Wnd;
+    end;
+  finally
+    CloseAppHandle(Handle);
+  end;
+end;
+
+{ Runs before Inno's AppMutex prompt. Keep that guard for races and uninstall. }
+function InitializeSetup: Boolean;
+var
+  Wnd: HWND;
+  I: Integer;
+begin
+  Result := True;
+  if not CheckForMutexes('Local\{#AppIdName}') then exit;
+  Wnd := InstalledWindow;
+  if Wnd <> 0 then Log('Found installed Lumus window');
+  if not WizardSilent and (Wnd <> 0) then begin
+    if MsgBox('Đóng Lumus để cập nhật? Hãy lưu công việc đang làm trước khi tiếp tục.',
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then begin
+      Result := False;
+      exit;
+    end;
+    if InstalledWindow = Wnd then PostMessage(Wnd, $0010, 0, 0); { WM_CLOSE }
+  end;
+  Log('Waiting for Lumus to exit');
+  for I := 1 to 150 do begin
+    Sleep(100);
+    if not CheckForMutexes('Local\{#AppIdName}') then exit;
+  end;
+  SuppressibleMsgBox('Lumus vẫn đang chạy. Hãy đóng ứng dụng rồi thử cập nhật lại.',
+      mbError, MB_OK, IDOK);
+  Result := False;
 end;
 
 function XmlText(Value: String): String;

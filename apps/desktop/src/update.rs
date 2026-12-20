@@ -534,7 +534,7 @@ impl Download {
         let installer = update_dir().join(format!("Lumus-Setup-{version}.exe"));
         let _ = fs::remove_file(&installer);
         fs::rename(file, &installer).map_err(|_| STORAGE_ERROR)?;
-        platform::release_instance_mutex();
+        // Keep AppMutex until exit. Setup waits for the UI to finish shutting down.
         let spawn = |flags| {
             Command::new(&installer)
                 .args(["/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART", "/RELAUNCH=1"])
@@ -549,7 +549,6 @@ impl Download {
             .or_else(|_| spawn(DETACHED_PROCESS))
             .is_err()
         {
-            platform::acquire_instance_mutex();
             let _ = fs::remove_file(installer);
             return Err("Không mở được trình cài đặt Lumus.");
         }

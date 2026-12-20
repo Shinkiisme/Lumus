@@ -35,7 +35,27 @@ Set-Content "$env:APPDATA\CourseFlow\upgrade-test" 'keep'
 Invoke-Checked '.\target\Lumus-Setup.exe' ($silent -f "$PWD\target\setup.log")
 if (!(Select-String -Path target\setup.log -Pattern 'WebView2 Runtime already installed' -Quiet)) { throw 'WebView2 check did not run' }
 try {
-    Invoke-Checked '.\target\Lumus-Setup.exe' ($silent -f "$PWD\target\repeat-setup.log")
+    # Exercise the updater handoff while the installed app still holds AppMutex.
+    $running = Start-Process $exe -PassThru
+    try {
+        for ($i = 0; $i -lt 60; $i++) {
+            $running.Refresh()
+            if ($running.MainWindowTitle -eq 'Lumus') { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($running.MainWindowTitle -ne 'Lumus') { throw 'Installed window did not open' }
+        $log = "$PWD\target\repeat-setup.log"
+        $upgrade = Start-Process '.\target\Lumus-Setup.exe' -ArgumentList ($silent -f $log) -PassThru
+        Start-Sleep -Seconds 5
+        if ($upgrade.HasExited) { throw 'Setup did not wait for the running app' }
+        if (!$running.CloseMainWindow() -or !$running.WaitForExit(10000)) { throw 'Lumus did not close' }
+        if (!$upgrade.WaitForExit(120000) -or $upgrade.ExitCode -ne 0) { throw 'Update failed after exit' }
+        if (!(Select-String -Path $log -Pattern 'Found installed Lumus window' -Quiet)) {
+            throw 'Setup did not recognize the installed app'
+        }
+    } finally {
+        if (!$running.HasExited) { $running.Kill() }
+    }
     if (Get-ScheduledTask -TaskName $renamed -ErrorAction SilentlyContinue) { throw 'Renamed task left behind' }
     if (Get-ScheduledTask -TaskName $legacyTask -ErrorAction SilentlyContinue) { throw 'Legacy task left behind' }
     if ((Get-Content "$env:APPDATA\Lumus\upgrade-test") -ne 'keep' -or
