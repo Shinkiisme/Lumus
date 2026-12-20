@@ -1,76 +1,81 @@
 WEBVTT
 
-00:00.000 --> 00:01.400
-Tối nay nộp gì?
+00:00.000 --> 00:02.400
+[Nhạc nền] Tối nay nộp gì?
 
-00:01.400 --> 00:02.800
-Học ở phòng nào?
+00:02.400 --> 00:04.800
+Lab 05 lúc 21 giờ, bài SQL lúc 23:59.
 
-00:02.800 --> 00:04.200
-Bao giờ thi?
+00:04.800 --> 00:07.200
+Mở mục Hôm nay trong Lumus.
 
-00:04.200 --> 00:08.000
-Lumus gom lịch học, hạn nộp và lịch thi
-cho sinh viên HCMUS.
+00:07.200 --> 00:09.600
+Còn 2 giờ 30 phút để nộp Lab 05.
 
-00:08.000 --> 00:09.700
-Tối nay nộp gì?
+00:09.600 --> 00:12.000 line:7%
+Lớp Kỹ năng mềm chuyển sang phòng E202.
 
-00:09.700 --> 00:12.400
-Lab 05 còn 2 giờ 30 phút.
-SQL còn 5 giờ 29 phút.
+00:12.000 --> 00:14.400
+Chọn Lab 05 trong mục Deadline.
 
-00:12.400 --> 00:16.000
-Kỹ năng mềm chuyển sang phòng E202.
-Cơ sở dữ liệu học bù ngày 15/12.
+00:14.400 --> 00:16.800
+Bấm “Nộp bài” để mở trình soạn.
 
-00:16.000 --> 00:17.800
-Chọn Lab 05 ở mục Deadline.
+00:16.800 --> 00:19.200 line:68%
+Nhập nội dung rồi bấm “Xem lại bài nộp”.
 
-00:17.800 --> 00:20.000
-Soạn bài nộp ngay trong Lumus.
+00:19.200 --> 00:21.600 line:67%
+Đọc lại và xác nhận trước khi gửi.
 
-00:20.000 --> 00:22.900 line:70%
-Nhập nội dung rồi chọn “Xem lại bài nộp”.
+00:21.600 --> 00:23.600
+Đánh dấu để ẩn bài khỏi danh sách.
 
-00:22.900 --> 00:27.000
-Đọc lại kỹ, rồi mới gửi.
+00:23.600 --> 00:26.400
+Dấu tick chỉ lưu trên máy.
+Bạn vẫn cần nộp bài lên Courses.
 
-00:27.000 --> 00:30.000
-Xem các hạn nộp ngay đầu lịch tuần.
+00:26.400 --> 00:28.800
+Sáng mai học ở đâu?
 
-00:30.000 --> 00:34.000
-Thứ Hai học Cơ sở dữ liệu.
-Thứ Tư thi Cấu trúc dữ liệu.
+00:28.800 --> 00:31.000
+Mở lịch tuần để xem giờ và phòng học.
 
-00:34.000 --> 00:37.000
-Đã đồng bộ 42 sự kiện sang Google Calendar.
+00:31.000 --> 00:33.600 line:7%
+Cơ sở dữ liệu lúc 7:30 tại E207.
 
-00:37.000 --> 00:39.000
-Bao giờ thi Cấu trúc dữ liệu?
+00:33.600 --> 00:36.000
+Đồng bộ lịch với Google Calendar.
 
-00:39.000 --> 00:42.000
-Còn 3 ngày nữa. Giờ thi là 9:55 ngày 16/12.
+00:36.000 --> 00:38.400
+Khi nào thi Cấu trúc dữ liệu?
 
-00:42.000 --> 00:46.000
-Lọc tin trường theo chủ đề,
-từ học vụ đến học bổng và việc làm.
+00:38.400 --> 00:40.800
+Thứ Tư, ngày 16/12 lúc 9:55.
 
-00:46.000 --> 00:48.600
-Chọn thời điểm nhắc trước hạn nộp.
+00:40.800 --> 00:43.200 line:3%
+Vào Tin trường để lọc theo chủ đề.
 
-00:48.600 --> 00:51.000
-Chỉnh cỡ chữ từ 90% đến 125%.
+00:43.200 --> 00:45.600
+Chọn “Học phí & học bổng”.
 
-00:51.000 --> 00:54.200
-Xem việc cần làm hôm nay trên Android.
+00:45.600 --> 00:48.000
+Phân biệt nhắc hạn với bài tập mới.
 
-00:54.200 --> 00:58.000
-Lịch cả tuần trên một màn hình.
+00:48.000 --> 00:50.400
+Đặt lời nhắc trước hạn nộp 24 giờ.
 
-00:58.000 --> 01:00.200
+00:50.400 --> 00:52.800
+Xem việc hôm nay trên Android.
+
+00:52.800 --> 00:55.200
+Mở lịch cả tuần.
+
+00:55.200 --> 00:57.600
+Đọc thông báo từ lớp.
+
+00:57.600 --> 01:00.000
 Bạn lo học, Lumus lo nhớ.
-lumus-app.vercel.app
 
-01:00.200 --> 01:02.000
+01:00.000 --> 01:02.000
 Windows, macOS, Linux và Android.
+lumus-app.vercel.app
