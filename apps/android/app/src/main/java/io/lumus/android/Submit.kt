@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
@@ -782,7 +785,6 @@ private fun FitNhomPicker(
             enabled = !busy,
         )
         val key = searchKey(query)
-        var showAll by remember(query) { mutableStateOf(false) }
         val filtered = fit.options
             .mapIndexedNotNull { idx, m ->
                 val norm = searchKey(m.label)
@@ -797,19 +799,25 @@ private fun FitNhomPicker(
             }
             .sortedWith(compareByDescending<Triple<Int, Int, uniffi.lumus_core.FitNhomOption>> { it.first }.thenBy { it.second })
             .map { it.third }
-        val shown = if (showAll) filtered else filtered.take(10)
-        if (shown.isEmpty()) {
+        if (filtered.isEmpty()) {
             Muted("Không tìm thấy bạn cùng lớp phù hợp.", small = true)
         } else {
             Group {
-                shown.forEachIndexed { i, m ->
-                    if (i > 0) Hairline(start = Gutter)
-                    Confirm(m.label, m.id in members, enabled = !busy) { onToggle(m.id) }
-                }
-            }
-            if (filtered.size > shown.size) {
-                TextButton({ showAll = true }, enabled = !busy) {
-                    Text("Hiện tất cả (${filtered.size})")
+                androidx.compose.runtime.key(query) {
+                    val state = rememberLazyListState()
+                    ScrollFadeBox(
+                        state,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        fadeHeight = 24.dp,
+                    ) {
+                        LazyColumn(Modifier.fillMaxWidth(), state) {
+                            itemsIndexed(filtered, key = { _, m -> m.id.toLong() }) { i, m ->
+                                if (i > 0) Hairline(start = Gutter)
+                                Confirm(m.label, m.id in members, enabled = !busy) { onToggle(m.id) }
+                            }
+                        }
+                    }
                 }
             }
         }

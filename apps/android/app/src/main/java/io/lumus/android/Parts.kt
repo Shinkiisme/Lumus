@@ -89,6 +89,7 @@ fun ScrollFadeBox(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.background,
     horizontal: Boolean = false,
+    fadeHeight: Dp = 32.dp,
     content: @Composable () -> Unit,
 ) {
     val start = animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "start edge")
@@ -104,7 +105,7 @@ fun ScrollFadeBox(
                 Box(strip.align(Alignment.CenterEnd).graphicsLayer { alpha = end.value }
                     .background(Brush.horizontalGradient(listOf(clear, color))))
             } else {
-                val strip = Modifier.fillMaxWidth().height(32.dp)
+                val strip = Modifier.fillMaxWidth().height(fadeHeight)
                 Box(strip.align(Alignment.TopCenter).graphicsLayer { alpha = start.value }
                     .background(Brush.verticalGradient(listOf(color, clear))))
                 Box(strip.align(Alignment.BottomCenter).graphicsLayer { alpha = end.value }
