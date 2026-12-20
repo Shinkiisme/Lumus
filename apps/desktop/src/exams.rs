@@ -2597,7 +2597,28 @@ fn profile(studies: &Studies, sites: &[Site]) -> String {
         sites.iter().map(|s| s.key).collect::<Vec<_>>().join("-")
     )
 }
-type ExamHistory = BTreeMap<String, (i64, String, i64)>;
+type ExamTimes = BTreeMap<String, (i64, String, i64)>;
+
+#[derive(Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct ExamHistory {
+    exams: ExamTimes,
+    // Keep hidden and unresolved choices too, so restoring or resetting is silent.
+    choices: Choices,
+}
+
+fn read_history(bytes: &[u8]) -> Option<(String, ExamHistory)> {
+    serde_json::from_slice(bytes).ok().or_else(|| {
+        // Before choices were tracked the second field was just the exam map.
+        let (profile, exams): (String, ExamTimes) = serde_json::from_slice(bytes).ok()?;
+        Some((
+            profile,
+            ExamHistory {
+                exams,
+                choices: Choices::new(),
+            },
+        ))
+    })
+}
 fn exam_events(
     state: &State,
     previous: Option<&ExamHistory>,
@@ -2607,13 +2628,28 @@ fn exam_events(
     pending: &mut reminders::Pending,
 ) -> ExamHistory {
     use crate::alerts::{Flag::*, NONE, window};
-    let mut history = ExamHistory::new();
+    let mut history = ExamHistory {
+        exams: ExamTimes::new(),
+        // Missing slots have not yet been evaluated against the user's edit.
+        choices: state
+            .slots
+            .iter()
+            .filter_map(|slot| state.choices.get_key_value(&slot.key))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+    };
     for (slot, exam) in state.filtered(now, "", false) {
+        let prior = previous.and_then(|h| h.exams.get(&slot.key));
+        let edited =
+            previous.and_then(|h| h.choices.get(&slot.key)) != state.choices.get(&slot.key);
         let Some(exam) = exam else {
+            if edited {
+                continue;
+            }
             // A missing or unreadable workbook is not proof of cancellation.
             // Report a previously selected sitting only when the source still lists
             // this course but the old time is no longer available.
-            if let Some((old, _, _)) = previous.and_then(|h| h.get(&slot.key))
+            if let Some((old, _, _)) = prior
                 && *old > now.and_utc().timestamp()
                 && let Some(link) = slot.page()
                 && p.has(ChangedExam)
@@ -2640,10 +2676,17 @@ fn exam_events(
             continue;
         }
         let date = exam.at.and_utc().timestamp();
-        let prior = previous.and_then(|h| h.get(&slot.key));
         let changed = prior.is_some_and(|(d, place, _)| *d != date || *place != exam.place);
         let mut sent = prior.filter(|(d, _, _)| *d == date).map_or(NONE, |v| v.2);
         let mark = window(left, &p.exam_hours);
+        // An edit establishes a new baseline, including the current reminder
+        // window. Later reminder windows and changes by the school still apply.
+        if edited && (changed || prior.is_none()) {
+            history
+                .exams
+                .insert(slot.key.clone(), (date, exam.place, sent.min(mark)));
+            continue;
+        }
         // Exams the app read from a course forum were already shown as a schedule change.
         let forum = slot.page == FORUM;
         let kind = if changed && !forum && p.has(ChangedExam) {
@@ -2684,7 +2727,9 @@ fn exam_events(
             );
             sent = sent.min(mark);
         }
-        history.insert(slot.key.clone(), (date, exam.place, sent));
+        history
+            .exams
+            .insert(slot.key.clone(), (date, exam.place, sent));
     }
     history
 }
@@ -2708,11 +2753,11 @@ pub(crate) fn alerts(
         return Ok(());
     }
     let key = profile(studies, sites);
-    let prior: Option<(String, ExamHistory)> = fs::read(&path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok());
+    let prior = fs::read(&path).ok().and_then(|b| read_history(&b));
     let prev = prior.filter(|(profile, _)| *profile == key).map(|v| v.1);
-    let (choices, mut slots, stamp) = read_cache(Some(key.clone()));
+    // A read failure must not be mistaken for the user clearing a choice.
+    let (choices, mut slots, stamp) =
+        checked_cache(Some(key.clone())).or_else(|_| checked_cache(None))?;
     let none = stamp == 0 && portal.exams.is_empty();
     let now = Local::now();
     let retry = platform::data_dir().join("exam-check.json");
@@ -2812,8 +2857,59 @@ mod tests {
         let (old, counts) = step(&state, 2, Some(&old));
         assert_eq!(counts, (1, 2));
         state.choices.insert(state.slots[0].key.clone(), "!".into());
-        assert!(step(&state, 1, Some(&old)).0.is_empty());
+        assert!(step(&state, 1, Some(&old)).0.exams.is_empty());
     }
+    #[test]
+    fn manual_exam_changes_are_silent_but_source_changes_and_later_reminders_are_not() {
+        let mut state = State::preview();
+        state.slots.truncate(1);
+        let key = state.slots[0].key.clone();
+        let date = state.slots[0].rows[0].at;
+        state.slots[0].guesses.clear();
+        let prefs = crate::alerts::Preferences::default();
+        let mut previous = read_history(br#"["profile",{}]"#).unwrap().1;
+        let mut check = |state: &State, hours, count| {
+            let mut pending = reminders::Pending::default();
+            let history = exam_events(
+                state,
+                Some(&previous),
+                &prefs,
+                date - chrono::Duration::hours(hours),
+                false,
+                &mut pending,
+            );
+            assert_eq!(pending.counts(), (count, 0));
+            let saved = serde_json::to_vec(&("profile", history)).unwrap();
+            previous = read_history(&saved).unwrap().1;
+        };
+        state.choices.insert(key.clone(), "24TN".into());
+        check(&state, 48, 0);
+        state.slots[0].rows[0].place = "A201".into();
+        check(&state, 46, 1);
+        state
+            .choices
+            .insert(key.clone(), "@16/12/2026 11:00".into());
+        check(&state, 40, 0);
+        state
+            .choices
+            .insert(key.clone(), "@16/12/2026 12:00".into());
+        check(&state, 39, 0);
+        let slots = std::mem::take(&mut state.slots);
+        check(&state, 38, 0);
+        state.slots = slots;
+        check(&state, 38, 0);
+        state.choices.insert(key.clone(), "!".into());
+        check(&state, 37, 0);
+        state.choices.insert(key.clone(), "24TN".into());
+        check(&state, 20, 0);
+        check(&state, 19, 0);
+        check(&state, 2, 1);
+        state.choices.remove(&key);
+        check(&state, 1, 0);
+        state.slots[0].guesses.push("24TN".into());
+        check(&state, 1, 1);
+    }
+
     #[test]
     fn counts_calendar_days() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
