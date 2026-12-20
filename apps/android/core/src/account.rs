@@ -156,6 +156,7 @@ pub(crate) fn scrub_notices_for_site(site: crate::Site) -> Result<(), LumusError
 
 fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
     for f in [
+        "fitnhom-groups.json",
         "items.json",
         "exams.json",
         "exam-check.json",
@@ -412,6 +413,7 @@ fn wipe_and_sizes_use_only_the_given_dirs() {
     )
     .unwrap();
     for f in [
+        "fitnhom-groups.json",
         "news-ocr.json",
         "personal.json",
         "reminders-hcmus-9.json",
@@ -433,6 +435,7 @@ fn wipe_and_sizes_use_only_the_given_dirs() {
 
     fs::create_dir_all(&course).unwrap();
     wipe_local(&data, &config).unwrap();
+    assert!(!data.join("fitnhom-groups.json").exists());
     assert!(!data.join("materials").exists() && !data.join("school").exists());
     for f in ["news-ocr.json", "personal.json", "reminders-hcmus-9.json"] {
         assert!(!data.join(f).exists(), "{f}");

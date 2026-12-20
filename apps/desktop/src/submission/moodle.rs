@@ -13,17 +13,23 @@ use std::{
     cell::RefCell,
     io::Read,
     sync::Mutex,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, SystemTime},
 };
 
 const SAVE: &str = "mod_assign_save_submission";
 const SUBMIT: &str = "mod_assign_submit_for_grading";
 const MAX_FORM_BYTES: u64 = 4 * 1024 * 1024;
-const WEB_SESSION_TTL: Duration = Duration::from_secs(45 * 60);
+#[cfg(lumus_mobile)]
+use std::time::Instant;
+#[cfg(not(lumus_mobile))]
+#[path = "web_store.rs"]
+mod web_store;
+#[cfg(not(lumus_mobile))]
+pub use web_store::keep_alive_web_sessions;
 const NO: &str =
     "Bài chưa mở, đã khoá hoặc bạn không có quyền nộp. Hãy mở bài trên Courses để xem.";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct StoredCookie {
     name: String,
     value: String,
@@ -34,12 +40,14 @@ struct StoredCookie {
     expires_at: Option<SystemTime>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct WebSession {
     cookies: Vec<StoredCookie>,
     allowed_host: String,
     verified_fp: Option<[u8; 32]>,
-    created_at: Instant,
+    sesskey: Option<String>,
+    verified_at: SystemTime,
+    last_touch: Option<SystemTime>,
 }
 
 fn default_cookie_path(req_path: &str) -> String {
@@ -99,11 +107,10 @@ impl WebSession {
             cookies,
             allowed_host: allowed_host.to_ascii_lowercase(),
             verified_fp: None,
-            created_at: Instant::now(),
+            sesskey: None,
+            verified_at: SystemTime::now(),
+            last_touch: None,
         }
-    }
-    fn is_expired(&self) -> bool {
-        self.created_at.elapsed() >= WEB_SESSION_TTL
     }
     fn upsert(&mut self, next: StoredCookie, remove: bool) {
         self.cookies
@@ -434,7 +441,17 @@ fn token_hash(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
-pub fn clear_web_session(site: Site) {
+// The caller holds the credential lock when clearing persistent state.
+pub fn clear_web_session(site: Site) -> Result<()> {
+    invalidate_web_cache(site);
+    #[cfg(not(lumus_mobile))]
+    if crate::SITES.contains(&site) {
+        return web_store::remove(site);
+    }
+    Ok(())
+}
+
+pub fn invalidate_web_cache(site: Site) {
     let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let idx = site_index(site);
     store.gens[idx] = store.gens[idx].wrapping_add(1);
@@ -457,17 +474,16 @@ pub fn clear_all_web_sessions() {
 
 #[cfg(any(not(lumus_mobile), test))]
 fn cached_web_session(site: Site, hash: [u8; 32], account: u64) -> Option<(WebSession, u64, u64)> {
-    let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
-    let expired_for_site = store
-        .entries
-        .iter()
-        .any(|entry| entry.site == site && entry.session.is_expired());
-    store.entries.retain(|entry| !entry.session.is_expired());
-    let idx = site_index(site);
-    if expired_for_site {
-        store.gens[idx] = store.gens[idx].wrapping_add(1);
-    }
-    let session_gen = store.gens[idx];
+    #[cfg(not(lumus_mobile))]
+    let _lock = web_store::guard(site, hash).ok()?;
+    let store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(not(lumus_mobile))]
+    let store = {
+        let mut store = store;
+        web_store::hydrate(&mut store, site, hash, Some(account))?;
+        store
+    };
+    let session_gen = store.gens[site_index(site)];
     store
         .entries
         .iter()
@@ -483,6 +499,10 @@ fn store_new_web_session(
     session: WebSession,
     expected_gen: u64,
 ) -> bool {
+    #[cfg(not(lumus_mobile))]
+    let Ok(_lock) = web_store::guard(site, hash) else {
+        return false;
+    };
     let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let idx = site_index(site);
     if store.gens[idx] != expected_gen {
@@ -491,9 +511,9 @@ fn store_new_web_session(
     store.gens[idx] = store.gens[idx].wrapping_add(1);
     store.next_rev = store.next_rev.wrapping_add(1);
     let rev = store.next_rev;
-    store.entries.retain(|entry| {
-        !(entry.site == site && entry.token_hash == hash && entry.account == account)
-    });
+    store.entries.retain(|entry| entry.site != site);
+    #[cfg(not(lumus_mobile))]
+    web_store::persist(site, hash, account, &session);
     store.entries.push(CachedWebSession {
         site,
         token_hash: hash,
@@ -509,22 +529,33 @@ fn refresh_web_session(
     site: Site,
     hash: [u8; 32],
     account: u64,
-    session: WebSession,
+    mut session: WebSession,
     expected_gen: u64,
     expected_rev: u64,
 ) -> bool {
+    #[cfg(not(lumus_mobile))]
+    let Ok(_lock) = web_store::guard(site, hash) else {
+        return false;
+    };
     let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let idx = site_index(site);
     if store.gens[idx] != expected_gen {
         return false;
     }
+    let next_rev = store.next_rev.wrapping_add(1);
     if let Some(entry) = store.entries.iter_mut().find(|entry| {
         entry.site == site
             && entry.token_hash == hash
             && entry.account == account
             && entry.revision == expected_rev
     }) {
+        // A form read can predate a concurrent keep-alive reservation.
+        session.last_touch = entry.session.last_touch;
+        #[cfg(not(lumus_mobile))]
+        web_store::persist(site, hash, account, &session);
         entry.session = session;
+        entry.revision = next_rev;
+        store.next_rev = next_rev;
         true
     } else {
         false
@@ -538,6 +569,10 @@ fn evict_web_session(
     expected_gen: u64,
     expected_rev: Option<u64>,
 ) {
+    #[cfg(not(lumus_mobile))]
+    let Ok(_lock) = web_store::guard(site, hash) else {
+        return;
+    };
     let mut store = WEB_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let idx = site_index(site);
     if store.gens[idx] != expected_gen {
@@ -557,6 +592,8 @@ fn evict_web_session(
     }
     #[cfg(all(lumus_mobile, not(test)))]
     let _ = expected_rev;
+    #[cfg(not(lumus_mobile))]
+    let _ = web_store::remove(site);
     store.gens[idx] = store.gens[idx].wrapping_add(1);
     #[cfg(any(not(lumus_mobile), test))]
     store.entries.retain(|entry| {
@@ -1072,6 +1109,12 @@ fn verify_web_session_user(
         let Some((sesskey, cfg_uid)) = parse_moodle_cfg(&html, site.url) else {
             return (WebIdentity::Fallback, None);
         };
+        #[cfg(not(lumus_mobile))]
+        {
+            let WebCookies::Jar(jar) = cookies;
+            jar.sesskey = Some(sesskey.clone());
+            jar.verified_at = SystemTime::now();
+        }
         if rotated_fp.is_some() {
             // Re-verify using the rotated cookie before trusting its identity.
             let res = probe_session_user_ajax(
@@ -1277,7 +1320,10 @@ pub fn web_login(site: Site, account: u64) -> Result<()> {
             evict_web_session(site, hash, account, expected_gen, None);
             return Err(WRONG_ACCOUNT);
         }
-        (WebIdentity::NeedsLogin, _) => return Err(MISSING_SESSION),
+        (WebIdentity::NeedsLogin, _) => {
+            evict_web_session(site, hash, account, expected_gen, None);
+            return Err(MISSING_SESSION);
+        }
         _ => return Err(VERIFY_FAILED),
     };
     let WebCookies::Jar(mut jar) = cookies;
@@ -1374,8 +1420,11 @@ fn draftfiles_delete_ok(resp: &Value) -> bool {
         && (resp.get("filepath").is_some() || resp.get("tree").is_some())
 }
 
-pub fn inspect(site: Site, id: u64) -> Result<Snapshot> {
-    let s = read(site, id)?;
+pub fn inspect(site: Site, id: u64, suggest: bool) -> Result<Snapshot> {
+    let mut s = read(site, id)?;
+    if suggest {
+        groups::suggest(&mut s);
+    }
     if s.web_form.is_some() && s.web_editable != Some(true)
         || s.web_form.is_none() && !s.edit && !s.submit
     {
@@ -1513,6 +1562,10 @@ impl Session {
             return Err(true);
         }
         let status = response.status();
+        if !matches!(change, SessionHeaderChange::Unchanged) {
+            evict_web_session(self.site, hash, account, expected_gen, expected_rev);
+            return Err(true);
+        }
         if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
             let to_login = response
                 .headers()
@@ -1531,11 +1584,6 @@ impl Session {
         }
         if !status.is_success() {
             return Err(false);
-        }
-        if !matches!(change, SessionHeaderChange::Unchanged) {
-            // Re-verify on rotation or re-login on deletion before editing.
-            evict_web_session(self.site, hash, account, expected_gen, expected_rev);
-            return Err(true);
         }
         if cookies.header_for_verified(&url, now).is_none() {
             evict_web_session(self.site, hash, account, expected_gen, expected_rev);
@@ -1565,7 +1613,8 @@ impl Session {
             Ok(parsed) => {
                 #[cfg(not(lumus_mobile))]
                 if let Some(rev) = expected_rev {
-                    let WebCookies::Jar(jar) = cookies;
+                    let WebCookies::Jar(mut jar) = cookies;
+                    jar.sesskey = Some(parsed.0.sesskey.clone());
                     let _ = refresh_web_session(self.site, hash, account, jar, expected_gen, rev);
                 }
                 Ok(parsed)
@@ -1776,7 +1825,10 @@ impl Session {
             .map(str::to_owned);
         let change = response_moodle_session_change(response.headers(), &action_url, now);
         let applied = cookies.apply_headers(response.headers(), &action_url, now);
+        let result =
+            check_web_save_response(self.site.url, fresh.cmid, status, location.as_deref());
         if applied
+            && result != Err(CHANGED)
             && matches!(change, SessionHeaderChange::Unchanged)
             && cookies.header_for_verified(&action_url, now).is_some()
         {
@@ -1787,11 +1839,6 @@ impl Session {
                     refresh_web_session(self.site, hash, r.snap.account, jar, expected_gen, rev);
             }
         } else {
-            evict_web_session(self.site, hash, r.snap.account, expected_gen, expected_rev);
-        }
-        let result =
-            check_web_save_response(self.site.url, fresh.cmid, status, location.as_deref());
-        if result == Err(CHANGED) {
             evict_web_session(self.site, hash, r.snap.account, expected_gen, expected_rev);
         }
         result
@@ -2727,6 +2774,7 @@ fn parse_web_form(
         return Err(FormError::Invalid);
     }
     let fitnhom = has_fitnhom.then_some(FitNhom {
+        preset: None,
         options,
         selected_kind,
         selected_members,
@@ -2779,6 +2827,7 @@ fn parse_api(site: Site, a: &Value, info: &Value, last: &Value) -> Result<(Snaps
     let id = a["id"].as_u64().ok_or(INVALID)?;
     let mut s = mock(site, id);
     s.mock = false;
+    s.course = a["course"].as_u64().filter(|id| *id != 0);
     s.account = account(info)?;
     if !no(&a["nosubmissions"])
         || !yes(&last["submissionsenabled"])
@@ -3734,23 +3783,27 @@ mod tests {
         let site_b = crate::SITES[1];
         let hash = token_hash("tok-test");
         let gen_a = site_gen(site_a);
-        clear_web_session(site_b);
+        clear_web_session(site_b).unwrap();
         let stored_ok = store_new_web_session(
             site_a,
             hash,
             42,
-            WebSession::new(
-                vec![StoredCookie {
-                    name: "MoodleSession".into(),
-                    value: "fresh".into(),
-                    domain: "courses.fit.hcmus.edu.vn".into(),
-                    host_only: true,
-                    path: "/".into(),
-                    secure: true,
-                    expires_at: None,
-                }],
-                "courses.fit.hcmus.edu.vn".into(),
-            ),
+            {
+                let mut jar = WebSession::new(
+                    vec![StoredCookie {
+                        name: "MoodleSession".into(),
+                        value: "fresh".into(),
+                        domain: "courses.fit.hcmus.edu.vn".into(),
+                        host_only: true,
+                        path: "/".into(),
+                        secure: true,
+                        expires_at: None,
+                    }],
+                    "courses.fit.hcmus.edu.vn".into(),
+                );
+                jar.verified_fp = Some(moodle_session_fingerprint("MoodleSession", "fresh"));
+                jar
+            },
             gen_a,
         );
         assert!(stored_ok);
@@ -3768,18 +3821,22 @@ mod tests {
             site_a,
             hash,
             42,
-            WebSession::new(
-                vec![StoredCookie {
-                    name: "MoodleSession".into(),
-                    value: "newer".into(),
-                    domain: "courses.fit.hcmus.edu.vn".into(),
-                    host_only: true,
-                    path: "/".into(),
-                    secure: true,
-                    expires_at: None,
-                }],
-                "courses.fit.hcmus.edu.vn".into(),
-            ),
+            {
+                let mut jar = WebSession::new(
+                    vec![StoredCookie {
+                        name: "MoodleSession".into(),
+                        value: "newer".into(),
+                        domain: "courses.fit.hcmus.edu.vn".into(),
+                        host_only: true,
+                        path: "/".into(),
+                        secure: true,
+                        expires_at: None,
+                    }],
+                    "courses.fit.hcmus.edu.vn".into(),
+                );
+                jar.verified_fp = Some(moodle_session_fingerprint("MoodleSession", "newer"));
+                jar
+            },
             gen_rev1,
         ));
         let (_, gen_rev2, rev2) = cached_web_session(site_a, hash, 42).unwrap();

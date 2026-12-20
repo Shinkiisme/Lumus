@@ -2,13 +2,16 @@ use crate::{Result, Site, agenda::Status};
 use sha2::{Digest, Sha256};
 use std::{borrow::Cow, path::PathBuf, sync::Arc};
 // Explicit path: Android includes this file with #[path], which looks beside it.
+#[path = "submission/groups.rs"]
+mod groups;
 #[path = "submission/moodle.rs"]
 mod moodle;
-#[cfg(not(lumus_mobile))]
-pub use moodle::web_login;
+pub(crate) use groups::clear_groups;
 #[cfg(lumus_mobile)]
 pub use moodle::{WebLoginStatus, clear_all_web_sessions, verify_android_web_session};
-pub use moodle::{clear_web_session, inspect};
+pub use moodle::{clear_web_session, inspect, invalidate_web_cache};
+#[cfg(not(lumus_mobile))]
+pub use moodle::{keep_alive_web_sessions, web_login};
 #[cfg(lumus_mobile)]
 #[path = "../../android/core/src/book/submit.rs"]
 pub(crate) mod mobile;
@@ -17,18 +20,25 @@ const INVALID: &str = "Lumus chưa đọc được bài này. Hãy mở bài tr�
 const CHANGED: &str =
     "Bài hoặc tệp vừa thay đổi, hoặc bạn đã bị đăng xuất. Hãy mở lại bài rồi nộp lại.";
 const LIMIT: u64 = 128 * 1024 * 1024;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FitNhomKind {
     Solo,
     Group,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FitNhomMember {
     pub id: u64,
     pub label: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preset {
+    pub kind: FitNhomKind,
+    pub members: Vec<u64>,
+    pub missing: usize,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FitNhom {
+    pub preset: Option<Preset>,
     pub options: Vec<FitNhomMember>,
     pub selected_kind: Option<FitNhomKind>,
     pub selected_members: Vec<u64>,
@@ -66,6 +76,7 @@ impl PartialEq for WebPost {
 pub struct Snapshot {
     pub web_form: Option<WebForm>,
     pub fitnhom: Option<FitNhom>,
+    course: Option<u64>,
     pub account: u64,
     pub status: Status,
     pub group: Option<u64>,
@@ -114,6 +125,7 @@ pub fn mock(site: Site, id: u64) -> Snapshot {
     Snapshot {
         web_form: None,
         fitnhom: None,
+        course: None,
         site,
         id,
         account: 0,
@@ -225,7 +237,11 @@ fn local(path: &std::path::Path, limit: u64) -> Result<Vec<u8>> {
     }
     Ok(buf)
 }
-pub fn review(s: Snapshot, mut d: Draft) -> Result<Review> {
+pub fn review(mut s: Snapshot, mut d: Draft) -> Result<Review> {
+    // Local suggestions are never part of the Moodle snapshot checked before upload.
+    if let Some(f) = &mut s.fitnhom {
+        f.preset = None;
+    }
     if s.web_form.is_some()
         || d.save_draft && !s.draft_enabled
         || !s.allow_text && !d.text.is_empty()
@@ -402,6 +418,7 @@ fn same(a: &Snapshot, b: &Snapshot) -> bool {
         && a.site == b.site
         && a.id == b.id
         && a.account == b.account
+        && a.course == b.course
         && a.group == b.group
         && a.attempt == b.attempt
 }
@@ -410,7 +427,13 @@ pub fn send(Approved(r): Approved, valid: impl Fn() -> bool) -> Outcome {
         return error("Xong phần thử. Chưa có gì được gửi lên Courses.");
     }
     match moodle::Session::new(r.snap.site, r.snap.id) {
-        Ok(api) => run(&api, &r, &valid),
+        Ok(api) => {
+            let outcome = run(&api, &r, &valid);
+            if outcome.status.is_some() && r.snap.fitnhom.is_some() {
+                let _ = groups::remember(&r, || valid() && api.token_valid());
+            }
+            outcome
+        }
         Err(e) => error(e),
     }
 }
@@ -884,6 +907,7 @@ mod tests {
         let mut s = sample();
         s.draft_enabled = false;
         s.fitnhom = Some(FitNhom {
+            preset: None,
             options: vec![
                 FitNhomMember {
                     id: 19682,

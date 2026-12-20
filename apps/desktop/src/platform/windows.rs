@@ -125,16 +125,26 @@ fn target(site: Site, legacy: bool) -> HSTRING {
     HSTRING::from(format!("{name}/{}", site.url))
 }
 
+fn web_target(site: Site) -> HSTRING {
+    HSTRING::from(format!("Lumus/CoursesWeb/{}", site.url))
+}
+pub fn read_web(site: Site) -> Result<Option<String>> {
+    read_secret(web_target(site))
+}
+pub fn save_web(site: Site, secret: &str) -> Result<()> {
+    save_secret(web_target(site), secret)
+}
+pub fn clear_web(site: Site) -> Result<()> {
+    clear_secret(web_target(site))
+}
+
 pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
+    read_secret(target(site, legacy))
+}
+fn read_secret(name: HSTRING) -> Result<Option<String>> {
     unsafe {
         let mut credential = null_mut();
-        if CredReadW(
-            target(site, legacy).as_ptr(),
-            CRED_TYPE_GENERIC,
-            0,
-            &mut credential,
-        ) == 0
-        {
+        if CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) == 0 {
             return if GetLastError() == ERROR_NOT_FOUND {
                 Ok(None)
             } else {
@@ -167,10 +177,12 @@ pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
 }
 
 pub fn save(site: Site, token: &str) -> Result<()> {
+    save_secret(target(site, false), token)
+}
+fn save_secret(name: HSTRING, token: &str) -> Result<()> {
     if token.as_bytes().contains(&0) || token.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
         return Err(WALLET);
     }
-    let name = target(site, false);
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
         TargetName: name.as_ptr().cast_mut(),
@@ -275,8 +287,11 @@ pub fn protocols(remove: bool) -> Result<()> {
 }
 
 pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
+    clear_secret(target(site, legacy))
+}
+fn clear_secret(name: HSTRING) -> Result<()> {
     unsafe {
-        if CredDeleteW(target(site, legacy).as_ptr(), CRED_TYPE_GENERIC, 0) == 0
+        if CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) == 0
             && GetLastError() != ERROR_NOT_FOUND
         {
             return Err("Chưa xoá được đăng nhập khỏi kho mật khẩu của Windows.");

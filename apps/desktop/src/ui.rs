@@ -1955,7 +1955,7 @@ impl App {
                     self.error = Some(format!("{}: {e}", site.name));
                     return Task::none();
                 }
-                crate::submission::clear_web_session(site);
+                crate::submission::invalidate_web_cache(site);
                 crate::login::clear_courses_profile(site);
                 self.news.invalidate_profile();
                 self.subjects.reset();
@@ -1992,6 +1992,9 @@ impl App {
                             .filter_map(|(s, yes)| yes.then_some(s))
                             .collect();
                         let mut results = crate::across_sites(&sites, agenda::load).into_iter();
+                        let _ = std::thread::Builder::new().spawn(move || {
+                            crate::submission::keep_alive_web_sessions(&sites);
+                        });
                         Ok(used.map(|yes| {
                             if yes {
                                 results.next().unwrap()

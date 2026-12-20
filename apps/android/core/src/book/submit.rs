@@ -38,6 +38,9 @@ pub struct FitNhomInfo {
     pub options: Vec<FitNhomOption>,
     pub selected_kind: Option<FitNhomChoice>,
     pub selected_members: Vec<u64>,
+    pub preset_kind: Option<FitNhomChoice>,
+    pub preset_members: Vec<u64>,
+    pub missing_members: u64,
 }
 
 #[derive(uniffi::Record)]
@@ -104,6 +107,13 @@ impl SubmitForm {
                     .collect(),
                 selected_kind: f.selected_kind.map(Into::into),
                 selected_members: f.selected_members.clone(),
+                preset_kind: f.preset.as_ref().map(|p| p.kind.into()),
+                preset_members: f
+                    .preset
+                    .as_ref()
+                    .map(|p| p.members.clone())
+                    .unwrap_or_default(),
+                missing_members: f.preset.as_ref().map_or(0, |p| p.missing as u64),
             }),
             status: s.status.into(),
             group: s.group.is_some(),
@@ -129,7 +139,7 @@ pub fn submit_inspect(site_key: String, id: u64) -> std::result::Result<Arc<Subm
         .ok_or("Không có trang Courses này.")?;
     let ep = crate::account::epoch();
     let token = crate::login::saved(site)?.ok_or(crate::INVALID_TOKEN)?;
-    let snap = inspect(site, id)?;
+    let snap = inspect(site, id, true)?;
     if crate::account::epoch() != ep
         || crate::login::saved(site)?.as_deref() != Some(token.as_str())
     {
@@ -290,6 +300,7 @@ mod tests {
         let mut s = mock(crate::SITES[0], 9);
         s.draft_enabled = false;
         s.fitnhom = Some(FitNhom {
+            preset: None,
             options: vec![
                 FitNhomMember {
                     id: 19682,

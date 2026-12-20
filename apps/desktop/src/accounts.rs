@@ -94,7 +94,6 @@ fn purge_inner(choice: Choice) -> Result<()> {
     let config = platform::config_dir();
     let mut failed = false;
     for site in SITES.into_iter().filter(|s| choice.includes(*s)) {
-        crate::submission::clear_web_session(site);
         failed |= platform::logout(site).is_err();
         if choice == Choice::Clear {
             failed |= subjects::clear(site).is_err();
@@ -129,6 +128,7 @@ fn purge_inner(choice: Choice) -> Result<()> {
         failed |= gcal::forget().is_err();
         clear(config.join("exam-choices.json"))?;
         crate::mcp::Permissions::default().save()?;
+        clear(data.join("fitnhom-groups.json"))?;
         clear(data.join("portal.json"))?;
         clear(data.join("portal-tcta.json"))?;
         clear(data.join("portal-apcs.json"))?;

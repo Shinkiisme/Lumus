@@ -19,6 +19,7 @@ pub(super) enum Action {
     Keep(String, bool),
     FitNhomKind(FitNhomKind),
     FitNhomQuery(String),
+    ApplyPreset,
     FitNhomToggle(u64),
     Edit(text_editor::Action),
     Review(bool),
@@ -397,12 +398,13 @@ impl App {
             retrying: false,
             retry_origin: None,
         };
+        let suggest = flow.ticket.is_none();
         let load = if self.preview {
             flow.load(Ok(Box::new(submission::mock(key.0, key.1))));
             Task::none()
         } else {
             worker(
-                move || submission::inspect(key.0, key.1).map(Box::new),
+                move || submission::inspect(key.0, key.1, suggest).map(Box::new),
                 move |s| msg(Action::Loaded(id.clone(), s)),
             )
         };
@@ -498,11 +500,12 @@ impl App {
                 f.confirm_back = false;
                 f.retrying = true;
                 let (site, assign_id) = f.item.key();
+                let suggest = f.ticket.is_none();
                 if self.preview {
                     f.load(Ok(Box::new(submission::mock(site, assign_id))));
                 } else {
                     return worker(
-                        move || submission::inspect(site, assign_id).map(Box::new),
+                        move || submission::inspect(site, assign_id, suggest).map(Box::new),
                         move |s| msg(Action::Loaded(next_id.clone(), s)),
                     );
                 }
@@ -584,6 +587,23 @@ impl App {
                 }
                 f.confirm_back = false;
                 f.error = None;
+            }
+            ApplyPreset if editing && f.ticket.is_none() && f.draft.fitnhom_kind.is_none() => {
+                if let Some(fit) = f
+                    .snapshot
+                    .as_ref()
+                    .filter(|s| s.can_edit())
+                    .and_then(|s| s.fitnhom.as_ref())
+                    && fit.selected_kind.is_none()
+                    && let Some(preset) = &fit.preset
+                    && (preset.kind == submission::FitNhomKind::Solo || !preset.members.is_empty())
+                {
+                    f.draft.fitnhom_kind = Some(preset.kind);
+                    f.draft.fitnhom_members.clone_from(&preset.members);
+                    f.fitnhom_query.clear();
+                    f.confirm_back = false;
+                    f.error = None;
+                }
             }
             FitNhomKind(kind)
                 if editing
@@ -785,8 +805,9 @@ impl App {
                         f.phase = Phase::Loading;
                         f.error = None;
                         let (site, assign_id) = f.item.key();
+                        let suggest = f.ticket.is_none();
                         return worker(
-                            move || submission::inspect(site, assign_id).map(Box::new),
+                            move || submission::inspect(site, assign_id, suggest).map(Box::new),
                             move |s| msg(Action::Loaded(next_id.clone(), s)),
                         );
                     }
@@ -1332,6 +1353,34 @@ impl Flow {
                         .align_y(Center),
                     ]
                     .spacing(9);
+                    if self.draft.fitnhom_kind.is_none()
+                        && fitnhom.selected_kind.is_none()
+                        && let Some(preset) = &fitnhom.preset
+                    {
+                        if preset.missing > 0 {
+                            card = card.push(label(
+                                format!(
+                                    "{} thành viên nhóm cũ không có trong danh sách lớp này.",
+                                    preset.missing
+                                ),
+                                14,
+                                p.danger,
+                            ));
+                        }
+                        if preset.kind == FitNhomKind::Solo || !preset.members.is_empty() {
+                            let title = if preset.kind == FitNhomKind::Solo {
+                                "Dùng lại lựa chọn làm một mình"
+                            } else {
+                                "Dùng nhóm gần nhất của môn này"
+                            };
+                            card = card.push(
+                                button(label(title, 14, p.blue).font(BOLD))
+                                    .on_press(msg(Action::ApplyPreset))
+                                    .padding([9, 14])
+                                    .style(button::text),
+                            );
+                        }
+                    }
                     if self.draft.fitnhom_kind == Some(FitNhomKind::Group) {
                         let selected: Vec<_> = fitnhom
                             .options
@@ -2071,12 +2120,51 @@ mod tests {
     }
 
     #[test]
+    fn apply_preset_is_explicit_and_respects_moodle_selection() {
+        for selected_kind in [None, Some(FitNhomKind::Solo)] {
+            let mut app = preview();
+            let flow = app.submission.as_mut().unwrap();
+            let mut s = flow.snapshot.take().unwrap();
+            s.fitnhom = Some(FitNhom {
+                options: vec![submission::FitNhomMember {
+                    id: 8,
+                    label: "A".into(),
+                }],
+                preset: Some(submission::Preset {
+                    kind: FitNhomKind::Group,
+                    members: vec![8],
+                    missing: 1,
+                }),
+                selected_kind,
+                selected_members: vec![],
+            });
+            flow.phase = Phase::Loading;
+            flow.load(Ok(Box::new(s)));
+            assert_eq!(flow.draft.fitnhom_kind, selected_kind);
+            let _ = app.update(msg(Action::ApplyPreset));
+            let draft = &app.submission.as_ref().unwrap().draft;
+            assert_eq!(
+                draft.fitnhom_kind,
+                selected_kind.or(Some(FitNhomKind::Group))
+            );
+            assert_eq!(
+                draft.fitnhom_members,
+                if selected_kind.is_none() {
+                    vec![8]
+                } else {
+                    vec![]
+                }
+            );
+        }
+    }
+    #[test]
     fn fitnhom_selection_dirty_state_review_and_relogin_fallback() {
         let mut app = preview();
         let flow = app.submission.as_mut().unwrap();
         let mut s = flow.snapshot.take().unwrap();
         s.draft_enabled = false;
         s.fitnhom = Some(FitNhom {
+            preset: None,
             options: vec![
                 submission::FitNhomMember {
                     id: 19682,
@@ -2180,6 +2268,7 @@ mod tests {
         f.draft.fitnhom_members = vec![19682, 19925];
         let mut updated = f.snapshot.clone().unwrap();
         updated.fitnhom = Some(FitNhom {
+            preset: None,
             options: vec![submission::FitNhomMember {
                 id: 19682,
                 label: "CQ-CNTT – Nguyễn Văn A".into(),
@@ -2222,6 +2311,7 @@ mod tests {
         let mut loaded = submission::mock(f.item.site, f.item.id);
         loaded.text = Some("Bài đã lưu".into());
         loaded.fitnhom = Some(FitNhom {
+            preset: None,
             options: vec![submission::FitNhomMember {
                 id: 19682,
                 label: "CQ-CNTT – Nguyễn Văn A".into(),

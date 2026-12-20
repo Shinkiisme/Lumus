@@ -43,15 +43,30 @@ const REG_ERROR: &str =
 const TAKEN: &str = "Một ứng dụng khác đang giữ liên kết đăng nhập nên Lumus chưa đăng nhập được. Tắt hoặc gỡ ứng dụng đó rồi thử lại.";
 const NOT_FOUND: i32 = -25300; // errSecItemNotFound
 
+const WEB: &str = "io.lumus.CoursesWeb";
+pub fn read_web(site: Site) -> Result<Option<String>> {
+    read_secret(site, WEB)
+}
+pub fn clear_web(site: Site) -> Result<()> {
+    clear_secret(site, WEB)
+}
+pub fn save_web(site: Site, secret: &str) -> Result<()> {
+    security_framework::passwords::set_generic_password(WEB, site.url, secret.as_bytes())
+        .map_err(|_| WALLET_ERROR)
+}
+
 pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
-    match security_framework::passwords::get_generic_password(
+    read_secret(
+        site,
         if legacy {
             "io.courseflow.Login"
         } else {
             SERVICE
         },
-        site.url,
-    ) {
+    )
+}
+fn read_secret(site: Site, service: &str) -> Result<Option<String>> {
+    match security_framework::passwords::get_generic_password(service, site.url) {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| WALLET_ERROR),
         Err(e) if e.code() == NOT_FOUND => Ok(None),
         Err(_) => Err(WALLET_ERROR),
@@ -59,14 +74,17 @@ pub fn read_login(site: Site, legacy: bool) -> Result<Option<String>> {
 }
 
 pub fn clear_login(site: Site, legacy: bool) -> Result<()> {
-    match security_framework::passwords::delete_generic_password(
+    clear_secret(
+        site,
         if legacy {
             "io.courseflow.Login"
         } else {
             SERVICE
         },
-        site.url,
-    ) {
+    )
+}
+fn clear_secret(site: Site, service: &str) -> Result<()> {
+    match security_framework::passwords::delete_generic_password(service, site.url) {
         Err(e) if e.code() != NOT_FOUND => Err(WALLET_ERROR),
         _ => Ok(()),
     }

@@ -168,6 +168,16 @@ data class SubmitSession(
     val fitnhomQuery: String = "",
 )
 
+internal fun SubmitSession.applyPreset(fit: FitNhomInfo): SubmitSession {
+    val choice = fit.presetKind ?: return this
+    if (busy || step != SubmitStep.Compose || fit.selectedKind != null || fitnhomKind != null) return this
+    val members = if (choice == FitNhomChoice.GROUP) {
+        fit.presetMembers.filter { id -> fit.options.any { it.id == id } }.distinct().sorted()
+            .ifEmpty { return this }
+    } else emptyList()
+    return copy(fitnhomKind = choice, fitnhomMembers = members, fitnhomQuery = "", error = null)
+}
+
 internal fun sameCoursesOrigin(raw: String, siteUrl: String): Boolean {
     val site = runCatching { URI(siteUrl) }.getOrNull() ?: return false
     val uri = runCatching { URI(raw) }.getOrNull() ?: return false
@@ -410,6 +420,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                 else -> ComposeStep(
                     info, session.text, model::setSubmitText, session.picked, session.removed,
                     session.fitnhomKind, session.fitnhomMembers, session.fitnhomQuery,
+                    onPreset = model::applySubmitPreset,
                     onFitNhomKind = model::setSubmitFitNhomKind,
                     onFitNhomQuery = model::setSubmitFitNhomQuery,
                     onFitNhomToggle = model::toggleSubmitFitNhomMember,
@@ -644,6 +655,7 @@ private fun CoursesWebLoginDialog(siteKey: String, info: SubmitInfo, onDone: () 
 private fun ComposeStep(
     info: SubmitInfo, text: String, onText: (String) -> Unit, picked: List<SubmitPicked>, removed: List<String>,
     fitnhomKind: FitNhomChoice?, fitnhomMembers: List<ULong>, fitnhomQuery: String,
+    onPreset: () -> Unit,
     onFitNhomKind: (FitNhomChoice) -> Unit, onFitNhomQuery: (String) -> Unit, onFitNhomToggle: (ULong) -> Unit,
     error: String?, busy: Boolean, onToggleRemove: (String) -> Unit, onRemovePicked: (SubmitPicked) -> Unit,
     pick: () -> Unit, review: (Boolean) -> Unit, open: () -> Unit, hasPage: Boolean,
@@ -656,6 +668,18 @@ private fun ComposeStep(
     }.joinToString(", ")
     if (info.group) Muted("Bài nhóm: thay đổi nội dung ảnh hưởng cả nhóm.")
     info.fitnhomInfo?.let { fit ->
+        if (fit.selectedKind == null && fitnhomKind == null && fit.presetKind != null) {
+            if (fit.missingMembers > 0uL) {
+                Muted("${fit.missingMembers} thành viên nhóm cũ không có trong danh sách lớp này.", small = true)
+            }
+            val solo = fit.presetKind == FitNhomChoice.SOLO
+            if (solo || fit.presetMembers.isNotEmpty()) {
+                LButton(
+                    if (solo) "Dùng lại lựa chọn làm một mình" else "Dùng nhóm gần nhất của môn này",
+                    onPreset, Modifier.fillMaxWidth(), kind = Kind.Tint, enabled = !busy,
+                )
+            }
+        }
         FitNhomPicker(fit, fitnhomKind, fitnhomMembers, fitnhomQuery, busy, onFitNhomKind, onFitNhomQuery, onFitNhomToggle)
     }
     if (info.allowText) OutlinedTextField(text, onText, Modifier.fillMaxWidth(), label = { Text("Nội dung") }, minLines = 4, enabled = !busy)

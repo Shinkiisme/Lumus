@@ -253,10 +253,43 @@ async fn sandbox_secret() -> Res<oo7::Secret, oo7::ashpd::Error> {
     Ok(oo7::Secret::blob(key))
 }
 
+const WEB: &str = "io.lumus.CoursesWeb";
+fn web_key(site: Site) -> [(&'static str, &'static str); 2] {
+    [("application", WEB), ("site", site.url)]
+}
+
+// Never use the file fallback for web cookies.
+pub fn read_web(site: Site) -> Result<Option<String>> {
+    read_secret(&web_key(site)).map_err(|e| e.text())
+}
+pub fn save_web(site: Site, secret: &str) -> Result<()> {
+    block(async {
+        open_keyring()
+            .await?
+            .create_item(
+                &format!("Lumus Web ({})", site.name),
+                &web_key(site),
+                secret,
+                true,
+            )
+            .await
+    })
+    .map_err(|e| e.text())
+}
+pub fn clear_web(site: Site) -> Result<()> {
+    match keyring_clear(&web_key(site)) {
+        Ok(()) | Err(Wallet::Off) => Ok(()),
+        Err(e) => Err(e.text()),
+    }
+}
+
 fn keyring_read(site: Site, legacy: bool) -> Res<Option<String>, Wallet> {
+    read_secret(&key(site, legacy))
+}
+fn read_secret(attrs: &(impl oo7::AsAttributes + Sync)) -> Res<Option<String>, Wallet> {
     block(async {
         let keyring = open_keyring().await?;
-        let found = keyring.search_items(&key(site, legacy)).await?;
+        let found = keyring.search_items(attrs).await?;
         match found.first() {
             Some(item) => Ok(Some(
                 String::from_utf8_lossy(item.secret().await?.as_bytes())
@@ -999,7 +1032,7 @@ pub fn connect(site: Site) -> Result<()> {
     }
     match cmd.output() {
         Ok(out) if out.status.success() => {
-            crate::submission::clear_web_session(site);
+            crate::submission::invalidate_web_cache(site);
             crate::login::clear_courses_profile(site);
             Ok(())
         }
@@ -1251,7 +1284,7 @@ pub fn uninstall() -> Vec<String> {
     if systemd_user() && !systemctl(&["daemon-reload"]).is_ok_and(|r| r.status.success()) {
         errors.push("Chưa cập nhật được lịch nhắc hạn chạy nền của máy sau khi gỡ.".into());
     }
-    for service in [APP, "io.courseflow.Login"] {
+    for service in [APP, "io.courseflow.Login", WEB] {
         if matches!(
             keyring_clear(&[("application", service)]),
             Err(Wallet::Locked | Wallet::Failed)

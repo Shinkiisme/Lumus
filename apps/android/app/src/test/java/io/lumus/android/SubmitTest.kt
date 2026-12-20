@@ -17,6 +17,20 @@ class SubmitTest {
     private val fitUrl = "https://courses.fit.hcmus.edu.vn"
 
     @Test
+    fun applyPresetFiltersRosterAndProtectsChoices() {
+        val deadline = Deadline("fit", 1uL, false, false, "Lab", "CS", 0L, DeadlineStatus.OPEN, "", "", emptyList(), null)
+        val session = SubmitSession(deadline)
+        val fit = FitNhomInfo(listOf(FitNhomOption(7uL, "A")), null, emptyList(),
+            FitNhomChoice.GROUP, listOf(7uL, 8uL), 1uL)
+        val applied = session.applyPreset(fit)
+        assertEquals(listOf(7uL), applied.fitnhomMembers)
+        assertEquals(FitNhomChoice.GROUP, applied.fitnhomKind)
+        assertEquals(session, session.applyPreset(fit.copy(selectedKind = FitNhomChoice.SOLO)))
+        assertEquals(applied, applied.applyPreset(fit.copy(presetKind = FitNhomChoice.SOLO)))
+        assertEquals(FitNhomChoice.SOLO, session.applyPreset(fit.copy(presetKind = FitNhomChoice.SOLO)).fitnhomKind)
+    }
+
+    @Test
     fun coursesOriginAndAllowlistRejectLookalikesAndNonDefaultPorts() {
         assertTrue(sameCoursesOrigin("$fitUrl/my/", fitUrl))
         assertTrue(sameCoursesOrigin("https://COURSES.FIT.HCMUS.EDU.VN:443/mod/assign/view.php?id=1", fitUrl))
@@ -101,6 +115,9 @@ class SubmitTest {
                 options = listOf(FitNhomOption(19682uL, "CQ-CNTT – A")),
                 selectedKind = FitNhomChoice.SOLO,
                 selectedMembers = emptyList(),
+                presetKind = null,
+                presetMembers = emptyList(),
+                missingMembers = 0uL,
             ),
             status = DeadlineStatus.OPEN,
             group = false,

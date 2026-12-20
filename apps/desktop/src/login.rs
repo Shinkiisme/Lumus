@@ -32,7 +32,7 @@ pub(crate) fn clear_courses_profile(site: Site) {
 }
 
 #[cfg(not(lumus_mobile))]
-fn lock_credentials() -> Result<(std::sync::MutexGuard<'static, ()>, std::fs::File)> {
+pub(crate) fn lock_credentials() -> Result<(std::sync::MutexGuard<'static, ()>, std::fs::File)> {
     static LOGIN_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let guard = LOGIN_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     let dir = platform::config_dir();
@@ -94,11 +94,11 @@ pub(crate) fn migrate_legacy_moodle_pair(site: Site) -> Result<bool> {
 pub fn save(site: Site, token: &str) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     let _cred_lock = lock_credentials()?;
-    crate::submission::clear_web_session(site);
+    let _ = crate::submission::clear_web_session(site);
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
     let saved = platform::save(site, token);
-    crate::submission::clear_web_session(site);
+    crate::submission::invalidate_web_cache(site);
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
     saved
@@ -128,11 +128,18 @@ pub fn saved(site: Site) -> Result<Option<String>> {
 pub fn logout(site: Site) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     let _cred_lock = lock_credentials()?;
-    crate::submission::clear_web_session(site);
+    let web = crate::submission::clear_web_session(site);
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
+    let groups = if is_moodle_site(site) {
+        crate::submission::clear_groups(site)
+    } else {
+        Ok(())
+    };
     let old = platform::clear_login(site, true);
     old.and(platform::clear_login(site, false))
+        .and(groups)
+        .and(web)
 }
 
 pub(crate) fn callback(uri: &str, scheme: &str, expected: &str) -> Option<String> {

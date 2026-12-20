@@ -795,6 +795,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         s.copy(submit = cur.copy(text = v, error = null))
     }
 
+    fun applySubmitPreset() = state.update { s ->
+        val cur = s.submit ?: return@update s
+        val fit = cur.form?.info()?.fitnhomInfo ?: return@update s
+        s.copy(submit = cur.applyPreset(fit))
+    }
+
     fun setSubmitFitNhomKind(kind: FitNhomChoice) = state.update { s ->
         val cur = s.submit ?: return@update s
         if (cur.busy) return@update s
