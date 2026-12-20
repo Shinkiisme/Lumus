@@ -8,8 +8,6 @@ import uniffi.lumus_core.subjectSetEnded
 import uniffi.lumus_core.schoolPdf
 import uniffi.lumus_core.schoolTimetablePdf
 import android.net.Uri
-import android.webkit.CookieManager
-import android.webkit.WebStorage
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
@@ -22,13 +20,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
 import uniffi.lumus_core.FitNhomChoice
 import uniffi.lumus_core.SubmitConsent
 import uniffi.lumus_core.SubmitOutcome
+import uniffi.lumus_core.accountEpoch
 import uniffi.lumus_core.cancelAllLogins
 import uniffi.lumus_core.cancelLogin
 import uniffi.lumus_core.registerLogin
@@ -265,15 +262,21 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                         if (gen != sessionGen) return@collect
                         val loaded = event.deadlines
                         if (loaded != null) {
+                            val currentEpoch = runCatching { io { accountEpoch() } }.getOrNull()
+                            if (currentEpoch == null || loaded.epoch != currentEpoch) {
+                                state.update { it.copy(sites = list, message = "Đã đăng nhập Courses ${event.siteName}.") }
+                                if (app.loginSync.connecting.value.isEmpty()) reloadProfile()
+                                return@collect
+                            }
                             val failed = loaded.failures.joinToString("\n") { f ->
                                 "${list.firstOrNull { it.key == f.site }?.name ?: f.site}: ${f.message}"
                             }
-                            val previous = state.value.agenda?.items.orEmpty().associateBy { it.site to it.id }
-                            val display = loaded.copy(items = loaded.items.map { item ->
-                                val old = previous[item.site to item.id]
-                                if (item.status == DeadlineStatus.PENDING && old?.due == item.due)
-                                    item.copy(status = old.status) else item
-                            })
+                            val display = mergeDeadlines(
+                                state.value.agenda?.items.orEmpty(),
+                                loaded,
+                                event.startedStatusSeq,
+                                app.loginSync.submittedSnapshot(),
+                            )
                             state.update {
                                 it.copy(
                                     sites = list,
@@ -449,7 +452,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    private fun reloadProfile() {
+    private fun reloadProfile(keepMessage: String? = null) {
         refreshJob?.cancel()
         examJob?.cancel()
         newsJob?.cancel()
@@ -461,20 +464,20 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 portal = null, lessonsAhead = emptyList(), week = emptyList(),
                 subjectsLoading = false, exams = null, news = null, newsLoading = false, newsLoadingMore = false)
         }
-        refresh()
+        refresh(keepMessage)
         loadExams(true)
         if (state.value.tab == Tab.SUBJECTS) loadSubjects(true)
         if (state.value.tab == Tab.NEWS) loadNews(true)
     }
 
-    fun refresh() {
+    fun refresh(keepMessage: String? = null) {
         if (sampling) return
         if (refreshJob?.isActive == true) return
         val gen = sessionGen
-        refreshJob = viewModelScope.launch { refreshAgenda(gen) }
+        refreshJob = viewModelScope.launch { refreshAgenda(gen, keepMessage) }
     }
 
-    private suspend fun refreshAgenda(gen: Long) {
+    private suspend fun refreshAgenda(gen: Long, keepMessage: String? = null) {
         state.update { it.copy(loading = true) }
         try {
             val list = io { sites() }
@@ -486,24 +489,21 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 if (gen == sessionGen) state.update { it.copy(loading = false, agenda = null) }
                 return
             }
-            val startedStatus = statusSeq
+            val startedStatus = app.loginSync.currentStatusSeq()
             val loaded = io { deadlines() }
             if (gen != sessionGen) return
+            val currentEpoch = io { accountEpoch() }
+            if (gen != sessionGen || loaded.epoch != currentEpoch) return
             val failed = loaded.failures.joinToString("\n") { f ->
                 "${list.firstOrNull { it.key == f.site }?.name ?: f.site}: ${f.message}"
             }
-            val previous = state.value.agenda?.items.orEmpty().associateBy { it.site to it.id }
-            val display = loaded.copy(items = loaded.items.map { item ->
-                val old = previous[item.site to item.id]
-                when {
-                    old != null && (submittedSeq[item.site to item.id] ?: 0L) > startedStatus ->
-                        item.copy(status = old.status)
-                    item.status == DeadlineStatus.PENDING && old?.due == item.due ->
-                        item.copy(status = old.status)
-                    else -> item
-                }
-            })
-            state.update { it.copy(agenda = display, loading = false, message = failed.ifEmpty { null }) }
+            val display = mergeDeadlines(
+                state.value.agenda?.items.orEmpty(),
+                loaded,
+                startedStatus,
+                app.loginSync.submittedSnapshot(),
+            )
+            state.update { it.copy(agenda = display, loading = false, message = failed.ifEmpty { keepMessage }) }
             reopen()
             io { ReminderAlarm.schedule(getApplication()) }
             checkStatuses(loaded, gen)
@@ -512,15 +512,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    private var statusSeq = 0L
-    private val submittedSeq = mutableMapOf<Pair<String, ULong>, Long>()
-
     // Submission states cost one request per item, so ask for the nearest ones only.
     private suspend fun checkStatuses(agenda: Deadlines, gen: Long) = coroutineScope {
         val now = System.currentTimeMillis() / 1000
         for ((site, items) in unchecked(agenda.items, now)) {
             launch {
-                val started = statusSeq
+                val started = app.loginSync.currentStatusSeq()
                 val updates = try {
                     io { statuses(site, items.map { StatusRequest(it.id, it.team) }) }
                 } catch (e: LumusException) {
@@ -533,7 +530,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     s.copy(
                         agenda = current.copy(
                             items = current.items.map { d ->
-                                if (d.site == site && (submittedSeq[site to d.id] ?: 0L) <= started) {
+                                if (d.site == site && (app.loginSync.submittedStatus(site, d.id)?.seq ?: 0L) <= started) {
                                     byId[d.id]?.let { d.copy(status = it) } ?: d
                                 } else {
                                     d
@@ -569,21 +566,27 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             say("Moodle chưa trả về phiên hợp lệ cho Lumus.")
             return
         }
-        val gen = sessionGen
         val entry = app.loginSync.prepare(site.key, site.name, uri, request.expected)
         say("Đang hoàn tất đăng nhập Courses ${site.name} ở nền…")
         viewModelScope.launch {
-            loginOpsLock.withLock {
-                if (gen != sessionGen || !app.loginSync.isActive(site.key, entry.id)) {
-                    return@withLock
+            var enqueued = false
+            try {
+                loginOpsLock.withLock {
+                    if (!app.loginSync.isActive(site.key, entry.id)) {
+                        return@withLock
+                    }
+                    try {
+                        io { registerLogin(site.key, entry.id) }
+                    } catch (e: LumusException) {
+                        app.loginSync.failPrepared(entry, e.message ?: "Không đăng nhập được Courses ${site.name}.")
+                        return@withLock
+                    }
+                    enqueued = app.loginSync.enqueuePrepared(entry)
                 }
-                try {
-                    io { registerLogin(site.key, entry.id) }
-                } catch (e: LumusException) {
-                    app.loginSync.failPrepared(entry, e.message ?: "Không đăng nhập được Courses ${site.name}.")
-                    return@withLock
+            } finally {
+                if (!enqueued) {
+                    app.loginSync.abandonPrepared(entry)
                 }
-                app.loginSync.enqueuePrepared(entry)
             }
         }
     }
@@ -599,17 +602,6 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         closeSubmit(force = true)
     }
 
-    private suspend fun clearAllWebData() = withContext(Dispatchers.Main) {
-        val cookies = CookieManager.getInstance()
-        suspendCancellableCoroutine<Unit> { cont ->
-            cookies.removeAllCookies {
-                if (cont.isActive) cont.resume(Unit)
-            }
-        }
-        cookies.flush()
-        WebStorage.getInstance().deleteAllData()
-    }
-
     suspend fun signOutAll(): String? {
         if (blocked()) return null
         sessionGen++
@@ -623,7 +615,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     coreSignOutAll()
                 }
             }
-            clearAllWebData()
+            app.cookieAuthority.clearAllWebData()
             runCatching { NotificationManagerCompat.from(app).cancelAll() }
             io {
                 inboxStore.pruneAccountNotices()
@@ -651,7 +643,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     coreSignOutAndWipe()
                 }
             }
-            clearAllWebData()
+            app.cookieAuthority.clearAllWebData()
             runCatching { NotificationManagerCompat.from(app).cancelAll() }
             io {
                 inboxStore.clear()
@@ -725,11 +717,17 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     logout(site.key)
                 }
             }
-            clearCoursesSiteCookies(site.url)
+            val cleared = app.cookieAuthority.clearCoursesSite(site.url)
             if (gen != sessionGen) return@launch
             io { ReminderAlarm.schedule(app) }
             loadNotices()
-            reloadProfile()
+            val warning = if (!cleared) {
+                "Chưa xoá hết cookie phiên Courses ${site.name}. Hãy xoá dữ liệu trình duyệt nếu còn phiên cũ."
+            } else {
+                null
+            }
+            if (warning != null) say(warning)
+            reloadProfile(keepMessage = warning)
         } catch (e: LumusException) {
             if (gen == sessionGen) fail(e)
         }
@@ -737,8 +735,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     /** A submission just changed this deadline's state: show it in the list and the open detail. */
     fun submitStatus(d: Deadline, status: DeadlineStatus) {
-        statusSeq++
-        submittedSeq[d.site to d.id] = statusSeq
+        app.loginSync.noteStatusCommit(d.site, d.id, status)
         state.update { st ->
             fun upd(x: Deadline) = if (x.site == d.site && x.id == d.id) x.copy(status = status) else x
             val screen = st.screen

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -55,12 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.URI
-import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.FitNhomChoice
@@ -70,6 +70,8 @@ import uniffi.lumus_core.SubmitForm
 import uniffi.lumus_core.SubmitInfo
 import uniffi.lumus_core.SubmitOutcome
 import uniffi.lumus_core.SubmitReview
+import uniffi.lumus_core.WebLoginCheck
+import uniffi.lumus_core.verifyCoursesWebSession
 
 const val SUBMIT_MAX_BYTES: Long = 128L * 1024 * 1024
 
@@ -177,6 +179,20 @@ internal fun sameCoursesOrigin(raw: String, siteUrl: String): Boolean {
         host == siteHost
 }
 
+internal fun siteCookieDomains(host: String): List<String?> {
+    val clean = host.trim().trimEnd('.').lowercase()
+    if (clean.isEmpty()) return listOf(null)
+    val parts = clean.split('.')
+    return buildList {
+        add(null)
+        add(clean)
+        add(".$clean")
+        if (parts.size >= 5) {
+            add("." + parts.drop(1).joinToString("."))
+        }
+    }.distinct()
+}
+
 internal fun allowedCoursesUrl(raw: String, siteUrl: String): Boolean {
     if (raw == "about:blank") return true
     if (sameCoursesOrigin(raw, siteUrl)) return true
@@ -186,88 +202,23 @@ internal fun allowedCoursesUrl(raw: String, siteUrl: String): Boolean {
     if (uri.scheme != "https" || uri.rawUserInfo != null || (uri.port != -1 && uri.port != 443)) {
         return false
     }
-    return host == "hcmus.edu.vn" ||
-        host.endsWith(".hcmus.edu.vn") ||
-        host in setOf(
-            "accounts.google.com",
-            "accounts.youtube.com",
-            "oauth2.googleapis.com",
-            "login.microsoftonline.com",
-            "login.live.com",
-            "login.microsoft.com",
-            "account.live.com",
-        ) ||
+    return host in setOf(
+        "sso.hcmus.edu.vn",
+        "id.hcmus.edu.vn",
+        "cas.hcmus.edu.vn",
+        "login.hcmus.edu.vn",
+        "accounts.google.com",
+        "accounts.youtube.com",
+        "oauth2.googleapis.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "login.microsoft.com",
+        "account.live.com",
+    ) ||
         host.endsWith(".msauth.net") ||
         host.endsWith(".msftauth.net") ||
         (host in setOf("www.google.com", "www.recaptcha.net") &&
             (path.startsWith("/recaptcha/") || path.startsWith("/accounts/")))
-}
-
-internal suspend fun clearCoursesSiteCookies(siteUrl: String) = withContext(Dispatchers.Main) {
-    val mgr = CookieManager.getInstance()
-    val probePaths = listOf(
-        "/",
-        "/my/",
-        "/mod/assign/view.php",
-        "/repository/draftfiles_ajax.php",
-        "/lib/ajax/service.php",
-    )
-    val clearPaths = listOf(
-        "/",
-        "/my",
-        "/my/",
-        "/mod",
-        "/mod/assign",
-        "/mod/assign/",
-        "/repository",
-        "/repository/",
-        "/lib",
-        "/lib/ajax",
-    )
-    val names = LinkedHashSet<String>()
-    for (p in probePaths) {
-        val header = mgr.getCookie("$siteUrl$p") ?: continue
-        for (pair in header.split(';')) {
-            val name = pair.substringBefore('=').trim()
-            if (name.isNotEmpty()) names.add(name)
-        }
-    }
-    val host = runCatching { URI(siteUrl).host?.lowercase() }.getOrNull()
-    val domains = buildList {
-        add(null)
-        if (!host.isNullOrEmpty()) {
-            add(host)
-            if (host.endsWith(".hcmus.edu.vn")) {
-                add(".hcmus.edu.vn")
-                val parts = host.split('.')
-                if (parts.size >= 4) {
-                    add("." + parts.takeLast(3).joinToString("."))
-                }
-            }
-        }
-    }
-    if (names.isNotEmpty()) {
-        val lastName = names.last()
-        val lastUrl = "$siteUrl${clearPaths.last()}"
-        val lastHeader = "$lastName=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=${clearPaths.last()}; Secure"
-        for (name in names) {
-            for (path in clearPaths) {
-                for (domain in domains) {
-                    val domAttr = if (domain != null) "; Domain=$domain" else ""
-                    mgr.setCookie(
-                        "$siteUrl$path",
-                        "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=$path$domAttr; Secure",
-                    )
-                }
-            }
-        }
-        suspendCancellableCoroutine<Unit> { cont ->
-            mgr.setCookie(lastUrl, lastHeader) {
-                if (cont.isActive) cont.resume(Unit)
-            }
-        }
-    }
-    mgr.flush()
 }
 
 internal enum class SubmitStage { Compose, Review, Done }
@@ -384,6 +335,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
 
     webLoginInfo?.let { loginInfo ->
         CoursesWebLoginDialog(
+            siteKey = d.site,
             info = loginInfo,
             onDone = {
                 webLoginInfo = null
@@ -477,12 +429,52 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun CoursesWebLoginDialog(info: SubmitInfo, onDone: () -> Unit, onClose: () -> Unit) {
+private fun CoursesWebLoginDialog(siteKey: String, info: SubmitInfo, onDone: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val cookieAuthority = remember(context) { (context.applicationContext as LumusApp).cookieAuthority }
     val scope = rememberCoroutineScope()
     var finished by remember { mutableStateOf(false) }
     var wrongAccount by remember { mutableStateOf(false) }
+    var blockedNav by remember { mutableStateOf(false) }
+    var probeError by remember { mutableStateOf<String?>(null) }
+    var clearError by remember { mutableStateOf<String?>(null) }
+    var verifying by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableStateOf(0) }
+
+    fun verifySession() {
+        if (finished || clearing || verifying) return
+        verifying = true
+        probeError = null
+        scope.launch {
+            try {
+                when (withContext(Dispatchers.IO) { verifyCoursesWebSession(siteKey, info.account) }) {
+                    WebLoginCheck.VERIFIED -> {
+                        if (!finished && !clearing) {
+                            wrongAccount = false
+                            probeError = null
+                            blockedNav = false
+                            finished = true
+                            onDone()
+                        }
+                    }
+                    WebLoginCheck.WRONG_ACCOUNT -> {
+                        wrongAccount = true
+                        probeError = null
+                    }
+                    WebLoginCheck.NEEDS_LOGIN -> {
+                        probeError = null
+                    }
+                    WebLoginCheck.FAILED -> {
+                        probeError = "Chưa xác minh được phiên đăng nhập Courses. Hãy thử kiểm tra lại."
+                    }
+                }
+            } finally {
+                verifying = false
+            }
+        }
+    }
+
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -497,23 +489,64 @@ private fun CoursesWebLoginDialog(info: SubmitInfo, onDone: () -> Unit, onClose:
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
+                if (verifying) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (blockedNav) {
+                    Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Đã chặn chuyển hướng tới trang ngoài danh sách đăng nhập Courses được phép.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        LButton(
+                            "Tải lại trang Courses",
+                            {
+                                blockedNav = false
+                                probeError = null
+                                clearError = null
+                                reloadKey++
+                            },
+                            Modifier.fillMaxWidth(),
+                            enabled = !clearing,
+                        )
+                    }
+                }
+                probeError?.let { msg ->
+                    Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(msg, color = MaterialTheme.colorScheme.error)
+                        LButton(
+                            "Thử kiểm tra lại",
+                            { verifySession() },
+                            Modifier.fillMaxWidth(),
+                            enabled = !verifying && !clearing,
+                        )
+                    }
+                }
                 if (wrongAccount) {
                     Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "Phiên web đang đăng nhập tài khoản khác với tài khoản trong Lumus. Hãy đăng xuất và đăng nhập đúng tài khoản.",
                             color = MaterialTheme.colorScheme.error,
                         )
+                        clearError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         LButton(
                             "Xoá phiên web và thử lại",
                             {
                                 if (clearing) return@LButton
                                 clearing = true
+                                clearError = null
                                 scope.launch {
-                                    clearCoursesSiteCookies(info.siteUrl)
+                                    val cleared = cookieAuthority.clearCoursesSite(info.siteUrl)
                                     clearing = false
-                                    wrongAccount = false
-                                    finished = false
-                                    reloadKey++
+                                    if (cleared) {
+                                        wrongAccount = false
+                                        probeError = null
+                                        blockedNav = false
+                                        finished = false
+                                        reloadKey++
+                                    } else {
+                                        clearError = "Chưa xoá hết cookie phiên Courses cũ. Hãy xoá dữ liệu WebView hoặc thử lại."
+                                    }
                                 }
                             },
                             Modifier.fillMaxWidth(),
@@ -524,50 +557,71 @@ private fun CoursesWebLoginDialog(info: SubmitInfo, onDone: () -> Unit, onClose:
                 androidx.compose.runtime.key(reloadKey) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
-                        factory = { context ->
-                            WebView(context).apply {
+                        factory = { ctx ->
+                            WebView(ctx).apply {
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
-                                        !allowedCoursesUrl(req.url.toString(), info.siteUrl)
+                                    override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                                        val allowed = allowedCoursesUrl(req.url.toString(), info.siteUrl)
+                                        if (!allowed && req.isForMainFrame) {
+                                            blockedNav = true
+                                        }
+                                        return !allowed
+                                    }
+
+                                    override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+                                        if (req.isForMainFrame && !allowedCoursesUrl(req.url.toString(), info.siteUrl)) {
+                                            view.post {
+                                                view.stopLoading()
+                                                blockedNav = true
+                                            }
+                                            return WebResourceResponse(
+                                                "text/plain",
+                                                "utf-8",
+                                                403,
+                                                "Forbidden",
+                                                emptyMap(),
+                                                ByteArrayInputStream(ByteArray(0)),
+                                            )
+                                        }
+                                        return super.shouldInterceptRequest(view, req)
+                                    }
+
+                                    override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                        if (!allowedCoursesUrl(url, info.siteUrl)) {
+                                            view.stopLoading()
+                                            blockedNav = true
+                                        }
+                                    }
 
                                     override fun onPageFinished(view: WebView, url: String) {
-                                        if (finished || clearing || !sameCoursesOrigin(url, info.siteUrl)) return
+                                        if (finished || clearing || verifying || blockedNav || !sameCoursesOrigin(url, info.siteUrl)) return
                                         if (url.contains("/login/", ignoreCase = true)) return
                                         val js = """
                                             (() => {
                                               if (window !== window.top) return '';
                                               const cfg = window.M && window.M.cfg;
                                               if (!cfg || typeof cfg.sesskey !== 'string' || !cfg.sesskey) return '';
-                                              if (cfg.userId === undefined || cfg.userId === null) return '__probe__';
-                                              const uid = String(cfg.userId);
-                                              if (/^\d+$/.test(uid) && uid !== '0' && uid !== '1') return uid;
-                                              return '';
+                                              return 'ready';
                                             })();
                                         """.trimIndent()
                                         view.evaluateJavascript(js) { raw ->
-                                            if (finished || clearing) return@evaluateJavascript
+                                            if (finished || clearing || verifying || blockedNav) return@evaluateJavascript
                                             val currentUrl = view.url.orEmpty()
                                             if (!sameCoursesOrigin(currentUrl, info.siteUrl) || currentUrl.contains("/login/", ignoreCase = true)) {
                                                 return@evaluateJavascript
                                             }
-                                            val uid = raw?.trim('"').orEmpty()
-                                            if (uid.isEmpty()) return@evaluateJavascript
-                                            if (uid == info.account.toString() || uid == "__probe__") {
-                                                val cookies = CookieManager.getInstance()
-                                                cookies.flush()
-                                                val hasSession = cookies.getCookie("${info.siteUrl}/mod/assign/view.php")
-                                                    .orEmpty()
-                                                    .contains("MoodleSession")
-                                                if (hasSession) {
-                                                    finished = true
-                                                    onDone()
-                                                }
-                                            } else {
-                                                wrongAccount = true
+                                            if (raw?.trim('"') != "ready") return@evaluateJavascript
+                                            val cookies = CookieManager.getInstance()
+                                            cookies.flush()
+                                            val hasSession = cookies.getCookie("${info.siteUrl}/mod/assign/view.php")
+                                                .orEmpty()
+                                                .contains("MoodleSession")
+                                            if (hasSession) {
+                                                verifySession()
                                             }
                                         }
                                     }

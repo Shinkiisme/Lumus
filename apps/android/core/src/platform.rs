@@ -3,16 +3,22 @@ pub use crate::login::saved;
 use crate::{Result, Site};
 use std::{path::PathBuf, sync::Arc, sync::OnceLock};
 
+#[derive(uniffi::Record, Clone, Debug)]
+pub struct WebCookieSnapshot {
+    pub cookies: Option<String>,
+    pub generation: u64,
+}
+
 /// Implemented in Kotlin: the login store (Android Keystore), system notifications and PDF reading.
 #[uniffi::export(with_foreign)]
 pub trait Host: Send + Sync {
     fn read_login(&self, site: String) -> Option<String>;
     fn save_login(&self, site: String, token: String) -> bool;
     fn clear_login(&self, site: String) -> bool;
-    /// Cookies from the app's WebView CookieManager for an HTTPS Courses URL.
-    fn web_cookies(&self, url: String) -> Option<String>;
-    /// Persists a Set-Cookie header into the app's WebView CookieManager for an HTTPS Courses URL.
-    fn set_web_cookie(&self, url: String, header: String);
+    /// Cookies from the app's WebView CookieManager paired with the current authority generation.
+    fn web_cookies_snapshot(&self, url: String) -> WebCookieSnapshot;
+    /// Persists a Set-Cookie header only if the CookieManager generation still matches `expected_gen`.
+    fn set_web_cookie_if(&self, url: String, header: String, expected_gen: u64) -> bool;
     /// `link` is the Courses link of one notice, or empty for a group.
     fn notify(&self, title: String, body: String, link: String) -> bool;
     /// The text layer of the first `pages` pages, each followed by a form feed; empty pages
@@ -72,11 +78,11 @@ pub fn save(site: Site, token: &str) -> Result<()> {
         Err(STORE_ERROR)
     }
 }
-pub fn web_cookies(url: &str) -> Option<String> {
-    host().web_cookies(url.into())
+pub fn web_cookies_snapshot(url: &str) -> WebCookieSnapshot {
+    host().web_cookies_snapshot(url.into())
 }
-pub fn set_web_cookie(url: &str, header: &str) {
-    host().set_web_cookie(url.into(), header.into());
+pub fn set_web_cookie_if(url: &str, header: &str, expected_gen: u64) -> bool {
+    host().set_web_cookie_if(url.into(), header.into(), expected_gen)
 }
 // The app opens the login page in its own WebView and hands the callback to `finish_login`.
 pub fn browser(_site: Site) -> Result<String> {

@@ -34,6 +34,8 @@ class LumusApp : Application() {
 
     val updates by lazy { UpdateChecker(this) }
     val loginSync by lazy { LoginSyncCoordinator(this) }
+    val host by lazy { AndroidHost(this) }
+    internal val cookieAuthority get() = host.cookieAuthority
 
     var themeMode by mutableStateOf(ThemeMode.System)
         private set
@@ -66,7 +68,7 @@ class LumusApp : Application() {
         uniffi.lumus_core.`init`(
             filesDir.resolve("config").path,
             filesDir.resolve("data").path,
-            AndroidHost(this),
+            host,
             packageManager.getPackageInfo(packageName, 0).firstInstallTime / 1000L,
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(

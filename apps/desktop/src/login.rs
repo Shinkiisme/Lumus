@@ -31,7 +31,69 @@ pub(crate) fn clear_courses_profile(site: Site) {
     }
 }
 
+#[cfg(not(lumus_mobile))]
+fn lock_credentials() -> Result<(std::sync::MutexGuard<'static, ()>, std::fs::File)> {
+    static LOGIN_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = LOGIN_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = platform::config_dir();
+    std::fs::create_dir_all(&dir).map_err(|_| "Không mở được kho đăng nhập.")?;
+    let file = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("login.lock"))
+        .map_err(|_| "Không mở được kho đăng nhập.")?;
+    file.lock().map_err(|_| "Không khoá được kho đăng nhập.")?;
+    Ok((guard, file))
+}
+
+fn compare_and_replace_pair<R, W>(
+    site: Site,
+    expected_raw: &str,
+    mut read: R,
+    mut write: W,
+) -> Result<bool>
+where
+    R: FnMut() -> Result<Option<String>>,
+    W: FnMut(&str) -> Result<()>,
+{
+    if !is_moodle_site(site) {
+        return Ok(false);
+    }
+    let Some(ws) = unpack_legacy_moodle_pair(expected_raw) else {
+        return Ok(false);
+    };
+    if read()?.as_deref() != Some(expected_raw) {
+        return Ok(false);
+    }
+    write(ws)?;
+    Ok(read()?.as_deref() == Some(ws))
+}
+
+pub(crate) fn migrate_legacy_moodle_pair(site: Site) -> Result<bool> {
+    if !is_moodle_site(site) {
+        return Ok(false);
+    }
+    #[cfg(not(lumus_mobile))]
+    let _cred_lock = lock_credentials()?;
+    #[cfg(lumus_mobile)]
+    let _cred_lock = crate::account::LOGIN_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let Some(raw) = platform::read_login(site, false)? else {
+        return Ok(false);
+    };
+    compare_and_replace_pair(
+        site,
+        &raw,
+        || platform::read_login(site, false),
+        |ws| platform::save(site, ws),
+    )
+}
+
 pub fn save(site: Site, token: &str) -> Result<()> {
+    #[cfg(not(lumus_mobile))]
+    let _cred_lock = lock_credentials()?;
     crate::submission::clear_web_session(site);
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
@@ -43,36 +105,29 @@ pub fn save(site: Site, token: &str) -> Result<()> {
 }
 
 pub fn saved(site: Site) -> Result<Option<String>> {
+    // Ordinary reads stay side-effect free so a paused reader can never overwrite a new login or undo logout.
     if let Some(token) = platform::read_login(site, false)? {
         if is_moodle_site(site)
             && let Some(ws) = unpack_legacy_moodle_pair(&token)
         {
-            if platform::save(site, ws).is_ok() {
-                let _ = platform::read_login(site, false);
-            }
             return Ok(Some(ws.to_owned()));
         }
         return Ok(Some(token));
     }
-    let old = platform::read_login(site, true)?;
-    // Only retire the old key after reading the new one back successfully.
-    if let Some(raw) = old {
-        let migrated = if is_moodle_site(site) {
-            unpack_legacy_moodle_pair(&raw).unwrap_or(&raw).to_owned()
-        } else {
-            raw
-        };
-        if platform::save(site, &migrated).is_ok()
-            && platform::read_login(site, false)?.as_deref() == Some(migrated.as_str())
-        {
-            let _ = platform::clear_login(site, true);
-        }
-        return Ok(Some(migrated));
-    }
-    Ok(None)
+    let Some(raw) = platform::read_login(site, true)? else {
+        return Ok(None);
+    };
+    let unpacked = if is_moodle_site(site) {
+        unpack_legacy_moodle_pair(&raw).unwrap_or(&raw).to_owned()
+    } else {
+        raw
+    };
+    Ok(Some(unpacked))
 }
 
 pub fn logout(site: Site) -> Result<()> {
+    #[cfg(not(lumus_mobile))]
+    let _cred_lock = lock_credentials()?;
     crate::submission::clear_web_session(site);
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
@@ -166,5 +221,82 @@ mod tests {
             url: "https://calendar.google.com",
             scheme: "lumus",
         }));
+
+        // Compare-and-replace migrates matching pair with verified read-back only.
+        let cell = std::cell::RefCell::new(Some(packed.clone()));
+        let mut writes = 0usize;
+        assert_eq!(
+            compare_and_replace_pair(
+                crate::SITES[0],
+                &packed,
+                || Ok(cell.borrow().clone()),
+                |v| {
+                    writes += 1;
+                    *cell.borrow_mut() = Some(v.to_owned());
+                    Ok(())
+                }
+            ),
+            Ok(true)
+        );
+        assert_eq!(cell.borrow().as_deref(), Some(ws));
+        assert_eq!(writes, 1);
+
+        // Logout (None) before replace never resurrects the old token.
+        let logged_out: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+        let mut writes = 0usize;
+        assert_eq!(
+            compare_and_replace_pair(
+                crate::SITES[0],
+                &packed,
+                || Ok(logged_out.borrow().clone()),
+                |v| {
+                    writes += 1;
+                    *logged_out.borrow_mut() = Some(v.to_owned());
+                    Ok(())
+                }
+            ),
+            Ok(false)
+        );
+        assert_eq!(*logged_out.borrow(), None);
+        assert_eq!(writes, 0);
+
+        // Replacement with account B before replace never overwrites B.
+        let token_b = "fedcba9876543210fedcba9876543210";
+        let replaced = std::cell::RefCell::new(Some(token_b.to_owned()));
+        let mut writes = 0usize;
+        assert_eq!(
+            compare_and_replace_pair(
+                crate::SITES[0],
+                &packed,
+                || Ok(replaced.borrow().clone()),
+                |v| {
+                    writes += 1;
+                    *replaced.borrow_mut() = Some(v.to_owned());
+                    Ok(())
+                }
+            ),
+            Ok(false)
+        );
+        assert_eq!(replaced.borrow().as_deref(), Some(token_b));
+        assert_eq!(writes, 0);
+
+        // Mismatched read-back returns Ok(false).
+        let mut reads = 0usize;
+        assert_eq!(
+            compare_and_replace_pair(
+                crate::SITES[0],
+                &packed,
+                || {
+                    reads += 1;
+                    Ok(if reads == 1 {
+                        Some(packed.clone())
+                    } else {
+                        Some("unexpected".into())
+                    })
+                },
+                |_| Ok(())
+            ),
+            Ok(false)
+        );
     }
 }

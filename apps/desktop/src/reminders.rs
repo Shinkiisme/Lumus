@@ -1084,6 +1084,22 @@ pub fn run_alarm() -> Result<()> {
 pub(crate) static AGENDA_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(lumus_mobile)]
+pub(crate) fn drop_submitted_notices(
+    notices: &mut Vec<Notice>,
+    submitted_pages: &BTreeSet<String>,
+) {
+    if submitted_pages.is_empty() {
+        return;
+    }
+    notices.retain(|n| {
+        !(!n.3.is_empty()
+            && submitted_pages.contains(&n.3)
+            && n.1 != FORUM_NEW
+            && n.1 != FORUM_EDIT)
+    });
+}
+
+#[cfg(lumus_mobile)]
 pub(crate) fn merge_agenda(
     dir: &std::path::Path,
     fresh: Vec<(Site, agenda::Loaded)>,
@@ -1105,11 +1121,6 @@ pub(crate) fn merge_agenda(
         .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
         .map(|i| ((i.site, i.id, i.due), i.status))
         .collect();
-    let known_by_id: BTreeMap<(Site, u64), Status> = old
-        .iter()
-        .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
-        .map(|i| ((i.site, i.id), i.status))
-        .collect();
     let refreshed: BTreeSet<Site> = fresh.iter().map(|(s, _)| *s).collect();
     let mut items: Vec<agenda::Item> = old
         .into_iter()
@@ -1117,8 +1128,8 @@ pub(crate) fn merge_agenda(
         .collect();
     for (_, loaded) in fresh {
         for mut item in loaded.items {
-            if crate::api::status_committed_since(item.site, item.id, started_status)
-                && let Some(&status) = known_by_id.get(&(item.site, item.id))
+            if let Some(status) =
+                crate::api::committed_status_since(item.site, item.id, started_status, ep)
             {
                 item.status = status;
             } else if item.status == Status::Pending
@@ -1211,8 +1222,26 @@ fn run_with(force: bool) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     crate::ui::gcal::background(pending.courses);
     #[cfg(lumus_mobile)]
-    if !pending.courses.is_empty() {
-        merge_agenda(&dir, pending.courses, started_status, account_ep);
+    {
+        if crate::account::epoch() != account_ep {
+            return Ok(());
+        }
+        let submitted_pages: BTreeSet<String> = pending
+            .courses
+            .iter()
+            .flat_map(|(_, loaded)| loaded.items.iter())
+            .filter(|i| {
+                !i.page.is_empty()
+                    && crate::api::committed_status_since(i.site, i.id, started_status, account_ep)
+                        == Some(Status::Submitted)
+            })
+            .map(|i| i.page.clone())
+            .collect();
+        drop_submitted_notices(&mut pending.notices, &submitted_pages);
+        drop_submitted_notices(&mut pending.silent, &submitted_pages);
+        if !pending.courses.is_empty() {
+            merge_agenda(&dir, pending.courses, started_status, account_ep);
+        }
     }
     // State is saved only after the popup, so a failed one is retried next run.
     retain_since(&mut pending.notices, installed());

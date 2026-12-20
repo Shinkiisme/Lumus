@@ -7,22 +7,34 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
+import uniffi.lumus_core.Deadline
+import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.Deadlines
 
 class LoginSyncTest {
-    private class MemoryPendingStore : PendingStore {
+    private class MemoryPendingStore(
+        private val corruptKeys: MutableSet<String> = LinkedHashSet(),
+    ) : PendingStore {
         private val map = LinkedHashMap<String, PendingLogin>()
         override fun put(entry: PendingLogin) {
+            corruptKeys.remove(entry.siteKey)
             map[entry.siteKey] = entry
         }
-        override fun get(siteKey: String): PendingLogin? = map[siteKey]
+        override fun get(siteKey: String): PendingLogin? =
+            if (siteKey in corruptKeys) null else map[siteKey]
         override fun remove(siteKey: String, expectedId: String?) {
-            if (expectedId == null || map[siteKey]?.id == expectedId) map.remove(siteKey)
+            if (expectedId == null) {
+                corruptKeys.remove(siteKey)
+                map.remove(siteKey)
+            } else if (map[siteKey]?.id == expectedId) {
+                map.remove(siteKey)
+            }
         }
         override fun clearAll() {
+            corruptKeys.clear()
             map.clear()
         }
-        override fun activeKeys(): Set<String> = map.keys.toSet()
+        override fun activeKeys(): Set<String> = (map.keys + corruptKeys).toSet()
     }
 
     private val expected = "0123456789abcdef0123456789abcdef"
@@ -215,5 +227,52 @@ class LoginSyncTest {
         )
         assertTrue(tracker.connecting.value.isEmpty())
         collector.cancel()
+    }
+
+    @Test
+    fun initPurgesCorruptKeysAndReconcileHandlesOrphansWithoutTouchingNewLogins() {
+        val store = MemoryPendingStore(corruptKeys = mutableSetOf("bad"))
+        val orphan = PendingLogin("id-orphan", "fit", "FIT", "lumus://token=1", expected)
+        val running = PendingLogin("id-run", "hcmus", "HCMUS", "lumus://token=2", expected)
+        store.put(orphan)
+        store.put(running)
+
+        val tracker = LoginSyncTracker(store)
+        // Corrupt key was purged so controls are never stuck disabled.
+        assertEquals(setOf("fit", "hcmus"), tracker.connecting.value)
+        assertTrue("bad" !in store.activeKeys())
+
+        val snapshot = tracker.startupPendingIds()
+        // A new login started after snapshot must never be touched by reconciliation.
+        val newer = tracker.prepare("ctda", "CTDA", "lumus://token=3", expected)
+        assertTrue(tracker.commitQueued(newer))
+
+        val recover = tracker.reconcileActiveWork(snapshot, activeWorkSites = setOf("hcmus"))
+        assertEquals(listOf(orphan), recover)
+        assertEquals(setOf("fit", "hcmus", "ctda"), tracker.connecting.value)
+
+        // Abandoning a stale entry cannot remove a newer replacement for the same site.
+        assertFalse(tracker.abandonPrepared(PendingLogin("stale", "ctda", "CTDA", "lumus://token=x", expected)))
+        assertEquals(setOf("fit", "hcmus", "ctda"), tracker.connecting.value)
+        assertTrue(tracker.abandonPrepared(newer))
+        assertEquals(setOf("fit", "hcmus"), tracker.connecting.value)
+        assertNull(store.get("ctda"))
+    }
+
+    @Test
+    fun mergeDeadlinesPreservesSubmittedStatusEvenWhenRowAbsentFromPrevious() {
+        val d = Deadline("fit", 42uL, false, false, "Lab 4", "CS", 1000L, DeadlineStatus.OPEN, "", "", emptyList(), null)
+        val tracker = LoginSyncTracker(MemoryPendingStore())
+        val started = tracker.currentStatusSeq()
+        tracker.noteStatusCommit("fit", 42uL, DeadlineStatus.SUBMITTED)
+
+        val loaded = Deadlines(0L, listOf(d), emptyList(), false, 1uL)
+        val merged = mergeDeadlines(emptyList(), loaded, started, tracker.submittedSnapshot())
+        assertEquals(DeadlineStatus.SUBMITTED, merged.items.single().status)
+
+        // An older commit before startedStatusSeq does not override fresh server state.
+        val after = tracker.currentStatusSeq()
+        val fresh = mergeDeadlines(emptyList(), loaded, after, tracker.submittedSnapshot())
+        assertEquals(DeadlineStatus.OPEN, fresh.items.single().status)
     }
 }

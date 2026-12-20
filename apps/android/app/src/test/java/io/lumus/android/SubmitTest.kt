@@ -28,15 +28,63 @@ class SubmitTest {
         assertTrue(allowedCoursesUrl("about:blank", fitUrl))
         assertTrue(allowedCoursesUrl("$fitUrl/my/", fitUrl))
         assertTrue(allowedCoursesUrl("https://sso.hcmus.edu.vn/cas/login", fitUrl))
+        assertTrue(allowedCoursesUrl("https://id.hcmus.edu.vn/login", fitUrl))
+        assertTrue(allowedCoursesUrl("https://cas.hcmus.edu.vn/login", fitUrl))
+        assertTrue(allowedCoursesUrl("https://login.hcmus.edu.vn/login", fitUrl))
         assertTrue(allowedCoursesUrl("https://accounts.google.com/o/oauth2/v2/auth", fitUrl))
         assertTrue(allowedCoursesUrl("https://www.google.com/recaptcha/api2/anchor", fitUrl))
         assertTrue(allowedCoursesUrl("https://www.google.com/accounts/ServiceLogin", fitUrl))
         assertTrue(allowedCoursesUrl("https://login.microsoftonline.com/common", fitUrl))
         assertTrue(allowedCoursesUrl("https://aadcdn.msftauth.net/app.js", fitUrl))
         assertFalse(allowedCoursesUrl("https://evil.example/login", fitUrl))
+        assertFalse(allowedCoursesUrl("https://hcmus.edu.vn/", fitUrl))
+        assertFalse(allowedCoursesUrl("https://portal.hcmus.edu.vn/login", fitUrl))
+        assertFalse(allowedCoursesUrl("https://random.hcmus.edu.vn/phish", fitUrl))
         assertFalse(allowedCoursesUrl("https://www.google.com/search?q=x", fitUrl))
         assertFalse(allowedCoursesUrl("https://courses.fit.hcmus.edu.vn:8443/my/", fitUrl))
         assertFalse(allowedCoursesUrl("https://user:pass@accounts.google.com/", fitUrl))
+    }
+
+    @Test
+    fun siteCookieDomainsIncludeFacultyParentWithoutWipingSharedSchoolDomain() {
+        assertEquals(
+            listOf(null, "courses.fit.hcmus.edu.vn", ".courses.fit.hcmus.edu.vn", ".fit.hcmus.edu.vn"),
+            siteCookieDomains("courses.fit.hcmus.edu.vn"),
+        )
+        assertEquals(
+            listOf(null, "courses.ctda.hcmus.edu.vn", ".courses.ctda.hcmus.edu.vn", ".ctda.hcmus.edu.vn"),
+            siteCookieDomains("courses.ctda.hcmus.edu.vn"),
+        )
+        assertEquals(
+            listOf(null, "courses.hcmus.edu.vn", ".courses.hcmus.edu.vn"),
+            siteCookieDomains("courses.hcmus.edu.vn"),
+        )
+        assertFalse(".hcmus.edu.vn" in siteCookieDomains("courses.fit.hcmus.edu.vn"))
+    }
+
+    @Test
+    fun webCookieAuthorityRejectsStaleSetCookieAfterGenerationBump() {
+        val jar = LinkedHashMap<String, String>()
+        var flushes = 0
+        val authority = WebCookieAuthority(
+            getRaw = { url -> jar[url] },
+            setRaw = { url, header -> jar[url] = header },
+            flushRaw = { flushes++ },
+        )
+        jar["$fitUrl/my/"] = "MoodleSession=old"
+        val snap = authority.snapshot("$fitUrl/my/")
+        assertEquals("MoodleSession=old", snap.cookies)
+
+        assertTrue(authority.setIf("$fitUrl/my/", "MoodleSession=fresh", snap.generation))
+        assertEquals("MoodleSession=fresh", jar["$fitUrl/my/"])
+        assertEquals(1, flushes)
+
+        // Simulating logout/cleanup clearing cookies and advancing the authority generation.
+        jar.clear()
+        authority.bumpGeneration()
+        assertFalse(authority.setIf("$fitUrl/my/", "MoodleSession=stale", snap.generation))
+        assertTrue(jar.isEmpty())
+        assertEquals(1, flushes)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

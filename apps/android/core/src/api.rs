@@ -33,6 +33,9 @@ pub fn init(
 ) {
     crate::reminders::set_installed(installed_at);
     platform::init(PathBuf::from(config_dir), PathBuf::from(data_dir), host);
+    for site in SITES {
+        let _ = login::migrate_legacy_moodle_pair(site);
+    }
     std::thread::spawn(crate::academic::refresh);
 }
 
@@ -202,9 +205,11 @@ pub fn set_site_enabled(site_key: String, enabled: bool) -> Result<()> {
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     if !enabled {
-        crate::account::clear_site_login_locked(s);
+        crate::account::bump_epoch();
+        crate::account::clear_site_login_locked(s)?;
+    } else {
+        crate::account::bump_epoch();
     }
-    crate::account::bump_epoch();
     drop(_login);
     let _ = fs::remove_file(platform::data_dir().join("last-check"));
     invalidate_agenda();
@@ -263,8 +268,7 @@ pub fn cancel_login(site_key: String) -> Result<()> {
     let _login = crate::account::LOGIN_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    crate::account::clear_site_login_locked(site);
-    Ok(())
+    crate::account::clear_site_login_locked(site)
 }
 
 #[uniffi::export]
@@ -272,8 +276,7 @@ pub fn cancel_all_logins() -> Result<()> {
     let _login = crate::account::LOGIN_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    crate::account::clear_all_site_logins_locked();
-    Ok(())
+    crate::account::clear_all_site_logins_locked()
 }
 
 fn commit_login(site: Site, token: &str, request_id: &str) -> Result<()> {
@@ -283,9 +286,10 @@ fn commit_login(site: Site, token: &str, request_id: &str) -> Result<()> {
     if crate::account::active_site_login_locked(site).as_deref() != Some(request_id) {
         return Err("Phiên đăng nhập đã bị huỷ.".into());
     }
-    crate::account::clear_site_login_locked(site);
-    crate::account::bump_epoch();
+    // Persist the token before consuming request_id so a transient store failure stays retryable.
     login::save(site, token)?;
+    let _ = crate::account::clear_site_login_locked(site);
+    crate::account::bump_epoch();
     let _ = fs::remove_file(platform::data_dir().join("last-check"));
     invalidate_agenda();
     crate::forget_metadata();
@@ -293,6 +297,32 @@ fn commit_login(site: Site, token: &str, request_id: &str) -> Result<()> {
     crate::ui::news::mobile::forget();
     crate::ui::subjects::mobile::forget();
     Ok(())
+}
+
+#[uniffi::export]
+pub fn account_epoch() -> u64 {
+    crate::account::epoch()
+}
+
+#[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WebLoginCheck {
+    Verified,
+    WrongAccount,
+    NeedsLogin,
+    Failed,
+}
+
+#[uniffi::export]
+pub fn verify_courses_web_session(site_key: String, account: u64) -> WebLoginCheck {
+    let Ok(site) = site(&site_key) else {
+        return WebLoginCheck::Failed;
+    };
+    match crate::submission::verify_android_web_session(site, account) {
+        crate::submission::WebLoginStatus::Verified => WebLoginCheck::Verified,
+        crate::submission::WebLoginStatus::WrongAccount => WebLoginCheck::WrongAccount,
+        crate::submission::WebLoginStatus::NeedsLogin => WebLoginCheck::NeedsLogin,
+        crate::submission::WebLoginStatus::Failed => WebLoginCheck::Failed,
+    }
 }
 
 /// Checks the token with Moodle before keeping it.
@@ -330,8 +360,8 @@ pub fn logout(site_key: String) -> Result<()> {
     let _login = crate::account::LOGIN_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    crate::account::clear_site_login_locked(s);
     crate::account::bump_epoch();
+    crate::account::clear_site_login_locked(s)?;
     login::logout(s)?;
     invalidate_agenda();
     crate::forget_metadata();
@@ -420,6 +450,8 @@ pub struct Deadlines {
     pub failures: Vec<SiteFailure>,
     /// A site did not answer for quizzes, so the list may lack them.
     pub quiz_missing: bool,
+    #[uniffi(default = 0)]
+    pub epoch: u64,
 }
 
 // Moodle times are wall-clock local time in the desktop code.
@@ -505,7 +537,10 @@ fn cache_path() -> PathBuf {
     platform::data_dir().join("agenda.json")
 }
 
-type StatusGen = (u64, std::collections::BTreeMap<(Site, u64), u64>);
+type StatusGen = (
+    u64,
+    std::collections::BTreeMap<(Site, u64), (u64, Status, u64)>,
+);
 static STATUS_GEN: std::sync::Mutex<StatusGen> =
     std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
 
@@ -513,15 +548,10 @@ pub(crate) fn status_seq() -> u64 {
     STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner()).0
 }
 
-pub(crate) fn status_committed_since(site: Site, id: u64, since: u64) -> bool {
-    STATUS_GEN
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .1
-        .get(&(site, id))
-        .copied()
-        .unwrap_or(0)
-        > since
+pub(crate) fn committed_status_since(site: Site, id: u64, since: u64, ep: u64) -> Option<Status> {
+    let st = STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner());
+    let &(seq, status, commit_ep) = st.1.get(&(site, id))?;
+    (seq > since && commit_ep == ep).then_some(status)
 }
 
 pub(crate) fn commit_submitted_status_if(
@@ -536,11 +566,12 @@ pub(crate) fn commit_submitted_status_if(
     if !valid() {
         return false;
     }
+    let ep = crate::account::epoch();
     {
         let mut st = STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner());
         st.0 += 1;
         let seq = st.0;
-        st.1.insert((site, id), seq);
+        st.1.insert((site, id), (seq, status, ep));
     }
     write_cached_statuses(site, &[(id, status)]);
     true
@@ -605,6 +636,11 @@ pub fn deadlines() -> Result<Deadlines> {
     if latest != version || crate::account::epoch() != ep {
         return Err("Phiên đồng bộ đã đổi.".into());
     }
+    for item in &mut items {
+        if let Some(status) = committed_status_since(item.site, item.id, started_status, ep) {
+            item.status = status;
+        }
+    }
     if failures.is_empty() {
         let _guard = crate::reminders::AGENDA_LOCK
             .lock()
@@ -614,30 +650,23 @@ pub fn deadlines() -> Result<Deadlines> {
         {
             return Err("Phiên đồng bộ đã đổi.".into());
         }
-        if let Some((_, old_items)) = fs::read(cache_path())
+        let old_items = fs::read(cache_path())
             .ok()
             .and_then(|bytes| agenda::unpack(&bytes))
-        {
-            let known: std::collections::BTreeMap<(Site, u64, NaiveDateTime), Status> = old_items
-                .iter()
-                .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
-                .map(|i| ((i.site, i.id, i.due), i.status))
-                .collect();
-            let known_by_id: std::collections::BTreeMap<(Site, u64), Status> = old_items
-                .into_iter()
-                .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
-                .map(|i| ((i.site, i.id), i.status))
-                .collect();
-            for item in &mut items {
-                if status_committed_since(item.site, item.id, started_status)
-                    && let Some(&status) = known_by_id.get(&(item.site, item.id))
-                {
-                    item.status = status;
-                } else if item.status == Status::Pending
-                    && let Some(&status) = known.get(&(item.site, item.id, item.due))
-                {
-                    item.status = status;
-                }
+            .map(|(_, list)| list)
+            .unwrap_or_default();
+        let known: std::collections::BTreeMap<(Site, u64, NaiveDateTime), Status> = old_items
+            .into_iter()
+            .filter(|i| matches!(i.status, Status::Open | Status::Draft | Status::Submitted))
+            .map(|i| ((i.site, i.id, i.due), i.status))
+            .collect();
+        for item in &mut items {
+            if let Some(status) = committed_status_since(item.site, item.id, started_status, ep) {
+                item.status = status;
+            } else if item.status == Status::Pending
+                && let Some(&status) = known.get(&(item.site, item.id, item.due))
+            {
+                item.status = status;
             }
         }
         let dir = platform::data_dir();
@@ -649,6 +678,7 @@ pub fn deadlines() -> Result<Deadlines> {
         items: visible(items),
         failures,
         quiz_missing,
+        epoch: ep,
     })
 }
 
@@ -660,6 +690,7 @@ pub fn cached_deadlines() -> Option<Deadlines> {
         items: visible(items),
         failures: vec![],
         quiz_missing: false,
+        epoch: crate::account::epoch(),
     })
 }
 
@@ -682,7 +713,7 @@ pub fn statuses(site_key: String, ids: Vec<StatusRequest>) -> Result<Vec<StatusU
     let before: std::collections::BTreeMap<u64, u64> = {
         let st = STATUS_GEN.lock().unwrap_or_else(|e| e.into_inner());
         ids.iter()
-            .map(|r| (r.id, st.1.get(&(site, r.id)).copied().unwrap_or(0)))
+            .map(|r| (r.id, st.1.get(&(site, r.id)).map_or(0, |v| v.0)))
             .collect()
     };
     let ids = ids.into_iter().map(|r| (r.id, r.team)).collect();
@@ -698,7 +729,7 @@ pub fn statuses(site_key: String, ids: Vec<StatusRequest>) -> Result<Vec<StatusU
         let kept: Vec<(u64, Status)> = updates
             .into_iter()
             .filter(|(id, _)| {
-                st.1.get(&(site, *id)).copied().unwrap_or(0) == before.get(id).copied().unwrap_or(0)
+                st.1.get(&(site, *id)).map_or(0, |v| v.0) == before.get(id).copied().unwrap_or(0)
             })
             .collect();
         drop(st);
@@ -773,29 +804,58 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    struct Fake(Mutex<Vec<(String, String)>>);
+    struct Fake {
+        logins: Mutex<Vec<(String, String)>>,
+        fail_save: std::sync::atomic::AtomicBool,
+        cookie_gen: std::sync::atomic::AtomicU64,
+        cookies: Mutex<std::collections::BTreeMap<String, String>>,
+    }
+    impl Fake {
+        fn new() -> Self {
+            Self {
+                logins: Mutex::new(vec![]),
+                fail_save: std::sync::atomic::AtomicBool::new(false),
+                cookie_gen: std::sync::atomic::AtomicU64::new(0),
+                cookies: Mutex::new(std::collections::BTreeMap::new()),
+            }
+        }
+    }
     impl platform::Host for Fake {
         fn read_login(&self, site: String) -> Option<String> {
-            let logins = self.0.lock().unwrap();
+            let logins = self.logins.lock().unwrap();
             logins
                 .iter()
                 .find(|(s, _)| *s == site)
                 .map(|(_, t)| t.clone())
         }
         fn save_login(&self, site: String, token: String) -> bool {
-            let mut logins = self.0.lock().unwrap();
+            if self.fail_save.load(std::sync::atomic::Ordering::SeqCst) {
+                return false;
+            }
+            let mut logins = self.logins.lock().unwrap();
             logins.retain(|(s, _)| *s != site);
             logins.push((site, token));
             true
         }
         fn clear_login(&self, site: String) -> bool {
-            self.0.lock().unwrap().retain(|(s, _)| *s != site);
+            self.logins.lock().unwrap().retain(|(s, _)| *s != site);
             true
         }
-        fn web_cookies(&self, _: String) -> Option<String> {
-            None
+        fn web_cookies_snapshot(&self, url: String) -> platform::WebCookieSnapshot {
+            let gen_now = self.cookie_gen.load(std::sync::atomic::Ordering::SeqCst);
+            let cookies = self.cookies.lock().unwrap().get(&url).cloned();
+            platform::WebCookieSnapshot {
+                cookies,
+                generation: gen_now,
+            }
         }
-        fn set_web_cookie(&self, _: String, _: String) {}
+        fn set_web_cookie_if(&self, url: String, header: String, expected_gen: u64) -> bool {
+            if self.cookie_gen.load(std::sync::atomic::Ordering::SeqCst) != expected_gen {
+                return false;
+            }
+            self.cookies.lock().unwrap().insert(url, header);
+            true
+        }
         fn notify(&self, _: String, _: String, _: String) -> bool {
             true
         }
@@ -827,10 +887,11 @@ mod tests {
     #[test]
     fn studies_login_and_sites_go_through_the_host() {
         let dir = std::env::temp_dir().join(format!("lumus-core-{}", std::process::id()));
+        let fake = Arc::new(Fake::new());
         init(
             dir.join("config").display().to_string(),
             dir.join("data").display().to_string(),
-            Arc::new(Fake(Mutex::new(vec![]))),
+            fake.clone(),
             1,
         );
         assert!(!studies().ready);
@@ -940,10 +1001,54 @@ mod tests {
         assert!(commit_login(SITES[1], tok_b, "overlap-hcmus").is_ok());
         assert_eq!(login::saved(SITES[1]).unwrap().as_deref(), Some(tok_b));
 
-        // R12: legacy 7486f33 Moodle pair migrates to WS token only; opaque Google token stays untouched.
+        // H2: stale web cookie write after generation bump is rejected.
+        let g0 = fake.cookie_gen.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(platform::set_web_cookie_if(
+            "https://courses.fit.hcmus.edu.vn/my/",
+            "MoodleSession=A",
+            g0
+        ));
+        fake.cookie_gen
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        assert!(!platform::set_web_cookie_if(
+            "https://courses.fit.hcmus.edu.vn/my/",
+            "MoodleSession=B",
+            g0
+        ));
+        assert_eq!(
+            platform::web_cookies_snapshot("https://courses.fit.hcmus.edu.vn/my/")
+                .cookies
+                .as_deref(),
+            Some("MoodleSession=A")
+        );
+
+        // M5: transient save_login failure leaves request_id active for retry;
+        // failed request-file removal propagates error yet keeps slot cancelled in memory.
+        register_login("fit".into(), "retry-id".into()).unwrap();
+        fake.fail_save
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(commit_login(SITES[0], tok_a, "retry-id").is_err());
+        fake.fail_save
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(commit_login(SITES[0], tok_a, "retry-id").is_ok());
+
+        register_login("fit".into(), "dir-cancel".into()).unwrap();
+        let req_path = platform::data_dir().join("login-req-fit.id");
+        let _ = fs::remove_file(&req_path);
+        fs::create_dir_all(&req_path).unwrap();
+        assert!(cancel_login("fit".into()).is_err());
+        assert!(commit_login(SITES[0], tok_a, "dir-cancel").is_err());
+        let _ = fs::remove_dir_all(&req_path);
+
+        // H3: saved() is side-effect free; migrate_legacy_moodle_pair rewrites under lock.
         let packed = format!("{tok_a}:PrivTokAbc123");
         platform::save(SITES[0], &packed).unwrap();
         assert_eq!(login::saved(SITES[0]).unwrap().as_deref(), Some(tok_a));
+        assert_eq!(
+            platform::read_login(SITES[0], false).unwrap().as_deref(),
+            Some(packed.as_str())
+        );
+        assert_eq!(login::migrate_legacy_moodle_pair(SITES[0]), Ok(true));
         assert_eq!(
             platform::read_login(SITES[0], false).unwrap().as_deref(),
             Some(tok_a)
@@ -955,8 +1060,9 @@ mod tests {
             Some(gcal_tok)
         );
 
-        // R6 & R11: commit_submitted_status_if enforces valid() inside AGENDA_LOCK, and delayed
-        // reminder merge cannot revert a newly committed Submitted status back to Open.
+        // R6 & M6: commit_submitted_status_if enforces valid() inside AGENDA_LOCK;
+        // committed Submitted status survives merge_agenda even when agenda.json has no prior row,
+        // and drop_submitted_notices drops queued deadline notices while preserving forum notices.
         fs::create_dir_all(platform::data_dir()).unwrap();
         let due_dt = Local::now().naive_local() + chrono::Duration::days(1);
         let base_item = Item {
@@ -998,7 +1104,7 @@ mod tests {
             vec![(
                 SITES[0],
                 agenda::Loaded {
-                    items: vec![base_item],
+                    items: vec![base_item.clone()],
                     quiz_missing: false,
                 },
             )],
@@ -1007,6 +1113,72 @@ mod tests {
         );
         let (_, items_after_merge) = agenda::unpack(&fs::read(cache_path()).unwrap()).unwrap();
         assert_eq!(items_after_merge[0].status, Status::Submitted);
+
+        // Missing cache row case (id 88).
+        let _ = fs::remove_file(cache_path());
+        let missing_item = Item {
+            id: 88,
+            page: "https://courses.fit.hcmus.edu.vn/mod/assign/view.php?id=88".into(),
+            ..base_item
+        };
+        let started88 = status_seq();
+        let ep88 = crate::account::epoch();
+        assert!(commit_submitted_status_if(
+            SITES[0],
+            88,
+            Status::Submitted,
+            || true
+        ));
+        crate::reminders::merge_agenda(
+            &platform::data_dir(),
+            vec![(
+                SITES[0],
+                agenda::Loaded {
+                    items: vec![missing_item.clone()],
+                    quiz_missing: false,
+                },
+            )],
+            started88,
+            ep88,
+        );
+        let (_, items88) = agenda::unpack(&fs::read(cache_path()).unwrap()).unwrap();
+        assert_eq!(items88[0].status, Status::Submitted);
+
+        let mut queued = vec![
+            (
+                0,
+                "Nhắc hạn nộp".into(),
+                "Lab".into(),
+                missing_item.page.clone(),
+                "".into(),
+            ),
+            (
+                0,
+                "Bài tập mới".into(),
+                "Bài thi".into(),
+                missing_item.page.clone(),
+                "".into(),
+            ),
+            (
+                0,
+                crate::reminders::FORUM_NEW.into(),
+                "Thảo luận".into(),
+                missing_item.page.clone(),
+                "".into(),
+            ),
+            (
+                0,
+                crate::reminders::FORUM_EDIT.into(),
+                "Chỉnh sửa".into(),
+                "other-page".into(),
+                "".into(),
+            ),
+        ];
+        let pages = std::collections::BTreeSet::from([missing_item.page]);
+        crate::reminders::drop_submitted_notices(&mut queued, &pages);
+        assert_eq!(queued.len(), 2);
+        assert_eq!(queued[0].1, crate::reminders::FORUM_NEW);
+        assert_eq!(queued[1].1, crate::reminders::FORUM_EDIT);
         crate::account::sign_out_all().unwrap();
         let mut old = Item {
             site: SITES[1],

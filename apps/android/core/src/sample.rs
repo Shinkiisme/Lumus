@@ -51,6 +51,7 @@ fn build(today: NaiveDate) -> SampleData {
                 .collect(),
             failures: vec![],
             quiz_missing: false,
+            epoch: 0,
         },
         notices: crate::preview::notices()
             .into_iter()

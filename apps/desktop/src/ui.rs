@@ -988,6 +988,11 @@ fn quit() -> Task<Msg> {
 }
 impl App {
     fn new(preview: bool) -> (Self, Task<Msg>) {
+        if !preview {
+            for site in SITES {
+                let _ = crate::login::migrate_legacy_moodle_pair(site);
+            }
+        }
         let now = if preview {
             NaiveDate::from_ymd_opt(2026, 12, 13)
                 .unwrap()

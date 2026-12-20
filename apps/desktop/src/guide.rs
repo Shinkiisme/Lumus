@@ -107,7 +107,7 @@ const PRIVACY: [(&str, &str, &str); 4] = [
     ),
     (
         "Lumus có giữ mật khẩu của tôi không?",
-        "Bạn đăng nhập trên trang của trường, trong trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần. Trên Linux không có kho mật khẩu thì mã nằm trong một tệp riêng ở thư mục cấu hình của Lumus, chỉ tài khoản của bạn đọc được. Riêng khi nộp bài FIT hoặc bài cần cam kết trực tiếp, cửa sổ WebView `lumus-portal` giữ hồ sơ riêng `courses-webview/<site>` (tách khỏi `portal-webview`, trên macOS chạy ẩn danh không lưu đĩa), chỉ xuất cookie của đúng máy chủ Courses vào bộ nhớ tạm tối đa 45 phút sau khi xác minh tài khoản và xoá khi kết nối lại, đăng xuất hoặc xoá dữ liệu.\n\nChỉ cho phép mở Lumus khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
+        "Bạn đăng nhập trên trang của trường, trong trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành để bạn không phải đăng nhập mỗi lần. Trên Linux không có kho mật khẩu thì mã nằm trong một tệp riêng ở thư mục cấu hình của Lumus, chỉ tài khoản của bạn đọc được. Riêng khi nộp bài FIT hoặc bài cần cam kết trực tiếp, cửa sổ WebView `lumus-portal` giữ hồ sơ riêng `courses-webview/<site>` (tách khỏi `portal-webview`; trên macOS chạy ẩn danh không lưu đĩa), xuất các cookie khớp máy chủ Courses để Lumus tự xác minh tài khoản rồi mới giữ phiên tạm trong bộ nhớ để dùng lại tối đa 45 phút (dọn lười khi kiểm tra dùng lại). Hồ sơ và phiên tạm bị xoá khi kết nối lại, đăng xuất, xoá dữ liệu hoặc thoát app.\n\nChỉ cho phép mở Lumus khi bạn vừa bấm Kết nối hoặc Đăng nhập lại. Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.",
         "",
     ),
     (

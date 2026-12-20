@@ -18,6 +18,7 @@ import java.security.KeyStore
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -31,6 +32,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import uniffi.lumus_core.Deadline
+import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.Deadlines
 import uniffi.lumus_core.LumusException
 import uniffi.lumus_core.deadlines
@@ -211,9 +214,37 @@ internal class PendingLoginStore(context: Context) : PendingStore {
     }
 }
 
+internal data class SubmittedStatus(val seq: Long, val status: DeadlineStatus)
+
+internal fun mergeDeadlines(
+    previous: List<Deadline>,
+    loaded: Deadlines,
+    startedStatusSeq: Long,
+    submitted: Map<Pair<String, ULong>, SubmittedStatus>,
+): Deadlines {
+    val prevByKey = previous.associateBy { it.site to it.id }
+    return loaded.copy(
+        items = loaded.items.map { item ->
+            val key = item.site to item.id
+            val commit = submitted[key]
+            val old = prevByKey[key]
+            when {
+                commit != null && commit.seq > startedStatusSeq -> item.copy(status = commit.status)
+                item.status == DeadlineStatus.PENDING && old?.due == item.due -> item.copy(status = old.status)
+                else -> item
+            }
+        },
+    )
+}
+
 sealed interface LoginSyncEvent {
     data class Authenticated(val siteKey: String, val siteName: String) : LoginSyncEvent
-    data class Completed(val siteKey: String, val siteName: String, val deadlines: Deadlines?) : LoginSyncEvent
+    data class Completed(
+        val siteKey: String,
+        val siteName: String,
+        val deadlines: Deadlines?,
+        val startedStatusSeq: Long = 0L,
+    ) : LoginSyncEvent
     data class Failed(val siteKey: String, val siteName: String, val message: String) : LoginSyncEvent
 }
 
@@ -230,13 +261,64 @@ internal class LoginSyncTracker(private val store: PendingStore) {
     val connecting: StateFlow<Set<String>> = _connecting.asStateFlow()
     private val _events = MutableSharedFlow<LoginSyncEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<LoginSyncEvent> = _events.asSharedFlow()
+    private val statusSeq = AtomicLong(0L)
+    private val submitted = ConcurrentHashMap<Pair<String, ULong>, SubmittedStatus>()
 
     init {
-        val keys = store.activeKeys()
-        for (k in keys) {
-            store.get(k)?.let { activeIds[k] = it.id }
+        for (k in store.activeKeys()) {
+            val entry = store.get(k)
+            if (entry != null) {
+                activeIds[k] = entry.id
+            } else {
+                // Purge undecryptable/corrupt entries so site controls never stay stuck disabled.
+                store.remove(k)
+            }
         }
-        _connecting.value = keys
+        _connecting.value = activeIds.keys.toSet()
+    }
+
+    fun currentStatusSeq(): Long = statusSeq.get()
+
+    fun noteStatusCommit(siteKey: String, id: ULong, status: DeadlineStatus): Long {
+        val seq = statusSeq.incrementAndGet()
+        submitted[siteKey to id] = SubmittedStatus(seq, status)
+        return seq
+    }
+
+    fun submittedStatus(siteKey: String, id: ULong): SubmittedStatus? = submitted[siteKey to id]
+
+    fun submittedSnapshot(): Map<Pair<String, ULong>, SubmittedStatus> = submitted.toMap()
+
+    fun startupPendingIds(): Map<String, String> = synchronized(lock) { activeIds.toMap() }
+
+    /**
+     * Reconciles startup entries against active WorkManager work without touching logins started
+     * after `snapshot` was taken. Returns usable entries missing work so they can be re-enqueued.
+     */
+    fun reconcileActiveWork(snapshot: Map<String, String>, activeWorkSites: Set<String>): List<PendingLogin> {
+        val recover = mutableListOf<PendingLogin>()
+        synchronized(lock) {
+            for ((siteKey, id) in snapshot) {
+                if (activeIds[siteKey] != id || siteKey in activeWorkSites) continue
+                val entry = store.get(siteKey)
+                if (entry != null && entry.id == id) {
+                    recover += entry
+                } else {
+                    activeIds.remove(siteKey)
+                    store.remove(siteKey, expectedId = id)
+                }
+            }
+            _connecting.value = activeIds.keys.toSet()
+        }
+        return recover
+    }
+
+    fun abandonPrepared(entry: PendingLogin): Boolean = synchronized(lock) {
+        if (activeIds[entry.siteKey] != entry.id) return false
+        activeIds.remove(entry.siteKey)
+        _connecting.value = _connecting.value - entry.siteKey
+        store.remove(entry.siteKey, expectedId = entry.id)
+        true
     }
 
     fun prepare(siteKey: String, siteName: String, uri: String, expected: String): PendingLogin {
@@ -279,7 +361,13 @@ internal class LoginSyncTracker(private val store: PendingStore) {
         return emit
     }
 
-    fun finishCompleted(siteKey: String, id: String, siteName: String, loaded: Deadlines?): Boolean {
+    fun finishCompleted(
+        siteKey: String,
+        id: String,
+        siteName: String,
+        loaded: Deadlines?,
+        startedStatusSeq: Long = 0L,
+    ): Boolean {
         val emit = synchronized(lock) {
             if (activeIds[siteKey] == id) {
                 activeIds.remove(siteKey)
@@ -289,7 +377,7 @@ internal class LoginSyncTracker(private val store: PendingStore) {
                 false
             }
         }
-        if (emit) _events.tryEmit(LoginSyncEvent.Completed(siteKey, siteName, loaded))
+        if (emit) _events.tryEmit(LoginSyncEvent.Completed(siteKey, siteName, loaded, startedStatusSeq))
         return emit
     }
 
@@ -357,6 +445,7 @@ internal suspend fun executeLoginSync(
     if (!tracker.isActive(siteKey, id)) {
         return LoginWorkOutcome.Success
     }
+    val startedStatusSeq = tracker.currentStatusSeq()
     val loaded = try {
         doDeadlines()
     } catch (e: LumusException) {
@@ -369,7 +458,7 @@ internal suspend fun executeLoginSync(
         return LoginWorkOutcome.Success
     }
     runCatching { doSchedule() }
-    tracker.finishCompleted(siteKey, id, siteName, loaded)
+    tracker.finishCompleted(siteKey, id, siteName, loaded, startedStatusSeq)
     return LoginWorkOutcome.Success
 }
 
@@ -380,15 +469,58 @@ class LoginSyncCoordinator(context: Context) {
     val connecting: StateFlow<Set<String>> = tracker.connecting
     val events: SharedFlow<LoginSyncEvent> = tracker.events
 
+    init {
+        val snapshot = tracker.startupPendingIds()
+        if (snapshot.isNotEmpty()) {
+            Thread {
+                runCatching {
+                    val infos = WorkManager.getInstance(app).getWorkInfosByTag(LoginSyncWorker.TAG).get()
+                    val unfinished = infos.filter { !it.state.isFinished }
+                    val hasLegacyUntagged = unfinished.any { info ->
+                        info.tags.none { it.startsWith(LoginSyncWorker.SITE_TAG_PREFIX) }
+                    }
+                    if (!hasLegacyUntagged) {
+                        val activeSites = unfinished.flatMap { info ->
+                            info.tags
+                                .filter { it.startsWith(LoginSyncWorker.SITE_TAG_PREFIX) }
+                                .map { it.removePrefix(LoginSyncWorker.SITE_TAG_PREFIX) }
+                        }.toSet()
+                        for (entry in tracker.reconcileActiveWork(snapshot, activeSites)) {
+                            if (!runCatching { enqueuePrepared(entry) }.getOrDefault(false)) {
+                                tracker.abandonPrepared(entry)
+                            }
+                        }
+                    }
+                }.onFailure { e ->
+                    Log.w("Lumus", "Cannot reconcile pending login work", e)
+                }
+            }.apply { isDaemon = true }.start()
+        }
+    }
+
+    internal fun currentStatusSeq(): Long = tracker.currentStatusSeq()
+
+    internal fun noteStatusCommit(siteKey: String, id: ULong, status: DeadlineStatus): Long =
+        tracker.noteStatusCommit(siteKey, id, status)
+
+    internal fun submittedStatus(siteKey: String, id: ULong): SubmittedStatus? =
+        tracker.submittedStatus(siteKey, id)
+
+    internal fun submittedSnapshot(): Map<Pair<String, ULong>, SubmittedStatus> =
+        tracker.submittedSnapshot()
+
     internal fun prepare(siteKey: String, siteName: String, uri: String, expected: String): PendingLogin =
         tracker.prepare(siteKey, siteName, uri, expected)
 
     internal fun isActive(siteKey: String, id: String): Boolean = tracker.isActive(siteKey, id)
 
+    internal fun abandonPrepared(entry: PendingLogin): Boolean = tracker.abandonPrepared(entry)
+
     internal fun enqueuePrepared(entry: PendingLogin): Boolean {
         if (!tracker.commitQueued(entry)) return false
         val work = OneTimeWorkRequestBuilder<LoginSyncWorker>()
             .addTag(LoginSyncWorker.TAG)
+            .addTag("${LoginSyncWorker.SITE_TAG_PREFIX}${entry.siteKey}")
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setInputData(
                 workDataOf(
@@ -456,6 +588,7 @@ class LoginSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     companion object {
         const val TAG = "login-sync"
+        const val SITE_TAG_PREFIX = "login-sync-site:"
         const val KEY_SITE = "site"
         const val KEY_NAME = "name"
         const val KEY_ID = "id"

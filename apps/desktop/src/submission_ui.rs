@@ -106,6 +106,7 @@ pub(super) struct Flow {
     statement_open: bool,
     confirm_back: bool,
     retrying: bool,
+    retry_origin: Option<(Site, u64, u64, Option<u64>, u64)>,
 }
 fn msg(action: Action) -> Msg {
     Msg::Submit(action)
@@ -131,7 +132,7 @@ impl Flow {
     // The group choice only exists on Courses. An AI request never opens the browser itself.
     // Still reading the assignment the student asked to submit: stay on its detail dialog.
     pub(super) fn quiet(&self) -> bool {
-        self.ticket.is_none() && matches!(self.phase, Phase::Loading)
+        self.ticket.is_none() && !self.retrying && matches!(self.phase, Phase::Loading)
     }
     fn has_retained_draft(&self) -> bool {
         self.ticket.is_none()
@@ -142,7 +143,11 @@ impl Flow {
                 || self.draft.fitnhom_kind.is_some())
     }
     fn dirty(&self) -> bool {
-        if matches!(self.phase, Phase::Web) && self.has_retained_draft() {
+        if matches!(
+            self.phase,
+            Phase::Web | Phase::Loading | Phase::Done(DoneKind::Error, _)
+        ) && self.has_retained_draft()
+        {
             return true;
         }
         matches!(self.phase, Phase::Edit)
@@ -196,6 +201,26 @@ impl Flow {
                 return;
             }
         };
+        let retrying = self.retrying;
+        if retrying
+            && self
+                .retry_origin
+                .is_some_and(|origin| origin != s.attempt_key())
+        {
+            self.draft = Draft::default();
+            self.file_sizes.clear();
+            self.editor = text_editor::Content::new();
+            self.consent = Consent::default();
+            self.retrying = false;
+            self.retry_origin = None;
+            self.confirm_back = false;
+            self.snapshot = Some(s);
+            self.phase = Phase::Done(
+                DoneKind::Error,
+                "Tài khoản, nhóm hoặc lần nộp đã thay đổi nên Lumus không giữ bản đang soạn cũ. Hãy đóng và mở lại bài.",
+            );
+            return;
+        }
         if s.web_form.is_some() {
             if let Some(ticket) = &self.ticket {
                 ticket.finish("requires_courses");
@@ -204,7 +229,6 @@ impl Flow {
             self.snapshot = Some(s);
             return;
         }
-        let retrying = self.retrying;
         if retrying {
             self.draft.remove.retain(|n| s.files.contains(n));
             if let Some(f) = &s.fitnhom {
@@ -233,6 +257,7 @@ impl Flow {
             }
         }
         self.retrying = false;
+        self.retry_origin = None;
         self.fitnhom_query.clear();
         if !s.allow_text && !self.draft.text.is_empty() {
             self.error = Some("Bài này không nhận nội dung gõ vào. Hãy chọn tệp từ máy.");
@@ -370,6 +395,7 @@ impl App {
             statement_open: false,
             confirm_back: false,
             retrying: false,
+            retry_origin: None,
         };
         let load = if self.preview {
             flow.load(Ok(Box::new(submission::mock(key.0, key.1))));
@@ -448,13 +474,20 @@ impl App {
             }
             RetryEdit
                 if (matches!(f.phase, Phase::Done(..))
-                    && f.snapshot.as_ref().is_some_and(Snapshot::can_edit))
+                    && (f.snapshot.as_ref().is_some_and(Snapshot::can_edit)
+                        || f.has_retained_draft()))
                     || (matches!(f.phase, Phase::Web) && f.has_retained_draft()) =>
             {
                 if f.ticket.as_ref().is_some_and(|t| !t.valid()) {
                     f.ticket = None;
                 }
-                if matches!(f.phase, Phase::Done(..)) {
+                if f.retry_origin.is_none() {
+                    f.retry_origin = f.snapshot.as_ref().map(Snapshot::attempt_key);
+                }
+                if matches!(f.phase, Phase::Done(..))
+                    && f.snapshot.as_ref().is_some_and(Snapshot::can_edit)
+                    && !f.has_retained_draft()
+                {
                     f.draft.text = f.editor.text();
                 }
                 let next_id = Arc::new(());
@@ -1693,19 +1726,36 @@ impl Flow {
                         panel(bg, 12).border(border::rounded(12).width(1).color(p.line))
                     }),
                 );
-                if *kind != DoneKind::Success
-                    && self.snapshot.as_ref().is_some_and(Snapshot::can_edit)
-                {
-                    foot = foot.push(
-                        p.text_action(label("Quay lại sửa", 14, p.blue), msg(Action::RetryEdit)),
-                    );
+                if self.confirm_back {
+                    foot = foot
+                        .push(label("Bỏ bài đang soạn?", 14, p.ink))
+                        .push(p.text_action(label("Ở lại", 14, p.blue), msg(Action::KeepEditing)))
+                        .push(p.danger_btn(label("Rời khỏi", 14, p.danger), msg(Action::Discard)));
+                } else {
+                    if *kind != DoneKind::Success
+                        && (self.snapshot.as_ref().is_some_and(Snapshot::can_edit)
+                            || self.has_retained_draft())
+                    {
+                        foot = foot.push(p.text_action(
+                            label(
+                                if self.has_retained_draft() {
+                                    "Thử tải lại"
+                                } else {
+                                    "Quay lại sửa"
+                                },
+                                14,
+                                p.blue,
+                            ),
+                            msg(Action::RetryEdit),
+                        ));
+                    }
+                    if !preview && self.snapshot.is_some() {
+                        foot = foot.push(
+                            p.text_action(label("Kiểm tra lại", 14, p.blue), msg(Action::Verify)),
+                        );
+                    }
+                    foot = foot.push(primary(p, "Đóng", msg(Action::Back)));
                 }
-                if !preview && self.snapshot.is_some() {
-                    foot = foot.push(
-                        p.text_action(label("Kiểm tra lại", 14, p.blue), msg(Action::Verify)),
-                    );
-                }
-                foot = foot.push(primary(p, "Đóng", msg(Action::Back)));
             }
             (phase, _) => {
                 let text = match phase {
@@ -1717,6 +1767,12 @@ impl Flow {
                     _ => "Đang kiểm tra lại với Courses…",
                 };
                 content = content.push(label(text, 16, p.muted));
+                if matches!(phase, Loading) && self.confirm_back {
+                    foot = foot
+                        .push(label("Bỏ bài đang soạn?", 14, p.ink))
+                        .push(p.text_action(label("Ở lại", 14, p.blue), msg(Action::KeepEditing)))
+                        .push(p.danger_btn(label("Rời khỏi", 14, p.danger), msg(Action::Discard)));
+                }
             }
         }
         let body = column![
@@ -2231,5 +2287,66 @@ mod tests {
         assert!(!app.submission.as_ref().unwrap().confirm_back);
         let _ = app.update(msg(Action::RetryEdit));
         assert_eq!(app.submission.as_ref().unwrap().draft.text, "Bài đang sửa");
+    }
+
+    #[test]
+    fn retry_drops_retained_work_on_account_switch_and_protects_loading_and_error() {
+        // M7: account change between RetryEdit and Loaded clears retained draft and refuses transfer.
+        let mut app = preview();
+        let f = app.submission.as_mut().unwrap();
+        let mut orig = f.snapshot.clone().unwrap();
+        orig.account = 10;
+        f.snapshot = Some(orig.clone());
+        f.draft.text = "Bài của A".into();
+        f.draft.fitnhom_kind = Some(FitNhomKind::Group);
+        f.draft.fitnhom_members = vec![19682];
+        f.phase = Phase::Done(DoneKind::Error, "Lỗi mạng");
+        f.retrying = true;
+        f.retry_origin = Some(orig.attempt_key());
+        let mut switched = orig.clone();
+        switched.account = 20;
+        f.phase = Phase::Loading;
+        let tag = f.id.clone();
+        let _ = app.update(msg(Action::Loaded(tag, Ok(Box::new(switched)))));
+        let f = app.submission.as_ref().unwrap();
+        assert!(matches!(f.phase, Phase::Done(DoneKind::Error, _)));
+        assert!(f.draft.text.is_empty());
+        assert!(f.draft.fitnhom_members.is_empty());
+        assert!(!f.retrying);
+
+        // L3: Web -> RetryEdit -> Loading -> Loaded(Err) keeps retained draft protected and retryable.
+        let mut app = preview();
+        app.preview = false;
+        let f = app.submission.as_mut().unwrap();
+        let mut fallback = f.snapshot.clone().unwrap();
+        fallback.web_form = Some(submission::WebForm {
+            url: f.item.page.clone(),
+            fitnhom: true,
+            needs_web_login: false,
+        });
+        f.snapshot = Some(fallback);
+        f.draft.text = "Bản nháp giữ lại".into();
+        f.retrying = true;
+        f.phase = Phase::Web;
+        let _ = app.update(msg(Action::RetryEdit));
+        let f = app.submission.as_ref().unwrap();
+        assert!(matches!(f.phase, Phase::Loading));
+        assert!(f.dirty());
+        let _ = app.update(Msg::Escape);
+        assert!(app.submission.as_ref().unwrap().confirm_back);
+        let _ = app.update(msg(Action::KeepEditing));
+        let tag = app.submission.as_ref().unwrap().id.clone();
+        let _ = app.update(msg(Action::Loaded(tag, Err("Mất mạng"))));
+        let f = app.submission.as_ref().unwrap();
+        assert!(matches!(f.phase, Phase::Done(DoneKind::Error, _)));
+        assert!(f.dirty());
+        let _ = app.update(Msg::Escape);
+        assert!(app.submission.as_ref().unwrap().confirm_back);
+        let _ = app.update(msg(Action::KeepEditing));
+        let _ = app.update(msg(Action::RetryEdit));
+        assert_eq!(
+            app.submission.as_ref().unwrap().draft.text,
+            "Bản nháp giữ lại"
+        );
     }
 }

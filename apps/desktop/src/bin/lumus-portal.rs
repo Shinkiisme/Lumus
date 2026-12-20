@@ -76,11 +76,13 @@ fn allowed_courses_url(raw: &str, site_host: &str) -> bool {
     let site_host = site_host.to_ascii_lowercase();
     let path = url.path();
     host == site_host
-        || host == "hcmus.edu.vn"
-        || host.ends_with(".hcmus.edu.vn")
         || matches!(
             host.as_str(),
-            "accounts.google.com"
+            "sso.hcmus.edu.vn"
+                | "id.hcmus.edu.vn"
+                | "cas.hcmus.edu.vn"
+                | "login.hcmus.edu.vn"
+                | "accounts.google.com"
                 | "accounts.youtube.com"
                 | "oauth2.googleapis.com"
                 | "login.microsoftonline.com"
@@ -92,6 +94,82 @@ fn allowed_courses_url(raw: &str, site_host: &str) -> bool {
         || host.ends_with(".msftauth.net")
         || (matches!(host.as_str(), "www.google.com" | "www.recaptcha.net")
             && (path.starts_with("/recaptcha/") || path.starts_with("/accounts/")))
+}
+
+struct RawCookie {
+    name: String,
+    value: String,
+    domain: Option<String>,
+    path: Option<String>,
+    secure: bool,
+    expires: Option<i64>,
+}
+
+fn cookie_matches_host(req_host: &str, cookie_domain: Option<&str>) -> bool {
+    let req = req_host.to_ascii_lowercase();
+    match cookie_domain.filter(|s| !s.is_empty()) {
+        None => true,
+        Some(dom) => {
+            let cleaned = dom.trim_start_matches('.').to_ascii_lowercase();
+            !cleaned.is_empty() && (req == cleaned || req.ends_with(&format!(".{cleaned}")))
+        }
+    }
+}
+
+fn cookie_matches_path(req_path: &str, cookie_path: Option<&str>) -> bool {
+    let path = cookie_path.filter(|p| p.starts_with('/')).unwrap_or("/");
+    if req_path == path {
+        return true;
+    }
+    if req_path.starts_with(path) {
+        return path.ends_with('/') || req_path.as_bytes().get(path.len()) == Some(&b'/');
+    }
+    false
+}
+
+fn filter_exported_cookies(
+    raw: &[RawCookie],
+    host: &str,
+    paths: &[&str],
+) -> (Vec<serde_json::Value>, bool) {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut exported = Vec::new();
+    let mut has_view_session = false;
+    let view_path = paths.first().copied().unwrap_or("/mod/assign/view.php");
+    for c in raw {
+        if c.name.is_empty() || c.value.is_empty() {
+            continue;
+        }
+        if !cookie_matches_host(host, c.domain.as_deref()) {
+            continue;
+        }
+        if !paths
+            .iter()
+            .any(|p| cookie_matches_path(p, c.path.as_deref()))
+        {
+            continue;
+        }
+        if c.name.starts_with("MoodleSession") && cookie_matches_path(view_path, c.path.as_deref())
+        {
+            has_view_session = true;
+        }
+        let key = (
+            c.name.clone(),
+            c.domain.clone().unwrap_or_default(),
+            c.path.clone().unwrap_or_else(|| "/".into()),
+        );
+        if seen.insert(key) {
+            exported.push(serde_json::json!({
+                "name": c.name,
+                "value": c.value,
+                "domain": c.domain,
+                "path": c.path,
+                "secure": c.secure,
+                "expires": c.expires,
+            }));
+        }
+    }
+    (exported, has_view_session)
 }
 
 fn ipc_origin_ok(uri: &wry::http::Uri, host: &str) -> bool {
@@ -236,46 +314,59 @@ fn main() {
                 let paths = [
                     "/mod/assign/view.php",
                     "/my/index.php",
+                    "/my/courses.php",
                     "/repository/draftfiles_ajax.php",
                     "/lib/ajax/service.php",
                 ];
-                let mut seen = std::collections::BTreeSet::new();
-                let mut exported: Vec<serde_json::Value> = Vec::new();
-                let mut has_session = false;
-                for (idx, path) in paths.iter().enumerate() {
-                    let cookies = match webview.cookies_for_url(&format!("https://{host}{path}")) {
+                let mut raw = Vec::new();
+                #[cfg(target_os = "macos")]
+                {
+                    // wry 0.58.2 WKWebView::cookies_for_url drops parent-domain cookies via exact equality.
+                    let cookies = match webview.cookies() {
                         Ok(list) => list,
                         Err(error) => {
-                            if idx == 0 {
-                                eprintln!("lumus-portal: {error}");
-                                std::process::exit(1);
-                            }
-                            continue;
+                            eprintln!("lumus-portal: {error}");
+                            std::process::exit(1);
                         }
                     };
-                    if idx == 0 {
-                        has_session = cookies.iter().any(|c| {
-                            c.name().starts_with("MoodleSession") && !c.value().is_empty()
+                    for c in cookies {
+                        raw.push(RawCookie {
+                            name: c.name().to_owned(),
+                            value: c.value().to_owned(),
+                            domain: c.domain().map(str::to_owned),
+                            path: c.path().map(str::to_owned),
+                            secure: c.secure().unwrap_or(false),
+                            expires: c.expires_datetime().map(|dt| dt.unix_timestamp()),
                         });
                     }
-                    for c in cookies {
-                        let key = (
-                            c.name().to_owned(),
-                            c.domain().unwrap_or("").to_owned(),
-                            c.path().unwrap_or("/").to_owned(),
-                        );
-                        if seen.insert(key) {
-                            exported.push(serde_json::json!({
-                                "name": c.name(),
-                                "value": c.value(),
-                                "domain": c.domain(),
-                                "path": c.path(),
-                                "secure": c.secure().unwrap_or(false),
-                                "expires": c.expires_datetime().map(|dt| dt.unix_timestamp()),
-                            }));
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    for (idx, path) in paths.iter().enumerate() {
+                        let cookies =
+                            match webview.cookies_for_url(&format!("https://{host}{path}")) {
+                                Ok(list) => list,
+                                Err(error) => {
+                                    if idx == 0 {
+                                        eprintln!("lumus-portal: {error}");
+                                        std::process::exit(1);
+                                    }
+                                    continue;
+                                }
+                            };
+                        for c in cookies {
+                            raw.push(RawCookie {
+                                name: c.name().to_owned(),
+                                value: c.value().to_owned(),
+                                domain: c.domain().map(str::to_owned),
+                                path: c.path().map(str::to_owned),
+                                secure: c.secure().unwrap_or(false),
+                                expires: c.expires_datetime().map(|dt| dt.unix_timestamp()),
+                            });
                         }
                     }
                 }
+                let (exported, has_session) = filter_exported_cookies(&raw, host, &paths);
                 if !has_session {
                     eprintln!("lumus-portal: missing-session");
                     std::process::exit(1);
@@ -389,6 +480,11 @@ mod tests {
             host
         ));
         assert!(!super::allowed_courses_url(
+            "https://random.hcmus.edu.vn/login",
+            host
+        ));
+        assert!(!super::allowed_courses_url("https://hcmus.edu.vn/", host));
+        assert!(!super::allowed_courses_url(
             "https://courses.fit.hcmus.edu.vn.evil.com/my/",
             host
         ));
@@ -437,5 +533,52 @@ mod tests {
                 .unwrap(),
             host
         ));
+
+        // macOS-style cookie dump keeps dotless parent-domain MoodleSession and drops sibling/unrelated paths.
+        let paths = [
+            "/mod/assign/view.php",
+            "/my/index.php",
+            "/my/courses.php",
+            "/repository/draftfiles_ajax.php",
+            "/lib/ajax/service.php",
+        ];
+        let raw = vec![
+            super::RawCookie {
+                name: "MoodleSession".into(),
+                value: "parent".into(),
+                domain: Some("hcmus.edu.vn".into()),
+                path: Some("/".into()),
+                secure: true,
+                expires: None,
+            },
+            super::RawCookie {
+                name: "FITExtra".into(),
+                value: "1".into(),
+                domain: Some(".fit.hcmus.edu.vn".into()),
+                path: Some("/mod/assign".into()),
+                secure: true,
+                expires: None,
+            },
+            super::RawCookie {
+                name: "Sibling".into(),
+                value: "nope".into(),
+                domain: Some("courses.hcmus.edu.vn".into()),
+                path: Some("/".into()),
+                secure: true,
+                expires: None,
+            },
+            super::RawCookie {
+                name: "AdminOnly".into(),
+                value: "nope".into(),
+                domain: Some(host.into()),
+                path: Some("/admin".into()),
+                secure: true,
+                expires: None,
+            },
+        ];
+        let (exported, has_session) = super::filter_exported_cookies(&raw, host, &paths);
+        assert!(has_session);
+        let names: Vec<_> = exported.iter().filter_map(|v| v["name"].as_str()).collect();
+        assert_eq!(names, vec!["MoodleSession", "FITExtra"]);
     }
 }

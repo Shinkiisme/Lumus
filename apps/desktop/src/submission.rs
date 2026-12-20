@@ -4,10 +4,10 @@ use std::{borrow::Cow, path::PathBuf, sync::Arc};
 // Explicit path: Android includes this file with #[path], which looks beside it.
 #[path = "submission/moodle.rs"]
 mod moodle;
-#[cfg(lumus_mobile)]
-pub use moodle::clear_all_web_sessions;
 #[cfg(not(lumus_mobile))]
 pub use moodle::web_login;
+#[cfg(lumus_mobile)]
+pub use moodle::{WebLoginStatus, clear_all_web_sessions, verify_android_web_session};
 pub use moodle::{clear_web_session, inspect};
 #[cfg(lumus_mobile)]
 #[path = "../../android/core/src/book/submit.rs"]
@@ -82,7 +82,7 @@ pub struct Snapshot {
     site: Site,
     id: u64,
     mock: bool,
-    web_editable: bool,
+    web_editable: Option<bool>,
     web_post: Option<WebPost>,
     token_hash: [u8; 32],
     edit: bool,
@@ -100,6 +100,9 @@ impl Snapshot {
     }
     pub fn can_submit(&self) -> bool {
         self.edit || (self.submit && self.status == Status::Draft)
+    }
+    pub fn attempt_key(&self) -> (Site, u64, u64, Option<u64>, u64) {
+        (self.site, self.id, self.account, self.group, self.attempt)
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -127,7 +130,7 @@ pub fn mock(site: Site, id: u64) -> Snapshot {
         max_words: 0,
         due: 0,
         mock: true,
-        web_editable: true,
+        web_editable: Some(true),
         web_post: None,
         token_hash: [0; 32],
         edit: true,
@@ -325,7 +328,7 @@ pub fn review(s: Snapshot, mut d: Draft) -> Result<Review> {
 fn result_for(orig: &Snapshot, final_snap: &Snapshot) -> Outcome {
     if orig.fitnhom.is_some()
         && final_snap.fitnhom.is_none()
-        && !final_snap.web_editable
+        && final_snap.web_editable == Some(false)
         && final_snap.status == Status::Submitted
     {
         return Outcome {
@@ -563,7 +566,9 @@ fn run(api: &impl Courses, r: &Review, valid: &impl Fn() -> bool) -> Outcome {
                     Some(f) => {
                         f.selected_kind == d.fitnhom_kind && f.selected_members == d.fitnhom_members
                     }
-                    None => !current.web_editable && current.status == Status::Submitted,
+                    None => {
+                        current.web_editable == Some(false) && current.status == Status::Submitted
+                    }
                 })
     };
     let matches = |current: &Snapshot| {
@@ -698,7 +703,7 @@ mod tests {
                     now.fitnhom = None;
                     now.edit = false;
                     now.submit = false;
-                    now.web_editable = false;
+                    now.web_editable = Some(false);
                 } else if !self.mismatch_fitnhom {
                     f.selected_kind = r.draft.fitnhom_kind;
                     f.selected_members = r.draft.fitnhom_members.clone();
@@ -991,7 +996,7 @@ mod tests {
                 now.text = Some(r.draft.text.clone());
                 now.fitnhom = None;
                 now.edit = false;
-                now.web_editable = true;
+                now.web_editable = Some(true);
                 Ok(())
             }
             fn submit(&self, _: bool) -> Result<()> {
@@ -1000,6 +1005,34 @@ mod tests {
         }
         let local_loss = LocalLossFitnhom(RefCell::new(s.clone()));
         assert!(run(&local_loss, &r, &|| true).status.is_none());
+
+        // Missing/unknown server editability (web_editable == None) with missing fitnhom MUST fail.
+        struct UnknownLockFitnhom(RefCell<Snapshot>);
+        impl Courses for UnknownLockFitnhom {
+            fn inspect(&self) -> Result<Snapshot> {
+                Ok(self.0.borrow().clone())
+            }
+            fn download(&self, _: &Remote) -> Result<Vec<u8>> {
+                panic!("unexpected download")
+            }
+            fn upload(&self, _: u64, _: &str, _: &[u8]) -> Result<u64> {
+                panic!("unexpected upload")
+            }
+            fn save(&self, r: &Review, _: u64, _: &dyn Fn() -> bool) -> Result<()> {
+                let mut now = self.0.borrow_mut();
+                now.status = Status::Submitted;
+                now.text = Some(r.draft.text.clone());
+                now.fitnhom = None;
+                now.edit = false;
+                now.web_editable = None;
+                Ok(())
+            }
+            fn submit(&self, _: bool) -> Result<()> {
+                panic!("unexpected submit")
+            }
+        }
+        let unknown_lock = UnknownLockFitnhom(RefCell::new(s.clone()));
+        assert!(run(&unknown_lock, &r, &|| true).status.is_none());
 
         // Token invalidation before download or between uploads stops before saving.
         struct FlipValid {

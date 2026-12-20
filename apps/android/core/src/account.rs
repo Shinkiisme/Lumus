@@ -8,8 +8,14 @@ const ERROR: &str = "Chưa xoá hết dữ liệu. Kiểm tra quyền ghi và th
 
 static ACCOUNT_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub(crate) static LOGIN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-static ACTIVE_LOGINS: std::sync::Mutex<[Option<String>; SITES.len()]> =
-    std::sync::Mutex::new([const { None }; SITES.len()]);
+enum SlotState {
+    Unloaded,
+    Active(String),
+    Cancelled,
+}
+
+static ACTIVE_LOGINS: std::sync::Mutex<[SlotState; SITES.len()]> =
+    std::sync::Mutex::new([const { SlotState::Unloaded }; SITES.len()]);
 
 fn site_idx(site: crate::Site) -> Option<usize> {
     SITES.iter().position(|s| *s == site)
@@ -27,40 +33,57 @@ pub(crate) fn register_site_login(site: crate::Site, request_id: &str) -> Result
     let dir = platform::data_dir();
     fs::create_dir_all(&dir).map_err(|_| ERROR)?;
     reminders::save(&login_req_path(&dir, site), request_id.as_bytes())?;
-    ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner())[idx] = Some(request_id.to_owned());
+    ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner())[idx] =
+        SlotState::Active(request_id.to_owned());
     Ok(())
 }
 
-pub(crate) fn clear_site_login_locked(site: crate::Site) {
+pub(crate) fn clear_site_login_locked(site: crate::Site) -> Result<(), LumusError> {
     if let Some(idx) = site_idx(site) {
-        ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner())[idx] = None;
+        ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner())[idx] = SlotState::Cancelled;
     }
-    let _ = remove_file(&login_req_path(&platform::data_dir(), site));
+    remove_file(&login_req_path(&platform::data_dir(), site))
 }
 
-pub(crate) fn clear_all_site_logins_locked() {
-    let mut map = ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner());
+pub(crate) fn clear_all_site_logins_locked() -> Result<(), LumusError> {
     let dir = platform::data_dir();
-    for (idx, site) in SITES.into_iter().enumerate() {
-        map[idx] = None;
-        let _ = remove_file(&login_req_path(&dir, site));
+    let mut err: Option<LumusError> = None;
+    let mut map = ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner());
+    for slot in map.iter_mut() {
+        *slot = SlotState::Cancelled;
+    }
+    drop(map);
+    for site in SITES {
+        if let Err(e) = remove_file(&login_req_path(&dir, site))
+            && err.is_none()
+        {
+            err = Some(e);
+        }
+    }
+    match err {
+        Some(e) => Err(e),
+        None => Ok(()),
     }
 }
 
 pub(crate) fn active_site_login_locked(site: crate::Site) -> Option<String> {
     let idx = site_idx(site)?;
     let mut map = ACTIVE_LOGINS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(id) = map[idx].clone() {
-        return Some(id);
+    match &map[idx] {
+        SlotState::Active(id) => Some(id.clone()),
+        SlotState::Cancelled => None,
+        SlotState::Unloaded => {
+            let disk = fs::read_to_string(login_req_path(&platform::data_dir(), site))
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            map[idx] = match &disk {
+                Some(id) => SlotState::Active(id.clone()),
+                None => SlotState::Cancelled,
+            };
+            disk
+        }
     }
-    let disk = fs::read_to_string(login_req_path(&platform::data_dir(), site))
-        .ok()
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    if let Some(ref id) = disk {
-        map[idx] = Some(id.clone());
-    }
-    disk
 }
 
 pub(crate) fn epoch() -> u64 {
@@ -239,8 +262,8 @@ fn sign_out_everywhere() -> Result<(), LumusError> {
 #[uniffi::export]
 pub fn sign_out_all() -> Result<(), LumusError> {
     let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    clear_all_site_logins_locked();
     bump_epoch();
+    clear_all_site_logins_locked()?;
     let lock = retry_lock(reminders::lock)?;
     let _ = lock.set_len(0);
     let _gcal = retry_lock(crate::ui::gcal::lock)?;
@@ -255,8 +278,8 @@ pub fn sign_out_all() -> Result<(), LumusError> {
 #[uniffi::export]
 pub fn sign_out_and_wipe() -> Result<(), LumusError> {
     let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    clear_all_site_logins_locked();
     bump_epoch();
+    clear_all_site_logins_locked()?;
     let lock = retry_lock(reminders::lock)?;
     let _ = lock.set_len(0);
     let _gcal = retry_lock(crate::ui::gcal::lock)?;

@@ -16,22 +16,160 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
+import java.net.URI
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import uniffi.lumus_core.Host
+import uniffi.lumus_core.WebCookieSnapshot
+
+/**
+ * Serializes all CookieManager reads, response-header writes, and sign-out cleanups behind one
+ * monotonic generation counter so delayed native HTTP responses cannot repopulate cleared cookies.
+ */
+internal class WebCookieAuthority(
+    private val getRaw: (String) -> String? = { url -> runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull() },
+    private val setRaw: (String, String) -> Unit = { url, header -> runCatching { CookieManager.getInstance().setCookie(url, header) } },
+    private val flushRaw: () -> Unit = { runCatching { CookieManager.getInstance().flush() } },
+) {
+    private val lock = Any()
+    private var generation = 0UL
+
+    fun currentGeneration(): ULong = synchronized(lock) { generation }
+
+    fun bumpGeneration(): ULong = synchronized(lock) {
+        generation += 1UL
+        generation
+    }
+
+    fun snapshot(url: String): WebCookieSnapshot = synchronized(lock) {
+        val cookies = runCatching { getRaw(url)?.takeIf { it.isNotBlank() } }.getOrNull()
+        WebCookieSnapshot(cookies, generation)
+    }
+
+    fun setIf(url: String, header: String, expectedGen: ULong): Boolean = synchronized(lock) {
+        if (generation != expectedGen) return false
+        runCatching {
+            setRaw(url, header)
+            flushRaw()
+        }.isSuccess
+    }
+
+    suspend fun clearAllWebData() {
+        bumpGeneration()
+        try {
+            withContext(Dispatchers.Main) {
+                val cookies = CookieManager.getInstance()
+                suspendCancellableCoroutine<Unit> { cont ->
+                    cookies.removeAllCookies {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                }
+                cookies.flush()
+                WebStorage.getInstance().deleteAllData()
+            }
+        } finally {
+            bumpGeneration()
+        }
+    }
+
+    suspend fun clearCoursesSite(siteUrl: String): Boolean {
+        val base = siteUrl.trimEnd('/')
+        val host = runCatching { URI(base).host?.lowercase() }.getOrNull() ?: return false
+        bumpGeneration()
+        return try {
+            withContext(Dispatchers.Main) {
+                val mgr = CookieManager.getInstance()
+                val targetPaths = listOf(
+                    "/",
+                    "/my",
+                    "/my/",
+                    "/my/index.php",
+                    "/my/courses.php",
+                    "/mod",
+                    "/mod/assign",
+                    "/mod/assign/",
+                    "/mod/assign/view.php",
+                    "/repository",
+                    "/repository/",
+                    "/repository/draftfiles_ajax.php",
+                    "/lib",
+                    "/lib/ajax",
+                    "/lib/ajax/service.php",
+                )
+                fun collectNames(): LinkedHashSet<String> {
+                    val found = LinkedHashSet<String>()
+                    for (p in targetPaths) {
+                        val header = runCatching { mgr.getCookie("$base$p") }.getOrNull() ?: continue
+                        for (pair in header.split(';')) {
+                            val name = pair.substringBefore('=').trim()
+                            if (name.isNotEmpty()) found.add(name)
+                        }
+                    }
+                    return found
+                }
+                suspend fun expireNames(names: Collection<String>, domains: List<String?>) {
+                    if (names.isEmpty() || domains.isEmpty()) return
+                    val lastName = names.last()
+                    val lastPath = targetPaths.last()
+                    val lastDomain = domains.last()
+                    for (name in names) {
+                        for (path in targetPaths) {
+                            for (domain in domains) {
+                                val domAttr = if (domain != null) "; Domain=$domain" else ""
+                                mgr.setCookie(
+                                    "$base$path",
+                                    "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=$path$domAttr; Secure",
+                                )
+                            }
+                        }
+                    }
+                    val lastDomAttr = if (lastDomain != null) "; Domain=$lastDomain" else ""
+                    val lastHeader = "$lastName=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=$lastPath$lastDomAttr; Secure"
+                    suspendCancellableCoroutine<Unit> { cont ->
+                        mgr.setCookie("$base$lastPath", lastHeader) {
+                            if (cont.isActive) cont.resume(Unit)
+                        }
+                    }
+                    mgr.flush()
+                }
+                val discovered = collectNames()
+                expireNames(discovered, siteCookieDomains(host))
+                var remainingSessions = collectNames().filter { it.startsWith("moodlesession", ignoreCase = true) }
+                if (remainingSessions.isNotEmpty() && host.endsWith(".hcmus.edu.vn")) {
+                    // Targeted fallback: only expire surviving MoodleSession* names on the shared school domain.
+                    expireNames(remainingSessions, listOf(".hcmus.edu.vn"))
+                    remainingSessions = collectNames().filter { it.startsWith("moodlesession", ignoreCase = true) }
+                }
+                remainingSessions.isEmpty()
+            }
+        } catch (e: Exception) {
+            Log.w("Lumus", "Cannot clear Courses cookies for $siteUrl", e)
+            false
+        } finally {
+            bumpGeneration()
+        }
+    }
+}
 
 /** Answers the Rust core: Courses tokens sealed with an Android Keystore key, and notifications. */
 class AndroidHost(context: Context) : Host {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("logins", Context.MODE_PRIVATE)
+    private val loginLock = Any()
+    internal val cookieAuthority = WebCookieAuthority()
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -46,9 +184,9 @@ class AndroidHost(context: Context) : Host {
         return generator.generateKey()
     }
 
-    override fun readLogin(site: String): String? {
+    override fun readLogin(site: String): String? = synchronized(loginLock) {
         val sealed = prefs.getString(site, null) ?: return null
-        return try {
+        try {
             val bytes = Base64.decode(sealed, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(AES)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV))
@@ -60,28 +198,26 @@ class AndroidHost(context: Context) : Host {
         }
     }
 
-    override fun saveLogin(site: String, token: String): Boolean = try {
-        val cipher = Cipher.getInstance(AES)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val sealed = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(site, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
-    } catch (e: Exception) {
-        Log.w(TAG, "Cannot save the login for $site", e)
-        false
-    }
-
-    override fun clearLogin(site: String): Boolean = prefs.edit().remove(site).commit()
-
-    override fun webCookies(url: String): String? =
-        runCatching { CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() } }.getOrNull()
-
-    override fun setWebCookie(url: String, header: String) {
-        runCatching {
-            val mgr = CookieManager.getInstance()
-            mgr.setCookie(url, header)
-            mgr.flush()
+    override fun saveLogin(site: String, token: String): Boolean = synchronized(loginLock) {
+        try {
+            val cipher = Cipher.getInstance(AES)
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            val sealed = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+            prefs.edit().putString(site, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot save the login for $site", e)
+            false
         }
     }
+
+    override fun clearLogin(site: String): Boolean = synchronized(loginLock) {
+        prefs.edit().remove(site).commit()
+    }
+
+    override fun webCookiesSnapshot(url: String): WebCookieSnapshot = cookieAuthority.snapshot(url)
+
+    override fun setWebCookieIf(url: String, header: String, expectedGen: ULong): Boolean =
+        cookieAuthority.setIf(url, header, expectedGen)
 
     override fun notify(title: String, body: String, link: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
