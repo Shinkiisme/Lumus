@@ -26,8 +26,8 @@ android {
         applicationId = "io.lumus.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.4.8"
+        versionCode = 17
+        versionName = "0.5.0"
     }
     // The Rust core is built for these two only, one APK each.
     splits {

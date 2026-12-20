@@ -60,10 +60,9 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - **Lịch thi** chỉ báo lịch mới hoặc thay đổi từ trường. Khi bạn tự chọn ca, nhập giờ thi riêng, ẩn hoặc hiện lại môn, Lumus sẽ ghi nhận lựa chọn trong im lặng. Các mốc nhắc trước giờ thi vẫn hoạt động theo cài đặt.
-            - **Lựa chọn thi** được lưu ngay và giữ theo học kỳ, kể cả khi Lumus phải tải lại lịch.
-            - **Dữ liệu cá nhân** được bảo vệ tốt hơn khi mở lại ứng dụng. Lumus báo lỗi khi không đọc được danh sách đã xong và tránh ghi đè tùy chỉnh thông báo, tin đã lưu hoặc đã ẩn khi dữ liệu bị lỗi.
-            - Khi bạn chỉnh nhanh nhiều tùy chọn thông báo, Lumus lưu theo đúng thứ tự thao tác.
+            - **Nộp bài FIT ngay trong Lumus.** Chọn làm một mình hoặc làm nhóm, tìm bạn cùng lớp bằng MSSV hoặc họ tên không dấu, đính kèm tệp và xem lại cam kết trước khi xác nhận.
+            - **Dùng lại nhóm theo môn.** Sau khi lưu nháp hoặc nộp thành công, bạn có thể điền lại lựa chọn ở bài tiếp theo nếu bài đó chưa có nhóm. Lumus báo số bạn không còn trong danh sách lớp.
+            - **Đăng nhập Courses.** Lumus dùng lại phiên web Courses còn hiệu lực trên điện thoại. Khi cần đăng nhập lại, bạn có thể thực hiện ngay trong ứng dụng.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
