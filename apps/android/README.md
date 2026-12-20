@@ -2,6 +2,16 @@
 
 Ứng dụng Compose (`app/`) trên lõi Rust (`core/`, UniFFI) dùng chung mã với bản desktop.
 
+## Hôm nay, thông báo và cập nhật
+
+| Đã xong | Thông báo | Cài đặt |
+| --- | --- | --- |
+| ![Các mục đã hoàn thành theo ngày](../../docs/android-done.png) | ![Loại tin, tiêu đề và giờ nhận](../../docs/android-inbox.png) | ![Kết quả kiểm tra phiên bản ở đầu Cài đặt](../../docs/android-settings.png) |
+
+- Chạm vòng tròn dưới giờ trong **Hôm nay** hoặc **Deadline** để đánh dấu hoàn thành trên máy. Trong **Đã xong**, chạm mũi tên để hoàn tác. Bài đã nộp trên Courses chỉ hiện trạng thái. [Phân biệt các trạng thái](../../README.md#đã-xong).
+- Chạm chuông để xem **Nhắc hạn nộp**, **Diễn đàn** và các loại tin khác. Chạm từng tin để đọc nội dung.
+- Chấm xanh trên bánh răng báo có bản mới. Vào **Cài đặt → Cập nhật** để kiểm tra thủ công hoặc chọn **Cập nhật ngay**. [Cách cài bản mới](../../README.md#cập-nhật-lumus).
+
 ## Bản phát hành tự động qua GitHub Actions
 
 Đẩy tag `android-v<phiên bản>` (hoặc chạy `./release-android.sh [X.Y.Z]` từ nhánh `main`) sẽ kích hoạt workflow `.github/workflows/release-android.yml` để:

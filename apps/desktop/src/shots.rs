@@ -8,11 +8,12 @@ pub(super) struct Run {
     scene: usize,
     ready: bool,
     pending: bool,
+    settled: bool,
     // Ticks to wait first, while the script resizes the window.
     warmup: u8,
 }
 
-const SCENES: [&str; 21] = [
+const SCENES: [&str; 22] = [
     "today",
     "exams",
     "news",
@@ -34,6 +35,7 @@ const SCENES: [&str; 21] = [
     "submit-compose",
     "submit-review",
     "planner",
+    "done",
 ];
 
 impl Run {
@@ -44,6 +46,7 @@ impl Run {
             scene: 0,
             ready: false,
             pending: false,
+            settled: false,
             warmup: 5,
         })
     }
@@ -77,6 +80,7 @@ impl App {
             let _ = fs::write(run.dir.join(format!("{name}.ppm")), ppm);
             run.scene += 1;
             run.ready = false;
+            run.settled = false;
             run.pending = false;
             if run.scene == SCENES.len() {
                 return quit();
@@ -95,6 +99,12 @@ impl App {
                 let _ = self.update(Msg::Frame(Instant::now()));
                 return Task::none();
             }
+            // The compositor can still be showing the previous frame when the animation ends.
+            if !run.settled {
+                run.settled = true;
+                let _ = self.update(Msg::Frame(Instant::now()));
+                return Task::none();
+            }
             run.pending = true;
             return window::latest()
                 .and_then(window::screenshot)
@@ -104,7 +114,7 @@ impl App {
         let name = SCENES[run.scene];
         self.dark = name.ends_with("-dark");
         // Today shows the timetable by the hour; the planner opens on the week with an exam.
-        self.calendar_week = matches!(name, "today" | "planner");
+        self.calendar_week = matches!(name, "today" | "done" | "planner");
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name == "planner" { 1 } else { 0 });
         // Leave whatever the last screen opened.
@@ -125,6 +135,12 @@ impl App {
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
             "today" => send(self, Msg::Section(TODAY)),
+            "done" => {
+                send(self, Msg::Section(TODAY));
+                let task = self.items[0].completion_key();
+                send(self, Msg::Complete(task, true));
+                send(self, Msg::ShowDone);
+            }
             "planner" | "planner-month" => {
                 send(self, Msg::Section(TODAY));
                 send(self, Msg::Planner);

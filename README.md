@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="#tải-về"><b>Tải về</b></a> |
+  <a href="#cập-nhật-lumus">Cập nhật</a> |
   <a href="#tính-năng">Tính năng</a> |
   <a href="#bắt-đầu">Bắt đầu</a> |
   <a href="#nộp-bài">Nộp bài</a> |
@@ -33,7 +34,7 @@
   <img src="docs/today.png" alt="Trang Hôm nay: việc cần làm trong ngày, thay đổi lịch, thông báo cần chú ý và thời khoá biểu tuần theo giờ (dữ liệu mẫu)">
 </p>
 
-Lumus tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh trong trang này dùng dữ liệu mẫu.
+Lumus tổng hợp bài tập từ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn). Ảnh minh họa dùng dữ liệu mẫu và hồ sơ thử nghiệm.
 
 ## Tải về
 
@@ -84,7 +85,17 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 </details>
 
-**Cập nhật:** Lumus mỗi ngày hỏi GitHub một lần và báo khi có bản mới. Trên **macOS (chip Apple)**, **Windows x64** và **Linux x86_64 (`tar.gz`)**, bấm **Cập nhật** để Lumus tải bản mới, kiểm tra mã SHA-256, cài đè và tự mở lại. Trên Mac, tính năng này cần `Lumus.app` trong `/Applications` hoặc `~/Applications` và quyền ghi vào thư mục đó. Trên Flatpak, bấm **Cập nhật** để hệ thống cài từ kho Lumus rồi mở lại ứng dụng. Nếu thấy **Mở trang tải**, tải bản mới rồi cài đè để giữ dữ liệu. Muốn hỏi ngay thì vào **Cài đặt → Kiểm tra ngay**, muốn tắt việc tự hỏi thì tắt **Tự kiểm tra bản mới**.
+### Cập nhật Lumus
+
+Chấm xanh trên biểu tượng **Cài đặt** báo có bản mới. Mở **Cài đặt → Cập nhật** để xem phiên bản. Bạn cũng có thể bấm **Kiểm tra ngay** và xem kết quả ở cùng vị trí, kể cả khi đã tắt **Tự kiểm tra bản mới**.
+
+| Thiết bị | Khi có bản mới |
+| --- | --- |
+| Windows x64, Linux x86_64 (tar.gz), macOS (chip Apple) | Bấm **Cập nhật**. Lumus tải bản mới, kiểm tra SHA-256, cài đè và mở lại. Trên Mac, đặt `Lumus.app` trong `/Applications` hoặc `~/Applications` và bảo đảm bạn có quyền ghi. |
+| Linux (Flatpak) | Bấm **Cập nhật** để cài từ [kho Lumus](apps/desktop/flatpak/README.md), sau đó đóng và mở lại ứng dụng. |
+| Android | Chạm **Cập nhật ngay**. Lumus tải APK phù hợp, kiểm tra SHA-256 và mở trình cài đặt. Nếu Android yêu cầu quyền cài ứng dụng, hãy cấp quyền rồi quay lại Lumus để xác nhận. |
+
+Nếu chỉ thấy **Mở trang tải**, chọn bản phù hợp rồi cài đè. [Xem vị trí Cập nhật trên máy tính](docs/settings.png) · [Xem trên Android](docs/android-settings.png)
 
 **Khi cập nhật thủ công**, đóng Lumus rồi cài đè để giữ dữ liệu. Không bấm **Gỡ Lumus** trước khi cập nhật. Khi mở, ứng dụng kiểm tra tác vụ nhắc hạn và dọn các tệp CourseFlow trùng đường dẫn và nội dung với hồ sơ Lumus. Các tệp riêng và tệp khác nội dung vẫn được giữ. Nếu ứng dụng báo chưa dọn xong, hãy kiểm tra quyền truy cập và mở lại.
 
@@ -96,8 +107,8 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 |---|---|
 | ☀️ **Hôm nay** | Trang mở đầu: tách rõ **Hôm nay**, **Ngày mai** và **Sắp tới** (`2–14` ngày kèm ca thi gần nhất và nút **Xem tất cả**). Hiện bài quá hạn, bản nháp, buổi học còn lại (buổi đã xong tự ẩn), ca thi hôm nay/ngày mai, thông báo chưa đọc, và lịch học ngày mai mỗi khi hôm nay không còn tiết. Việc chưa hoàn thành vẫn hiện sau khi quá hạn đến 5 giờ sáng hôm sau. |
 | 🗓️ **Lịch tuần và tháng** | Lịch bên cạnh chuyển giữa **Tuần** (thời khoá biểu theo giờ, ca thi và deadline cùng một chỗ) và **Tháng**. Nút phóng to mở lịch lớn giữa màn hình: hàng **Hạn** thu gọn mỗi mục thành 1 dòng (tối đa 2 dòng/cột khi thu gọn, có tooltip tên đầy đủ và nút mở rộng/thu gọn) để giữ trọn lưới giờ cả ngày (`07:00–17:00`, tự mở rộng khi có lớp tối), vạch đỏ chỉ giờ hiện tại, bấm deadline để mở bài (đóng bài thì quay lại lịch lớn). Lịch tháng lớn ghi cả ca thi, deadline và các buổi học trong ngày. Vạch ngang xanh dương chỉ buổi học, hình thoi cam chỉ deadline, ô vuông đỏ chỉ ca thi và vạch đứng xanh lá chỉ việc riêng. Ngày có nhiều loại sự kiện hiện đủ ký hiệu. Buổi đã báo nghỉ không được tính là buổi học. |
-| ✅ **Đánh dấu xong** | Ô vuông nhỏ ở đầu mỗi dòng trong **Hôm nay** và **Deadline**: bấm để đánh dấu bài **đã nộp**, buổi học **đã kết thúc** (chỉ buổi đó, các tuần sau giữ nguyên) hoặc việc riêng **đã xong**. Mục vừa đánh dấu tự ẩn và ngừng nhắc; mở **Đã xong** để xem lại hoặc hoàn tác. Trạng thái lưu trên máy, giữ nguyên sau khi đồng bộ và không nộp bài lên Courses. |
-| 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, giữ bài đã nộp đến khi hết hạn, lọc theo lịch tháng, tìm không dấu. |
+| ✅ **[Đã xong](#đã-xong)** | Đánh dấu bài đã làm, việc cá nhân hoặc một buổi học để ẩn và ngừng nhắc. Bạn có thể hoàn tác ngay trên thiết bị. |
+| 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, lọc theo trạng thái hay lịch tháng và tìm không dấu. Mở **Đã xong** để xem các bài đã nộp còn trong danh sách. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Bài FIT chọn cá nhân hoặc nhóm thì mở thẳng biểu mẫu trên trình duyệt. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong Lumus. Mặc định tắt. |
 | 🏫 **Portal HCMUS** | Nếu muốn xem lịch học, mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). Buổi học hiện ở **Hôm nay** và lịch tuần/tháng. Nếu Portal có ca thi cá nhân, Lumus ưu tiên ca đó khi ghép lịch. Với **Chương trình Đề án khoa CNTT**, Lumus lấy môn và giờ từ Portal CTĐA, đối chiếu PDF của khoa để bổ sung phòng và ngày học. |
@@ -136,6 +147,8 @@ Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng
 
 Bản Android hiện phát hành tại [android-v0.4.3](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.4.3), dùng chung lõi Rust với bản máy tính. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
 
+Xem thêm [Đã xong](docs/android-done.png), [Thông báo](docs/android-inbox.png) và [Cài đặt](docs/android-settings.png).
+
 <table>
   <tr>
     <td width="20%" valign="top"><img src="docs/android-today.png" alt="Trang Hôm nay trên Android (dữ liệu mẫu)"></td>
@@ -158,13 +171,13 @@ Bản Android hiện phát hành tại [android-v0.4.3](https://github.com/Shink
 - Mở **Kế hoạch năm học** từ Lịch thi, **Chương trình đào tạo** từ Môn học hoặc **TKB (PDF)** (với CTĐA) từ Cài đặt/Hôm nay/Lịch. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
 - **Hôm nay** luôn tách rõ **Hôm nay**, **Ngày mai** và **Sắp tới** (deadline và ca thi gần nhất trong `2–14` ngày; ngày trống hạn trong 7 ngày giữ tiêu đề **Làm trước cho tuần này**), đồng thời hiện lịch học ngày mai mỗi khi hôm nay hết tiết. Giao diện sáng đã tăng độ tương phản và tự co giãn gọn trên màn hình rộng / máy tính bảng.
 - **Đăng nhập Courses** đóng ngay màn hình đăng nhập khi nhận phiên, lưu tạm mã hoá bằng Android Keystore và hoàn tất xác thực + đồng bộ đầu tiên ở nền qua `WorkManager`. Trong **Cài đặt → Tuỳ chọn**, bạn có thể chỉnh **Cỡ chữ** 4 mức (`90% · 100% · 110% · 125%`) nhân theo cỡ chữ hệ thống.
-- **Hôm nay** và **Deadline** có ô vuông ở đầu mỗi dòng để đánh dấu bài đã nộp, buổi học đã kết thúc hoặc việc riêng đã xong. Mục đánh dấu tự ẩn, ngừng nhắc và nằm trong **Đã xong** để xem lại hoặc hoàn tác. Chi tiết bài vẫn hiện trạng thái thật trên Courses.
-- **Deadline** có bộ lọc theo trạng thái (**Chưa nộp**, **Bản nháp**, **Đã nộp**, **Cần kiểm tra**; việc riêng là **Cần làm** và **Đã xong**), kèm số lượng, kết hợp với tìm kiếm và cách nhóm. Bấm lại để bỏ lọc.
+- Trong **Hôm nay** và **Deadline**, chạm vòng tròn dưới giờ để đánh dấu hoàn thành. Mở **Đã xong** rồi chạm mũi tên bên phải để hoàn tác. [Xem cách phân biệt bài tự đánh dấu với bài đã nộp](#đã-xong).
+- **Deadline** hiển thị số lượng theo trạng thái **Chưa nộp** (hoặc **Cần làm** khi có việc riêng), **Bản nháp**, **Đã xong** và **Cần kiểm tra**. Chạm lại bộ lọc để bỏ chọn.
 - Hạn từ 00:00 đến 04:59 có dòng chú thích thuộc đêm hôm trước, giống bản máy tính.
-- **Chuông** mở hộp thông báo. Chạm một tin để đọc, ghim, đánh dấu chưa đọc hoặc xoá khỏi hộp thư. Hôm nay chỉ hiện tin gần đây chưa đọc.
+- Chạm **chuông** để xem loại tin, tiêu đề và giờ nhận. Mở tin để đọc nội dung, ghim, đánh dấu chưa đọc hoặc xoá. **Hôm nay** chỉ hiện tin gần đây chưa đọc.
 - **Cài đặt thông báo → Thay đổi lịch** cho phép theo dõi nghỉ học, học bù, đổi phòng, ca thi riêng và gia hạn việc tạo từ tin trường. Trên Hôm nay, chọn **Xem nguồn** để kiểm tra thông tin, **Áp dụng** hoặc **Bỏ qua** đề xuất. Có thể **Hoàn tác** khi lịch đã cập nhật. Nếu hạn đã được sửa bằng tay, Lumus giữ nguyên hạn đó khi hoàn tác.
 - Trong chi tiết deadline, chọn **Nộp bài** để nhập nội dung, chọn tệp, xem lại rồi **Lưu nháp** (khi bài cho phép) hoặc nộp chính thức, dùng cùng kiểm tra và xác nhận như bản desktop. Bài dùng biểu mẫu riêng hoặc FIT `fitnhom` mở bằng **Mở trên Courses**.
-- **Cài đặt → Tuỳ chọn → Tự kiểm tra bản mới** hỏi GitHub Releases mỗi ngày một lần, không gửi thông tin cá nhân. Khi có bản Android mới, chạm **Cập nhật** ở Hôm nay hoặc trong Cài đặt để Lumus tải đúng APK theo kiến trúc máy, kiểm tra mã `SHA256SUMS` rồi mở trình cài đặt Android (giữ nguyên đăng nhập và dữ liệu); khi cần tải thủ công, chạm **Mở trang tải** tại `lumus-app.vercel.app`. **Kiểm tra ngay** chạy ngay khi cần.
+- Mở **Cài đặt → Cập nhật** ở đầu trang để [kiểm tra phiên bản và cài bản mới](#cập-nhật-lumus).
 - **Góp ý và báo lỗi** (Cài đặt → Tuỳ chọn) gửi ghi chú, cách liên hệ tuỳ chọn, phiên bản và máy (bản Android, tên máy) tới nhà phát triển qua Google Forms. Chỉ gửi khi bạn bấm **Gửi**.
 - **Cài đặt → Tài khoản và dữ liệu** có **Đăng xuất tất cả** (giữ tài liệu, việc cá nhân và tin đã lưu) và **Đăng xuất và xoá dữ liệu trên máy**. Lệnh sau xoá phiên Courses và Google, tài liệu đã tải, PDF của trường, bộ nhớ đệm OCR, thông báo, việc cá nhân và thiết lập học tập, rồi đưa ứng dụng về màn hình thiết lập. Lịch trên Google và bài trên Courses vẫn còn. **Tài liệu đã tải** nằm trong trang này, liệt kê dung lượng theo môn với **Xoá tất cả** cạnh từng môn để không làm loãng phần Cài đặt chính.
 - Sau hai màn giới thiệu, **Bắt đầu thiết lập** mở hướng dẫn từng bước 12 bước theo đúng thứ tự trên màn hình: màn hình tối đi và Lumus lần lượt tô sáng 5 tab dưới cùng (**Hôm nay**, **Deadline**, **Môn học**, **Lịch thi**, **Tin trường**), nút **Hộp thông báo**, **Cài đặt**, rồi các mục **Hồ sơ học tập**, **Courses**, **Google Calendar**, **Portal & thời khoá biểu** và **Thông báo** trong Cài đặt. Mục nào không có trên màn hình được tự bỏ qua khỏi tổng số bước. **Thử dữ liệu mẫu** (ở màn giới thiệu và **Cài đặt → Trợ giúp**) hiện deadline, buổi học, ca thi, tin và môn mẫu cố định kèm thanh **Đang xem dữ liệu mẫu**; chế độ này không ghi dữ liệu, không dùng mạng, không nhắc, không đồng bộ Google Calendar và không nộp bài. **Thoát** quay về dữ liệu thật như cũ. **Cài đặt → Trợ giúp → Hướng dẫn từng bước** chạy lại hướng dẫn.
@@ -197,7 +210,23 @@ Khi thu hẹp cửa sổ, bấm tên mục để mở bài. Cuộn bài dài nga
 | --- | --- |
 | ![Các nhóm hướng dẫn trong cửa sổ hẹp](docs/guide-compact.png) | ![Bài hướng dẫn trên cửa sổ hẹp với nút quay lại cố định](docs/guide-article.png) |
 
+### Đã xong
+
+Trong **Hôm nay** hoặc **Deadline**, chọn vòng tròn trước giờ trên máy tính hoặc dưới giờ trên Android. Mục đó tự ẩn và ngừng nhắc. Với lịch học, thao tác chỉ áp dụng cho buổi đã chọn.
+
+**Đánh dấu trong Lumus không gửi bài lên Courses.** Mở **Đã xong** để kiểm tra trạng thái.
+
+| Trạng thái | Ý nghĩa |
+| --- | --- |
+| **Bạn đã đánh dấu** | Lumus lưu lựa chọn trên thiết bị. Nếu vẫn cần nộp bài, mở chi tiết và chọn **Nộp bài**. |
+| **Đã nộp trên Courses** | Courses đã xác nhận. Lumus không hiện nút hoàn tác cho bài này. |
+| **Việc cá nhân** hoặc **Buổi học** | Bấm **Hoàn tác** trên máy tính hoặc chạm mũi tên trên Android để bỏ dấu hoàn thành. Bạn cũng có thể hoàn tác bài tự đánh dấu. |
+
+![Danh sách Đã xong trên máy tính với trạng thái và nút Hoàn tác](docs/done.png)
+
 ### Thông báo
+
+Hai tin cùng tên có thể là **Nhắc hạn nộp** và **Diễn đàn**. Nhìn nhãn phía trên tiêu đề để biết loại tin và nguồn nếu có. Chấm xanh bên cạnh giờ nhận báo tin chưa đọc. Mở tin để đọc toàn bộ nội dung.
 
 | Tuỳ chỉnh thông báo | Thông báo gần đây |
 | --- | --- |
@@ -366,7 +395,7 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu
 
 - **Đăng nhập** qua trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS và Android Keystore trên Android). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
 - **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/Lumus`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
-- **Tự kiểm tra bản mới** (và nút **Kiểm tra ngay**) là một yêu cầu công khai tới GitHub mỗi ngày một lần, không gửi tài khoản hay dữ liệu của bạn. Có thể tắt trong Cài đặt.
+- Sau khi kiểm tra thành công, **Tự kiểm tra bản mới** chờ ít nhất 24 giờ trước lần tiếp theo. **Kiểm tra ngay** gửi yêu cầu khi bạn bấm. Cả hai dùng thông tin phát hành công khai, không gửi tài khoản hoặc dữ liệu học tập.
 - **Danh mục học vụ** tải độc lập với kiểm tra phiên bản. Mọi máy tải cùng một tệp công khai từ GitHub. Việc đối chiếu khoa, ngành, chương trình và khóa diễn ra trên thiết bị.
 - **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
