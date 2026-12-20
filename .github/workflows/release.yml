@@ -96,9 +96,9 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - **Thông báo** xếp tin trường theo ngày đăng, mới nhất trước. Các bài tải về cùng lúc được nhóm đúng ngày.
-            - **Khi mới cài Lumus**, bài diễn đàn cũ và tin trường từ những đợt trước không còn hiện thành thông báo mới. Bài đã ghi nhận vẫn có thể báo khi giảng viên chỉnh sửa.
-            - **Cập nhật trên Windows** chờ Lumus thoát trước khi cài. Nếu bạn mở trình cài thủ công khi Lumus đang chạy, trình cài sẽ hỏi trước khi đóng ứng dụng.
+            - **Lịch thi** chỉ báo lịch mới hoặc thay đổi từ trường. Khi bạn tự chọn ca, nhập giờ thi riêng, ẩn hoặc hiện lại môn, Lumus sẽ ghi nhận lựa chọn trong im lặng. Các mốc nhắc trước giờ thi vẫn hoạt động theo cài đặt.
+            - **Lựa chọn thi** được lưu ngay và giữ theo học kỳ, kể cả khi Lumus phải tải lại lịch.
+            - **Dữ liệu cá nhân** được bảo vệ tốt hơn khi mở lại ứng dụng. Lumus báo lỗi khi không đọc được danh sách đã xong và tránh ghi đè tùy chỉnh thông báo, tin đã lưu hoặc đã ẩn khi dữ liệu bị lỗi.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
