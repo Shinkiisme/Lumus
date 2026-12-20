@@ -88,19 +88,28 @@ fun ScrollFadeBox(
     state: ScrollableState,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.background,
+    horizontal: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val top = animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "top edge")
-    val bottom = animateFloatAsState(if (state.canScrollForward) 1f else 0f, label = "bottom edge")
+    val start = animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "start edge")
+    val end = animateFloatAsState(if (state.canScrollForward) 1f else 0f, label = "end edge")
     Box(modifier, propagateMinConstraints = true) {
         content()
         Box(Modifier.matchParentSize()) {
             val clear = color.copy(alpha = 0f)
-            val strip = Modifier.fillMaxWidth().height(32.dp)
-            Box(strip.align(Alignment.TopCenter).graphicsLayer { alpha = top.value }
-                .background(Brush.verticalGradient(listOf(color, clear))))
-            Box(strip.align(Alignment.BottomCenter).graphicsLayer { alpha = bottom.value }
-                .background(Brush.verticalGradient(listOf(clear, color))))
+            if (horizontal) {
+                val strip = Modifier.fillMaxHeight().width(18.dp)
+                Box(strip.align(Alignment.CenterStart).graphicsLayer { alpha = start.value }
+                    .background(Brush.horizontalGradient(listOf(color, clear))))
+                Box(strip.align(Alignment.CenterEnd).graphicsLayer { alpha = end.value }
+                    .background(Brush.horizontalGradient(listOf(clear, color))))
+            } else {
+                val strip = Modifier.fillMaxWidth().height(32.dp)
+                Box(strip.align(Alignment.TopCenter).graphicsLayer { alpha = start.value }
+                    .background(Brush.verticalGradient(listOf(color, clear))))
+                Box(strip.align(Alignment.BottomCenter).graphicsLayer { alpha = end.value }
+                    .background(Brush.verticalGradient(listOf(clear, color))))
+            }
         }
     }
 }

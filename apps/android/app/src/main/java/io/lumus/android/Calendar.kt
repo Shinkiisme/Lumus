@@ -88,8 +88,11 @@ internal fun CalendarMark(kind: CalendarKind) {
 fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>, choose: (LocalDate) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxOf(maxWidth, 48.dp * 7)
-        Column(Modifier.horizontalScroll(rememberScrollState()).width(width)) {
-            CalendarCells(days, selected, events, choose)
+        val state = rememberScrollState()
+        ScrollFadeBox(state, color = MaterialTheme.colorScheme.surface, horizontal = true) {
+            Column(Modifier.horizontalScroll(state).width(width)) {
+                CalendarCells(days, selected, events, choose)
+            }
         }
     }
     CalendarLegend()

@@ -1138,7 +1138,7 @@ impl App {
                     self.planner_below
                 };
                 stack![
-                    vertical_scroll(p, grid)
+                    hidden_scroll(grid)
                         .height(Fill)
                         .on_scroll(|v| Msg::PlannerScroll(
                             v.absolute_offset().y,

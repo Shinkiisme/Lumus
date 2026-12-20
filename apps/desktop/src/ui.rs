@@ -107,7 +107,6 @@ enum Msg {
     Google(gcal::Action),
     DismissSaveError,
     CopyText(text_editor::Action),
-    ArticleScroll(f32, f32),
     CopyArticle,
     Ai(crate::mcp::Incoming),
     AiSettings(mcp_settings::Action),
@@ -386,7 +385,6 @@ struct App {
     reading: Option<Notice>,
     // The open article's text, in a read-only editor so it can be selected and copied.
     copy: (String, text_editor::Content),
-    article_edges: (f32, f32),
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
     // Site switches animate independently of page and list changes.
@@ -1154,7 +1152,6 @@ impl App {
             frost: None,
             reading: None,
             copy: (String::new(), text_editor::Content::new()),
-            article_edges: (0., 0.),
             enter: enter(now_instant),
             switches: SITES.map(|_| switch(true)),
             change: None,
@@ -2292,10 +2289,6 @@ impl App {
                 return Task::none();
             }
             Msg::CopyArticle => return iced::clipboard::write(self.copy.1.text()),
-            Msg::ArticleScroll(above, below) => {
-                self.article_edges = (above, below);
-                return Task::none();
-            }
             Msg::CopyText(action) => {
                 if !action.is_edit() {
                     self.copy.1.perform(action);
@@ -2753,7 +2746,6 @@ impl App {
     }
     fn sync_copy(&mut self) {
         if self.copy.0 != self.article_text() {
-            self.article_edges = (0., 0.);
             let text = self.article_text().to_owned();
             let readable = agenda::readable_text(&text);
             self.copy = (text, text_editor::Content::with_text(&readable));
@@ -3380,17 +3372,20 @@ fn panel(bg: Color, r: u32) -> container::Style {
         .background(bg)
         .border(border::rounded(r))
 }
+fn edge_gradient(paper: Color, strength: f32, top: bool) -> iced::gradient::Linear {
+    let edge = paper.scale_alpha(strength);
+    let clear = paper.scale_alpha(0.);
+    iced::gradient::Linear::new(std::f32::consts::PI)
+        .add_stop(0., if top { edge } else { clear })
+        .add_stop(1., if top { clear } else { edge })
+}
 // Fades the page into its background where more waits off-screen, above or below.
 fn scroll_fades<'a>(paper: Color, above: f32, below: f32) -> El<'a> {
     const HEIGHT: f32 = 48.;
     let top_strength = (above / HEIGHT).clamp(0., 1.);
     let bottom_strength = (below / HEIGHT).clamp(0., 1.);
-    let top_veil = iced::gradient::Linear::new(std::f32::consts::PI)
-        .add_stop(0., paper.scale_alpha(top_strength))
-        .add_stop(1., paper.scale_alpha(0.));
-    let bottom_veil = iced::gradient::Linear::new(std::f32::consts::PI)
-        .add_stop(0., paper.scale_alpha(0.))
-        .add_stop(1., paper.scale_alpha(bottom_strength));
+    let top_veil = edge_gradient(paper, top_strength, true);
+    let bottom_veil = edge_gradient(paper, bottom_strength, false);
     column![
         container(space())
             .width(Fill)
@@ -3740,10 +3735,76 @@ fn task_page<'a>(p: Colors, content: Column<'a, Msg>) -> El<'a> {
     .into()
 }
 // No visible bar; the wheel and touchpad still scroll.
-fn vertical_scroll<'a>(_: Colors, content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
+fn hidden_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
     scrollable(content).direction(scrollable::Direction::Vertical(
         scrollable::Scrollbar::hidden(),
     ))
+}
+
+// Put the gradient inside the scroller. Iced supplies the visible rectangle in
+// content coordinates, including after resizes and programmatic scrolling.
+fn vertical_scroll<'a>(p: Colors, content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
+    hidden_scroll(
+        widget::Stack::new()
+            .push(content)
+            .push(Element::new(ScrollFade(p.paper))),
+    )
+}
+
+struct ScrollFade(Color);
+
+impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for ScrollFade {
+    fn size(&self) -> Size<iced::Length> {
+        Size::new(Fill, Fill)
+    }
+
+    fn layout(
+        &mut self,
+        _: &mut iced::advanced::widget::Tree,
+        _: &iced::Renderer,
+        limits: &iced::advanced::layout::Limits,
+    ) -> iced::advanced::layout::Node {
+        iced::advanced::layout::Node::new(limits.max())
+    }
+
+    fn draw(
+        &self,
+        _: &iced::advanced::widget::Tree,
+        renderer: &mut iced::Renderer,
+        _: &Theme,
+        _: &iced::advanced::renderer::Style,
+        layout: iced::advanced::Layout<'_>,
+        _: iced::mouse::Cursor,
+        viewport: &iced::Rectangle,
+    ) {
+        use iced::advanced::{Renderer as _, renderer::Quad};
+        let bounds = layout.bounds();
+        let Some(view) = bounds.intersection(viewport) else {
+            return;
+        };
+        let height = 48_f32.min(view.height / 3.);
+        for (top, distance) in [
+            (true, view.y - bounds.y),
+            (false, bounds.y + bounds.height - (view.y + view.height)),
+        ] {
+            if distance < 0.5 {
+                continue;
+            }
+            let y = if top {
+                view.y
+            } else {
+                view.y + view.height - height
+            };
+            let fade = edge_gradient(self.0, (distance / height).min(1.), top);
+            renderer.fill_quad(
+                Quad {
+                    bounds: iced::Rectangle { y, height, ..view },
+                    ..Default::default()
+                },
+                fade,
+            );
+        }
+    }
 }
 
 // Every step of a choice starts at the top.
@@ -4522,31 +4583,32 @@ impl App {
         };
 
         let scroll = |content, id| {
-            vertical_scroll(
-                p,
-                container(content).center_x(Fill).padding(
-                    iced::Padding::new(0.)
-                        // Slide vertically so titles keep their final line breaks.
-                        .top(
-                            top_padding
-                                + if id == "book" && self.guide.step == 0 {
-                                    self.page_offset()
-                                } else {
-                                    0.
-                                },
-                        )
-                        .bottom(if settings {
-                            16
-                        } else if news {
-                            8
-                        } else {
-                            48
-                        })
-                        .right(12),
-                ),
-            )
-            .id(id)
-            .height(Fill)
+            let content = container(content).center_x(Fill).padding(
+                iced::Padding::new(0.)
+                    // Slide vertically so titles keep their final line breaks.
+                    .top(
+                        top_padding
+                            + if id == "book" && self.guide.step == 0 {
+                                self.page_offset()
+                            } else {
+                                0.
+                            },
+                    )
+                    .bottom(if settings {
+                        16
+                    } else if news {
+                        8
+                    } else {
+                        48
+                    })
+                    .right(12),
+            );
+            let pane = if id == "book" {
+                hidden_scroll(content)
+            } else {
+                vertical_scroll(p, content)
+            };
+            pane.id(id).height(Fill)
         };
         let book = if let Some(tip) = self.current_tip(p) {
             column![tip, book].spacing(12)
@@ -6727,14 +6789,10 @@ impl App {
         personal_edit: Option<(u64, bool)>,
     ) -> El<'a> {
         let short = self.height < 560.;
-        let scroll = vertical_scroll(p, body).width(Fill).on_scroll(|v| {
-            Msg::ArticleScroll(v.absolute_offset().y, v.absolute_offset_reversed().y)
-        });
-        let (above, below) = self.article_edges;
         let mut view = column![
             header,
             line(p.line),
-            container(stack![scroll, scroll_fades(p.paper, above, below)])
+            container(vertical_scroll(p, body).width(Fill))
                 .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
         ]
         .spacing(if short { 12 } else { 18 });
