@@ -1,6 +1,8 @@
 package io.lumus.android
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
@@ -25,18 +27,14 @@ import kotlinx.coroutines.launch
 internal data class UpdateAction(val message: String, val label: String, val run: () -> Unit, val error: Boolean = false)
 
 @Composable
-internal fun updateAction(updates: UpdateChecker, settings: Boolean = false): UpdateAction? {
+internal fun updateAction(updates: UpdateChecker): UpdateAction? {
     val context = LocalContext.current
     val scope = LocalLifecycleOwner.current.lifecycleScope
     val start = { updates.startUpdate(scope, context) }
     return when (val state = updates.installState) {
         InstallState.Idle -> {
             val v = updates.latest ?: return null
-            val label = when {
-                !updates.canSelfUpdate -> "Mở trang tải"
-                settings -> "Cập nhật lên $v"
-                else -> "Cập nhật"
-            }
+            val label = if (updates.canSelfUpdate) "Cập nhật ngay" else "Mở trang tải"
             UpdateAction("Lumus $v đã có, bạn đang dùng ${updates.current}.", label, start)
         }
         is InstallState.Downloading -> UpdateAction(
@@ -56,30 +54,47 @@ internal fun DownloadLink() {
     LButton("Mở trang tải", { openLink(context, DOWNLOAD_WEB_URL) }, kind = Kind.Quiet)
 }
 
-/** Settings rows: automatic checks, check now, and the feedback form. */
 @Composable
-fun UpdateAndFeedbackRows(onFeedbackSent: () -> Unit = {}) {
-    val context = LocalContext.current
-    val u = (context.applicationContext as LumusApp).updates
+fun UpdateSettings() {
+    val u = (LocalContext.current.applicationContext as LumusApp).updates
     val scope = rememberCoroutineScope()
+    val action = updateAction(u)
+    SectionHeader("Cập nhật")
+    Group {
+        if (action != null) {
+            Text(action.message, Modifier.padding(Gutter), style = MaterialTheme.typography.titleMedium,
+                color = if (action.error) MaterialTheme.colorScheme.error else lumus.ink)
+            val download = u.installState as? InstallState.Downloading
+            if (download != null) {
+                val percent = download.percent
+                if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+            }
+            LButton(action.label, action.run, Modifier.fillMaxWidth().padding(Gutter), kind = Kind.Primary)
+            if (action.error) DownloadLink()
+        } else {
+            GroupRow(
+                if (u.checking) "Đang kiểm tra…" else "Kiểm tra ngay",
+                u.manual ?: "Bạn đang dùng ${u.current}",
+                onClick = { scope.launch { u.now() } },
+                leading = { Icon(icon("download"), null) },
+            )
+            if (u.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        Hairline(start = Gutter)
+        GroupRow(
+            "Tự kiểm tra bản mới", "Một lần mỗi ngày, không gửi thông tin cá nhân",
+            onClick = u::toggle, leading = { Icon(icon("clock"), null) },
+            switchState = u.on,
+            trailing = { Switch(checked = u.on, onCheckedChange = null) },
+        )
+    }
+}
+
+@Composable
+fun FeedbackRow(onFeedbackSent: () -> Unit = {}) {
+    val u = (LocalContext.current.applicationContext as LumusApp).updates
     var feedback by remember { mutableStateOf(false) }
-    GroupRow(
-        "Tự kiểm tra bản mới", "Một lần mỗi ngày, không gửi thông tin cá nhân",
-        onClick = u::toggle, leading = { Icon(icon("clock"), null) },
-        switchState = u.on,
-        trailing = { Switch(checked = u.on, onCheckedChange = null) },
-    )
-    Hairline(start = Gutter)
-    val action = updateAction(u, settings = true)
-    GroupRow(
-        action?.label ?: "Kiểm tra ngay",
-        action?.message ?: if (u.checking) "Đang kiểm tra…" else u.manual ?: "Bạn đang dùng ${u.current}",
-        onClick = { if (action != null) action.run() else scope.launch { u.now() } },
-        leading = { Icon(icon(if (action != null && !u.canSelfUpdate) "open" else "download"), null) },
-        titleColor = if (action?.error == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        trailing = if (action?.error == true) ({ DownloadLink() }) else null,
-    )
-    Hairline(start = Gutter)
     GroupRow("Góp ý và báo lỗi", "Gửi tới nhà phát triển", onClick = { feedback = true }, leading = { Icon(icon("message"), null) }, chevron = true)
     if (feedback) FeedbackDialog(u.current, onFeedbackSent) { feedback = false }
 }

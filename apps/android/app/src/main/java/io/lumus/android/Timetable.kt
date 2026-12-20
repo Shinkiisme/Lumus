@@ -107,15 +107,13 @@ internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, I
     val metadata = listOf(l.note, l.kind, l.group).filter { it.isNotBlank() }.joinToString(" · ")
         .ifEmpty { if (l.room.isEmpty()) l.details else "" }
     Row(
-        Modifier.fillMaxWidth().padding(start = if (l.off) Gutter else 0.dp, end = Gutter, top = 12.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = Gutter, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if (l.off) 10.dp else 0.dp),
     ) {
-        if (!l.off) Box(Modifier.align(Alignment.CenterVertically)) {
-            CompletionTick(false, "Đánh dấu đã kết thúc", onClick = onDone)
-        }
-        Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.End) {
+        Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(clockText(l.start), fontWeight = FontWeight.SemiBold, color = if (live) colors.primary else ink)
             Muted(clockText(l.end), small = true)
+            if (!l.off) CompletionTick("Đánh dấu đã kết thúc", onClick = onDone)
         }
         Box(Modifier.padding(top = 8.dp).width(if (l.off) 8.dp else 28.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(8.dp).background(accent, CircleShape))

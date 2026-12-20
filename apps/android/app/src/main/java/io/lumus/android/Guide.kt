@@ -106,7 +106,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Kiểm tra bản mới và góp ý",
-        "Lumus hỏi GitHub Releases mỗi ngày một lần xem có bản mới không, không gửi thông tin cá nhân. Bạn có thể tắt kiểm tra tự động trong Cài đặt → Tự kiểm tra bản mới hoặc chạm Kiểm tra ngay để tự kiểm tra.\n\nKhi có bản mới, chạm Cập nhật ở Hôm nay hoặc trong Cài đặt. Lumus tải tệp APK phù hợp với máy từ GitHub Releases, kiểm tra mã SHA-256 rồi mở trình cài đặt của Android. Nếu được hỏi, hãy cho phép Lumus cài ứng dụng rồi quay lại để xác nhận. Bản cập nhật giữ nguyên phiên đăng nhập và dữ liệu. Bạn cũng có thể chạm Mở trang tải để tải thủ công tại lumus-app.vercel.app.\n\nGóp ý và báo lỗi trong Cài đặt gửi ghi chú, cách liên hệ (nếu có), phiên bản và tên máy tới nhà phát triển qua Google Forms. Chỉ gửi khi bạn chạm Gửi. Đừng dán mật khẩu hay mã đăng nhập.",
+        "Lumus hỏi GitHub Releases mỗi ngày một lần xem có bản mới không, không gửi thông tin cá nhân. Bạn có thể tắt kiểm tra tự động trong Cài đặt → Tự kiểm tra bản mới hoặc chạm Kiểm tra ngay để tự kiểm tra.\n\nKhi có bản mới, mở Cài đặt và chạm Cập nhật ngay. Lumus tải tệp APK phù hợp với máy từ GitHub Releases, kiểm tra mã SHA-256 rồi mở trình cài đặt của Android. Nếu được hỏi, hãy cho phép Lumus cài ứng dụng rồi quay lại để xác nhận. Bản cập nhật giữ nguyên phiên đăng nhập và dữ liệu. Bạn cũng có thể chạm Mở trang tải để tải thủ công tại lumus-app.vercel.app.\n\nGóp ý và báo lỗi trong Cài đặt gửi ghi chú, cách liên hệ (nếu có), phiên bản và tên máy tới nhà phát triển qua Google Forms. Chỉ gửi khi bạn chạm Gửi. Đừng dán mật khẩu hay mã đăng nhập.",
         "Mở Cài đặt", settings,
     ),
     Topic(

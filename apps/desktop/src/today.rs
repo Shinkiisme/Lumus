@@ -107,16 +107,51 @@ impl App {
         let exams_tomorrow = self.exams_on(next_cal_day);
         let exam_count = exams_tomorrow.len();
         // A lesson that has ended is no longer news.
-        let lessons: Vec<_> = self
-            .lessons_on(cal_day)
+        let today_slots = self.lessons_on(cal_day);
+        let next_slots = self.lessons_on(next_cal_day);
+        let finished = self.items.iter().filter(|i| {
+            (i.site == agenda::PERSONAL || self.uses(i.site))
+                && self.display_status(i) == Status::Submitted
+        });
+        let ended = [(cal_day, &today_slots), (next_cal_day, &next_slots)]
+            .into_iter()
+            .flat_map(|(day, slots)| slots.iter().map(move |l| (day, l)))
+            .filter(|(day, l)| self.completed.contains(&lesson_key(*day, l)));
+        let mut count = 0;
+        let mut done = BTreeMap::<NaiveDate, Vec<El<'static>>>::new();
+        for (day, l) in ended {
+            count += 1;
+            if self.show_done {
+                let details = format!(
+                    "Buổi học · {} – {}",
+                    l.start.format("%H:%M"),
+                    l.end.format("%H:%M")
+                );
+                done.entry(day).or_default().push(completed_row(
+                    colors,
+                    l.name.to_string(),
+                    details,
+                    None,
+                    Some(Msg::Complete(lesson_key(day, l), false)),
+                ));
+            }
+        }
+        for i in finished {
+            count += 1;
+            if self.show_done {
+                done.entry(i.due.date())
+                    .or_default()
+                    .push(completed_task(colors, i, false));
+            }
+        }
+        let lessons: Vec<_> = today_slots
             .into_iter()
             .filter(|l| {
                 cal_day.and_time(l.end) > now && !self.completed.contains(&lesson_key(cal_day, l))
             })
             .collect();
         let held = lessons.iter().filter(|l| !l.off).count();
-        let tomorrow_lessons: Vec<_> = self
-            .lessons_on(next_cal_day)
+        let tomorrow_lessons: Vec<_> = next_slots
             .into_iter()
             .filter(|l| !l.off && !self.completed.contains(&lesson_key(next_cal_day, l)))
             .collect();
@@ -167,7 +202,7 @@ impl App {
         .align_y(Center);
         head_row = head_row.spacing(6).push(filter_button(
             p,
-            "Đã xong".into(),
+            format!("Đã xong · {count}"),
             self.show_done,
             Msg::ShowDone,
         ));
@@ -187,69 +222,14 @@ impl App {
         }
         let mut page = column![container(head_row).center_y(48)].width(Fill);
         if self.show_done {
-            let mut done = Vec::<El>::new();
-            for i in self
-                .items
-                .iter()
-                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
-            {
-                let manual = self.completed.contains(&i.completion_key());
-                if manual || i.status == Status::Submitted {
-                    done.push(
-                        row![
-                            label(
-                                format!("{} · {}", i.due.format("%d/%m"), i.title),
-                                14,
-                                p.ink
-                            )
-                            .width(Fill),
-                            task_tick(p, i, manual, p.blue)
-                        ]
-                        .align_y(Center)
-                        .into(),
-                    );
-                }
-            }
-            for day in [cal_day, next_cal_day] {
-                for l in self.lessons_on(day) {
-                    let key = lesson_key(day, &l);
-                    if self.completed.contains(&key) {
-                        done.push(
-                            row![
-                                label(
-                                    format!(
-                                        "{} {} · {}",
-                                        day.format("%d/%m"),
-                                        l.start.format("%H:%M"),
-                                        l.name
-                                    ),
-                                    14,
-                                    p.ink
-                                )
-                                .width(Fill),
-                                completion_tick(
-                                    p,
-                                    true,
-                                    Msg::Complete(key, false),
-                                    "Hoàn tác",
-                                    p.blue
-                                )
-                            ]
-                            .align_y(Center)
-                            .into(),
-                        );
-                    }
-                }
-            }
             if done.is_empty() {
-                done.push(label("Chưa có mục nào đã xong.", 14, p.muted).into());
+                page = page.push(label("Chưa có mục nào đã xong.", 14, p.muted));
             }
-            page = page.push(
-                container(column(done).spacing(4))
-                    .padding(10)
-                    .width(Fill)
-                    .style(move |_| panel(p.paper, 12)),
-            );
+            for (day, entries) in done {
+                page = page
+                    .push(label(day.format("%d/%m").to_string(), 14, p.muted).font(BOLD))
+                    .push(p.settings_group(entries));
+            }
         }
         page = if free {
             page.push(
@@ -441,8 +421,6 @@ impl App {
                 let alpha = next_alpha();
                 let p = colors.fade(alpha);
                 let (at, kind, body, _, _) = &self.notices[n];
-                let body = reminders::tidy(body);
-                let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
                 let time = chrono::DateTime::from_timestamp(*at, 0)
                     .map(|t| {
                         let local = t.with_timezone(&Local);
@@ -453,15 +431,7 @@ impl App {
                         }
                     })
                     .unwrap_or_default();
-                let mut entry = column![
-                    label(kind, 12, p.muted).font(BOLD),
-                    label(title.to_owned(), 16, p.ink).font(BOLD)
-                ]
-                .spacing(4)
-                .width(Fill);
-                if !source.is_empty() {
-                    entry = entry.push(label(source.to_owned(), 14, p.muted));
-                }
+                let entry = notice_summary(p, kind, body);
                 rows.push(
                     p.settings_btn(
                         row![entry, label(time, 14, p.muted)]
@@ -689,14 +659,12 @@ fn lesson_row<'a>(
     let room = portal::place(c.room);
     let content = row![
         if c.off {
-            space().width(20).into()
+            space().width(16).into()
         } else {
             completion_tick(
                 p,
-                false,
                 Msg::Complete(lesson_key(day, c), true),
                 "Đánh dấu đã kết thúc",
-                p.rule,
             )
         },
         time,
@@ -785,7 +753,7 @@ fn today_task_row<'a>(
     };
     p.settings_btn(
         row![
-            task_tick(p, i, false, if active { p.blue } else { p.rule }),
+            task_tick(p, i),
             time,
             container(planner::Mark::due(i).view(p)).center_x(14),
             info,

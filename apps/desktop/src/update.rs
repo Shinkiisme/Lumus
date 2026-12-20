@@ -118,7 +118,6 @@ pub(super) enum Action {
     StartUpdate,
     CancelUpdate,
     Install(Arc<AtomicBool>, InstallEvent),
-    Hide,
     Toggle,
     Check,
     Checked(Result<Option<ReleaseInfo>>),
@@ -134,8 +133,6 @@ enum Manual {
 }
 pub(super) struct State {
     on: bool,
-    hidden: bool,
-    dismissed: Option<String>,
     manual: Manual,
     // The version without its leading "v", when it is newer than this one.
     latest: Option<String>,
@@ -167,8 +164,6 @@ impl State {
         let on = !preview && !off_path().exists();
         Self {
             on,
-            hidden: false,
-            dismissed: if on { saved_dismissed() } else { None },
             manual: Manual::Idle,
             latest_release: None,
             install: InstallState::Idle,
@@ -184,20 +179,11 @@ fn path() -> std::path::PathBuf {
 fn off_path() -> std::path::PathBuf {
     platform::config_dir().join("update-off")
 }
-fn dismissed_path() -> std::path::PathBuf {
-    platform::config_dir().join("update-dismissed")
-}
 fn write_config(file: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent)?;
     }
     reminders::save(file, text.as_bytes()).map_err(std::io::Error::other)
-}
-fn saved_dismissed() -> Option<String> {
-    fs::read_to_string(dismissed_path())
-        .ok()
-        .map(|s| s.trim().trim_start_matches('v').to_owned())
-        .filter(|s| !s.is_empty())
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -779,19 +765,7 @@ impl App {
                 {
                     let version = release.as_ref().map(|r| r.version.clone());
                     self.update.latest_release = release;
-                    if version.as_deref() != self.update.dismissed.as_deref() {
-                        self.update.hidden = false;
-                    }
                     self.update.latest = version;
-                }
-            }
-            Action::Hide => {
-                self.update.hidden = true;
-                if let Some(version) = self.update.latest.clone() {
-                    if !self.preview {
-                        let _ = write_config(&dismissed_path(), &version);
-                    }
-                    self.update.dismissed = Some(version);
                 }
             }
             Action::Check if self.preview || self.update.manual == Manual::Checking => {}
@@ -806,8 +780,6 @@ impl App {
                     // Automatic checks may be off, but the user asked, so say so here.
                     if self.update.on {
                         self.update.latest = Some(version.clone());
-                        self.update.hidden = false;
-                        self.update.dismissed = None;
                     }
                     self.update.manual = Manual::Found(version)
                 }
@@ -895,8 +867,6 @@ impl App {
                 };
                 if saved {
                     self.update.on = on;
-                    self.update.hidden = false;
-                    self.update.dismissed = if on { saved_dismissed() } else { None };
                     self.update.latest = if on { saved_latest() } else { None };
                     self.animate(Change::UpdateAuto);
                     return self.start_update_check();
@@ -920,7 +890,7 @@ impl App {
         }
     }
 
-    fn update_row(&self, p: Colors, version: &str, banner: bool) -> El<'static> {
+    fn update_row(&self, p: Colors, version: &str) -> El<'static> {
         let button = |title, action| self.update_button(p, title, Msg::Update(action), p.blue);
         let web = || {
             self.update_button(
@@ -947,32 +917,39 @@ impl App {
             .push(self.update_button(p, "Đóng Lumus", Msg::Exit, p.blue))
             .into(),
             InstallState::Idle => {
-                let message = if banner {
-                    format!("Lumus {version} đã có, bạn đang dùng {CURRENT}.")
-                } else {
-                    format!("Có bản mới {version}")
-                };
-                let action = if can_self_update() {
-                    button("Cập nhật", Action::StartUpdate)
+                let action: El<'static> = if can_self_update() {
+                    submission_ui::primary(p, "Cập nhật", Msg::Update(Action::StartUpdate))
+                        .padding([3, 10])
+                        .into()
                 } else {
                     web()
                 };
-                let mut row = line(message, p.ink).push(action);
-                if banner {
-                    row = row.push(self.update_button(
-                        p,
-                        "Để sau",
-                        Msg::Update(Action::Hide),
-                        p.muted,
-                    ));
-                }
-                row.into()
+                line(format!("Có bản mới {version}"), p.blue)
+                    .push(action)
+                    .into()
             }
             InstallState::Downloading { percent, .. } => {
                 let suffix = percent.map(|n| format!(" {n}%")).unwrap_or_default();
-                line(format!("Đang tải Lumus {version}…{suffix}"), p.ink)
-                    .push(button("Huỷ", Action::CancelUpdate))
-                    .into()
+                let progress = percent.map(|n| {
+                    use iced::Length::FillPortion;
+                    let value = u16::from(n.min(100));
+                    row![
+                        (value > 0).then(|| container(space())
+                            .height(3)
+                            .width(FillPortion(value))
+                            .style(move |_| panel(p.blue, 2))),
+                        (value < 100).then(|| container(space())
+                            .height(3)
+                            .width(FillPortion(100 - value))
+                            .style(move |_| panel(p.line, 2)))
+                    ]
+                });
+                column![
+                    line(format!("Đang tải Lumus {version}…{suffix}"), p.ink)
+                        .push(button("Huỷ", Action::CancelUpdate)),
+                    progress
+                ]
+                .into()
             }
             InstallState::Installing { .. } => {
                 line(format!("Đang cài đặt Lumus {version}…"), p.ink).into()
@@ -982,25 +959,6 @@ impl App {
                 .push(web())
                 .into(),
         }
-    }
-
-    pub(super) fn update_notice(&self, p: Colors) -> Option<El<'static>> {
-        let version = self.update.version()?;
-        let idle = matches!(self.update.install, InstallState::Idle);
-        if self.page != Page::Agenda
-            || (idle
-                && (!self.update.on
-                    || self.update.hidden
-                    || self.update.dismissed.as_deref() == Some(version)))
-        {
-            return None;
-        }
-        Some(
-            container(self.update_row(p, version, true))
-                .padding([6, 12])
-                .style(move |_| panel(p.tint, 10))
-                .into(),
-        )
     }
 
     pub(super) fn update_setting(&self, p: Colors) -> El<'static> {
@@ -1027,7 +985,7 @@ impl App {
             auto_btn.into()
         };
         let check_el = if let Some(version) = self.update.version() {
-            container(self.update_row(p, version, false))
+            container(self.update_row(p, version))
                 .padding(row_pad)
                 .width(Fill)
                 .into()
@@ -1093,7 +1051,7 @@ impl App {
 const UNAVAILABLE: &str = "Không khả dụng ở chế độ xem trước";
 
 impl State {
-    fn version(&self) -> Option<&str> {
+    pub(super) fn version(&self) -> Option<&str> {
         match &self.install {
             InstallState::Downloading { version, .. }
             | InstallState::Installing { version }
@@ -1204,19 +1162,13 @@ mod tests {
     }
 
     #[test]
-    fn persisted_dismiss_hides_same_version_and_shows_newer() {
+    fn settings_badge_tracks_manual_checks_even_with_auto_off() {
         let (mut app, _) = App::new(true);
-        app.update.on = true;
-        app.update.latest = Some("99.0.0".into());
-        assert!(app.update_notice(LIGHT).is_some());
-        let _ = app.update_action(Action::Hide);
-        assert_eq!(app.update.dismissed.as_deref(), Some("99.0.0"));
-        assert!(app.update_notice(LIGHT).is_none());
-        let _ = app.update_action(Action::Found(Ok(Some(release("99.0.0")))));
-        assert!(app.update_notice(LIGHT).is_none());
-        let _ = app.update_action(Action::Found(Ok(Some(release("99.1.0")))));
-        assert_eq!(app.update.latest.as_deref(), Some("99.1.0"));
-        assert!(app.update_notice(LIGHT).is_some());
+        assert!(!app.update.on);
+        let _ = app.update_action(Action::Checked(Ok(Some(release("99.0.0")))));
+        assert_eq!(app.update.version(), Some("99.0.0"));
+        let _ = app.update_action(Action::Checked(Ok(None)));
+        assert_eq!(app.update.version(), None);
     }
 
     #[test]

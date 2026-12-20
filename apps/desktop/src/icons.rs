@@ -91,6 +91,11 @@ fn spec(name: &str) -> (&'static str, &'static str) {
             "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4",
         ),
         "moon" => ("moon", "M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z"),
+        "undo" => ("undo", "M9 4L3 10l6 6M4 10h11a5 5 0 0 1 0 10h-3"),
+        "message" => (
+            "message",
+            "M3 20V6q0-3 3-3h12q3 0 3 3v8q0 3-3 3H8zM8 8h8M8 12h5",
+        ),
         "done" => ("done", "M21 12a9 9 0 1 1-9-9q3 0 5 1M8 11l4 4 10-10"),
         "bookmark" => (
             "bookmark",

@@ -2969,6 +2969,53 @@ fn source(n: &Notice) -> &'static str {
         "Deadline"
     }
 }
+fn notice_heading<'a>(kind: &str, body: &'a str) -> (String, &'a str) {
+    let title = body.lines().next().unwrap_or_default();
+    let label = match kind {
+        reminders::FORUM_NEW => "Diễn đàn",
+        reminders::FORUM_EDIT => "Diễn đàn · Đã sửa",
+        "Sắp đến hạn" => "Nhắc hạn nộp",
+        _ => kind,
+    };
+    match title.split_once(" · ").or_else(|| title.split_once(", ")) {
+        Some((site @ ("FIT" | "HCMUS" | "CTĐA" | "CTDA"), title)) => {
+            (format!("{label} · {site}"), title)
+        }
+        _ => (label.to_owned(), title),
+    }
+}
+
+fn notice_summary(p: Colors, kind: &str, body: &str) -> Column<'static, Msg> {
+    let (heading, title) = notice_heading(kind, body);
+    let (symbol, ink) = match kind {
+        reminders::FORUM_NEW | reminders::FORUM_EDIT => ("message", p.blue),
+        "Tin trường" => ("news", completed_color(p)),
+        k if k.contains("hạn") || k.starts_with("Hạn") => (
+            "clock",
+            if p.dark() {
+                color!(0xffbd78)
+            } else {
+                color!(0x9a4d09)
+            },
+        ),
+        k if k.contains("thi") => ("exam", p.danger),
+        k if k.contains("học") => ("today", p.blue),
+        _ => ("bell", p.blue),
+    };
+    column![
+        row![icon(symbol, 15, ink), label(heading, 13, ink).font(BOLD)]
+            .spacing(6)
+            .align_y(Center),
+        label(title.to_owned(), 16, p.ink).font(BOLD),
+        body.lines()
+            .nth(1)
+            .filter(|s| !s.is_empty())
+            .map(|s| label(s.to_owned(), 14, p.muted))
+    ]
+    .spacing(4)
+    .width(Fill)
+}
+
 fn task_label(i: &Item) -> (&'static str, &'static str) {
     match (i.site, i.status) {
         (agenda::PERSONAL, Status::Submitted) => ("done", "Đã hoàn thành"),
@@ -2983,56 +3030,114 @@ fn bucket(i: &Item) -> Status {
         i.status
     }
 }
-fn completion_tick(
+fn completed_color(p: Colors) -> Color {
+    (if p.dark() {
+        color!(0x69dbbb)
+    } else {
+        color!(0x04765f)
+    })
+    .scale_alpha(p.ink.a)
+}
+
+fn completed_row(
     p: Colors,
-    done: bool,
-    msg: Msg,
-    hint: &'static str,
-    accent: Color,
+    title: String,
+    details: String,
+    open: Option<Msg>,
+    undo: Option<Msg>,
 ) -> El<'static> {
-    // Match the idle fill to the check so only the ring shows until hover.
-    let check = icon("tick", 14, if done { Color::WHITE } else { p.paper });
-    let mark = button(check)
-        .padding(3)
+    let info = row![
+        icon("done", 17, completed_color(p)),
+        column![
+            label(title, 15, p.ink).font(BOLD),
+            label(details, 13, p.muted)
+        ]
+        .spacing(4)
+        .width(Fill)
+    ]
+    .spacing(10)
+    .align_y(Center);
+    let content: El<'static> = match open {
+        Some(msg) => p
+            .settings_btn(info, msg)
+            .padding([10, 8])
+            .width(Fill)
+            .into(),
+        None => container(info).padding([10, 8]).width(Fill).into(),
+    };
+    row![
+        content,
+        undo.map(|msg| p.text_action(
+            row![icon("undo", 15, p.blue), label("Hoàn tác", 13, p.blue)]
+                .spacing(5)
+                .align_y(Center),
+            msg
+        ))
+    ]
+    .align_y(Center)
+    .spacing(8)
+    .into()
+}
+
+fn completed_task(p: Colors, i: &Item, show_date: bool) -> El<'static> {
+    let (state, undo) = if i.site == agenda::PERSONAL {
+        ("Việc cá nhân", Some(Msg::FinishTask(i.id, false)))
+    } else if i.status == Status::Submitted {
+        ("Đã nộp trên Courses", None)
+    } else {
+        (
+            "Bạn đã đánh dấu",
+            Some(Msg::Complete(i.completion_key(), false)),
+        )
+    };
+    let time = i
+        .due
+        .format(if show_date { "%d/%m %H:%M" } else { "%H:%M" })
+        .to_string();
+    let details = [time.as_str(), &i.course, state]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    completed_row(
+        p,
+        i.title.clone(),
+        details,
+        Some(Msg::Detail(i.key())),
+        undo,
+    )
+}
+
+fn completion_tick(p: Colors, msg: Msg, hint: &'static str) -> El<'static> {
+    let mark = button(icon("tick", 12, p.paper))
+        .padding(2)
         .on_press(msg)
         .style(move |_, status| {
-            let selected =
-                done || matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let selected = matches!(status, button::Status::Hovered | button::Status::Pressed);
             let fill = if selected { p.blue } else { p.paper };
             let edge = if selected {
                 p.blue
             } else {
-                mix(accent, p.muted, 0.22)
+                mix(p.muted, p.rule, 0.3)
             };
             button::Style {
                 background: Some(fill.into()),
-                border: border::rounded(5).width(1.4).color(edge),
+                border: border::rounded(9).width(1.3).color(edge),
                 ..Default::default()
             }
         });
-    p.tip(mark, if done { "Hoàn tác" } else { hint })
+    p.tip(mark, hint)
 }
 
-fn task_tick(p: Colors, i: &Item, manual: bool, accent: Color) -> Option<El<'static>> {
+fn task_tick(p: Colors, i: &Item) -> El<'static> {
     if i.site == agenda::PERSONAL {
-        let done = i.status == Status::Submitted;
-        Some(completion_tick(
-            p,
-            done,
-            Msg::FinishTask(i.id, !done),
-            "Đánh dấu đã xong",
-            accent,
-        ))
-    } else if i.status != Status::Submitted || manual {
-        Some(completion_tick(
-            p,
-            manual,
-            Msg::Complete(i.completion_key(), !manual),
-            "Đánh dấu đã nộp trong Lumus",
-            accent,
-        ))
+        completion_tick(p, Msg::FinishTask(i.id, true), "Đánh dấu đã xong")
     } else {
-        None
+        completion_tick(
+            p,
+            Msg::Complete(i.completion_key(), true),
+            "Đánh dấu đã nộp trong Lumus",
+        )
     }
 }
 
@@ -3042,7 +3147,13 @@ fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> widget::Button<
         c.hover = c.hover.scale_alpha(0.55);
     }
     c.btn(
-        label(name, 13, if on { p.blue } else { p.muted }).font(if on { BOLD } else { FONT }),
+        row![
+            name.starts_with("Đã xong")
+                .then(|| icon("done", 15, p.blue)),
+            label(name, 13, if on { p.blue } else { p.muted }).font(if on { BOLD } else { FONT })
+        ]
+        .spacing(6)
+        .align_y(Center),
         msg,
         if on { p.tint } else { CLEAR },
     )
@@ -3799,7 +3910,17 @@ impl App {
                 }
             ),
             p.tip(
-                page_button("gear", Msg::Settings, self.page == Page::Settings),
+                stack![
+                    page_button("gear", Msg::Settings, self.page == Page::Settings),
+                    self.update.version().map(|_| container(
+                        container(space())
+                            .width(9)
+                            .height(9)
+                            .style(move |_| panel(p.blue, 5)
+                                .border(border::rounded(5).width(1.5).color(p.bar)))
+                    )
+                    .padding(padding::left(25).top(6)))
+                ],
                 cmd!("Cài đặt (", ",", ")")
             ),
         ]
@@ -4105,7 +4226,7 @@ impl App {
                 if count > 0 || active {
                     filters = filters.push(filter_button(
                         p,
-                        format!("{count} {}", title.to_lowercase()),
+                        format!("{title} · {count}"),
                         active,
                         Msg::Filter(status),
                     ));
@@ -4390,11 +4511,6 @@ impl App {
             )
             .id(id)
             .height(Fill)
-        };
-        let book = if let Some(note) = self.update_notice(p) {
-            column![note, book].spacing(12)
-        } else {
-            book
         };
         let book = if let Some(tip) = self.current_tip(p) {
             column![tip, book].spacing(12)
@@ -5407,7 +5523,7 @@ impl App {
             left = left.push(about);
             head
         };
-        let right = column![google, links, update].spacing(spacing).width(Fill);
+        let right = column![update, google, links].spacing(spacing).width(Fill);
         column![
             head,
             error,
@@ -5829,7 +5945,7 @@ impl App {
                 },
             );
             let mut rows = Vec::new();
-            let mut last_kind: Option<&str> = None;
+
             for notice in day {
                 if !self.pins.show && self.source != "Tất cả" && source(notice) != self.source {
                     index += 1;
@@ -5839,19 +5955,7 @@ impl App {
                 let alpha = row_stage(t, visible);
                 let p = colors.fade(alpha);
                 let time = stamp(*at).map_or_else(String::new, |t| t.format("%H:%M").to_string());
-                let body = reminders::tidy(body);
-                let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
-                let mut entry = column![label(title.to_owned(), 16, p.ink).font(BOLD)]
-                    .spacing(4)
-                    .width(Fill);
-                if !source.is_empty() {
-                    entry = entry.push(label(source.to_owned(), 14, p.muted));
-                }
-                let mut item = Column::new().spacing(7);
-                if last_kind != Some(kind.as_str()) {
-                    item = item.push(label(kind, 12, p.muted).font(BOLD));
-                    last_kind = Some(kind.as_str());
-                }
+                let entry = notice_summary(p, kind, body);
                 let pinned = self.pins.has(notice);
                 let pin = p.tip(
                     p.btn(
@@ -5900,7 +6004,7 @@ impl App {
                 ]
                 .spacing(16);
                 rows.push(
-                    p.settings_btn(item.push(content), read(index))
+                    p.settings_btn(content, read(index))
                         .width(Fill)
                         .padding(row_padding(13., 14., alpha))
                         .into(),
@@ -5985,6 +6089,13 @@ impl App {
                     .push(header.spacing(12).align_y(Center))
                     .push(space().height(12))
             }
+            if self.display_status(i) == Status::Submitted {
+                if prev {
+                    list = list.push(line(p.line));
+                }
+                list = list.push(completed_task(p, i, self.group == Group::Course));
+                continue;
+            }
             let mut subtitle = match (self.preview, self.group == Group::Course) {
                 _ if i.site == agenda::PERSONAL && i.course.is_empty() => "Cá nhân".into(),
                 (true, true) => String::new(),
@@ -5993,39 +6104,23 @@ impl App {
                 (false, false) if i.course.is_empty() => i.site.name.to_owned(),
                 (false, false) => format!("{}, {}", i.site.name, i.course),
             };
-            if i.status != Status::Open && !self.completed.contains(&i.completion_key()) {
+            if i.status != Status::Open {
                 if !subtitle.is_empty() {
                     subtitle.push_str(", ");
                 }
                 subtitle.push_str(task_label(i).1)
             }
-            let manual = self.completed.contains(&i.completion_key());
-            let overdue = !manual && i.due <= self.now && i.status != Status::Submitted;
+            let overdue = i.due <= self.now;
             let row = self.timeline_row(
                 p,
                 TimelineRow {
                     alpha,
                     at: i.due,
                     mark: Some(planner::Mark::due(i)),
-                    tick: task_tick(
-                        p,
-                        i,
-                        manual,
-                        if overdue {
-                            p.danger
-                        } else if next_task == Some(idx) {
-                            p.blue
-                        } else {
-                            p.rule
-                        },
-                    ),
+                    tick: Some(task_tick(p, i)),
                     title: &i.title,
                     subtitle,
-                    remain: if manual {
-                        "Đã xong".into()
-                    } else {
-                        remaining(i, self.now)
-                    },
+                    remain: remaining(i, self.now),
                     action: Some(Msg::Detail(i.key())),
                     active: next_task == Some(idx),
                     show_date: self.group == Group::Course,
@@ -7115,6 +7210,18 @@ mod tests {
         assert!(!app.again);
         let _ = app.update(Msg::Program(crate::ENGLISH));
         assert!(app.again);
+    }
+
+    #[test]
+    fn notice_labels_keep_titles_and_separate_sites() {
+        assert_eq!(
+            notice_heading(reminders::FORUM_NEW, "FIT · Seminar, nhóm 2\nMôn học"),
+            ("Diễn đàn · FIT".into(), "Seminar, nhóm 2")
+        );
+        assert_eq!(
+            notice_heading("Sắp đến hạn", "Lab, bài 1\nMôn học"),
+            ("Nhắc hạn nộp".into(), "Lab, bài 1")
+        );
     }
 
     #[test]

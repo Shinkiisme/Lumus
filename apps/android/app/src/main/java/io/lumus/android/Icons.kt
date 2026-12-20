@@ -31,6 +31,7 @@ private val paths = mapOf(
     "trash" to "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
     "close" to "M6 6l12 12M18 6 6 18",
     "tick" to "M5 12.5 10 17.5 19 7",
+    "undo" to "M9 4L3 10l6 6M4 10h11a5 5 0 0 1 0 10h-3",
     "done" to "M21 12a9 9 0 1 1-9-9q3 0 5 1M8 11l4 4 10-10",
     "user" to "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
     "cap" to "m2 9 10-5 10 5-10 5ZM6 11.5V16c3 3 9 3 12 0v-4.5M22 9v6",

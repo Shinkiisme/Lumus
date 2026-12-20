@@ -247,7 +247,13 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                                 Icon(icon("bell"), "Thông báo")
                             }
                         }
-                        IconButton(onClick = { model.go(Screen.Settings) }, Modifier.tourSpot(TourSpot.GEAR)) { Icon(icon("gear"), "Cài đặt") }
+                        IconButton(onClick = { model.go(Screen.Settings) }, Modifier.tourSpot(TourSpot.GEAR)) {
+                            val updates = (LocalContext.current.applicationContext as LumusApp).updates
+                            val available = !ui.sample && (updates.latest != null || updates.installState != InstallState.Idle)
+                            BadgedBox(badge = { if (available) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
+                                Icon(icon("gear"), if (available) "Cài đặt, có bản cập nhật" else "Cài đặt")
+                            }
+                        }
                     }
                 },
             )
@@ -284,21 +290,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             when (currentScreen) {
                 Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
                 Screen.Home -> {
-                    val updates = (LocalContext.current.applicationContext as LumusApp).updates
                     Column(inner) {
-                        val idle = updates.installState == InstallState.Idle
-                        if (!idle || (updates.on && updates.latest != updates.dismissed)) {
-                            updateAction(updates)?.let { action ->
-                                Box(Modifier.padding(horizontal = Gutter)) {
-                                    Banner(
-                                        action.message, action.label, error = action.error,
-                                        onDismiss = if (idle) updates::dismiss else null,
-                                        secondaryAction = if (action.error) ({ DownloadLink() }) else null,
-                                        onAction = action.run,
-                                    )
-                                }
-                            }
-                        }
                         AnimatedVisibility(
                             visible = ui.query != null,
                             enter = expandSectionEnter(reduced),
@@ -620,24 +612,7 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             if (index > 0 || unreadCount > 0) Hairline(Modifier.padding(horizontal = Gutter))
             val unread = n !in inbox.read
             val pinned = n in inbox.pinned
-            if (unread || pinned) {
-                Row(
-                    Modifier.padding(start = Gutter, end = Gutter, top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (unread) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                    }
-                    if (pinned) {
-                        Icon(icon("bookmark", filled = true), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        StatusPill("Đã ghim", lumus.active)
-                    } else if (unread) {
-                        StatusPill("Chưa đọc", lumus.active)
-                    }
-                }
-            }
-            NoticeRow(n) { model.readNotice(n) }
+            NoticeRow(n, unread, pinned) { model.readNotice(n) }
         }
     }
 }
@@ -719,6 +694,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val portal = ui.portal?.takeIf { it.fetched > 0 }
     val major = ui.studies?.major?.takeUnless { it.equals(faculty?.name, ignoreCase = true) }
     FadingColumn(modifier) {
+        if (!ui.sample) UpdateSettings()
         SectionHeader("Hồ sơ học tập")
         Group(Modifier.tourSpot(TourSpot.PROFILE)) {
             GroupRow(
@@ -820,7 +796,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Hairline(start = Gutter)
             Box(Modifier.tourSpot(TourSpot.ALERTS)) {
                 GroupRow(
-                    "Thông báo", "Mốc nhắc, giờ yên lặng và tự cập nhật",
+                    "Thông báo", "Mốc nhắc và giờ yên lặng",
                     onClick = { model.go(Screen.Alerts) }, leading = { Icon(icon("bell"), null) }, chevron = true,
                 )
             }
@@ -828,7 +804,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 Hairline(start = Gutter)
                 AccountsEntryRow(model)
                 Hairline(start = Gutter)
-                UpdateAndFeedbackRows { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
+                FeedbackRow { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
             }
         }
         GuideSettings(model)

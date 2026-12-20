@@ -309,8 +309,7 @@ fun TimelineRow(
             .padding(start = 4.dp, end = if (trailing != null) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading?.invoke()
-        Column(Modifier.widthIn(min = 48.dp), horizontalAlignment = Alignment.End) {
+        Column(Modifier.widthIn(min = 48.dp), horizontalAlignment = if (leading == null) Alignment.End else Alignment.CenterHorizontally) {
             above?.let { Muted(it, small = true) }
             Text(
                 time,
@@ -319,6 +318,7 @@ fun TimelineRow(
                 color = if (active) colors.primary else if (faded) colors.onSurfaceVariant else colors.onSurface,
             )
             below?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+            leading?.invoke()
         }
         Spacer(Modifier.width(10.dp))
         Rail(active, !first, !last, accent, marker)

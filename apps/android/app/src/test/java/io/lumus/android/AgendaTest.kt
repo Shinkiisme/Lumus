@@ -12,6 +12,24 @@ import uniffi.lumus_core.DeadlineStatus
 
 class AgendaTest {
     @Test
+    fun noticeLabelsKeepTitlesAndSeparateSites() {
+        assertEquals("Diễn đàn · FIT" to "Seminar, nhóm 2",
+            noticeHeading("Bài mới trên diễn đàn", "FIT, Seminar, nhóm 2\nMôn học"))
+        assertEquals("Nhắc hạn nộp" to "Lab, bài 1",
+            noticeHeading("Sắp đến hạn", "Lab, bài 1\nMôn học"))
+    }
+
+    @Test
+    fun coursesSubmissionOverridesLocalMark() {
+        val task = item(1, at(20, 12))
+        val agenda = uniffi.lumus_core.Deadlines(0, listOf(task), emptyList(), false)
+        val marked = UiState(agenda = agenda, completed = setOf(task.completionKey()))
+        assertTrue(marked.canUndoMark(task))
+        val synced = agenda.copy(items = listOf(task.copy(status = DeadlineStatus.SUBMITTED)))
+        assertFalse(marked.copy(agenda = synced).canUndoMark(task))
+    }
+
+    @Test
     fun caretFollowsInsertedSeparatorsAndMiddleEdits() {
         val formatted = "09:55 20/12/2026"
         val paste = TextFieldValue(formatted, TextRange(16)).digitsOnly(12)

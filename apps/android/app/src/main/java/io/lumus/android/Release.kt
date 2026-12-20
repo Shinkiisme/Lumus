@@ -202,8 +202,6 @@ class UpdateChecker(private val context: Context) {
         private set
     var latest by mutableStateOf(prefs.getString("latest", null)?.takeIf { isNewer(it, current) })
         private set
-    var dismissed by mutableStateOf(prefs.getString("dismissed", null))
-        private set
     var manual by mutableStateOf<String?>(null)
         private set
     var checking by mutableStateOf(false)
@@ -226,11 +224,6 @@ class UpdateChecker(private val context: Context) {
         prefs.edit().putBoolean("on", on).apply()
     }
 
-    fun dismiss() {
-        dismissed = latest
-        prefs.edit().putString("dismissed", latest).apply()
-    }
-
     fun cancelDownload() {
         downloadJob?.cancel()
         directory.listFiles()?.filter { it.extension == "part" }?.forEach { it.delete() }
@@ -244,7 +237,6 @@ class UpdateChecker(private val context: Context) {
         latestRelease = null
         on = true
         latest = null
-        dismissed = null
         manual = null
         checking = false
         prefs.edit().clear().commit()

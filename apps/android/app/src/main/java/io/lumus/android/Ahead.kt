@@ -3,6 +3,8 @@ package io.lumus.android
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,7 +54,10 @@ fun StatusFilters(items: List<Deadline>, active: StatusFilter?, onChange: (Statu
             FilterChip(
                 selected = selected,
                 onClick = { onChange(if (selected) null else f) },
-                label = { Text("$n ${f.label(personal).lowercase()}") },
+                label = { Text(f.label(personal) + " · $n") },
+                leadingIcon = if (f == StatusFilter.SUBMITTED) {
+                    { Icon(icon("done"), null, Modifier.size(16.dp)) }
+                } else null,
                 colors = lumusFilterChipColors(),
                 border = lumusFilterChipBorder(selected),
             )
