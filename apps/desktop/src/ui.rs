@@ -107,6 +107,7 @@ enum Msg {
     Google(gcal::Action),
     DismissSaveError,
     CopyText(text_editor::Action),
+    ArticleScroll(f32, f32),
     CopyArticle,
     Ai(crate::mcp::Incoming),
     AiSettings(mcp_settings::Action),
@@ -385,6 +386,7 @@ struct App {
     reading: Option<Notice>,
     // The open article's text, in a read-only editor so it can be selected and copied.
     copy: (String, text_editor::Content),
+    article_edges: (f32, f32),
     // Entrance transitions of the main column and the detail dialog.
     enter: Animation<bool>,
     // Site switches animate independently of page and list changes.
@@ -1152,6 +1154,7 @@ impl App {
             frost: None,
             reading: None,
             copy: (String::new(), text_editor::Content::new()),
+            article_edges: (0., 0.),
             enter: enter(now_instant),
             switches: SITES.map(|_| switch(true)),
             change: None,
@@ -2289,6 +2292,10 @@ impl App {
                 return Task::none();
             }
             Msg::CopyArticle => return iced::clipboard::write(self.copy.1.text()),
+            Msg::ArticleScroll(above, below) => {
+                self.article_edges = (above, below);
+                return Task::none();
+            }
             Msg::CopyText(action) => {
                 if !action.is_edit() {
                     self.copy.1.perform(action);
@@ -2746,6 +2753,7 @@ impl App {
     }
     fn sync_copy(&mut self) {
         if self.copy.0 != self.article_text() {
+            self.article_edges = (0., 0.);
             let text = self.article_text().to_owned();
             let readable = agenda::readable_text(&text);
             self.copy = (text, text_editor::Content::with_text(&readable));
@@ -2781,8 +2789,9 @@ impl App {
             .on_action(Msg::CopyText)
             .size(16)
             .padding(0)
-            // Inside a scrollable the room is endless, and the editor lays out nothing then.
-            .max_height(20_000.)
+            // Iced treats this finite height as unbounded and passes wheel events
+            // to the parent scrollable while still laying out selectable text.
+            .max_height(i32::MAX as f32)
             .style(move |_, _| text_editor::Style {
                 background: CLEAR.into(),
                 border: border::rounded(0),
@@ -6718,14 +6727,15 @@ impl App {
         personal_edit: Option<(u64, bool)>,
     ) -> El<'a> {
         let short = self.height < 560.;
+        let scroll = vertical_scroll(p, body).width(Fill).on_scroll(|v| {
+            Msg::ArticleScroll(v.absolute_offset().y, v.absolute_offset_reversed().y)
+        });
+        let (above, below) = self.article_edges;
         let mut view = column![
             header,
             line(p.line),
-            container(vertical_scroll(
-                p,
-                container(body).padding(padding::right(14)),
-            ))
-            .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
+            container(stack![scroll, scroll_fades(p.paper, above, below)])
+                .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
         ]
         .spacing(if short { 12 } else { 18 });
         if !link.is_empty() || submit.is_some() || personal_edit.is_some() {
