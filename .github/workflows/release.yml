@@ -96,9 +96,9 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - **Liên kết trên Courses** giữ đúng vị trí trong mô tả bài tập, bài kiểm tra và bài đăng diễn đàn. Bạn có thể bấm trực tiếp vào chữ hoặc URL được gắn liên kết, kể cả khi nhiều liên kết trùng tên.
-            - **Tệp và liên kết** nằm dưới mô tả bài tập. Các dấu đầu dòng trong thông báo đã lưu hiển thị cùng dòng với nội dung.
-            - Sau khi cập nhật, bấm **Làm mới** để lấy lại liên kết trong bài tập đã đồng bộ trước đây. Thông báo cũ có thể thiếu liên kết nếu bản trước chỉ lưu văn bản.
+            - **Thông báo và chi tiết deadline** cuộn được ngay cả khi con trỏ nằm trên chữ. Bạn vẫn có thể bôi đen và sao chép nội dung.
+            - **Lịch, hướng dẫn, biểu mẫu và hộp thoại** có hiệu ứng mờ ở mép còn nội dung. Khi cuộn đến cuối, dòng cuối cùng hiện rõ.
+            - Nếu bạn đang dùng 0.9.4, bản này cũng sửa dấu đầu dòng bị tách khỏi nội dung trong thông báo cũ.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 

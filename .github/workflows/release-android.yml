@@ -60,9 +60,7 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - **Liên kết trên Courses** giữ đúng vị trí trong mô tả bài tập, bài kiểm tra và bài đăng diễn đàn. Bạn có thể bấm trực tiếp vào chữ hoặc URL được gắn liên kết, kể cả khi nhiều liên kết trùng tên.
-            - **Tệp và liên kết** nằm dưới mô tả bài tập. Các dấu đầu dòng trong thông báo đã lưu hiển thị cùng dòng với nội dung.
-            - Sau khi cập nhật, bấm **Làm mới** để lấy lại liên kết trong bài tập đã đồng bộ trước đây. Thông báo cũ có thể thiếu liên kết nếu bản trước chỉ lưu văn bản.
+            - **Lịch tháng** trên màn hình hẹp có hiệu ứng mờ ở mép trái hoặc phải khi còn ngày bị khuất. Vuốt ngang để xem các ngày đó. Khi cả tuần vừa màn hình, hai mép hiện rõ.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
