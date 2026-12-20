@@ -96,14 +96,13 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - Bấm ✓ trong **Hôm nay** hoặc **Deadline** để ẩn bài đã làm hoặc buổi học đã kết thúc. Mở **Đã xong** để xem lại và hoàn tác. Dấu ✓ lưu trên thiết bị, bạn vẫn cần nộp bài trên Courses.
-            - Thêm hỗ trợ lấy lịch học từ Portal CTĐA khoa CNTT, đối chiếu phòng học và dùng mốc học kỳ riêng cho CTĐA.
-            - Bổ sung nguồn lịch thi và tài liệu chương trình đào tạo. Lumus có thể làm mới danh mục học vụ mà không cần cài bản mới.
-            - Hỗ trợ cập nhật trên macOS và qua kho Flatpak có chữ ký của Lumus.
+            - **Thông báo** hiển thị loại tin, nguồn nếu có và tiêu đề. Mở từng tin để đọc nội dung.
+            - Trong **Hôm nay** và **Deadline**, bấm vòng tròn trước cột giờ để đánh dấu hoàn thành. **Đã xong** hiển thị số mục và cho phép hoàn tác những mục bạn tự đánh dấu. Bạn vẫn cần nộp bài trên Courses.
+            - Khi có bản mới, biểu tượng **Cài đặt** có chấm báo. Mở **Cài đặt → Cập nhật** để xem phiên bản hoặc tự kiểm tra ngay cả khi đã tắt kiểm tra tự động.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
-            **Để cập nhật** lên bản này, đóng Lumus và cài đè bản mới. Đừng gỡ trước nếu bạn muốn giữ đăng nhập, cài đặt và tài liệu đã tải. Từ bản này trở đi, trên Windows và Linux (tar.gz) bạn chỉ cần bấm **Cập nhật** trong ứng dụng.
+            **Để cập nhật** lên bản này, chọn Cập nhật trong Lumus nếu có. Nếu cần cài thủ công, hãy đóng Lumus và cài đè để giữ đăng nhập, cài đặt và tài liệu đã tải.
 
             **Windows 64-bit:** tải `Lumus-Setup.exe` rồi chạy. Đã kèm Tesseract và Poppler. Tệp `Lumus-Windows-PDF-Sources.zip` chỉ dành cho người cần mã nguồn của các thành phần bên thứ ba. Bộ cài chưa được ký số, nếu SmartScreen chặn thì chọn **More info → Run anyway**.
 

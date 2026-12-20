@@ -60,9 +60,9 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - Bấm ✓ trong **Hôm nay** hoặc **Deadline** để ẩn bài đã làm hoặc buổi học đã kết thúc. Mở **Đã xong** để xem lại và hoàn tác. Dấu ✓ lưu trên thiết bị, bạn vẫn cần nộp bài trên Courses.
-            - Thêm hỗ trợ lấy lịch học từ Portal CTĐA khoa CNTT, đối chiếu phòng học và dùng mốc học kỳ riêng cho CTĐA.
-            - Bổ sung nguồn lịch thi và tài liệu chương trình đào tạo. Lumus có thể làm mới danh mục học vụ mà không cần cài bản mới.
+            - **Thông báo** hiển thị loại tin, nguồn nếu có và tiêu đề. Mở từng tin để đọc nội dung.
+            - Trong **Hôm nay** và **Deadline**, bấm vòng tròn dưới giờ học hoặc hạn nộp để đánh dấu hoàn thành. **Đã xong** hiển thị số mục và cho phép hoàn tác những mục bạn tự đánh dấu. Bạn vẫn cần nộp bài trên Courses.
+            - Khi có bản mới, biểu tượng **Cài đặt** có chấm báo. Mở **Cài đặt → Cập nhật** để xem phiên bản hoặc tự kiểm tra ngay cả khi đã tắt kiểm tra tự động.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
