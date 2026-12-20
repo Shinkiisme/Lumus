@@ -44,7 +44,7 @@ App chạy trực tiếp trên thiết bị của sinh viên, đăng nhập Cour
 ## Evidence on Hand
 
 - Ảnh chụp app với dữ liệu mẫu trong `docs/` (today, home-light, done, settings, planner, detail, subjects, subject, notifications, inbox, guide, guide-article, guide-article-dark, mcp, submit-compose, submit-review, welcome; Android: android-today, android-week, android-deadline, android-done, android-inbox, android-settings, android-exams, android-subjects).
-- Link tải: `https://github.com/Shinkiisme/Lumus/releases/latest/download/` + `Lumus-Setup.exe`, `Lumus-macOS.dmg`, `Lumus-Linux-x86_64.tar.gz` và `https://github.com/Shinkiisme/Lumus/releases/download/android-v0.4.6/lumus-android-0.4.6-arm64-v8a.apk`.
+- Link tải: `https://github.com/Shinkiisme/Lumus/releases/latest/download/` + `Lumus-Setup.exe`, `Lumus-macOS.dmg`, `Lumus-Linux-x86_64.tar.gz` và `https://github.com/Shinkiisme/Lumus/releases/download/android-v0.4.7/lumus-android-0.4.7-arm64-v8a.apk`.
 - Không có số người dùng, đánh giá hay lời chứng thực. Không được bịa.
 
 ## Product Principles
