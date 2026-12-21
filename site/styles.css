@@ -177,10 +177,10 @@ details[open] .expand { transform: rotate(45deg); }
 .preview img { width: 100%; border-radius: 16px; }
 .caption { display: flex; align-items: center; min-height: 48px; }
 @media (min-width: 961px) {
-  /* Match heights using the original capture ratios, 1375:925 and 540:1152. */
+  /* Match heights using the original capture ratios, 1375:925 and 540:1212. */
   .preview {
     display: grid; grid-template-columns: minmax(0,3.17fr) minmax(0,1fr); gap: 0 var(--inset);
-    max-width: calc(var(--screen-height) * (1375 / 925 + 540 / 1152) + var(--inset));
+    max-width: calc(var(--screen-height) * (1375 / 925 + 540 / 1212) + var(--inset));
     align-self: center;
   }
   .preview .phone { grid-area: 1 / 2; cursor: zoom-in; }
@@ -196,7 +196,7 @@ details[open] .expand { transform: rotate(45deg); }
 .topics:not(:has(details[open])) .tour-film { display: grid; grid-area: 2 / 1; place-items: center; }
 .tour-film img { grid-area: 1 / 1; width: 100%; border-radius: 16px; }
 .tour-film .watch:hover { color: white; text-decoration: underline; }
-.tour-film .watch { grid-area: 1 / 1; z-index: 1; color: white; background: var(--ink); padding: 0 22px; border-radius: 999px; }
+.tour-film .watch { grid-area: 1 / 1; place-self: end start; margin: 0 0 6% 6%; z-index: 1; color: white; background: var(--ink); padding: 0 22px; border-radius: 999px; }
 
 /* Try adding a class. */
 .changes { background: var(--sky); }
@@ -272,7 +272,7 @@ dialog::backdrop { background: rgb(5 17 41 / 82%); }
 .chapters button:hover { color: white; background: #253f66; }
 .chapters button[aria-current] { background: white; color: var(--ink); }
 .viewer { --fit: min(94vw, (100dvh - 96px) * 1375 / 925); background: transparent; border-radius: 12px; }
-.viewer.portrait { min-width: min(352px,94vw); --fit: min(94vw, (100dvh - 96px) * 540 / 1152); }
+.viewer.portrait { min-width: min(352px,94vw); --fit: min(94vw, (100dvh - 96px) * 540 / 1212); }
 .viewer :focus-visible { outline-offset: -4px; }
 .viewer button { display: block; border: 0; padding: 0; background: transparent; cursor: zoom-in; }
 .viewer form { position: absolute; bottom: 2px; right: 3px; }
@@ -515,6 +515,7 @@ dialog::backdrop { background: rgb(5 17 41 / 82%); }
   .advance label { font-size: 15px; }
   .sharing { padding-inline: 14px; margin-top: 28px; }
   .questions .policy { margin-top: 8px; }
+  .tour-film .watch { min-height: 44px; margin-bottom: 3%; padding-inline: 14px; }
   .chapters { display: grid; grid-template-columns: repeat(4,1fr); }
   .chapters button { font-size: 14px; padding: 0 3px; }
   .os { --strip: 68px; }
@@ -545,7 +546,7 @@ dialog::backdrop { background: rgb(5 17 41 / 82%); }
   .preview .shot img { display: none; }
   .preview .shot span { display: inline-flex; }
   .preview .phone { order: -1; width: 100%; cursor: zoom-in; }
-  .preview .phone img { display: block; max-width: min(330px, var(--screen-height) * 540 / 1152); margin: auto; }
+  .preview .phone img { display: block; max-width: min(330px, var(--screen-height) * 540 / 1212); margin: auto; }
   .preview .phone span { display: none; }
 }
 @media (max-width: 530px) {
