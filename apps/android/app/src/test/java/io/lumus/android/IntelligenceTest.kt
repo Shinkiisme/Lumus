@@ -27,6 +27,19 @@ class IntelligenceTest {
         assertFalse(sameChatRecord(row, row.copy(text = "Lab · Cơ học")))
     }
 
+    @Test fun sameTitleAndPublicationDayMustNotRedirectToAnotherArticle() {
+        val fact = StudyFact("news", "Học bổng\nNội dung", "2026-12-21", "")
+        val answer = Answer(fact, "Học bổng", "", link = "https://example.org/first")
+        assertFalse(answer.sameSource(answer.copy(link = "https://example.org/second")))
+        assertTrue(answer.sameSource(answer.copy(fact = fact.copy(text = "Học bổng\nBổ sung"))))
+    }
+
+    @Test fun selectedExamMustKeepItsSlot() {
+        val fact = StudyFact("exam", "Toán", "2026-12-21", "08:00")
+        val answer = Answer(fact, "Toán", "", examKey = "MTH-1")
+        assertFalse(answer.sameSource(answer.copy(examKey = "MTH-2")))
+    }
+
     @Test fun onlyImportedTextStartsScanOnEntry() {
         assertFalse(Screen.Assistant(ask = true, initial = "Mai học gì?").analyze.value)
         assertFalse(Screen.Assistant().analyze.value)
@@ -45,6 +58,21 @@ class IntelligenceTest {
         assertTrue(edgeAiStatus(true, null).contains("Đang kiểm tra"))
         assertTrue(edgeAiStatus(true, false).contains("Chỉ dùng quy tắc"))
         assertTrue(edgeAiStatus(true, true).contains("trên máy"))
+    }
+
+    @Test fun numberedRepliesOnlyReuseTheCurrentConversationList() {
+        val chat = LumusChat()
+        val row = Answer(StudyFact("open", "Bài tập", "2026-12-22", "08:00"), "", "")
+        val list = ChatTurn("Deadline", "", listOf(row, row))
+        val detail = ChatTurn("Bài đầu", "", listOf(row), linked = true)
+        chat.turns.add(list)
+        chat.turns.add(detail)
+        chat.turns.add(ChatTurn("Còn bao lâu?", "", listOf(row), linked = true))
+        assertSame(list, chat.previous(true))
+        assertSame(chat.turns.last(), chat.previous(false))
+        val fresh = ChatTurn("Có học bổng nào?", "", emptyList())
+        chat.turns.add(fresh)
+        assertSame(fresh, chat.previous(true))
     }
 
     @Test fun messagesRequireSendAndNeverSurviveReset() {

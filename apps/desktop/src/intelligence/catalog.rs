@@ -551,6 +551,10 @@ pub(crate) fn catalogued(
             return ambiguous(&s, sample);
         }
     }
+    // A cross-source topic may itself be a course name. Do not consume it as a filter.
+    if dialogue::across(&raw) {
+        return plan(text, previous, courses, pending, focus);
+    }
     let selection = catalog.find(&raw, text);
     // A course word inside a known assignment title must not consume part
     // of that title. An exact whole-course request still binds as before.
@@ -693,7 +697,9 @@ fn natural_request(t: &str) -> Option<String> {
         | "nop chua"
         | "nop roi chua"
         | "da nop bai chua" => "submitted",
-        "dang lam do bai nao"
+        "bai nao dang lam do"
+        | "bai nao lam do"
+        | "dang lam do bai nao"
         | "bai nao dang do"
         | "co ban nhap"
         | "co nhap"

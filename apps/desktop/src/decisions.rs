@@ -15,6 +15,8 @@ pub(crate) struct Decisions {
     nicknames: Vec<(String, String)>,
     #[serde(default)]
     votes: [u64; 2],
+    #[serde(default)]
+    votes_by_kind: std::collections::BTreeMap<String, [u64; 2]>,
     requirements: Vec<(String, u64, String)>,
 }
 
@@ -69,11 +71,39 @@ pub(crate) fn dismissed(key: &str) -> bool {
 pub(crate) fn nickname(name: &str, course: Option<&str>) -> bool {
     update(|data| data.rename(name, course))
 }
-pub(crate) fn vote(correct: bool) -> bool {
-    update(|data| {
-        let count = &mut data.votes[usize::from(correct)];
-        *count = count.saturating_add(1);
-    })
+impl Decisions {
+    fn record_vote(&mut self, kind: &str, correct: bool) {
+        let index = usize::from(correct);
+        self.votes[index] = self.votes[index].saturating_add(1);
+        // Only known categories cross the persistence boundary, never the user's words.
+        if matches!(
+            kind,
+            "news"
+                | "status"
+                | "content"
+                | "countdown"
+                | "search"
+                | "inbox"
+                | "lessons"
+                | "exams"
+                | "schedule"
+                | "free"
+                | "done"
+                | "open"
+                | "personal"
+                | "draft"
+                | "group"
+                | "submitted"
+                | "requirements"
+                | "unsupported"
+        ) {
+            let counts = self.votes_by_kind.entry(kind.to_owned()).or_default();
+            counts[index] = counts[index].saturating_add(1);
+        }
+    }
+}
+pub(crate) fn vote(kind: &str, correct: bool) -> bool {
+    update(|data| data.record_vote(kind, correct))
 }
 pub(crate) fn dismiss(key: &str) -> bool {
     let id = digest(key);
@@ -109,6 +139,7 @@ pub(crate) fn forget(site: &str) -> crate::Result<()> {
         d.requirements.retain(|(s, _, _)| s != site);
         d.nicknames.clear();
         d.votes = [0; 2];
+        d.votes_by_kind.clear();
         d.hidden.clear()
     })
     .then_some(())
@@ -136,4 +167,18 @@ fn old_preferences_and_explicit_course_names() {
     assert_eq!(d.course("code"), Some("Kỹ thuật lập trình"));
     d.rename("code", None);
     assert!(d.course("code").is_none());
+}
+
+#[test]
+fn chat_votes_keep_only_known_categories() {
+    let mut d = Decisions::default();
+    d.record_vote("news", false);
+    d.record_vote("sensitive question", true);
+    assert_eq!(d.votes, [1, 1]);
+    assert_eq!(d.votes_by_kind["news"], [1, 0]);
+    assert!(
+        !serde_json::to_string(&d)
+            .unwrap()
+            .contains("sensitive question")
+    );
 }

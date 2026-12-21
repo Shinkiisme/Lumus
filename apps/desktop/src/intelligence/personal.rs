@@ -24,8 +24,13 @@ pub(crate) fn personalized(
         if sample {
             return response("Mình chỉ lưu biệt danh trên máy khi bạn dùng dữ liệu của mình.");
         }
-        if !(3..=24).contains(&name.len()) || !name.bytes().all(|c| c.is_ascii_alphabetic()) {
-            return response("Chọn biệt danh viết liền từ 3 đến 24 chữ cái nhé.");
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name = name.as_str();
+        if !(3..=32).contains(&name.len())
+            || name.split_whitespace().count() > 4
+            || !name.bytes().all(|c| c.is_ascii_alphabetic() || c == b' ')
+        {
+            return response("Chọn biệt danh từ 3 đến 32 chữ cái, tối đa 4 từ nhé.");
         }
         let target = if save.is_some() {
             let Some(c) = courses
@@ -50,26 +55,21 @@ pub(crate) fn personalized(
     if !sample
         && has(&raw, "mon")
         && let Ok(data) = decisions::load()
+        && let Some((label, c)) = nickname_match(&raw, |name| data.course(name))
     {
-        static LABEL: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"\bmon ([a-z]{3,24})\b").unwrap());
-        if let Some(caps) = LABEL.captures(&raw)
-            && let Some(c) = data.course(&caps[1])
-        {
-            let rest = raw.replacen(&caps[0], " ", 1);
-            let rest = rest.split_whitespace().collect::<Vec<_>>().join(" ");
-            if matches!(
-                rest.as_str(),
-                "" | "con" | "the con" | "con thi sao" | "the con thi sao"
-            ) {
-                return switch_course(previous, c);
-            }
-            // Resolve the name before intent classification. A nickname can
-            // itself be a common study word, e.g. "nhap".
-            let mut p = plan(&rest, previous, &[], "", "");
-            p.course = c.to_owned();
-            return p;
+        let rest = raw.replacen(&label, " ", 1);
+        let rest = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+        if matches!(
+            rest.as_str(),
+            "" | "con" | "the con" | "con thi sao" | "the con thi sao"
+        ) {
+            return switch_course(previous, c);
         }
+        // Resolve the name before intent classification. A nickname can
+        // itself be a common study word, e.g. "nhap".
+        let mut p = plan(&rest, previous, &[], "", "");
+        p.course = c.to_owned();
+        return p;
     }
     plan(text, previous, courses, pending, focus)
 }
@@ -129,4 +129,31 @@ pub(super) fn correction(t: &str, previous: &str) -> Option<String> {
         }
     }
     rest.map(str::to_owned)
+}
+
+fn nickname_match<'a>(
+    raw: &str,
+    lookup: impl Fn(&str) -> Option<&'a str>,
+) -> Option<(String, &'a str)> {
+    let (_, tail) = raw.split_once("mon ")?;
+    let words = tail.split_whitespace().take(4).collect::<Vec<_>>();
+    for end in (1..=words.len()).rev() {
+        let name = words[..end].join(" ");
+        let label = format!("mon {name}");
+        if has(raw, &label)
+            && let Some(c) = lookup(&name)
+        {
+            return Some((label, c));
+        }
+    }
+    None
+}
+#[test]
+fn longest_confirmed_nickname_wins_without_losing_date() {
+    let name = nickname_match("lich thi mon dai cuong mai", |s| match s {
+        "dai" => Some("A"),
+        "dai cuong" => Some("B"),
+        _ => None,
+    });
+    assert_eq!(name, Some(("mon dai cuong".into(), "B")));
 }

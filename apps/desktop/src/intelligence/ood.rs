@@ -217,6 +217,34 @@ pub(super) fn query(t: &str, kind: &str) -> bool {
     if needs_unavailable_data(t, kind) {
         return true;
     }
+    // Local sources can contain fee announcements, but cannot establish
+    // a student's balance, payment history or transaction status.
+    if has(t, "hoc phi")
+        && (!matches!(kind, "news" | "inbox" | "search")
+            || any(
+                t,
+                &[
+                    "con no",
+                    "no bao nhieu",
+                    "con thieu bao nhieu",
+                    "so du",
+                    "con phai dong",
+                    "dong hoc phi chua",
+                    "nop hoc phi chua",
+                    "thanh toan chua",
+                    "thanh toan hoc phi chua",
+                    "dong chua",
+                    "dong du chua",
+                    "nop du chua",
+                    "hoc phi bao nhieu",
+                    "bao nhieu tien",
+                    "dong ho",
+                    "nop ho",
+                ],
+            ))
+    {
+        return true;
+    }
     // Viewing a schedule is different from changing it or asking about
     // another person's schedule. News can mention an enrollment or a change.
     if any(
@@ -684,7 +712,6 @@ pub(super) fn query(t: &str, kind: &str) -> bool {
             "bai tho",
             "phong tro",
             "dat phong",
-            "hoc phi",
             "diem trung binh",
             "quen mat khau",
             "nop thay",

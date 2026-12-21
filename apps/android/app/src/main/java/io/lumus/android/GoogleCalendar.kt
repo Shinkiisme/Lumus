@@ -149,7 +149,19 @@ fun GoogleSettings(ui: UiState, model: LumusModel, modifier: Modifier = Modifier
                     title,
                     onClick = if (ui.googleBusy) null else ({ model.google("kind:$key") }),
                     switchState = selected,
-                    trailing = { Switch(checked = selected, onCheckedChange = null, enabled = !ui.googleBusy) },
+                    trailing = {
+                        val colors = MaterialTheme.colorScheme
+                        Switch(
+                            checked = selected, onCheckedChange = null, enabled = !ui.googleBusy,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = colors.primary,
+                                checkedThumbColor = colors.onPrimary,
+                                uncheckedTrackColor = colors.surface,
+                                uncheckedThumbColor = colors.onSurfaceVariant,
+                                uncheckedBorderColor = colors.onSurfaceVariant,
+                            ),
+                        )
+                    },
                 )
             }
         }

@@ -79,7 +79,7 @@ val TOUR = listOf(
     TourStep(TourSpot.GEAR, false, "Cài đặt", "Mở Cài đặt để chọn hồ sơ học tập, kết nối tài khoản và tuỳ chỉnh thông báo."),
     TourStep(TourSpot.PROFILE, true, "Hồ sơ học tập", "Chọn khoa, ngành và chương trình học để Lumus lấy đúng trang Courses, lịch thi và nguồn tin."),
     TourStep(TourSpot.COURSES, true, "Kết nối Courses", "Đăng nhập trang Courses bạn học để đồng bộ bài tập, môn học và tin diễn đàn."),
-    TourStep(TourSpot.GOOGLE, true, "Google Calendar", "Tuỳ chọn: đồng bộ hai chiều sự kiện trong lịch Lumus trên tài khoản Google của bạn."),
+    TourStep(TourSpot.GOOGLE, true, "Google Calendar", "Mở Mục đồng bộ, bật ít nhất một mục rồi chạm Kết nối nếu muốn dùng Google Calendar."),
     TourStep(TourSpot.PORTAL, true, "Portal & thời khoá biểu", "Mỗi học kỳ lấy thời khoá biểu từ Portal (hoặc mở PDF thời khoá biểu với Chương trình Đề án CNTT)."),
     TourStep(TourSpot.ALERTS, true, "Tuỳ chỉnh thông báo", "Chọn chế độ nhắc, mốc báo trước hạn, giờ yên lặng và tự động cập nhật thay đổi lịch."),
 )

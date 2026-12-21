@@ -35,7 +35,10 @@ pub(super) struct State {
     note: String,
     results: Vec<Suggestion>,
     chat: Vec<ChatTurn>,
+    linked: bool,
     chat_kind: String,
+    chat_query: String,
+    news_question: Option<(chat::Plan, Option<Answer>)>,
     chat_course: String,
     curriculum: Option<CachedCurriculum>,
     sending: Option<String>,
@@ -52,10 +55,11 @@ impl State {
         self.scope.clear();
         self.chat.clear();
         self.chat_kind.clear();
+        self.chat_query.clear();
         self.chat_course.clear();
         self.curriculum = None;
         self.question.clear();
-        if self.mode == Mode::Ask {
+        if matches!(self.mode, Mode::Ask | Mode::Minimized) {
             self.invalidate();
         }
         self.revision += 1;
@@ -77,6 +81,7 @@ impl State {
         self.pending = None;
         self.note.clear();
         self.results.clear();
+        self.news_question = None;
         self.sending = None;
     }
 }
@@ -99,6 +104,7 @@ pub(super) struct Answer {
 }
 
 struct ChatTurn {
+    linked: bool,
     pending: String,
     question: String,
     note: String,
@@ -130,6 +136,7 @@ pub(super) enum Action {
     Prompt(&'static str),
     ExpandReply(usize),
     Vote(usize, bool),
+    Revise(usize),
     NewQuestion,
     Ask,
     Edit(text_editor::Action),
@@ -255,6 +262,7 @@ impl App {
         st.scope.clear();
         st.chat.clear();
         st.chat_kind.clear();
+        st.chat_query.clear();
         st.chat_course.clear();
         st.course.clear();
         st.date.clear();
@@ -397,11 +405,20 @@ impl App {
                 // Typing the next message must not cancel a reply in flight.
                 st.question = q.chars().take(300).collect();
             }
+            Revise(index) => {
+                if st.question.is_empty()
+                    && st.sending.is_none()
+                    && let Some(turn) = st.chat.get(index)
+                {
+                    st.question = turn.question.clone();
+                    return widget::operation::focus("ask-lumus");
+                }
+            }
             Vote(index, correct) => {
                 if let Some(turn) = st.chat.get_mut(index)
                     && turn.vote.is_none()
                     && turn.pending.is_empty()
-                    && (self.preview || crate::decisions::vote(correct))
+                    && (self.preview || crate::decisions::vote(&turn.kind, correct))
                 {
                     turn.vote = Some(correct);
                 }
@@ -416,6 +433,7 @@ impl App {
                 st.scope.clear();
                 st.chat.clear();
                 st.chat_kind.clear();
+                st.chat_query.clear();
                 st.chat_course.clear();
                 st.question.clear();
                 return widget::operation::focus("ask-lumus");
@@ -428,20 +446,29 @@ impl App {
                     return Task::none();
                 }
                 st.invalidate();
-                let key = st.request;
                 let query = std::mem::take(&mut st.question);
                 let pending = st.chat.last().map_or("", |t| t.pending.as_str());
+                // A numbered response can refer back through detail turns,
+                // but never past a fresh query or an empty result.
                 let list = chat::reselect(&query)
-                    .then(|| st.chat.iter().rev().find(|t| t.answers.len() > 1))
+                    .then(|| {
+                        st.chat
+                            .iter()
+                            .rev()
+                            .filter(|t| t.pending.is_empty())
+                            .find(|t| !t.linked || t.answers.len() != 1)
+                            .filter(|t| t.answers.len() > 1)
+                    })
                     .flatten();
                 let previous = list
                     .or_else(|| st.chat.iter().rev().find(|t| t.pending.is_empty()))
                     .map_or(&[][..], |t| t.answers.as_slice());
                 let previous_kind = list.map_or(&st.chat_kind, |t| &t.kind);
                 let courses: Vec<_> = previous.iter().map(|a| a.course.clone()).collect();
-                let mut plan = chat::catalogued(
+                let mut plan = chat::plan_turn(
                     &query,
                     previous_kind,
+                    &st.chat_query,
                     &courses,
                     pending,
                     &st.chat_course,
@@ -460,6 +487,7 @@ impl App {
                         st.chat.remove(0);
                     }
                     st.chat.push(ChatTurn {
+                        linked: false,
                         vote: None,
                         kind: st.chat_kind.clone(),
                         pending,
@@ -481,39 +509,20 @@ impl App {
                 {
                     st.scope.insert(*id);
                 }
+                st.linked = picked.is_some() || plan.follow;
+                if picked.is_none() {
+                    st.chat_query.clone_from(&plan.query);
+                }
                 st.chat_kind.clone_from(&plan.kind);
                 st.chat_course.clone_from(&plan.course);
                 st.sending = Some(query);
-                let now = self.now;
-                let mut data = self.question_data();
-                if let Some(row) = picked {
-                    data.retain(|(f, a)| {
-                        a.course == row.course
-                            && row
-                                .event
-                                .as_ref()
-                                .is_some_and(|event| chat::same_record(event, f))
-                    });
-                    data.truncate(1);
-                } else if !plan.course.is_empty() {
-                    data.retain(|(_, a)| {
-                        if plan.kind == "exams" {
-                            a.exam_key
-                                .as_ref()
-                                .is_some_and(|slot| exam_keys.contains(slot))
-                        } else {
-                            plan.matches_course(&course_names, &a.course, a.lesson_code.as_deref())
-                        }
-                    });
+                if matches!(plan.kind.as_str(), "news" | "search")
+                    && let Some(task) = self.prepare_chat_news()
+                {
+                    self.insight.news_question = Some((plan, picked));
+                    return Task::batch([task, chat_end(), widget::operation::focus("ask-lumus")]);
                 }
-                return Task::batch([
-                    widget::operation::focus("ask-lumus"),
-                    chat_end(),
-                    worker(
-                        move || Ok(planned_answer(plan, now, data)),
-                        move |r| msg(Answers(key, r)),
-                    ),
-                ]);
+                return self.answer_question(plan, picked, &course_names, &exam_keys);
             }
             Answers(key, r) if key == st.request => {
                 let Some(question) = st.sending.take() else {
@@ -538,6 +547,7 @@ impl App {
                     st.chat.remove(0);
                 }
                 st.chat.push(ChatTurn {
+                    linked: st.linked,
                     vote: None,
                     kind: st.chat_kind.clone(),
                     pending: String::new(),
@@ -802,15 +812,151 @@ impl App {
         )
     }
 
+    pub(super) fn resume_news_question(&mut self) -> Task<Msg> {
+        let Some((plan, pick)) = self.insight.news_question.take() else {
+            return Task::none();
+        };
+        self.answer_question(plan, pick, &[], &[])
+    }
+    fn answer_question(
+        &self,
+        plan: chat::Plan,
+        picked: Option<Answer>,
+        course_names: &[String],
+        exam_keys: &[String],
+    ) -> Task<Msg> {
+        let now = self.now;
+        let key = self.insight.request;
+        let selected_date = picked
+            .as_ref()
+            .and_then(|row| row.event.as_ref())
+            .filter(|f| f.kind == "lesson")
+            .and_then(|f| f.date.parse::<NaiveDate>().ok());
+        let mut data = self.chat_data(&plan.kind, &plan.query, selected_date);
+        if let Some(row) = picked {
+            data.retain(|(f, a)| {
+                let same_source = match (&row.source, &a.source) {
+                    (Some(Msg::Open(old)), Some(Msg::Open(new))) => old == new,
+                    (Some(Msg::Detail(old)), Some(Msg::Detail(new))) => old == new,
+                    _ => row.exam_key == a.exam_key && row.lesson_code == a.lesson_code,
+                };
+                same_source
+                    && a.course == row.course
+                    && row
+                        .event
+                        .as_ref()
+                        .is_some_and(|old| chat::same_record(old, f))
+            });
+            if data.len() != 1 {
+                data.clear()
+            }
+        } else if !plan.course.is_empty() {
+            data.retain(|(_, a)| {
+                if plan.kind == "exams" {
+                    a.exam_key
+                        .as_ref()
+                        .is_some_and(|key| exam_keys.contains(key))
+                } else {
+                    plan.matches_course(course_names, &a.course, a.lesson_code.as_deref())
+                }
+            });
+        }
+        let failed = matches!(plan.kind.as_str(), "news" | "search") && self.news.chat_error();
+        let stale = if self.preview {
+            None
+        } else {
+            intelligence::dialogue::freshness(
+                &plan.kind,
+                self.synced.map(|at| (now - at).num_minutes()),
+            )
+        };
+        Task::batch([
+            widget::operation::focus("ask-lumus"),
+            chat_end(),
+            worker(
+                move || {
+                    let (mut note, rows) = planned_answer(plan, now, data);
+                    if let Some(hint) = stale
+                        && !rows.is_empty()
+                    {
+                        note.push('\n');
+                        note.push_str(hint);
+                    }
+                    if failed {
+                        note = if rows.is_empty() {
+                            "Không tải được Tin trường. Bạn thử lại khi có mạng nhé.".into()
+                        } else {
+                            format!(
+                                "{note}\nChưa cập nhật được tin mới, mình đang dùng dữ liệu đã lưu."
+                            )
+                        }
+                    }
+                    Ok((note, rows))
+                },
+                move |r| msg(Action::Answers(key, r)),
+            ),
+        ])
+    }
+
+    #[cfg(test)]
     fn question_data(&self) -> Vec<(Fact, Answer)> {
+        self.chat_data("open", "", None)
+    }
+
+    fn chat_data(
+        &self,
+        query_kind: &str,
+        query: &str,
+        selected_date: Option<NaiveDate>,
+    ) -> Vec<(Fact, Answer)> {
         let mut rows = vec![];
+        if matches!(query_kind, "inbox" | "search") {
+            for (at, kind, body, link, article) in &self.notices {
+                let Some(date) =
+                    chrono::DateTime::from_timestamp(*at, 0).map(|d| d.with_timezone(&Local))
+                else {
+                    continue;
+                };
+                let title = format!("{kind} · {}", body.lines().next().unwrap_or(""));
+                let source = if link.is_empty() {
+                    Msg::Inbox
+                } else {
+                    Msg::Open(link.clone())
+                };
+                rows.push((
+                    Fact {
+                        kind: "inbox".into(),
+                        text: format!("{title}\n{body}\n{}", article.as_str())
+                            .chars()
+                            .take(16000)
+                            .collect(),
+                        date: date.date_naive().to_string(),
+                        time: date.format("%H:%M").to_string(),
+                    },
+                    Answer {
+                        course: String::new(),
+                        lesson_code: None,
+                        exam_key: None,
+                        event: None,
+                        title,
+                        source: Some(source),
+                    },
+                ))
+            }
+            if query_kind == "inbox" {
+                return rows;
+            }
+        }
         for i in self.items.iter().filter(|i| {
-            self.visible(i)
+            !matches!(query_kind, "news" | "schedule" | "exams" | "lessons")
+                && self.visible(i)
                 && (self.insight.scope.is_empty() || self.insight.scope.contains(&i.key()))
         }) {
             let manual =
                 self.completed.contains(&i.completion_key()) && i.status != Status::Submitted;
-            let kind = if manual || (i.site == agenda::PERSONAL && i.status == Status::Submitted) {
+            let kind = if i.site == agenda::PERSONAL && (manual || i.status == Status::Submitted) {
+                "personal_done"
+            } else if manual {
                 "done"
             } else if i.site == agenda::PERSONAL {
                 "personal"
@@ -826,7 +972,7 @@ impl App {
                 .insight
                 .description(i)
                 .chars()
-                .take(4000)
+                .take(16000)
                 .collect::<String>();
             let wording = normalize(&format!("{} {}", i.title, description));
             let group = if i.team
@@ -877,8 +1023,14 @@ impl App {
         if !self.insight.scope.is_empty() {
             return rows;
         }
-        for offset in 0..=35 {
-            let day = self.now.date() + chrono::Days::new(offset);
+        let (first, count) = if let Some(date) = selected_date {
+            (date, 1)
+        } else if matches!(query_kind, "lessons" | "schedule" | "free" | "search") {
+            intelligence::lesson_window(query, self.now.date())
+        } else {
+            (self.now.date(), 0)
+        };
+        for day in first.iter_days().take(count as usize) {
             for l in self.lessons_on(day).into_iter().filter(|l| !l.off) {
                 let title = format!(
                     "{} · {} · {} – {}",
@@ -905,36 +1057,40 @@ impl App {
                 ));
             }
         }
-        for (at, name, detail, slot) in self.scheduled_exams(None) {
-            let title = format!("{name} · {detail}");
-            rows.push((
-                Fact {
-                    kind: "exam".into(),
-                    text: title.clone(),
-                    date: at.date().to_string(),
-                    time: at.format("%H:%M").to_string(),
-                },
-                Answer {
-                    course: name.to_string(),
-                    lesson_code: None,
-                    exam_key: Some(slot.into()),
-                    event: None,
-                    title,
-                    source: Some(Msg::Section(EXAMS)),
-                },
-            ));
+        if matches!(query_kind, "exams" | "free" | "schedule" | "search") {
+            for (at, name, detail, slot) in self.scheduled_exams(None) {
+                let title = format!("{name} · {detail}");
+                rows.push((
+                    Fact {
+                        kind: "exam".into(),
+                        text: title.clone(),
+                        date: at.date().to_string(),
+                        time: at.format("%H:%M").to_string(),
+                    },
+                    Answer {
+                        course: name.to_string(),
+                        lesson_code: None,
+                        exam_key: Some(slot.into()),
+                        event: None,
+                        title,
+                        source: Some(Msg::Section(EXAMS)),
+                    },
+                ));
+            }
+        }
+        if !matches!(query_kind, "news" | "search") {
+            return rows;
         }
         for post in self
             .news
-            .posts
-            .iter()
+            .chat_posts()
             .filter(|p| p.hidden(&self.studies, self.news.year).is_none())
         {
             let (title, _, link, date) = post.change_source();
             rows.push((
                 Fact {
                     kind: "news".into(),
-                    text: title.into(),
+                    text: post.chat_text(),
                     date: date.to_string(),
                     time: String::new(),
                 },
@@ -1082,6 +1238,15 @@ impl App {
                             ));
                         }
                         if turn.pending.is_empty() {
+                            if turn.vote == Some(false)
+                                && st.question.is_empty()
+                                && st.sending.is_none()
+                            {
+                                reply = reply.push(p.text_action(
+                                    label("Sửa câu hỏi", 13, p.blue),
+                                    msg(Action::Revise(i)),
+                                ));
+                            }
                             if let Some(correct) = turn.vote {
                                 reply = reply.push(label(
                                     if correct {
@@ -1145,6 +1310,8 @@ impl App {
                         prompt("hourglass", "Tuần này còn deadline nào?"),
                         prompt("today", "Mai học phòng nào?"),
                         prompt("exam", "Tuần sau thi môn gì?"),
+                        prompt("news", "Có tin học bổng nào?"),
+                        prompt("search", "Tìm mọi nơi học bổng"),
                     ]
                     .spacing(8);
                     panel_content = panel_content.push(container(welcome).padding([10, 0]));
@@ -1169,7 +1336,19 @@ impl App {
                     .align_y(Center)
                     .spacing(8),
                 );
-                if let Some(at) = self.synced {
+                if let Some(at) = self.synced
+                    && matches!(
+                        st.chat_kind.as_str(),
+                        "open"
+                            | "group"
+                            | "submitted"
+                            | "requirements"
+                            | "draft"
+                            | "status"
+                            | "content"
+                            | "countdown"
+                    )
+                {
                     panel_content = panel_content.push(label(
                         format!("Courses · {}", self.updated(at)),
                         12,
@@ -1497,7 +1676,6 @@ fn planned_answer(
     let question = &plan.query;
     let kind = plan.kind;
     let requirements = kind == "requirements";
-    let today = now.date();
     if plan.pick.is_some() && facts.is_empty() {
         return (
             "Mục vừa chọn đã thay đổi hoặc không còn trong dữ liệu. Bạn tra lại danh sách nhé."
@@ -1510,18 +1688,20 @@ fn planned_answer(
     } else if plan.follow {
         intelligence::follow_up(question, now, &facts)
     } else {
-        intelligence::ask(question, today, &facts)
+        intelligence::ask_at(question, now, &facts)
     };
     let ambiguous = chat::ambiguous(question, hits.len());
-    let warning = chat::evidence_note(
-        &kind,
-        facts.iter().any(|f| chat::relevant(&kind, &f.kind)),
-        hits.iter().map(|&i| &facts[i]),
-    );
+    let warning = chat::review_answer(&kind, &facts, &hits);
     let note = if let Some(message) = warning {
         message
+    } else if !ambiguous
+        && let Some(note) = hits.first().and_then(|&i| {
+            intelligence::dialogue::specific_reply(&kind, question, hits.len(), &facts[i], now)
+        })
+    {
+        note
     } else if kind == "free" {
-        intelligence::availability(question, today, &facts)
+        intelligence::availability_at(question, now, &facts)
     } else {
         let first = hits.first().copied();
         let scene = if ambiguous { "ambiguous" } else { &kind };
@@ -1534,6 +1714,7 @@ fn planned_answer(
             plan.follow || plan.pick.is_some() || !plan.course.is_empty(),
         )
     };
+    let note = chat::source_note(question, &kind, hits.len(), note);
     let rows = hits
         .into_iter()
         .map(|i| {
@@ -1552,6 +1733,20 @@ fn planned_answer(
                 .map(|d| d.format("%d/%m").to_string())
                 .unwrap_or_default();
             let time = if f.kind == "lesson" { "" } else { &f.time };
+            if kind == "search" {
+                a.title = format!(
+                    "{} · {}",
+                    intelligence::dialogue::source_label(&f.kind),
+                    a.title
+                );
+            }
+            if kind == "schedule" {
+                a.title = format!(
+                    "{} · {}",
+                    if f.kind == "lesson" { "Học" } else { "Thi" },
+                    a.title
+                )
+            }
             a.title = format!("{date} {time}   {}", a.title);
             if requirements && !ambiguous {
                 let lines = intelligence::checklist(&f.text, &[]);
@@ -1573,6 +1768,39 @@ fn planned_answer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_inbox_search_uses_content_and_cannot_leak_into_school_news() {
+        let (mut app, _) = App::new(true);
+        app.notices = vec![(
+            1797840000,
+            "Diễn đàn".into(),
+            "Đợt mới".into(),
+            "".into(),
+            "Xét học bổng".into(),
+        )];
+        let q = "Hộp thư có tin học bổng nào?";
+        let data = app.chat_data("inbox", q, None);
+        let (_, answers) = answer(q, app.now, data, false);
+        assert_eq!(answers.len(), 1);
+        assert!(answers[0].title.contains("Đợt mới"));
+        assert!(
+            app.chat_data("news", "Tin trường", None)
+                .iter()
+                .all(|(f, _)| f.kind == "news")
+        );
+    }
+
+    #[test]
+    fn reset_cancels_pending_news_reply() {
+        let (mut app, _) = App::new(true);
+        app.insight.sending = Some("Có tin học bổng nào?".into());
+        app.insight.news_question = Some((chat::Plan::default(), None));
+        let _ = app.insight(Action::NewQuestion);
+        assert!(app.insight.news_question.is_none());
+        let _ = app.resume_news_question();
+        assert!(app.insight.chat.is_empty());
+    }
 
     #[test]
     fn idle_assistant_takes_no_row_and_modes_open_independently() {
@@ -1755,6 +1983,18 @@ mod tests {
         assert!(app.insight.scope.is_empty());
     }
 
+    #[test]
+    fn profile_change_clears_minimized_news_lookup() {
+        let (mut app, _) = App::new(true);
+        app.insight.mode = Mode::Minimized;
+        app.insight.chat_query = "Có tin học bổng nào?".into();
+        app.insight.sending = Some(app.insight.chat_query.clone());
+        app.insight.news_question = Some((chat::Plan::default(), None));
+        app.insight.reset_sources();
+        assert!(app.insight.chat_query.is_empty());
+        assert!(app.insight.sending.is_none());
+        assert!(app.insight.news_question.is_none());
+    }
     #[test]
     fn stale_answers_cannot_cross_account_or_query_changes() {
         let (mut app, _) = App::new(true);

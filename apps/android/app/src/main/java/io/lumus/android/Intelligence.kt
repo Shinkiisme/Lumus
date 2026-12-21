@@ -341,7 +341,7 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
 }
 
 internal data class Answer(val fact: StudyFact, val label: String, val detail: String,
-    val deadline: Deadline? = null, val link: String? = null, val examKey: String? = null, val lessonCode: String = "") {
+    val deadline: Deadline? = null, val link: String? = null, val examKey: String? = null, val lessonCode: String = "", val notice: NoticeInfo? = null) {
     val course get() = deadline?.course ?: if (fact.kind == "lesson" || fact.kind == "exam") label else ""
 }
 
@@ -371,14 +371,21 @@ internal fun ChatPlan.matchesCourse(name: String, lessonCode: String = ""): Bool
     else -> name in courseNames
 }
 
+internal fun Answer.sameSource(other: Answer): Boolean =
+    deadline?.completionKey() == other.deadline?.completionKey() &&
+        link == other.link && examKey == other.examKey && lessonCode == other.lessonCode &&
+        course == other.course && sameChatRecord(fact, other.fact)
+
 private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: ChatTurn?, pending: String): ChatTurn {
     val previous = prior?.rows.orEmpty()
     val deadlines = allDeadlines(ui, System.currentTimeMillis() / 1000)
     val names = (deadlines.map { it.course } + ui.todaySubjects).distinct()
-    val exams = ui.exams?.rows.orEmpty().filter { it.at != null }.associate { it.key to it.name }
+    val now = LocalDateTime.now().withSecond(0).withNano(0).toString()
+    val examBook = ui.exams ?: if (!ui.sample) runCatching { cachedExams() }.getOrNull() else null
+    val exams = examBook?.rows.orEmpty().filter { it.at != null }.associate { it.key to it.name }
     val codes = ui.subjects?.subjects.orEmpty().filterNot { it.ended }.associate { it.name to it.listCode }
-    val plan = studyChat(question, prior?.kind.orEmpty(), previous.map { it.course }, pending,
-        prior?.course.orEmpty(), ui.sample, names, codes, exams)
+    val plan = studyChatTurn(question, prior?.kind.orEmpty(), prior?.query.orEmpty(),
+        previous.map { it.course }, pending, prior?.course.orEmpty(), ui.sample, names, codes, exams)
     if (plan.prompt.isNotEmpty()) return ChatTurn(question, plan.prompt, emptyList(), pending.ifEmpty { question })
     val input = plan.query
     val kind = plan.kind
@@ -389,8 +396,37 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
         else -> emptySet()
     }
     if (kind == "unsupported") return ChatTurn(question, chatReply(input, kind, 0u, "", "", "", false), emptyList())
+    var newsWarning: String? = null
     val facts = buildList {
-        for (d in deadlines) {
+        if (kind == "news" || kind == "search") {
+            // A search in the news tab must not constrain chat.
+            val book = if (ui.sample) ui.news else {
+                val cache = cachedNews("")
+                if (cache.posts.isEmpty() && !ui.newsLoading && cache.pages == 0u)
+                    runCatching { news(false, "") }.getOrElse {
+                        newsWarning = "Không tải được Tin trường. Bạn thử lại khi có mạng nhé."
+                        cache
+                    }
+                else cache
+            }
+            if (book?.error != null) newsWarning = "Không tải được tin mới. Mình chỉ kiểm tra được dữ liệu đã lưu."
+            else if (ui.newsLoading && book?.posts.isNullOrEmpty()) newsWarning = "Tin trường đang cập nhật. Bạn thử lại sau một lát nhé."
+            for (p in (book?.posts.orEmpty() + book?.saved.orEmpty()).filter { it.hidden == null }.distinctBy { it.link }) {
+                val day = dayOf(p.day).toString()
+                add(Answer(StudyFact("news", p.searchText, day, ""), p.title, displayDate(day), link = p.link))
+            }
+            if (kind == "news") return@buildList
+        }
+        if (kind == "inbox" || kind == "search") {
+            for (notice in ui.inbox.items) {
+                val title = notice.kind + " · " + notice.body.substringBefore('\n')
+                val text = ("$title\n" + notice.body + "\n" + notice.content).take(16000)
+                add(Answer(StudyFact("inbox", text, dayOf(notice.at).toString(), clockText(notice.at)),
+                    title, dueText(notice.at), link = notice.link.takeIf { it.isNotBlank() }, notice = notice))
+            }
+            if (kind == "inbox") return@buildList
+        }
+        if (kind !in listOf("lessons", "exams", "schedule")) for (d in deadlines) {
             if (scope.isNotEmpty() && d.completionKey() !in scope) continue
             if (!plan.matchesCourse(d.course)) continue
             val state = ui.answerKind(d)
@@ -398,24 +434,29 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
             val description = if (kind == "requirements" && !ui.sample && d.site != PERSONAL)
                 (attachedRequirements(d.site, d.id) + d.description).joinToString("\n") else d.description
             val detail = dueText(d.due) + "  " + (if (state == "done") "Đã đánh dấu xong" else statusNote(d) ?: statusText(d.status))
-            val fact = StudyFact(state, "$title\n${description.take(4000)}", dayOf(d.due).toString(), clockText(d.due))
+            val record = if (state == "done" && d.site == PERSONAL) "personal_done" else state
+            val fact = StudyFact(record, "$title\n${description.take(16000)}", dayOf(d.due).toString(), clockText(d.due))
             add(Answer(fact, title, detail, deadline = d))
         }
         if (scope.isNotEmpty()) return@buildList
-        // Match desktop's inclusive 0..35 day window without loading the timetable for unrelated questions.
-        val days = if (kind == "lessons" || kind == "free") runCatching {
-            if (ui.sample) sampleLessons(today.toString(), 36u) else lessons(today.toString(), 36u)
+        val days = if (kind in listOf("lessons", "free", "schedule", "search")) runCatching {
+            val window = requireNotNull(chatLessonWindow(input, today.toString()))
+            val selectedDay = pick?.fact?.takeIf { it.kind == "lesson" }?.date
+            val first = LocalDate.parse(selectedDay ?: window.from)
+            val count = if (selectedDay == null) window.days.toInt() else 1
+            (0 until count step 62).flatMap { offset ->
+                val date = first.plusDays(offset.toLong()).toString()
+                val length = minOf(62, count - offset).toUInt()
+                if (ui.sample) sampleLessons(date, length) else lessons(date, length)
+            }
         }.getOrDefault(ui.lessonsAhead) else emptyList()
         for (day in days) for (l in day.lessons.filterNot { it.off }) {
             add(Answer(StudyFact("lesson", l.name + " · " + l.room, day.date, "${clockText(l.start)}-${clockText(l.end)}"), l.name,
                 "${dueText(l.start)} – ${clockText(l.end)}  ${l.room}", lessonCode = l.code))
         }
-        for (e in ui.exams?.rows.orEmpty()) {
+        if (kind in listOf("exams", "schedule", "free", "search")) for (e in examBook?.rows.orEmpty()) {
             val at = e.at ?: continue
             add(Answer(StudyFact("exam", "${e.name} · ${examDetails(e)}", dayOf(at).toString(), clockText(at)), e.name, dueText(at) + "  " + examDetails(e), examKey = e.key))
-        }
-        for (p in ui.news?.posts.orEmpty().filter { it.hidden == null }) {
-            add(Answer(StudyFact("news", p.title, dayOf(p.day).toString(), ""), p.title, displayDate(dayOf(p.day).toString()), link = p.link))
         }
     }
     val candidates = when {
@@ -424,14 +465,12 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
         else -> facts.filter { plan.matchesCourse(it.course, it.lessonCode) }
     }
     val studyFacts = candidates.map { it.fact }
-    val matched = when {
-        pick != null -> candidates.filter {
-            (pick.deadline == null || it.deadline?.completionKey() == pick.deadline.completionKey()) &&
-                pick.course == it.course && sameChatRecord(pick.fact, it.fact)
-        }.take(1)
-        plan.follow -> answerMatches(candidates, askFollowUp(input, LocalDateTime.now().withSecond(0).withNano(0).toString(), studyFacts))
-        else -> answerMatches(candidates, askLumus(input, today.toString(), studyFacts))
+    val indices = when {
+        pick != null -> listOfNotNull(candidates.indices.singleOrNull { pick.sameSource(candidates[it]) }?.toUInt())
+        plan.follow -> askFollowUp(input, now, studyFacts)
+        else -> askLumus(input, now, studyFacts)
     }
+    val matched = answerMatches(candidates, indices)
     if (pick != null && matched.isEmpty()) {
         return ChatTurn(question, "Mục vừa chọn đã thay đổi hoặc không còn trong dữ liệu. Bạn tra lại danh sách nhé.", emptyList())
     }
@@ -439,23 +478,35 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
     val rows = if (kind == "requirements" && !ambiguousLab(input, matched.size.toUInt())) matched.map { row ->
         row.copy(detail = checkRequirements(row.fact.text, emptyList()).joinToString("\n")
             .ifBlank { "Chưa xác định được yêu cầu. Mở bài để kiểm tra." })
+    } else if (kind == "search") matched.map { row ->
+        row.copy(detail = chatSourceLabel(row.fact.kind) + " · " + row.detail)
+    } else if (kind == "schedule") matched.map { row ->
+        row.copy(detail = (if (row.fact.kind == "lesson") "Học · " else "Thi · ") + row.detail)
     } else matched
     val first = rows.firstOrNull()
-    val warning = chatEvidence(kind, studyFacts.map { it.kind }.distinct(), matched.map { it.fact })
-    val note = warning ?: if (kind == "free") availabilitySummary(input, today.toString(), studyFacts.filter { it.kind == "lesson" || it.kind == "exam" })
-        else chatReply(input, kind, rows.size.toUInt(), first?.course.orEmpty(), first?.fact?.date.orEmpty(),
+    val warning = if (newsWarning != null && rows.isEmpty()) newsWarning
+        else if (kind == "exams" && rows.isEmpty() && ui.examsLoading) "Lịch thi đang cập nhật. Bạn thử lại sau một lát nhé."
+        else reviewChatAnswer(kind, studyFacts.map { it.copy(text = it.text.substringBefore('\n')) }, indices)
+    val note = warning ?: if (kind == "free") availabilitySummary(input, now, studyFacts)
+        else first?.let { groundedReply(kind, input, rows.size.toUInt(), it.fact, now) }
+            ?: chatReply(input, kind, rows.size.toUInt(), first?.course.orEmpty(), first?.fact?.date.orEmpty(),
             first?.fact?.time.orEmpty(), plan.follow || pick != null || plan.course.isNotEmpty())
     val course = plan.course.ifEmpty {
         first?.course?.takeIf { name -> name.isNotEmpty() && rows.all { it.course == name } &&
             explicitChatCourse(question, name) }.orEmpty()
     }
-    return ChatTurn(question, note, rows, kind = kind, course = course)
+    val stale = ui.agenda?.synced?.takeIf { it > 0 && !ui.sample && rows.isNotEmpty() }?.let {
+        chatFreshness(kind, (System.currentTimeMillis() / 1000 - it) / 60)
+    }
+    val reply = listOfNotNull(note, newsWarning?.takeIf { rows.isNotEmpty() }, stale).joinToString("\n")
+    return ChatTurn(question, reply, rows, kind = kind, course = course,
+        query = if (pick != null) prior?.query ?: input else input, linked = pick != null || plan.follow)
 }
 
 // Owned by the assistant screen. Navigating to a source or Scan keeps the
 // conversation, while leaving the screen discards it with the back stack entry.
 internal class ChatTurn(val question: String, val note: String, val rows: List<Answer>, val pending: String = "",
-    val kind: String = "", val course: String = "") {
+    val kind: String = "", val course: String = "", val query: String = question, val linked: Boolean = false) {
     var vote by mutableStateOf<Boolean?>(null)
     var voting by mutableStateOf(false)
 }
@@ -464,6 +515,15 @@ internal class LumusChat {
     val turns = mutableStateListOf<ChatTurn>()
     var sending by mutableStateOf<String?>(null)
         private set
+
+    fun previous(numbered: Boolean): ChatTurn? {
+        val answered = turns.asReversed().asSequence().filter { it.pending.isEmpty() }
+        if (numbered) {
+            val anchor = answered.firstOrNull { !it.linked || it.rows.size != 1 }
+            if (anchor != null && anchor.rows.size > 1) return anchor
+        }
+        return answered.firstOrNull()
+    }
 
     fun send(text: String): Boolean {
         if (sending != null || text.isBlank()) return false
@@ -495,10 +555,9 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
     }
     LaunchedEffect(chat, question) {
         if (question == null) return@LaunchedEffect
-        val list = if (reselectChat(question)) chat.turns.lastOrNull { it.rows.size > 1 } else null
-        val previous = list ?: chat.turns.lastOrNull { it.pending.isEmpty() }
+        val previous = chat.previous(reselectChat(question))
         val pending = chat.turns.lastOrNull()?.pending.orEmpty()
-        val turn = withContext(Dispatchers.Default) {
+        val turn = withContext(Dispatchers.IO) {
             runCatching { answerRows(question, ui, LocalDate.now(), previous, pending) }
                 .getOrElse { ChatTurn(question, "Chưa đọc được dữ liệu. Hãy thử lại.", emptyList()) }
         }
@@ -523,17 +582,22 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
                 Text("Bạn muốn xem lịch học, lịch thi hay deadline?", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(12.dp))
                 if (!ui.sample) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
-                for (example in listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?")) {
+                for (example in listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?", "Tìm mọi nơi học bổng")) {
                     LButton(example, { send(example) }, kind = Kind.Tint)
                     Spacer(Modifier.height(6.dp))
                 }
             }
             chat.turns.forEach { turn ->
-                item { key(turn) { ChatMessage(turn.question, turn.note, turn.rows, model, turn, ui.sample) } }
+                item { key(turn) {
+                    ChatMessage(turn.question, turn.note, turn.rows, model, turn, ui.sample,
+                        revise = if (draft.isEmpty() && question == null) ({ draft = turn.question }) else null)
+                } }
             }
             if (question != null) item { ChatMessage(question, "Đang tìm…", emptyList(), model) }
         }
-        ui.agenda?.synced?.takeIf { it > 0 }?.let {
+        ui.agenda?.synced?.takeIf { it > 0 && question == null &&
+            chat.turns.lastOrNull()?.kind in listOf("open", "draft", "submitted", "group", "requirements",
+                "status", "content", "countdown") }?.let {
             Muted("Courses · ${dueText(it)}", Modifier.padding(horizontal = Gutter), small = true)
         }
         Row(Modifier.padding(horizontal = Gutter, vertical = 8.dp),
@@ -549,7 +613,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
 
 @Composable
 private fun ChatMessage(question: String, note: String, rows: List<Answer>, model: LumusModel,
-    turn: ChatTurn? = null, sample: Boolean = false) {
+    turn: ChatTurn? = null, sample: Boolean = false, revise: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -567,6 +631,7 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
                 GroupRow(label, row.detail, onClick = {
                     when {
                         row.deadline != null -> openDeadline(model, row.deadline)
+                        row.notice != null -> model.readNotice(row.notice)
                         row.link != null -> openLink(context, row.link)
                         row.fact.kind == "exam" -> model.showTab(Tab.EXAMS)
                         else -> {
@@ -584,7 +649,7 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
                     turn.voting = true
                     scope.launch {
                         try {
-                            if (sample || withContext(Dispatchers.IO) { rateChat(correct) }) turn.vote = correct
+                            if (sample || withContext(Dispatchers.IO) { rateChatKind(turn.kind, correct) }) turn.vote = correct
                             else model.notify("Chưa lưu được phản hồi.")
                         } finally {
                             turn.voting = false
@@ -593,7 +658,10 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
                 }
                 when (turn.vote) {
                     true -> Muted("Cảm ơn bạn!", small = true)
-                    false -> Muted("Bạn có thể sửa bằng cách nhắn “Ý mình là…”", small = true)
+                    false -> {
+                        if (revise != null) LButton("Sửa câu hỏi", revise, kind = Kind.Quiet)
+                        Muted("Bạn có thể sửa bằng cách nhắn “Ý mình là…”", small = true)
+                    }
                     null -> Row {
                         LButton("Đúng", { rate(true) }, enabled = !turn.voting, kind = Kind.Quiet)
                         LButton("Chưa đúng", { rate(false) }, enabled = !turn.voting, kind = Kind.Quiet)

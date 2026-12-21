@@ -13,14 +13,16 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 22] = [
+const SCENES: [&str; 24] = [
     "today",
     "exams",
     "news",
     "planner-month",
     "subjects",
     "subject",
+    "chat",
     "settings",
+    "settings-dark",
     "mcp",
     "home",
     "detail",
@@ -156,7 +158,17 @@ impl App {
             }
             "subjects" => send(self, Msg::Section(SUBJECTS)),
             "subject" => send(self, Msg::Subjects(subjects::Action::Select(0))),
-            "settings" => send(self, Msg::Settings),
+            "chat" => {
+                use intelligence_ui::{Action, Mode};
+                send(self, Msg::Section(TODAY));
+                send(self, Msg::Insight(Action::Mode(Mode::Ask)));
+                send(self, Msg::Insight(Action::Prompt("Mai học gì?")));
+            }
+            "settings" | "settings-dark" => {
+                self.google_kinds.lessons = true;
+                self.google_kinds.exams = true;
+                send(self, Msg::Settings);
+            }
             "mcp" => {
                 send(self, Msg::Settings);
                 send(self, Msg::AiSettings(mcp_settings::Action::Open));

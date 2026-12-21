@@ -32,7 +32,7 @@ Trong thư mục `apps/desktop`, chạy `cargo run --locked --bin lumus` để m
 
 | Cửa sổ | Ảnh cần kiểm tra |
 | --- | --- |
-| 1100 × 740 | `guide.ppm` hiện mục lục và bài đọc cạnh nhau. Kiểm tra cả 12 chủ đề. Dùng `home.ppm` cho `home-light.png`. Kiểm tra cả `done.ppm`, `settings.ppm` và `inbox.ppm` trước khi xuất ảnh. |
+| 1100 × 740 | `guide.ppm` hiện mục lục và bài đọc cạnh nhau. Kiểm tra cả 12 chủ đề. Dùng `home.ppm` cho `home-light.png`. Kiểm tra cả `chat.ppm`, `settings-dark.ppm`, `done.ppm`, `settings.ppm` và `inbox.ppm` trước khi xuất ảnh. |
 | 640 × 460 | Dùng `guide.ppm` cho `guide-compact.png`. Kiểm tra thanh cuộn và tiêu đề trong `guide-article.ppm` và `guide-article-dark.ppm`. Kiểm tra hàng cuối của `guide-keys.ppm`. |
 
 Chuyển ảnh sang PNG bằng ImageMagick. Ảnh hướng dẫn giữ nguyên khung cửa sổ để thấy vùng cuộn. Ảnh giới thiệu có thể cắt phần trắng thừa.
@@ -177,9 +177,23 @@ Sau khi lưu nháp hoặc nộp thành công, Lumus nhớ lựa chọn cá nhân
 
 Nếu máy không có WebKitGTK 4.1 (Linux) / WebView2 (Windows), bạn đóng cửa sổ đăng nhập, hoặc biểu mẫu phía Courses thay đổi có trường chưa hỗ trợ, Lumus giữ nguyên phương án mở biểu mẫu trên trình duyệt (**Mở trên trình duyệt** / **Mở biểu mẫu nộp bài**). Nếu AI đã chuẩn bị bài, Lumus không tự mở trình duyệt mà hiển thị tên tệp gợi ý và cho bạn sao chép nội dung trước. MCP trả trạng thái `requires_courses` cho các trường hợp chưa mở được trực tiếp. Các bài dùng được API, kể cả HCMUS, giữ nguyên cách nộp.
 
+## Hỏi Lumus và Quét
+
+Bấm **Hỏi Lumus** ở góc dưới bên phải. Bạn có thể chuyển giữa các màn chính và Hộp thư mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới.
+
+**Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
+
+Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Dùng mũi tên để trở về hội thoại. Trợ lý hoạt động độc lập với MCP.
+
+![Khung chat trên Hôm nay](../../docs/chat.png)
+
 ## Google Calendar
 
-1. Mở **Cài đặt → Google Calendar → Kết nối**. Chọn cùng tài khoản Google trên các thiết bị. Lumus xin xem danh sách lịch và quản lý lịch do ứng dụng tạo. Bản desktop cũ cần xác minh lại tài khoản.
+| Giao diện sáng | Giao diện tối |
+| --- | --- |
+| ![Hai nhóm đã chọn](../../docs/settings.png) | ![Dấu tích trên nền xanh](../../docs/settings-dark.png) |
+
+1. Mở **Cài đặt → Google Calendar**. Chọn ít nhất một mục trước khi bấm **Kết nối**. Trên máy tính, bấm trực tiếp từng mục. Nền xanh và dấu tích cho biết mục đang bật. Chọn cùng tài khoản Google trên các thiết bị. Lumus xin xem danh sách lịch và quản lý lịch do ứng dụng tạo. Bản desktop cũ cần xác minh lại tài khoản.
 2. Trên máy đầu tiên, chọn lịch Lumus đã liên kết hoặc **Tạo lịch Lumus mới**. Trên máy thứ hai, chọn **Dùng** đúng lịch có sẵn. So sánh mã lịch nếu tên trùng. Nếu chưa thấy lịch, kết nối lại để tải danh sách. Đừng tạo thêm lịch nếu muốn dùng chung.
 3. Trong mục **Google Calendar**, bật tắt riêng **Lịch học**, **Lịch thi**, **Hạn nộp** và **Việc riêng** theo nhu cầu (tắt **Lịch học** nếu bạn tự tạo lịch học thủ công trên Google). Khi tạo sự kiện trong Google Calendar, chọn **Lumus** ở mục lịch trước khi lưu. Sự kiện trên lịch mặc định và các lịch khác sẽ không xuất hiện trong Lumus.
 4. Mở **Hôm nay** hoặc lịch tuần/tháng để xem sự kiện và nguồn. Có thể thêm, sửa và xoá sự kiện trong lịch Lumus. Để sửa cả chuỗi lặp, mở bản gốc trên Google.

@@ -434,6 +434,20 @@ impl Post {
     pub(super) fn change_source(&self) -> (&str, &str, &str, NaiveDate) {
         (&self.title, &self.source, &self.link, self.date)
     }
+    pub(crate) fn chat_text(&self) -> String {
+        // The combined tuition/scholarship label cannot establish which topic a post covers.
+        let topic = if self.topic == TOPICS[1] {
+            ""
+        } else {
+            self.topic
+        };
+        let body = if self.body.is_empty() {
+            &self.source
+        } else {
+            &self.body
+        };
+        format!("{}\n{} {} {}", self.title, topic, body, self.files)
+    }
     fn classify(&mut self) {
         if self.topic == "Tin chung" {
             self.tags.push(' ');
@@ -766,6 +780,18 @@ impl State {
         }
     }
 
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn chat_posts(&self) -> impl Iterator<Item = &Post> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.posts
+            .iter()
+            .chain(&self.saved)
+            .filter(move |p| !self.ignored.contains(&p.link) && seen.insert(&p.link))
+    }
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn chat_error(&self) -> bool {
+        self.error.is_some()
+    }
     pub(super) fn reset_scroll(&mut self) {
         self.shown_limit = NEWS_PAGE_SIZE;
         #[cfg(not(lumus_mobile))]
@@ -858,6 +884,23 @@ impl State {
 
 #[cfg(not(lumus_mobile))]
 impl App {
+    pub(super) fn prepare_chat_news(&mut self) -> Option<Task<Msg>> {
+        if self.preview || !self.news.posts.is_empty() {
+            return None;
+        }
+        if self.news.loading {
+            return Some(Task::none());
+        }
+        if self.news.batches != 0 {
+            return None;
+        }
+        self.news.posts = cached();
+        self.news.posts_rev = self.news.posts_rev.wrapping_add(1);
+        if !self.news.posts.is_empty() {
+            return None;
+        }
+        Some(self.news_action(Action::Refresh))
+    }
     pub(super) fn start_news(&mut self) -> Task<Msg> {
         if self.section != NEWS || self.page != Page::Agenda || !self.ready() || self.preview {
             return Task::none();
@@ -1154,7 +1197,7 @@ impl App {
                 {
                     self.animate(Change::Rows(first));
                 }
-                return self.start_news();
+                return Task::batch([self.start_news(), self.resume_news_question()]);
             }
             Action::Intake(generation, result) => {
                 if generation == state.generation {
@@ -1950,6 +1993,23 @@ mod tests {
             pdf_link(&html.replace("https://hcmus.edu.vn", "https://hcmus.edu.vn.example.org"))
                 .is_none()
         );
+    }
+    #[test]
+    fn chat_news_uses_saved_articles_once_and_respects_ignored_links() {
+        let mut state = State::default();
+        let mut post = parse(SAMPLE).unwrap().remove(0);
+        post.title = "Thông báo".into();
+        post.body = "hoc bong toan phan".into();
+        let mut saved = post.clone();
+        saved.link.push_str("saved/");
+        state.posts.push(post.clone());
+        state.saved = vec![post.clone(), saved.clone()];
+        assert_eq!(state.chat_posts().count(), 2);
+        state.ignored.insert(post.link);
+        let results = state.chat_posts().collect::<Vec<_>>();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].link, saved.link);
+        assert!(results[0].chat_text().contains("hoc bong toan phan"));
     }
     #[test]
     fn cached_text_drives_topics_keywords_and_ranking() {

@@ -1265,16 +1265,39 @@ mod desktop {
             ];
             let choice = |title: &'static str, on: bool, key: &str| {
                 let msg = || Msg::Google(Action::Command(format!("kind:{key}")));
-                p.btn(
-                    label(title, 13, if on { p.blue } else { p.muted })
-                        .center()
-                        .width(Fill),
-                    msg(),
-                    if on { p.sky } else { p.next },
-                )
-                .on_press_maybe((!self.google_busy).then(msg))
-                .padding([6, 2])
-                .width(Fill)
+                let content = if on {
+                    row![
+                        icon("tick", 14, p.paper),
+                        label(title, 13, p.paper).font(BOLD)
+                    ]
+                    .spacing(3)
+                    .align_y(Center)
+                } else {
+                    row![label(title, 13, p.ink)]
+                };
+                button(container(content).center_x(Fill))
+                    .on_press_maybe((!self.google_busy).then(msg))
+                    .padding([6, 2])
+                    .width(Fill)
+                    .style(move |_, status| {
+                        let bg = if on { p.blue } else { p.paper };
+                        let fg = if on { p.ink } else { p.blue };
+                        let fill = match status {
+                            button::Status::Hovered => mix(bg, fg, 0.08),
+                            button::Status::Pressed => mix(bg, fg, 0.16),
+                            button::Status::Disabled => mix(bg, p.paper, 0.25),
+                            _ => bg,
+                        };
+                        button::Style {
+                            background: Some(fill.into()),
+                            border: border::rounded(8).width(1).color(if on {
+                                fill
+                            } else {
+                                p.muted
+                            }),
+                            ..Default::default()
+                        }
+                    })
             };
             group_rows.push(
                 container(

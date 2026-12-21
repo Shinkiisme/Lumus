@@ -28,10 +28,12 @@ App chạy trực tiếp trên thiết bị của sinh viên, đăng nhập Cour
 
 ## Capabilities and Constraints
 
+- **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán. Có thể lọc theo ngày đăng, hỏi tiếp và chọn kết quả theo số.
+
 - Hỏi Lumus, Quét ảnh và văn bản, gợi ý việc từ thông báo, đề xuất đổi lịch và kiểm tra yêu cầu bài nộp có sẵn trên Desktop và Android. Lõi Rust nhúng gói mô hình Edge AI (~5,48 MiB) kiểm tra bằng SHA-256, luôn bật và tự lùi về quy tắc nếu gặp lỗi. Ảnh do người dùng chọn được nhận dạng tại thiết bị. Không có dữ liệu câu hỏi hay ảnh nào rời khỏi máy, và các thao tác này độc lập với MCP.
 
 - Hôm nay, Deadline, Lịch tuần/tháng, Lịch thi, Tin trường, Môn học và tài liệu, Nộp bài, Nhắc hạn, Portal HCMUS (riêng Chương trình Đề án khoa CNTT lấy lịch học từ Portal CTĐA và đối chiếu PDF của khoa), Google Calendar (đồng bộ hai chiều trong lịch Lumus kèm công tắc từng loại sự kiện), Kết nối AI qua MCP (mặc định tắt, chỉ trên máy tính), Góp ý.
-- Google Calendar xác minh tài khoản, đọc danh sách lịch và quản lý sự kiện trong lịch do ứng dụng tạo. Chỉ tải sự kiện từ lịch Lumus đã liên kết. Android dùng Dịch vụ Google Play, desktop lưu mã làm mới trong kho khoá hệ điều hành.
+- Cả hai nền tảng yêu cầu chọn ít nhất một nhóm trước khi kết nối hoặc đồng bộ Google Calendar. Google Calendar xác minh tài khoản, đọc danh sách lịch và quản lý sự kiện trong lịch do ứng dụng tạo. Chỉ tải sự kiện từ lịch Lumus đã liên kết. Android dùng Dịch vụ Google Play, desktop lưu mã làm mới trong kho khoá hệ điều hành.
 - Không có máy chủ Lumus, không phân tích, không quảng cáo. Góp ý đi qua Google Forms khi người dùng bấm Gửi. Kiểm tra bản mới là yêu cầu công khai tới GitHub.
 - Giấy phép Apache 2.0, tác giả Shinkii. Không phải sản phẩm chính thức của HCMUS.
 - Bộ cài máy tính chưa ký số (SmartScreen, Gatekeeper sẽ cảnh báo); bản Android phát hành trực tiếp dạng APK (chưa lên Google Play).

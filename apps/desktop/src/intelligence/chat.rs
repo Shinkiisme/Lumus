@@ -143,6 +143,29 @@ pub(crate) fn reply(
     time: &str,
     follow: bool,
 ) -> String {
+    if count == 0 && matches!(kind, "news" | "inbox") {
+        return if kind == "news" {
+            "Mình chưa tìm thấy tin phù hợp trong các bài đã tải và tin đã lưu."
+        } else {
+            "Mình chưa tìm thấy thông báo phù hợp trong Hộp thư."
+        }
+        .into();
+    }
+    if count > 0 {
+        match kind {
+            "done" => {
+                return format!(
+                    "Bạn đã đánh dấu xong {count} mục. Trạng thái nộp trên Courses được kiểm tra riêng."
+                );
+            }
+            "personal" => return format!("Mình tìm thấy {count} việc cá nhân."),
+            "schedule" => {
+                return format!("Mình tìm thấy {count} buổi học và ca thi trong lịch đã lưu.");
+            }
+            "inbox" => return format!("Có {count} thông báo phù hợp trong Hộp thư."),
+            _ => {}
+        }
+    }
     if kind == "ambiguous" {
         return "Có nhiều bài trùng số Lab. Bạn chọn môn nào? Gõ tên môn hoặc số thứ tự nhé."
             .into();
@@ -211,9 +234,16 @@ impl Plan {
 fn ordinal(t: &str) -> Option<(u32, &str)> {
     static SELECT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"^(?:(?:cai|bai|muc|mon|buoi|ca|tin) )?(?:(?:thu|so) )?(dau tien|dau|nhat|hai|ba|tu|nam|[0-9]{1,6})(?: ((?:can |phai )?nop (?:nhung |file |tep )?gi|yeu cau gi|khi nao(?: den han| nop)?|may gio(?: nop)?|(?:han |han nop |nop )luc nao|han bao gio|o dau|thi sao))?$"
+        r"^(?:(?:cai|bai|muc|mon|buoi|ca|tin) )?(?:(?:thu|so) )?(dau tien|dau|nhat|hai|ba|tu|nam|[0-9]{1,6})(?: ((?:can |phai )?nop (?:nhung |file |tep )?gi|yeu cau gi|khi nao(?: den han| nop)?|may gio(?: nop)?|(?:han |han nop |nop )luc nao|han bao gio|o dau|thi sao|con (?:han )?bao lau|(?:da )?nop chua|noi dung|mo ta))?$"
     ).unwrap()
     });
+    if t.starts_with("thu ") {
+        return None;
+    }
+    let t = ["the con ", "vay con ", "the ", "con ", "vay "]
+        .iter()
+        .find_map(|prefix| t.strip_prefix(prefix))
+        .unwrap_or(t);
     if t.starts_with("thu ") {
         return None;
     }
@@ -232,12 +262,17 @@ fn ordinal(t: &str) -> Option<(u32, &str)> {
 // If the user corrects a selection after opening a row, use the most
 // recent numbered list, not the one-row answer that replaced it.
 pub(crate) fn reselect(text: &str) -> bool {
-    personal::correction(&normalize(text), "open").is_some_and(|s| ordinal(&s).is_some())
+    let t = query::query_text(text);
+    let correction = personal::correction(&t, "open");
+    ordinal(correction.as_deref().unwrap_or(&t)).is_some()
 }
 
 // "Mấy giờ nộp?" and "Nộp file gì?" both mention submission.
 // Only the second requests the assignment checklist.
 fn selection_kind<'a>(request: &str, previous: &'a str) -> &'a str {
+    if let Some(kind) = dialogue::reference(request) {
+        return kind;
+    }
     if any(
         request,
         &["nop gi", "nop nhung gi", "nop file", "nop tep", "yeu cau"],
@@ -259,17 +294,51 @@ fn base(kind: &str) -> &'static str {
         "group" => "Bài nhóm",
         "submitted" => "Bài đã nộp",
         "requirements" => "Cần nộp những gì",
+        "status" => "Trạng thái nộp bài",
+        "countdown" => "Deadline còn bao lâu",
+        "content" => "Nội dung bài",
         "news" => "Tin trường",
+        "search" => "Tìm mọi nơi",
+        "inbox" => "Hộp thư",
+        "personal" => "Việc cá nhân",
+        "done" => "Bài đã xong",
+        "schedule" => "Lịch học và thi",
+        "free" => "Có rảnh không",
         _ => "Bài chưa nộp",
     }
 }
 
 fn date_change(t: &str) -> Option<&str> {
-    let date = ["the con ", "vay con ", "con ", "chuyen sang "]
+    // Only a complete time expression may replace the previous window.
+    // Strip discourse particles here, before "thì" can become an exam cue.
+    let t = [" nhi", " nhe", " vay", " a", " ha"]
         .iter()
-        .find_map(|prefix| t.strip_prefix(prefix))
+        .find_map(|x| t.strip_suffix(x))
         .unwrap_or(t);
+    let t = [" thi sao", " thi the nao", " the nao", " sao"]
+        .iter()
+        .find_map(|x| t.strip_suffix(x))
+        .unwrap_or(t);
+    let date = [
+        "the con ",
+        "vay con ",
+        "con ",
+        "chuyen sang ",
+        "vay ",
+        "the ",
+    ]
+    .iter()
+    .find_map(|prefix| t.strip_prefix(prefix))
+    .unwrap_or(t);
     let date = if date == "ngay mot" { "ngay kia" } else { date };
+    static SPECIFIC_DATE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+        r"^(?:(?:ngay )?\d{1,2}/\d{1,2}(?:/\d{2,4})?|(?:thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn) tuan (?:nay|sau|toi|truoc))$"
+    ).unwrap()
+    });
+    if SPECIFIC_DATE.is_match(date) {
+        return Some(date);
+    }
     matches!(
         date,
         "t2" | "t3"
@@ -297,6 +366,10 @@ fn date_change(t: &str) -> Option<&str> {
             | "thu bay"
             | "chu nhat"
             | "hom nay"
+            | "hom qua"
+            | "hom kia"
+            | "tuan truoc"
+            | "cuoi tuan truoc"
             | "mai"
             | "ngay mai"
             | "ngay kia"
@@ -308,6 +381,170 @@ fn date_change(t: &str) -> Option<&str> {
             | "toi mai"
     )
     .then_some(date)
+}
+
+// Date-only turns inherit the last search, never the list of links (it can
+// be empty or incomplete). Keep the topic through repeated changes of week.
+pub(crate) fn contextual_query(text: &str, previous: &str, prior_query: &str) -> String {
+    if !matches!(
+        previous,
+        "news"
+            | "inbox"
+            | "search"
+            | "open"
+            | "draft"
+            | "submitted"
+            | "group"
+            | "requirements"
+            | "status"
+            | "content"
+            | "countdown"
+            | "personal"
+    ) || prior_query.is_empty()
+    {
+        return text.to_owned();
+    }
+    let current = query::query_text(text);
+    let current = personal::correction(&current, previous).unwrap_or(current);
+    let Some(date) = date_change(&current) else {
+        return text.to_owned();
+    };
+    static DATE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+        r"\b(?:(?:sang|chieu|toi|trua) (?:nay|mai)|(?:cuoi )?tuan (?:nay|sau|toi|truoc)|cuoi tuan|hom (?:nay|qua|kia)|(?:ngay )?(?:mai|kia)|thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b"
+    ).unwrap()
+    });
+    let prior = query::query_text(prior_query);
+    if !matches!(previous, "news" | "inbox" | "search")
+        && !any(
+            &prior,
+            &[
+                "lab",
+                "nhom",
+                "nhap",
+                "qua han",
+                "con han",
+                "chua nop",
+                "viec ca nhan",
+                "da nop",
+            ],
+        )
+    {
+        return text.to_owned();
+    }
+    format!(
+        "{} {date}",
+        DATE.replace_all(&prior, " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    )
+}
+
+// A bare Lab number can complete a pending request. A new sentence
+// always goes through normal planning with its own subject and date.
+fn clarification(text: &str, pending: &str) -> Option<String> {
+    if pending.is_empty() {
+        return None;
+    }
+    let prior = query::query_text(pending);
+    let response = query::query_text(text);
+    if query::conflicting_due(&prior)
+        && matches!(
+            response.as_str(),
+            "qua han" | "con han" | "da qua han" | "van con han"
+        )
+    {
+        return Some(query::resolve_due(&prior, &response));
+    }
+    if query::LAB_NUMBER.find(&response)?.as_str() != response {
+        return None;
+    }
+    if dialogue::reference(&prior) == Some("status") {
+        return Some(format!("{response} nộp chưa"));
+    }
+    // Retain course and time qualifiers outside a coordinated list.
+    static PAIR: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\blab\s*(?:so\s*)?[-#:]?\s*\d+ (?:va|hay|hoac) lab\s*(?:so\s*)?[-#:]?\s*\d+\b")
+            .unwrap()
+    });
+    if PAIR.is_match(&prior) && dialogue::frame(&prior).is_some() {
+        return Some(PAIR.replace(&prior, response.as_str()).into_owned());
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan_turn(
+    text: &str,
+    previous: &str,
+    prior_query: &str,
+    courses: &[String],
+    pending: &str,
+    focus: &str,
+    sample: bool,
+    catalog: &Catalog,
+) -> Plan {
+    // Do not turn an unbound yes/no question into a list of submissions.
+    if courses.is_empty()
+        && focus.is_empty()
+        && dialogue::reference(&query::query_text(text)) == Some("status")
+    {
+        return Plan {
+            prompt: "Bạn muốn kiểm tra bài nào? Nhắn tên bài hoặc số Lab nhé.".into(),
+            ..Plan::default()
+        };
+    }
+    let contextual = clarification(text, pending)
+        .unwrap_or_else(|| contextual_query(text, previous, prior_query));
+    let mut plan = catalogued(
+        &contextual,
+        previous,
+        courses,
+        pending,
+        focus,
+        sample,
+        catalog,
+    );
+    if plan.prompt.is_empty() && plan.pick.is_none() && !plan.follow && plan.kind != "unsupported" {
+        let q = query::query_text(&plan.query);
+        if matches!(plan.kind.as_str(), "open" | "draft" | "group" | "personal")
+            && query::conflicting_due(&q)
+        {
+            plan.prompt = "Bạn muốn xem các bài đã quá hạn hay các bài vẫn còn hạn?".into();
+        } else if matches!(
+            plan.kind.as_str(),
+            "status" | "requirements" | "content" | "countdown"
+        ) && query::LAB_NUMBER.find_iter(&q).nth(1).is_some()
+        {
+            plan.prompt = "Có nhiều số Lab trong câu hỏi. Bạn muốn kiểm tra Lab nào trước?".into();
+        }
+    }
+    if contextual != text && plan.course.is_empty() && plan.kind == previous {
+        plan.course = focus.into();
+    }
+    plan
+}
+
+pub(crate) fn source_note(text: &str, kind: &str, count: usize, note: String) -> String {
+    let t = query::query_text(text);
+    if kind == "news" && any(&t, &["con han", "het han", "han nop", "con dang ky"]) {
+        return format!(
+            "{note} Mình chưa xác minh được hạn đăng ký. Bạn xem ngày hết hạn trong tin gốc nhé."
+        );
+    }
+    if count == 0 {
+        return note;
+    }
+    let reason = match kind {
+        "news" => "Tin trường · Tiêu đề và nội dung đã tải",
+        "open" | "group" | "draft" | "personal" => match query::due_reason(&t) {
+            Some(reason) => reason,
+            None => return note,
+        },
+        _ => return note,
+    };
+    format!("{note}\n{reason}")
 }
 
 // Positions are in display order, never the order of a set of source IDs.
@@ -327,6 +564,15 @@ pub(crate) fn plan(
         query: text.to_owned(),
         ..Plan::default()
     };
+    if matches!(
+        t,
+        "bai nao can lam truoc" | "uu tien bai nao" | "bai nao gap nhat" | "bai nao gap hon"
+    ) && courses.is_empty()
+    {
+        p.kind = "open".into();
+        p.query = "Deadline gần nhất".into();
+        return p;
+    }
     let greeting = match t {
         "hi" | "hello" | "alo" | "chao" | "xin chao" | "chao lumus" | "lumus oi" => {
             "Chào bạn! Bạn muốn xem lịch học, lịch thi hay bài cần nộp?"
@@ -340,7 +586,18 @@ pub(crate) fn plan(
         p.prompt = greeting.into();
         return p;
     }
-    if !matches!(previous, "" | "unsupported" | "free")
+    if any(t, &["khong hoc mon nao", "khong thi mon nao"]) {
+        p.prompt="Bạn muốn xem những môn có lịch hay tìm khoảng giờ rảnh? Mình chưa thể xác định môn nào không có lịch.".into();
+        return p;
+    }
+    if matches!(
+        t,
+        "tim moi noi" | "tim trong tat ca cac nguon" | "tim tat ca nguon"
+    ) {
+        p.prompt = "Bạn muốn tìm gì? Ví dụ “Tìm mọi nơi học bổng ASEAN”.".into();
+        return p;
+    }
+    if !matches!(previous, "" | "unsupported")
         && let Some(date) = date_change(t)
     {
         p.query = format!("{} {date}", base(previous));
@@ -353,6 +610,17 @@ pub(crate) fn plan(
         p.prompt = "Danh sách vừa rồi trống. Bạn thử hỏi sang ngày khác nhé.".into();
         return p;
     }
+    if courses.is_empty()
+        && focus.is_empty()
+        && (matches!(
+            dialogue::reference(t),
+            Some("status" | "countdown" | "content")
+        ) || (dialogue::reference(t).is_some()
+            && any(t, &["cai do", "bai do", "bai nay", "bai ay", "no"])))
+    {
+        p.prompt = "Bạn đang hỏi bài nào? Cho mình tên môn hoặc tên bài nhé.".into();
+        return p;
+    }
     let mut forced = None;
     if !courses.is_empty() || !focus.is_empty() {
         let mut choices = Vec::new();
@@ -362,7 +630,17 @@ pub(crate) fn plan(
             }
         }
         let selected = ordinal(t);
-        let schedule = matches!(previous, "lessons" | "exams");
+        let schedule = matches!(previous, "lessons" | "exams" | "schedule");
+        let task_ref = dialogue::reference(t);
+        if task_ref.is_some()
+            && matches!(
+                previous,
+                "lessons" | "exams" | "news" | "inbox" | "schedule" | "search" | "free"
+            )
+        {
+            p.prompt = "Bạn đang hỏi bài tập nào? Nhắn tên môn và tên bài giúp mình nhé.".into();
+            return p;
+        }
         let mut request = t.to_owned();
         let pending_query = query::query_text(pending);
         // An explicit reply like "CSDL á" may select a previous item, but
@@ -471,7 +749,8 @@ pub(crate) fn plan(
                 tail
             };
             forced = Some(selection_kind(request, previous));
-        } else if (schedule && matches!(t, "phong nao" | "phong may" | "luc may gio"))
+        } else if task_ref.is_some()
+            || (schedule && matches!(t, "phong nao" | "phong may" | "luc may gio"))
             || matches!(
                 t,
                 "can nop gi nua"
@@ -516,11 +795,19 @@ pub(crate) fn plan(
             forced = Some(selection_kind(t, previous));
         } else if courses.len() > 1
             && asks_requirements(text)
-            && !matches!(previous, "lessons" | "exams" | "news")
+            && !matches!(
+                previous,
+                "lessons" | "exams" | "news" | "schedule" | "inbox" | "free" | "search"
+            )
         {
             p.prompt = "Bạn cần xem yêu cầu bài nào? Chọn tên môn hoặc số thứ tự nhé.".into();
             return p;
-        } else if is_follow_up(text) && !matches!(previous, "lessons" | "exams" | "news") {
+        } else if is_follow_up(text)
+            && !matches!(
+                previous,
+                "lessons" | "exams" | "news" | "schedule" | "inbox" | "free" | "search"
+            )
+        {
             p.follow = true;
             p.course = focus.to_owned();
             forced = Some(if asks_requirements(text) {
@@ -535,9 +822,14 @@ pub(crate) fn plan(
         }
     }
     if p.pick.is_some()
-        && matches!(previous, "lessons" | "exams" | "news")
-        && (forced == Some("requirements")
-            || ordinal(t).is_some_and(|(_, tail)| any(tail, &["nop", "han"])))
+        && matches!(
+            previous,
+            "lessons" | "exams" | "news" | "schedule" | "inbox" | "free" | "search"
+        )
+        && (matches!(
+            forced,
+            Some("requirements" | "countdown" | "status" | "content")
+        ) || ordinal(t).is_some_and(|(_, tail)| any(tail, &["nop", "han"])))
     {
         p.pick = None;
         p.prompt = "Bạn cho mình tên bài hoặc số Lab cần kiểm tra nhé.".into();
@@ -569,6 +861,47 @@ pub(crate) fn same_record(before: &Fact, current: &Fact) -> bool {
         && before.text.lines().next() == current.text.lines().next()
 }
 
+// Compare with unfiltered records too. A "pending only" or time filter can
+// otherwise hide a conflicting copy and make an answer look definitive.
+pub(crate) fn review_answer(kind: &str, facts: &[Fact], hits: &[usize]) -> Option<String> {
+    if hits.iter().any(|&i| i >= facts.len()) {
+        return Some("Danh sách đã thay đổi. Bạn tra lại trước khi chọn nhé.".into());
+    }
+    let selected = hits.iter().map(|&i| &facts[i]);
+    let available = facts.iter().any(|f| relevant(kind, &f.kind));
+    if hits.is_empty()
+        || !matches!(
+            kind,
+            "open"
+                | "submitted"
+                | "draft"
+                | "group"
+                | "status"
+                | "countdown"
+                | "content"
+                | "requirements"
+        )
+    {
+        return evidence_note(kind, available, selected);
+    }
+    let identities: std::collections::HashSet<_> = selected.filter_map(task_identity).collect();
+    evidence_note(
+        kind,
+        available,
+        facts
+            .iter()
+            .filter(|f| task_identity(f).is_some_and(|key| identities.contains(&key))),
+    )
+}
+
+fn task_identity(f: &Fact) -> Option<(&str, &str)> {
+    matches!(
+        f.kind.as_str(),
+        "open" | "submitted" | "draft" | "done" | "unknown"
+    )
+    .then_some((f.text.lines().next()?, f.date.as_str()))
+}
+
 // A local cache with no relevant rows cannot prove the user is free.
 // Never merge two incompatible versions of what looks like the same item.
 pub(crate) fn evidence_note<'a>(
@@ -578,6 +911,27 @@ pub(crate) fn evidence_note<'a>(
 ) -> Option<String> {
     if kind == "unsupported" || kind == "free" {
         return None;
+    }
+    if !available && kind == "search" {
+        return Some("Chưa có dữ liệu để tra trong các nguồn trên máy.".into());
+    }
+    if !available && kind == "done" {
+        return Some("Mình chưa thấy mục nào được đánh dấu xong. Bạn có thể hỏi riêng các bài đã nộp trên Courses.".into());
+    }
+    if !available && matches!(kind, "lessons" | "schedule") {
+        return Some("Mình chưa thấy lịch phù hợp trong khoảng này. Bạn kiểm tra thời khóa biểu đã đồng bộ nhé.".into());
+    }
+    if !available && kind == "news" {
+        return Some(
+            "Chưa có tin hiển thị. Mở Tin trường để kiểm tra nguồn tin và các mục đã ẩn nhé."
+                .into(),
+        );
+    }
+    if !available && kind == "inbox" {
+        return Some("Hộp thư chưa có thông báo để tra cứu.".into());
+    }
+    if !available && kind == "personal" {
+        return Some("Mình chưa thấy việc cá nhân nào trong danh sách.".into());
     }
     if !available && kind == "exams" {
         return Some("Mình chưa thấy ca thi sắp tới phù hợp. Bạn mở Lịch thi để kiểm tra lớp và các mục đã ẩn nhé.".into());
@@ -602,7 +956,7 @@ pub(crate) fn evidence_note<'a>(
                     room.to_owned(),
                 )
             }
-            "open" | "draft" | "submitted" => (
+            "open" | "draft" | "submitted" | "unknown" | "done" => (
                 (title.to_owned(), f.date.clone(), String::new()),
                 format!("{} {}", f.kind, f.time),
             ),
@@ -621,7 +975,10 @@ pub(crate) fn relevant(kind: &str, record: &str) -> bool {
     match kind {
         "lessons" => record == "lesson",
         "exams" => record == "exam",
-        "news" => record == "news",
+        "search" => true,
+        "news" | "inbox" | "personal" => record == kind,
+        "done" => matches!(record, "done" | "personal_done"),
+        "schedule" => matches!(record, "lesson" | "exam"),
         _ => matches!(
             record,
             "open" | "submitted" | "draft" | "personal" | "done" | "unknown"

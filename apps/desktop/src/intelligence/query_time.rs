@@ -290,6 +290,11 @@ impl Window {
         })
     }
 
+    pub(super) fn bounds(&self) -> Option<(NaiveDate, u32)> {
+        let range = self.days.as_ref()?;
+        let days = (*range.end() - *range.start()).num_days() + 1;
+        Some((*range.start(), days.clamp(1, 366) as u32))
+    }
     pub(super) fn dated(&self) -> bool {
         self.days.is_some()
     }

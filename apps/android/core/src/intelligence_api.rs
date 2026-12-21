@@ -53,13 +53,20 @@ pub fn query_kind(text: String) -> String {
     intelligence::query_kind(&text)
 }
 
+// Keep date-only callers compatible. Chat passes the local minute for deadline comparisons.
+fn local_clock(value: &str) -> Option<chrono::NaiveDateTime> {
+    chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M")
+        .ok()
+        .or_else(|| value.parse::<NaiveDate>().ok()?.and_hms_opt(0, 0, 0))
+}
+
 #[uniffi::export]
 pub fn ask_lumus(text: String, today: String, facts: Vec<StudyFact>) -> Vec<u32> {
-    let Ok(day) = today.parse::<NaiveDate>() else {
+    let Some(now) = local_clock(&today) else {
         return vec![];
     };
     let rows = study_rows(facts);
-    intelligence::ask(&text, day, &rows)
+    intelligence::ask_at(&text, now, &rows)
         .into_iter()
         .filter_map(|i| u32::try_from(i).ok())
         .collect()
@@ -181,11 +188,31 @@ fn study_rows(facts: Vec<StudyFact>) -> Vec<Fact> {
 }
 
 #[uniffi::export]
+pub fn contextual_question(text: String, previous: String, prior_query: String) -> String {
+    intelligence::chat::contextual_query(&text, &previous, &prior_query)
+}
+
+#[derive(uniffi::Record)]
+pub struct LessonWindow {
+    pub from: String,
+    pub days: u32,
+}
+
+#[uniffi::export]
+pub fn chat_lesson_window(text: String, today: String) -> Option<LessonWindow> {
+    let (first, days) = intelligence::lesson_window(&text, today.parse().ok()?);
+    Some(LessonWindow {
+        from: first.to_string(),
+        days,
+    })
+}
+
+#[uniffi::export]
 pub fn availability_summary(text: String, today: String, facts: Vec<StudyFact>) -> String {
-    let Ok(day) = today.parse::<NaiveDate>() else {
+    let Some(now) = local_clock(&today) else {
         return String::new();
     };
-    intelligence::availability(&text, day, &study_rows(facts))
+    intelligence::availability_at(&text, now, &study_rows(facts))
 }
 
 #[derive(uniffi::Record)]
@@ -232,7 +259,12 @@ pub fn reselect_chat(text: String) -> bool {
 
 #[uniffi::export]
 pub fn rate_chat(correct: bool) -> bool {
-    crate::decisions::vote(correct)
+    crate::decisions::vote("", correct)
+}
+
+#[uniffi::export]
+pub fn rate_chat_kind(kind: String, correct: bool) -> bool {
+    crate::decisions::vote(&kind, correct)
 }
 
 impl From<intelligence::chat::Plan> for ChatPlan {
@@ -267,7 +299,8 @@ pub fn chat_reply(
     } else {
         &kind
     };
-    intelligence::chat::reply(kind, n, &course, &date, &time, follow)
+    let note = intelligence::chat::reply(kind, n, &course, &date, &time, follow);
+    intelligence::chat::source_note(&query, kind, n, note)
 }
 
 #[uniffi::export]
@@ -293,6 +326,34 @@ pub fn study_chat(
     codes: std::collections::HashMap<String, String>,
     exams: std::collections::HashMap<String, String>,
 ) -> ChatPlan {
+    study_chat_turn(
+        text,
+        previous,
+        String::new(),
+        courses,
+        pending,
+        focus,
+        sample,
+        names,
+        codes,
+        exams,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+#[uniffi::export]
+pub fn study_chat_turn(
+    text: String,
+    previous: String,
+    prior_query: String,
+    courses: Vec<String>,
+    pending: String,
+    focus: String,
+    sample: bool,
+    names: Vec<String>,
+    codes: std::collections::HashMap<String, String>,
+    exams: std::collections::HashMap<String, String>,
+) -> ChatPlan {
     let mut catalog = intelligence::chat::Catalog::default();
     for name in names {
         catalog.add(&name, "");
@@ -306,8 +367,15 @@ pub fn study_chat(
     for (slot, name) in exams {
         catalog.add_exam(&slot, &name);
     }
-    let mut plan = intelligence::chat::catalogued(
-        &text, &previous, &courses, &pending, &focus, sample, &catalog,
+    let mut plan = intelligence::chat::plan_turn(
+        &text,
+        &previous,
+        &prior_query,
+        &courses,
+        &pending,
+        &focus,
+        sample,
+        &catalog,
     );
     let course_names = catalog.course_names(&mut plan, &text);
     let exam_keys = catalog.exam_keys(&mut plan, &text);
@@ -316,6 +384,12 @@ pub fn study_chat(
         exam_keys,
         ..plan.into()
     }
+}
+
+#[uniffi::export]
+pub fn review_chat_answer(kind: String, facts: Vec<StudyFact>, hits: Vec<u32>) -> Option<String> {
+    let indices = hits.into_iter().map(|n| n as usize).collect::<Vec<_>>();
+    intelligence::chat::review_answer(&kind, &study_rows(facts), &indices)
 }
 
 #[uniffi::export]
@@ -398,4 +472,61 @@ fn chat_exposes_course_aliases_for_android_filters() {
         p.course_names,
         ["Kỹ thuật đo lường", "Kỹ thuật đo lường - 24TN"]
     );
+}
+
+#[test]
+fn chat_api_accepts_legacy_dates_and_checks_local_deadline_minute() {
+    let row = || StudyFact {
+        kind: "open".into(),
+        text: "Lab".into(),
+        date: "2026-12-21".into(),
+        time: "12:00".into(),
+    };
+    assert_eq!(
+        ask_lumus(
+            "Còn bài nào chưa nộp?".into(),
+            "2026-12-21".into(),
+            vec![row()]
+        ),
+        vec![0]
+    );
+    assert!(ask_lumus("Bài quá hạn".into(), "2026-12-21T12:00".into(), vec![row()]).is_empty());
+    assert_eq!(
+        ask_lumus("Bài quá hạn".into(), "2026-12-21T12:01".into(), vec![row()]),
+        vec![0]
+    );
+    let range = chat_lesson_window("Hôm qua học gì?".into(), "2026-12-21".into()).unwrap();
+    assert_eq!((range.from, range.days), ("2026-12-20".to_owned(), 1));
+}
+
+// Only the first row is needed for a single-result reply. Conflict checks
+// run before calling this, using the full matched set.
+#[uniffi::export]
+pub fn grounded_reply(
+    kind: String,
+    query: String,
+    count: u32,
+    first: StudyFact,
+    now: String,
+) -> Option<String> {
+    let now = local_clock(&now)?;
+    if intelligence::chat::ambiguous(&query, count as usize) {
+        return None;
+    }
+    let f = Fact {
+        kind: first.kind,
+        text: first.text,
+        date: first.date,
+        time: first.time,
+    };
+    intelligence::dialogue::specific_reply(&kind, &query, count as usize, &f, now)
+        .map(|note| intelligence::chat::source_note(&query, &kind, count as usize, note))
+}
+#[uniffi::export]
+pub fn chat_source_label(kind: String) -> String {
+    intelligence::dialogue::source_label(&kind).into()
+}
+#[uniffi::export]
+pub fn chat_freshness(kind: String, age_minutes: i64) -> Option<String> {
+    intelligence::dialogue::freshness(&kind, Some(age_minutes)).map(str::to_owned)
 }

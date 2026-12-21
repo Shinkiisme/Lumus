@@ -89,6 +89,8 @@ Lumus adopts Porcelain Deck's lifted card craft, crisp 1dp hairlines, generous b
     - Light: `#1D5FBF`, `#0D8A6A`, `#7048C6`, `#B86B00`, `#0284A8`, `#B03A7E`, `#4F8419`, `#3F51B5`, `#B4532A`, `#3B7A8C`
     - Dark: `#7EB4FF`, `#5AD6B2`, `#B69BFF`, `#F2B65E`, `#5CCBE8`, `#EA8FC4`, `#9ED16B`, `#92A0F8`, `#E89C78`, `#83BFD0`
 - **Product IA & Android Ergonomics**:
+  - Open Hỏi Lumus from Hôm nay. Keep Quét and Chat mới in the conversation header.
+  - Use a choice sheet for Google Calendar categories. Each row toggles one switch. Use primary/onPrimary for the checked track and thumb, surface/onSurfaceVariant for the unchecked track and its outline and thumb. Require a selection before connecting.
   - Preserve all 5 bottom navigation tabs (`Hôm nay`, `Deadline`, `Môn học`, `Lịch thi`, `Tin trường`), all top bar actions (Search, Quick Add, Notifications badge, Settings), all secondary screens (`WeekScreen`, `NoticesScreen`, `Reader`, `SubjectScreen`, `DetailScreen`, `SettingsScreen`, `SetupScreen`, `AlertsScreen`, `TaskScreen`, `PortalScreen`, `LoginScreen`, `SubmitSheet`, `GuideContent`), all `tourSpot(...)` targets, and all Google Calendar category toggles.
   - Elevate the bottom bar into a capsule/inset surface with `1.dp` hairline outline, subtle elevation, active cobalt well fill, and proper `navigationBarsPadding()`, giving scrollable content generous bottom clearance (`>= 96.dp`) so items never hide behind it.
   - Keep `Group` cards flat on canvas (`16.dp`–`20.dp` rounded corners, `1.dp` hairline border, zero nested cards), enforce `>= 48.dp` touch targets, and apply matching top and bottom surface-color scroll fades (~`32.dp`) to scrollable lists/screens.

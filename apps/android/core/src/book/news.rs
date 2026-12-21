@@ -14,6 +14,7 @@ pub trait NewsPreview: Send + Sync {
 
 #[derive(uniffi::Record)]
 pub struct NewsPost {
+    pub search_text: String,
     pub title: String,
     pub link: String,
     pub day: i64,
@@ -279,6 +280,7 @@ fn render_list(
             let ignored = ignored_set.contains(&post.link);
             let (cached_hidden, cached_reason) = &meta[idx];
             NewsPost {
+                search_text: post.chat_text(),
                 title: post.title.clone(),
                 link: post.link.clone(),
                 day: unix(post.date.and_time(chrono::NaiveTime::MIN)),

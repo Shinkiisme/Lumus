@@ -1280,7 +1280,7 @@ fn eval_chat() {
         for (i, item) in raw.iter().enumerate() {
             catalog.add(&course(i), item[5].as_str().unwrap_or(""));
         }
-        let mut history: Vec<(String, String, Vec<usize>)> = vec![];
+        let mut history: Vec<(String, String, Vec<usize>, String, bool)> = vec![];
         let mut pending = "";
         let mut result = vec![];
         for q in row["turns"].as_array().unwrap() {
@@ -1289,16 +1289,27 @@ fn eval_chat() {
                 history
                     .iter()
                     .rev()
-                    .find(|h| h.2.len() > 1)
+                    .find(|h| !h.4 || h.2.len() != 1)
+                    .filter(|h| h.2.len() > 1)
                     .or(history.last())
             } else {
                 history.last()
             };
             let (previous, focus, prior_ids) = prior
-                .map(|(k, c, v)| (k.as_str(), c.as_str(), v.as_slice()))
+                .map(|(k, c, v, ..)| (k.as_str(), c.as_str(), v.as_slice()))
                 .unwrap_or(("", "", &[]));
             let courses: Vec<_> = prior_ids.iter().copied().map(course).collect();
-            let mut p = chat::catalogued(text, previous, &courses, pending, focus, true, &catalog);
+            let prior_query = prior.map_or("", |h| h.3.as_str());
+            let mut p = chat::plan_turn(
+                text,
+                previous,
+                prior_query,
+                &courses,
+                pending,
+                focus,
+                true,
+                &catalog,
+            );
             let names = catalog.course_names(&mut p, text);
             if !p.prompt.is_empty() {
                 if pending.is_empty() {
@@ -1339,7 +1350,12 @@ fn eval_chat() {
                 focus = course(i);
             }
             result.push(json!([p.kind, ids]));
-            history.push((p.kind, focus, ids));
+            let query = if p.pick.is_some() {
+                prior_query.to_owned()
+            } else {
+                p.query
+            };
+            history.push((p.kind, focus, ids, query, p.pick.is_some() || p.follow));
         }
         writeln!(out, "{}", json!({"id":row["id"], "steps":result})).unwrap();
     }
@@ -1814,5 +1830,448 @@ fn intent_schedule_references_keep_the_course_and_reject_assignment_time() {
         assert_eq!(chat::plan("2", kind, &repeated, pending, "").pick, Some(1));
         let p = chat::plan("Hạn nộp lúc nào?", kind, &courses, "", "");
         assert!(p.pick.is_none() && !p.prompt.is_empty());
+    }
+}
+
+fn study_row(kind: &str, text: &str, date: &str, time: &str) -> Fact {
+    Fact {
+        kind: kind.into(),
+        text: text.into(),
+        date: date.into(),
+        time: time.into(),
+    }
+}
+
+#[test]
+fn scholarship_search_is_scoped_to_actual_text_and_survives_date_changes() {
+    let facts = [
+        study_row("news", "Lịch nghỉ Tết", "2026-12-22", ""),
+        study_row("news", "Đợt 1\nXét học bổng tài năng", "2026-12-23", ""),
+        study_row("news", "Danh sách HBKKHT", "2026-12-28", ""),
+        study_row("news", "Thông báo thu học phí", "2026-12-23", ""),
+        study_row(
+            "inbox",
+            "Diễn đàn\nHọc bổng trao đổi",
+            "2026-12-22",
+            "11:10",
+        ),
+    ];
+    let q = "Có tin học bổng nào?";
+    let mut hits = ask(q, monday(), &facts);
+    hits.sort();
+    assert_eq!(hits, [1, 2]);
+    let this = chat::contextual_query("Còn tuần này?", "news", q);
+    let next = chat::contextual_query("Còn tuần sau?", "news", &this);
+    assert_eq!(ask(&this, monday(), &facts), [1]);
+    assert_eq!(ask(&next, monday(), &facts), [2]);
+    assert_eq!(ask("Hộp thư có tin học bổng nào?", monday(), &facts), [4]);
+    assert!(ask("Có tin học bổng ASEAN nào?", monday(), &facts).is_empty());
+    assert!(
+        !chat::evidence_note("news", false, [])
+            .unwrap()
+            .contains("đồng bộ")
+    );
+    assert_ne!(
+        chat::reply("news", 0, "", "", "", false),
+        chat::evidence_note("news", false, []).unwrap()
+    );
+}
+
+#[test]
+fn deadline_filters_compare_local_minutes_and_preserve_ties() {
+    let now = monday().and_hms_opt(12, 0, 55).unwrap();
+    let facts = [
+        study_row("open", "Lab 1", "2026-12-21", "11:59"),
+        study_row("open", "Bài nhóm · Lab 2", "2026-12-21", "12:00"),
+        study_row("draft", "Lab 3", "2026-12-21", "12:00"),
+        study_row("done", "Lab 4", "2026-12-21", "09:00"),
+        study_row("submitted", "Lab 5", "2026-12-21", "08:00"),
+        study_row("personal", "Mua sách", "2026-12-22", "08:00"),
+        study_row("unknown", "Lab 6", "2026-12-20", "08:00"),
+    ];
+    for (q, expected) in [
+        ("Có bài nào quá hạn?", vec![0]),
+        ("Có bài nào trễ hạn không?", vec![0]),
+        ("Bài nào còn hạn?", vec![1, 2, 5]),
+        ("Bài nào chưa quá hạn?", vec![1, 2, 5]),
+        ("Bài nào không bị trễ hạn?", vec![1, 2, 5]),
+        ("Deadline gần nhất?", vec![1, 2]),
+        ("Bài nào đã đánh dấu xong?", vec![3]),
+        ("Đã hoàn thành bài nào?", vec![3]),
+        ("Đã nộp bài nào?", vec![4]),
+        ("Việc cá nhân ngày mai?", vec![5]),
+        ("Không tính bài nháp còn bài nào chưa nộp?", vec![0, 1, 5]),
+        ("Bài nào không phải bài nhóm?", vec![0, 2, 5]),
+    ] {
+        let p = chat::catalogued(q, "", &[], "", "", true, &chat::Catalog::default());
+        assert_eq!(
+            ask_at(&p.query, now, &facts),
+            expected,
+            "{q} -> {}",
+            p.query
+        );
+    }
+    assert_eq!(query_kind("Đánh dấu xong bài này"), "unsupported");
+}
+
+#[test]
+fn requested_window_and_combined_schedule_use_same_dates() {
+    let today = monday();
+    assert_eq!(
+        lesson_window("Hôm qua học gì?", today),
+        (today.pred_opt().unwrap(), 1)
+    );
+    assert_eq!(
+        lesson_window("Tuần trước học gì?", today),
+        (today - chrono::Days::new(7), 7)
+    );
+    assert_eq!(
+        lesson_window("60 ngày nữa học gì?", today),
+        (today + chrono::Days::new(60), 1)
+    );
+    let facts = [
+        study_row("lesson", "Toán", "2026-12-22", "07:00-09:00"),
+        study_row("exam", "Lý", "2026-12-22", "10:00"),
+        study_row("exam", "Hóa", "2026-12-23", "08:00"),
+    ];
+    let q = "Mai học gì và thi gì?";
+    assert_eq!(query_kind(q), "schedule");
+    assert_eq!(ask(q, today, &facts), [0, 1]);
+}
+
+#[test]
+fn free_time_never_counts_elapsed_hours_or_invents_personal_durations() {
+    let now = monday().and_hms_opt(14, 10, 0).unwrap();
+    let facts = [
+        study_row("exam", "Lý", "2026-12-21", "15:00"),
+        study_row("personal", "Nộp hồ sơ", "2026-12-21", "17:30"),
+    ];
+    let note = availability_at("Chiều nay rảnh không?", now, &facts);
+    for detail in [
+        "14:10–15:00",
+        "16:30–18:00",
+        "17:30",
+        "ước tính",
+        "Chưa thấy buổi học",
+    ] {
+        assert!(note.contains(detail), "{note}");
+    }
+    assert!(availability_at("Sáng nay rảnh không?", now, &facts).contains("đã qua"));
+}
+
+#[test]
+fn task_questions_distinguish_outputs_status_description_and_time() {
+    let rows = [
+        study_row(
+            "open",
+            "Lab 8 · Khoáng vật\nNộp tệp PDF.",
+            "2026-12-21",
+            "18:30",
+        ),
+        study_row(
+            "submitted",
+            "Lab 7 · Khoáng vật\nNộp ZIP.",
+            "2026-12-20",
+            "18:30",
+        ),
+        study_row("draft", "Lab 9 · Khoáng vật", "2026-12-22", "18:30"),
+    ];
+    for (q, kind, want) in [
+        ("Lab 8 phải gửi những tệp nào?", "requirements", 0),
+        ("Lab 8 cần nộp những gì vậy?", "requirements", 0),
+        ("Lab 8 nộp mấy giờ?", "open", 0),
+        ("Lab 7 nộp chưa?", "status", 1),
+        ("Cho mình xem nội dung Lab 9", "content", 2),
+        ("Lab 9 cần up file gì?", "requirements", 2),
+    ] {
+        let p = chat::catalogued(q, "", &[], "", "", true, &chat::Catalog::default());
+        assert_eq!(p.kind, kind, "{q}");
+        assert_eq!(ask(&p.query, monday(), &rows), [want], "{q}");
+    }
+}
+
+#[test]
+fn deadline_conversation_reuses_current_selection_and_numbered_list() {
+    let list = vec!["Vật lý".into(), "Toán".into()];
+    let p = chat::plan("Cái đó cần nộp gì?", "open", &list, "", "");
+    assert!(!p.prompt.is_empty());
+    let chosen = chat::plan("Bài đầu", "open", &list, "Cái đó cần nộp gì?", "");
+    assert_eq!(
+        (chosen.pick, chosen.kind.as_str()),
+        (Some(0), "requirements")
+    );
+    let p = chat::plan("Còn hạn bao lâu?", "requirements", &list[..1], "", "Vật lý");
+    assert_eq!((p.pick, p.kind.as_str()), (Some(0), "countdown"));
+    assert!(chat::reselect("Thế bài thứ hai?"));
+    let p = chat::plan("Thế bài thứ hai?", "open", &list, "", "");
+    assert_eq!(p.pick, Some(1));
+    assert!(!chat::reselect("Thứ hai học gì?"));
+}
+
+#[test]
+fn local_answers_distinguish_source_state_clock_and_missing_context() {
+    let now = monday().and_hms_opt(10, 0, 0).unwrap();
+    let mut row = study_row("draft", "Lab 8\nĐo độ mặn.", "2026-12-23", "14:10");
+    let reply = |kind, r: &Fact| dialogue::specific_reply(kind, "", 1, r, now).unwrap();
+    assert!(reply("countdown", &row).contains("2 ngày 4 giờ 10 phút"));
+    assert!(reply("status", &row).contains("nháp"));
+    assert!(reply("content", &row).contains("Đo độ mặn."));
+    row.kind = "done".into();
+    assert!(reply("status", &row).contains("đánh dấu"));
+    row.kind = "unknown".into();
+    assert!(reply("status", &row).contains("Chưa xác minh"));
+    assert!(dialogue::freshness("status", Some(1440)).is_some());
+    assert!(dialogue::freshness("status", Some(1439)).is_none());
+    assert!(dialogue::freshness("status", Some(-6)).is_some());
+    assert!(dialogue::freshness("news", Some(1440)).is_none());
+    assert_eq!(query_kind("Lab 8 còn bao lâu thì đến hạn?"), "countdown");
+    for q in ["Cái đó cần nộp gì?", "Nộp chưa?", "Còn bao lâu?"] {
+        assert!(!chat::plan(q, "", &[], "", "").prompt.is_empty(), "{q}");
+    }
+}
+#[test]
+fn explicit_search_matches_multiple_sources_without_relaxing_topic() {
+    set_edge_ai_enabled(true);
+    let facts = [
+        study_row("news", "Học bổng khoa học", "2026-12-21", ""),
+        study_row("inbox", "Hồ sơ\nĐăng ký học bổng", "2026-12-21", "08:00"),
+        study_row("open", "Đơn học bổng", "2026-12-22", "10:00"),
+        study_row("lesson", "Hóa học", "2026-12-22", "08:00"),
+    ];
+    let q = "Tìm mọi nơi học bổng";
+    assert_eq!(query_kind(q), "search");
+    let mut actual = ask(q, monday(), &facts);
+    actual.sort();
+    assert_eq!(actual, [0, 1, 2]);
+    assert_eq!(ask("Có tin học bổng nào?", monday(), &facts), [0]);
+    assert_eq!(dialogue::source_label("inbox"), "Hộp thư");
+}
+#[test]
+fn changing_days_keeps_the_original_topic_and_discards_the_old_date() {
+    let p = chat::plan_turn(
+        "Còn ngày mai?",
+        "news",
+        "Tin học bổng hôm nay",
+        &[],
+        "",
+        "",
+        true,
+        &chat::Catalog::default(),
+    );
+    assert_eq!(p.kind, "news");
+    let normalized = query::query_text(&p.query);
+    assert!(
+        has(&normalized, "hoc bong") && has(&normalized, "mai") && !has(&normalized, "hom nay"),
+        "{}",
+        p.query
+    );
+}
+
+#[test]
+fn submission_question_keeps_item_while_lists_filter_by_state() {
+    let rows = [
+        study_row("open", "Lab 4 · Thực vật", "2026-12-22", "15:30"),
+        study_row("draft", "Lab 6 · Sinh thái", "2026-12-23", "13:00"),
+        study_row("submitted", "Lab 3 · Thực vật", "2026-12-20", "10:00"),
+        study_row("done", "Lab 7 · Thực vật", "2026-12-24", "09:00"),
+    ];
+    for (q, kind, ids) in [
+        ("Em gửi Lab 6 rồi chưa nhỉ?", "status", vec![1]),
+        ("Đã submit lab 04 chưa ạ?", "status", vec![0]),
+        ("Tôi đã nộp Lab 7 hay chưa?", "status", vec![3]),
+        ("Hình như mình nộp Lab 3 rồi đúng không?", "status", vec![2]),
+        ("Lab 4 chưa nộp phải không?", "status", vec![0]),
+        ("Tôi đã nộp những bài nào?", "submitted", vec![2]),
+        ("Bài nào chưa nộp?", "open", vec![0, 1]),
+    ] {
+        let p = chat::plan_turn(q, "", "", &[], "", "", true, &chat::Catalog::default());
+        assert_eq!(p.kind, kind, "{q} -> {}", p.query);
+        assert_eq!(ask(&p.query, monday(), &rows), ids, "{q} -> {}", p.query);
+    }
+    let p = chat::plan(
+        "Hình như tôi nộp rồi đúng không?",
+        "open",
+        &["Thực vật".into()],
+        "",
+        "",
+    );
+    assert_eq!((p.kind.as_str(), p.pick), ("status", Some(0)));
+}
+#[test]
+fn change_date_requeries_topic_even_after_empty_result() {
+    let rows = [
+        study_row("news", "Lịch đăng ký", "2026-12-20", ""),
+        study_row("news", "Học phí kỳ 2", "2026-12-20", ""),
+        study_row("news", "Thông báo học phí", "2026-12-19", ""),
+        study_row("news", "Thông báo học phí", "2026-12-21", ""),
+    ];
+    let mut prior = "Tin học phí ngày mai".to_owned();
+    for (q, want) in [
+        ("Còn hôm kia thì sao nhỉ?", vec![2]),
+        ("Vậy hôm qua?", vec![1]),
+        ("Tuần trước thì sao?", vec![1, 2]),
+        ("Hôm nay", vec![3]),
+    ] {
+        let p = chat::plan_turn(
+            q,
+            "news",
+            &prior,
+            &[],
+            "",
+            "",
+            true,
+            &chat::Catalog::default(),
+        );
+        assert_eq!(p.kind, "news", "{q} -> {}", p.query);
+        assert_eq!(ask(&p.query, monday(), &rows), want, "{q} -> {}", p.query);
+        prior = p.query;
+    }
+    assert_eq!(
+        chat::contextual_query("Mai thi gì?", "news", &prior),
+        "Mai thi gì?"
+    );
+}
+#[test]
+fn conflicting_conditions_and_cross_references_do_not_answer_for_another_task() {
+    let rows = [
+        study_row(
+            "open",
+            "Lab 2 · Dược liệu\nĐọc lại Lab 9 trước buổi học.",
+            "2026-12-22",
+            "16:00",
+        ),
+        study_row("submitted", "Lab 9 · Dược liệu", "2026-12-21", "16:00"),
+    ];
+    assert_eq!(ask("Lab 9 nộp chưa?", monday(), &rows), [1]);
+    for q in [
+        "Bài nào vừa quá hạn vừa còn hạn?",
+        "Lab 2 và Lab 9 nộp chưa?",
+    ] {
+        let p = chat::plan_turn(q, "", "", &[], "", "", true, &chat::Catalog::default());
+        assert!(!p.prompt.is_empty(), "{q}");
+    }
+}
+
+#[test]
+fn verify_submission_even_when_the_other_record_was_filtered_out() {
+    let facts = [
+        study_row(
+            "open",
+            "Khảo sát · Đất học\nPhần hai",
+            "2026-12-23",
+            "11:00",
+        ),
+        study_row("submitted", "Khảo sát · Đất học", "2026-12-23", "11:00"),
+        study_row("draft", "Khảo sát · Đất học", "2026-12-24", "10:30"),
+    ];
+    assert!(
+        chat::review_answer("open", &facts, &[0])
+            .unwrap()
+            .contains("đối chiếu")
+    );
+    assert!(chat::review_answer("draft", &facts, &[2]).is_none());
+    assert!(chat::review_answer("status", &facts, &[7]).is_some());
+    assert!(chat::review_answer("submitted", &facts, &[]).is_none());
+    let p = chat::plan_turn(
+        "Nộp rồi chưa?",
+        "",
+        "",
+        &[],
+        "",
+        "",
+        true,
+        &chat::Catalog::default(),
+    );
+    assert!(!p.prompt.is_empty());
+}
+
+#[test]
+fn short_clarifications_recover_the_pending_task_question() {
+    let facts = [
+        study_row("draft", "Lab 14 · Địa lý", "2026-12-19", "12:00"),
+        study_row("open", "Lab 16 · Địa lý", "2026-12-23", "12:00"),
+    ];
+    for (pending, response, want, kind) in [
+        ("Tôi nộp rồi phải không?", "Lab 14", 0, "status"),
+        ("Lab 14 hay Lab 16 nộp chưa?", "Lab 16", 1, "status"),
+        ("Bài nào vừa quá hạn vừa còn hạn?", "Còn hạn", 1, "open"),
+    ] {
+        let p = chat::plan_turn(
+            response,
+            "",
+            "",
+            &[],
+            pending,
+            "",
+            true,
+            &chat::Catalog::default(),
+        );
+        assert!(p.prompt.is_empty(), "{}", p.prompt);
+        assert_eq!(p.kind, kind, "{}", p.query);
+        assert_eq!(ask(&p.query, monday(), &facts), [want], "{}", p.query);
+    }
+}
+
+#[test]
+fn tuition_notices_use_the_requested_source_and_publication_window() {
+    let facts = [
+        study_row("news", "Học bổng khoa học", "2026-12-21", ""),
+        study_row(
+            "news",
+            "Thông báo tài chính\nThu học phí kỳ 2",
+            "2026-12-21",
+            "",
+        ),
+        study_row("inbox", "Khoa gửi\nHọc phí kỳ 2", "2026-12-21", "10:30"),
+        study_row("news", "Gia hạn học phí", "2026-12-17", ""),
+        study_row("inbox", "Học bổng kỳ mới", "2026-12-21", "10:45"),
+    ];
+    let catalog = chat::Catalog::default();
+    for enabled in [true, false] {
+        set_edge_ai_enabled(enabled);
+        for (q, kind, ids) in [
+            ("Tin về học phí tuần này?", "news", vec![1]),
+            ("Hom nay tin hoc phi", "news", vec![1]),
+            ("Tin học phí hôm qua", "news", vec![]),
+            ("Có tin về học phí trong hộp thư hôm nay?", "inbox", vec![2]),
+            ("Tin học phí trao đổi quốc tế", "news", vec![]),
+            ("Có tin học phí mới không?", "news", vec![1, 3]),
+            ("Hôm nay có thông báo học phí nào?", "news", vec![1]),
+            ("Tìm học phí trong hộp thư", "inbox", vec![2]),
+            ("Inbox có thông báo về học phí không?", "inbox", vec![2]),
+            ("Tìm mọi nơi học phí tuần này", "search", vec![1, 2]),
+            ("Tin học phí tuần tới", "news", vec![]),
+        ] {
+            let p = chat::plan_turn(q, "exams", "Lịch thi", &[], "", "", true, &catalog);
+            let mut hits = ask(&p.query, monday(), &facts);
+            hits.sort();
+            assert_eq!(
+                (p.kind.as_str(), hits),
+                (kind, ids),
+                "{q}, enabled={enabled}"
+            );
+        }
+        let p = chat::plan_turn(
+            "Còn tuần trước?",
+            "news",
+            "Tin học phí tuần này",
+            &[],
+            "",
+            "",
+            true,
+            &catalog,
+        );
+        assert_eq!(p.kind, "news");
+        assert_eq!(ask(&p.query, monday(), &facts), [3]);
+        for q in [
+            "Tôi còn nợ bao nhiêu học phí?",
+            "Đã đóng học phí chưa?",
+            "Ai đã đọc tin học phí?",
+            "Hộp thư cho biết mình đã đóng học phí chưa?",
+            "Xóa thông báo học phí",
+        ] {
+            assert_eq!(query_kind(q), "unsupported", "{q}");
+            assert!(ask(q, monday(), &facts).is_empty(), "{q}");
+        }
     }
 }

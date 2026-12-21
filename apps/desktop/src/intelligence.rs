@@ -23,6 +23,8 @@ pub(crate) struct Fact {
 
 #[path = "intelligence/chat.rs"]
 pub(crate) mod chat;
+#[path = "intelligence/dialogue.rs"]
+pub(crate) mod dialogue;
 #[path = "intelligence/faculty.rs"]
 mod faculty;
 #[path = "intelligence/hybrid.rs"]
@@ -40,7 +42,11 @@ pub(crate) mod ood;
 mod query;
 #[path = "intelligence/requirements.rs"]
 mod requirements;
-pub(crate) use query::{ask, asks_requirements, availability, follow_up, is_follow_up, query_kind};
+#[cfg(test)]
+pub(crate) use query::{ask, availability};
+pub(crate) use query::{
+    ask_at, asks_requirements, availability_at, follow_up, is_follow_up, lesson_window, query_kind,
+};
 pub(crate) use requirements::checklist;
 
 #[cfg(test)]

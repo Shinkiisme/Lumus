@@ -255,16 +255,38 @@ impl Sentence {
     pub(super) fn score(&self, doc: &rank::Document, words: &str) -> Option<f32> {
         doc.matching_index(&self.required)?;
         let m = pack()?;
-        let tokens: Vec<_> = tokens(words).take(512).collect();
-        let document = project(m, &tokens, |_, _| {})?;
-        let mut cosine = 0.;
-        for (&q, d) in self.vector.iter().zip(document) {
-            if q > 0. && d == 0. {
-                return None;
+        // Long articles can mention many unrelated topics. Keep the full
+        // query vector, compare against overlapping local passages and keep
+        // the original strict checks on literal constraints and topic coverage.
+        let tokens: Vec<_> = tokens(limited(words)).collect();
+        let score = |span: &[&str]| {
+            let document = project(m, span, |_, _| {})?;
+            let mut cosine = 0.;
+            for (&q, d) in self.vector.iter().zip(document) {
+                if q > 0. && d == 0. {
+                    return None;
+                }
+                cosine += q * d;
             }
-            cosine += q * d;
+            (cosine >= 0.82).then_some(cosine)
+        };
+        if tokens.len() <= 128 {
+            return score(&tokens);
         }
-        (cosine >= 0.82).then_some(cosine)
+        let mut best = score(&tokens[..tokens.len().min(512)]);
+        for start in (0..tokens.len()).step_by(96) {
+            if best.is_some_and(|s| s >= 1.) {
+                break;
+            }
+            let end = (start + 128).min(tokens.len());
+            if let Some(s) = score(&tokens[start..end]) {
+                best = Some(best.map_or(s, |b| b.max(s)));
+            }
+            if end == tokens.len() {
+                break;
+            }
+        }
+        best
     }
 }
 
@@ -282,4 +304,29 @@ fn trained_heads_and_contextual_retry_are_guarded() {
     assert!(pack().is_none());
     assert!(predict("mai co lich hoc khong").intent.is_none());
     assert!(retry("alo CS102", &filters, &docs, true).is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn semantic_match_beyond_first_512_tokens_keeps_literal_requirements() {
+    set_edge_ai_enabled(true);
+    let text = format!("{}first in first out", "xyz ".repeat(610));
+    let filters = vec!["fifo".to_owned()];
+    let doc = rank::Document::new(0, &text, &filters).unwrap();
+    assert!(
+        Sentence::new(&filters)
+            .unwrap()
+            .score(&doc, &text)
+            .is_some()
+    );
+    let filters = vec!["fifo".to_owned(), "zz843".to_owned()];
+    assert!(rank::Document::new(0, &text, &filters).is_none());
+    let filters = vec!["fifo".to_owned(), "zztopic".to_owned()];
+    let doc = rank::Document::new(0, &text, &filters).unwrap();
+    assert!(
+        Sentence::new(&filters)
+            .unwrap()
+            .score(&doc, &text)
+            .is_none()
+    );
 }

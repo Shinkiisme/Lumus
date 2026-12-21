@@ -6,11 +6,29 @@
 
 | Đã xong | Thông báo | Cài đặt |
 | --- | --- | --- |
-| ![Các mục đã hoàn thành theo ngày](../../docs/android-done.png) | ![Loại tin, tiêu đề và giờ nhận](../../docs/android-inbox.png) | ![Kết quả kiểm tra phiên bản ở đầu Cài đặt](../../docs/android-settings.png) |
+| ![Các mục đã hoàn thành theo ngày](../../docs/android-done.png) | ![Loại tin, tiêu đề và giờ nhận](../../docs/android-inbox.png) | ![Cài đặt và các mục đồng bộ](../../docs/android-settings.png) |
 
 - Chạm vòng tròn dưới giờ trong **Hôm nay** hoặc **Deadline** để đánh dấu hoàn thành trên máy. Trong **Đã xong**, chạm mũi tên để hoàn tác. Bài đã nộp trên Courses chỉ hiện trạng thái. [Phân biệt các trạng thái](../../README.md#đã-xong).
 - Chạm chuông để xem **Nhắc hạn nộp**, **Diễn đàn** và các loại tin khác. Chạm từng tin để đọc nội dung.
 - Chấm xanh trên bánh răng báo có bản mới. Vào **Cài đặt → Cập nhật** để kiểm tra thủ công hoặc chọn **Cập nhật ngay**. [Cách cài bản mới](../../README.md#cập-nhật-lumus).
+
+## Hỏi Lumus và Quét
+
+Trên thanh tiêu đề **Hôm nay**, chạm biểu tượng trợ lý. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề.
+
+**Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
+
+Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Bạn cũng có thể chia sẻ ảnh từ ứng dụng khác sang Lumus.
+
+## Google Calendar
+
+Mở **Cài đặt → Google Calendar**. Chọn ít nhất một mục trước khi bấm **Kết nối**. Trên Android, chạm **Mục đồng bộ**, bật các công tắc cần dùng rồi đóng bảng chọn. Có bốn nhóm gồm **Lịch học**, **Lịch thi**, **Hạn nộp** và **Việc riêng**. Nếu **Kết nối** bị mờ, kiểm tra xem có mục nào đang bật. Chọn cùng tài khoản và lịch Lumus trên các thiết bị.
+
+| Hỏi Lumus | Mục đồng bộ | Tin trường |
+| --- | --- | --- |
+| ![Hỏi lịch học](../../docs/android-chat.png) | ![Bốn công tắc](../../docs/android-calendar.png) | ![Tin trường mẫu](../../docs/android-news.png) |
+
+Trong **Cài đặt → Hướng dẫn sử dụng**, chọn [Hỏi Lumus và deadline](../../docs/android-guide-chat.png) hoặc [Đồng bộ Google Calendar](../../docs/android-guide-google.png). Xem thêm giao diện tối của [cuộc trò chuyện](../../docs/android-chat-dark.png) và [bảng chọn](../../docs/android-calendar-dark.png).
 
 ## Bản phát hành tự động qua GitHub Actions
 

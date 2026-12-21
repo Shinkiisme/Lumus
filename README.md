@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="#tải-về"><b>Tải về</b></a> |
+  <a href="https://lumus-app.vercel.app/#demo">Xem demo 1 phút</a> |
   <a href="#cập-nhật-lumus">Cập nhật</a> |
   <a href="#tính-năng">Tính năng</a> |
   <a href="#bắt-đầu">Bắt đầu</a> |
@@ -95,7 +96,7 @@ Chấm xanh trên biểu tượng **Cài đặt** báo có bản mới. Mở **C
 | Linux (Flatpak) | Bấm **Cập nhật** để cài từ [kho Lumus](apps/desktop/flatpak/README.md), sau đó đóng và mở lại ứng dụng. |
 | Android | Chạm **Cập nhật ngay**. Lumus tải APK phù hợp, kiểm tra SHA-256 và mở trình cài đặt. Nếu Android yêu cầu quyền cài ứng dụng, hãy cấp quyền rồi quay lại Lumus để xác nhận. |
 
-Nếu chỉ thấy **Mở trang tải**, chọn bản phù hợp rồi cài đè. [Xem vị trí Cập nhật trên máy tính](docs/settings.png) · [Xem trên Android](docs/android-settings.png)
+Nếu chỉ thấy **Mở trang tải**, chọn bản phù hợp rồi cài đè. [Xem vị trí Cập nhật trên máy tính](docs/settings.png) · [Mở Cài đặt trên Android](docs/android-settings.png)
 
 **Khi cập nhật thủ công**, đóng Lumus rồi cài đè để giữ dữ liệu. Không bấm **Gỡ Lumus** trước khi cập nhật. Khi mở, ứng dụng kiểm tra tác vụ nhắc hạn và dọn các tệp CourseFlow trùng đường dẫn và nội dung với hồ sơ Lumus. Các tệp riêng và tệp khác nội dung vẫn được giữ. Nếu ứng dụng báo chưa dọn xong, hãy kiểm tra quyền truy cập và mở lại.
 
@@ -110,6 +111,7 @@ Nếu chỉ thấy **Mở trang tải**, chọn bản phù hợp rồi cài đè
 | ✅ **[Đã xong](#đã-xong)** | Đánh dấu bài đã làm, việc cá nhân hoặc một buổi học để ẩn và ngừng nhắc. Bạn có thể hoàn tác ngay trên thiết bị. |
 | 🗓️ **Deadline** | Xếp bài theo ngày hoặc theo môn, lọc theo trạng thái hay lịch tháng và tìm không dấu. Mở **Đã xong** để xem các bài đã nộp còn trong danh sách. |
 | 📤 **Nộp bài** | Chọn tệp hoặc nhập văn bản, xem lại rồi xác nhận gửi lên Courses. Có lưu nháp khi bài cho phép. Hỗ trợ bài FIT chọn cá nhân/nhóm và cam kết trực tiếp sau khi đăng nhập phiên web Courses trong cửa sổ tích hợp (vẫn có nút mở trình duyệt khi cần). |
+| 💬 **Hỏi Lumus và Quét** | [Tra cứu trên máy](#hỏi-lumus-và-quét-trên-thiết-bị), hỏi tiếp và đọc thông báo từ ảnh. |
 | 🤖 **Kết nối AI** | Cho trợ lý đọc các bài còn hạn hoặc chuẩn bị nội dung qua MCP. Bạn duyệt trong Lumus. Mặc định tắt. |
 | 🏫 **Portal HCMUS** | Nếu muốn xem lịch học, mỗi học kỳ bấm **Cài đặt → Đồng bộ → Lấy từ Portal** một lần, đăng nhập Portal trong cửa sổ riêng (tự giải CAPTCHA). Buổi học hiện ở **Hôm nay** và lịch tuần/tháng. Nếu Portal có ca thi cá nhân, Lumus ưu tiên ca đó khi ghép lịch. Với **Chương trình Đề án khoa CNTT**, Lumus lấy môn và giờ từ Portal CTĐA, đối chiếu PDF của khoa để bổ sung phòng và ngày học. |
 | **Thay đổi lịch** | Tin diễn đàn và tin trường báo nghỉ học, học bù hay đổi phòng được đọc trên máy, còn lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn thành ca thi trong **Lịch thi**: tin rõ ràng tự cập nhật lịch (có **Hoàn tác**), tin chưa chắc chờ bạn xác nhận. Việc tạo từ **Nhắc tôi về tin này** cũng tự dời hạn khi trường đăng tin gia hạn hay điều chỉnh. Bật tắt từng phần trong **Thông báo → Tuỳ chỉnh → Thay đổi lịch**. |
@@ -192,7 +194,7 @@ Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. Lumus sẽ t�
 1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
 2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường (hỗ trợ cả Google / Microsoft SSO). Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở** — trên máy tính Lumus tự quay lại phía trước, lọc các môn đang học và đồng bộ song song kèm trạng thái từng trang. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
 3. **Lấy thời khoá biểu (tuỳ chọn).** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Bạn có thể bỏ qua bước này và vẫn xem lịch thi công khai. Với CTĐA khoa CNTT, kiểm tra học kỳ rồi bấm **Lấy lịch**. Lumus chọn sẵn kỳ theo ngày trên PDF của chương trình nếu có. Nếu thiếu PDF đúng kỳ, nhập ngày học theo thông báo của khoa. Phòng chưa khớp sẽ để trống.
-4. **Đồng bộ Google Calendar nếu muốn.** Nếu bản cài có mục này, bấm **Kết nối** hoặc **Để sau**.
+4. **Đồng bộ Google Calendar nếu muốn.** Chọn ít nhất một mục rồi bấm **Kết nối**, hoặc chọn **Để sau**.
 5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch thi** để xem ca thi và kế hoạch năm học.
 6. **Chọn cách nhắc.** Bấm biểu tượng chuông rồi **Tuỳ chỉnh** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
 
@@ -200,7 +202,7 @@ Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho 
 
 ### Tra cứu hướng dẫn
 
-Trong **Cài đặt → Hướng dẫn sử dụng**, chọn một trong 12 chủ đề. Trên cửa sổ rộng, chọn mục ở cột trái để đọc ở cột phải. Bạn có thể cuộn từng cột riêng. Ví dụ, cuối bài **Tìm môn và tải tài liệu**, bấm **Mở Môn học** để đến thẳng danh sách môn.
+Trong **Cài đặt → Hướng dẫn sử dụng**, chọn một trong 12 chủ đề. Mở **Hỏi Lumus và deadline** để xem cách hỏi tiếp, quét thông báo và quản lý bài. Trên cửa sổ rộng, chọn mục ở cột trái để đọc ở cột phải. Bạn có thể cuộn từng cột riêng. Ví dụ, cuối bài **Tìm môn và tải tài liệu**, bấm **Mở Môn học** để đến thẳng danh sách môn.
 
 ![Danh sách chủ đề bên trái và nội dung hướng dẫn bên phải](docs/guide.png)
 
@@ -307,9 +309,13 @@ Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định 
 
 ## Đồng bộ Google Calendar
 
-1. Mở **Cài đặt → Google Calendar → Kết nối**. Chọn cùng tài khoản Google trên các thiết bị. Lumus xin xem danh sách lịch và quản lý lịch do ứng dụng tạo. Bản desktop cũ cần xác minh lại tài khoản.
+| Máy tính | Android |
+| --- | --- |
+| ![Hai mục đã chọn có nền xanh và dấu tích](docs/settings.png) | <img src="docs/android-calendar.png" width="210" alt="Bảng chọn bốn mục đồng bộ trên Android"> |
+
+1. Mở **Cài đặt → Google Calendar**. Chọn ít nhất một mục trước khi bấm **Kết nối**. Trên máy tính, bấm trực tiếp từng mục. Nền xanh và dấu tích cho biết mục đang bật. Trên Android, chạm **Mục đồng bộ**, bật các công tắc cần dùng rồi đóng bảng chọn. Chọn cùng tài khoản Google trên các thiết bị. Lumus xin xem danh sách lịch và quản lý lịch do ứng dụng tạo. Bản desktop cũ cần xác minh lại tài khoản.
 2. Trên máy đầu tiên, chọn lịch Lumus đã liên kết hoặc **Tạo lịch Lumus mới**. Trên máy thứ hai, chọn **Dùng** đúng lịch có sẵn. So sánh mã lịch nếu tên trùng. Nếu chưa thấy lịch, kết nối lại để tải danh sách. Đừng tạo thêm lịch nếu muốn dùng chung.
-3. Trong mục **Google Calendar**, bạn có thể bật hoặc tắt riêng từng nhóm đồng bộ: **Lịch học**, **Lịch thi**, **Hạn nộp** và **Việc riêng**. Nếu tự quản lý thời khoá biểu trên Google Calendar, tắt công tắc **Lịch học** để không bị ghi đè.
+3. Trong mục **Google Calendar**, bạn có thể bật hoặc tắt riêng từng nhóm đồng bộ gồm **Lịch học**, **Lịch thi**, **Hạn nộp** và **Việc riêng**. Nếu tự quản lý thời khoá biểu trên Google Calendar, bỏ chọn **Lịch học** để không bị ghi đè.
 4. Khi tạo sự kiện trong Google Calendar, chọn **Lumus** ở mục lịch trước khi lưu. Sự kiện trên lịch mặc định và các lịch khác sẽ không xuất hiện trong Lumus.
 5. Mở **Hôm nay** hoặc lịch tuần/tháng để xem sự kiện và nguồn. Có thể thêm, sửa và xoá sự kiện trong lịch Lumus. Để sửa cả chuỗi lặp, mở bản gốc trên Google.
 6. Lịch bao phủ từ hôm qua đến hết 35 ngày tới. Chọn **Đồng bộ ngay** để cập nhật trước lượt chạy nền. Khi mất mạng, thay đổi đã lưu chờ lần đồng bộ tiếp theo. Nếu hai bên cùng sửa, mở Cài đặt và chọn phiên bản cần giữ. Thay đổi ở Google không sửa dữ liệu trên Portal hoặc Courses.
@@ -350,7 +356,16 @@ Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trư�
 
 ## Hỏi Lumus và Quét trên thiết bị
 
-Trên máy tính và Android, chọn biểu tượng trợ lý trên **Hôm nay** (góc dưới bên phải trên máy tính, trên thanh tiêu đề trên Android) để dùng ngay với dữ liệu đã lưu. Biểu tượng này gộp cả **Hỏi Lumus** và **Quét**; kết quả quét mở trong khung **Kết quả quét** kiểu chi tiết deadline. Các tính năng này không cần bật MCP hay gửi nội dung ra ngoài.
+**Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
+
+- **Máy tính** — Bấm **Hỏi Lumus** ở góc dưới bên phải. Bạn có thể chuyển giữa các màn chính và Hộp thư mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới. Chọn **Quét** ngay trong khung chat và dùng mũi tên để quay lại.
+- **Android** — Trên thanh tiêu đề **Hôm nay**, chạm biểu tượng trợ lý. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề. Nút **Quét** nằm ở đầu cuộc trò chuyện.
+
+| Máy tính | Android |
+| --- | --- |
+| ![Hỏi lịch học ngày mai trong khung chat](docs/chat.png) | <img src="docs/android-chat.png" width="210" alt="Các câu hỏi gợi ý trên Android"> |
+
+Nếu tên môn dễ nhầm, gửi mã môn hoặc chọn số thứ tự trong danh sách. Khi thiếu kết quả, kiểm tra nguồn đã đồng bộ và khoảng ngày. Dùng **Chưa đúng** để phản hồi hoặc nhắn “Ý mình là…” để sửa câu hỏi.
 
 - **Hỏi Lumus** nhận câu hỏi như “Mai học phòng nào?”, “Bài nào đang nháp?”, “Lab 4 cần nộp gì?” và “Chiều thứ Sáu có rảnh không?”. Khoảng trống chỉ dựa trên buổi học và ca thi đã biết. Mỗi ca thi ước tính 90 phút. Khi thiếu lịch, kiểm tra lại Portal.
 - **Quét** nhận văn bản hoặc ảnh PNG/JPEG tối đa 10 MiB. Trên máy tính có thể kéo ảnh vào bảng Quét. Trên Android có thể chụp ảnh hoặc chia sẻ nội dung sang Lumus. Nếu máy thiếu công cụ OCR tiếng Việt, hãy dán chữ. Kiểm tra lại chữ, ngày đăng và môn học, nhất là khi tin dùng “mai” hoặc “tuần sau”.

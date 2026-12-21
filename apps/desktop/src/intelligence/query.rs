@@ -1,4 +1,7 @@
 use super::*;
+#[path = "conditions.rs"]
+mod conditions;
+pub(super) use conditions::{conflicting_due, due, due_reason, resolve_due};
 
 fn submission_format(t: &str) -> bool {
     any(
@@ -17,6 +20,26 @@ fn submission_format(t: &str) -> bool {
             t,
             &["file code", "nen thu muc", "nen ca thu muc", "duoi file"],
         ))
+}
+
+// A fee topic with an explicit publication cue is a document lookup.
+fn tuition_notice(t: &str) -> bool {
+    has(t, "hoc phi")
+        && any(
+            t,
+            &[
+                "tin hoc phi",
+                "tin ve hoc phi",
+                "tin thu hoc phi",
+                "tin moi",
+                "co tin",
+                "tin tuc",
+                "bai dang",
+                "bai viet",
+                "tin nao ve",
+                "tin gi ve",
+            ],
+        )
 }
 
 fn rule_kind(t: &str) -> &'static str {
@@ -66,11 +89,11 @@ fn rule_kind(t: &str) -> &'static str {
         "tin moi",
         "co tin",
         "dang tin",
-        "tin hoc phi",
         "truong co dang",
         "tin dang ky",
         "ban tin",
-    ]) || (has(t, "thu vien") && has(t, "dang gi"))
+    ]) || tuition_notice(t)
+        || (has(t, "thu vien") && has(t, "dang gi"))
     {
         "news"
     } else if (is(&[
@@ -477,6 +500,14 @@ fn arbitrate(t: &str, rule: &'static str, prediction: Option<hybrid::Prediction>
 fn resolve_query(t: &str) -> QueryPlan {
     let kind = rule_kind(t);
     let plain = |kind| QueryPlan { kind, filler: None };
+    if let Some(special) = dialogue::frame(t).or_else(|| conditions::special(t)) {
+        let read_only = t.replace("da danh dau xong", "da xong");
+        return plain(if ood::query(&read_only, special) {
+            "unsupported"
+        } else {
+            special
+        });
+    }
     if let Some((left, right)) = [" va ", " hoac ", ";", "? "]
         .iter()
         .find_map(|sep| t.split_once(sep))
@@ -535,8 +566,8 @@ fn resolve_query(t: &str) -> QueryPlan {
             || any(t, &["tuan nay", "tuan sau", "tuan toi", "hom qua", "lab"])
             || t.split_whitespace()
                 .any(|w| w.chars().any(char::is_numeric)));
-    let explicit_news =
-        kind == "news" && any(t, &["thong bao", "tin dang ky", "tin truong", "ban tin"]);
+    let explicit_news = kind == "news"
+        && (tuition_notice(t) || any(t, &["thong bao", "tin dang ky", "tin truong", "ban tin"]));
     if (prediction.outside && !explicit_news) || hybrid::outside(domain_text, hybrid::Domain::Query)
     {
         return plain("unsupported");
@@ -1059,6 +1090,11 @@ fn bound_course(t: &str, facts: &[Fact]) -> Option<(String, String)> {
 }
 
 pub(crate) fn ask(text: &str, today: NaiveDate, facts: &[Fact]) -> Vec<usize> {
+    ask_at(text, today.and_time(NaiveTime::MIN), facts)
+}
+
+pub(crate) fn ask_at(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> Vec<usize> {
+    let today = now.date();
     // Whole bilingual assignment titles may themselves contain an intent
     // word or date. Protect the topic before classifying a bare deadline.
     if let Some((title, other)) = deadline_topic(text) {
@@ -1135,14 +1171,16 @@ pub(crate) fn ask(text: &str, today: NaiveDate, facts: &[Fact]) -> Vec<usize> {
     matches.sort_by(|&(i, a), &(j, b)| {
         b.total_cmp(&a).then_with(|| {
             let key = |k: usize| (&facts[k].date, &facts[k].time, k);
-            if kind == "news" {
+            if matches!(kind, "news" | "inbox") {
                 key(j).cmp(&key(i))
             } else {
                 key(i).cmp(&key(j))
             }
         })
     });
-    matches.into_iter().map(|(i, _)| i).collect()
+    let mut hits = matches.into_iter().map(|(i, _)| i).collect();
+    conditions::constrain(&query_text(text), kind, now, facts, &mut hits);
+    hits
 }
 
 enum FollowUp {
@@ -1209,16 +1247,11 @@ pub(crate) fn follow_up(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) 
     match continuation(text) {
         Some(FollowUp::Nearest) => {
             let mut hits = ask("Bài nào chưa nộp?", now.date(), facts);
-            let due = |i: usize| {
-                let f = &facts[i];
-                Some(
-                    f.date
-                        .parse::<NaiveDate>()
-                        .ok()?
-                        .and_time(NaiveTime::parse_from_str(&f.time, "%H:%M").ok()?),
-                )
-            };
-            let minute = now.with_second(0).unwrap_or(now);
+            let due = |i: usize| conditions::due(&facts[i]);
+            let minute = now
+                .with_second(0)
+                .and_then(|n| n.with_nanosecond(0))
+                .unwrap_or(now);
             let next = hits
                 .iter()
                 .filter_map(|&i| due(i))
@@ -1303,9 +1336,15 @@ impl Submission {
 
     fn accepts(self, kind: &str, record: &str) -> bool {
         match kind {
+            "status" | "content" => {
+                matches!(record, "open" | "submitted" | "done" | "unknown" | "draft")
+            }
+            "countdown" => matches!(record, "open" | "personal" | "draft"),
+            "search" => true,
+            "done" => matches!(record, "done" | "personal_done"),
             "lessons" => record == "lesson",
             "exams" => record == "exam",
-            "free" => matches!(record, "lesson" | "exam"),
+            "free" | "schedule" => matches!(record, "lesson" | "exam"),
             "requirements" if record == "personal" => false,
             _ => match self {
                 Self::Pending => matches!(record, "open" | "personal" | "draft"),
@@ -1353,6 +1392,10 @@ impl ParsedQuery {
                 )
                 && !any(&t, &["ke ca", "tinh ca", "bao gom"]));
         let window = query_time::Window::parse(text, &mut t, today)?;
+        t = dialogue::strip(&conditions::clean(&t, kind), kind);
+        if kind == "news" && any(&t, &["hoc bong", "hbkk", "hbkkht", "scholarship"]) {
+            t = t.replace("con han", " ").replace("het han", " ");
+        }
         let mut labs = LAB_NUMBER.captures_iter(&t);
         let lab = labs.next().and_then(|m| m.get(1)).map(|m| m.as_str());
         if labs.next().is_some() {
@@ -1373,9 +1416,14 @@ impl ParsedQuery {
                     && !any(tail, &["mon", "lab", "hoc phan"])
             })
             .map_or(topic.as_str(), |(q, _)| q);
+        let kind_for_terms = if matches!(kind, "inbox" | "search") {
+            "news"
+        } else {
+            kind
+        };
         let mut filters = match filler {
-            Some(phrase) => terms(&topic.replacen(phrase, " ", 1), kind),
-            None => terms(topic, kind),
+            Some(phrase) => terms(&topic.replacen(phrase, " ", 1), kind_for_terms),
+            None => terms(topic, kind_for_terms),
         };
         // Remaining discourse particles cannot identify a course. Preserve short
         // subject words (e.g. "vi", "ly", "ve") and all numeric identifiers.
@@ -1450,7 +1498,15 @@ fn single_course(
         filters,
         normalized: t,
     } = parsed;
+    let equivalent = if kind == "search" {
+        faculty::equivalent(t.trim())
+    } else {
+        None
+    };
     let lab = lab.as_deref();
+    if kind == "search" && filters.is_empty() && lab.is_none() {
+        return vec![];
+    }
     let topics = chat::Topics::new(&filters);
     let sentence = retrieval::Sentence::new(&filters);
     let mut semantic = Vec::new();
@@ -1484,6 +1540,13 @@ fn single_course(
             continue;
         }
         let words = normalize(limited(&f.text));
+        let words = if matches!(kind, "news" | "inbox" | "search")
+            && any(&words, &["hbkk", "hbkkht", "hoc bong khuyen khich"])
+        {
+            format!("{words} hoc bong khuyen khich hoc tap hbkk hbkkht")
+        } else {
+            words
+        };
         let words = if words.contains("hoc may") {
             normalize(&limited(&f.text).to_lowercase().replace("học máy", "ml"))
         } else {
@@ -1496,10 +1559,17 @@ fn single_course(
         }
         #[cfg(test)]
         diagnostics::mark(i, diagnostics::Stage::Lab);
-        if let Some(number) = lab
-            && !LAB_NUMBER.captures_iter(&words).any(|m| &m[1] == number)
-        {
-            continue;
+        if let Some(number) = lab {
+            // A link to another Lab in a description cannot prove that
+            // Lab's submission status, due time, or requirements.
+            let identity = if matches!(kind, "status" | "requirements" | "countdown" | "content") {
+                words.lines().next().unwrap_or_default()
+            } else {
+                &words
+            };
+            if !LAB_NUMBER.captures_iter(identity).any(|m| &m[1] == number) {
+                continue;
+            }
         }
         #[cfg(test)]
         diagnostics::mark(i, diagnostics::Stage::Identifier);
@@ -1509,6 +1579,13 @@ fn single_course(
                 continue;
             }
         }
+        // Exact bilingual glossary matches are valid alongside same-language
+        // results. Keep date, code and Lab checks above this branch.
+        let words = if equivalent.is_some_and(|alt| has(&words, alt)) {
+            format!("{words} {}", t.trim())
+        } else {
+            words
+        };
         if filters.is_empty() {
             #[cfg(test)]
             diagnostics::mark(i, diagnostics::Stage::Ranked);
@@ -1564,6 +1641,9 @@ fn single_course(
             return ranked;
         }
         let anchored = lab.is_some() || window.dated();
+        if kind == "search" {
+            return concepts::recover(&topic, &filters, &docs, facts);
+        }
         let mut retry = rank::retry(&docs, &filters, &t, anchored);
         if retry.is_empty() {
             retry = retrieval::retry(text, &filters, &docs, anchored);
@@ -1586,10 +1666,23 @@ fn single_course(
 
 // Lesson times include the end of the period. Exams follow the calendar's
 // 90-minute estimate. Only report gaps for days with a known timetable.
+pub(crate) fn lesson_window(text: &str, today: NaiveDate) -> (NaiveDate, u32) {
+    let mut t = query_text(text);
+    query_time::Window::parse(text, &mut t, today)
+        .and_then(|w| w.bounds())
+        .unwrap_or((today, 36))
+}
+
+#[cfg(test)]
 pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> String {
+    availability_at(text, today.and_time(NaiveTime::MIN), facts)
+}
+pub(crate) fn availability_at(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> String {
     use chrono::Timelike;
+    let today = now.date();
     let t = query_text(text);
-    let Some(day) = time::calendar(&t, Some(today)) else {
+    let (day, count) = lesson_window(text, today);
+    if count != 1 {
         return "Chọn một ngày cụ thể, ví dụ “Chiều thứ Sáu có rảnh không?”.".into();
     };
     let missing = "Chưa đủ dữ liệu lịch học cho ngày này. Hãy kiểm tra lịch gốc.";
@@ -1602,6 +1695,12 @@ pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> Stri
     } else {
         (420, 1320)
     };
+    if day == today {
+        cursor = cursor.max(now.time().num_seconds_from_midnight() / 60);
+        if cursor >= limit {
+            return "Khung giờ bạn hỏi đã qua rồi.".into();
+        }
+    }
     let minutes = |s: &str| {
         NaiveTime::parse_from_str(s, "%H:%M")
             .ok()
@@ -1610,6 +1709,15 @@ pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> Stri
     let clock = |m: u32| format!("{:02}:{:02}", m / 60, m % 60);
     let date = day.to_string();
     let mut busy = Vec::new();
+    let mut personal = Vec::new();
+    for f in facts
+        .iter()
+        .filter(|f| f.kind == "personal" && f.date == date)
+    {
+        if let Some(m) = minutes(&f.time).filter(|&m| m >= cursor && m < limit) {
+            personal.push(clock(m))
+        }
+    }
     let mut exams = false;
     let mut lessons = false;
     for f in facts
@@ -1631,7 +1739,7 @@ pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> Stri
         };
         busy.push((a, b));
     }
-    if !lessons {
+    if !lessons && !exams {
         return missing.into();
     }
     busy.sort_unstable();
@@ -1650,8 +1758,23 @@ pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> Stri
     } else {
         format!("Khoảng trống theo lịch đã lưu: {}", gaps.join(", "))
     };
+    personal.sort();
+    personal.dedup();
+    let reminders = if personal.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " Việc cá nhân đến hạn lúc {}. Chưa có thời lượng để trừ vào giờ rảnh.",
+            personal.join(", ")
+        )
+    };
+    let caveat = if lessons {
+        ""
+    } else {
+        " Chưa thấy buổi học trong ngày, bạn kiểm tra thêm lịch học nhé."
+    };
     format!(
-        "{} · {note}. Chỉ tính lịch học và thi.{}",
+        "{} · {note}. Chỉ tính lịch học và thi.{}{caveat}{reminders}",
         day.format("%d/%m"),
         if exams {
             " Mỗi ca thi ước tính 90 phút."
