@@ -6,6 +6,19 @@ import uniffi.lumus_core.InsightRow
 import uniffi.lumus_core.StudyFact
 
 class IntelligenceTest {
+    @Test fun courseScopeRespectsLessonCodesAndDeadlineAliases() {
+        val plan = uniffi.lumus_core.ChatPlan(
+            courseNames = listOf("Hải dương học", "Hải dương học - 24TN"), courseCode = "OCE10001",
+            examKeys = emptyList(), query = "Mai học gì?", course = "Hải dương học",
+            pick = null, prompt = "", follow = false, kind = "lessons",
+        )
+        assertTrue(plan.matchesCourse("Hải dương học - 24TN"))
+        assertFalse(plan.matchesCourse("Hải dương học 2"))
+        assertTrue(plan.matchesCourse("Oceanography", "oce10001"))
+        assertFalse(plan.matchesCourse("Hải dương học", "OCE10002"))
+        assertTrue(plan.copy(course = "").matchesCourse("Môn khác"))
+    }
+
     @Test fun selectedRowsMustStillMatchTheirDisplayedSource() {
         val row = StudyFact("open", "Lab · Vật liệu", "2027-03-11", "08:10")
         assertTrue(sameChatRecord(row, row.copy(text = row.text + "\nNộp PDF")))

@@ -861,7 +861,19 @@ pub(super) fn course_name(text: &str) -> String {
     rank::canonical(&normalize(text))
 }
 
+// Protect a complete dictionary title in both planning and retrieval. An
+// extra date, course, Lab number or other qualifier must still be parsed.
+pub(super) fn deadline_topic(text: &str) -> Option<(String, &'static str)> {
+    let literal = normalize(limited(text).trim_end_matches(['?', '!', ' ', '.']));
+    let title = literal.strip_prefix("deadline ")?;
+    let other = faculty::equivalent(title)?;
+    Some((title.to_owned(), other))
+}
+
 pub(crate) fn query_kind(text: &str) -> String {
+    if deadline_topic(text).is_some() {
+        return "open".into();
+    }
     resolve_query(&query_text(text)).kind.to_owned()
 }
 
@@ -1049,10 +1061,7 @@ fn bound_course(t: &str, facts: &[Fact]) -> Option<(String, String)> {
 pub(crate) fn ask(text: &str, today: NaiveDate, facts: &[Fact]) -> Vec<usize> {
     // Whole bilingual assignment titles may themselves contain an intent
     // word or date. Protect the topic before classifying a bare deadline.
-    let literal = normalize(limited(text).trim_end_matches(['?', '!', ' ', '.']));
-    if let Some(title) = literal.strip_prefix("deadline ")
-        && let Some(other) = faculty::equivalent(title)
-    {
+    if let Some((title, other)) = deadline_topic(text) {
         let mut exact = facts
             .iter()
             .enumerate()
@@ -1061,7 +1070,7 @@ pub(crate) fn ask(text: &str, today: NaiveDate, facts: &[Fact]) -> Vec<usize> {
                     return None;
                 }
                 let heading = normalize(f.text.lines().next().unwrap_or_default());
-                (has(&heading, title) || has(&heading, other)).then_some(i)
+                (has(&heading, &title) || has(&heading, other)).then_some(i)
             })
             .collect::<Vec<_>>();
         if !exact.is_empty() {
@@ -1173,9 +1182,8 @@ fn continuation(text: &str) -> Option<FollowUp> {
         }
         "chi bai nhap" | "chi hien bai nhap" | "bai nhap" => FollowUp::Draft,
         "can nop nhung gi" | "can nop gi" | "nop gi" | "nop nhung gi" | "yeu cau la gi"
-        | "bai do can nop gi" | "bai nay can nop gi" | "can nop file gi" | "yeu cau nop bai" => {
-            FollowUp::Requirements
-        }
+        | "bai do can nop gi" | "bai nay can nop gi" | "can nop file gi" | "nop file gi"
+        | "yeu cau nop bai" => FollowUp::Requirements,
         "hom nay" | "mai" | "ngay mai" | "tuan nay" | "tuan sau" => {
             FollowUp::Filter(phrase.to_owned())
         }

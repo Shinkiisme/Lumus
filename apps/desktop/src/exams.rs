@@ -2100,11 +2100,14 @@ impl App {
     // Scheduled exams on one day for the Today page: time, subject and details.
     pub(super) fn exams_on(&self, day: NaiveDate) -> Vec<(NaiveDateTime, &str, String)> {
         self.scheduled_exams(Some(day))
+            .into_iter()
+            .map(|(at, name, details, _)| (at, name, details))
+            .collect()
     }
     pub(super) fn scheduled_exams(
         &self,
         day: Option<NaiveDate>,
-    ) -> Vec<(NaiveDateTime, &str, String)> {
+    ) -> Vec<(NaiveDateTime, &str, String, &str)> {
         self.exams
             .filtered(self.now, "", false)
             .into_iter()
@@ -2115,7 +2118,7 @@ impl App {
                     details.push_str(", ");
                     details.push_str(&r.place);
                 }
-                Some((r.at, slot.name.as_str(), details))
+                Some((r.at, slot.name.as_str(), details, slot.key.as_str()))
             })
             .collect()
     }

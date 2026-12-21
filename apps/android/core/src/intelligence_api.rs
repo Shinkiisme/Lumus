@@ -190,6 +190,9 @@ pub fn availability_summary(text: String, today: String, facts: Vec<StudyFact>) 
 
 #[derive(uniffi::Record)]
 pub struct ChatPlan {
+    pub course_names: Vec<String>,
+    pub course_code: String,
+    pub exam_keys: Vec<String>,
     pub query: String,
     pub course: String,
     pub pick: Option<u32>,
@@ -235,6 +238,9 @@ pub fn rate_chat(correct: bool) -> bool {
 impl From<intelligence::chat::Plan> for ChatPlan {
     fn from(p: intelligence::chat::Plan) -> Self {
         ChatPlan {
+            course_names: vec![],
+            course_code: p.course_code,
+            exam_keys: vec![],
             query: p.query,
             course: p.course,
             pick: p.pick,
@@ -274,7 +280,7 @@ pub fn ambiguous_lab(question: String, count: u32) -> bool {
     intelligence::chat::ambiguous(&question, count as usize)
 }
 
-#[allow(clippy::too_many_arguments)] // Keep the existing Kotlin binding stable.
+#[allow(clippy::too_many_arguments)]
 #[uniffi::export]
 pub fn study_chat(
     text: String,
@@ -285,6 +291,7 @@ pub fn study_chat(
     sample: bool,
     names: Vec<String>,
     codes: std::collections::HashMap<String, String>,
+    exams: std::collections::HashMap<String, String>,
 ) -> ChatPlan {
     let mut catalog = intelligence::chat::Catalog::default();
     for name in names {
@@ -296,10 +303,19 @@ pub fn study_chat(
     if !sample {
         crate::ui::extend_chat_catalog(&mut catalog);
     }
-    intelligence::chat::catalogued(
+    for (slot, name) in exams {
+        catalog.add_exam(&slot, &name);
+    }
+    let mut plan = intelligence::chat::catalogued(
         &text, &previous, &courses, &pending, &focus, sample, &catalog,
-    )
-    .into()
+    );
+    let course_names = catalog.course_names(&mut plan, &text);
+    let exam_keys = catalog.exam_keys(&mut plan, &text);
+    ChatPlan {
+        course_names,
+        exam_keys,
+        ..plan.into()
+    }
 }
 
 #[uniffi::export]
@@ -330,9 +346,56 @@ fn chat_uses_local_code_without_sending_the_course_as_a_search_term() {
         true,
         vec![name.clone()],
         [(name.clone(), "EE300".to_string())].into(),
+        Default::default(),
     );
     assert_eq!(result.kind, "lessons");
     assert_eq!(result.course, name);
     assert!(!result.query.contains("EE300"));
     assert!(chat_evidence("lessons".into(), vec!["open".into()], vec![]).is_some());
+}
+
+#[test]
+fn chat_returns_only_matching_exam_slots() {
+    let name = "Sinh học phân tử";
+    let slot = "2627-1-BIO10001-false";
+    let result = study_chat(
+        "ngày thi sinh học phân tử".into(),
+        String::new(),
+        vec![],
+        String::new(),
+        String::new(),
+        true,
+        vec![],
+        [(name.into(), "BIO10001".into())].into(),
+        [
+            (slot.into(), "Sinh học phân tử - CNTN2024".into()),
+            ("BIO10002".into(), "Sinh học phân tử - CLC".into()),
+        ]
+        .into(),
+    );
+    assert_eq!(result.kind, "exams");
+    assert_eq!(result.exam_keys, [slot]);
+}
+
+#[test]
+fn chat_exposes_course_aliases_for_android_filters() {
+    let p = study_chat(
+        "Mai học EE300 ở đâu?".into(),
+        String::new(),
+        vec![],
+        String::new(),
+        String::new(),
+        true,
+        vec![
+            "Kỹ thuật đo lường - 24TN".into(),
+            "Kỹ thuật đo lường 2".into(),
+        ],
+        [("Kỹ thuật đo lường".into(), "EE300".into())].into(),
+        Default::default(),
+    );
+    assert_eq!(p.course_code, "EE300");
+    assert_eq!(
+        p.course_names,
+        ["Kỹ thuật đo lường", "Kỹ thuật đo lường - 24TN"]
+    );
 }

@@ -21,7 +21,6 @@ type CachedCurriculum = (crate::Studies, Option<i32>, Vec<(String, String)>);
 #[derive(Default)]
 pub(super) struct State {
     mode: Mode,
-    pub(super) reviewing: bool,
     request: u64,
     pending: Option<&'static str>,
     content: text_editor::Content,
@@ -49,9 +48,6 @@ impl State {
     pub(super) fn active(&self) -> bool {
         matches!(self.mode, Mode::Scan | Mode::Ask)
     }
-    pub(super) fn chat_open(&self) -> bool {
-        self.mode == Mode::Ask
-    }
     pub(super) fn reset_sources(&mut self) {
         self.scope.clear();
         self.chat.clear();
@@ -75,11 +71,7 @@ impl State {
             i.description.to_string()
         }
     }
-    pub(super) fn can_review(&self, key: u64) -> bool {
-        self.mode == Mode::Scan && self.request == key && !self.results.is_empty()
-    }
     fn invalidate(&mut self) {
-        self.reviewing = false;
         self.linking = None;
         self.request = self.request.wrapping_add(1);
         self.pending = None;
@@ -99,6 +91,8 @@ pub(super) struct Suggestion {
 #[derive(Clone)]
 pub(super) struct Answer {
     course: String,
+    lesson_code: Option<String>,
+    exam_key: Option<String>,
     event: Option<Fact>,
     title: String,
     source: Option<Msg>,
@@ -267,12 +261,16 @@ impl App {
         st.content = text_editor::Content::new();
         Task::none()
     }
+    pub(super) fn dismiss_insight(&mut self) -> Task<Msg> {
+        if self.insight.mode == Mode::Scan {
+            self.insight(Action::Mode(Mode::Ask))
+        } else {
+            self.close_insight()
+        }
+    }
     pub(super) fn scanning_image(&self) -> bool {
         self.insight.mode == Mode::Scan
-            && self.section == TODAY
-            && self.page == Page::Agenda
-            && !self.overlaid()
-            && self.editor.is_none()
+            && self.chat_available()
             && self.insight.pending.is_none()
             && self.insight.content.text().trim().is_empty()
     }
@@ -289,9 +287,6 @@ impl App {
             for e in &self.portal.exams {
                 catalog.add(&e.name, &e.code);
             }
-            for (_, name, _) in self.scheduled_exams(None) {
-                catalog.add(name, "");
-            }
             for (name, code) in self.subjects.chat_courses() {
                 catalog.add(name, code);
             }
@@ -301,6 +296,9 @@ impl App {
                 && !self.preview
             {
                 catalog.link(pairs);
+            }
+            for (_, name, _, slot) in self.scheduled_exams(None) {
+                catalog.add_exam(slot, name);
             }
         }
         let st = &mut self.insight;
@@ -324,9 +322,6 @@ impl App {
                 }
                 st.invalidate();
                 st.mode = mode;
-                if mode == self::Mode::Scan {
-                    return top();
-                }
                 if mode == self::Mode::Ask {
                     let profile = self.studies;
                     let year = self.news.year;
@@ -343,11 +338,11 @@ impl App {
             }
             FromSearch => {
                 let q = self.query.clone();
-                let page = self.update(Msg::Section(TODAY));
+                self.suggestion = None;
                 let focus = self.insight(Mode(self::Mode::Ask));
                 self.insight.scope.clear();
                 self.insight.question = q;
-                return Task::batch([page, focus, self.insight(Ask)]);
+                return Task::batch([focus, self.insight(Ask)]);
             }
             Course(value) => {
                 st.course = value.chars().take(150).collect();
@@ -444,7 +439,7 @@ impl App {
                     .map_or(&[][..], |t| t.answers.as_slice());
                 let previous_kind = list.map_or(&st.chat_kind, |t| &t.kind);
                 let courses: Vec<_> = previous.iter().map(|a| a.course.clone()).collect();
-                let plan = chat::catalogued(
+                let mut plan = chat::catalogued(
                     &query,
                     previous_kind,
                     &courses,
@@ -453,6 +448,8 @@ impl App {
                     self.preview,
                     &catalog,
                 );
+                let course_names = catalog.course_names(&mut plan, &query);
+                let exam_keys = catalog.exam_keys(&mut plan, &query);
                 if !plan.prompt.is_empty() {
                     let pending = if pending.is_empty() {
                         query.clone()
@@ -499,7 +496,15 @@ impl App {
                     });
                     data.truncate(1);
                 } else if !plan.course.is_empty() {
-                    data.retain(|(_, a)| a.course == plan.course);
+                    data.retain(|(_, a)| {
+                        if plan.kind == "exams" {
+                            a.exam_key
+                                .as_ref()
+                                .is_some_and(|slot| exam_keys.contains(slot))
+                        } else {
+                            plan.matches_course(&course_names, &a.course, a.lesson_code.as_deref())
+                        }
+                    });
                 }
                 return Task::batch([
                     widget::operation::focus("ask-lumus"),
@@ -617,9 +622,6 @@ impl App {
                                     .into();
                         }
                         st.results = rows;
-                        if st.can_review(key) && !self.overlaid() && self.editor.is_none() {
-                            return self.capture(Overlay::Scan(key));
-                        }
                     }
                     Err(e) => st.note = e.into(),
                 }
@@ -864,6 +866,8 @@ impl App {
                 },
                 Answer {
                     course: i.course.to_string(),
+                    lesson_code: None,
+                    exam_key: None,
                     event: None,
                     title,
                     source: Some(Msg::Detail(i.key())),
@@ -892,6 +896,8 @@ impl App {
                     },
                     Answer {
                         course: l.name.to_string(),
+                        lesson_code: Some(l.code.into()),
+                        exam_key: None,
                         event: None,
                         title,
                         source: Some(Msg::Planner),
@@ -899,7 +905,7 @@ impl App {
                 ));
             }
         }
-        for (at, name, detail) in self.scheduled_exams(None) {
+        for (at, name, detail, slot) in self.scheduled_exams(None) {
             let title = format!("{name} · {detail}");
             rows.push((
                 Fact {
@@ -910,6 +916,8 @@ impl App {
                 },
                 Answer {
                     course: name.to_string(),
+                    lesson_code: None,
+                    exam_key: Some(slot.into()),
                     event: None,
                     title,
                     source: Some(Msg::Section(EXAMS)),
@@ -932,6 +940,8 @@ impl App {
                 },
                 Answer {
                     course: String::new(),
+                    lesson_code: None,
+                    exam_key: None,
                     event: None,
                     title: title.into(),
                     source: Some(Msg::Open(link.into())),
@@ -943,11 +953,18 @@ impl App {
 
     pub(super) fn chat_corner(&self, p: Colors) -> El<'_> {
         static SHADOW: LazyLock<image::Handle> = LazyLock::new(|| shadow_picture(398., 440.));
-        let layer: El<'_> = if self.insight.chat_open() {
+        // Match the right edge of the centered page, including the scroll gutter.
+        let right = (f32::from(self.pad()) - 4.).max((self.width - BODY_MAX) / 2.) + 12.;
+        let layer: El<'_> = if self.insight.active() {
             let panel = self.insight_panel(p).expect("open chat has a panel");
-            soft_shadow(opaque(panel), &SHADOW, if p.dark() { 0.65 } else { 0.24 })
-        } else if self.insight.mode == Mode::Scan {
-            return space().into();
+            container(soft_shadow(
+                opaque(panel),
+                &SHADOW,
+                if p.dark() { 0.65 } else { 0.24 },
+                right,
+            ))
+            .padding(padding::right((right - BLUR).max(0.)))
+            .into()
         } else {
             let launcher = button(
                 row![
@@ -971,7 +988,9 @@ impl App {
                 border: border::rounded(24),
                 ..Default::default()
             });
-            container(launcher).padding([20, 22]).into()
+            container(launcher)
+                .padding(padding::right(right).bottom(BLUR + DROP))
+                .into()
         };
         container(layer).align_right(Fill).align_bottom(Fill).into()
     }
@@ -979,6 +998,9 @@ impl App {
     pub(super) fn insight_panel(&self, p: Colors) -> Option<El<'_>> {
         let st = &self.insight;
         let mut visible = st.active();
+        let note = st
+            .pending
+            .or_else(|| (!st.note.is_empty()).then_some(st.note.as_str()));
         let mut panel_content = Column::new().spacing(8);
         let close = || {
             p.tip(
@@ -1157,73 +1179,119 @@ impl App {
             }
             Mode::Scan => {
                 let empty = st.content.text().trim().is_empty();
-                let hint = if empty {
-                    "Dán thông báo hoặc thả ảnh PNG, JPEG"
-                } else {
-                    "Ngày đăng giúp xác định “mai” và “tuần sau”."
-                };
-                panel_content = panel_content
-                    .push(
-                        row![
-                            p.tip(
-                                p.small_square("left", msg(Action::Mode(Mode::Ask))),
-                                "Quay lại Hỏi Lumus"
-                            ),
-                            label(hint, 13, p.muted),
-                            gap(),
-                            empty.then(|| p.text_action(
-                                label("Chọn ảnh", 14, p.blue),
-                                msg(Action::Pick(None))
-                            )),
-                            close()
-                        ]
-                        .align_y(Center)
-                        .spacing(6),
+                let reviewing = !st.results.is_empty();
+                let header = row![
+                    p.tip(
+                        p.small_square("left", msg(Action::Mode(Mode::Ask))),
+                        "Quay lại Hỏi Lumus"
+                    ),
+                    label(
+                        if reviewing {
+                            "Kết quả quét"
+                        } else {
+                            "Quét Lumus"
+                        },
+                        16,
+                        p.ink
                     )
-                    .push(
-                        text_editor(&st.content)
-                            .font(FONT)
-                            .size(15)
-                            .height(if empty { 68 } else { 98 })
-                            .padding([10, 12])
-                            .style(p.nested_editor_style(false, false))
-                            .on_action(|e| msg(Action::Edit(e))),
-                    );
-                if !empty || !st.date.is_empty() || !st.course.is_empty() {
-                    panel_content = panel_content.push(
-                        row![
-                            text_input("Ngày đăng dd/mm/yyyy", &st.date)
-                                .id("scan-date")
-                                .width(195)
-                                .size(14)
-                                .padding([9, 12])
-                                .style(p.nested_input_style(false))
-                                .on_input(|s| msg(Action::Date(s))),
+                    .font(BOLD),
+                    gap(),
+                    empty.then(|| p
+                        .text_action(
+                            row![icon("scan", 16, p.blue), label("Chọn ảnh", 14, p.blue)]
+                                .spacing(5)
+                                .align_y(Center),
+                            msg(Action::Pick(None))
+                        )
+                        .on_press_maybe(st.pending.is_none().then_some(msg(Action::Pick(None))))),
+                    close()
+                ]
+                .align_y(Center)
+                .spacing(7);
+                let mut body = Column::new().spacing(10);
+                if reviewing {
+                    body = body.push(p.text_action(
+                        label("Sửa nội dung quét", 14, p.blue),
+                        msg(Action::Mode(Mode::Scan)),
+                    ));
+                    if let Some(rows) = self.insight_rows(p, true) {
+                        body = body.push(rows);
+                    } else {
+                        body = body.push(label("Không còn mục cần xem.", 14, p.muted));
+                    }
+                } else {
+                    body = body
+                        .push(label(
+                            "Dán thông báo hoặc thả ảnh PNG, JPEG vào đây.",
+                            14,
+                            p.muted,
+                        ))
+                        .push(
+                            text_editor(&st.content)
+                                .font(FONT)
+                                .size(15)
+                                .height(108)
+                                .padding([10, 12])
+                                .style(p.nested_editor_style(false, false))
+                                .on_action(|e| msg(Action::Edit(e))),
+                        );
+                    body = body
+                        .push(
                             text_input("Mã hoặc tên môn (nếu có)", &st.course)
                                 .size(14)
                                 .padding([9, 12])
                                 .style(p.nested_input_style(false))
                                 .on_input(|s| msg(Action::Course(s))),
-                            p.btn(label("Phân tích", 14, p.blue), msg(Action::Scan), p.tint)
-                        ]
-                        .align_y(Center)
-                        .spacing(8),
-                    );
+                        )
+                        .push(label(
+                            "Ngày đăng giúp xác định “mai” và “tuần sau”.",
+                            13,
+                            p.muted,
+                        ))
+                        .push(
+                            row![
+                                text_input("Ngày đăng dd/mm/yyyy", &st.date)
+                                    .id("scan-date")
+                                    .size(14)
+                                    .padding([9, 12])
+                                    .style(p.nested_input_style(false))
+                                    .on_input(|s| msg(Action::Date(s))),
+                                p.btn(label("Phân tích", 14, p.paper), msg(Action::Scan), p.blue)
+                                    .on_press_maybe(
+                                        (!empty && st.pending.is_none())
+                                            .then_some(msg(Action::Scan))
+                                    )
+                            ]
+                            .align_y(Center)
+                            .spacing(8),
+                        );
+                    if st.content.text().chars().nth(16000).is_some() {
+                        body = body.push(label(
+                            "Chỉ đọc một phần. Hãy chia nhỏ văn bản.",
+                            14,
+                            p.danger,
+                        ));
+                    }
                 }
-                if st.content.text().chars().nth(16000).is_some() {
-                    panel_content = panel_content.push(label(
-                        "Chỉ đọc một phần. Hãy chia nhỏ văn bản.",
-                        14,
-                        p.danger,
-                    ));
+                if let Some(note) = note {
+                    body = body.push(label(note, 14, p.muted));
                 }
+                panel_content = panel_content.push(header).push(
+                    container(
+                        scroll_with_fade(p.next, 24., body.width(Fill)).id(if reviewing {
+                            "scan-results"
+                        } else {
+                            "scan-input"
+                        }),
+                    )
+                    .max_height((self.height - 200.).clamp(140., 390.)),
+                );
             }
             Mode::Minimized => return None,
             Mode::Closed => {}
         }
-        if let Some(note) = st
-            .pending
-            .or_else(|| (!st.note.is_empty()).then_some(st.note.as_str()))
+        if st.mode != Mode::Scan
+            && let Some(note) = note
         {
             visible = true;
             panel_content = panel_content.push(label(note, 14, p.muted));
@@ -1234,7 +1302,7 @@ impl App {
             visible = true;
             panel_content = panel_content.push(rows);
         }
-        if st.chat_open() {
+        if st.active() {
             return Some(
                 container(panel_content.spacing(12))
                     .width((self.width - 56.).clamp(310., 398.))
@@ -1253,28 +1321,6 @@ impl App {
                 .into()
         })
     }
-    pub(super) fn scan_detail(&self, p: Colors) -> El<'_> {
-        let header = p.heading(
-            row![
-                icon("scan", 20, p.blue),
-                label("Kết quả quét", 22, p.ink).font(BOLD)
-            ]
-            .spacing(10)
-            .align_y(Center),
-        );
-        let mut body = Column::new().spacing(12);
-        if !self.insight.note.is_empty() {
-            body = body.push(label(&self.insight.note, 14, p.muted));
-        }
-        if let Some(rows) = self.insight_rows(p, true) {
-            body = body.push(rows);
-        } else if self.insight.note.is_empty() {
-            body = body.push(label("Không còn mục cần xem.", 14, p.muted));
-        }
-        body = body.push(p.text_action(label("Sửa nội dung quét", 14, p.blue), Msg::Close));
-        self.article(p, header, body.into(), "", None, None)
-    }
-
     fn insight_rows(&self, p: Colors, scan: bool) -> Option<Column<'_, Msg>> {
         let st = &self.insight;
         let mut panel_content = Column::new().spacing(10);
@@ -1648,6 +1694,8 @@ mod tests {
                 },
                 Answer {
                     course: text.to_owned(),
+                    lesson_code: None,
+                    exam_key: None,
                     event: None,
                     title: id.into(),
                     source: None,
@@ -1741,7 +1789,7 @@ mod tests {
     }
 
     #[test]
-    fn scan_detail_only_opens_for_current_results_and_preserves_input() {
+    fn scan_stays_in_chat_and_preserves_input() {
         let (mut app, _) = App::new(true);
         let _ = app.insight(Action::Mode(Mode::Ask));
         let _ = app.insight(Action::Question("Mai học gì?".into()));
@@ -1762,28 +1810,42 @@ mod tests {
             .collect();
         let first_row = rows[0].clone();
         let _ = app.insight(Action::Findings(app.insight.request, Ok(rows)));
-        assert!(app.insight.reviewing && app.overlaid());
+        assert!(!app.overlaid() && !app.insight.results.is_empty());
+        assert!(app.insight_panel(LIGHT).is_some());
         let _ = app.update(Msg::Escape);
-        assert!(!app.popup.value());
-        app.clear_popup();
+        assert!(app.insight.mode == Mode::Ask);
         assert_eq!(app.insight.content.text().trim(), raw);
-        let _ = app.insight(Action::Mode(Mode::Ask));
         assert_eq!(app.insight.question, "Mai học gì?");
-        let _ = app.update(Msg::Frost(Overlay::Scan(old), None));
-        assert!(!app.overlaid());
+        let _ = app.insight(Action::Findings(old, Ok(vec![first_row.clone()])));
+        assert!(app.insight.results.is_empty());
         let _ = app.insight(Action::Mode(Mode::Scan));
         let _ = app.insight(Action::Findings(
             app.insight.request,
             Ok(vec![first_row.clone()]),
         ));
-        assert!(app.insight.reviewing && app.overlaid());
         let _ = app.insight(Action::Draft(Box::new(first_row)));
-        assert!(
-            !app.insight.reviewing
-                && !app.overlaid()
-                && app.frost.is_none()
-                && app.editor.is_some()
-        );
+        assert!(!app.chat_available() && app.editor.is_some());
+    }
+
+    #[test]
+    fn chat_follows_main_pages_and_hides_in_settings() {
+        let (mut app, _) = App::new(true);
+        let _ = app.insight(Action::Mode(Mode::Ask));
+        let _ = app.insight(Action::Question("Mai học gì?".into()));
+        for &(section, _, _) in SECTIONS {
+            let _ = app.update(Msg::Section(section));
+            assert!(app.chat_available() && app.insight.active());
+        }
+        let _ = app.update(Msg::Inbox);
+        assert!(app.chat_available());
+        let _ = app.insight(Action::Mode(Mode::Scan));
+        assert!(app.scanning_image());
+        let _ = app.update(Msg::Settings);
+        assert!(!app.chat_available() && !app.scanning_image());
+        let _ = app.update(Msg::Escape);
+        assert!(app.scanning_image());
+        let _ = app.update(Msg::Escape);
+        assert_eq!(app.insight.question, "Mai học gì?");
     }
 
     #[test]

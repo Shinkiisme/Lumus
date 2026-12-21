@@ -705,6 +705,7 @@ pub(super) fn due_change(
 
 // One lesson as it now stands, after the changes that apply.
 pub(super) struct Lesson<'a> {
+    pub code: &'a str,
     pub name: &'a str,
     pub group: &'a str,
     pub kind: &'a str,
@@ -736,6 +737,7 @@ pub(super) fn lessons<'a>(
                 .filter(|a| matches(a) && (a.date == day || (a.lasting && a.date <= day)))
                 .max_by_key(|a| a.date);
             Lesson {
+                code: &c.code,
                 name: &c.name,
                 group: &c.group,
                 kind: &c.kind,
@@ -763,6 +765,7 @@ pub(super) fn lessons<'a>(
             continue;
         };
         list.push(Lesson {
+            code: &a.code,
             name: &a.name,
             group: "",
             kind: "",

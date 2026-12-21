@@ -5,6 +5,7 @@ use crate::api::{LumusError, unix};
 
 #[derive(uniffi::Record)]
 pub struct LessonInfo {
+    pub code: String,
     pub name: String,
     pub details: String,
     pub kind: String,
@@ -183,6 +184,7 @@ fn lesson_days(
                     let kind = lesson_kind(l.kind);
                     let room = place(l.room);
                     LessonInfo {
+                        code: l.code.into(),
                         name: l.name.into(),
                         details: [note, kind, l.group, &room]
                             .into_iter()

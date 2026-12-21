@@ -1298,7 +1298,8 @@ fn eval_chat() {
                 .map(|(k, c, v)| (k.as_str(), c.as_str(), v.as_slice()))
                 .unwrap_or(("", "", &[]));
             let courses: Vec<_> = prior_ids.iter().copied().map(course).collect();
-            let p = chat::catalogued(text, previous, &courses, pending, focus, true, &catalog);
+            let mut p = chat::catalogued(text, previous, &courses, pending, focus, true, &catalog);
+            let names = catalog.course_names(&mut p, text);
             if !p.prompt.is_empty() {
                 if pending.is_empty() {
                     pending = text;
@@ -1312,8 +1313,13 @@ fn eval_chat() {
             } else {
                 let source: Vec<_> = (0..facts.len())
                     .filter(|i| {
+                        let lesson_code = if facts[*i].kind == "lesson" {
+                            raw[*i][5].as_str()
+                        } else {
+                            None
+                        };
                         (!p.follow || prior_ids.contains(i))
-                            && (p.course.is_empty() || course(*i) == p.course)
+                            && p.matches_course(&names, &course(*i), lesson_code)
                     })
                     .collect();
                 let subset: Vec<_> = source.iter().map(|&i| facts[i].clone()).collect();
@@ -1587,4 +1593,226 @@ fn abbreviated_field_requires_a_unique_course_and_group_status() {
         time: "18:00".into(),
     });
     assert_eq!(ask(&p.query, monday(), &rows), [1]);
+}
+
+#[test]
+fn exam_course_lookup() {
+    let mut catalog = chat::Catalog::default();
+    let slot = "2627-1-CSC14003-false";
+    let name = "Cơ sở trí tuệ nhân tạo - CNTN2024";
+    catalog.add("Cơ sở trí tuệ nhân tạo", "CSC14003");
+    catalog.add_exam(slot, name);
+    catalog.add_exam("forum-MTH10001-202612220730", "Giải tích 1 (24TN)");
+    catalog.add_exam("MTH10002", "Giải tích 2 - CLC");
+    for q in [
+        "lịch thi cơ sở trí tuệ nhân tạo",
+        "ngày thi cơ sở trí tuệ nhân tạo",
+        "lịch thi CSC14003",
+    ] {
+        let mut plan = chat::catalogued(q, "", &[], "", "", true, &catalog);
+        assert_eq!(plan.kind, "exams", "{q} {}", plan.prompt);
+        assert_eq!(
+            catalog.exam_keys(&mut plan, q),
+            [slot],
+            "{q} {}",
+            plan.course
+        );
+        let fact = Fact {
+            kind: "exam".into(),
+            text: format!("{name} · A1"),
+            date: "2027-01-12".into(),
+            time: "09:55".into(),
+        };
+        assert_eq!(
+            ask(&plan.query, monday(), &[fact]),
+            [0],
+            "{q} {}",
+            plan.query
+        );
+    }
+    for (q, expected) in [
+        ("lịch thi giải tích 1", "forum-MTH10001-202612220730"),
+        ("ngày thi giải tích 2", "MTH10002"),
+        ("lịch thi MTH10001", "forum-MTH10001-202612220730"),
+    ] {
+        let mut plan = chat::catalogued(q, "", &[], "", "", true, &catalog);
+        assert_eq!(
+            catalog.exam_keys(&mut plan, q),
+            [expected],
+            "{q} {}",
+            plan.prompt
+        );
+    }
+}
+
+#[test]
+fn exam_course_code_conflicts() {
+    let mut catalog = chat::Catalog::default();
+    catalog.add("Hóa hữu cơ", "CHE10001");
+    catalog.add_exam("CHE10001", "Organic Chemistry");
+    catalog.add_exam("CHE10002", "Hóa hữu cơ - CLC");
+    let q = "lịch thi hóa hữu cơ";
+    let mut plan = chat::catalogued(q, "", &[], "", "", true, &catalog);
+    assert_eq!(catalog.exam_keys(&mut plan, q), ["CHE10001"]);
+    catalog.add("Hóa hữu cơ", "CHE10002");
+    let mut plan = chat::catalogued(q, "", &[], "", "", true, &catalog);
+    assert!(catalog.exam_keys(&mut plan, q).is_empty());
+    assert!(plan.prompt.contains("CHE10002"));
+    let q = "lịch thi CHE10002";
+    let mut plan = chat::catalogued(q, "", &[], "", "", true, &catalog);
+    assert_eq!(catalog.exam_keys(&mut plan, q), ["CHE10002"]);
+}
+
+#[test]
+fn exam_course_title_fallback_preserves_qualifiers() {
+    let mut catalog = chat::Catalog::default();
+    catalog.add("Kinh tế học", "");
+    catalog.add_exam("local", "KINH TẾ HỌC – 24TN");
+    catalog.add_exam("advanced", "Kinh tế học - Nâng cao");
+    let q = "ngày thi kinh te hoc";
+    let mut plan = chat::catalogued(q, "", &[], "", "", true, &catalog);
+    assert_eq!(catalog.exam_keys(&mut plan, q), ["local"]);
+    let note = chat::evidence_note("exams", false, []).unwrap();
+    assert!(note.contains("Lịch thi"));
+}
+
+#[test]
+fn course_scope_links_sources_and_keeps_context() {
+    let mut c = chat::Catalog::default();
+    c.add("Kỹ thuật đo lường", "EE300");
+    c.add("Kỹ thuật đo lường - 24TN", "");
+    c.add("Kỹ thuật đo lường 2", "EE301");
+    c.add("Kỹ thuật đo lường - Nâng cao", "EE302");
+    let mut p = chat::catalogued("Bài chưa nộp môn EE300", "", &[], "", "", true, &c);
+    assert_eq!(p.kind, "open");
+    assert_eq!(p.course, "Kỹ thuật đo lường");
+    let mut next = chat::catalogued(
+        "Môn đó còn bài nào chưa nộp?",
+        "lessons",
+        std::slice::from_ref(&p.course),
+        "",
+        &p.course,
+        true,
+        &c,
+    );
+    for plan in [&mut p, &mut next] {
+        let names = c.course_names(plan, "");
+        assert_eq!(names, ["Kỹ thuật đo lường", "Kỹ thuật đo lường - 24TN"]);
+    }
+}
+
+#[test]
+fn course_scope_separates_conflicting_codes_and_sections() {
+    let mut catalog = chat::Catalog::default();
+    catalog.add("Hải dương học", "OCE10001");
+    catalog.add("Oceanography", "OCE10001");
+    catalog.add("Hải dương học - CLC", "OCE10002");
+    let q = "Mai học OCE10001 ở đâu?";
+    let mut p = chat::catalogued(q, "", &[], "", "", true, &catalog);
+    let names = catalog.course_names(&mut p, q);
+    assert!(p.prompt.is_empty());
+    assert_eq!(names, ["Hải dương học", "Oceanography"]);
+    assert!(p.matches_course(&names, "Oceanography", Some("oce10001")));
+    assert!(!p.matches_course(&names, "Hải dương học", Some("OCE10002")));
+    catalog.add("Hải dương học", "OCE10002");
+    let q = "Mai học hải dương học ở đâu?";
+    let mut p = chat::catalogued(q, "", &[], "", "", true, &catalog);
+    assert!(catalog.course_names(&mut p, q).is_empty());
+    assert!(p.prompt.contains("OCE10002"));
+    let mut catalog = chat::Catalog::default();
+    catalog.add("Quang phổ", "PHY10001");
+    catalog.add("Quang phổ - 24TN", "");
+    catalog.add("Quang phổ - 24CT", "");
+    let q = "Deadline môn quang phổ tuần này";
+    let mut p = chat::catalogued(q, "", &[], "", "", true, &catalog);
+    assert!(catalog.course_names(&mut p, q).is_empty());
+    assert!(p.prompt.contains("24TN"));
+}
+
+#[test]
+fn intent_bilingual_deadline_matches_chat_and_retrieval() {
+    set_edge_ai_enabled(true);
+    let mut catalog = chat::Catalog::default();
+    catalog.add("Chuyên đề", "CHE10003");
+    catalog.add("Chemical", "CHE20002");
+    let original = "Deadline chemical bond?";
+    let vi = faculty::equivalent("chemical bond").unwrap();
+    for (question, title) in [
+        (original.to_owned(), vi),
+        (format!("Deadline {vi}"), "chemical bond"),
+    ] {
+        let plan = chat::catalogued(&question, "lessons", &[], "", "", true, &catalog);
+        assert_eq!(plan.kind, "open", "{question}");
+        assert!(plan.course.is_empty());
+        assert_eq!(plan.query, question);
+        assert_eq!(query_kind(&question), "open");
+        let facts = ["submitted", "open", "draft"].map(|kind| Fact {
+            kind: kind.into(),
+            text: format!("{title} · Chuyên đề"),
+            date: monday().to_string(),
+            time: "11:00".into(),
+        });
+        assert_eq!(ask(&plan.query, monday(), &facts), [1, 2]);
+        assert!(ask(&format!("Deadline {title} Lab 83"), monday(), &facts).is_empty());
+    }
+}
+
+#[test]
+fn intent_followup_distinguishes_due_time_from_file_requirements() {
+    let courses = ["Vi sinh".into(), "Hóa học".into()];
+    for (pending, kind) in [
+        ("Hạn nộp lúc nào?", "open"),
+        ("Mấy giờ nộp?", "open"),
+        ("Cần nộp file gì?", "requirements"),
+        ("Nó yêu cầu gì?", "requirements"),
+    ] {
+        let prompt = chat::plan(pending, "open", &courses, "", "");
+        assert!(!prompt.prompt.is_empty(), "{pending}");
+        for answer in ["Hóa học", "Bài thứ hai"] {
+            let p = chat::plan(answer, "open", &courses, pending, "");
+            assert_eq!(p.pick, Some(1), "{pending} / {answer}");
+            assert_eq!(p.kind, kind, "{pending} / {answer}");
+        }
+    }
+    for (question, kind) in [
+        ("Bài thứ hai khi nào đến hạn?", "open"),
+        ("Bài thứ hai cần nộp file gì?", "requirements"),
+        ("Bài thứ hai nộp những gì?", "requirements"),
+    ] {
+        let p = chat::plan(question, "open", &courses, "", "");
+        assert_eq!(p.pick, Some(1), "{question}");
+        assert_eq!(p.kind, kind, "{question}");
+    }
+}
+
+#[test]
+fn intent_schedule_references_keep_the_course_and_reject_assignment_time() {
+    let courses = ["Hệ thống số".into()];
+    for kind in ["lessons", "exams"] {
+        for question in [
+            "Còn ngày mốt?",
+            "Còn môn đó ngày kia?",
+            "Chuyển sang ngày kia",
+        ] {
+            let p = chat::plan(question, kind, &courses, "", &courses[0]);
+            assert_eq!(p.kind, kind, "{question}");
+            assert!(p.query.ends_with("ngay kia"));
+            assert_eq!(p.course, courses[0]);
+        }
+        for question in ["Phòng nào?", "Môn đó lúc mấy giờ?"] {
+            let p = chat::plan(question, kind, &courses, "", "");
+            assert_eq!(p.kind, kind, "{question}");
+            assert_eq!(p.pick, Some(0));
+        }
+        let repeated = [courses[0].clone(), courses[0].clone()];
+        let pending = "Môn đó lúc mấy giờ?";
+        assert!(
+            !chat::plan(pending, kind, &repeated, "", "")
+                .prompt
+                .is_empty()
+        );
+        assert_eq!(chat::plan("2", kind, &repeated, pending, "").pick, Some(1));
+        let p = chat::plan("Hạn nộp lúc nào?", kind, &courses, "", "");
+        assert!(p.pick.is_none() && !p.prompt.is_empty());
+    }
 }

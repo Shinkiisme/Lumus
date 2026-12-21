@@ -100,7 +100,6 @@ const CLEAR: Color = Color::TRANSPARENT;
 type El<'a> = Element<'a, Msg>;
 #[derive(Clone, Debug)]
 enum Overlay {
-    Scan(u64),
     Detail((Site, u64)),
     Reader(Notice),
     Calendar,
@@ -887,10 +886,15 @@ fn shadow_picture(width: f32, height: f32) -> image::Handle {
     }
     image::Handle::from_rgba(full_w as u32, full_h as u32, pixels)
 }
-fn soft_shadow<'a>(card: impl Into<El<'a>>, shadow: &image::Handle, strength: f32) -> El<'a> {
+fn soft_shadow<'a>(
+    card: impl Into<El<'a>>,
+    shadow: &image::Handle,
+    strength: f32,
+    right: f32,
+) -> El<'a> {
     // Less room above than below, which drops the picture under the card.
     let room = padding::top(BLUR - DROP)
-        .right(BLUR)
+        .right(right.min(BLUR))
         .bottom(BLUR + DROP)
         .left(BLUR);
     let picture = image(shadow.clone())
@@ -1651,15 +1655,7 @@ impl App {
         if self.overlaid() && matches!(msg, Msg::Focus | Msg::Search(_)) {
             return Task::none();
         }
-        if matches!(
-            msg,
-            Msg::Section(_)
-                | Msg::Settings
-                | Msg::Inbox
-                | Msg::Accounts(_)
-                | Msg::Faculty(_)
-                | Msg::Sync(..)
-        ) {
+        if matches!(msg, Msg::Accounts(_) | Msg::Faculty(_) | Msg::Sync(..)) {
             let _ = self.close_insight();
         }
         if matches!(
@@ -1759,13 +1755,8 @@ impl App {
             {
                 return self.insight(intelligence_ui::Action::Pick(Some(path)));
             }
-            Msg::Escape
-                if self.insight.active()
-                    && !self.overlaid()
-                    && self.page == Page::Agenda
-                    && self.section == TODAY =>
-            {
-                return self.close_insight();
+            Msg::Escape if self.insight.active() && self.chat_available() => {
+                return self.dismiss_insight();
             }
             Msg::Submit(action) => return self.submit_action(action),
             Msg::External(link) => {
@@ -2560,15 +2551,6 @@ impl App {
                 }
                 return Task::none();
             }
-            Msg::Frost(Overlay::Scan(key), _)
-                if !self.insight.can_review(key)
-                    || self.page != Page::Agenda
-                    || self.section != TODAY
-                    || self.editor.is_some()
-                    || self.submission.is_some() =>
-            {
-                return Task::none();
-            }
             Msg::Frost(overlay, shot) => {
                 if self.page == Page::Settings {
                     return Task::none();
@@ -2585,7 +2567,6 @@ impl App {
                 self.popup = appear(self.frame, FADE, Easing::EaseOutCubic);
                 self.frost = shot.as_ref().map(reveal::frost);
                 match overlay {
-                    Overlay::Scan(_) => self.insight.reviewing = true,
                     Overlay::Detail(id) => {
                         self.detail = Some(id);
                         return self.check_page();
@@ -2877,10 +2858,9 @@ impl App {
             .into()
     }
     fn overlaid(&self) -> bool {
-        self.detail.is_some() || self.reading.is_some() || self.planner || self.insight.reviewing
+        self.detail.is_some() || self.reading.is_some() || self.planner
     }
     fn clear_popup(&mut self) {
-        self.insight.reviewing = false;
         self.planner = false;
         self.planner_back = false;
         self.planner_due_expanded = false;
@@ -4399,7 +4379,7 @@ impl App {
         } else {
             0.
         };
-        let place = container(soft_shadow(opaque(card), shadow, strength))
+        let place = container(soft_shadow(opaque(card), shadow, strength, BLUR))
             .padding(padding::left(left - BLUR).top(62. - (BLUR - DROP) - lift));
         // Keep header controls directly clickable in one click while clicking below dismisses suggestions.
         let outside = || {
@@ -4468,6 +4448,21 @@ impl App {
         } else {
             body
         }
+    }
+    fn chat_available(&self) -> bool {
+        self.page != Page::Settings
+            && (self.page != Page::Inbox || !self.alerts.editing)
+            && (self.preview || self.ready())
+            && self.guide.step == 0
+            && self.picker.is_none()
+            && self.uninstall.is_none()
+            && self.suggestion.is_none()
+            && self.editor.is_none()
+            && self.google_draft.is_none()
+            && self.accounts.is_none()
+            && !self.ai.open
+            && !self.feedback.open
+            && !self.overlaid()
     }
     fn screen_body<'a>(&'a self, p: Colors) -> El<'a> {
         if let Some(panel) = &self.accounts {
@@ -4790,9 +4785,7 @@ impl App {
                     )
                     .bottom(if settings {
                         16
-                    } else if news {
-                        8
-                    } else if agenda && self.section == TODAY && (compact || id == "side") {
+                    } else if self.chat_available() && (!agenda || compact || id == "side") {
                         // The last row can scroll clear of the floating chat button.
                         80
                     } else {
@@ -4874,8 +4867,6 @@ impl App {
         let mut wide = 552.;
         let content = if let Some(form) = &self.editor {
             self.personal_view(faded, form)
-        } else if self.insight.reviewing {
-            self.scan_detail(faded)
         } else if self.planner {
             let pad = if self.height < 560. { 24. } else { 64. };
             wide = (self.width - 48.).min(1440.);
@@ -4886,12 +4877,7 @@ impl App {
             self.dialog(faded, i)
         } else if let Some(index) = self.suggestion {
             return page.push(self.search_menu(p, index)).into();
-        } else if agenda
-            && self.section == TODAY
-            && self.guide.step == 0
-            && self.picker.is_none()
-            && self.uninstall.is_none()
-        {
+        } else if self.chat_available() {
             return page.push(self.chat_corner(p)).into();
         } else {
             return page.into();

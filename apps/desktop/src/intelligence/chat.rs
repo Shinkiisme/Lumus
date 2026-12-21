@@ -180,16 +180,38 @@ pub(crate) fn reply(
 pub(crate) struct Plan {
     pub query: String,
     pub course: String,
+    pub course_code: String,
     pub pick: Option<u32>,
     pub prompt: String,
     pub follow: bool,
     pub kind: String,
 }
 
+#[cfg(any(not(lumus_mobile), test))]
+impl Plan {
+    pub(crate) fn matches_course(
+        &self,
+        names: &[String],
+        name: &str,
+        lesson_code: Option<&str>,
+    ) -> bool {
+        if self.course.is_empty() {
+            return true;
+        }
+        if let Some(code) = lesson_code
+            && !code.is_empty()
+            && !self.course_code.is_empty()
+        {
+            return code.eq_ignore_ascii_case(&self.course_code);
+        }
+        names.iter().any(|n| n == name)
+    }
+}
+
 fn ordinal(t: &str) -> Option<(u32, &str)> {
     static SELECT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"^(?:(?:cai|bai|muc|mon|buoi|ca|tin) )?(?:(?:thu|so) )?(dau tien|dau|nhat|hai|ba|tu|nam|[0-9]{1,6})(?: (can nop gi|can nop nhung gi|yeu cau gi|nop gi|khi nao|may gio|o dau|thi sao))?$"
+        r"^(?:(?:cai|bai|muc|mon|buoi|ca|tin) )?(?:(?:thu|so) )?(dau tien|dau|nhat|hai|ba|tu|nam|[0-9]{1,6})(?: ((?:can |phai )?nop (?:nhung |file |tep )?gi|yeu cau gi|khi nao(?: den han| nop)?|may gio(?: nop)?|(?:han |han nop |nop )luc nao|han bao gio|o dau|thi sao))?$"
     ).unwrap()
     });
     if t.starts_with("thu ") {
@@ -213,6 +235,22 @@ pub(crate) fn reselect(text: &str) -> bool {
     personal::correction(&normalize(text), "open").is_some_and(|s| ordinal(&s).is_some())
 }
 
+// "Mấy giờ nộp?" and "Nộp file gì?" both mention submission.
+// Only the second requests the assignment checklist.
+fn selection_kind<'a>(request: &str, previous: &'a str) -> &'a str {
+    if any(
+        request,
+        &["nop gi", "nop nhung gi", "nop file", "nop tep", "yeu cau"],
+    ) {
+        "requirements"
+    } else if previous == "requirements" && any(request, &["han", "khi nao", "may gio", "luc nao"])
+    {
+        "open"
+    } else {
+        previous
+    }
+}
+
 fn base(kind: &str) -> &'static str {
     match kind {
         "lessons" => "Lịch học",
@@ -224,6 +262,52 @@ fn base(kind: &str) -> &'static str {
         "news" => "Tin trường",
         _ => "Bài chưa nộp",
     }
+}
+
+fn date_change(t: &str) -> Option<&str> {
+    let date = ["the con ", "vay con ", "con ", "chuyen sang "]
+        .iter()
+        .find_map(|prefix| t.strip_prefix(prefix))
+        .unwrap_or(t);
+    let date = if date == "ngay mot" { "ngay kia" } else { date };
+    matches!(
+        date,
+        "t2" | "t3"
+            | "t4"
+            | "t5"
+            | "t6"
+            | "t7"
+            | "cn"
+            | "thu 2"
+            | "thu 3"
+            | "thu 4"
+            | "thu 5"
+            | "thu 6"
+            | "thu 7"
+            | "sang nay"
+            | "chieu nay"
+            | "toi nay"
+            | "cuoi tuan"
+            | "cuoi tuan sau"
+            | "thu hai"
+            | "thu ba"
+            | "thu tu"
+            | "thu nam"
+            | "thu sau"
+            | "thu bay"
+            | "chu nhat"
+            | "hom nay"
+            | "mai"
+            | "ngay mai"
+            | "ngay kia"
+            | "tuan nay"
+            | "tuan sau"
+            | "tuan toi"
+            | "sang mai"
+            | "chieu mai"
+            | "toi mai"
+    )
+    .then_some(date)
 }
 
 // Positions are in display order, never the order of a set of source IDs.
@@ -256,48 +340,8 @@ pub(crate) fn plan(
         p.prompt = greeting.into();
         return p;
     }
-    let date = ["the con ", "vay con ", "con "]
-        .iter()
-        .find_map(|prefix| t.strip_prefix(prefix))
-        .unwrap_or(t);
     if !matches!(previous, "" | "unsupported" | "free")
-        && matches!(
-            date,
-            "t2" | "t3"
-                | "t4"
-                | "t5"
-                | "t6"
-                | "t7"
-                | "cn"
-                | "thu 2"
-                | "thu 3"
-                | "thu 4"
-                | "thu 5"
-                | "thu 6"
-                | "thu 7"
-                | "sang nay"
-                | "chieu nay"
-                | "toi nay"
-                | "cuoi tuan"
-                | "cuoi tuan sau"
-                | "thu hai"
-                | "thu ba"
-                | "thu tu"
-                | "thu nam"
-                | "thu sau"
-                | "thu bay"
-                | "chu nhat"
-                | "hom nay"
-                | "mai"
-                | "ngay mai"
-                | "ngay kia"
-                | "tuan nay"
-                | "tuan sau"
-                | "tuan toi"
-                | "sang mai"
-                | "chieu mai"
-                | "toi mai"
-        )
+        && let Some(date) = date_change(t)
     {
         p.query = format!("{} {date}", base(previous));
         p.kind = previous.into();
@@ -318,6 +362,7 @@ pub(crate) fn plan(
             }
         }
         let selected = ordinal(t);
+        let schedule = matches!(previous, "lessons" | "exams");
         let mut request = t.to_owned();
         let pending_query = query::query_text(pending);
         // An explicit reply like "CSDL á" may select a previous item, but
@@ -337,10 +382,14 @@ pub(crate) fn plan(
             .next()
             .filter(|_| names.next().is_none())
             .map(|(i, _)| i);
-        if any(
-            &pending_query,
-            &["mon do", "mon nay", "mon ay", "hoc phan do"],
-        ) {
+        // With only one course, a clarification asks for the row, not
+        // another course. Several sessions can share the same title.
+        if choices.len() > 1
+            && any(
+                &pending_query,
+                &["mon do", "mon nay", "mon ay", "hoc phan do"],
+            )
+        {
             let i = selected.map(|(n, _)| n.wrapping_sub(1) as usize).or(named);
             if let Some(idx) = i {
                 if let Some(c) = choices.get(idx) {
@@ -371,13 +420,22 @@ pub(crate) fn plan(
             }
             let rest = request.trim_matches(['?', '!', '.', ' ']);
             let rest = rest.strip_prefix("con ").unwrap_or(rest).trim_start();
-            p.query = if rest.is_empty() || matches!(rest, "thi sao" | "sao") {
+            if schedule && matches!(rest, "luc may gio" | "may gio" | "o dau" | "phong nao") {
+                let mut rows = courses.iter().enumerate().filter(|(_, c)| **c == p.course);
+                if let Some((i, _)) = rows.next()
+                    && rows.next().is_none()
+                {
+                    p.pick = Some(i as u32);
+                    p.kind = previous.into();
+                    return p;
+                }
+                p.prompt = "Bạn chọn số thứ tự của buổi cần xem nhé.".into();
+                return p;
+            }
+            p.query = if rest.is_empty() || matches!(rest, "con" | "thi sao" | "sao") {
                 base(previous).into()
-            } else if matches!(
-                rest,
-                "tuan nay" | "tuan sau" | "mai" | "ngay mai" | "hom nay"
-            ) {
-                format!("{} {rest}", base(previous))
+            } else if let Some(date) = date_change(rest) {
+                format!("{} {date}", base(previous))
             } else if has(rest, "bai tap") && !any(rest, &["nop", "nhom", "nhap", "yeu cau"]) {
                 rest.replace("bai tap", "bai chua nop")
             } else if has(rest, "thi") && !has(rest, "lich thi") {
@@ -395,11 +453,7 @@ pub(crate) fn plan(
             }
             p.pick = Some(first as u32);
             p.course = c.clone();
-            forced = Some(if any(&pending_query, &["nop", "yeu cau"]) {
-                "requirements"
-            } else {
-                previous
-            });
+            forced = Some(selection_kind(&pending_query, previous));
         } else if let Some((n, tail)) = selected {
             let idx = n.wrapping_sub(1);
             if idx as usize >= courses.len() {
@@ -411,34 +465,41 @@ pub(crate) fn plan(
             }
             p.pick = Some(idx);
             p.course = courses[idx as usize].clone();
-            forced = Some(
-                if any(tail, &["nop", "yeu cau"]) || any(&pending_query, &["nop", "yeu cau"]) {
-                    "requirements"
-                } else {
-                    previous
-                },
-            );
-        } else if matches!(
-            t,
-            "can nop gi nua"
-                | "can nop file nao"
-                | "nop nhung file gi"
-                | "no can nop gi"
-                | "bai ay can nop gi"
-                | "no yeu cau gi"
-                | "bai do yeu cau gi"
-                | "bai do can nop gi"
-                | "bai nay can nop gi"
-                | "no khi nao den han"
-                | "bai do khi nao den han"
-                | "han bao gio"
-                | "khi nao den han"
-                | "may gio nop"
-                | "han nop luc nao"
-                | "no o dau"
-                | "may gio"
-                | "o dau"
-        ) {
+            let request = if tail.is_empty() {
+                &pending_query
+            } else {
+                tail
+            };
+            forced = Some(selection_kind(request, previous));
+        } else if (schedule && matches!(t, "phong nao" | "phong may" | "luc may gio"))
+            || matches!(
+                t,
+                "can nop gi nua"
+                    | "can nop file nao"
+                    | "nop nhung file gi"
+                    | "no can nop gi"
+                    | "bai ay can nop gi"
+                    | "no yeu cau gi"
+                    | "bai do yeu cau gi"
+                    | "bai do can nop gi"
+                    | "bai nay can nop gi"
+                    | "no khi nao den han"
+                    | "bai do khi nao den han"
+                    | "han bao gio"
+                    | "khi nao den han"
+                    | "may gio nop"
+                    | "han nop luc nao"
+                    | "no o dau"
+                    | "may gio"
+                    | "o dau"
+            )
+        {
+            if schedule && any(t, &["han", "nop", "yeu cau"]) {
+                p.prompt =
+                    "Bạn muốn xem hạn hoặc yêu cầu của bài nào? Cho mình tên bài hoặc số Lab nhé."
+                        .into();
+                return p;
+            }
             if courses.len() > 1 {
                 p.prompt =
                     "Bạn muốn xem mục nào? Gõ tên môn hoặc số thứ tự trong danh sách nhé.".into();
@@ -452,11 +513,7 @@ pub(crate) fn plan(
             }
             p.pick = Some(0);
             p.course = courses[0].clone();
-            forced = Some(if any(t, &["nop gi", "yeu cau", "nop file", "nop nhung"]) {
-                "requirements"
-            } else {
-                previous
-            });
+            forced = Some(selection_kind(t, previous));
         } else if courses.len() > 1
             && asks_requirements(text)
             && !matches!(previous, "lessons" | "exams" | "news")
@@ -478,9 +535,11 @@ pub(crate) fn plan(
         }
     }
     if p.pick.is_some()
-        && forced == Some("requirements")
         && matches!(previous, "lessons" | "exams" | "news")
+        && (forced == Some("requirements")
+            || ordinal(t).is_some_and(|(_, tail)| any(tail, &["nop", "han"])))
     {
+        p.pick = None;
         p.prompt = "Bạn cho mình tên bài hoặc số Lab cần kiểm tra nhé.".into();
     }
     p.kind = forced
@@ -519,6 +578,9 @@ pub(crate) fn evidence_note<'a>(
 ) -> Option<String> {
     if kind == "unsupported" || kind == "free" {
         return None;
+    }
+    if !available && kind == "exams" {
+        return Some("Mình chưa thấy ca thi sắp tới phù hợp. Bạn mở Lịch thi để kiểm tra lớp và các mục đã ẩn nhé.".into());
     }
     if !available {
         return Some("Mình chưa có dữ liệu cho mục này trên máy. Bạn kiểm tra đồng bộ nhé.".into());

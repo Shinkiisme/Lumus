@@ -254,7 +254,7 @@ impl App {
         } else {
             page.push(label(parts.join(", "), 16, p.muted))
         };
-        if !self.insight.chat_open()
+        if !self.insight.active()
             && let Some(panel) = self.insight_panel(p)
         {
             page = page.push(space().height(10)).push(panel);
@@ -915,6 +915,7 @@ mod tests {
     fn completing_one_lesson_does_not_hide_another_session() {
         let day = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
         let mut l = adjust::Lesson {
+            code: "MTH10001",
             name: "Toán",
             group: "A",
             kind: "LT",

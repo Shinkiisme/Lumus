@@ -23,6 +23,7 @@ class CalendarTest {
         val lesson = CalendarItem(101L, CalendarKind.Class, "b")
         val due = CalendarItem(102L, CalendarKind.Due, "c")
         val off = lesson.copy(lesson = uniffi.lumus_core.LessonInfo(
+            code = "MTH10001",
             name = "A", details = "", kind = "", group = "", room = "", note = "",
             start = 101L, end = 110L, off = true,
         ))

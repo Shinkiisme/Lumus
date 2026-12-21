@@ -341,7 +341,7 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
 }
 
 internal data class Answer(val fact: StudyFact, val label: String, val detail: String,
-    val deadline: Deadline? = null, val link: String? = null) {
+    val deadline: Deadline? = null, val link: String? = null, val examKey: String? = null, val lessonCode: String = "") {
     val course get() = deadline?.course ?: if (fact.kind == "lesson" || fact.kind == "exam") label else ""
 }
 
@@ -365,13 +365,20 @@ internal fun sameChatRecord(before: StudyFact, current: StudyFact) =
     before.kind == current.kind && before.date == current.date && before.time == current.time &&
         before.text.substringBefore('\n') == current.text.substringBefore('\n')
 
+internal fun ChatPlan.matchesCourse(name: String, lessonCode: String = ""): Boolean = when {
+    course.isEmpty() -> true
+    lessonCode.isNotEmpty() && courseCode.isNotEmpty() -> lessonCode.equals(courseCode, ignoreCase = true)
+    else -> name in courseNames
+}
+
 private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: ChatTurn?, pending: String): ChatTurn {
     val previous = prior?.rows.orEmpty()
     val deadlines = allDeadlines(ui, System.currentTimeMillis() / 1000)
-    val names = (deadlines.map { it.course } + ui.todaySubjects + ui.exams?.rows.orEmpty().map { it.name }).distinct()
+    val names = (deadlines.map { it.course } + ui.todaySubjects).distinct()
+    val exams = ui.exams?.rows.orEmpty().filter { it.at != null }.associate { it.key to it.name }
     val codes = ui.subjects?.subjects.orEmpty().filterNot { it.ended }.associate { it.name to it.listCode }
     val plan = studyChat(question, prior?.kind.orEmpty(), previous.map { it.course }, pending,
-        prior?.course.orEmpty(), ui.sample, names, codes)
+        prior?.course.orEmpty(), ui.sample, names, codes, exams)
     if (plan.prompt.isNotEmpty()) return ChatTurn(question, plan.prompt, emptyList(), pending.ifEmpty { question })
     val input = plan.query
     val kind = plan.kind
@@ -385,7 +392,7 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
     val facts = buildList {
         for (d in deadlines) {
             if (scope.isNotEmpty() && d.completionKey() !in scope) continue
-            if (plan.course.isNotEmpty() && d.course != plan.course) continue
+            if (!plan.matchesCourse(d.course)) continue
             val state = ui.answerKind(d)
             val title = (if (d.hasGroupMarker()) "Bài nhóm · " else "") + "${d.title} · ${d.course}"
             val description = if (kind == "requirements" && !ui.sample && d.site != PERSONAL)
@@ -401,17 +408,21 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
         }.getOrDefault(ui.lessonsAhead) else emptyList()
         for (day in days) for (l in day.lessons.filterNot { it.off }) {
             add(Answer(StudyFact("lesson", l.name + " · " + l.room, day.date, "${clockText(l.start)}-${clockText(l.end)}"), l.name,
-                "${dueText(l.start)} – ${clockText(l.end)}  ${l.room}"))
+                "${dueText(l.start)} – ${clockText(l.end)}  ${l.room}", lessonCode = l.code))
         }
         for (e in ui.exams?.rows.orEmpty()) {
             val at = e.at ?: continue
-            add(Answer(StudyFact("exam", "${e.name} · ${examDetails(e)}", dayOf(at).toString(), clockText(at)), e.name, dueText(at) + "  " + examDetails(e)))
+            add(Answer(StudyFact("exam", "${e.name} · ${examDetails(e)}", dayOf(at).toString(), clockText(at)), e.name, dueText(at) + "  " + examDetails(e), examKey = e.key))
         }
         for (p in ui.news?.posts.orEmpty().filter { it.hidden == null }) {
             add(Answer(StudyFact("news", p.title, dayOf(p.day).toString(), ""), p.title, displayDate(dayOf(p.day).toString()), link = p.link))
         }
     }
-    val candidates = if (plan.course.isEmpty()) facts else facts.filter { it.course == plan.course }
+    val candidates = when {
+        plan.course.isEmpty() -> facts
+        kind == "exams" && pick == null -> facts.filter { it.examKey in plan.examKeys }
+        else -> facts.filter { plan.matchesCourse(it.course, it.lessonCode) }
+    }
     val studyFacts = candidates.map { it.fact }
     val matched = when {
         pick != null -> candidates.filter {

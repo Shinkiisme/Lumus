@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(crate) struct Catalog {
     entries: BTreeMap<String, Vec<String>>,
+    exams: BTreeMap<String, (String, String)>,
 }
 
 fn key(text: &str) -> String {
@@ -59,7 +60,185 @@ fn one_edit(a: &str, b: &str) -> bool {
             && a[i + 2..] == b[i + 2..]
 }
 
+// Course titles may append a cohort. Keep subject qualifiers and level numbers.
+fn course_title(name: &str) -> &str {
+    let name = name.trim();
+    let parts = [" - ", " – ", " — "]
+        .iter()
+        .find_map(|sep| name.rsplit_once(sep))
+        .or_else(|| name.strip_suffix(')').and_then(|s| s.rsplit_once(" (")))
+        .or_else(|| name.strip_suffix(']').and_then(|s| s.rsplit_once(" [")));
+    if let Some((title, suffix)) = parts {
+        let tag = key(suffix);
+        if matches!(
+            tag.as_str(),
+            "cntn" | "clc" | "cttt" | "apcs" | "ctda" | "cq" | "vlvh"
+        ) || (tag.len() >= 4
+            && tag.bytes().all(|b| b.is_ascii_alphanumeric())
+            && tag.bytes().any(|b| b.is_ascii_alphabetic())
+            && tag.bytes().filter(u8::is_ascii_digit).count() >= 2)
+        {
+            return title.trim();
+        }
+    }
+    name
+}
+
+fn course_code(code: &str) -> bool {
+    let letters = code.bytes().take_while(u8::is_ascii_alphabetic).count();
+    matches!((letters, code.len() - letters), (3, 5) | (2..=4, 3))
+        && code[letters..].bytes().all(|b| b.is_ascii_digit())
+}
+
 impl Catalog {
+    // Register only visible scheduled slots, after Portal and curriculum aliases.
+    pub(crate) fn add_exam(&mut self, slot: &str, name: &str) {
+        let title = course_title(name);
+        let raw = slot.rsplit('-').nth(1).unwrap_or(slot);
+        let code = if course_code(raw) {
+            key(raw)
+        } else {
+            String::new()
+        };
+        for alias in [title, name] {
+            let normalized = key(alias);
+            if !self.entries.keys().any(|n| key(n) == normalized) {
+                self.add(alias, "");
+            }
+        }
+        self.exams.insert(slot.into(), (name.into(), code));
+    }
+
+    pub(crate) fn exam_keys(&self, plan: &mut Plan, text: &str) -> Vec<String> {
+        if plan.kind != "exams" || plan.course.is_empty() || plan.pick.is_some() {
+            return vec![];
+        }
+        let question = key(text);
+        let mut codes: Vec<_> = self
+            .entries
+            .get(&plan.course)
+            .into_iter()
+            .flatten()
+            .filter(|c| course_code(c))
+            .collect();
+        if let Some((_, explicit)) = self
+            .exams
+            .values()
+            .find(|(_, code)| !code.is_empty() && phrase_range(&question, code).is_some())
+        {
+            codes = vec![explicit];
+        } else if codes.iter().any(|c| phrase_range(&question, c).is_some()) {
+            codes.retain(|c| phrase_range(&question, c).is_some());
+        }
+        let full = key(&plan.course);
+        let title = key(course_title(&plan.course));
+        let mut found = std::collections::BTreeSet::new();
+        let mut slots = vec![];
+        for (slot, (name, code)) in &self.exams {
+            let matches = if !codes.is_empty() && !code.is_empty() {
+                codes.contains(&code)
+            } else if title != full {
+                key(name) == full
+            } else {
+                key(course_title(name)) == title
+            };
+            if matches {
+                if !code.is_empty() {
+                    found.insert(code.to_uppercase());
+                }
+                slots.push(slot.clone());
+            }
+        }
+        if found.len() > 1 {
+            plan.prompt = format!(
+                "Có nhiều môn trùng tên. Bạn hỏi lại kèm mã môn nhé ({})",
+                found.into_iter().collect::<Vec<_>>().join(", ")
+            );
+            return vec![];
+        }
+        slots
+    }
+
+    // Different sources use different titles. A shared code is stronger
+    // evidence than a title, and conflicting codes block title-only joins.
+    pub(crate) fn course_names(&self, plan: &mut Plan, text: &str) -> Vec<String> {
+        if plan.course.is_empty()
+            || plan.kind == "exams"
+            || plan.pick.is_some()
+            || !plan.prompt.is_empty()
+        {
+            return vec![plan.course.clone()];
+        }
+        let full = key(&plan.course);
+        let base = key(course_title(&plan.course));
+        let mut possible = std::collections::BTreeSet::new();
+        let mut direct = std::collections::BTreeSet::new();
+        let mut related = Vec::new();
+        for (name, aliases) in &self.entries {
+            let same = key(course_title(name)) == base;
+            let codes: Vec<_> = aliases.iter().filter(|a| course_code(a)).collect();
+            if same {
+                possible.extend(codes.iter().copied());
+                if key(name) == full {
+                    direct.extend(codes.iter().copied());
+                }
+            }
+            related.push((name, same, codes));
+        }
+        let question = key(text);
+        let mut selected = if direct.is_empty() {
+            possible.clone()
+        } else {
+            direct
+        };
+        if selected
+            .iter()
+            .any(|c| phrase_range(&question, c).is_some())
+        {
+            selected.retain(|c| phrase_range(&question, c).is_some());
+        }
+        if selected.len() > 1 {
+            let options = selected
+                .iter()
+                .map(|c| c.to_uppercase())
+                .collect::<Vec<_>>()
+                .join(", ");
+            plan.prompt = format!("Có nhiều môn cùng tên ({options}). Bạn hỏi lại kèm mã môn nhé.");
+            return vec![];
+        }
+        let code = selected.first().copied();
+        if let Some(c) = code {
+            plan.course_code = c.to_uppercase();
+        }
+        let mut names = Vec::new();
+        let mut sections = Vec::new();
+        for (name, same, codes) in related {
+            let matched = if !codes.is_empty() {
+                code.is_some_and(|c| codes.contains(&c))
+            } else {
+                same && possible.len() <= 1
+                    && (full == base || key(name) == base || key(name) == full)
+            };
+            if matched {
+                if codes.is_empty() && key(name) != base {
+                    sections.push(name.as_str());
+                }
+                names.push(name.clone());
+            }
+        }
+        if sections.len() > 1 && full == base && plan.kind != "lessons" {
+            plan.prompt = format!(
+                "Bạn hỏi lớp nào? Hãy hỏi lại kèm tên lớp nhé.\n{}",
+                sections.join("\n")
+            );
+            return vec![];
+        }
+        if !names.contains(&plan.course) {
+            names.push(plan.course.clone());
+        }
+        names
+    }
+
     pub(crate) fn add(&mut self, name: &str, code: &str) {
         if name.trim().is_empty() || name.len() > 512 {
             return;
@@ -96,6 +275,10 @@ impl Catalog {
         for (name, codes) in &self.entries {
             let full = key(name);
             let mut forms = vec![full.clone()];
+            let base = key(course_title(name));
+            if base != full && base.len() >= 3 {
+                forms.push(base);
+            }
             // Keep numbers literal. In particular a course ending in 2 must
             // not be inferred from the initials of the words before it.
             if full.contains(' ') && full.len() >= 6 {
@@ -149,6 +332,16 @@ impl Catalog {
                     let exact = form == &full || codes.contains(form);
                     hits.push((range, (exact, accented), name.as_str()));
                 }
+            }
+        }
+        // An exam-only code is searchable, but must not become an alias of
+        // an enrolled course that happens to have the same title.
+        for (name, code) in self.exams.values() {
+            if !code.is_empty()
+                && let Some(range) = phrase_range(t, code)
+                && !hits.iter().any(|(r, _, _)| *r == range)
+            {
+                hits.push((range, (true, false), name.as_str()));
             }
         }
         // A single misspelling is safe to suggest only for a full multi-word
@@ -211,6 +404,16 @@ impl Catalog {
             .map(|(_, _, n)| *n)
             .collect::<Vec<_>>();
         choices.dedup();
+        // A code repeated under two titles is one course, not a choice.
+        let label = &t[span.clone()];
+        if choices.len() > 1
+            && course_code(label)
+            && choices
+                .iter()
+                .all(|n| self.entries[*n].iter().any(|c| c == label))
+        {
+            choices.truncate(1);
+        }
         let lead = t[..span.start].trim_end();
         let lead = ["hoc phan", "mon hoc", "mon"]
             .into_iter()
@@ -348,7 +551,19 @@ pub(crate) fn catalogued(
             return ambiguous(&s, sample);
         }
     }
-    let Some(s) = catalog.find(&raw, text) else {
+    let selection = catalog.find(&raw, text);
+    // A course word inside a known assignment title must not consume part
+    // of that title. An exact whole-course request still binds as before.
+    if let Some((topic, _)) = query::deadline_topic(text)
+        && selection.as_ref().is_none_or(|s| s.label != topic)
+    {
+        return Plan {
+            kind: "open".into(),
+            query: text.into(),
+            ..Plan::default()
+        };
+    }
+    let Some(s) = selection else {
         if pending.is_empty()
             && previous.is_empty()
             && let Some(task) = natural_request(&query::query_text(text))
