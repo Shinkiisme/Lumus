@@ -7,6 +7,7 @@ use std::ops::{Range, RangeInclusive};
 pub(super) struct Window {
     days: Option<RangeInclusive<NaiveDate>>,
     weekend: bool,
+    excluded: u8,
     hours: Option<Range<u32>>,
     clock: Option<Start>,
 }
@@ -152,6 +153,20 @@ impl Window {
         {
             t.replace_range(..9, "tuan sau");
         }
+        // Remove exceptions before interpreting a shared week modifier.
+        // Use a weekday mask so an exclusion applies across a date range.
+        static EXCEPT: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"\b(?:ngoai tru|tru|khong tinh|bo qua) (?:ngay )?(thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn)(?: ra)?\b").unwrap()
+        });
+        let mut excluded = 0u8;
+        while let Some(c) = EXCEPT.captures(t) {
+            let day = single_date(&c[1], today)?;
+            excluded |= 1 << day.weekday().num_days_from_monday();
+            t.replace_range(c.get(0)?.range(), " ");
+        }
+        if excluded != 0 {
+            *t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        }
         if has(t, "thu bay va chu nhat") {
             *t = t.replacen("thu bay va chu nhat", "cuoi tuan", 1);
         }
@@ -269,6 +284,7 @@ impl Window {
         Some(Self {
             days,
             weekend,
+            excluded,
             hours,
             clock,
         })
@@ -279,10 +295,14 @@ impl Window {
     }
 
     pub(super) fn accepts_date(&self, raw: &str) -> bool {
-        self.days.as_ref().is_none_or(|days| {
-            raw.parse::<NaiveDate>().is_ok_and(|day| {
-                days.contains(&day) && (!self.weekend || day.weekday().num_days_from_monday() >= 5)
-            })
+        if self.days.is_none() && self.excluded == 0 {
+            return true;
+        }
+        raw.parse::<NaiveDate>().is_ok_and(|day| {
+            let weekday = day.weekday().num_days_from_monday();
+            self.days.as_ref().is_none_or(|days| days.contains(&day))
+                && (!self.weekend || weekday >= 5)
+                && self.excluded & (1 << weekday) == 0
         })
     }
 

@@ -44,3 +44,15 @@ pub fn capture_ocr(bytes: Vec<u8>) -> Option<String> {
     }
     news::pdf::exam_text(bytes)
 }
+
+pub(crate) fn extend_chat_catalog(catalog: &mut crate::intelligence::chat::Catalog) {
+    let studies = Studies::saved();
+    let data = portal::active_load(&studies);
+    for c in data.classes {
+        catalog.add(&c.name, &c.code);
+    }
+    for e in data.exams {
+        catalog.add(&e.name, &e.code);
+    }
+    catalog.link(&school::chat_codes(&studies, news::saved_intake()));
+}

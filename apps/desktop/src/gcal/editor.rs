@@ -147,8 +147,9 @@ impl App {
             }
         }
         Some(
-            container(vertical_scroll(
-                p,
+            container(scroll_with_fade(
+                p.sky,
+                24.,
                 container(c.push(row![gap(), actions])).padding(padding::right(14)),
             ))
             .max_height((self.height - 180.).max(150.))

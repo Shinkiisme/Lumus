@@ -350,14 +350,14 @@ Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trư�
 
 ## Hỏi Lumus và Quét trên thiết bị
 
-Trên máy tính và Android, chọn biểu tượng trợ lý trên **Hôm nay** (cạnh ngày trên máy tính, trên thanh tiêu đề trên Android) để dùng ngay với dữ liệu đã lưu. Biểu tượng này gộp cả **Hỏi Lumus** và **Quét**; kết quả quét mở trong khung **Kết quả quét** kiểu chi tiết deadline. Các tính năng này không cần bật MCP hay gửi nội dung ra ngoài.
+Trên máy tính và Android, chọn biểu tượng trợ lý trên **Hôm nay** (góc dưới bên phải trên máy tính, trên thanh tiêu đề trên Android) để dùng ngay với dữ liệu đã lưu. Biểu tượng này gộp cả **Hỏi Lumus** và **Quét**; kết quả quét mở trong khung **Kết quả quét** kiểu chi tiết deadline. Các tính năng này không cần bật MCP hay gửi nội dung ra ngoài.
 
 - **Hỏi Lumus** nhận câu hỏi như “Mai học phòng nào?”, “Bài nào đang nháp?”, “Lab 4 cần nộp gì?” và “Chiều thứ Sáu có rảnh không?”. Khoảng trống chỉ dựa trên buổi học và ca thi đã biết. Mỗi ca thi ước tính 90 phút. Khi thiếu lịch, kiểm tra lại Portal.
 - **Quét** nhận văn bản hoặc ảnh PNG/JPEG tối đa 10 MiB. Trên máy tính có thể kéo ảnh vào bảng Quét. Trên Android có thể chụp ảnh hoặc chia sẻ nội dung sang Lumus. Nếu máy thiếu công cụ OCR tiếng Việt, hãy dán chữ. Kiểm tra lại chữ, ngày đăng và môn học, nhất là khi tin dùng “mai” hoặc “tuần sau”.
 - **Việc có thể bạn bỏ sót** gợi ý mốc trong các tin và mô tả bài gần đây. Mở nguồn, sửa ngày giờ và lưu thành việc riêng nếu cần. Gợi ý thay đổi lịch cần được duyệt. Quy tắc cũ tự áp dụng thay đổi rõ ràng vẫn tuân theo tùy chọn thông báo.
 - **Kiểm tra bài nộp** trích yêu cầu trong mô tả và cho gắn thêm câu đã chọn từ Quét. Khi xem lại, Lumus so với tên tệp và đọc danh sách tên trong ZIP mới chọn nếu đủ điều kiện (tối đa 32 MiB, 2.000 mục mỗi ZIP). Tệp mã hóa, ZIP lồng hoặc bản chỉ có trên Courses có thể chưa kiểm tra được. Tên tệp không xác nhận chất lượng bài. Bạn vẫn quyết định gửi.
 
-Lumus nhúng gói mô hình **Edge AI trên thiết bị** nhẹ (~1,59 MiB) chạy hoàn toàn ngoại tuyến trên CPU, kiểm tra tính toàn vẹn bằng SHA-256 và tự lùi về quy tắc tiếng Việt nếu mô hình lỗi hoặc khi bạn tắt công tắc trong Cài đặt. Câu hỏi và ảnh không được đưa vào lịch sử AI. Các đoạn bạn gắn với bài, đề xuất lịch và lựa chọn bỏ qua được lưu trên thiết bị. Việc riêng đã lưu có thể đồng bộ theo cấu hình Google Calendar. Cần mạng để lấy dữ liệu mới và gửi bài.
+Lumus nhúng gói mô hình **Edge AI trên thiết bị** (~5,48 MiB) chạy hoàn toàn ngoại tuyến trên CPU, kiểm tra tính toàn vẹn bằng SHA-256 và tự lùi về quy tắc tiếng Việt nếu mô hình lỗi. Trợ lý luôn bật. Bạn có thể hỏi tiếp, chọn kết quả theo số và lưu biệt danh môn học trên máy. Các đoạn bạn gắn với bài, đề xuất lịch và lựa chọn bỏ qua được lưu trên thiết bị. Việc riêng đã lưu có thể đồng bộ theo cấu hình Google Calendar. Cần mạng để lấy dữ liệu mới và gửi bài.
 
 ## Kết nối AI (MCP)
 

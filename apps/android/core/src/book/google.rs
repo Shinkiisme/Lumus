@@ -11,7 +11,7 @@ pub fn google_calendar(token: String, command: String) -> std::result::Result<St
     if command != "read" {
         if bridge::edit(&mut s, &command)? {
             store(&s)?;
-        } else {
+        } else if s.kinds != Default::default() {
             let force = command == "sync:force";
             let is_sync = command == "sync" || force;
             let now = Local::now();

@@ -60,10 +60,10 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - **Hỏi Lumus và Quét ngay trên điện thoại.** Biểu tượng trợ lý trên thanh Hôm nay gộp Hỏi Lumus và Quét (chọn ảnh, chụp ảnh, dán chữ hoặc chia sẻ từ ứng dụng khác), mở màn Kết quả quét riêng kiểu chi tiết deadline, kèm gợi ý việc bỏ sót và kiểm tra yêu cầu bài nộp.
-            - **Edge AI ngoại tuyến.** Mô hình nhẹ (~1,59 MiB) chạy cục bộ trên máy, có công tắc bật/tắt trong Cài đặt và tự dùng quy tắc khi tắt hoặc gặp lỗi.
-            - **Ô nhập mới theo ngôn ngữ Lumus.** Thay toàn bộ khung nhập mặc định bằng ô nhập đồng bộ giao diện sáng/tối và không hiện viền focus khi chạm.
-            - **Đồng bộ Google Calendar.** Chọn trước 4 mục cần đồng bộ ngay trước khi kết nối, tự tái sử dụng và ghi đè lịch Lumus/CourseFlow cũ thay vì tạo lịch mới, kèm tuỳ chọn xoá lịch cũ trùng.
+            - Mở Hỏi Lumus trên thanh tiêu đề và nhắn tiếp ngay trong cuộc trò chuyện.
+            - Tra cứu lịch học, lịch thi và hạn nộp bằng tên môn, mã môn hoặc chữ viết tắt. Chọn kết quả theo số để hỏi tiếp.
+            - Trợ lý luôn bật, xử lý câu hỏi ngay trên thiết bị và hỗ trợ thuật ngữ Việt–Anh của 10 khoa.
+            - Chọn ít nhất một mục trước khi đồng bộ với Google Calendar.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 

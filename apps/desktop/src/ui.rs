@@ -114,7 +114,6 @@ enum Msg {
     CopyArticle,
     Ai(crate::mcp::Incoming),
     AiSettings(mcp_settings::Action),
-    EdgeAi(bool),
     Submit(submission_ui::Action),
     Guide(guide::Action),
     Update(update::Action),
@@ -396,7 +395,6 @@ struct App {
     enter: Animation<bool>,
     // Site switches animate independently of page and list changes.
     hidden_exams: Animation<bool>,
-    edge_ai: Animation<bool>,
     switches: [Animation<bool>; SITES.len()],
     change: Option<Change>,
     arriving: Animation<bool>,
@@ -411,9 +409,6 @@ fn theme_path() -> std::path::PathBuf {
 }
 fn theme_is_dark(saved: Option<&str>) -> bool {
     saved.map(str::trim) == Some("dark")
-}
-fn edge_ai_enabled(saved: &str) -> bool {
-    saved.trim() != "off"
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TextScale {
@@ -696,7 +691,6 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 || app.arriving.is_animating(app.frame)
                 || app.alerts.moving(app.frame)
                 || app.hidden_exams.is_animating(app.frame)
-                || app.edge_ai.is_animating(app.frame)
                 || app.switches.iter().any(|s| s.is_animating(app.frame))
                 || app.popup.is_animating(app.frame);
             Subscription::batch([
@@ -1021,8 +1015,7 @@ impl App {
                 fs::read_to_string(platform::config_dir().join(name)).unwrap_or_default()
             }
         };
-        let edge_ai = edge_ai_enabled(&read("edge-ai"));
-        crate::intelligence::set_edge_ai_enabled(edge_ai);
+        crate::intelligence::set_edge_ai_enabled(true);
         let studies = if preview {
             Studies::default()
         } else {
@@ -1184,7 +1177,6 @@ impl App {
             switches: SITES.map(|_| switch(true)),
             change: None,
             hidden_exams: switch(false),
-            edge_ai: switch(edge_ai),
             arriving: Animation::new(true),
             popup: Animation::new(false),
             reveal: None,
@@ -1711,23 +1703,6 @@ impl App {
         match msg {
             Msg::DismissSplash => return Task::none(),
             Msg::AiSettings(action) => return self.ai_action(action),
-            Msg::EdgeAi(on) => {
-                if self.edge_ai.value() == on {
-                    return Task::none();
-                }
-                flip(&mut self.edge_ai, on, self.frame);
-                crate::intelligence::set_edge_ai_enabled(on);
-                if !self.preview {
-                    self.save_setting(
-                        platform::config_dir().join("edge-ai"),
-                        if on { "on" } else { "off" },
-                    );
-                }
-                self.insight.invalidate_predictions();
-                self.scanned.clear();
-                self.scan_changes();
-                return self.suggest_tasks();
-            }
             Msg::Update(action) => return self.update_action(action),
             Msg::Pins(action) => return self.pin_action(action),
             Msg::Feedback(action) => return self.feedback_action(action),
@@ -4817,6 +4792,9 @@ impl App {
                         16
                     } else if news {
                         8
+                    } else if agenda && self.section == TODAY && (compact || id == "side") {
+                        // The last row can scroll clear of the floating chat button.
+                        80
                     } else {
                         48
                     })
@@ -4908,6 +4886,13 @@ impl App {
             self.dialog(faded, i)
         } else if let Some(index) = self.suggestion {
             return page.push(self.search_menu(p, index)).into();
+        } else if agenda
+            && self.section == TODAY
+            && self.guide.step == 0
+            && self.picker.is_none()
+            && self.uninstall.is_none()
+        {
+            return page.push(self.chat_corner(p)).into();
         } else {
             return page.into();
         };
@@ -5743,34 +5728,6 @@ impl App {
             .into(),
             c.settings_btn(
                 row![
-                    icon("layers", 16, c.muted),
-                    column![
-                        label("Edge AI trên thiết bị", 14, c.ink),
-                        label(
-                            if !self.edge_ai.value() {
-                                "Đã tắt AI. Chỉ dùng quy tắc trên máy."
-                            } else if crate::intelligence::edge_ai_ready() {
-                                "Dùng mô hình và quy tắc trên máy. Không gửi nội dung ra ngoài."
-                            } else {
-                                "Mô hình chưa sẵn sàng. Chỉ dùng quy tắc trên máy."
-                            },
-                            12,
-                            c.muted
-                        )
-                    ]
-                    .width(Fill)
-                    .spacing(2),
-                    toggle(c, self.edge_ai.interpolate(0., 1., self.frame))
-                ]
-                .align_y(Center)
-                .spacing(8),
-                Msg::EdgeAi(!self.edge_ai.value()),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-            c.settings_btn(
-                row![
                     icon("plug", 16, c.muted),
                     label("Kết nối AI (MCP)", 14, c.ink),
                     gap(),
@@ -6030,11 +5987,7 @@ impl App {
             .translate(move |_, _| iced::Vector::new(0., lift))
             .style(|_| Default::default());
         let pad = if self.height < 560. { 12 } else { 32 };
-        let colors = if self.dark { DARK } else { LIGHT };
-        let body = vertical_scroll(
-            colors,
-            container(opaque(content)).padding([pad, 24]).center_x(Fill),
-        );
+        let body = hidden_scroll(container(opaque(content)).padding([pad, 24]).center_x(Fill));
         let shade = if self.dark {
             Color::from_rgb8(8, 9, 13)
         } else {
@@ -8181,13 +8134,6 @@ mod tests {
         let _ = app.update(Msg::Reset);
         assert_eq!(app.calendar_date, app.now.date());
     }
-    #[test]
-    fn edge_ai_defaults_on_and_respects_a_saved_opt_out() {
-        assert!(edge_ai_enabled(""));
-        assert!(edge_ai_enabled("on"));
-        assert!(!edge_ai_enabled("off\n"));
-    }
-
     #[test]
     fn default_theme_is_light_unless_dark_was_saved() {
         assert!(!theme_is_dark(None));

@@ -850,8 +850,6 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (!ui.sample) {
                 Hairline(start = Gutter)
-                EdgeAiSetting(app)
-                Hairline(start = Gutter)
                 AccountsEntryRow(model)
                 Hairline(start = Gutter)
                 FeedbackRow { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }

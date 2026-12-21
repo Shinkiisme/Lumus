@@ -674,3 +674,63 @@ pub fn school_pdf(curriculum: bool) -> std::result::Result<String, crate::api::L
 pub fn school_timetable_pdf() -> std::result::Result<String, crate::api::LumusError> {
     mobile_pdf(Kind::Timetable)
 }
+
+// Profile, major, programme and intake are all part of Document::key.
+// Read only the already downloaded copy. A heading is never a calendar event.
+pub(crate) fn chat_codes(studies: &crate::Studies, year: Option<i32>) -> Vec<(String, String)> {
+    let Ok(doc) = Curriculum.document(studies, year) else {
+        return vec![];
+    };
+    let path = doc.path(&folder());
+    let Ok(meta) = fs::metadata(&path) else {
+        return vec![];
+    };
+    if meta.len() > LIMIT {
+        return vec![];
+    }
+    let Ok(stamp) = meta.modified() else {
+        return vec![];
+    };
+    type CacheEntry = (PathBuf, std::time::SystemTime, Vec<(String, String)>);
+    static LAST: std::sync::Mutex<Option<CacheEntry>> = std::sync::Mutex::new(None);
+    let Ok(mut cache) = LAST.lock() else {
+        return vec![];
+    };
+    if let Some((file, modified, pairs)) = &*cache
+        && file == &path
+        && *modified == stamp
+    {
+        return pairs.clone();
+    }
+    let text = fs::read(&path)
+        .ok()
+        .and_then(news::pdf::curriculum_text)
+        .unwrap_or_default();
+    let pairs = curriculum_codes(&text);
+    *cache = Some((path, stamp, pairs.clone()));
+    pairs
+}
+
+fn curriculum_codes(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .take(12000)
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let code = words.by_ref().find(|s| exams::valid(s))?;
+            let title = words
+                .take_while(|s| !exams::valid(s) && !s.starts_with(|c: char| c.is_ascii_digit()))
+                .take(16)
+                .collect::<Vec<_>>()
+                .join(" ");
+            (title.chars().count() >= 4).then(|| (title, code.to_owned()))
+        })
+        .collect()
+}
+
+#[test]
+fn only_curriculum_rows_with_course_codes_produce_names() {
+    assert_eq!(
+        curriculum_codes("Các môn bắt buộc\n01  PHY10001   Vật lý đại cương  3  45\nTổng 300"),
+        [("Vật lý đại cương".into(), "PHY10001".into())]
+    );
+}

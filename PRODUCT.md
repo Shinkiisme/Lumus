@@ -28,7 +28,7 @@ App chạy trực tiếp trên thiết bị của sinh viên, đăng nhập Cour
 
 ## Capabilities and Constraints
 
-- Hỏi Lumus, Quét ảnh và văn bản, gợi ý việc từ thông báo, đề xuất đổi lịch và kiểm tra yêu cầu bài nộp có sẵn trên Desktop và Android. Lõi Rust nhúng gói mô hình Edge AI nhẹ (~1,59 MiB) kiểm tra bằng SHA-256, mặc định bật kèm công tắc **Edge AI trên thiết bị** trong Cài đặt và tự lùi về quy tắc nếu tắt hoặc gặp lỗi. Ảnh do người dùng chọn được nhận dạng tại thiết bị. Không có dữ liệu câu hỏi hay ảnh nào rời khỏi máy, và các thao tác này độc lập với MCP.
+- Hỏi Lumus, Quét ảnh và văn bản, gợi ý việc từ thông báo, đề xuất đổi lịch và kiểm tra yêu cầu bài nộp có sẵn trên Desktop và Android. Lõi Rust nhúng gói mô hình Edge AI (~5,48 MiB) kiểm tra bằng SHA-256, luôn bật và tự lùi về quy tắc nếu gặp lỗi. Ảnh do người dùng chọn được nhận dạng tại thiết bị. Không có dữ liệu câu hỏi hay ảnh nào rời khỏi máy, và các thao tác này độc lập với MCP.
 
 - Hôm nay, Deadline, Lịch tuần/tháng, Lịch thi, Tin trường, Môn học và tài liệu, Nộp bài, Nhắc hạn, Portal HCMUS (riêng Chương trình Đề án khoa CNTT lấy lịch học từ Portal CTĐA và đối chiếu PDF của khoa), Google Calendar (đồng bộ hai chiều trong lịch Lumus kèm công tắc từng loại sự kiện), Kết nối AI qua MCP (mặc định tắt, chỉ trên máy tính), Góp ý.
 - Google Calendar xác minh tài khoản, đọc danh sách lịch và quản lý sự kiện trong lịch do ứng dụng tạo. Chỉ tải sự kiện từ lịch Lumus đã liên kết. Android dùng Dịch vụ Google Play, desktop lưu mã làm mới trong kho khoá hệ điều hành.

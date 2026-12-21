@@ -21,10 +21,15 @@ pub(crate) struct Fact {
     pub time: String,
 }
 
+#[path = "intelligence/chat.rs"]
+pub(crate) mod chat;
+#[path = "intelligence/faculty.rs"]
+mod faculty;
 #[path = "intelligence/hybrid.rs"]
 mod hybrid;
 #[path = "intelligence/runtime.rs"]
 mod runtime;
+#[allow(unused_imports)] // The Android bindings also expose model readiness.
 pub(crate) use runtime::{edge_ai_ready, set_edge_ai_enabled};
 #[cfg(test)]
 #[path = "intelligence/bench_v13.rs"]
@@ -35,7 +40,7 @@ pub(crate) mod ood;
 mod query;
 #[path = "intelligence/requirements.rs"]
 mod requirements;
-pub(crate) use query::{ask, availability, query_kind};
+pub(crate) use query::{ask, asks_requirements, availability, follow_up, is_follow_up, query_kind};
 pub(crate) use requirements::checklist;
 
 #[cfg(test)]
@@ -198,6 +203,11 @@ fn schedule(t: &str) -> Option<&'static str> {
         None
     }
 }
+fn deadline_change(t: &str) -> bool {
+    any(t, &["gia han", "lui han", "han moi"])
+        && any(t, &["lab", "bai tap", "bao cao", "do an", "nop bai"])
+}
+
 fn task(t: &str) -> bool {
     !conditional_case(t)
         && !any(
@@ -219,38 +229,39 @@ fn task(t: &str) -> bool {
                 "du kien",
             ],
         )
-        && any(
-            t,
-            &[
-                "dang ky",
-                "dk",
-                "nop",
-                "gui",
-                "dien form",
-                "dien google form",
-                "dien phieu",
-                "dien vao",
-                "xac nhan",
-                "chuan bi",
-                "mang theo",
-                "mang laptop",
-                "bao cao",
-                "thuyet trinh",
-                "chon de tai",
-                "chot danh sach",
-                "chot ds",
-                "hoan thanh",
-                "hoan tat",
-                "deadline",
-                "han cuoi",
-                "dong hoc phi",
-                "bo sung ho so",
-                "lam bai",
-                "quiz dong",
-                "dong quiz",
-                "han chot",
-            ],
-        )
+        && (deadline_change(t)
+            || any(
+                t,
+                &[
+                    "dang ky",
+                    "dk",
+                    "nop",
+                    "gui",
+                    "dien form",
+                    "dien google form",
+                    "dien phieu",
+                    "dien vao",
+                    "xac nhan",
+                    "chuan bi",
+                    "mang theo",
+                    "mang laptop",
+                    "bao cao",
+                    "thuyet trinh",
+                    "chon de tai",
+                    "chot danh sach",
+                    "chot ds",
+                    "hoan thanh",
+                    "hoan tat",
+                    "deadline",
+                    "han cuoi",
+                    "dong hoc phi",
+                    "bo sung ho so",
+                    "lam bai",
+                    "quiz dong",
+                    "dong quiz",
+                    "han chot",
+                ],
+            ))
 }
 fn clauses(s: &str) -> Vec<&str> {
     // Split only when each side has an action. Keep "PDF và DOCX" together.
@@ -510,6 +521,11 @@ fn fuse(
                 "han cuoi",
                 "deadline",
                 "han chot",
+                "han dang ky",
+                "gia han den",
+                "gia han toi",
+                "lui han den",
+                "han moi",
                 "cham nhat",
                 "dien form",
                 "dien google form",
@@ -982,44 +998,142 @@ fn schedule_context(mut t: String, posted: Option<NaiveDate>) -> String {
     t
 }
 
+// A form often puts the value immediately below its deadline label.
+// Keep the original two-line quote and never cross a blank line or an action.
+fn deadline_lines<'a>(text: &'a str, label: &'a str, value: &'a str) -> Option<&'a str> {
+    if label.len() + value.len() > 480 || !label.ends_with(':') {
+        return None;
+    }
+    let start = label.as_ptr() as usize - text.as_ptr() as usize;
+    let end = value.as_ptr() as usize - text.as_ptr() as usize;
+    let gap = &text[start + label.len()..end];
+    if !gap.trim().is_empty() || gap.matches('\n').count() != 1 {
+        return None;
+    }
+    let heading = normalize(label);
+    let date = normalize(value);
+    if !any(
+        &heading,
+        &[
+            "han nop",
+            "han cuoi",
+            "deadline",
+            "cham nhat",
+            "han dang ky",
+            "han chot",
+        ],
+    ) || time::date_mentioned(&heading)
+        || !time::date_mentioned(&date)
+        || task(&date)
+        || schedule(&date).is_some()
+    {
+        return None;
+    }
+    Some(&text[start..end + value.len()])
+}
+
+fn notice_time(
+    t: &str,
+    posted: Option<NaiveDate>,
+    deadline: bool,
+) -> (Option<NaiveDate>, Option<NaiveTime>) {
+    const MOVED: &[&str] = &[
+        "doi sang",
+        "doi den",
+        "doi qua",
+        "gia han den",
+        "lui den",
+        "chuyen sang ngay",
+    ];
+    const DUE: &[&str] = &[
+        "han moi",
+        "han nop moi",
+        "gia han toi",
+        "lui han den",
+        "lui han toi",
+        "chuyen sang",
+        "doi thanh",
+    ];
+    // Only split “từ … đến …” for an explicit deadline change. Ordinary
+    // registration windows and dates with contradictory evidence stay intact.
+    let extension = deadline && any(t, &["gia han", "lui han", "doi han"]) && has(t, "tu");
+    let mut tails = MOVED
+        .iter()
+        .chain(if deadline { DUE } else { &[] })
+        .chain(if extension {
+            &[" den ", " sang "][..]
+        } else {
+            &[]
+        })
+        .filter_map(|p| t.rsplit_once(p).map(|(_, after)| after));
+    let date_text = tails
+        .clone()
+        .filter(|after| time::date_mentioned(after))
+        .min_by_key(|after| after.len());
+    // A replacement date alone does not inherit the old cutoff time.
+    let clock_text = if deadline && date_text.is_some() {
+        date_text
+    } else {
+        tails.find(|after| time::clock(after).is_some())
+    };
+    (
+        time::calendar(date_text.unwrap_or(t), posted),
+        time::clock(clock_text.unwrap_or(t)),
+    )
+}
+
 pub(crate) fn analyze(text: &str, posted: Option<NaiveDate>) -> Vec<Finding> {
     let mut results = Vec::new();
-    for s in sentences(text).take(256) {
+    let mut lines = sentences(text).take(256).peekable();
+    while let Some(mut s) = lines.next() {
+        if let Some(&next) = lines.peek()
+            && let Some(pair) = deadline_lines(text, s, next)
+        {
+            s = pair;
+            lines.next();
+        }
         for clause in clauses(s) {
-            let t = schedule_context(normalize(clause), posted);
-            let moved = [
-                "doi sang",
-                "doi den",
-                "doi qua",
-                "gia han den",
-                "lui den",
-                "chuyen sang ngay",
-            ];
-            let date_text = moved
-                .iter()
-                .find_map(|p| {
-                    t.rsplit_once(p)
-                        .map(|(_, after)| after)
-                        .filter(|after| time::date_mentioned(after))
-                })
-                .unwrap_or(&t);
-            let clock_text = moved
-                .iter()
-                .find_map(|p| {
-                    t.rsplit_once(p)
-                        .map(|(_, after)| after)
-                        .filter(|after| time::clock(after).is_some())
-                })
-                .unwrap_or(&t);
-            let clock = time::clock(clock_text);
-            let date = time::calendar(date_text, posted);
+            let mut t = schedule_context(normalize(clause).replace(['\r', '\n'], " "), posted);
+            let deadline = any(
+                &t,
+                &["han nop", "deadline", "han dang ky", "han chot", "han cuoi"],
+            ) || deadline_change(&t);
+            if deadline {
+                if any(
+                    &t,
+                    &[
+                        "huy",
+                        "rut lai",
+                        "xin gia han",
+                        "de xuat",
+                        "khong gia han",
+                        "chua gia han",
+                        "khong con",
+                        "cho gia han",
+                    ],
+                ) || (has(&t, "han cu la") && !has(&t, "han moi"))
+                {
+                    continue;
+                }
+                // Only treat an explicit replacement as an actionable correction.
+                if has(&t, "han moi") || has(&t, "han nop moi") {
+                    t = t.trim_start_matches("dinh chinh:").trim().to_owned();
+                }
+            }
+            let (date, clock) = notice_time(&t, posted, deadline);
 
             let quote: String = clause.chars().take(240).collect();
             let mut add = |kind: &str| {
                 let timed = kind != "requirement" && quote == clause;
                 let item = Finding {
                     kind: kind.into(),
-                    title: quote.chars().take(100).collect(),
+                    title: quote
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .chars()
+                        .take(100)
+                        .collect(),
                     quote: quote.clone(),
                     date: if timed {
                         date.map(|d| d.to_string()).unwrap_or_default()

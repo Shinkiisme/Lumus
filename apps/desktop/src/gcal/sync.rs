@@ -3,6 +3,17 @@ use super::*;
 mod tests {
     use super::*;
     #[test]
+    fn empty_selection_blocks_google_requests() {
+        let mut state = State::default();
+        assert!(
+            !state.kinds.lessons
+                && !state.kinds.exams
+                && !state.kinds.deadlines
+                && !state.kinds.personal
+        );
+        assert_eq!(run(&mut state, "", &[], "sync"), Err(NO_SELECTION));
+    }
+    #[test]
     fn upgrades() {
         let s:State=serde_json::from_value(json!({"calendar":"old","subject_colors":{"A":2},"pushed":"","at":12,"tried":1,"events":4})).unwrap();
         assert_eq!(s.calendar, "old");
@@ -127,7 +138,7 @@ mod tests {
         ] {
             s.pushed = "abc".into();
             assert!(edit(&mut s, &format!("kind:{key}")).unwrap());
-            assert!(!check(s.kinds));
+            assert!(check(s.kinds));
             assert!(s.pushed.is_empty());
         }
         assert!(edit(&mut s, "kind:unknown").is_err());
@@ -270,7 +281,9 @@ mod tests {
         let mut s = State::default();
         assert!(s.book.account.is_empty());
         assert!(edit(&mut s, "kind:lessons").unwrap());
-        assert!(!s.kinds.lessons);
+        assert!(s.kinds.lessons);
+        assert!(edit(&mut s, "kind:lessons").unwrap());
+        assert_eq!(s.kinds, SyncKinds::default());
         assert!(s.book.account.is_empty());
         assert!(s.calendar.is_empty());
         assert_eq!(s.at, 0);
@@ -860,7 +873,12 @@ fn manual_lesson_overlap(remote: &BTreeMap<String, RowData>, e: &Event) -> bool 
             && lesson_title_matches(&r.title, &e.summary)
     })
 }
+pub(super) const NO_SELECTION: &str = "Chọn ít nhất một mục để đồng bộ";
+
 pub(super) fn run(s: &mut State, token: &str, events: &[Event], cmd: &str) -> Result<()> {
+    if s.kinds == SyncKinds::default() {
+        return Err(NO_SELECTION);
+    }
     let api = Remote {
         http: crate::client()?,
         token,

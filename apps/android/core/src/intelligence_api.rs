@@ -65,6 +65,29 @@ pub fn ask_lumus(text: String, today: String, facts: Vec<StudyFact>) -> Vec<u32>
         .collect()
 }
 
+#[uniffi::export]
+pub fn follows_last_answer(text: String) -> bool {
+    intelligence::is_follow_up(&text)
+}
+
+#[uniffi::export]
+pub fn follow_up_requirements(text: String) -> bool {
+    intelligence::asks_requirements(&text)
+}
+
+// Only the previous turn's assignment IDs, resolved against current data,
+// are included by the caller. Indices refer to that exact order.
+#[uniffi::export]
+pub fn ask_follow_up(text: String, now: String, facts: Vec<StudyFact>) -> Vec<u32> {
+    let Ok(now) = chrono::NaiveDateTime::parse_from_str(&now, "%Y-%m-%dT%H:%M") else {
+        return vec![];
+    };
+    intelligence::follow_up(&text, now, &study_rows(facts))
+        .into_iter()
+        .filter_map(|i| u32::try_from(i).ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,6 +114,30 @@ mod tests {
         assert_eq!(ask_lumus(q.into(), today.into(), facts()), vec![2, 1]);
         assert!(ask_lumus("Mai ngày 25/12/2026 học gì?".into(), today.into(), facts()).is_empty());
         assert!(ask_lumus(q.into(), today.into(), vec![]).is_empty());
+    }
+
+    #[test]
+    fn nearest_follow_up_uses_local_time_and_keeps_ties() {
+        let rows = || {
+            ["14:00", "17:00", "12:00", "14:00"]
+                .map(|time| StudyFact {
+                    kind: "open".into(),
+                    text: "Bài tập".into(),
+                    date: "2026-12-21".into(),
+                    time: time.into(),
+                })
+                .into_iter()
+                .collect()
+        };
+        assert_eq!(
+            ask_follow_up(
+                "Cái nào gần nhất?".into(),
+                "2026-12-21T13:30".into(),
+                rows()
+            ),
+            vec![0, 3]
+        );
+        assert!(ask_follow_up("Cái nào gần nhất?".into(), "invalid".into(), rows()).is_empty());
     }
 
     #[test]
@@ -139,4 +186,153 @@ pub fn availability_summary(text: String, today: String, facts: Vec<StudyFact>) 
         return String::new();
     };
     intelligence::availability(&text, day, &study_rows(facts))
+}
+
+#[derive(uniffi::Record)]
+pub struct ChatPlan {
+    pub query: String,
+    pub course: String,
+    pub pick: Option<u32>,
+    pub prompt: String,
+    pub follow: bool,
+    pub kind: String,
+}
+
+#[uniffi::export]
+pub fn plan_chat(
+    text: String,
+    previous: String,
+    courses: Vec<String>,
+    pending: String,
+    focus: String,
+) -> ChatPlan {
+    let p = intelligence::chat::plan(&text, &previous, &courses, &pending, &focus);
+    p.into()
+}
+
+#[uniffi::export]
+pub fn personalized_chat(
+    text: String,
+    previous: String,
+    courses: Vec<String>,
+    pending: String,
+    focus: String,
+    sample: bool,
+) -> ChatPlan {
+    intelligence::chat::personalized(&text, &previous, &courses, &pending, &focus, sample).into()
+}
+
+#[uniffi::export]
+pub fn reselect_chat(text: String) -> bool {
+    intelligence::chat::reselect(&text)
+}
+
+#[uniffi::export]
+pub fn rate_chat(correct: bool) -> bool {
+    crate::decisions::vote(correct)
+}
+
+impl From<intelligence::chat::Plan> for ChatPlan {
+    fn from(p: intelligence::chat::Plan) -> Self {
+        ChatPlan {
+            query: p.query,
+            course: p.course,
+            pick: p.pick,
+            prompt: p.prompt,
+            follow: p.follow,
+            kind: p.kind,
+        }
+    }
+}
+
+#[uniffi::export]
+pub fn chat_reply(
+    query: String,
+    kind: String,
+    count: u32,
+    course: String,
+    date: String,
+    time: String,
+    follow: bool,
+) -> String {
+    let n = count as usize;
+    let kind = if intelligence::chat::ambiguous(&query, n) {
+        "ambiguous"
+    } else {
+        &kind
+    };
+    intelligence::chat::reply(kind, n, &course, &date, &time, follow)
+}
+
+#[uniffi::export]
+pub fn explicit_chat_course(question: String, course: String) -> bool {
+    intelligence::chat::explicit_course(&question, &course)
+}
+
+#[uniffi::export]
+pub fn ambiguous_lab(question: String, count: u32) -> bool {
+    intelligence::chat::ambiguous(&question, count as usize)
+}
+
+#[allow(clippy::too_many_arguments)] // Keep the existing Kotlin binding stable.
+#[uniffi::export]
+pub fn study_chat(
+    text: String,
+    previous: String,
+    courses: Vec<String>,
+    pending: String,
+    focus: String,
+    sample: bool,
+    names: Vec<String>,
+    codes: std::collections::HashMap<String, String>,
+) -> ChatPlan {
+    let mut catalog = intelligence::chat::Catalog::default();
+    for name in names {
+        catalog.add(&name, "");
+    }
+    for (name, code) in codes {
+        catalog.add(&name, &code);
+    }
+    if !sample {
+        crate::ui::extend_chat_catalog(&mut catalog);
+    }
+    intelligence::chat::catalogued(
+        &text, &previous, &courses, &pending, &focus, sample, &catalog,
+    )
+    .into()
+}
+
+#[uniffi::export]
+pub fn chat_evidence(
+    kind: String,
+    available_kinds: Vec<String>,
+    rows: Vec<StudyFact>,
+) -> Option<String> {
+    intelligence::chat::evidence_note(
+        &kind,
+        available_kinds
+            .iter()
+            .any(|s| intelligence::chat::relevant(&kind, s)),
+        &study_rows(rows),
+    )
+}
+
+#[test]
+fn chat_uses_local_code_without_sending_the_course_as_a_search_term() {
+    set_edge_ai_enabled(true);
+    let name = "Kỹ thuật đo lường".to_string();
+    let result = study_chat(
+        "Hôm nay học EE300 ở đâu?".into(),
+        String::new(),
+        vec![],
+        String::new(),
+        String::new(),
+        true,
+        vec![name.clone()],
+        [(name.clone(), "EE300".to_string())].into(),
+    );
+    assert_eq!(result.kind, "lessons");
+    assert_eq!(result.course, name);
+    assert!(!result.query.contains("EE300"));
+    assert!(chat_evidence("lessons".into(), vec!["open".into()], vec![]).is_some());
 }

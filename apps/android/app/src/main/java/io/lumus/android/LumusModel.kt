@@ -109,6 +109,7 @@ import uniffi.lumus_core.studies
 sealed interface Screen {
     class Assistant(val ask: Boolean = false, initial: String = "", image: Uri? = null) : Screen {
         val input = androidx.compose.runtime.mutableStateOf(initial)
+        internal val chat = LumusChat()
         val posted = androidx.compose.runtime.mutableStateOf("")
         val course = androidx.compose.runtime.mutableStateOf("")
         val imagePending = androidx.compose.runtime.mutableStateOf(image)

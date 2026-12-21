@@ -483,7 +483,7 @@ impl Post {
         }
     }
 
-    fn hidden(&self, studies: &Studies, year: Option<i32>) -> Option<&'static str> {
+    pub(super) fn hidden(&self, studies: &Studies, year: Option<i32>) -> Option<&'static str> {
         filter::hidden(self, studies, year)
     }
 }

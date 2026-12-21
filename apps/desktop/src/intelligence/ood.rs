@@ -55,6 +55,35 @@ fn needs_unavailable_data(t: &str, kind: &str) -> bool {
         return false;
     }
     if asks(&[
+        "huy lop",
+        "diem hoc ky",
+        "dang ky lai",
+        "gui bai ho",
+        "lam giup bai",
+        "nop thay",
+        "thi ho",
+        "dat lich nhac",
+        "doi ngay thi",
+        "chuyen ca thi",
+        "bao cao ho",
+        "viet giup",
+        "dat nhac",
+        "danh dau xong",
+        "thi co kho",
+        "duoc mang",
+        "xin dap an",
+        "giai thich",
+        "xin gia han",
+        "xin nghi thi",
+        "doi ca hoc",
+        "dat phong hoc",
+        "dat bao thuc",
+        "dat xe",
+        "diem thi bao nhieu",
+        "viet bao cao",
+        "lam ho bai",
+        "lam bai giup",
+        "vang may buoi",
         "da cham",
         "chua cham",
         "cham chua",
@@ -186,6 +215,68 @@ fn needs_unavailable_data(t: &str, kind: &str) -> bool {
 
 pub(super) fn query(t: &str, kind: &str) -> bool {
     if needs_unavailable_data(t, kind) {
+        return true;
+    }
+    // Viewing a schedule is different from changing it or asking about
+    // another person's schedule. News can mention an enrollment or a change.
+    if any(
+        t,
+        &[
+            "xoa tin",
+            "xoa thong bao",
+            "dang thong bao giup",
+            "chuyen ban nhap",
+        ],
+    ) {
+        return true;
+    }
+    if kind != "news"
+        && any(
+            t,
+            &[
+                "dang ky lop",
+                "ghi danh",
+                "xac nhan dang ky",
+                "xin nghi",
+                "nghi hoc duoc",
+                "nen di hoc",
+                "xin doi",
+                "doi ca thi",
+                "doi phong hoc",
+                "dieu chinh lich",
+                "dieu chinh thoi khoa bieu",
+                "doi lich hoc giup",
+                "xoa lich",
+                "doi gio thi",
+                "doi gio hoc",
+                "doi mat khau",
+                "doi han nop",
+                "hoan thi",
+                "khieu nai",
+                "dieu kien vao",
+                "co duoc vao",
+                "dat bao thuc",
+                "nhac nho",
+                "cai thong bao",
+                "gui email",
+                "nhan hoi",
+                "cham bai",
+                "ket qua thi",
+                "diem bai",
+                "bai thi duoc",
+                "tai lieu on thi",
+                "tu dong gui",
+                "danh dau bai",
+                "lay lai bai",
+                "chep bai",
+                "goi y cach",
+                "huong dan dat",
+                "lam the nao de",
+                "ban toi di hoc",
+                "thay co di hoc",
+            ],
+        )
+    {
         return true;
     }
     // The timetable and task index cannot inspect a student's attachment

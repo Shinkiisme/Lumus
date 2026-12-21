@@ -916,3 +916,675 @@ fn news_retry_distinguishes_student_cards_from_students() {
         .is_empty()
     );
 }
+
+#[test]
+fn student_shorthand_and_followups() {
+    let today = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+    let now = today.and_hms_opt(12, 0, 0).unwrap();
+    let facts: Vec<_> = [
+        ("lesson", "Cơ sở dữ liệu", "2026-12-22", "08:00-10:00"),
+        ("exam", "Toán", "2026-12-29", "14:00"),
+        (
+            "open",
+            "Lab 3 Cơ sở dữ liệu bài nhóm",
+            "2026-12-24",
+            "15:00",
+        ),
+        ("open", "Lab 3 Công nghệ phần mềm", "2026-12-22", "18:00"),
+        ("draft", "Bài nhóm Toán", "2026-12-23", "17:00"),
+        ("open", "Bài nhóm Anh", "2026-12-21", "08:00"),
+        ("submitted", "Lab 4 Cơ sở dữ liệu", "2026-12-24", "17:00"),
+        ("open", "Bài nhóm Toán", "2026-12-30", "17:00"),
+    ]
+    .into_iter()
+    .map(|(kind, text, date, time)| Fact {
+        kind: kind.into(),
+        text: text.into(),
+        date: date.into(),
+        time: time.into(),
+    })
+    .collect();
+    for (q, expected) in [
+        ("mai hc j?", vec![0]),
+        ("tuần sau thi môn j z", vec![1]),
+        ("cnpm còn bài gì ko", vec![3]),
+        ("lab 3 môn db cần nộp j?", vec![2]),
+        ("lab 9 môn db cần nộp j?", vec![]),
+        ("còn dl nào chưa submit?", vec![2, 3, 4, 5, 7]),
+        ("lab 3 CS999 cần nộp j?", vec![]),
+        ("ai đã xem bài của mình?", vec![]),
+    ] {
+        let mut got = ask(q, today, &facts);
+        got.sort_unstable();
+        assert_eq!(got, expected, "{q} ({})", query_kind(q));
+    }
+    assert_eq!(query_kind("chiều t5 có trống ko"), "free");
+    let select = |rows: &[Fact], indices: Vec<usize>| {
+        indices
+            .into_iter()
+            .map(|i| rows[i].clone())
+            .collect::<Vec<_>>()
+    };
+    let week = select(&facts, ask("Tuần này còn deadline nào?", today, &facts));
+    assert_eq!(week.len(), 4);
+    let groups = select(&week, follow_up("Chỉ hiện bài nhóm thôi.", now, &week));
+    assert_eq!(groups.len(), 3);
+    for q in [
+        "Chỉ hiện bài nhóm thôi.",
+        "Cái nào gần nhất?",
+        "Bài đó cần nộp gì?",
+    ] {
+        assert!(is_follow_up(q));
+    }
+    for q in [
+        "mai hc j?",
+        "Tuần sau thi môn gì?",
+        "Lab 3 môn DB cần nộp gì?",
+        "Còn deadline nào?",
+    ] {
+        assert!(!is_follow_up(q));
+    }
+    assert!(asks_requirements("Bài đó cần nộp gì?"));
+    assert_eq!(
+        select(&groups, follow_up("Chỉ môn CSDL", now, &groups)),
+        [facts[2].clone()]
+    );
+    assert_eq!(query_kind("Cần nộp những gì?"), "requirements");
+    let nearest = select(&groups, follow_up("Cái nào gần nhất?", now, &groups));
+    assert_eq!(nearest, [facts[4].clone()]);
+    assert_eq!(follow_up("Cần nộp những gì?", now, &nearest), [0]);
+    assert!(follow_up("Cái nào gần nhất?", now, &[]).is_empty());
+}
+
+#[test]
+fn hidden_deadlines_keep_evidence_and_never_reuse_an_old_clock() {
+    for (text, date, time) in [
+        ("Hạn nộp Lab 2:\n17h ngày 25/12/2026", "2026-12-25", "17:00"),
+        (
+            "Gia hạn nộp Lab 1 từ 22/12 đến 17h 29/12",
+            "2026-12-29",
+            "17:00",
+        ),
+        ("Hạn đăng ký:\nThứ Sáu tuần này", "2026-12-25", ""),
+        ("Lab 2 được gia hạn đến 18h 27/12", "2026-12-27", "18:00"),
+        ("Hạn nộp 17h 23/12 dời sang 25/12", "2026-12-25", ""),
+        (
+            "Đính chính: hạn nộp mới của Lab 3 là 18h ngày 26/12",
+            "2026-12-26",
+            "18:00",
+        ),
+        (
+            "Hạn nộp 23/12 lúc 9h, hạn mới 27/12 lúc 16h",
+            "2026-12-27",
+            "16:00",
+        ),
+    ] {
+        let got = analyze(text, Some(monday()));
+        let tasks: Vec<_> = got.iter().filter(|f| f.kind == "task").collect();
+        assert_eq!(tasks.len(), 1, "{text}: {got:?}");
+        let f = tasks[0];
+        assert_eq!((&*f.date, &*f.time, &*f.quote), (date, time, text));
+    }
+    for text in [
+        "Đã huỷ hạn nộp Lab 2 ngày 24/12",
+        "Dự kiến gia hạn Lab 2 đến 24/12",
+        "Không gia hạn nộp bài đến 28/12",
+        "Xin gia hạn nộp bài đến 28/12",
+        "Hạn nộp:\n\nNgày 24/12",
+        "Deadline:\nNgày mai lớp nghỉ học",
+    ] {
+        assert!(
+            !analyze(text, Some(monday()))
+                .iter()
+                .any(|f| f.kind == "task" && !f.date.is_empty()),
+            "{text}"
+        );
+    }
+    assert!(
+        analyze("Hạn nộp:\nNgày mai", None)
+            .iter()
+            .all(|f| f.date.is_empty())
+    );
+}
+
+#[test]
+fn student_queries_v18_to_v21() {
+    set_edge_ai_enabled(true);
+    let today = monday();
+    let rows = [
+        ("lesson", "Toán", "2026-12-22"),
+        ("lesson", "CS230", "2026-12-21"),
+        ("exam", "Cơ sở dữ liệu", "2026-12-29"),
+        ("open", "Lab 3 CS230 · Hàng đợi", "2026-12-22"),
+        ("open", "Lab 3 MA230 · Ngăn xếp", "2026-12-22"),
+        ("open", "Lab 4 CS230 · Hàng đợi", "2026-12-23"),
+        (
+            "draft",
+            "Lab 7 CS201 · Tìm đường đi ngắn nhất",
+            "2026-12-22",
+        ),
+    ]
+    .map(|(kind, text, date)| Fact {
+        kind: kind.into(),
+        text: text.into(),
+        date: date.into(),
+        time: "08:00".into(),
+    });
+    for (q, kind, expected) in [
+        ("mai t có phải lên trường k", "lessons", vec![0]),
+        ("nay có tiết nào buổi chiều hong", "lessons", vec![]),
+        ("môn csdl tuần tới thi chưa", "exams", vec![2]),
+        ("còn cái dl nào sắp cháy ko", "open", vec![3, 4, 5, 6]),
+        ("Lịch hocc hôm nay", "lessons", vec![1]),
+        ("Lab 3 CS230 FIFO cần nộp gì?", "requirements", vec![3]),
+        ("Bài nháp shortest path ngày mai", "draft", vec![6]),
+        ("Lab 3 CS230 LIFO cần nộp gì?", "requirements", vec![]),
+        ("Lab 3 MA230 FIFO cần nộp gì?", "requirements", vec![]),
+        ("Lab 4 CS230 FIFO mai cần nộp gì?", "requirements", vec![]),
+        ("Ai đã đọc thông báo của mình?", "unsupported", vec![]),
+        ("Thầy chấm bài chưa?", "unsupported", vec![]),
+    ] {
+        let mut got = ask(q, today, &rows);
+        got.sort_unstable();
+        assert_eq!((query_kind(q), got), (kind.to_owned(), expected), "{q}");
+    }
+}
+
+#[test]
+fn clarify_lab_by_short_course_name_then_keep_only_the_selected_row() {
+    set_edge_ai_enabled(true);
+    let courses: [String; 2] = ["Lập trình web".into(), "Cơ sở dữ liệu".into()];
+    assert!(chat::ambiguous("Lab 3 hạn khi nào?", 2));
+    assert!(!chat::ambiguous("Lab 3", 1));
+    assert!(chat::explicit_course("mai học CSDL không?", &courses[1]));
+    assert!(!chat::explicit_course("mai học gì?", &courses[1]));
+    let picked = chat::plan("CSDL á", "open", &courses, "", "");
+    assert_eq!(picked.pick, Some(1));
+    assert_eq!(picked.course, courses[1]);
+    let one = &courses[1..];
+    let again = chat::plan(
+        "cái bài lúc nãy hạn bao giờ ấy nhỉ?",
+        "open",
+        one,
+        "",
+        &picked.course,
+    );
+    assert_eq!(again.pick, Some(0), "{}", again.query);
+    let req = chat::plan("cần nộp gì?", "open", one, "", &picked.course);
+    assert_eq!(req.kind, "requirements");
+    assert!(req.follow || req.pick == Some(0));
+    let both = ["Cơ sở dữ liệu".into(), "Cơ sở dữ liệu".into()];
+    let ambiguous = chat::plan("CSDL", "requirements", &both, "", "");
+    assert!(ambiguous.pick.is_none() && !ambiguous.prompt.is_empty());
+    assert!(chat::plan("CS999", "open", &courses, "", "").pick.is_none());
+}
+
+#[test]
+fn study_actions_do_not_become_lookups() {
+    set_edge_ai_enabled(true);
+    for text in [
+        "Đăng ký lớp học",
+        "Nhắc nhở giờ học",
+        "Xin đổi lịch học ngày mai",
+        "Xoá tin trường",
+        "Chuyển bản nháp sang PDF",
+    ] {
+        assert_eq!(query_kind(text), "unsupported", "{text}");
+    }
+    assert_eq!(query_kind("Có tin đăng ký học phần nào?"), "news");
+}
+
+#[test]
+fn multi_constraint_requests_and_topic_disambiguation() {
+    set_edge_ai_enabled(true);
+    let rows = [
+        ("exam", "Quản trị doanh nghiệp · B2", "2026-12-28"),
+        ("exam", "Quản trị doanh nghiệp · B2", "2026-12-30"),
+        ("lesson", "Quản trị doanh nghiệp · B2", "2026-12-22"),
+        (
+            "open",
+            "Lab 09 · Cấu trúc dữ liệu\nSắp xếp trộn",
+            "2026-12-23",
+        ),
+        (
+            "open",
+            "Lab 09 · Cấu trúc dữ liệu\nSắp xếp nhanh",
+            "2026-12-23",
+        ),
+        (
+            "submitted",
+            "Lab 09 · Cấu trúc dữ liệu\nSắp xếp trộn",
+            "2026-12-23",
+        ),
+    ]
+    .map(|(kind, text, date)| Fact {
+        kind: kind.into(),
+        text: text.into(),
+        date: date.into(),
+        time: "13:00".into(),
+    });
+    for (q, expected) in [
+        ("tuần sau trừ thứ 2 ra thì thi hôm nào", vec![1]),
+        ("Lịch thi QTDN tuần sau ngoại trừ thứ tư", vec![0]),
+        ("mai t có phải lên trường ko hay được nghỉ", vec![2]),
+        ("còn bài nào chưa nộp mà sắp hết hạn", vec![3, 4]),
+        ("deadline Lab 9 merge sort", vec![3]),
+        ("Lab 9 quicksort đã nộp", vec![]),
+        ("deadline Lab 9 merge sort IT789", vec![]),
+        ("deadline Lab 8 quicksort", vec![]),
+    ] {
+        assert_eq!(
+            ask(q, monday(), &rows),
+            expected,
+            "{q} => {} / {}",
+            query::query_text(q),
+            query_kind(q)
+        );
+    }
+}
+
+#[test]
+fn course_switch_and_repair_in_conversation() {
+    set_edge_ai_enabled(true);
+    let names = ["CSDL".into(), "Java".into()];
+    let p = chat::plan("Ý mình là ngày mai", "lessons", &names, "", "Java");
+    assert_eq!((p.kind.as_str(), p.course.as_str()), ("lessons", "Java"));
+    let p = chat::plan("Thế còn môn Java?", "requirements", &names, "", "CSDL");
+    assert_eq!(p.kind, "open");
+    assert!(p.query.contains("java") && p.course.is_empty() && !p.follow);
+    let p = chat::plan("cần nộp gì", "open", &names, "", "");
+    assert!(!p.prompt.is_empty());
+    let p = chat::plan("2", "open", &names, "cần nộp gì", "");
+    assert_eq!((p.pick, p.kind.as_str()), (Some(1), "requirements"));
+    assert!(
+        chat::personalized("Gọi môn này là code", "open", &names, "", "", true)
+            .prompt
+            .contains("dữ liệu")
+    );
+}
+
+#[test]
+fn cross_faculty_topics_must_remain_separate() {
+    set_edge_ai_enabled(true);
+    let samples = [
+        ("quicksort", "Sắp xếp nhanh"),
+        ("eigenvalue", "Trị riêng"),
+        ("refraction", "Khúc xạ"),
+        ("bandwidth", "Băng thông"),
+        ("tensile strength", "Độ bền kéo"),
+        ("covalent bond", "Liên kết cộng hóa trị"),
+        ("photosynthesis", "Quang hợp"),
+        ("groundwater", "Nước dưới đất"),
+        ("carbon footprint", "Dấu chân carbon"),
+        ("flipped classroom", "Lớp học đảo ngược"),
+    ];
+    let facts = samples.map(|(_, title)| Fact {
+        kind: "open".into(),
+        text: format!("Bài 1 · {title}"),
+        date: monday().to_string(),
+        time: "15:30".into(),
+    });
+    for (index, (query, _)) in samples.iter().enumerate() {
+        assert_eq!(
+            ask(&format!("deadline {query}"), monday(), &facts),
+            [index],
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn initials_do_not_cross_course_and_description() {
+    let rows = [
+        "Địa chất thủy văn · P305",
+        "Đồ họa · DCTV1\nĐịa chất thủy văn",
+    ]
+    .map(|s| Fact {
+        kind: "lesson".into(),
+        text: s.into(),
+        date: monday().to_string(),
+        time: "08:00".into(),
+    });
+    assert_eq!(ask("Lịch học ĐCTV", monday(), &rows), [0]);
+}
+
+// This driver receives only questions and the synthetic calendar. The
+// independent answer key is kept in the external scorer.
+#[test]
+#[ignore = "Offline chat evaluation using synthetic sessions only"]
+fn eval_chat() {
+    use serde_json::{Value, json};
+    use std::io::Write;
+    let Ok(input) = std::env::var("LUMUS_CHAT_IN") else {
+        return;
+    };
+    let output = std::env::var("LUMUS_CHAT_OUT").unwrap();
+    let mut out = std::io::BufWriter::new(std::fs::File::create_new(output).unwrap());
+    set_edge_ai_enabled(true);
+    assert!(edge_ai_ready());
+    for line in std::fs::read_to_string(input).unwrap().lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        let today: NaiveDate = row["today"].as_str().unwrap().parse().unwrap();
+        let raw = row["facts"].as_array().unwrap();
+        let facts: Vec<_> = raw
+            .iter()
+            .map(|r| Fact {
+                kind: r[0].as_str().unwrap().into(),
+                text: r[1].as_str().unwrap().into(),
+                date: r[2].as_str().unwrap().into(),
+                time: r[3].as_str().unwrap().into(),
+            })
+            .collect();
+        let course = |i: usize| raw[i][4].as_str().unwrap().to_string();
+        let mut catalog = chat::Catalog::default();
+        for (i, item) in raw.iter().enumerate() {
+            catalog.add(&course(i), item[5].as_str().unwrap_or(""));
+        }
+        let mut history: Vec<(String, String, Vec<usize>)> = vec![];
+        let mut pending = "";
+        let mut result = vec![];
+        for q in row["turns"].as_array().unwrap() {
+            let text = q.as_str().unwrap();
+            let prior = if chat::reselect(text) {
+                history
+                    .iter()
+                    .rev()
+                    .find(|h| h.2.len() > 1)
+                    .or(history.last())
+            } else {
+                history.last()
+            };
+            let (previous, focus, prior_ids) = prior
+                .map(|(k, c, v)| (k.as_str(), c.as_str(), v.as_slice()))
+                .unwrap_or(("", "", &[]));
+            let courses: Vec<_> = prior_ids.iter().copied().map(course).collect();
+            let p = chat::catalogued(text, previous, &courses, pending, focus, true, &catalog);
+            if !p.prompt.is_empty() {
+                if pending.is_empty() {
+                    pending = text;
+                }
+                result.push(json!(["clarify", []]));
+                continue;
+            }
+            pending = "";
+            let ids: Vec<usize> = if let Some(n) = p.pick {
+                prior_ids.get(n as usize).copied().into_iter().collect()
+            } else {
+                let source: Vec<_> = (0..facts.len())
+                    .filter(|i| {
+                        (!p.follow || prior_ids.contains(i))
+                            && (p.course.is_empty() || course(*i) == p.course)
+                    })
+                    .collect();
+                let subset: Vec<_> = source.iter().map(|&i| facts[i].clone()).collect();
+                let hits = if p.follow {
+                    follow_up(&p.query, today.and_hms_opt(6, 0, 0).unwrap(), &subset)
+                } else {
+                    ask(&p.query, today, &subset)
+                };
+                hits.iter().map(|&i| source[i]).collect()
+            };
+            let mut focus = p.course;
+            if focus.is_empty()
+                && let Some(&i) = ids.first()
+                && ids.iter().all(|&j| course(j) == course(i))
+                && chat::explicit_course(text, &course(i))
+            {
+                focus = course(i);
+            }
+            result.push(json!([p.kind, ids]));
+            history.push((p.kind, focus, ids));
+        }
+        writeln!(out, "{}", json!({"id":row["id"], "steps":result})).unwrap();
+    }
+}
+
+#[test]
+fn explicit_course_binds_before_removing_fillers() {
+    set_edge_ai_enabled(true);
+    let facts = [
+        "Cơ học",
+        "Mô hình hóa sinh thái",
+        "Biến đổi khí hậu",
+        "Hóa vô cơ",
+        "Kinh tế vi mô",
+        "Kinh tế vĩ mô",
+    ]
+    .map(|course| Fact {
+        kind: "open".into(),
+        text: format!("Bài 1 · {course}\nGiáo trình Cơ học"),
+        date: monday().to_string(),
+        time: "08:00".into(),
+    });
+    for (i, q) in [
+        "Cơ học",
+        "Mô hình hóa sinh thái",
+        "Biến đổi khí hậu",
+        "Hóa vô cơ",
+        "Kinh tế vi mô",
+        "Kinh tế vĩ mô",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(
+            ask(&format!("Deadline môn {q}"), monday(), &facts),
+            [i],
+            "{q}"
+        );
+    }
+    assert!(chat::reselect("Ý mình là bài thứ hai"));
+    assert!(!chat::reselect("Còn môn Java?"));
+}
+
+#[test]
+fn local_catalog_disambiguates_before_retrieval() {
+    set_edge_ai_enabled(true);
+    let mut cat = chat::Catalog::default();
+    cat.add("Xử lý tín hiệu số", "ET209");
+    cat.add("Sinh học phân tử", "");
+    cat.add("Sinh học phát triển", "");
+    cat.link(&[
+        ("Sinh học phân tử".into(), "BIO12345".into()),
+        ("Môn không đăng ký".into(), "XY777".into()),
+    ]);
+    let plan = |q: &str, pending: &str| chat::catalogued(q, "", &[], pending, "", true, &cat);
+    for q in [
+        "Sáng mai XLTHS học mấy giờ?",
+        "mai học môn xử lý tín hiẹu số?",
+        "Mai lịch học digital signal processing",
+        "Lịch học ET209 mai",
+    ] {
+        let p = plan(q, "");
+        assert_eq!(p.kind, "lessons", "{q} => {}", p.query);
+        assert_eq!(p.course, "Xử lý tín hiệu số", "{q}");
+        assert!(normalize(&p.query).contains("mai"));
+    }
+    let q = "Lịch thi SHPT tuần tới?";
+    let first = plan(q, "");
+    assert!(
+        first.prompt.contains("Sinh học phân tử") && first.prompt.contains("Sinh học phát triển")
+    );
+    let chosen = plan("Sinh học phân tử", q);
+    assert_eq!(
+        (chosen.course.as_str(), chosen.kind.as_str()),
+        ("Sinh học phân tử", "exams")
+    );
+    assert!(normalize(&chosen.query).contains("tuan toi"));
+    assert_eq!(plan("Deadline BIO12345", "").course, "Sinh học phân tử");
+    assert!(plan("Deadline XY777", "").course.is_empty());
+    assert!(plan("Deadline ET2090", "").course.is_empty());
+    assert_eq!(plan("Nộp bài hộ mình môn XLTHS", "").kind, "unsupported");
+}
+
+#[test]
+fn subject_embedding_and_evidence_are_grounded() {
+    set_edge_ai_enabled(true);
+    let rows = [
+        "Công suất · Báo cáo về đường truyền",
+        "Mạch LC · Bài tập về đường truyền",
+    ]
+    .map(|title| Fact {
+        kind: "open".into(),
+        text: title.into(),
+        date: monday().to_string(),
+        time: "18:30".into(),
+    });
+    assert_eq!(
+        faculty::equivalent("report on transmission line"),
+        Some("bao cao ve duong truyen")
+    );
+    assert_eq!(
+        ask("deadline report on transmission line", monday(), &rows),
+        [0]
+    );
+    assert!(
+        ask(
+            "deadline report on transmission line ngày mai",
+            monday(),
+            &rows
+        )
+        .is_empty()
+    );
+    assert!(
+        ask(
+            "deadline report on transmission line ET989",
+            monday(),
+            &rows
+        )
+        .is_empty()
+    );
+    assert!(
+        chat::evidence_note("lessons", false, &[])
+            .unwrap()
+            .contains("đồng bộ")
+    );
+    assert!(chat::evidence_note("open", true, &rows).is_none());
+    let records = ["Quang học · P209", "Quang học · A302"].map(|name| Fact {
+        kind: "lesson".into(),
+        text: name.into(),
+        date: monday().to_string(),
+        time: "08:30".into(),
+    });
+    assert!(
+        chat::evidence_note("lessons", true, &records)
+            .unwrap()
+            .contains("khác nhau")
+    );
+    set_edge_ai_enabled(false);
+    assert!(faculty::equivalent("report on transmission line").is_none());
+}
+
+#[test]
+fn catalogue_accepts_full_course_name_with_an_isolated_typo() {
+    let mut cat = chat::Catalog::default();
+    cat.add("Vật lý nguyên tử", "");
+    let p = chat::catalogued("lịch thi vật lý ngyuên tử", "", &[], "", "", true, &cat);
+    assert_eq!(p.course, "Vật lý nguyên tử");
+}
+
+#[test]
+fn student_spellings_preserve_the_selected_subject_and_constraints() {
+    set_edge_ai_enabled(true);
+    let mut cat = chat::Catalog::default();
+    for (title, code) in [
+        ("Giải tích 1", "MAT1001"),
+        ("Giải tích 12", "MAT1012"),
+        ("Hóa lý", "CHM2001"),
+        ("Cơ học lượng tử", "PHY3100"),
+        ("Đại số tuyến tính", "MAT1122"),
+        ("Địa sinh trạng thái", "GEO1234"),
+    ] {
+        cat.add(title, code);
+    }
+    for (q, kind, name) in [
+        ("mai hc gt1 o dau", "lessons", "Giải tích 1"),
+        ("Lịch thi GT12", "exams", "Giải tích 12"),
+        ("co dl nao sap toi k mon hoaly", "open", "Hóa lý"),
+        ("Khi nào thi cơ lượng tử?", "exams", "Cơ học lượng tử"),
+        (
+            "Lịch học linearalgebra ngày mai",
+            "lessons",
+            "Đại số tuyến tính",
+        ),
+        ("T3 nay co thi ko MAT1122", "exams", "Đại số tuyến tính"),
+    ] {
+        let p = chat::catalogued(q, "", &[], "", "", true, &cat);
+        assert_eq!(
+            (p.kind.as_str(), p.course.as_str()),
+            (kind, name),
+            "{q} => {}",
+            p.query
+        );
+    }
+    assert!(
+        chat::catalogued("Thi GT11", "", &[], "", "", true, &cat)
+            .course
+            .is_empty()
+    );
+    let q = "lịch học dstt";
+    assert!(
+        chat::catalogued(q, "", &[], "", "", true, &cat)
+            .prompt
+            .contains("Địa sinh")
+    );
+    assert_eq!(
+        chat::catalogued("2", "", &[], q, "", true, &cat).course,
+        "Địa sinh trạng thái"
+    );
+}
+
+#[test]
+fn language_pack_and_selection_are_grounded_in_local_facts() {
+    set_edge_ai_enabled(true);
+    assert_eq!(faculty::intent("khi nao thi"), Some("exams"));
+    assert_eq!(faculty::intent("bai can lam"), Some("open"));
+    assert_eq!(
+        faculty::equivalent("density of salt solutions"),
+        Some("khoi luong rieng cua dung dich muoi")
+    );
+    let row = Fact {
+        kind: "open".into(),
+        text: "Độ mặn của nước ao · Seminar".into(),
+        date: "2027-01-05".into(),
+        time: "15:30".into(),
+    };
+    let mut changed = row.clone();
+    changed.text.push_str("\nTệp đính kèm");
+    assert!(chat::same_record(&row, &changed));
+    changed.kind = "submitted".into();
+    assert!(!chat::same_record(&row, &changed));
+    let facts = [row, changed];
+    assert_eq!(
+        ask("deadline salinity of pond water", monday(), &facts),
+        [0]
+    );
+    assert!(ask("deadline salinity of pond water Lab 72", monday(), &facts).is_empty());
+    set_edge_ai_enabled(false);
+    assert!(faculty::intent("khi nao thi").is_none());
+}
+
+#[test]
+fn abbreviated_field_requires_a_unique_course_and_group_status() {
+    set_edge_ai_enabled(true);
+    let mut cat = chat::Catalog::default();
+    cat.add("Khoa học vật liệu", "");
+    cat.add("Kỹ thuật vật liệu", "");
+    let q = "Bài nhóm môn vật liệu nộp chưa?";
+    let p = chat::catalogued(q, "", &[], "", "", true, &cat);
+    assert!(p.prompt.contains("Khoa học vật liệu") && p.prompt.contains("Kỹ thuật vật liệu"));
+    let p = chat::catalogued("1", "", &[], q, "", true, &cat);
+    assert_eq!(p.kind, "submitted");
+    let rows = [
+        ("open", "Bài nhóm · Đề án"),
+        ("submitted", "Bài nhóm · Bài cuối"),
+        ("submitted", "Bài cá nhân"),
+    ]
+    .map(|(k, s)| Fact {
+        kind: k.into(),
+        text: format!("{s} · {}", p.course),
+        date: monday().to_string(),
+        time: "18:00".into(),
+    });
+    assert_eq!(ask(&p.query, monday(), &rows), [1]);
+}

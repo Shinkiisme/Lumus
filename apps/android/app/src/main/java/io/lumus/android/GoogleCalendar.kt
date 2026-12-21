@@ -32,8 +32,10 @@ private fun request() = AuthorizationRequest.builder().setRequestedScopes(buildL
 data class GoogleData(val email: String = "", val target: String = "",
     val at: Long = 0, val error: String = "", val options: List<Pair<String,String>> = emptyList(),
     val events: List<GoogleEvent> = emptyList(),
-    val lessons: Boolean = true, val exams: Boolean = true,
-    val deadlines: Boolean = true, val personal: Boolean = true)
+    val lessons: Boolean = false, val exams: Boolean = false,
+    val deadlines: Boolean = false, val personal: Boolean = false) {
+    val hasSelection get() = lessons || exams || deadlines || personal
+}
 
 data class GoogleEvent(val raw: String, val source: String, val editable: Boolean) {
     private val data = JSONObject(raw)
@@ -69,10 +71,10 @@ fun googleData(): GoogleData {
             val e = row.getJSONObject("event")
             GoogleEvent(e.toString(), row.getString("source"), target == e.getString("calendar") && e.optString("mark").isEmpty())
         }.distinctBy { it.key },
-        lessons = kinds?.optBoolean("lessons", true) ?: true,
-        exams = kinds?.optBoolean("exams", true) ?: true,
-        deadlines = kinds?.optBoolean("deadlines", true) ?: true,
-        personal = kinds?.optBoolean("personal", true) ?: true)
+        lessons = kinds?.optBoolean("lessons", false) ?: false,
+        exams = kinds?.optBoolean("exams", false) ?: false,
+        deadlines = kinds?.optBoolean("deadlines", false) ?: false,
+        personal = kinds?.optBoolean("personal", false) ?: false)
 }
 
 // Workers may reuse an existing grant, but never launch consent UI.
@@ -80,6 +82,7 @@ fun syncGoogle(context: Context, cmd: String, granted: String? = null) {
     if (cmd == "disconnect") { googleCalendar("", cmd); return }
     if (cmd.substringBefore(':') in listOf("event","local","remote","kind")) googleCalendar("", cmd)
     val cached = googleData()
+    if (!cached.hasSelection) return
     if (cmd.startsWith("kind:") && (cached.email.isBlank() || cached.target.isBlank() || cached.at == 0L)) return
     if (cached.email.isBlank() && granted == null) return
     val token = granted ?: Tasks.await(Identity.getAuthorizationClient(context).authorize(request()),
@@ -132,46 +135,58 @@ fun GoogleSettings(ui: UiState, model: LumusModel, modifier: Modifier = Modifier
                 }.addOnFailureListener { message = failed }
         }.onFailure { message = failed }
     }
+    var kindsOpen by remember { mutableStateOf(false) }
+    val choices = listOf(
+        Triple("Lịch học", g.lessons, "lessons"),
+        Triple("Lịch thi", g.exams, "exams"),
+        Triple("Hạn nộp", g.deadlines, "deadlines"),
+        Triple("Việc riêng", g.personal, "personal"),
+    )
+    if (kindsOpen) ChoiceSheet("Mục đồng bộ", { kindsOpen = false }) {
+        choices.forEach { (title, selected, key) ->
+            item(key) {
+                GroupRow(
+                    title,
+                    onClick = if (ui.googleBusy) null else ({ model.google("kind:$key") }),
+                    switchState = selected,
+                    trailing = { Switch(checked = selected, onCheckedChange = null, enabled = !ui.googleBusy) },
+                )
+            }
+        }
+    }
     SectionHeader("Google Calendar")
     Group(modifier) {
         GroupRow(
             g.email.ifEmpty { "Lịch trên các thiết bị" },
             when {
-                g.email.isEmpty() -> "Chọn các mục cần đồng bộ bên dưới, rồi bấm Kết nối."
+                g.email.isEmpty() -> if (g.hasSelection) "Bấm Kết nối để chọn tài khoản Google." else null
                 g.at == 0L && g.target.isNotEmpty() -> "Đã chọn lịch hiện có để ghi đè. Kiểm tra các mục bên dưới rồi bấm Đồng bộ ngay."
                 g.at == 0L -> "Chọn các mục cần đồng bộ và lịch đích bên dưới."
                 else -> "Từ hôm qua đến hết 35 ngày tới\nCập nhật ${clockText(g.at)} ngày ${dateText(g.at)}"
             },
         )
+        Hairline(start = Gutter)
+        GroupRow("Mục đồng bộ",
+            choices.filter { it.second }.joinToString { it.first }.ifEmpty { "Chọn ít nhất một mục để đồng bộ" },
+            onClick = { kindsOpen = true }, chevron = true)
         if (ui.googleBusy) {
             Hairline(start = Gutter)
             GroupRow("Đang đồng bộ…")
         } else {
-            @Composable
-            fun kindRow(title: String, note: String?, on: Boolean, key: String) {
-                Hairline(start = Gutter)
-                GroupRow(
-                    title,
-                    note,
-                    onClick = { model.google("kind:$key") },
-                    switchState = on,
-                    trailing = { Switch(checked = on, onCheckedChange = null) },
-                )
-            }
-            kindRow("Lịch học", "Tắt nếu bạn đã tự tạo lịch học trên Google Calendar", g.lessons, "lessons")
-            kindRow("Lịch thi", null, g.exams, "exams")
-            kindRow("Hạn nộp", null, g.deadlines, "deadlines")
-            kindRow("Việc riêng", null, g.personal, "personal")
             if (g.email.isEmpty()) {
                 Hairline(start = Gutter)
-                GroupRow("Kết nối", onClick = { authorize() }, chevron = true)
+                GroupRow("Kết nối", onClick = if (g.hasSelection) ::authorize else null,
+                    titleColor = if (g.hasSelection) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    chevron = g.hasSelection)
             } else {
-                for ((name, cmd) in g.options) {
+                if (g.hasSelection) {
+                    for ((name, cmd) in g.options) {
+                        Hairline(start = Gutter)
+                        GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
+                    }
                     Hairline(start = Gutter)
-                    GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
+                    GroupRow(if (g.error.isNotEmpty() || ui.googleError.isNotEmpty()) "Kết nối lại" else "Làm mới danh sách lịch", onClick = { authorize() })
                 }
-                Hairline(start = Gutter)
-                GroupRow(if (g.error.isNotEmpty() || ui.googleError.isNotEmpty()) "Kết nối lại" else "Làm mới danh sách lịch", onClick = { authorize() })
                 Hairline(start = Gutter)
                 GroupRow("Ngắt kết nối", "Giữ lịch trên Google và việc riêng trên máy.", onClick = { model.google("disconnect") })
             }

@@ -1033,3 +1033,25 @@ fn table_rows_keep_the_cohort_and_require_a_valid_end_date() {
     assert!(audience.rank(&rows[0].quote) < audience.rank(&rows[1].quote));
     assert!(audience.rank("Đại trà và Tài năng") < audience.rank("Chất lượng cao"));
 }
+
+// Curriculum lookup runs off the UI thread. Only use a local PDF's text
+// layer; never start an OCR pass or download a model during a chat.
+pub(in crate::ui) fn curriculum_text(bytes: Vec<u8>) -> Option<String> {
+    if !bytes.starts_with(b"%PDF-") {
+        return None;
+    }
+    #[cfg(not(lumus_mobile))]
+    {
+        String::from_utf8(run(
+            tool("pdftotext")?.args(["-layout", "-l", "40", "-enc", "UTF-8", "-", "-"]),
+            &bytes,
+            1024 * 1024,
+        )?)
+        .ok()
+    }
+    #[cfg(lumus_mobile)]
+    {
+        let (_session, text) = platform::PdfSession::open(bytes, 40);
+        text
+    }
+}

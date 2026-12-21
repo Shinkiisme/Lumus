@@ -100,6 +100,9 @@ pub(super) fn calendar(text: &str, posted: Option<NaiveDate>) -> Option<NaiveDat
     base.checked_add_signed(Duration::days(delta))
 }
 pub(super) fn clock(text: &str) -> Option<NaiveTime> {
+    // In “18h 27/12”, 27 is the day, not the minute.
+    let text = DATE.replace_all(text, " ");
+    let text = text.as_ref();
     let mut times = CLOCK.captures_iter(text);
     let c = times.next()?;
     if times.next().is_some() || c[0].ends_with(':') {

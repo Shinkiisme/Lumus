@@ -1,8 +1,11 @@
 package io.lumus.android
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -14,10 +17,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uniffi.lumus_core.*
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
@@ -39,22 +42,6 @@ internal fun edgeAiStatus(enabled: Boolean, ready: Boolean?): String = when {
     ready == null -> "Đang kiểm tra mô hình trên máy…"
     !ready -> "Mô hình chưa sẵn sàng. Chỉ dùng quy tắc trên máy."
     else -> "Dùng mô hình và quy tắc trên máy. Không gửi nội dung ra ngoài."
-}
-
-@Composable
-internal fun EdgeAiSetting(app: LumusApp) {
-    val enabled = app.edgeAiEnabled
-    var ready by remember(enabled) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(enabled) {
-        if (enabled) ready = withContext(Dispatchers.Default) { edgeAiReady() }
-    }
-    GroupRow(
-        "Edge AI trên thiết bị", edgeAiStatus(enabled, ready),
-        leading = { Icon(icon("layers"), null) },
-        onClick = { app.selectEdgeAi(!enabled) }, switchState = enabled,
-    ) {
-        Switch(checked = enabled, onCheckedChange = null)
-    }
 }
 
 @Composable
@@ -93,25 +80,43 @@ private fun Suggestion.key(): String {
 
 internal fun NoticeInfo.analysisDate(): LocalDate? = when (kind) {
     "Tin trường" -> schoolDate()
-    "Bài diễn đàn đã chỉnh sửa" -> null // Discovery time is not the original posting time.
+    "Bài diễn đàn đã chỉnh sửa", "Bài tập mới" -> null // Discovery time is not the original posting time.
     else -> dayOf(at)
 }
 
+// Unlike ordinary deadline alerts, new assignments without a due date
+// have only the course on the metadata line.
+private val officialDue = Regex("""(?: · |, )\d{2}:\d{2} ngày \d{2}/\d{2}""")
+
+internal fun NoticeInfo.undatedAssignment() =
+    kind == "Bài tập mới" && !officialDue.containsMatchIn(body.substringAfter('\n', ""))
+
+private fun Suggestion.course(): String {
+    assignment?.let { return it.course }
+    val n = notice ?: return ""
+    val meta = n.body.lines().getOrNull(1).orEmpty()
+    return when {
+        n.undatedAssignment() -> meta
+        "diễn đàn" in n.kind -> meta.substringBeforeLast(", ", "")
+        else -> ""
+    }
+}
+
 private fun findSuggestions(ui: UiState): List<Suggestion> {
-    val now = java.time.LocalDateTime.now()
+    val now = LocalDateTime.now()
     val today = now.toLocalDate().toString()
     val clock = now.format(DateTimeFormatter.ofPattern("HH:mm"))
     val fromInbox = ui.inbox.items.asSequence()
-        .filter { "diễn đàn" in it.kind || it.kind == "Tin trường" }
-        .distinctBy { it.link.ifBlank { noticeKey(it) } }.take(15)
+        .filter { "diễn đàn" in it.kind || it.kind == "Tin trường" || it.undatedAssignment() }
+        .distinctBy { it.link.ifBlank { noticeKey(it) } }.take(40)
         .flatMap { n ->
             val day = n.analysisDate()
-            analyzeText((n.body + "\n" + n.content).take(16000), day?.toString().orEmpty())
+            analyzeText((n.body.substringBefore('\n') + "\n" + n.content).take(16000), day?.toString().orEmpty())
                 .map { Suggestion(it, notice = n) }
         }
     val fromItems = ui.agenda?.items.orEmpty().asSequence()
         .filter { !it.quiz && it.status != DeadlineStatus.SUBMITTED && it.completionKey() !in ui.completed }
-        .take(15).flatMap { d ->
+        .take(40).flatMap { d ->
             analyzeText(d.description.take(16000), "").filter { row ->
                 row.date.isNotEmpty() && (row.date != dayOf(d.due).toString() ||
                     row.time.isNotEmpty() && row.time != clockText(d.due))
@@ -121,9 +126,10 @@ private fun findSuggestions(ui: UiState): List<Suggestion> {
         val row = s.row
         row.kind == "task" && (row.date > today ||
             (row.date == today && (row.time.isEmpty() || row.time > clock))) &&
-            ui.personal.none { it.note == row.quote && it.course == s.assignment?.course.orEmpty() }
-    }.distinctBy { listOf(it.row.quote, it.row.title, it.row.date, it.row.time, it.assignment?.site, it.assignment?.id, it.notice?.link) }
+            ui.personal.none { it.note == row.quote && it.course == s.course() }
+    }.distinctBy { listOf(it.row.quote, it.row.date, it.row.time, it.course()) }
         .filter { ui.sample || !insightDismissed(it.key()) }
+        .sortedWith(compareBy({ it.row.date }, { it.row.time }))
         .take(12).toList()
 }
 
@@ -145,9 +151,9 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
             Group {
                 for (s in hints.take(if (expanded) hints.size else 1)) {
                     val row = s.row
-                    GroupRow(row.title, listOf(displayDate(row.date), row.time, s.assignment?.course.orEmpty())
+                    GroupRow(row.title, listOf(displayDate(row.date), row.time, s.course())
                         .filter { it.isNotBlank() }.joinToString(" "), onClick = {
-                        model.go(Screen.Task(row.taskDraft(s.assignment?.course.orEmpty())))
+                        model.go(Screen.Task(row.taskDraft(s.course())))
                     }, chevron = true)
                     s.assignment?.let { Muted("Hạn trên Courses: ${dueText(it.due)}", Modifier.padding(horizontal = Gutter)) }
                     Row(Modifier.padding(horizontal = 8.dp)) {
@@ -170,90 +176,77 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
 
 @Composable
 internal fun IntelligenceScreen(screen: Screen.Assistant, ui: UiState, model: LumusModel, modifier: Modifier) {
+    if (screen.ask) {
+        Conversation(screen, ui, model, modifier)
+        return
+    }
     var text by screen.input
     var posted by screen.posted
     var course by screen.course
     var requested by screen.analyze
     FadingColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (ui.incoming != null) LButton("Mở nội dung vừa chia sẻ", model::openIncoming, kind = Kind.Tint)
-        if (screen.ask) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) {
-                    SearchField(text, { text = it.take(300) }, "Nhập câu hỏi", autoFocus = true)
-                }
-                LButton("Quét", { model.go(Screen.Assistant()) }, kind = Kind.Quiet, leading = icon("scan"))
-            }
-            if (text.isBlank()) {
-                Muted("Tìm trong dữ liệu đã lưu trên máy.", small = true)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (example in listOf("Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?")) {
-                        LButton(example, { text = example }, kind = Kind.Tint)
-                    }
-                }
-            } else AskResults(text, ui, model)
-        } else {
+        LumusTextField(
+            text,
+            { requested = false; text = it.take(16000) },
+            Modifier.fillMaxWidth(),
+            enabled = screen.imagePending.value == null,
+            label = "Nội dung thông báo",
+            placeholder = "Dán văn bản hoặc chọn ảnh",
+            minLines = 3,
+            maxLines = 7,
+        )
+        ImageInput(screen)
+        if (text.length >= 16000) Muted("Chỉ đọc 16.000 ký tự đầu.")
+        val date = referenceDay(posted)
+        if (text.isNotBlank() || posted.isNotBlank() || course.isNotBlank()) {
             LumusTextField(
-                text,
-                { requested = false; text = it.take(16000) },
+                posted,
+                { requested = false; posted = it.take(10) },
                 Modifier.fillMaxWidth(),
-                enabled = screen.imagePending.value == null,
-                label = "Nội dung thông báo",
-                placeholder = "Dán văn bản hoặc chọn ảnh",
-                minLines = 3,
-                maxLines = 7,
+                singleLine = true,
+                isError = date == null,
+                label = "Ngày đăng",
+                placeholder = "dd/mm/yyyy",
+                supportingText = when {
+                    date == null -> "Nhập ngày hợp lệ theo dạng dd/mm/yyyy."
+                    date.isBlank() -> "Dùng để tính các mốc như “mai” và “tuần sau”."
+                    else -> null
+                },
             )
-            ImageInput(screen)
-            if (text.length >= 16000) Muted("Chỉ đọc 16.000 ký tự đầu.")
-            val date = referenceDay(posted)
-            if (text.isNotBlank() || posted.isNotBlank() || course.isNotBlank()) {
-                LumusTextField(
-                    posted,
-                    { requested = false; posted = it.take(10) },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    isError = date == null,
-                    label = "Ngày đăng",
-                    placeholder = "dd/mm/yyyy",
-                    supportingText = when {
-                        date == null -> "Nhập ngày hợp lệ theo dạng dd/mm/yyyy."
-                        date.isBlank() -> "Dùng để tính các mốc như “mai” và “tuần sau”."
-                        else -> null
-                    },
-                )
-                LumusTextField(
-                    course,
-                    { course = it.take(120) },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = "Môn học (nếu có)",
-                    placeholder = "Nhập mã hoặc tên môn",
-                )
-            }
-            if (text.isNotBlank() && date != null) key(text, date, edgeAiEnabled()) {
-                var failed by remember { mutableStateOf(false) }
-                var empty by remember { mutableStateOf(false) }
-                // Only imported text and completed OCR open automatically. Never
-                // interrupt typing or reopen the result when returning to edit.
-                if (requested && ui.screen === screen) {
-                    Muted("Đang đọc…")
-                    LaunchedEffect(screen) {
-                        val source = text
-                        val results = withContext(Dispatchers.Default) {
-                            runCatching { analyzeText(source, date) }.getOrNull()
-                        }
-                        if (!requested || source != text || model.ui.value.screen !== screen) return@LaunchedEffect
-                        requested = false
-                        failed = results == null
-                        empty = results?.isEmpty() == true
-                        if (!results.isNullOrEmpty()) model.go(Screen.ScanReview(results, course.trim(), date))
+            LumusTextField(
+                course,
+                { course = it.take(120) },
+                Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = "Môn học (nếu có)",
+                placeholder = "Nhập mã hoặc tên môn",
+            )
+        }
+        if (text.isNotBlank() && date != null) key(text, date, edgeAiEnabled()) {
+            var failed by remember { mutableStateOf(false) }
+            var empty by remember { mutableStateOf(false) }
+            // Only imported text and completed OCR open automatically. Never
+            // interrupt typing or reopen the result when returning to edit.
+            if (requested && ui.screen === screen) {
+                Muted("Đang đọc…")
+                LaunchedEffect(screen) {
+                    val source = text
+                    val results = withContext(Dispatchers.Default) {
+                        runCatching { analyzeText(source, date) }.getOrNull()
                     }
-                } else {
-                    if (failed) Muted("Chưa đọc được nội dung. Hãy thử lại.")
-                    if (empty) Muted("Chưa nhận diện được việc. Bạn có thể sửa nội dung hoặc thêm thủ công.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LButton("Phân tích", { requested = true }, kind = Kind.Tint, leading = icon("scan"))
-                        if (empty) LButton("Thêm việc", model::newTask, kind = Kind.Quiet)
-                    }
+                    if (!requested || source != text || model.ui.value.screen !== screen) return@LaunchedEffect
+                    requested = false
+                    failed = results == null
+                    empty = results?.isEmpty() == true
+                    if (!results.isNullOrEmpty()) model.go(Screen.ScanReview(results, course.trim(), date))
+                }
+            } else {
+                if (failed) Muted("Chưa đọc được nội dung. Hãy thử lại.")
+                if (empty) Muted("Chưa nhận diện được việc. Bạn có thể sửa nội dung hoặc thêm thủ công.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LButton("Phân tích", { requested = true }, kind = Kind.Tint, leading = icon("scan"))
+                    if (empty) LButton("Thêm việc", model::newTask, kind = Kind.Quiet)
                 }
             }
         }
@@ -347,8 +340,10 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
     }
 }
 
-private data class Answer(val fact: StudyFact, val label: String, val detail: String,
-    val deadline: Deadline? = null, val link: String? = null)
+internal data class Answer(val fact: StudyFact, val label: String, val detail: String,
+    val deadline: Deadline? = null, val link: String? = null) {
+    val course get() = deadline?.course ?: if (fact.kind == "lesson" || fact.kind == "exam") label else ""
+}
 
 // allDeadlines marks completed rows as submitted for display. Only Courses confirms a submission.
 internal fun UiState.answerKind(d: Deadline): String = when {
@@ -360,79 +355,240 @@ internal fun UiState.answerKind(d: Deadline): String = when {
 
 private val groupMarker = Regex("""\b(cac nhom|moi nhom|bai nhom|dai dien nhom|nhom truong)\b""")
 
-internal fun Deadline.hasGroupMarker() = team || (site == PERSONAL &&
-    groupMarker.containsMatchIn(searchKey("$title $description")))
+internal fun Deadline.hasGroupMarker() = team ||
+    groupMarker.containsMatchIn(searchKey("$title $description"))
 
 internal fun <T> answerMatches(source: List<T>, indices: List<UInt>): List<T> =
     indices.mapNotNull { source.getOrNull(it.toInt()) }
 
-private fun answerRows(input: String, ui: UiState, today: LocalDate): Pair<String, List<Answer>> {
-    val kind = queryKind(input)
-    if (kind == "unsupported") return "Hãy hỏi từng việc, ví dụ “Mai học phòng nào?” hoặc “Bài nào đang nháp?”." to emptyList()
+internal fun sameChatRecord(before: StudyFact, current: StudyFact) =
+    before.kind == current.kind && before.date == current.date && before.time == current.time &&
+        before.text.substringBefore('\n') == current.text.substringBefore('\n')
+
+private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: ChatTurn?, pending: String): ChatTurn {
+    val previous = prior?.rows.orEmpty()
+    val deadlines = allDeadlines(ui, System.currentTimeMillis() / 1000)
+    val names = (deadlines.map { it.course } + ui.todaySubjects + ui.exams?.rows.orEmpty().map { it.name }).distinct()
+    val codes = ui.subjects?.subjects.orEmpty().filterNot { it.ended }.associate { it.name to it.listCode }
+    val plan = studyChat(question, prior?.kind.orEmpty(), previous.map { it.course }, pending,
+        prior?.course.orEmpty(), ui.sample, names, codes)
+    if (plan.prompt.isNotEmpty()) return ChatTurn(question, plan.prompt, emptyList(), pending.ifEmpty { question })
+    val input = plan.query
+    val kind = plan.kind
+    val pick = plan.pick?.let { previous.getOrNull(it.toInt()) }
+    val scope = when {
+        pick?.deadline != null -> setOf(pick.deadline.completionKey())
+        plan.follow -> previous.mapNotNull { it.deadline?.completionKey() }.toSet()
+        else -> emptySet()
+    }
+    if (kind == "unsupported") return ChatTurn(question, chatReply(input, kind, 0u, "", "", "", false), emptyList())
     val facts = buildList {
-        for (d in allDeadlines(ui, System.currentTimeMillis() / 1000)) {
+        for (d in deadlines) {
+            if (scope.isNotEmpty() && d.completionKey() !in scope) continue
+            if (plan.course.isNotEmpty() && d.course != plan.course) continue
             val state = ui.answerKind(d)
-            val title = listOf(d.title, d.course, if (d.hasGroupMarker()) "bài nhóm" else "").filter { it.isNotBlank() }.joinToString(" ")
-            val detail = if (kind == "requirements") checkRequirements(
-                ((if (ui.sample || d.site == PERSONAL) emptyList() else attachedRequirements(d.site, d.id)) + d.description).joinToString("\n"), emptyList()).joinToString("\n")
-                .ifBlank { d.description.take(350) } else dueText(d.due) + "  " + (if (state == "done") "Đã đánh dấu xong" else statusNote(d) ?: statusText(d.status))
-            add(Answer(StudyFact(state, title, dayOf(d.due).toString(), clockText(d.due)), title, detail, deadline = d))
+            val title = (if (d.hasGroupMarker()) "Bài nhóm · " else "") + "${d.title} · ${d.course}"
+            val description = if (kind == "requirements" && !ui.sample && d.site != PERSONAL)
+                (attachedRequirements(d.site, d.id) + d.description).joinToString("\n") else d.description
+            val detail = dueText(d.due) + "  " + (if (state == "done") "Đã đánh dấu xong" else statusNote(d) ?: statusText(d.status))
+            val fact = StudyFact(state, "$title\n${description.take(4000)}", dayOf(d.due).toString(), clockText(d.due))
+            add(Answer(fact, title, detail, deadline = d))
         }
+        if (scope.isNotEmpty()) return@buildList
         // Match desktop's inclusive 0..35 day window without loading the timetable for unrelated questions.
         val days = if (kind == "lessons" || kind == "free") runCatching {
             if (ui.sample) sampleLessons(today.toString(), 36u) else lessons(today.toString(), 36u)
         }.getOrDefault(ui.lessonsAhead) else emptyList()
         for (day in days) for (l in day.lessons.filterNot { it.off }) {
-            add(Answer(StudyFact("lesson", l.name + " " + l.room, day.date, "${clockText(l.start)}-${clockText(l.end)}"), l.name,
+            add(Answer(StudyFact("lesson", l.name + " · " + l.room, day.date, "${clockText(l.start)}-${clockText(l.end)}"), l.name,
                 "${dueText(l.start)} – ${clockText(l.end)}  ${l.room}"))
         }
         for (e in ui.exams?.rows.orEmpty()) {
             val at = e.at ?: continue
-            add(Answer(StudyFact("exam", e.name, dayOf(at).toString(), clockText(at)), e.name, dueText(at) + "  " + examDetails(e)))
+            add(Answer(StudyFact("exam", "${e.name} · ${examDetails(e)}", dayOf(at).toString(), clockText(at)), e.name, dueText(at) + "  " + examDetails(e)))
         }
         for (p in ui.news?.posts.orEmpty().filter { it.hidden == null }) {
             add(Answer(StudyFact("news", p.title, dayOf(p.day).toString(), ""), p.title, displayDate(dayOf(p.day).toString()), link = p.link))
         }
     }
-    val studyFacts = facts.map { it.fact }
-    val rows = answerMatches(facts, askLumus(input, today.toString(), studyFacts))
-    return when {
-        kind == "free" -> availabilitySummary(input, today.toString(), studyFacts.filter { it.kind == "lesson" || it.kind == "exam" })
-        rows.isEmpty() -> "Chưa có dữ liệu phù hợp trên máy."
-        else -> "Tìm thấy ${rows.size} kết quả"
-    } to rows
+    val candidates = if (plan.course.isEmpty()) facts else facts.filter { it.course == plan.course }
+    val studyFacts = candidates.map { it.fact }
+    val matched = when {
+        pick != null -> candidates.filter {
+            (pick.deadline == null || it.deadline?.completionKey() == pick.deadline.completionKey()) &&
+                pick.course == it.course && sameChatRecord(pick.fact, it.fact)
+        }.take(1)
+        plan.follow -> answerMatches(candidates, askFollowUp(input, LocalDateTime.now().withSecond(0).withNano(0).toString(), studyFacts))
+        else -> answerMatches(candidates, askLumus(input, today.toString(), studyFacts))
+    }
+    if (pick != null && matched.isEmpty()) {
+        return ChatTurn(question, "Mục vừa chọn đã thay đổi hoặc không còn trong dữ liệu. Bạn tra lại danh sách nhé.", emptyList())
+    }
+    // Do not merge requirements from different courses with the same Lab number.
+    val rows = if (kind == "requirements" && !ambiguousLab(input, matched.size.toUInt())) matched.map { row ->
+        row.copy(detail = checkRequirements(row.fact.text, emptyList()).joinToString("\n")
+            .ifBlank { "Chưa xác định được yêu cầu. Mở bài để kiểm tra." })
+    } else matched
+    val first = rows.firstOrNull()
+    val warning = chatEvidence(kind, studyFacts.map { it.kind }.distinct(), matched.map { it.fact })
+    val note = warning ?: if (kind == "free") availabilitySummary(input, today.toString(), studyFacts.filter { it.kind == "lesson" || it.kind == "exam" })
+        else chatReply(input, kind, rows.size.toUInt(), first?.course.orEmpty(), first?.fact?.date.orEmpty(),
+            first?.fact?.time.orEmpty(), plan.follow || pick != null || plan.course.isNotEmpty())
+    val course = plan.course.ifEmpty {
+        first?.course?.takeIf { name -> name.isNotEmpty() && rows.all { it.course == name } &&
+            explicitChatCourse(question, name) }.orEmpty()
+    }
+    return ChatTurn(question, note, rows, kind = kind, course = course)
+}
+
+// Owned by the assistant screen. Navigating to a source or Scan keeps the
+// conversation, while leaving the screen discards it with the back stack entry.
+internal class ChatTurn(val question: String, val note: String, val rows: List<Answer>, val pending: String = "",
+    val kind: String = "", val course: String = "") {
+    var vote by mutableStateOf<Boolean?>(null)
+    var voting by mutableStateOf(false)
+}
+
+internal class LumusChat {
+    val turns = mutableStateListOf<ChatTurn>()
+    var sending by mutableStateOf<String?>(null)
+        private set
+
+    fun send(text: String): Boolean {
+        if (sending != null || text.isBlank()) return false
+        sending = text.trim().take(300)
+        return true
+    }
+
+    fun reply(turn: ChatTurn) {
+        if (turn.question != sending) return
+        if (turns.size >= 20) turns.removeAt(0)
+        turns.add(turn)
+        sending = null
+    }
+
+    fun reset() {
+        sending = null
+        turns.clear()
+    }
 }
 
 @Composable
-private fun AskResults(text: String, ui: UiState, model: LumusModel) {
-    val context = LocalContext.current
-    val today = LocalDate.now()
-    key(text, today, ui.sample, ui.studies, ui.sites, ui.portal, ui.agenda, ui.exams, ui.news,
-        ui.personal, ui.completed, ui.lessonsAhead, edgeAiEnabled()) {
-        var response by remember { mutableStateOf<Pair<String, List<Answer>>?>(null) }
-        LaunchedEffect(Unit) {
-            delay(320)
-            response = withContext(Dispatchers.Default) {
-                runCatching { answerRows(text, ui, today) }.getOrElse { "Chưa đọc được dữ liệu." to emptyList() }
+private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusModel, modifier: Modifier) {
+    val chat = screen.chat
+    var draft by screen.input
+    val question = chat.sending
+    val state = rememberLazyListState()
+    fun send(text: String) {
+        if (chat.send(text)) draft = ""
+    }
+    LaunchedEffect(chat, question) {
+        if (question == null) return@LaunchedEffect
+        val list = if (reselectChat(question)) chat.turns.lastOrNull { it.rows.size > 1 } else null
+        val previous = list ?: chat.turns.lastOrNull { it.pending.isEmpty() }
+        val pending = chat.turns.lastOrNull()?.pending.orEmpty()
+        val turn = withContext(Dispatchers.Default) {
+            runCatching { answerRows(question, ui, LocalDate.now(), previous, pending) }
+                .getOrElse { ChatTurn(question, "Chưa đọc được dữ liệu. Hãy thử lại.", emptyList()) }
+        }
+        chat.reply(turn)
+    }
+    LaunchedEffect(chat.turns.lastOrNull(), question) {
+        if (question != null || chat.turns.isNotEmpty()) {
+            state.scrollToItem(if (question != null) chat.turns.size else chat.turns.lastIndex.coerceAtLeast(0))
+        }
+    }
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Gutter), verticalAlignment = Alignment.CenterVertically) {
+            LButton("Quét", { model.go(Screen.Assistant()) }, kind = Kind.Quiet, leading = icon("scan"))
+            Spacer(Modifier.weight(1f))
+            if (chat.turns.isNotEmpty() || question != null) {
+                LButton("Chat mới", { chat.reset(); draft = "" }, kind = Kind.Quiet)
             }
         }
-        Muted(response?.first ?: "Đang tìm…")
-        ui.agenda?.synced?.takeIf { it > 0 }?.let { Muted("Đồng bộ Courses lúc ${dueText(it)}", small = true) }
-        val results = response?.second.orEmpty()
-        var count by remember { mutableIntStateOf(10) }
-        if (results.isNotEmpty()) GroupOf(results.take(count)) { row ->
-            GroupRow(row.label, row.detail, onClick = {
-                when {
-                    row.deadline != null -> openDeadline(model, row.deadline)
-                    row.link != null -> openLink(context, row.link)
-                    row.fact.kind == "exam" -> model.showTab(Tab.EXAMS)
-                    else -> {
-                        model.go(Screen.Week)
-                        model.showCalendar(LocalDate.parse(row.fact.date))
+        if (ui.incoming != null) LButton("Mở nội dung vừa chia sẻ", model::openIncoming, kind = Kind.Tint)
+        FadingList(Modifier.weight(1f), state, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (chat.turns.isEmpty() && question == null) item {
+                Text("Bạn muốn xem lịch học, lịch thi hay deadline?", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(12.dp))
+                if (!ui.sample) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
+                for (example in listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?")) {
+                    LButton(example, { send(example) }, kind = Kind.Tint)
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            chat.turns.forEach { turn ->
+                item { key(turn) { ChatMessage(turn.question, turn.note, turn.rows, model, turn, ui.sample) } }
+            }
+            if (question != null) item { ChatMessage(question, "Đang tìm…", emptyList(), model) }
+        }
+        ui.agenda?.synced?.takeIf { it > 0 }?.let {
+            Muted("Courses · ${dueText(it)}", Modifier.padding(horizontal = Gutter), small = true)
+        }
+        Row(Modifier.padding(horizontal = Gutter, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LumusTextField(draft, { draft = it.take(300) }, Modifier.weight(1f),
+                placeholder = "Nhắn cho Lumus…", singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
+                keyboardActions = KeyboardActions(onSend = { send(draft) }))
+            LButton("Gửi", { send(draft) }, enabled = draft.isNotBlank() && question == null)
+        }
+    }
+}
+
+@Composable
+private fun ChatMessage(question: String, note: String, rows: List<Answer>, model: LumusModel,
+    turn: ChatTurn? = null, sample: Boolean = false) {
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(question, Modifier.align(Alignment.End).padding(start = 28.dp)
+            .background(colors.primaryContainer, MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp),
+            color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.padding(end = 16.dp)
+            .background(colors.surfaceContainer, MaterialTheme.shapes.large).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(note, style = MaterialTheme.typography.bodyMedium)
+            if (rows.isNotEmpty()) GroupOf((if (expanded) rows else rows.take(3)).withIndex().toList()) { (i, row) ->
+                val label = if (rows.size > 1) "${i + 1}. ${row.label}" else row.label
+                GroupRow(label, row.detail, onClick = {
+                    when {
+                        row.deadline != null -> openDeadline(model, row.deadline)
+                        row.link != null -> openLink(context, row.link)
+                        row.fact.kind == "exam" -> model.showTab(Tab.EXAMS)
+                        else -> {
+                            model.go(Screen.Week)
+                            model.showCalendar(LocalDate.parse(row.fact.date))
+                        }
+                    }
+                }, chevron = true)
+            }
+            if (rows.size > 3) LButton(if (expanded) "Thu gọn" else "Xem tất cả",
+                { expanded = !expanded }, kind = Kind.Quiet)
+            if (turn != null && turn.pending.isEmpty()) {
+                fun rate(correct: Boolean) {
+                    if (turn.voting || turn.vote != null) return
+                    turn.voting = true
+                    scope.launch {
+                        try {
+                            if (sample || withContext(Dispatchers.IO) { rateChat(correct) }) turn.vote = correct
+                            else model.notify("Chưa lưu được phản hồi.")
+                        } finally {
+                            turn.voting = false
+                        }
                     }
                 }
-            }, chevron = true)
+                when (turn.vote) {
+                    true -> Muted("Cảm ơn bạn!", small = true)
+                    false -> Muted("Bạn có thể sửa bằng cách nhắn “Ý mình là…”", small = true)
+                    null -> Row {
+                        LButton("Đúng", { rate(true) }, enabled = !turn.voting, kind = Kind.Quiet)
+                        LButton("Chưa đúng", { rate(false) }, enabled = !turn.voting, kind = Kind.Quiet)
+                    }
+                }
+            }
         }
-        if (count < results.size) LButton("Xem thêm", { count += 10 }, kind = Kind.Quiet)
     }
 }

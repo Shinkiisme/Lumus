@@ -53,6 +53,8 @@ pub(crate) fn edge_ai_ready() -> bool {
             "entity_weights.tsv",
             "rank_weights.in",
             "rank_aliases.tsv",
+            "models/language.json",
+            "models/faculty.json",
             "models/rewrite.json",
             "models/network.json",
             "models/networks.json",

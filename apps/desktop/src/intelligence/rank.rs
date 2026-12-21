@@ -125,6 +125,7 @@ impl Document {
         let mut freq = Vec::with_capacity(filters.len());
         let mut literal = 0;
         let mut initials = None;
+        let heading = text.lines().next().unwrap_or_default();
         for term in filters {
             let numeric = term.bytes().all(|b| b.is_ascii_digit());
             let mut count = tokens
@@ -139,12 +140,21 @@ impl Document {
                 && term.bytes().all(|b| b.is_ascii_alphabetic())
                 && initials
                     .get_or_insert_with(|| {
-                        tokens
-                            .iter()
-                            .filter_map(|w| w.chars().next())
-                            .collect::<String>()
+                        // Match within a single title/course field only.
+                        // A room, grade or description must never extend the initials.
+                        heading
+                            .split(" · ")
+                            .map(|field| {
+                                field
+                                    .split(|c: char| !c.is_alphanumeric())
+                                    .filter(|word| !word.chars().any(char::is_numeric))
+                                    .filter_map(|word| word.chars().next())
+                                    .collect::<String>()
+                            })
+                            .collect::<Vec<_>>()
                     })
-                    .contains(term.as_str())
+                    .iter()
+                    .any(|s| s == term)
             {
                 count = 1;
             }

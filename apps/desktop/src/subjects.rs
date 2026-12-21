@@ -810,6 +810,12 @@ impl State {
         self.review = None;
         Ok(())
     }
+    pub(super) fn chat_courses(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.data
+            .subjects
+            .iter()
+            .map(|s| (s.course.name.as_str(), s.course.list_code()))
+    }
     pub(super) fn downloading(&self) -> bool {
         self.transfer.is_some()
     }

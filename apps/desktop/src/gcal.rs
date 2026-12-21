@@ -60,33 +60,14 @@ pub(crate) fn available() -> bool {
     credentials().is_some()
 }
 
-fn default_true() -> bool {
-    true
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct SyncKinds {
-    #[serde(default = "default_true")]
     pub lessons: bool,
-    #[serde(default = "default_true")]
     pub exams: bool,
-    #[serde(default = "default_true")]
     pub deadlines: bool,
-    #[serde(default = "default_true")]
     pub personal: bool,
 }
-impl Default for SyncKinds {
-    fn default() -> Self {
-        Self {
-            lessons: true,
-            exams: true,
-            deadlines: true,
-            personal: true,
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct State {
     #[serde(default)]
@@ -451,6 +432,9 @@ mod desktop {
     fn sync_locked(force: bool) -> Result<State> {
         let mut state = load().ok_or(NOT_SET)?;
         let now = Local::now();
+        if state.kinds == SyncKinds::default() {
+            return Ok(state);
+        }
         let events = match wanted(now.naive_local(), &mut state.subject_colors, state.kinds) {
             Ok(events) => events,
             Err(e) => {
@@ -1087,7 +1071,11 @@ mod desktop {
                 .google_waiting
                 .as_ref()
                 .is_some_and(|w| w.load(Ordering::Relaxed));
-            let (first, second, bad) = if let Some(e) = self.google_error {
+            let kinds = state.map(|s| s.kinds).unwrap_or(self.google_kinds);
+            let selected = kinds != SyncKinds::default();
+            let (first, second, bad) = if !selected {
+                (bridge::NO_SELECTION.to_owned(), None, false)
+            } else if let Some(e) = self.google_error {
                 (e.to_owned(), None, true)
             } else if self.google_waiting.is_some() {
                 (
@@ -1173,10 +1161,11 @@ mod desktop {
             } else {
                 Some(
                     p.btn(
-                        label("Kết nối", 14, p.blue).font(BOLD),
+                        label("Kết nối", 14, if selected { p.blue } else { p.muted }).font(BOLD),
                         Msg::Google(Action::Connect),
                         p.next,
                     )
+                    .on_press_maybe(selected.then_some(Msg::Google(Action::Connect)))
                     .into(),
                 )
             };
@@ -1184,7 +1173,7 @@ mod desktop {
                 state.is_some_and(|s| s.error.as_deref() == Some(REVOKED)) && !self.google_busy;
             let mut words =
                 column![label(first, 14, if bad { p.danger } else { p.ink })].spacing(3);
-            if reconnect {
+            if selected && reconnect {
                 words = words.push(p.text_action(
                     label("Kết nối lại", 14, p.blue),
                     Msg::Google(Action::Connect),
@@ -1193,7 +1182,7 @@ mod desktop {
             if let Some(detail) = second {
                 words = words.push(label(detail, 12, p.muted));
             }
-            if let Some(s) = state.filter(|_| !self.preview) {
+            if let Some(s) = state.filter(|_| selected && !self.preview) {
                 let busy = self.google_busy;
                 let link_color = if busy { p.muted } else { p.blue };
                 let command = |title: String, cmd: String| {
@@ -1274,42 +1263,33 @@ mod desktop {
                     .width(Fill)
                     .into(),
             ];
-            let kinds = state.map(|s| s.kinds).unwrap_or(self.google_kinds);
-            let busy = self.google_busy;
-            let row_pad = pad.clamp(8, 11);
-            let kind_row = |title: &'static str,
-                            subtitle: Option<&'static str>,
-                            on: bool,
-                            key: &'static str| {
-                let text_col: El<'static> = if let Some(sub) = subtitle {
-                    column![label(title, 15, p.ink), label(sub, 12, p.muted)]
-                        .spacing(2)
-                        .width(Fill)
-                        .into()
-                } else {
-                    label(title, 15, p.ink).width(Fill).into()
-                };
-                let cmd = format!("kind:{key}");
-                p.settings_btn(
-                    row![text_col, toggle(p, if on { 1. } else { 0. })]
-                        .spacing(12)
-                        .align_y(Center),
-                    Msg::Google(Action::Command(cmd.clone())),
+            let choice = |title: &'static str, on: bool, key: &str| {
+                let msg = || Msg::Google(Action::Command(format!("kind:{key}")));
+                p.btn(
+                    label(title, 13, if on { p.blue } else { p.muted })
+                        .center()
+                        .width(Fill),
+                    msg(),
+                    if on { p.sky } else { p.next },
                 )
-                .on_press_maybe((!busy).then_some(Msg::Google(Action::Command(cmd))))
-                .padding([row_pad, 14])
+                .on_press_maybe((!self.google_busy).then(msg))
+                .padding([6, 2])
                 .width(Fill)
-                .into()
             };
-            group_rows.push(kind_row(
-                "Lịch học",
-                Some("Tắt nếu bạn đã tự tạo lịch học trên Google Calendar"),
-                kinds.lessons,
-                "lessons",
-            ));
-            group_rows.push(kind_row("Lịch thi", None, kinds.exams, "exams"));
-            group_rows.push(kind_row("Hạn nộp", None, kinds.deadlines, "deadlines"));
-            group_rows.push(kind_row("Việc riêng", None, kinds.personal, "personal"));
+            group_rows.push(
+                container(
+                    row![
+                        choice("Lịch học", kinds.lessons, "lessons"),
+                        choice("Lịch thi", kinds.exams, "exams"),
+                        choice("Hạn nộp", kinds.deadlines, "deadlines"),
+                        choice("Việc riêng", kinds.personal, "personal")
+                    ]
+                    .spacing(4),
+                )
+                .padding([6, 8])
+                .width(Fill)
+                .into(),
+            );
             column![
                 label("Google Calendar", 16, p.ink).font(BOLD),
                 p.settings_group(group_rows)
@@ -1345,9 +1325,9 @@ mod desktop {
         fn preview_kind_toggle_updates_local_kinds_without_connecting() {
             let mut app = App::new(true).0;
             assert!(app.google.is_none());
-            assert!(app.google_kinds.lessons);
+            assert_eq!(app.google_kinds, SyncKinds::default());
             let _ = app.google_action(Action::Command("kind:lessons".into()));
-            assert!(!app.google_kinds.lessons);
+            assert!(app.google_kinds.lessons);
             assert!(app.google.is_none());
             assert!(!app.google_busy);
         }

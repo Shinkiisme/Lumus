@@ -67,6 +67,7 @@ fn rule_kind(t: &str) -> &'static str {
         "co tin",
         "dang tin",
         "tin hoc phi",
+        "truong co dang",
         "tin dang ky",
         "ban tin",
     ]) || (has(t, "thu vien") && has(t, "dang gi"))
@@ -92,9 +93,15 @@ fn rule_kind(t: &str) -> &'static str {
         && any(t, &["tinh ca", "ke ca", "bao gom"])
     {
         "open"
-    } else if has(t, "luu nhap") || has(&t.replace("nhap hoc", " "), "nhap") {
+    } else if has(t, "luu nhap")
+        || has(&t.replace("nhap hoc", " ").replace("nhap mon", " "), "nhap")
+    {
         "draft"
-    } else if is(&["da nop", "nop roi", "da gui xong", "nop xong"]) {
+    } else if is(&["da nop", "nop roi", "da gui xong", "nop xong"])
+        || (is(&["hom qua", "tuan truoc", "hom kia"])
+            && has(t, "co nop bai")
+            && !has(t, "chua nop"))
+    {
         "submitted"
     } else if is(&["nhom"]) {
         "group"
@@ -189,7 +196,14 @@ fn strong(t: &str, kind: &str) -> bool {
                 "gio trong",
                 "lich trong",
             ],
-            "news" => &["tin truong", "tin tuc", "thong bao moi", "tin dang ky"],
+            "news" => &[
+                "tin truong",
+                "tin tuc",
+                "thong bao moi",
+                "tin dang ky",
+                "thong bao ve",
+                "co tin gi",
+            ],
             "exams" => &[
                 "lich thi",
                 "xem ngay thi",
@@ -199,6 +213,7 @@ fn strong(t: &str, kind: &str) -> bool {
                 "ca thi",
                 "buoi thi",
                 "thi luc",
+                "thi chua",
                 "thi ngay",
                 "dia diem thi",
             ],
@@ -212,6 +227,7 @@ fn strong(t: &str, kind: &str) -> bool {
                 "trong nhap",
             ],
             "submitted" => &[
+                "co nop bai",
                 "da nop",
                 "nop roi",
                 "nop xong",
@@ -471,7 +487,58 @@ fn resolve_query(t: &str) -> QueryPlan {
             return plain("unsupported");
         }
     }
-    if ood::query(t, kind) || hybrid::outside(t, hybrid::Domain::Query) {
+    if ood::query(t, kind)
+        || any(
+            t,
+            &["troi mua", "troi co mua", "du bao mua", "co mua khong"],
+        )
+    {
+        return plain("unsupported");
+    }
+    // Do not let an unfamiliar course name turn an explicit schedule or
+    // assignment lookup into an unrelated question. Capability checks above
+    // still see the entire input, as does retrieval below.
+    let domain_text = t
+        .split_once(" mon ")
+        .filter(|(prefix, subject)| {
+            !subject.is_empty()
+                && subject.split_whitespace().count() <= 8
+                && any(
+                    prefix,
+                    &[
+                        "lich hoc",
+                        "lich thi",
+                        "deadline",
+                        "bai nhap",
+                        "da nop",
+                        "chua nop",
+                        "can nop gi",
+                        "bai nhom",
+                    ],
+                )
+                && !any(
+                    subject,
+                    &[
+                        "giup", "ho", "ai", "duoc", "khong", "chua", "nen", "sao", "doi lich",
+                        "doi han", "diem", "dang ky", "kho", "de", "gui", "mua", "lam", "xin",
+                        "gi", "the nao",
+                    ],
+                )
+        })
+        .map_or(t, |(prefix, _)| prefix);
+    let prediction = retrieval::predict(domain_text);
+    // A classifier can recognize an academic subject in an unrelated
+    // request. Never let intent agreement override a scope veto.
+    let agrees = prediction.intent == Some(kind)
+        && supported(t, kind)
+        && (time::date_mentioned(t)
+            || any(t, &["tuan nay", "tuan sau", "tuan toi", "hom qua", "lab"])
+            || t.split_whitespace()
+                .any(|w| w.chars().any(char::is_numeric)));
+    let explicit_news =
+        kind == "news" && any(t, &["thong bao", "tin dang ky", "tin truong", "ban tin"]);
+    if (prediction.outside && !explicit_news) || hybrid::outside(domain_text, hybrid::Domain::Query)
+    {
         return plain("unsupported");
     }
     if kind == "unsupported" && (any(t, &["va", "hoac"]) || t.contains(';')) {
@@ -492,7 +559,12 @@ fn resolve_query(t: &str) -> QueryPlan {
     let kind = if !model_available || strong(t, kind) {
         kind
     } else {
-        arbitrate(t, kind, hybrid::query_prediction(t))
+        let prior = arbitrate(t, kind, hybrid::query_prediction(t));
+        if prior == "unsupported" && agrees {
+            kind
+        } else {
+            prior
+        }
     };
     let phrases: &[&str] = match kind {
         "open" => &[
@@ -560,8 +632,237 @@ fn resolve_query(t: &str) -> QueryPlan {
     QueryPlan { kind, filler }
 }
 
+// Drop a conversational aside only if it has no identifier, calendar
+// constraint or separate study request. The remaining clause stands alone.
+fn foreground(t: &str) -> &str {
+    let Some((left, right)) = t.split_once(',') else {
+        return t;
+    };
+    let (left, right) = (left.trim(), right.trim());
+    let aside = |part: &str| {
+        !part.chars().any(char::is_numeric)
+            && !time::date_mentioned(part)
+            && !any(
+                part,
+                &[
+                    "mon",
+                    "bai",
+                    "hoc",
+                    "thi",
+                    "lop",
+                    "lab",
+                    "nhap",
+                    "nop",
+                    "tuan",
+                    "hom qua",
+                    "thong bao",
+                ],
+            )
+            && [
+                "minh tinh ",
+                "to tinh ",
+                "tinh ",
+                "minh dinh ",
+                "to dinh ",
+                "dang tinh ",
+                "so nho ",
+                "minh bo lo ",
+                "de minh ",
+                "de to ",
+            ]
+            .iter()
+            .any(|prefix| part.starts_with(prefix))
+    };
+    if aside(left) && rule_kind(right) != "unsupported" {
+        right
+    } else if aside(right) && rule_kind(left) != "unsupported" {
+        left
+    } else {
+        t
+    }
+}
+
+// Expand whole chat tokens only. Keep punctuation, subject codes and numbers
+// intact for the time parser and the strict identifier checks below.
+pub(super) fn query_text(text: &str) -> String {
+    static SHORT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:gi z|j z|hc|hco|hojc|tih|thj|j|ko|khum|hong|hnay|submit|chua up|da up|dl|dline|deadlin|dealine|deadine|deadlien|dedline|lichh|lih hoc|lich hco|lich tih|lich kt|kt gi|kt j|thong bao moi nhat|thoi khoa bieu|truong dang gi|tiet hoc nao|co dang tin|co dang thong bao|dang tin gi|diem qua|nop file loai nao|yeu cau nop gi|mon db|co trong (?:ko|khong))\b").unwrap()
+    });
+    let original = limited(text).trim_end_matches(['?', '!', '.', ' ']);
+    let t = normalize(original.strip_suffix(" ạ").unwrap_or(original));
+    // A reason for asking about a schedule is not a second action.
+    let t = if original.to_lowercase().contains(" để ") {
+        t.rsplit_once(" de ")
+            .filter(|(request, why)| {
+                matches!(rule_kind(request), "lessons" | "exams" | "open")
+                    && !why.chars().any(char::is_numeric)
+                    && !time::date_mentioned(why)
+                    && !any(why, &["mon", "lab", "thi", "tuan", "lop"])
+                    && any(
+                        why,
+                        &[
+                            "dat xe",
+                            "chuan bi",
+                            "dem giao trinh",
+                            "sap xep",
+                            "len ke hoach",
+                            "di xe",
+                        ],
+                    )
+            })
+            .map_or(t.as_str(), |(request, _)| request)
+    } else {
+        &t
+    };
+    let t = foreground(t);
+    static COLLOQUIAL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:",
+            r"(?:co )?(?:can |phai )?(?:vac xac )?(?:len truong|di hoc|len lop)(?: (?:k|khong|ko|hay) (?:hay )?(?:duoc )?nghi| (?:k|khong|ko))|",
+            r"(?:di hoc|hoc) hay (?:duoc )?nghi|(?:co )?tiet (?:ko|k|khong)|",
+            r"lich (?:hco|hok|hock|h0c|hojc)|(?:co )?lich (?:kt|thj)|",
+            r"(?:(?:con |dang )?no |sap chay )?(?:deadl|dleadline|deadlline|ddl|dln|dlne|d[e3]adlin[e3]s)|",
+            r"(?:chua|da) (?:subm[i1]t|up bai|gui di|gui thanh cong)|",
+            r"(?:co )?bai (?:nao )?(?:lam tap the|lam cung nhom|tap the|theo nhom)|",
+            r"bai (?:nao )?(?:viet do|lam dang do|moi luu tam)|",
+            r"(?:phai |can )?(?:gui|nop|dinh kem|tai len) (?:nhung )?(?:tep|file) (?:nao|gi)|",
+            r"(?:ma )?sap (?:dong|het han)|(?:nha )?truong co tin moi gi|",
+            r"(?:xin |cho )?(?:minh|tui|to|em) (?:hoi nho|hoi ti|hoi cai|hoi xiu)|",
+            r"hom nai|h\.nay|ngay mai kia|tuan nayy|tuan sauu",
+            r")\b"
+        )).unwrap()
+    });
+    let t = COLLOQUIAL.replace_all(t, |m: &regex_lite::Captures<'_>| {
+        let s = &m[0];
+        match s {
+            "hom nai" | "h.nay" => "hom nay",
+            "ngay mai kia" => "ngay kia",
+            "tuan nayy" => "tuan nay",
+            "tuan sauu" => "tuan sau",
+            "lich kt" | "lich thj" | "co lich kt" | "co lich thj" => "lich thi",
+            "truong co tin moi gi" | "nha truong co tin moi gi" => "tin truong",
+            _ if has(s, "hoi") => "",
+            _ if any(s, &["file", "tep"]) => "nop file gi",
+            _ if s.starts_with("chua ") => "chua nop",
+            _ if s.starts_with("da ") => "da nop",
+            _ if any(s, &["tap the", "nhom"]) => "bai nhom",
+            _ if s.starts_with("bai ") => "bai nhap",
+            _ if any(s, &["truong", "hoc", "lop", "tiet", "lich"]) => "lich hoc",
+            _ => "deadline",
+        }
+        .to_owned()
+    });
+    let t = t.as_ref();
+    // Correct whole conversational phrases before classification. Never edit
+    // course codes, individual digits, or arbitrary words in course names.
+    static SPOKEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:co phai len (?:truong|lop) k|phai di hoc k|",
+            r"(?:cai )?(?:dl|deadline) nao (?:sap )?(?:chay|gap)(?: nhat)?|",
+            r"(?:cai )?bai (?:luc nay|vua roi|day|kia|do) (?:han bao gio|khi nao (?:nop|den han)|may gio nop)|",
+            r"(?:cai )?bai (?:luc nay|vua roi|day|do) (?:phai |can )?nop (?:nhung )?(?:gi|j)|",
+            r"hom ni|hom nayy|hnai|ngay mai (?:t |tui )?hc|tuan toi nua|",
+            r"lich h0c|lich hocc|lich hojc|lich hox|lic hoc|lich thy|ljch thi|",
+            r"thoi khoa bieu|co tiet (?:nao |gi )?buoi|lich kiem tra|",
+            r"tuan (?:sau|toi|nay) (?:kiem tra|kt)|(?:dang |con )?no bt|bt nhom|bt nao|",
+            r"chua (?:noppp?|sub|gui bai)|(?:da |chua )?submit bai|dealdine|dedlain|deadln|d[e3]adlinee|",
+            r"giua ki|cuoi ki|truong co dang tin|thong bao moi|tb moi|tin tuc moi|",
+            r"trong (?:hai|ba|bon|nam) ngay toi)\b"
+        )).unwrap()
+    });
+    let t = SPOKEN.replace_all(t, |m: &regex_lite::Captures<'_>| {
+        let s = &m[0];
+        match s {
+            "co phai len truong k" | "co phai len lop k" | "phai di hoc k" => {
+                "co phai len truong khong"
+            }
+            "hom ni" | "hom nayy" | "hnai" => "hom nay",
+            "tuan toi nua" => "tuan toi",
+            "lich kiem tra" => "lich thi",
+            "lich thy" | "ljch thi" => "lich thi",
+            "bt nhom" => "bai nhom",
+            "bt nao" => "bai nao",
+            "da submit bai" => "da nop bai",
+            "submit bai" => "nop bai",
+            "giua ki" => "giua ky",
+            "cuoi ki" => "cuoi ky",
+            "tb moi" | "tin tuc moi" | "thong bao moi" | "truong co dang tin" => "thong bao moi",
+            "trong hai ngay toi" => "trong 2 ngay toi",
+            "trong ba ngay toi" => "trong 3 ngay toi",
+            "trong bon ngay toi" => "trong 4 ngay toi",
+            "trong nam ngay toi" => "trong 5 ngay toi",
+            _ if s.starts_with("ngay mai") => "ngay mai hoc",
+            _ if s.starts_with("co tiet") => "co tiet nao buoi",
+            _ if s.starts_with("tuan nay") => "tuan nay lich thi",
+            _ if s.starts_with("tuan") => "tuan sau lich thi",
+            _ if s.ends_with("no bt") || s.starts_with("chua") => "chua nop",
+            _ if s.starts_with("li") || s == "thoi khoa bieu" => "lich hoc",
+            _ if has(s, "bai") && any(s, &["gi", "j"]) => "bai do can nop gi",
+            _ if has(s, "bai") => "bai do khi nao den han",
+            _ => "deadline",
+        }
+    });
+    static FILLER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?:^(?:alo |hey )?(?:lumus(?: oi)?|ban oi|cho (?:minh|to|em) hoi(?: chut)?)[, !]+|",
+            r"\b(gi|j|nao) (?:v|z|k)[ ?!.]*$|\b(?:t|tui) (hc|hoc|thi|co|con|phai|can)\b|",
+            r"\b(?:cho (?:minh|to|tui|em) xin|noi (?:minh|to|tui|em) nghe|toi quen roi|minh quen roi|giup (?:to|tui|em|minh) voi)\b|",
+            r"\b(?:ay nhi|ay nhe|thi sao|nha ban|vay ban|giup minh voi|duoc (?:ko|khong)|ak|a nha|moi nguoi|may ba|voi a|cho (?:to|minh|em) nghe voi)[ ?!.]*$)"
+        )).unwrap()
+    });
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t = FILLER.replace_all(&t, "$1$2");
+    let t = t.trim();
+    let t = t
+        .strip_prefix("nay ")
+        .map(|rest| format!("hom nay {rest}"))
+        .unwrap_or_else(|| t.to_owned());
+    SHORT
+        .replace_all(&t, |m: &regex_lite::Captures<'_>| {
+            let token = m.get(0).unwrap();
+            if t[token.end()..]
+                .strip_prefix('-')
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+            {
+                return token.as_str().to_owned();
+            }
+            match &m[0] {
+                "hc" | "hco" | "hojc" => "hoc",
+                "tih" | "thj" => "thi",
+                "j" | "gi z" | "j z" => "gi",
+                "ko" | "khum" | "hong" => "khong",
+                "lichh" => "lich",
+                "lih hoc" | "lich hco" => "lich hoc",
+                "lich tih" | "lich kt" | "kt gi" | "kt j" => "lich thi",
+                "chua up" => "chua nop",
+                "da up" => "da nop",
+                "thong bao moi nhat" => "thong bao moi",
+                "thoi khoa bieu" => "lich hoc",
+                "truong dang gi" => "tin truong",
+                "tiet hoc nao" => "tiet nao",
+                "co dang tin" => "co tin",
+                "co dang thong bao" => "co thong bao",
+                "dang tin gi" => "tin moi",
+                "diem qua" => "xem",
+                "nop file loai nao" => "nop file gi",
+                "yeu cau nop gi" => "can nop gi",
+                "hnay" => "hom nay",
+                "submit" => "nop",
+                "mon db" => "mon csdl",
+                "co trong ko" | "co trong khong" => "co ranh khong",
+                _ => "deadline",
+            }
+            .to_owned()
+        })
+        .into_owned()
+}
+
+pub(super) fn course_name(text: &str) -> String {
+    rank::canonical(&normalize(text))
+}
+
 pub(crate) fn query_kind(text: &str) -> String {
-    resolve_query(&normalize(limited(text))).kind.to_owned()
+    resolve_query(&query_text(text)).kind.to_owned()
 }
 
 // Preserve course names and lab numbers. Ignore question words and dates, which
@@ -633,7 +934,21 @@ fn terms(t: &str, kind: &str) -> Vec<String> {
             r"to (?:hoc|thi)|(?:bai nao|roi) ben|^ben|(?:thay|co) yeu cau|nop thanh cong|",
             r"rieng mon|rieng hoc phan|ngay hom nay|tren truong|",
             r"(?:nhung |may )?ca nao|ca may|may buoi|may gio|(?:trang thai|dang) nhap|",
-            r"lien quan den|(?:hoi )?ve (lab)|",
+            r"lien quan (?:den|toi)|(?:hoi )?ve (lab)|",
+            r"(?:check|tra cuu|xem|tim|loc|tra|coi|soi) (?:dum|ho|giup|gium) (?:to|minh|em|tui|t)|",
+            r"(?:co |con )?(?:cai |nhung )?(?:deadline|bai nao)|",
+            r"chua (?:hoan thanh|lam xong)|phai (?:di hoc|len truong)|",
+            r"tiet nao|cai bai|cai tin|o nhung phong|tiet hoc nao|ngoi phong nao|vao hoc|toi lop|len giang duong|",
+            r"(?:xem |tim )?tin (?:gi |nao )?moi|ngay (?:hom nay|mai)|",
+            r"(?:bai tap|bai|thong bao|tin moi|tin) (?:lien quan den|ve)|",
+            r"^check |",
+            r"(?:co |con )?(?:can |phai )?(?:du |di )?thi (?:tai )?phong nao|",
+            r"(?:hoc|thi) (?:ca may|may ca|may buoi)|(?:hoc|thi) may tiet|can xu ly|phai xu ly|con no deadline|",
+            r"(?:co |con )?bai (?:nao )?(?:phai lam chung|theo nhom)|(?:co )?tin nao vua len|",
+            r"(?:co |con )?bai nao (?:ma )?sap|(?:gi|nao|khong) (?:ha ban|a ban|nha ban|day nhi)|",
+            r"(?:phan|danh sach) (?:cac )?thong bao|tin gi moi|vua roi|",
+            r"(?:co |con )?(?:ca|buoi|tiet) (?:hoc |thi )?(?:gi|may)|",
+            r"vao (?:luc|phong)|o (?:dau|cho nao)|hoc tai dau|(?:chay|gap) nhat|",
             // Keep an isolated course suffix such as "Giải tích A".
             r"(?:nao|gi|khong|voi|nhi|sao|dau|the) a[?!., ]*$|",
             r"(?:(?:nua|ay|the|vay|di|voi|khong) )?(?:ban(?: oi)?|nha|nhe|nhi|ha|vay|di|voi|ay|ta)[?!., ]*$",
@@ -678,7 +993,7 @@ fn terms(t: &str, kind: &str) -> Vec<String> {
 }
 
 // Lab numbers belong to the label, never to a room, chapter or course code.
-static LAB_NUMBER: LazyLock<Regex> =
+pub(super) static LAB_NUMBER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\blab\s*(?:so\s*)?[-#:]?\s*0*([0-9]+)\b").unwrap());
 
 #[path = "concepts.rs"]
@@ -692,15 +1007,122 @@ mod entities;
 pub(super) mod learned;
 #[path = "rank.rs"]
 mod rank;
+#[path = "retrieval.rs"]
+mod retrieval;
+
+// Both adapters put the real course on the first line. A title like
+// "Cơ học" consists entirely of common question words once accents are
+// folded. Bind it before stop-word removal, without using a faculty list.
+fn source_course(f: &Fact) -> Option<&str> {
+    let heading = f.text.lines().next()?;
+    match f.kind.as_str() {
+        "lesson" | "exam" => Some(heading.split_once(" · ").map_or(heading, |(c, _)| c)),
+        "open" | "draft" | "submitted" | "unknown" | "personal" => {
+            heading.rsplit_once(" · ").map(|(_, c)| c)
+        }
+        _ => None,
+    }
+    .filter(|name| !name.is_empty())
+}
+
+fn bound_course(t: &str, facts: &[Fact]) -> Option<(String, String)> {
+    let (before, after) = t
+        .split_once(" mon ")
+        .or_else(|| t.strip_prefix("mon ").map(|s| ("", s)))?;
+    if has(after, "mon") {
+        return None;
+    }
+    let name = facts
+        .iter()
+        .filter_map(source_course)
+        .map(normalize)
+        .filter(|c| {
+            after.strip_prefix(c).is_some_and(|tail| {
+                (tail.is_empty() || tail.starts_with(' ')) && !any(tail, &["va", "hoac"])
+            })
+        })
+        .max_by_key(String::len)?;
+    let query = format!("{before} {}", &after[name.len()..]);
+    Some((name, query.split_whitespace().collect::<Vec<_>>().join(" ")))
+}
 
 pub(crate) fn ask(text: &str, today: NaiveDate, facts: &[Fact]) -> Vec<usize> {
-    let t = normalize(limited(text));
+    // Whole bilingual assignment titles may themselves contain an intent
+    // word or date. Protect the topic before classifying a bare deadline.
+    let literal = normalize(limited(text).trim_end_matches(['?', '!', ' ', '.']));
+    if let Some(title) = literal.strip_prefix("deadline ")
+        && let Some(other) = faculty::equivalent(title)
+    {
+        let mut exact = facts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| {
+                if !Submission::Pending.accepts("open", &f.kind) {
+                    return None;
+                }
+                let heading = normalize(f.text.lines().next().unwrap_or_default());
+                (has(&heading, title) || has(&heading, other)).then_some(i)
+            })
+            .collect::<Vec<_>>();
+        if !exact.is_empty() {
+            exact.sort_by_key(|&i| (&facts[i].date, &facts[i].time, i));
+            return exact;
+        }
+    }
+    let t = query_text(text);
     let plan = resolve_query(&t);
     let kind = plan.kind;
-    let mut matches: Vec<_> = candidates(text, t, today, facts, plan)
-        .into_iter()
-        .filter_map(|(i, features)| rank::intent_score(kind, features).map(|score| (i, score)))
-        .collect();
+    let binding = if kind == "unsupported" || !has(&t, "mon") {
+        None
+    } else {
+        bound_course(&t, facts)
+    };
+    let accent = if binding.as_ref().is_some_and(|(name, _)| has(name, "vi mo")) {
+        let original = limited(text).to_lowercase();
+        ["vi mô", "vĩ mô"]
+            .into_iter()
+            .find(|s| original.contains(s))
+    } else {
+        None
+    };
+    let mut matches: Vec<_> = if let Some((_, short)) = &binding {
+        candidates(short, short.clone(), today, facts, plan)
+    } else {
+        candidates(text, t, today, facts, plan)
+    }
+    .into_iter()
+    .filter(|(i, _)| {
+        binding.as_ref().is_none_or(|(name, _)| {
+            source_course(&facts[*i]).is_some_and(|c| {
+                normalize(c) == *name && accent.is_none_or(|s| c.to_lowercase().contains(s))
+            })
+        })
+    })
+    .filter_map(|(i, features)| rank::intent_score(kind, features).map(|score| (i, score)))
+    .collect();
+    if matches.is_empty()
+        && matches!(
+            kind,
+            "open" | "draft" | "submitted" | "group" | "requirements" | "news"
+        )
+    {
+        let raw = query_text(text);
+        if binding.is_none()
+            && let Some((phrase, other)) = faculty::topic(&raw)
+        {
+            let short = raw.replacen(phrase, " ", 1);
+            let short = short.split_whitespace().collect::<Vec<_>>().join(" ");
+            let short = short.trim_end_matches(" ve").trim_end_matches(" phan");
+            // Keep the original plan and recheck every structured filter.
+            for (i, x) in candidates(short, short.to_string(), today, facts, plan) {
+                if let Some(score) = rank::intent_score(kind, x)
+                    && has(&normalize(limited(&facts[i].text)), other)
+                {
+                    matches.push((i, score));
+                }
+            }
+        }
+    }
     matches.sort_by(|&(i, a), &(j, b)| {
         b.total_cmp(&a).then_with(|| {
             let key = |k: usize| (&facts[k].date, &facts[k].time, k);
@@ -712,6 +1134,97 @@ pub(crate) fn ask(text: &str, today: NaiveDate, facts: &[Fact]) -> Vec<usize> {
         })
     });
     matches.into_iter().map(|(i, _)| i).collect()
+}
+
+enum FollowUp {
+    Nearest,
+    Group,
+    Draft,
+    Filter(String),
+    Requirements,
+}
+
+// Only an unqualified reference can inherit the last set of assignments.
+// Explicit course, lab and time questions otherwise start a fresh lookup.
+fn continuation(text: &str) -> Option<FollowUp> {
+    let t = query_text(text);
+    let phrase = t.trim_end_matches(['?', '!', '.', ' ']);
+    let phrase = phrase.strip_suffix(" thoi").unwrap_or(phrase);
+    Some(match phrase {
+        "gan nhat"
+        | "cai nao gan nhat"
+        | "cai nao gap nhat"
+        | "cai nao can lam truoc"
+        | "bai nao can lam truoc"
+        | "bai nao gap hon"
+        | "cai gap nhat"
+        | "uu tien bai nao"
+        | "cai nao sap het han"
+        | "bai nao gap nhat"
+        | "han gan nhat"
+        | "deadline gan nhat"
+        | "bai nao gan nhat"
+        | "han nao gan nhat"
+        | "cai nao truoc"
+        | "bai nao den han truoc"
+        | "sap den han nhat" => FollowUp::Nearest,
+        "chi hien bai nhom" | "chi bai nhom" | "bai nhom" | "loc bai nhom" | "chi lay bai nhom" => {
+            FollowUp::Group
+        }
+        "chi bai nhap" | "chi hien bai nhap" | "bai nhap" => FollowUp::Draft,
+        "can nop nhung gi" | "can nop gi" | "nop gi" | "nop nhung gi" | "yeu cau la gi"
+        | "bai do can nop gi" | "bai nay can nop gi" | "can nop file gi" | "yeu cau nop bai" => {
+            FollowUp::Requirements
+        }
+        "hom nay" | "mai" | "ngay mai" | "tuan nay" | "tuan sau" => {
+            FollowUp::Filter(phrase.to_owned())
+        }
+        _ if phrase.starts_with("chi mon ") || phrase.starts_with("con mon ") => {
+            FollowUp::Filter(phrase[4..].to_owned())
+        }
+        _ => return None,
+    })
+}
+
+pub(crate) fn is_follow_up(text: &str) -> bool {
+    continuation(text).is_some()
+}
+
+pub(crate) fn asks_requirements(text: &str) -> bool {
+    matches!(continuation(text), Some(FollowUp::Requirements))
+}
+
+// The UI resolves the preceding results by stable assignment IDs against
+// the current account. A follow-up may only narrow this slice.
+pub(crate) fn follow_up(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> Vec<usize> {
+    use chrono::Timelike;
+    match continuation(text) {
+        Some(FollowUp::Nearest) => {
+            let mut hits = ask("Bài nào chưa nộp?", now.date(), facts);
+            let due = |i: usize| {
+                let f = &facts[i];
+                Some(
+                    f.date
+                        .parse::<NaiveDate>()
+                        .ok()?
+                        .and_time(NaiveTime::parse_from_str(&f.time, "%H:%M").ok()?),
+                )
+            };
+            let minute = now.with_second(0).unwrap_or(now);
+            let next = hits
+                .iter()
+                .filter_map(|&i| due(i))
+                .filter(|&d| d >= minute)
+                .min();
+            hits.retain(|&i| next.is_some() && due(i) == next);
+            hits
+        }
+        Some(FollowUp::Group) => ask("Bài nhóm?", now.date(), facts),
+        Some(FollowUp::Draft) => ask("Bài nháp?", now.date(), facts),
+        Some(FollowUp::Requirements) => ask("Cần nộp những gì?", now.date(), facts),
+        Some(FollowUp::Filter(filter)) => ask(&format!("Bài chưa nộp {filter}"), now.date(), facts),
+        None => Vec::new(),
+    }
 }
 
 #[cfg(test)]
@@ -738,10 +1251,12 @@ fn candidates(
     }
     #[cfg(test)]
     diagnostics::parsed();
-    if let Some(pair) = entities::course_pair(limited(text)) {
+    if !has(&t, "ctdl va gt")
+        && let Some(pair) = entities::course_pair(limited(text))
+    {
         let mut rows: Vec<_> = pair
             .iter()
-            .flat_map(|q| single_course(q, normalize(q), today, facts, plan))
+            .flat_map(|q| single_course(q, query_text(q), today, facts, plan))
             .collect();
         rows.sort_by(|(i, a), (j, b)| i.cmp(j).then_with(|| b[2].total_cmp(&a[2])));
         rows.dedup_by_key(|r| r.0);
@@ -819,7 +1334,7 @@ impl ParsedQuery {
         let request = end.strip_suffix(" ạ").unwrap_or(end);
         // "học máy" and "học mấy" collapse to the same ASCII phrase.
         if request.len() != limited(text).len() || t.contains("hoc may") {
-            t = normalize(&request.to_lowercase().replace("học máy", "ml"));
+            t = query_text(&request.to_lowercase().replace("học máy", "ml"));
         }
         let status = Submission::parse(&t, kind)?;
         let group_only = kind == "group"
@@ -928,6 +1443,9 @@ fn single_course(
         normalized: t,
     } = parsed;
     let lab = lab.as_deref();
+    let topics = chat::Topics::new(&filters);
+    let sentence = retrieval::Sentence::new(&filters);
+    let mut semantic = Vec::new();
     let mut docs = Vec::new();
     let mut matches = Vec::new();
     for (i, f) in facts.iter().enumerate() {
@@ -992,13 +1510,30 @@ fn single_course(
         {
             #[cfg(test)]
             diagnostics::mark(i, diagnostics::Stage::Lexical);
+            let phrase = topics.as_ref().and_then(|topics| {
+                doc.matching_index(topics.required())?;
+                topics.similarity(&rank::canonical(&words))
+            });
+            let dense = sentence.as_ref().and_then(|s| s.score(&doc, &words));
+            if let Some(score) = phrase.into_iter().chain(dense).reduce(f32::max) {
+                semantic.push((i, score));
+            }
             docs.push(doc);
         }
     }
     if filters.is_empty() {
         matches
     } else {
-        let ranked = rank::features(&docs, &filters);
+        let mut ranked = rank::features(&docs, &filters);
+        // Only score candidates that passed the structured constraints.
+        // Both input vectors are in source order.
+        let mut semantic = semantic.into_iter().peekable();
+        for (i, features) in &mut ranked {
+            let similarity = semantic
+                .next_if(|(index, _)| *index == *i)
+                .map_or(0., |(_, sim)| sim);
+            retrieval::rerank(features, similarity, &filters, &facts[*i].text);
+        }
         #[cfg(test)]
         if std::env::var_os("LUMUS_EXPORT_PAIRS").is_some() {
             return ranked;
@@ -1020,7 +1555,11 @@ fn single_course(
         {
             return ranked;
         }
-        let retry = rank::retry(&docs, &filters, &t, lab.is_some() || window.dated());
+        let anchored = lab.is_some() || window.dated();
+        let mut retry = rank::retry(&docs, &filters, &t, anchored);
+        if retry.is_empty() {
+            retry = retrieval::retry(text, &filters, &docs, anchored);
+        }
         if !retry.is_empty() {
             #[cfg(test)]
             for (i, _) in &retry {
@@ -1041,7 +1580,7 @@ fn single_course(
 // 90-minute estimate. Only report gaps for days with a known timetable.
 pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> String {
     use chrono::Timelike;
-    let t = normalize(limited(text));
+    let t = query_text(text);
     let Some(day) = time::calendar(&t, Some(today)) else {
         return "Chọn một ngày cụ thể, ví dụ “Chiều thứ Sáu có rảnh không?”.".into();
     };

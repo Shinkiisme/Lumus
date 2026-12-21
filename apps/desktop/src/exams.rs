@@ -2099,11 +2099,17 @@ impl App {
     }
     // Scheduled exams on one day for the Today page: time, subject and details.
     pub(super) fn exams_on(&self, day: NaiveDate) -> Vec<(NaiveDateTime, &str, String)> {
+        self.scheduled_exams(Some(day))
+    }
+    pub(super) fn scheduled_exams(
+        &self,
+        day: Option<NaiveDate>,
+    ) -> Vec<(NaiveDateTime, &str, String)> {
         self.exams
             .filtered(self.now, "", false)
             .into_iter()
             .filter_map(|(slot, exam)| {
-                let r = exam.filter(|r| r.at.date() == day)?;
+                let r = exam.filter(|r| day.is_none_or(|d| r.at.date() == d))?;
                 let mut details = format!("{}, {}", slot.kind(), r.class);
                 if !r.place.is_empty() {
                     details.push_str(", ");
