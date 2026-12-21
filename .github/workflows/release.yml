@@ -96,9 +96,10 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - **Nộp bài FIT ngay trong Lumus.** Chọn làm một mình hoặc làm nhóm, tìm bạn cùng lớp bằng MSSV hoặc họ tên không dấu, đính kèm tệp và xem lại cam kết trước khi xác nhận.
-            - **Dùng lại nhóm theo môn.** Sau khi lưu nháp hoặc nộp thành công, bạn có thể điền lại lựa chọn ở bài tiếp theo nếu bài đó chưa có nhóm. Lumus báo số bạn không còn trong danh sách lớp.
-            - **Đăng nhập Courses.** Lumus lưu phiên web đã xác minh trong kho bảo mật của máy và thử gia hạn khi đồng bộ. Nếu kho không dùng được hoặc phiên quá lớn, Lumus chỉ giữ phiên trong bộ nhớ khi ứng dụng đang chạy.
+            - **Hỏi Lumus và Quét ngay trên thiết bị.** Biểu tượng trợ lý gọn ngay cạnh ngày trên Hôm nay gộp Hỏi Lumus và Quét (văn bản hoặc ảnh), mở kết quả quét trong khung chi tiết, hỗ trợ gợi ý việc bỏ sót, đề xuất đổi lịch và kiểm tra yêu cầu bài nộp (kèm kiểm tra tên tệp trong ZIP).
+            - **Edge AI ngoại tuyến có công tắc bật/tắt.** Mô hình nhẹ (~1,59 MiB) chạy hoàn toàn trên CPU, kiểm tra toàn vẹn bằng SHA-256, tự lùi về quy tắc nếu tắt hoặc lỗi, không gửi câu hỏi hay dữ liệu ra ngoài.
+            - **Ô nhập đồng nhất, bỏ viền focus.** Toàn bộ ô nhập chữ và khung soạn thảo được tinh chỉnh theo màu nền Lumus, giữ viền nhẹ khi nhấn vào.
+            - **Đồng bộ Google Calendar gọn hơn.** Hiện sẵn 4 công tắc mục đồng bộ trước khi kết nối, tự nhận diện và ghi đè lịch Lumus/CourseFlow cũ thay vì tạo lịch mới, và hỗ trợ xoá nhanh các lịch cũ trùng.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
