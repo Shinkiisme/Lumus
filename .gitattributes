@@ -1,0 +1,2 @@
+# Model files are hash-checked and parsed byte for byte; a CRLF checkout breaks them on Windows.
+apps/desktop/src/intelligence/** text=auto eol=lf
