@@ -182,6 +182,9 @@ impl SubmitForm {
 
 #[uniffi::export]
 impl SubmitReview {
+    pub fn checklist(&self, text: String) -> Vec<String> {
+        self.0.checklist(&text)
+    }
     pub fn overwrites(&self) -> bool {
         self.0.overwrites
     }

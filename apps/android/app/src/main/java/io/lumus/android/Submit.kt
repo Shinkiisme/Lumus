@@ -33,7 +33,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
@@ -418,7 +417,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                     }
                 }
                 session.step is SubmitStep.Review -> ReviewStep(
-                    info, session.step, session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
+                    info, session.step, session.deadline, model.ui.value.sample, session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
                 )
                 else -> ComposeStep(
                     info, session.text, model::setSubmitText, session.picked, session.removed,
@@ -685,7 +684,16 @@ private fun ComposeStep(
         }
         FitNhomPicker(fit, fitnhomKind, fitnhomMembers, fitnhomQuery, busy, onFitNhomKind, onFitNhomQuery, onFitNhomToggle)
     }
-    if (info.allowText) OutlinedTextField(text, onText, Modifier.fillMaxWidth(), label = { Text("Nội dung") }, minLines = 4, enabled = !busy)
+    if (info.allowText) LumusTextField(
+        text,
+        onText,
+        Modifier.fillMaxWidth(),
+        label = "Nội dung",
+        placeholder = "Nhập nội dung bài nộp…",
+        minLines = 4,
+        enabled = !busy,
+        nested = true,
+    )
     if (info.files.isNotEmpty() || picked.isNotEmpty()) {
         Group {
             info.files.forEachIndexed { i, name ->
@@ -776,13 +784,14 @@ private fun FitNhomPicker(
                 }
             }
         }
-        OutlinedTextField(
+        LumusTextField(
             query,
             onQuery,
             Modifier.fillMaxWidth(),
-            label = { Text("Gõ MSSV hoặc họ tên…") },
+            placeholder = "Gõ MSSV hoặc họ tên…",
             singleLine = true,
             enabled = !busy,
+            nested = true,
         )
         val key = searchKey(query)
         val filtered = fit.options
@@ -832,7 +841,7 @@ private fun fitnhomSummary(fit: FitNhomInfo, kind: FitNhomChoice?, members: List
 
 @Composable
 private fun ReviewStep(
-    info: SubmitInfo, s: SubmitStep.Review,
+    info: SubmitInfo, s: SubmitStep.Review, deadline: Deadline, sample: Boolean,
     error: String?, busy: Boolean, back: () -> Unit, send: (SubmitConsent) -> Unit,
 ) {
     val overwrites = s.review.overwrites()
@@ -842,6 +851,7 @@ private fun ReviewStep(
     var group by remember { mutableStateOf(false) }
     var statement by remember { mutableStateOf(false) }
     Text(if (s.draft) "Xem lại trước khi lưu nháp" else "Xem lại trước khi nộp", style = MaterialTheme.typography.titleMedium)
+    Requirements(deadline, sample, s.review)
     info.fitnhomInfo?.let { fit ->
         val normNew = if (s.fitnhomKind == FitNhomChoice.GROUP) s.fitnhomMembers.distinct().sorted() else emptyList()
         val changed = s.fitnhomKind != fit.selectedKind || normNew != fit.selectedMembers.distinct().sorted()

@@ -2,6 +2,8 @@ use crate::{Result, Site, agenda::Status};
 use sha2::{Digest, Sha256};
 use std::{borrow::Cow, path::PathBuf, sync::Arc};
 // Explicit path: Android includes this file with #[path], which looks beside it.
+#[path = "submission/archive.rs"]
+mod archive;
 #[path = "submission/groups.rs"]
 mod groups;
 #[path = "submission/moodle.rs"]
@@ -197,6 +199,47 @@ pub struct Outcome {
     pub message: &'static str,
 }
 impl Review {
+    pub fn checklist(&self, text: &str) -> Vec<String> {
+        let mut names: Vec<_> = self
+            .snap
+            .files
+            .iter()
+            .filter(|n| !self.draft.remove.contains(n))
+            .cloned()
+            .collect();
+        let mut unchecked = names
+            .iter()
+            .any(|n| n.to_ascii_lowercase().ends_with(".zip"));
+        names.extend(
+            self.draft
+                .add
+                .iter()
+                .filter_map(|p| name(p).ok().map(str::to_owned)),
+        );
+        let mut budget = 2000usize;
+        for (path, bytes) in self.draft.add.iter().zip(&self.bytes) {
+            if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+            {
+                match archive::names(bytes) {
+                    Some(entries) if entries.len() <= budget => {
+                        budget -= entries.len();
+                        names.extend(entries);
+                    }
+                    _ => unchecked = true,
+                }
+            }
+        }
+        let mut rows = crate::intelligence::checklist(text, &names);
+        if unchecked && !rows.is_empty() {
+            rows.push(
+                "Chưa kiểm tra được toàn bộ tệp ZIP. Hãy xem lại nội dung trước khi gửi."
+                    .to_owned(),
+            );
+        }
+        rows
+    }
     pub fn approve(self, c: Consent) -> Result<Approved> {
         if !c.confirmed
             || self.snap.group.is_some() && !c.group

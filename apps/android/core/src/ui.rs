@@ -34,3 +34,13 @@ pub(crate) mod subjects;
 
 #[path = "../../../desktop/src/gcal.rs"]
 pub(crate) mod gcal;
+
+#[uniffi::export]
+pub fn capture_ocr(bytes: Vec<u8>) -> Option<String> {
+    if bytes.len() > 10 * 1024 * 1024
+        || !(bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff"))
+    {
+        return None;
+    }
+    news::pdf::exam_text(bytes)
+}

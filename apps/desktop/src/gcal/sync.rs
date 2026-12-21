@@ -136,6 +136,146 @@ mod tests {
         assert_eq!(decoded.kinds, s.kinds);
     }
     #[test]
+    fn legacy_courseflow_and_lumus_calendars_are_detected() {
+        let cal = |role: &str, primary: bool, desc: &str| json!({"id": "c1", "accessRole": role, "primary": primary, "description": desc});
+        assert!(is_lumus_calendar(&cal("owner", false, DESCRIPTION)));
+        assert!(is_lumus_calendar(&cal(
+            "owner",
+            false,
+            "CourseFlow / Calendar v2"
+        )));
+        assert!(is_lumus_calendar(&cal(
+            "owner",
+            false,
+            "Lịch học, lịch thi và hạn nộp do Lumus tự cập nhật. Sửa ở đây sẽ bị ghi đè."
+        )));
+        assert!(is_lumus_calendar(&cal(
+            "owner",
+            false,
+            "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật. Sửa ở đây sẽ bị ghi đè."
+        )));
+        assert!(!is_lumus_calendar(&cal("owner", true, DESCRIPTION)));
+        assert!(!is_lumus_calendar(&cal("reader", false, DESCRIPTION)));
+        assert!(!is_lumus_calendar(&cal("owner", false, "Personal")));
+    }
+    #[test]
+    fn options_reuse_existing_targets_and_offer_dedup() {
+        let mut s = State::default();
+        assert_eq!(
+            options(&s),
+            vec![("Tạo lịch Lumus và đồng bộ".into(), "create".into())]
+        );
+
+        s.book.targets = vec!["a".into(), "b".into()];
+        s.book.calendars.insert("a".into(), "Lumus".into());
+        s.book.calendars.insert("b".into(), "CourseFlow".into());
+        let opts = options(&s);
+        assert_eq!(
+            opts,
+            vec![
+                ("Dùng và ghi đè Lumus".into(), "target:a".into()),
+                ("Dùng và ghi đè CourseFlow".into(), "target:b".into()),
+            ]
+        );
+        assert!(!opts.iter().any(|(_, cmd)| cmd == "create"));
+
+        s.calendar = "a".into();
+        let linked = options(&s);
+        assert_eq!(
+            linked,
+            vec![
+                ("Đồng bộ ngay với Lumus".into(), "sync".into()),
+                ("Xoá 1 lịch cũ trùng".into(), "dedup".into()),
+            ]
+        );
+    }
+    #[test]
+    fn reconcile_overwrite_helpers_update_managed_and_protect_manual_events() {
+        let row = |id: &str, etag: &str, mark: &str, task: Option<u64>, deleted: bool| RowData {
+            id: id.into(),
+            etag: etag.into(),
+            mark: mark.into(),
+            task,
+            deleted,
+            ..Default::default()
+        };
+        let managed = row("m1", "e-remote", "old-hash", None, false);
+        let manual = row("u1", "e-manual", "", None, false);
+        let task = row("t1", "e-task", "hash", Some(7), false);
+        let deleted = row("d1", "e-del", "hash", None, true);
+        let base = row("b1", "e-base", "hash", None, false);
+
+        assert_eq!(overwrite_etag(Some(&base), Some(&managed), false), "e-base");
+        assert_eq!(overwrite_etag(None, Some(&managed), false), "e-remote");
+        assert_eq!(overwrite_etag(None, Some(&manual), false), "");
+        assert_eq!(overwrite_etag(None, Some(&task), true), "");
+        assert_eq!(overwrite_etag(None, Some(&deleted), false), "");
+
+        let mut book = Book::default();
+        book.ignored.insert("ign".into(), "old".into());
+        let ignored = row("ign", "e-ign", "old", None, false);
+        let keep = row("keep", "e-keep", "hash", None, false);
+        let mut remote = BTreeMap::new();
+        for r in [managed.clone(), manual, task, deleted, ignored, keep] {
+            remote.insert(r.id.clone(), r);
+        }
+        let active = std::collections::HashSet::from(["keep"]);
+        let removals = stale_remote_removals(&book, &remote, &active);
+        assert_eq!(removals.len(), 1);
+        assert_eq!(removals[0].id, "m1");
+        assert!(removals[0].deleted);
+    }
+    #[test]
+    fn apply_discovered_calendars_preserves_kinds_and_recovers_deleted_calendar() {
+        let mut s = State {
+            calendar: "gone".into(),
+            pushed: "digest".into(),
+            at: 99,
+            kinds: SyncKinds {
+                lessons: false,
+                exams: true,
+                deadlines: false,
+                personal: true,
+            },
+            ..Default::default()
+        };
+        s.book.base.insert("x".into(), RowData::default());
+        s.book.rows.push(RowData::default());
+        s.book.conflicts.insert("c".into(), RowData::default());
+        let list = vec![
+            json!({"id": "cf1", "accessRole": "owner", "primary": false, "summary": "CourseFlow", "description": "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật."}),
+            json!({"id": "lu1", "accessRole": "owner", "primary": false, "summary": "Lumus", "description": DESCRIPTION}),
+            json!({"id": "pri", "accessRole": "owner", "primary": true, "summary": "Main", "description": DESCRIPTION}),
+        ];
+        let candidates = apply_discovered_calendars(&mut s, &list);
+        assert_eq!(
+            candidates,
+            vec![
+                ("lu1".into(), DESCRIPTION.into()),
+                (
+                    "cf1".into(),
+                    "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật.".into()
+                ),
+            ]
+        );
+        assert_eq!(s.book.targets, vec!["lu1", "cf1"]);
+        assert!(s.calendar.is_empty());
+        assert!(s.pushed.is_empty());
+        assert_eq!(s.at, 0);
+        assert!(s.book.base.is_empty() && s.book.rows.is_empty() && s.book.conflicts.is_empty());
+        assert!(!s.kinds.lessons && s.kinds.exams && !s.kinds.deadlines && s.kinds.personal);
+    }
+    #[test]
+    fn kinds_toggle_before_connect_keeps_disconnected() {
+        let mut s = State::default();
+        assert!(s.book.account.is_empty());
+        assert!(edit(&mut s, "kind:lessons").unwrap());
+        assert!(!s.kinds.lessons);
+        assert!(s.book.account.is_empty());
+        assert!(s.calendar.is_empty());
+        assert_eq!(s.at, 0);
+    }
+    #[test]
     fn manual_lesson_overlap_skips_matching_manual_event_only() {
         let at = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").unwrap();
         let mut lesson = Event::new(
@@ -212,7 +352,7 @@ pub(crate) struct Book {
     pub email: String,
     pub detached: bool,
     calendars: BTreeMap<String, String>,
-    targets: Vec<String>,
+    pub(super) targets: Vec<String>,
     pub rows: Vec<RowData>,
     base: BTreeMap<String, RowData>,
     pending: BTreeMap<String, RowData>,
@@ -438,18 +578,24 @@ pub(super) fn options(s: &State) -> Vec<(String, String)> {
                 .count()
                 > 1;
             let label = if dup {
-                format!("Dùng {name} ({})", idx + 1)
+                format!("Dùng và ghi đè {name} ({})", idx + 1)
             } else {
-                format!("Dùng {name}")
+                format!("Dùng và ghi đè {name}")
             };
             o.push((label, format!("target:{id}")));
         }
-        o.push(("Tạo lịch Lumus mới".into(), "create".into()));
+        if b.targets.is_empty() {
+            o.push(("Tạo lịch Lumus và đồng bộ".into(), "create".into()));
+        }
     } else {
         o.push((
             format!("Đồng bộ ngay với {}", b.name(&s.calendar)),
             "sync".into(),
         ));
+        let dup_count = b.targets.iter().filter(|id| *id != &s.calendar).count();
+        if dup_count > 0 {
+            o.push((format!("Xoá {dup_count} lịch cũ trùng"), "dedup".into()));
+        }
     }
     for (id, r) in &b.conflicts {
         let Some(l) = b.pending.get(id) else { continue };
@@ -580,6 +726,101 @@ pub(super) fn edit(s: &mut State, cmd: &str) -> Result<bool> {
     Ok(true)
 }
 const DESCRIPTION: &str = "Lumus / Calendar v2";
+const LEGACY_DESCRIPTION: &str = "CourseFlow / Calendar v2";
+fn calendar_priority(desc: &str) -> Option<u8> {
+    if desc == DESCRIPTION {
+        Some(0)
+    } else if desc == LEGACY_DESCRIPTION {
+        Some(1)
+    } else if desc.starts_with("Lịch học, lịch thi và hạn nộp do Lumus tự cập nhật.")
+    {
+        Some(2)
+    } else if desc.starts_with("Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật.")
+    {
+        Some(3)
+    } else {
+        None
+    }
+}
+fn is_lumus_calendar(v: &Value) -> bool {
+    if v["accessRole"] != "owner" || v["primary"] == true {
+        return false;
+    }
+    v["description"]
+        .as_str()
+        .is_some_and(|d| calendar_priority(d).is_some())
+}
+fn apply_discovered_calendars(s: &mut State, list: &[Value]) -> Vec<(String, String)> {
+    s.book.calendars.clear();
+    s.book.targets.clear();
+    let mut found = vec![];
+    for v in list {
+        let Some(id) = v["id"].as_str() else {
+            continue;
+        };
+        let summary = v["summary"].as_str().unwrap_or(id).to_owned();
+        if is_lumus_calendar(v) {
+            let desc = v["description"].as_str().unwrap_or_default().to_owned();
+            let prio = calendar_priority(&desc).unwrap_or(3);
+            found.push((prio, summary.clone(), id.to_owned(), desc));
+            s.book.calendars.insert(id.to_owned(), summary);
+        } else if id == s.calendar {
+            s.book.calendars.insert(id.to_owned(), summary);
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut candidates = Vec::with_capacity(found.len());
+    for (_, _, id, desc) in found {
+        s.book.targets.push(id.clone());
+        candidates.push((id, desc));
+    }
+    s.book.detached = false;
+    if !s.calendar.is_empty() && !s.book.calendars.contains_key(&s.calendar) {
+        s.calendar.clear();
+        s.pushed.clear();
+        s.at = 0;
+        s.book.base.clear();
+        s.book.rows.clear();
+        s.book.conflicts.clear();
+    }
+    candidates
+}
+fn overwrite_etag(base: Option<&RowData>, remote: Option<&RowData>, is_task: bool) -> String {
+    if let Some(b) = base {
+        b.etag.clone()
+    } else if !is_task
+        && let Some(r) = remote
+        && !r.mark.is_empty()
+        && r.task.is_none()
+        && !r.deleted
+    {
+        r.etag.clone()
+    } else {
+        String::new()
+    }
+}
+fn stale_remote_removals(
+    book: &Book,
+    remote: &BTreeMap<String, RowData>,
+    active_ids: &std::collections::HashSet<&str>,
+) -> Vec<RowData> {
+    remote
+        .iter()
+        .filter(|(id, r)| {
+            !r.mark.is_empty()
+                && r.task.is_none()
+                && !r.deleted
+                && !book.base.contains_key(*id)
+                && !book.ignored.contains_key(*id)
+                && !book.pending.contains_key(*id)
+                && !active_ids.contains(id.as_str())
+        })
+        .map(|(_, r)| RowData {
+            deleted: true,
+            ..r.clone()
+        })
+        .collect()
+}
 fn strip_class_code(name: &str) -> &str {
     match name.rsplit_once(" - ") {
         Some((course, class))
@@ -632,32 +873,57 @@ pub(super) fn run(s: &mut State, token: &str, events: &[Event], cmd: &str) -> Re
     s.book.email = user["email"].as_str().ok_or(REVOKED)?.into();
     if cmd == "connect" {
         let list = api.list(&format!("{API}/users/me/calendarList?minAccessRole=owner"))?;
-        s.book.calendars.clear();
-        s.book.targets.clear();
-        for v in list {
-            let id = v["id"].as_str().ok_or(OFFLINE)?.to_string();
-            if v["accessRole"] == "owner"
-                && v["primary"] != true
-                && v["description"].as_str().is_some_and(|d| {
-                    d == DESCRIPTION
-                        || d.starts_with("Lịch học, lịch thi và hạn nộp do Lumus tự cập nhật.")
-                })
-            {
-                s.book.targets.push(id.clone());
-            } else if id != s.calendar {
-                continue;
+        let candidates = apply_discovered_calendars(s, &list);
+        if s.calendar.is_empty() && candidates.len() == 1 {
+            let (id, desc) = &candidates[0];
+            let (status, _) = call(
+                &api.http,
+                token,
+                Method::PATCH,
+                &format!("{API}/calendars/{}", enc(id)),
+                Some(json!({"description": desc})),
+            )?;
+            if (200..=299).contains(&status) {
+                s.calendar = id.clone();
+            } else if matches!(status, 403 | 404) {
+                s.book.targets.retain(|x| x != id);
+                s.book.calendars.remove(id);
+            } else {
+                ok(status)?;
             }
-            s.book
-                .calendars
-                .insert(id.clone(), v["summary"].as_str().unwrap_or(&id).into());
-        }
-        s.book.detached = false;
-        if !s.calendar.is_empty() && !s.book.calendars.contains_key(&s.calendar) {
-            return Err("Không tìm thấy lịch đã liên kết trong tài khoản này.");
         }
         return Ok(());
     }
     if cmd == "create" && s.calendar.is_empty() {
+        let list = api.list(&format!("{API}/users/me/calendarList?minAccessRole=owner"))?;
+        let candidates = apply_discovered_calendars(s, &list);
+        for (id, _) in candidates {
+            let (status, _) = call(
+                &api.http,
+                token,
+                Method::PATCH,
+                &format!("{API}/calendars/{}", enc(&id)),
+                Some(json!({"summary": "Lumus", "description": DESCRIPTION})),
+            )?;
+            if (200..=299).contains(&status) {
+                s.calendar = id.clone();
+                s.book.calendars.insert(id.clone(), "Lumus".into());
+                if !s.book.targets.contains(&id) {
+                    s.book.targets.push(id);
+                }
+                s.pushed.clear();
+                s.book.base.clear();
+                s.book.rows.clear();
+                s.book.conflicts.clear();
+                return store(s);
+            }
+            if matches!(status, 403 | 404) {
+                s.book.targets.retain(|x| x != &id);
+                s.book.calendars.remove(&id);
+                continue;
+            }
+            ok(status)?;
+        }
         let (n, v) = call(
             &api.http,
             token,
@@ -668,7 +934,13 @@ pub(super) fn run(s: &mut State, token: &str, events: &[Event], cmd: &str) -> Re
             ),
         )?;
         ok(n)?;
-        s.calendar = v["id"].as_str().ok_or(OFFLINE)?.into();
+        let new_id = v["id"].as_str().ok_or(OFFLINE)?.to_owned();
+        s.calendar = new_id.clone();
+        s.book.calendars.insert(new_id.clone(), "Lumus".into());
+        if !s.book.targets.contains(&new_id) {
+            s.book.targets.push(new_id);
+        }
+        s.pushed.clear();
         return store(s);
     }
     if let Some(id) = cmd.strip_prefix("target:") {
@@ -679,8 +951,73 @@ pub(super) fn run(s: &mut State, token: &str, events: &[Event], cmd: &str) -> Re
         if v["accessRole"] != "owner" || v["id"] != id || v["primary"] == true {
             return Err(REVOKED);
         }
+        let (status, _) = call(
+            &api.http,
+            token,
+            Method::PATCH,
+            &format!("{API}/calendars/{}", enc(id)),
+            Some(json!({"summary": "Lumus", "description": DESCRIPTION})),
+        )?;
+        if matches!(status, 403 | 404) {
+            s.book.targets.retain(|x| x != id);
+            s.book.calendars.remove(id);
+            store(s)?;
+            return Err(
+                "Lịch này do phiên bản cũ tạo và Google không cấp quyền ghi đè. Hãy chọn lịch Lumus khác hoặc tạo lịch mới.",
+            );
+        }
+        ok(status)?;
         s.calendar = id.into();
+        s.book.calendars.insert(s.calendar.clone(), "Lumus".into());
+        s.pushed.clear();
+        s.book.base.clear();
+        s.book.rows.clear();
+        s.book.conflicts.clear();
         return store(s);
+    }
+    if cmd == "dedup" {
+        if s.calendar.is_empty() {
+            return Err(REVOKED);
+        }
+        let list = api.list(&format!("{API}/users/me/calendarList?minAccessRole=owner"))?;
+        let confirm: std::collections::HashSet<String> = list
+            .iter()
+            .filter(|v| is_lumus_calendar(v))
+            .filter_map(|v| v["id"].as_str().map(str::to_owned))
+            .collect();
+        let others: Vec<String> = s
+            .book
+            .targets
+            .iter()
+            .filter(|id| *id != &s.calendar && confirm.contains(*id))
+            .cloned()
+            .collect();
+        let mut skipped_legacy = false;
+        for other_id in others {
+            let (status, _) = call(
+                &api.http,
+                token,
+                Method::DELETE,
+                &format!("{API}/calendars/{}", enc(&other_id)),
+                None,
+            )?;
+            if (200..=299).contains(&status) || matches!(status, 404 | 410) {
+                s.book.targets.retain(|x| x != &other_id);
+                s.book.calendars.remove(&other_id);
+            } else if status == 403 {
+                skipped_legacy = true;
+                s.book.targets.retain(|x| x != &other_id);
+            } else {
+                ok(status)?;
+            }
+        }
+        store(s)?;
+        if skipped_legacy {
+            return Err(
+                "Đã xoá lịch trùng do Lumus tạo. Lịch CourseFlow cũ không thuộc quyền ứng dụng cần xoá thủ công trên Google Calendar.",
+            );
+        }
+        return Ok(());
     }
     if cmd != "sync" {
         return Err(OFFLINE);
@@ -740,6 +1077,11 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
     // Drop derived intents and rebuild them from fresh local data. An explicit edit
     // to an untagged event has no other durable source and must survive every retry.
 
+    let active_ids: std::collections::HashSet<&str> = events
+        .iter()
+        .filter(|e| !e.retired && !(e.lesson && manual_lesson_overlap(&remote, e)))
+        .map(|e| e.id.as_str())
+        .collect();
     for e in events {
         let retired = e.retired || (e.lesson && manual_lesson_overlap(&remote, e));
         if retired {
@@ -749,17 +1091,9 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
                 .get(&e.id)
                 .filter(|old| !old.mark.is_empty() && old.task.is_none() && !old.deleted)
                 .or_else(|| {
-                    let expected_start = e.start.format("%Y-%m-%dT%H:%M:%S").to_string();
-                    let expected_end = e.end.format("%Y-%m-%dT%H:%M:%S").to_string();
-                    remote.get(&e.id).filter(|r| {
-                        !r.mark.is_empty()
-                            && r.task.is_none()
-                            && !r.deleted
-                            && r.mark == e.hash()
-                            && r.title == e.summary
-                            && r.start == expected_start
-                            && r.end == expected_end
-                    })
+                    remote
+                        .get(&e.id)
+                        .filter(|r| !r.mark.is_empty() && r.task.is_none() && !r.deleted)
                 });
             if let Some(old) = removable
                 && remote.contains_key(&e.id)
@@ -803,15 +1137,16 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
             s.book.conflicts.remove(&e.id);
             continue;
         }
-        if let Some(base) = s.book.base.get(&e.id) {
-            l.etag = base.etag.clone();
-        }
+        l.etag = overwrite_etag(s.book.base.get(&e.id), remote.get(&e.id), e.task.is_some());
         s.book.pending.insert(e.id.clone(), l);
     }
     for removal in s
         .book
         .stale(&remote, |id| events.iter().any(|e| e.id == id))
     {
+        s.book.pending.insert(removal.id.clone(), removal);
+    }
+    for removal in stale_remote_removals(&s.book, &remote, &active_ids) {
         s.book.pending.insert(removal.id.clone(), removal);
     }
     s.book

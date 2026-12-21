@@ -44,6 +44,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            val input = when (intent.type) {
+                "text/plain" -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(16000)
+                    ?.let { Screen.Assistant(initial = it.toString()) }
+                "image/jpeg", "image/png" -> androidx.core.content.IntentCompat.getParcelableExtra(
+                    intent, Intent.EXTRA_STREAM, android.net.Uri::class.java
+                )?.takeIf { it.scheme == "content" && it.authority != "$packageName.files" }
+                    ?.let { Screen.Assistant(image = it) }
+                else -> null
+            }
+            if (input != null) model.receiveShare(input)
+            return
+        }
         intent.getStringExtra(EXTRA_LINK)?.let(model::open)
     }
 

@@ -2506,8 +2506,8 @@ impl App {
                                 text_input("hh:mm dd/mm/yyyy", &state.input)
                                     .id("exam-date")
                                     .size(14)
-                                    .padding([8, 12])
-                                    .style(p.input_style(state.invalid.is_some()))
+                                    .padding([9, 12])
+                                    .style(p.nested_input_style(state.invalid.is_some()))
                                     .on_input(|s| Msg::Exam(Action::Input(s)))
                                     .on_submit(Msg::Exam(Action::Save)),
                                 submission_ui::primary(p, "Lưu", Msg::Exam(Action::Save))

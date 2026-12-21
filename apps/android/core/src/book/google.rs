@@ -42,11 +42,14 @@ pub fn google_calendar(token: String, command: String) -> std::result::Result<St
             });
             let since = |t: i64| now.timestamp() - t;
             let skip = is_sync
-                && !force
-                && ((s.error.is_none()
-                    && s.pushed == digest.as_deref().unwrap_or("")
-                    && (0..super::RECHECK).contains(&since(s.at)))
-                    || (s.error.is_some() && (0..super::BACKOFF).contains(&since(s.tried))));
+                && (s.calendar.is_empty()
+                    || (!force && s.at == 0)
+                    || (!force
+                        && ((s.error.is_none()
+                            && s.pushed == digest.as_deref().unwrap_or("")
+                            && (0..super::RECHECK).contains(&since(s.at)))
+                            || (s.error.is_some()
+                                && (0..super::BACKOFF).contains(&since(s.tried))))));
             if !skip {
                 s.tried = now.timestamp();
                 let bridge_cmd = if is_sync { "sync" } else { command.as_str() };
@@ -67,7 +70,7 @@ pub fn google_calendar(token: String, command: String) -> std::result::Result<St
         }
     }
     if s.book.detached || s.book.account.is_empty() {
-        return Ok("{}".into());
+        return Ok(json!({"kinds": s.kinds}).to_string());
     }
     Ok(json!({"email":s.book.email,"calendar":s.calendar,"at":s.at,"error":s.error,"kinds":s.kinds,"options":bridge::options(&s),"rows":s.book.rows.iter().map(|e|json!({"event":e,"source":s.book.name(&e.calendar)})).collect::<Vec<_>>()}).to_string())
 }

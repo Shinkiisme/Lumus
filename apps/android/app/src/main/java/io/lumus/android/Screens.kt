@@ -173,6 +173,10 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         }
     }
 
+    LaunchedEffect(ui.incoming, ui.screen, ui.bootReady, ui.submit, ui.tour, ui.portalPhase) {
+        if (ui.incoming != null && ui.bootReady && ui.screen == Screen.Home &&
+            ui.submit == null && ui.tour == null && ui.portalPhase == PortalPhase.Idle) model.openIncoming()
+    }
     val screen = ui.screen
     if (screen is Screen.Login) {
         LoginScreen(screen.site, screen.request, onBack = { model.goBack() }) { uri ->
@@ -188,6 +192,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     var lastQuery by remember { mutableStateOf("") }
     if (ui.query != null) lastQuery = ui.query
     val (title, actions) = when (screen) {
+        is Screen.ScanReview -> "Kết quả quét" to false
+        is Screen.Assistant -> (if (screen.ask) "Hỏi Lumus" else "Quét") to false
         Screen.Home -> ui.tab.label to true
         Screen.Setup -> "Hồ sơ học tập" to false
         is Screen.Reader -> "Chi tiết thông báo" to false
@@ -232,7 +238,11 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 },
                 actions = {
                     if (actions) {
-                        if (ui.tab != Tab.TODAY && ui.tab != Tab.NEWS) {
+                        if (ui.tab == Tab.TODAY) {
+                            IconButton(onClick = { model.go(Screen.Assistant(ask = true)) }) {
+                                Icon(icon("assistant"), "Hỏi Lumus và quét thông báo", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        } else if (ui.tab != Tab.NEWS) {
                             IconButton(onClick = { model.search(if (ui.query == null) "" else null) }) {
                                 if (ui.query == null) Icon(icon("search"), "Tìm kiếm")
                                 else Icon(icon("close"), "Đóng tìm kiếm")
@@ -294,6 +304,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         ) { frame ->
             val currentScreen = frame.screen
             when (currentScreen) {
+                is Screen.ScanReview -> ScanReviewScreen(currentScreen, ui, model, inner)
+                is Screen.Assistant -> IntelligenceScreen(currentScreen, ui, model, inner)
                 Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
                 Screen.Home -> {
                     Column(inner) {
@@ -596,6 +608,7 @@ fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
         if (d.page.isNotEmpty()) {
             LButton("Mở trên Courses", { openLink(context, d.page) }, Modifier.fillMaxWidth(), leading = icon("open"))
         }
+        if (!d.quiz) Requirements(d, model.ui.value.sample)
         SubmitEntry(d, model, primary = d.page.isEmpty())
         val description = remember(d) { detailDescription(d) }
         if (description.isNotBlank()) {
@@ -667,6 +680,16 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
         if (n.content.isNotBlank() && n.content != n.body) {
             item("content") {
                 ArticleText(n.content, n.anchors)
+            }
+        }
+        if (n.content.isNotBlank() && ("diễn đàn" in n.kind || n.kind == "Tin trường")) {
+            item("analyze") {
+                LButton("Quét thông báo", {
+                    val scan = Screen.Assistant(initial = (n.body + "\n" + n.content).take(16000))
+                    val posted = n.analysisDate()
+                    scan.posted.value = displayDate(posted?.toString().orEmpty())
+                    model.go(scan)
+                }, Modifier.fillMaxWidth(), kind = Kind.Tint)
             }
         }
         if (n.link.startsWith("https://") || n.link.startsWith("http://")) {
@@ -826,6 +849,8 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 )
             }
             if (!ui.sample) {
+                Hairline(start = Gutter)
+                EdgeAiSetting(app)
                 Hairline(start = Gutter)
                 AccountsEntryRow(model)
                 Hairline(start = Gutter)

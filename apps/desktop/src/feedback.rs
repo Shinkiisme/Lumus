@@ -216,22 +216,7 @@ impl App {
         };
         let editor = text_editor(&f.editor)
             .height(if self.height < 620. { 110 } else { 180 })
-            .style(move |_, status| {
-                let focused = !locked && matches!(status, text_editor::Status::Focused { .. });
-                text_editor::Style {
-                    background: p.sky.into(),
-                    border: border::rounded(12).width(1).color(if focused {
-                        p.blue
-                    } else if !locked && matches!(status, text_editor::Status::Hovered) {
-                        p.rule
-                    } else {
-                        p.line
-                    }),
-                    value: if locked { p.muted } else { p.ink },
-                    selection: p.tint,
-                    placeholder: p.muted,
-                }
-            })
+            .style(p.editor_style(false, locked))
             .padding(12)
             .font(FONT)
             .size(16)

@@ -25,8 +25,13 @@ class AgendaTest {
         val agenda = uniffi.lumus_core.Deadlines(0, listOf(task), emptyList(), false)
         val marked = UiState(agenda = agenda, completed = setOf(task.completionKey()))
         assertTrue(marked.canUndoMark(task))
+        assertTrue(task.copy(site = PERSONAL, description = "Các nhóm đăng ký").hasGroupMarker())
+        assertFalse(task.copy(site = PERSONAL, description = "Bài cá nhân").hasGroupMarker())
+        assertEquals("done", marked.answerKind(allDeadlines(marked, 0).single()))
+        assertEquals("done", marked.answerKind(task.copy(site = PERSONAL, status = DeadlineStatus.SUBMITTED)))
         val synced = agenda.copy(items = listOf(task.copy(status = DeadlineStatus.SUBMITTED)))
         assertFalse(marked.copy(agenda = synced).canUndoMark(task))
+        assertEquals("submitted", marked.copy(agenda = synced).answerKind(synced.items.single()))
     }
 
     @Test

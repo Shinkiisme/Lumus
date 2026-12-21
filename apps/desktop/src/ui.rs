@@ -24,6 +24,8 @@ mod feedback;
 pub(crate) mod gcal;
 #[path = "guide.rs"]
 mod guide;
+#[path = "intelligence_ui.rs"]
+mod intelligence_ui;
 #[path = "mcp_settings.rs"]
 mod mcp_settings;
 #[path = "news.rs"]
@@ -98,18 +100,21 @@ const CLEAR: Color = Color::TRANSPARENT;
 type El<'a> = Element<'a, Msg>;
 #[derive(Clone, Debug)]
 enum Overlay {
+    Scan(u64),
     Detail((Site, u64)),
     Reader(Notice),
     Calendar,
 }
 #[derive(Clone, Debug)]
 enum Msg {
+    Insight(intelligence_ui::Action),
     Google(gcal::Action),
     DismissSaveError,
     CopyText(text_editor::Action),
     CopyArticle,
     Ai(crate::mcp::Incoming),
     AiSettings(mcp_settings::Action),
+    EdgeAi(bool),
     Submit(submission_ui::Action),
     Guide(guide::Action),
     Update(update::Action),
@@ -285,6 +290,7 @@ enum Change {
 }
 
 struct App {
+    insight: intelligence_ui::State,
     submission: Option<submission_ui::Flow>,
     guide: guide::Guide,
     update: update::State,
@@ -352,6 +358,7 @@ struct App {
     portal_error: Option<&'static str>,
     // Google Calendar while connected, a sign-in or sync running, and the last failure.
     google: Option<gcal::State>,
+    google_kinds: gcal::SyncKinds,
     google_draft: Option<gcal::Draft>,
     google_busy: bool,
     google_confirm: bool,
@@ -389,6 +396,7 @@ struct App {
     enter: Animation<bool>,
     // Site switches animate independently of page and list changes.
     hidden_exams: Animation<bool>,
+    edge_ai: Animation<bool>,
     switches: [Animation<bool>; SITES.len()],
     change: Option<Change>,
     arriving: Animation<bool>,
@@ -403,6 +411,9 @@ fn theme_path() -> std::path::PathBuf {
 }
 fn theme_is_dark(saved: Option<&str>) -> bool {
     saved.map(str::trim) == Some("dark")
+}
+fn edge_ai_enabled(saved: &str) -> bool {
+    saved.trim() != "off"
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TextScale {
@@ -617,7 +628,8 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 ),
             ])
         };
-        (app, task)
+        let insights = app.suggest_tasks();
+        (app, Task::batch([task, insights]))
     };
     let update = |app: &mut App, msg: Msg| {
         let task = app.update(msg);
@@ -684,6 +696,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                 || app.arriving.is_animating(app.frame)
                 || app.alerts.moving(app.frame)
                 || app.hidden_exams.is_animating(app.frame)
+                || app.edge_ai.is_animating(app.frame)
                 || app.switches.iter().any(|s| s.is_animating(app.frame))
                 || app.popup.is_animating(app.frame);
             Subscription::batch([
@@ -862,7 +875,7 @@ fn suggest_height(rows: usize) -> f32 {
     }
 }
 static SUGGEST_SHADOWS: LazyLock<[image::Handle; 6]> =
-    LazyLock::new(|| std::array::from_fn(|n| shadow_picture(SUGGEST, suggest_height(n))));
+    LazyLock::new(|| std::array::from_fn(|n| shadow_picture(SUGGEST, suggest_height(n) + 32.)));
 fn shadow_picture(width: f32, height: f32) -> image::Handle {
     let radius = 12.;
     let (full_w, full_h) = (width + 2. * BLUR, height + 2. * BLUR);
@@ -1008,6 +1021,8 @@ impl App {
                 fs::read_to_string(platform::config_dir().join(name)).unwrap_or_default()
             }
         };
+        let edge_ai = edge_ai_enabled(&read("edge-ai"));
+        crate::intelligence::set_edge_ai_enabled(edge_ai);
         let studies = if preview {
             Studies::default()
         } else {
@@ -1056,6 +1071,7 @@ impl App {
             pins: pins::State::new(preview),
             feedback: feedback::State::default(),
             ai: mcp_settings::Settings::default(),
+            insight: Default::default(),
             submission: None,
             preview,
             dark,
@@ -1088,6 +1104,11 @@ impl App {
             portal_cancel: None,
             portal_error: None,
             google: if preview { None } else { gcal::load() },
+            google_kinds: if preview {
+                gcal::SyncKinds::default()
+            } else {
+                gcal::load_kinds()
+            },
             google_draft: None,
             google_busy: false,
             google_confirm: false,
@@ -1163,6 +1184,7 @@ impl App {
             switches: SITES.map(|_| switch(true)),
             change: None,
             hidden_exams: switch(false),
+            edge_ai: switch(edge_ai),
             arriving: Animation::new(true),
             popup: Animation::new(false),
             reveal: None,
@@ -1637,6 +1659,26 @@ impl App {
         if self.overlaid() && matches!(msg, Msg::Focus | Msg::Search(_)) {
             return Task::none();
         }
+        if matches!(
+            msg,
+            Msg::Section(_)
+                | Msg::Settings
+                | Msg::Inbox
+                | Msg::Accounts(_)
+                | Msg::Faculty(_)
+                | Msg::Sync(..)
+        ) {
+            let _ = self.close_insight();
+        }
+        if matches!(
+            msg,
+            Msg::Accounts(accounts::Action::Confirm)
+                | Msg::Faculty(_)
+                | Msg::Sync(..)
+                | Msg::Connected(..)
+        ) {
+            self.insight.reset_sources();
+        }
         match msg {
             Msg::Section(s) if self.page == Page::Agenda && s == self.section => {}
             Msg::Section(_) if self.page == Page::Agenda => {
@@ -1669,6 +1711,23 @@ impl App {
         match msg {
             Msg::DismissSplash => return Task::none(),
             Msg::AiSettings(action) => return self.ai_action(action),
+            Msg::EdgeAi(on) => {
+                if self.edge_ai.value() == on {
+                    return Task::none();
+                }
+                flip(&mut self.edge_ai, on, self.frame);
+                crate::intelligence::set_edge_ai_enabled(on);
+                if !self.preview {
+                    self.save_setting(
+                        platform::config_dir().join("edge-ai"),
+                        if on { "on" } else { "off" },
+                    );
+                }
+                self.insight.invalidate_predictions();
+                self.scanned.clear();
+                self.scan_changes();
+                return self.suggest_tasks();
+            }
             Msg::Update(action) => return self.update_action(action),
             Msg::Pins(action) => return self.pin_action(action),
             Msg::Feedback(action) => return self.feedback_action(action),
@@ -1718,6 +1777,20 @@ impl App {
                     return Task::batch([open, window::latest().and_then(window::gain_focus)]);
                 }
                 return open;
+            }
+            Msg::Insight(a) => return self.insight(a),
+            Msg::Submit(submission_ui::Action::Drop(path))
+                if self.submission.is_none() && self.scanning_image() =>
+            {
+                return self.insight(intelligence_ui::Action::Pick(Some(path)));
+            }
+            Msg::Escape
+                if self.insight.active()
+                    && !self.overlaid()
+                    && self.page == Page::Agenda
+                    && self.section == TODAY =>
+            {
+                return self.close_insight();
             }
             Msg::Submit(action) => return self.submit_action(action),
             Msg::External(link) => {
@@ -2096,7 +2169,7 @@ impl App {
                     ]);
                 }
                 // The list may be in use already, so keep its place and any open dialog.
-                return self.check_page();
+                return Task::batch([self.check_page(), self.suggest_tasks()]);
             }
             Msg::Loaded(Err(e)) => {
                 self.error = Some(e.into());
@@ -2203,6 +2276,7 @@ impl App {
                     }
                     if let Ok(notices) = reminders::try_recent() {
                         self.notices = notices;
+                        tasks.push(self.suggest_tasks());
                     }
                     self.checked = reminders::last_check();
                     self.scan_changes();
@@ -2380,7 +2454,10 @@ impl App {
                 let task = self.google_action(action);
                 if self.guide.step == 4
                     && connecting
-                    && self.google.as_ref().is_some_and(|s| !s.calendar.is_empty())
+                    && self
+                        .google
+                        .as_ref()
+                        .is_some_and(|s| !s.book.account.is_empty())
                     && !self.google_busy
                     && self.google_error.is_none()
                 {
@@ -2508,6 +2585,15 @@ impl App {
                 }
                 return Task::none();
             }
+            Msg::Frost(Overlay::Scan(key), _)
+                if !self.insight.can_review(key)
+                    || self.page != Page::Agenda
+                    || self.section != TODAY
+                    || self.editor.is_some()
+                    || self.submission.is_some() =>
+            {
+                return Task::none();
+            }
             Msg::Frost(overlay, shot) => {
                 if self.page == Page::Settings {
                     return Task::none();
@@ -2524,6 +2610,7 @@ impl App {
                 self.popup = appear(self.frame, FADE, Easing::EaseOutCubic);
                 self.frost = shot.as_ref().map(reveal::frost);
                 match overlay {
+                    Overlay::Scan(_) => self.insight.reviewing = true,
                     Overlay::Detail(id) => {
                         self.detail = Some(id);
                         return self.check_page();
@@ -2815,9 +2902,10 @@ impl App {
             .into()
     }
     fn overlaid(&self) -> bool {
-        self.detail.is_some() || self.reading.is_some() || self.planner
+        self.detail.is_some() || self.reading.is_some() || self.planner || self.insight.reviewing
     }
     fn clear_popup(&mut self) {
+        self.insight.reviewing = false;
         self.planner = false;
         self.planner_back = false;
         self.planner_due_expanded = false;
@@ -3495,25 +3583,131 @@ impl Colors {
                 ..Default::default()
             })
     }
+    fn field_colors(
+        self,
+        nested: bool,
+        invalid: bool,
+        hovered: bool,
+        focused: bool,
+        disabled: bool,
+    ) -> (Color, Color, Color) {
+        let dark = self.dark();
+        let base = if nested {
+            if dark {
+                mix(self.bar, self.paper, 0.35)
+            } else {
+                self.paper
+            }
+        } else {
+            self.sky
+        };
+        let bg = if disabled {
+            mix(base, self.sky, 0.45)
+        } else if invalid {
+            mix(base, self.danger, if dark { 0.10 } else { 0.05 })
+        } else if focused {
+            if nested {
+                if dark {
+                    mix(base, self.sky, 0.25)
+                } else {
+                    base
+                }
+            } else if dark {
+                mix(self.sky, self.hover, 0.45)
+            } else {
+                mix(self.sky, self.paper, 0.32)
+            }
+        } else if hovered {
+            if nested {
+                mix(base, self.sky, if dark { 0.35 } else { 0.45 })
+            } else {
+                mix(self.sky, self.hover, if dark { 0.45 } else { 0.55 })
+            }
+        } else {
+            base
+        };
+        // Keep the edge identical across idle, hover, and focus so clicking never draws a focus ring.
+        let edge = if invalid {
+            self.danger.scale_alpha(if dark { 0.78 } else { 0.68 })
+        } else if nested {
+            self.line.scale_alpha(if dark { 0.72 } else { 0.75 })
+        } else {
+            self.line.scale_alpha(if dark { 0.68 } else { 0.58 })
+        };
+        let placeholder =
+            mix(self.muted, base, if dark { 0.24 } else { 0.14 }).scale_alpha(self.ink.a);
+        (
+            bg.scale_alpha(self.ink.a),
+            edge.scale_alpha(self.ink.a),
+            placeholder,
+        )
+    }
     pub(super) fn input_style(
         self,
         invalid: bool,
     ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
-        move |_, status| text_input::Style {
-            background: self.sky.scale_alpha(self.ink.a).into(),
-            border: border::rounded(10).width(1).color(if invalid {
-                self.danger
-            } else {
-                match status {
-                    text_input::Status::Focused { .. } => self.blue,
-                    text_input::Status::Hovered => self.rule,
-                    _ => self.line,
-                }
-            }),
-            icon: self.muted,
-            placeholder: self.muted,
-            value: self.ink,
-            selection: self.selection,
+        self.text_input_style(false, invalid)
+    }
+    pub(super) fn nested_input_style(
+        self,
+        invalid: bool,
+    ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+        self.text_input_style(true, invalid)
+    }
+    fn text_input_style(
+        self,
+        nested: bool,
+        invalid: bool,
+    ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+        move |_, status| {
+            let disabled = matches!(status, text_input::Status::Disabled);
+            let hovered = matches!(status, text_input::Status::Hovered);
+            let focused = matches!(status, text_input::Status::Focused { .. });
+            let (background, edge, placeholder) =
+                self.field_colors(nested, invalid, hovered, focused, disabled);
+            text_input::Style {
+                background: background.into(),
+                border: border::rounded(10).width(1).color(edge),
+                icon: self.muted,
+                placeholder,
+                value: if disabled { self.muted } else { self.ink },
+                selection: self.selection,
+            }
+        }
+    }
+    pub(super) fn editor_style(
+        self,
+        invalid: bool,
+        locked: bool,
+    ) -> impl Fn(&Theme, text_editor::Status) -> text_editor::Style {
+        self.text_editor_style(false, invalid, locked)
+    }
+    pub(super) fn nested_editor_style(
+        self,
+        invalid: bool,
+        locked: bool,
+    ) -> impl Fn(&Theme, text_editor::Status) -> text_editor::Style {
+        self.text_editor_style(true, invalid, locked)
+    }
+    fn text_editor_style(
+        self,
+        nested: bool,
+        invalid: bool,
+        locked: bool,
+    ) -> impl Fn(&Theme, text_editor::Status) -> text_editor::Style {
+        move |_, status| {
+            let disabled = locked || matches!(status, text_editor::Status::Disabled);
+            let hovered = !locked && matches!(status, text_editor::Status::Hovered);
+            let focused = !locked && matches!(status, text_editor::Status::Focused { .. });
+            let (background, edge, placeholder) =
+                self.field_colors(nested, invalid, hovered, focused, disabled);
+            text_editor::Style {
+                background: background.into(),
+                border: border::rounded(12).width(1).color(edge),
+                placeholder,
+                value: if disabled { self.muted } else { self.ink },
+                selection: self.selection,
+            }
         }
     }
     pub(super) fn checkbox_style(self) -> impl Fn(&Theme, checkbox::Status) -> checkbox::Style {
@@ -3888,20 +4082,9 @@ impl App {
                     10.
                 },
                 bottom: 9.,
-                left: 32.,
+                left: 34.,
             })
-            .style(move |_, status| text_input::Style {
-                background: p.sky.into(),
-                border: border::rounded(8).width(1).color(match status {
-                    text_input::Status::Focused { .. } => p.blue,
-                    text_input::Status::Hovered => p.rule,
-                    _ => p.line,
-                }),
-                icon: p.muted,
-                placeholder: p.muted,
-                value: p.ink,
-                selection: p.selection,
-            });
+            .style(p.input_style(false));
         let trailing: Option<El<'_>> = if has_query {
             Some(
                 container(
@@ -3938,7 +4121,7 @@ impl App {
             None
         };
         let leading = container(icon("search", 15, p.muted))
-            .padding(padding::left(10))
+            .padding(padding::left(11))
             .center_y(Fill);
         let mut field = stack![search, leading];
         if let Some(trailing) = trailing {
@@ -4225,6 +4408,10 @@ impl App {
                 .width(Fill),
             );
         }
+        list = list.push(p.text_action(
+            label("Hỏi Lumus", 14, p.blue),
+            Msg::Insight(intelligence_ui::Action::FromSearch),
+        ));
         let card = container(list)
             .padding(8)
             .width(SUGGEST)
@@ -4709,6 +4896,8 @@ impl App {
         let mut wide = 552.;
         let content = if let Some(form) = &self.editor {
             self.personal_view(faded, form)
+        } else if self.insight.reviewing {
+            self.scan_detail(faded)
         } else if self.planner {
             let pad = if self.height < 560. { 24. } else { 64. };
             wide = (self.width - 48.).min(1440.);
@@ -5548,6 +5737,34 @@ impl App {
                 .align_y(Center)
                 .spacing(8),
                 Msg::Alerts(notification_settings::Action::Tab(true)),
+            )
+            .padding(row_pad)
+            .width(Fill)
+            .into(),
+            c.settings_btn(
+                row![
+                    icon("layers", 16, c.muted),
+                    column![
+                        label("Edge AI trên thiết bị", 14, c.ink),
+                        label(
+                            if !self.edge_ai.value() {
+                                "Đã tắt AI. Chỉ dùng quy tắc trên máy."
+                            } else if crate::intelligence::edge_ai_ready() {
+                                "Dùng mô hình và quy tắc trên máy. Không gửi nội dung ra ngoài."
+                            } else {
+                                "Mô hình chưa sẵn sàng. Chỉ dùng quy tắc trên máy."
+                            },
+                            12,
+                            c.muted
+                        )
+                    ]
+                    .width(Fill)
+                    .spacing(2),
+                    toggle(c, self.edge_ai.interpolate(0., 1., self.frame))
+                ]
+                .align_y(Center)
+                .spacing(8),
+                Msg::EdgeAi(!self.edge_ai.value()),
             )
             .padding(row_pad)
             .width(Fill)
@@ -6974,6 +7191,12 @@ impl App {
         } else {
             body = body.push(self.copyable(p, &i.description));
         }
+        if i.assignment() {
+            body = body.push(intelligence_ui::checklist(
+                p,
+                crate::intelligence::checklist(&self.insight.description(i), &[]),
+            ));
+        }
         if !i.links.is_empty() {
             body = body.push(label("Tệp và liên kết", 14, p.muted).font(BOLD));
             for (name, url) in &i.links {
@@ -7958,6 +8181,13 @@ mod tests {
         let _ = app.update(Msg::Reset);
         assert_eq!(app.calendar_date, app.now.date());
     }
+    #[test]
+    fn edge_ai_defaults_on_and_respects_a_saved_opt_out() {
+        assert!(edge_ai_enabled(""));
+        assert!(edge_ai_enabled("on"));
+        assert!(!edge_ai_enabled("off\n"));
+    }
+
     #[test]
     fn default_theme_is_light_unless_dark_was_saved() {
         assert!(!theme_is_dark(None));

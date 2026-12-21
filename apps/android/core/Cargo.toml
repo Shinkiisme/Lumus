@@ -32,6 +32,7 @@ roxmltree = "0.21"
 sha2 = "0.10"
 uniffi = "0.33"
 unicode-normalization = "0.1"
+zip = { version = "9.10", default-features = false }
 
 [profile.release]
 lto = "thin"

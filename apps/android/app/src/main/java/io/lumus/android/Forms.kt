@@ -18,7 +18,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -112,6 +111,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
     var time by remember(start) { mutableStateOf(TextFieldValue(start.due.substringBefore(' ', "").takeIf { ':' in it }.orEmpty().digits())) }
     var date by remember(start) { mutableStateOf(TextFieldValue(start.due.substringAfter(' ').takeIf { '/' in it }.orEmpty().digits())) }
     var confirmDelete by remember(start) { mutableStateOf(false) }
+    var saving by remember(start) { mutableStateOf(false) }
     var touched by remember(start) { mutableStateOf(false) }
     var titleError by remember(start) { mutableStateOf<String?>(null) }
     var dateError by remember(start) { mutableStateOf<String?>(null) }
@@ -180,51 +180,60 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                     }
                 }
             }
-            OutlinedTextField(
+            LumusTextField(
                 task.title,
                 { task = task.copy(title = it); titleError = null },
                 Modifier.fillMaxWidth(),
-                label = { Text("Tên việc") },
+                label = "Tên việc",
+                placeholder = "Nhập tên việc",
                 isError = titleError != null,
-                supportingText = titleError?.let { msg -> { Text(msg) } },
+                supportingText = titleError,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
-            OutlinedTextField(
+            LumusTextField(
                 task.course,
                 { task = task.copy(course = it) },
                 Modifier.fillMaxWidth(),
-                label = { Text("Môn học (không bắt buộc)") },
+                label = "Môn học (không bắt buộc)",
+                placeholder = "Ví dụ: Cơ sở dữ liệu",
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                LumusTextField(
                     date,
                     { touched = true; date = it.digitsOnly(8); dateError = null },
                     Modifier.weight(3f),
                     visualTransformation = remember { dateMask { maskDate("", it, true) } },
-                    label = { Text("Ngày") },
-                    placeholder = { Text("dd/mm/yyyy") },
+                    label = "Ngày",
+                    placeholder = "dd/mm/yyyy",
                     isError = dateError != null,
-                    supportingText = dateError?.let { msg -> { Text(msg) } },
+                    supportingText = dateError,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     singleLine = true,
                 )
-                OutlinedTextField(
+                LumusTextField(
                     time,
                     { touched = true; time = it.digitsOnly(4); timeError = null },
                     Modifier.weight(2f),
                     visualTransformation = remember { dateMask { maskDate("", it, false) } },
-                    label = { Text("Giờ") },
-                    placeholder = { Text("hh:mm") },
+                    label = "Giờ",
+                    placeholder = "hh:mm",
                     isError = timeError != null,
-                    supportingText = timeError?.let { msg -> { Text(msg) } },
+                    supportingText = timeError,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     singleLine = true,
                 )
             }
-            OutlinedTextField(task.note, { task = task.copy(note = it) }, Modifier.fillMaxWidth(), label = { Text("Ghi chú") }, minLines = 3)
+            LumusTextField(
+                task.note,
+                { task = task.copy(note = it) },
+                Modifier.fillMaxWidth(),
+                label = "Ghi chú",
+                placeholder = "Thêm ghi chú",
+                minLines = 3,
+            )
             if (task.id != 0uL) {
                 Group {
                     Row(
@@ -253,14 +262,16 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                 titleError = check.titleError
                 dateError = check.dateError
                 timeError = check.timeError
-                if (check.valid) {
+                if (check.valid && !saving) {
+                    saving = true
                     scope.launch {
                         val due = maskDate("", time.text, false) + " " + maskDate("", date.text, true)
-                        model.saveTask(task.copy(due = due))
+                        if (!model.saveTask(task.copy(due = due))) saving = false
                     }
                 }
             },
             Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
+            enabled = !saving,
         )
     }
 }
@@ -372,13 +383,14 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     Switched(t.flag, t.name)
                 }
                 Hairline(start = Gutter)
-                OutlinedTextField(
+                LumusTextField(
                     s.keywords,
                     { save(s.copy(keywords = it)) },
-                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
-                    label = { Text("Từ khoá ưu tiên") },
-                    supportingText = { Text("Luôn báo tin có từ khoá. Ngăn cách bằng dấu phẩy.") },
-                    placeholder = { Text("Học bổng, TOEIC, đăng ký học phần") },
+                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
+                    label = "Từ khoá ưu tiên",
+                    supportingText = "Luôn báo tin có từ khoá. Ngăn cách bằng dấu phẩy.",
+                    placeholder = "Học bổng, TOEIC, đăng ký học phần",
+                    nested = true,
                 )
             }
         }

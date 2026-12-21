@@ -206,12 +206,15 @@ impl App {
                 .width(Fill)
         ]
         .align_y(Center);
-        head_row = head_row.spacing(6).push(filter_button(
-            p,
-            format!("Đã xong · {count}"),
-            self.show_done,
-            Msg::ShowDone,
-        ));
+        head_row = head_row
+            .spacing(6)
+            .push(self.insight_actions(p))
+            .push(filter_button(
+                p,
+                format!("Đã xong · {count}"),
+                self.show_done,
+                Msg::ShowDone,
+            ));
         if self.width < 940. {
             head_row = head_row.push(
                 p.btn(
@@ -254,6 +257,9 @@ impl App {
         } else {
             page.push(label(parts.join(", "), 16, p.muted))
         };
+        if let Some(panel) = self.insight_panel(p) {
+            page = page.push(space().height(10)).push(panel);
+        }
         if let Some(editor) = self.google_editor(p) {
             page = page.push(space().height(12)).push(editor);
         }
@@ -380,7 +386,11 @@ impl App {
                         if pending {
                             "Cần xác nhận"
                         } else {
-                            "Đã tự cập nhật"
+                            if a.auto {
+                                "Đã tự cập nhật"
+                            } else {
+                                "Đã áp dụng"
+                            }
                         },
                         12,
                         if pending {

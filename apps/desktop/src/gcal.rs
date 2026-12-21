@@ -112,7 +112,11 @@ fn path() -> PathBuf {
 pub(super) fn load() -> Option<State> {
     fs::metadata(path()).ok()?;
     let state = bridge::read().ok()?;
-    (available() && !state.book.detached).then_some(state)
+    (available() && !state.book.detached && !state.book.account.is_empty()).then_some(state)
+}
+#[cfg(not(lumus_mobile))]
+pub(super) fn load_kinds() -> SyncKinds {
+    bridge::read().map(|s| s.kinds).unwrap_or_default()
 }
 fn store(state: &State) -> Result<()> {
     fs::create_dir_all(platform::data_dir())
@@ -465,6 +469,9 @@ mod desktop {
             )
             .unwrap_or_default(),
         );
+        if !force && (state.calendar.is_empty() || state.at == 0) {
+            return Ok(state);
+        }
         let since = |t: i64| now.timestamp() - t;
         if !force
             && ((state.error.is_none()
@@ -759,6 +766,18 @@ mod desktop {
     impl App {
         pub(crate) fn google_action(&mut self, action: Action) -> Task<Msg> {
             match action {
+                Action::Command(cmd) if self.preview && cmd.starts_with("kind:") => {
+                    match cmd.as_str() {
+                        "kind:lessons" => self.google_kinds.lessons = !self.google_kinds.lessons,
+                        "kind:exams" => self.google_kinds.exams = !self.google_kinds.exams,
+                        "kind:deadlines" => {
+                            self.google_kinds.deadlines = !self.google_kinds.deadlines
+                        }
+                        "kind:personal" => self.google_kinds.personal = !self.google_kinds.personal,
+                        _ => {}
+                    }
+                    Task::none()
+                }
                 _ if self.preview => Task::none(),
                 Action::Connect | Action::Disconnect | Action::Confirm(_) if self.google_busy => {
                     Task::none()
@@ -833,6 +852,18 @@ mod desktop {
                             }
                             let _guard = lock()?;
                             let mut state = bridge::read()?;
+                            if cmd.starts_with("kind:") {
+                                bridge::edit(&mut state, &cmd)?;
+                                store(&state)?;
+                                if state.book.detached
+                                    || state.book.account.is_empty()
+                                    || state.calendar.is_empty()
+                                    || state.at == 0
+                                {
+                                    return Ok(());
+                                }
+                                return sync_locked(true).map(|_| ());
+                            }
                             if !bridge::edit(&mut state, &cmd)? {
                                 bridge::run(
                                     &mut state,
@@ -842,7 +873,7 @@ mod desktop {
                                 )?;
                             }
                             store(&state)?;
-                            if cmd.starts_with("kind:") && state.calendar.is_empty() {
+                            if cmd == "dedup" {
                                 return Ok(());
                             }
                             sync_locked(true).map(|_| ())
@@ -885,6 +916,7 @@ mod desktop {
                     self.google_waiting = None;
                     self.google_busy = false;
                     self.google = load();
+                    self.google_kinds = load_kinds();
                     if let Ok(entries) = personal::load() {
                         self.personal = entries;
                         self.personal_mtime = personal::modified();
@@ -908,7 +940,10 @@ mod desktop {
                 || self.preview
                 || self.google_busy
                 || self.google_confirm
-                || self.google.is_none()
+                || self
+                    .google
+                    .as_ref()
+                    .is_none_or(|s| s.calendar.is_empty() || s.at == 0)
             {
                 return Task::none();
             }
@@ -1006,6 +1041,7 @@ mod desktop {
         pub(crate) fn google_section(&self, p: Colors, pad: u16) -> El<'static> {
             let sample = self.preview.then(|| State {
                 events: 42,
+                kinds: self.google_kinds,
                 at: Local
                     .from_local_datetime(&self.now)
                     .earliest()
@@ -1067,7 +1103,18 @@ mod desktop {
             } else if let Some(s) = state {
                 match &s.error {
                     Some(e) => (e.clone(), None, true),
-                    None if s.at == 0 => ("Chọn lịch Lumus để đồng bộ.".to_owned(), None, false),
+                    None if s.at == 0 => (
+                        if !s.calendar.is_empty() {
+                            "Đã chọn lịch hiện có để ghi đè. Kiểm tra các mục bên dưới rồi bấm Đồng bộ ngay."
+                        } else if !s.book.targets.is_empty() {
+                            "Tìm thấy lịch cũ trên Google. Chọn các mục bên dưới rồi chọn lịch để ghi đè."
+                        } else {
+                            "Chọn các mục cần đồng bộ bên dưới rồi tạo lịch Lumus."
+                        }
+                        .to_owned(),
+                        None,
+                        false,
+                    ),
                     None => {
                         let at = chrono::DateTime::from_timestamp(s.at, 0)
                             .map(|t| {
@@ -1085,7 +1132,7 @@ mod desktop {
                 }
             } else {
                 (
-                    "Đồng bộ buổi học, ca thi, deadline và việc cá nhân với Google Calendar."
+                    "Chọn các mục cần đồng bộ bên dưới rồi bấm Kết nối với Google Calendar."
                         .to_owned(),
                     None,
                     false,
@@ -1227,43 +1274,42 @@ mod desktop {
                     .width(Fill)
                     .into(),
             ];
-            if let Some(s) = state.filter(|s| !self.preview && !s.book.account.is_empty()) {
-                let busy = self.google_busy;
-                let row_pad = pad.clamp(8, 11);
-                let kind_row = |title: &'static str,
-                                subtitle: Option<&'static str>,
-                                on: bool,
-                                key: &'static str| {
-                    let text_col: El<'static> = if let Some(sub) = subtitle {
-                        column![label(title, 15, p.ink), label(sub, 12, p.muted)]
-                            .spacing(2)
-                            .width(Fill)
-                            .into()
-                    } else {
-                        label(title, 15, p.ink).width(Fill).into()
-                    };
-                    let cmd = format!("kind:{key}");
-                    p.settings_btn(
-                        row![text_col, toggle(p, if on { 1. } else { 0. })]
-                            .spacing(12)
-                            .align_y(Center),
-                        Msg::Google(Action::Command(cmd.clone())),
-                    )
-                    .on_press_maybe((!busy).then_some(Msg::Google(Action::Command(cmd))))
-                    .padding([row_pad, 14])
-                    .width(Fill)
-                    .into()
+            let kinds = state.map(|s| s.kinds).unwrap_or(self.google_kinds);
+            let busy = self.google_busy;
+            let row_pad = pad.clamp(8, 11);
+            let kind_row = |title: &'static str,
+                            subtitle: Option<&'static str>,
+                            on: bool,
+                            key: &'static str| {
+                let text_col: El<'static> = if let Some(sub) = subtitle {
+                    column![label(title, 15, p.ink), label(sub, 12, p.muted)]
+                        .spacing(2)
+                        .width(Fill)
+                        .into()
+                } else {
+                    label(title, 15, p.ink).width(Fill).into()
                 };
-                group_rows.push(kind_row(
-                    "Lịch học",
-                    Some("Tắt nếu bạn đã tự tạo lịch học trên Google Calendar"),
-                    s.kinds.lessons,
-                    "lessons",
-                ));
-                group_rows.push(kind_row("Lịch thi", None, s.kinds.exams, "exams"));
-                group_rows.push(kind_row("Hạn nộp", None, s.kinds.deadlines, "deadlines"));
-                group_rows.push(kind_row("Việc riêng", None, s.kinds.personal, "personal"));
-            }
+                let cmd = format!("kind:{key}");
+                p.settings_btn(
+                    row![text_col, toggle(p, if on { 1. } else { 0. })]
+                        .spacing(12)
+                        .align_y(Center),
+                    Msg::Google(Action::Command(cmd.clone())),
+                )
+                .on_press_maybe((!busy).then_some(Msg::Google(Action::Command(cmd))))
+                .padding([row_pad, 14])
+                .width(Fill)
+                .into()
+            };
+            group_rows.push(kind_row(
+                "Lịch học",
+                Some("Tắt nếu bạn đã tự tạo lịch học trên Google Calendar"),
+                kinds.lessons,
+                "lessons",
+            ));
+            group_rows.push(kind_row("Lịch thi", None, kinds.exams, "exams"));
+            group_rows.push(kind_row("Hạn nộp", None, kinds.deadlines, "deadlines"));
+            group_rows.push(kind_row("Việc riêng", None, kinds.personal, "personal"));
             column![
                 label("Google Calendar", 16, p.ink).font(BOLD),
                 p.settings_group(group_rows)
@@ -1294,6 +1340,16 @@ mod desktop {
             let _ = app.google_action(Action::Back);
             let _ = app.google_action(Action::Confirm(true));
             assert!(!app.google_confirm && !app.google_busy);
+        }
+        #[test]
+        fn preview_kind_toggle_updates_local_kinds_without_connecting() {
+            let mut app = App::new(true).0;
+            assert!(app.google.is_none());
+            assert!(app.google_kinds.lessons);
+            let _ = app.google_action(Action::Command("kind:lessons".into()));
+            assert!(!app.google_kinds.lessons);
+            assert!(app.google.is_none());
+            assert!(!app.google_busy);
         }
         #[test]
         fn background_merges_due_changes_without_losing_status() {

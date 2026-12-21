@@ -95,6 +95,8 @@ fun screenTransitionKey(screen: Screen): String = when (screen) {
     is Screen.Detail -> "detail:${screen.item.site}:${screen.item.id}"
     is Screen.Task -> "task:${screen.task.id}"
     is Screen.Subject -> "subject:${screen.info.site}:${screen.info.id}"
+    is Screen.ScanReview -> "scan-review"
+    is Screen.Assistant -> if (screen.ask) "ask" else "capture"
     is Screen.Login -> "login:${screen.site.key}"
     GuideScreen.Intro -> "guide:intro"
     GuideScreen.Topics -> "guide:topics"

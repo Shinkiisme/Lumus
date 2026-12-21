@@ -39,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -456,6 +455,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     LButton("Lịch", { model.openWeek() }, kind = Kind.Tint, leading = icon("today"))
                 }
             }
+            item("intelligence") { IntelligenceToday(ui, model) }
             if (showDone) item("completed") {
                 val tasks = finished.groupBy { dayOf(it.due) }
                 val classes = ended.groupBy { dayOf(it.start) }
@@ -863,14 +863,15 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                LumusTextField(
                     value = typed,
                     onValueChange = { typed = it.digitsOnly(12); invalid = false },
                     visualTransformation = remember { dateMask { examMask("", it) } },
-                    placeholder = { Text("hh:mm dd/mm/yyyy") },
+                    placeholder = "hh:mm dd/mm/yyyy",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     isError = invalid,
+                    nested = true,
                     modifier = Modifier.weight(1f),
                 )
                 LButton("Lưu", { scope.launch { if (model.setExamTime(e.key, examMask("", typed.text))) onDone() else invalid = true } })

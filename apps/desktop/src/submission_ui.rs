@@ -23,7 +23,7 @@ pub(super) enum Action {
     FitNhomToggle(u64),
     Edit(text_editor::Action),
     Review(bool),
-    Prepared(Arc<()>, Result<Box<Review>>),
+    Prepared(Arc<()>, Result<Box<Review>>, Vec<String>),
     ToggleConsent(u8),
     FocusText,
     CopyProposal,
@@ -98,6 +98,7 @@ pub(super) struct Flow {
     draft: Draft,
     fitnhom_query: String,
     file_sizes: Vec<u64>,
+    checklist: Vec<String>,
     consent: Consent,
     phase: Phase,
     error: Option<&'static str>,
@@ -388,6 +389,7 @@ impl App {
             },
             fitnhom_query: String::new(),
             file_sizes: vec![],
+            checklist: vec![],
             consent: Consent::default(),
             phase: Phase::Loading,
             error: None,
@@ -683,14 +685,27 @@ impl App {
                 f.draft.text = f.editor.text();
                 f.error = None;
                 let d = f.draft.clone();
+                let description = self.insight.description(&f.item);
                 return worker(
-                    move || submission::review(s, d).map(Box::new),
-                    move |r| msg(Prepared(id.clone(), r)),
+                    move || {
+                        let review = Box::new(submission::review(s, d)?);
+                        let checks = review.checklist(&description);
+                        Ok((review, checks))
+                    },
+                    move |r| match r {
+                        Ok((review, checks)) => msg(Prepared(id.clone(), Ok(review), checks)),
+                        Err(e) => msg(Prepared(id.clone(), Err(e), Vec::new())),
+                    },
                 );
             }
-            Prepared(tag, r) if Arc::ptr_eq(&tag, &id) && matches!(f.phase, Phase::Preparing) => {
+            Prepared(tag, r, checks)
+                if Arc::ptr_eq(&tag, &id) && matches!(f.phase, Phase::Preparing) =>
+            {
                 match r {
-                    Ok(r) => f.phase = Phase::Review(r),
+                    Ok(r) => {
+                        f.checklist = checks;
+                        f.phase = Phase::Review(r)
+                    }
                     Err(e) => {
                         f.phase = Phase::Edit;
                         f.error = Some(e)
@@ -1428,18 +1443,7 @@ impl Flow {
                                     .on_input(|q| msg(Action::FitNhomQuery(q)))
                                     .size(14)
                                     .padding([9, 12])
-                                    .style(move |_, status| text_input::Style {
-                                        background: p.sky.into(),
-                                        border: border::rounded(8).width(1).color(match status {
-                                            text_input::Status::Focused { .. } => p.blue,
-                                            text_input::Status::Hovered => p.rule,
-                                            _ => p.line,
-                                        }),
-                                        icon: p.muted,
-                                        placeholder: p.muted,
-                                        value: p.ink,
-                                        selection: p.selection,
-                                    }),
+                                    .style(p.nested_input_style(false)),
                             );
                             let mut list = column![].spacing(6);
                             if matches.is_empty() {
@@ -1578,17 +1582,7 @@ impl Flow {
                             text_editor(&self.editor)
                                 .id("submit-text")
                                 .height(if compact { 82 } else { 122 })
-                                .style(move |_, status| text_editor::Style {
-                                    background: p.sky.into(),
-                                    border: border::rounded(12).width(1).color(match status {
-                                        text_editor::Status::Focused { .. } => p.blue,
-                                        text_editor::Status::Hovered => p.rule,
-                                        _ => p.line,
-                                    }),
-                                    value: p.ink,
-                                    selection: p.tint,
-                                    placeholder: p.muted,
-                                })
+                                .style(p.editor_style(false, false))
                                 .padding(12)
                                 .font(FONT)
                                 .size(16)
@@ -1689,7 +1683,9 @@ impl Flow {
                 } else if s.text.is_some() {
                     changes = changes.push(label("Sẽ bỏ phần văn bản.", 14, p.danger));
                 }
-                content = content.push(p.body(changes));
+                content = content
+                    .push(p.body(changes))
+                    .push(intelligence_ui::checklist(p, self.checklist.clone()));
                 let slots = consent_slots(s, review);
                 let alt = if cfg!(target_os = "macos") {
                     "⌥"
@@ -2194,7 +2190,7 @@ mod tests {
         assert!(matches!(f.phase, Phase::Preparing));
         let rev = submission::review(f.snapshot.clone().unwrap(), f.draft.clone()).unwrap();
         let tag = f.id.clone();
-        let _ = app.update(msg(Action::Prepared(tag, Ok(Box::new(rev)))));
+        let _ = app.update(msg(Action::Prepared(tag, Ok(Box::new(rev)), vec![])));
         assert!(matches!(
             app.submission.as_ref().unwrap().phase,
             Phase::Review(_)

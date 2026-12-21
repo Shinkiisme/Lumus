@@ -1,0 +1,5547 @@
+bg:ad	1	0	0	0
+bg:ai	1	0	0	0
+bg:b	1	0	0	0
+bg:bai	1	0	0	0
+bg:bao	1	0	0	0
+bg:biết	1	0	0	0
+bg:bài	1	0	0	0
+bg:báo	1	0	0	0
+bg:bên	1	0	0	0
+bg:bạn	1	0	0	0
+bg:bảo	1	0	0	0
+bg:bấm	1	0	0	0
+bg:bắt	1	0	0	0
+bg:bị	1	0	0	0
+bg:ca	1	0	0	0
+bg:check	1	0	0	0
+bg:cho	1	0	0	0
+bg:chua	1	0	0	0
+bg:chưa	1	0	0	0
+bg:chấm	1	0	0	0
+bg:chỉ	1	0	0	0
+bg:coi	1	0	0	0
+bg:các	1	0	0	0
+bg:cái	1	0	0	0
+bg:cáo	1	0	0	0
+bg:còn	1	0	0	0
+bg:có	1	0	0	0
+bg:cô	1	0	0	0
+bg:cần	1	0	0	0
+bg:cập	1	0	0	0
+bg:dc	1	0	0	0
+bg:deadline	1	0	0	0
+bg:diem	1	0	0	0
+bg:dùm	1	0	0	0
+bg:dạng	1	0	0	0
+bg:dẫn	1	0	0	0
+bg:dở	1	0	0	0
+bg:em	1	0	0	0
+bg:file	1	0	0	0
+bg:ghi	1	0	0	0
+bg:gi	1	0	0	0
+bg:giùm	1	0	0	0
+bg:giúp	1	0	0	0
+bg:gì	1	0	0	0
+bg:gồm	1	0	0	0
+bg:gửi	1	0	0	0
+bg:hay	1	0	0	0
+bg:hong	1	0	0	0
+bg:hông	1	0	0	0
+bg:hả	1	0	0	0
+bg:hết	1	0	0	0
+bg:hỏi	1	0	0	0
+bg:hộ	1	0	0	0
+bg:khi	1	0	0	0
+bg:không	1	0	0	0
+bg:ko	1	0	0	0
+bg:kỳ	1	0	0	0
+bg:lumus	1	0	0	0
+bg:là	1	0	0	0
+bg:làm	1	0	0	0
+bg:lên	1	0	0	0
+bg:lúc	1	0	0	0
+bg:lẫn	1	0	0	0
+bg:lọc	1	0	0	0
+bg:minh	1	0	0	0
+bg:mon	1	0	0	0
+bg:muốn	1	0	0	0
+bg:mà	1	0	0	0
+bg:mã	1	0	0	0
+bg:mình	1	0	0	0
+bg:mất	1	0	0	0
+bg:mấy	1	0	0	0
+bg:một	1	0	0	0
+bg:mới	1	0	0	0
+bg:mở	1	0	0	0
+bg:nao	1	0	0	0
+bg:nha	1	0	0	0
+bg:nhiêu	1	0	0	0
+bg:nháp	1	0	0	0
+bg:nhận	1	0	0	0
+bg:nhắc	1	0	0	0
+bg:nhỉ	1	0	0	0
+bg:những	1	0	0	0
+bg:nop	1	0	0	0
+bg:nào	1	0	0	0
+bg:nè	1	0	0	0
+bg:nên	1	0	0	0
+bg:nộp	1	0	0	0
+bg:nợ	1	0	0	0
+bg:nữa	1	0	0	0
+bg:phải	1	0	0	0
+bg:quá	1	0	0	0
+bg:quên	1	0	0	0
+bg:ra	1	0	0	0
+bg:riêng	1	0	0	0
+bg:sao	1	0	0	0
+bg:t	1	0	0	0
+bg:ta	1	0	0	0
+bg:thay	1	0	0	0
+bg:thiếu	1	0	0	0
+bg:thiệt	1	0	0	0
+bg:thôi	1	0	0	0
+bg:thông	1	0	0	0
+bg:thầy	1	0	0	0
+bg:thế	1	0	0	0
+bg:tin	1	0	0	0
+bg:tiết	1	0	0	0
+bg:tra	1	0	0	0
+bg:trống	1	0	0	0
+bg:trời	1	0	0	0
+bg:tui	1	0	0	0
+bg:tên	1	0	0	0
+bg:tí	1	0	0	0
+bg:tớ	1	0	0	0
+bg:voi	1	0	0	0
+bg:vào	1	0	0	0
+bg:vô	1	0	0	0
+bg:vẫn	1	0	0	0
+bg:vậy	1	0	0	0
+bg:về	1	0	0	0
+bg:với	1	0	0	0
+bg:xe	1	0	0	0
+bg:xem	1	0	0	0
+bg:xong	1	0	0	0
+bg:xíu	1	0	0	0
+bg:z	1	0	0	0
+bg:á	1	0	0	0
+bg:ê	1	0	0	0
+bg:í	1	0	0	0
+bg:đang	1	0	0	0
+bg:điểm	1	0	0	0
+bg:đâu	1	0	0	0
+bg:đã	1	0	0	0
+bg:đóng	1	0	0	0
+bg:đúng	1	0	0	0
+bg:được	1	0	0	0
+bg:đặt	1	0	0	0
+bg:đề	1	0	0	0
+bg:để	1	0	0	0
+bg:đủ	1	0	0	0
+bg:ơi	1	0	0	0
+bg:ạ	1	0	0	0
+bg:ảnh	1	0	0	0
+bg:ấy	1	0	0	0
+bg:ở	1	0	0	0
+bg:ủa	1	0	0	0
+bias	-26	56	-248	218
+cal:0	149	150	-57	-242
+cal:1	-175	-94	-191	460
+from:0	-35	-11	47	-216
+from:1	-11	519	-323	84
+from:2	-122	-383	529	-143
+from:3	85	-159	-181	320
+l:02	0	-32	0	32
+l:03	32	0	-32	0
+l:04	61	-30	0	-31
+l:05	0	0	-32	32
+l:07	32	0	-32	0
+l:0h	0	0	-32	32
+l:1	95	-63	-32	0
+l:10	63	-31	-63	31
+l:11	94	-32	-62	0
+l:12	26	-32	-30	36
+l:14	51	0	-83	32
+l:15	61	0	-93	32
+l:16	0	0	-32	32
+l:19	0	-30	0	30
+l:2	63	-32	-63	32
+l:20	0	-32	0	32
+l:23	0	0	-32	32
+l:29	0	-32	0	32
+l:3	59	0	-59	0
+l:4	32	-4	-32	4
+l:5	73	-12	-64	3
+l:6	32	0	-32	0
+l:7	60	0	-60	0
+l:8	56	0	-56	0
+l:9	-49	0	-32	81
+l:^	56	90	-320	174
+l:a	12	-12	0	0
+l:abc123	31	0	-31	0
+l:ad	64	-32	0	-32
+l:ai	32	0	-32	0
+l:ai302	32	-32	0	0
+l:an	-61	92	-32	0
+l:anh	-64	128	-32	-32
+l:app	30	0	-30	0
+l:at	-41	73	-32	0
+l:ba	-30	0	0	30
+l:bai	-127	0	127	0
+l:bao	1	0	-63	61
+l:ben	-119	187	-68	0
+l:bio312	-62	0	0	62
+l:biết	32	0	0	-32
+l:bu	32	0	-32	0
+l:buổi	94	-31	-63	0
+l:bài	-370	1	432	-64
+l:bán	-60	0	60	0
+l:báo	106	-32	-76	2
+l:bên	34	77	-111	0
+l:bình	32	0	-32	0
+l:bù	83	0	-83	0
+l:băm	32	0	-32	0
+l:bạn	84	0	-32	-53
+l:bản	209	0	-178	-31
+l:bảng	-50	0	50	0
+l:bảo	32	0	-32	0
+l:bấm	28	0	-28	0
+l:bắt	95	0	-63	-32
+l:bị	55	0	-55	0
+l:bỏ	29	-29	0	0
+l:bộ	-188	-32	220	0
+l:bữa	-18	0	0	18
+l:ca	63	-31	-32	0
+l:cao	32	0	-32	0
+l:check	127	0	-127	0
+l:chia	-45	0	45	0
+l:chiều	-114	-29	28	115
+l:cho	182	-32	-95	-55
+l:chu	-2	0	-62	64
+l:chuoi	41	0	-41	0
+l:chuyển	30	0	-30	0
+l:chuẩn	-82	0	82	0
+l:chuỗi	29	-29	0	0
+l:chính	31	0	-31	0
+l:chưa	64	0	-32	-32
+l:chẳng	31	0	-31	0
+l:chỉ	52	-32	-20	0
+l:chụp	63	-31	-31	0
+l:chủ	-59	0	0	59
+l:chữ	-109	-32	140	0
+l:class	-43	0	43	0
+l:cn	32	0	-32	0
+l:cnpm	32	-32	0	0
+l:co	72	30	-102	0
+l:coi	123	0	-91	-32
+l:con	-55	-31	23	63
+l:cs101	63	-31	0	-32
+l:cs102	62	0	-62	0
+l:cs202	32	0	-32	0
+l:csdl	31	-31	0	0
+l:ctdl	32	0	0	-32
+l:ctdlgt	63	0	-31	-32
+l:cu	29	0	-29	0
+l:cua	-88	119	-31	0
+l:cung	-127	0	127	0
+l:cuối	30	0	-30	0
+l:các	158	-64	-94	0
+l:cái	160	-32	43	-170
+l:cáo	-14	0	14	0
+l:cây	-92	0	92	0
+l:còn	313	-32	-250	-32
+l:có	393	-41	-262	-90
+l:cô	81	0	-81	0
+l:công	-32	62	-30	0
+l:cũng	32	0	-32	0
+l:cơ	1	-20	19	0
+l:cơm	30	0	-30	0
+l:cương	-32	127	-31	-64
+l:cả	-20	-32	-27	79
+l:cấp	25	0	-25	0
+l:cấu	-96	117	-22	0
+l:cần	136	-13	-123	0
+l:cầu	95	0	-95	0
+l:cập	28	0	-28	0
+l:cổng	63	-63	0	0
+l:cụm	0	-64	64	0
+l:của	-63	35	28	0
+l:cứ	58	0	-58	0
+l:cứu	-62	0	62	0
+l:dang	-61	0	61	0
+l:dao	-54	0	54	0
+l:dc	60	0	-60	0
+l:deadline	-90	-18	108	0
+l:di	-90	0	90	0
+l:diagram	32	0	-32	0
+l:diem	32	0	-32	0
+l:dieu	-42	72	-30	0
+l:diện	-90	0	90	0
+l:doc	23	0	-23	0
+l:doi	-111	0	111	0
+l:du	-29	60	-31	0
+l:duyệt	-13	0	13	0
+l:dài	31	-31	0	0
+l:dãy	-89	0	89	0
+l:dùm	64	0	-32	-32
+l:dư	27	0	-27	0
+l:dạng	29	0	-29	0
+l:dạo	88	0	0	-88
+l:dạy	32	0	-32	0
+l:dặn	32	0	-32	0
+l:dữ	-234	170	64	0
+l:em	188	-32	-157	0
+l:en102	19	0	0	-19
+l:file	12	-32	20	0
+l:gap	30	0	-30	0
+l:ghi	29	-29	-61	61
+l:gi	23	0	-23	0
+l:gia	-31	0	31	0
+l:giai	-29	60	-31	0
+l:giao	-82	0	82	0
+l:giá	-142	0	142	0
+l:giãn	-57	-29	86	0
+l:giùm	96	-32	-32	-32
+l:giúp	188	-64	-124	0
+l:giải	-127	152	-25	0
+l:giảng	30	0	-30	0
+l:giỏ	-85	0	85	0
+l:giới	-144	0	144	0
+l:giờ	-31	30	-63	63
+l:gpa	60	0	-60	0
+l:gt1	59	-59	0	0
+l:gt2	39	-39	0	0
+l:gui	31	0	-31	0
+l:gì	57	0	-57	0
+l:gấp	21	0	-21	0
+l:gọn	32	-32	0	0
+l:gửi	89	-31	-120	62
+l:h	32	0	-32	0
+l:hai	54	0	95	-149
+l:han	29	0	-29	0
+l:hay	-55	29	-2	28
+l:he	-42	72	-30	0
+l:het	31	0	0	-31
+l:hoc	-218	278	2	-61
+l:hoi	-32	0	32	0
+l:hom	-31	0	0	31
+l:hoàn	29	0	-29	0
+l:hoãn	-110	0	110	0
+l:hàm	-95	0	95	0
+l:hàng	-62	0	62	0
+l:hành	-119	64	55	0
+l:hình	-62	-63	125	0
+l:hòa	31	0	-31	0
+l:hóa	-85	4	82	0
+l:hôm	-127	0	0	127
+l:hđh	1	31	-32	0
+l:hướng	-32	114	-82	0
+l:hạn	-92	0	57	35
+l:hả	62	0	-62	0
+l:hết	15	0	-15	0
+l:hệ	-87	221	-134	0
+l:học	-170	119	109	-57
+l:hỏi	96	-32	-32	-32
+l:hồi	-95	-32	127	0
+l:hộ	84	-32	-52	0
+l:hợp	31	0	-31	0
+l:hủy	-86	0	118	-32
+l:it201	134	-102	0	-32
+l:it302	0	-31	0	31
+l:j	31	0	-31	0
+l:join	32	0	-32	0
+l:k	-2	-29	32	0
+l:khi	32	0	-32	0
+l:khoa	-60	0	-28	89
+l:khác	32	0	0	-32
+l:khóa	120	-32	-63	-25
+l:không	31	0	-31	0
+l:khảo	32	-32	0	0
+l:kinh	-146	146	0	0
+l:kiếm	-90	-31	121	0
+l:kiểm	54	-30	-24	0
+l:ko	32	0	-32	0
+l:ky	-61	0	61	0
+l:kèm	26	0	-26	0
+l:kéo	62	-32	-30	0
+l:ký	-118	0	118	0
+l:kế	-232	63	170	0
+l:kết	-10	30	-20	0
+l:kịp	32	0	-32	0
+l:la	15	0	-29	14
+l:lab	-96	-223	654	-335
+l:lap	-32	32	0	0
+l:len	29	0	-29	0
+l:lich	76	-50	-27	0
+l:lieu	0	0	-31	31
+l:linear	-64	0	64	0
+l:link	62	0	-62	0
+l:liên	32	-32	0	0
+l:liệu	-56	162	-74	-32
+l:logistic	32	0	-32	0
+l:lop	-27	59	-32	0
+l:loại	-94	0	94	0
+l:ltweb	31	0	-31	0
+l:lumus	63	0	-63	0
+l:luyện	-254	0	254	0
+l:luận	29	0	-29	0
+l:ly	-63	0	63	0
+l:là	64	-32	0	-32
+l:làm	67	-30	-37	0
+l:lâu	32	0	-32	0
+l:lên	87	0	-119	31
+l:lùi	120	0	0	-120
+l:lúc	32	-69	-32	69
+l:lý	-256	-30	318	-32
+l:lưu	0	-32	32	0
+l:lại	92	0	-92	0
+l:lạm	-58	0	58	0
+l:lẫn	29	0	-29	0
+l:lập	-149	177	-28	0
+l:lịch	34	-94	19	41
+l:lớp	81	32	-49	-63
+l:lục	32	0	0	-32
+l:lửa	32	0	-32	0
+l:ma	-80	0	80	0
+l:ma101	61	-30	-31	0
+l:ma102	61	-61	0	0
+l:mai	189	-67	-63	-60
+l:mang	-29	59	-30	0
+l:mat240	32	0	-32	0
+l:may	-30	59	-30	0
+l:minh	86	0	-86	0
+l:mmt	32	0	-32	0
+l:mon	-110	172	-31	-31
+l:muốn	32	0	0	-32
+l:mà	113	0	-113	0
+l:máy	-62	62	-32	32
+l:mã	32	30	-32	-30
+l:mình	327	-96	-135	-96
+l:mò	78	0	-78	0
+l:mô	-2	-63	96	-30
+l:môn	-204	330	-95	-32
+l:mạng	-23	30	-6	0
+l:mảng	-63	0	63	0
+l:mất	105	-32	-79	6
+l:mấy	125	0	-63	-62
+l:mẫu	-45	-19	64	0
+l:mẹ	32	0	-32	0
+l:mỏi	62	-32	-30	0
+l:mốt	30	0	-30	0
+l:mới	86	0	-86	0
+l:mờ	25	0	-25	0
+l:nao	119	-31	-30	-58
+l:nay	216	0	-32	-184
+l:ngan	-86	0	86	0
+l:nghe	-37	0	37	0
+l:nghiên	-62	0	62	0
+l:nghệ	-95	125	-30	0
+l:nghỉ	-92	0	92	0
+l:ngoài	29	0	-29	0
+l:ngoại	-44	0	44	0
+l:nguyên	70	-19	64	-115
+l:ngày	30	-126	-128	224
+l:ngân	31	0	-31	0
+l:ngăn	-63	-61	124	0
+l:người	-55	0	55	0
+l:ngắn	-51	-30	82	0
+l:ngủ	29	0	-29	0
+l:nha	32	0	0	-32
+l:nhat	0	0	-32	32
+l:nho	31	0	-31	0
+l:nháp	-132	-1	134	0
+l:nhân	-154	154	0	0
+l:nhóm	91	-31	-60	0
+l:nhưng	28	0	-28	0
+l:nhất	60	-30	-29	0
+l:nhầm	30	0	-30	0
+l:nhập	-95	155	-60	0
+l:nhật	28	0	-28	0
+l:nhắc	94	-62	-32	0
+l:nhị	-61	0	61	0
+l:nhớ	121	-63	-58	0
+l:những	94	-32	-63	0
+l:nmlt	100	-32	-68	0
+l:no	31	-31	0	0
+l:nop	29	0	-29	0
+l:nt111	125	-93	0	-32
+l:nào	252	-157	-157	62
+l:này	57	0	-57	0
+l:nâng	-126	158	-32	0
+l:nè	98	0	-35	-63
+l:nên	63	0	-63	0
+l:nói	18	0	-18	0
+l:năm	27	0	-58	32
+l:nơ	-72	0	72	0
+l:nướng	29	0	-29	0
+l:nối	60	0	-28	-32
+l:nốt	60	0	-60	0
+l:nộp	69	-151	0	83
+l:nợ	31	0	-31	0
+l:nữa	63	0	-63	0
+l:online	32	-32	0	0
+l:oop	31	0	-31	0
+l:pass	57	-26	-32	0
+l:ph102	30	0	-30	0
+l:phai	29	0	-29	0
+l:phan	-31	0	-30	61
+l:phong	30	0	-30	0
+l:phát	-58	0	58	0
+l:phân	-226	27	231	-31
+l:phép	-60	-25	116	-32
+l:phí	57	0	-31	-25
+l:phòng	-130	-31	161	0
+l:phúc	32	-32	0	0
+l:phải	190	-31	-159	0
+l:phần	-386	-94	482	-2
+l:phẩm	-84	0	84	0
+l:pttkht	-3	0	-29	32
+l:qua	127	0	-63	-64
+l:quan	-34	-54	88	0
+l:quay	30	0	-30	0
+l:quy	-138	-32	170	0
+l:quyết	-31	0	31	0
+l:quyền	-55	0	55	0
+l:quê	31	0	-31	0
+l:quên	126	-32	-95	0
+l:quản	-135	80	55	0
+l:quốc	-84	0	84	0
+l:r	32	0	-32	0
+l:ra	29	0	-29	0
+l:rac	-28	0	-32	59
+l:riêng	27	0	-27	0
+l:roi	-32	94	-32	-31
+l:rảnh	61	-31	-30	0
+l:rồi	146	0	-88	-58
+l:rời	-61	61	0	0
+l:sang	30	-88	-30	88
+l:sao	123	0	-123	0
+l:sau	59	-94	-32	67
+l:se211	31	0	-31	0
+l:se301	32	-32	0	0
+l:sequence	-63	0	95	-31
+l:sinh	-1	0	1	0
+l:slide	-81	-30	112	0
+l:slot	59	0	-59	0
+l:so	-29	60	-31	0
+l:stack	24	0	-24	0
+l:suốt	31	0	-31	0
+l:sách	27	0	2	-29
+l:sáng	-90	0	0	90
+l:sáu	-31	-32	0	63
+l:sâu	25	0	-25	0
+l:sót	29	-29	0	0
+l:sơ	-95	0	95	0
+l:sản	-84	0	84	0
+l:sắp	27	-32	4	0
+l:số	-5	82	-78	0
+l:sớm	21	0	-21	0
+l:sở	-115	25	90	0
+l:sửa	29	0	0	-29
+l:t	104	0	-72	-32
+l:t2	29	-29	0	0
+l:t7	0	-21	0	21
+l:ta1	31	-31	0	0
+l:tan	32	0	-32	0
+l:tay	32	-32	0	0
+l:tcp	-30	-56	86	0
+l:te	-51	51	0	0
+l:thay	90	0	-58	-32
+l:the	29	0	-29	0
+l:them	10	0	-10	0
+l:theo	-58	0	121	-63
+l:thi	-227	74	71	82
+l:thiết	-140	71	70	0
+l:thiếu	32	0	-32	0
+l:thiệt	31	0	-31	0
+l:thoại	29	0	-29	0
+l:thu	-241	0	-63	304
+l:thuyết	38	-42	4	0
+l:thuê	52	0	-52	0
+l:thuật	30	-62	0	32
+l:thuộc	0	32	0	-32
+l:thành	31	0	-31	0
+l:tháng	-84	0	-31	114
+l:thôi	32	-32	0	0
+l:thông	95	0	-95	0
+l:thư	-105	-26	130	0
+l:thất	-85	0	85	0
+l:thầy	54	0	-54	0
+l:thằng	21	0	0	-21
+l:thẻ	82	0	-82	0
+l:thể	-93	0	93	0
+l:thị	-62	0	62	0
+l:thống	28	-28	0	0
+l:thời	63	0	-63	0
+l:thủ	-60	0	60	0
+l:thứ	-283	0	-58	342
+l:thức	-30	-119	86	63
+l:thừa	-60	0	60	0
+l:thử	-2	0	2	0
+l:thực	-29	-31	60	0
+l:tich	0	31	-31	0
+l:tin	-228	-2	262	-32
+l:tinh	56	-32	-25	0
+l:tiên	32	0	-32	0
+l:tiến	-61	-63	124	0
+l:tiếng	63	-31	0	-32
+l:tiết	-26	-22	157	-109
+l:tiện	47	0	-47	0
+l:tk	-32	61	-29	0
+l:toan	-32	94	-32	-31
+l:toàn	-61	92	-32	0
+l:toán	-61	61	0	0
+l:tra	44	0	-44	0
+l:trang	-245	-32	277	0
+l:trinh	-32	32	0	0
+l:triết	-60	60	0	0
+l:trong	65	0	-122	57
+l:truy	-124	0	124	0
+l:trình	-92	102	-9	0
+l:trí	-92	92	0	0
+l:trùng	32	0	0	-32
+l:trúc	-32	86	-54	0
+l:trước	0	-32	-27	59
+l:trường	29	0	-29	0
+l:trả	31	0	-31	0
+l:trận	61	0	-31	-30
+l:trị	-61	173	-82	-30
+l:trọng	-31	0	31	0
+l:trợ	-78	0	78	0
+l:ttnt	17	0	-17	0
+l:tu	29	0	0	-29
+l:tuan	-125	0	-30	155
+l:tui	135	0	-135	0
+l:tuyen	-61	0	61	0
+l:tuyến	-126	75	79	-27
+l:tuyển	-62	0	62	0
+l:tuần	-286	0	88	198
+l:tuệ	-92	92	0	0
+l:tài	120	-57	-63	0
+l:tên	155	0	-92	-63
+l:tìm	67	-63	28	-32
+l:tích	-114	84	30	0
+l:tín	52	-32	-20	0
+l:tính	113	-63	-50	0
+l:túc	-54	0	54	0
+l:tư	-45	0	-32	77
+l:tương	-96	0	96	0
+l:tường	-93	-31	123	0
+l:tạo	25	0	-25	0
+l:tả	-109	0	109	0
+l:tập	-59	28	59	-28
+l:tắt	60	-28	-32	0
+l:tế	-95	95	0	0
+l:tệp	32	0	0	-32
+l:tốc	-31	0	31	0
+l:tối	-157	0	-64	221
+l:tốt	82	-32	-50	0
+l:tổng	-23	-31	54	0
+l:tớ	125	-62	-63	0
+l:tới	61	0	-61	0
+l:tục	-60	0	60	0
+l:từ	29	0	-123	94
+l:từng	-120	0	120	0
+l:tự	21	0	-21	0
+l:va	21	0	-53	32
+l:van	-32	0	32	0
+l:vi	-144	174	-30	0
+l:video	31	-31	0	0
+l:viên	25	0	-25	0
+l:viết	5	0	-5	0
+l:việc	116	0	-85	-31
+l:vlđc	0	61	-32	-29
+l:và	-274	188	118	-32
+l:vào	-94	-12	0	106
+l:vòng	-41	-31	73	0
+l:vô	56	-29	-28	0
+l:văn	-123	0	123	0
+l:văng	29	0	-29	0
+l:vĩ	-127	157	-29	0
+l:vướng	3	0	-3	0
+l:vấn	-122	0	122	0
+l:vẫn	95	-64	-31	0
+l:vật	-64	95	-31	0
+l:vậy	80	-16	-32	-32
+l:về	-363	-19	393	-11
+l:với	29	-29	-61	61
+l:vụ	-60	0	60	0
+l:vừa	31	0	-31	0
+l:web	63	-31	-32	0
+l:website	-90	0	90	0
+l:wifi	108	-26	-82	0
+l:xe	51	0	-51	0
+l:xem	285	-32	-189	-64
+l:xin	30	-26	-4	0
+l:xoay	28	0	-28	0
+l:xong	93	-32	-61	0
+l:xu	-63	0	63	0
+l:xá	31	0	-31	0
+l:xíu	124	0	-93	-31
+l:xếp	29	-30	33	-32
+l:xử	-36	-29	66	0
+l:yêu	95	0	-64	-31
+l:zx807	29	-29	0	0
+l:zx870	32	-32	0	0
+l:á	32	0	-32	0
+l:án	-90	0	90	0
+l:áp	30	0	-30	0
+l:âm	-18	0	18	0
+l:ê	96	-32	-85	21
+l:ôn	63	0	0	-63
+l:đa	-28	0	28	0
+l:đang	124	-32	-92	0
+l:đi	61	-94	33	0
+l:điều	-172	153	49	-31
+l:điểm	5	-31	27	0
+l:điện	-95	-31	126	0
+l:đo	-155	-31	187	0
+l:đà	117	-117	0	0
+l:đào	56	-31	-25	0
+l:đâu	62	-62	0	0
+l:đã	159	-32	-64	-64
+l:đêm	-29	0	0	29
+l:đòi	30	0	-30	0
+l:đón	32	0	-32	0
+l:đóng	88	-32	-57	0
+l:đúng	59	0	-27	-32
+l:đăng	-14	-62	144	-68
+l:đơn	-28	0	28	0
+l:đường	-51	-30	82	0
+l:được	221	-72	-117	-32
+l:đại	-159	178	-20	0
+l:đạo	-95	-18	113	0
+l:đầu	95	-32	-63	0
+l:đặc	-72	0	72	0
+l:đặt	32	-32	0	0
+l:đến	-134	-91	194	31
+l:đề	-133	-92	225	0
+l:để	94	0	-62	-32
+l:đệ	-32	0	32	0
+l:định	16	-61	46	0
+l:đọc	-60	-18	78	0
+l:đỏ	31	0	-31	0
+l:đối	-155	130	51	-26
+l:đồ	-129	0	221	-92
+l:đồng	-63	0	63	0
+l:đổi	-201	0	201	0
+l:độ	-63	-29	92	0
+l:động	-81	0	81	0
+l:đợi	-61	0	61	0
+l:đợt	31	0	-31	0
+l:đủ	20	0	-20	0
+l:ơi	92	-1	-91	0
+l:ưu	-29	0	29	0
+l:ảnh	88	-31	-57	0
+l:ở	62	-32	-30	0
+l:ủa	93	-32	-93	32
+n:0 vậy	58	0	0	-58
+n:01 11	0	-32	0	32
+n:02 $	-32	0	0	32
+n:02 12	0	-32	0	32
+n:02 có	0	0	-32	32
+n:04 thi	0	-30	0	30
+n:07 giúp	0	0	-32	32
+n:07 vậy	0	0	-32	32
+n:0h ngày	0	-29	-32	61
+n:1 chưa	0	25	-25	0
+n:1 hạn	0	32	-32	0
+n:1 mình	0	3	29	-32
+n:1 phần	0	32	-32	0
+n:1 trong	0	32	0	-32
+n:1 và	-32	32	0	0
+n:10 12	0	0	-32	32
+n:10 8	0	-31	0	31
+n:10 cua	0	0	32	-32
+n:11 bên	0	-32	32	0
+n:11 có	0	-32	0	32
+n:11 mình	0	-32	0	32
+n:12 có	0	-32	0	32
+n:12 giờ	0	-32	0	32
+n:12 sang	0	0	62	-62
+n:12 ạ	0	0	-32	32
+n:13 bắt	0	0	32	-32
+n:13 nt111	0	-30	30	0
+n:14 7	0	0	-32	32
+n:15 7	0	0	-32	32
+n:15 nhỉ	0	0	32	-32
+n:16 07	0	0	-32	32
+n:16 tuần	0	0	31	-31
+n:17h k	0	-94	0	94
+n:19 04	0	-30	0	30
+n:2 bắt	0	31	-31	0
+n:2 ca	0	31	-31	0
+n:2 lẫn	0	-32	32	0
+n:2 ngày	0	61	0	-61
+n:2 nào	-64	64	0	0
+n:2 sáng	0	-32	32	0
+n:2 tối	0	0	32	-32
+n:20 11	0	-32	0	32
+n:23 02	-32	0	0	32
+n:23h59 à	0	-69	0	69
+n:29 11	-32	0	0	32
+n:3 hạn	-32	0	32	0
+n:3 ngày	0	0	-32	32
+n:3 trong	0	0	32	-32
+n:3 tìm	0	0	32	-32
+n:4 bắt	-32	0	32	0
+n:4 giờ	0	0	-32	32
+n:4 it201	0	-25	25	0
+n:4 ngày	0	-32	32	0
+n:5 môn	-32	0	32	0
+n:5 vào	0	-12	12	0
+n:6 giúp	0	0	32	-32
+n:6h sáng	0	-63	0	63
+n:7 là	0	0	-32	32
+n:7 đúng	0	0	-32	32
+n:8 có	0	-31	0	31
+n:9 giờ	0	0	-32	32
+n:9 ko	0	0	19	-19
+n:a môn	103	-43	-61	0
+n:a101 thi	0	60	0	-60
+n:ad ơi	64	-32	0	-32
+n:ai302 học	-32	32	0	0
+n:an toàn	0	32	-32	0
+n:anh $	63	-63	0	0
+n:anh 1	0	32	-32	0
+n:anh 2	-32	32	0	0
+n:app sang	30	0	-30	0
+n:at mạng	0	43	-43	0
+n:ba có	-31	0	0	31
+n:ba tuần	-32	0	0	32
+n:bai nao	30	0	-30	0
+n:bai truy	10	0	-10	0
+n:bao lâu	32	0	-32	0
+n:bao nhiêu	32	0	0	-32
+n:bay nop	-61	0	-31	92
+n:ben nmlt	41	0	-41	0
+n:biết bên	31	0	-31	0
+n:biết còn	32	0	0	-32
+n:biểu tuần	63	0	-63	0
+n:bu k	32	0	-32	0
+n:bua nay	-31	0	0	31
+n:buýt ko	32	0	-32	0
+n:buổi chiều	-94	-12	0	106
+n:buổi học	32	0	-32	0
+n:buổi nào	20	0	-20	0
+n:buổi thực	31	0	-31	0
+n:bài at	32	-32	0	0
+n:bài lab	32	0	-32	0
+n:bài nghiên	29	0	-29	0
+n:bài nào	64	0	-64	0
+n:bài phép	32	0	0	-32
+n:bài se211	31	0	-31	0
+n:bài thi	32	-32	0	0
+n:bài trùng	32	0	0	-32
+n:bài vật	32	-32	0	0
+n:bán cơm	30	0	-30	0
+n:bán sách	-90	0	90	0
+n:báo qua	32	0	-32	0
+n:báo thức	32	-32	0	0
+n:báo tối	31	0	-31	0
+n:báo về	32	0	-32	0
+n:báo đỏ	31	0	-31	0
+n:bây $	31	0	-31	0
+n:bên cs102	62	-32	-30	0
+n:bên cs202	32	0	-32	0
+n:bên cơ	48	0	-48	0
+n:bình thường	32	0	-32	0
+n:bù ko	30	0	-30	0
+n:bù môn	-29	0	29	0
+n:bù tra	21	0	-21	0
+n:bù từ	-61	0	61	0
+n:băm bên	-50	0	50	0
+n:bạn $	29	-29	0	0
+n:bạn nói	21	0	0	-21
+n:bạn ơi	32	0	0	-32
+n:bản không	-123	0	123	0
+n:bản nháp	93	0	-93	0
+n:bản tin	57	0	-57	0
+n:bảng băm	-25	0	25	0
+n:bảo tối	21	0	-21	0
+n:bảy tuần	-32	0	0	32
+n:bấm vô	28	0	-28	0
+n:bắt đầu	95	-32	-63	0
+n:bị mờ	25	0	-25	0
+n:bị văng	29	0	-29	0
+n:bỏ sót	29	-29	0	0
+n:bộ nhớ	-64	-32	96	0
+n:bộ tiến	-63	0	63	0
+n:bộ định	-32	0	32	0
+n:bữa nay	-41	0	0	41
+n:bữa nào	56	-32	-25	0
+n:bữa thực	12	0	0	-12
+n:ca may	31	0	-31	0
+n:ca nào	82	-30	-52	0
+n:ca thi	31	0	-31	0
+n:cao $	-31	31	0	0
+n:cao hôm	-32	32	0	0
+n:cao mình	-32	32	0	0
+n:cao phần	0	32	-32	0
+n:cao với	-32	32	0	0
+n:chay ko	30	0	-30	0
+n:check giúp	32	0	-32	0
+n:chia mạng	-88	0	88	0
+n:chia nhau	13	0	-13	0
+n:chieu nay	0	-31	0	31
+n:chiều nay	0	0	-28	28
+n:chiều nên	0	0	-32	32
+n:chiều qua	-25	0	-32	57
+n:chiều sâu	-58	0	121	-63
+n:chiều ấy	0	0	95	-95
+n:cho minh	32	0	-32	0
+n:cho phép	31	0	-31	0
+n:cho xin	32	0	0	-32
+n:chu nhat	-32	0	-32	64
+n:chu nop	-31	0	31	0
+n:chua $	31	0	-31	0
+n:chung với	28	0	-28	0
+n:chuoi ben	-63	0	63	0
+n:chuyển app	30	0	-30	0
+n:chuẩn hóa	-112	0	112	0
+n:chuỗi dùm	-21	0	21	0
+n:chuỗi môn	0	-29	29	0
+n:chuỗi nào	-30	0	30	0
+n:chính thức	31	0	-31	0
+n:chưa gửi	25	0	-25	0
+n:chưa nộp	32	0	-32	0
+n:chưa ta	32	0	0	-32
+n:chưa vậy	32	-32	0	0
+n:chẳng biết	31	0	-31	0
+n:chỉ tốt	52	-32	-20	0
+n:chụp vở	63	-31	-31	0
+n:chủ nhật	-30	0	0	30
+n:chủ t	-30	0	30	0
+n:chủ đến	-31	0	31	0
+n:chữ ma	31	0	-31	0
+n:class diagram	-46	0	46	0
+n:cn mà	-61	0	-32	93
+n:cnpm hạn	-31	31	0	0
+n:cnpm nào	0	30	-30	0
+n:cnpm đăng	0	8	-8	0
+n:co giãn	-63	-29	92	0
+n:co hoc	32	0	-32	0
+n:co so	-54	85	-31	0
+n:coi giùm	32	0	-32	0
+n:coi t	32	0	0	-32
+n:coi thu	31	0	-31	0
+n:coi thử	29	0	-29	0
+n:con bài	-62	0	62	0
+n:con chưa	-29	0	29	0
+n:con có	-58	0	58	0
+n:con hom	-63	0	63	0
+n:con nhỉ	-31	0	31	0
+n:con thieu	68	0	-68	0
+n:con trỏ	-63	0	63	0
+n:cpu ấy	0	-52	52	0
+n:cs101 là	0	32	0	-32
+n:cs101 nào	-32	32	0	0
+n:cs102 it201	0	32	-32	0
+n:cs102 kéo	0	30	-30	0
+n:cs201 còn	-32	32	0	0
+n:cs202 hong	0	32	-32	0
+n:csdl co	-116	146	0	-30
+n:csdl mai	0	30	0	-30
+n:ctdl hay	-62	62	0	0
+n:ctdl và	0	62	-30	-32
+n:ctdlgt lúc	0	32	0	-32
+n:ctdlgt phần	0	31	-31	0
+n:ctdlgt đã	0	29	-29	0
+n:ctdlgt ấy	-29	29	0	0
+n:cu the	29	0	-29	0
+n:cua oop	31	0	-31	0
+n:cung cầu	-95	-32	127	0
+n:cuoi tuan	-91	0	0	91
+n:cuối chưa	31	0	0	-31
+n:cuối hôm	78	0	0	-78
+n:cuối kỳ	63	0	0	-63
+n:cuối tuần	-31	0	0	31
+n:các buổi	32	0	-32	0
+n:các bài	64	-64	0	0
+n:các ca	31	0	-31	0
+n:các môn	15	0	-15	0
+n:cái báo	32	-32	0	0
+n:cái gấp	21	0	-21	0
+n:cái thuộc	32	0	0	-32
+n:cáo môn	29	0	-29	0
+n:cáo đo	30	0	-30	0
+n:cây nhị	-29	0	29	0
+n:cây quyết	-31	0	31	0
+n:còn bao	32	0	-32	0
+n:còn báo	31	0	-31	0
+n:còn kịp	32	0	-32	0
+n:còn mấy	32	0	0	-32
+n:còn mở	63	-32	-31	0
+n:còn nợ	31	0	-31	0
+n:còn phải	32	0	-32	0
+n:có chữ	31	0	-31	0
+n:có hai	32	0	0	-32
+n:có học	32	0	0	-32
+n:có it211	29	-29	0	0
+n:có kiểm	32	0	-32	0
+n:có mỗi	32	-32	0	0
+n:có thi	32	0	-32	0
+n:có tên	31	0	-31	0
+n:có đổi	30	0	-30	0
+n:cô có	32	0	-32	0
+n:công chưa	31	0	-31	0
+n:công nghệ	0	30	-30	0
+n:cũng có	32	0	-32	0
+n:cơ sở	-109	76	33	0
+n:cơm chay	30	0	-30	0
+n:cương 1	-32	32	0	0
+n:cương 2	-63	95	-31	0
+n:cương còn	-32	32	0	0
+n:cương eng404	60	-60	0	0
+n:cả bên	-61	0	61	0
+n:cả giúp	-12	0	12	0
+n:cả hai	62	0	-62	0
+n:cả ngày	-32	0	32	0
+n:cả trong	-31	0	31	0
+n:cả đến	-6	0	6	0
+n:cảm ơn	31	0	0	-31
+n:cấp lại	25	0	-25	0
+n:cấu hình	-49	0	49	0
+n:cấu trúc	-32	32	0	0
+n:cần mang	61	-31	-30	0
+n:cần nộp	27	0	-27	0
+n:cần ưu	32	0	-32	0
+n:cầu bài	10	0	-10	0
+n:cầu có	-32	0	32	0
+n:cầu của	182	0	-151	-31
+n:cầu gửi	63	0	-63	0
+n:cầu lab	29	0	-29	0
+n:cầu môn	-121	0	121	0
+n:cầu nào	-32	0	32	0
+n:cầu nộp	32	0	-32	0
+n:cầu vậy	-162	0	162	0
+n:cầu đăng	-31	-29	60	0
+n:cậu có	32	0	0	-32
+n:cổng chưa	57	-32	-25	0
+n:cụm k	-32	-32	64	0
+n:của an	32	0	-32	0
+n:của cs102	32	0	-32	0
+n:của cầu	-57	-29	86	0
+n:của môn	61	0	-61	0
+n:cứ xoay	28	0	-28	0
+n:cứu t	28	0	0	-28
+n:cứu thị	-62	0	62	0
+n:dang ky	-61	0	61	0
+n:dao động	-23	0	23	0
+n:dap k	31	0	-31	0
+n:dc chua	31	0	-31	0
+n:deadline queue	28	0	-28	0
+n:demo không	30	0	-30	0
+n:di động	-90	0	90	0
+n:diagram bắt	0	0	31	-31
+n:diagram lúc	-15	0	15	0
+n:diagram nào	-92	0	92	0
+n:diem giua	32	0	-32	0
+n:dieu hanh	-42	72	-30	0
+n:diện di	-90	0	90	0
+n:diện trống	59	0	-59	0
+n:doc minh	23	0	-23	0
+n:doi lich	-61	0	61	0
+n:du lieu	-29	60	-31	0
+n:duyệt đồ	-13	0	13	0
+n:dài mấy	31	-31	0	0
+n:dãy số	-89	0	89	0
+n:dùm cái	32	0	-32	0
+n:dùm lịch	32	0	0	-32
+n:dùm thông	32	0	-32	0
+n:dùng à	-55	0	55	0
+n:dư thẻ	56	-29	-27	0
+n:dạng gì	29	0	-29	0
+n:dạo này	31	0	0	-31
+n:dạy tiết	32	0	-32	0
+n:dẫn nộp	31	0	-31	0
+n:dặn làm	32	0	-32	0
+n:dời chưa	26	0	-26	0
+n:dở hạn	62	-30	-32	0
+n:dữ liệu	-147	111	36	0
+n:em hỏi	32	-32	0	0
+n:em lúc	32	0	-32	0
+n:em tí	64	-32	-32	0
+n:en101 đi	0	32	-32	0
+n:file ghi	29	0	-29	0
+n:file gì	32	-32	0	0
+n:firewall ca	-47	0	47	0
+n:firewall nay	-30	0	30	0
+n:firewall ngày	-46	-31	77	0
+n:firewall đến	-29	0	29	0
+n:gap khong	30	0	-30	0
+n:gdtc1 ạ	-30	30	0	0
+n:ghi âm	29	0	-29	0
+n:gi doc	23	0	-23	0
+n:gia tốc	-31	0	31	0
+n:giai tich	-29	60	-31	0
+n:giao diện	-30	0	30	0
+n:giao them	10	0	-10	0
+n:giao thức	-61	0	61	0
+n:gio nop	31	0	0	-31
+n:giua ky	32	0	-32	0
+n:giá cả	-99	0	99	0
+n:giãn của	-31	-29	60	0
+n:giùm cái	32	-32	0	0
+n:giùm nha	32	0	0	-32
+n:giùm thứ	32	0	-32	0
+n:giùm tin	32	0	0	-32
+n:giúp em	64	-32	-32	0
+n:giúp tui	63	0	-63	0
+n:giải thuật	-64	64	0	0
+n:giảng $	-47	0	47	0
+n:giảng nào	-30	0	30	0
+n:giỏ hàng	-85	0	85	0
+n:giới hạn	-59	0	59	0
+n:giờ chiều	0	0	-32	32
+n:giờ chưa	30	0	-30	0
+n:giờ jp202	30	0	0	-30
+n:giờ kiểm	31	0	-31	0
+n:giờ ko	-49	0	-32	81
+n:giờ nha	32	0	-32	0
+n:giờ nhỉ	30	0	0	-30
+n:giờ trưa	-32	-32	0	64
+n:giờ đến	-62	0	0	62
+n:giữa tuần	-57	0	0	57
+n:gpa nếu	61	-32	-29	0
+n:gt2 ngày	0	31	0	-31
+n:gui dc	31	0	-31	0
+n:gì cho	32	-32	0	0
+n:gì vậy	92	0	-92	0
+n:gì về	28	0	-28	0
+n:gói gọn	32	-32	0	0
+n:gấp $	21	0	-21	0
+n:gấp gấp	21	0	-21	0
+n:gộp giúp	32	0	-32	0
+n:gửi chiều	32	-32	0	0
+n:gửi gì	63	0	-63	0
+n:gửi nhóm	31	0	-31	0
+n:gửi video	31	-31	0	0
+n:h để	32	0	-32	0
+n:hai bài	32	0	0	-32
+n:hai chiều	-63	0	63	0
+n:hai chua	-28	0	-32	59
+n:hai lẫn	-79	0	0	79
+n:hai trong	113	0	0	-113
+n:hai với	30	0	-30	0
+n:hai đến	-32	0	0	32
+n:han cu	29	0	-29	0
+n:hanh o	-42	72	-30	0
+n:hay hệ	31	-31	0	0
+n:hay hồi	32	0	-32	0
+n:hay zip	30	0	-30	0
+n:hay zx870	29	-29	0	0
+n:he dieu	-42	72	-30	0
+n:hem $	27	0	-27	0
+n:het gio	31	0	0	-31
+n:hiểu $	-85	0	85	0
+n:hiểu tiếng	-89	-18	107	0
+n:hoc bu	32	0	-32	0
+n:hoc co	80	-50	-31	0
+n:hoc cs101	26	-26	0	0
+n:hoc cua	-111	0	111	0
+n:hoc may	-91	121	0	-31
+n:hoc ngan	30	0	-30	0
+n:hoc phan	-61	0	61	0
+n:hoc va	53	0	-53	0
+n:hoi quy	-32	0	32	0
+n:hom nay	-32	0	0	32
+n:hom qua	-63	0	0	63
+n:homepage $	-31	0	31	0
+n:homepage còn	-30	0	30	0
+n:homepage nào	-49	0	49	0
+n:hong $	32	0	-32	0
+n:hoài cho	28	0	-28	0
+n:hoàn học	29	0	-29	0
+n:hoãn thi	-61	0	61	0
+n:hàm còn	-31	0	31	0
+n:hàm hàm	-32	0	32	0
+n:hàm hợp	-32	0	32	0
+n:hàm lúc	-32	0	32	0
+n:hàm nào	0	-18	18	0
+n:hàng của	-85	0	85	0
+n:hàng nào	31	0	-31	0
+n:hàng đợi	-32	0	32	0
+n:hành $	-27	27	0	0
+n:hành chia	30	0	-30	0
+n:hành nay	-32	32	0	0
+n:hành ngày	0	31	0	-31
+n:hành nào	62	-31	-31	0
+n:hành nâng	-32	64	-32	0
+n:hành đo	31	0	-31	0
+n:hình bộ	-32	0	32	0
+n:hình ko	26	0	-26	0
+n:hình môn	-28	0	28	0
+n:hình như	31	0	-31	0
+n:hình osi	0	-63	63	0
+n:hình thực	-62	0	62	0
+n:hòa lớp	-81	0	81	0
+n:hóa quan	-82	0	82	0
+n:hôm nay	-32	0	0	32
+n:hôm nào	120	0	0	-120
+n:hôm qua	-64	0	0	64
+n:hông $	31	0	-31	0
+n:hđh k	0	32	-32	0
+n:hđh mình	0	32	-32	0
+n:hướng dẫn	31	0	-31	0
+n:hướng đối	-63	114	-51	0
+n:hạn chiều	122	-62	-60	0
+n:hạn dãy	-144	0	144	0
+n:hạn hôm	61	0	-61	0
+n:hạn mai	32	-32	0	0
+n:hạn nay	51	0	0	-51
+n:hạn ngày	28	0	-28	0
+n:hạn sáng	32	0	-32	0
+n:hạn trong	22	0	-22	0
+n:hạn tối	60	0	-60	0
+n:hạng mình	32	0	0	-32
+n:hả $	32	-32	0	0
+n:hả bây	31	0	-31	0
+n:hả trời	32	0	-32	0
+n:hết hạn	32	0	-32	0
+n:hệ ko	-91	-26	116	0
+n:hệ quản	-30	70	-41	0
+n:hệ thống	38	16	-55	0
+n:hệ á	-54	-28	82	0
+n:hệ điều	0	32	-32	0
+n:học $	3	0	-3	0
+n:học bên	-64	0	64	0
+n:học bù	-58	0	58	0
+n:học ctdl	32	0	0	-32
+n:học có	32	-32	0	0
+n:học firewall	3	0	-3	0
+n:học hôm	-18	0	18	0
+n:học join	30	0	-30	0
+n:học kế	28	-28	0	0
+n:học lab	22	0	-22	0
+n:học lúc	57	0	-26	-31
+n:học lẫn	29	0	-29	0
+n:học ma101	12	-12	0	0
+n:học mmt	32	0	-32	0
+n:học mác	-60	60	0	0
+n:học máy	0	31	-31	0
+n:học môn	-57	-31	88	0
+n:học mấy	32	0	-32	0
+n:học nay	-51	0	51	0
+n:học ngày	-32	0	32	0
+n:học nhập	31	0	-31	0
+n:học nào	-93	0	93	0
+n:học phí	-1	0	1	0
+n:học phần	-137	0	169	-32
+n:học se201	31	-31	0	0
+n:học sáng	-29	0	29	0
+n:học sơ	22	0	-22	0
+n:học thiết	32	0	-32	0
+n:học thiệt	57	0	-57	0
+n:học trang	55	0	-55	0
+n:học trí	29	0	-29	0
+n:học tuần	-60	0	60	0
+n:học tường	28	0	-28	0
+n:học tối	-25	0	25	0
+n:học vĩ	28	0	-28	0
+n:học xử	43	0	-43	0
+n:học đạo	49	0	-49	0
+n:học để	21	0	-21	0
+n:hỏi sáng	32	0	-32	0
+n:hỏi xíu	63	0	-32	-31
+n:hồi quy	-95	-32	127	0
+n:hồi sáng	-60	0	-28	89
+n:hộ cái	21	0	-21	0
+n:hộ mình	94	-32	-62	0
+n:hợp cho	-63	0	63	0
+n:hủy học	-32	-32	95	-32
+n:ip chưa	-30	-56	86	0
+n:it201 chưa	0	32	0	-32
+n:it201 hệ	0	28	0	-28
+n:it201 với	0	32	-32	0
+n:it211 đúng	-11	11	0	0
+n:it301 nào	-32	32	0	0
+n:j thi	31	0	-31	0
+n:join bắt	0	-13	13	0
+n:join môn	0	-32	32	0
+n:join nào	0	-30	30	0
+n:join đã	0	-27	27	0
+n:jp202 trả	0	30	0	-30
+n:k bạn	29	-29	0	0
+n:k means	0	-64	64	0
+n:k mn	29	0	-29	0
+n:k ta	32	0	-32	0
+n:khi nào	95	-32	-63	0
+n:khong $	30	0	-30	0
+n:khác không	32	0	0	-32
+n:khách thứ	19	0	-19	0
+n:khóa biểu	63	0	-63	0
+n:khóa trước	32	-32	0	0
+n:không có	31	0	-31	0
+n:không nhỉ	31	0	-31	0
+n:không vậy	4	0	-4	0
+n:không ạ	32	0	0	-32
+n:khúc nào	61	-31	-30	0
+n:khảo bài	32	-32	0	0
+n:kinh te	-51	51	0	0
+n:kinh tế	-91	91	0	0
+n:kiếm có	-61	0	61	0
+n:kiếm theo	-121	-31	152	0
+n:kiểm thử	-28	0	28	0
+n:kiểm tra	94	0	-94	0
+n:ko $	32	0	-32	0
+n:ko ta	32	0	-32	0
+n:ko ạ	26	-26	0	0
+n:kt009 có	0	30	0	-30
+n:ktx hôm	-23	-30	53	0
+n:ktx nào	0	-61	61	0
+n:ktx tối	0	-29	29	0
+n:ky hoc	-61	0	61	0
+n:kèm hình	26	0	-26	0
+n:kéo mỏi	62	-32	-30	0
+n:ký fin208	28	0	-28	0
+n:ký hôm	-30	0	30	0
+n:ký học	-19	0	19	0
+n:ký mai	0	-32	32	0
+n:ký môn	-61	0	61	0
+n:ký túc	39	0	-39	0
+n:kế cơ	-51	-135	186	0
+n:kế hệ	-32	87	-55	0
+n:kế thừa	-32	-28	60	0
+n:kế web	-58	119	-62	0
+n:kết luận	91	0	-91	0
+n:kết oop	61	-31	-30	0
+n:kết đã	-114	0	114	0
+n:kết đơn	-59	0	59	0
+n:kịp ko	32	0	-32	0
+n:kỳ tìm	30	0	-30	0
+n:la may	29	0	-29	0
+n:la toi	25	0	-25	0
+n:lab 1	0	-29	29	0
+n:lab 10	-32	0	32	0
+n:lab 11	0	-32	32	0
+n:lab 12	0	0	32	-32
+n:lab 13	0	-62	62	0
+n:lab 2	0	-63	63	0
+n:lab 3	-32	0	64	-32
+n:lab 4	0	-57	57	0
+n:lab 5	0	-12	12	0
+n:lab 6	-32	0	32	0
+n:lab 7	-32	0	32	0
+n:lab 8	-32	0	32	0
+n:lab 9	0	-19	19	0
+n:lap trinh	-55	55	0	0
+n:law104 nên	0	32	0	-32
+n:len phong	30	0	0	-30
+n:len truong	29	0	-29	0
+n:lich hoc	-81	0	81	0
+n:lich thi	84	0	-84	0
+n:lieu ngay	-29	60	-31	0
+n:linear regression	-64	0	64	0
+n:link hay	30	0	-30	0
+n:link đề	32	0	-32	0
+n:liên kết	-153	0	153	0
+n:liên quan	143	0	-143	0
+n:liệu $	-109	-190	299	0
+n:liệu còn	0	29	-29	0
+n:liệu hôm	0	37	-37	0
+n:liệu hạn	0	25	-25	0
+n:liệu không	-29	29	0	0
+n:liệu nay	0	11	-11	0
+n:liệu nào	32	28	-60	0
+n:liệu phần	56	-25	-31	0
+n:liệu sáng	0	19	-19	0
+n:liệu và	-32	44	-12	0
+n:liệu yêu	0	32	-32	0
+n:liệu đã	-32	74	-42	0
+n:logistic hay	-93	0	93	0
+n:lop minh	32	0	-32	0
+n:loại văn	-62	0	62	0
+n:ltweb yêu	0	31	-31	0
+n:lumus $	48	-16	-32	0
+n:lumus ơi	32	0	-32	0
+n:luyện nghe	-93	0	93	0
+n:luyện nói	-18	0	18	0
+n:luyện viết	-80	0	80	0
+n:luôn bên	29	0	-29	0
+n:luận coi	29	0	-29	0
+n:ly chuoi	-63	0	63	0
+n:là bao	32	0	0	-32
+n:là nháp	64	-64	0	0
+n:làm $	32	0	0	-32
+n:làm chuẩn	32	0	-32	0
+n:làm nốt	29	0	-29	0
+n:làm việc	25	0	-25	0
+n:làm xong	32	0	-32	0
+n:lâu nữa	32	0	-32	0
+n:lên chưa	32	0	-32	0
+n:lên tuần	31	0	-31	0
+n:lúc 4	32	0	-32	0
+n:lúc nào	75	0	-43	-32
+n:lý bao	95	0	-95	0
+n:lý bộ	-32	-32	64	0
+n:lý chuỗi	-51	-29	80	0
+n:lý sinh	0	-32	32	0
+n:lý thuyết	87	0	-87	0
+n:lý thư	-30	0	30	0
+n:lý tệp	-81	0	81	0
+n:lý đại	-64	95	-31	0
+n:lũy không	28	0	-28	0
+n:lưu của	29	0	-29	0
+n:lưu nháp	32	-32	0	0
+n:lưu trữ	-60	0	60	0
+n:lại bài	64	0	-32	-32
+n:lại giùm	-29	0	29	0
+n:lại hôm	-17	0	17	0
+n:lại môn	-32	0	32	0
+n:lại sao	25	0	-25	0
+n:lại thông	31	0	-31	0
+n:lại tối	-32	0	32	0
+n:lại yêu	59	0	-59	0
+n:lại đăng	-32	0	32	0
+n:lại ạ	-30	0	30	0
+n:lạm phát	-88	0	88	0
+n:lẫn lịch	29	0	-29	0
+n:lẫn thứ	57	0	0	-57
+n:lập lịch	0	-30	30	0
+n:lập trình	-64	111	-47	0
+n:lặp nào	-41	-31	73	0
+n:lệ không	-44	0	44	0
+n:lịch cpu	-22	-30	52	0
+n:lịch cả	60	0	-60	0
+n:lịch học	-19	0	19	0
+n:lịch thi	5	0	26	-31
+n:lịch thứ	32	0	0	-32
+n:lịch từ	32	-32	0	0
+n:lọc các	32	-32	0	0
+n:lớp cs101	32	0	0	-32
+n:lớp cs202	29	-29	0	0
+n:lớp có	-26	0	26	0
+n:lớp gộp	47	0	-47	0
+n:lớp hình	32	0	-32	0
+n:lớp học	30	0	-30	0
+n:lớp lúc	-11	0	11	0
+n:lớp mai	0	0	31	-31
+n:lớp mkt205	29	0	-29	0
+n:lớp mình	-32	0	32	0
+n:lớp nay	-31	0	31	0
+n:lớp nhỉ	-30	0	30	0
+n:lớp nào	-83	0	83	0
+n:lớp ph102	31	0	-31	0
+n:lớp qua	56	0	-56	0
+n:lớp ta1	31	-31	0	0
+n:lớp và	-29	-12	41	0
+n:lục dùm	32	0	0	-32
+n:lửa của	-31	-31	62	0
+n:lửa hạn	-29	0	29	0
+n:lửa đã	-32	0	32	0
+n:ma han	60	0	-60	0
+n:ma trận	-109	0	109	0
+n:ma101 nào	-23	23	0	0
+n:ma101 đăng	0	31	-31	0
+n:mai $	-30	0	0	30
+n:mai còn	-32	0	0	32
+n:mai có	0	0	-32	32
+n:mai thi	-32	0	0	32
+n:mai đi	0	-32	0	32
+n:mail đi	32	0	-32	0
+n:mang may	-59	59	0	0
+n:mang theo	61	-31	-30	0
+n:may bai	31	-31	0	0
+n:may gio	29	0	-29	0
+n:may hoc	30	0	-30	0
+n:may k	-91	121	0	-31
+n:may tinh	-59	59	0	0
+n:means có	-64	0	64	0
+n:med507 sáng	0	28	0	-28
+n:minh co	32	0	-32	0
+n:minh nghe	23	0	-23	0
+n:ml chưa	0	22	-22	0
+n:ml đã	0	31	-31	0
+n:mmt nào	-32	32	0	0
+n:mmt và	0	32	-32	0
+n:mo chua	-51	51	0	0
+n:muốn biết	32	0	0	-32
+n:mà cũng	32	0	-32	0
+n:mà nghe	21	0	-21	0
+n:mà quên	32	0	-32	0
+n:máy chiều	-32	32	0	0
+n:máy có	-63	63	0	0
+n:máy lúc	28	-28	0	0
+n:máy phần	0	31	-31	0
+n:máy tính	-62	62	0	0
+n:mã kt009	72	0	-72	0
+n:mã môn	30	0	-30	0
+n:mình học	32	0	0	-32
+n:mình quên	32	-32	0	0
+n:mình đã	95	0	-64	-32
+n:mình đề	32	-32	0	0
+n:mò từng	47	0	-47	0
+n:mô $	-31	31	0	0
+n:mô có	-30	30	0	0
+n:mô hình	0	-63	63	0
+n:mô không	-32	32	0	0
+n:mô ngày	-32	32	0	0
+n:mô nào	-32	32	0	0
+n:mô phần	-32	61	-29	0
+n:mô và	-32	62	-30	0
+n:môn ai302	32	-32	0	0
+n:môn cấu	30	-30	0	0
+n:môn giải	12	-12	0	0
+n:môn gt1	31	0	-31	0
+n:môn hđh	32	-32	0	0
+n:môn hệ	23	0	-23	0
+n:môn học	-74	0	74	0
+n:môn it201	32	0	0	-32
+n:môn kinh	31	0	-31	0
+n:môn lập	-95	123	-28	0
+n:môn ma101	31	0	-31	0
+n:môn ma102	32	0	-32	0
+n:môn nmlt	29	-29	0	0
+n:môn ph102	30	0	-30	0
+n:môn vlđc	31	-31	0	0
+n:mạng con	-58	0	58	0
+n:mạng hạn	-11	11	0	0
+n:mạng ký	37	0	-37	0
+n:mạng nào	-59	59	0	0
+n:mạng nơ	-72	0	72	0
+n:mạng phần	0	32	-32	0
+n:mạng suốt	57	0	-31	-26
+n:mạng thứ	-32	32	0	0
+n:mạng tối	0	32	-32	0
+n:mảng hai	-32	0	32	0
+n:mất buổi	20	0	-20	0
+n:mất các	32	-32	0	0
+n:mất mạng	57	0	-31	-26
+n:mất nay	32	0	-32	0
+n:mấy giờ	63	-32	-32	0
+n:mấy h	32	0	-32	0
+n:mấy phút	31	-31	0	0
+n:mấy tiếng	32	0	0	-32
+n:mẫu tương	-73	-19	92	0
+n:mẹ đón	32	0	-32	0
+n:mềm chưa	-32	32	0	0
+n:mềm không	0	31	-31	0
+n:mềm nay	0	30	0	-30
+n:mềm nào	-32	32	0	0
+n:mềm sáng	0	30	-30	0
+n:mềm đăng	0	31	-31	0
+n:mỏi tay	62	-32	-30	0
+n:mốt mới	-28	0	0	28
+n:mỗi anh	32	-32	0	0
+n:mới không	31	0	-31	0
+n:mới đăng	31	0	0	-31
+n:mờ ảnh	25	0	-25	0
+n:mở hong	32	-32	0	0
+n:mở lại	31	0	0	-31
+n:nam t	-63	0	0	63
+n:nao gap	30	0	-30	0
+n:nay chưa	-32	0	0	32
+n:nay còn	-32	0	0	32
+n:nay cần	-32	0	0	32
+n:nay gồm	-29	0	0	29
+n:nay lop	0	0	-32	32
+n:nay ta	-32	0	0	32
+n:nay thi	0	0	-32	32
+n:nay đi	-29	0	0	29
+n:ngan xep	-86	0	86	0
+n:ngay 6	0	0	-31	31
+n:ngay mai	-64	0	0	64
+n:nghe bảo	49	0	-49	0
+n:nghe hiểu	-85	0	85	0
+n:nghe hôm	-32	0	32	0
+n:nghe môn	-32	0	32	0
+n:nghe voi	54	0	-54	0
+n:nghe yêu	-31	0	31	0
+n:nghe đang	-29	0	29	0
+n:nghi ha	32	-32	0	0
+n:nghiên cứu	-62	0	62	0
+n:nghiệp chưa	-3	-32	35	0
+n:nghệ phần	-32	62	-30	0
+n:nghỉ học	-140	0	140	0
+n:nghỉ mất	20	0	-20	0
+n:nghỉ ngày	27	0	0	-27
+n:ngoài luôn	29	0	-29	0
+n:ngoại lệ	-32	0	32	0
+n:nguyên mẫu	-124	0	124	0
+n:nguyên ngày	57	-30	-27	0
+n:nguyên yêu	59	0	-59	0
+n:ngày $	-30	0	0	30
+n:ngày 15	0	0	-32	32
+n:ngày 19	0	-30	0	30
+n:ngày 20	0	-32	0	32
+n:ngày giúp	-27	0	0	27
+n:ngày hay	115	0	0	-115
+n:ngày tới	0	0	-32	32
+n:ngày đâu	-32	0	0	32
+n:ngân hàng	31	0	-31	0
+n:ngăn xếp	-63	-61	124	0
+n:người dùng	-55	0	55	0
+n:ngắn nhất	-51	-30	82	0
+n:ngủ nướng	29	0	-29	0
+n:nha muốn	32	0	0	-32
+n:nhanh mà	-90	0	90	0
+n:nhat nay	-32	0	-32	64
+n:nhau làm	13	0	-13	0
+n:nho coi	31	0	-31	0
+n:nháp $	32	-32	0	0
+n:nháp hạn	91	-32	-59	0
+n:nháp lab	32	0	-32	0
+n:nháp đo	30	0	-30	0
+n:nhân tạo	-92	92	0	0
+n:nhóm lớp	-85	-31	116	0
+n:nhóm tiếng	31	0	-31	0
+n:nhóm tính	89	0	-89	0
+n:như mốt	63	0	-63	0
+n:nhưng bấm	28	0	-28	0
+n:nhất đăng	-51	-30	82	0
+n:nhầm mã	30	0	-30	0
+n:nhận chưa	28	-28	0	0
+n:nhập làm	-92	0	92	0
+n:nhập môn	-32	91	-59	0
+n:nhật cổng	-59	0	0	59
+n:nhật gì	28	0	-28	0
+n:nhắc tớ	61	-30	-31	0
+n:nhỉ $	106	0	-106	0
+n:nhị phân	-61	0	61	0
+n:nhớ có	55	0	-55	0
+n:nhớ hạn	0	-32	32	0
+n:nhớ ngày	-32	0	32	0
+n:nhớ thầy	-31	0	31	0
+n:nhớ tên	32	-32	0	0
+n:nhớ đến	-30	0	30	0
+n:những tiết	63	0	-63	0
+n:nmlt con	-64	132	-68	0
+n:nmlt còn	-92	92	0	0
+n:no may	31	-31	0	0
+n:nop link	30	0	-30	0
+n:nt101 chiều	-32	32	0	0
+n:nt101 có	0	31	0	-31
+n:nt111 chiều	0	9	0	-9
+n:nt111 giùm	0	32	0	-32
+n:nào khóa	32	-32	0	0
+n:nào nay	31	0	0	-31
+n:nào ngày	64	0	-32	-32
+n:nào nhỉ	94	0	-94	0
+n:nào nữa	31	0	-31	0
+n:nào thế	32	0	-32	0
+n:nào trước	32	0	-32	0
+n:nào vẫn	32	-32	0	0
+n:này $	-63	0	0	63
+n:này có	56	0	0	-56
+n:này dc	0	-21	0	21
+n:này học	0	0	-32	32
+n:này nhỉ	-31	0	0	31
+n:nâng cao	-126	157	-32	0
+n:nè lịch	31	0	0	-31
+n:nè mình	32	0	0	-32
+n:nè nay	30	0	0	-30
+n:nè ngày	31	0	0	-31
+n:nên chẳng	31	0	-31	0
+n:nên coi	32	0	-32	0
+n:nói bên	-18	0	18	0
+n:nói mai	52	0	-32	-21
+n:nói trong	18	0	-18	0
+n:năm này	0	0	-32	32
+n:năm đúng	-31	0	-27	58
+n:nơ ron	-72	0	72	0
+n:nướng k	29	0	-29	0
+n:nẵng có	117	-117	0	0
+n:nếu môn	60	0	-60	0
+n:nối chưa	-29	0	29	0
+n:nối môn	0	0	32	-32
+n:nối với	-62	-25	87	0
+n:nốt phần	60	0	-60	0
+n:nội chưa	-84	0	84	0
+n:nộp bài	32	0	0	-32
+n:nộp còn	63	-32	-32	0
+n:nộp giúp	32	0	0	-32
+n:nộp ngày	64	0	-64	0
+n:nộp những	32	0	-32	0
+n:nộp ảnh	31	0	-31	0
+n:nợ bài	31	0	-31	0
+n:nữa hông	31	0	-31	0
+n:nữa hết	32	0	-32	0
+n:online bữa	32	-32	0	0
+n:oop bao	0	30	-30	0
+n:oop gui	-88	119	-31	0
+n:osi nộp	0	-63	63	0
+n:pass wifi	26	-26	0	0
+n:ph101 và	-32	32	0	0
+n:ph102 đến	0	30	-30	0
+n:phai len	29	0	-29	0
+n:phan tuan	-31	0	61	-30
+n:phát và	-58	0	58	0
+n:phân cụm	-64	0	64	0
+n:phân hạn	-31	0	31	0
+n:phân loại	-31	0	31	0
+n:phân lớp	0	0	31	-31
+n:phân tìm	-61	0	61	0
+n:phân tích	0	55	-55	0
+n:phân từng	-21	-28	49	0
+n:phép nối	-121	-25	178	-32
+n:phép nộp	31	0	-31	0
+n:phí hôm	-28	0	28	0
+n:phí không	29	0	-29	0
+n:phí nay	-3	0	3	0
+n:phí nhỉ	-30	0	30	0
+n:phí qua	57	0	-31	-25
+n:phòng học	-60	0	60	0
+n:phòng nào	62	-32	-30	0
+n:phòng thi	-118	0	118	0
+n:phòng tự	52	0	-52	0
+n:phòng đào	25	0	-25	0
+n:phúc khảo	32	-32	0	0
+n:phải gửi	31	-31	0	0
+n:phải nộp	32	0	-32	0
+n:phải xử	23	0	0	-23
+n:phải đón	32	0	-32	0
+n:phần bảng	32	0	-32	0
+n:phần class	29	0	-29	0
+n:phần firewall	31	-31	0	0
+n:phần giao	27	0	-27	0
+n:phần hồi	66	0	-66	0
+n:phần hủy	28	0	-28	0
+n:phần kết	60	0	-60	0
+n:phần lab	61	0	-61	0
+n:phần mã	-60	0	60	0
+n:phần môn	0	-32	32	0
+n:phần mềm	-95	125	-30	0
+n:phần nhỉ	-54	0	54	0
+n:phần nào	-30	0	30	0
+n:phần phân	17	0	-17	0
+n:phần quản	31	0	-31	0
+n:phần stack	31	0	-31	0
+n:phần sơ	31	0	-31	0
+n:phần thế	-19	0	19	0
+n:phần trang	32	-32	0	0
+n:phần với	-166	0	166	0
+n:phần đo	31	-31	0	0
+n:phần đăng	32	0	-32	0
+n:phần định	61	-61	0	0
+n:phẩm quốc	-84	0	84	0
+n:ppt được	63	-63	0	0
+n:pttkht phần	0	29	-29	0
+n:pttkht tối	-32	32	0	0
+n:qtkd301 tối	0	30	0	-30
+n:qua $	-95	0	0	95
+n:qua cô	-32	0	0	32
+n:qua hay	-26	0	0	26
+n:qua ko	-31	0	0	31
+n:qua law104	32	0	0	-32
+n:qua mail	62	0	-32	-30
+n:qua mình	-60	0	0	60
+n:qua ngân	57	0	-31	-25
+n:qua sáng	152	0	0	-152
+n:qua t	-29	0	0	29
+n:qua thế	0	0	-32	32
+n:qua tuần	120	0	0	-120
+n:qua í	-25	0	0	25
+n:qua đâu	32	0	0	-32
+n:quan hệ	-144	-54	198	0
+n:quan tới	53	0	-53	0
+n:quan đến	152	-32	-120	0
+n:queue chưa	-30	0	30	0
+n:queue hôm	-30	0	30	0
+n:queue môn	-31	0	31	0
+n:queue nào	-27	0	27	0
+n:quy bên	-32	0	32	0
+n:quy logistic	-63	0	63	0
+n:quy tuyen	-32	0	32	0
+n:quy tuyến	-32	-32	63	0
+n:quy định	50	0	-50	0
+n:quyết định	-31	0	31	0
+n:quá $	32	-32	0	0
+n:quê lên	31	0	-31	0
+n:quên mất	32	-32	0	0
+n:quên nộp	32	0	-32	0
+n:quản lý	-94	-64	157	0
+n:quản trị	-62	133	-71	0
+n:quốc nội	-84	0	84	0
+n:r mà	32	0	-32	0
+n:ra còn	31	-31	0	0
+n:ra ngoài	29	0	-29	0
+n:rac thu	-32	94	-32	-31
+n:regression môn	-32	0	32	0
+n:regression đến	-32	0	32	0
+n:riêng hay	32	0	-32	0
+n:roi di	-31	0	-30	61
+n:roi rac	-32	94	-32	-31
+n:ron của	-72	0	72	0
+n:rạc email	-61	61	0	0
+n:rảnh khúc	30	0	-30	0
+n:rồi $	30	-30	0	0
+n:rồi coi	-29	0	0	29
+n:rồi mất	-31	0	-31	62
+n:rồi sao	63	0	-63	0
+n:rồi thế	32	-32	0	0
+n:rồi xin	25	0	-25	0
+n:rời rạc	-61	61	0	0
+n:sang mai	-29	0	0	29
+n:sang t4	-60	-28	0	88
+n:sang thứ	89	0	-30	-60
+n:sang tiếng	30	0	-30	0
+n:sao abc123	31	-31	0	0
+n:sao chuyển	30	0	-30	0
+n:sao vẫn	31	0	-31	0
+n:sau 17h	89	-31	0	-58
+n:sau 9	92	0	-32	-60
+n:sau co	-31	0	0	31
+n:sau có	-53	0	-31	83
+n:sau khi	29	0	0	-29
+n:sau len	-25	0	-32	57
+n:sau ngoài	-32	0	0	32
+n:sau thi	-32	0	0	32
+n:sau trống	-32	0	0	32
+n:scholarship hôm	-28	0	28	0
+n:scholarship nay	0	0	11	-11
+n:scholarship trong	-28	0	28	0
+n:se211 phần	0	31	-31	0
+n:sequence diagram	-32	0	63	-31
+n:sinh ta	-31	0	31	0
+n:sinh trong	-28	0	28	0
+n:sinh viên	30	-32	2	0
+n:slide đường	30	-30	0	0
+n:slot đăng	28	0	-28	0
+n:so du	-54	85	-31	0
+n:so giờ	30	0	-30	0
+n:stack môn	-32	0	32	0
+n:stack nào	-27	0	27	0
+n:stack đã	-32	0	32	0
+n:suốt nên	31	0	-31	0
+n:sách các	31	0	-31	0
+n:sách kìa	28	0	-28	0
+n:sách liên	-59	0	59	0
+n:sách tới	-90	0	90	0
+n:sáng nay	-32	0	0	32
+n:sáu gói	-32	0	0	32
+n:sáu thầy	-32	0	0	32
+n:sâu bữa	-90	0	121	-31
+n:sót k	29	-29	0	0
+n:sơ đồ	-94	0	94	0
+n:sản phẩm	-84	0	84	0
+n:sắp xếp	-60	0	60	0
+n:sắp đóng	56	0	-56	0
+n:số dư	56	-29	-27	0
+n:số quan	-31	-85	116	0
+n:số thiệt	-89	0	89	0
+n:số tuyến	0	105	-105	0
+n:sớm mai	-32	0	0	32
+n:sớm mà	79	0	-79	0
+n:sở dữ	-138	48	90	0
+n:sở nào	139	-68	-71	0
+n:sửa sau	29	0	0	-29
+n:t có	95	0	-63	-32
+n:t2 có	0	-29	0	29
+n:t3 có	0	-63	0	63
+n:t4 voi	0	-88	0	88
+n:t5 tui	0	-58	0	58
+n:t7 này	0	-51	0	51
+n:ta $	95	0	-63	-32
+n:tay quá	62	-32	-30	0
+n:tcp ip	-30	-56	86	0
+n:te vi	-51	51	0	0
+n:thay tệp	32	0	0	-32
+n:the la	29	0	-29	0
+n:them bai	10	0	-10	0
+n:theo chiều	-90	-31	121	0
+n:theo gì	30	0	-30	0
+n:theo nhóm	32	0	-32	0
+n:thi anh	31	-31	0	0
+n:thi cuối	32	0	-32	0
+n:thi cần	61	-31	-30	0
+n:thi của	-60	0	60	0
+n:thi firewall	24	0	-24	0
+n:thi gi	23	0	-23	0
+n:thi giới	31	0	-31	0
+n:thi hả	32	0	-32	0
+n:thi hộ	21	0	-21	0
+n:thi it201	54	-32	-23	0
+n:thi linear	29	0	-29	0
+n:thi lại	-193	0	193	0
+n:thi môn	-87	0	87	0
+n:thi ngăn	30	0	-30	0
+n:thi nt111	30	-30	0	0
+n:thi nào	1	0	-1	0
+n:thi phân	31	0	0	-31
+n:thi quản	26	0	-26	0
+n:thi tháng	31	0	-31	0
+n:thi thế	-49	0	49	0
+n:thi toan	32	0	-32	0
+n:thi van	31	0	-31	0
+n:thi đi	29	0	-29	0
+n:thi đăng	-31	0	31	0
+n:thieu gi	10	0	-10	0
+n:thiết kế	-142	72	70	0
+n:thiếu tài	32	0	-32	0
+n:thiệt hả	62	0	-62	0
+n:thiệt k	57	0	-57	0
+n:thoại xong	60	0	-60	0
+n:thu bay	-61	0	-31	92
+n:thu hai	-28	0	-32	59
+n:thu lab	31	0	-31	0
+n:thu nam	-32	0	0	32
+n:thu sau	-57	0	0	57
+n:thu tu	-32	0	0	32
+n:thuyết hay	58	0	-58	0
+n:thuyết trình	17	-42	26	0
+n:thuê phòng	31	0	-31	0
+n:thuật hạn	-64	64	0	0
+n:thuật nào	-32	32	0	0
+n:thuộc nt111	32	0	0	-32
+n:thành công	31	0	-31	0
+n:tháng này	-62	0	0	62
+n:tháng sau	-53	0	-31	83
+n:thôi hả	32	-32	0	0
+n:thông báo	95	0	-95	0
+n:thư viện	10	-26	16	0
+n:thư xin	-55	0	55	0
+n:thường xem	32	0	-32	0
+n:thất nghiệp	-58	0	58	0
+n:thầy để	28	0	-28	0
+n:thằng bạn	21	0	0	-21
+n:thẻ xe	27	0	-27	0
+n:thế $	83	-32	-52	0
+n:thể liên	-93	0	93	0
+n:thị chưa	-44	0	44	0
+n:thị trường	-62	0	62	0
+n:thống bắt	-32	32	0	0
+n:thống hạn	-26	26	0	0
+n:thống nay	-32	32	0	0
+n:thống nhận	102	-102	0	0
+n:thống nào	-31	31	0	0
+n:thống sáng	-31	31	0	0
+n:thống đang	-29	29	0	0
+n:thời khóa	63	0	-63	0
+n:thủ tục	-29	0	29	0
+n:thứ hai	60	0	0	-60
+n:thứ năm	0	0	-58	58
+n:thức 6h	32	-32	0	0
+n:thức chưa	31	0	-31	0
+n:thức tcp	-61	0	61	0
+n:thừa và	-32	-28	60	0
+n:thử bài	29	0	-29	0
+n:thử tìm	32	-32	0	0
+n:thử đi	31	0	-31	0
+n:thử đơn	-60	0	60	0
+n:thực hành	93	-31	-63	0
+n:thực thể	-93	0	93	0
+n:thực tập	-20	0	31	-12
+n:tich 2	-29	60	-31	0
+n:tin hủy	32	0	0	-32
+n:tin liên	32	-32	0	0
+n:tin nhập	28	0	-28	0
+n:tin đổi	29	0	-29	0
+n:tinh la	-61	0	61	0
+n:tinh nghi	-59	59	0	0
+n:tiên bài	32	0	-32	0
+n:tiên của	-61	0	61	0
+n:tiến trình	-63	-32	95	0
+n:tiếng anh	-2	32	-30	0
+n:tiếng để	32	0	0	-32
+n:tiết join	32	0	-32	0
+n:tiết nào	63	-32	-31	0
+n:tiết sequence	31	0	0	-31
+n:tiết tường	32	0	-32	0
+n:tiết vật	31	0	-31	0
+n:tiện mò	32	0	-32	0
+n:tk web	0	29	-29	0
+n:toan roi	-32	94	-32	-31
+n:toi co	-63	0	0	63
+n:toi mai	-14	0	0	14
+n:toàn mạng	-61	92	-32	0
+n:tra bù	21	0	-21	0
+n:tra lịch	21	0	-21	0
+n:tra phần	62	-30	-32	0
+n:tra xem	31	0	-31	0
+n:trang chu	-31	0	31	0
+n:trang chủ	-61	0	61	0
+n:trang đăng	-124	-32	155	0
+n:trinh web	-32	32	0	0
+n:trong danh	23	0	0	-23
+n:trong lớp	50	0	-18	-32
+n:trong ngày	-237	-32	-32	300
+n:trong thời	94	0	-63	-32
+n:trong tên	61	0	-31	-30
+n:trua nay	-31	0	0	31
+n:truong hong	29	0	-29	0
+n:truy van	-63	0	63	0
+n:truy vấn	-61	0	61	0
+n:trên xe	32	0	-32	0
+n:trình cần	-32	32	0	0
+n:trình hướng	-32	83	-51	0
+n:trình lab	95	-12	-83	0
+n:trình làm	-29	0	29	0
+n:trình nhóm	-57	-31	87	0
+n:trình nào	-32	32	0	0
+n:trình phần	0	28	-28	0
+n:trình vào	-32	-32	63	0
+n:trình web	-32	32	0	0
+n:trình đã	0	-32	32	0
+n:trí tuệ	-32	32	0	0
+n:trùng tên	61	0	-30	-32
+n:trúc dữ	-64	117	-54	0
+n:trước 12	57	-32	0	-25
+n:trước bên	-32	0	0	32
+n:trước thứ	-60	0	-27	87
+n:trường có	-31	0	31	0
+n:trường lớp	-62	0	62	0
+n:trưởng bảo	32	0	-32	0
+n:trận trong	-109	0	109	0
+n:trị csdl	-30	30	0	0
+n:trị cơ	-43	114	-71	0
+n:trọng trường	-31	0	31	0
+n:trỏ sáng	-63	0	63	0
+n:trống ca	29	0	0	-29
+n:trời $	32	0	-32	0
+n:trở chiều	0	-31	31	0
+n:trở mình	-32	0	32	0
+n:trở môn	-32	0	32	0
+n:trợ giảng	-30	0	30	0
+n:trữ cần	-60	0	60	0
+n:ttnt nào	0	25	-25	0
+n:ttnt phần	0	17	-17	0
+n:tu va	-32	0	0	32
+n:tuan roi	-31	0	-30	61
+n:tuan sau	-31	0	0	31
+n:tuan toi	-63	0	0	63
+n:tui bài	32	0	-32	0
+n:tui có	32	0	0	-32
+n:tui tiết	32	0	-32	0
+n:tuyen tinh	-32	0	32	0
+n:tuyến ca	0	-30	30	0
+n:tuyến của	-32	0	32	0
+n:tuyến ngày	0	-31	31	0
+n:tuyến thi	-29	0	29	0
+n:tuyến tính	-95	105	-10	0
+n:tuyển trợ	-30	0	30	0
+n:tuần qua	-31	0	0	31
+n:tuần rồi	0	0	-31	31
+n:tuần tự	0	0	92	-92
+n:tuệ nhân	-92	92	0	0
+n:tài liệu	60	-28	-32	0
+n:tác có	-96	0	96	0
+n:tên của	31	0	-31	0
+n:tên lab	32	0	0	-32
+n:tên mình	32	-32	0	0
+n:tên môn	31	0	-31	0
+n:tên trong	31	0	-31	0
+n:tìm bản	30	0	-30	0
+n:tìm hộ	62	-32	-30	0
+n:tìm kiếm	-182	-31	213	0
+n:tìm lịch	30	0	-30	0
+n:tìm thông	63	0	-63	0
+n:tìm thử	31	0	-31	0
+n:tìm đúng	32	0	0	-32
+n:tí $	64	-32	-32	0
+n:tích 1	-31	57	-25	0
+n:tích lũy	28	0	-28	0
+n:tích phân	-52	-28	81	0
+n:tích thiết	-32	87	-55	0
+n:tích yêu	-29	0	29	0
+n:tín chỉ	20	0	-20	0
+n:tính $	-156	137	20	0
+n:tính còn	-30	30	0	0
+n:tính giúp	22	-22	0	0
+n:tính một	60	0	-60	0
+n:tính nay	0	0	27	-27
+n:tính nào	-32	0	32	0
+n:tính thuê	31	0	-31	0
+n:tính đi	19	0	-19	0
+n:tôi chỉ	30	0	0	-30
+n:túc xá	3	0	-3	0
+n:tư có	-32	0	0	32
+n:tư không	-32	0	0	32
+n:tư tới	-32	0	0	32
+n:tương tác	-45	-19	64	0
+n:tường lửa	-93	-31	123	0
+n:tượng $	-31	50	-19	0
+n:tượng khi	0	32	-32	0
+n:tượng mai	0	26	0	-26
+n:tượng nộp	-61	-41	102	0
+n:tượng đang	-31	31	0	0
+n:tượng đã	-32	32	0	0
+n:tạo biến	-62	62	0	0
+n:tạo hạn	-31	31	0	0
+n:tạo làm	56	-31	-25	0
+n:tạo ngày	-29	29	0	0
+n:tạo nào	-32	32	0	0
+n:tả yêu	-72	0	72	0
+n:tập nào	74	0	-74	0
+n:tập sinh	-59	0	59	0
+n:tế vi	-32	32	0	0
+n:tế vĩ	-64	64	0	0
+n:tệp có	-49	0	49	0
+n:tệp hạn	-32	0	32	0
+n:tệp khác	32	0	0	-32
+n:tốc trọng	-31	0	31	0
+n:tối 14	0	0	-32	32
+n:tối hôm	-32	0	0	32
+n:tối mai	-32	0	0	32
+n:tối nay	-64	0	-32	96
+n:tốt nghiệp	52	-32	-20	0
+n:tổng kết	61	-31	-30	0
+n:tổng sản	-52	0	52	0
+n:tớ có	31	0	0	-31
+n:tớ với	94	-62	-32	0
+n:tới cần	0	0	-32	32
+n:tới giá	53	0	-53	0
+n:tới mấy	63	0	-32	-31
+n:tới t	-45	0	-32	77
+n:tới thi	-32	0	0	32
+n:tới vòng	55	0	-26	-29
+n:tới với	-30	0	0	30
+n:tục lưu	-60	0	60	0
+n:từ giờ	-62	0	0	62
+n:từ lớp	30	0	-30	0
+n:từ quê	31	0	-31	0
+n:từ thứ	-73	0	0	73
+n:từ tối	32	0	-32	0
+n:từ điện	60	0	-60	0
+n:từng lớp	78	0	-78	0
+n:từng phần	-82	-28	111	0
+n:tự coi	32	0	0	-32
+n:tự học	52	0	-52	0
+n:tự môn	0	0	63	-63
+n:tự phải	-27	0	27	0
+n:tự đang	0	0	29	-29
+n:va lich	53	0	-53	0
+n:va thu	29	0	0	-29
+n:van con	-63	0	63	0
+n:van dap	54	0	-54	0
+n:vi mo	-51	51	0	0
+n:vi mô	-32	62	-30	0
+n:video dài	31	-31	0	0
+n:viên bị	55	0	-55	0
+n:viên có	-88	0	88	0
+n:viết báo	30	0	-30	0
+n:viết bắt	-18	0	18	0
+n:viết ngày	-32	0	32	0
+n:viết sáng	-30	0	30	0
+n:viết thư	-30	0	30	0
+n:viết tối	-31	0	31	0
+n:việc giới	-85	0	85	0
+n:việc tới	25	0	-25	0
+n:viện $	48	-26	-22	0
+n:viện bên	-30	0	30	0
+n:viện hôm	-30	0	30	0
+n:viện nha	-7	0	7	0
+n:viện vậy	-32	0	32	0
+n:vlđc 1	0	32	-32	0
+n:và at	32	0	-32	0
+n:và cs101	32	-32	0	0
+n:và ctdlgt	32	0	0	-32
+n:và cấu	24	-24	0	0
+n:và giải	-122	122	0	0
+n:và hệ	104	-92	-12	0
+n:và it302	32	-32	0	0
+n:và lập	59	-59	0	0
+n:và mạng	64	-64	0	0
+n:và nhập	31	-31	0	0
+n:và phân	32	-32	0	0
+n:và thất	-58	0	58	0
+n:và đa	-60	0	60	0
+n:và đối	-102	0	102	0
+n:vào buổi	41	-12	0	-29
+n:vào tuần	58	0	-58	0
+n:vòng báo	26	0	-26	0
+n:vòng lặp	-32	-31	63	0
+n:vô cứ	28	0	-28	0
+n:văn bản	-94	0	94	0
+n:văng ra	29	0	-29	0
+n:vĩ mô	-127	157	-29	0
+n:vướng lịch	3	0	-3	0
+n:vấn con	-61	0	61	0
+n:vẫn còn	31	0	-31	0
+n:vẫn học	32	0	-32	0
+n:vẫn là	64	-64	0	0
+n:vật lý	-32	63	-31	0
+n:vậy $	30	0	-30	0
+n:vậy lumus	32	0	-32	0
+n:vậy ạ	61	0	-29	-32
+n:về lịch	28	0	-28	0
+n:về ngăn	31	0	-31	0
+n:về sớm	21	0	-21	0
+n:về tuyển	32	0	-32	0
+n:về đăng	29	0	-29	0
+n:về đổi	31	0	-31	0
+n:về độ	32	0	-32	0
+n:vị với	-28	0	28	0
+n:với $	30	0	-30	0
+n:với còn	32	0	-32	0
+n:với nay	32	-32	0	0
+n:với ngày	30	-30	0	0
+n:với nha	31	0	0	-31
+n:với truy	28	0	-28	0
+n:vở ko	63	-31	-31	0
+n:vừa từ	31	0	-31	0
+n:web $	-25	25	0	0
+n:web ca	-31	31	0	0
+n:web chưa	0	29	-29	0
+n:web có	-27	27	0	0
+n:web em	0	30	-30	0
+n:web ngày	-32	32	0	0
+n:web nua	-32	32	0	0
+n:web tối	-32	32	0	0
+n:web tới	0	32	-32	0
+n:web vậy	-32	32	0	0
+n:website bán	-90	0	90	0
+n:wifi thư	57	-26	-32	0
+n:xe buýt	27	0	-27	0
+n:xe khách	19	0	-19	0
+n:xem các	64	-32	-32	0
+n:xem giùm	32	0	0	-32
+n:xem lại	64	0	-64	0
+n:xem đã	31	0	-31	0
+n:xep ha	-86	0	86	0
+n:xin cấp	25	0	-25	0
+n:xin link	32	0	-32	0
+n:xin pass	26	-26	0	0
+n:xin việc	-55	0	55	0
+n:xoay hoài	28	0	-28	0
+n:xong bị	29	0	-29	0
+n:xong r	32	0	-32	0
+n:xong í	32	0	-32	0
+n:xu ly	-63	0	63	0
+n:xá $	-77	0	77	0
+n:xá có	127	0	-127	0
+n:xá nhỉ	-30	0	30	0
+n:xá sáng	-52	0	52	0
+n:xá đăng	-23	0	23	0
+n:xíu bản	32	0	-32	0
+n:xíu có	29	0	-29	0
+n:xíu tiết	32	0	0	-32
+n:xếp hạng	32	0	0	-32
+n:xếp mình	-31	-31	62	0
+n:xếp môn	0	-30	30	0
+n:xếp nhanh	-60	0	60	0
+n:xếp đến	-32	0	32	0
+n:xử lý	-41	-29	70	0
+n:yêu cầu	58	0	-58	0
+n:zip vay	30	0	-30	0
+n:zz999 có	0	27	0	-27
+n:á cô	60	-28	-32	0
+n:án website	55	0	-55	0
+n:áp giùm	-29	0	29	0
+n:áp nào	-30	0	30	0
+n:áp đã	-32	0	32	0
+n:âm luyện	29	0	-29	0
+n:ê lục	32	0	0	-32
+n:ê nay	30	0	0	-30
+n:ê ngày	31	0	0	-31
+n:ê tìm	31	0	-31	0
+n:đa hình	-60	0	60	0
+n:đang lưu	86	-32	-54	0
+n:đi học	64	-32	-32	0
+n:đi ngắn	-51	-30	82	0
+n:đi xe	19	0	-19	0
+n:điều hành	-32	64	-32	0
+n:điều hòa	-81	0	81	0
+n:điểm nghe	31	0	-31	0
+n:điện thoại	91	0	-91	0
+n:điện trở	-95	-31	126	0
+n:điện áp	-29	0	29	0
+n:đo gia	-31	0	31	0
+n:đo điện	-63	-31	95	0
+n:đà nẵng	63	-63	0	0
+n:đào tạo	56	-31	-25	0
+n:đâu rồi	60	-30	-29	0
+n:đã gửi	52	-32	-20	0
+n:đã nộp	64	0	-32	-32
+n:đòi viết	30	0	-30	0
+n:đón $	32	0	-32	0
+n:đón em	32	0	-32	0
+n:đóng cổng	88	-32	-56	0
+n:đóng học	31	0	-31	0
+n:đúng cái	32	0	0	-32
+n:đúng hem	27	0	-27	0
+n:đăng chiều	30	0	-30	0
+n:đăng hôm	94	0	-64	-30
+n:đăng ký	-101	-32	133	0
+n:đăng nay	72	-32	-12	-28
+n:đăng ngày	79	0	-79	0
+n:đăng nhập	-92	0	92	0
+n:đăng đâu	60	-30	-29	0
+n:đơn của	-59	0	59	0
+n:đơn vị	-60	0	60	0
+n:đường đi	-81	-30	112	0
+n:được hong	31	0	0	-31
+n:được không	32	-32	0	0
+n:được số	27	0	-27	0
+n:đại cương	-64	127	-31	-32
+n:đại số	-31	-37	68	0
+n:đạo hàm	-73	-18	91	0
+n:đầu khi	95	0	-63	-32
+n:đầu tuần	-62	0	0	62
+n:đặc tả	-42	0	42	0
+n:đặt giùm	32	-32	0	0
+n:đến cuối	-62	0	0	62
+n:đến hạn	125	-63	-62	0
+n:đến hệ	30	0	-30	0
+n:đến thứ	-58	0	0	58
+n:đến đăng	27	0	-27	0
+n:đề giỏ	32	0	-32	0
+n:đề lab	32	-32	0	0
+n:để bên	28	0	-28	0
+n:để làm	32	0	0	-32
+n:để mẹ	32	0	-32	0
+n:đệ quy	-32	0	32	0
+n:định cần	-31	0	31	0
+n:định dạng	29	0	-29	0
+n:định nộp	50	0	-50	0
+n:định tuyến	-91	-61	153	0
+n:định về	21	0	-21	0
+n:đọc hiểu	-89	-18	107	0
+n:đọc lạm	121	0	-121	0
+n:đọc nguyên	18	0	-18	0
+n:đỏ ta	31	0	-31	0
+n:đối tượng	-92	73	19	0
+n:đồ lớp	-63	0	63	0
+n:đồ thị	-13	0	13	0
+n:đồ tuần	-32	0	32	0
+n:đồ án	29	0	-29	0
+n:đồng bộ	-63	0	63	0
+n:đổi avatar	28	0	0	-28
+n:đổi giờ	30	0	-30	0
+n:đổi lịch	-57	0	57	0
+n:đổi lớp	56	0	-56	0
+n:đổi nhưng	58	0	-58	0
+n:đổi phòng	-146	0	146	0
+n:độ co	0	-29	29	0
+n:động k	-90	0	90	0
+n:động điều	-54	0	54	0
+n:đợi ngày	-30	0	30	0
+n:đợi ưu	-32	0	32	0
+n:đợt thi	31	0	-31	0
+n:ơi hôm	32	0	0	-32
+n:ơi mai	31	0	-31	0
+n:ơi ngày	32	0	0	-32
+n:ơi tìm	32	0	-32	0
+n:ơi xem	32	-32	0	0
+n:ưu tiên	-29	0	29	0
+n:ạ $	32	0	0	-32
+n:ảnh chụp	31	0	-31	0
+n:ảnh rồi	25	0	-25	0
+n:ấy t	30	0	-30	0
+n:ấy tìm	32	0	-32	0
+n:ở phòng	61	0	-61	0
+n:ủa nay	31	0	0	-31
+n:ủa ngày	32	0	0	-32
+n:ủa xem	32	0	-32	0
+p:02 12	0	-32	0	32
+p:03 riêng	32	0	-32	0
+p:04 thi	30	-30	0	0
+p:04 với	31	0	0	-31
+p:05 07	0	0	-32	32
+p:07 giúp	32	0	-32	0
+p:0h ngày	0	0	-32	32
+p:1 hạn	32	0	-32	0
+p:1 phần	31	-31	0	0
+p:1 đã	32	-32	0	0
+p:10 12	0	0	-32	32
+p:10 8	0	-31	0	31
+p:10 cua	31	0	-31	0
+p:10 vậy	32	0	0	-32
+p:11 bên	62	-32	-30	0
+p:11 mình	32	0	-32	0
+p:12 02	-32	0	0	32
+p:12 giờ	-32	-32	0	64
+p:12 sang	89	0	-30	-60
+p:14 7	0	0	-32	32
+p:14 môn	31	0	-31	0
+p:14 yêu	20	0	-20	0
+p:15 7	0	0	-32	32
+p:15 còn	32	0	-32	0
+p:15 đang	29	0	-29	0
+p:16 07	0	0	-32	32
+p:19 04	0	-30	0	30
+p:2 bắt	31	0	-31	0
+p:2 ca	31	0	-31	0
+p:2 thôi	32	-32	0	0
+p:2 trong	-32	0	0	32
+p:20 11	0	-32	0	32
+p:23 02	0	0	-32	32
+p:29 11	0	-32	0	32
+p:3 ngày	0	0	-32	32
+p:3 tìm	32	0	0	-32
+p:3 yêu	28	0	-28	0
+p:4 bắt	32	-32	0	0
+p:4 giờ	0	0	-32	32
+p:4 it201	0	28	0	-28
+p:5 lúc	32	0	-32	0
+p:5 tối	0	0	-32	32
+p:5 vào	41	-12	0	-29
+p:6 hạn	32	0	-32	0
+p:7 ma	60	0	-60	0
+p:8 sắp	56	0	-56	0
+p:9 giờ	-49	0	-32	81
+p:^ 3	0	0	-32	32
+p:^ ad	64	-32	0	-32
+p:^ ai302	-32	32	0	0
+p:^ bua	-31	0	0	31
+p:^ bạn	32	0	0	-32
+p:^ bản	28	0	-28	0
+p:^ bữa	-29	0	0	29
+p:^ check	32	0	-32	0
+p:^ cho	32	0	0	-32
+p:^ chu	-32	0	-32	64
+p:^ cn	-61	0	-32	93
+p:^ csdl	-116	146	0	-30
+p:^ cuoi	-91	0	0	91
+p:^ cơ	-66	66	0	0
+p:^ cảm	31	0	0	-31
+p:^ cậu	32	0	0	-32
+p:^ cứu	28	0	0	-28
+p:^ dạo	31	0	0	-31
+p:^ giữa	-57	0	0	57
+p:^ hom	-32	0	0	32
+p:^ hình	31	0	-31	0
+p:^ hệ	-30	59	-29	0
+p:^ học	28	-28	0	0
+p:^ hỏi	63	0	-32	-31
+p:^ kinh	-60	60	0	0
+p:^ lab	-32	-30	62	0
+p:^ lumus	32	0	-32	0
+p:^ luyện	-62	0	62	0
+p:^ lịch	26	0	-26	0
+p:^ mai	-32	-32	-32	96
+p:^ mình	32	-32	0	0
+p:^ mạng	37	0	-37	0
+p:^ mới	31	0	0	-31
+p:^ mở	31	0	0	-31
+p:^ ngay	-64	0	0	64
+p:^ nho	31	0	-31	0
+p:^ nhắc	61	-30	-31	0
+p:^ nmlt	-92	92	0	0
+p:^ nt101	0	31	0	-31
+p:^ nt111	0	9	0	-9
+p:^ nè	124	0	0	-124
+p:^ phép	-90	-25	115	0
+p:^ qtkd301	0	30	0	-30
+p:^ sang	-29	0	0	29
+p:^ sao	31	-31	0	0
+p:^ slide	30	-30	0	0
+p:^ t5	0	-58	0	58
+p:^ t7	0	-51	0	51
+p:^ thiết	-59	59	0	0
+p:^ thu	-89	0	0	89
+p:^ thằng	21	0	0	-21
+p:^ trang	-63	0	63	0
+p:^ trua	-31	0	0	31
+p:^ tuan	-94	0	0	94
+p:^ tui	32	0	0	-32
+p:^ tài	28	-28	0	0
+p:^ tìm	62	-32	-30	0
+p:^ tính	22	-22	0	0
+p:^ tôi	30	0	0	-30
+p:^ từ	-62	0	0	62
+p:^ xem	32	0	0	-32
+p:^ xin	26	-26	0	0
+p:^ xếp	32	0	0	-32
+p:^ zz999	0	27	0	-27
+p:^ ê	124	0	-31	-93
+p:^ đóng	31	0	-31	0
+p:^ đầu	-62	0	0	62
+p:^ đặt	32	-32	0	0
+p:^ đồ	29	0	-29	0
+p:^ đổi	28	0	0	-28
+p:^ đợt	31	0	-31	0
+p:^ ủa	94	0	-32	-63
+p:a môn	12	-12	0	0
+p:abc123 không	31	0	-31	0
+p:ad ơi	64	-32	0	-32
+p:ai dạy	32	0	-32	0
+p:ai301 nào	31	0	0	-31
+p:ai301 trong	-32	0	0	32
+p:ai302 đăng	32	-32	0	0
+p:an toàn	-61	92	-32	0
+p:anh 1	-32	96	-32	-32
+p:anh 2	-32	32	0	0
+p:app sang	30	0	-30	0
+p:at mạng	-41	73	-32	0
+p:ba tới	-30	0	0	30
+p:bai nao	30	0	-30	0
+p:bai trang	-31	0	31	0
+p:bai truy	-63	0	63	0
+p:bai xu	-63	0	63	0
+p:bao giờ	30	0	0	-30
+p:bao lâu	32	0	-32	0
+p:bao thu	-61	0	-31	92
+p:ben lap	-55	55	0	0
+p:ben nmlt	-64	132	-68	0
+p:bio312 tháng	-62	0	0	62
+p:biết còn	32	0	0	-32
+p:bu k	32	0	-32	0
+p:buổi học	32	0	-32	0
+p:buổi thực	62	-31	-31	0
+p:bài anh	0	32	-32	0
+p:bài at	0	11	-11	0
+p:bài chưa	57	0	-57	0
+p:bài cnpm	0	30	-30	0
+p:bài con	-63	0	63	0
+p:bài ctdl	0	30	-30	0
+p:bài ctdlgt	0	29	-29	0
+p:bài cung	-64	-32	96	0
+p:bài cây	-61	0	61	0
+p:bài còn	31	0	-31	0
+p:bài có	31	0	-31	0
+p:bài cơ	0	62	-62	0
+p:bài duyệt	-13	0	13	0
+p:bài giao	-61	0	61	0
+p:bài homepage	-30	0	30	0
+p:bài hàng	-32	0	32	0
+p:bài hđh	0	32	-32	0
+p:bài hạn	91	0	-91	0
+p:bài hồi	0	-32	32	0
+p:bài it301	-32	32	0	0
+p:bài join	0	-58	58	0
+p:bài kinh	-32	32	0	0
+p:bài kiểm	-28	0	28	0
+p:bài lab	-32	0	32	0
+p:bài ltweb	0	31	-31	0
+p:bài luyện	-61	0	61	0
+p:bài lớp	-29	-12	41	0
+p:bài ml	0	54	-54	0
+p:bài mmt	-32	32	0	0
+p:bài mô	0	-63	63	0
+p:bài mảng	-32	0	32	0
+p:bài nghiên	-62	0	62	0
+p:bài ngăn	0	-30	30	0
+p:bài nhóm	89	0	-89	0
+p:bài nào	96	-32	-64	0
+p:bài ph101	-32	32	0	0
+p:bài phân	-31	29	2	0
+p:bài phép	0	0	32	-32
+p:bài pttkht	-32	32	0	0
+p:bài quản	-32	0	32	0
+p:bài rồi	63	0	-63	0
+p:bài se211	0	31	-31	0
+p:bài stack	-32	0	32	0
+p:bài sơ	-32	0	32	0
+p:bài thi	54	-32	-23	0
+p:bài thiết	-21	-135	156	0
+p:bài thuyết	-25	-31	56	0
+p:bài thành	31	0	-31	0
+p:bài thủ	-29	0	29	0
+p:bài tk	0	29	-29	0
+p:bài trang	-32	0	32	0
+p:bài truy	-29	0	29	0
+p:bài trùng	61	0	-30	-32
+p:bài ttnt	0	42	-42	0
+p:bài tích	-21	-28	49	0
+p:bài tập	74	0	-74	0
+p:bài tổng	-52	0	52	0
+p:bài vòng	-32	-31	63	0
+p:bài vĩ	0	29	-29	0
+p:bài về	63	0	-63	0
+p:bài xử	0	-29	29	0
+p:bài đo	-32	0	32	0
+p:bài đại	-31	-85	116	0
+p:bài đạo	-31	0	31	0
+p:bài đặc	-42	0	42	0
+p:bài đọc	121	0	-121	0
+p:bán cơm	30	0	-30	0
+p:bán sách	-90	0	90	0
+p:báo cáo	59	0	-59	0
+p:báo liên	30	0	-30	0
+p:báo nghỉ	-140	0	140	0
+p:báo qua	62	0	-32	-30
+p:báo thức	32	-32	0	0
+p:báo tối	-32	0	0	32
+p:báo về	63	0	-63	0
+p:báo đỏ	31	0	-31	0
+p:bên cnpm	-31	31	0	0
+p:bên cs102	0	30	-30	0
+p:bên cs202	0	32	-32	0
+p:bên cơ	97	-48	-48	0
+p:bên nhập	-32	32	0	0
+p:bình thường	32	0	-32	0
+p:bù ko	32	0	-32	0
+p:bù tra	21	0	-21	0
+p:bù từ	30	0	-30	0
+p:băm bên	32	0	-32	0
+p:bạn nói	52	0	-32	-21
+p:bạn ơi	32	0	0	-32
+p:bản cuối	31	0	0	-31
+p:bản lưu	29	0	-29	0
+p:bản nháp	93	0	-93	0
+p:bản tin	57	0	-57	0
+p:bảng băm	-50	0	50	0
+p:bảo vẫn	32	0	-32	0
+p:bấm vô	28	0	-28	0
+p:bắt đầu	95	0	-63	-32
+p:bị mờ	25	0	-25	0
+p:bị văng	29	0	-29	0
+p:bỏ sót	29	-29	0	0
+p:bộ nhớ	-93	-32	125	0
+p:bộ tiến	-63	0	63	0
+p:bộ định	-32	0	32	0
+p:bữa nay	-29	0	0	29
+p:bữa thực	12	0	0	-12
+p:ca thi	63	-31	-32	0
+p:cao phần	32	0	-32	0
+p:check diem	32	0	-32	0
+p:check dùm	32	0	-32	0
+p:check giúp	63	0	-63	0
+p:chia mạng	-58	0	58	0
+p:chia nhau	13	0	-13	0
+p:chiều nên	32	0	-32	0
+p:chiều qua	-85	0	-32	117
+p:chiều sâu	-90	0	121	-31
+p:chiều t2	0	-29	0	29
+p:chiều ấy	30	0	-30	0
+p:cho em	32	-32	0	0
+p:cho nghỉ	27	0	0	-27
+p:cho phép	31	0	-31	0
+p:cho sửa	29	0	0	-29
+p:cho xem	32	0	-32	0
+p:cho xin	32	0	-32	0
+p:chu nhat	-32	0	-32	64
+p:chu nop	30	0	-30	0
+p:chuoi ben	41	0	-41	0
+p:chuyển app	30	0	-30	0
+p:chuẩn hóa	-82	0	82	0
+p:chuỗi môn	29	-29	0	0
+p:chính thức	31	0	-31	0
+p:chưa ta	32	0	0	-32
+p:chưa xong	32	0	-32	0
+p:chẳng biết	31	0	-31	0
+p:chỉ tốt	52	-32	-20	0
+p:chụp vở	63	-31	-31	0
+p:chủ nhật	-59	0	0	59
+p:chữ ma	-109	0	109	0
+p:chữ quản	0	-32	32	0
+p:class diagram	-43	0	43	0
+p:cn mà	32	0	-32	0
+p:cnpm và	32	-32	0	0
+p:co giao	10	0	-10	0
+p:co giãn	-31	-29	60	0
+p:co hoc	58	-26	-32	0
+p:co lich	61	0	-61	0
+p:co phai	29	0	-29	0
+p:co so	-54	85	-31	0
+p:coi giùm	32	0	-32	0
+p:coi t	32	0	0	-32
+p:coi thu	31	0	-31	0
+p:coi thử	29	0	-29	0
+p:con có	30	0	-30	0
+p:con hom	-63	0	0	63
+p:con no	31	-31	0	0
+p:con thieu	10	0	-10	0
+p:con trỏ	-63	0	63	0
+p:cs101 là	32	0	0	-32
+p:cs101 và	31	-31	0	0
+p:cs102 it201	0	32	-32	0
+p:cs102 kéo	62	-32	-30	0
+p:cs202 hong	32	0	-32	0
+p:csdl và	31	-31	0	0
+p:ctdl và	32	0	0	-32
+p:ctdlgt lúc	32	0	0	-32
+p:ctdlgt phần	31	0	-31	0
+p:cu the	29	0	-29	0
+p:cua oop	-88	119	-31	0
+p:cung cầu	-127	0	127	0
+p:cuối kỳ	30	0	-30	0
+p:các buổi	32	0	-32	0
+p:các bài	32	-32	0	0
+p:các bản	31	0	-31	0
+p:các ca	31	0	-31	0
+p:các tin	32	-32	0	0
+p:cái báo	32	-32	0	0
+p:cái gấp	21	0	-21	0
+p:cái phân	-64	0	64	0
+p:cái thuộc	32	0	0	-32
+p:cái thứ	139	0	0	-139
+p:cáo đo	-32	0	32	0
+p:cáo đọc	18	0	-18	0
+p:cây nhị	-61	0	61	0
+p:cây quyết	-31	0	31	0
+p:còn bao	32	0	-32	0
+p:còn buổi	31	0	-31	0
+p:còn báo	31	0	-31	0
+p:còn kịp	32	0	-32	0
+p:còn mấy	32	0	0	-32
+p:còn mở	32	-32	0	0
+p:còn nợ	31	0	-31	0
+p:còn phải	32	0	-32	0
+p:còn slot	28	0	-28	0
+p:còn thiếu	32	0	-32	0
+p:có 0	58	0	0	-58
+p:có bài	32	-32	0	0
+p:có bán	30	0	-30	0
+p:có chữ	31	0	-31	0
+p:có ctdl	-62	62	0	0
+p:có hai	32	0	0	-32
+p:có học	32	0	-32	0
+p:có it211	-11	11	0	0
+p:có kiểm	32	0	-32	0
+p:có lab	0	-19	19	0
+p:có mỗi	32	-32	0	0
+p:có nhớ	32	-32	0	0
+p:có những	63	0	-63	0
+p:có thi	32	0	-32	0
+p:có tên	31	0	-31	0
+p:có đổi	30	0	-30	0
+p:cô dặn	32	0	-32	0
+p:cô gửi	31	0	-31	0
+p:cô nói	18	0	-18	0
+p:công nghệ	-32	62	-30	0
+p:cũng có	32	0	-32	0
+p:cơ sở	1	-20	19	0
+p:cơm chay	30	0	-30	0
+p:cương 1	0	32	0	-32
+p:cương 2	-32	95	-31	-32
+p:cả hai	30	0	-30	0
+p:cả lab	0	-32	32	0
+p:cả lịch	29	0	-29	0
+p:cả thứ	-79	0	0	79
+p:cấp lại	25	0	-25	0
+p:cấu hình	-32	0	32	0
+p:cấu trúc	-64	117	-54	0
+p:cần gdtc1	-30	30	0	0
+p:cần lịch	30	0	-30	0
+p:cần mang	61	-31	-30	0
+p:cần thuyết	42	-12	-31	0
+p:cần ưu	32	0	-32	0
+p:cầu gửi	63	0	-63	0
+p:cầu lab	-32	0	32	0
+p:cầu vậy	32	0	-32	0
+p:cầu đăng	32	0	-32	0
+p:cập nhật	28	0	-28	0
+p:cổng chưa	32	-32	0	0
+p:cổng nộp	32	-32	0	0
+p:cụm k	0	-64	64	0
+p:của cs102	0	32	-32	0
+p:của cs201	-32	32	0	0
+p:của cầu	-31	-29	60	0
+p:cứ xoay	28	0	-28	0
+p:cứ đòi	30	0	-30	0
+p:cứu thị	-62	0	62	0
+p:dang ky	-61	0	61	0
+p:dao động	-54	0	54	0
+p:dc chua	31	0	-31	0
+p:dc ngủ	29	0	-29	0
+p:deadline hoi	-32	0	32	0
+p:deadline queue	-58	0	58	0
+p:deadline đạo	0	-18	18	0
+p:di động	-90	0	90	0
+p:diagram ca	32	0	-32	0
+p:diem giua	32	0	-32	0
+p:dieu hanh	-42	72	-30	0
+p:diện di	-90	0	90	0
+p:doc minh	23	0	-23	0
+p:doi lich	-111	0	111	0
+p:du lieu	-29	60	-31	0
+p:duyệt đồ	-13	0	13	0
+p:dài mấy	31	-31	0	0
+p:dãy số	-89	0	89	0
+p:dùm lịch	32	0	0	-32
+p:dùm thông	32	0	-32	0
+p:dư thẻ	27	0	-27	0
+p:dạng gì	29	0	-29	0
+p:dạo này	88	0	0	-88
+p:dạy tiết	32	0	-32	0
+p:dặn làm	32	0	-32	0
+p:dữ liệu	-234	170	64	0
+p:em chia	13	0	-13	0
+p:em học	30	0	-30	0
+p:em hỏi	32	0	-32	0
+p:em lúc	32	0	-32	0
+p:em tí	64	-32	-32	0
+p:em tính	19	0	-19	0
+p:en102 hạn	19	0	0	-19
+p:file cấu	-49	0	49	0
+p:file ghi	29	0	-29	0
+p:file gì	32	-32	0	0
+p:gap khong	30	0	-30	0
+p:ghi 0h	0	-29	-32	61
+p:ghi âm	29	0	-29	0
+p:gi doc	23	0	-23	0
+p:gia tốc	-31	0	31	0
+p:giai tich	-29	60	-31	0
+p:giao diện	-31	0	31	0
+p:giao them	10	0	-10	0
+p:giao thức	-61	0	61	0
+p:giá cả	-142	0	142	0
+p:giãn của	-57	-29	86	0
+p:giùm cái	32	-32	0	0
+p:giùm nha	32	0	0	-32
+p:giùm thứ	0	0	-32	32
+p:giùm tin	32	0	0	-32
+p:giúp em	64	-32	-32	0
+p:giúp gpa	61	-32	-29	0
+p:giúp tui	64	0	-64	0
+p:giải thuật	-96	96	0	0
+p:giải tích	-31	57	-25	0
+p:giảng đăng	30	0	-30	0
+p:giỏ hàng	-85	0	85	0
+p:giới hạn	-144	0	144	0
+p:giờ chiều	0	0	-32	32
+p:giờ jp202	0	30	0	-30
+p:giờ kiểm	31	0	-31	0
+p:giờ đến	-62	0	0	62
+p:gpa nếu	60	0	-60	0
+p:gt1 và	59	-59	0	0
+p:gt2 và	39	-39	0	0
+p:gui dc	31	0	-31	0
+p:gì vậy	29	0	-29	0
+p:gì về	28	0	-28	0
+p:gấp gấp	21	0	-21	0
+p:gọn được	32	-32	0	0
+p:gửi gì	31	0	-31	0
+p:gửi hôm	-32	0	0	32
+p:gửi kèm	26	0	-26	0
+p:gửi nhóm	31	0	-31	0
+p:gửi trong	-30	0	0	30
+p:gửi từ	32	0	-32	0
+p:gửi video	31	-31	0	0
+p:h để	32	0	-32	0
+p:hai bài	32	0	0	-32
+p:hai chiều	0	0	95	-95
+p:hai lẫn	57	0	0	-57
+p:hai trong	23	0	0	-23
+p:hai đến	-58	0	0	58
+p:han cu	29	0	-29	0
+p:hay ctdlgt	-29	29	0	0
+p:hay hồi	-63	0	63	0
+p:hay mốt	-28	0	0	28
+p:hay theo	32	0	-32	0
+p:hay vướng	3	0	-3	0
+p:hay zip	30	0	-30	0
+p:he dieu	-42	72	-30	0
+p:het gio	31	0	0	-31
+p:hoc bu	32	0	-32	0
+p:hoc co	-54	85	-31	0
+p:hoc he	-42	72	-30	0
+p:hoc may	-91	121	0	-31
+p:hoc ngan	-86	0	86	0
+p:hoc phan	-31	0	61	-30
+p:hoc va	53	0	-53	0
+p:hoi quy	-32	0	32	0
+p:hom qua	-31	0	0	31
+p:hoàn học	29	0	-29	0
+p:hoãn thi	-110	0	110	0
+p:hàm hàm	-32	0	32	0
+p:hàm hợp	-63	0	63	0
+p:hàng đợi	-62	0	62	0
+p:hành chia	-88	0	88	0
+p:hành nào	31	0	-31	0
+p:hành nâng	-32	64	-32	0
+p:hành đo	-31	0	31	0
+p:hình bộ	-32	0	32	0
+p:hình như	63	0	-63	0
+p:hình osi	0	-63	63	0
+p:hình thực	-93	0	93	0
+p:hòa lớp	31	0	-31	0
+p:hóa quan	-54	-28	82	0
+p:hóa đại	-32	32	0	0
+p:hôm nay	-32	0	0	32
+p:hôm qua	-95	0	0	95
+p:hđh hay	31	-31	0	0
+p:hđh mình	32	0	-32	0
+p:hđh nâng	-94	94	0	0
+p:hđh và	32	-32	0	0
+p:hướng dẫn	31	0	-31	0
+p:hướng đối	-63	114	-51	0
+p:hạn dãy	-89	0	89	0
+p:hạn lab	0	0	32	-32
+p:hạn sau	92	0	-32	-60
+p:hạn trong	-63	0	-32	95
+p:hạn tối	-32	0	0	32
+p:hả bây	31	0	-31	0
+p:hả trời	32	0	-32	0
+p:hết các	15	0	-15	0
+p:hệ ko	26	-26	0	0
+p:hệ quản	-62	133	-71	0
+p:hệ thống	-78	78	0	0
+p:hệ á	60	-28	-32	0
+p:hệ điều	-32	64	-32	0
+p:học an	0	32	-32	0
+p:học bên	48	0	-48	0
+p:học bình	32	0	-32	0
+p:học bù	-60	0	60	0
+p:học class	-15	0	15	0
+p:học ctdl	0	32	0	-32
+p:học có	32	-32	0	0
+p:học firewall	-30	0	30	0
+p:học hđh	0	32	-32	0
+p:học hệ	0	32	-32	0
+p:học join	0	-32	32	0
+p:học kế	-32	-28	60	0
+p:học lẫn	29	0	-29	0
+p:học lập	0	19	-19	0
+p:học mmt	0	32	-32	0
+p:học máy	-95	125	-31	0
+p:học môn	63	-31	-31	0
+p:học mấy	32	0	-32	0
+p:học nguyên	57	-30	-27	0
+p:học nhập	0	31	-31	0
+p:học online	32	-32	0	0
+p:học phí	25	0	1	-25
+p:học phần	-163	-32	195	0
+p:học thiết	0	32	-32	0
+p:học thiệt	57	0	-57	0
+p:học trang	-29	0	29	0
+p:học tìm	-121	-31	152	0
+p:học đạo	-32	0	32	0
+p:hỏi lọc	32	-32	0	0
+p:hỏi xíu	93	0	-61	-32
+p:hỏi định	-29	0	29	0
+p:hồi quy	-95	-32	127	0
+p:hộ cái	21	0	-21	0
+p:hộ mình	32	-32	0	0
+p:hộ t	32	0	-32	0
+p:hợp cho	31	0	-31	0
+p:hủy học	-86	0	118	-32
+p:it201 chưa	32	0	0	-32
+p:it201 hệ	102	-102	0	0
+p:it302 chieu	0	-31	0	31
+p:j thi	31	0	-31	0
+p:join bắt	32	0	-32	0
+p:k bạn	29	-29	0	0
+p:k means	-64	0	64	0
+p:k ta	32	0	-32	0
+p:khi nào	32	0	-32	0
+p:khoa hồi	-60	0	-28	89
+p:khác không	32	0	0	-32
+p:khóa biểu	63	0	-63	0
+p:khóa trước	57	-32	0	-25
+p:không có	31	0	-31	0
+p:khảo bài	32	-32	0	0
+p:kinh te	-51	51	0	0
+p:kinh tế	-95	95	0	0
+p:kiếm theo	-90	-31	121	0
+p:kiểm thử	-60	0	60	0
+p:kiểm tra	114	-30	-84	0
+p:ko tiện	32	0	-32	0
+p:ky hoc	-61	0	61	0
+p:kèm hình	26	0	-26	0
+p:kéo mỏi	62	-32	-30	0
+p:ký học	-51	0	51	0
+p:ký không	4	0	-4	0
+p:ký môn	-74	0	74	0
+p:ký túc	3	0	-3	0
+p:kế cơ	-79	-147	226	0
+p:kế hệ	-63	118	-55	0
+p:kế thừa	-32	-28	60	0
+p:kế web	-58	119	-62	0
+p:kết luận	29	0	-29	0
+p:kết oop	0	30	-30	0
+p:kết đã	20	0	-20	0
+p:kết đơn	-59	0	59	0
+p:kịp ko	32	0	-32	0
+p:la may	29	0	-29	0
+p:la toi	-14	0	0	14
+p:lab 1	0	-29	29	0
+p:lab 10	0	0	32	-32
+p:lab 11	0	-32	32	0
+p:lab 12	0	0	62	-62
+p:lab 13	0	-30	62	-32
+p:lab 15	0	0	32	-32
+p:lab 16	0	0	31	-31
+p:lab 2	0	-63	95	-32
+p:lab 3	-32	0	95	-63
+p:lab 4	-32	-57	89	0
+p:lab 5	-32	-12	44	0
+p:lab 6	0	0	32	-32
+p:lab 9	0	0	19	-19
+p:lap trinh	-32	32	0	0
+p:len truong	29	0	-29	0
+p:lich hoc	22	-50	28	0
+p:lich thi	54	0	-54	0
+p:lieu ngay	0	0	-31	31
+p:linear regression	-64	0	64	0
+p:link hay	30	0	-30	0
+p:link đề	32	0	-32	0
+p:liên kết	-173	0	173	0
+p:liên quan	205	-32	-173	0
+p:liệu hạn	32	0	0	-32
+p:liệu phần	63	0	-63	0
+p:liệu và	-182	193	-12	0
+p:liệu đến	31	-31	0	0
+p:logistic hay	32	0	-32	0
+p:lop mang	-59	59	0	0
+p:lop minh	32	0	-32	0
+p:loại văn	-94	0	94	0
+p:ltweb yêu	31	0	-31	0
+p:lumus ơi	63	0	-63	0
+p:luyện nghe	-124	0	124	0
+p:luyện nói	-18	0	18	0
+p:luyện viết	-111	0	111	0
+p:luận coi	29	0	-29	0
+p:ly chuoi	-63	0	63	0
+p:là bao	32	0	0	-32
+p:là nháp	32	-32	0	0
+p:làm chuẩn	-112	0	112	0
+p:làm dở	62	-30	-32	0
+p:làm nốt	60	0	-60	0
+p:làm quản	-30	0	30	0
+p:làm sao	30	0	-30	0
+p:làm việc	25	0	-25	0
+p:làm xong	32	0	-32	0
+p:lâu nữa	32	0	-32	0
+p:lên học	57	0	-57	0
+p:lên lớp	30	0	-30	0
+p:lên tuần	0	0	-31	31
+p:lùi qua	120	0	0	-120
+p:lúc 23h59	0	-69	0	69
+p:lúc 4	0	0	-32	32
+p:lúc nào	32	0	0	-32
+p:lý bộ	-64	-32	96	0
+p:lý chuỗi	-51	-29	80	0
+p:lý ngoại	-32	0	32	0
+p:lý sinh	-25	-32	57	0
+p:lý thuyết	58	0	-58	0
+p:lý thư	-30	0	30	0
+p:lý tiến	0	-32	32	0
+p:lý tệp	-81	0	81	0
+p:lý đại	-32	95	-31	-32
+p:lưu nháp	60	-32	-28	0
+p:lưu trữ	-60	0	60	0
+p:lại bài	32	0	-32	0
+p:lại thông	31	0	-31	0
+p:lại yêu	29	0	-29	0
+p:lạm phát	-58	0	58	0
+p:lẫn lịch	29	0	-29	0
+p:lập lịch	-22	-30	52	0
+p:lập trình	-128	207	-79	0
+p:lịch cpu	0	-52	52	0
+p:lịch cả	62	0	-62	0
+p:lịch học	-15	-43	58	0
+p:lịch thi	29	0	2	-31
+p:lịch thực	31	0	-31	0
+p:lịch từ	-73	0	0	73
+p:lớp cs101	0	32	0	-32
+p:lớp gộp	32	0	-32	0
+p:lớp học	56	0	-56	0
+p:lớp nào	31	0	-31	0
+p:lớp qua	32	0	0	-32
+p:lớp trưởng	32	0	-32	0
+p:lớp và	-102	0	102	0
+p:lục dùm	32	0	0	-32
+p:lửa của	32	0	-32	0
+p:ma han	29	0	-29	0
+p:ma trận	-109	0	109	0
+p:ma101 và	30	-30	0	0
+p:ma101 đăng	31	0	-31	0
+p:ma102 và	29	-29	0	0
+p:ma102 đang	32	-32	0	0
+p:mai a101	0	60	0	-60
+p:mai có	32	0	-32	0
+p:mai giúp	32	-32	0	0
+p:mai thi	31	0	-31	0
+p:mai đi	32	-32	0	0
+p:mai đà	63	-63	0	0
+p:mang may	-59	59	0	0
+p:mang theo	30	0	-30	0
+p:mat240 cho	32	0	-32	0
+p:may hoc	30	0	-30	0
+p:may tinh	-59	59	0	0
+p:minh co	32	0	-32	0
+p:minh nghe	54	0	-54	0
+p:mmt và	32	0	-32	0
+p:mon hoc	-91	121	0	-31
+p:mon j	31	0	-31	0
+p:mon kinh	-51	51	0	0
+p:muốn biết	32	0	0	-32
+p:mà cũng	32	0	-32	0
+p:mà nghe	49	0	-49	0
+p:mà quên	32	0	-32	0
+p:máy chiều	0	0	-32	32
+p:máy tính	-62	62	0	0
+p:mã kt009	0	30	0	-30
+p:mã lớp	32	0	-32	0
+p:mình còn	31	0	-31	0
+p:mình học	54	0	-22	-32
+p:mình lịch	32	-32	0	0
+p:mình quy	50	0	-50	0
+p:mình quên	32	-32	0	0
+p:mình trong	32	0	0	-32
+p:mình đã	64	0	-32	-32
+p:mình đề	32	-32	0	0
+p:mò từng	78	0	-78	0
+p:mô hình	-62	-63	125	0
+p:mô phần	29	0	-29	0
+p:mô đăng	30	0	0	-30
+p:môn cs101	-32	32	0	0
+p:môn cấu	-32	32	0	0
+p:môn học	-43	-31	74	0
+p:môn it201	0	32	0	-32
+p:môn lập	-64	92	-28	0
+p:môn ma101	0	31	-31	0
+p:môn ph102	0	30	-30	0
+p:môn trí	-32	32	0	0
+p:môn tìm	31	0	-31	0
+p:môn vĩ	-32	32	0	0
+p:môn đại	0	49	-49	0
+p:mạng con	-58	0	58	0
+p:mạng ký	105	0	-105	0
+p:mạng máy	-62	62	0	0
+p:mạng nơ	-72	0	72	0
+p:mạng suốt	31	0	-31	0
+p:mạng và	32	-32	0	0
+p:mảng hai	-63	0	63	0
+p:mất buổi	20	0	-20	0
+p:mất các	32	-32	0	0
+p:mất deadline	28	0	-28	0
+p:mất mạng	57	0	-31	-26
+p:mất trong	-32	0	0	32
+p:mấy giờ	62	0	-32	-30
+p:mấy h	32	0	-32	0
+p:mấy tiếng	32	0	0	-32
+p:mẫu tương	-45	-19	64	0
+p:mẹ đón	32	0	-32	0
+p:mỏi tay	62	-32	-30	0
+p:mốt rảnh	30	0	-30	0
+p:mới không	31	0	-31	0
+p:mới đổi	56	0	-56	0
+p:mờ ảnh	25	0	-25	0
+p:nao gap	30	0	-30	0
+p:nao sau	89	-31	0	-58
+p:nay het	31	0	0	-31
+p:nay lop	32	0	-32	0
+p:nay qua	152	0	0	-152
+p:ngan xep	-86	0	86	0
+p:nghe bảo	21	0	-21	0
+p:nghe hiểu	-85	0	85	0
+p:nghe yêu	27	0	-27	0
+p:nghiên cứu	-62	0	62	0
+p:nghệ phần	-95	125	-30	0
+p:nghỉ học	-112	0	112	0
+p:nghỉ mất	20	0	-20	0
+p:ngoài luôn	29	0	-29	0
+p:ngoại lệ	-44	0	44	0
+p:nguyên mẫu	-73	-19	92	0
+p:nguyên ngày	115	0	0	-115
+p:nguyên yêu	29	0	-29	0
+p:ngày 01	0	-32	0	32
+p:ngày 02	0	-32	0	32
+p:ngày 10	0	0	-32	32
+p:ngày 15	0	0	-32	32
+p:ngày 16	0	0	-32	32
+p:ngày 19	0	-30	0	30
+p:ngày 20	0	-32	0	32
+p:ngày 23	-32	0	0	32
+p:ngày 29	-32	0	0	32
+p:ngày học	31	0	0	-31
+p:ngày tớ	31	0	0	-31
+p:ngày tới	0	0	-32	32
+p:ngày được	31	0	0	-31
+p:ngân hàng	31	0	-31	0
+p:ngăn xếp	-63	-61	124	0
+p:người dùng	-55	0	55	0
+p:ngắn nhất	-51	-30	82	0
+p:ngủ nướng	29	0	-29	0
+p:nha muốn	32	0	0	-32
+p:nhat nay	0	0	-32	32
+p:nho coi	31	0	-31	0
+p:nháp class	-31	0	31	0
+p:nháp giá	-6	0	6	0
+p:nháp homepage	-49	0	49	0
+p:nháp hạn	60	-32	-28	0
+p:nháp linear	-32	0	32	0
+p:nháp mạng	-72	0	72	0
+p:nháp pttkht	0	29	-29	0
+p:nháp ra	31	-31	0	0
+p:nháp stack	-32	0	32	0
+p:nháp vlđc	0	32	-32	0
+p:nhân tạo	-154	154	0	0
+p:nhóm lớp	31	-31	0	0
+p:nhóm tính	60	0	-60	0
+p:nhưng bấm	28	0	-28	0
+p:nhất đăng	60	-30	-29	0
+p:nhầm mã	30	0	-30	0
+p:nhập làm	32	0	-32	0
+p:nhập môn	-127	155	-28	0
+p:nhật gì	28	0	-28	0
+p:nhắc tớ	94	-62	-32	0
+p:nhị phân	-61	0	61	0
+p:nhớ hạn	32	-32	0	0
+p:nhớ nhầm	30	0	-30	0
+p:nhớ thầy	28	0	-28	0
+p:nhớ tên	32	-32	0	0
+p:những bài	32	0	-32	0
+p:những tiết	63	-32	-31	0
+p:nmlt con	68	0	-68	0
+p:nmlt và	32	-32	0	0
+p:no may	31	-31	0	0
+p:nop bai	30	0	-30	0
+p:nop lab	-32	0	32	0
+p:nop link	30	0	-30	0
+p:nt111 giùm	32	0	0	-32
+p:nt111 phần	61	-61	0	0
+p:nt111 và	32	-32	0	0
+p:nào bỏ	29	-29	0	0
+p:nào hôm	-32	0	0	32
+p:nào khóa	32	-32	0	0
+p:nào mai	-30	0	0	30
+p:nào mới	31	0	-31	0
+p:nào nhỉ	31	0	-31	0
+p:nào nữa	31	0	-31	0
+p:nào phúc	32	-32	0	0
+p:nào vẫn	64	-64	0	0
+p:nào đến	32	0	-32	0
+p:nào ấy	32	0	-32	0
+p:này học	32	0	-32	0
+p:này phòng	25	0	-25	0
+p:nâng cao	-126	158	-32	0
+p:nè lịch	66	0	-35	-31
+p:nè mình	32	0	0	-32
+p:nên chẳng	31	0	-31	0
+p:nên coi	32	0	-32	0
+p:nói trong	18	0	-18	0
+p:năm này	0	0	-32	32
+p:năm đúng	27	0	-27	0
+p:nơ ron	-72	0	72	0
+p:nướng k	29	0	-29	0
+p:nối môn	32	0	0	-32
+p:nối với	28	0	-28	0
+p:nốt phần	60	0	-60	0
+p:nộp bài	32	0	0	-32
+p:nộp còn	63	-32	-32	0
+p:nộp của	32	0	-32	0
+p:nộp file	61	-32	-29	0
+p:nộp lab	0	-25	25	0
+p:nộp nay	-29	0	0	29
+p:nộp nguyên	-124	0	124	0
+p:nộp ppt	63	-63	0	0
+p:nộp qua	32	0	0	-32
+p:nộp trang	-30	0	30	0
+p:nộp trước	-60	0	-27	87
+p:nộp tuần	-31	0	0	31
+p:nộp định	29	0	-29	0
+p:nộp ảnh	31	0	-31	0
+p:nợ bài	31	0	-31	0
+p:nữa hông	31	0	-31	0
+p:nữa hết	32	0	-32	0
+p:online bữa	32	-32	0	0
+p:oop gui	31	0	-31	0
+p:pass wifi	57	-26	-32	0
+p:ph102 đến	30	0	-30	0
+p:phai len	29	0	-29	0
+p:phan tuan	-31	0	-30	61
+p:phong may	30	0	-30	0
+p:phát và	-58	0	58	0
+p:phân ca	20	0	-20	0
+p:phân cụm	-32	-32	64	0
+p:phân hạn	51	0	-51	0
+p:phân loại	-62	0	62	0
+p:phân lúc	11	0	-11	0
+p:phân lớp	-73	0	104	-31
+p:phân môn	32	0	-32	0
+p:phân tìm	-61	0	61	0
+p:phân tích	-60	87	-26	0
+p:phân từng	-82	-28	111	0
+p:phân vậy	30	0	-30	0
+p:phép nối	-91	-25	147	-32
+p:phép nộp	31	0	-31	0
+p:phí qua	57	0	-31	-25
+p:phòng học	-90	0	90	0
+p:phòng thi	-148	0	148	0
+p:phòng tự	52	0	-52	0
+p:phòng đào	56	-31	-25	0
+p:phúc khảo	32	-32	0	0
+p:phải gửi	31	-31	0	0
+p:phải nộp	32	0	-32	0
+p:phải xử	64	0	-64	0
+p:phải đi	32	0	-32	0
+p:phải đón	32	0	-32	0
+p:phần bảng	-25	0	25	0
+p:phần chiều	0	0	-28	28
+p:phần danh	-59	0	59	0
+p:phần dao	-23	0	23	0
+p:phần firewall	-29	-31	60	0
+p:phần giao	-59	0	59	0
+p:phần giá	-32	0	32	0
+p:phần homepage	-31	0	31	0
+p:phần hồi	-32	0	32	0
+p:phần kết	91	0	-91	0
+p:phần lab	0	-61	61	0
+p:phần linear	-32	0	32	0
+p:phần lịch	-79	0	79	0
+p:phần mã	72	0	-72	0
+p:phần môn	86	-32	-54	0
+p:phần mềm	-64	186	-92	-30
+p:phần ngăn	-32	0	32	0
+p:phần nhỉ	74	0	-74	0
+p:phần queue	-30	0	30	0
+p:phần quản	-32	-32	64	0
+p:phần stack	-27	0	27	0
+p:phần sơ	-32	0	32	0
+p:phần thế	52	0	-52	0
+p:phần trang	-31	-32	63	0
+p:phần tích	-31	0	31	0
+p:phần tường	-61	0	61	0
+p:phần với	30	0	-30	0
+p:phần đo	0	-31	31	0
+p:phần đăng	-19	0	19	0
+p:phần đệ	-32	0	32	0
+p:phần định	0	-61	61	0
+p:phẩm quốc	-84	0	84	0
+p:pttkht phần	29	0	-29	0
+p:pttkht tối	-32	0	0	32
+p:qua law104	0	32	0	-32
+p:qua mail	32	0	-32	0
+p:qua mình	32	0	0	-32
+p:qua ngân	31	0	-31	0
+p:qua thế	32	-32	0	0
+p:quan hệ	-144	-54	198	0
+p:quan tới	53	0	-53	0
+p:quan đến	57	0	-57	0
+p:quay demo	30	0	-30	0
+p:quy logistic	-93	0	93	0
+p:quy tuyen	-32	0	32	0
+p:quy tuyến	-63	-32	95	0
+p:quy định	50	0	-50	0
+p:quyết định	-31	0	31	0
+p:quyền người	-55	0	55	0
+p:quê lên	31	0	-31	0
+p:quên mất	64	-32	-32	0
+p:quên nộp	32	0	-32	0
+p:quên tên	31	0	-31	0
+p:quản lý	-62	-64	125	0
+p:quản trị	-73	144	-71	0
+p:quốc nội	-84	0	84	0
+p:r mà	32	0	-32	0
+p:ra ngoài	29	0	-29	0
+p:rac thu	-28	0	-32	59
+p:riêng phần	27	0	-27	0
+p:roi rac	-32	94	-32	-31
+p:rảnh khúc	61	-31	-30	0
+p:rồi coi	32	0	0	-32
+p:rồi mất	57	0	-31	-26
+p:rồi sao	31	0	-31	0
+p:rồi xin	25	0	-25	0
+p:rời rạc	-61	61	0	0
+p:sang t4	0	-88	0	88
+p:sang tiếng	30	0	-30	0
+p:sao chuyển	30	0	-30	0
+p:sao giao	29	0	-29	0
+p:sao vẫn	31	0	-31	0
+p:sao điện	32	0	-32	0
+p:sau 17h	0	-94	0	94
+p:sau 9	0	0	-32	32
+p:sau len	30	0	0	-30
+p:sau trống	29	0	0	-29
+p:se211 phần	31	0	-31	0
+p:se301 phần	32	-32	0	0
+p:sequence diagram	-63	0	95	-31
+p:sinh viên	-33	0	33	0
+p:sinh đăng	32	0	-32	0
+p:slide đường	-81	-30	112	0
+p:slot đăng	59	0	-59	0
+p:so du	-29	60	-31	0
+p:stack đang	24	0	-24	0
+p:suốt nên	31	0	-31	0
+p:sách các	31	0	-31	0
+p:sách liên	-59	0	59	0
+p:sách tới	55	0	-26	-29
+p:sáng nay	-32	0	0	32
+p:sáng qua	-26	0	0	26
+p:sáng sớm	-32	0	0	32
+p:sáu gói	32	-32	0	0
+p:sáu này	-63	0	0	63
+p:sâu bữa	25	0	-25	0
+p:sót k	29	-29	0	0
+p:sơ đồ	-95	0	95	0
+p:sản phẩm	-84	0	84	0
+p:sắp xếp	-60	0	60	0
+p:sắp đóng	88	-32	-56	0
+p:số dư	56	-29	-27	0
+p:số quan	-91	-26	116	0
+p:số thiệt	62	0	-62	0
+p:số tuyến	-32	137	-105	0
+p:sớm mà	21	0	-21	0
+p:sở dữ	-115	25	90	0
+p:sửa sau	29	0	0	-29
+p:t có	32	0	0	-32
+p:t nghỉ	20	0	-20	0
+p:t vừa	31	0	-31	0
+p:t định	21	0	-21	0
+p:t2 có	29	-29	0	0
+p:t7 này	0	-21	0	21
+p:ta1 phải	31	-31	0	0
+p:tan học	32	0	-32	0
+p:tay quá	32	-32	0	0
+p:tcp ip	-30	-56	86	0
+p:te vi	-51	51	0	0
+p:thay tệp	32	0	0	-32
+p:thay đổi	58	0	-58	0
+p:the la	29	0	-29	0
+p:them bai	10	0	-10	0
+p:theo chiều	-58	0	121	-63
+p:thi chung	28	0	-28	0
+p:thi ctdlgt	0	31	-31	0
+p:thi cần	61	-31	-30	0
+p:thi firewall	-47	0	47	0
+p:thi gi	23	0	-23	0
+p:thi giai	-29	60	-31	0
+p:thi giới	-144	0	144	0
+p:thi hả	32	0	-32	0
+p:thi hộ	21	0	-21	0
+p:thi lab	0	-32	32	0
+p:thi luyện	-32	0	32	0
+p:thi lý	87	0	-87	0
+p:thi lại	-172	0	172	0
+p:thi môn	32	-32	0	0
+p:thi mấy	32	-32	0	0
+p:thi phân	0	0	31	-31
+p:thi phép	-31	0	31	0
+p:thi phần	66	0	-66	0
+p:thi queue	-30	0	30	0
+p:thi sang	-60	-28	0	88
+p:thi thiết	-31	31	0	0
+p:thi tháng	-53	0	-31	83
+p:thi toan	-32	94	-32	-31
+p:thi van	54	0	-54	0
+p:thi vĩ	-32	32	0	0
+p:thi đăng	57	0	-28	-28
+p:thi đọc	-89	-18	107	0
+p:thi ở	61	0	-61	0
+p:thiết kế	-140	71	70	0
+p:thiếu tài	32	0	-32	0
+p:thiệt hả	31	0	-31	0
+p:thoại xong	29	0	-29	0
+p:thu bay	-61	0	-31	92
+p:thu hai	-28	0	-32	59
+p:thu lab	-32	0	32	0
+p:thu nam	-63	0	0	63
+p:thu sau	-25	0	-32	57
+p:thu tu	-32	0	0	32
+p:thuyết trình	38	-42	4	0
+p:thuê phòng	52	0	-52	0
+p:thuật hạn	30	-30	0	0
+p:thuật trong	0	-32	0	32
+p:thuộc nt111	0	32	0	-32
+p:thành công	31	0	-31	0
+p:tháng này	-31	0	0	31
+p:tháng sau	-53	0	-31	83
+p:thôi hả	32	-32	0	0
+p:thông báo	95	0	-95	0
+p:thư viện	-50	-26	76	0
+p:thư xin	-55	0	55	0
+p:thất nghiệp	-85	0	85	0
+p:thầy dời	26	0	-26	0
+p:thầy để	28	0	-28	0
+p:thằng bạn	21	0	0	-21
+p:thẻ sinh	55	0	-55	0
+p:thẻ xe	27	0	-27	0
+p:thể liên	-93	0	93	0
+p:thị trường	-62	0	62	0
+p:thống nhận	28	-28	0	0
+p:thời khóa	63	0	-63	0
+p:thủ tục	-60	0	60	0
+p:thứ ba	-63	0	0	63
+p:thứ bảy	-32	0	0	32
+p:thứ hai	2	0	0	-2
+p:thứ năm	-31	0	-58	90
+p:thứ sáu	-64	0	0	64
+p:thứ tư	-95	0	0	95
+p:thức 6h	0	-63	0	63
+p:thức tcp	-30	-56	86	0
+p:thừa và	-60	0	60	0
+p:thử bài	29	0	-29	0
+p:thử tìm	30	0	-30	0
+p:thử đơn	-60	0	60	0
+p:thực hành	123	-31	-92	0
+p:thực thể	-93	0	93	0
+p:thực tập	-59	0	59	0
+p:tich 2	0	31	-31	0
+p:tin chính	31	0	-31	0
+p:tin công	0	30	-30	0
+p:tin dang	-61	0	61	0
+p:tin doi	-61	0	61	0
+p:tin hoãn	-30	0	30	0
+p:tin học	-32	0	32	0
+p:tin hủy	0	0	32	-32
+p:tin ktx	0	-61	61	0
+p:tin ký	-22	0	22	0
+p:tin liên	113	0	-113	0
+p:tin lịch	-77	0	77	0
+p:tin nhập	0	28	-28	0
+p:tin scholarship	-28	0	28	0
+p:tin thư	-32	0	32	0
+p:tin tuyển	-30	0	30	0
+p:tin về	29	0	-29	0
+p:tin đổi	-29	0	29	0
+p:tinh la	25	0	-25	0
+p:tinh nghi	32	-32	0	0
+p:tiên bài	32	0	-32	0
+p:tiến trình	-61	-63	124	0
+p:tiếng anh	31	-31	0	0
+p:tiếng để	32	0	0	-32
+p:tiết cung	-31	0	31	0
+p:tiết cuối	78	0	0	-78
+p:tiết join	0	-13	13	0
+p:tiết lab	0	-32	32	0
+p:tiết luyện	-18	0	18	0
+p:tiết ma101	-23	23	0	0
+p:tiết nào	63	0	-63	0
+p:tiết sequence	-32	0	63	-31
+p:tiết tường	-31	-31	62	0
+p:tiết vật	0	31	-31	0
+p:tiết định	-31	0	31	0
+p:tiện mò	47	0	-47	0
+p:tk web	-32	61	-29	0
+p:toan roi	-32	94	-32	-31
+p:toàn mạng	-61	92	-32	0
+p:toán rời	-61	61	0	0
+p:tra bù	21	0	-21	0
+p:tra firewall	-46	0	46	0
+p:tra giờ	31	0	-31	0
+p:tra lịch	21	0	-21	0
+p:tra phần	32	0	-32	0
+p:tra xem	31	0	-31	0
+p:tra được	27	0	-27	0
+p:tra đạo	-10	0	10	0
+p:tra đồng	-63	0	63	0
+p:trang chu	-31	0	31	0
+p:trang chủ	-61	0	61	0
+p:trang đăng	-153	-32	185	0
+p:trinh web	-32	32	0	0
+p:triết học	-60	60	0	0
+p:trong danh	28	0	-28	0
+p:trong lớp	32	0	0	-32
+p:trong ngày	-89	0	0	89
+p:trong thời	63	0	-63	0
+p:trong tên	31	0	-31	0
+p:truy van	-63	0	63	0
+p:truy vấn	-61	0	61	0
+p:trình hướng	-63	114	-51	0
+p:trình lab	0	-12	12	0
+p:trình môn	32	-32	0	0
+p:trình nhóm	-85	-31	116	0
+p:trình phần	28	0	-28	0
+p:trình và	27	-27	0	0
+p:trình vào	58	0	-58	0
+p:trình web	-89	89	0	0
+p:trí tuệ	-92	92	0	0
+p:trùng tên	32	0	0	-32
+p:trúc dữ	-32	86	-54	0
+p:trước 12	0	-32	0	32
+p:trước thứ	0	0	-27	27
+p:trường lớp	29	0	-29	0
+p:trả điểm	31	0	-31	0
+p:trận trong	61	0	-31	-30
+p:trị csdl	0	30	0	-30
+p:trị cơ	-61	143	-82	0
+p:trọng trường	-31	0	31	0
+p:trợ giảng	-78	0	78	0
+p:ttnt phần	17	0	-17	0
+p:tu va	29	0	0	-29
+p:tuan roi	-31	0	-30	61
+p:tuan sau	-31	0	0	31
+p:tuan toi	-63	0	0	63
+p:tui có	32	0	0	-32
+p:tui học	48	0	-48	0
+p:tui nhớ	55	0	-55	0
+p:tui sáng	-32	0	0	32
+p:tui tiết	32	0	-32	0
+p:tui tối	-32	0	0	32
+p:tui tự	32	0	0	-32
+p:tuyen tinh	-61	0	61	0
+p:tuyến ca	30	-30	0	0
+p:tuyến tính	-156	105	79	-27
+p:tuyển thực	-31	0	31	0
+p:tuyển trợ	-30	0	30	0
+p:tuần này	-32	0	0	32
+p:tuần phải	23	0	0	-23
+p:tuần qua	-31	0	0	31
+p:tuần rồi	-60	0	-31	91
+p:tuần sau	-95	0	0	95
+p:tuần trước	-32	0	0	32
+p:tuần tới	-32	0	0	32
+p:tuần tự	-27	0	119	-92
+p:tuệ nhân	-92	92	0	0
+p:tài liệu	120	-57	-63	0
+p:tên của	61	0	-61	0
+p:tên lab	0	0	32	-32
+p:tên trong	94	0	-63	-32
+p:tìm bản	30	0	-30	0
+p:tìm hộ	94	-32	-62	0
+p:tìm kiếm	-182	-31	213	0
+p:tìm lịch	30	0	-30	0
+p:tìm thông	32	0	-32	0
+p:tìm thử	31	0	-31	0
+p:tìm đúng	32	0	0	-32
+p:tích 1	0	25	-25	0
+p:tích lũy	28	0	-28	0
+p:tích phân	-52	-28	81	0
+p:tích thiết	-32	87	-55	0
+p:tích yêu	-58	0	58	0
+p:tín chỉ	52	-32	-20	0
+p:tính nào	32	-32	0	0
+p:tính phần	31	-31	0	0
+p:tính thuê	31	0	-31	0
+p:tính đi	19	0	-19	0
+p:túc xá	-54	0	54	0
+p:tư tới	-45	0	-32	77
+p:tương tác	-96	0	96	0
+p:tường lửa	-93	-31	123	0
+p:tạo làm	25	0	-25	0
+p:tả yêu	-109	0	109	0
+p:tập med507	0	28	0	-28
+p:tập sinh	-59	0	59	0
+p:tắt dùm	32	0	-32	0
+p:tắt máy	28	-28	0	0
+p:tế vi	-32	32	0	0
+p:tế vĩ	-64	64	0	0
+p:tệp khác	32	0	0	-32
+p:tốc trọng	-31	0	31	0
+p:tối 14	0	0	-32	32
+p:tối chủ	-30	0	0	30
+p:tối hôm	-32	0	0	32
+p:tối mai	-32	0	0	32
+p:tối nay	-64	0	-32	96
+p:tốt nghiệp	82	-32	-50	0
+p:tổng kết	61	-31	-30	0
+p:tổng sản	-84	0	84	0
+p:tớ phải	32	0	-32	0
+p:tớ với	94	-62	-32	0
+p:tới cần	32	0	-32	0
+p:tới giá	-61	0	61	0
+p:tới mấy	32	0	-32	0
+p:tới t	32	0	-32	0
+p:tới vòng	26	0	-26	0
+p:tục lưu	-60	0	60	0
+p:từ giờ	-62	0	0	62
+p:từ quê	31	0	-31	0
+p:từ tối	0	0	-32	32
+p:từ điện	60	0	-60	0
+p:từng lớp	47	0	-47	0
+p:từng phần	-166	0	166	0
+p:tự học	21	0	-21	0
+p:va lich	53	0	-53	0
+p:va thu	-32	0	0	32
+p:van con	-63	0	63	0
+p:van dap	31	0	-31	0
+p:vi mo	-51	51	0	0
+p:vi mô	-93	123	-30	0
+p:video dài	31	-31	0	0
+p:viên bị	25	0	-25	0
+p:viết thư	-55	0	55	0
+p:viết từ	60	0	-60	0
+p:việc giới	85	0	-85	0
+p:việc tới	31	0	0	-31
+p:vlđc 1	0	32	-32	0
+p:vlđc 2	0	29	0	-29
+p:và at	0	32	-32	0
+p:và ctdlgt	0	32	0	-32
+p:và giải	-64	64	0	0
+p:và hệ	0	12	-12	0
+p:và phân	0	26	-26	0
+p:và thất	-58	0	58	0
+p:và tiếng	-32	32	0	0
+p:và vật	-32	32	0	0
+p:và đa	-60	0	60	0
+p:và đối	-29	-41	70	0
+p:vào buổi	-94	-12	0	106
+p:vòng lặp	-41	-31	73	0
+p:vô cứ	28	0	-28	0
+p:vô lớp	29	-29	0	0
+p:văn bản	-123	0	123	0
+p:văng ra	29	0	-29	0
+p:vĩ mô	-127	157	-29	0
+p:vướng lịch	3	0	-3	0
+p:vấn con	-122	0	122	0
+p:vẫn còn	31	0	-31	0
+p:vẫn là	64	-64	0	0
+p:vật lý	-64	95	-31	0
+p:vậy lumus	48	-16	-32	0
+p:vậy ạ	32	0	0	-32
+p:về cnpm	0	8	-8	0
+p:về hoãn	-31	0	31	0
+p:về học	-30	0	30	0
+p:về hủy	-32	0	32	0
+p:về ký	-44	0	44	0
+p:về lập	0	-30	30	0
+p:về lịch	-61	0	61	0
+p:về ngăn	-31	-31	62	0
+p:về nt101	-32	32	0	0
+p:về scholarship	-28	0	39	-11
+p:về sớm	79	0	-79	0
+p:về thư	-7	0	7	0
+p:về vi	0	30	-30	0
+p:về xử	-32	0	32	0
+p:về đăng	-31	0	31	0
+p:về đổi	-82	0	82	0
+p:về độ	0	-29	29	0
+p:với 10	0	-31	0	31
+p:với bản	29	0	-29	0
+p:với còn	32	0	-32	0
+p:với en101	0	32	-32	0
+p:với ngày	0	-30	0	30
+p:với truy	-31	0	31	0
+p:vụ đổi	-60	0	60	0
+p:vừa từ	31	0	-31	0
+p:web tới	32	0	-32	0
+p:web và	31	-31	0	0
+p:website bán	-90	0	90	0
+p:wifi thư	108	-26	-82	0
+p:xe buýt	32	0	-32	0
+p:xe khách	19	0	-19	0
+p:xem các	64	-32	-32	0
+p:xem danh	31	0	-31	0
+p:xem giùm	32	0	0	-32
+p:xem hướng	31	0	-31	0
+p:xem lại	95	0	-63	-32
+p:xem yêu	32	0	-32	0
+p:xin cấp	25	0	-25	0
+p:xin link	32	0	-32	0
+p:xin lịch	32	0	-32	0
+p:xin pass	26	-26	0	0
+p:xin việc	-85	0	85	0
+p:xoay hoài	28	0	-28	0
+p:xong bị	29	0	-29	0
+p:xong r	32	0	-32	0
+p:xong đến	32	-32	0	0
+p:xu ly	-63	0	63	0
+p:xá đăng	31	0	-31	0
+p:xíu bản	32	0	-32	0
+p:xíu kiểm	31	0	-31	0
+p:xíu lịch	29	0	-29	0
+p:xíu tiết	31	0	0	-31
+p:xếp hạng	32	0	0	-32
+p:xếp học	26	0	-26	0
+p:xếp môn	30	-30	0	0
+p:xếp nhanh	-90	0	90	0
+p:xếp yêu	31	0	-31	0
+p:xử lý	-36	-29	66	0
+p:yêu cầu	95	0	-64	-31
+p:zx807 hay	29	-29	0	0
+p:zx870 thử	32	-32	0	0
+p:á cô	32	0	-32	0
+p:án website	-90	0	90	0
+p:áp môn	30	0	-30	0
+p:âm luyện	-18	0	18	0
+p:ê gt2	0	31	0	-31
+p:ê lịch	53	0	-53	0
+p:ê lục	32	0	0	-32
+p:ê t3	0	-63	0	63
+p:ê trong	-21	0	0	21
+p:ê tìm	31	0	-31	0
+p:ôn cuối	63	0	0	-63
+p:đa hình	-28	0	28	0
+p:đang làm	29	0	-29	0
+p:đang lưu	32	-32	0	0
+p:đang trên	32	0	-32	0
+p:đang tính	31	0	-31	0
+p:đi học	32	-32	0	0
+p:đi ngắn	-51	-30	82	0
+p:đi thi	61	-31	-30	0
+p:đi xe	19	0	-19	0
+p:điều hành	-91	153	-32	-31
+p:điều hòa	-81	0	81	0
+p:điểm nghe	-85	0	85	0
+p:điểm tích	28	0	-28	0
+p:điểm tổng	61	-31	-30	0
+p:điện thoại	60	0	-60	0
+p:điện trở	-64	-31	95	0
+p:điện áp	-91	0	91	0
+p:đo gia	-31	0	31	0
+p:đo điện	-124	-31	155	0
+p:đà nẵng	117	-117	0	0
+p:đào tạo	56	-31	-25	0
+p:đâu rồi	62	-62	0	0
+p:đã gửi	32	-32	0	0
+p:đã nộp	127	0	-64	-64
+p:đêm qua	-29	0	0	29
+p:đòi viết	30	0	-30	0
+p:đón em	32	0	-32	0
+p:đóng cổng	57	-32	-25	0
+p:đóng học	31	0	-31	0
+p:đúng cái	32	0	0	-32
+p:đúng hem	27	0	-27	0
+p:đăng chiều	-25	0	0	25
+p:đăng gì	32	0	-32	0
+p:đăng hôm	120	0	0	-120
+p:đăng ký	-81	-32	113	0
+p:đăng nhập	-92	0	92	0
+p:đăng trong	-27	0	0	27
+p:đăng đâu	60	-30	-29	0
+p:đơn vị	-28	0	28	0
+p:đường đi	-51	-30	82	0
+p:được a	103	-43	-61	0
+p:được hoàn	29	0	-29	0
+p:được số	56	-29	-27	0
+p:được thay	32	0	0	-32
+p:đại cương	-127	159	-31	0
+p:đại số	-31	19	12	0
+p:đạo hàm	-95	-18	113	0
+p:đầu khi	95	-32	-63	0
+p:đặc tả	-72	0	72	0
+p:đặt giùm	32	-32	0	0
+p:đến cuối	-31	0	0	31
+p:đến hạn	30	0	-30	0
+p:đến hủy	0	-32	32	0
+p:đến ktx	-23	-59	82	0
+p:đến thư	-30	0	30	0
+p:đến đăng	-49	0	49	0
+p:đến đổi	-32	0	32	0
+p:đề cương	60	-60	0	0
+p:đề giỏ	-85	0	85	0
+p:đề lab	0	-32	32	0
+p:đề lên	32	0	-32	0
+p:đề sắp	-60	0	60	0
+p:đề viết	-30	0	30	0
+p:đề xử	-49	0	49	0
+p:để làm	32	0	0	-32
+p:để mẹ	32	0	-32	0
+p:để so	30	0	-30	0
+p:đệ quy	-32	0	32	0
+p:định cần	27	0	-27	0
+p:định dạng	29	0	-29	0
+p:định tuyến	-61	-61	122	0
+p:định về	21	0	-21	0
+p:đọc hiểu	-89	-18	107	0
+p:đọc lại	59	0	-59	0
+p:đọc lạm	-88	0	88	0
+p:đọc nguyên	59	0	-59	0
+p:đỏ ta	31	0	-31	0
+p:đối tượng	-155	130	51	-26
+p:đồ lớp	-141	0	141	0
+p:đồ thị	-44	0	44	0
+p:đồ tuần	0	0	92	-92
+p:đồ án	55	0	-55	0
+p:đồng bộ	-63	0	63	0
+p:đổi giờ	30	0	-30	0
+p:đổi lịch	-137	0	137	0
+p:đổi lớp	56	0	-56	0
+p:đổi nhưng	28	0	-28	0
+p:đổi phòng	-177	0	177	0
+p:độ co	-63	-29	92	0
+p:động điều	-81	0	81	0
+p:đợi ưu	-61	0	61	0
+p:đợt thi	31	0	-31	0
+p:đủ tín	20	0	-20	0
+p:ơi học	0	31	-31	0
+p:ơi lịch	52	0	-52	0
+p:ơi sơ	-31	0	31	0
+p:ơi tìm	32	0	-32	0
+p:ơi xem	64	-32	-32	0
+p:ơi xử	-24	0	24	0
+p:ưu tiên	-29	0	29	0
+p:ảnh chụp	63	-31	-31	0
+p:ảnh rồi	25	0	-25	0
+p:ở phòng	62	-32	-30	0
+p:ủa ngày	0	-32	0	32
+p:ủa tiết	31	0	-31	0
+p:ủa tìm	30	0	-30	0
+p:ủa xem	32	0	-32	0
+plain:0	58	0	0	-58
+plain:01	0	-32	0	32
+plain:02	-32	-32	-32	96
+plain:04	0	-30	0	30
+plain:07	0	0	-64	64
+plain:0h	0	-29	-32	61
+plain:1	-32	156	-60	-64
+plain:10	0	-31	0	31
+plain:11	0	-96	32	64
+plain:12	0	-64	31	33
+plain:13	0	-30	62	-32
+plain:14	0	0	-32	32
+plain:16	0	0	-1	1
+plain:17h	0	-94	0	94
+plain:19	0	-30	0	30
+plain:2	-64	124	32	-93
+plain:20	0	-32	0	32
+plain:23	-32	0	0	32
+plain:23h59	0	-69	0	69
+plain:29	-32	0	0	32
+plain:3	-32	0	63	-31
+plain:4	-32	-57	57	32
+plain:5	-32	-12	44	0
+plain:6	0	0	32	-32
+plain:6h	0	-63	0	63
+plain:7	0	0	-64	64
+plain:8	0	-31	0	31
+plain:9	0	0	-13	13
+plain:a	195	-71	-92	-32
+plain:a101	0	60	0	-60
+plain:ad	64	-32	0	-32
+plain:ai302	-32	32	0	0
+plain:am	29	0	-29	0
+plain:an	55	32	-87	0
+plain:anh	88	1	-89	0
+plain:ap	-91	0	91	0
+plain:app	30	0	-30	0
+plain:at	0	43	-43	0
+plain:ay	62	0	-62	0
+plain:ba	-63	0	0	63
+plain:bai	355	-96	-195	-64
+plain:bam	-23	0	23	0
+plain:ban	48	-29	34	-53
+plain:bang	-25	0	25	0
+plain:bao	242	-32	-179	-32
+plain:bat	95	-32	-63	0
+plain:bay	-62	0	-62	124
+plain:ben	183	-32	-151	0
+plain:bi	55	0	-55	0
+plain:biet	63	0	-31	-32
+plain:bieu	63	0	-63	0
+plain:binh	32	0	-32	0
+plain:bo	-130	-61	191	0
+plain:bu	-7	0	7	0
+plain:bua	-4	-32	-25	60
+plain:buoi	-11	-12	-83	106
+plain:buyt	32	0	-32	0
+plain:ca	64	-30	-34	0
+plain:cac	142	-64	-78	0
+plain:cai	85	-32	-21	-32
+plain:cam	31	0	0	-31
+plain:can	120	-31	-89	0
+plain:cao	-66	158	-91	0
+plain:cap	25	0	-25	0
+plain:cau	-113	3	172	-63
+plain:cay	-61	0	61	0
+plain:chang	31	0	-31	0
+plain:chay	30	0	-30	0
+plain:check	32	0	-32	0
+plain:chi	52	-32	-20	0
+plain:chia	-74	0	74	0
+plain:chieu	-83	-31	125	-11
+plain:chinh	31	0	-31	0
+plain:cho	95	0	-63	-32
+plain:chu	-123	0	29	94
+plain:chua	152	-32	-88	-32
+plain:chuan	-112	0	112	0
+plain:chung	28	0	-28	0
+plain:chuoi	-113	-29	143	0
+plain:chup	63	-31	-31	0
+plain:chuyen	30	0	-30	0
+plain:class	-46	0	46	0
+plain:cn	-61	0	-32	93
+plain:cnpm	-31	69	-38	0
+plain:co	118	71	-125	-64
+plain:coi	123	0	-91	-32
+plain:com	30	0	-30	0
+plain:con	14	-32	49	-32
+plain:cong	88	-1	-87	0
+plain:cpu	0	-52	52	0
+plain:cs101	-32	63	0	-32
+plain:cs102	0	62	-62	0
+plain:cs201	-32	32	0	0
+plain:cs202	0	32	-32	0
+plain:csdl	-116	176	0	-60
+plain:ctdl	-62	124	-30	-32
+plain:ctdlgt	-29	120	-60	-32
+plain:cu	57	0	-57	0
+plain:cua	98	-29	-69	0
+plain:cum	-32	-32	64	0
+plain:cung	-63	-32	95	0
+plain:cuoi	50	0	0	-50
+plain:cuong	-68	99	-31	0
+plain:cuu	-34	0	62	-28
+plain:da	119	-95	8	-32
+plain:dac	-42	0	42	0
+plain:dai	-64	60	36	-32
+plain:dan	63	0	-63	0
+plain:dang	196	-126	-11	-59
+plain:dao	-8	-49	89	-31
+plain:dap	31	0	-31	0
+plain:dat	32	-32	0	0
+plain:dau	93	-30	-92	30
+plain:day	-57	0	57	0
+plain:dc	31	0	-31	0
+plain:de	123	-32	-59	-32
+plain:deadline	28	0	-28	0
+plain:demo	30	0	-30	0
+plain:den	62	-63	-119	120
+plain:di	-59	-62	122	0
+plain:diagram	-107	0	138	-31
+plain:diem	63	0	-63	0
+plain:dien	-64	-31	95	0
+plain:dieu	-154	135	19	0
+plain:dinh	-23	-61	84	0
+plain:do	-80	-91	171	0
+plain:doc	72	-18	-54	0
+plain:doi	-189	73	145	-28
+plain:don	-56	0	56	0
+plain:dong	-89	-32	120	0
+plain:dot	31	0	-31	0
+plain:du	-120	142	-22	0
+plain:dum	96	0	-64	-32
+plain:dung	4	0	28	-32
+plain:duoc	91	-32	-27	-31
+plain:duong	-81	-30	112	0
+plain:duyet	-13	0	13	0
+plain:e	124	0	-31	-93
+plain:em	127	-64	-63	0
+plain:en101	0	32	-32	0
+plain:file	61	-32	-29	0
+plain:firewall	-152	-31	183	0
+plain:gap	72	0	-72	0
+plain:gdtc1	-30	30	0	0
+plain:ghi	29	0	-29	0
+plain:gi	174	-32	-143	0
+plain:gia	-130	0	130	0
+plain:giai	-93	124	-31	0
+plain:gian	-31	-29	60	0
+plain:giang	-78	0	78	0
+plain:giao	-81	0	81	0
+plain:gio	-43	-32	-71	146
+plain:gioi	-59	0	59	0
+plain:giua	-25	0	-32	57
+plain:gium	127	-32	-32	-64
+plain:giup	127	-32	-95	0
+plain:goi	32	-32	0	0
+plain:gop	32	0	-32	0
+plain:gpa	61	-32	-29	0
+plain:gt2	0	31	0	-31
+plain:gui	187	-62	-125	0
+plain:h	32	0	-32	0
+plain:ha	94	-32	-62	0
+plain:hai	-28	0	2	26
+plain:ham	-126	-18	144	0
+plain:han	294	-94	-149	-51
+plain:hang	-54	0	85	-32
+plain:hanh	-9	194	-154	-31
+plain:hay	122	-60	-62	0
+plain:hdh	0	64	-64	0
+plain:he	-177	136	41	0
+plain:hem	27	0	-27	0
+plain:het	63	0	-32	-31
+plain:hieu	-175	-18	193	0
+plain:hinh	-65	-63	128	0
+plain:ho	115	-32	-83	0
+plain:hoa	-163	0	163	0
+plain:hoai	28	0	-28	0
+plain:hoan	-32	0	32	0
+plain:hoc	10	2	113	-126
+plain:hoi	-92	-32	66	57
+plain:hom	-70	0	0	70
+plain:homepage	-110	0	110	0
+plain:hong	63	0	-63	0
+plain:hop	-63	0	63	0
+plain:huong	-32	114	-82	0
+plain:huy	-32	-32	95	-32
+plain:ip	-30	-56	86	0
+plain:it201	0	92	-32	-60
+plain:it211	-11	11	0	0
+plain:it301	-32	32	0	0
+plain:j	31	0	-31	0
+plain:join	0	-102	102	0
+plain:jp202	0	30	0	-30
+plain:k	90	-93	2	0
+plain:ke	-172	43	129	0
+plain:kem	26	0	-26	0
+plain:keo	62	-32	-30	0
+plain:ket	-21	-31	52	0
+plain:khac	32	0	0	-32
+plain:khach	19	0	-19	0
+plain:khao	32	-32	0	0
+plain:khi	95	-32	-63	0
+plain:khoa	95	-32	-63	0
+plain:khong	127	0	-95	-32
+plain:khuc	61	-31	-30	0
+plain:kiem	-116	-31	147	0
+plain:kinh	-142	142	0	0
+plain:kip	32	0	-32	0
+plain:ko	89	-26	-64	0
+plain:kt009	0	30	0	-30
+plain:ktx	-23	-120	143	0
+plain:ky	-73	-32	105	0
+plain:la	149	-64	-54	-32
+plain:lab	-159	-274	497	-64
+plain:lai	8	0	24	-32
+plain:lam	61	0	-29	-32
+plain:lan	86	0	-29	-57
+plain:lap	-160	105	55	0
+plain:lau	32	0	-32	0
+plain:law104	0	32	0	-32
+plain:le	-44	0	44	0
+plain:len	121	0	-91	-30
+plain:lich	92	-62	33	-63
+plain:lien	-10	0	10	0
+plain:lieu	-144	173	-29	0
+plain:linear	-64	0	64	0
+plain:link	62	0	-62	0
+plain:loai	-62	0	62	0
+plain:loc	32	-32	0	0
+plain:logistic	-93	0	93	0
+plain:lop	104	-71	30	-63
+plain:ltweb	0	31	-31	0
+plain:lua	-93	-31	123	0
+plain:luan	29	0	-29	0
+plain:luc	138	0	-74	-64
+plain:lumus	80	-16	-64	0
+plain:luon	29	0	-29	0
+plain:luu	0	-32	32	0
+plain:luy	28	0	-28	0
+plain:luyen	-191	0	191	0
+plain:ly	-138	2	136	0
+plain:ma	138	0	-138	0
+plain:ma101	-23	54	-31	0
+plain:mai	-93	-32	-32	157
+plain:mail	32	0	-32	0
+plain:mang	-168	193	1	-26
+plain:mat	141	-32	-83	-26
+plain:mau	-73	-19	92	0
+plain:may	-31	246	-153	-62
+plain:me	32	0	-32	0
+plain:means	-64	0	64	0
+plain:med507	0	28	0	-28
+plain:mem	-64	186	-92	-30
+plain:minh	246	-64	-118	-64
+plain:ml	0	54	-54	0
+plain:mmt	-32	64	-32	0
+plain:mo	-137	236	-68	-31
+plain:moi	156	-64	-61	-31
+plain:mon	207	-43	-132	-32
+plain:mot	-28	0	0	28
+plain:muon	32	0	0	-32
+plain:nam	-95	0	-58	153
+plain:nang	-9	41	-32	0
+plain:nao	378	-64	-251	-63
+plain:nay	-223	-21	-95	340
+plain:ne	124	0	0	-124
+plain:nen	63	0	-63	0
+plain:neu	60	0	-60	0
+plain:ngan	-169	-91	260	0
+plain:ngay	-37	-62	-94	193
+plain:nghe	-137	62	75	0
+plain:nghi	-62	-32	120	-27
+plain:nghien	-62	0	62	0
+plain:nghiep	-3	-32	35	0
+plain:ngoai	-2	0	2	0
+plain:ngu	29	0	-29	0
+plain:nguoi	-55	0	55	0
+plain:nguyen	-8	-30	38	0
+plain:nha	32	0	0	-32
+plain:nhac	61	-30	-31	0
+plain:nham	30	0	-30	0
+plain:nhan	-64	64	0	0
+plain:nhanh	-90	0	90	0
+plain:nhap	61	28	-88	0
+plain:nhat	-114	-30	21	123
+plain:nhau	13	0	-13	0
+plain:nhi	45	0	-45	0
+plain:nho	25	-63	38	0
+plain:nhom	34	-31	-4	0
+plain:nhu	63	0	-63	0
+plain:nhung	90	0	-90	0
+plain:nmlt	-155	224	-68	0
+plain:no	-10	-31	41	0
+plain:noi	-122	-25	200	-53
+plain:nop	284	-32	-189	-64
+plain:not	60	0	-60	0
+plain:nt101	-32	63	0	-31
+plain:nt111	0	41	0	-41
+plain:nua	63	0	-63	0
+plain:nuong	29	0	-29	0
+plain:o	61	0	-61	0
+plain:oi	159	-32	-63	-64
+plain:online	32	-32	0	0
+plain:oop	-88	149	-61	0
+plain:osi	0	-63	63	0
+plain:pass	26	-26	0	0
+plain:ph101	-32	32	0	0
+plain:ph102	0	30	-30	0
+plain:phai	146	-31	-92	-23
+plain:pham	-84	0	84	0
+plain:phan	-62	-36	160	-62
+plain:phat	-58	0	58	0
+plain:phep	-90	-25	147	-32
+plain:phi	25	0	1	-25
+plain:phong	-38	-32	70	0
+plain:phuc	32	-32	0	0
+plain:ppt	63	-63	0	0
+plain:pttkht	-32	61	-29	0
+plain:qtkd301	0	30	0	-30
+plain:qua	187	-32	-95	-60
+plain:quan	-95	-17	112	0
+plain:que	31	0	-31	0
+plain:quen	63	-32	-32	0
+plain:queue	-118	0	118	0
+plain:quoc	-84	0	84	0
+plain:quy	-108	-32	140	0
+plain:quyet	-31	0	31	0
+plain:r	32	0	-32	0
+plain:ra	60	-31	-29	0
+plain:rac	-92	155	-32	-31
+plain:ranh	30	0	-30	0
+plain:regression	-64	0	64	0
+plain:rieng	32	0	-32	0
+plain:roi	-33	92	-181	122
+plain:ron	-72	0	72	0
+plain:sach	-90	0	90	0
+plain:san	-84	0	84	0
+plain:sang	-2	-28	-60	90
+plain:sao	93	-31	-62	0
+plain:sap	-4	0	4	0
+plain:sau	-148	-31	27	152
+plain:scholarship	-56	0	67	-11
+plain:se211	0	31	-31	0
+plain:sequence	-32	0	63	-31
+plain:sinh	-29	-32	61	0
+plain:slide	30	-30	0	0
+plain:slot	28	0	-28	0
+plain:so	-182	56	126	0
+plain:som	47	0	-79	32
+plain:sot	29	-29	0	0
+plain:stack	-91	0	91	0
+plain:sua	29	0	0	-29
+plain:suot	31	0	-31	0
+plain:t	95	0	-63	-32
+plain:t2	0	-29	0	29
+plain:t3	0	-63	0	63
+plain:t4	0	-88	0	88
+plain:t5	0	-58	0	58
+plain:t7	0	-51	0	51
+plain:ta	24	0	8	-32
+plain:tac	-96	0	96	0
+plain:tai	60	-28	-32	0
+plain:tao	-98	123	-25	0
+plain:tap	15	0	-15	0
+plain:tay	62	-32	-30	0
+plain:tcp	-30	-56	86	0
+plain:te	-146	146	0	0
+plain:ten	157	-32	-94	-32
+plain:tep	-49	0	81	-32
+plain:thang	-94	0	-31	124
+plain:thanh	31	0	-31	0
+plain:that	-58	0	58	0
+plain:thay	60	0	-28	-32
+plain:the	46	-32	-14	0
+plain:them	10	0	-10	0
+plain:theo	-29	-31	60	0
+plain:thi	53	-125	103	-31
+plain:thiet	-23	72	-50	0
+plain:thieu	42	0	-42	0
+plain:thoai	60	0	-60	0
+plain:thoi	95	-32	-63	0
+plain:thong	16	78	-95	0
+plain:thu	-161	-57	-52	271
+plain:thua	-32	-28	60	0
+plain:thuat	-96	96	0	0
+plain:thuc	-18	-63	92	-12
+plain:thue	31	0	-31	0
+plain:thuoc	32	0	0	-32
+plain:thuong	32	0	-32	0
+plain:thuyet	74	-42	-32	0
+plain:ti	64	-32	-32	0
+plain:tich	-144	175	-31	0
+plain:tien	-61	-32	93	0
+plain:tieng	30	32	-30	-32
+plain:tiet	188	-32	-125	-31
+plain:tim	66	-63	29	-32
+plain:tin	141	-32	-77	-32
+plain:tinh	-205	203	29	-27
+plain:tk	0	29	-29	0
+plain:to	125	-62	-32	-31
+plain:toan	-92	186	-63	-31
+plain:toc	-31	0	31	0
+plain:toi	-111	0	-238	349
+plain:tong	9	-31	22	0
+plain:tot	52	-32	-20	0
+plain:tra	135	-30	-105	0
+plain:tran	-109	0	109	0
+plain:trang	-216	-32	248	0
+plain:tren	32	0	-32	0
+plain:tri	-105	176	-71	0
+plain:trinh	-182	133	49	0
+plain:tro	-157	-31	189	0
+plain:troi	32	0	-32	0
+plain:trong	-10	-32	-113	155
+plain:tru	-60	0	60	0
+plain:trua	-31	0	0	31
+plain:truc	-64	117	-54	0
+plain:trung	61	0	-30	-32
+plain:truoc	-35	-32	-27	93
+plain:truong	-33	0	33	0
+plain:truy	-124	0	124	0
+plain:ttnt	0	42	-42	0
+plain:tu	-52	0	-86	138
+plain:tuan	-156	0	30	126
+plain:tuc	-57	0	57	0
+plain:tue	-92	92	0	0
+plain:tui	95	0	-64	-32
+plain:tung	-4	-28	32	0
+plain:tuong	-292	81	238	-26
+plain:tuyen	-218	43	175	0
+plain:ua	94	0	-32	-63
+plain:uu	-29	0	29	0
+plain:va	181	-243	123	-61
+plain:van	-37	-64	100	0
+plain:vang	29	0	-29	0
+plain:vao	99	-12	-58	-29
+plain:vat	-32	63	-31	0
+plain:vay	123	0	-91	-32
+plain:ve	205	0	-205	0
+plain:vi	-239	270	-31	0
+plain:video	31	-31	0	0
+plain:viec	-60	0	60	0
+plain:vien	-83	-26	108	0
+plain:viet	-111	0	111	0
+plain:vldc	0	32	-32	0
+plain:vo	90	-31	-59	0
+plain:voi	183	-62	-90	-31
+plain:vong	-6	-31	37	0
+plain:vua	31	0	-31	0
+plain:vuong	3	0	-3	0
+plain:web	-211	301	-90	0
+plain:website	-90	0	90	0
+plain:wifi	57	-26	-32	0
+plain:xa	-54	0	54	0
+plain:xe	46	0	-46	0
+plain:xem	191	-32	-127	-32
+plain:xep	-178	-61	270	-32
+plain:xin	28	-26	-3	0
+plain:xiu	93	0	-61	-32
+plain:xoay	28	0	-28	0
+plain:xong	93	0	-93	0
+plain:xu	-104	-29	133	0
+plain:yeu	58	0	-58	0
+plain:zip	30	0	-30	0
+plain:zz999	0	27	0	-27
+r:$	189	-214	-128	154
+r:02	-32	0	0	32
+r:04	0	-30	0	30
+r:07	0	0	-32	32
+r:1	-63	123	-60	0
+r:10	-32	0	32	0
+r:11	-32	-96	32	96
+r:12	57	-64	0	7
+r:13	0	-62	62	0
+r:14	0	0	-32	32
+r:15	0	0	-32	32
+r:17h	89	-31	0	-58
+r:19	0	-30	0	30
+r:2	-124	123	1	0
+r:20	0	-32	0	32
+r:3	-32	0	64	-32
+r:4	32	-57	25	0
+r:5	0	-12	12	0
+r:6	-32	0	1	31
+r:6h	32	-32	0	0
+r:7	-32	0	-32	64
+r:8	-32	-31	32	31
+r:9	92	-19	-13	-60
+r:abc123	31	-31	0	0
+r:ai302	32	-32	0	0
+r:an	32	0	-32	0
+r:anh	62	-32	-30	0
+r:app	30	0	-30	0
+r:at	64	-32	-32	0
+r:avatar	28	0	0	-28
+r:bai	41	-31	-10	0
+r:bao	159	30	-157	-32
+r:bay	-61	0	-31	92
+r:ben	-63	0	63	0
+r:biến	-62	62	0	0
+r:biết	63	0	-31	-32
+r:biểu	63	0	-63	0
+r:bu	32	0	-32	0
+r:buýt	27	0	-27	0
+r:buổi	93	-12	-52	-29
+r:bài	295	-96	-104	-96
+r:bán	-90	0	90	0
+r:báo	215	-32	-183	0
+r:bây	31	0	-31	0
+r:bên	-199	-32	199	32
+r:bù	-37	0	37	0
+r:băm	-25	0	25	0
+r:bạn	50	-29	0	-21
+r:bản	-32	0	32	0
+r:bảng	32	0	-32	0
+r:bảo	81	0	-81	0
+r:bấm	28	0	-28	0
+r:bắt	-82	50	96	-63
+r:bị	84	0	-84	0
+r:bộ	-127	-32	159	0
+r:bữa	-58	-32	121	-31
+r:ca	-17	32	14	-29
+r:cao	-126	157	-32	0
+r:chay	30	0	-30	0
+r:chia	30	0	-30	0
+r:chiều	-127	-95	94	128
+r:cho	-4	-32	35	0
+r:chu	-31	0	31	0
+r:chua	-48	51	-63	59
+r:chuoi	-63	0	63	0
+r:chuyển	30	0	-30	0
+r:chuẩn	32	0	-32	0
+r:chuỗi	-51	-29	80	0
+r:chưa	-46	-8	85	-31
+r:chẳng	31	0	-31	0
+r:chỉ	51	0	-20	-30
+r:chụp	31	0	-31	0
+r:chủ	-61	0	61	0
+r:chữ	31	0	-31	0
+r:class	29	0	-29	0
+r:co	-98	68	-34	64
+r:coi	94	0	-91	-3
+r:con	-245	132	113	0
+r:cpu	-22	-30	52	0
+r:cs101	89	-57	0	-32
+r:cs102	94	-32	-62	0
+r:cs202	61	-29	-32	0
+r:csdl	-30	30	0	0
+r:ctdl	32	0	0	-32
+r:ctdlgt	32	0	0	-32
+r:cu	29	0	-29	0
+r:cua	-111	0	143	-32
+r:cuối	-30	0	-32	62
+r:các	159	-96	-63	0
+r:cái	117	-32	-53	-32
+r:còn	-121	152	-63	32
+r:có	-39	-127	40	127
+r:cô	28	-28	-32	32
+r:công	31	0	-31	0
+r:cũng	32	0	-32	0
+r:cơ	-46	-21	67	0
+r:cơm	30	0	-30	0
+r:cương	-64	127	-31	-32
+r:cả	-39	0	39	0
+r:cấp	25	0	-25	0
+r:cấu	54	-54	0	0
+r:cần	-95	1	30	64
+r:cầu	-94	-61	155	0
+r:cổng	29	-32	-56	59
+r:cụm	-64	0	64	0
+r:của	-191	-59	281	-31
+r:cứ	28	0	-28	0
+r:cứu	-62	0	62	0
+r:danh	23	0	0	-23
+r:dap	54	0	-54	0
+r:dc	31	-21	-31	21
+r:di	-121	0	60	61
+r:diagram	-78	0	109	-31
+r:dieu	-42	72	-30	0
+r:diện	-30	0	30	0
+r:doc	23	0	-23	0
+r:du	-54	85	-31	0
+r:dài	31	-31	0	0
+r:dãy	-144	0	144	0
+r:dùm	11	0	21	-32
+r:dùng	-55	0	55	0
+r:dư	56	-29	-27	0
+r:dạng	29	0	-29	0
+r:dẫn	31	0	-31	0
+r:dữ	-202	166	36	0
+r:em	95	-2	-93	0
+r:email	-61	61	0	0
+r:eng404	60	-60	0	0
+r:fin208	28	0	-28	0
+r:firewall	58	-31	-27	0
+r:gap	30	0	-30	0
+r:ghi	29	0	-29	0
+r:gi	33	0	-33	0
+r:gia	-31	0	31	0
+r:giao	27	0	-27	0
+r:gio	60	0	-29	-31
+r:giua	32	0	-32	0
+r:giá	53	0	-53	0
+r:giãn	-63	-29	92	0
+r:giùm	37	0	27	-64
+r:giúp	79	-22	-52	-5
+r:giải	-110	110	0	0
+r:giảng	-30	0	30	0
+r:giỏ	32	0	-32	0
+r:giới	-54	0	54	0
+r:giờ	62	-64	-155	157
+r:gt1	31	0	-31	0
+r:gui	-88	119	-31	0
+r:gì	181	-32	-150	0
+r:gói	-32	0	0	32
+r:gấp	42	0	-42	0
+r:gọn	32	-32	0	0
+r:gồm	-29	0	0	29
+r:gộp	47	0	-47	0
+r:gửi	171	-62	-109	0
+r:h	32	0	-32	0
+r:ha	-54	-32	86	0
+r:hai	93	0	-61	-32
+r:han	60	0	-60	0
+r:hanh	-42	72	-30	0
+r:hay	53	62	-26	-89
+r:hem	27	0	-27	0
+r:hiểu	-175	-18	193	0
+r:hoc	-80	0	80	0
+r:hom	-63	0	63	0
+r:hong	92	0	-61	-31
+r:hoài	28	0	-28	0
+r:hàm	-105	-18	123	0
+r:hàng	-53	0	53	0
+r:hành	62	33	-95	0
+r:hình	-51	-63	115	0
+r:hòa	-81	0	81	0
+r:hóa	-112	0	112	0
+r:hôm	-35	39	104	-108
+r:hông	31	0	-31	0
+r:hđh	32	-32	0	0
+r:hướng	-32	83	-51	0
+r:hạn	-36	62	-26	0
+r:hạng	32	0	0	-32
+r:hả	126	-32	-94	0
+r:hết	32	0	-32	0
+r:hệ	11	-62	79	-28
+r:học	-41	-32	137	-64
+r:hỏi	32	-32	0	0
+r:hồi	98	0	-98	0
+r:hộ	83	-32	-51	0
+r:hợp	-32	0	32	0
+r:hủy	60	0	-28	-32
+r:ip	-30	-56	86	0
+r:it201	86	-25	-30	-32
+r:it211	29	-29	0	0
+r:it302	32	-32	0	0
+r:join	61	0	-61	0
+r:jp202	30	0	0	-30
+r:k	-34	-2	-27	64
+r:khi	124	32	-95	-61
+r:khong	30	0	-30	0
+r:khác	32	0	0	-32
+r:khách	19	0	-19	0
+r:khóa	95	-32	-63	0
+r:không	-77	60	17	0
+r:khúc	30	0	-30	0
+r:khảo	32	-32	0	0
+r:kinh	31	0	-31	0
+r:kiếm	-182	-31	213	0
+r:kiểm	63	0	-63	0
+r:ko	41	-57	-77	93
+r:kt009	72	0	-72	0
+r:ky	-29	0	29	0
+r:kéo	0	30	-30	0
+r:kìa	28	0	-28	0
+r:ký	-64	-32	96	0
+r:kế	-114	44	70	0
+r:kết	-32	-31	63	0
+r:kịp	32	0	-32	0
+r:kỳ	63	0	0	-63
+r:la	-32	0	32	0
+r:lab	365	-44	-289	-32
+r:law104	32	0	0	-32
+r:len	3	0	-61	57
+r:lich	-8	0	8	0
+r:lieu	-29	60	-31	0
+r:linear	29	0	-29	0
+r:link	62	0	-62	0
+r:liên	-121	-32	153	0
+r:liệu	-87	83	4	0
+r:logistic	-63	0	63	0
+r:lop	0	0	-32	32
+r:loại	-31	0	31	0
+r:lumus	32	0	-32	0
+r:luyện	29	0	-29	0
+r:luôn	29	0	-29	0
+r:luận	91	0	-91	0
+r:ly	-63	0	63	0
+r:là	64	-32	-32	0
+r:làm	11	-31	51	-32
+r:lâu	32	0	-32	0
+r:lên	31	0	-31	0
+r:lúc	59	4	0	-63
+r:lý	-166	-30	196	0
+r:lũy	28	0	-28	0
+r:lưu	25	-32	7	0
+r:lại	-73	0	104	-31
+r:lạm	121	0	-121	0
+r:lẫn	-50	-32	3	79
+r:lập	-36	65	-28	0
+r:lặp	-32	-31	63	0
+r:lệ	-32	0	32	0
+r:lịch	118	-30	-24	-63
+r:lớp	-78	-31	171	-63
+r:lục	32	0	0	-32
+r:lửa	-93	-31	123	0
+r:ma	31	0	-31	0
+r:ma101	43	-12	-31	0
+r:ma102	32	0	-32	0
+r:mai	-55	-7	0	62
+r:mail	62	0	-32	-30
+r:mang	61	-31	-30	0
+r:may	-59	150	-60	-31
+r:means	0	-64	64	0
+r:minh	87	0	-87	0
+r:mkt205	29	0	-29	0
+r:mmt	32	0	-32	0
+r:mn	29	0	-29	0
+r:mo	-51	51	0	0
+r:muốn	32	0	0	-32
+r:mà	-41	0	-52	93
+r:mác	-60	60	0	0
+r:máy	0	31	-31	0
+r:mã	-31	0	31	0
+r:mình	3	-60	60	-4
+r:mò	32	0	-32	0
+r:mô	-159	219	-60	0
+r:môn	-309	-106	510	-94
+r:mạng	-28	71	-18	-26
+r:mất	21	-32	-51	62
+r:mấy	157	-31	-63	-63
+r:mẫu	-124	0	124	0
+r:mẹ	32	0	-32	0
+r:mềm	-95	125	-30	0
+r:mỏi	62	-32	-30	0
+r:mốt	63	0	-63	0
+r:mỗi	32	-32	0	0
+r:một	60	0	-60	0
+r:mới	-28	0	0	28
+r:mờ	25	0	-25	0
+r:mở	63	-32	-31	0
+r:nam	-32	0	0	32
+r:nao	30	0	-30	0
+r:nay	-164	11	6	148
+r:ngan	30	0	-30	0
+r:ngay	-29	60	-31	0
+r:nghe	-18	0	18	0
+r:nghi	-59	59	0	0
+r:nghiên	29	0	-29	0
+r:nghiệp	-6	-32	38	0
+r:nghệ	0	30	-30	0
+r:ngoài	-3	0	-29	32
+r:nguyên	18	0	-18	0
+r:ngày	-60	0	-26	86
+r:ngân	57	0	-31	-25
+r:ngăn	61	0	-61	0
+r:ngắn	-51	-30	82	0
+r:nha	88	0	-25	-63
+r:nhanh	-60	0	60	0
+r:nhat	-32	0	-32	64
+r:nhau	13	0	-13	0
+r:nhiêu	32	0	0	-32
+r:nháp	188	-96	-93	0
+r:nhân	-92	92	0	0
+r:nhóm	6	-31	25	0
+r:như	31	0	-31	0
+r:nhưng	58	0	-58	0
+r:nhất	-51	-30	82	0
+r:nhận	102	-102	0	0
+r:nhập	-1	-31	33	0
+r:nhật	-30	0	0	30
+r:nhỉ	-52	0	82	-31
+r:nhị	-29	0	29	0
+r:nhớ	-64	-32	96	0
+r:những	32	0	-32	0
+r:nmlt	70	-29	-41	0
+r:nop	-60	0	0	60
+r:nt111	62	-60	30	-32
+r:nua	-32	32	0	0
+r:nào	8	86	58	-152
+r:này	-30	-51	-32	113
+r:nâng	-32	64	-32	0
+r:nên	31	32	-63	0
+r:nói	3	0	18	-21
+r:năm	0	0	-58	58
+r:nơ	-72	0	72	0
+r:nướng	29	0	-29	0
+r:nẵng	63	-63	0	0
+r:nếu	61	-32	-29	0
+r:nối	-121	-25	178	-32
+r:nốt	29	0	-29	0
+r:nội	-84	0	84	0
+r:nộp	269	-104	-133	-32
+r:nợ	31	0	-31	0
+r:nữa	63	0	-63	0
+r:o	-42	72	-30	0
+r:oop	92	-31	-61	0
+r:osi	0	-63	63	0
+r:pass	26	-26	0	0
+r:ph102	61	0	-61	0
+r:phan	-61	0	61	0
+r:phong	30	0	0	-30
+r:phát	-88	0	88	0
+r:phân	-33	-60	124	-31
+r:phép	63	0	-31	-32
+r:phí	-1	0	1	0
+r:phòng	-53	0	53	0
+r:phút	31	-31	0	0
+r:phải	4	0	-4	0
+r:phần	-105	303	-166	-32
+r:phẩm	-84	0	84	0
+r:qua	-39	0	-151	190
+r:quan	30	-85	55	0
+r:queue	28	0	-28	0
+r:quy	-159	-32	190	0
+r:quyết	-31	0	31	0
+r:quá	62	-32	-30	0
+r:quê	31	0	-31	0
+r:quên	63	-32	-32	0
+r:quản	27	70	-98	0
+r:quốc	-84	0	84	0
+r:r	32	0	-32	0
+r:ra	29	0	-29	0
+r:rac	-32	94	-32	-31
+r:regression	-64	0	64	0
+r:roi	-62	94	-62	30
+r:ron	-72	0	72	0
+r:rạc	-61	61	0	0
+r:rồi	85	-30	-86	31
+r:sang	30	0	32	-62
+r:sao	88	0	-88	0
+r:sau	-113	0	-31	143
+r:se201	31	-31	0	0
+r:se211	31	0	-31	0
+r:sequence	31	0	0	-31
+r:sinh	-59	-32	91	0
+r:so	-54	85	-31	0
+r:stack	31	0	-31	0
+r:suốt	57	0	-31	-26
+r:sách	-90	0	90	0
+r:sáng	-50	15	64	-29
+r:sâu	-58	0	121	-63
+r:sót	29	-29	0	0
+r:sơ	53	0	-53	0
+r:sản	-52	0	52	0
+r:số	-93	-37	130	0
+r:sớm	21	0	-21	0
+r:sở	-109	76	33	0
+r:t	-78	0	-32	110
+r:t4	-60	-28	0	88
+r:ta	64	0	-64	0
+r:ta1	31	-31	0	0
+r:tay	62	-32	-30	0
+r:tcp	-61	0	61	0
+r:te	-51	51	0	0
+r:the	29	0	-29	0
+r:them	10	0	-10	0
+r:theo	-60	-63	122	0
+r:thi	-57	-2	-7	66
+r:thieu	68	0	-68	0
+r:thiết	0	87	-86	0
+r:thiệt	-32	0	32	0
+r:thoại	91	0	-91	0
+r:thu	28	94	-63	-60
+r:thuyết	87	0	-87	0
+r:thuê	31	0	-31	0
+r:thuật	-64	64	0	0
+r:thuộc	32	0	0	-32
+r:tháng	31	0	-31	0
+r:thông	126	0	-126	0
+r:thư	-3	-26	28	0
+r:thường	32	0	-32	0
+r:thất	-58	0	58	0
+r:thầy	-63	0	31	32
+r:thẻ	56	-29	-27	0
+r:thế	-4	-32	4	32
+r:thể	-93	0	93	0
+r:thị	-76	0	76	0
+r:thống	38	16	-55	0
+r:thời	94	0	-63	-32
+r:thứ	6	32	-107	69
+r:thức	2	-32	30	0
+r:thừa	-32	-28	60	0
+r:thử	31	0	-31	0
+r:thực	-19	0	31	-12
+r:tich	-29	60	-31	0
+r:tin	89	0	-57	-32
+r:tinh	-91	59	32	0
+r:tiên	-29	0	29	0
+r:tiến	-63	0	63	0
+r:tiếng	4	-18	46	-32
+r:tiết	158	0	-126	-32
+r:toan	32	0	-32	0
+r:toi	-38	0	-25	63
+r:toàn	0	32	-32	0
+r:tra	115	0	-115	0
+r:trang	87	-32	-55	0
+r:trinh	-55	55	0	0
+r:trong	-11	32	156	-177
+r:truong	29	0	-29	0
+r:truy	38	0	-38	0
+r:trình	-111	37	73	0
+r:trí	29	0	-29	0
+r:trùng	32	0	0	-32
+r:trúc	-32	32	0	0
+r:trưa	-32	-32	0	64
+r:trước	64	-32	-32	0
+r:trường	-94	0	94	0
+r:trả	0	30	0	-30
+r:trận	-109	0	109	0
+r:trị	-62	133	-71	0
+r:trọng	-31	0	31	0
+r:trỏ	-63	0	63	0
+r:trống	27	0	-59	32
+r:trời	32	0	-32	0
+r:trở	-95	-31	126	0
+r:trợ	-30	0	30	0
+r:trữ	-60	0	60	0
+r:tu	-32	0	0	32
+r:tuan	-121	0	61	60
+r:tui	63	-58	-63	58
+r:tuyen	-32	0	32	0
+r:tuyến	-123	11	112	0
+r:tuyển	32	0	-32	0
+r:tuần	-33	0	-30	63
+r:tuệ	-32	32	0	0
+r:tài	32	0	-32	0
+r:tác	-45	-19	64	0
+r:tên	185	-32	-92	-62
+r:tìm	96	-32	-32	-32
+r:tí	64	-32	-32	0
+r:tích	0	55	-55	0
+r:tính	-68	166	-98	0
+r:túc	39	0	-39	0
+r:tương	-73	-19	92	0
+r:tường	60	0	-60	0
+r:tượng	-92	73	19	0
+r:tạo	-36	61	-25	0
+r:tả	-42	0	42	0
+r:tập	-20	0	31	-12
+r:tế	-91	91	0	0
+r:tệp	-49	0	81	-32
+r:tốc	-31	0	31	0
+r:tối	-7	96	-27	-62
+r:tốt	52	-32	-20	0
+r:tớ	61	-30	-31	0
+r:tới	-44	32	-51	64
+r:tục	-29	0	29	0
+r:từ	3	-32	29	0
+r:từng	26	-28	3	0
+r:tự	52	0	40	-92
+r:va	21	0	-53	32
+r:van	-32	0	32	0
+r:vay	30	0	-30	0
+r:vi	-83	83	0	0
+r:video	31	-31	0	0
+r:viên	30	-32	2	0
+r:viết	-50	0	50	0
+r:việc	-30	0	30	0
+r:viện	10	-26	16	0
+r:vlđc	31	-31	0	0
+r:voi	54	-88	-54	88
+r:và	-246	224	54	-32
+r:vào	-32	-43	75	0
+r:vòng	55	0	-26	-29
+r:vô	28	0	-28	0
+r:văn	-62	0	62	0
+r:văng	29	0	-29	0
+r:vĩ	-35	64	-28	0
+r:vấn	-61	0	61	0
+r:vẫn	63	-32	-31	0
+r:vật	63	-32	-31	0
+r:vậy	-40	0	66	-26
+r:về	81	0	-81	0
+r:vị	-60	0	60	0
+r:với	-167	-23	160	30
+r:vở	63	-31	-31	0
+r:web	-121	212	-90	0
+r:website	55	0	-55	0
+r:wifi	26	-26	0	0
+r:xe	78	0	-78	0
+r:xem	127	-32	-95	0
+r:xep	-86	0	86	0
+r:xin	3	0	29	-32
+r:xoay	28	0	-28	0
+r:xong	91	0	-91	0
+r:xá	3	0	-3	0
+r:xíu	63	0	-32	-31
+r:xếp	-123	-61	184	0
+r:xử	67	0	-43	-23
+r:yêu	-14	63	-49	0
+r:zip	30	0	-30	0
+r:zx870	29	-29	0	0
+r:à	-55	-69	55	69
+r:á	-54	-28	82	0
+r:án	29	0	-29	0
+r:áp	-29	0	29	0
+r:âm	29	0	-29	0
+r:í	6	0	-32	25
+r:đa	-60	0	60	0
+r:đang	-89	60	58	-29
+r:đi	0	-30	-31	61
+r:điều	-54	32	22	0
+r:điện	-4	-31	35	0
+r:đo	123	-31	-91	0
+r:đào	25	0	-25	0
+r:đâu	60	-30	-29	0
+r:đã	-146	107	70	-32
+r:đón	63	0	-63	0
+r:đóng	56	0	-56	0
+r:đúng	-11	11	-59	58
+r:đăng	-144	-21	195	-31
+r:đơn	-120	0	120	0
+r:đường	30	-30	0	0
+r:được	63	-63	0	0
+r:đại	-64	95	-31	0
+r:đạo	49	0	-49	0
+r:đầu	95	-32	-63	0
+r:đến	-102	-2	10	94
+r:đề	64	-32	-32	0
+r:để	112	0	-80	-32
+r:định	48	-61	13	0
+r:đỏ	31	0	-31	0
+r:đối	-164	114	51	0
+r:đồ	-107	0	107	0
+r:đổi	90	0	-90	0
+r:độ	32	0	-32	0
+r:động	-113	0	113	0
+r:đợi	-32	0	32	0
+r:ơi	127	-32	-32	-64
+r:ơn	31	0	0	-31
+r:ạ	58	4	-30	-32
+r:ảnh	57	0	-57	0
+r:ấy	-29	-23	147	-95
+s:code	-255	392	-283	145
+s:lower	493	-510	123	-106
+s:num	-229	-196	88	337
+s:title	5	288	-229	-64
+s:upper	-40	81	54	-94
+w:0	58	0	0	-58
+w:01	0	-32	0	32
+w:02	-32	-32	-32	96
+w:04	0	-30	0	30
+w:07	0	0	-64	64
+w:0h	0	-29	-32	61
+w:1	-32	156	-60	-64
+w:10	0	-31	0	31
+w:11	0	-96	32	64
+w:12	0	-64	31	33
+w:13	0	-30	62	-32
+w:14	0	0	-32	32
+w:16	0	0	-1	1
+w:17h	0	-94	0	94
+w:19	0	-30	0	30
+w:2	-64	124	32	-93
+w:20	0	-32	0	32
+w:23	-32	0	0	32
+w:23h59	0	-69	0	69
+w:29	-32	0	0	32
+w:3	-32	0	63	-31
+w:4	-32	-57	57	32
+w:5	-32	-12	44	0
+w:6	0	0	32	-32
+w:6h	0	-63	0	63
+w:7	0	0	-64	64
+w:8	0	-31	0	31
+w:9	0	0	-13	13
+w:a	103	-43	-61	0
+w:a101	0	60	0	-60
+w:ad	64	-32	0	-32
+w:ai302	-32	32	0	0
+w:an	0	32	-32	0
+w:anh	31	1	-32	0
+w:app	30	0	-30	0
+w:at	0	43	-43	0
+w:ba	-63	0	0	63
+w:bai	39	0	-39	0
+w:bao	63	0	-32	-32
+w:bay	-61	0	-31	92
+w:ben	41	0	-41	0
+w:biết	63	0	-31	-32
+w:biểu	63	0	-63	0
+w:bu	32	0	-32	0
+w:bua	-31	0	0	31
+w:buýt	32	0	-32	0
+w:buổi	-11	-12	-83	106
+w:bài	315	-96	-156	-64
+w:bán	-60	0	60	0
+w:báo	158	-32	-126	0
+w:bây	31	0	-31	0
+w:bên	143	-32	-111	0
+w:bình	32	0	-32	0
+w:bù	-39	0	39	0
+w:băm	-50	0	50	0
+w:bạn	82	-29	0	-53
+w:bản	26	0	-26	0
+w:bảng	-25	0	25	0
+w:bảo	21	0	-21	0
+w:bảy	-32	0	0	32
+w:bấm	28	0	-28	0
+w:bắt	95	-32	-63	0
+w:bị	55	0	-55	0
+w:bỏ	29	-29	0	0
+w:bộ	-159	-32	191	0
+w:bữa	27	-32	-25	29
+w:ca	145	-30	-115	0
+w:cao	-126	158	-32	0
+w:chay	30	0	-30	0
+w:check	32	0	-32	0
+w:chia	-74	0	74	0
+w:chieu	0	-31	0	31
+w:chiều	-83	0	125	-41
+w:cho	95	0	-63	-32
+w:chu	-63	0	-1	64
+w:chua	31	0	-31	0
+w:chung	28	0	-28	0
+w:chuoi	-63	0	63	0
+w:chuyển	30	0	-30	0
+w:chuẩn	-112	0	112	0
+w:chuỗi	-51	-29	80	0
+w:chính	31	0	-31	0
+w:chưa	121	-32	-57	-32
+w:chẳng	31	0	-31	0
+w:chỉ	52	-32	-20	0
+w:chụp	63	-31	-31	0
+w:chủ	-91	0	61	30
+w:chữ	31	0	-31	0
+w:class	-46	0	46	0
+w:cn	-61	0	-32	93
+w:cnpm	-31	69	-38	0
+w:co	-85	56	30	0
+w:coi	123	0	-91	-32
+w:con	-238	0	238	0
+w:cpu	0	-52	52	0
+w:cs101	-32	63	0	-32
+w:cs102	0	62	-62	0
+w:cs201	-32	32	0	0
+w:cs202	0	32	-32	0
+w:csdl	-116	176	0	-60
+w:ctdl	-62	124	-30	-32
+w:ctdlgt	-29	120	-60	-32
+w:cu	29	0	-29	0
+w:cua	31	0	-31	0
+w:cung	-95	-32	127	0
+w:cuoi	-91	0	0	91
+w:cuối	141	0	0	-141
+w:các	142	-64	-78	0
+w:cái	85	-32	-21	-32
+w:cáo	59	0	-59	0
+w:cây	-61	0	61	0
+w:còn	253	-32	-189	-32
+w:có	281	-61	-156	-64
+w:cô	32	0	-32	0
+w:công	31	30	-62	0
+w:cũng	32	0	-32	0
+w:cơ	-109	76	33	0
+w:cơm	30	0	-30	0
+w:cương	-68	99	-31	0
+w:cả	-81	0	81	0
+w:cảm	31	0	0	-31
+w:cấp	25	0	-25	0
+w:cấu	-81	32	49	0
+w:cần	120	-31	-89	0
+w:cầu	-63	-29	123	-31
+w:cậu	32	0	0	-32
+w:cổng	57	-32	-25	0
+w:cụm	-32	-32	64	0
+w:của	67	-29	-38	0
+w:cứ	28	0	-28	0
+w:cứu	-34	0	62	-28
+w:dang	-61	0	61	0
+w:dao	-23	0	23	0
+w:dap	31	0	-31	0
+w:dc	31	0	-31	0
+w:deadline	28	0	-28	0
+w:demo	30	0	-30	0
+w:di	-90	0	90	0
+w:diagram	-107	0	138	-31
+w:diem	32	0	-32	0
+w:dieu	-42	72	-30	0
+w:diện	-31	0	31	0
+w:doc	23	0	-23	0
+w:doi	-61	0	61	0
+w:du	-29	60	-31	0
+w:duyệt	-13	0	13	0
+w:dài	31	-31	0	0
+w:dãy	-89	0	89	0
+w:dùm	96	0	-64	-32
+w:dùng	-55	0	55	0
+w:dư	56	-29	-27	0
+w:dạng	29	0	-29	0
+w:dạo	31	0	0	-31
+w:dạy	32	0	-32	0
+w:dẫn	31	0	-31	0
+w:dặn	32	0	-32	0
+w:dời	26	0	-26	0
+w:dở	62	-30	-32	0
+w:dữ	-147	111	36	0
+w:em	127	-64	-63	0
+w:en101	0	32	-32	0
+w:file	61	-32	-29	0
+w:firewall	-152	-31	183	0
+w:gap	30	0	-30	0
+w:gdtc1	-30	30	0	0
+w:ghi	29	0	-29	0
+w:gi	23	0	-23	0
+w:gia	-31	0	31	0
+w:giai	-29	60	-31	0
+w:giao	-81	0	81	0
+w:gio	31	0	0	-31
+w:giua	32	0	-32	0
+w:giá	-99	0	99	0
+w:giãn	-31	-29	60	0
+w:giùm	127	-32	-32	-64
+w:giúp	127	-32	-95	0
+w:giải	-64	64	0	0
+w:giảng	-78	0	78	0
+w:giỏ	-85	0	85	0
+w:giới	-59	0	59	0
+w:giờ	10	-32	-156	178
+w:giữa	-57	0	0	57
+w:gpa	61	-32	-29	0
+w:gt2	0	31	0	-31
+w:gui	31	0	-31	0
+w:gì	152	-32	-120	0
+w:gói	32	-32	0	0
+w:gấp	42	0	-42	0
+w:gộp	32	0	-32	0
+w:gửi	156	-62	-94	0
+w:h	32	0	-32	0
+w:hai	-28	0	2	26
+w:han	29	0	-29	0
+w:hanh	-42	72	-30	0
+w:hay	122	-60	-62	0
+w:he	-42	72	-30	0
+w:hem	27	0	-27	0
+w:het	31	0	0	-31
+w:hiểu	-175	-18	193	0
+w:hoc	-42	46	27	-31
+w:hoi	-32	0	32	0
+w:hom	-95	0	0	95
+w:homepage	-110	0	110	0
+w:hong	32	0	-32	0
+w:hoài	28	0	-28	0
+w:hoàn	29	0	-29	0
+w:hoãn	-61	0	61	0
+w:hàm	-126	-18	144	0
+w:hàng	-85	0	85	0
+w:hành	33	122	-124	-31
+w:hình	-65	-63	128	0
+w:hòa	-81	0	81	0
+w:hóa	-82	0	82	0
+w:hôm	24	0	0	-24
+w:hông	31	0	-31	0
+w:hđh	0	64	-64	0
+w:hướng	-32	114	-82	0
+w:hạn	265	-94	-120	-51
+w:hạng	32	0	0	-32
+w:hả	94	-32	-62	0
+w:hết	32	0	-32	0
+w:hệ	-136	65	71	0
+w:học	53	-44	86	-95
+w:hỏi	95	0	-64	-31
+w:hồi	-155	-32	98	89
+w:hộ	115	-32	-83	0
+w:hợp	-63	0	63	0
+w:hủy	-32	-32	95	-32
+w:ip	-30	-56	86	0
+w:it201	0	92	-32	-60
+w:it211	-11	11	0	0
+w:it301	-32	32	0	0
+w:j	31	0	-31	0
+w:join	0	-102	102	0
+w:jp202	0	30	0	-30
+w:k	90	-93	2	0
+w:khi	95	-32	-63	0
+w:khong	30	0	-30	0
+w:khác	32	0	0	-32
+w:khách	19	0	-19	0
+w:khóa	95	-32	-63	0
+w:không	98	0	-66	-32
+w:khúc	61	-31	-30	0
+w:khảo	32	-32	0	0
+w:kinh	-142	142	0	0
+w:kiếm	-182	-31	213	0
+w:kiểm	66	0	-66	0
+w:ko	89	-26	-64	0
+w:kt009	0	30	0	-30
+w:ktx	-23	-120	143	0
+w:ky	-61	0	61	0
+w:kèm	26	0	-26	0
+w:kéo	62	-32	-30	0
+w:ký	-42	-32	74	0
+w:kế	-172	43	129	0
+w:kết	-21	-31	52	0
+w:kịp	32	0	-32	0
+w:kỳ	30	0	-30	0
+w:la	54	0	-54	0
+w:lab	-159	-274	497	-64
+w:lap	-55	55	0	0
+w:law104	0	32	0	-32
+w:len	58	0	-29	-30
+w:lich	3	0	-3	0
+w:lieu	-29	60	-31	0
+w:linear	-64	0	64	0
+w:link	62	0	-62	0
+w:liên	-10	0	10	0
+w:liệu	-114	113	1	0
+w:logistic	-93	0	93	0
+w:lop	32	0	-32	0
+w:loại	-62	0	62	0
+w:ltweb	0	31	-31	0
+w:lumus	80	-16	-64	0
+w:luyện	-191	0	191	0
+w:luôn	29	0	-29	0
+w:luận	29	0	-29	0
+w:ly	-63	0	63	0
+w:là	95	-64	0	-32
+w:làm	149	0	-117	-32
+w:lâu	32	0	-32	0
+w:lên	63	0	-63	0
+w:lúc	106	0	-74	-32
+w:lý	-75	2	73	0
+w:lũy	28	0	-28	0
+w:lưu	0	-32	32	0
+w:lại	8	0	24	-32
+w:lạm	-88	0	88	0
+w:lẫn	86	0	-29	-57
+w:lập	-64	81	-17	0
+w:lặp	-41	-31	73	0
+w:lệ	-44	0	44	0
+w:lịch	89	-62	36	-63
+w:lọc	32	-32	0	0
+w:lớp	72	-71	62	-63
+w:lục	32	0	0	-32
+w:lửa	-93	-31	123	0
+w:ma	-48	0	48	0
+w:ma101	-23	54	-31	0
+w:mai	-93	-32	-32	157
+w:mail	32	0	-32	0
+w:mang	2	28	-30	0
+w:may	-60	150	-59	-31
+w:means	-64	0	64	0
+w:med507	0	28	0	-28
+w:minh	55	0	-55	0
+w:ml	0	54	-54	0
+w:mmt	-32	64	-32	0
+w:mo	-51	51	0	0
+w:muốn	32	0	0	-32
+w:mà	84	0	-84	0
+w:máy	-129	159	-31	0
+w:mã	102	0	-102	0
+w:mình	191	-64	-64	-64
+w:mò	47	0	-47	0
+w:mô	-220	217	4	0
+w:môn	207	-43	-132	-32
+w:mạng	-138	165	-1	-26
+w:mảng	-32	0	32	0
+w:mất	141	-32	-83	-26
+w:mấy	158	-62	-63	-32
+w:mẫu	-73	-19	92	0
+w:mẹ	32	0	-32	0
+w:mềm	-64	186	-92	-30
+w:mỏi	62	-32	-30	0
+w:mốt	-28	0	0	28
+w:mỗi	32	-32	0	0
+w:mới	62	0	-31	-31
+w:mờ	25	0	-25	0
+w:mở	62	-32	0	-31
+w:nam	-63	0	0	63
+w:nao	30	0	-30	0
+w:nay	-186	0	-64	250
+w:ngan	-86	0	86	0
+w:ngay	-64	0	-31	94
+w:nghe	-106	0	106	0
+w:nghi	32	-32	0	0
+w:nghiên	-62	0	62	0
+w:nghiệp	-3	-32	35	0
+w:nghệ	-32	62	-30	0
+w:nghỉ	-93	0	120	-27
+w:ngoài	29	0	-29	0
+w:ngoại	-32	0	32	0
+w:nguyên	-8	-30	38	0
+w:ngày	27	-62	-64	99
+w:ngân	31	0	-31	0
+w:ngăn	-63	-61	124	0
+w:người	-55	0	55	0
+w:ngắn	-51	-30	82	0
+w:ngủ	29	0	-29	0
+w:nha	32	0	0	-32
+w:nhanh	-90	0	90	0
+w:nhat	-32	0	-32	64
+w:nhau	13	0	-13	0
+w:nho	31	0	-31	0
+w:nháp	185	-64	-121	0
+w:nhân	-92	92	0	0
+w:nhóm	34	-31	-4	0
+w:như	63	0	-63	0
+w:nhưng	28	0	-28	0
+w:nhất	-51	-30	82	0
+w:nhầm	30	0	-30	0
+w:nhận	28	-28	0	0
+w:nhập	-124	91	33	0
+w:nhật	-30	0	-28	59
+w:nhắc	61	-30	-31	0
+w:nhỉ	106	0	-106	0
+w:nhị	-61	0	61	0
+w:nhớ	-6	-63	69	0
+w:những	63	0	-63	0
+w:nmlt	-155	224	-68	0
+w:no	31	-31	0	0
+w:nop	30	0	-30	0
+w:nt101	-32	63	0	-31
+w:nt111	0	41	0	-41
+w:nào	348	-64	-221	-63
+w:này	-38	-21	-32	90
+w:nâng	-126	157	-32	0
+w:nè	124	0	0	-124
+w:nên	63	0	-63	0
+w:nói	53	0	-32	-21
+w:năm	-31	0	-58	90
+w:nơ	-72	0	72	0
+w:nướng	29	0	-29	0
+w:nẵng	117	-117	0	0
+w:nếu	60	0	-60	0
+w:nối	-91	-25	147	-32
+w:nốt	60	0	-60	0
+w:nội	-84	0	84	0
+w:nộp	254	-32	-158	-64
+w:nợ	31	0	-31	0
+w:nữa	63	0	-63	0
+w:online	32	-32	0	0
+w:oop	-88	149	-61	0
+w:osi	0	-63	63	0
+w:pass	26	-26	0	0
+w:ph101	-32	32	0	0
+w:ph102	0	30	-30	0
+w:phai	29	0	-29	0
+w:phan	-31	0	61	-30
+w:phát	-58	0	58	0
+w:phân	-208	27	213	-31
+w:phép	-90	-25	147	-32
+w:phí	25	0	1	-25
+w:phòng	-38	-32	70	0
+w:phúc	32	-32	0	0
+w:phải	118	-31	-63	-23
+w:phần	177	-63	-114	0
+w:phẩm	-84	0	84	0
+w:ppt	63	-63	0	0
+w:pttkht	-32	61	-29	0
+w:qtkd301	0	30	0	-30
+w:qua	156	0	-95	-60
+w:quan	60	-86	25	0
+w:queue	-118	0	118	0
+w:quy	-108	-32	140	0
+w:quyết	-31	0	31	0
+w:quá	32	-32	0	0
+w:quê	31	0	-31	0
+w:quên	63	-32	-32	0
+w:quản	-155	69	86	0
+w:quốc	-84	0	84	0
+w:r	32	0	-32	0
+w:ra	60	-31	-29	0
+w:rac	-32	94	-32	-31
+w:regression	-64	0	64	0
+w:riêng	32	0	-32	0
+w:roi	-62	94	-62	30
+w:ron	-72	0	72	0
+w:rạc	-61	61	0	0
+w:rảnh	30	0	-30	0
+w:rồi	90	-62	-119	91
+w:rời	-61	61	0	0
+w:sang	30	-28	-60	58
+w:sao	93	-31	-62	0
+w:sau	5	-31	-94	120
+w:scholarship	-56	0	67	-11
+w:se211	0	31	-31	0
+w:sequence	-32	0	63	-31
+w:sinh	-29	-32	61	0
+w:slide	30	-30	0	0
+w:slot	28	0	-28	0
+w:so	-24	85	-61	0
+w:stack	-91	0	91	0
+w:suốt	31	0	-31	0
+w:sách	-90	0	90	0
+w:sáng	-32	0	0	32
+w:sáu	-64	0	0	64
+w:sâu	-90	0	121	-31
+w:sót	29	-29	0	0
+w:sơ	-94	0	94	0
+w:sản	-84	0	84	0
+w:sắp	-4	0	4	0
+w:số	-64	-9	74	0
+w:sớm	47	0	-79	32
+w:sở	1	-20	19	0
+w:sửa	29	0	0	-29
+w:t	95	0	-63	-32
+w:t2	0	-29	0	29
+w:t3	0	-63	0	63
+w:t4	0	-88	0	88
+w:t5	0	-58	0	58
+w:t7	0	-51	0	51
+w:ta	95	0	-63	-32
+w:tay	62	-32	-30	0
+w:tcp	-30	-56	86	0
+w:te	-51	51	0	0
+w:thay	32	0	0	-32
+w:the	29	0	-29	0
+w:them	10	0	-10	0
+w:theo	-29	-31	60	0
+w:thi	159	-125	-3	-31
+w:thieu	10	0	-10	0
+w:thiết	-142	72	70	0
+w:thiếu	32	0	-32	0
+w:thiệt	119	0	-119	0
+w:thoại	60	0	-60	0
+w:thu	-178	0	-94	272
+w:thuyết	74	-42	-32	0
+w:thuê	31	0	-31	0
+w:thuật	-96	96	0	0
+w:thuộc	32	0	0	-32
+w:thành	31	0	-31	0
+w:tháng	-115	0	-31	145
+w:thôi	32	-32	0	0
+w:thông	95	0	-95	0
+w:thư	-45	-26	71	0
+w:thường	32	0	-32	0
+w:thất	-58	0	58	0
+w:thầy	28	0	-28	0
+w:thằng	21	0	0	-21
+w:thẻ	27	0	-27	0
+w:thế	83	-32	-52	0
+w:thể	-93	0	93	0
+w:thị	-106	0	106	0
+w:thống	-78	78	0	0
+w:thời	63	0	-63	0
+w:thủ	-29	0	29	0
+w:thứ	60	0	-58	-1
+w:thức	2	-32	30	0
+w:thừa	-32	-28	60	0
+w:thử	31	-32	1	0
+w:thực	-20	-31	62	-12
+w:tich	-29	60	-31	0
+w:tin	121	-32	-57	-32
+w:tinh	-120	59	61	0
+w:tiên	-29	0	29	0
+w:tiến	-63	-32	95	0
+w:tiếng	30	32	-30	-32
+w:tiết	188	-32	-125	-31
+w:tiện	32	0	-32	0
+w:tk	0	29	-29	0
+w:toan	-32	94	-32	-31
+w:toi	-77	0	0	77
+w:toàn	-61	92	-32	0
+w:tra	135	-30	-105	0
+w:trang	-216	-32	248	0
+w:trinh	-32	32	0	0
+w:trong	-8	-32	-144	184
+w:trua	-31	0	0	31
+w:truong	29	0	-29	0
+w:truy	-124	0	124	0
+w:trên	32	0	-32	0
+w:trình	-150	101	49	0
+w:trí	-32	32	0	0
+w:trùng	61	0	-30	-32
+w:trúc	-64	117	-54	0
+w:trước	-35	-32	-27	93
+w:trường	-94	0	94	0
+w:trưởng	32	0	-32	0
+w:trận	-109	0	109	0
+w:trị	-73	144	-71	0
+w:trọng	-31	0	31	0
+w:trỏ	-63	0	63	0
+w:trống	29	0	0	-29
+w:trời	32	0	-32	0
+w:trở	-64	-31	95	0
+w:trợ	-30	0	30	0
+w:trữ	-60	0	60	0
+w:ttnt	0	42	-42	0
+w:tu	-32	0	0	32
+w:tuan	-125	0	-30	155
+w:tui	95	0	-64	-32
+w:tuyen	-32	0	32	0
+w:tuyến	-156	43	113	0
+w:tuyển	-30	0	30	0
+w:tuần	-31	0	61	-29
+w:tuệ	-92	92	0	0
+w:tài	60	-28	-32	0
+w:tác	-96	0	96	0
+w:tên	157	-32	-94	-32
+w:tìm	66	-63	29	-32
+w:tí	64	-32	-32	0
+w:tích	-115	115	0	0
+w:tín	20	0	-20	0
+w:tính	-85	144	-32	-27
+w:tôi	30	0	0	-30
+w:túc	3	0	-3	0
+w:tư	-95	0	0	95
+w:tương	-45	-19	64	0
+w:tường	-93	-31	123	0
+w:tượng	-155	130	51	-26
+w:tạo	-98	123	-25	0
+w:tả	-72	0	72	0
+w:tập	15	0	-15	0
+w:tế	-95	95	0	0
+w:tệp	-49	0	81	-32
+w:tốc	-31	0	31	0
+w:tối	-127	0	-64	191
+w:tốt	52	-32	-20	0
+w:tổng	9	-31	22	0
+w:tớ	125	-62	-32	-31
+w:tới	63	0	-174	111
+w:tục	-60	0	60	0
+w:từ	18	0	-153	135
+w:từng	-4	-28	32	0
+w:tự	57	0	67	-124
+w:va	82	0	-53	-29
+w:van	-9	0	9	0
+w:vi	-83	113	-30	0
+w:video	31	-31	0	0
+w:viên	-33	0	33	0
+w:viết	-111	0	111	0
+w:việc	-60	0	60	0
+w:viện	-50	-26	76	0
+w:vlđc	0	32	-32	0
+w:và	99	-243	176	-32
+w:vào	99	-12	-58	-29
+w:vòng	-6	-31	37	0
+w:vô	28	0	-28	0
+w:văn	-94	0	94	0
+w:văng	29	0	-29	0
+w:vĩ	-127	157	-29	0
+w:vướng	3	0	-3	0
+w:vấn	-61	0	61	0
+w:vẫn	127	-64	-63	0
+w:vật	-32	63	-31	0
+w:vậy	123	0	-91	-32
+w:về	205	0	-205	0
+w:vị	-28	0	28	0
+w:với	183	-62	-90	-31
+w:vở	63	-31	-31	0
+w:vừa	31	0	-31	0
+w:web	-211	301	-90	0
+w:website	-90	0	90	0
+w:wifi	57	-26	-32	0
+w:xe	46	0	-46	0
+w:xem	191	-32	-127	-32
+w:xep	-86	0	86	0
+w:xin	28	-26	-3	0
+w:xoay	28	0	-28	0
+w:xong	93	0	-93	0
+w:xu	-63	0	63	0
+w:xá	-54	0	54	0
+w:xíu	93	0	-61	-32
+w:xếp	-92	-61	184	-32
+w:xử	-41	-29	70	0
+w:yêu	58	0	-58	0
+w:zip	30	0	-30	0
+w:zz999	0	27	0	-27
+w:á	60	-28	-32	0
+w:án	55	0	-55	0
+w:áp	-91	0	91	0
+w:âm	29	0	-29	0
+w:ê	124	0	-31	-93
+w:đa	-60	0	60	0
+w:đang	86	-32	-54	0
+w:đi	31	-62	31	0
+w:điều	-113	64	49	0
+w:điểm	31	0	-31	0
+w:điện	-33	-31	64	0
+w:đo	-95	-31	126	0
+w:đà	63	-63	0	0
+w:đào	56	-31	-25	0
+w:đâu	60	-30	-29	0
+w:đã	116	-32	-52	-32
+w:đòi	30	0	-30	0
+w:đón	63	0	-63	0
+w:đóng	119	-32	-87	0
+w:đúng	59	0	-27	-32
+w:đăng	143	-94	10	-59
+w:đơn	-120	0	120	0
+w:đường	-81	-30	112	0
+w:được	91	-32	-27	-31
+w:đại	-95	90	36	-32
+w:đạo	-73	-18	91	0
+w:đầu	33	0	-63	30
+w:đặc	-42	0	42	0
+w:đặt	32	-32	0	0
+w:đến	62	-63	-119	120
+w:đề	64	-32	-32	0
+w:để	91	0	-60	-32
+w:đệ	-32	0	32	0
+w:định	-23	-61	84	0
+w:đọc	49	-18	-31	0
+w:đỏ	31	0	-31	0
+w:đối	-92	73	19	0
+w:đồ	-79	0	79	0
+w:đồng	-63	0	63	0
+w:đổi	-31	0	59	-28
+w:độ	0	-29	29	0
+w:động	-144	0	144	0
+w:đợi	-62	0	62	0
+w:đợt	31	0	-31	0
+w:ơi	159	-32	-63	-64
+w:ưu	-29	0	29	0
+w:ạ	32	0	0	-32
+w:ảnh	57	0	-57	0
+w:ấy	62	0	-62	0
+w:ở	61	0	-61	0
+w:ủa	94	0	-32	-63

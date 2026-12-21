@@ -80,11 +80,25 @@ fun syncGoogle(context: Context, cmd: String, granted: String? = null) {
     if (cmd == "disconnect") { googleCalendar("", cmd); return }
     if (cmd.substringBefore(':') in listOf("event","local","remote","kind")) googleCalendar("", cmd)
     val cached = googleData()
-    if (cmd.startsWith("kind:") && cached.target.isBlank()) return
+    if (cmd.startsWith("kind:") && (cached.email.isBlank() || cached.target.isBlank() || cached.at == 0L)) return
     if (cached.email.isBlank() && granted == null) return
     val token = granted ?: Tasks.await(Identity.getAuthorizationClient(context).authorize(request()),
         25, TimeUnit.SECONDS).accessToken ?: error("Cần kết nối lại Google Calendar.")
-    if (cmd in listOf("connect","create") || cmd.startsWith("target:")) googleCalendar(token, cmd)
+    if (cmd == "connect") {
+        googleCalendar(token, "connect")
+        val after = googleData()
+        if (after.target.isNotBlank() && after.at > 0L) googleCalendar(token, "sync")
+        return
+    }
+    if (cmd == "dedup") {
+        googleCalendar(token, "dedup")
+        return
+    }
+    if (cmd == "create" || cmd.startsWith("target:")) {
+        googleCalendar(token, cmd)
+        googleCalendar(token, "sync:force")
+        return
+    }
     googleCalendar(token, if (cmd == "sync:force" || cmd.startsWith("kind:")) "sync:force" else "sync")
 }
 
@@ -120,32 +134,38 @@ fun GoogleSettings(ui: UiState, model: LumusModel, modifier: Modifier = Modifier
     }
     SectionHeader("Google Calendar")
     Group(modifier) {
-        GroupRow(g.email.ifEmpty { "Lịch trên các thiết bị" }, if (g.email.isEmpty())
-            "Chỉ đồng bộ sự kiện trong lịch do Lumus tạo." else
-            "Từ hôm qua đến hết 35 ngày tới" + if (g.at > 0) "\nCập nhật ${clockText(g.at)} ngày ${dateText(g.at)}" else "")
+        GroupRow(
+            g.email.ifEmpty { "Lịch trên các thiết bị" },
+            when {
+                g.email.isEmpty() -> "Chọn các mục cần đồng bộ bên dưới, rồi bấm Kết nối."
+                g.at == 0L && g.target.isNotEmpty() -> "Đã chọn lịch hiện có để ghi đè. Kiểm tra các mục bên dưới rồi bấm Đồng bộ ngay."
+                g.at == 0L -> "Chọn các mục cần đồng bộ và lịch đích bên dưới."
+                else -> "Từ hôm qua đến hết 35 ngày tới\nCập nhật ${clockText(g.at)} ngày ${dateText(g.at)}"
+            },
+        )
         if (ui.googleBusy) {
             Hairline(start = Gutter)
             GroupRow("Đang đồng bộ…")
         } else {
+            @Composable
+            fun kindRow(title: String, note: String?, on: Boolean, key: String) {
+                Hairline(start = Gutter)
+                GroupRow(
+                    title,
+                    note,
+                    onClick = { model.google("kind:$key") },
+                    switchState = on,
+                    trailing = { Switch(checked = on, onCheckedChange = null) },
+                )
+            }
+            kindRow("Lịch học", "Tắt nếu bạn đã tự tạo lịch học trên Google Calendar", g.lessons, "lessons")
+            kindRow("Lịch thi", null, g.exams, "exams")
+            kindRow("Hạn nộp", null, g.deadlines, "deadlines")
+            kindRow("Việc riêng", null, g.personal, "personal")
             if (g.email.isEmpty()) {
                 Hairline(start = Gutter)
                 GroupRow("Kết nối", onClick = { authorize() }, chevron = true)
             } else {
-                @Composable
-                fun kindRow(title: String, note: String?, on: Boolean, key: String) {
-                    Hairline(start = Gutter)
-                    GroupRow(
-                        title,
-                        note,
-                        onClick = { model.google("kind:$key") },
-                        switchState = on,
-                        trailing = { Switch(checked = on, onCheckedChange = null) },
-                    )
-                }
-                kindRow("Lịch học", "Tắt nếu bạn đã tự tạo lịch học trên Google Calendar", g.lessons, "lessons")
-                kindRow("Lịch thi", null, g.exams, "exams")
-                kindRow("Hạn nộp", null, g.deadlines, "deadlines")
-                kindRow("Việc riêng", null, g.personal, "personal")
                 for ((name, cmd) in g.options) {
                     Hairline(start = Gutter)
                     GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
@@ -212,11 +232,11 @@ fun GoogleEditor(model: LumusModel, date: LocalDate, event: GoogleEvent?, close:
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (deleting) Text(title) else {
-                    OutlinedTextField(title, { title = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Tên sự kiện") })
-                    OutlinedTextField(start, { start = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Bắt đầu") }, singleLine = true)
-                    OutlinedTextField(end, { end = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Kết thúc") }, singleLine = true)
+                    LumusTextField(title, { title = it; error = false }, Modifier.fillMaxWidth(), label = "Tên sự kiện", placeholder = "Nhập tên sự kiện", singleLine = true, nested = true)
+                    LumusTextField(start, { start = it; error = false }, Modifier.fillMaxWidth(), label = "Bắt đầu", placeholder = "dd/mm/yyyy hh:mm", singleLine = true, nested = true)
+                    LumusTextField(end, { end = it; error = false }, Modifier.fillMaxWidth(), label = "Kết thúc", placeholder = "dd/mm/yyyy hh:mm", singleLine = true, nested = true)
                     Muted("dd/mm/yyyy hh:mm. Bỏ giờ cho sự kiện cả ngày, ngày kết thúc không tính.")
-                    OutlinedTextField(location, { location = it; error = false }, Modifier.fillMaxWidth(), label = { Text("Địa điểm") })
+                    LumusTextField(location, { location = it; error = false }, Modifier.fillMaxWidth(), label = "Địa điểm", placeholder = "Không bắt buộc", singleLine = true, nested = true)
                     if (error) Text("Kiểm tra tên và thời gian từ hôm qua đến 35 ngày tới.", color = MaterialTheme.colorScheme.error)
                     if (event != null) {
                         if (event.link.isNotEmpty()) TextButton({ openLink(context, event.link) }) { Text(if (event.series) "Sửa cả chuỗi trên Google" else "Mở trên Google") }

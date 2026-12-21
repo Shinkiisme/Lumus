@@ -1,0 +1,491 @@
+assignment	bai tap
+assignment	bai thuc hanh
+assignment	do an
+assignment	tieu luan
+assignment	quiz
+assignment	lab
+assignment	bai lam
+assignment	bai nao
+assignment	bai gi
+assignment	bai ve nha
+assignment	bai lon
+assignment	bai cuoi ky
+assignment	bai tren lop
+assignment	de tai
+due	han nop
+due	deadline
+due	dealine
+due	sap het han
+due	den han
+due	qua han
+due	tre han
+due	han chot
+due	han cuoi
+due	muon nhat
+due	cham nhat
+due	truoc khi
+due	dong cong
+due	khoa form
+due	gia han
+due	sat han
+due	kip han
+due	het gio
+due	han dang ky
+pending	con no
+pending	chua xong
+pending	chua lam
+pending	chua nop
+pending	chua gui
+pending	con thieu
+pending	phai lam
+pending	can lam
+pending	dang cho
+pending	ton dong
+pending	con bai
+pending	chua hoan thanh
+pending	chua tra
+submit	nop
+submit	gui
+submit	tai len
+submit	up len
+submit	upload
+submit	chuyen bai
+submit	ban nop
+submit	gui di
+finished	da nop
+finished	nop roi
+finished	da gui
+finished	gui roi
+finished	da nhan
+finished	hoan thanh
+finished	thanh cong
+finished	da xong
+finished	da chot
+finished	xac nhan nop
+finished	duoc ghi nhan
+finished	da hoan tat
+finished	gui xong
+draft	ban nhap
+draft	bai nhap
+draft	luu nhap
+draft	dang nhap
+draft	luu tam
+draft	lam do
+draft	viet do
+draft	dang do
+draft	luu lai
+draft	dang lam
+draft	tam luu
+draft	chua chot
+draft	cho gui
+draft	moi luu
+draft	ban tam
+draft	con nhap
+team	nhom
+team	dong doi
+team	ca to
+team	theo to
+team	theo cap
+team	ghep cap
+team	lam chung
+team	lam cung
+team	tap the
+team	team
+team	tung to
+team	moi to
+team	chung nhom
+team	thanh vien
+team	dai dien
+team	cung lam
+individual	ca nhan
+individual	tung nguoi
+individual	moi nguoi
+individual	lam rieng
+individual	mot minh
+requirements	yeu cau
+requirements	can nop
+requirements	nop gi
+requirements	gui gi
+requirements	can gui
+requirements	can gi
+requirements	gom nhung
+requirements	dinh dang
+requirements	quy cach
+requirements	quy dinh
+requirements	checklist
+requirements	dinh kem
+requirements	dat ten
+requirements	gioi han
+requirements	bat buoc
+requirements	phai co
+requirements	bao gom
+requirements	toi thieu
+requirements	toi da
+requirements	can co
+requirements	gom may
+requirements	phai ghi
+requirements	trinh bay
+requirements	chi nhan
+requirements	ghi ro
+requirements	kem theo
+file	file
+file	tep
+file	pdf
+file	docx
+file	zip
+file	rar
+file	doc
+file	mp4
+file	png
+file	slide
+file	video
+file	clip
+file	ma nguon
+file	source code
+file	bao cao
+file	bang tinh
+file	phu luc
+file	thu muc
+file	ban scan
+file	hinh anh
+file	anh chup
+file	dung luong
+file	tieu de
+file	duong dan
+file	trang bia
+file	ban in
+lesson	lich hoc
+lesson	hoc mon
+lesson	di hoc
+lesson	den lop
+lesson	len lop
+lesson	len truong
+lesson	tkb
+lesson	thoi khoa bieu
+lesson	tiet
+lesson	ca hoc
+lesson	buoi hoc
+lesson	gio hoc
+lesson	giang duong
+lesson	hoc gi
+lesson	hoc o
+lesson	hoc luc
+lesson	hoc phong
+lesson	mon hoc
+lesson	mon nao
+lesson	thuc hanh
+lesson	phong hoc
+lesson	hoc phan
+exam	thi
+exam	lich thi
+exam	ca thi
+exam	phong thi
+exam	du thi
+exam	kiem tra
+exam	van dap
+exam	giua ky
+exam	cuoi ky
+exam	sat hach
+exam	bao ve
+exam	thi lai
+exam	thi viet
+exam	thi thu
+free	ranh
+free	trong lich
+free	lich trong
+free	gio trong
+free	con trong
+free	tiet trong
+free	khoang nghi
+free	nghi giua
+free	co ban
+free	ban khong
+free	trong gio
+free	khoang trong
+free	hen duoc
+free	co the hen
+free	cho trong
+free	khong vuong
+free	chen duoc
+free	co trong
+free	du thoi gian
+free	khung gio trong
+free	trong tiet
+free	khong co tiet
+free	di choi
+news	thong bao
+news	tin tuc
+news	ban tin
+news	tin moi
+news	tin gi
+news	tin nao
+news	tin truong
+news	bai dang
+news	dang gi
+news	hoc bong
+news	dien dan
+news	cap nhat
+news	cong van
+news	tin tu
+news	tin ve
+news	thong tin
+news	tin khoa
+news	su kien
+news	tuyen sinh
+news	hoi thao
+institution	khoa
+institution	nha truong
+institution	phong dao tao
+institution	phong cong tac
+institution	ban giam hieu
+institution	doan truong
+institution	hoi sinh vien
+institution	bo mon
+institution	giao vu
+institution	van phong
+remote	online
+remote	truc tuyen
+remote	tu xa
+remote	qua mang
+remote	meet
+remote	zoom
+remote	teams
+remote	webex
+remote	hoc ao
+remote	video call
+remote	livestream
+remote	phat truc tiep
+cancel	nghi hoc
+cancel	duoc nghi
+cancel	cho nghi
+cancel	lop nghi
+cancel	nghi buoi
+cancel	nghi tiet
+cancel	huy buoi
+cancel	tam nghi
+cancel	tam dung
+cancel	tam ngung
+cancel	hoan buoi
+cancel	o nha
+cancel	khong hoc
+cancel	ngung hoc
+cancel	tu hoc
+cancel	khong den lop
+makeup	hoc bu
+makeup	day bu
+makeup	bu tiet
+makeup	bu gio
+makeup	bu buoi
+makeup	hoc lai
+makeup	bu cho
+makeup	bu vao
+makeup	hoc thay
+makeup	tra buoi
+makeup	tiet bu
+makeup	lich bu
+makeup	bu phan
+makeup	lop bu
+relocate	doi phong
+relocate	chuyen phong
+relocate	phong moi
+relocate	chuyen sang
+relocate	doi sang
+relocate	doi dia diem
+relocate	thay cho
+relocate	doi qua
+relocate	qua phong
+relocate	thay phong
+relocate	chuyen qua
+relocate	di doi
+relocate	sang phong
+relocate	chuyen den
+place	phong
+place	giang duong
+place	khu
+place	hoi truong
+place	co so
+place	toa nha
+place	tang
+place	lau
+place	dia diem
+place	phong may
+place	phong lab
+place	day nha
+time	hom nay
+time	ngay mai
+time	mai
+time	ngay kia
+time	ngay mot
+time	tuan nay
+time	tuan sau
+time	tuan toi
+time	sang nay
+time	chieu nay
+time	toi nay
+time	thu hai
+time	thu ba
+time	thu tu
+time	thu nam
+time	thu sau
+time	thu bay
+time	chu nhat
+time	cuoi tuan
+time	toi mai
+time	sang mai
+time	chieu mai
+time	buoi toi
+time	dau tuan
+lookup	nao
+lookup	may gio
+lookup	bao gio
+lookup	luc nao
+lookup	khi nao
+lookup	o dau
+lookup	phong may
+lookup	bao lau
+lookup	co gi
+lookup	bao nhieu
+lookup	xem
+lookup	liet ke
+lookup	tim
+lookup	tra cuu
+lookup	cho biet
+lookup	con gi
+lookup	kiem tra giup
+uncertain	du kien
+uncertain	co the
+uncertain	co le
+uncertain	chua chac
+uncertain	chua chot
+uncertain	neu
+uncertain	chua co
+uncertain	chua xac nhan
+uncertain	dang cho
+uncertain	can nhac
+uncertain	nghe noi
+uncertain	hinh nhu
+uncertain	de xuat
+uncertain	du thao
+uncertain	du dinh
+uncertain	doi duyet
+uncertain	xin phep
+historical	hom qua
+historical	hom truoc
+historical	tuan truoc
+historical	nam ngoai
+historical	ky truoc
+historical	dot truoc
+historical	lan truoc
+historical	da dong
+historical	da ket thuc
+historical	da qua
+historical	da het han
+historical	tin cu
+historical	buoi truoc
+historical	da thu hoi
+historical	dinh chinh
+historical	khong con
+historical	da nhan du
+negative	khong can
+negative	khong phai
+negative	khong duoc
+negative	khong co
+negative	khong thay doi
+negative	chua can
+negative	van hoc
+negative	cam
+negative	tuy chon
+negative	chi de
+negative	tham khao
+negative	vi du
+negative	khong nop
+negative	bo qua
+negative	gui nham
+action	xoa
+action	tao
+action	sua
+action	huy
+action	dat lich
+action	dat bao thuc
+action	chia se
+action	gui email
+action	dat cho
+action	viet ho
+action	lam ho
+action	dich sang
+action	doi ten
+action	chuyen doi
+action	them vao
+action	tu dong
+action	bat thong bao
+action	tat thong bao
+action	cai dat
+action	nhac toi
+action	nop ho
+action	nop thay
+action	nop giup
+action	chinh sua
+action	xuat file
+action	tai xuong
+action	khoi phuc
+action	mo khoa
+action	tat nhac
+action	in ra
+advice	lam sao
+advice	the nao
+advice	cach nao
+advice	co nen
+advice	huong dan
+advice	goi y
+advice	tu van
+advice	tai sao
+advice	vi sao
+advice	giai thich
+advice	dieu kien
+advice	thu tuc
+advice	mua
+advice	gia bao nhieu
+advice	dang ky mon
+advice	dang ky hoc phan
+advice	can may
+administrative	hoc phi
+administrative	le phi
+administrative	mat khau
+administrative	tai khoan
+administrative	dang nhap tai khoan
+administrative	diem so
+administrative	diem thi
+administrative	ket qua thi
+administrative	diem danh
+administrative	tin chi
+administrative	phuc khao
+administrative	tot nghiep
+administrative	giay xac nhan
+administrative	bang diem
+administrative	gpa
+administrative	hoc lai
+administrative	diem trung binh
+unrelated	bai hat
+unrelated	bai tho
+unrelated	bai nhac
+unrelated	phong tro
+unrelated	bai xe
+unrelated	nhom mau
+unrelated	lich chieu
+unrelated	thoi tiet
+unrelated	thi dau
+unrelated	phong kham
+unrelated	ky tuc xa
+unrelated	viec lam
+unrelated	xe buyt
+unrelated	bao hiem
+unrelated	bang lai
+unrelated	lich am
+unrelated	can tin
+unrelated	quan an
+unrelated	sinh nhat
+unrelated	nhom chat
+unrelated	san bong
+unrelated	dat ve
+unrelated	phong gym
+unrelated	bai tap the duc

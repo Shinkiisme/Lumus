@@ -43,6 +43,19 @@ class LumusApp : Application() {
     var textScale by mutableStateOf(TextScale.Normal)
         private set
 
+    var edgeAiEnabled by mutableStateOf(true)
+        private set
+
+    private fun applyEdgeAi(enabled: Boolean) {
+        uniffi.lumus_core.setEdgeAiEnabled(enabled)
+        edgeAiEnabled = enabled
+    }
+
+    fun selectEdgeAi(enabled: Boolean) {
+        applyEdgeAi(enabled)
+        preferences.edit().putBoolean("edgeAiEnabled", enabled).apply()
+    }
+
     fun selectTheme(mode: ThemeMode) {
         themeMode = mode
         preferences.edit().putString("theme", mode.name).apply()
@@ -56,6 +69,7 @@ class LumusApp : Application() {
     fun resetAppearance() {
         themeMode = ThemeMode.System
         textScale = TextScale.Normal
+        applyEdgeAi(true)
         preferences.edit().clear().commit()
     }
 
@@ -64,6 +78,7 @@ class LumusApp : Application() {
         val saved = preferences.getString("theme", null)
         themeMode = ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System
         textScale = TextScale.parse(preferences.getString("textScale", null))
+        applyEdgeAi(preferences.getBoolean("edgeAiEnabled", true))
         // The core keeps the same files as the desktop app: settings in config, caches and history in data.
         uniffi.lumus_core.`init`(
             filesDir.resolve("config").path,

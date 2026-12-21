@@ -67,8 +67,8 @@ impl App {
                     .on_input(move |v| Msg::Google(Action::Field(n, v)))
                     .on_submit(Msg::Google(Action::Save))
                     .size(14)
-                    .padding([8, 10])
-                    .style(p.input_style(invalid))
+                    .padding([9, 12])
+                    .style(p.nested_input_style(invalid))
             ]
             .spacing(4)
             .width(Fill)

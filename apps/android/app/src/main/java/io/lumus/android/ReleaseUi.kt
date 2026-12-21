@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,17 +117,23 @@ private fun FeedbackDialog(version: String, onSent: () -> Unit, close: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Segmented(FeedbackKind.entries.map { it.label }, kind.ordinal, { kind = FeedbackKind.entries[it] })
-                OutlinedTextField(
-                    text, { text = it.take(MAX_NOTE); status = null },
-                    Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                    label = { Text("Nội dung") },
-                    placeholder = { Text(if (kind == FeedbackKind.Bug) "Bạn đang làm gì và điều gì đã xảy ra?" else "Bạn muốn Lumus làm thêm hoặc làm khác đi điều gì?") },
+                LumusTextField(
+                    text,
+                    { text = it.take(MAX_NOTE); status = null },
+                    Modifier.fillMaxWidth(),
+                    label = "Nội dung",
+                    placeholder = if (kind == FeedbackKind.Bug) "Bạn đang làm gì và điều gì đã xảy ra?" else "Bạn muốn Lumus làm thêm hoặc làm khác đi điều gì?",
+                    minLines = 4,
+                    nested = true,
                 )
-                OutlinedTextField(
-                    contact, { contact = it.take(MAX_CONTACT) },
-                    Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Liên hệ (không bắt buộc)") },
-                    placeholder = { Text("Email hoặc Telegram/Discord") },
+                LumusTextField(
+                    contact,
+                    { contact = it.take(MAX_CONTACT) },
+                    Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = "Liên hệ (không bắt buộc)",
+                    placeholder = "Email hoặc Telegram/Discord",
+                    nested = true,
                 )
                 status?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

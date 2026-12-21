@@ -94,6 +94,9 @@ pub(crate) fn migrate_legacy_moodle_pair(site: Site) -> Result<bool> {
 pub fn save(site: Site, token: &str) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     let _cred_lock = lock_credentials()?;
+    if is_moodle_site(site) {
+        crate::decisions::forget(site.key)?;
+    }
     let _ = crate::submission::clear_web_session(site);
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
@@ -132,7 +135,7 @@ pub fn logout(site: Site) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
     let groups = if is_moodle_site(site) {
-        crate::submission::clear_groups(site)
+        crate::submission::clear_groups(site).and(crate::decisions::forget(site.key))
     } else {
         Ok(())
     };

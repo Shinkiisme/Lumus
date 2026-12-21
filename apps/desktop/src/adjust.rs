@@ -33,6 +33,11 @@ pub(super) struct Adjust {
     pub date: NaiveDate,
     // A room change from `date` on, rather than for that day only.
     pub lasting: bool,
+    // The date and course alone cannot distinguish two sections on the same day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope: Option<Scope>,
+    #[serde(default)]
+    offer_undo: bool,
     pub start: Option<NaiveTime>,
     pub end: Option<NaiveTime>,
     pub room: String,
@@ -53,6 +58,34 @@ pub(super) struct Adjust {
     pub mid: bool,
 }
 // The text of one notice, and the course it was posted in when it came from a Courses forum.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Scope {
+    term: String,
+    group: String,
+    kind: String,
+    start: NaiveTime,
+    end: NaiveTime,
+}
+impl From<&Class> for Scope {
+    fn from(c: &Class) -> Self {
+        Self {
+            term: c.term.clone(),
+            group: c.group.clone(),
+            kind: c.kind.clone(),
+            start: c.start,
+            end: c.end,
+        }
+    }
+}
+impl Scope {
+    fn matches(&self, c: &Class) -> bool {
+        self.term == c.term
+            && self.group == c.group
+            && self.kind == c.kind
+            && self.start == c.start
+            && self.end == c.end
+    }
+}
 pub(super) struct Source<'a> {
     pub title: &'a str,
     pub text: &'a str,
@@ -218,7 +251,11 @@ fn time(folded: &str, class: &Class) -> Option<(NaiveTime, NaiveTime)> {
 }
 
 // What a notice says about the student's lessons. Nothing when it cannot be tied to one course.
-pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
+fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
+    detect_notice(source, classes, true)
+}
+
+fn detect_notice(source: &Source, classes: &[Class], trusted_date: bool) -> Vec<Adjust> {
     let codes: BTreeSet<&str> = classes.iter().map(|c| c.code.as_str()).collect();
     let text = format!("{}\n{}", source.title, source.text);
     let in_post: Vec<&str> = match source.course {
@@ -250,6 +287,17 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
         let (original, folded) = fold(sentence);
         let has = |words: &[&str]| words.iter().any(|w| folded.contains(w));
         let first = |words: &[&str]| words.iter().filter_map(|w| folded.find(w)).min();
+        static UNSURE: LazyLock<regex_lite::Regex> = LazyLock::new(|| {
+            regex(
+                r"\b(khong|chua|neu|du kien|co le|nghe noi|hinh nhu|cau hoi ve|muon nghi hoc|nghi buoi truoc|dinh chinh|thu hoi|can nhac|cho duyet|van hoc binh thuong|huy lich hoc bu)\b",
+            )
+        });
+        if sentence.contains(['?', '？'])
+            || UNSURE.is_match(&folded)
+            || crate::intelligence::ood::background(&folded)
+        {
+            continue;
+        }
         let makeup = first(&MAKEUP);
         let moved = first(&ROOM).or(if makeup.is_none() {
             first(&ONLINE)
@@ -264,8 +312,18 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
         .into_iter()
         .filter_map(|(at, kind)| Some((at?, kind)))
         .collect();
-        if marks.is_empty() {
-            continue;
+        // Resolve relative dates against publication, never against the last sync.
+        // Heuristic matches can only suggest a change for review.
+        let inferred_kind = marks.is_empty();
+        let hint =
+            crate::intelligence::schedule_hint(&normalize(sentence), source.day, inferred_kind);
+        if inferred_kind {
+            match hint {
+                Some(("off", Some(_))) => marks.push((0, Kind::Off)),
+                Some(("makeup", Some(_))) => marks.push((0, Kind::Makeup)),
+                Some(("online" | "room", Some(_))) => marks.push((0, Kind::Room)),
+                _ => continue,
+            }
         }
         marks.sort_by_key(|m| m.0);
         // School news names its courses; a sentence naming one narrows the post down to it.
@@ -275,7 +333,7 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
             .filter(|code| sentence.contains(code))
             .collect();
         let targets = if named.is_empty() { &in_post } else { &named };
-        let new_room = if has(&ONLINE) {
+        let new_room = if has(&ONLINE) || matches!(hint, Some(("online", _))) {
             Some("Trực tuyến".to_owned())
         } else {
             room(&original, &folded)
@@ -290,6 +348,21 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
             if days.is_empty() {
                 days = dates(&folded[begin..at], source.day);
             }
+            let inferred = inferred_kind || days.is_empty();
+            if days.is_empty() {
+                if !trusted_date {
+                    continue;
+                }
+                if let Some((_, Some(date))) = hint {
+                    if marks.len() != 1 {
+                        continue;
+                    }
+                    days.push(date);
+                } else if !folded.contains("tu nay") && !folded.contains("tu tuan nay") {
+                    // An unresolved day must not become a permanent room move.
+                    continue;
+                }
+            }
             for &code in targets {
                 let own: Vec<&Class> = classes.iter().filter(|c| c.code == code).collect();
                 let class = own[0];
@@ -298,9 +371,24 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
                     || own
                         .iter()
                         .any(|c| !c.group.is_empty() && sentence.contains(c.group.as_str()));
-                let sure = targets.len() == 1 && group_ok;
+                let sure = targets.len() == 1 && group_ok && !inferred;
+                if inferred && (!group_ok || targets.len() != 1) {
+                    continue;
+                }
                 let mut add =
-                    |date, lasting, slot: Option<(NaiveTime, NaiveTime)>, room: &str, ok| {
+                    |date, lasting: bool, slot: Option<(NaiveTime, NaiveTime)>, room: &str, ok| {
+                        let mut scope = None;
+                        if !lasting && matches!(kind, Kind::Off | Kind::Room) {
+                            let mut matching = own.iter().copied().filter(|c| c.on(date));
+                            if let Some(c) = matching.next() {
+                                if matching.next().is_some() {
+                                    return;
+                                }
+                                scope = Some(Scope::from(c));
+                            } else if inferred {
+                                return;
+                            }
+                        }
                         let id = format!("{}|{code}|{kind:?}|{date}", source.link);
                         found.push(Adjust {
                             id,
@@ -309,6 +397,8 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
                             kind,
                             date,
                             lasting,
+                            scope,
+                            offer_undo: false,
                             start: slot.map(|s| s.0),
                             end: slot.map(|s| s.1),
                             room: room.into(),
@@ -341,7 +431,9 @@ pub(super) fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
                             && new_room.is_some()
                             && day >= class.from
                             && day <= class.until + chrono::Days::new(21);
-                        add(day, false, slot, new_room.as_deref().unwrap_or(""), ok);
+                        if !inferred_kind || ok {
+                            add(day, false, slot, new_room.as_deref().unwrap_or(""), ok);
+                        }
                     }
                     Kind::Room => {
                         let Some(new_room) = &new_room else { continue };
@@ -464,6 +556,8 @@ fn exams(source: &Source, class: &Class) -> Vec<Adjust> {
                 kind: Kind::Exam,
                 date: day,
                 lasting: false,
+                scope: None,
+                offer_undo: false,
                 start: Some(start),
                 end: None,
                 room: room(&original, &folded).unwrap_or_default(),
@@ -590,6 +684,8 @@ pub(super) fn due_change(
                 kind: Kind::Due,
                 date: at.date(),
                 lasting: false,
+                scope: None,
+                offer_undo: false,
                 start: Some(at.time()),
                 end: None,
                 room: String::new(),
@@ -633,9 +729,11 @@ pub(super) fn lessons<'a>(
         .iter()
         .filter(|c| c.on(day) && !ended.hidden(&c.term, &c.code, day))
         .map(|c| {
-            let off = applied(Kind::Off).any(|a| a.code == c.code && a.date == day);
+            let matches =
+                |a: &Adjust| a.code == c.code && a.scope.as_ref().is_none_or(|s| s.matches(c));
+            let off = applied(Kind::Off).any(|a| matches(a) && a.date == day);
             let moved = applied(Kind::Room)
-                .filter(|a| a.code == c.code && (a.date == day || (a.lasting && a.date <= day)))
+                .filter(|a| matches(a) && (a.date == day || (a.lasting && a.date <= day)))
                 .max_by_key(|a| a.date);
             Lesson {
                 name: &c.name,
@@ -679,6 +777,15 @@ pub(super) fn lessons<'a>(
     list
 }
 impl Adjust {
+    fn still_matches(&self, classes: &[Class]) -> bool {
+        self.scope.as_ref().is_none_or(|s| {
+            classes
+                .iter()
+                .filter(|c| c.code == self.code && c.on(self.date) && s.matches(c))
+                .count()
+                == 1
+        })
+    }
     pub(super) fn missing_time(&self) -> bool {
         match self.kind {
             Kind::Makeup => self.start.is_none() || self.end.is_none(),
@@ -798,6 +905,8 @@ pub(super) fn preview(data: &portal::Data, now: NaiveDateTime) -> Vec<Adjust> {
         kind,
         date,
         lasting: false,
+        scope: None,
+        offer_undo: false,
         start: (kind == Kind::Makeup).then_some(c.start),
         end: (kind == Kind::Makeup).then_some(c.end),
         room: room.into(),
@@ -869,6 +978,8 @@ fn take_proposals(classes: &[Class]) -> Vec<Adjust> {
                 name: class.name.clone(),
                 kind,
                 date,
+                scope: None,
+                offer_undo: false,
                 lasting: c.lasting && kind == Kind::Room,
                 start: time(&c.start),
                 end: time(&c.end),
@@ -959,7 +1070,7 @@ fn discover<'a>(
             link,
             day,
         };
-        for mut a in detect(&source, classes) {
+        for mut a in detect_notice(&source, classes, !edited.contains(link)) {
             if a.last(classes) >= now.date() {
                 if !lessons_auto {
                     a.state = State::Pending;
@@ -998,6 +1109,7 @@ fn reconcile(changes: &mut Vec<Adjust>, fresh: &[Adjust], edited: &BTreeSet<Stri
                     && a.end == b.end
                     && a.room == b.room
                     && a.lasting == b.lasting
+                    && a.scope == b.scope
                     && a.label == b.label
                     && a.quote == b.quote
             })
@@ -1093,10 +1205,15 @@ impl App {
         };
         if matches!(action, Action::Acknowledge(_)) {
             self.changes[i].auto = false;
+            self.changes[i].offer_undo = false;
             if !self.preview {
                 save(&self.changes);
                 self.save_error |= SAVE_FAILED.swap(false, std::sync::atomic::Ordering::Relaxed);
             }
+            return Task::none();
+        }
+        if matches!(action, Action::Accept(_)) && !a.still_matches(&self.portal.classes) {
+            self.error = Some("Buổi học đã thay đổi. Hãy kiểm tra lại lịch.".into());
             return Task::none();
         }
         if matches!(action, Action::Accept(_)) && a.missing_time() {
@@ -1133,6 +1250,8 @@ impl App {
             }
         }
         let a = &mut self.changes[i];
+        a.offer_undo =
+            matches!(action, Action::Accept(_)) && (a.scope.is_some() || a.id.starts_with("scan|"));
         a.state = match action {
             Action::Accept(_) => State::Applied,
             Action::Dismiss(_) => State::Dismissed,
@@ -1154,7 +1273,9 @@ impl App {
         self.changes
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.state == State::Pending || (a.auto && a.state == State::Applied))
+            .filter(|(_, a)| {
+                a.state == State::Pending || ((a.auto || a.offer_undo) && a.state == State::Applied)
+            })
             .filter(|(_, a)| a.last(&self.portal.classes) >= self.now.date())
             .filter(|(_, a)| {
                 if a.kind == Kind::Due && a.state == State::Pending {
@@ -1167,6 +1288,83 @@ impl App {
                 }
             })
             .collect()
+    }
+}
+
+// A capture has no trusted publication date or associated course. Require a unique
+// user-selected course, and never turn an imported suggestion into a lasting change.
+fn scan_change(
+    classes: &[Class],
+    course: &str,
+    quote: &str,
+    posted: Option<NaiveDate>,
+    today: NaiveDate,
+) -> Option<Adjust> {
+    let name = normalize(course);
+    if name.is_empty() || quote.chars().count() > 240 {
+        return None;
+    }
+    let codes: BTreeSet<_> = classes
+        .iter()
+        .filter(|c| normalize(&c.name) == name || normalize(&c.code) == name)
+        .map(|c| c.code.as_str())
+        .collect();
+    if codes.len() != 1 {
+        return None;
+    }
+    let code = codes.first()?;
+    let item = crate::intelligence::analyze(quote, posted)
+        .into_iter()
+        .find(|r| matches!(r.kind.as_str(), "online" | "off" | "room" | "makeup"))?;
+    let day = item.date.parse::<NaiveDate>().ok()?;
+    if day < today {
+        return None;
+    }
+    let src = Source {
+        title: "",
+        text: quote,
+        course: Some(code),
+        link: "",
+        day: posted.unwrap_or(day),
+    };
+    let mut found = detect(&src, classes);
+    if found.len() != 1 {
+        return None;
+    }
+    let mut a = found.pop()?;
+    if a.lasting
+        || (matches!(a.kind, Kind::Room | Kind::Off) && a.scope.is_none())
+        || a.date != day
+        || a.missing_time()
+        || !matches!(a.kind, Kind::Off | Kind::Room | Kind::Makeup)
+    {
+        return None;
+    }
+    a.auto = false;
+    a.state = State::Pending;
+    a.id = format!("scan|{}|{}", a.id, a.room);
+    Some(a)
+}
+#[cfg(not(lumus_mobile))]
+impl App {
+    pub(super) fn propose_scan(
+        &mut self,
+        course: &str,
+        quote: &str,
+        posted: Option<NaiveDate>,
+    ) -> bool {
+        let Some(a) = scan_change(&self.portal.classes, course, quote, posted, self.now.date())
+        else {
+            return false;
+        };
+        if self.changes.iter().any(|v| v.id == a.id) {
+            return false;
+        }
+        self.changes.push(a);
+        if !self.preview {
+            save(&self.changes);
+        }
+        true
     }
 }
 
@@ -1619,5 +1817,119 @@ mod tests {
         assert_eq!(app.changes[idx].state, State::Applied);
         assert!(!app.changes[idx].auto);
         assert!(!app.changes_to_show().into_iter().any(|(i, _)| i == idx));
+    }
+}
+
+#[cfg(test)]
+mod intelligence_schedule {
+    use super::*;
+    fn class() -> Class {
+        Class {
+            term: "26-27/1".into(),
+            code: "CSC10006".into(),
+            name: "Cơ sở dữ liệu".into(),
+            group: "24TN".into(),
+            kind: "TH".into(),
+            room: "E207".into(),
+            day: 3,
+            start: NaiveTime::from_hms_opt(7, 30, 0).unwrap(),
+            end: NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+            from: "2026-09-01".parse().unwrap(),
+            until: "2026-12-31".parse().unwrap(),
+        }
+    }
+    fn detect_text(text: &str, classes: &[Class]) -> Vec<Adjust> {
+        detect(
+            &Source {
+                title: "Thông báo",
+                text,
+                course: Some("CSC10006"),
+                link: "https://example.org/notice",
+                day: "2026-12-21".parse().unwrap(),
+            },
+            classes,
+        )
+    }
+    #[test]
+    fn relative_online_is_not_permanent() {
+        let mut list = detect_text("Thứ Năm tuần này lớp chuyển sang học online.", &[class()]);
+        assert_eq!(list.len(), 1);
+        assert!(!list[0].lasting && !list[0].auto);
+        assert_eq!(list[0].state, State::Pending);
+        let day = "2026-12-24".parse().unwrap();
+        assert_eq!(list[0].date, day);
+        list[0].state = State::Applied;
+        let mut other = class();
+        other.group = "25TN".into();
+        let classes = [class(), other];
+        let shown = lessons(&classes, &list, day, &Default::default());
+        assert_eq!(shown[0].room, "Trực tuyến");
+        assert_eq!(shown[1].room, "E207");
+        assert!(detect_text("Thứ Năm tuần này lớp chuyển sang học online.", &classes).is_empty());
+    }
+    #[test]
+    fn captures_require_a_matching_lesson() {
+        let date = "2026-12-21".parse().unwrap();
+        assert!(
+            scan_change(
+                &[class()],
+                "CSC10006",
+                "Nghỉ học ngày 25/12/2026",
+                Some(date),
+                date
+            )
+            .is_none()
+        );
+        assert!(
+            scan_change(
+                &[class()],
+                "CSC10006",
+                "Thứ Năm tuần này nghỉ học",
+                None,
+                date
+            )
+            .is_none()
+        );
+        let a = scan_change(
+            &[class()],
+            "CSDL",
+            "Thứ Năm tuần này nghỉ học",
+            Some(date),
+            date,
+        );
+        assert!(a.is_none());
+        let a = scan_change(
+            &[class()],
+            "CSC10006",
+            "Thứ Năm tuần này nghỉ học",
+            Some(date),
+            date,
+        )
+        .unwrap();
+        assert_eq!(a.state, State::Pending);
+        assert!(!a.auto);
+    }
+    #[test]
+    fn edited_notice_has_no_reliable_relative_day() {
+        let source = Source {
+            title: "",
+            text: "Thứ Năm tuần này lớp chuyển sang học online.",
+            course: Some("CSC10006"),
+            link: "",
+            day: "2026-12-21".parse().unwrap(),
+        };
+        assert!(detect_notice(&source, &[class()], false).is_empty());
+    }
+    #[test]
+    fn corrections_do_not_cancel_class() {
+        for text in [
+            "Nghỉ học ngày 24/12?",
+            "Có lẽ nghỉ học ngày 24/12.",
+            "Không nghỉ học ngày 24/12.",
+            "Chưa có quyết định nghỉ học ngày 24/12.",
+            "Nếu nghỉ học ngày 24/12 sẽ báo sau.",
+        ] {
+            assert!(detect_text(text, &[class()]).is_empty());
+        }
     }
 }

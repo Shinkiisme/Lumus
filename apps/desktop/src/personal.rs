@@ -245,6 +245,36 @@ fn msg(a: Action) -> Msg {
 }
 #[cfg(not(lumus_mobile))]
 impl App {
+    pub(super) fn draft_insight(
+        &mut self,
+        finding: &crate::intelligence::Finding,
+        course: String,
+    ) -> Task<Msg> {
+        let date = NaiveDate::parse_from_str(&finding.date, "%Y-%m-%d")
+            .map(|d| d.format("%d/%m/%Y").to_string())
+            .unwrap_or_default();
+        let focus = if date.is_empty() { 1 } else { 2 };
+        let entry = Entry {
+            title: finding.title.clone(),
+            course,
+            note: finding.quote.clone(),
+            ..Default::default()
+        };
+        self.lift();
+        self.editor = Some(Editor {
+            original: entry.clone(),
+            entry,
+            focused: focus,
+            news: Some(NewsDraft {
+                date,
+                time: finding.time.clone(),
+                details: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        widget::operation::focus(if focus == 1 { "news-date" } else { "news-time" })
+    }
     pub(super) fn remind_news(
         &mut self,
         title: String,
@@ -630,7 +660,7 @@ impl App {
         };
         let head = row![
             label(
-                if form.news.is_some() {
+                if form.news.as_ref().is_some_and(|n| !n.url.is_empty()) {
                     "Nhắc tôi về tin này"
                 } else if e.id == 0 {
                     "Thêm việc cá nhân"

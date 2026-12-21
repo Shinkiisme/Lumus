@@ -2,7 +2,9 @@
 
 mod agenda;
 mod alerts;
+mod decisions;
 mod icons;
+mod intelligence;
 mod login;
 mod mcp;
 #[cfg_attr(windows, path = "platform/windows.rs")]

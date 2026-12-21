@@ -473,8 +473,8 @@ impl App {
                             .push(inset(
                                 text_input("Học bổng, TOEIC, đăng ký học phần", &prefs.keywords)
                                     .size(14)
-                                    .padding(10)
-                                    .style(sub.input_style(false))
+                                    .padding([9, 12])
+                                    .style(sub.nested_input_style(false))
                                     .on_input(|s| Msg::Alerts(Keywords(s)))
                                     .into(),
                             ));

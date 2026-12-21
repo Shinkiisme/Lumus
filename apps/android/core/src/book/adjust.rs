@@ -87,11 +87,18 @@ fn update(
                 if a.missing_time() {
                     return Err("Thông báo chưa ghi rõ giờ. Mở bài gốc để kiểm tra.");
                 }
+                if !a.still_matches(&classes) {
+                    return Err(STALE);
+                }
+                a.offer_undo = a.scope.is_some() || a.id.starts_with("scan|");
                 a.state = State::Applied;
             }
             (ChangeAction::Dismiss, State::Pending) => a.state = State::Dismissed,
             (ChangeAction::Undo, State::Applied) => a.state = State::Dismissed,
-            (ChangeAction::Acknowledge, State::Applied) => a.auto = false,
+            (ChangeAction::Acknowledge, State::Applied) => {
+                a.auto = false;
+                a.offer_undo = false;
+            }
             _ => return Err(STALE),
         }
         if a.kind == Kind::Due && !matches!(action, ChangeAction::Dismiss) {
@@ -140,7 +147,9 @@ fn update(
     Ok(next
         .changes
         .iter()
-        .filter(|a| a.state == State::Pending || (a.state == State::Applied && a.auto))
+        .filter(|a| {
+            a.state == State::Pending || (a.state == State::Applied && (a.auto || a.offer_undo))
+        })
         .filter(|a| {
             a.kind != Kind::Due
                 || entries
@@ -217,4 +226,26 @@ pub(crate) fn verify_recovery() {
             .2,
         "new"
     );
+}
+
+#[uniffi::export]
+pub fn propose_scan(course: String, quote: String, posted: String) -> bool {
+    let Ok(_guard) = lock() else { return false };
+    let (Ok(portal), Ok(mut list)) = (portal::strict_load(), strict_load()) else {
+        return false;
+    };
+    let Some(a) = scan_change(
+        &portal.classes,
+        &course,
+        &quote,
+        posted.parse().ok(),
+        Local::now().date_naive(),
+    ) else {
+        return false;
+    };
+    if list.iter().any(|v| v.id == a.id) {
+        return false;
+    }
+    list.push(a);
+    write(&path(), &list).is_ok()
 }

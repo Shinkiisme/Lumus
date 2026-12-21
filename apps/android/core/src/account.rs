@@ -191,6 +191,7 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
         "personal.json",
         "personal-alerts.json",
         "news.json",
+        "intelligence-decisions.json",
         "news-ocr.json",
         "news-front.json",
         "news-alerts.json",

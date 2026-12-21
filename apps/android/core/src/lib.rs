@@ -29,6 +29,12 @@ mod submission;
 use shared::*;
 
 mod account;
+#[path = "../../../desktop/src/decisions.rs"]
+mod decisions;
+#[path = "../../../desktop/src/intelligence.rs"]
+mod intelligence;
+mod intelligence_api;
+pub use intelligence_api::*;
 mod api;
 mod sample;
 mod settings;

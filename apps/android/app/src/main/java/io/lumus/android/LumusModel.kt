@@ -107,6 +107,14 @@ import uniffi.lumus_core.statuses
 import uniffi.lumus_core.studies
 
 sealed interface Screen {
+    class Assistant(val ask: Boolean = false, initial: String = "", image: Uri? = null) : Screen {
+        val input = androidx.compose.runtime.mutableStateOf(initial)
+        val posted = androidx.compose.runtime.mutableStateOf("")
+        val course = androidx.compose.runtime.mutableStateOf("")
+        val imagePending = androidx.compose.runtime.mutableStateOf(image)
+        val analyze = androidx.compose.runtime.mutableStateOf(!ask && initial.isNotBlank())
+    }
+    class ScanReview(val rows: List<uniffi.lumus_core.InsightRow>, val course: String, val posted: String) : Screen
     data object Setup : Screen
     data object Home : Screen
     data object Notices : Screen
@@ -205,6 +213,7 @@ data class UiState(
     val tourMissing: Set<Int> = emptySet(),
     val navDepth: Int = 0,
     val bootReady: Boolean = false,
+    val incoming: Screen.Assistant? = null,
     val submit: SubmitSession? = null,
 ) {
     val canGoBack: Boolean get() = navDepth > 0
@@ -592,6 +601,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     private fun cancelActiveWork(includeGoogleAndPersonal: Boolean) {
+        state.update { it.copy(incoming = null) }
         listOf(
             refreshJob, examJob, newsJob, newsMoreJob, searchJob, catalogJob, subjectJob,
             downloadJob, loginJob, submitJob,
@@ -1319,12 +1329,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 val today = java.time.LocalDate.now().toString()
                 val (ahead, names) = io { sampleLessons(today, 2u) to sampleTimetableSubjects(today) }
                 val before = state.value
-                real = before.copy(loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
+                real = before.copy(incoming = null, loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
                 realBack = back.toList()
                 back.clear()
                 samples = d
                 state.value = UiState(
-                    sample = true, faculties = before.faculties, sites = d.sites,
+                    sample = true, bootReady = true, incoming = before.incoming,
+                    faculties = before.faculties, sites = d.sites,
                     studies = uniffi.lumus_core.StudiesInfo(before.faculties.firstOrNull()?.key, null, null, true),
                     agenda = d.deadlines, inbox = Inbox(d.notices), exams = d.exams, news = d.news, subjects = d.subjects,
                     portal = d.portal, lessonsAhead = ahead, termSubjects = names, todaySubjects = names,
@@ -1493,6 +1504,16 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
         // Tasks, deadlines or alert hours may have moved: aim the exact alarm at the new nearest mark.
         io { ReminderAlarm.schedule(getApplication()) }
+    }
+
+    fun receiveShare(data: Screen.Assistant) {
+        state.update { it.copy(incoming = data) }
+    }
+
+    fun openIncoming() {
+        val data = state.value.incoming ?: return
+        state.update { it.copy(incoming = null) }
+        go(data)
     }
 
     fun newTask() {

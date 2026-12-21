@@ -159,6 +159,7 @@ fn purge_inner(choice: Choice) -> Result<()> {
             "personal.json",
             "personal-alerts.json",
             "news.json",
+            "intelligence-decisions.json",
             "news-ocr.json",
             "news-front.json",
             "news-alerts.json",

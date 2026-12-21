@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -72,6 +73,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -459,10 +462,218 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
 }
 
 @Composable
+private fun LumusFieldBox(
+    label: String?,
+    placeholder: String?,
+    supportingText: String?,
+    isEmpty: Boolean,
+    isError: Boolean,
+    enabled: Boolean,
+    singleLine: Boolean,
+    minLines: Int,
+    maxLines: Int,
+    nested: Boolean,
+    requester: FocusRequester,
+    modifier: Modifier,
+    field: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    val fill = when {
+        !enabled -> lumus.well.copy(alpha = if (lumus.dark) 0.55f else 0.72f)
+        isError -> lumus.urgent.fill.copy(alpha = if (lumus.dark) 0.45f else 0.65f)
+        nested -> lumus.well
+        else -> lumus.surface
+    }
+    // Keep the edge identical across idle and focused states so tapping never draws a focus ring.
+    val borderColor = when {
+        isError -> colors.error.copy(alpha = 0.75f)
+        nested -> lumus.hairline.copy(alpha = if (lumus.dark) 0.7f else 0.55f)
+        else -> lumus.hairline.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
+    }
+    val placeholderColor = when {
+        lumus.dark -> lumus.secondary.copy(alpha = 0.78f)
+        nested -> lumus.secondary.copy(alpha = 0.88f)
+        else -> lumus.tertiary
+    }
+    val compact = singleLine && minLines <= 1
+    Column(Modifier.fillMaxWidth()) {
+        if (label != null) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = when {
+                    isError -> colors.error
+                    !enabled -> lumus.tertiary
+                    else -> lumus.secondary
+                },
+                modifier = Modifier
+                    .padding(start = 2.dp, bottom = 6.dp)
+                    .clickable(
+                        enabled = enabled,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { requester.requestFocus() },
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (compact) 48.dp else 0.dp)
+                .clip(shape)
+                .background(fill)
+                .border(1.dp, borderColor, shape)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { requester.requestFocus() }
+                .padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 13.dp),
+            contentAlignment = if (compact) Alignment.CenterStart else Alignment.TopStart,
+        ) {
+            if (isEmpty && !placeholder.isNullOrEmpty()) {
+                Text(
+                    placeholder,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = placeholderColor,
+                    maxLines = if (singleLine) 1 else maxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            field()
+        }
+        if (!supportingText.isNullOrBlank()) {
+            Text(
+                supportingText,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) colors.error else lumus.secondary,
+                modifier = Modifier.padding(start = 2.dp, top = 5.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun LumusTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    supportingText: String? = null,
+    isError: Boolean = false,
+    enabled: Boolean = true,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    nested: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val colors = MaterialTheme.colorScheme
+    val requester = remember { FocusRequester() }
+    val resolvedMin = if (singleLine) 1 else minLines
+    val resolvedMax = if (singleLine) 1 else maxLines
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.focusRequester(requester),
+        enabled = enabled,
+        singleLine = singleLine,
+        minLines = resolvedMin,
+        maxLines = resolvedMax,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = if (enabled) colors.onSurface else lumus.tertiary,
+        ),
+        cursorBrush = SolidColor(colors.primary),
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        decorationBox = { field ->
+            LumusFieldBox(
+                label = label,
+                placeholder = placeholder,
+                supportingText = supportingText,
+                isEmpty = value.isEmpty(),
+                isError = isError,
+                enabled = enabled,
+                singleLine = singleLine,
+                minLines = resolvedMin,
+                maxLines = resolvedMax,
+                nested = nested,
+                requester = requester,
+                modifier = Modifier.fillMaxWidth(),
+                field = field,
+            )
+        },
+    )
+}
+
+@Composable
+fun LumusTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    supportingText: String? = null,
+    isError: Boolean = false,
+    enabled: Boolean = true,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    nested: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val colors = MaterialTheme.colorScheme
+    val requester = remember { FocusRequester() }
+    val resolvedMin = if (singleLine) 1 else minLines
+    val resolvedMax = if (singleLine) 1 else maxLines
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.focusRequester(requester),
+        enabled = enabled,
+        singleLine = singleLine,
+        minLines = resolvedMin,
+        maxLines = resolvedMax,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = if (enabled) colors.onSurface else lumus.tertiary,
+        ),
+        cursorBrush = SolidColor(colors.primary),
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        decorationBox = { field ->
+            LumusFieldBox(
+                label = label,
+                placeholder = placeholder,
+                supportingText = supportingText,
+                isEmpty = value.text.isEmpty(),
+                isError = isError,
+                enabled = enabled,
+                singleLine = singleLine,
+                minLines = resolvedMin,
+                maxLines = resolvedMax,
+                nested = nested,
+                requester = requester,
+                modifier = Modifier.fillMaxWidth(),
+                field = field,
+            )
+        },
+    )
+}
+
+@Composable
 fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, autoFocus: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
+    val borderColor = lumus.hairline.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
+    val placeholderColor = if (lumus.dark) lumus.secondary.copy(alpha = 0.78f) else lumus.tertiary
     LaunchedEffect(autoFocus) {
         if (autoFocus) requester.requestFocus()
     }
@@ -477,16 +688,16 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape)
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
                     .background(colors.surface)
-                    .border(1.dp, colors.outlineVariant, CircleShape)
+                    .border(1.dp, borderColor, CircleShape)
                     .padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon("search"), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    if (value.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(placeholder, color = placeholderColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }
                 if (value.isNotEmpty()) {
