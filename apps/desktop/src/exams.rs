@@ -2613,6 +2613,9 @@ struct ExamHistory {
     exams: ExamTimes,
     // Keep hidden and unresolved choices too, so restoring or resetting is silent.
     choices: Choices,
+    // Exams the student has been asked to choose a class for.
+    #[serde(default)]
+    asked: BTreeSet<String>,
 }
 
 fn read_history(bytes: &[u8]) -> Option<(String, ExamHistory)> {
@@ -2624,6 +2627,7 @@ fn read_history(bytes: &[u8]) -> Option<(String, ExamHistory)> {
             ExamHistory {
                 exams,
                 choices: Choices::new(),
+                asked: BTreeSet::new(),
             },
         ))
     })
@@ -2646,6 +2650,7 @@ fn exam_events(
             .filter_map(|slot| state.choices.get_key_value(&slot.key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect(),
+        asked: previous.map(|h| h.asked.clone()).unwrap_or_default(),
     };
     for (slot, exam) in state.filtered(now, "", false) {
         let prior = previous.and_then(|h| h.exams.get(&slot.key));
@@ -2678,6 +2683,30 @@ fn exam_events(
                     quiet,
                 );
             }
+            // Several sittings and no class picked: ask once, or no reminder would ever come.
+            let longest = p.exam_hours.iter().filter(|h| (1..=168).contains(*h)).max();
+            if prior.is_none()
+                && !state.choices.contains_key(&slot.key)
+                && !history.asked.contains(&slot.key)
+                && p.allows(Exams, DueExam)
+                && let Some(&hours) = longest
+                && let Some(first) = slot.rows.iter().map(|r| r.at).filter(|&at| at > now).min()
+                && (first - now).num_seconds() <= hours * 3600
+                && !p.holds(quiet, now, first, 7200)
+            {
+                pending.queue(
+                    (
+                        Local::now().timestamp(),
+                        "Chọn lớp thi".into(),
+                        format!("{} · {}\nChọn lớp của bạn để được nhắc thi", slot.name, slot.kind()),
+                        format!("{}#{}", slot.page().unwrap_or(SOURCE), slot.key),
+                        "Môn này có ca thi mà Lumus chưa biết lớp của bạn. Mở Lịch thi để chọn lớp."
+                            .into(),
+                    ),
+                    quiet && !(p.has(Urgent) && (first - now).num_seconds() <= 7200),
+                );
+                history.asked.insert(slot.key.clone());
+            }
             continue;
         };
         let left = (exam.at - now).num_seconds();
@@ -2691,9 +2720,13 @@ fn exam_events(
         // An edit establishes a new baseline, including the current reminder
         // window. Later reminder windows and changes by the school still apply.
         if edited && (changed || prior.is_none()) {
+            // Someone who was asked to choose is still owed the reminder for this window.
+            if prior.is_some() || !history.asked.contains(&slot.key) {
+                sent = sent.min(mark);
+            }
             history
                 .exams
-                .insert(slot.key.clone(), (date, exam.place, sent.min(mark)));
+                .insert(slot.key.clone(), (date, exam.place, sent));
             continue;
         }
         // Exams the app read from a course forum were already shown as a schedule change.
@@ -2845,6 +2878,8 @@ mod tests {
     #[test]
     fn exam_reminders_deduplicate_respect_hidden_and_bypass_quiet_only_when_urgent() {
         let mut state = State::preview();
+        // The preview's second exam has no class matched and would ask for one.
+        state.slots.truncate(1);
         let prefs = crate::alerts::Preferences::default();
         let date = state.slots[0].rows[0].at;
         let mut pending = reminders::Pending::default();
@@ -2887,6 +2922,40 @@ mod tests {
         let morning = night + chrono::Duration::hours(8);
         exam_events(&state, Some(&held), &prefs, morning, false, &mut pending);
         assert_eq!(pending.counts(), (1, 0));
+    }
+    #[test]
+    fn an_unmatched_exam_asks_for_the_class_once() {
+        let mut state = State::preview();
+        state.slots.truncate(1);
+        let slot = &mut state.slots[0];
+        slot.guesses.clear();
+        let key = slot.key.clone();
+        let first = slot.rows[0].at;
+        slot.rows.push(Exam {
+            at: first + chrono::Duration::hours(3),
+            class: "24_6".into(),
+            ..slot.rows[0].clone()
+        });
+        let prefs = crate::alerts::Preferences::default();
+        let mut previous = read_history(br#"["profile",{"exams":{},"choices":{}}]"#)
+            .unwrap()
+            .1;
+        let mut step = |state: &State, hours| {
+            let mut pending = reminders::Pending::default();
+            let now = first - chrono::Duration::hours(hours);
+            let history = exam_events(state, Some(&previous), &prefs, now, false, &mut pending);
+            let saved = serde_json::to_vec(&("profile", history)).unwrap();
+            previous = read_history(&saved).unwrap().1;
+            (pending.counts(), pending)
+        };
+        assert_eq!(step(&state, 30).0, (0, 0));
+        assert_eq!(step(&state, 23).0, (1, 0));
+        assert_eq!(step(&state, 22).0, (0, 0));
+        // Choosing inside the window still gets this window's reminder.
+        state.choices.insert(key.clone(), "24TN".into());
+        assert_eq!(step(&state, 21).0, (0, 0));
+        assert_eq!(step(&state, 20).0, (1, 0));
+        assert_eq!(step(&state, 19).0, (0, 0));
     }
     #[test]
     fn manual_exam_changes_are_silent_but_source_changes_and_later_reminders_are_not() {
