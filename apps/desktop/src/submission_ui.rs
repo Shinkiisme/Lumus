@@ -443,10 +443,11 @@ impl App {
         let editing = matches!(f.phase, Phase::Edit);
         let reviewing = matches!(f.phase, Phase::Review(_));
         match a {
-            Back if matches!(
-                f.phase,
-                Phase::Sending | Phase::Checking | Phase::Picking | Phase::WebLogin
-            ) =>
+            Back | Discard
+                if matches!(
+                    f.phase,
+                    Phase::Sending | Phase::Checking | Phase::Picking | Phase::WebLogin
+                ) =>
             {
                 return Task::none();
             }
@@ -2085,6 +2086,9 @@ mod tests {
         app.submission.as_mut().unwrap().phase = Phase::Sending;
         assert_eq!(app.update(Msg::Exit).units(), 0);
         assert!(app.submission.as_ref().unwrap().error.is_some());
+        // Nor may the page be thrown away: its end is what lets Lumus close again.
+        let _ = app.update(msg(Action::Discard));
+        assert!(app.submission.is_some());
         // The refused exit must not cancel the download.
         assert!(!app.update.installing());
         // A failed or timed-out send ends the refusal too.

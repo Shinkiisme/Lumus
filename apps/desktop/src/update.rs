@@ -409,12 +409,19 @@ impl Download {
     // Cancellation and installer handoff compete for the same flag. Once one wins
     // the other can no longer change the outcome, even with queued UI messages.
     fn begin_install(&self, version: &str) -> Result<()> {
-        while self.hold.load(Ordering::SeqCst) {
-            self.active()?;
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        if self.cancel.swap(true, Ordering::AcqRel) {
-            return Err(CANCELLED);
+        loop {
+            while self.hold.load(Ordering::SeqCst) {
+                self.active()?;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if self.cancel.swap(true, Ordering::SeqCst) {
+                return Err(CANCELLED);
+            }
+            // A submission may have started since the check above: step back and wait for it.
+            if !self.hold.load(Ordering::SeqCst) {
+                break;
+            }
+            self.cancel.store(false, Ordering::SeqCst);
         }
         self.send
             .unbounded_send(InstallEvent::Installing(version.to_owned()))
