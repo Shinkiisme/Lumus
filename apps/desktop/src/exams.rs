@@ -2698,11 +2698,12 @@ fn exam_events(
         }
         // Exams the app read from a course forum were already shown as a schedule change.
         let forum = slot.page == FORUM;
+        let held = p.holds(quiet, now, exam.at, 7200);
         let kind = if changed && !forum && p.has(ChangedExam) {
             Some("Lịch thi thay đổi")
         } else if previous.is_some() && prior.is_none() && !forum && p.has(NewExam) {
             Some("Lịch thi mới")
-        } else if mark < sent && p.has(DueExam) {
+        } else if mark < sent && p.has(DueExam) && !held {
             Some("Sắp đến giờ thi")
         } else {
             None
@@ -2734,7 +2735,10 @@ fn exam_events(
                 ),
                 quiet && !(p.has(Urgent) && left <= 7200),
             );
-            sent = sent.min(mark);
+            // A silent new or changed entry does not use up the due reminder.
+            if !held {
+                sent = sent.min(mark);
+            }
         }
         history
             .exams
@@ -2857,16 +2861,32 @@ mod tests {
         };
         let (old, counts) = step(&state, 48, None);
         assert_eq!(counts, (0, 0));
+        // The exam is after quiet hours, so the reminder waits for them to end.
         let (old, counts) = step(&state, 24, Some(&old));
-        assert_eq!(counts, (0, 1));
-        assert_eq!(step(&state, 23, Some(&old)).1, (0, 1));
+        assert_eq!(counts, (0, 0));
+        assert_eq!(old.exams[&state.slots[0].key].2, crate::alerts::NONE);
         state.slots[0].rows[0].place = "A201".into();
         let (old, counts) = step(&state, 12, Some(&old));
-        assert_eq!(counts, (0, 2));
+        assert_eq!(counts, (0, 1));
+        assert_eq!(old.exams[&state.slots[0].key].2, crate::alerts::NONE);
         let (old, counts) = step(&state, 2, Some(&old));
-        assert_eq!(counts, (1, 2));
+        assert_eq!(counts, (1, 1));
         state.choices.insert(state.slots[0].key.clone(), "!".into());
         assert!(step(&state, 1, Some(&old)).0.exams.is_empty());
+    }
+    #[test]
+    fn an_exam_reminder_held_by_quiet_hours_pops_up_after_them() {
+        let mut state = State::preview();
+        state.slots.truncate(1);
+        let prefs = crate::alerts::Preferences::default();
+        let at = state.slots[0].rows[0].at;
+        let mut pending = reminders::Pending::default();
+        let night = at - chrono::Duration::hours(24);
+        let held = exam_events(&state, None, &prefs, night, true, &mut pending);
+        assert_eq!(pending.counts(), (0, 0));
+        let morning = night + chrono::Duration::hours(8);
+        exam_events(&state, Some(&held), &prefs, morning, false, &mut pending);
+        assert_eq!(pending.counts(), (1, 0));
     }
     #[test]
     fn manual_exam_changes_are_silent_but_source_changes_and_later_reminders_are_not() {

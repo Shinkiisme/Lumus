@@ -274,7 +274,45 @@ pub fn next_reminder_at(now: i64) -> Option<i64> {
     } else {
         vec![]
     };
-    next_mark(now, &tasks, &p.task_hours, &exams, &p.exam_hours)
+    let quiet_until = |t: i64| {
+        let at = chrono::DateTime::from_timestamp(t, 0)?
+            .with_timezone(&Local)
+            .naive_local();
+        if !p.quiet(chrono::Timelike::hour(&at)) {
+            return None;
+        }
+        chrono::TimeZone::from_local_datetime(&Local, &p.quiet_end(at))
+            .earliest()
+            .map(|d| d.timestamp())
+    };
+    [
+        next_mark(now, &tasks, &p.task_hours, &exams, &p.exam_hours),
+        held_wake(now, &tasks, &p.task_hours, quiet_until),
+        held_wake(now, &exams, &p.exam_hours, quiet_until),
+    ]
+    .into_iter()
+    .flatten()
+    .min()
+}
+
+// The end of quiet hours, when they hold back a mark of something due after them.
+fn held_wake(
+    now: i64,
+    dues: &[i64],
+    hours: &std::collections::BTreeSet<i64>,
+    quiet_until: impl Fn(i64) -> Option<i64>,
+) -> Option<i64> {
+    dues.iter()
+        .flat_map(|&due| {
+            let quiet_until = &quiet_until;
+            hours
+                .iter()
+                .filter(|h| (1..=168).contains(*h))
+                .filter_map(move |h| {
+                    quiet_until((due - h * 3600).max(now)).filter(|&end| end < due)
+                })
+        })
+        .min()
 }
 
 fn next_mark(
@@ -319,4 +357,20 @@ fn next_mark_is_the_nearest_future_threshold() {
         Some(6 * h)
     );
     assert_eq!(next_mark(0, &[], &task_hours, &[], &exam_hours), None);
+}
+
+#[test]
+fn a_mark_held_by_quiet_hours_wakes_when_they_end() {
+    let h = 3600;
+    let hours = std::collections::BTreeSet::from([24]);
+    // Quiet from 23 h to 31 h of this made-up clock.
+    let quiet = |t: i64| (23 * h..31 * h).contains(&t).then_some(31 * h);
+    // The mark falls inside quiet hours, before and after it has passed.
+    assert_eq!(held_wake(0, &[48 * h], &hours, quiet), Some(31 * h));
+    assert_eq!(held_wake(25 * h, &[48 * h], &hours, quiet), Some(31 * h));
+    // Passed before quiet hours began but found during them.
+    assert_eq!(held_wake(23 * h, &[40 * h], &hours, quiet), Some(31 * h));
+    // Due before they end, or a mark outside them.
+    assert_eq!(held_wake(23 * h, &[30 * h], &hours, quiet), None);
+    assert_eq!(held_wake(0, &[34 * h], &hours, quiet), None);
 }

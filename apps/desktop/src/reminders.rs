@@ -1534,6 +1534,83 @@ fn forums(
     Ok((path, bytes))
 }
 
+// The one deadline step: what to send now for these items, and what to remember.
+fn remind(
+    items: &mut [agenda::Item],
+    history: &mut History,
+    completed: &agenda::Completed,
+    prefs: &Preferences,
+    quiet: bool,
+    mut status_of: impl FnMut(&agenda::Item) -> Result<Status>,
+    pending: &mut Pending,
+) -> Result<()> {
+    for item in items {
+        if completed.contains(&item.completion_key()) {
+            continue;
+        }
+        let due = item.due.and_utc().timestamp();
+        let now = Local::now().naive_local().and_utc().timestamp();
+        let old = history.get(&item.id).copied();
+        let Some(kind) = plan(old, due, now, prefs) else {
+            continue;
+        };
+        let status = if item.status == Status::Pending {
+            status_of(item)?
+        } else {
+            item.status
+        };
+        item.status = status;
+        let left = (item.due - Local::now().naive_local()).num_seconds();
+        if left <= 0 {
+            continue;
+        }
+        let mut mark = window(left, &prefs.task_hours);
+        let event = match old {
+            None => NewTask,
+            Some((d, _)) if d != due => ChangedTask,
+            _ => DueTask,
+        };
+        let held = prefs.holds(quiet, Local::now().naive_local(), item.due, 3600);
+        // Not recorded, so the first pass after quiet hours sends it.
+        if held && event == DueTask && status != Status::Submitted && prefs.allows(Deadline, event)
+        {
+            continue;
+        }
+        if status == Status::Submitted {
+            mark = 0;
+        } else if prefs.allows(Deadline, event) {
+            let note = if status == Status::Unknown {
+                " · Cần kiểm tra trạng thái"
+            } else {
+                ""
+            };
+            let mut due = item.due.format("%H:%M ngày %d/%m").to_string();
+            if let Some(night) = night_note(item.due) {
+                due = format!("{due} ({night})");
+            }
+            let body = format!("{}\n{} · {due}{note}", item.title, item.course);
+            pending.queue(
+                (
+                    chrono::Utc::now().timestamp(),
+                    kind.to_string(),
+                    body,
+                    item.page.clone(),
+                    item.description.clone(),
+                ),
+                quiet && !(prefs.has(Urgent) && left <= 3600),
+            );
+            // A new or changed item's silent entry does not use up its due reminder.
+            if held {
+                mark = NONE;
+            }
+        } else if event != DueTask && prefs.has(DueTask) {
+            mark = NONE;
+        }
+        history.insert(item.id, (due, mark));
+    }
+    Ok(())
+}
+
 fn sync(
     dir: &std::path::Path,
     site: Site,
@@ -1648,68 +1725,26 @@ fn sync(
         Err(_) => return Err(STATE_ERROR),
     };
     let completed = agenda::completed().unwrap_or_default();
-    for item in fresh_items {
-        if completed.contains(&item.completion_key()) {
-            continue;
-        }
-        let due = item.due.and_utc().timestamp();
-        let now = Local::now().naive_local().and_utc().timestamp();
-        let old = history.get(&item.id).copied();
-        let Some(kind) = plan(old, due, now, prefs) else {
-            continue;
-        };
-        let status = if item.status == Status::Pending {
-            match agenda::lookup(item.id, item.team, fetch) {
-                Ok(state) => state,
-                Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
-                Err(e) => {
-                    eprintln!("{e}");
-                    Status::Unknown
-                }
+    remind(
+        &mut fresh_items,
+        &mut history,
+        &completed,
+        prefs,
+        quiet,
+        |item| match agenda::lookup(item.id, item.team, fetch) {
+            Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
+            Err(e) => {
+                eprintln!("{e}");
+                Ok(Status::Unknown)
             }
-        } else {
-            item.status
-        };
-        if let Some(row) = items.iter_mut().find(|row| row.id == item.id) {
-            row.status = status;
+            found => found,
+        },
+        &mut pending,
+    )?;
+    for seen in fresh_items {
+        if let Some(row) = items.iter_mut().find(|row| row.id == seen.id) {
+            row.status = seen.status;
         }
-        let left = (item.due - Local::now().naive_local()).num_seconds();
-        if left <= 0 {
-            continue;
-        }
-        let mut mark = window(left, &prefs.task_hours);
-        let event = match old {
-            None => NewTask,
-            Some((d, _)) if d != due => ChangedTask,
-            _ => DueTask,
-        };
-        if status == Status::Submitted {
-            mark = 0;
-        } else if prefs.allows(Deadline, event) {
-            let note = if status == Status::Unknown {
-                " · Cần kiểm tra trạng thái"
-            } else {
-                ""
-            };
-            let mut due = item.due.format("%H:%M ngày %d/%m").to_string();
-            if let Some(night) = night_note(item.due) {
-                due = format!("{due} ({night})");
-            }
-            let body = format!("{}\n{} · {due}{note}", item.title, item.course);
-            pending.queue(
-                (
-                    chrono::Utc::now().timestamp(),
-                    kind.to_string(),
-                    body,
-                    item.page,
-                    item.description,
-                ),
-                quiet && !(prefs.has(Urgent) && left <= 3600),
-            );
-        } else if event != DueTask && prefs.has(DueTask) {
-            mark = NONE;
-        }
-        history.insert(item.id, (due, mark));
     }
     let mut files = vec![
         (path, serde_json::to_vec(&history).map_err(|_| STATE_ERROR)?),
@@ -1800,6 +1835,56 @@ mod tests {
             .collect(1, Ok(None), &mut mask, |_, _, _| panic!())
             .unwrap();
         assert_eq!(mask, 0);
+    }
+
+    fn lab(due: chrono::NaiveDateTime) -> agenda::Item {
+        agenda::Item {
+            team: false,
+            site: SITES[0],
+            id: 7,
+            title: "Lab".into(),
+            course: "OS".into(),
+            due,
+            description: "".into(),
+            page: "".into(),
+            links: Default::default(),
+            status: Status::Open,
+        }
+    }
+
+    #[test]
+    fn a_deadline_reminder_held_by_quiet_hours_is_not_used_up() {
+        let mut prefs = Preferences::default();
+        prefs.flags.insert(crate::alerts::Flag::Quiet);
+        // Quiet now, ending at the next full hour.
+        let now = Local::now();
+        (prefs.start, prefs.end) = (now.hour(), (now.hour() + 1) % 24);
+        let due = now.naive_local() + chrono::Duration::hours(20);
+        let at = due.and_utc().timestamp();
+        for old in [(7, (at, NONE)), (8, (at, NONE))] {
+            let mut history = History::from([old]);
+            let mut pending = Pending::default();
+            let run = |quiet, history: &mut History, pending: &mut Pending| {
+                remind(
+                    &mut [lab(due)],
+                    history,
+                    &Default::default(),
+                    &prefs,
+                    quiet,
+                    |_| Ok(Status::Open),
+                    pending,
+                )
+                .unwrap();
+            };
+            run(true, &mut history, &mut pending);
+            // Known items stay silent and unrecorded; a new one is listed without its mark.
+            let new = old.0 != 7;
+            assert_eq!(pending.counts(), (0, usize::from(new)));
+            assert_eq!(history.get(&7), Some(&(at, NONE)));
+            run(false, &mut history, &mut pending);
+            assert_eq!(pending.counts(), (1, usize::from(new)));
+            assert_eq!(history[&7], (at, 24));
+        }
     }
 
     #[test]

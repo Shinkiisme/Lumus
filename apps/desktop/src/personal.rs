@@ -990,11 +990,29 @@ pub(crate) fn alerts(p: &Preferences, quiet: bool, pending: &mut reminders::Pend
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    let now = Local::now();
     let entries = load()?;
+    remind(
+        &entries,
+        &mut sent,
+        p,
+        quiet,
+        Local::now().naive_local(),
+        pending,
+    );
+    pending.store(history, &sent)
+}
+
+fn remind(
+    entries: &[Entry],
+    sent: &mut std::collections::BTreeMap<u64, (i64, i64)>,
+    p: &Preferences,
+    quiet: bool,
+    now: chrono::NaiveDateTime,
+    pending: &mut reminders::Pending,
+) {
     sent.retain(|id, _| entries.iter().any(|e| e.id == *id));
     for item in entries.iter().filter_map(Entry::item) {
-        let left = (item.due - now.naive_local()).num_seconds();
+        let left = (item.due - now).num_seconds();
         if left <= 0 || item.status == Status::Submitted {
             sent.remove(&item.id);
             continue;
@@ -1007,9 +1025,13 @@ pub(crate) fn alerts(p: &Preferences, quiet: bool, pending: &mut reminders::Pend
                 .filter(|(d, _)| *d == due)
                 .map_or(NONE, |(_, m)| *m)
         {
+            // Not recorded, so the first pass after quiet hours sends it.
+            if p.holds(quiet, now, item.due, 3600) {
+                continue;
+            }
             pending.queue(
                 (
-                    now.timestamp(),
+                    Local::now().timestamp(),
                     "Sắp đến hạn".into(),
                     format!(
                         "{}\n{} · {}",
@@ -1029,7 +1051,31 @@ pub(crate) fn alerts(p: &Preferences, quiet: bool, pending: &mut reminders::Pend
         }
         sent.insert(item.id, (due, mark));
     }
-    pending.store(history, &sent)
+}
+
+#[cfg(not(lumus_mobile))]
+#[test]
+fn a_task_reminder_held_by_quiet_hours_pops_up_after_them() {
+    let entries = [Entry {
+        id: 1,
+        title: "Học phí".into(),
+        due: "23:59 22/12/2026".into(),
+        ..Default::default()
+    }];
+    let at = |d: u32, h: u32| {
+        chrono::NaiveDate::from_ymd_opt(2026, 12, d)
+            .unwrap()
+            .and_hms_opt(h, 59, 0)
+            .unwrap()
+    };
+    let mut p = Preferences::default();
+    p.flags.insert(Quiet);
+    let mut sent = Default::default();
+    let mut pending = reminders::Pending::default();
+    remind(&entries, &mut sent, &p, true, at(21, 23), &mut pending);
+    assert_eq!(pending.counts(), (0, 0));
+    remind(&entries, &mut sent, &p, false, at(22, 7), &mut pending);
+    assert_eq!(pending.counts(), (1, 0));
 }
 
 #[cfg(not(lumus_mobile))]
