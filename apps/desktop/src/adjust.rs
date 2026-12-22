@@ -610,11 +610,59 @@ const COMMON: [&str; 24] = [
     "thong", "bao", "ve", "viec", "cua", "cho", "cac", "va", "nam", "hoc", "ky", "sinh", "vien",
     "dieu", "chinh", "gia", "han", "thay", "doi", "cap", "nhat", "lan", "ke", "hoach",
 ];
+// Title words, with "học kỳ I", "học kỳ 1" and "HK 1" all written "hk1".
+fn tokens(title: &str) -> Vec<String> {
+    // Dates, hours and "gia hạn lần 2" belong to the update itself, not to what it is about.
+    static PASSING: LazyLock<regex_lite::Regex> = LazyLock::new(|| {
+        regex(
+            r"(?:\bngay )?\b\d{1,2}[/.-]\d{1,2}[/.-]20\d\d\b|\bngay \d{1,2}/\d{1,2}\b|\b\d{1,2}(?:h|g|:)(?:\d\d)?\b|\b(?:gia han|dieu chinh|thay doi|cap nhat) lan (?:thu )?\d+",
+        )
+    });
+    let text = normalize(title);
+    let text = PASSING.replace_all(&text, " ");
+    let mut out: Vec<String> = vec![];
+    for w in text.split(|c: char| !c.is_alphanumeric()) {
+        let number = match w {
+            "i" => "1",
+            "ii" => "2",
+            "iii" => "3",
+            w => w,
+        };
+        let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+        let glued = match w.strip_prefix("hk") {
+            Some("i" | "1") => Some("hk1"),
+            Some("ii" | "2") => Some("hk2"),
+            Some("iii" | "3") => Some("hk3"),
+            _ => None,
+        };
+        if let Some(semester) = glued {
+            out.push(semester.into());
+        } else if digits && out.last().is_some_and(|l| l == "hk") {
+            out.pop();
+            out.push(format!("hk{number}"));
+        } else if digits && out.ends_with(&["hoc".into(), "ky".into()]) {
+            out.truncate(out.len() - 2);
+            out.push(format!("hk{number}"));
+        } else if digits && out.last().is_some_and(|l| l == "dot") {
+            out.push(number.into());
+        } else if !w.is_empty() {
+            out.push(w.into());
+        }
+    }
+    out
+}
 fn words(title: &str) -> BTreeSet<String> {
-    normalize(title)
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.len() > 1 && !COMMON.contains(w))
-        .map(str::to_owned)
+    tokens(title)
+        .into_iter()
+        .filter(|w| w.len() > 1 && !COMMON.contains(&w.as_str()))
+        .collect()
+}
+// Semesters, cohorts, rounds and years named in a title.
+fn numbers(title: &str) -> BTreeSet<String> {
+    tokens(title)
+        .into_iter()
+        .filter(|w| w.bytes().any(|b| b.is_ascii_digit()))
+        .map(|w| w.trim_start_matches('0').to_owned())
         .collect()
 }
 // A task made from school news, and the posts read since: (title, text, link, day posted).
@@ -633,6 +681,7 @@ pub(super) fn due_change(
     } else {
         origin.map_or(name, |p| p.0)
     };
+    let about = numbers(topic);
     let topic = words(topic);
     if topic.len() < 2 {
         return None;
@@ -647,6 +696,15 @@ pub(super) fn due_change(
         let lead: String = text.chars().take(3000).collect();
         let says = |s: &str| UPDATE.iter().any(|w| s.contains(w));
         if share < 0.5 || !(says(&head) || says(&normalize(&lead))) {
+            continue;
+        }
+        let named = numbers(title);
+        // Both name a semester and none is shared: the post is about another term.
+        let semester = |n: &&String| n.starts_with("hk");
+        if about.iter().any(|n| semester(&n))
+            && named.iter().any(|n| semester(&n))
+            && !about.iter().filter(semester).any(|n| named.contains(n))
+        {
             continue;
         }
         let hints: Vec<Hint> = personal::deadlines(title, text, now)
@@ -673,7 +731,7 @@ pub(super) fn due_change(
         if best.as_ref().is_some_and(|(d, _)| *d >= day) {
             continue;
         }
-        let sure = share >= 0.8 && says(&head);
+        let sure = share >= 0.8 && says(&head) && named == about;
         let new_due = format!("{time} {}", h.date);
         best = Some((
             day,
@@ -1625,6 +1683,47 @@ mod tests {
             extended.3,
         );
         assert!(due_change(task, &[same, origin], now).is_none());
+    }
+    #[test]
+    fn another_semester_or_cohort_does_not_move_a_deadline_by_itself() {
+        let now = exams::typed("10:00 14/12/2026").unwrap();
+        let state = |old: &str, new: &str| {
+            let task = (
+                7,
+                "Hồ sơ",
+                "17:00 18/12/2026",
+                "https://hcmus.edu.vn/a",
+                old,
+            );
+            let post = (
+                new,
+                "Hạn nộp đến 17h00 ngày 23/12/2026.",
+                "https://hcmus.edu.vn/b",
+                day(12, 10),
+            );
+            due_change(task, &[post], now).map(|a| a.state)
+        };
+        let old = "Nộp hồ sơ xét học bổng học kỳ 1";
+        for new in [
+            "Gia hạn nộp hồ sơ xét học bổng HK1",
+            "Gia hạn nộp hồ sơ xét học bổng học kỳ I",
+            "Gia hạn lần 2 nộp hồ sơ xét học bổng học kỳ 1 đến ngày 23/12/2026",
+        ] {
+            assert_eq!(state(old, new), Some(State::Applied), "{new}");
+        }
+        for new in [
+            "Gia hạn nộp hồ sơ xét học bổng học kỳ 2",
+            "Gia hạn nộp hồ sơ xét học bổng HK2",
+            "Gia hạn nộp hồ sơ xét học bổng học kỳ II",
+        ] {
+            assert_eq!(state(old, new), None, "{new}");
+        }
+        for new in [
+            "Gia hạn nộp hồ sơ xét học bổng học kỳ 1 khóa 2026",
+            "Gia hạn nộp hồ sơ xét học bổng",
+        ] {
+            assert_eq!(state(old, new), Some(State::Pending), "{new}");
+        }
     }
     #[test]
     fn notification_switches_decide_what_is_read_and_applied() {
