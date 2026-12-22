@@ -13,6 +13,7 @@ use std::{
 const SOURCE: &str = "https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky";
 const NETWORK: &str = "Không tải được lịch thi. Kiểm tra mạng rồi thử lại.";
 const NONE: &str = "Trường chưa đăng lịch thi cho chương trình này.";
+const UNREADABLE: &str = "Không đọc được lịch thi từ trang của trường. Thử tải lại sau.";
 const LOGIN: &str = "Chưa có môn học nào từ Courses. Hãy đăng nhập Courses để xem lịch thi.";
 const TTL: i64 = 12 * 60 * 60;
 // Every "Kế hoạch giảng dạy, học tập" post of the school, newest first.
@@ -690,7 +691,7 @@ fn extract(sheet: &Range<Data>, project: bool) -> Vec<(String, Exam)> {
         })
         .collect()
 }
-fn parse(bytes: &[u8], project: bool) -> Vec<(String, Exam)> {
+fn parse(bytes: &[u8], project: bool) -> Result<Vec<(String, Exam)>> {
     std::panic::catch_unwind(|| {
         let mut book = calamine::open_workbook_auto_from_rs(std::io::Cursor::new(bytes)).ok()?;
         let mut rows = vec![];
@@ -703,7 +704,7 @@ fn parse(bytes: &[u8], project: bool) -> Vec<(String, Exam)> {
     })
     .ok()
     .flatten()
-    .unwrap_or_default()
+    .ok_or(UNREADABLE)
 }
 type Schedule = BTreeMap<(Term, String, bool), Vec<Exam>>;
 // The announcement page that listed each course's exam, by term, course code and midterm flag.
@@ -824,7 +825,7 @@ fn attachment_rows(http: &Client, files: Vec<Url>, project: bool) -> Result<Vec<
     }
     let mut rows = vec![];
     for (_, url) in revisions.into_values() {
-        rows.extend(parse(&download(http, url)?, project));
+        rows.extend(parse(&download(http, url)?, project)?);
     }
     if rows.is_empty() {
         for url in other.into_iter().take(4) {
@@ -886,18 +887,18 @@ fn fetch_article(
         .collect()
 }
 
-fn ctda_exam_articles(http: &Client) -> Vec<Article> {
+fn ctda_exam_articles(http: &Client) -> (Vec<Article>, bool) {
     let Ok(list_url) = Url::parse(&crate::academic::source(
         "fit_exams",
         "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?search=lich+thi&per_page=15&_fields=id,title,link,content",
     )) else {
-        return vec![];
+        return (vec![], true);
     };
     let Ok(bytes) = download(http, list_url) else {
-        return vec![];
+        return (vec![], true);
     };
     let Ok(posts) = serde_json::from_slice::<Vec<serde_json::Value>>(&bytes) else {
-        return vec![];
+        return (vec![], true);
     };
     let candidates: Vec<_> = posts
         .into_iter()
@@ -915,10 +916,11 @@ fn ctda_exam_articles(http: &Client) -> Vec<Article> {
         })
         .collect();
     let Some(latest) = candidates.iter().map(|c| c.0).max() else {
-        return vec![];
+        return (vec![], false);
     };
     let prev = candidates.iter().map(|c| c.0).filter(|&t| t < latest).max();
     let mut out = vec![];
+    let mut failed = false;
     for (term, mid, id, link, body) in candidates
         .into_iter()
         .rev()
@@ -927,17 +929,20 @@ fn ctda_exam_articles(http: &Client) -> Vec<Article> {
         let media_url = format!(
             "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/media?parent={id}&per_page=100&orderby=id&order=desc&_fields=source_url"
         );
-        let media: Vec<serde_json::Value> = Url::parse(&media_url)
+        let media: Option<Vec<serde_json::Value>> = Url::parse(&media_url)
             .ok()
             .and_then(|url| download(http, url).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        failed |= term == latest && media.is_none();
+        let media = media.unwrap_or_default();
         let files = media
             .iter()
             .filter_map(|v| Url::parse(v["source_url"].as_str()?).ok())
             .filter(ctda_trusted)
             .collect();
-        let rows = attachment_rows(http, files, true).unwrap_or_default();
+        let rows = attachment_rows(http, files, true);
+        failed |= term == latest && rows.is_err();
+        let rows = rows.unwrap_or_default();
         out.push(Article {
             term,
             mid,
@@ -946,10 +951,12 @@ fn ctda_exam_articles(http: &Client) -> Vec<Article> {
             rows,
         });
     }
-    out
+    (out, failed)
 }
 
-fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>, Schedule, Pages)> {
+// Latest and previous term, the exams, their pages, and whether the latest term is incomplete.
+type Public = (Term, Option<Term>, Schedule, Pages, bool);
+fn public_with_prev(faculty: &str, program: &str) -> Result<Public> {
     let http = Client::builder()
         .timeout(Duration::from_secs(25))
         .redirect(Policy::custom(|a| {
@@ -962,20 +969,32 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>,
         .build()
         .map_err(|_| NETWORK)?;
     let project = matches!(program, "tcta" | "tientien");
-    let ctda_rows = if faculty == "cntt" && project {
+    let ctda = if faculty == "cntt" && project {
         ctda_exam_articles(&http)
     } else {
-        vec![]
+        (vec![], false)
     };
     let html = |url| String::from_utf8(download(&http, url)?).map_err(|_| NETWORK);
+    let index = Url::parse(&crate::academic::source("exams", SOURCE))
+        .map_err(|_| NETWORK)
+        .and_then(|source| Ok((source.clone(), html(source)?)));
+    assemble(faculty, program, index, ctda, |url, id, name, term| {
+        fetch_article(&http, url, id, name, project, term)
+    })
+}
+
+fn assemble(
+    faculty: &str,
+    program: &str,
+    index: Result<(Url, String)>,
+    (ctda_rows, ctda_failed): (Vec<Article>, bool),
+    fetch: impl Fn(&Url, u32, &str, Term) -> Result<Vec<Article>>,
+) -> Result<Public> {
     let mut schedule = Schedule::new();
     let mut pages = Pages::new();
     let mut kt_terms: Option<(Term, Option<Term>)> = None;
     let mut kt_err: Option<&'static str> = None;
-    match Url::parse(&crate::academic::source("exams", SOURCE))
-        .map_err(|_| NETWORK)
-        .and_then(|source| Ok((source.clone(), html(source)?)))
-    {
+    match index {
         Ok((source, index)) => {
             let prefix = format!("{}/", source.path());
             let articles: Vec<_> = links(&index)
@@ -994,6 +1013,10 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>,
                     Some((title(&name)?, name, url, id))
                 })
                 .collect();
+            // Every exam page links to some schedule; none at all means the page changed.
+            if articles.is_empty() {
+                kt_err = Some(UNREADABLE);
+            }
             if let Some((latest, prev, mut selected)) = pick_articles(&articles, faculty, program) {
                 kt_terms = Some((latest, prev));
                 selected.sort_by_key(|a| a.1);
@@ -1002,7 +1025,7 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>,
                     if !visited.insert(id) {
                         continue;
                     }
-                    match fetch_article(&http, &url, id, &name, project, term) {
+                    match fetch(&url, id, &name, term) {
                         Ok(articles) => {
                             for article in articles {
                                 merge_article(&mut schedule, &mut pages, article)
@@ -1026,21 +1049,29 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<(Term, Option<Term>,
             all_terms.insert(p);
         }
     }
+    let newest = all_terms.iter().copied().max();
+    let partial = kt_err.is_some()
+        || ctda_failed
+        || newest.is_some_and(|newest| {
+            !schedule
+                .iter()
+                .any(|((term, _, _), rows)| *term == newest && !rows.is_empty())
+        });
     if schedule.is_empty() {
-        return Err(kt_err.unwrap_or(NONE));
+        return Err(kt_err.unwrap_or(if partial { UNREADABLE } else { NONE }));
     }
-    let latest = all_terms.iter().copied().max().ok_or(NONE)?;
+    let latest = newest.ok_or(NONE)?;
     let prev = all_terms.iter().copied().filter(|&t| t < latest).max();
     for rows in schedule.values_mut() {
         rows.sort();
         rows.dedup()
     }
-    Ok((latest, prev, schedule, pages))
+    Ok((latest, prev, schedule, pages, partial))
 }
 
 #[allow(dead_code)]
 fn public(faculty: &str, program: &str) -> Result<(Term, Schedule, Pages)> {
-    let (latest, _, schedule, pages) = public_with_prev(faculty, program)?;
+    let (latest, _, schedule, pages, _) = public_with_prev(faculty, program)?;
     Ok((latest, schedule, pages))
 }
 
@@ -1584,7 +1615,7 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
     if !signed && portal_data.classes.is_empty() {
         return Err(if failed { NETWORK } else { LOGIN });
     }
-    let (semester, prev, mut schedule, mut pages) = schedule?;
+    let (semester, prev, mut schedule, mut pages, partial) = schedule?;
     let now = Local::now();
     let ended = super::subjects::Ended::load().unwrap_or_default();
     let enrolled = collect_enrolled(
@@ -1622,7 +1653,7 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
             });
         }
     }
-    Ok((slots, failed))
+    Ok((slots, failed || partial))
 }
 
 // Android drives this tab through plain calls instead of the Iced state machine.
@@ -1978,7 +2009,7 @@ impl App {
                 match result {
                     Ok((slots, true)) => {
                         state.status = Some(
-                            "Chưa lấy được môn học từ một trang Courses nên lịch thi có thể thiếu. Thử tải lại sau.",
+                            "Chưa tải được đầy đủ nên lịch thi có thể thiếu. Thử tải lại sau.",
                         );
                         if state.slots.is_empty() {
                             state.slots = slots;
@@ -3019,6 +3050,51 @@ mod tests {
         );
     }
     #[test]
+    fn a_partly_read_latest_term_is_not_a_complete_schedule() {
+        let page = |id: u32, hk: u8| {
+            format!(r#"<a href="{SOURCE}/{id}-x">Lịch thi cuối kỳ sớm HK{hk}/26-27 chính quy</a>"#)
+        };
+        let index = |html: String| Ok((Url::parse(SOURCE).unwrap(), html));
+        let article = |term, rows: usize| Article {
+            term,
+            mid: false,
+            link: SOURCE.into(),
+            body: String::new(),
+            rows: vec![("CSC10004".into(), State::preview().slots[0].rows[0].clone()); rows],
+        };
+        let both = || index(page(1, 1) + &page(2, 2));
+        let run = |latest: Result<usize>| {
+            assemble("cntt", "chuan", both(), (vec![], false), |_, _, _, term| {
+                let rows = if term.1 == 2 { latest? } else { 1 };
+                Ok(vec![article(term, rows)])
+            })
+            .map(|public| public.4)
+        };
+        assert_eq!(run(Ok(1)), Ok(false));
+        // The last term's exams alone must not replace the saved ones.
+        assert_eq!(run(Err(NETWORK)), Ok(true));
+        assert_eq!(run(Ok(0)), Ok(true));
+        let nothing = |html, ctda_failed| {
+            assemble(
+                "cntt",
+                "chuan",
+                index(html),
+                (vec![], ctda_failed),
+                |_, _, _, _| Ok(vec![]),
+            )
+            .map(|public| public.4)
+        };
+        // A changed page is a read error; a page with other programmes only is not.
+        assert_eq!(
+            nothing("<a href=\"/x\">Trang mới</a>".into(), false),
+            Err(UNREADABLE)
+        );
+        let other = page(3, 1).replace("chính quy", "CT đề án khoa Hóa");
+        assert_eq!(nothing(other.clone(), false), Err(NONE));
+        assert_eq!(nothing(other, true), Err(UNREADABLE));
+    }
+
+    #[test]
     fn announcements() {
         let regular = normalize("Lịch thi cuối kỳ sớm HK1/26-27 chính quy tại LT và NVC");
         let all = normalize("Lịch thi giữa kỳ HK1/26-27 CT đề án các Khoa");
@@ -3312,7 +3388,7 @@ mod tests {
         assert_eq!(rows[0].1.at, manual("16/12/2026 09:55").unwrap());
         assert_eq!(rows[0].1.place, "LT");
         assert_eq!(rows[1].1.at, manual("01/01/2025 08:00").unwrap());
-        assert!(parse(b"broken", false).is_empty());
+        assert!(parse(b"broken", false).is_err());
     }
     #[test]
     fn preview_choices() {

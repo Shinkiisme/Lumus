@@ -207,7 +207,8 @@ pub fn exams(refresh: bool) -> std::result::Result<ExamBook, LumusError> {
         state.refreshed = Local::now().timestamp();
         match result {
             Ok((slots, true)) => {
-                state.status = Some("Chưa tải được môn học từ một trang Courses.");
+                state.status =
+                    Some("Chưa tải được đầy đủ nên lịch thi có thể thiếu. Thử tải lại sau.");
                 if state.slots.is_empty() {
                     state.slots = slots;
                     state.merge_portal();
