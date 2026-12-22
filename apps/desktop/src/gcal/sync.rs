@@ -231,10 +231,65 @@ mod tests {
             remote.insert(r.id.clone(), r);
         }
         let active = std::collections::HashSet::from(["keep"]);
-        let removals = stale_remote_removals(&book, &remote, &active);
-        assert_eq!(removals.len(), 1);
-        assert_eq!(removals[0].id, "m1");
-        assert!(removals[0].deleted);
+        // None of these are in this device's base, so none may be deleted.
+        let gone = removals(&book, &remote, &[], &active);
+        assert!(gone.is_empty(), "{gone:?}");
+    }
+    #[test]
+    fn a_device_deletes_only_what_it_synced_and_can_still_see() {
+        let at = NaiveDateTime::parse_from_str("2026-12-21 07:30", "%Y-%m-%d %H:%M").unwrap();
+        let event = |key: &str, title: &str, retired: bool| {
+            let mut e = Event::new(key, title.into(), 9, at, at + Span::hours(1));
+            e.retired = retired;
+            e
+        };
+        let written = [
+            event("l", "Hệ điều hành", false),
+            event("x", "Thi Hệ điều hành", false),
+            event("d", "Hạn nộp: Lab 1", false),
+        ];
+        let remote: BTreeMap<String, RowData> = written
+            .iter()
+            .map(|e| {
+                let mut body = e.body();
+                body["etag"] = json!("v");
+                (e.id.clone(), parse(&body, "c").unwrap())
+            })
+            .collect();
+        let synced = Book {
+            base: remote.clone(),
+            ..Default::default()
+        };
+        let gone = |book: &Book, events: &[Event]| {
+            let active = events
+                .iter()
+                .filter(|e| !e.retired)
+                .map(|e| e.id.as_str())
+                .collect();
+            let mut titles: Vec<_> = removals(book, &remote, events, &active)
+                .into_iter()
+                .map(|r| r.title)
+                .collect();
+            titles.sort();
+            titles
+        };
+        // Another device's events: no timetable here, or the kinds are switched off.
+        let off = [
+            event("l", "Hệ điều hành", true),
+            event("x", "Thi Hệ điều hành", true),
+            event("d", "Hạn nộp: Lab 1", true),
+        ];
+        assert!(gone(&Book::default(), &[]).is_empty());
+        assert!(gone(&Book::default(), &off).is_empty());
+        // Adopted events survive a source that is now empty.
+        assert!(gone(&synced, &[]).is_empty());
+        // Cancelled, submitted or switched off where it was synced.
+        assert_eq!(gone(&synced, &off).len(), 3);
+        // A lesson that moved leaves its old slot; the empty exam and deadline sources keep theirs.
+        assert_eq!(
+            gone(&synced, &[event("l2", "Hệ điều hành", false)]),
+            ["Hệ điều hành"]
+        );
     }
     #[test]
     fn apply_discovered_calendars_preserves_kinds_and_recovers_deleted_calendar() {
@@ -812,27 +867,25 @@ fn overwrite_etag(base: Option<&RowData>, remote: Option<&RowData>, is_task: boo
         String::new()
     }
 }
-fn stale_remote_removals(
+// A device removes only what is in its own base: retired here, or gone from a source that still has
+// entries. An empty source may just be unread or signed out, so it removes nothing.
+fn removals(
     book: &Book,
     remote: &BTreeMap<String, RowData>,
+    events: &[Event],
     active_ids: &std::collections::HashSet<&str>,
 ) -> Vec<RowData> {
-    remote
-        .iter()
-        .filter(|(id, r)| {
-            !r.mark.is_empty()
-                && r.task.is_none()
-                && !r.deleted
-                && !book.base.contains_key(*id)
-                && !book.ignored.contains_key(*id)
-                && !book.pending.contains_key(*id)
-                && !active_ids.contains(id.as_str())
-        })
-        .map(|(_, r)| RowData {
-            deleted: true,
-            ..r.clone()
-        })
-        .collect()
+    // `wanted` titles exams "Thi …" and deadlines "Hạn nộp: …"; the rest are lessons.
+    let source = |title: &str| (title.starts_with("Thi "), title.starts_with("Hạn nộp: "));
+    book.stale(remote, |id| {
+        active_ids.contains(id)
+            || (!events.iter().any(|e| e.id == id)
+                && !book.base.get(id).is_some_and(|old| {
+                    events
+                        .iter()
+                        .any(|e| e.task.is_none() && source(&e.summary) == source(&old.title))
+                }))
+    })
 }
 fn strip_class_code(name: &str) -> &str {
     match name.rsplit_once(" - ") {
@@ -1101,26 +1154,7 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         .map(|e| e.id.as_str())
         .collect();
     for e in events {
-        let retired = e.retired || (e.lesson && manual_lesson_overlap(&remote, e));
-        if retired {
-            let removable = s
-                .book
-                .base
-                .get(&e.id)
-                .filter(|old| !old.mark.is_empty() && old.task.is_none() && !old.deleted)
-                .or_else(|| {
-                    remote
-                        .get(&e.id)
-                        .filter(|r| !r.mark.is_empty() && r.task.is_none() && !r.deleted)
-                });
-            if let Some(old) = removable
-                && remote.contains_key(&e.id)
-                && !s.book.ignored.contains_key(&e.id)
-            {
-                let mut removal = old.clone();
-                removal.deleted = true;
-                s.book.pending.insert(e.id.clone(), removal);
-            }
+        if e.retired || (e.lesson && manual_lesson_overlap(&remote, e)) {
             continue;
         }
         s.book.pending.remove(&e.id);
@@ -1158,13 +1192,7 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         l.etag = overwrite_etag(s.book.base.get(&e.id), remote.get(&e.id), e.task.is_some());
         s.book.pending.insert(e.id.clone(), l);
     }
-    for removal in s
-        .book
-        .stale(&remote, |id| events.iter().any(|e| e.id == id))
-    {
-        s.book.pending.insert(removal.id.clone(), removal);
-    }
-    for removal in stale_remote_removals(&s.book, &remote, &active_ids) {
+    for removal in removals(&s.book, &remote, events, &active_ids) {
         s.book.pending.insert(removal.id.clone(), removal);
     }
     s.book
