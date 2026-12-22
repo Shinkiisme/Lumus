@@ -136,6 +136,14 @@ impl Flow {
     pub(super) fn quiet(&self) -> bool {
         self.ticket.is_none() && !self.retrying && matches!(self.phase, Phase::Loading)
     }
+    // Writing to Courses (submit or save draft): quitting would stop it halfway.
+    pub(super) fn holds_exit(&mut self) -> bool {
+        let sending = matches!(self.phase, Phase::Sending);
+        if sending {
+            self.error = Some("Đang gửi bài, Lumus sẽ đóng được khi gửi xong.");
+        }
+        sending
+    }
     fn has_retained_draft(&self) -> bool {
         self.ticket.is_none()
             && self.retrying
@@ -752,6 +760,13 @@ impl App {
                         return Task::none();
                     }
                 };
+                // Held before looking, so an update cannot slip into its installer in between.
+                self.update.hold_install(true);
+                if self.update.installing() {
+                    self.update.hold_install(false);
+                    f.error = Some("Lumus đang cài bản cập nhật. Đợi xong rồi gửi.");
+                    return Task::none();
+                }
                 let ticket = f.ticket.clone();
                 let site = f.item.site;
                 let preview = self.preview;
@@ -837,6 +852,8 @@ impl App {
                     && matches!(f.phase, Phase::Checking | Phase::Sending) =>
             {
                 f.id = Arc::new(());
+                f.error = None;
+                self.update.hold_install(false);
                 let status = result.as_ref().ok().and_then(|o| o.status);
                 if matches!(f.phase, Phase::Sending)
                     && let Some(t) = &f.ticket
@@ -1809,7 +1826,7 @@ impl Flow {
                     WebLogin => "Hoàn tất đăng nhập trong cửa sổ Courses vừa mở…",
                     Picking => "Chọn tệp trong cửa sổ hệ thống.",
                     Preparing => "Đang kiểm tra tệp và nội dung…",
-                    Sending => "Đợi Courses xác nhận. Đóng cửa sổ không huỷ thao tác đã gửi.",
+                    Sending => "Đợi Courses xác nhận. Giữ Lumus mở đến khi gửi xong.",
                     _ => "Đang kiểm tra lại với Courses…",
                 };
                 content = content.push(label(text, 16, p.muted));
@@ -2060,6 +2077,21 @@ mod tests {
         let _ = app.update(Msg::Escape);
         assert!(app.submission.is_some());
     }
+    #[test]
+    fn exit_is_refused_only_while_sending() {
+        let mut app = preview();
+        app.update.fake_download();
+        let tag = app.submission.as_ref().unwrap().id.clone();
+        app.submission.as_mut().unwrap().phase = Phase::Sending;
+        assert_eq!(app.update(Msg::Exit).units(), 0);
+        assert!(app.submission.as_ref().unwrap().error.is_some());
+        // The refused exit must not cancel the download.
+        assert!(!app.update.installing());
+        // A failed or timed-out send ends the refusal too.
+        let _ = app.update(msg(Action::Finished(tag, Err("Lỗi mạng"))));
+        assert!(app.update(Msg::Exit).units() > 0);
+    }
+
     #[test]
     fn verified_result_updates_only_the_selected_assignment_until_expiry() {
         let mut app = preview();

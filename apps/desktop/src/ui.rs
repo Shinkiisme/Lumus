@@ -1456,6 +1456,10 @@ impl App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         if matches!(msg, Msg::Exit) {
+            // Checked first: can_exit cancels a download.
+            if self.submission.as_mut().is_some_and(|f| f.holds_exit()) {
+                return Task::none();
+            }
             return if self.update.can_exit() {
                 quit()
             } else {

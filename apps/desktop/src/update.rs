@@ -139,6 +139,8 @@ pub(super) struct State {
     latest_release: Option<ReleaseInfo>,
     install: InstallState,
     cancel: Option<Arc<AtomicBool>>,
+    // Set while a submission is being sent: the installer, which restarts Lumus, waits.
+    hold: Arc<AtomicBool>,
 }
 impl State {
     pub(super) fn updating(&self) -> bool {
@@ -151,6 +153,21 @@ impl State {
         self.cancel
             .as_ref()
             .is_none_or(|cancel| !cancel.swap(true, Ordering::AcqRel))
+    }
+
+    pub(super) fn hold_install(&self, hold: bool) {
+        self.hold.store(hold, Ordering::SeqCst);
+    }
+
+    pub(super) fn installing(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
+    }
+
+    #[cfg(test)]
+    pub(super) fn fake_download(&mut self) {
+        self.cancel = Some(Arc::default());
     }
 
     pub(super) fn new(preview: bool) -> Self {
@@ -168,6 +185,7 @@ impl State {
             latest_release: None,
             install: InstallState::Idle,
             cancel: None,
+            hold: Arc::default(),
             latest: if on { saved_latest() } else { None },
         }
     }
@@ -376,6 +394,7 @@ fn download(client: &reqwest::blocking::Client, url: &str) -> Result<reqwest::bl
 
 struct Download {
     cancel: Arc<AtomicBool>,
+    hold: Arc<AtomicBool>,
     send: iced::futures::channel::mpsc::UnboundedSender<InstallEvent>,
 }
 
@@ -390,6 +409,10 @@ impl Download {
     // Cancellation and installer handoff compete for the same flag. Once one wins
     // the other can no longer change the outcome, even with queued UI messages.
     fn begin_install(&self, version: &str) -> Result<()> {
+        while self.hold.load(Ordering::SeqCst) {
+            self.active()?;
+            std::thread::sleep(Duration::from_millis(100));
+        }
         if self.cancel.swap(true, Ordering::AcqRel) {
             return Err(CANCELLED);
         }
@@ -620,10 +643,12 @@ fn start_download(
     version: String,
     cached: Option<ReleaseInfo>,
     cancel: Arc<AtomicBool>,
+    hold: Arc<AtomicBool>,
 ) -> Task<Msg> {
     let (send, recv) = iced::futures::channel::mpsc::unbounded();
     let job = Download {
         cancel: cancel.clone(),
+        hold,
         send,
     };
     std::thread::spawn(move || {
@@ -807,7 +832,12 @@ impl App {
                     version: version.clone(),
                     percent: None,
                 };
-                return start_download(version, self.update.latest_release.clone(), cancel);
+                return start_download(
+                    version,
+                    self.update.latest_release.clone(),
+                    cancel,
+                    self.update.hold.clone(),
+                );
             }
             Action::CancelUpdate => {
                 if matches!(self.update.install, InstallState::Downloading { .. })
@@ -1285,13 +1315,34 @@ mod tests {
     }
 
     #[test]
+    fn an_update_waits_for_a_submission_before_installing() {
+        let state = State::new(true);
+        state.hold_install(true);
+        let (send, _recv) = iced::futures::channel::mpsc::unbounded();
+        let job = Download {
+            cancel: Arc::default(),
+            hold: state.hold.clone(),
+            send,
+        };
+        let install = std::thread::spawn(move || job.begin_install("2"));
+        std::thread::sleep(Duration::from_millis(250));
+        assert!(!install.is_finished());
+        state.hold_install(false);
+        assert_eq!(install.join().unwrap(), Ok(()));
+    }
+
+    #[test]
     fn closing_the_window_cancels_a_download_but_waits_for_installation() {
         for installing in [false, true] {
             let mut state = State::new(true);
             let cancel = Arc::new(AtomicBool::new(false));
             state.cancel = Some(cancel.clone());
             let (send, _recv) = iced::futures::channel::mpsc::unbounded();
-            let job = Download { cancel, send };
+            let job = Download {
+                cancel,
+                hold: Arc::default(),
+                send,
+            };
             assert!(state.updating());
             if installing {
                 job.begin_install("2").unwrap();
@@ -1308,6 +1359,7 @@ mod tests {
         let (send, mut recv) = iced::futures::channel::mpsc::unbounded();
         let job = Download {
             cancel: Arc::new(AtomicBool::new(false)),
+            hold: Arc::default(),
             send,
         };
         let bytes = b"Lumus";
