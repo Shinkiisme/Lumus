@@ -7,6 +7,7 @@ use crate::{
 };
 use chrono::{Local, Timelike};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
@@ -15,6 +16,11 @@ use std::{
 
 // Per account, store only assignment IDs, due timestamps and the last reminder window.
 type History = BTreeMap<u64, (i64, i64)>;
+// The deadlines last shown on this device.
+#[cfg(not(lumus_mobile))]
+const SAVED_ITEMS: &str = "items.json";
+#[cfg(lumus_mobile)]
+const SAVED_ITEMS: &str = "agenda.json";
 // Sent notifications, newest first: (unix seconds, kind, body, Courses link, content).
 pub type Notice = (i64, String, String, String, Article);
 // Keep pre-existing plain strings readable, including pinned notifications.
@@ -1186,6 +1192,13 @@ fn run_with(force: bool) -> Result<()> {
         }) {
             eprintln!("{}: {e}", site.name);
             result = Err(e);
+            if let Ok(Some(token)) = login::saved(*site) {
+                let completed = agenda::completed().unwrap_or_default();
+                match saved_reminders(&dir, *site, &token, &completed, &prefs, quiet) {
+                    Ok(saved) => pending.merge(index, saved),
+                    Err(e) => eprintln!("{}: {e}", site.name),
+                }
+            }
         }
     }
     if !prefs.has(Enabled) || quiet {
@@ -1352,6 +1365,17 @@ impl Pending {
         Ok(())
     }
 
+    fn merge(&mut self, index: usize, data: Pending) {
+        for (silent, list) in [(false, data.notices), (true, data.silent)] {
+            for (at, kind, body, link, content) in list {
+                let body = format!("{} · {body}", SITES[index].name);
+                self.queue((at, kind, body, link, content), silent);
+            }
+        }
+        self.files.extend(data.files);
+        self.courses.extend(data.courses);
+    }
+
     fn collect(
         &mut self,
         index: usize,
@@ -1363,22 +1387,7 @@ impl Pending {
         let bit = 1 << index;
         match result {
             Ok(Some(data)) => {
-                for (silent, list) in [(false, data.notices), (true, data.silent)] {
-                    for (at, kind, body, link, content) in list {
-                        self.queue(
-                            (
-                                at,
-                                kind,
-                                format!("{} · {body}", SITES[index].name),
-                                link,
-                                content,
-                            ),
-                            silent,
-                        );
-                    }
-                }
-                self.files.extend(data.files);
-                self.courses.extend(data.courses);
+                self.merge(index, data);
                 *mask &= !bit;
             }
             Ok(None) => *mask &= !bit,
@@ -1534,6 +1543,9 @@ fn forums(
     Ok((path, bytes))
 }
 
+// Asks Courses whether an item was handed in.
+type Lookup<'a> = dyn FnMut(&agenda::Item) -> Result<Status> + 'a;
+
 // The one deadline step: what to send now for these items, and what to remember.
 fn remind(
     items: &mut [agenda::Item],
@@ -1541,7 +1553,8 @@ fn remind(
     completed: &agenda::Completed,
     prefs: &Preferences,
     quiet: bool,
-    mut status_of: impl FnMut(&agenda::Item) -> Result<Status>,
+    // None for saved items: they may be out of date, so they only remind of what is already known.
+    mut live: Option<&mut Lookup>,
     pending: &mut Pending,
 ) -> Result<()> {
     for item in items {
@@ -1554,8 +1567,15 @@ fn remind(
         let Some(kind) = plan(old, due, now, prefs) else {
             continue;
         };
+        if live.is_none() && (old.is_none_or(|(d, _)| d != due) || item.status == Status::Submitted)
+        {
+            continue;
+        }
         let status = if item.status == Status::Pending {
-            status_of(item)?
+            match &mut live {
+                Some(lookup) => lookup(item)?,
+                None => Status::Unknown,
+            }
         } else {
             item.status
         };
@@ -1609,6 +1629,61 @@ fn remind(
         history.insert(item.id, (due, mark));
     }
     Ok(())
+}
+
+// Which account a login belongs to, for when Courses cannot say. Account 0 does not exist, so the
+// name is free, and wiping the histories removes it too.
+fn account_record(dir: &std::path::Path, site: Site, token: &str, account: u64) -> Result<State> {
+    let record = (Sha256::digest(token.as_bytes()).to_vec(), account);
+    Ok((
+        dir.join(filename(site, "reminders", 0)),
+        serde_json::to_vec(&record).map_err(|_| STATE_ERROR)?,
+    ))
+}
+
+// Courses cannot be reached: remind of the saved deadlines, using only this login's own history.
+fn saved_reminders(
+    dir: &std::path::Path,
+    site: Site,
+    token: &str,
+    completed: &agenda::Completed,
+    prefs: &Preferences,
+    quiet: bool,
+) -> Result<Pending> {
+    let mut pending = Pending::default();
+    let read = |name: String| fs::read(dir.join(name)).ok();
+    let Some((login, account)) = read(filename(site, "reminders", 0))
+        .and_then(|b| serde_json::from_slice::<(Vec<u8>, u64)>(&b).ok())
+    else {
+        return Ok(pending);
+    };
+    if login != Sha256::digest(token.as_bytes()).to_vec() || !prefs.allows(Deadline, DueTask) {
+        return Ok(pending);
+    }
+    let name = filename(site, "reminders", account);
+    let Some(mut history) =
+        read(name.clone()).and_then(|b| serde_json::from_slice::<History>(&b).ok())
+    else {
+        return Ok(pending);
+    };
+    let Some((_, mut items)) = read(SAVED_ITEMS.into()).and_then(|b| agenda::unpack(&b)) else {
+        return Ok(pending);
+    };
+    items.retain(|i| i.site == site);
+    let before = history.clone();
+    remind(
+        &mut items,
+        &mut history,
+        completed,
+        prefs,
+        quiet,
+        None,
+        &mut pending,
+    )?;
+    if history != before {
+        pending.store(dir.join(name), &history)?;
+    }
+    Ok(pending)
 }
 
 fn sync(
@@ -1731,14 +1806,16 @@ fn sync(
         &completed,
         prefs,
         quiet,
-        |item| match agenda::lookup(item.id, item.team, fetch) {
-            Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
-            Err(e) => {
-                eprintln!("{e}");
-                Ok(Status::Unknown)
-            }
-            found => found,
-        },
+        Some(
+            &mut |item| match agenda::lookup(item.id, item.team, fetch) {
+                Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
+                Err(e) => {
+                    eprintln!("{e}");
+                    Ok(Status::Unknown)
+                }
+                found => found,
+            },
+        ),
         &mut pending,
     )?;
     for seen in fresh_items {
@@ -1754,6 +1831,7 @@ fn sync(
         ),
     ];
     files.extend(forum_state);
+    files.push(account_record(dir, site, token, account)?);
     pending.files = files;
     pending.courses.push((
         site,
@@ -1871,7 +1949,7 @@ mod tests {
                     &Default::default(),
                     &prefs,
                     quiet,
-                    |_| Ok(Status::Open),
+                    Some(&mut |_| Ok(Status::Open)),
                     pending,
                 )
                 .unwrap();
@@ -1885,6 +1963,68 @@ mod tests {
             assert_eq!(pending.counts(), (1, usize::from(new)));
             assert_eq!(history[&7], (at, 24));
         }
+    }
+
+    #[test]
+    fn saved_deadlines_are_reminded_once_when_courses_is_unreachable() {
+        let dir = std::env::temp_dir().join(format!("lumus-offline-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let prefs = Preferences::default();
+        let due = Local::now().naive_local() + chrono::Duration::hours(20);
+        let at = due.and_utc().timestamp();
+        let item = |id, status| agenda::Item {
+            id,
+            status,
+            ..lab(due)
+        };
+        // 7 is due soon; 8 is new, 9 submitted, 10 moved and 11 marked done.
+        let items = [
+            item(7, Status::Pending),
+            item(8, Status::Open),
+            item(9, Status::Submitted),
+            item(10, Status::Open),
+            item(11, Status::Open),
+        ];
+        let history = History::from([
+            (7, (at, NONE)),
+            (9, (at, NONE)),
+            (10, (at - 60, NONE)),
+            (11, (at, NONE)),
+        ]);
+        let completed = BTreeSet::from([items[4].completion_key()]);
+        fs::write(
+            dir.join(SAVED_ITEMS),
+            agenda::pack(due - chrono::Duration::days(1), &items),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("reminders-5.json"),
+            serde_json::to_vec(&history).unwrap(),
+        )
+        .unwrap();
+        let run =
+            |token| saved_reminders(&dir, SITES[0], token, &completed, &prefs, false).unwrap();
+        // Nothing says whose history that is, or it belongs to another login.
+        assert_eq!(run("mine").counts(), (0, 0));
+        let (path, record) = account_record(&dir, SITES[0], "mine", 5).unwrap();
+        fs::write(path, record).unwrap();
+        assert_eq!(run("other").counts(), (0, 0));
+        let pending = run("mine");
+        assert_eq!(pending.counts(), (1, 0));
+        assert_eq!(pending.notices[0].1, "Sắp đến hạn");
+        assert!(pending.notices[0].2.ends_with("Cần kiểm tra trạng thái"));
+        for (path, bytes) in &pending.files {
+            fs::write(path, bytes).unwrap();
+        }
+        assert_eq!(run("mine").counts(), (0, 0));
+        // The live pass reads the same history, so it does not repeat the reminder.
+        let saved: History =
+            serde_json::from_slice(&fs::read(dir.join("reminders-5.json")).unwrap()).unwrap();
+        let now = Local::now().naive_local().and_utc().timestamp();
+        assert_eq!(plan(saved.get(&7).copied(), at, now, &prefs), None);
+        assert!(!saved.contains_key(&8) && saved[&10] == (at - 60, NONE));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
