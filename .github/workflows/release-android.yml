@@ -60,10 +60,14 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - Mở Hỏi Lumus trên thanh tiêu đề và nhắn tiếp ngay trong cuộc trò chuyện.
-            - Tra cứu lịch học, lịch thi và hạn nộp bằng tên môn, mã môn hoặc chữ viết tắt. Chọn kết quả theo số để hỏi tiếp.
-            - Trợ lý luôn bật, xử lý câu hỏi ngay trên thiết bị và hỗ trợ thuật ngữ Việt–Anh của 10 khoa.
-            - Chọn ít nhất một mục trước khi đồng bộ với Google Calendar.
+            - Lời nhắc rơi vào giờ yên lặng được giữ lại và báo khi hết giờ yên lặng.
+            - Vẫn nhắc các hạn đã lưu khi không vào được Courses.
+            - Hỏi bạn chọn lớp khi sắp thi mà Lumus chưa biết lớp của bạn.
+            - Giữ lịch thi đã lưu khi trang của trường chỉ tải được một phần.
+            - Đọc đúng các hạn ghi "24h00", "17g00" hoặc "thứ Tư", và không áp dụng gia hạn của học kỳ hay khoá khác.
+            - Đồng bộ Google Calendar trên máy này không còn xoá sự kiện do máy khác tạo.
+            - Cảnh báo khi điện thoại đang chặn thông báo của Lumus, kèm nút mở cài đặt.
+            - Xoá dữ liệu trên máy giờ xoá cả danh sách bài đã đánh dấu xong và bản sao bài nộp.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 

@@ -96,10 +96,14 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - Mở Hỏi Lumus ở góc phải dưới trang Hôm nay. Thu gọn để xem lịch và giữ cuộc trò chuyện.
-            - Tra cứu lịch học, lịch thi và hạn nộp bằng tên môn, mã môn hoặc chữ viết tắt. Chọn kết quả theo số để hỏi tiếp.
-            - Trợ lý luôn bật, xử lý câu hỏi ngay trên thiết bị và hỗ trợ thuật ngữ Việt–Anh của 10 khoa.
-            - Chọn ít nhất một mục trước khi đồng bộ với Google Calendar.
+            - Lời nhắc rơi vào giờ yên lặng được giữ lại và báo khi hết giờ yên lặng.
+            - Vẫn nhắc các hạn đã lưu khi không vào được Courses.
+            - Hỏi bạn chọn lớp khi sắp thi mà Lumus chưa biết lớp của bạn.
+            - Giữ lịch thi đã lưu khi trang của trường chỉ tải được một phần.
+            - Đọc đúng các hạn ghi "24h00", "17g00" hoặc "thứ Tư", và không áp dụng gia hạn của học kỳ hay khoá khác.
+            - Đồng bộ Google Calendar trên máy này không còn xoá sự kiện do máy khác tạo.
+            - Không đóng Lumus giữa lúc đang gửi bài nộp.
+            - Xoá dữ liệu trên máy giờ xoá cả danh sách bài đã đánh dấu xong.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
