@@ -350,7 +350,9 @@
 
     const openInstaller = (hash) => {
       const installer = document.getElementById(hash?.slice(1));
-      if (installer?.matches(".os details")) installer.open = true;
+      if (installer?.matches(".os details, #iphone")) installer.open = true;
+      // Opening it closes a question above, which moves the page.
+      if (installer?.id === "iphone") installer.scrollIntoView();
     };
     openInstaller(location.hash.startsWith("#os-") ? location.hash : preferred?.hash || "#os-windows");
     addEventListener("hashchange", () => openInstaller(location.hash));

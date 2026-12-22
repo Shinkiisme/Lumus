@@ -339,13 +339,26 @@
       <details name="install">
         <summary>Máy nào chưa dùng được Lumus?<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
         <div class="topic">
-          <p>Lumus chưa có bản cho Mac dùng chip Intel, Linux trên chip ARM và iPhone. Nếu dùng Linux, bạn cần Ubuntu 22.04, Debian 12, Fedora 39 hoặc mới hơn. Các bản cũ thiếu thư viện hệ thống nên không mở được Lumus.</p>
+          <p>Lumus chưa có bản cho Mac dùng chip Intel, Linux trên chip ARM và iPhone. Với iPhone, bạn có thể <a href="#iphone">xem hạn qua Google Calendar</a>. Nếu dùng Linux, bạn cần Ubuntu 22.04, Debian 12, Fedora 39 hoặc mới hơn. Các bản cũ thiếu thư viện hệ thống nên không mở được Lumus.</p>
+        </div>
+      </details>
+      <details name="install" id="iphone">
+        <summary>Dùng iPhone thì xem hạn thế nào?<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+        <div class="topic">
+          <p>Lumus chưa có bản cho iPhone. Nếu có máy tính, bạn có thể đưa lịch và hạn nộp sang iPhone qua Google Calendar:</p>
+          <ol>
+            <li>Cài Lumus trên máy tính. Vào <b>Cài đặt → Google Calendar</b>, chọn các mục cần xem rồi bấm <b>Kết nối</b>.</li>
+            <li>Cài ứng dụng Google Calendar trên iPhone và đăng nhập cùng tài khoản Google. Kiểm tra lịch <b>Lumus</b> đang bật.</li>
+            <li>Trong cài đặt của Google Calendar, chọn lịch <b>Lumus</b> rồi thêm thông báo mặc định, ví dụ trước 1 ngày. Thiếu bước này, iPhone chỉ hiện hạn mà không nhắc.</li>
+          </ol>
+          <p>Hạn mới chỉ sang iPhone khi máy tính đang bật và có mạng để Lumus đồng bộ.</p>
         </div>
       </details>
       <details name="install">
-        <summary>Vì sao Windows hoặc trình duyệt cảnh báo khi tải?<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
+        <summary>Vì sao Windows, Android hoặc trình duyệt cảnh báo khi tải?<svg class="icon expand"><path d="M5 12h14m-7-7v14"/></svg></summary>
         <div class="topic">
-          <p>Lumus là dự án cá nhân và bộ cài chưa được ký số. Để kiểm tra tệp đã tải, hãy so mã SHA-256 của tệp với mã trong <a href="https://github.com/Shinkiisme/Lumus/releases/latest/download/SHA256SUMS">SHA256SUMS</a> của cùng bản phát hành. Nếu bạn tin cậy tệp và Windows SmartScreen vẫn chặn, chọn <b>More info → Run anyway</b>.</p>
+          <p>Máy cảnh báo vì chưa nhận ra nhà phát hành, không phải vì đã tìm thấy virus. Lumus là dự án cá nhân: bộ cài Windows chưa được ký số, còn bản Android chưa có trên Google Play. Bạn có thể đọc toàn bộ <a href="https://github.com/Shinkiisme/Lumus">mã nguồn trên GitHub</a>.</p>
+          <p>Để kiểm tra tệp đã tải, hãy so mã SHA-256 của tệp với mã trong tệp SHA256SUMS của cùng <a href="https://github.com/Shinkiisme/Lumus/releases">bản phát hành</a>. Nếu mã không khớp, đừng mở tệp mà hãy tải lại từ trang này.</p>
         </div>
       </details>
       <details name="install">
@@ -366,7 +379,7 @@
   <section class="download" id="tai-ve" aria-labelledby="h-download">
     <div class="wrap">
       <h2 id="h-download">Tải Lumus miễn phí</h2>
-      <p>Đăng nhập bằng tài khoản Courses của trường là dùng được.</p>
+      <p>Đăng nhập bằng tài khoản Courses của trường là dùng được. Dùng iPhone? <a href="#iphone">Xem hạn qua Google Calendar</a>.</p>
       <div class="os choices">
         <details id="os-windows" name="platform">
           <summary><svg class="icon"><use href="#i-windows"/></svg>Windows</summary>
@@ -377,6 +390,7 @@
           <p class="releases">Windows 10/11 · 64-bit · <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.14.0">v0.14.0</a></p>
           <div class="guide" id="guide-os-windows">
             <p>Windows 10/11, 64-bit. Bộ cài đã có sẵn công cụ đọc PDF và nhận dạng chữ tiếng Việt. Bạn không cần quyền quản trị để cài. Nếu máy chưa có WebView2 để mở Portal, bộ cài sẽ tải thêm thành phần này qua Internet.</p>
+            <p class="alt">Bộ cài chưa được ký số nên Windows có thể hiện bảng xanh “Windows protected your PC”. Nếu bạn tải từ trang này, chọn <b>More info</b> rồi <b>Run anyway</b>.</p>
           </div>
         </details>
         <details id="os-macos" name="platform">
@@ -427,6 +441,7 @@
           <p class="releases">Android 8.0 trở lên · APK arm64 · <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.9.0">v0.9.0</a></p>
           <div class="guide" id="guide-os-android">
             <p>Cần Android 8.0 trở lên. Đây là tệp APK cài trực tiếp, chưa có trên Google Play. Hầu hết điện thoại dùng bản <code>arm64-v8a</code>. Nếu máy dùng chip x86_64, hãy xem <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.9.0">bản x86_64 trên GitHub</a>. Lần đầu cài, nếu Android hỏi quyền cài ứng dụng từ trình duyệt, hãy chọn Cho phép.</p>
+            <p class="alt">Nếu Google Play Protect cảnh báo ứng dụng lạ, mở phần chi tiết rồi chọn vẫn cài đặt. Cài xong, bạn nên tắt lại quyền cài ứng dụng của trình duyệt.</p>
           </div>
         </details>
       </div>

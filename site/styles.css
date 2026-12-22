@@ -154,6 +154,8 @@ summary .expand { margin-left: auto; }
 details[open] .expand { transform: rotate(45deg); }
 .topic { color: var(--muted); font-size: 17px; padding-bottom: 24px; }
 .topic p + p { margin-top: 12px; }
+.topic ol { margin: 12px 0; padding-left: 1.4em; }
+.topic li + li { margin-top: 8px; }
 .topics .topic {
   display: flex; flex-direction: column-reverse; align-items: center;
   padding: 0; color: white; pointer-events: auto;
