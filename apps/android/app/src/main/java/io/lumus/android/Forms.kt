@@ -337,6 +337,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             )
         }
         if (!has("Enabled")) return@FadingColumn
+        BlockedNotificationsWarning(ui)
         SectionHeader("Chế độ nhanh")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LButton("Tối giản", { model.preset(AlertMode.MINIMAL) }, Modifier.weight(1f), kind = Kind.Tint)

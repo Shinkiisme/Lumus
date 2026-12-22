@@ -455,6 +455,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     LButton("Lịch", { model.openWeek() }, kind = Kind.Tint, leading = icon("today"))
                 }
             }
+            item("notifications-blocked") { BlockedNotificationsWarning(ui) }
             item("intelligence") { IntelligenceToday(ui, model) }
             if (showDone) item("completed") {
                 val tasks = finished.groupBy { dayOf(it.due) }
