@@ -170,6 +170,7 @@ fn purge_inner(choice: Choice) -> Result<()> {
             "intake.json",
             "lesson-proposals.json",
             "vie.traineddata",
+            "completed.json",
         ] {
             clear(data.join(name))?;
         }
@@ -474,6 +475,45 @@ fn account_actions_are_scoped_and_preview_never_logs_out() {
         let _ = app.update(msg(a));
     }
     assert!(app.accounts.is_none());
+}
+
+// A child process, so the real profile and keyring stay out of reach.
+#[cfg(target_os = "linux")]
+#[test]
+fn only_a_full_wipe_forgets_completed_work() {
+    const CHILD: &str = "LUMUS_TEST_WIPE_DIR";
+    if let Some(root) = std::env::var_os(CHILD) {
+        let root = std::path::PathBuf::from(root);
+        assert!(platform::config_dir().starts_with(&root));
+        let file = platform::data_dir().join("completed.json");
+        assert!(file.starts_with(&root));
+        agenda::set_completed("d:fit:7".into(), true).unwrap();
+        // The missing keyring makes both report an error after the files are handled.
+        let _ = purge_inner(Choice::All);
+        assert!(file.exists());
+        let _ = purge_inner(Choice::Clear);
+        assert!(!file.exists());
+        fs::write(root.join("verified"), b"ok").unwrap();
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("lumus-wipe-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "ui::accounts::only_a_full_wipe_forgets_completed_work",
+        ])
+        .env(CHILD, &root)
+        .env("HOME", &root)
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_RUNTIME_DIR", &root)
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .status()
+        .unwrap();
+    let verified = root.join("verified").exists();
+    fs::remove_dir_all(root).unwrap();
+    assert!(status.success() && verified);
 }
 
 #[test]

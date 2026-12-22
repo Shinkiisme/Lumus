@@ -658,6 +658,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             runCatching { NotificationManagerCompat.from(app).cancelAll() }
             io {
                 inboxStore.clear()
+                submitCacheRoot(app).deleteRecursively()
                 ReminderAlarm.schedule(app)
             }
             app.resetAppearance()

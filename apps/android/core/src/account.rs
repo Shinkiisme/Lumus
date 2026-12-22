@@ -205,6 +205,7 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
         "intake.json",
         "lesson-proposals.json",
         "pending-adjust.json",
+        "completed.json",
     ] {
         remove_file(&data.join(f))?;
     }
@@ -396,6 +397,19 @@ pub fn remove_downloaded_subject(id: String) -> Result<(), LumusError> {
     let done = remove_subject(&platform::data_dir(), &id);
     crate::ui::subjects::mobile::forget();
     done
+}
+
+#[test]
+fn only_a_full_wipe_forgets_completed_work() {
+    let root = std::env::temp_dir().join(format!("lumus-completed-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let file = root.join("completed.json");
+    fs::write(&file, r#"["d:fit:7"]"#).unwrap();
+    forget_account(&root, &root).unwrap();
+    assert!(file.exists());
+    wipe_local(&root, &root).unwrap();
+    assert!(!file.exists());
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
