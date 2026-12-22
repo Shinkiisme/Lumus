@@ -25,15 +25,32 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
         )).unwrap()
     });
     static BEFORE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b(\d{1,2}) *(?:h|gio|:) *(\d{2})? *(?:phut|p)? *,? *(?:ngay *)?$").unwrap()
+        Regex::new(concat!(
+            r"\b(\d{1,2}) *(?:h|gio|g|:) *(\d{2})? *(?:phut|p)? *,? *",
+            r"(?:(?:thu (?:hai|ba|tu|nam|sau|bay|[2-7])|chu nhat) *,? *)?(?:ngay *)?$"
+        ))
+        .unwrap()
     });
     static AFTER: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^[ ,(]*(?:(?:luc|vao luc) )?(\d{1,2}) *(?:h|gio|:) *(\d{2})?\b").unwrap()
+        Regex::new(r"^[ ,(]*(?:(?:luc|vao luc) )?(\d{1,2}) *(?:h|gio|g|:) *(\d{2})?\b").unwrap()
     });
     let mut hints = Vec::new();
     for source in [title, body] {
         let tokens: Vec<_> = source.split_whitespace().collect();
         let text = normalize(&tokens.join(" "));
+        // "từ" (from) starts a range; "Tư" and "tư vấn" only look like it without accents.
+        let from = |i: usize| {
+            use unicode_normalization::UnicodeNormalization;
+            let bare = |s: &str| {
+                s.trim_matches(|c: char| !c.is_alphanumeric())
+                    .nfc()
+                    .collect::<String>()
+                    .to_lowercase()
+            };
+            let word = bare(tokens[i]);
+            word == "từ"
+                || (word == "tu" && tokens.get(i + 1).is_none_or(|next| bare(next) != "van"))
+        };
         let mut last = 0;
         for cap in DATE.captures_iter(&text) {
             let m = cap.get(0).unwrap();
@@ -50,9 +67,10 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 continue;
             };
             let context = &before[cue.start()..];
+            let words = |end: usize| text[..end].split_whitespace().count();
             if context.len() > 100
                 || context.contains("quyet dinh so ")
-                || context.split_whitespace().any(|w| w == "tu")
+                || (words(m.start() - context.len())..words(m.start())).any(from)
             {
                 continue;
             }
@@ -69,18 +87,20 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 .or_else(|| AFTER.captures(&text[m.end()..]));
             let mut end = m.end();
             let time = if let Some(t) = time {
-                let Some(clock) = day.and_hms_opt(
-                    t[1].parse().unwrap(),
-                    t.get(2).map_or(0, |v| v.as_str().parse().unwrap()),
-                    0,
-                ) else {
-                    continue;
-                };
-                expired = clock <= now;
+                let hour = t[1].parse().unwrap();
+                let minute = t.get(2).map_or(0, |v| v.as_str().parse().unwrap());
                 if let Some(tail) = AFTER.find(&text[end..]) {
                     end += tail.end();
                 }
-                clock.format("%H:%M").to_string()
+                // "24:00" means the end of that day.
+                let clock = match (hour, minute) {
+                    (24, 0) => day.and_hms_opt(23, 59, 0),
+                    _ => day.and_hms_opt(hour, minute, 0),
+                };
+                clock.map_or_else(String::new, |clock| {
+                    expired = clock <= now;
+                    clock.format("%H:%M").to_string()
+                })
             } else {
                 String::new()
             };
@@ -95,7 +115,7 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 .rposition(|s| s.ends_with(['.', '!', '?']))
                 .map_or(0, |i| i + 1);
             let context = &nearby[context_start..];
-            let start = if context.iter().any(|s| normalize(s) == "tu") {
+            let start = if (start - context.len()..start).any(from) {
                 start - context.len()
             } else {
                 start
@@ -190,4 +210,44 @@ fn tuition_deadline_excludes_the_cited_decision_date() {
     );
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].date, "10/12/2026");
+}
+
+#[test]
+fn midnight_weekdays_and_tu_van_keep_the_deadline() {
+    let now = exams::typed("14:00 15/12/2026").unwrap();
+    let read = |body: &str| {
+        deadlines("", body, now)
+            .into_iter()
+            .map(|h| format!("{} {}", h.time, h.date))
+            .collect::<Vec<_>>()
+    };
+    for (body, want) in [
+        ("Hạn chót: 24h00 ngày 23/12/2026", "23:59 23/12/2026"),
+        ("Hạn nộp đến 24 giờ ngày 23/12/2026", "23:59 23/12/2026"),
+        ("Hạn nộp: 23/12/2026 (24:00)", "23:59 23/12/2026"),
+        ("Hạn nộp đến 25h00 ngày 23/12/2026", " 23/12/2026"),
+        ("Hạn nộp đến 17g00 ngày 23/12/2026", "17:00 23/12/2026"),
+        (
+            "Hạn chót đến 17h00 thứ Tư ngày 23/12/2026",
+            "17:00 23/12/2026",
+        ),
+        ("Hạn nộp phiếu đăng ký tư vấn: 23/12/2026", " 23/12/2026"),
+        ("Han nop phieu dang ky tu van: 23/12/2026", " 23/12/2026"),
+        (
+            "Thời hạn từ ngày 16/12/2026 đến ngày 23/12/2026",
+            " 23/12/2026",
+        ),
+        (
+            "Thoi han tu ngay 16/12/2026 den ngay 23/12/2026",
+            " 23/12/2026",
+        ),
+        (
+            "Han thu tu ngay 16/12/2026 den ngay 23/12/2026",
+            " 23/12/2026",
+        ),
+    ] {
+        assert_eq!(read(body), [want], "{body}");
+    }
+    let midnight = exams::typed("23:59 23/12/2026").unwrap();
+    assert!(deadlines("", "Hạn chót: 24h00 ngày 23/12/2026", midnight)[0].expired);
 }
