@@ -1,13 +1,23 @@
-// The courses tab for Android: the desktop's catalog, documents and downloads behind plain calls.
+// The courses tab for Android: shared dedup/merge core behind plain UniFFI calls.
 use super::*;
 use crate::api::LumusError;
 use std::sync::{Mutex, MutexGuard};
 
+struct OpenGroup {
+    id: String,
+    raw_contents: Vec<(Subject, Detail)>,
+    raw_contacts: Vec<(Subject, Detail)>,
+    merged: merge::MergedDetail,
+}
+
 #[derive(Default)]
 struct Book {
     data: Catalog,
-    // The course shown in detail, with its documents in the order they were handed out.
-    open: Option<(Subject, Detail)>,
+    classroom: crate::classroom::Data,
+    merges: merge::MergeStore,
+    groups: Vec<merge::SubjectGroup>,
+    current: Term,
+    open: Option<OpenGroup>,
 }
 
 static BOOK: Mutex<Option<Book>> = Mutex::new(None);
@@ -16,15 +26,16 @@ fn guard() -> MutexGuard<'static, Option<Book>> {
     BOOK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-// Documents were deleted or the account wiped behind this list; the next call reads the disk again.
+// Documents were deleted, Classroom changed, or the account wiped behind this list.
 pub(crate) fn forget() {
     *guard() = None;
 }
 
 #[derive(uniffi::Record)]
 pub struct SubjectInfo {
-    // Site key and Moodle course id, stable across reloads.
+    // Stable group id (first Moodle key or Classroom class key).
     pub id: String,
+    // Display source summary, e.g. "FIT (2 lớp) · Classroom".
     pub site: String,
     pub name: String,
     pub short: String,
@@ -33,6 +44,9 @@ pub struct SubjectInfo {
     pub term: String,
     pub saved: u32,
     pub ended: bool,
+    pub classroom_work: u32,
+    pub source_count: u32,
+    pub search_text: String,
 }
 
 #[derive(uniffi::Record)]
@@ -40,6 +54,25 @@ pub struct SubjectList {
     pub subjects: Vec<SubjectInfo>,
     pub current: String,
     pub errors: Vec<String>,
+}
+
+#[derive(uniffi::Record)]
+pub struct SubjectSource {
+    pub key: String,
+    pub label: String,
+    pub detail: String,
+    pub url: String,
+    pub classroom: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct ClassroomWorkInfo {
+    pub id: u64,
+    pub title: String,
+    pub status: String,
+    pub link: String,
+    pub due: Option<i64>,
+    pub source: String,
 }
 
 #[derive(uniffi::Record)]
@@ -51,6 +84,7 @@ pub struct DocInfo {
     // The file on this phone, once downloaded.
     pub path: Option<String>,
     pub online: bool,
+    pub source: String,
 }
 
 #[derive(uniffi::Record)]
@@ -58,6 +92,7 @@ pub struct LinkInfo {
     pub section: String,
     pub name: String,
     pub url: String,
+    pub source: String,
 }
 
 #[derive(uniffi::Record)]
@@ -75,17 +110,178 @@ pub struct SubjectDetail {
     pub links: Vec<LinkInfo>,
     pub teachers: Vec<Teacher>,
     pub errors: Vec<String>,
-}
-
-fn id(s: &Subject) -> String {
-    format!("{}:{}", s.site.key, s.course.id)
+    pub sources: Vec<SubjectSource>,
+    pub classroom_work: Vec<ClassroomWorkInfo>,
+    pub can_end: bool,
 }
 
 fn term_name(term: Option<Term>) -> String {
     term.map(|t| portal::names(t).0).unwrap_or_default()
 }
 
-/// The courses of the signed-in Courses sites. `online` asks the sites again; otherwise the kept list.
+fn recompute_groups(book: &mut Book) {
+    book.groups = merge::group_subjects(
+        &book.data.subjects,
+        &book.classroom.classes,
+        book.current,
+        &book.merges,
+    );
+}
+
+fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
+    SubjectList {
+        subjects: book
+            .groups
+            .iter()
+            .map(|g| {
+                let end_keys = merge::group_end_keys(&g.moodle);
+                let is_ended =
+                    !end_keys.is_empty() && end_keys.iter().all(|(t, c)| ended.contains(t, c));
+                let saved = book
+                    .data
+                    .local
+                    .iter()
+                    .filter(|r| g.moodle.iter().any(|s| s.same(&r.subject)))
+                    .count() as u32;
+                let classroom_work: usize = g.classroom.iter().map(|c| c.work.len()).sum();
+                let short = g
+                    .moodle
+                    .first()
+                    .map(|s| s.course.short.clone())
+                    .unwrap_or_default();
+                SubjectInfo {
+                    id: g.id.clone(),
+                    ended: is_ended,
+                    site: g.source_label.clone(),
+                    name: g.name.clone(),
+                    short,
+                    list_code: g.list_code.clone(),
+                    term: term_name(g.term),
+                    saved,
+                    classroom_work: classroom_work as u32,
+                    source_count: g.sources.len() as u32,
+                    search_text: g.search_text.clone(),
+                }
+            })
+            .collect(),
+        current: term_name(Some(book.current)),
+        errors: book.data.errors.clone(),
+    }
+}
+
+fn build_detail(book: &Book, group: &merge::SubjectGroup, open: &OpenGroup) -> SubjectDetail {
+    let docs = open
+        .merged
+        .docs
+        .iter()
+        .enumerate()
+        .map(|(i, gdoc)| {
+            let path = book
+                .data
+                .local
+                .iter()
+                .find(|r| r.subject.same(&gdoc.subject) && r.doc.key == gdoc.doc.key)
+                .map(|r| {
+                    r.doc
+                        .file(&r.doc.dir(&r.subject))
+                        .to_string_lossy()
+                        .into_owned()
+                });
+            DocInfo {
+                index: i as u32,
+                section: gdoc.section.clone(),
+                name: gdoc.doc.name.clone(),
+                size: merge::doc_version_label(gdoc, &open.merged.docs),
+                path,
+                online: !gdoc.doc.url.is_empty(),
+                source: gdoc.source_tag.clone(),
+            }
+        })
+        .collect();
+    let page = group
+        .sources
+        .iter()
+        .find(|s| !s.url.is_empty())
+        .map(|s| s.url.clone())
+        .unwrap_or_default();
+    SubjectDetail {
+        id: group.id.clone(),
+        name: group.name.clone(),
+        page,
+        docs,
+        links: open
+            .merged
+            .links
+            .iter()
+            .map(|l| LinkInfo {
+                section: l.section.clone(),
+                name: l.name.clone(),
+                url: l.url.clone(),
+                source: l.source_tag.clone(),
+            })
+            .collect(),
+        teachers: open
+            .merged
+            .teachers
+            .iter()
+            .map(|(name, email)| Teacher {
+                name: name.clone(),
+                email: email.clone(),
+            })
+            .collect(),
+        errors: open.merged.errors.clone(),
+        sources: group
+            .sources
+            .iter()
+            .map(|s| SubjectSource {
+                key: s.key.clone(),
+                label: s.label.clone(),
+                detail: s.detail.clone(),
+                url: s.url.clone(),
+                classroom: s.classroom,
+            })
+            .collect(),
+        classroom_work: open
+            .merged
+            .classroom_work
+            .iter()
+            .map(|w| ClassroomWorkInfo {
+                id: w.work.id,
+                title: w.work.title.clone(),
+                status: w.work.status.clone(),
+                link: w.work.link.clone(),
+                due: w.work.due,
+                source: w.source.clone(),
+            })
+            .collect(),
+        can_end: !group.moodle.is_empty(),
+    }
+}
+
+fn current_detail(book: &Book) -> Option<SubjectDetail> {
+    let open = book.open.as_ref()?;
+    let group = book.groups.iter().find(|g| g.id == open.id)?;
+    Some(build_detail(book, group, open))
+}
+
+fn refresh_open(book: &mut Book) {
+    let Some(open) = book.open.as_mut() else {
+        return;
+    };
+    let Some(group) = book.groups.iter().find(|g| g.id == open.id) else {
+        book.open = None;
+        return;
+    };
+    open.merged = merge::merge_detail(
+        group,
+        &open.raw_contents,
+        &open.raw_contacts,
+        &book.data.local,
+    );
+}
+
+/// The courses of the signed-in Courses sites merged with followed Classroom classes.
+/// `online` asks Courses again; otherwise the kept list is returned.
 #[uniffi::export]
 pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
     let ep = crate::account::epoch();
@@ -95,31 +291,24 @@ pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
     if crate::account::epoch() != ep {
         return Err("Tài khoản vừa thay đổi. Hãy tải lại.".into());
     }
+    let classroom = crate::classroom::data().unwrap_or_default();
+    let merges = merge::MergeStore::load();
+    let current = studies.term(Local::now().date_naive());
     let ended = Ended::load()?;
-    let list = SubjectList {
-        subjects: data
-            .subjects
-            .iter()
-            .map(|s| SubjectInfo {
-                id: id(s),
-                ended: {
-                    let (term, code) = s.end_key();
-                    ended.contains(&term, code)
-                },
-                site: s.site.name.into(),
-                name: s.course.name.clone(),
-                short: s.course.short.clone(),
-                list_code: s.course.list_code().into(),
-                term: term_name(s.course.term),
-                saved: data.local.iter().filter(|r| r.subject.same(s)).count() as u32,
-            })
-            .collect(),
-        current: term_name(Some(studies.term(Local::now().date_naive()))),
-        errors: data.errors.clone(),
+    let mut slot = guard();
+    let open = slot.take().and_then(|b| b.open);
+    let mut book = Book {
+        data,
+        classroom,
+        merges,
+        groups: vec![],
+        current,
+        open,
     };
-    let mut book = guard();
-    let open = book.take().and_then(|b| b.open);
-    *book = Some(Book { data, open });
+    recompute_groups(&mut book);
+    refresh_open(&mut book);
+    let list = build_subject_list(&book, &ended);
+    *slot = Some(book);
     Ok(list)
 }
 
@@ -134,19 +323,23 @@ pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
     };
     let mut details = vec![];
     for (i, (code, name)) in codes.into_iter().zip(crate::preview::COURSES).enumerate() {
-        let id = format!("fit:{}", 100 + i);
+        let id = format!("moodle:fit:{}", 100 + i);
+        let short = format!("{code}-24TN");
         list.subjects.push(SubjectInfo {
             id: id.clone(),
             site: "FIT".into(),
             name: name.into(),
-            short: format!("{code}-24TN"),
+            short: short.clone(),
             list_code: code.into(),
             term: term.clone(),
             saved: 0,
             ended: false,
+            classroom_work: 0,
+            source_count: 1,
+            search_text: format!("{name} {short}"),
         });
         details.push(SubjectDetail {
-            id,
+            id: id.clone(),
             name: name.into(),
             page: String::new(),
             docs: vec![DocInfo {
@@ -156,6 +349,7 @@ pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
                 size: "1,2 MB".into(),
                 path: None,
                 online: true,
+                source: String::new(),
             }],
             links: vec![],
             teachers: vec![Teacher {
@@ -163,146 +357,160 @@ pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
                 email: None,
             }],
             errors: vec![],
+            sources: vec![SubjectSource {
+                key: id,
+                label: "Mở trên Courses".into(),
+                detail: short,
+                url: String::new(),
+                classroom: false,
+            }],
+            classroom_work: vec![],
+            can_end: true,
         });
     }
     (list, details)
 }
 
-fn info(book: &Book) -> Option<SubjectDetail> {
-    let (s, detail) = book.open.as_ref()?;
-    let docs = detail
-        .docs
-        .iter()
-        .enumerate()
-        .map(|(i, d)| {
-            let path = book
-                .data
-                .local
-                .iter()
-                .find(|r| r.subject.same(s) && r.doc.key == d.key)
-                .map(|r| {
-                    r.doc
-                        .file(&r.doc.dir(&r.subject))
-                        .to_string_lossy()
-                        .into_owned()
-                });
-            DocInfo {
-                index: i as u32,
-                section: d.section.clone(),
-                name: d.name.clone(),
-                size: version_label(d, &detail.docs),
-                path,
-                online: !d.url.is_empty(),
-            }
-        })
-        .collect();
-    Some(SubjectDetail {
-        id: id(s),
-        name: s.course.name.clone(),
-        page: format!("{}/course/view.php?id={}", s.site.url, s.course.id),
-        docs,
-        links: detail
-            .links
-            .iter()
-            .map(|l| LinkInfo {
-                section: l.section.clone(),
-                name: l.name.clone(),
-                url: l.url.clone(),
-            })
-            .collect(),
-        teachers: detail
-            .teachers
-            .iter()
-            .map(|(name, email)| Teacher {
-                name: name.clone(),
-                email: email.clone(),
-            })
-            .collect(),
-        errors: detail.errors.clone(),
-    })
-}
-
-/// A course's documents, links and teachers, read from Courses.
+/// A merged subject's documents, links, Classroom work and teachers.
 #[uniffi::export]
 pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, LumusError> {
     static OPEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     use std::sync::atomic::Ordering;
     let request = OPEN.fetch_add(1, Ordering::Relaxed) + 1;
-    let subject = guard()
+    let ep = crate::account::epoch();
+    let group = guard()
         .as_ref()
-        .and_then(|b| b.data.subjects.iter().find(|s| id(s) == subject).cloned())
+        .and_then(|b| b.groups.iter().find(|g| g.id == subject).cloned())
         .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
-    let mut found = detail(&subject, false).unwrap_or_else(|e| Detail {
-        errors: vec![e.to_owned()],
-        ..Detail::default()
-    });
-    subject.token()?;
-    let mut book = guard();
+    let raw_contents: Vec<(Subject, Detail)> = group
+        .moodle
+        .iter()
+        .cloned()
+        .map(|s| {
+            let d = detail(&s, false).unwrap_or_else(|e| Detail {
+                errors: vec![e.to_owned()],
+                ..Detail::default()
+            });
+            (s, d)
+        })
+        .collect();
+    if !group.moodle.is_empty() && crate::account::epoch() != ep {
+        return Err("Tài khoản vừa thay đổi. Hãy tải lại.".into());
+    }
+    let mut slot = guard();
     if OPEN.load(Ordering::Relaxed) != request {
         return Err("Môn học đã đổi.".into());
     }
-    let book = book.get_or_insert_with(Book::default);
-    // Copies kept on the phone stay listed even when Courses no longer offers them.
-    for r in &book.data.local {
-        if r.subject.same(&subject) && !found.docs.iter().any(|d| d.key == r.doc.key) {
-            found.docs.push(r.doc.clone());
-        }
-    }
-    book.open = Some((subject, found));
-    Ok(info(book).unwrap())
+    let book = slot
+        .as_mut()
+        .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
+    let latest_group = book
+        .groups
+        .iter()
+        .find(|g| g.id == subject)
+        .cloned()
+        .ok_or("Môn học đã đổi.")?;
+    let merged = merge::merge_detail(&latest_group, &raw_contents, &[], &book.data.local);
+    let open = OpenGroup {
+        id: subject,
+        raw_contents,
+        raw_contacts: vec![],
+        merged,
+    };
+    let out = build_detail(book, &latest_group, &open);
+    book.open = Some(open);
+    Ok(out)
 }
 
 #[uniffi::export]
 pub fn subject_contacts(subject: String) -> std::result::Result<SubjectDetail, LumusError> {
-    let s = guard()
-        .as_ref()
-        .and_then(|b| b.open.as_ref())
-        .filter(|(s, _)| id(s) == subject)
-        .map(|(s, _)| s.clone())
+    let group = {
+        let slot = guard();
+        let book = slot.as_ref().ok_or("Môn học đã đổi.")?;
+        if book.open.as_ref().is_none_or(|o| o.id != subject) {
+            return Err("Môn học đã đổi.".into());
+        }
+        book.groups
+            .iter()
+            .find(|g| g.id == subject)
+            .cloned()
+            .ok_or("Môn học đã đổi.")?
+    };
+    if group.moodle.is_empty() {
+        let slot = guard();
+        let book = slot.as_ref().ok_or("Môn học đã đổi.")?;
+        return current_detail(book).ok_or_else(|| "Môn học đã đổi.".into());
+    }
+    let ep = crate::account::epoch();
+    let raw_contacts: Vec<(Subject, Detail)> = group
+        .moodle
+        .iter()
+        .cloned()
+        .map(|s| {
+            let d = detail(&s, true).unwrap_or_else(|e| Detail {
+                errors: vec![e.to_owned()],
+                ..Detail::default()
+            });
+            (s, d)
+        })
+        .collect();
+    if crate::account::epoch() != ep {
+        return Err("Tài khoản vừa thay đổi. Hãy tải lại.".into());
+    }
+    let mut slot = guard();
+    let book = slot.as_mut().ok_or("Môn học đã đổi.")?;
+    let latest_group = book
+        .groups
+        .iter()
+        .find(|g| g.id == subject)
+        .cloned()
         .ok_or("Môn học đã đổi.")?;
-    let contacts = detail(&s, true)?;
-    let mut book = guard();
-    let book = book.as_mut().ok_or("Môn học đã đổi.")?;
-    let (_, found) = book
-        .open
-        .as_mut()
-        .filter(|(open, _)| open.same(&s))
-        .ok_or("Môn học đã đổi.")?;
-    found.teachers = contacts.teachers;
-    found.errors.extend(contacts.errors);
-    Ok(info(book).unwrap())
+    {
+        let open = book
+            .open
+            .as_mut()
+            .filter(|o| o.id == subject)
+            .ok_or("Môn học đã đổi.")?;
+        open.raw_contacts = raw_contacts;
+        open.merged = merge::merge_detail(
+            &latest_group,
+            &open.raw_contents,
+            &open.raw_contacts,
+            &book.data.local,
+        );
+    }
+    current_detail(book).ok_or_else(|| "Môn học đã đổi.".into())
 }
 
-fn chosen(index: u32) -> std::result::Result<Saved, LumusError> {
-    let book = guard();
-    let (subject, detail) = book
+fn chosen(subject: &str, index: u32) -> std::result::Result<Saved, LumusError> {
+    let slot = guard();
+    let book = slot.as_ref().ok_or("Môn học chưa mở.")?;
+    let open = book
+        .open
         .as_ref()
-        .and_then(|b| b.open.as_ref())
-        .ok_or("Môn học chưa mở.")?;
-    let doc = detail
+        .filter(|o| o.id == subject)
+        .ok_or("Môn học đã đổi.")?;
+    let gdoc = open
+        .merged
         .docs
         .get(index as usize)
         .ok_or("Không tìm thấy tài liệu.")?;
     Ok(Saved {
-        subject: subject.clone(),
-        doc: doc.clone(),
+        subject: gdoc.subject.clone(),
+        doc: gdoc.doc.clone(),
     })
 }
 
-/// Downloads a document of the open course and returns the course again, with the file's path.
+/// Downloads a document from its original Courses folder and returns the updated detail.
 #[uniffi::export]
 pub fn subject_download(
     subject: String,
     index: u32,
 ) -> std::result::Result<SubjectDetail, LumusError> {
-    let item = chosen(index)?;
-    if id(&item.subject) != subject {
-        return Err("Môn học đã đổi.".into());
-    }
+    let item = chosen(&subject, index)?;
     if item.doc.url.is_empty() {
         return Err("Tài liệu này không còn trên Courses.".into());
     }
-    let expected = item.subject.clone();
     let have = guard().as_ref().is_some_and(|b| {
         b.data
             .local
@@ -315,67 +523,295 @@ pub fn subject_download(
         })?;
         if let Some(b) = guard().as_mut() {
             b.data.local.push(item);
+            refresh_open(b);
         }
     }
-    let book = guard();
-    let current = book
+    let slot = guard();
+    let book = slot
         .as_ref()
-        .filter(|b| b.open.as_ref().is_some_and(|(s, _)| s.same(&expected)));
-    current
-        .and_then(info)
-        .ok_or_else(|| "Môn học đã đổi.".into())
+        .filter(|b| b.open.as_ref().is_some_and(|o| o.id == subject))
+        .ok_or("Môn học đã đổi.")?;
+    current_detail(book).ok_or_else(|| "Môn học đã đổi.".into())
 }
 
-/// Deletes the phone's copy of a document.
+/// Deletes the phone's copy of a document from its original course folder.
 #[uniffi::export]
 pub fn subject_remove(
     subject: String,
     index: u32,
 ) -> std::result::Result<SubjectDetail, LumusError> {
-    let item = chosen(index)?;
-    if id(&item.subject) != subject {
-        return Err("Môn học đã đổi.".into());
-    }
+    let item = chosen(&subject, index)?;
     remove_copy(&item.doc, &item.doc.dir(&item.subject))?;
-    let mut book = guard();
-    let b = book.as_mut().ok_or("Môn học đã đổi.")?;
-    if b.open.as_ref().is_none_or(|(s, _)| id(s) != subject) {
+    let mut slot = guard();
+    let b = slot.as_mut().ok_or("Môn học đã đổi.")?;
+    if b.open.as_ref().is_none_or(|o| o.id != subject) {
         return Err("Môn học đã đổi.".into());
     }
     b.data
         .local
         .retain(|r| !(r.subject.same(&item.subject) && r.doc.key == item.doc.key));
-    // A copy Courses no longer offers leaves the list with its file.
-    if item.doc.url.is_empty()
-        && let Some((_, detail)) = b.open.as_mut()
-    {
-        detail.docs.retain(|d| d.key != item.doc.key);
-    }
-    info(b).ok_or_else(|| "Môn học đã đổi.".into())
+    refresh_open(b);
+    current_detail(b).ok_or_else(|| "Môn học đã đổi.".into())
 }
 
 #[uniffi::export]
 pub fn subject_set_ended(subject: String, ended: bool) -> std::result::Result<(), LumusError> {
-    let book = guard();
-    let s = book
-        .as_ref()
-        .and_then(|b| b.data.subjects.iter().find(|s| id(s) == subject))
-        .ok_or("Môn học đã đổi.")?;
-    let (term, code) = s.end_key();
-    let mut saved = Ended::load()?;
-    if saved.contains(&term, code) != ended {
-        saved.toggle(term, code, Local::now().date_naive(), false)?;
-        crate::ui::exams::mobile::forget();
+    let keys = {
+        let slot = guard();
+        let group = slot
+            .as_ref()
+            .and_then(|b| b.groups.iter().find(|g| g.id == subject))
+            .ok_or("Môn học đã đổi.")?;
+        merge::group_end_keys(&group.moodle)
+    };
+    if keys.is_empty() {
+        return Ok(());
     }
+    let mut saved = Ended::load()?;
+    saved.set_all(&keys, ended, Local::now().date_naive(), false)?;
+    crate::ui::exams::mobile::forget();
     Ok(())
+}
+
+/// Manually merges two subject groups in the same term and returns the resulting group id.
+#[uniffi::export]
+pub fn subject_merge(subject: String, target: String) -> std::result::Result<String, LumusError> {
+    let mut slot = guard();
+    let book = slot
+        .as_mut()
+        .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
+    let cur = book
+        .groups
+        .iter()
+        .find(|g| g.id == subject)
+        .cloned()
+        .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
+    let tgt = book
+        .groups
+        .iter()
+        .find(|g| g.id == target)
+        .cloned()
+        .ok_or("Không tìm thấy môn cần gộp.")?;
+    if cur.id == tgt.id || cur.term != tgt.term {
+        return Err("Chỉ có thể gộp hai môn khác nhau trong cùng học kỳ.".into());
+    }
+    let anchor = cur.source_keys()[0].clone();
+    let mut next_merges = book.merges.clone();
+    next_merges.merge_groups(cur.term, &cur.source_keys(), &tgt.source_keys());
+    next_merges.save()?;
+    book.merges = next_merges;
+    recompute_groups(book);
+    book.open = None;
+    book.groups
+        .iter()
+        .find(|g| g.source_keys().contains(&anchor))
+        .map(|g| g.id.clone())
+        .ok_or_else(|| "Không tìm thấy nhóm sau khi gộp.".into())
+}
+
+/// Splits one source out of a merged subject group and returns the remaining group id.
+#[uniffi::export]
+pub fn subject_split(
+    subject: String,
+    source_key: String,
+) -> std::result::Result<String, LumusError> {
+    let mut slot = guard();
+    let book = slot
+        .as_mut()
+        .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
+    let cur = book
+        .groups
+        .iter()
+        .find(|g| g.id == subject)
+        .cloned()
+        .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
+    let others: Vec<String> = cur
+        .source_keys()
+        .into_iter()
+        .filter(|k| k != &source_key)
+        .collect();
+    if others.is_empty() {
+        return Err("Môn này chỉ có một nguồn.".into());
+    }
+    let anchor = others[0].clone();
+    let mut next_merges = book.merges.clone();
+    next_merges.split_member(&source_key, &others);
+    next_merges.save()?;
+    book.merges = next_merges;
+    recompute_groups(book);
+    book.open = None;
+    book.groups
+        .iter()
+        .find(|g| g.source_keys().contains(&anchor))
+        .map(|g| g.id.clone())
+        .ok_or_else(|| "Không tìm thấy nhóm sau khi tách.".into())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::classroom::{ClassView, WorkView};
+
+    fn make_subject(site: Site, id: u64, short: &str, name: &str, term: Term) -> Subject {
+        Subject {
+            site,
+            owner: Owner {
+                id: 1,
+                session: [0; 32],
+            },
+            course: Course {
+                id,
+                name: name.into(),
+                short: short.into(),
+                term: Some(term),
+            },
+        }
+    }
+
     #[test]
     fn forget_drops_the_kept_catalog() {
-        *super::guard() = Some(super::Book::default());
-        super::forget();
-        assert!(super::guard().is_none());
+        *guard() = Some(Book::default());
+        forget();
+        assert!(guard().is_none());
+    }
+
+    #[test]
+    fn standalone_classroom_detail_needs_no_moodle_and_hides_empty_link() {
+        let t1 = (2026, 1);
+        let cls = ClassView {
+            id: "c1".into(),
+            name: "Lớp độc lập".into(),
+            section: String::new(),
+            link: String::new(),
+            foreign_term: false,
+            group: "Đang học".into(),
+            reason: String::new(),
+            mode: "auto".into(),
+            follow: true,
+            work: vec![WorkView {
+                id: 1,
+                title: "Bài không hạn".into(),
+                status: "Chưa nộp".into(),
+                link: String::new(),
+                due: None,
+            }],
+        };
+        let mut book = Book {
+            classroom: crate::classroom::Data {
+                classes: vec![cls],
+                ..Default::default()
+            },
+            current: t1,
+            ..Default::default()
+        };
+        recompute_groups(&mut book);
+        *guard() = Some(book);
+        let detail = subject_detail("classroom:c1".into()).unwrap();
+        assert!(!detail.can_end);
+        assert!(detail.page.is_empty());
+        assert_eq!(detail.classroom_work.len(), 1);
+        assert!(detail.sources[0].url.is_empty());
+        let contacts = subject_contacts("classroom:c1".into()).unwrap();
+        assert_eq!(contacts.classroom_work.len(), 1);
+        forget();
+    }
+
+    #[test]
+    fn grouped_merge_split_and_remove_restore_sibling_online_copy() {
+        let dir = std::env::temp_dir().join(format!(
+            "lumus-android-subjects-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_micros()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let t1 = (2026, 1);
+        let lt = make_subject(SITES[0], 1, "CQ2627HK1_CSC10007_LT", "CTDL LT", t1);
+        let th = make_subject(SITES[0], 2, "CQ2627HK1_CSC10007_TH", "CTDL TH", t1);
+        let doc_lt = Doc {
+            section: "Tuần 1".into(),
+            name: "Notes.pdf".into(),
+            bytes: 12,
+            key: [1; 32],
+            url: "https://courses.fit.hcmus.edu.vn/webservice/pluginfile.php/1/a.pdf".into(),
+        };
+        let doc_th = Doc {
+            section: "tuan-1".into(),
+            name: "notes.pdf".into(),
+            bytes: 12,
+            key: [2; 32],
+            url: "https://courses.fit.hcmus.edu.vn/webservice/pluginfile.php/2/a.pdf".into(),
+        };
+        let mut book = Book {
+            data: Catalog {
+                subjects: vec![lt.clone(), th.clone()],
+                local: vec![Saved {
+                    subject: th.clone(),
+                    doc: doc_th.clone(),
+                }],
+                ..Default::default()
+            },
+            current: t1,
+            ..Default::default()
+        };
+        recompute_groups(&mut book);
+        assert_eq!(book.groups.len(), 1);
+        let group = book.groups[0].clone();
+        let raw_contents = vec![
+            (
+                lt.clone(),
+                Detail {
+                    docs: vec![doc_lt],
+                    ..Default::default()
+                },
+            ),
+            (
+                th.clone(),
+                Detail {
+                    docs: vec![doc_th],
+                    errors: vec!["Lỗi mạng TH".into()],
+                    ..Default::default()
+                },
+            ),
+        ];
+        let merged = merge::merge_detail(&group, &raw_contents, &[], &book.data.local);
+        assert_eq!(merged.docs.len(), 1);
+        assert!(merged.docs[0].is_local);
+        assert!(merged.docs[0].subject.same(&th));
+        assert_eq!(merged.errors, vec!["[FIT TH] Lỗi mạng TH"]);
+
+        book.open = Some(OpenGroup {
+            id: group.id.clone(),
+            raw_contents,
+            raw_contacts: vec![],
+            merged,
+        });
+        // Simulate deleting TH's local copy and refreshing the open merged group.
+        book.data.local.clear();
+        refresh_open(&mut book);
+        let updated = current_detail(&book).unwrap();
+        assert_eq!(updated.docs.len(), 1);
+        assert!(updated.docs[0].online);
+        assert!(updated.docs[0].path.is_none());
+
+        // Test rule persistence & split using an isolated directory.
+        let mut merges = merge::MergeStore::default();
+        let cls_k = merge::classroom_key("c9");
+        merges.merge_groups(Some(t1), &group.source_keys(), std::slice::from_ref(&cls_k));
+        merges.save_to(&dir).unwrap();
+        assert!(dir.join("subject-merges.json").exists());
+        merge::MergeStore::prune_classroom_in(&dir).unwrap();
+        assert!(merge::MergeStore::load_from(&dir).merges.is_empty());
+
+        let mut ended = Ended::default();
+        let keys = merge::group_end_keys(&group.moodle);
+        assert_eq!(keys.len(), 1);
+        ended
+            .set_all(&keys, true, Local::now().date_naive(), true)
+            .unwrap();
+        assert!(ended.contains(&keys[0].0, &keys[0].1));
+
+        let _ = fs::remove_dir_all(dir);
     }
 }

@@ -61,7 +61,9 @@ import uniffi.lumus_core.cachedNews
 import uniffi.lumus_core.subjectContacts
 import uniffi.lumus_core.subjectDetail
 import uniffi.lumus_core.subjectDownload
+import uniffi.lumus_core.subjectMerge
 import uniffi.lumus_core.subjectRemove
+import uniffi.lumus_core.subjectSplit
 import uniffi.lumus_core.subjects
 import uniffi.lumus_core.alertPreset
 import uniffi.lumus_core.alertSettings
@@ -1046,7 +1048,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     private fun clearClassroomScreens() {
         fun belongs(screen: Screen) = (screen is Screen.Detail && screen.item.site == CLASSROOM) ||
-            (screen is Screen.Reader && screen.notice.fromClassroom())
+            (screen is Screen.Reader && screen.notice.fromClassroom()) ||
+            (screen is Screen.Subject && screen.info.id.startsWith("classroom:"))
         back.removeAll(::belongs)
         if (belongs(state.value.screen)) goBack()
         if (opening?.startsWith("https://classroom.google.com/") == true) opening = null
@@ -1073,6 +1076,15 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             val hasCourses = if (s.sites.isEmpty()) null else s.sites.any { it.enabled && it.signedIn }
             val agenda = mergeClassroomAgenda(s.agenda, cached, hasCourses, classes.email.isNotBlank())
             s.copy(classroom = classes, agenda = agenda)
+        }
+        if (state.value.subjects != null || state.value.tab == Tab.SUBJECTS) {
+            refreshSubjects(false, gen)
+            val currentOpen = state.value.screen as? Screen.Subject
+            if (currentOpen != null && currentOpen.info.id.startsWith("classroom:") &&
+                state.value.subjects?.subjects?.none { it.id == currentOpen.info.id } == true
+            ) {
+                goBack()
+            }
         }
         reopen()
     }
@@ -1800,24 +1812,29 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun chooseTerm(term: String?) = state.update { it.copy(subjectTerm = term) }
 
     fun openSubject(info: SubjectInfo) {
+        go(Screen.Subject(info))
+        loadSubjectDetail(info)
+    }
+
+    private fun loadSubjectDetail(info: SubjectInfo) {
         if (sampling) {
-            go(Screen.Subject(info))
             state.update { it.copy(subject = samples?.details?.firstOrNull { d -> d.id == info.id }, subjectLoading = false) }
             return
         }
         val gen = sessionGen
         state.update { it.copy(subject = null, subjectLoading = true) }
-        go(Screen.Subject(info))
         subjectJob?.cancel()
         subjectJob = viewModelScope.launch {
             try {
                 val detail = io { subjectDetail(info.id) }
                 if (gen != sessionGen) return@launch
                 state.update { it.copy(subject = detail, subjectLoading = false) }
-                val contacts = io { subjectContacts(info.id) }
-                if (gen != sessionGen) return@launch
-                state.update { ui ->
-                    ui.copy(subject = ui.subject?.copy(teachers = contacts.teachers, errors = contacts.errors))
+                if (detail.sources.any { !it.classroom }) {
+                    val contacts = io { subjectContacts(info.id) }
+                    if (gen != sessionGen) return@launch
+                    state.update { ui ->
+                        ui.copy(subject = ui.subject?.copy(teachers = contacts.teachers, errors = contacts.errors))
+                    }
                 }
             } catch (e: LumusException) {
                 if (gen == sessionGen) {
@@ -1825,6 +1842,48 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     fail(e)
                 }
             }
+        }
+    }
+
+    fun mergeSubject(subjectId: String, targetId: String) = viewModelScope.launch {
+        if (blocked()) return@launch
+        val gen = sessionGen
+        try {
+            val newId = io { subjectMerge(subjectId, targetId) }
+            if (gen != sessionGen) return@launch
+            val list = io { subjects(false) }
+            if (gen != sessionGen) return@launch
+            state.update { it.copy(subjects = list) }
+            val updated = list.subjects.firstOrNull { it.id == newId }
+            if (updated != null) {
+                replaceScreen(Screen.Subject(updated))
+                loadSubjectDetail(updated)
+            } else {
+                goBack()
+            }
+        } catch (e: LumusException) {
+            if (gen == sessionGen) fail(e)
+        }
+    }
+
+    fun splitSubject(subjectId: String, sourceKey: String) = viewModelScope.launch {
+        if (blocked()) return@launch
+        val gen = sessionGen
+        try {
+            val nextId = io { subjectSplit(subjectId, sourceKey) }
+            if (gen != sessionGen) return@launch
+            val list = io { subjects(false) }
+            if (gen != sessionGen) return@launch
+            state.update { it.copy(subjects = list) }
+            val updated = list.subjects.firstOrNull { it.id == nextId }
+            if (updated != null) {
+                replaceScreen(Screen.Subject(updated))
+                loadSubjectDetail(updated)
+            } else {
+                goBack()
+            }
+        } catch (e: LumusException) {
+            if (gen == sessionGen) fail(e)
         }
     }
 

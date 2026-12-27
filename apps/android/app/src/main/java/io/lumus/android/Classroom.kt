@@ -210,23 +210,3 @@ internal fun LazyListScope.classroomClassesItems(
         }
     }
 }
-
-@Composable
-fun ClassroomSubjects(classes: List<ClassroomCourse>) {
-    val context = LocalContext.current
-    var selected by remember { mutableStateOf<String?>(null) }
-    SectionHeader("Google Classroom")
-    GroupOf(classes) { course ->
-        GroupRow(course.name, "${course.work.size} bài · ${course.group}", onClick = { selected = course.id }, chevron = true)
-    }
-    classes.find { it.id == selected }?.let { course ->
-        ChoiceSheet(course.name, { selected = null }) {
-            if (course.work.isEmpty()) item { GroupRow("Chưa có bài tập.") }
-            items(course.work, key = { it.id.toString() }) { work ->
-                val hasLink = work.link.startsWith("https://classroom.google.com/")
-                GroupRow(work.title, "${work.status} · ${work.due?.let { dueText(it) } ?: "Không có hạn"}",
-                    onClick = if (hasLink) ({ openLink(context, work.link) }) else null, chevron = hasLink)
-            }
-        }
-    }
-}

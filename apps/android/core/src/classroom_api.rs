@@ -13,18 +13,22 @@ pub fn classroom_sync(token: String, connect: bool) -> Result<String, LumusError
         return Err("Kết nối lại Google Classroom để tiếp tục.".into());
     }
     classroom::sync(&token, connect)?;
+    crate::ui::subjects::mobile::forget();
     classroom_data()
 }
 
 #[uniffi::export]
 pub fn classroom_mode(id: String, mode: String) -> Result<String, LumusError> {
     classroom::set_mode(&id, &mode)?;
+    crate::ui::subjects::mobile::forget();
     classroom_data()
 }
 
 #[uniffi::export]
 pub fn classroom_disconnect() -> Result<(), LumusError> {
-    Ok(classroom::disconnect()?)
+    classroom::disconnect()?;
+    crate::ui::subjects::mobile::forget();
+    Ok(())
 }
 
 #[uniffi::export]
