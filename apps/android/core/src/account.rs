@@ -164,6 +164,7 @@ fn forget_account(data: &Path, config: &Path) -> Result<(), LumusError> {
         "last-check",
         "agenda.json",
         "google-calendar.json",
+        "subject-merges.json",
         "intake.json",
     ] {
         remove_file(&data.join(f))?;

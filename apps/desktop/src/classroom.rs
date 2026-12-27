@@ -23,6 +23,8 @@ struct Class {
     id: String,
     name: String,
     section: String,
+    #[serde(default)]
+    link: String,
     created: Option<i64>,
     archived: bool,
     work: Vec<Work>,
@@ -70,6 +72,9 @@ pub(crate) struct Data {
 pub(crate) struct ClassView {
     pub id: String,
     pub name: String,
+    pub section: String,
+    pub link: String,
+    pub foreign_term: bool,
     pub group: String,
     pub reason: String,
     pub mode: String,
@@ -141,10 +146,12 @@ impl Snapshot {
         self.modes.get(&c.id).copied().unwrap_or_default()
     }
     fn view(self, studies: &Studies, now: DateTime<Local>) -> Data {
+        let current = studies.term(now.date_naive());
         let mut classes = Vec::new();
         for c in self.classes {
             let mode = self.modes.get(&c.id).copied().unwrap_or_default();
             let choice = term::classify(&c, studies, now, mode);
+            let foreign = term::foreign_term(&c, current);
             let work = c
                 .work
                 .into_iter()
@@ -159,6 +166,9 @@ impl Snapshot {
             classes.push(ClassView {
                 id: c.id,
                 name: c.name,
+                section: c.section,
+                link: c.link,
+                foreign_term: foreign,
                 group: choice.group.into(),
                 reason: choice.reason.into(),
                 mode: match mode {
@@ -267,7 +277,9 @@ pub(crate) fn set_mode(id: &str, mode: &str) -> Result<()> {
     Store::local().set_mode(id, mode)
 }
 pub(crate) fn disconnect() -> Result<()> {
-    Store::local().clear()
+    let cleared = Store::local().clear();
+    let pruned = crate::ui::subjects::merge::prune_classroom();
+    cleared.and(pruned)
 }
 #[cfg(lumus_mobile)]
 pub(crate) fn fail(error: &str) {

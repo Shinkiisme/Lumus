@@ -8,6 +8,16 @@ pub(super) struct Decision {
     pub follow: bool,
 }
 
+// Classroom uses free-form names. Only trust explicit semester codes.
+fn parse_term(s: &str) -> Option<(i32, u8)> {
+    parse_course_term(&s.to_uppercase().replace([' ', '/', '(', ')'], "_"))
+}
+
+pub(super) fn foreign_term(c: &Class, current: (i32, u8)) -> bool {
+    parse_term(&c.name).is_some_and(|t| t != current)
+        || parse_term(&c.section).is_some_and(|t| t != current)
+}
+
 pub(super) fn classify(c: &Class, studies: &Studies, now: DateTime<Local>, mode: Mode) -> Decision {
     if c.archived {
         return Decision {
@@ -20,10 +30,8 @@ pub(super) fn classify(c: &Class, studies: &Studies, now: DateTime<Local>, mode:
     let term_at = |ts| {
         DateTime::from_timestamp(ts, 0).map(|t| studies.term(t.with_timezone(&Local).date_naive()))
     };
-    // Classroom uses free-form names. Only trust explicit semester codes.
-    let parse = |s: &str| parse_course_term(&s.to_uppercase().replace([' ', '/', '(', ')'], "_"));
-    let name = parse(&c.name);
-    let section = parse(&c.section);
+    let name = parse_term(&c.name);
+    let section = parse_term(&c.section);
     let code = name.or(section);
     let conflict = name.zip(section).is_some_and(|(a, b)| a != b);
     let upcoming = c
@@ -144,5 +152,29 @@ mod tests {
             classify(&c, &studies, next, Mode::Auto).group,
             "Có khả năng đang học"
         );
+    }
+
+    #[test]
+    fn foreign_term_detects_other_and_conflicting_semesters() {
+        let same = Class {
+            name: "CTDL".into(),
+            section: "CQ2627HK1_CSC10007".into(),
+            ..Class::default()
+        };
+        assert!(!foreign_term(&same, (2026, 1)));
+        assert!(foreign_term(&same, (2026, 2)));
+
+        let conflicting = Class {
+            name: "CTDL HK2 25-26".into(),
+            section: "HK1 26-27".into(),
+            ..Class::default()
+        };
+        assert!(foreign_term(&conflicting, (2026, 1)));
+
+        let plain = Class {
+            name: "Cấu trúc dữ liệu".into(),
+            ..Class::default()
+        };
+        assert!(!foreign_term(&plain, (2026, 1)));
     }
 }

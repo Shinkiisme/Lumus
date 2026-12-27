@@ -67,6 +67,14 @@ fn pages(key: &str, mut fetch: impl FnMut(&str) -> Result<Value>) -> Result<Vec<
     }
 }
 
+fn direct_classroom_link(raw: &str) -> String {
+    if raw.starts_with("https://classroom.google.com/") && raw != "https://classroom.google.com/" {
+        raw.into()
+    } else {
+        String::new()
+    }
+}
+
 fn read(http: &Client, access: &str, endpoint: &str) -> Result<Vec<Class>> {
     let list = |path: &str, key: &str, fields: &str, filters: &[(&str, &str)]| {
         pages(key, |page| {
@@ -107,7 +115,7 @@ fn read(http: &Client, access: &str, endpoint: &str) -> Result<Vec<Class>> {
     let courses = list(
         "",
         "courses",
-        "nextPageToken,courses(id,name,section,creationTime,courseState)",
+        "nextPageToken,courses(id,name,section,creationTime,courseState,alternateLink)",
         &[
             ("studentId", "me"),
             ("courseStates", "ACTIVE"),
@@ -126,6 +134,7 @@ fn read(http: &Client, access: &str, endpoint: &str) -> Result<Vec<Class>> {
             id: id.into(),
             name: required(&c, "name")?.into(),
             section: c["section"].as_str().unwrap_or_default().into(),
+            link: direct_classroom_link(c["alternateLink"].as_str().unwrap_or_default()),
             created: created(&c)?,
             archived,
             work: Vec::new(),
@@ -181,11 +190,7 @@ fn assignments(work: Vec<Value>, submissions: &[Value]) -> Result<Vec<Work>> {
                 created: created(&w)?,
                 due: due(&w)?.map(|t| t.timestamp()),
                 state: states.get(id).copied().unwrap_or_default().into(),
-                link: w["alternateLink"]
-                    .as_str()
-                    .filter(|s| s.starts_with("https://classroom.google.com/"))
-                    .unwrap_or_default()
-                    .into(),
+                link: direct_classroom_link(w["alternateLink"].as_str().unwrap_or_default()),
             })
         })
         .collect()
@@ -230,7 +235,7 @@ mod tests {
                 (
                     "/courses?",
                     "studentId=me",
-                    json!({"courses":[{"id":"9","name":"Math","courseState":"ACTIVE"},{"id":"10","name":"Old","courseState":"ARCHIVED"}]}),
+                    json!({"courses":[{"id":"9","name":"Math","courseState":"ACTIVE","alternateLink":"https://classroom.google.com/c/9"},{"id":"10","name":"Old","courseState":"ARCHIVED","alternateLink":"https://classroom.google.com/"}]}),
                 ),
                 (
                     "/courses/9/courseWork?",
@@ -270,6 +275,8 @@ mod tests {
         let rows = read(&http, "test", &endpoint).unwrap();
         server.join().unwrap();
         assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].link, "https://classroom.google.com/c/9");
+        assert!(rows[1].link.is_empty());
 
         assert!(rows[1].archived && rows[1].work.is_empty());
         let row = &rows[0].work[0];
@@ -298,6 +305,13 @@ mod tests {
             "2026-12-27T23:59:00+00:00"
         );
         assert!(due(&json!({"dueDate":{"year":2026,"month":2,"day":30}})).is_err());
+        assert_eq!(direct_classroom_link(""), "");
+        assert_eq!(direct_classroom_link("https://classroom.google.com/"), "");
+        assert_eq!(direct_classroom_link("https://example.org/c/9"), "");
+        assert_eq!(
+            direct_classroom_link("https://classroom.google.com/c/9"),
+            "https://classroom.google.com/c/9"
+        );
     }
 
     #[test]

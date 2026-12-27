@@ -48,7 +48,7 @@ mod shots;
 #[path = "splash.rs"]
 mod splash;
 #[path = "subjects.rs"]
-mod subjects;
+pub(crate) mod subjects;
 #[path = "submission_ui.rs"]
 mod submission_ui;
 #[path = "sync_ui.rs"]

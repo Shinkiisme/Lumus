@@ -363,6 +363,7 @@ pub fn logout(site_key: String) -> Result<()> {
     crate::account::bump_epoch();
     crate::account::clear_site_login_locked(s)?;
     login::logout(s)?;
+    let _ = crate::ui::subjects::merge::prune_site(s.key);
     invalidate_agenda();
     crate::forget_metadata();
     crate::ui::subjects::mobile::forget();

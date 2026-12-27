@@ -1,4 +1,7 @@
 // Moodle enrolments are a single index. Only opening a course fetches its contents.
+#[path = "subjects/merge.rs"]
+pub(crate) mod merge;
+
 use super::*;
 #[cfg(not(lumus_mobile))]
 use iced::widget::column;
@@ -74,6 +77,34 @@ impl Ended {
             next.0.retain(|(t, c, _)| t != &term || c != code);
         } else {
             next.0.push((term, code.into(), day));
+        }
+        if !preview {
+            let dir = platform::data_dir();
+            fs::create_dir_all(&dir).map_err(|_| DISK)?;
+            reminders::save(
+                &dir.join("ended.json"),
+                &serde_json::to_vec(&next).map_err(|_| DISK)?,
+            )?;
+        }
+        *self = next;
+        Ok(())
+    }
+    pub(super) fn set_all(
+        &mut self,
+        keys: &[(String, String)],
+        target: bool,
+        day: NaiveDate,
+        preview: bool,
+    ) -> Result<()> {
+        let mut next = if preview { self.clone() } else { Self::load()? };
+        for (term, code) in keys {
+            if target {
+                if !next.contains(term, code) {
+                    next.0.push((term.clone(), code.clone(), day));
+                }
+            } else {
+                next.0.retain(|(t, c, _)| t != term || c != code);
+            }
         }
         if !preview {
             let dir = platform::data_dir();
