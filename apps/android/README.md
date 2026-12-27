@@ -20,6 +20,17 @@ Trên thanh tiêu đề **Hôm nay**, chạm biểu tượng trợ lý. Nhắn t
 
 Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Bạn cũng có thể chia sẻ ảnh từ ứng dụng khác sang Lumus.
 
+## Google Classroom
+
+Sau khi chọn khoa và chương trình, mở **Cài đặt → Google Classroom**, kết nối tài khoản học viên và cấp quyền xem lớp cùng bài tập. Bạn có thể dùng Classroom độc lập với Courses và Google Calendar. Mỗi máy kết nối một tài khoản.
+
+- Trong **Quản lý lớp**, chọn **Tự động** để Lumus xét mã học kỳ, ngày tạo lớp, ngày đăng bài và hạn sắp tới. **Theo dõi** giữ lớp đang hoạt động qua các kỳ. **Tắt** ẩn lớp và dừng nhắc trên máy này. Các lớp lưu trữ trên Google không được nhắc. Lớp cũ ở chế độ tự động vẫn được kiểm tra để phát hiện bài mới.
+- Mở **Môn học** để xem cả bài chưa đặt hạn. Chọn bài để mở trên Classroom và nộp tại đó. Bài có hạn xuất hiện theo bộ lọc của **Hôm nay**, **Deadline** và lịch trong Lumus. Lumus không xuất bài Classroom sang Google Calendar.
+- Lumus kiểm tra định kỳ khi tác vụ nền được phép chạy. Sau lần đồng bộ thành công, bài đã nộp hoặc đã trả không còn được nhắc. Huỷ nộp trước hạn sẽ mở lại các mốc nhắc còn lại. Khi gặp lỗi, xem thời gian cập nhật gần nhất và kiểm tra trực tiếp trên Classroom.
+- **Ngắt kết nối** xoá dữ liệu, lựa chọn lớp và nhắc Classroom trên máy này. Nếu cần, bạn có thể [thu hồi quyền của Lumus tại Google](https://myaccount.google.com/connections). Thao tác thu hồi trên Google có thể ảnh hưởng đến cả Calendar.
+
+Bật [Google Classroom API](https://console.cloud.google.com/apis/library/classroom.googleapis.com) trong dự án Google Cloud và khai báo `openid`, `email`, `classroom.courses.readonly` và `classroom.coursework.me.readonly`. Google có thể mô tả quyền đọc bài tập bao gồm cả điểm. Lumus chỉ yêu cầu mã bài và trạng thái khi đọc bài nộp. Dùng Google Play Services với OAuth client Android khớp tên gói và SHA-1 của khoá ký bản đang chạy. Đăng ký riêng chứng thư debug khi cần thử bản debug. Tác vụ nền chỉ dùng quyền đã cấp. Khi cần cấp lại quyền, mở Cài đặt để kết nối lại.
+
 ## Google Calendar
 
 Mở **Cài đặt → Google Calendar**. Chọn ít nhất một mục trước khi bấm **Kết nối**. Trên Android, chạm **Mục đồng bộ**, bật các công tắc cần dùng rồi đóng bảng chọn. Có bốn nhóm gồm **Lịch học**, **Lịch thi**, **Hạn nộp** và **Việc riêng**. Nếu **Kết nối** bị mờ, kiểm tra xem có mục nào đang bật. Chọn cùng tài khoản và lịch Lumus trên các thiết bị.
