@@ -5961,20 +5961,19 @@ impl App {
         let mut left = column![studies, self.guided(c, 0, self.sync_card(c))]
             .spacing(spacing)
             .width(Fill);
+        let col_gap = if self.width < 800. { 12 } else { 28 };
         let head = if self.inline_about() {
-            head.push(gap()).push(about)
+            row![container(head).width(Fill), container(about).width(Fill)]
+                .spacing(col_gap)
+                .align_y(Center)
         } else {
             left = left.push(about);
             head
         };
         let right = column![update, links].spacing(spacing).width(Fill);
-        column![
-            head,
-            error,
-            row![left, right].spacing(if self.width < 800. { 12 } else { 28 })
-        ]
-        .spacing(spacing)
-        .max_width(1120)
+        column![head, error, row![left, right].spacing(col_gap)]
+            .spacing(spacing)
+            .max_width(1120)
     }
     fn inline_about(&self) -> bool {
         self.width < 960. || self.height < 660.
@@ -5991,27 +5990,28 @@ impl App {
             label(format!("© 2026 {AUTHOR}"), 12, p.muted)
         ]
         .spacing(2);
-        let link = |words: El<'static>, msg| p.btn(words, msg, CLEAR).padding([4, 8]);
+        let link = |words: El<'static>, msg| p.btn(words, msg, CLEAR).padding([4, 6]);
         let remove: El<'static> = if crate::flatpak() {
             label("Gỡ cài đặt do Flatpak quản lý", 12, p.muted).into()
         } else {
-            link(
+            p.btn(
                 row![
                     icon("trash", 13, p.danger),
                     label("Gỡ Lumus…", 13, p.danger)
                 ]
                 .spacing(6)
-                .align_y(Center)
-                .into(),
+                .align_y(Center),
                 Msg::Uninstall,
+                CLEAR,
             )
+            .padding(padding::top(4).bottom(4).left(6).right(0))
             .into()
         };
         let actions = row![
             link(
                 row![
                     label(
-                        if self.width < 800. {
+                        if self.width < 980. * self.display_scale {
                             "GitHub"
                         } else {
                             "Mã nguồn trên GitHub"
@@ -6028,17 +6028,13 @@ impl App {
             ),
             remove
         ]
-        .spacing(12)
+        .spacing(8)
         .align_y(Center);
         let identity = row![logo, name].spacing(10).align_y(Center);
-        if self.inline_about() {
-            row![identity, actions].spacing(16).align_y(Center).into()
-        } else {
-            row![identity, gap(), actions]
-                .align_y(Center)
-                .padding([0, 10])
-                .into()
-        }
+        row![identity, gap(), actions]
+            .align_y(Center)
+            .width(Fill)
+            .into()
     }
     fn picker_list(&self, p: Colors, picker: Picker) -> Column<'static, Msg> {
         let height = if self.height < 560. { 56 } else { 64 };
