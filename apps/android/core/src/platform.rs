@@ -20,7 +20,7 @@ pub trait Host: Send + Sync {
     /// Persists a Set-Cookie header only if the CookieManager generation still matches `expected_gen`.
     fn set_web_cookie_if(&self, url: String, header: String, expected_gen: u64) -> bool;
     /// `link` is the Courses link of one notice, or empty for a group.
-    fn notify(&self, title: String, body: String, link: String) -> bool;
+    fn notify(&self, title: String, body: String, link: String, classroom: bool) -> bool;
     /// The text layer of the first `pages` pages, each followed by a form feed; empty pages
     /// when the phone cannot read text layers. None when the file is not a readable PDF.
     fn pdf_text(&self, pdf: Vec<u8>, pages: u32) -> Option<String>;
@@ -93,7 +93,10 @@ pub fn notice_id(notice: &crate::reminders::Notice) -> String {
     notice.3.clone()
 }
 pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
-    if host().notify(title.into(), body.into(), link.into()) {
+    notify_batch(title, body, link, false)
+}
+pub fn notify_batch(title: &str, body: &str, link: &str, classroom: bool) -> Result<()> {
+    if host().notify(title.into(), body.into(), link.into(), classroom) {
         Ok(())
     } else {
         Err("Không gửi được thông báo.")

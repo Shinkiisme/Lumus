@@ -133,7 +133,7 @@ fun mib(bytes: Long): String = if (bytes >= 1 shl 20) "%.1f MiB".format(bytes / 
 /** "Nộp bài" on a deadline's detail: opens the submit sheet. Only assignments are submitted here. */
 @Composable
 fun SubmitEntry(d: Deadline, model: LumusModel, primary: Boolean = false) {
-    if (d.quiz || d.site == PERSONAL) return
+    if (!canSubmit(d.site, d.quiz)) return
     LButton(
         "Nộp bài",
         { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else model.openSubmit(d) },

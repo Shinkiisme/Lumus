@@ -20,6 +20,10 @@ internal fun noticeOrder(pinned: Set<NoticeInfo>) =
         .thenByDescending { it.schoolDate() ?: dayOf(it.at) }
         .thenByDescending { it.at }
 
+// notices() converts the original source separator into a comma before UniFFI.
+internal fun NoticeInfo.fromClassroom() = link.startsWith("https://classroom.google.com/") &&
+    (body.startsWith("Classroom, ") || body.startsWith("Classroom · "))
+
 fun noticeKey(n: NoticeInfo): String {
     val data = listOf(n.at.toString(), n.kind, n.link, n.body, n.content)
         .joinToString("") { "${it.length}:$it" }
@@ -42,7 +46,7 @@ class InboxStore(context: Context) {
     }
 
     @Synchronized
-    fun pruneAccountNotices() {
+    fun pruneAccountNotices(classroomOnly: Boolean = false) {
         fun isAccountNotice(n: NoticeInfo): Boolean = n.kind.contains("thi") ||
             listOf(
                 "https://courses.fit.hcmus.edu.vn/",
@@ -60,7 +64,7 @@ class InboxStore(context: Context) {
             val a = JSONArray(it)
             NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4), if (a.isNull(5)) null else a.getString(5))
         }.filter { n ->
-            val remove = isAccountNotice(n)
+            val remove = n.fromClassroom() || (!classroomOnly && isAccountNotice(n))
             if (remove) {
                 val key = noticeKey(n)
                 read.remove(key)

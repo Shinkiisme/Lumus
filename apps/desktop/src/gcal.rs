@@ -360,19 +360,30 @@ fn ok(status: u16) -> Result<()> {
 fn access_token(http: &Client) -> Result<String> {
     let (id, secret) = credentials().ok_or(NOT_SET)?;
     let refresh = platform::saved(ACCOUNT)?.ok_or(REVOKED)?;
+    renew(http, id, secret, &refresh, REVOKED)
+}
+
+#[cfg(not(lumus_mobile))]
+fn renew(
+    http: &Client,
+    id: &str,
+    secret: &str,
+    refresh: &str,
+    revoked: &'static str,
+) -> Result<String> {
     let response = http
         .post(TOKEN)
         .form(&[
             ("client_id", id),
             ("client_secret", secret),
-            ("refresh_token", refresh.as_str()),
+            ("refresh_token", refresh),
             ("grant_type", "refresh_token"),
         ])
         .send()
         .map_err(|_| OFFLINE)?;
     let value: Value = response.json().map_err(|_| OFFLINE)?;
     if value["error"] == "invalid_grant" {
-        return Err(REVOKED);
+        return Err(revoked);
     }
     value["access_token"]
         .as_str()
@@ -414,6 +425,9 @@ fn cache_path() -> PathBuf {
 #[path = "../../android/core/src/book/google.rs"]
 pub(crate) mod mobile;
 
+#[cfg(not(lumus_mobile))]
+#[path = "gcal/classroom.rs"]
+pub(crate) mod classroom;
 #[cfg(not(lumus_mobile))]
 pub(crate) use desktop::{Action, background, forget};
 #[cfg(not(lumus_mobile))]
@@ -622,7 +636,7 @@ mod desktop {
             if let Some(code) = get("code") {
                 reply(
                     &stream,
-                    "Đã kết nối Google Calendar",
+                    "Đã nhận mã từ Google",
                     "Bạn có thể đóng thẻ này và quay lại Lumus.",
                 );
                 return Ok(code);
@@ -632,14 +646,15 @@ mod desktop {
                 "Chưa kết nối",
                 "Bạn chưa cho phép Lumus. Đóng thẻ này và thử lại trong Lumus nếu muốn.",
             );
-            return Err("Bạn chưa cho phép Lumus dùng Google Calendar.");
+            return Err("Bạn chưa cấp quyền cho Lumus.");
         }
     }
 
-    // Signs in with Google in the browser (PKCE, answer on 127.0.0.1), keeps the refresh token in the
-    // system keychain and fills the calendar once.
-    fn connect(waiting: &AtomicBool) -> Result<State> {
-        let (id, secret) = credentials().ok_or(NOT_SET)?;
+    pub(super) fn authorize(
+        waiting: &AtomicBool,
+        scopes: &str,
+        (id, secret): (&str, &str),
+    ) -> Result<Value> {
         let listener = TcpListener::bind("127.0.0.1:0")
             .map_err(|_| "Không bắt đầu được đăng nhập Google. Thử lại.")?;
         let port = listener
@@ -653,15 +668,15 @@ mod desktop {
         let mut url = reqwest::Url::parse("https://accounts.google.com/o/oauth2/v2/auth")
             .map_err(|_| OFFLINE)?;
         url.query_pairs_mut()
-        .append_pair("client_id", id)
-        .append_pair("redirect_uri", &redirect)
-        .append_pair("response_type", "code")
-        .append_pair("scope", &format!("{SCOPE} openid email https://www.googleapis.com/auth/calendar.calendarlist.readonly"))
-        .append_pair("code_challenge", &challenge)
-        .append_pair("code_challenge_method", "S256")
-        .append_pair("state", &expected)
-        .append_pair("access_type", "offline")
-        .append_pair("prompt", "consent");
+            .append_pair("client_id", id)
+            .append_pair("redirect_uri", &redirect)
+            .append_pair("response_type", "code")
+            .append_pair("scope", scopes)
+            .append_pair("code_challenge", &challenge)
+            .append_pair("code_challenge_method", "S256")
+            .append_pair("state", &expected)
+            .append_pair("access_type", "offline")
+            .append_pair("prompt", "consent");
         platform::open_url(url.as_str())?;
         let code = wait_for_code(&listener, &expected, waiting)?;
         let value: Value = crate::client()?
@@ -677,6 +692,17 @@ mod desktop {
             .send()
             .and_then(|r| r.json())
             .map_err(|_| OFFLINE)?;
+        Ok(value)
+    }
+
+    fn connect(waiting: &AtomicBool) -> Result<State> {
+        let value = authorize(
+            waiting,
+            &format!(
+                "{SCOPE} openid email https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+            ),
+            credentials().ok_or(NOT_SET)?,
+        )?;
         // The consent screen lets the student untick the calendar permission.
         if !value["scope"]
             .as_str()
@@ -1470,7 +1496,7 @@ mod desktop {
             );
             let pages = browser.join().unwrap();
             assert!(pages[0].starts_with("HTTP/1.1 404") && pages[1].starts_with("HTTP/1.1 404"));
-            assert!(pages[2].contains("Đã kết nối Google Calendar"));
+            assert!(pages[2].contains("Đã nhận mã từ Google"));
         }
 
         #[test]
@@ -1493,12 +1519,7 @@ mod desktop {
                 wait_for_code(&listener, "right", &AtomicBool::new(true)).as_deref(),
                 Ok("chunked")
             );
-            assert!(
-                browser
-                    .join()
-                    .unwrap()
-                    .contains("Đã kết nối Google Calendar")
-            );
+            assert!(browser.join().unwrap().contains("Đã nhận mã từ Google"));
         }
     }
 }

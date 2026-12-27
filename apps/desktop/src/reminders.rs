@@ -1151,6 +1151,14 @@ pub(crate) fn merge_agenda(
 }
 
 fn run_with(force: bool) -> Result<()> {
+    let studies = crate::Studies::saved();
+    let ready = studies
+        .faculty
+        .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some());
+    #[cfg(not(lumus_mobile))]
+    if ready {
+        crate::ui::gcal::classroom::background();
+    }
     let dir = data_dir();
     let lock = lock()?;
     let original_mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
@@ -1158,7 +1166,6 @@ fn run_with(force: bool) -> Result<()> {
     let mut pending = Pending::default();
     let mut result = Ok(());
     let prefs = Preferences::load()?;
-    let studies = crate::Studies::saved();
     let active = crate::synced_sites(&studies, &crate::saved_off());
     let quiet = prefs.quiet(Local::now().hour());
     // The timer fires every five minutes; Courses is asked once per chosen interval.
@@ -1204,9 +1211,6 @@ fn run_with(force: bool) -> Result<()> {
     if !prefs.has(Enabled) || quiet {
         mask = original_mask;
     }
-    let ready = studies
-        .faculty
-        .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some());
     if ready && let Err(e) = crate::ui::news::alerts(&studies, &active, &prefs, quiet, &mut pending)
     {
         eprintln!("Tin trường: {e}");
@@ -1256,6 +1260,25 @@ fn run_with(force: bool) -> Result<()> {
             merge_agenda(&dir, pending.courses, started_status, account_ep);
         }
     }
+    // Collect last, after the network work. Keep the same account through delivery
+    // and history commit even if the user disconnects in another process.
+    let classroom_guard = if ready {
+        crate::classroom::guard()
+            .inspect_err(|e| eprintln!("Classroom: {e}"))
+            .ok()
+    } else {
+        None
+    };
+    if classroom_guard.is_some() {
+        match classroom_pass(&prefs, quiet) {
+            Ok(batch) => {
+                pending.notices.extend(batch.notices);
+                pending.silent.extend(batch.silent);
+                pending.files.extend(batch.files);
+            }
+            Err(e) => eprintln!("Classroom: {e}"),
+        }
+    }
     // State is saved only after the popup, so a failed one is retried next run.
     retain_since(&mut pending.notices, installed());
     retain_since(&mut pending.silent, installed());
@@ -1267,7 +1290,16 @@ fn run_with(force: bool) -> Result<()> {
             _ => String::new(),
         };
         // Moodle text may contain NUL, which cannot be passed as a process argument.
-        notify(&title, &body.replace('\0', "�"), &id)?;
+        let body = body.replace('\0', "�");
+        #[cfg(not(lumus_mobile))]
+        notify(&title, &body, &id)?;
+        #[cfg(lumus_mobile)]
+        crate::platform::notify_batch(
+            &title,
+            &body,
+            &id,
+            pending.notices.iter().any(classroom_notice),
+        )?;
     }
     for (path, bytes) in pending.files {
         if let Err(e) = save(&path, &bytes) {
@@ -1283,6 +1315,7 @@ fn run_with(force: bool) -> Result<()> {
     ) {
         eprintln!("{e}");
     }
+    drop(classroom_guard);
     if due && result.is_ok() {
         // Only a clean run counts, so a stale time in the app points at trouble.
         let _ = save(
@@ -1631,6 +1664,106 @@ fn remind(
     Ok(())
 }
 
+const CLASSROOM_HISTORY: &str = "classroom-reminders.json";
+
+fn classroom_notice(n: &Notice) -> bool {
+    n.2.starts_with("Classroom · ") && n.3.starts_with("https://classroom.google.com/")
+}
+
+// Caller holds the Classroom lock. Never acquire the reminder lock in reverse order.
+pub(crate) fn clear_classroom() -> Result<()> {
+    let dir = data_dir();
+    if let Err(e) = fs::remove_file(dir.join(CLASSROOM_HISTORY))
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(STATE_ERROR);
+    }
+    for file in ["notices.json", "pinned.json"] {
+        let path = dir.join(file);
+        let mut rows = try_read_notices(&path)?;
+        let len = rows.len();
+        rows.retain(|n| !classroom_notice(n));
+        if len != rows.len() {
+            write_notices(&path, &rows)?;
+        }
+    }
+    agenda::clear_classroom_completed()
+}
+
+fn classroom_remind(
+    batch: &mut crate::classroom::ReminderItems,
+    history: &mut History,
+    completed: &agenda::Completed,
+    prefs: &Preferences,
+    quiet: bool,
+    pending: &mut Pending,
+) -> Result<()> {
+    let ids: BTreeSet<_> = batch.rows.iter().map(|i| i.id).collect();
+    history.retain(|id, _| ids.contains(id));
+    for item in &batch.rows {
+        let due = item.due.and_utc().timestamp();
+        if item.status == Status::Submitted {
+            history.insert(item.id, (due, 0));
+        } else if history.get(&item.id) == Some(&(due, 0)) {
+            let reopened = batch
+                .reopened
+                .get(&item.id)
+                .and_then(|t| chrono::DateTime::from_timestamp(*t, 0))
+                .map(|t| t.with_timezone(&Local).naive_local())
+                .unwrap_or_else(|| Local::now().naive_local());
+            let mark = window((item.due - reopened).num_seconds(), &prefs.task_hours);
+            history.insert(item.id, (due, mark));
+        } else if batch.offline && history.get(&item.id).is_none_or(|(at, _)| *at != due) {
+            // The last successful foreground fetch is authoritative even if the
+            // very first background refresh fails. Only send due reminders.
+            history.insert(item.id, (due, NONE));
+        }
+    }
+    // Classroom already supplies submission status. Never ask Moodle for it.
+    let mut lookup = |_: &agenda::Item| Ok(Status::Unknown);
+    remind(
+        &mut batch.rows,
+        history,
+        completed,
+        prefs,
+        quiet,
+        if batch.offline {
+            None
+        } else {
+            Some(&mut lookup)
+        },
+        pending,
+    )
+}
+
+fn classroom_pass(prefs: &Preferences, quiet: bool) -> Result<Pending> {
+    let mut batch = crate::classroom::reminder_items()?;
+    let path = data_dir().join(CLASSROOM_HISTORY);
+    let mut history: History = crate::read_optional(path.clone())
+        .map_err(|_| STATE_ERROR)?
+        .unwrap_or_default();
+    let mut pending = Pending::default();
+    if history.is_empty() && batch.rows.is_empty() {
+        return Ok(pending);
+    }
+    let before = history.clone();
+    classroom_remind(
+        &mut batch,
+        &mut history,
+        &agenda::completed()?,
+        prefs,
+        quiet,
+        &mut pending,
+    )?;
+    for n in pending.notices.iter_mut().chain(&mut pending.silent) {
+        n.2.insert_str(0, "Classroom · ");
+    }
+    if history != before {
+        pending.store(path, &history)?;
+    }
+    Ok(pending)
+}
+
 // Which account a login belongs to, for when Courses cannot say. Account 0 does not exist, so the
 // name is free, and wiping the histories removes it too.
 fn account_record(dir: &std::path::Path, site: Site, token: &str, account: u64) -> Result<State> {
@@ -1927,6 +2060,93 @@ mod tests {
             page: "".into(),
             links: Default::default(),
             status: Status::Open,
+        }
+    }
+
+    #[test]
+    fn classroom_never_becomes_a_moodle_assignment_or_cached_export() {
+        let mut item = lab(Local::now().naive_local());
+        let mut rows = vec![item.clone()];
+        item.site = agenda::CLASSROOM;
+        assert!(!item.assignment() && !item.quiz());
+        rows.push(item.clone());
+        let packed = agenda::pack(item.due, &rows);
+        assert!(!String::from_utf8_lossy(&packed).contains("classroom"));
+        assert_eq!(agenda::unpack(&packed).unwrap().1.len(), 1);
+    }
+
+    #[test]
+    fn classroom_reminders_handle_submission_reopening_and_removal() {
+        let mut item = lab(Local::now().naive_local() + chrono::Duration::hours(20));
+        item.site = agenda::CLASSROOM;
+        item.page = "https://classroom.google.com/c/7".into();
+        let prefs = Preferences {
+            task_hours: BTreeSet::from([1, 24]),
+            ..Default::default()
+        };
+        let mut history = History::new();
+        let mut pass = |rows: &mut [agenda::Item]| {
+            let mut pending = Pending::default();
+            classroom_remind(
+                &mut crate::classroom::ReminderItems {
+                    rows: rows.to_vec(),
+                    ..Default::default()
+                },
+                &mut history,
+                &Default::default(),
+                &prefs,
+                false,
+                &mut pending,
+            )
+            .unwrap();
+            (pending.counts(), history.clone())
+        };
+        assert_eq!(pass(&mut [item.clone()]).0, (1, 0));
+        assert_eq!(pass(&mut [item.clone()]).0, (0, 0));
+        item.status = Status::Submitted;
+        assert_eq!(pass(&mut [item.clone()]).1[&7].1, 0);
+        item.status = Status::Open;
+        assert_eq!(pass(&mut [item.clone()]).0, (0, 0));
+        assert_eq!(pass(&mut [item.clone()]).1[&7].1, 24);
+        item.due += chrono::Duration::hours(12);
+        assert_eq!(pass(&mut [item]).0, (1, 0));
+        assert!(pass(&mut []).1.is_empty());
+    }
+
+    #[test]
+    fn classroom_first_offline_pass_and_alarm_after_reclaim() {
+        let now = Local::now();
+        let mut item = lab(now.naive_local() + chrono::Duration::minutes(59));
+        item.site = agenda::CLASSROOM;
+        let prefs = Preferences {
+            task_hours: BTreeSet::from([1, 24]),
+            ..Default::default()
+        };
+        for offline in [true, false] {
+            let mut batch = crate::classroom::ReminderItems {
+                rows: vec![item.clone()],
+                offline,
+                reopened: BTreeMap::from([(item.id, now.timestamp() - 3600)]),
+            };
+            let mut history = if offline {
+                History::new()
+            } else {
+                History::from([(item.id, (item.due.and_utc().timestamp(), 0))])
+            };
+            let mut pending = Pending::default();
+            for _ in 0..2 {
+                classroom_remind(
+                    &mut batch,
+                    &mut history,
+                    &Default::default(),
+                    &prefs,
+                    false,
+                    &mut pending,
+                )
+                .unwrap();
+            }
+            assert_eq!(pending.counts(), (1, 0));
+            assert_eq!(pending.notices[0].1, "Sắp đến hạn");
         }
     }
 

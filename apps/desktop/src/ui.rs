@@ -108,6 +108,7 @@ enum Overlay {
 enum Msg {
     Insight(intelligence_ui::Action),
     Google(gcal::Action),
+    Classroom(gcal::classroom::Action),
     DismissSaveError,
     CopyText(text_editor::Action),
     CopyArticle,
@@ -358,6 +359,7 @@ struct App {
     google: Option<gcal::State>,
     google_kinds: gcal::SyncKinds,
     google_draft: Option<gcal::Draft>,
+    classroom: gcal::classroom::Panel,
     google_busy: bool,
     google_confirm: bool,
     save_error: bool,
@@ -1107,6 +1109,7 @@ impl App {
                 gcal::load_kinds()
             },
             google_draft: None,
+            classroom: Default::default(),
             google_busy: false,
             google_confirm: false,
             save_error: false,
@@ -1208,6 +1211,7 @@ impl App {
                 app.expire_cached(now);
             }
             app.personal_items();
+            app.refresh_classroom_items();
             if app.news.posts.is_empty() {
                 app.news.posts = news::cached();
             }
@@ -1243,6 +1247,7 @@ impl App {
         self.update.updating()
             || self.busy
             || self.connecting.is_some()
+            || self.classroom.busy()
             || self.subjects.downloading()
             || (self.google_busy && self.google_waiting.is_none())
     }
@@ -1254,6 +1259,7 @@ impl App {
         if let Some(waiting) = &self.google_waiting {
             waiting.store(false, std::sync::atomic::Ordering::Relaxed);
         }
+        self.classroom.cancel();
         self.subjects.cancel_prompt();
     }
     fn pin_error_banner(&self, p: Colors, message: &str) -> El<'static> {
@@ -1446,6 +1452,33 @@ impl App {
         idle && self.sites().iter().any(|s| !self.off.contains(s))
             && self.synced.is_none_or(|t| now - t >= wait)
             && self.refreshed.is_none_or(|t| now - t >= wait)
+    }
+    fn clear_stale_classroom_detail(&mut self) {
+        if self.detail.is_some_and(|key| {
+            key.0 == agenda::CLASSROOM && !self.items.iter().any(|i| i.key() == key)
+        }) {
+            self.clear_popup();
+        }
+    }
+    fn refresh_classroom_items(&mut self) {
+        if self.preview || !self.ready() {
+            return;
+        }
+        if self.classroom.load(&mut self.items) {
+            self.notices = reminders::recent();
+            self.pins = pins::State::new(false);
+            self.completed = agenda::completed().unwrap_or_default();
+            self.insight.reset_sources();
+            if self
+                .reading
+                .as_ref()
+                .is_some_and(|n| n.3.starts_with("https://classroom.google.com/"))
+            {
+                self.clear_popup();
+            }
+        }
+        self.clear_stale_classroom_detail();
+        self.advance_clock(self.now);
     }
     fn resync(&mut self) -> Task<Msg> {
         self.subjects.reset();
@@ -1951,6 +1984,7 @@ impl App {
                         self.portal = portal;
                         self.scanned.clear();
                         self.scan_changes();
+                        self.refresh_classroom_items();
                     }
                 }
                 let reload = if self.sites() == before {
@@ -2053,7 +2087,11 @@ impl App {
                 } else {
                     Task::none()
                 };
-                return Task::batch([load, intake]);
+                return Task::batch([
+                    load,
+                    intake,
+                    self.classroom.update(gcal::classroom::Action::Sync),
+                ]);
             }
             Msg::Reload => {
                 self.again = self.busy;
@@ -2123,6 +2161,7 @@ impl App {
                     }
                 }
                 self.personal_items();
+                self.refresh_classroom_items();
                 self.check_exam_login();
                 self.busy = false;
                 self.rechecking = false;
@@ -2263,6 +2302,10 @@ impl App {
                         tasks.push(self.exam_action(exams::Action::Retry));
                     }
                     tasks.push(self.google_tick());
+                    if !self.preview && self.ready() && !self.classroom.busy() {
+                        self.refresh_classroom_items();
+                        tasks.push(self.classroom.tick(self.sync_minutes));
+                    }
                 }
                 return Task::batch(tasks);
             }
@@ -2418,6 +2461,18 @@ impl App {
             Msg::DismissSaveError => {
                 self.save_error = false;
                 return Task::none();
+            }
+            Msg::Classroom(action) => {
+                let finished = matches!(action, gcal::classroom::Action::Done(..));
+                if self.preview || (!self.ready() && !finished) {
+                    return Task::none();
+                }
+                let task = self.classroom.update(action);
+                if finished {
+                    self.refresh_classroom_items();
+                    return Task::batch([task, self.check_page()]);
+                }
+                return task;
             }
             Msg::Google(action) => {
                 let connecting = self.google_waiting.is_some();
@@ -2977,7 +3032,8 @@ impl App {
             .items
             .iter()
             .filter(|i| {
-                self.uses(i.site)
+                i.site != agenda::CLASSROOM
+                    && self.uses(i.site)
                     && ((i.status == Status::Pending
                         && (i.due <= self.now || (self.loaded(i) && self.in_scope(i, &query))))
                         || self.stale.contains(&i.key()))
@@ -3016,7 +3072,7 @@ impl App {
         }
     }
     fn uses(&self, site: Site) -> bool {
-        self.sites().contains(&site) && !self.off.contains(&site)
+        site == agenda::CLASSROOM || (self.sites().contains(&site) && !self.off.contains(&site))
     }
     fn visible(&self, i: &Item) -> bool {
         (i.site == agenda::PERSONAL || self.uses(i.site)) && today::keep(i, self.now)
@@ -3074,7 +3130,7 @@ fn notice_heading<'a>(kind: &str, body: &'a str) -> (String, &'a str) {
         _ => kind,
     };
     match title.split_once(" · ").or_else(|| title.split_once(", ")) {
-        Some((site @ ("FIT" | "HCMUS" | "CTĐA" | "CTDA"), title)) => {
+        Some((site @ ("FIT" | "HCMUS" | "CTĐA" | "CTDA" | "Classroom"), title)) => {
             (format!("{label} · {site}"), title)
         }
         _ => (label.to_owned(), title),
@@ -3175,11 +3231,23 @@ fn completed_row(
     .into()
 }
 
-fn completed_task(p: Colors, i: &Item, show_date: bool) -> El<'static> {
+fn completed_task(
+    p: Colors,
+    i: &Item,
+    show_date: bool,
+    classroom_status: Option<&str>,
+) -> El<'static> {
     let (state, undo) = if i.site == agenda::PERSONAL {
         ("Việc cá nhân", Some(Msg::FinishTask(i.id, false)))
     } else if i.status == Status::Submitted {
-        ("Đã nộp trên Courses", None)
+        (
+            match classroom_status {
+                Some("Đã trả bài") => "Đã trả bài trên Classroom",
+                Some(_) => "Đã nộp trên Classroom",
+                None => "Đã nộp trên Courses",
+            },
+            None,
+        )
     } else {
         (
             "Bạn đã đánh dấu",
@@ -4582,13 +4650,20 @@ impl App {
             && rows.is_empty()
             && !self.preview
             && self.synced.is_none()
+            && !self.classroom.connected()
             && (self.error.is_none() || self.busy)
             && SITES.iter().any(|&site| self.waiting(site));
         let settings = self.page == Page::Settings;
         let short = (settings && self.short_settings()) || (choosing && self.height < 560.);
         let top_padding = if short { 12. } else { self.book_top() };
         let calendar = || {
-            let pad = if compact { 6. } else { 16. };
+            let pad = if compact {
+                6.
+            } else if self.height < 680. {
+                12.
+            } else {
+                16.
+            };
             let mut inset = iced::Padding::new(pad);
             if let Some(Change::Calendar(direction)) = self.change {
                 let travel = self.arriving.interpolate(pad, 0., self.frame).round();
@@ -4742,7 +4817,10 @@ impl App {
                         .spacing(6),
                 )
                 .push(space().height(16));
-            if !connect_here && SITES.into_iter().any(|site| self.waiting(site)) {
+            if !connect_here
+                && !self.classroom.connected()
+                && SITES.into_iter().any(|site| self.waiting(site))
+            {
                 book = book
                     .push(Row::with_children(self.connect_buttons(faded)).spacing(8))
                     .push(space().height(12));
@@ -4846,7 +4924,7 @@ impl App {
             32
         });
         if agenda && !compact {
-            let side = column![calendar(), sync()].spacing(8).width(Fill);
+            let side = column![sync(), calendar()].spacing(8).width(Fill);
             layout = layout.push(scroll(side, "side").width((self.width * 0.31).clamp(260., 440.)));
         }
         let body = container(container(layout).max_width(BODY_MAX))
@@ -5100,7 +5178,10 @@ impl App {
                 Some(description.into()),
                 Some(Row::with_children(self.connect_buttons(p))),
             )
-        } else if !self.preview && !SITES.iter().any(|s| self.uses(*s)) {
+        } else if !self.preview
+            && !self.classroom.connected()
+            && !SITES.iter().any(|s| self.uses(*s))
+        {
             self.state_block(
                 p,
                 "refresh",
@@ -5205,14 +5286,19 @@ impl App {
             })
     }
     fn assignment_sync(&self, p: Colors) -> El<'static> {
-        let enabled = self.sites().iter().any(|s| !self.off.contains(s));
+        let enabled =
+            self.classroom.connected() || self.sites().iter().any(|s| !self.off.contains(s));
         let status = if self.preview {
             "Dữ liệu mẫu, 18:30".into()
         } else if let Some(site) = self.connecting {
             format!("Đang chờ bạn đăng nhập {} trên trình duyệt…", site.name)
         } else if self.ready() && !enabled {
             "Đã tắt đồng bộ".into()
-        } else if let Some(time) = self.synced {
+        } else if self.classroom.stale()
+            && let Some(last) = self.classroom.updated()
+        {
+            format!("Classroom chưa đồng bộ · {}", self.updated(last))
+        } else if let Some(time) = self.synced.or_else(|| self.classroom.updated()) {
             let mut status = self.updated(time);
             if let Some(check) = self.checked.filter(|c| *c > time) {
                 let fmt = if check.date() == self.now.date() {
@@ -5228,8 +5314,14 @@ impl App {
         } else {
             "Chưa đồng bộ".into()
         };
-        let reload = (!self.preview && !self.busy && enabled).then_some(Msg::Reload);
-        self.sync_bar(p, status, reload, self.error.is_some())
+        let reload = (!self.preview && !self.busy && !self.classroom.busy() && enabled)
+            .then_some(Msg::Reload);
+        self.sync_bar(
+            p,
+            status,
+            reload,
+            self.error.is_some() || self.classroom.stale(),
+        )
     }
     fn sync_bar(&self, p: Colors, status: String, reload: Option<Msg>, retry: bool) -> El<'static> {
         let settings = self.page == Page::Settings;
@@ -5266,7 +5358,7 @@ impl App {
             );
         }
         container(sync)
-            .padding([if settings && self.height < 660. { 0 } else { 6 }, 0])
+            .padding([if self.height < 680. { 0 } else { 6 }, 0])
             .into()
     }
     fn sync_panel(&self, p: Colors) -> Column<'_, Msg> {
@@ -5817,7 +5909,11 @@ impl App {
             left = left.push(about);
             head
         };
-        let right = column![update, google, links].spacing(spacing).width(Fill);
+        let classroom =
+            (!self.preview && self.ready()).then(|| self.guided(c, 0, self.classroom.view(c)));
+        let right = column![update, google, classroom, links]
+            .spacing(spacing)
+            .width(Fill);
         column![
             head,
             error,
@@ -6387,7 +6483,12 @@ impl App {
                 if prev {
                     list = list.push(line(p.line));
                 }
-                list = list.push(completed_task(p, i, self.group == Group::Course));
+                list = list.push(completed_task(
+                    p,
+                    i,
+                    self.group == Group::Course,
+                    self.classroom.status(i),
+                ));
                 continue;
             }
             let mut subtitle = match (self.preview, self.group == Group::Course) {
@@ -6398,11 +6499,12 @@ impl App {
                 (false, false) if i.course.is_empty() => i.site.name.to_owned(),
                 (false, false) => format!("{}, {}", i.site.name, i.course),
             };
-            if i.status != Status::Open {
+            let classroom_status = self.classroom.status(i);
+            if i.status != Status::Open || classroom_status == Some("Đã huỷ nộp") {
                 if !subtitle.is_empty() {
                     subtitle.push_str(", ");
                 }
-                subtitle.push_str(task_label(i).1)
+                subtitle.push_str(classroom_status.unwrap_or(task_label(i).1))
             }
             let overdue = i.due <= self.now;
             let row = self.timeline_row(
@@ -6644,7 +6746,13 @@ impl App {
         } else {
             first(self.calendar_date)
         };
-        let cell_height = if narrow { 34 } else { 46 };
+        let cell_height = if narrow {
+            34
+        } else if self.height < 680. {
+            38
+        } else {
+            46
+        };
         let mut grid = Column::new().width(Fill);
         if !narrow {
             // One line at >=1107px, two clean rows below so controls never clip at 1000px.
@@ -6780,11 +6888,15 @@ impl App {
         let mut grid = Column::new().width(Fill);
         let mut names = Row::new();
         for s in ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] {
-            names = names.push(
-                container(label(s, 12, p.muted))
-                    .center_x(Fill)
-                    .center_y(if weekly { 18 } else { 32 }),
-            );
+            names = names.push(container(label(s, 12, p.muted)).center_x(Fill).center_y(
+                if weekly {
+                    18
+                } else if self.height < 680. {
+                    24
+                } else {
+                    32
+                },
+            ));
         }
         grid = grid.push(names);
         let p = if matches!(self.change, Some(Change::Calendar(_))) {
@@ -6829,7 +6941,13 @@ impl App {
                     BOLD
                 });
                 let dots = planner::marks(p, lessons > 0, exams > 0, &due, google > 0);
-                let size = if narrow { 24 } else { 30 };
+                let size = if narrow {
+                    24
+                } else if self.height < 680. {
+                    26
+                } else {
+                    30
+                };
                 let circle =
                     container(num)
                         .center(size)
@@ -6992,9 +7110,18 @@ impl App {
                 .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
         ]
         .spacing(if short { 12 } else { 18 });
+        // A notice can use the Classroom root to identify its source even if
+        // Google returned no direct link for that assignment.
+        let link = if link == "https://classroom.google.com/" && personal_edit.is_none() {
+            ""
+        } else {
+            link
+        };
         if !link.is_empty() || submit.is_some() || personal_edit.is_some() {
             let name = if news::is_school_link(link) {
                 "Mở trên trang trường"
+            } else if link.starts_with("https://classroom.google.com/") {
+                "Mở trên Classroom"
             } else if personal_edit.is_some() {
                 "Mở liên kết"
             } else {
@@ -7055,6 +7182,7 @@ impl App {
     }
     fn dialog<'a>(&'a self, p: Colors, i: &'a Item) -> El<'a> {
         let (symbol, state) = task_label(i);
+        let state = self.classroom.status(i).unwrap_or(state);
         let overdue = i.due <= self.now && i.status != Status::Submitted;
         let course = row![
             icon(
@@ -7511,6 +7639,10 @@ mod tests {
     #[test]
     fn notice_labels_keep_titles_and_separate_sites() {
         assert_eq!(
+            notice_heading("Sắp đến hạn", "Classroom · Lab 1\nMôn học"),
+            ("Nhắc hạn nộp · Classroom".into(), "Lab 1")
+        );
+        assert_eq!(
             notice_heading(reminders::FORUM_NEW, "FIT · Seminar, nhóm 2\nMôn học"),
             ("Diễn đàn · FIT".into(), "Seminar, nhóm 2")
         );
@@ -7791,6 +7923,31 @@ mod tests {
         assert!(!app.items.iter().any(|i| app.matches(i, "")));
         let _ = app.update(Msg::Faculty(FACULTIES[0]));
         assert!(app.items.iter().any(|i| app.matches(i, "")));
+    }
+
+    #[test]
+    fn classroom_deadline_is_visible_even_with_courses_off() {
+        let mut app = many_items();
+        app.off = SITES.to_vec();
+        let mut item = app.items[0].clone();
+        item.site = agenda::CLASSROOM;
+        item.due = app.now + chrono::Duration::hours(1);
+        assert!(app.visible(&item));
+        assert!(!item.assignment());
+        assert!(!app.sites().contains(&item.site));
+    }
+
+    #[test]
+    fn stale_classroom_detail_closes_without_affecting_courses_detail() {
+        let mut app = many_items();
+        let courses_key = app.items[0].key();
+        app.detail = Some(courses_key);
+        app.clear_stale_classroom_detail();
+        assert_eq!(app.detail, Some(courses_key));
+
+        app.detail = Some((agenda::CLASSROOM, 999));
+        app.clear_stale_classroom_detail();
+        assert_eq!(app.detail, None);
     }
 
     #[test]

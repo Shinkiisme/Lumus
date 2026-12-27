@@ -248,7 +248,7 @@ fn forget_memory() {
 }
 
 fn sign_out_everywhere() -> Result<(), LumusError> {
-    let mut failed = false;
+    let mut failed = crate::classroom::disconnect().is_err();
     for site in SITES.into_iter().chain([crate::ui::gcal::ACCOUNT]) {
         failed |= crate::login::logout(site).is_err();
     }

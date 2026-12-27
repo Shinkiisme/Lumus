@@ -219,7 +219,7 @@ class AndroidHost(context: Context) : Host {
     override fun setWebCookieIf(url: String, header: String, expectedGen: ULong): Boolean =
         cookieAuthority.setIf(url, header, expectedGen)
 
-    override fun notify(title: String, body: String, link: String): Boolean {
+    override fun notify(title: String, body: String, link: String, classroom: Boolean): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -235,6 +235,7 @@ class AndroidHost(context: Context) : Host {
         )
         val notification = NotificationCompat.Builder(app, LumusApp.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
+            .addExtras(android.os.Bundle().apply { putBoolean(CLASSROOM_NOTICE, classroom) })
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

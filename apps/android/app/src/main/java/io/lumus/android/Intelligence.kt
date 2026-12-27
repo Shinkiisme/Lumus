@@ -115,7 +115,7 @@ private fun findSuggestions(ui: UiState): List<Suggestion> {
                 .map { Suggestion(it, notice = n) }
         }
     val fromItems = ui.agenda?.items.orEmpty().asSequence()
-        .filter { !it.quiz && it.status != DeadlineStatus.SUBMITTED && it.completionKey() !in ui.completed }
+        .filter { canSubmit(it.site, it.quiz) && it.status != DeadlineStatus.SUBMITTED && it.completionKey() !in ui.completed }
         .take(40).flatMap { d ->
             analyzeText(d.description.take(16000), "").filter { row ->
                 row.date.isNotEmpty() && (row.date != dayOf(d.due).toString() ||
@@ -322,7 +322,7 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
             Text(row.quote)
             if (linked != null) Muted("Đã gắn vào ${linked?.title}")
             else if (!ui.sample) {
-                val choices = ui.agenda?.items.orEmpty().filterNot { it.quiz || it.status == DeadlineStatus.SUBMITTED }
+                val choices = ui.agenda?.items.orEmpty().filterNot { !canSubmit(it.site, it.quiz) || it.status == DeadlineStatus.SUBMITTED }
                 if (choices.isEmpty()) Muted("Chưa có bài để gắn yêu cầu.")
                 else LButton(if (picking) "Huỷ chọn" else "Gắn yêu cầu vào bài…", { picking = !picking }, kind = Kind.Tint)
                 if (picking && !busy) choices.forEach { d ->
@@ -431,7 +431,7 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
             if (!plan.matchesCourse(d.course)) continue
             val state = ui.answerKind(d)
             val title = (if (d.hasGroupMarker()) "Bài nhóm · " else "") + "${d.title} · ${d.course}"
-            val description = if (kind == "requirements" && !ui.sample && d.site != PERSONAL)
+            val description = if (kind == "requirements" && !ui.sample && canSubmit(d.site, d.quiz))
                 (attachedRequirements(d.site, d.id) + d.description).joinToString("\n") else d.description
             val detail = dueText(d.due) + "  " + (if (state == "done") "Đã đánh dấu xong" else statusNote(d) ?: statusText(d.status))
             val record = if (state == "done" && d.site == PERSONAL) "personal_done" else state

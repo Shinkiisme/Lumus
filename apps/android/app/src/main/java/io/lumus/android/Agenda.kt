@@ -91,6 +91,9 @@ fun sections(items: List<Deadline>, now: Long, zone: ZoneId = ZoneId.systemDefau
 }
 
 const val PERSONAL = "personal"
+const val CLASSROOM = "classroom"
+internal fun canSubmit(site: String, quiz: Boolean) = !quiz && site != PERSONAL && site != CLASSROOM
+
 private val typedDue = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")
 
 /** When a personal task is due, as typed (hh:mm dd/mm/yyyy), or null when it does not parse. */
@@ -178,7 +181,7 @@ fun longDay(d: LocalDate): String = "${weekdays.getValue(d.dayOfWeek)}, ${d.dayO
 
 /** The next few items of one site whose submission state has not been asked yet. */
 fun unchecked(items: List<Deadline>, now: Long, limit: Int = 4): Map<String, List<Deadline>> =
-    items.filter { it.status == DeadlineStatus.PENDING && it.due > now }
+    items.filter { it.site != CLASSROOM && it.status == DeadlineStatus.PENDING && it.due > now }
         .sortedBy { it.due }
         .groupBy { it.site }
         .mapValues { (_, list) -> list.take(limit) }

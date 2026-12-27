@@ -8,6 +8,8 @@ mod agenda;
 #[allow(dead_code, unused_imports)]
 #[path = "../../../desktop/src/alerts.rs"]
 mod alerts;
+#[path = "../../../desktop/src/classroom.rs"]
+mod classroom;
 #[allow(dead_code, unused_imports)]
 #[path = "../../../desktop/src/login.rs"]
 mod login;
@@ -29,6 +31,8 @@ mod submission;
 use shared::*;
 
 mod account;
+mod classroom_api;
+pub use classroom_api::*;
 #[path = "../../../desktop/src/decisions.rs"]
 mod decisions;
 #[path = "../../../desktop/src/intelligence.rs"]

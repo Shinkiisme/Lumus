@@ -2,6 +2,7 @@
 
 mod agenda;
 mod alerts;
+mod classroom;
 mod decisions;
 mod icons;
 mod intelligence;

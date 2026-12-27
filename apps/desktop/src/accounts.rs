@@ -126,6 +126,7 @@ fn purge_inner(choice: Choice) -> Result<()> {
     if !matches!(choice, Choice::Site(_)) {
         // The calendar on Google stays; only this computer forgets the sign-in.
         failed |= gcal::forget().is_err();
+        failed |= gcal::classroom::disconnect().is_err();
         clear(config.join("exam-choices.json"))?;
         crate::mcp::Permissions::default().save()?;
         clear(data.join("fitnhom-groups.json"))?;
@@ -329,10 +330,10 @@ impl Panel {
         } else if let Some(c) = self.choice {
             let detail = match c {
                 Choice::Clear => {
-                    "Xoá tất cả phiên Courses, phiên Portal, liên kết Google Calendar, tài liệu đã tải, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu, quyền AI và tuỳ chỉnh đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
+                    "Xoá tất cả phiên Courses, phiên Portal, liên kết Google Calendar và Classroom, tài liệu đã tải, việc cá nhân, dữ liệu học tập, thông báo, tin đã lưu, quyền AI và tuỳ chỉnh đồng bộ trên máy. Không gỡ ứng dụng. Không thể hoàn tác."
                 }
                 Choice::All => {
-                    "Xoá mọi phiên Courses, phiên Portal, liên kết Google Calendar, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
+                    "Xoá mọi phiên Courses, phiên Portal, liên kết Google Calendar và Classroom, dữ liệu bài tập, lịch thi, lựa chọn ca thi và thông báo liên quan. Tắt kết nối AI. Giữ tài liệu đã tải, việc cá nhân và tin trường."
                 }
                 Choice::Site(_) => {
                     "Xoá phiên đã chọn và thông báo liên quan. Dữ liệu bài tập và lịch thi dùng chung sẽ được tải lại từ các trang còn kết nối khi bạn mở lại Lumus."

@@ -83,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,7 +139,7 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     // Resize the viewport itself so even the last field can scroll above the keyboard.
     Box(Modifier.fillMaxSize().imePadding()) {
         if (shouldMountContent) {
-            AppContent(ui, model)
+            CompositionLocalProvider(LocalClassroom provides ui.classroom) { AppContent(ui, model) }
             ui.submit?.let { SubmitSheet(it, model) }
             if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
                 PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
@@ -602,14 +603,14 @@ fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
                 Text(if (d.quiz) "Đóng bài kiểm tra" else "Hạn nộp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(dueText(d.due), style = MaterialTheme.typography.titleMedium)
                 nightNote(d.due)?.let { Muted(it) }
-                StatusLabel(d)
+                StatusLabel(d, LocalClassroom.current)
             }
         }
-        if (d.page.isNotEmpty()) {
-            LButton("Mở trên Courses", { openLink(context, d.page) }, Modifier.fillMaxWidth(), leading = icon("open"))
+        if (hasDirectLink(d.page)) {
+            LButton(if (d.site == CLASSROOM) "Mở trên Classroom" else "Mở trên Courses", { openLink(context, d.page) }, Modifier.fillMaxWidth(), leading = icon("open"))
         }
-        if (!d.quiz) Requirements(d, model.ui.value.sample)
-        SubmitEntry(d, model, primary = d.page.isEmpty())
+        if (canSubmit(d.site, d.quiz)) Requirements(d, model.ui.value.sample)
+        SubmitEntry(d, model, primary = !hasDirectLink(d.page))
         val description = remember(d) { detailDescription(d) }
         if (description.isNotBlank()) {
             ArticleText(description, d.anchors)
@@ -692,9 +693,15 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                 }, Modifier.fillMaxWidth(), kind = Kind.Tint)
             }
         }
-        if (n.link.startsWith("https://") || n.link.startsWith("http://")) {
+        if ((n.link.startsWith("https://") || n.link.startsWith("http://")) && hasDirectLink(n.link)) {
             item("source") {
-                LButton("Mở nguồn", { openLink(context, n.link) }, Modifier.fillMaxWidth(), kind = Kind.Tint, leading = icon("open"))
+                LButton(
+                    if (n.link.startsWith("https://classroom.google.com/")) "Mở trên Classroom" else "Mở nguồn",
+                    { openLink(context, n.link) },
+                    Modifier.fillMaxWidth(),
+                    kind = Kind.Tint,
+                    leading = icon("open"),
+                )
             }
         }
         item("actions") {
@@ -776,6 +783,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
         }
         GoogleSettings(ui, model, Modifier.tourSpot(TourSpot.GOOGLE))
+        if (!ui.sample && ui.studies?.ready == true) ClassroomSettings(ui, model)
         SectionHeader("Portal")
         val ctda = ui.portal?.ctda == true
         val context = LocalContext.current

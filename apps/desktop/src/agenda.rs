@@ -45,7 +45,7 @@ impl Item {
         self.id & QUIZ != 0
     }
     pub fn assignment(&self) -> bool {
-        !self.quiz() && self.site != PERSONAL
+        !self.quiz() && self.site != PERSONAL && self.site != CLASSROOM
     }
 
     pub fn key(&self) -> (Site, u64) {
@@ -56,7 +56,14 @@ impl Item {
     }
 }
 
-// The last synced list, kept so that the window has something to show while it syncs again.
+// Classroom and personal items are projected from their own stores.
+pub const CLASSROOM: Site = Site {
+    key: "classroom",
+    name: "Classroom",
+    url: "https://classroom.google.com",
+    scheme: "",
+};
+
 pub const PERSONAL: Site = Site {
     key: "personal",
     name: "Cá nhân",
@@ -88,7 +95,7 @@ const STATUSES: [Status; 5] = [
 pub fn pack(synced: NaiveDateTime, items: &[Item]) -> Vec<u8> {
     let rows: Vec<Row> = items
         .iter()
-        .filter(|i| i.site != PERSONAL)
+        .filter(|i| i.site != PERSONAL && i.site != CLASSROOM)
         .map(|i| {
             Row(
                 i.site.key.into(),
@@ -579,13 +586,30 @@ pub(crate) fn completed() -> Result<Completed> {
 }
 
 pub(crate) fn set_completed(key: String, done: bool) -> Result<Completed> {
+    edit_completed(|keys| {
+        if done {
+            keys.insert(key)
+        } else {
+            keys.remove(&key)
+        }
+    })
+}
+
+pub(crate) fn clear_classroom_completed() -> Result<()> {
+    edit_completed(|keys| {
+        let count = keys.len();
+        keys.retain(|key| !key.starts_with("d:classroom:"));
+        keys.len() != count
+    })
+    .map(|_| ())
+}
+
+fn edit_completed(change: impl FnOnce(&mut Completed) -> bool) -> Result<Completed> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut keys = completed()?;
-    if done {
-        keys.insert(key);
-    } else {
-        keys.remove(&key);
+    if !change(&mut keys) {
+        return Ok(keys);
     }
     let dir = crate::platform::data_dir();
     std::fs::create_dir_all(&dir).map_err(|_| "Không lưu được danh sách đã xong.")?;

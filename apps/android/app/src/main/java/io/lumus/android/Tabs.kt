@@ -174,7 +174,8 @@ fun openDeadline(model: LumusModel, d: Deadline) {
 }
 
 /** The state worth a glance after a deadline's course; an open Moodle item says nothing. */
-fun statusNote(d: Deadline): String? = when {
+fun statusNote(d: Deadline, classroom: ClassroomData? = null): String? = when {
+    d.site == CLASSROOM -> "Classroom · " + (classroom?.status?.get(d.id) ?: statusText(d.status))
     d.site == PERSONAL -> if (d.status == DeadlineStatus.SUBMITTED) "Đã xong" else "Việc cá nhân"
     d.quiz -> listOfNotNull("Bài kiểm tra", statusText(d.status).takeIf { d.status != DeadlineStatus.OPEN }).joinToString(", ")
     d.status == DeadlineStatus.OPEN -> null
@@ -205,6 +206,7 @@ private fun CompletedTask(d: Deadline, manual: Boolean, model: LumusModel, date:
     val state = when {
         personal -> "Việc cá nhân"
         manual -> "Bạn đã đánh dấu"
+        d.site == CLASSROOM -> statusNote(d, LocalClassroom.current)
         else -> "Đã nộp trên Courses"
     }
     val details = listOfNotNull(date, clockText(d.due), d.course.takeIf { !personal && it.isNotBlank() }, state)
@@ -240,7 +242,7 @@ fun DeadlineRow(
         time = clockText(d.due),
         above = above,
         title = d.title,
-        subtitle = listOfNotNull(d.course.takeIf { showCourse && it.isNotEmpty() }, statusNote(d).takeUnless { done }).joinToString(", "),
+        subtitle = listOfNotNull(d.course.takeIf { showCourse && it.isNotEmpty() }, statusNote(d, LocalClassroom.current).takeUnless { done }).joinToString(", "),
         note = nightNote(d.due),
         remain = remain,
         urgent = d.due <= now,
@@ -376,7 +378,7 @@ private fun TodayDeadlineCardRow(d: Deadline, model: LumusModel, now: Long, acti
             else -> colors.onSurface
         },
         title = d.title,
-        subtitle = listOfNotNull(course, statusNote(d).takeUnless { personal }, nightNote(d.due)).filter { it.isNotBlank() }.joinToString(" · "),
+        subtitle = listOfNotNull(course, statusNote(d, LocalClassroom.current).takeUnless { personal }, nightNote(d.due)).filter { it.isNotBlank() }.joinToString(" · "),
         remain = todayRemaining(d, now),
         pill = when {
             overdue -> lumus.urgent
@@ -445,7 +447,7 @@ fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val ended = (lessonsOn(today) + lessonsOn(tomorrow)).filter { it.completionKey() in ui.completed }
     val free = dueToday.isEmpty() && examsToday.isEmpty() && lessonsToday.isEmpty()
     val showLessonsTomorrow = showTomorrowLessons(lessonsToday.isEmpty(), lessonsTomorrow.isNotEmpty())
-    PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh(); model.loadExams(false) }, modifier = modifier) {
+    PullToRefreshBox(isRefreshing = ui.loading || ui.classroomBusy, onRefresh = { model.refresh(); model.loadExams(false) }, modifier = modifier) {
         FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             item(key = "date") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -621,11 +623,14 @@ fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
     val next = flat.firstOrNull { it.due > now && it.status != DeadlineStatus.SUBMITTED }
     val today = LocalDate.now()
-    PullToRefreshBox(isRefreshing = ui.loading, onRefresh = { model.refresh() }, modifier = modifier) {
+    PullToRefreshBox(isRefreshing = ui.loading || ui.classroomBusy, onRefresh = { model.refresh() }, modifier = modifier) {
         FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             ui.agenda?.let { a ->
                 item(key = "summary") {
-                    if (a.synced > 0) Summary(syncText(a.synced, now))
+                    val courses = ui.sites.any { it.signedIn && it.enabled }
+                    if (a.synced > 0 && courses) Summary(syncText(a.synced, now))
+                    if (ui.classroom.at > 0) Summary("Classroom · " + syncText(ui.classroom.at, now))
+                    if (ui.classroom.error.isNotBlank()) Banner(ui.classroom.error)
                     if (a.quizMissing) Banner("Một số bài kiểm tra chưa tải được.")
                 }
             }
@@ -1114,7 +1119,7 @@ private fun NewsRow(post: NewsPost, featured: Boolean, showTopic: Boolean, model
 }
 
 @Composable
-fun StatusLabel(d: Deadline) {
+fun StatusLabel(d: Deadline, classroom: ClassroomData) {
     val pill = when (d.status) {
         DeadlineStatus.SUBMITTED -> lumus.submitted
         DeadlineStatus.UNKNOWN -> lumus.urgent
@@ -1122,6 +1127,7 @@ fun StatusLabel(d: Deadline) {
     }
     val text = when {
         d.site == PERSONAL -> if (d.status == DeadlineStatus.SUBMITTED) "Đã xong" else "Việc cá nhân"
+        d.site == CLASSROOM -> classroom.status[d.id] ?: statusText(d.status)
         d.quiz -> "Bài kiểm tra, " + statusText(d.status)
         else -> statusText(d.status)
     }

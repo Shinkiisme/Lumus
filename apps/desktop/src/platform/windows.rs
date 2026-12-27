@@ -337,6 +337,9 @@ pub fn forget() -> Vec<String> {
             errors.push(format!("Không xoá được đăng nhập {}.", site.name));
         }
     }
+    if clear_web(crate::agenda::CLASSROOM).is_err() {
+        errors.push("Không xoá được đăng nhập Google Classroom.".into());
+    }
     if logout(crate::ui::gcal::ACCOUNT).is_err() {
         errors.push("Không xoá được đăng nhập Google Calendar.".into());
     }

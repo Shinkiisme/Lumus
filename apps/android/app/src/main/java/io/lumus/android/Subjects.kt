@@ -136,9 +136,9 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     val list = ui.subjects
     val current = list?.current.orEmpty()
-    val counts = remember(list) {
+    val counts = remember(list, ui.classroom) {
         list?.subjects.orEmpty().groupingBy { it.term }.eachCount().toMutableMap().apply {
-            putIfAbsent(current, 0)
+            this[current] = getOrDefault(current, 0) + ui.classroom.classes.count { it.follow }
         }
     }
     val term = ui.subjectTerm?.takeIf { it in counts } ?: current
@@ -148,13 +148,22 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             it.term == term && (query.isEmpty() || query in searchKey("${it.name} ${it.short} ${it.listCode}"))
         }
     }
-    PullToRefreshBox(isRefreshing = ui.subjectsLoading, onRefresh = { model.loadSubjects(true) }, modifier = modifier) {
+    val classes = remember(ui.classroom, query, term, current) {
+        ui.classroom.classes.filter { c ->
+            c.follow && term == current && (query.isEmpty() || query in searchKey(c.name) ||
+                c.work.any { query in searchKey(it.title) })
+        }
+    }
+    PullToRefreshBox(isRefreshing = ui.subjectsLoading || ui.classroomBusy, onRefresh = {
+        model.loadSubjects(true)
+        model.refreshClassroom()
+    }, modifier = modifier) {
         FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Keep the first key stable while the cached catalog is loading.
             item(key = "terms") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (list != null && list.subjects.isNotEmpty()) {
-                        TermPicker(term, current, counts, shown.size, model::chooseTerm)
+                        TermPicker(term, current, counts, shown.size + classes.size, model::chooseTerm)
                     }
                     LButton(
                         if (ui.pdfLoading) "Đang mở…" else "Chương trình đào tạo",
@@ -177,9 +186,12 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
             items(list?.errors.orEmpty(), key = { "err-$it" }) { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (list != null && shown.isEmpty() && !ui.subjectsLoading) {
+            if (classes.isNotEmpty()) item(key = "classroom") { ClassroomSubjects(classes) }
+            if (list != null && shown.isEmpty() && classes.isEmpty() && !ui.subjectsLoading) {
                 item(key = "empty") {
-                    Empty("book", subjectsEmptyText(ui.sites, query.isNotEmpty()))
+                    Empty("book", if (ui.classroom.email.isNotEmpty() && query.isBlank() && list.subjects.isEmpty())
+                            "Chưa theo dõi lớp nào. Chọn lớp trong Cài đặt → Google Classroom."
+                        else subjectsEmptyText(ui.sites, query.isNotEmpty()))
                 }
             }
             if (shown.isNotEmpty()) item(key = "subjects") {

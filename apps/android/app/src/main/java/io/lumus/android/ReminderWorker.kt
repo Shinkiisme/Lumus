@@ -16,6 +16,8 @@ import uniffi.lumus_core.runReminders
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val alarm = inputData.getBoolean("alarm", false)
+        // Exact alarms use the latest saved work. A slow OAuth refresh must not delay them.
+        if (!alarm) runCatching { syncClassroomAccount(applicationContext, force = false) }
         try {
             if (alarm) runAlarmReminders() else runReminders()
         } catch (e: LumusException) {

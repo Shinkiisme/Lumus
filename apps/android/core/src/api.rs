@@ -512,7 +512,7 @@ fn visible(items: Vec<Item>) -> Vec<Deadline> {
 // Notification links can still open older items without transferring the full archive.
 #[uniffi::export]
 pub fn cached_deadline(link: String) -> Option<Deadline> {
-    let (_, items) = agenda::unpack(&fs::read(cache_path()).ok()?)?;
+    let (_, items) = cached_items()?;
     items
         .into_iter()
         .find(|i| i.page == link && !link.is_empty())
@@ -673,6 +673,7 @@ pub fn deadlines() -> Result<Deadlines> {
         let _ = fs::create_dir_all(&dir);
         let _ = crate::reminders::save(&cache_path(), &agenda::pack(now, &items));
     }
+    crate::classroom::merge(&mut items);
     Ok(Deadlines {
         synced: unix(now),
         items: visible(items),
@@ -682,11 +683,28 @@ pub fn deadlines() -> Result<Deadlines> {
     })
 }
 
+// Only project Classroom rows on read. The Moodle cache also feeds Google Calendar.
+fn cached_items() -> Option<(i64, Vec<Item>)> {
+    let cached = fs::read(cache_path()).ok().and_then(|b| agenda::unpack(&b));
+    let (synced, mut items) = match cached {
+        Some((when, rows)) => (unix(when), rows),
+        None => {
+            let data = crate::classroom::data().ok()?;
+            if data.email.is_empty() {
+                return None;
+            }
+            (data.at, vec![])
+        }
+    };
+    crate::classroom::merge(&mut items);
+    Some((synced, items))
+}
+
 #[uniffi::export]
 pub fn cached_deadlines() -> Option<Deadlines> {
-    let (synced, items) = agenda::unpack(&fs::read(cache_path()).ok()?)?;
+    let (synced, items) = cached_items()?;
     Some(Deadlines {
-        synced: unix(synced),
+        synced,
         items: visible(items),
         failures: vec![],
         quiz_missing: false,
@@ -856,7 +874,7 @@ mod tests {
             self.cookies.lock().unwrap().insert(url, header);
             true
         }
-        fn notify(&self, _: String, _: String, _: String) -> bool {
+        fn notify(&self, _: String, _: String, _: String, _: bool) -> bool {
             true
         }
         fn download_progress(&self, _: String, _: u32, _: u64, _: u64) {}
@@ -882,6 +900,67 @@ mod tests {
         assert_eq!(parts[0].url, None);
         assert_eq!(parts[1].url.as_deref(), Some("https://example.org/1"));
         assert_eq!(parts[2].url.as_deref(), Some("https://example.org/2"));
+    }
+
+    // Run inside the one test that owns the process-wide Android host.
+    fn classroom_without_moodle_cache() {
+        use crate::classroom_api::*;
+        use serde_json::json;
+        let dir = platform::data_dir();
+        let now = Local::now().timestamp();
+        let link = "https://classroom.google.com/c/9/a/5";
+        let work = |id: u32, due: Option<i64>| {
+            json!({
+                "id":id.to_string(), "title":"Lab", "created":now, "due":due,
+                "state":"CREATED", "link":link
+            })
+        };
+        let mut snapshot = json!({
+            "subject":"student", "email":"test@example.invalid", "at":now, "error":"", "modes":{},
+            "classes":[{"id":"9","name":"Math","section":"","created":now,"archived":false,
+                "work":[work(1,None),work(2,None),work(3,None),work(4,None)]}]
+        });
+        let save = |data: &serde_json::Value| {
+            fs::write(dir.join("classroom.json"), data.to_string()).unwrap()
+        };
+        save(&snapshot);
+        let data: serde_json::Value = serde_json::from_str(&classroom_data().unwrap()).unwrap();
+        assert_eq!(data["classes"][0]["work"].as_array().unwrap().len(), 4);
+        assert!(cached_deadlines().unwrap().items.is_empty());
+        let due = now + 26 * 3600;
+        snapshot["classes"][0]["work"][0] = work(1, Some(due));
+        save(&snapshot);
+        let list = cached_deadlines().unwrap().items;
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].site, "classroom");
+        assert_eq!(cached_deadline(link.into()).unwrap().id, list[0].id);
+        assert_eq!(
+            crate::ui::personal::mobile::next_reminder_at(now),
+            Some(due - 24 * 3600)
+        );
+        classroom_mode("9".into(), "off".into()).unwrap();
+        assert!(cached_deadlines().unwrap().items.is_empty());
+        classroom_mode("9".into(), "follow".into()).unwrap();
+        classroom_fail("offline".into());
+        assert_eq!(cached_deadlines().unwrap().items.len(), 1);
+        assert!(!cache_path().exists());
+        let key = format!("d:classroom:{}", list[0].id);
+        set_completed(key.clone(), true).unwrap();
+        let notes = json!([
+            [now, "N", "Classroom · Lab", link, ""],
+            [now, "N", "Other", link, ""]
+        ]);
+        for name in ["notices.json", "pinned.json"] {
+            fs::write(dir.join(name), notes.to_string()).unwrap();
+        }
+        classroom_disconnect().unwrap();
+        assert!(cached_deadlines().is_none());
+        assert!(!completed_keys().unwrap().contains(&key));
+        for name in ["notices.json", "pinned.json"] {
+            let kept = crate::reminders::try_read_notices(&dir.join(name)).unwrap();
+            assert_eq!(kept.len(), 1);
+            assert_eq!(kept[0].2, "Other");
+        }
     }
 
     #[test]
@@ -1210,6 +1289,7 @@ mod tests {
         set_site_enabled("hcmus".into(), true).unwrap();
         invalidate_agenda();
         assert!(cached_deadlines().is_none());
+        classroom_without_moodle_cache();
         let early_morning =
             NaiveDateTime::parse_from_str("2026-12-17 01:30", "%Y-%m-%d %H:%M").unwrap();
         let make = |id: u64, status: Status| Item {

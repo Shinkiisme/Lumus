@@ -145,9 +145,12 @@ impl App {
         for i in finished {
             count += 1;
             if self.show_done {
-                done.entry(i.due.date())
-                    .or_default()
-                    .push(completed_task(colors, i, false));
+                done.entry(i.due.date()).or_default().push(completed_task(
+                    colors,
+                    i,
+                    false,
+                    self.classroom.status(i),
+                ));
             }
         }
         let lessons: Vec<_> = today_slots
@@ -275,13 +278,16 @@ impl App {
         if self.width < 940. {
             page = page.push(space().height(6)).push(self.assignment_sync(p));
         }
-        if SITES.into_iter().any(|site| self.waiting(site)) {
+        if !self.classroom.connected() && SITES.into_iter().any(|site| self.waiting(site)) {
             page = page.push(space().height(12)).push(
                 Row::with_children(self.connect_buttons(p))
                     .spacing(8)
                     .wrap(),
             );
-        } else if !self.preview && !SITES.iter().any(|s| self.uses(*s)) {
+        } else if !self.preview
+            && !self.classroom.connected()
+            && !SITES.iter().any(|s| self.uses(*s))
+        {
             page = page.push(space().height(12)).push(self.state_block(
                 p,
                 "refresh",
@@ -313,7 +319,14 @@ impl App {
                 .iter()
                 .enumerate()
                 .map(|(n, i)| {
-                    today_task_row(colors.fade(next_alpha()), i, now, n == plan.late, false)
+                    today_task_row(
+                        colors.fade(next_alpha()),
+                        i,
+                        self.classroom.status(i),
+                        now,
+                        n == plan.late,
+                        false,
+                    )
                 })
                 .collect();
             page = page
@@ -537,7 +550,16 @@ impl App {
                 .tomorrow
                 .iter()
                 .take(TOMORROW_ROWS)
-                .map(|i| today_task_row(colors.fade(next_alpha()), i, now, false, false))
+                .map(|i| {
+                    today_task_row(
+                        colors.fade(next_alpha()),
+                        i,
+                        self.classroom.status(i),
+                        now,
+                        false,
+                        false,
+                    )
+                })
                 .collect();
             page = page.push(subgroup(group)).push(p.settings_group(rows));
             if plan.tomorrow.len() > TOMORROW_ROWS {
@@ -564,7 +586,16 @@ impl App {
             .find_map(|d| self.exams_on(d).into_iter().next());
         let mut rows: Vec<_> = ahead
             .iter()
-            .map(|i| today_task_row(colors.fade(next_alpha()), i, now, false, true))
+            .map(|i| {
+                today_task_row(
+                    colors.fade(next_alpha()),
+                    i,
+                    self.classroom.status(i),
+                    now,
+                    false,
+                    true,
+                )
+            })
             .collect();
         if let Some(exam) = exam {
             let pos = ahead.partition_point(|i| i.due <= exam.0);
@@ -712,6 +743,7 @@ fn danger_pill(p: Colors, text: String) -> El<'static> {
 fn today_task_row<'a>(
     p: Colors,
     i: &'a Item,
+    classroom_status: Option<&str>,
     now: NaiveDateTime,
     active: bool,
     show_date: bool,
@@ -741,7 +773,14 @@ fn today_task_row<'a>(
     let night = night_note(i.due);
     let details = [
         course,
-        if i.status != Status::Open {
+        if i.site == agenda::CLASSROOM {
+            "Classroom"
+        } else {
+            ""
+        },
+        if let Some(status) = classroom_status {
+            status
+        } else if i.status != Status::Open {
             i.status.label().1
         } else {
             ""

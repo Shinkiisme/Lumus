@@ -930,7 +930,10 @@ impl App {
                 state.reset();
                 let task = self.load_subjects(true);
                 self.subjects.term = term;
-                return task;
+                return Task::batch([
+                    task,
+                    self.update(Msg::Classroom(gcal::classroom::Action::Sync)),
+                ]);
             }
             Loaded(g, online, r) if state.generation == g => {
                 state.loading = false;
@@ -1851,12 +1854,19 @@ impl App {
                 if state.error { p.danger } else { p.muted },
             ));
         }
+        let query = normalize(&self.query);
+        let classroom = (state.term == Some(current))
+            .then(|| self.classroom.subjects(p, &query))
+            .flatten();
+        let has_classroom = classroom.is_some();
+        if let Some(classes) = classroom {
+            body = body.push(classes);
+        }
         if state.loading {
             return body.push(label("Đang lấy danh sách môn từ Courses…", 14, p.muted));
         }
         let reveal = self.transition(Change::SubjectList);
         let p = p.fade(0.6 + 0.4 * reveal);
-        let query = normalize(&self.query);
         let mut rows = Vec::new();
         for (i, s) in state.data.subjects.iter().enumerate() {
             let c = &s.course;
@@ -1898,6 +1908,9 @@ impl App {
                 .width(Fill)
                 .into(),
             );
+        }
+        if rows.is_empty() && has_classroom {
+            return body;
         }
         if rows.is_empty() {
             let (symbol, title, desc, action) = if !query.is_empty() {

@@ -67,6 +67,10 @@ import uniffi.lumus_core.alertPreset
 import uniffi.lumus_core.alertSettings
 import uniffi.lumus_core.beginLogin
 import uniffi.lumus_core.cachedDeadlines
+import uniffi.lumus_core.classroomData
+import uniffi.lumus_core.classroomDisconnect
+import uniffi.lumus_core.classroomMode as coreClassroomMode
+import uniffi.lumus_core.classroomSync
 import uniffi.lumus_core.deadlines
 import uniffi.lumus_core.examChoose
 import uniffi.lumus_core.examReset
@@ -170,6 +174,9 @@ data class UiState(
     val sites: List<SiteInfo> = emptyList(),
     val connectingSites: Set<String> = emptySet(),
     val agenda: Deadlines? = null,
+    val classroom: ClassroomData = ClassroomData(),
+    val classroomBusy: Boolean = false,
+    val classroomError: String = "",
     val google: GoogleData = GoogleData(),
     val googleBusy: Boolean = false,
     val googleError: String = "",
@@ -238,6 +245,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private var subjectJob: Job? = null
     private var refreshJob: Job? = null
     private var examJob: Job? = null
+    private var classroomJob: Job? = null
+    private var classroomRevision = 0L
     private var googleJob: Job? = null
     private var downloadJob: Job? = null
     private var changesJob: Job? = null
@@ -290,7 +299,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                             state.update {
                                 it.copy(
                                     sites = list,
-                                    agenda = display,
+                                    agenda = display.withClassroom(it.agenda),
                                     loading = false,
                                     subjects = null,
                                     subject = null,
@@ -331,6 +340,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             loadNotices()
             readGoogle()
             if (s.ready) {
+                readClassroom()
                 if (opening == null && state.value.screen == Screen.Home && !tabChosen) selectTab(app.lastTab)
                 refresh()
                 loadExams(false)
@@ -452,6 +462,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             back.clear()
             state.update { it.copy(studies = s, screen = if (s.ready) Screen.Home else Screen.Setup, navDepth = 0, exams = null, news = null) }
             if (s.ready) {
+                readClassroom()
                 reloadProfile()
                 syncChanges()
             } else {
@@ -470,7 +481,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         catalogJob?.cancel()
         subjectJob?.cancel()
         state.update {
-            it.copy(agenda = null, subjects = null, subject = null, subjectTerm = null,
+            val kept = it.agenda?.takeIf { _ -> it.classroom.email.isNotBlank() }?.onlyClassroom()
+            it.copy(agenda = kept, subjects = null, subject = null, subjectTerm = null,
                 portal = null, lessonsAhead = emptyList(), week = emptyList(),
                 subjectsLoading = false, exams = null, news = null, newsLoading = false, newsLoadingMore = false)
         }
@@ -482,6 +494,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun refresh(keepMessage: String? = null) {
         if (sampling) return
+        refreshClassroom()
         if (refreshJob?.isActive == true) return
         val gen = sessionGen
         refreshJob = viewModelScope.launch { refreshAgenda(gen, keepMessage) }
@@ -495,8 +508,11 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             state.update { it.copy(sites = list) }
             loadPersonal()
             loadLessons()
+            if (gen != sessionGen) return
             if (list.none { it.enabled && it.signedIn }) {
-                if (gen == sessionGen) state.update { it.copy(loading = false, agenda = null) }
+                state.update { s -> s.copy(loading = false,
+                    agenda = s.agenda?.takeIf { s.classroom.email.isNotBlank() }?.onlyClassroom()) }
+                reopen()
                 return
             }
             val startedStatus = app.loginSync.currentStatusSeq()
@@ -513,7 +529,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 startedStatus,
                 app.loginSync.submittedSnapshot(),
             )
-            state.update { it.copy(agenda = display, loading = false, message = failed.ifEmpty { keepMessage }) }
+            state.update { it.copy(agenda = display.withClassroom(it.agenda), loading = false, message = failed.ifEmpty { keepMessage }) }
             reopen()
             io { ReminderAlarm.schedule(getApplication()) }
             checkStatuses(loaded, gen)
@@ -608,6 +624,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             downloadJob, loginJob, submitJob,
         ).forEach { it?.cancel() }
         if (includeGoogleAndPersonal) {
+            classroomRevision++
+            classroomJob?.cancel()
+            state.update { it.copy(classroomBusy = false) }
             listOf(calendarJob, googleJob, changesJob, remindJob).forEach { it?.cancel() }
         }
         closeSubmit(force = true)
@@ -633,6 +652,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 ReminderAlarm.schedule(app)
             }
             loadNotices()
+            clearClassroomScreens()
+            state.update { it.copy(classroom = ClassroomData(), classroomError = "") }
             reloadProfile()
             readGoogle()
             null
@@ -759,7 +780,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     fun openSubmit(d: Deadline) {
-        if (blocked()) return
+        if (blocked() || !canSubmit(d.site, d.quiz)) return
         val gen = sessionGen
         submitJob?.cancel()
         ioSubmitReset()
@@ -1023,6 +1044,92 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         replaceScreen(Screen.Detail(item))
     }
 
+    private fun clearClassroomScreens() {
+        fun belongs(screen: Screen) = (screen is Screen.Detail && screen.item.site == CLASSROOM) ||
+            (screen is Screen.Reader && screen.notice.fromClassroom())
+        back.removeAll(::belongs)
+        if (belongs(state.value.screen)) goBack()
+        if (opening?.startsWith("https://classroom.google.com/") == true) opening = null
+        state.update { s -> s.copy(navDepth = back.size,
+            completed = s.completed.filterNotTo(mutableSetOf()) { it.startsWith("d:$CLASSROOM:") },
+            agenda = s.agenda?.withClassroom(null)) }
+    }
+
+    private suspend fun readClassroom() {
+        val revision = classroomRevision
+        val gen = sessionGen
+        val data = try {
+            io { parseClassroom(classroomData()) to cachedDeadlines() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (revision == classroomRevision && gen == sessionGen && !sampling)
+                state.update { it.copy(classroomError = "Không đọc được dữ liệu Classroom trên máy.") }
+            return
+        }
+        if (revision != classroomRevision || gen != sessionGen || sampling) return
+        val (classes, cached) = data
+        state.update { s ->
+            val hasCourses = if (s.sites.isEmpty()) null else s.sites.any { it.enabled && it.signedIn }
+            val agenda = mergeClassroomAgenda(s.agenda, cached, hasCourses, classes.email.isNotBlank())
+            s.copy(classroom = classes, agenda = agenda)
+        }
+        reopen()
+    }
+
+    private fun classroomAction(disconnect: Boolean = false, action: () -> Unit) {
+        if (sampling || startingSample || state.value.studies?.ready != true) return
+        if (classroomJob?.isActive == true && !disconnect) return
+        val revision = ++classroomRevision
+        if (disconnect) classroomJob?.cancel()
+        val gen = sessionGen
+        state.update { it.copy(classroomBusy = true, classroomError = "") }
+        classroomJob = viewModelScope.launch {
+            try {
+                io { action() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val error = (e as? LumusException)?.message ?: "Không cập nhật được Classroom."
+                if (revision == classroomRevision && gen == sessionGen && !sampling)
+                    state.update { it.copy(classroomError = error) }
+            } finally {
+                if (revision == classroomRevision && !sampling) {
+                    readClassroom()
+                    if (disconnect && state.value.classroom.email.isBlank()) {
+                        clearClassroomScreens()
+                        loadNotices()
+                    }
+                    if (revision == classroomRevision) state.update { it.copy(classroomBusy = false) }
+                    io { ReminderAlarm.schedule(app) }
+                }
+            }
+        }
+    }
+
+    fun connectClassroom(token: String) {
+        if (state.value.screen == Screen.Settings) classroomAction { classroomSync(token, true) }
+    }
+
+    fun refreshClassroom() {
+        if (state.value.classroom.email.isNotBlank())
+            classroomAction { syncClassroomAccount(app, force = true) }
+    }
+
+    fun classroomMode(id: String, mode: String) = classroomAction { coreClassroomMode(id, mode) }
+
+    fun disconnectClassroom() {
+        classroomAction(disconnect = true) {
+            classroomDisconnect()
+            inboxStore.pruneAccountNotices(classroomOnly = true)
+            // Grouped and dismissed inbox entries cannot be identified by a link hash.
+            val notifications = app.getSystemService(android.app.NotificationManager::class.java)
+            notifications.activeNotifications.filter {
+                it.notification.extras.getBoolean(CLASSROOM_NOTICE)
+            }.forEach { notifications.cancel(it.tag, it.id) }
+        }
+    }
+
     private suspend fun readGoogle() {
         val gen = sessionGen
         runCatching { io { googleData() } }.onSuccess { data ->
@@ -1061,13 +1168,16 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (state.value.studies?.ready != true) return
         viewModelScope.launch {
             loadNotices(); readGoogle(); loadPersonal()
+            val revision = classroomRevision
             val gen = sessionGen
             val (freshSites, cached) = io { sites() to cachedDeadlines() }
             if (gen != sessionGen) return@launch
             state.update { s ->
-                val nextAgenda = if (cached != null && (s.agenda == null || cached.synced > s.agenda.synced)) cached else s.agenda
+                val nextAgenda = if (cached != null && (s.agenda == null || cached.synced > s.agenda.synced))
+                    cached.withClassroom(s.agenda) else s.agenda
                 if (freshSites != s.sites || nextAgenda !== s.agenda) s.copy(sites = freshSites, agenda = nextAgenda) else s
             }
+            if (revision == classroomRevision && !state.value.classroomBusy) readClassroom()
         }
         syncChanges()
     }
@@ -1321,6 +1431,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun startSample(then: () -> Unit = {}) {
         if (sampling || startingSample) return then()
         startingSample = true
+        classroomRevision++
+        classroomJob?.cancel()
         listOf(
             refreshJob, examJob, newsJob, newsMoreJob, searchJob, catalogJob, subjectJob, calendarJob,
             googleJob, downloadJob, changesJob, remindJob, loginJob, submitJob,
@@ -1331,7 +1443,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 val today = java.time.LocalDate.now().toString()
                 val (ahead, names) = io { sampleLessons(today, 2u) to sampleTimetableSubjects(today) }
                 val before = state.value
-                real = before.copy(incoming = null, loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
+                real = before.copy(incoming = null, classroomBusy = false, loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
                 realBack = back.toList()
                 back.clear()
                 samples = d
@@ -1360,6 +1472,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         back.clear()
         back.addAll(realBack)
         state.value = before.copy(navDepth = back.size, tourMissing = emptySet())
+        if (before.studies?.ready == true) viewModelScope.launch { readClassroom() }
     }
 
     private fun showStep(step: Int) {
