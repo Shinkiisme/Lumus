@@ -2,7 +2,6 @@
 use super::*;
 use crate::{agenda::CLASSROOM, classroom as core};
 use chrono::DateTime;
-use iced::widget::column;
 
 const SCOPES: &str = "openid email https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly";
 const DENIED: &str = "Cần cho phép Lumus đọc lớp và bài tập của bạn trên Classroom.";
@@ -99,7 +98,6 @@ pub(in crate::ui) enum Action {
     Mode(String, &'static str),
     Manage,
     Older,
-    Expand(String),
     Done(Arc<AtomicBool>, Result<()>),
 }
 fn msg(action: Action) -> Msg {
@@ -115,10 +113,12 @@ pub(in crate::ui) struct Panel {
     confirm: bool,
     manage: bool,
     older: bool,
-    expanded: Option<String>,
 }
 
 impl Panel {
+    pub(in crate::ui) fn classes(&self) -> &[core::ClassView] {
+        &self.data.classes
+    }
     pub(in crate::ui) fn connected(&self) -> bool {
         !self.data.email.is_empty()
     }
@@ -158,7 +158,6 @@ impl Panel {
                 let switched = self.data.email != data.email;
                 let reset = switched && self.connected();
                 if switched {
-                    self.expanded = None;
                     self.manage = false;
                     self.older = false;
                 }
@@ -204,9 +203,6 @@ impl Panel {
                 }
             }
             Action::Cancel => self.cancel(),
-            Action::Expand(id) => {
-                self.expanded = (self.expanded.as_ref() != Some(&id)).then_some(id);
-            }
             Action::Manage => self.manage = !self.manage,
             Action::Older => self.older = !self.older,
             Action::Ask(v) => self.confirm = v,
@@ -421,76 +417,6 @@ impl Panel {
         }
         body
     }
-
-    pub(in crate::ui) fn subjects(&self, p: Colors, query: &str) -> Option<El<'static>> {
-        let mut rows = vec![];
-        for c in self
-            .data
-            .classes
-            .iter()
-            .filter(|c| c.follow && normalize(&c.name).contains(query))
-        {
-            let open = self.expanded.as_ref() == Some(&c.id);
-            let header = row![
-                icon("book", 18, p.muted),
-                column![
-                    label(c.name.clone(), 15, p.ink).font(BOLD),
-                    label(format!("Classroom · {} bài", c.work.len()), 13, p.muted)
-                ]
-                .spacing(4)
-                .width(Fill),
-                crate::icons::rotated_icon("right", 16, p.muted, if open { 90. } else { 0. })
-            ]
-            .spacing(12)
-            .align_y(Center);
-            let mut card = column![
-                p.settings_btn(header, msg(Action::Expand(c.id.clone())))
-                    .width(Fill)
-                    .padding([12, 16])
-            ]
-            .spacing(4);
-            if open {
-                if c.work.is_empty() {
-                    card = card
-                        .push(container(label("Chưa có bài tập.", 14, p.muted)).padding([8, 16]));
-                }
-                for work in &c.work {
-                    let date = work
-                        .due
-                        .and_then(|ts| DateTime::from_timestamp(ts, 0))
-                        .map(|at| {
-                            at.with_timezone(&Local)
-                                .format("%H:%M %d/%m/%Y")
-                                .to_string()
-                        })
-                        .unwrap_or_else(|| "Không có hạn".into());
-                    let item = column![
-                        label(work.title.clone(), 14, p.ink),
-                        label(format!("{} · {date}", work.status), 13, p.muted)
-                    ]
-                    .width(Fill)
-                    .spacing(4);
-                    let el: El<'static> = if work.link.starts_with("https://classroom.google.com/")
-                    {
-                        p.settings_btn(
-                            row![item, icon("open", 14, p.blue)]
-                                .align_y(Center)
-                                .spacing(8),
-                            Msg::Open(work.link.clone()),
-                        )
-                        .width(Fill)
-                        .padding([10, 16])
-                        .into()
-                    } else {
-                        container(item).padding([10, 16]).into()
-                    };
-                    card = card.push(el);
-                }
-            }
-            rows.push(card.into());
-        }
-        (!rows.is_empty()).then(|| p.settings_group(rows))
-    }
 }
 
 #[cfg(test)]
@@ -530,12 +456,26 @@ mod tests {
                 .collect(),
             ..Default::default()
         });
-        let _ = panel.update(Action::Expand("9".into()));
-        assert!(panel.subjects(LIGHT, "lap trinh").is_some());
-        assert!(panel.subjects(DARK, "khong khop").is_none());
+        assert_eq!(
+            panel
+                .classes()
+                .iter()
+                .filter(|c| c.follow && normalize(&c.name).contains("lap trinh"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            panel
+                .classes()
+                .iter()
+                .filter(|c| c.follow && normalize(&c.name).contains("khong khop"))
+                .count(),
+            0
+        );
+        assert_eq!(panel.classes()[0].work.len(), 4);
         let _ = panel.class_list(LIGHT);
         panel.data.classes[0].follow = false;
-        assert!(panel.subjects(LIGHT, "").is_none());
+        assert!(panel.classes().iter().all(|c| !c.follow));
     }
 
     #[test]

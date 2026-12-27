@@ -2497,6 +2497,7 @@ impl App {
                 let task = self.classroom.update(action);
                 if finished {
                     self.refresh_classroom_items();
+                    self.sync_subjects_after_classroom();
                     if was_connected
                         && !self.classroom.connected()
                         && self.sync_modal

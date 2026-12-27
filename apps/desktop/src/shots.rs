@@ -157,7 +157,11 @@ impl App {
                 send(self, Msg::Pick(Picker::Faculty));
             }
             "subjects" => send(self, Msg::Section(SUBJECTS)),
-            "subject" => send(self, Msg::Subjects(subjects::Action::Select(0))),
+            "subject" => {
+                if let Some(id) = self.first_subject_id() {
+                    send(self, Msg::Subjects(subjects::Action::Select(id)));
+                }
+            }
             "chat" => {
                 use intelligence_ui::{Action, Mode};
                 send(self, Msg::Section(TODAY));

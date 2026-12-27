@@ -68,6 +68,7 @@ impl Ended {
                 }
         })
     }
+    #[cfg(any(test, lumus_mobile))]
     fn toggle(&mut self, term: String, code: &str, day: NaiveDate, preview: bool) -> Result<()> {
         let mut next = if preview { self.clone() } else { Self::load()? };
         if next.contains(&term, code) != self.contains(&term, code) {
@@ -125,7 +126,7 @@ struct Owner {
     session: [u8; 32],
 }
 #[derive(Debug, Clone)]
-struct Subject {
+pub(super) struct Subject {
     site: Site,
     owner: Owner,
     course: Course,
@@ -539,6 +540,7 @@ fn links(data: &Value) -> Vec<Link> {
     }
     links
 }
+#[cfg(any(test, lumus_mobile))]
 fn version_label(doc: &Doc, docs: &[Doc]) -> String {
     let size = size(doc.bytes);
     if docs.iter().any(|d| {
@@ -726,12 +728,15 @@ pub(super) enum Action {
     Reload,
     Loaded(u64, bool, Result<Catalog>),
     Term(Option<Term>),
-    Select(usize),
+    Select(String),
     AskEnd(bool),
     ConfirmEnd,
+    MergePicker(bool),
+    MergeWith(String),
+    SplitSource(String),
     Back,
-    Details(u64, Result<Detail>),
-    Contacts(u64, Result<Detail>),
+    Details(u64, Vec<(Subject, Detail)>),
+    Contacts(u64, Vec<(Subject, Detail)>),
     Copy(String),
     Mail(String),
     Download(usize),
@@ -769,15 +774,18 @@ fn msg(a: Action) -> Msg {
 pub(super) struct State {
     term: Option<Term>,
     data: Catalog,
+    merges: merge::MergeStore,
     current: Option<Term>,
     review: Option<Vec<Subject>>,
     review_error: Option<&'static str>,
     loaded: bool,
     loading: bool,
     generation: u64,
-    selected: Option<usize>,
+    selected: Option<String>,
     ask_end: bool,
-    detail: Detail,
+    merge_picker: bool,
+    raw_details: Vec<(Subject, Detail)>,
+    raw_contacts: Vec<(Subject, Detail)>,
     transfer: Option<(Saved, u64)>,
     contacts_loading: bool,
     confirm: Option<(usize, bool)>,
@@ -807,8 +815,6 @@ impl State {
             }
             false
         });
-        self.detail.docs.retain(|d| !d.url.is_empty());
-        self.show_saved();
         result
     }
     fn finish_review(&mut self, current: Term, delete: bool) -> Result<()> {
@@ -855,9 +861,10 @@ impl State {
     }
     #[cfg(not(lumus_mobile))]
     pub(super) fn cancel_prompt(&mut self) -> bool {
-        let active = self.confirm.is_some() || self.ask_end;
+        let active = self.confirm.is_some() || self.ask_end || self.merge_picker;
         self.confirm = None;
         self.ask_end = false;
+        self.merge_picker = false;
         active
     }
     pub(super) fn reset(&mut self) {
@@ -873,19 +880,156 @@ impl State {
             .iter()
             .position(|r| r.subject.same(s) && r.doc.key == d.key)
     }
-    fn show_saved(&mut self) {
-        let Some(s) = self.selected.and_then(|i| self.data.subjects.get(i)) else {
-            return;
-        };
-        for r in &self.data.local {
-            if r.subject.same(s) && !self.detail.docs.iter().any(|d| d.key == r.doc.key) {
-                self.detail.docs.push(r.doc.clone());
-            }
-        }
-    }
+}
+#[cfg(not(lumus_mobile))]
+fn fetch_group_details(members: Vec<Subject>) -> Vec<(Subject, Detail)> {
+    members
+        .into_iter()
+        .map(|s| {
+            let d = detail(&s, false).unwrap_or_else(|e| Detail {
+                errors: vec![e.to_owned()],
+                ..Detail::default()
+            });
+            (s, d)
+        })
+        .collect()
+}
+#[cfg(not(lumus_mobile))]
+fn fetch_group_contacts(members: Vec<Subject>) -> Vec<(Subject, Detail)> {
+    members
+        .into_iter()
+        .map(|s| {
+            let d = detail(&s, true).unwrap_or_else(|e| Detail {
+                errors: vec![e.to_owned()],
+                ..Detail::default()
+            });
+            (s, d)
+        })
+        .collect()
 }
 #[cfg(not(lumus_mobile))]
 impl App {
+    fn subject_groups(&self) -> Vec<merge::SubjectGroup> {
+        let current = self
+            .subjects
+            .current
+            .unwrap_or_else(|| self.studies.term(self.now.date()));
+        let classes = if self.preview {
+            &[][..]
+        } else {
+            self.classroom.classes()
+        };
+        merge::group_subjects(
+            &self.subjects.data.subjects,
+            classes,
+            current,
+            &self.subjects.merges,
+        )
+    }
+    #[cfg(debug_assertions)]
+    pub(super) fn first_subject_id(&self) -> Option<String> {
+        self.subject_groups().into_iter().next().map(|g| g.id)
+    }
+    pub(super) fn sync_subjects_after_classroom(&mut self) {
+        if self.preview {
+            return;
+        }
+        self.subjects.merges = merge::MergeStore::load();
+        if let Some(selected) = self.subjects.selected.clone() {
+            let groups = self.subject_groups();
+            if !groups.iter().any(|g| g.id == selected) {
+                self.subjects.selected = None;
+                self.subjects.ask_end = false;
+                self.subjects.merge_picker = false;
+                self.subjects.raw_details.clear();
+                self.subjects.raw_contacts.clear();
+                self.subjects.loading = false;
+                self.subjects.contacts_loading = false;
+                self.subjects.generation += 1;
+            }
+        }
+    }
+    fn open_group(&mut self, group: merge::SubjectGroup) -> Task<Msg> {
+        let state = &mut self.subjects;
+        state.ask_end = false;
+        state.merge_picker = false;
+        state.confirm = None;
+        state.selected = Some(group.id.clone());
+        state.generation += 1;
+        let g = state.generation;
+        state.message = None;
+        state.error = false;
+        state.copied_email = None;
+        state.raw_details.clear();
+        state.raw_contacts.clear();
+        if self.preview {
+            state.loading = false;
+            state.contacts_loading = false;
+            if let Some(first) = group.moodle.first().cloned() {
+                state.raw_contacts.push((
+                    first.clone(),
+                    Detail {
+                        teachers: vec![
+                            ("Nguyễn An".into(), Some("an@example.edu".into())),
+                            ("Trần Minh".into(), None),
+                        ],
+                        ..Detail::default()
+                    },
+                ));
+                state.raw_details.push((
+                    first,
+                    Detail {
+                        docs: vec![
+                            Doc {
+                                section: "Tuần 1: Giới thiệu".into(),
+                                name: "Đề cương môn học.pdf".into(),
+                                bytes: 156008,
+                                key: [0; 32],
+                                url: String::new(),
+                            },
+                            Doc {
+                                section: "Tuần 2: Thực hành".into(),
+                                name: "Bài thực hành 01.zip".into(),
+                                bytes: 2034567,
+                                key: [1; 32],
+                                url: String::new(),
+                            },
+                        ],
+                        links: vec![Link {
+                            section: "Tuần 2: Thực hành".into(),
+                            name: "Bài đọc thêm (Google Drive)".into(),
+                            url: "https://drive.google.com/file/d/example/view".into(),
+                        }],
+                        ..Detail::default()
+                    },
+                ));
+            }
+            self.reset_scroll_fades();
+            return top();
+        }
+        if group.moodle.is_empty() {
+            state.loading = false;
+            state.contacts_loading = false;
+            self.reset_scroll_fades();
+            return top();
+        }
+        let members = group.moodle.clone();
+        let contacts = group.moodle;
+        state.loading = true;
+        state.contacts_loading = true;
+        self.reset_scroll_fades();
+        Task::batch([
+            top(),
+            worker(
+                move || Ok(fetch_group_details(members)),
+                move |r| msg(Details(g, r.unwrap_or_default())),
+            ),
+            worker(
+                move || Ok(fetch_group_contacts(contacts)),
+                move |r| msg(Contacts(g, r.unwrap_or_default())),
+            ),
+        ])
+    }
     pub(super) fn ensure_subjects(&mut self) -> Task<Msg> {
         if self.page != Page::Agenda || self.guide.step != 0 || !(self.ready() || self.preview) {
             return Task::none();
@@ -911,6 +1055,7 @@ impl App {
         state.current = Some(self.studies.term(self.now.date()));
         state.term = state.current;
         if self.preview {
+            state.merges = merge::MergeStore::default();
             state.loaded = true;
             state.data.subjects = self
                 .portal
@@ -933,6 +1078,7 @@ impl App {
                 .collect();
             return Task::none();
         }
+        state.merges = merge::MergeStore::load();
         state.generation += 1;
         let gen_id = state.generation;
         state.loading = true;
@@ -944,7 +1090,7 @@ impl App {
     pub(super) fn subject_action(&mut self, a: Action) -> Task<Msg> {
         match &a {
             Term(term) if *term != self.subjects.term => self.animate(Change::SubjectList),
-            Select(i) if *i < self.subjects.data.subjects.len() => {
+            Select(id) if self.subject_groups().iter().any(|g| &g.id == id) => {
                 self.animate(Change::SubjectDetail(true))
             }
             Back => self.animate(Change::SubjectDetail(false)),
@@ -954,11 +1100,10 @@ impl App {
             ToggleOld(i) => self.animate(Change::ReviewChoice(*i)),
             _ => {}
         }
-        let state = &mut self.subjects;
         match a {
-            Reload if !state.downloading() => {
-                let term = state.term;
-                state.reset();
+            Reload if !self.subjects.downloading() => {
+                let term = self.subjects.term;
+                self.subjects.reset();
                 let task = self.load_subjects(true);
                 self.subjects.term = term;
                 return Task::batch([
@@ -966,12 +1111,18 @@ impl App {
                     self.update(Msg::Classroom(gcal::classroom::Action::Sync)),
                 ]);
             }
-            Loaded(g, online, r) if state.generation == g => {
+            Loaded(g, online, r) if self.subjects.generation == g => {
+                let state = &mut self.subjects;
                 state.loading = false;
                 state.confirm = None;
                 state.review = None;
                 state.review_error = None;
                 state.loaded = online;
+                state.merges = if self.preview {
+                    merge::MergeStore::default()
+                } else {
+                    merge::MergeStore::load()
+                };
                 match r {
                     Ok(data) => state.data = data,
                     Err(e) => state.message = Some(e.into()),
@@ -981,32 +1132,121 @@ impl App {
                 }
             }
             Term(term) => {
+                let state = &mut self.subjects;
                 state.term = term;
                 state.confirm = None;
                 state.ask_end = false;
+                state.merge_picker = false;
                 state.message = None;
                 state.error = false;
                 self.query.clear();
                 self.reset_scroll_fades();
                 return top();
             }
-            AskEnd(ask) => state.ask_end = ask,
-            ConfirmEnd if state.ask_end => {
-                state.ask_end = false;
-                let Some((term, code)) = state
-                    .selected
-                    .and_then(|i| state.data.subjects.get(i))
-                    .map(Subject::end_key)
+            AskEnd(ask) => {
+                self.subjects.ask_end = ask;
+                if ask {
+                    self.subjects.merge_picker = false;
+                }
+            }
+            MergePicker(open) => {
+                self.subjects.merge_picker = open;
+                if open {
+                    self.subjects.ask_end = false;
+                }
+            }
+            MergeWith(target_id) => {
+                let groups = self.subject_groups();
+                let Some(cur) = groups
+                    .iter()
+                    .find(|g| Some(&g.id) == self.subjects.selected.as_ref())
                 else {
                     return Task::none();
                 };
-                if let Err(e) = self.ended.toggle(term, code, self.now.date(), self.preview) {
-                    state.message = Some(e.into());
-                    state.error = true;
+                let Some(target) = groups.iter().find(|g| g.id == target_id) else {
+                    return Task::none();
+                };
+                if cur.id == target.id || cur.term != target.term {
                     return Task::none();
                 }
-                state.message = None;
-                state.error = false;
+                let anchor = cur.source_keys()[0].clone();
+                let mut next_merges = self.subjects.merges.clone();
+                next_merges.merge_groups(cur.term, &cur.source_keys(), &target.source_keys());
+                if !self.preview
+                    && let Err(e) = next_merges.save()
+                {
+                    self.subjects.message = Some(e.into());
+                    self.subjects.error = true;
+                    return Task::none();
+                }
+                self.subjects.merges = next_merges;
+                if let Some(next_group) = self
+                    .subject_groups()
+                    .into_iter()
+                    .find(|g| g.source_keys().contains(&anchor))
+                {
+                    return self.open_group(next_group);
+                }
+            }
+            SplitSource(source_key) => {
+                let groups = self.subject_groups();
+                let Some(cur) = groups
+                    .iter()
+                    .find(|g| Some(&g.id) == self.subjects.selected.as_ref())
+                else {
+                    return Task::none();
+                };
+                let others: Vec<String> = cur
+                    .source_keys()
+                    .into_iter()
+                    .filter(|k| k != &source_key)
+                    .collect();
+                if others.is_empty() {
+                    return Task::none();
+                }
+                let mut next_merges = self.subjects.merges.clone();
+                next_merges.split_member(&source_key, &others);
+                if !self.preview
+                    && let Err(e) = next_merges.save()
+                {
+                    self.subjects.message = Some(e.into());
+                    self.subjects.error = true;
+                    return Task::none();
+                }
+                self.subjects.merges = next_merges;
+                let anchor = others[0].clone();
+                if let Some(next_group) = self
+                    .subject_groups()
+                    .into_iter()
+                    .find(|g| g.source_keys().contains(&anchor))
+                {
+                    return self.open_group(next_group);
+                }
+            }
+            ConfirmEnd if self.subjects.ask_end => {
+                self.subjects.ask_end = false;
+                let Some(group) = self
+                    .subject_groups()
+                    .into_iter()
+                    .find(|g| Some(&g.id) == self.subjects.selected.as_ref())
+                else {
+                    return Task::none();
+                };
+                let keys = merge::group_end_keys(&group.moodle);
+                if keys.is_empty() {
+                    return Task::none();
+                }
+                let done = keys.iter().all(|(t, c)| self.ended.contains(t, c));
+                if let Err(e) = self
+                    .ended
+                    .set_all(&keys, !done, self.now.date(), self.preview)
+                {
+                    self.subjects.message = Some(e.into());
+                    self.subjects.error = true;
+                    return Task::none();
+                }
+                self.subjects.message = None;
+                self.subjects.error = false;
                 self.google_checked = None;
                 return if self.preview {
                     self.google_tick()
@@ -1014,64 +1254,22 @@ impl App {
                     Task::batch([self.google_tick(), self.start_exams(false)])
                 };
             }
-            Select(i) => {
-                state.ask_end = false;
-                let Some(s) = state.data.subjects.get(i).cloned() else {
+            Select(id) => {
+                let Some(group) = self.subject_groups().into_iter().find(|g| g.id == id) else {
                     return Task::none();
                 };
-                state.confirm = None;
-                state.selected = Some(i);
-                state.generation += 1;
-                let g = state.generation;
-                state.message = None;
-                state.error = false;
-                state.copied_email = None;
-                state.detail = Detail::default();
-                state.show_saved();
-                state.loading = !self.preview;
-                if self.preview {
-                    state.detail.teachers = vec![
-                        ("Nguyễn An".into(), Some("an@example.edu".into())),
-                        ("Trần Minh".into(), None),
-                    ];
-                    state.detail.docs = vec![
-                        Doc {
-                            section: "Tuần 1: Giới thiệu".into(),
-                            name: "Đề cương môn học.pdf".into(),
-                            bytes: 156008,
-                            key: [0; 32],
-                            url: String::new(),
-                        },
-                        Doc {
-                            section: "Tuần 2: Thực hành".into(),
-                            name: "Bài thực hành 01.zip".into(),
-                            bytes: 2034567,
-                            key: [1; 32],
-                            url: String::new(),
-                        },
-                    ];
-                    state.detail.links = vec![Link {
-                        section: "Tuần 2: Thực hành".into(),
-                        name: "Bài đọc thêm (Google Drive)".into(),
-                        url: "https://drive.google.com/file/d/example/view".into(),
-                    }];
-                    self.reset_scroll_fades();
-                    return top();
-                }
-                let contact = s.clone();
-                state.contacts_loading = true;
-                self.reset_scroll_fades();
-                return Task::batch([
-                    top(),
-                    worker(move || detail(&s, false), move |r| msg(Details(g, r))),
-                    worker(move || detail(&contact, true), move |r| msg(Contacts(g, r))),
-                ]);
+                return self.open_group(group);
             }
             Back => {
+                let state = &mut self.subjects;
                 state.ask_end = false;
+                state.merge_picker = false;
                 state.selected = None;
                 state.generation += 1;
                 state.loading = false;
+                state.contacts_loading = false;
+                state.raw_details.clear();
+                state.raw_contacts.clear();
                 state.message = None;
                 state.error = false;
                 state.copied_email = None;
@@ -1079,35 +1277,18 @@ impl App {
                 self.reset_scroll_fades();
                 return top();
             }
-            Contacts(g, r) if state.generation == g => {
-                state.contacts_loading = false;
-                match r {
-                    Ok(detail) => {
-                        state.detail.teachers = detail.teachers;
-                        state.detail.errors.extend(detail.errors)
-                    }
-                    Err(e) => state.detail.errors.push(e.into()),
-                }
+            Contacts(g, rows) if self.subjects.generation == g => {
+                self.subjects.contacts_loading = false;
+                self.subjects.raw_contacts = rows;
             }
-            Details(g, r) if state.generation == g => {
-                state.loading = false;
-                match r {
-                    Ok(detail) => {
-                        state.detail.docs = detail.docs;
-                        state.detail.links = detail.links;
-                        state.detail.errors.extend(detail.errors)
-                    }
-                    Err(e) => {
-                        state.message = Some(e.into());
-                        state.error = true;
-                    }
-                }
-                state.show_saved();
+            Details(g, rows) if self.subjects.generation == g => {
+                self.subjects.loading = false;
+                self.subjects.raw_details = rows;
             }
             Copy(address) => {
-                state.copied_email = Some(address.clone());
-                state.message = None;
-                state.error = false;
+                self.subjects.copied_email = Some(address.clone());
+                self.subjects.message = None;
+                self.subjects.error = false;
                 return iced::clipboard::write(address);
             }
             Mail(address) if !self.preview && email(&address) => {
@@ -1117,29 +1298,39 @@ impl App {
                 );
             }
             Open(i) if !self.preview => {
-                if let Some(item) = state.data.local.get(i).cloned() {
+                if let Some(item) = self.subjects.data.local.get(i).cloned() {
                     return worker(move || open(&item), |r| msg(Opened(r)));
                 }
             }
             Opened(r) => {
-                state.error = r.is_err();
-                state.message = r.err().map(str::to_owned);
+                self.subjects.error = r.is_err();
+                self.subjects.message = r.err().map(str::to_owned);
             }
-            Download(i) if !self.preview && !state.downloading() => {
-                let Some(subject) = state
-                    .selected
-                    .and_then(|i| state.data.subjects.get(i))
-                    .cloned()
+            Download(i) if !self.preview && !self.subjects.downloading() => {
+                let Some(group) = self
+                    .subject_groups()
+                    .into_iter()
+                    .find(|g| Some(&g.id) == self.subjects.selected.as_ref())
                 else {
                     return Task::none();
                 };
-                let Some(doc) = state.detail.docs.get(i).cloned() else {
+                let merged = merge::merge_detail(
+                    &group,
+                    &self.subjects.raw_details,
+                    &self.subjects.raw_contacts,
+                    &self.subjects.data.local,
+                );
+                let Some(gdoc) = merged.docs.get(i) else {
                     return Task::none();
                 };
-                if doc.url.is_empty() || state.local(&subject, &doc).is_some() {
+                if gdoc.doc.url.is_empty() || gdoc.is_local {
                     return Task::none();
                 }
-                let item = Saved { subject, doc };
+                let item = Saved {
+                    subject: gdoc.subject.clone(),
+                    doc: gdoc.doc.clone(),
+                };
+                let state = &mut self.subjects;
                 state.message = None;
                 state.error = false;
                 state.transfer = Some((item.clone(), 0));
@@ -1153,11 +1344,12 @@ impl App {
                 return Task::run(recv, msg);
             }
             Progress(n) => {
-                if let Some((_, bytes)) = &mut state.transfer {
+                if let Some((_, bytes)) = &mut self.subjects.transfer {
                     *bytes = n
                 }
             }
             Done(result) => {
+                let state = &mut self.subjects;
                 if let Some((r, _)) = state.transfer.take() {
                     match result {
                         Ok(()) => {
@@ -1173,12 +1365,14 @@ impl App {
                 }
             }
             Review => {
-                state.review_error = None;
-                state.review = Some(vec![]);
+                self.subjects.review_error = None;
+                self.subjects.review = Some(vec![]);
             }
             ToggleOld(i) => {
+                let current = self.studies.term(self.now.date());
+                let state = &mut self.subjects;
                 if let Some(item) = state.data.local.get(i)
-                    && state.old(&item.subject, self.studies.term(self.now.date()))
+                    && state.old(&item.subject, current)
                     && let Some(chosen) = &mut state.review
                 {
                     if let Some(index) = chosen.iter().position(|s| s.same_term(&item.subject)) {
@@ -1190,6 +1384,7 @@ impl App {
             }
             SelectAllOld => {
                 let current = self.studies.term(self.now.date());
+                let state = &mut self.subjects;
                 if state.current == Some(current) && state.review.is_some() {
                     let mut all = vec![];
                     for item in &state.data.local {
@@ -1203,18 +1398,20 @@ impl App {
                 }
             }
             CloseReview => {
-                state.review = None;
-                state.review_error = None;
+                self.subjects.review = None;
+                self.subjects.review_error = None;
             }
-            FinishReview(delete) if !self.preview && !state.downloading() => {
+            FinishReview(delete) if !self.preview && !self.subjects.downloading() => {
                 let current = self.studies.term(self.now.date());
+                let state = &mut self.subjects;
                 if state.current == Some(current) {
                     state.review_error = state.finish_review(current, delete).err();
                 }
             }
-            Ask(i, all) => state.confirm = Some((i, all)),
-            Cancel => state.confirm = None,
+            Ask(i, all) => self.subjects.confirm = Some((i, all)),
+            Cancel => self.subjects.confirm = None,
             Delete if !self.preview => {
+                let state = &mut self.subjects;
                 if let Some((i, all)) = state.confirm.take()
                     && let Some(item) = state.data.local.get(i).cloned()
                 {
@@ -1320,54 +1517,89 @@ impl State {
     fn course_view(
         &self,
         p: Colors,
-        s: &Subject,
+        group: &merge::SubjectGroup,
+        all_groups: &[merge::SubjectGroup],
         ended: &Ended,
         preview: bool,
         narrow: bool,
     ) -> Column<'static, Msg> {
-        let courses_url = format!("{}/course/view.php?id={}", s.site.url, s.course.id);
-        let courses_btn = p
-            .btn(
-                label(
-                    "Mở trên Courses",
-                    14,
-                    if preview { p.muted } else { p.blue },
-                ),
-                Msg::Open(courses_url.clone()),
-                if preview { p.hover } else { p.tint },
-            )
-            .on_press_maybe((!preview).then_some(Msg::Open(courses_url)));
-        let courses_el: El<'static> = if preview {
-            p.tip(courses_btn, "Không khả dụng ở chế độ xem trước")
-        } else {
-            courses_btn.into()
-        };
-        let mut body = column![
-            row![
-                p.tip(p.square("left", msg(Back)), "Quay lại (Esc)"),
-                column![
-                    label(s.course.name.clone(), 22, p.ink).font(BOLD),
-                    label(format!("{}, {}", s.site.name, s.course.short), 14, p.muted)
-                ]
-                .spacing(4)
-                .width(Fill),
-                courses_el
+        let merged = merge::merge_detail(
+            group,
+            &self.raw_details,
+            &self.raw_contacts,
+            &self.data.local,
+        );
+        let subtitle = [group.list_code.as_str(), group.source_label.as_str()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let mut open_buttons: Vec<El<'static>> = group
+            .sources
+            .iter()
+            .filter(|src| !src.url.is_empty())
+            .map(|src| {
+                let blocked = preview && !src.classroom;
+                let btn = p
+                    .btn(
+                        label(
+                            src.label.clone(),
+                            14,
+                            if blocked { p.muted } else { p.blue },
+                        ),
+                        Msg::Open(src.url.clone()),
+                        if blocked { p.hover } else { p.tint },
+                    )
+                    .on_press_maybe((!blocked).then(|| Msg::Open(src.url.clone())));
+                if blocked {
+                    p.tip(btn, "Không khả dụng ở chế độ xem trước")
+                } else {
+                    btn.into()
+                }
+            })
+            .collect();
+        let mut head = row![
+            p.tip(p.square("left", msg(Back)), "Quay lại (Esc)"),
+            column![
+                label(group.name.clone(), 22, p.ink).font(BOLD),
+                label(subtitle, 14, p.muted)
             ]
-            .align_y(Center)
-            .spacing(12)
+            .spacing(4)
+            .width(Fill),
         ]
-        .width(Fill)
-        .max_width(960)
-        .spacing(14);
-        let (term, code) = s.end_key();
-        let done = ended.contains(&term, code);
+        .align_y(Center)
+        .spacing(12);
+        if open_buttons.len() == 1 && !narrow {
+            head = head.push(open_buttons.pop().unwrap());
+        }
+        let mut body = column![head].width(Fill).max_width(960).spacing(14);
+        if !open_buttons.is_empty() {
+            body = body.push(
+                Row::with_children(open_buttons)
+                    .spacing(8)
+                    .wrap()
+                    .vertical_spacing(6),
+            );
+        }
+
+        let candidates: Vec<&merge::SubjectGroup> = if preview {
+            vec![]
+        } else {
+            all_groups
+                .iter()
+                .filter(|g| g.term == group.term && g.id != group.id)
+                .collect()
+        };
+        let end_keys = merge::group_end_keys(&group.moodle);
+        let can_end = !end_keys.is_empty();
+        let done = can_end && end_keys.iter().all(|(t, c)| ended.contains(t, c));
         let action = if done {
             "Mở lại môn"
         } else {
             "Đánh dấu đã kết thúc"
         };
-        if self.ask_end {
-            let question = if code.is_empty() {
+        if can_end && self.ask_end {
+            let question = if end_keys.iter().all(|(_, code)| code.is_empty()) {
                 "Chưa xác định được mã môn hoặc học kỳ. Chỉ đổi trạng thái trong Môn học và giữ nguyên lịch?"
             } else if done {
                 "Hiện lại các buổi học trên thời khoá biểu và đồng bộ lại với Google Calendar nếu đã kết nối?"
@@ -1392,20 +1624,105 @@ impl State {
                 .style(move |_| p.surface(12)),
             );
         } else {
-            body = body.push(
-                row![
-                    done.then(|| {
+            let mut actions = Row::new().spacing(10).align_y(Center);
+            if can_end {
+                actions = actions
+                    .push(done.then(|| {
                         container(label("Đã kết thúc", 12, p.muted))
                             .padding([3, 8])
                             .style(move |_| p.surface(6))
-                    }),
-                    p.btn(label(action, 14, p.blue), msg(AskEnd(true)), CLEAR)
-                        .padding(if done { [4, 8] } else { [4, 0] })
-                ]
-                .spacing(10)
-                .align_y(Center),
+                    }))
+                    .push(
+                        p.btn(label(action, 14, p.blue), msg(AskEnd(true)), CLEAR)
+                            .padding(if done { [4, 8] } else { [4, 0] }),
+                    );
+            }
+            if !candidates.is_empty() {
+                actions = actions.push(p.btn(
+                    label("Gộp với môn khác", 14, p.blue),
+                    msg(MergePicker(!self.merge_picker)),
+                    p.hover,
+                ));
+            }
+            body = body.push(actions.wrap().vertical_spacing(6));
+        }
+
+        if self.merge_picker && !candidates.is_empty() {
+            let rows: Vec<El<'static>> = candidates
+                .iter()
+                .map(|c| {
+                    let info = [c.list_code.as_str(), c.source_label.as_str()]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                    row![
+                        column![label(c.name.clone(), 14, p.ink), label(info, 12, p.muted)]
+                            .spacing(2)
+                            .width(Fill),
+                        p.btn(
+                            label("Gộp", 13, p.blue).font(BOLD),
+                            msg(MergeWith(c.id.clone())),
+                            p.tint
+                        )
+                        .padding([5, 10])
+                    ]
+                    .spacing(10)
+                    .align_y(Center)
+                    .padding([8, 12])
+                    .into()
+                })
+                .collect();
+            body = body.push(
+                container(
+                    column![
+                        row![
+                            label("Chọn môn cùng kỳ để gộp", 14, p.ink).font(BOLD),
+                            gap(),
+                            p.text_action(label("Huỷ", 13, p.muted), msg(MergePicker(false)))
+                        ]
+                        .align_y(Center),
+                        p.settings_group(rows)
+                    ]
+                    .spacing(8),
+                )
+                .width(Fill)
+                .padding(12)
+                .style(move |_| p.surface(12)),
             );
         }
+
+        if group.sources.len() >= 2 {
+            let rows: Vec<El<'static>> = group
+                .sources
+                .iter()
+                .map(|src| {
+                    row![
+                        icon(if src.classroom { "layers" } else { "book" }, 16, p.muted),
+                        column![
+                            label(src.tag.clone(), 14, p.ink),
+                            label(src.detail.clone(), 12, p.muted)
+                        ]
+                        .spacing(2)
+                        .width(Fill),
+                        (!preview).then(|| {
+                            p.text_action(
+                                label("Tách", 13, p.danger),
+                                msg(SplitSource(src.key.clone())),
+                            )
+                        })
+                    ]
+                    .spacing(8)
+                    .align_y(Center)
+                    .padding([8, 12])
+                    .into()
+                })
+                .collect();
+            body = body
+                .push(label("Nguồn trong môn", 16, p.ink).font(BOLD))
+                .push(p.settings_group(rows));
+        }
+
         if let Some(e) = &self.message {
             body = body.push(label(
                 e.clone(),
@@ -1413,213 +1730,285 @@ impl State {
                 if self.error { p.danger } else { p.muted },
             ));
         }
-        for e in &self.detail.errors {
+        for e in &merged.errors {
             body = body.push(label(e.clone(), 14, p.danger))
         }
-        body = body.push(label("Giảng viên", 16, p.ink).font(BOLD));
-        if self.detail.teachers.is_empty() {
-            body = body.push(label(
-                if self.contacts_loading {
-                    "Đang lấy thông tin giảng viên…"
-                } else {
-                    "Chưa có thông tin giảng viên từ Courses."
-                },
-                14,
-                p.muted,
-            ));
-        } else {
-            body = body.push(
-                p.settings_group(
-                    self.detail
-                        .teachers
-                        .iter()
-                        .map(|(name, email)| {
-                            let contact = email.as_ref().map(|mail| {
-                                let copied = self.copied_email.as_deref() == Some(mail.as_str());
-                                row![
-                                    p.tip(
+
+        if !group.moodle.is_empty() {
+            body = body.push(label("Giảng viên", 16, p.ink).font(BOLD));
+            if merged.teachers.is_empty() {
+                body = body.push(label(
+                    if self.contacts_loading {
+                        "Đang lấy thông tin giảng viên…"
+                    } else {
+                        "Chưa có thông tin giảng viên từ Courses."
+                    },
+                    14,
+                    p.muted,
+                ));
+            } else {
+                body = body.push(
+                    p.settings_group(
+                        merged
+                            .teachers
+                            .iter()
+                            .map(|(name, email)| {
+                                let contact = email.as_ref().map(|mail| {
+                                    let copied =
+                                        self.copied_email.as_deref() == Some(mail.as_str());
+                                    row![
+                                        p.tip(
+                                            p.text_action(
+                                                label(mail.clone(), 14, p.blue),
+                                                msg(Mail(mail.clone())),
+                                            ),
+                                            "Mở ứng dụng email",
+                                        ),
                                         p.text_action(
-                                            label(mail.clone(), 14, p.blue),
-                                            msg(Mail(mail.clone())),
-                                        ),
-                                        "Mở ứng dụng email",
-                                    ),
-                                    p.text_action(
-                                        label(
-                                            if copied {
-                                                "Đã sao chép"
-                                            } else {
-                                                "Sao chép"
-                                            },
-                                            13,
-                                            if copied { p.muted } else { p.blue },
-                                        ),
-                                        msg(Copy(mail.clone())),
-                                    )
-                                ]
-                                .align_y(Center)
-                                .spacing(4)
-                            });
-                            if narrow {
-                                let mut col = column![
-                                    row![icon("user", 16, p.muted), label(name.clone(), 14, p.ink)]
+                                            label(
+                                                if copied {
+                                                    "Đã sao chép"
+                                                } else {
+                                                    "Sao chép"
+                                                },
+                                                13,
+                                                if copied { p.muted } else { p.blue },
+                                            ),
+                                            msg(Copy(mail.clone())),
+                                        )
+                                    ]
+                                    .align_y(Center)
+                                    .spacing(4)
+                                });
+                                if narrow {
+                                    let mut col = column![
+                                        row![
+                                            icon("user", 16, p.muted),
+                                            label(name.clone(), 14, p.ink)
+                                        ]
                                         .align_y(Center)
                                         .spacing(8)
-                                ]
-                                .spacing(4);
-                                col = col.push(
-                                    container(contact.map_or_else(
-                                        || label("Chưa có email", 13, p.muted).into(),
-                                        El::from,
-                                    ))
-                                    .padding(padding::left(24)),
-                                );
-                                col.padding(12).into()
-                            } else {
-                                let mut line = row![
-                                    icon("user", 16, p.muted),
-                                    label(name.clone(), 14, p.ink).width(Fill)
-                                ]
-                                .align_y(Center)
-                                .spacing(8);
-                                if let Some(contact) = contact {
-                                    line = line.push(contact);
+                                    ]
+                                    .spacing(4);
+                                    col = col.push(
+                                        container(contact.map_or_else(
+                                            || label("Chưa có email", 13, p.muted).into(),
+                                            El::from,
+                                        ))
+                                        .padding(padding::left(24)),
+                                    );
+                                    col.padding(12).into()
                                 } else {
-                                    line = line.push(label("Chưa có email", 13, p.muted));
+                                    let mut line = row![
+                                        icon("user", 16, p.muted),
+                                        label(name.clone(), 14, p.ink).width(Fill)
+                                    ]
+                                    .align_y(Center)
+                                    .spacing(8);
+                                    if let Some(contact) = contact {
+                                        line = line.push(contact);
+                                    } else {
+                                        line = line.push(label("Chưa có email", 13, p.muted));
+                                    }
+                                    line.padding(12).into()
                                 }
-                                line.padding(12).into()
-                            }
-                        })
-                        .collect(),
-                ),
-            );
+                            })
+                            .collect(),
+                    ),
+                );
+            }
         }
-        body = body.push(label("Tài liệu môn học", 16, p.ink).font(BOLD));
-        if self.loading {
-            body = body.push(label("Đang lấy tài liệu…", 14, p.muted));
-        } else if self.detail.docs.is_empty() && self.detail.links.is_empty() {
-            body = body.push(label(
-                "Không có tệp tải trực tiếp. Mở trên Courses để xem các liên kết và nội dung khác.",
-                14,
-                p.muted,
-            ));
+
+        if !group.classroom.is_empty() {
+            body = body.push(label("Bài tập Classroom", 16, p.ink).font(BOLD));
+            if merged.classroom_work.is_empty() {
+                body = body.push(label("Chưa có bài tập trên Classroom.", 14, p.muted));
+            } else {
+                let rows: Vec<El<'static>> = merged
+                    .classroom_work
+                    .iter()
+                    .map(|item| {
+                        let date = item
+                            .work
+                            .due
+                            .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                            .map(|at| {
+                                at.with_timezone(&Local)
+                                    .format("%H:%M %d/%m/%Y")
+                                    .to_string()
+                            })
+                            .unwrap_or_else(|| "Không có hạn".into());
+                        let mut meta = vec![item.work.status.clone(), date];
+                        if !item.source.is_empty() {
+                            meta.push(item.source.clone());
+                        }
+                        let content = column![
+                            label(item.work.title.clone(), 14, p.ink),
+                            label(meta.join(" · "), 13, p.muted)
+                        ]
+                        .width(Fill)
+                        .spacing(3);
+                        if !item.work.link.is_empty() {
+                            p.settings_btn(
+                                row![content, icon("open", 14, p.blue)]
+                                    .align_y(Center)
+                                    .spacing(8),
+                                Msg::Open(item.work.link.clone()),
+                            )
+                            .width(Fill)
+                            .padding([10, 14])
+                            .into()
+                        } else {
+                            container(content).padding([10, 14]).into()
+                        }
+                    })
+                    .collect();
+                body = body.push(p.settings_group(rows));
+            }
         }
-        // Links to documents join the files of their section; a section with only links gets its own.
-        let link_rows = |section: &String| -> Vec<El<'static>> {
-            self.detail
-                .links
-                .iter()
-                .filter(|l| l.section == *section)
-                .map(|link| {
-                    let open_btn = p
-                        .text_action(
-                            label("Mở", 14, if preview { p.muted } else { p.blue }),
-                            Msg::Open(link.url.clone()),
-                        )
-                        .on_press_maybe((!preview).then(|| Msg::Open(link.url.clone())));
-                    let open_el: El<'static> = if preview {
-                        p.tip(open_btn, "Không khả dụng ở chế độ xem trước")
+
+        if !group.moodle.is_empty() {
+            body = body.push(label("Tài liệu môn học", 16, p.ink).font(BOLD));
+            if self.loading {
+                body = body.push(label("Đang lấy tài liệu…", 14, p.muted));
+            } else if merged.docs.is_empty() && merged.links.is_empty() {
+                body = body.push(label(
+                    "Không có tệp tải trực tiếp. Mở trên Courses để xem các liên kết và nội dung khác.",
+                    14,
+                    p.muted,
+                ));
+            }
+            let link_rows = |section: &String| -> Vec<El<'static>> {
+                merged
+                    .links
+                    .iter()
+                    .filter(|l| l.section == *section)
+                    .map(|link| {
+                        let open_btn = p
+                            .text_action(
+                                label("Mở", 14, if preview { p.muted } else { p.blue }),
+                                Msg::Open(link.url.clone()),
+                            )
+                            .on_press_maybe((!preview).then(|| Msg::Open(link.url.clone())));
+                        let open_el: El<'static> = if preview {
+                            p.tip(open_btn, "Không khả dụng ở chế độ xem trước")
+                        } else {
+                            open_btn.into()
+                        };
+                        let content = if link.source_tag.is_empty() {
+                            column![label(link.name.clone(), 14, p.ink)].width(Fill)
+                        } else {
+                            column![
+                                label(link.name.clone(), 14, p.ink),
+                                label(link.source_tag.clone(), 12, p.muted)
+                            ]
+                            .spacing(2)
+                            .width(Fill)
+                        };
+                        row![icon("open", 17, p.muted), content, open_el]
+                            .align_y(Center)
+                            .spacing(8)
+                            .padding([10, 14])
+                            .into()
+                    })
+                    .collect()
+            };
+            let mut i = 0;
+            for chunk in merged.docs.chunk_by(|a, b| a.section == b.section) {
+                let mut rows = vec![];
+                for gdoc in chunk {
+                    let s = &gdoc.subject;
+                    let doc = &gdoc.doc;
+                    let meta = if gdoc.source_tag.is_empty() {
+                        merge::doc_version_label(gdoc, &merged.docs)
                     } else {
-                        open_btn.into()
+                        format!(
+                            "{} · {}",
+                            merge::doc_version_label(gdoc, &merged.docs),
+                            gdoc.source_tag
+                        )
                     };
-                    row![
-                        icon("open", 17, p.muted),
-                        label(link.name.clone(), 14, p.ink).width(Fill),
-                        open_el
+                    let mut line = row![
+                        icon("file", 17, p.muted),
+                        column![label(doc.name.clone(), 14, p.ink), label(meta, 12, p.muted)]
+                            .spacing(3)
+                            .width(Fill)
                     ]
                     .align_y(Center)
-                    .spacing(8)
-                    .padding([10, 14])
-                    .into()
-                })
-                .collect()
-        };
-        let mut i = 0;
-        for group in self.detail.docs.chunk_by(|a, b| a.section == b.section) {
-            let mut rows = vec![];
-            for doc in group {
-                let mut line = row![
-                    icon("file", 17, p.muted),
-                    column![
-                        label(doc.name.clone(), 14, p.ink),
-                        label(version_label(doc, &self.detail.docs), 12, p.muted)
-                    ]
-                    .spacing(3)
-                    .width(Fill)
-                ]
-                .align_y(Center)
-                .spacing(8);
-                if let Some(index) = self.local(s, doc) {
-                    if self.confirm != Some((index, false)) {
-                        line = line.push(p.text_action(label("Mở", 14, p.blue), msg(Open(index))));
+                    .spacing(8);
+                    if let Some(index) = self.local(s, doc) {
+                        if self.confirm != Some((index, false)) {
+                            line =
+                                line.push(p.text_action(label("Mở", 14, p.blue), msg(Open(index))));
+                        }
+                        line = line.push(self.remove_button(p, index, false));
+                    } else if let Some((current, n)) = &self.transfer
+                        && current.subject.same(s)
+                        && current.doc.key == doc.key
+                    {
+                        line = line.push(label(
+                            format!("Đang tải {}%", n * 100 / doc.bytes.max(1)),
+                            14,
+                            p.blue,
+                        ));
+                    } else if doc.bytes > LIMIT {
+                        let over: El<'static> = if doc.url.is_empty() {
+                            label("Tải trên Courses", 13, p.muted).into()
+                        } else if preview {
+                            p.tip(
+                                label("Tải trên Courses", 13, p.muted),
+                                "Không khả dụng ở chế độ xem trước",
+                            )
+                        } else {
+                            p.text_action(
+                                label("Tải trên Courses", 13, p.blue),
+                                Msg::Open(
+                                    doc.url
+                                        .replace("/webservice/pluginfile.php/", "/pluginfile.php/"),
+                                ),
+                            )
+                            .into()
+                        };
+                        line = line.push(over);
+                    } else {
+                        let blocked = self.downloading() || preview;
+                        let dl = p
+                            .btn(
+                                label("Tải về", 14, if blocked { p.muted } else { p.blue }),
+                                msg(Download(i)),
+                                if blocked { p.hover } else { p.tint },
+                            )
+                            .on_press_maybe((!blocked).then_some(msg(Download(i))));
+                        line = line.push(if preview {
+                            p.tip(dl, "Không khả dụng ở chế độ xem trước")
+                        } else if self.downloading() {
+                            p.tip(dl, "Đang tải tệp khác…")
+                        } else {
+                            dl.into()
+                        });
                     }
-                    line = line.push(self.remove_button(p, index, false));
-                } else if let Some((current, n)) = &self.transfer
-                    && current.subject.same(s)
-                    && current.doc.key == doc.key
-                {
-                    line = line.push(label(
-                        format!("Đang tải {}%", n * 100 / doc.bytes.max(1)),
-                        14,
-                        p.blue,
-                    ));
-                } else if doc.bytes > LIMIT {
-                    let over: El<'static> = if doc.url.is_empty() {
-                        label("Tải trên Courses", 13, p.muted).into()
-                    } else if preview {
-                        p.tip(
-                            label("Tải trên Courses", 13, p.muted),
-                            "Không khả dụng ở chế độ xem trước",
-                        )
-                    } else {
-                        p.text_action(
-                            label("Tải trên Courses", 13, p.blue),
-                            Msg::Open(
-                                doc.url
-                                    .replace("/webservice/pluginfile.php/", "/pluginfile.php/"),
-                            ),
-                        )
-                        .into()
-                    };
-                    line = line.push(over);
-                } else {
-                    let blocked = self.downloading() || preview;
-                    let dl = p
-                        .btn(
-                            label("Tải về", 14, if blocked { p.muted } else { p.blue }),
-                            msg(Download(i)),
-                            if blocked { p.hover } else { p.tint },
-                        )
-                        .on_press_maybe((!blocked).then_some(msg(Download(i))));
-                    line = line.push(if preview {
-                        p.tip(dl, "Không khả dụng ở chế độ xem trước")
-                    } else if self.downloading() {
-                        p.tip(dl, "Đang tải tệp khác…")
-                    } else {
-                        dl.into()
-                    });
+                    rows.push(line.padding([10, 14]).into());
+                    i += 1;
                 }
-                rows.push(line.padding([10, 14]).into());
-                i += 1;
+                rows.extend(link_rows(&chunk[0].section));
+                body = body
+                    .push(label(chunk[0].section.clone(), 14, p.muted).font(BOLD))
+                    .push(p.settings_group(rows));
             }
-            rows.extend(link_rows(&group[0].section));
-            body = body
-                .push(label(group[0].section.clone(), 14, p.muted).font(BOLD))
-                .push(p.settings_group(rows));
-        }
-        let mut leftover = vec![];
-        for link in &self.detail.links {
-            let section = &link.section;
-            if !self.detail.docs.iter().any(|d| d.section == *section)
-                && !leftover.contains(&section)
-            {
-                leftover.push(section);
+            let mut leftover = vec![];
+            for link in &merged.links {
+                let section = &link.section;
+                if !merged.docs.iter().any(|d| d.section == *section)
+                    && !leftover.contains(&section)
+                {
+                    leftover.push(section);
+                }
             }
-        }
-        for section in leftover {
-            body = body
-                .push(label(section.clone(), 14, p.muted).font(BOLD))
-                .push(p.settings_group(link_rows(section)));
+            for section in leftover {
+                body = body
+                    .push(label(section.clone(), 14, p.muted).font(BOLD))
+                    .push(p.settings_group(link_rows(section)));
+            }
         }
         body
     }
@@ -1778,8 +2167,12 @@ impl App {
         )
     }
     pub(super) fn subjects_view(&self, p: Colors) -> Column<'static, Msg> {
+        let groups = self.subject_groups();
         let state = &self.subjects;
-        let detail = state.selected.and_then(|i| state.data.subjects.get(i));
+        let detail = state
+            .selected
+            .as_ref()
+            .and_then(|id| groups.iter().find(|g| &g.id == id));
         let t = self.transition(Change::SubjectDetail(detail.is_some()));
         let offset = (10. * (1. - t)).round();
         let slide = if detail.is_some() {
@@ -1788,9 +2181,16 @@ impl App {
             padding::right(offset)
         };
         let p = p.fade(0.6 + 0.4 * t);
-        if let Some(s) = detail {
+        if let Some(group) = detail {
             return state
-                .course_view(p, s, &self.ended, self.preview, self.width < 760.)
+                .course_view(
+                    p,
+                    group,
+                    &groups,
+                    &self.ended,
+                    self.preview,
+                    self.width < 760.,
+                )
                 .padding(slide);
         }
         let current = self.studies.term(self.now.date());
@@ -1859,11 +2259,9 @@ impl App {
             row![
                 years,
                 segmented(p, 62, options),
-                state
-                    .data
-                    .subjects
+                groups
                     .iter()
-                    .any(|s| s.course.term.is_none())
+                    .any(|g| g.term.is_none())
                     .then(|| filter_button(p, "Chưa rõ kỳ".into(), no_term, msg(Term(None))))
             ]
             .spacing(12)
@@ -1885,24 +2283,23 @@ impl App {
                 if state.error { p.danger } else { p.muted },
             ));
         }
-        let query = normalize(&self.query);
-        let classroom = (state.term == Some(current))
-            .then(|| self.classroom.subjects(p, &query))
-            .flatten();
-        let has_classroom = classroom.is_some();
-        if let Some(classes) = classroom {
-            body = body.push(classes);
-        }
         if state.loading {
-            return body.push(label("Đang lấy danh sách môn từ Courses…", 14, p.muted));
+            body = body.push(label("Đang lấy danh sách môn từ Courses…", 14, p.muted));
         }
+        let query = normalize(&self.query);
         let reveal = self.transition(Change::SubjectList);
         let p = p.fade(0.6 + 0.4 * reveal);
         let mut rows = Vec::new();
-        for (i, s) in state.data.subjects.iter().enumerate() {
-            let c = &s.course;
-            if c.term != state.term
-                || !normalize(&format!("{} {}", c.name, c.short)).contains(&query)
+        for g in &groups {
+            if g.term != state.term {
+                continue;
+            }
+            if !query.is_empty()
+                && !normalize(&format!(
+                    "{} {} {} {}",
+                    g.name, g.list_code, g.source_label, g.search_text
+                ))
+                .contains(&query)
             {
                 continue;
             }
@@ -1910,40 +2307,59 @@ impl App {
                 .data
                 .local
                 .iter()
-                .filter(|r| r.subject.same(s))
+                .filter(|r| g.moodle.iter().any(|s| s.same(&r.subject)))
                 .count();
-            let (term, code) = s.end_key();
-            rows.push(
-                p.settings_btn(
-                    row![
-                        icon("book", 18, p.muted),
-                        column![
-                            label(c.name.clone(), 15, p.ink).font(BOLD),
-                            label(format!("{}, {}", s.site.name, c.list_code()), 13, p.muted)
-                        ]
-                        .width(Fill)
-                        .spacing(4),
-                        self.ended.contains(&term, code).then(|| {
-                            container(label("Đã kết thúc", 12, p.muted))
-                                .padding([2, 8])
-                                .style(move |_| p.surface(6))
-                        }),
-                        (count > 0).then(|| label(format!("{count} tệp trên máy"), 13, p.muted)),
-                        icon("right", 16, p.muted)
-                    ]
-                    .spacing(12)
-                    .align_y(Center),
-                    msg(Select(i)),
-                )
-                .padding(row_padding(14., 16., reveal))
+            let work_count: usize = g.classroom.iter().map(|c| c.work.len()).sum();
+            let end_keys = merge::group_end_keys(&g.moodle);
+            let ended =
+                !end_keys.is_empty() && end_keys.iter().all(|(t, c)| self.ended.contains(t, c));
+            let subtitle = [g.list_code.as_str(), g.source_label.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let mut card = row![
+                icon(
+                    if g.moodle.is_empty() {
+                        "layers"
+                    } else {
+                        "book"
+                    },
+                    18,
+                    p.muted
+                ),
+                column![
+                    label(g.name.clone(), 15, p.ink).font(BOLD),
+                    label(subtitle, 13, p.muted)
+                ]
                 .width(Fill)
-                .into(),
+                .spacing(4),
+                ended.then(|| {
+                    container(label("Đã kết thúc", 12, p.muted))
+                        .padding([2, 8])
+                        .style(move |_| p.surface(6))
+                }),
+            ]
+            .spacing(12)
+            .align_y(Center);
+            if count > 0 {
+                card = card.push(label(format!("{count} tệp trên máy"), 13, p.muted));
+            }
+            if work_count > 0 {
+                card = card.push(label(format!("{work_count} bài"), 13, p.muted));
+            }
+            card = card.push(icon("right", 16, p.muted));
+            rows.push(
+                p.settings_btn(card, msg(Select(g.id.clone())))
+                    .padding(row_padding(14., 16., reveal))
+                    .width(Fill)
+                    .into(),
             );
         }
-        if rows.is_empty() && has_classroom {
-            return body;
-        }
         if rows.is_empty() {
+            if state.loading {
+                return body;
+            }
             let (symbol, title, desc, action) = if !query.is_empty() {
                 (
                     "search",
@@ -1951,11 +2367,11 @@ impl App {
                     None,
                     Some(("Xoá tìm kiếm", Msg::Search(String::new()))),
                 )
-            } else if state.data.subjects.is_empty() {
+            } else if groups.is_empty() {
                 (
                     "book",
                     "Chưa có môn nào",
-                    Some("Kiểm tra kết nối Courses trong Cài đặt.".into()),
+                    Some("Kiểm tra kết nối Courses hoặc Classroom trong Cài đặt.".into()),
                     Some(("Mở Cài đặt", Msg::Settings)),
                 )
             } else {
@@ -2191,7 +2607,13 @@ mod tests {
     fn ending_a_subject_only_hides_its_lessons_from_today_until_reopened() {
         let (mut app, _) = App::new(true);
         let _ = app.update(Msg::Section(SUBJECTS));
-        let _ = app.subject_action(Select(0));
+        let first_id = app
+            .subject_groups()
+            .into_iter()
+            .find(|g| g.moodle.iter().any(|s| s.course.id == 0))
+            .unwrap()
+            .id;
+        let _ = app.subject_action(Select(first_id));
         let day = app.now.date().succ_opt().unwrap();
         let before = app.lessons_on(day).len();
         assert!(before > 0);
@@ -2215,18 +2637,129 @@ mod tests {
         let (mut app, _) = App::new(true);
         let _ = app.update(Msg::Section(SUBJECTS));
         assert_eq!(app.subjects.term, Some((2026, 1)));
-        let _ = app.subject_action(Select(0));
+        let first_id = app.subject_groups()[0].id.clone();
+        let _ = app.subject_action(Select(first_id));
         let old = app.subjects.generation;
         assert_eq!(app.change, Some(Change::SubjectDetail(true)));
         let _ = app.subject_action(Back);
         assert_eq!(app.change, Some(Change::SubjectDetail(false)));
         let _ = app.subject_action(Term(Some((2025, 3))));
         assert_eq!(app.change, Some(Change::SubjectList));
-        let _ = app.subject_action(Details(old, Err(READ)));
+        let _ = app.subject_action(Details(old, vec![]));
         let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(300)));
         assert_eq!(app.transition(Change::SubjectList), 1.);
         assert!(app.subjects.message.is_none());
         assert_eq!(app.subjects.term, Some((2025, 3)));
+    }
+    #[test]
+    fn manual_merge_split_and_merged_end_work_across_groups() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Section(SUBJECTS));
+        let t1 = app.studies.term(app.now.date());
+        app.subjects.data.subjects = vec![
+            Subject {
+                site: SITES[0],
+                owner: Owner {
+                    id: 1,
+                    session: [0; 32],
+                },
+                course: Course {
+                    id: 1,
+                    name: "Cấu trúc dữ liệu - LT".into(),
+                    short: "CQ2627HK1_CSC10007_LT".into(),
+                    term: Some(t1),
+                },
+            },
+            Subject {
+                site: SITES[0],
+                owner: Owner {
+                    id: 1,
+                    session: [0; 32],
+                },
+                course: Course {
+                    id: 2,
+                    name: "Cấu trúc dữ liệu - TH".into(),
+                    short: "CQ2627HK1_CSC10007_TH".into(),
+                    term: Some(t1),
+                },
+            },
+            Subject {
+                site: SITES[1],
+                owner: Owner {
+                    id: 1,
+                    session: [0; 32],
+                },
+                course: Course {
+                    id: 9,
+                    name: "Môn viết tắt".into(),
+                    short: "SHORT9".into(),
+                    term: Some(t1),
+                },
+            },
+        ];
+        assert_eq!(app.subject_groups().len(), 2);
+        let lt_th_id = app
+            .subject_groups()
+            .into_iter()
+            .find(|g| g.moodle.len() == 2)
+            .unwrap()
+            .id;
+        let other_id = app
+            .subject_groups()
+            .into_iter()
+            .find(|g| g.moodle.len() == 1)
+            .unwrap()
+            .id;
+
+        let _ = app.subject_action(Select(lt_th_id.clone()));
+        assert_eq!(app.subjects.selected.as_deref(), Some(lt_th_id.as_str()));
+
+        let _ = app.subject_action(AskEnd(true));
+        let _ = app.subject_action(ConfirmEnd);
+        assert!(app.ended.contains(&portal::names(t1).0, "CSC10007"));
+
+        let _ = app.subject_action(MergeWith(other_id));
+        assert_eq!(app.subject_groups().len(), 1);
+        assert_eq!(app.subject_groups()[0].sources.len(), 3);
+
+        let _ = app.subject_action(SplitSource(merge::moodle_key(SITES[1], 9)));
+        assert_eq!(app.subject_groups().len(), 2);
+        let _ = app.subjects_view(LIGHT);
+    }
+    #[test]
+    fn standalone_classroom_group_hides_empty_link_and_clears_on_disconnect() {
+        let t1 = (2026, 1);
+        let class = crate::classroom::ClassView {
+            id: "cls-1".into(),
+            name: "Lớp thử".into(),
+            section: String::new(),
+            link: String::new(),
+            foreign_term: false,
+            group: "Đang học".into(),
+            reason: String::new(),
+            mode: "auto".into(),
+            follow: true,
+            work: vec![crate::classroom::WorkView {
+                id: 77,
+                title: "Bài không hạn".into(),
+                status: "Chưa nộp".into(),
+                link: String::new(),
+                due: None,
+            }],
+        };
+        let groups = merge::group_subjects(&[], &[class], t1, &merge::MergeStore::default());
+        assert_eq!(groups.len(), 1);
+        assert!(groups[0].moodle.is_empty());
+        assert!(groups[0].sources[0].url.is_empty());
+
+        let (mut app, _) = App::new(true);
+        app.preview = false;
+        app.subjects.current = Some(t1);
+        app.subjects.term = Some(t1);
+        app.subjects.data.subjects.clear();
+        app.subjects.selected = Some("classroom:cls-1".into());
+        app.sync_subjects_after_classroom();
+        assert!(app.subjects.selected.is_none());
     }
     #[test]
     #[ignore = "reads connected Courses accounts, only counts, no downloads"]

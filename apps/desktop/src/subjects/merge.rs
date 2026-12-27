@@ -469,7 +469,6 @@ pub(super) struct SubjectGroup {
     pub id: String,
     pub term: Option<Term>,
     pub name: String,
-    pub code: Option<String>,
     pub list_code: String,
     pub source_label: String,
     pub moodle: Vec<Subject>,
@@ -725,7 +724,6 @@ fn build_group(term: Option<Term>, entries: Vec<Entry<'_>>) -> SubjectGroup {
         id,
         term,
         name,
-        code,
         list_code,
         source_label,
         moodle,
@@ -1335,7 +1333,7 @@ mod tests {
 
         let ctdl = groups
             .iter()
-            .find(|g| g.term == Some(t1) && g.code.as_deref() == Some("CSC10007"))
+            .find(|g| g.term == Some(t1) && g.list_code == "CSC10007")
             .unwrap();
         assert_eq!(ctdl.moodle.len(), 3);
         assert_eq!(ctdl.classroom.len(), 1);
@@ -1361,12 +1359,12 @@ mod tests {
         assert!(
             groups
                 .iter()
-                .any(|g| g.code.as_deref() == Some("CSC10001") && g.moodle.len() == 1)
+                .any(|g| g.list_code == "CSC10001" && g.moodle.len() == 1)
         );
         assert!(
             groups
                 .iter()
-                .any(|g| g.code.as_deref() == Some("MTH00041") && g.moodle.len() == 1)
+                .any(|g| g.list_code == "MTH00041" && g.moodle.len() == 1)
         );
     }
 
@@ -1394,10 +1392,19 @@ mod tests {
 
         // Manual merge abbreviated Classroom into FIT LT+TH group.
         let mut store = MergeStore::default();
-        store.merge_groups(Some(t1), &[lt_k.clone(), th_k.clone()], &[cls_k.clone()]);
+        store.merge_groups(
+            Some(t1),
+            &[lt_k.clone(), th_k.clone()],
+            std::slice::from_ref(&cls_k),
+        );
         store.save_to(&dir).unwrap();
         let loaded = MergeStore::load_from(&dir);
-        let merged = group_subjects(&[lt.clone(), th.clone()], &[cls.clone()], t1, &loaded);
+        let merged = group_subjects(
+            &[lt.clone(), th.clone()],
+            std::slice::from_ref(&cls),
+            t1,
+            &loaded,
+        );
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].sources.len(), 3);
 
@@ -1406,7 +1413,12 @@ mod tests {
         split_store.split_member(&cls_k, &[lt_k.clone(), th_k.clone()]);
         split_store.save_to(&dir).unwrap();
         let reloaded = MergeStore::load_from(&dir);
-        let after = group_subjects(&[lt.clone(), th.clone()], &[cls.clone()], t1, &reloaded);
+        let after = group_subjects(
+            &[lt.clone(), th.clone()],
+            std::slice::from_ref(&cls),
+            t1,
+            &reloaded,
+        );
         assert_eq!(after.len(), 2);
         assert!(
             after
