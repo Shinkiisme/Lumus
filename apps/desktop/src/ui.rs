@@ -51,6 +51,8 @@ mod splash;
 mod subjects;
 #[path = "submission_ui.rs"]
 mod submission_ui;
+#[path = "sync_ui.rs"]
+mod sync_ui;
 #[path = "today.rs"]
 mod today;
 #[path = "update.rs"]
@@ -103,12 +105,14 @@ enum Overlay {
     Detail((Site, u64)),
     Reader(Notice),
     Calendar,
+    Sync(sync_ui::Modal),
 }
 #[derive(Clone, Debug)]
 enum Msg {
     Insight(intelligence_ui::Action),
     Google(gcal::Action),
     Classroom(gcal::classroom::Action),
+    SyncHub(sync_ui::Action),
     DismissSaveError,
     CopyText(text_editor::Action),
     CopyArticle,
@@ -360,6 +364,7 @@ struct App {
     google_kinds: gcal::SyncKinds,
     google_draft: Option<gcal::Draft>,
     classroom: gcal::classroom::Panel,
+    sync_modal: Option<sync_ui::Modal>,
     google_busy: bool,
     google_confirm: bool,
     save_error: bool,
@@ -702,7 +707,11 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                     Subscription::run(mcp_settings::requests)
                 },
                 if moving {
-                    window::frames().map(Msg::Frame)
+                    if std::env::var_os("ICED_BACKEND").is_some_and(|v| v == "tiny-skia") {
+                        iced::time::every(Duration::from_millis(16)).map(Msg::Frame)
+                    } else {
+                        window::frames().map(Msg::Frame)
+                    }
                 } else if app.spinning() {
                     // A spinner needs no more than ten frames a second.
                     iced::time::every(SPIN_STEP).map(Msg::Frame)
@@ -1110,6 +1119,7 @@ impl App {
             },
             google_draft: None,
             classroom: Default::default(),
+            sync_modal: None,
             google_busy: false,
             google_confirm: false,
             save_error: false,
@@ -1735,10 +1745,20 @@ impl App {
         }
         match msg {
             Msg::DismissSplash => return Task::none(),
-            Msg::AiSettings(action) => return self.ai_action(action),
+            Msg::AiSettings(action) => {
+                if matches!(action, mcp_settings::Action::Open) {
+                    self.sync_modal = None;
+                }
+                return self.ai_action(action);
+            }
             Msg::Update(action) => return self.update_action(action),
             Msg::Pins(action) => return self.pin_action(action),
-            Msg::Feedback(action) => return self.feedback_action(action),
+            Msg::Feedback(action) => {
+                if matches!(action, feedback::Action::Open) {
+                    self.sync_modal = None;
+                }
+                return self.feedback_action(action);
+            }
             Msg::Tab(shift) => {
                 if self.editor.is_some() {
                     return self.personal_action(personal::Action::Tab(shift));
@@ -1797,12 +1817,18 @@ impl App {
             }
             Msg::Submit(action) => return self.submit_action(action),
             Msg::External(link) => {
+                self.sync_modal = None;
                 if let Some(link) = link {
                     self.show(&link);
                 }
                 return focus_window_task();
             }
-            Msg::Accounts(a) => return self.account_action(a),
+            Msg::Accounts(a) => {
+                if matches!(a, accounts::Action::Open) {
+                    self.sync_modal = None;
+                }
+                return self.account_action(a);
+            }
             Msg::Personal(a) => return self.personal_action(a),
             Msg::ReadAll => {
                 self.mark_read(self.notices.iter().map(notice_key).collect());
@@ -2467,12 +2493,39 @@ impl App {
                 if self.preview || (!self.ready() && !finished) {
                     return Task::none();
                 }
+                let was_connected = self.classroom.connected();
                 let task = self.classroom.update(action);
                 if finished {
                     self.refresh_classroom_items();
+                    if was_connected
+                        && !self.classroom.connected()
+                        && self.sync_modal
+                            == Some(sync_ui::Modal::Source(sync_ui::Source::Classroom))
+                    {
+                        self.sync_modal = Some(sync_ui::Modal::Catalog);
+                    }
                     return Task::batch([task, self.check_page()]);
                 }
                 return task;
+            }
+            Msg::SyncHub(action) => {
+                match action {
+                    sync_ui::Action::Open(modal) => {
+                        if self.sync_modal.is_none() {
+                            return self.capture(Overlay::Sync(modal));
+                        }
+                        self.sync_modal = Some(modal);
+                    }
+                    sync_ui::Action::Close if self.guide.step == 0 => {
+                        self.frame = Instant::now().max(self.frame);
+                        flip(&mut self.popup, false, self.frame);
+                        if !self.popup.is_animating(self.frame) {
+                            self.clear_popup();
+                        }
+                    }
+                    sync_ui::Action::Close => {}
+                }
+                return Task::none();
             }
             Msg::Google(action) => {
                 let connecting = self.google_waiting.is_some();
@@ -2503,6 +2556,9 @@ impl App {
                 self.picker = None;
                 self.enter_page();
                 return Task::none();
+            }
+            Msg::Close | Msg::Escape if self.sync_modal.is_some() && self.guide.step == 0 => {
+                return self.update(Msg::SyncHub(sync_ui::Action::Close));
             }
             Msg::Close if self.page == Page::Settings => return self.update(Msg::Settings),
             Msg::Close if self.planner_back && self.detail.is_some() => {
@@ -2611,7 +2667,8 @@ impl App {
                 return Task::none();
             }
             Msg::Frost(overlay, shot) => {
-                if self.page == Page::Settings {
+                let is_sync = matches!(overlay, Overlay::Sync(_));
+                if (self.page == Page::Settings) != is_sync {
                     return Task::none();
                 }
                 if self.overlaid() {
@@ -2632,11 +2689,13 @@ impl App {
                     }
                     Overlay::Reader(notice) => self.reading = Some(notice),
                     Overlay::Calendar => self.planner = true,
+                    Overlay::Sync(modal) => self.sync_modal = Some(modal),
                 }
                 return Task::none();
             }
             Msg::Settings => {
                 self.suggestion = None;
+                self.sync_modal = None;
                 self.reset_scroll_fades();
                 if self.page == Page::Settings {
                     self.page = self.under;
@@ -2754,7 +2813,12 @@ impl App {
             }
             Msg::School(action) => return self.school_action(action),
             Msg::Exam(action) => return self.exam_action(action),
-            Msg::Alerts(action) => return self.alert_action(action),
+            Msg::Alerts(action) => {
+                if matches!(action, notification_settings::Action::Tab(true)) {
+                    self.sync_modal = None;
+                }
+                return self.alert_action(action);
+            }
             Msg::News(action) => return self.news_action(action),
             Msg::SectionShortcut(section) => {
                 if self.page != Page::Settings && !self.preview && !self.ready() {
@@ -2917,7 +2981,7 @@ impl App {
             .into()
     }
     fn overlaid(&self) -> bool {
-        self.detail.is_some() || self.reading.is_some() || self.planner
+        self.detail.is_some() || self.reading.is_some() || self.planner || self.sync_modal.is_some()
     }
     fn clear_popup(&mut self) {
         self.planner = false;
@@ -2926,6 +2990,7 @@ impl App {
         self.planner_above = 0.;
         self.planner_below = 0.;
         self.google_draft = None;
+        self.sync_modal = None;
         self.frost = None;
         self.reading = None;
         self.detail = None;
@@ -4955,6 +5020,9 @@ impl App {
             self.planner_view(faded, wide, (self.height - pad).max(320.))
         } else if let Some(notice) = &self.reading {
             self.reader(faded, notice)
+        } else if let Some(modal) = self.sync_modal {
+            wide = 520.;
+            self.sync_modal_view(faded, modal)
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             self.dialog(faded, i)
         } else if let Some(index) = self.suggestion {
@@ -5361,7 +5429,7 @@ impl App {
             .padding([if self.height < 680. { 0 } else { 6 }, 0])
             .into()
     }
-    fn sync_panel(&self, p: Colors) -> Column<'_, Msg> {
+    fn courses_sync_content(&self, p: Colors) -> Column<'_, Msg> {
         let live = self.preview || self.ready();
         let pad = self.settings_pad().min(12);
         // Courses: which sites to follow, and how often, in one card.
@@ -5435,22 +5503,13 @@ impl App {
             courses = courses.push(p.settings_group(rows));
         }
         let waiting = SITES.into_iter().any(|site| self.waiting(site));
-        let mut note = column![self.guided(p, if waiting { 0 } else { 2 }, courses)].spacing(6);
+        let mut note = column![courses].spacing(8);
         if waiting {
             note = note.push(
-                self.guided(
-                    p,
-                    2,
-                    Row::with_children(self.connect_buttons(p))
-                        .spacing(8)
-                        .wrap(),
-                ),
+                Row::with_children(self.connect_buttons(p))
+                    .spacing(8)
+                    .wrap(),
             );
-        }
-        if live || self.preview {
-            note = note
-                .push(space().height(if self.short_settings() { 4 } else { 14 }))
-                .push(self.guided(p, 3, self.portal_section(p, pad)));
         }
         note
     }
@@ -5894,13 +5953,11 @@ impl App {
             10
         };
         let error = self.error.as_deref().map(|message| self.notice(c, message));
-        let google = (self.preview || (self.ready() && gcal::available()))
-            .then(|| self.guided(c, 4, self.google_section(c, self.settings_pad().min(12))));
         let links = self.guided(c, 0, section("Ứng dụng", links));
         let update = self.guided(c, 0, self.update_setting(c));
         let about = self.guided(c, 0, self.about(c));
         // On short windows the title bar has room for the footer.
-        let mut left = column![studies, self.sync_panel(c)]
+        let mut left = column![studies, self.guided(c, 0, self.sync_card(c))]
             .spacing(spacing)
             .width(Fill);
         let head = if self.inline_about() {
@@ -5909,11 +5966,7 @@ impl App {
             left = left.push(about);
             head
         };
-        let classroom =
-            (!self.preview && self.ready()).then(|| self.guided(c, 0, self.classroom.view(c)));
-        let right = column![update, google, classroom, links]
-            .spacing(spacing)
-            .width(Fill);
+        let right = column![update, links].spacing(spacing).width(Fill);
         column![
             head,
             error,

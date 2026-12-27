@@ -240,7 +240,26 @@ impl Panel {
         Task::none()
     }
 
-    pub(in crate::ui) fn view(&self, p: Colors) -> El<'static> {
+    pub(in crate::ui) fn has_error(&self) -> bool {
+        self.error.is_some() || !self.data.error.is_empty()
+    }
+    pub(in crate::ui) fn summary(&self) -> String {
+        if self.busy() {
+            "Đang cập nhật…".into()
+        } else if self.stale() && !self.data.email.is_empty() {
+            format!("Cần kiểm tra lại · {}", self.data.email)
+        } else if self.connected() {
+            let followed = self.data.classes.iter().filter(|c| c.follow).count();
+            format!(
+                "{} · {followed}/{} lớp",
+                self.data.email,
+                self.data.classes.len()
+            )
+        } else {
+            "Đọc lớp, bài tập và trạng thái nộp".into()
+        }
+    }
+    pub(in crate::ui) fn modal_body(&self, p: Colors) -> El<'static> {
         let mut body = Column::new().spacing(8);
         if self.connected() {
             body = body.push(label(self.data.email.clone(), 14, p.ink).font(BOLD));
@@ -336,12 +355,7 @@ impl Panel {
         } else if available() {
             body = body.push(button("Kết nối Google Classroom", Action::Connect));
         }
-        column![
-            label("Google Classroom", 16, p.ink).font(BOLD),
-            p.settings_group(vec![container(body).padding(12).width(Fill).into()])
-        ]
-        .spacing(8)
-        .into()
+        p.settings_group(vec![container(body).padding(12).width(Fill).into()])
     }
 
     fn class_list(&self, p: Colors) -> Column<'static, Msg> {

@@ -338,6 +338,15 @@ impl App {
         if self.guide.step == 5 {
             self.section = TODAY;
         }
+        self.sync_modal = match self.guide.step {
+            2 => Some(sync_ui::Modal::Source(sync_ui::Source::Courses)),
+            3 => Some(sync_ui::Modal::Source(sync_ui::Source::Portal)),
+            4 => Some(sync_ui::Modal::Source(sync_ui::Source::GoogleCalendar)),
+            _ => None,
+        };
+        if self.sync_modal.is_some() {
+            self.popup = switch(true);
+        }
     }
 
     fn set_step(&mut self, mut step: u8) -> Task<Msg> {
@@ -357,6 +366,7 @@ impl App {
         if self.guide.step == 0 {
             self.page = Page::Agenda;
             self.alerts.editing = false;
+            self.sync_modal = None;
         } else {
             self.setup_page();
         }
