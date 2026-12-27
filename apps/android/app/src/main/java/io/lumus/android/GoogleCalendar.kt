@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,13 +22,14 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import uniffi.lumus_core.googleCalendar
 
-private const val AUTH = "https://www.googleapis.com/auth/calendar."
-private fun request() = AuthorizationRequest.builder().setRequestedScopes(buildList {
+internal const val GOOGLE_CAL_AUTH = "https://www.googleapis.com/auth/calendar."
+internal fun googleCalendarAuthRequest() = AuthorizationRequest.builder().setRequestedScopes(buildList {
     add(Scope("openid"))
     add(Scope("email"))
-    add(Scope(AUTH + "app.created"))
-    add(Scope(AUTH + "calendarlist.readonly"))
+    add(Scope(GOOGLE_CAL_AUTH + "app.created"))
+    add(Scope(GOOGLE_CAL_AUTH + "calendarlist.readonly"))
 }).build()
+private fun request() = googleCalendarAuthRequest()
 
 data class GoogleData(val email: String = "", val target: String = "",
     val at: Long = 0, val error: String = "", val options: List<Pair<String,String>> = emptyList(),
@@ -105,46 +107,68 @@ fun syncGoogle(context: Context, cmd: String, granted: String? = null) {
     googleCalendar(token, if (cmd == "sync:force" || cmd.startsWith("kind:")) "sync:force" else "sync")
 }
 
-@Composable
-fun GoogleSettings(ui: UiState, model: LumusModel, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+internal fun LazyListScope.googleCalendarSyncItems(
+    ui: UiState,
+    model: LumusModel,
+    message: String,
+    onAuthorize: () -> Unit,
+) {
     val g = ui.google
-    var message by remember { mutableStateOf("") }
-    fun accept(result: AuthorizationResult?) {
-        val token = result?.accessToken
-        val scopes = result?.grantedScopes.orEmpty()
-        when {
-            token.isNullOrBlank() -> message = "Chưa cấp quyền Google Calendar."
-            AUTH + "app.created" !in scopes || AUTH + "calendarlist.readonly" !in scopes ->
-                message = "Cần quyền xem danh sách lịch và quản lý lịch Lumus."
-            else -> model.google("connect", token)
-        }
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        accept(runCatching { Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(it.data) }.getOrNull())
-    }
-    fun authorize() {
-        message = ""
-        val failed = "Không thể kết nối. Kiểm tra Dịch vụ Google Play và cấu hình OAuth của bản cài."
-        runCatching {
-            Identity.getAuthorizationClient(context).authorize(request())
-                .addOnSuccessListener { r ->
-                    val pending = r.pendingIntent
-                    if (pending == null) accept(r)
-                    else runCatching { launcher.launch(IntentSenderRequest.Builder(pending).build()) }.onFailure { message = failed }
-                }.addOnFailureListener { message = failed }
-        }.onFailure { message = failed }
-    }
-    var kindsOpen by remember { mutableStateOf(false) }
     val choices = listOf(
         Triple("Lịch học", g.lessons, "lessons"),
         Triple("Lịch thi", g.exams, "exams"),
         Triple("Hạn nộp", g.deadlines, "deadlines"),
         Triple("Việc riêng", g.personal, "personal"),
     )
-    if (kindsOpen) ChoiceSheet("Mục đồng bộ", { kindsOpen = false }) {
-        choices.forEach { (title, selected, key) ->
-            item(key) {
+    item("gcal-status") {
+        Group {
+            GroupRow(
+                g.email.ifEmpty { "Lịch trên các thiết bị" },
+                when {
+                    g.email.isEmpty() -> if (g.hasSelection) "Bấm Kết nối để chọn tài khoản Google." else "Chọn ít nhất một mục bên dưới."
+                    g.at == 0L && g.target.isNotEmpty() -> "Đã chọn lịch hiện có để ghi đè. Kiểm tra các mục bên dưới rồi bấm Đồng bộ ngay."
+                    g.at == 0L -> "Chọn các mục cần đồng bộ và lịch đích bên dưới."
+                    else -> "Từ hôm qua đến hết 35 ngày tới\nCập nhật ${clockText(g.at)} ngày ${dateText(g.at)}"
+                },
+            )
+            if (ui.googleBusy) {
+                Hairline(start = Gutter)
+                GroupRow("Đang đồng bộ…")
+            } else if (g.email.isEmpty()) {
+                Hairline(start = Gutter)
+                GroupRow(
+                    "Kết nối",
+                    onClick = if (g.hasSelection) onAuthorize else null,
+                    titleColor = if (g.hasSelection) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    chevron = g.hasSelection,
+                )
+            } else {
+                if (g.hasSelection) {
+                    for ((name, cmd) in g.options) {
+                        Hairline(start = Gutter)
+                        GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
+                    }
+                    Hairline(start = Gutter)
+                    GroupRow(
+                        if (g.error.isNotEmpty() || ui.googleError.isNotEmpty()) "Kết nối lại" else "Làm mới danh sách lịch",
+                        onClick = onAuthorize,
+                    )
+                }
+                Hairline(start = Gutter)
+                GroupRow("Ngắt kết nối", "Giữ lịch trên Google và việc riêng trên máy.", onClick = { model.google("disconnect") })
+            }
+            val error = message.ifEmpty { ui.googleError }.ifEmpty { g.error }
+            if (error.isNotEmpty()) {
+                Hairline(start = Gutter)
+                GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    item("gcal-kinds-header") { SectionHeader("Mục đồng bộ") }
+    item("gcal-kinds") {
+        Group {
+            choices.forEachIndexed { index, (title, selected, key) ->
+                if (index > 0) Hairline(start = Gutter)
                 GroupRow(
                     title,
                     onClick = if (ui.googleBusy) null else ({ model.google("kind:$key") }),
@@ -164,49 +188,6 @@ fun GoogleSettings(ui: UiState, model: LumusModel, modifier: Modifier = Modifier
                     },
                 )
             }
-        }
-    }
-    SectionHeader("Google Calendar")
-    Group(modifier) {
-        GroupRow(
-            g.email.ifEmpty { "Lịch trên các thiết bị" },
-            when {
-                g.email.isEmpty() -> if (g.hasSelection) "Bấm Kết nối để chọn tài khoản Google." else null
-                g.at == 0L && g.target.isNotEmpty() -> "Đã chọn lịch hiện có để ghi đè. Kiểm tra các mục bên dưới rồi bấm Đồng bộ ngay."
-                g.at == 0L -> "Chọn các mục cần đồng bộ và lịch đích bên dưới."
-                else -> "Từ hôm qua đến hết 35 ngày tới\nCập nhật ${clockText(g.at)} ngày ${dateText(g.at)}"
-            },
-        )
-        Hairline(start = Gutter)
-        GroupRow("Mục đồng bộ",
-            choices.filter { it.second }.joinToString { it.first }.ifEmpty { "Chọn ít nhất một mục để đồng bộ" },
-            onClick = { kindsOpen = true }, chevron = true)
-        if (ui.googleBusy) {
-            Hairline(start = Gutter)
-            GroupRow("Đang đồng bộ…")
-        } else {
-            if (g.email.isEmpty()) {
-                Hairline(start = Gutter)
-                GroupRow("Kết nối", onClick = if (g.hasSelection) ::authorize else null,
-                    titleColor = if (g.hasSelection) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    chevron = g.hasSelection)
-            } else {
-                if (g.hasSelection) {
-                    for ((name, cmd) in g.options) {
-                        Hairline(start = Gutter)
-                        GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
-                    }
-                    Hairline(start = Gutter)
-                    GroupRow(if (g.error.isNotEmpty() || ui.googleError.isNotEmpty()) "Kết nối lại" else "Làm mới danh sách lịch", onClick = { authorize() })
-                }
-                Hairline(start = Gutter)
-                GroupRow("Ngắt kết nối", "Giữ lịch trên Google và việc riêng trên máy.", onClick = { model.google("disconnect") })
-            }
-        }
-        val error = message.ifEmpty { ui.googleError }.ifEmpty { g.error }
-        if (error.isNotEmpty()) {
-            Hairline(start = Gutter)
-            GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
         }
     }
 }

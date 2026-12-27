@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -86,7 +87,7 @@ internal fun hasClassroomScopes(scopes: List<String>) =
     SCOPE + "courses.readonly" in scopes &&
         (SCOPE + "coursework.me.readonly" in scopes || SCOPE + "student-submissions.me.readonly" in scopes)
 
-private fun classroomRequest(email: String) = AuthorizationRequest.builder()
+internal fun classroomRequest(email: String) = AuthorizationRequest.builder()
     .setRequestedScopes(listOf(Scope("openid"), Scope("email"),
         Scope(SCOPE + "courses.readonly"), Scope(SCOPE + "coursework.me.readonly")))
     .apply { if (email.isNotBlank()) setAccount(Account(email, "com.google")) }
@@ -117,110 +118,93 @@ internal fun syncClassroomAccount(context: Context, force: Boolean) {
     if (JSONObject(classroomData()).getString("email") == email) classroomSync(token, false)
 }
 
-@Composable
-fun ClassroomSettings(ui: UiState, model: LumusModel) {
-    val context = LocalContext.current
+internal fun LazyListScope.classroomSyncItems(
+    ui: UiState,
+    model: LumusModel,
+    authorizing: Boolean,
+    message: String,
+    onAuthorize: () -> Unit,
+    onClearMessage: () -> Unit,
+    onManageClasses: () -> Unit,
+    onAskDisconnect: () -> Unit,
+) {
     val data = ui.classroom
     val connected = data.email.isNotBlank()
-    var authorizing by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    var manage by remember(data.email) { mutableStateOf(false) }
-    var confirm by remember(data.email) { mutableStateOf(false) }
-    fun accept(result: AuthorizationResult?) {
-        authorizing = false
-        val token = result?.accessToken
-        when {
-            token.isNullOrBlank() -> message = "Chưa kết nối Classroom."
-            !hasClassroomScopes(result?.grantedScopes.orEmpty()) -> message = "Cần cấp cả quyền xem lớp và xem bài tập."
-            else -> model.connectClassroom(token)
-        }
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        accept(runCatching { Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(it.data) }.getOrNull())
-    }
-    fun failed() {
-        authorizing = false
-        message = PLAY_ERROR
-    }
-    fun authorize() {
-        authorizing = true
-        message = ""
-        runCatching {
-            Identity.getAuthorizationClient(context).authorize(classroomRequest(data.email))
-                .addOnSuccessListener { grant ->
-                    val pending = grant.pendingIntent
-                    if (pending != null && shouldLaunchConsent(true, grant.hasResolution())) {
-                        runCatching { launcher.launch(IntentSenderRequest.Builder(pending).build()) }.onFailure { failed() }
-                    } else accept(grant)
-                }.addOnFailureListener { failed() }
-        }.onFailure { failed() }
-    }
-    SectionHeader("Google Classroom")
-    Group {
-        if (connected) {
-            GroupRow(data.email, if (data.at == 0L) "Chưa cập nhật" else "Cập nhật ${clockText(data.at)} ngày ${dateText(data.at)}")
-            Hairline(start = Gutter)
-            GroupRow("Quản lý lớp", "Đang theo dõi ${data.classes.count { it.follow }} / ${data.classes.size} lớp",
-                onClick = { manage = true }, chevron = true)
-            Hairline(start = Gutter)
-        }
-        if (authorizing || ui.classroomBusy) {
-            GroupRow(if (authorizing) "Đang chờ Google…" else "Đang đồng bộ…")
-        } else if (!connected) {
-            GroupRow("Kết nối Classroom", "Đọc lớp, bài tập và trạng thái nộp của bạn.", onClick = ::authorize, chevron = true)
-        } else {
-            GroupRow("Đồng bộ ngay", onClick = { message = ""; model.refreshClassroom() })
-            if (data.error.isNotEmpty() || ui.classroomError.isNotEmpty()) {
+    item("classroom-card") {
+        Group {
+            if (connected) {
+                GroupRow(
+                    data.email,
+                    if (data.at == 0L) "Chưa cập nhật" else "Cập nhật ${clockText(data.at)} ngày ${dateText(data.at)}",
+                )
                 Hairline(start = Gutter)
-                GroupRow("Kết nối lại", onClick = ::authorize)
+                GroupRow(
+                    "Quản lý lớp",
+                    "Đang theo dõi ${data.classes.count { it.follow }} / ${data.classes.size} lớp",
+                    onClick = onManageClasses,
+                    chevron = true,
+                )
+                Hairline(start = Gutter)
+            }
+            if (authorizing || ui.classroomBusy) {
+                GroupRow(if (authorizing) "Đang chờ Google…" else "Đang đồng bộ…")
+            } else if (!connected) {
+                GroupRow(
+                    "Kết nối Classroom",
+                    "Đọc lớp, bài tập và trạng thái nộp của bạn.",
+                    onClick = onAuthorize,
+                    chevron = true,
+                )
+            } else {
+                GroupRow("Đồng bộ ngay", onClick = { onClearMessage(); model.refreshClassroom() })
+                if (data.error.isNotEmpty() || ui.classroomError.isNotEmpty()) {
+                    Hairline(start = Gutter)
+                    GroupRow("Kết nối lại", onClick = onAuthorize)
+                }
+            }
+            if (connected && !authorizing) {
+                Hairline(start = Gutter)
+                GroupRow("Ngắt kết nối", onClick = onAskDisconnect)
+            }
+            val error = message.ifEmpty { ui.classroomError }.ifEmpty { data.error }
+            if (error.isNotEmpty()) {
+                Hairline(start = Gutter)
+                GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
             }
         }
-        if (connected && !authorizing) {
-            Hairline(start = Gutter)
-            GroupRow("Ngắt kết nối", onClick = { confirm = true })
-        }
-        val error = message.ifEmpty { ui.classroomError }.ifEmpty { data.error }
-        if (error.isNotEmpty()) {
-            Hairline(start = Gutter)
-            GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
-        }
     }
-    if (manage) ManageClasses(ui, model) { manage = false }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("Ngắt kết nối Classroom?") },
-        text = { Text("Xoá lớp, bài tập, lựa chọn và nhắc hạn Classroom trên máy này. Courses và Google Calendar vẫn giữ nguyên.") },
-        confirmButton = { TextButton({ confirm = false; model.disconnectClassroom() }) { Text("Ngắt kết nối") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Huỷ") } },
-    )
 }
 
 private val modes = mapOf("auto" to "Tự động", "follow" to "Theo dõi", "off" to "Tắt")
 
-@Composable
-private fun ManageClasses(ui: UiState, model: LumusModel, dismiss: () -> Unit) {
-    var expanded by remember { mutableStateOf<String?>(null) }
-    var showOld by remember { mutableStateOf(false) }
-    val (old, active) = remember(ui.classroom) {
-        ui.classroom.classes.partition {
-            !it.follow && (it.group == "Có thể đã kết thúc" || it.group == "Đã kết thúc")
-        }
+internal fun LazyListScope.classroomClassesItems(
+    ui: UiState,
+    model: LumusModel,
+    expanded: String?,
+    showOld: Boolean,
+    onExpand: (String?) -> Unit,
+    onToggleOld: () -> Unit,
+) {
+    val (old, active) = ui.classroom.classes.partition {
+        !it.follow && (it.group == "Có thể đã kết thúc" || it.group == "Đã kết thúc")
     }
-    ChoiceSheet("Quản lý lớp", dismiss) {
-        if (active.isEmpty() && old.isEmpty()) item { GroupRow("Chưa có lớp học nào.") }
-        if (old.isNotEmpty()) item {
-            GroupRow(if (showOld) "Thu gọn lớp cũ" else "Xem ${old.size} lớp cũ", onClick = { showOld = !showOld })
-        }
-        items(if (showOld) active + old else active, key = { it.id }) { course ->
-            GroupRow(course.name, "${modes[course.mode]} · ${course.group}\n${course.reason}",
-                onClick = { expanded = if (expanded == course.id) null else course.id }, chevron = true)
-            if (expanded == course.id && course.group != "Đã kết thúc") {
-                if (ui.classroomBusy) GroupRow("Đang đồng bộ…")
-                else modes.forEach { (key, label) ->
-                    ChoiceRow(label, key == course.mode) {
-                        expanded = null
-                        model.classroomMode(course.id, key)
-                    }
+    if (active.isEmpty() && old.isEmpty()) item("cls-empty") { GroupRow("Chưa có lớp học nào.") }
+    if (old.isNotEmpty()) item("cls-old-toggle") {
+        GroupRow(if (showOld) "Thu gọn lớp cũ" else "Xem ${old.size} lớp cũ", onClick = onToggleOld)
+    }
+    items(if (showOld) active + old else active, key = { "cls-${it.id}" }) { course ->
+        GroupRow(
+            course.name,
+            "${modes[course.mode]} · ${course.group}\n${course.reason}",
+            onClick = { onExpand(if (expanded == course.id) null else course.id) },
+            chevron = true,
+        )
+        if (expanded == course.id && course.group != "Đã kết thúc") {
+            if (ui.classroomBusy) GroupRow("Đang đồng bộ…")
+            else modes.forEach { (key, label) ->
+                ChoiceRow(label, key == course.mode) {
+                    onExpand(null)
+                    model.classroomMode(course.id, key)
                 }
             }
         }

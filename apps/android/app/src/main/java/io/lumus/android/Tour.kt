@@ -64,7 +64,7 @@ import kotlinx.coroutines.delay
 enum class TourSpot {
     TAB_TODAY, TAB_DEADLINES, TAB_SUBJECTS, TAB_EXAMS, TAB_NEWS,
     BELL, GEAR,
-    PROFILE, COURSES, GOOGLE, PORTAL, ALERTS,
+    PROFILE, SYNC, ALERTS,
 }
 
 class TourStep(val spot: TourSpot, val settings: Boolean, val title: String, val text: String)
@@ -78,9 +78,7 @@ val TOUR = listOf(
     TourStep(TourSpot.BELL, false, "Hộp thông báo", "Mọi lời nhắc Lumus đã gửi nằm ở chuông. Chạm một tin để đọc, ghim hoặc xoá."),
     TourStep(TourSpot.GEAR, false, "Cài đặt", "Mở Cài đặt để chọn hồ sơ học tập, kết nối tài khoản và tuỳ chỉnh thông báo."),
     TourStep(TourSpot.PROFILE, true, "Hồ sơ học tập", "Chọn khoa, ngành và chương trình học để Lumus lấy đúng trang Courses, lịch thi và nguồn tin."),
-    TourStep(TourSpot.COURSES, true, "Kết nối Courses", "Đăng nhập trang Courses bạn học để đồng bộ bài tập, môn học và tin diễn đàn."),
-    TourStep(TourSpot.GOOGLE, true, "Google Calendar", "Mở Mục đồng bộ, bật ít nhất một mục rồi chạm Kết nối nếu muốn dùng Google Calendar."),
-    TourStep(TourSpot.PORTAL, true, "Portal & thời khoá biểu", "Mỗi học kỳ lấy thời khoá biểu từ Portal (hoặc mở PDF thời khoá biểu với Chương trình Đề án CNTT)."),
+    TourStep(TourSpot.SYNC, true, "Đồng bộ", "Chạm từng nguồn hoặc Thêm nguồn để kết nối Courses, Classroom, Google Calendar và Portal."),
     TourStep(TourSpot.ALERTS, true, "Tuỳ chỉnh thông báo", "Chọn chế độ nhắc, mốc báo trước hạn, giờ yên lặng và tự động cập nhật thay đổi lịch."),
 )
 

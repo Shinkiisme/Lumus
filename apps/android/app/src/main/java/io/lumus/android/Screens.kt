@@ -758,65 +758,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 onClick = { model.go(Screen.Setup) }, leading = { Icon(icon("cap"), null) }, chevron = true,
             )
         }
-        SectionHeader("Courses")
-        GroupOf(ui.sites, Modifier.tourSpot(TourSpot.COURSES)) { site ->
-            val connecting = site.key in ui.connectingSites
-            GroupRow(site.name, sub = siteStatusSubtitle(site.signedIn, site.enabled, connecting)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    when {
-                        connecting -> LButton("Đang đồng bộ…", {}, kind = Kind.Quiet, enabled = false)
-                        site.signedIn -> LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
-                        site.enabled -> LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
-                    }
-                    Switch(
-                        checked = site.enabled,
-                        onCheckedChange = { model.setSiteEnabled(site, it) },
-                        enabled = !connecting,
-                        modifier = Modifier.semantics {
-                            contentDescription = "Đồng bộ Courses ${site.name}"
-                        },
-                    )
-                }
-            }
-        }
-        GoogleSettings(ui, model, Modifier.tourSpot(TourSpot.GOOGLE))
-        if (!ui.sample && ui.studies?.ready == true) ClassroomSettings(ui, model)
-        SectionHeader("Portal")
-        val ctda = ui.portal?.ctda == true
-        val context = LocalContext.current
-        Group(Modifier.tourSpot(TourSpot.PORTAL)) {
-            if (ctda) {
-                GroupRow(
-                    "Thời khoá biểu CTĐA",
-                    "Thời khoá biểu (PDF), lịch thi chi tiết và kế hoạch năm học lấy từ ctda.hcmus.edu.vn.",
-                    onClick = { model.timetableDocument { openFile(context, it, model::notify) } },
-                ) {
-                    LButton(
-                        if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
-                        { model.timetableDocument { openFile(context, it, model::notify) } },
-                        kind = Kind.Tint,
-                    )
-                }
-            }
-            GroupRow(
-                if (portal == null) "Thời khoá biểu" else "Xem thời khoá biểu",
-                if (portal == null) "Mỗi học kỳ lấy một lần" else
-                    listOfNotNull(
-                        portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
-                        "Đã lấy ngày ${dateText(portal.fetched)}",
-                    ).joinToString("\n"),
-                onClick = if (portal != null) ({ model.openWeek() }) else null,
-            ) {
-                if (ui.portalPhase == PortalPhase.Idle) {
-                    LButton(if (portal == null) "Lấy từ Portal" else "Lấy lại", model::startPortal, kind = Kind.Tint)
-                } else {
-                    Muted("Đang tải…", Modifier.padding(end = 8.dp), small = true)
-                }
-            }
-        }
+        SyncSettingsSection(ui, model, Modifier.tourSpot(TourSpot.SYNC))
         SectionHeader("Tuỳ chọn")
         Group {
             val app = LocalContext.current.applicationContext as LumusApp

@@ -24,7 +24,7 @@ class TourTest {
 
     @Test
     fun everyStepNamesADifferentElementInVisualOrder() {
-        assertEquals(12, TOUR.size)
+        assertEquals(10, TOUR.size)
         assertEquals(TOUR.size, TOUR.map { it.spot }.toSet().size)
         assertEquals(
             listOf(
@@ -36,9 +36,7 @@ class TourTest {
                 TourSpot.BELL,
                 TourSpot.GEAR,
                 TourSpot.PROFILE,
-                TourSpot.COURSES,
-                TourSpot.GOOGLE,
-                TourSpot.PORTAL,
+                TourSpot.SYNC,
                 TourSpot.ALERTS,
             ),
             TOUR.map { it.spot },
