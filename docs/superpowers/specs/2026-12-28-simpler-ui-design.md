@@ -78,11 +78,12 @@ Quy tắc giữ thông tin: ẩn nút, bộ lọc và thiết lập ít dùng, k
 
 ### Quy tắc chung của Hôm nay
 
+- Dải bảy ngày bắt đầu từ hôm nay để luôn nhìn về phía trước.
 - Chọn ngày khác trên dải tuần thì hiện nội dung của ngày đó, không có vạch bây giờ. Có lối về hôm nay.
 - Khoảng trống từ 60 phút sau một buổi học, ca thi hoặc sự kiện có giờ gộp thành một dòng “Trống 5 giờ rưỡi”, làm tròn xuống nửa giờ. Không hiện giữa hai hạn nộp. Khoảng trống đang diễn ra chỉ hiện khi mục kế tiếp là buổi học, ca thi hoặc sự kiện, vì hạn nộp đã ghi thời gian còn lại. Chỉ hiện khi đã có thời khoá biểu và ngày đó có buổi học hoặc ca thi. Không hiện khi một nguồn lịch đang lỗi hoặc chưa tải xong.
 - Buổi học đã kết thúc thu thành một dòng chữ phụ, không còn khối gạch chéo.
 - Khi hôm nay không còn buổi học, Ngày mai hiện đủ giờ, tên và phòng của từng buổi. Khi còn buổi học, Ngày mai chỉ là một dòng tóm tắt mở được.
-- Thay đổi lịch hiện trên chính buổi học (“Phòng E202, đổi từ E105”). Mở ra để xem câu gốc và Hoàn tác. Thay đổi cần duyệt hoặc không khớp buổi nào có dòng riêng phía trên.
+- Thay đổi lịch hiện trên chính buổi học (“Phòng E202, đổi từ E105”). Mở ra để xem câu gốc và Hoàn tác. Thay đổi cần duyệt hoặc không khớp buổi nào có dòng gọn phía trên. Trên desktop câu gốc hiện khi mở dòng, để bài gần hạn nhất không bị đẩy xuống.
 - Tối đa một gợi ý mỗi lần, theo thứ tự: đăng nhập lại nguồn hết phiên, bật nhắc, lấy thời khoá biểu, gợi ý từ thông báo.
 - Bài đã nộp và việc đã xong xem được qua một dòng “Đã xong” cuối trang.
 
