@@ -74,7 +74,8 @@ fun statusText(s: DeadlineStatus): String = when (s) {
 fun sections(items: List<Deadline>, now: Long, zone: ZoneId = ZoneId.systemDefault(), includeDoneToday: Boolean = false): List<Section> {
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
     val coming = items.filter {
-        it.due > now || (includeDoneToday && it.status == DeadlineStatus.SUBMITTED && studyDay(it.due, zone) == studyDay(now, zone))
+        // Overdue work that was never handed in stays, and sorts first.
+        it.due > now || it.status != DeadlineStatus.SUBMITTED || (includeDoneToday && it.status == DeadlineStatus.SUBMITTED && studyDay(it.due, zone) == studyDay(now, zone))
     }.groupBy {
         Instant.ofEpochSecond(it.due).atZone(zone).toLocalDate()
     }

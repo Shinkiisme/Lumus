@@ -127,7 +127,7 @@ fun allDeadlines(ui: UiState, now: Long): List<Deadline> {
     val today = studyDay(now)
     val personal = ui.personal.mapNotNull(::asDeadline)
         // Finished tasks drop off once their study day ends, like the desktop's list.
-        .filter { it.due > now || studyDay(it.due) == today }
+        .filter { it.status != DeadlineStatus.SUBMITTED || it.due > now || studyDay(it.due) == today }
     return ui.agenda?.items.orEmpty().map {
         if (it.completionKey() in ui.completed) it.copy(status = DeadlineStatus.SUBMITTED) else it
     } + personal

@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -81,7 +84,7 @@ fun DeadlinesTab(
     }
     val courses = remember(sections, grouped) { if (grouped) byCourse(sections.flatMap { it.items }) else emptyMap() }
     val upcoming = remember(found, now) {
-        found.filter { it.due > now || (it.status == DeadlineStatus.SUBMITTED && studyDay(it.due) == studyDay(now)) }
+        found.filter { it.status != DeadlineStatus.SUBMITTED || it.due > now || (it.status == DeadlineStatus.SUBMITTED && studyDay(it.due) == studyDay(now)) }
     }
     val personal = upcoming.any { it.site == PERSONAL }
 
@@ -200,7 +203,6 @@ private fun ListRow(
         d.course.takeIf { showCourse }.orEmpty(),
         statusNote(d, classroom),
         nightNote(d.due),
-        if (!done && d.due <= now) "Đã quá hạn" else null,
     )
     GutterRow(
         modifier,
@@ -218,9 +220,13 @@ private fun ListRow(
             date == today -> lumus.deadline
             else -> colors.onSurface
         }
+        val line = if (done || d.due > now) leadText(clockText(d.due), timeColor, details) else buildAnnotatedString {
+            withStyle(SpanStyle(color = colors.error, fontWeight = FontWeight.SemiBold)) { append("${clockText(d.due)}  Đã quá hạn") }
+            if (details.isNotEmpty()) append(", $details")
+        }
         WorkRow(
             d.title,
-            leadText(clockText(d.due), timeColor, details),
+            line,
             { openDeadline(model, d) },
             faded = done,
             tick = {
