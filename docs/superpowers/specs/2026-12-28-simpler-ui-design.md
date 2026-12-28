@@ -37,52 +37,56 @@ Các vấn đề chính, xếp theo mức ảnh hưởng:
 | Người đọc hướng dẫn đầu app không làm nhanh hơn và thấy việc khó hơn (nghiên cứu nhỏ, 70 người, 2020) | [NN/g, Mobile tutorials](https://www.nngroup.com/articles/mobile-tutorials/) | Bỏ hướng dẫn từng bước. Giải thích tại chỗ khi cần. |
 | Xin quyền thông báo từ thao tác của người dùng, sau khi họ đã quen app | [Android Developers](https://developer.android.com/develop/ui/compose/notifications/notification-permission) | Hỏi “Nhắc bạn trước hạn?” sau khi có deadline đầu tiên. |
 | Màn trống phải nói rõ sẽ có gì và cách lấy | [NN/g, Empty states](https://www.nngroup.com/articles/empty-state-interface-design/) | Không báo “không có deadline” khi chưa có nguồn. |
-| Ít mục điều hướng hơn, việc hay dùng ở gần, hoàn tác thay cho hỏi lại | [Windows](https://learn.microsoft.com/en-us/windows/apps/design/basics/navigation-basics), [GNOME HIG](https://developer.gnome.org/hig/principles.html) | Giữ năm tab, đưa Lịch thi vào Lịch để lịch lớn có chỗ riêng. |
-| Ít nhưng tốt hơn, chỉ đòi sự chú ý tối thiểu | [Dieter Rams](https://www.vitsoe.com/us/about/good-design), [Calm Technology](https://calmtech.com/) | Màu chỉ dùng khi có ý nghĩa. Bài kế tiếp dùng xanh, các bài sau dùng xám. |
+| Ít mục điều hướng hơn, việc hay dùng ở gần, hoàn tác thay cho hỏi lại | [Windows](https://learn.microsoft.com/en-us/windows/apps/design/basics/navigation-basics), [GNOME HIG](https://developer.gnome.org/hig/principles.html) | Năm mục chính cố định, luôn có chữ. |
+| Ít nhưng tốt hơn, chỉ đòi sự chú ý tối thiểu | [Dieter Rams](https://www.vitsoe.com/us/about/good-design), [Calm Technology](https://calmtech.com/) | Màu chỉ dùng khi có ý nghĩa. Xanh cho thao tác và thời điểm hiện tại, cam cho hạn hôm nay, đỏ cho ca thi và lỗi. |
 
-## Bớt lựa chọn, giữ thông tin
+## Hướng thiết kế
 
-Bản vẽ đầu gộp còn bốn tab và làm mất giờ kết thúc, thời gian còn lại, chi tiết ca thi và chủ đề tin. Bản này tách lại. Quy tắc: ẩn nút, bộ lọc và thiết lập ít dùng, không ẩn ngày, giờ, phòng, trạng thái hay nguồn.
+- **Tính cách:** đúng giờ, điềm tĩnh, gần gũi.
+- **Chất liệu:** cuốn sổ lịch học và bảng giờ của sinh viên.
+- **Điểm nhấn:** khối buổi học tô đặc theo màu môn. Mọi thứ quanh nó là chữ trên nền phẳng.
+- **Dấu hiệu riêng:** vạch “bây giờ” màu xanh chạy trên trục giờ, kèm giờ hiện tại.
 
-| Tab | Câu hỏi | Thay đổi |
+Hai nền tảng dùng chung màu, phông, từ ngữ và ý nghĩa màu. Bố cục và thao tác thiết kế riêng, không sao chép màn hình của nhau.
+
+Quy tắc giữ thông tin: ẩn nút, bộ lọc và thiết lập ít dùng, không ẩn ngày, giờ, phòng, trạng thái hay nguồn.
+
+| Mục | Câu hỏi | Nội dung |
 |---|---|---|
-| **Hôm nay** | Hôm nay và ngày mai có gì? | Bài cần nộp và lịch học là hai nhóm riêng |
-| **Deadline** | Còn những bài nào? | Giữ tab riêng, bộ lọc vào một nút |
-| **Lịch** | Khi nào và ở đâu? | Tuần, Tháng, Lịch thi là ba chế độ xem |
-| **Môn học** | Môn này có gì? | Giữ nguyên |
-| **Tin trường** | Trường thông báo gì? | Giữ tab riêng, bảy chủ đề vào nút Lọc |
+| **Hôm nay** | Hôm nay làm gì, ở đâu, lúc nào? | Buổi học, ca thi, hạn nộp và việc riêng theo giờ |
+| **Deadline** | Còn những bài nào? | Mọi bài và việc riêng theo ngày |
+| **Lịch** | Tuần này và tháng này ra sao? | Lưới tuần hoặc tháng, kèm danh sách ca thi sắp tới |
+| **Môn học** | Môn này có gì? | Giữ chức năng hiện có |
+| **Tin trường** | Trường thông báo gì? | Dành cho bạn, Tất cả, Đã lưu. Chủ đề nằm trong Lọc |
 
-Góc phải có tìm kiếm, chuông và Cài đặt. Chuông chỉ chứa những gì Lumus đã nhắc. Ô tìm kiếm nhận cả câu hỏi: kết quả khớp hiện như cũ, dòng cuối “Hỏi Lumus: …” mở trò chuyện với câu vừa nhập. Quét ảnh vẫn nằm trong khung trò chuyện.
+“Tuần / Tháng” chỉ đổi khoảng thời gian. Lịch thi là một phần nội dung có tiêu đề riêng và lối “Xem tất cả ca thi” mở danh sách đầy đủ hiện có, không phải lựa chọn thứ ba cạnh Tuần và Tháng.
 
-### Hôm nay
+### Desktop: Sổ tay
 
-- Desktop hai cột: bài cần nộp hôm nay và ngày mai bên trái, lịch học và ca thi gần nhất bên phải. Cửa sổ hẹp và Android xếp thành một cột, lịch học đứng trước.
-- Dòng bài có tên, môn, trạng thái, giờ hạn và thời gian còn lại. Dòng buổi học có giờ bắt đầu, giờ kết thúc, phòng và vạch màu môn.
-- Thay đổi lịch hiện ngay trên dòng buổi học. Mở dòng để xem câu gốc và Hoàn tác. Thay đổi cần duyệt hoặc không khớp buổi nào có dòng riêng ở đầu.
-- Nút chính là Thêm việc. Xem Deadline và Xem Lịch dẫn sang danh sách đầy đủ.
-- Tối đa một thẻ gợi ý mỗi lần, theo thứ tự: đăng nhập lại nguồn hết phiên, bật nhắc, lấy thời khoá biểu, gợi ý từ thông báo.
+- **Thanh bên trái 200px**, nền xám nhạt trung tính: logo, ô “Tìm hoặc hỏi” có phím `/`, năm mục kèm số bài đang chờ ở Deadline. Thông báo và Cài đặt nằm cuối. Cửa sổ dưới 940px thu còn 64px, chỉ hiện biểu tượng kèm chú thích khi rê chuột. Bỏ thanh trên cùng và nút Hỏi Lumus nổi.
+- **Hôm nay:** tiêu đề là ngày, nút Thêm việc. Dải bảy ngày có số bài hoặc chữ Thi, ngày đang chọn gạch chân xanh. Bên trái là bài gần hạn nhất với chữ lớn, không có khung, gồm Nộp bài và Xem đề. Tiếp theo là các việc còn lại rồi Ngày mai. Bên phải là trục giờ có vạch bây giờ, khối buổi học và mốc hạn nộp.
+- **Deadline:** danh sách 360px bên trái, chi tiết bài bên phải ngay trong trang. Bấm hoặc dùng mũi tên để đổi bài, Enter mở nộp bài, Esc bỏ chọn. Mặc định chọn bài gần hạn nhất. Khi hẹp dưới 940px, chi tiết mở như hiện nay.
+- Rê chuột vào dòng mới hiện thao tác phụ. Bàn phím và trình đọc màn hình vẫn tới được các thao tác đó.
 
-### Deadline
+### Android: Dòng thời gian
 
-- Danh sách theo ngày. Quá hạn đứng đầu, Đã xong thu gọn ở cuối.
-- Nút Lọc chứa trạng thái và nhóm theo môn. Bộ lọc đang bật hiện thành nhãn có thể xoá.
+- **Thanh điều hướng dưới cùng** năm mục có chữ, dính đáy, thay thanh nổi và menu cũ. Thanh trên có tối đa ba nút: tìm hoặc hỏi, chuông, Cài đặt.
+- **Hôm nay:** tiêu đề là ngày, dải bảy ngày, rồi một dòng thời gian duy nhất: cột giờ bên trái, vạch bây giờ, khối buổi học tô đặc, hạn nộp là chữ trên nền phẳng. Chỉ bài gần hạn nhất có nút Nộp bài và Xem đề. Việc không có giờ đứng trên dòng thời gian. Ngày mai và Sắp tới nối tiếp bên dưới.
+- **Deadline:** ngày lớn ở lề trái, các bài của ngày đó bên phải, ngăn bằng đường mảnh. Ngày sang tháng khác ghi thêm tháng. Nút Lọc mở bảng dưới cùng, gồm trạng thái và nhóm theo môn. Bộ lọc đang bật hiện thành nhãn xoá được.
+- Một nút Thêm việc có chữ ở Hôm nay và Deadline, thu gọn khi cuộn.
 
-### Lịch
+### Quy tắc chung của Hôm nay
 
-- Tuần và Tháng có nút lùi, tiến, chọn ngày để xem chi tiết. Lịch tuần trên Android dùng tên viết tắt của môn như hiện nay.
-- Lịch thi hiện đủ ngày, giờ, loại, phòng, nhóm và số ngày còn lại. Môn chưa có ca có một nút Chọn ca thi. Thi riêng và Không thi là lựa chọn bên trong. Xem lịch thi gốc, Kế hoạch năm học và Đã ẩn nằm cuối danh sách.
+- Chọn ngày khác trên dải tuần thì hiện nội dung của ngày đó, không có vạch bây giờ. Có lối về hôm nay.
+- Thay đổi lịch hiện trên chính buổi học (“Phòng E202, đổi từ E105”). Mở ra để xem câu gốc và Hoàn tác. Thay đổi cần duyệt hoặc không khớp buổi nào có dòng riêng phía trên.
+- Tối đa một gợi ý mỗi lần, theo thứ tự: đăng nhập lại nguồn hết phiên, bật nhắc, lấy thời khoá biểu, gợi ý từ thông báo.
+- Bài đã nộp và việc đã xong xem được qua một dòng “Đã xong” cuối trang.
 
-### Tin trường và chuông
+### Thông báo và Cài đặt
 
-- Tin trường giữ Dành cho bạn, Tất cả, Đã lưu. Mỗi dòng có ngày, tiêu đề, chủ đề và hạn nếu nhận ra. Lưu, nhắc và ẩn nằm trong ⋯.
-- Chuông giữ cách gộp nguồn, ghim và xác nhận hạn hiện có. Lọc theo loại vào nút Lọc. Ghim và xoá nằm trong ⋯, xoá có hoàn tác.
-
-### Cài đặt
-
-- Nguồn dữ liệu hiện từng nguồn với trạng thái và lần cập nhật.
-- Của bạn gồm Hồ sơ học tập, Thông báo, Giao diện, kèm giá trị đang chọn.
-- Khác gồm Tài khoản và dữ liệu trên máy, Trợ giúp và góp ý, Nâng cao. Có bản mới thì hiện một dòng Cập nhật ở đầu.
-- Trong Thông báo, chọn Tối giản, Cân bằng hoặc Đầy đủ trước, từng loại nằm dưới Tuỳ chỉnh.
+- Chuông giữ cách gộp nguồn, ghim và xác nhận hạn hiện có. Lọc theo loại nằm trong Lọc. Ghim và xoá nằm trong ⋯, xoá có hoàn tác.
+- Tin trường: mỗi dòng có ngày, tiêu đề, chủ đề và hạn nếu nhận ra. Lưu, nhắc và ẩn nằm trong ⋯.
+- Cài đặt có ba nhóm: Nguồn dữ liệu (từng nguồn, trạng thái, lần cập nhật), Của bạn (Hồ sơ học tập, Thông báo, Giao diện kèm giá trị đang chọn), Khác (dữ liệu trên máy, trợ giúp và góp ý, nâng cao). Có bản mới thì hiện một dòng Cập nhật ở đầu.
 
 ## Lần đầu mở app
 
@@ -94,37 +98,48 @@ Chọn Để sau thì Hôm nay ghi “Chưa có dữ liệu. Đăng nhập Cours
 
 ## Hình thức
 
-- Desktop dùng một cột 680px cho danh sách, 900px cho Hôm nay, Lịch và Môn học. Bỏ lịch bên cạnh danh sách vì Lịch đã là tab riêng.
-- Ba cỡ chữ chính: tiêu đề 28 (Android 26), nội dung 16, phụ 13. Hai độ đậm.
-- Xanh cho hành động và mục đang chọn. Cam cho bản nháp và thay đổi lịch. Đỏ cho ca thi, quá hạn và lỗi. Màu không đứng một mình, luôn có chữ.
-- Android giữ thanh tab nổi, thêm nút tròn Thêm việc ở Hôm nay và Deadline. Vùng chạm tối thiểu 48dp. Desktop giữ phím tắt hiện có, phím chuyển mục trỏ sang năm tab mới.
+| Vai trò | Sáng | Tối |
+|---|---|---|
+| Nền | `#FFFFFF` | `#141519` |
+| Thanh bên | `#F5F6F8` | `#1A1B20` |
+| Chữ chính, phụ | `#161719`, `#4B505B` | `#F3F4F8`, `#B9BDC9` |
+| Đường mảnh | `#E1E4E9` | `#2C2F38` |
+| Xanh thao tác | `#1D5FBF` | `#A7CCFF` |
+| Dòng đang chọn | `#EAF1FC` | `#222C3D` |
+| Hạn hôm nay | `#A8480A` | `#F5B27A` |
+| Ca thi, lỗi | `#B42328` | `#FF9C96` cho chữ |
+
+- Khối buổi học dùng bảng 10 màu môn sẵn có, chữ trắng. Màu nào không đạt tương phản 4,5:1 với chữ trắng thì làm đậm thêm. Nền tối dùng bản trầm hơn.
+- Cỡ chữ: tiêu đề màn 26, bài gần hạn nhất 28 trên desktop và 18 trên Android, tên dòng 15 đến 16, chữ phụ 13 đến 14. Hai độ đậm. Số dùng `tabular figures`.
+- Khoảng cách theo lưới 4. Dòng ngăn bằng khoảng trống và đường mảnh.
+- Không dùng: gradient, nền ám màu, bóng có màu, thẻ bo tròn lồng nhau, viên nhãn trạng thái nhiều màu, chữ nhỏ viết hoa trên tiêu đề, dấu chấm giữa để nối thông tin, vạch màu dọc cạnh thẻ, minh hoạ trang trí, chuyển động lặp.
+- Chuyển động chỉ phản hồi thao tác, 120 đến 220ms. Thao tác bằng phím không có chuyển động. Tôn trọng giảm chuyển động.
 
 ## Tương thích
 
-- Liên kết và thông báo cũ trỏ tới Lịch thi mở Lịch ở chế độ Lịch thi, các liên kết khác giữ nguyên. Tab cuối đã lưu được đổi tương ứng trên Android.
+- Liên kết và thông báo cũ trỏ tới Lịch thi mở danh sách ca thi trong Lịch, các liên kết khác giữ nguyên. Tab cuối đã lưu được đổi tương ứng trên Android.
 - Không đổi định dạng dữ liệu, lõi Rust về nhắc hạn, gộp thông báo, Google Calendar hay MCP.
 - Quyền thông báo đã cấp giữ nguyên.
 
 ## Phần bị bỏ
 
-- Hai trang giới thiệu, hướng dẫn 10 bước trên Android và 6 bước trên desktop. Trang Hướng dẫn sử dụng vẫn còn và được viết lại ngắn theo năm tab.
-- Lịch nhỏ cạnh danh sách, chú thích màu lịch, nút Hỏi Lumus nổi và nút đổi sáng tối trên thanh đầu desktop.
+- Hai trang giới thiệu, hướng dẫn 10 bước trên Android và 6 bước trên desktop. Trang Hướng dẫn sử dụng vẫn còn và được viết lại ngắn theo năm mục.
+- Lịch nhỏ cạnh danh sách, chú thích màu lịch, nút Hỏi Lumus nổi, thanh trên cùng và nút đổi sáng tối trên desktop (đổi trong Cài đặt).
 
 ## Thứ tự làm
 
-1. Lần đầu mở app và màn trống trung thực. Độc lập, có lợi ngay.
-2. Tab Lịch với ba chế độ xem và chuyển hướng liên kết cũ.
-3. Hôm nay hai nhóm, nút Lọc cho Deadline, Tin trường và chuông.
-4. Cài đặt, ô tìm hoặc hỏi, hướng dẫn, ảnh chụp trong tài liệu.
+Desktop và Android làm song song, mỗi mốc được xem lại bằng ảnh chụp app thật.
 
-Mỗi bước chạy được trên cả hai nền tảng trước khi sang bước sau.
+1. Khung điều hướng, Hôm nay và Deadline, sáng và tối.
+2. Lịch kèm ca thi, Môn học, Tin trường, Thông báo.
+3. Lần đầu mở app, màn trống trung thực, Cài đặt, trang hướng dẫn và ảnh trong tài liệu.
 
 ## Tiêu chí nghiệm thu
 
 1. Từ cài mới tới trang đăng nhập Courses cần hai lần chạm, khoa Công nghệ Thông tin ba lần. Không có hộp quyền nào trước khi người dùng bấm Bật nhắc.
 2. Chưa có nguồn thì không màn nào nói là không có deadline.
-3. Số điều khiển tối đa, đếm theo cùng cách ở trên. Desktop: Hôm nay 11, Deadline 10, Lịch thi 14, Tin trường 12, Cài đặt 18. Android: Hôm nay 10, Deadline 10, Lịch thi 14, Tin trường 12, Cài đặt 10. Lịch thi trên Android nhiều hơn trước vì có thêm ba chế độ xem. Không mất ngày, giờ, phòng, trạng thái hay nguồn so với bản hiện tại.
-4. Mọi chức năng cũ, trừ phần bị bỏ, tới được trong tối đa hai tầng từ tab hoặc Cài đặt. Kiểm tra bằng danh sách đối chiếu.
+3. Hôm nay và Deadline trên mỗi nền tảng có ít điều khiển hơn số đã đo. Mỗi màn có một điểm nhấn và tối đa một nút chính tô đặc, không tính nút Thêm việc trên Android. Không mất ngày, giờ, phòng, trạng thái hay nguồn so với bản hiện tại.
+4. Mọi chức năng cũ, trừ phần bị bỏ, tới được trong tối đa hai tầng từ mục chính hoặc Cài đặt. Kiểm tra bằng danh sách đối chiếu.
 5. Kiểm tra sáng, tối, chữ 125% trên desktop và 1.3 trên Android, cửa sổ hẹp, bàn phím, trình đọc màn hình, giảm chuyển động.
 6. Toàn bộ kiểm thử Rust và Kotlin đạt, build desktop và APK thành công, chụp lại cả hai bản để so với bản vẽ.
 7. Thử với 3 đến 5 sinh viên chưa dùng Lumus. Giao ba việc: tìm hạn gần nhất, tìm phòng thi, bật nhắc. Ghi chỗ họ dừng lại. Chưa có số đo này thì không khẳng định app dễ dùng hơn.
