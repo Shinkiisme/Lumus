@@ -108,6 +108,13 @@ const BOLD: Font = Font {
 };
 const CLEAR: Color = Color::TRANSPARENT;
 type El<'a> = Element<'a, Msg>;
+// The last deleted notification, kept until the page is left so it can be put back.
+struct Forgotten {
+    at: usize,
+    head: Notice,
+    members: Vec<Notice>,
+    read: Vec<String>,
+}
 #[derive(Clone, Debug)]
 enum Overlay {
     Detail((Site, u64)),
@@ -144,6 +151,7 @@ enum Msg {
     Shot(Option<window::Screenshot>),
     // Delete the n-th notice of the recent list, leaving any pinned copy.
     Forget(usize),
+    Unforget,
     Feedback(feedback::Action),
     Alerts(notification_settings::Action),
     TextScale(TextScale),
@@ -343,6 +351,7 @@ struct App {
     calendar_week: bool,
     cal_open: Option<planner::CalPick>,
     exam_list_open: bool,
+    forgotten: Option<Forgotten>,
     planner_due_expanded: bool,
     planner_above: f32,
     planner_below: f32,
@@ -1147,6 +1156,7 @@ impl App {
                     .is_ok_and(|v| v == "month"),
             cal_open: None,
             exam_list_open: false,
+            forgotten: None,
             planner_due_expanded: false,
             planner_above: 0.,
             planner_below: 0.,
@@ -1923,8 +1933,36 @@ impl App {
                         return Task::none();
                     }
                     self.error = None;
-                    self.notices.remove(n);
+                    let members = self.members(notice).to_vec();
+                    let read = members
+                        .iter()
+                        .map(notice_key)
+                        .filter(|k| self.read.contains(k))
+                        .collect();
+                    let head = self.notices.remove(n);
+                    self.forgotten = Some(Forgotten {
+                        at: n,
+                        head,
+                        members,
+                        read,
+                    });
                     self.mark_read(vec![]);
+                }
+                return Task::none();
+            }
+            Msg::Unforget => {
+                if let Some(gone) = self.forgotten.take() {
+                    if self.preview {
+                        self.notices
+                            .insert(gone.at.min(self.notices.len()), gone.head);
+                    } else if let Err(e) = reminders::restore(&gone.members) {
+                        self.error = Some(e.into());
+                        self.forgotten = Some(gone);
+                        return Task::none();
+                    } else {
+                        self.set_notices(reminders::recent());
+                    }
+                    self.mark_read(gone.read);
                 }
                 return Task::none();
             }
@@ -2943,6 +2981,7 @@ impl App {
                 self.lesson_open = None;
                 self.exam_list_open = false;
                 self.cal_open = None;
+                self.forgotten = None;
                 if self.guide.step == 0 {
                     self.section_tip(section);
                     self.save_setting(platform::config_dir().join("section"), section.0);
@@ -5810,16 +5849,22 @@ impl App {
         if !pinned && let Some(message) = self.error.as_deref() {
             page = page.push(space().height(8)).push(self.notice(p, message));
         }
-        if pinned && self.pins.undo.is_some() {
+        let undo = if pinned {
+            self.pins
+                .undo
+                .is_some()
+                .then_some(("Đã bỏ ghim thông báo", Msg::Pins(pins::Action::Undo)))
+        } else {
+            self.forgotten
+                .is_some()
+                .then_some(("Đã xoá thông báo", Msg::Unforget))
+        };
+        if let Some((words, msg)) = undo {
             page = page.push(space().height(8)).push(
                 container(
                     row![
-                        label("Đã bỏ ghim thông báo", 14, p.ink).width(Fill),
-                        p.btn(
-                            label("Hoàn tác", 14, p.blue).font(BOLD),
-                            Msg::Pins(pins::Action::Undo),
-                            p.tint,
-                        )
+                        label(words, 14, p.ink).width(Fill),
+                        p.btn(label("Hoàn tác", 14, p.blue).font(BOLD), msg, p.tint)
                     ]
                     .align_y(Center)
                     .spacing(8),
@@ -6687,6 +6732,11 @@ mod tests {
         assert!(!app.notices.contains(&first));
         let _ = app.update(Msg::Forget(before));
         assert_eq!(app.notices.len(), before - 1);
+        let _ = app.update(Msg::Unforget);
+        assert_eq!(app.notices.len(), before);
+        assert_eq!(app.notices[0], first);
+        let _ = app.update(Msg::Unforget);
+        assert_eq!(app.notices.len(), before);
     }
     #[test]
     fn page_shortcuts() {
