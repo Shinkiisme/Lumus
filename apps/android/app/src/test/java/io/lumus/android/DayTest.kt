@@ -160,4 +160,15 @@ class DayTest {
         assertTrue(lines.all { widest(it) <= 1.76f })
         assertTrue(widest(lines.last()) > widest(lines.first()))
     }
+
+    @Test
+    fun aRoomNeverCarriesItsCampusAndTheCampusShowsOnlyWhenThereAreTwo() {
+        assertEquals("F206" to "Linh Trung", splitRoom("F206 (LT)"))
+        assertEquals("I.41" to "Nguyễn Văn Cừ", splitRoom("I.41 (NVC)"))
+        assertEquals("GD2_A" to "Nguyễn Văn Cừ", splitRoom("GD2_A, NVC"))
+        assertEquals("Trực tuyến" to null, splitRoom("Trực tuyến"))
+        fun at(room: String) = lesson("A", 0, 1).apply { this.room = room }
+        assertFalse(onTwoCampuses(listOf(at("E1 (LT)"), at("E2 (LT)"), at("Trực tuyến"))))
+        assertTrue(onTwoCampuses(listOf(at("E1 (LT)"), at("I92 (NVC)"))))
+    }
 }

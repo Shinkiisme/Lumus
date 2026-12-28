@@ -102,6 +102,7 @@ fun TodayTab(
         days.firstNotNullOfOrNull { d -> blocksToCome(lessonsOn(d), examsOn(d), now).firstOrNull { !it.off } }
     }
     val timetable = (ui.portal?.fetched ?: 0L) > 0L
+    val campusShown = onTwoCampuses(week)
 
     val open = all.filter { it.status != DeadlineStatus.SUBMITTED }
     val late = open.filter { it.due <= now }.sortedBy { it.due }
@@ -142,12 +143,14 @@ fun TodayTab(
         val lesson = block.lesson
         if (lesson == null) {
             val exam = block.exam!!
-            BigBlock(subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}", "Thi lúc ${clockText(block.start)}", exam.place, null) {
+            BigBlock(subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}", "Thi lúc ${clockText(block.start)}", splitRoom(exam.place).first, null) {
                 model.openWeek(dayOf(block.start))
             }
             return
         }
-        val time = if (running) "Đang học, đến ${clockText(lesson.end)}" else "${clockText(lesson.start)} đến ${clockText(lesson.end)}"
+        val (room, campus) = splitRoom(lesson.room)
+        val span = if (running) "Đang học, đến ${clockText(lesson.end)}" else "${clockText(lesson.start)} đến ${clockText(lesson.end)}"
+        val time = listOfNotNull(span, campus?.takeIf { campusShown }?.let { "cơ sở $it" }).joinToString(", ")
         val former = formerRoom(lesson, week)
         val note = when {
             former != null -> "đổi từ $former"
@@ -155,7 +158,7 @@ fun TodayTab(
             else -> lesson.note.replaceFirstChar(Char::lowercaseChar)
         }
         val clash = clashWith(lesson, allLessons(dayOf(lesson.start)))?.let { "Trùng giờ với $it" }
-        BigBlock(subjectIndex(palette, lesson.name), BlockKind.Next, lesson.name, listOfNotNull(time, clash).joinToString("\n"), lesson.room, note) {
+        BigBlock(subjectIndex(palette, lesson.name), BlockKind.Next, lesson.name, listOfNotNull(time, clash).joinToString("\n"), room, note) {
             openLesson = lesson.completionKey()
         }
     }
@@ -167,7 +170,7 @@ fun TodayTab(
             val exam = block.exam!!
             BlockRow(
                 subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}",
-                joinDetails(clockText(block.start), roomText(exam.place).ifEmpty { null }),
+                joinDetails(clockText(block.start), roomText(splitRoom(exam.place).first).ifEmpty { null }),
             ) { model.openWeek(dayOf(block.start)) }
             return
         }
@@ -179,7 +182,9 @@ fun TodayTab(
         }
         BlockRow(
             subjectIndex(palette, lesson.name), if (lesson.off) BlockKind.Finished else BlockKind.Normal, lesson.name,
-            joinDetails(time, roomText(lesson.room).ifEmpty { null }, note),
+            splitRoom(lesson.room).let { (room, campus) ->
+                listOfNotNull(joinDetails(time, roomText(room).ifEmpty { null }), campus?.takeIf { campusShown }, note).joinToString(", ")
+            },
         ) { openLesson = lesson.completionKey() }
     }
 
@@ -265,7 +270,7 @@ fun TodayTab(
                     SectionLine("Cần bạn xác nhận")
                     Spacer(Modifier.height(6.dp))
                     for (change in if (showChanges) waiting else waiting.take(1)) {
-                        ChangeBlock(change, today, palette, ui.applying, model) { openChange = change.id }
+                        ChangeBlock(change, today, palette, campusShown, ui.applying, model) { openChange = change.id }
                         Spacer(Modifier.height(6.dp))
                     }
                     if (waiting.size > 1) TextButton({ showChanges = !showChanges }, Modifier.padding(start = 10.dp)) {
@@ -438,8 +443,8 @@ private fun eventAction(event: GoogleEvent, model: LumusModel): (() -> Unit)? {
 /** A change waiting for the student, on a block of its course; pressing it shows the original words. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ChangeBlock(change: ChangeInfo, today: LocalDate, palette: Map<String, Int>, applying: Boolean, model: LumusModel, open: () -> Unit) {
-    val (title, line) = changeCard(change.summary, today)
+private fun ChangeBlock(change: ChangeInfo, today: LocalDate, palette: Map<String, Int>, twoCampuses: Boolean, applying: Boolean, model: LumusModel, open: () -> Unit) {
+    val (title, line) = changeCard(change.summary, today, twoCampuses)
     CourseBlock(
         subjectIndex(palette, change.summary.substringBefore('\n')), BlockKind.Normal, 16.dp, Hatch(0.62f, 0.9f),
         Modifier.padding(horizontal = Edge).fillMaxWidth(), open,
@@ -608,7 +613,9 @@ private fun LessonSheet(
                 Text("${day(date)}, ${clockText(l.start)} đến ${clockText(l.end)}")
                 Muted(
                     joinDetails(
-                        roomText(l.room).replaceFirstChar(Char::uppercaseChar),
+                        splitRoom(l.room).let { (room, campus) ->
+                            listOfNotNull(roomText(room).ifEmpty { null }, campus?.let { "cơ sở $it" }).joinToString(", ")
+                        }.replaceFirstChar(Char::uppercaseChar),
                         l.kind.ifEmpty { null }, l.group.ifEmpty { null }, l.note.ifEmpty { null },
                     ).ifEmpty { l.details },
                 )

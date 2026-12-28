@@ -86,7 +86,7 @@ private val changed = Regex("""^(\D+?) (\d{1,2})/(\d{1,2})(?:, (\d{2}:\d{2})(?:�
  * The title and second line of a change waiting for a decision, read from what the core writes:
  * the course on the first line, then "Học bù 29/12, 13:00–15:30, F104".
  */
-fun changeCard(summary: String, today: LocalDate): Pair<String, String> {
+fun changeCard(summary: String, today: LocalDate, twoCampuses: Boolean = false): Pair<String, String> {
     val name = summary.substringBefore('\n')
     val what = summary.substringAfter('\n', "")
     val m = changed.matchEntire(what) ?: return name to what
@@ -105,10 +105,24 @@ fun changeCard(summary: String, today: LocalDate): Pair<String, String> {
     val line = listOfNotNull(
         weekday(date) + if (time == null) ", ${date.dayOfMonth} tháng ${date.monthValue}" else "",
         time,
-        roomText(place).ifEmpty { null },
+        splitRoom(place).let { (room, campus) ->
+            listOfNotNull(roomText(room).ifEmpty { null }, campus.takeIf { twoCampuses }).joinToString(", ").ifEmpty { null }
+        },
     ).joinToString(", ")
     return "$title $name" to line
 }
+
+private val campuses = mapOf("LT" to "Linh Trung", "NVC" to "Nguyễn Văn Cừ")
+private val campusMark = Regex("""^(.*?)(?: \((LT|NVC)\)|, (LT|NVC))$""")
+
+/** The core writes a room as "F206 (LT)": the room itself, and the campus it names, if any. */
+fun splitRoom(place: String): Pair<String, String?> {
+    val m = campusMark.matchEntire(place) ?: return place to null
+    return m.groupValues[1] to campuses.getValue(m.groupValues[2].ifEmpty { m.groupValues[3] })
+}
+
+/** Only a timetable spread over both campuses needs to say which one a class is on. */
+fun onTwoCampuses(lessons: List<LessonInfo>): Boolean = lessons.mapNotNull { splitRoom(it.room).second }.distinct().size > 1
 
 /** The room a moved class was in, from the same class on a day that was left alone. */
 fun formerRoom(lesson: LessonInfo, all: List<LessonInfo>): String? {
@@ -117,7 +131,7 @@ fun formerRoom(lesson: LessonInfo, all: List<LessonInfo>): String? {
     return all.firstOrNull {
         it.note.isEmpty() && it.code == lesson.code && it.group == lesson.group && it.kind == lesson.kind &&
             (it.start - lesson.start) % week == 0L && it.room != lesson.room && it.room.isNotEmpty()
-    }?.room
+    }?.room?.let { splitRoom(it).first }
 }
 
 /** A finished class shrinks to one line; a cancelled one is already flat. */
