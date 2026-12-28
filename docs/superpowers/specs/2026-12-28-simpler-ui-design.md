@@ -64,7 +64,7 @@ Quy tắc giữ thông tin: ẩn nút, bộ lọc và thiết lập ít dùng, k
 ### Desktop: Sổ tay
 
 - **Thanh bên trái 200px**, nền xám nhạt trung tính: logo, ô “Tìm hoặc hỏi” có phím `/`, năm mục kèm số bài đang chờ ở Deadline. Thông báo và Cài đặt nằm cuối. Cửa sổ dưới 940px thu còn 64px, chỉ hiện biểu tượng kèm chú thích khi rê chuột. Bỏ thanh trên cùng và nút Hỏi Lumus nổi.
-- **Hôm nay:** tiêu đề là ngày, nút Thêm việc. Dải bảy ngày có số bài hoặc chữ Thi, ngày đang chọn gạch chân xanh. Bên trái là bài gần hạn nhất với chữ lớn, không có khung, gồm Nộp bài và Xem đề. Tiếp theo là các việc còn lại rồi Ngày mai. Bên phải là trục giờ có vạch bây giờ, khối buổi học và mốc hạn nộp.
+- **Hôm nay:** tiêu đề là ngày, nút Thêm việc. Dải bảy ngày có số bài hoặc chữ Thi, ngày đang chọn gạch chân xanh. Bên trái là bài gần hạn nhất, không có khung: tên bài chữ lớn đứng đầu, rồi hạn và thời gian còn lại, môn, Nộp bài và Xem đề. Tiếp theo là các việc còn lại rồi Ngày mai. Bên phải là lịch trong ngày theo thứ tự giờ, có vạch bây giờ, khối buổi học, khoảng trống thu gọn và mốc hạn nộp. Không kẻ đủ từng giờ.
 - **Deadline:** danh sách 360px bên trái, chi tiết bài bên phải ngay trong trang. Bấm hoặc dùng mũi tên để đổi bài, Enter mở nộp bài, Esc bỏ chọn. Mặc định chọn bài gần hạn nhất. Khi hẹp dưới 940px, chi tiết mở như hiện nay.
 - Rê chuột vào dòng mới hiện thao tác phụ. Bàn phím và trình đọc màn hình vẫn tới được các thao tác đó.
 
@@ -73,11 +73,13 @@ Quy tắc giữ thông tin: ẩn nút, bộ lọc và thiết lập ít dùng, k
 - **Thanh điều hướng dưới cùng** năm mục có chữ, dính đáy, thay thanh nổi và menu cũ. Thanh trên có tối đa ba nút: tìm hoặc hỏi, chuông, Cài đặt.
 - **Hôm nay:** tiêu đề là ngày, dải bảy ngày, rồi một dòng thời gian duy nhất: cột giờ bên trái, vạch bây giờ, khối buổi học gạch chéo, hạn nộp là chữ trên nền phẳng. Chỉ bài gần hạn nhất có nút Nộp bài và Xem đề. Việc không có giờ đứng trên dòng thời gian. Ngày mai và Sắp tới nối tiếp bên dưới.
 - **Deadline:** ngày lớn ở lề trái, các bài của ngày đó bên phải, ngăn bằng đường mảnh. Ngày sang tháng khác ghi thêm tháng. Nút Lọc mở bảng dưới cùng, gồm trạng thái và nhóm theo môn. Bộ lọc đang bật hiện thành nhãn xoá được.
-- Một nút Thêm việc có chữ ở Hôm nay và Deadline, thu gọn khi cuộn.
+- Một nút Thêm việc nền xanh nhạt, có chữ, ở Hôm nay và Deadline, thu gọn khi cuộn. Nộp bài là nút xanh đậm duy nhất.
+- Giờ ở cột trái thẳng hàng với dòng đầu của mục bên phải.
 
 ### Quy tắc chung của Hôm nay
 
 - Chọn ngày khác trên dải tuần thì hiện nội dung của ngày đó, không có vạch bây giờ. Có lối về hôm nay.
+- Khoảng trống từ 60 phút giữa hai mục còn lại trong ngày gộp thành một dòng “Trống 5 giờ rưỡi”. Chỉ hiện khi đã có thời khoá biểu và ngày đó có buổi học hoặc ca thi. Không tính là trống khi một nguồn lịch đang lỗi hoặc chưa tải xong.
 - Thay đổi lịch hiện trên chính buổi học (“Phòng E202, đổi từ E105”). Mở ra để xem câu gốc và Hoàn tác. Thay đổi cần duyệt hoặc không khớp buổi nào có dòng riêng phía trên.
 - Tối đa một gợi ý mỗi lần, theo thứ tự: đăng nhập lại nguồn hết phiên, bật nhắc, lấy thời khoá biểu, gợi ý từ thông báo.
 - Bài đã nộp và việc đã xong xem được qua một dòng “Đã xong” cuối trang.
@@ -109,7 +111,7 @@ Chọn Để sau thì Hôm nay ghi “Chưa có dữ liệu. Đăng nhập Cours
 | Hạn hôm nay | `#A8480A` | `#F5B27A` |
 | Ca thi, lỗi | `#B42328` | `#FF9C96` cho chữ |
 
-- Khối buổi học dùng bảng 10 màu môn sẵn có. Nền sáng: màu môn pha 9% lên trắng, đường gạch chéo 1px nghiêng 45 độ, cách nhau 8px, màu môn 18%, tên môn là màu môn làm đậm, chữ phụ `#4B505B`. Nền tối: màu môn pha 20% lên nền, gạch chéo sáng 17%, tên môn là màu môn làm sáng. Chữ đạt tương phản 4,5:1 kể cả chỗ có đường gạch. Chỉ buổi học có gạch chéo.
+- Khối buổi học dùng bảng 10 màu môn sẵn có. Nền sáng: màu môn pha 9% lên trắng, đường gạch chéo 1px nghiêng 45 độ, cách nhau 8px, màu môn 18%, tên môn là màu môn làm đậm, chữ phụ `#4B505B`. Nền tối: màu môn pha 20% lên nền, gạch chéo sáng 17%, tên môn là màu môn làm sáng. Chữ đạt tương phản 4,5:1 kể cả chỗ có đường gạch. Chỉ buổi học có gạch chéo. Tên môn trong danh sách bài để màu chữ phụ.
 - Cỡ chữ: tiêu đề màn 26, bài gần hạn nhất 28 trên desktop và 18 trên Android, tên dòng 15 đến 16, chữ phụ 13 đến 14. Hai độ đậm. Số dùng `tabular figures`.
 - Khoảng cách theo lưới 4. Dòng ngăn bằng khoảng trống và đường mảnh.
 - Không dùng: gradient, nền ám màu, bóng có màu, thẻ bo tròn lồng nhau, viên nhãn trạng thái nhiều màu, chữ nhỏ viết hoa trên tiêu đề, dấu chấm giữa để nối thông tin, vạch màu dọc cạnh thẻ, minh hoạ trang trí, chuyển động lặp.
@@ -138,7 +140,7 @@ Desktop và Android làm song song, mỗi mốc được xem lại bằng ảnh 
 
 1. Từ cài mới tới trang đăng nhập Courses cần hai lần chạm, khoa Công nghệ Thông tin ba lần. Không có hộp quyền nào trước khi người dùng bấm Bật nhắc.
 2. Chưa có nguồn thì không màn nào nói là không có deadline.
-3. Hôm nay và Deadline trên mỗi nền tảng có ít điều khiển hơn số đã đo. Mỗi màn có một điểm nhấn và tối đa một nút chính tô đặc, không tính nút Thêm việc trên Android. Không mất ngày, giờ, phòng, trạng thái hay nguồn so với bản hiện tại.
+3. Hôm nay và Deadline trên mỗi nền tảng có ít điều khiển hơn số đã đo. Mỗi màn có một điểm nhấn và tối đa một nút chính tô đặc. Không mất ngày, giờ, phòng, trạng thái hay nguồn so với bản hiện tại.
 4. Mọi chức năng cũ, trừ phần bị bỏ, tới được trong tối đa hai tầng từ mục chính hoặc Cài đặt. Kiểm tra bằng danh sách đối chiếu.
 5. Kiểm tra sáng, tối, chữ 125% trên desktop và 1.3 trên Android, cửa sổ hẹp, bàn phím, trình đọc màn hình, giảm chuyển động.
 6. Toàn bộ kiểm thử Rust và Kotlin đạt, build desktop và APK thành công, chụp lại cả hai bản để so với bản vẽ.
