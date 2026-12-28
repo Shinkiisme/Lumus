@@ -86,6 +86,13 @@ Quy tắc giữ thông tin: ẩn nút, bộ lọc và thiết lập ít dùng, k
 - Tối đa một gợi ý mỗi lần, theo thứ tự: đăng nhập lại nguồn hết phiên, bật nhắc, lấy thời khoá biểu, gợi ý từ thông báo.
 - Bài đã nộp và việc đã xong xem được qua một dòng “Đã xong” cuối trang.
 
+### Deadline, Lịch và Môn học trên cả hai nền tảng
+
+- Bài chưa nộp đã quá hạn mà Lumus còn giữ đứng đầu Deadline, ghi “Đã quá hạn” màu đỏ.
+- Lưới tuần dùng khối gạch chéo không viền, ca thi là khối đỏ nhạt phẳng, vạch bây giờ màu xanh. Không có chú thích màu, thông tin đầy đủ hiện khi mở khối.
+- Dưới lưới là “Ca thi sắp tới” với ngày, giờ, loại, phòng và số ngày còn lại, rồi “Xem tất cả ca thi”.
+- Môn học là danh sách phẳng. Mỗi môn có ô ký hiệu gạch chéo ghi tên viết tắt giống trong lưới tuần, để người dùng quen ký hiệu.
+
 ### Thông báo và Cài đặt
 
 - Chuông giữ cách gộp nguồn, ghim và xác nhận hạn hiện có. Lọc theo loại nằm trong Lọc. Ghim và xoá nằm trong ⋯, xoá có hoàn tác.
@@ -113,7 +120,7 @@ Chọn Để sau thì Hôm nay ghi “Chưa có dữ liệu. Đăng nhập Cours
 | Hạn hôm nay | `#A8480A` | `#F5B27A` |
 | Ca thi, lỗi | `#B42328` | `#FF9C96` cho chữ |
 
-- Khối buổi học dùng bảng 10 màu môn sẵn có. Nền sáng: màu môn pha 9% lên trắng, đường gạch chéo 1px nghiêng 45 độ, cách nhau 8px, màu môn 18%, tên môn là màu môn làm đậm, chữ phụ `#4B505B`. Nền tối: màu môn pha 20% lên nền, gạch chéo sáng 17%, tên môn là màu môn làm sáng. Chữ đạt tương phản 4,5:1 kể cả chỗ có đường gạch. Chỉ buổi học có gạch chéo. Tên môn trong danh sách bài để màu chữ phụ.
+- Khối buổi học dùng bảng 10 màu môn sẵn có. Nền sáng: màu môn pha 9% lên trắng, đường gạch chéo 1px nghiêng 45 độ, cách nhau 8px, màu môn 18%, tên môn là màu môn làm đậm, chữ phụ `#4B505B`. Nền tối: màu môn pha 20% lên nền, gạch chéo sáng 17%, tên môn là màu môn làm sáng. Chữ đạt tương phản 4,5:1 kể cả chỗ có đường gạch. Chỉ buổi học và ô ký hiệu môn có gạch chéo. Tên môn trong danh sách bài để màu chữ phụ.
 - Cỡ chữ: tiêu đề màn 26, bài gần hạn nhất 28 trên desktop và 18 trên Android, tên dòng 15 đến 16, chữ phụ 13 đến 14. Hai độ đậm. Số dùng `tabular figures`.
 - Khoảng cách theo lưới 4. Dòng ngăn bằng khoảng trống và đường mảnh.
 - Không dùng: gradient, nền ám màu, bóng có màu, thẻ bo tròn lồng nhau, viên nhãn trạng thái nhiều màu, chữ nhỏ viết hoa trên tiêu đề, dấu chấm giữa để nối thông tin, vạch màu dọc cạnh thẻ, minh hoạ trang trí, chuyển động lặp.
