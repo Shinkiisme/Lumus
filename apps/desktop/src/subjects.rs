@@ -2614,7 +2614,7 @@ mod tests {
             .unwrap()
             .id;
         let _ = app.subject_action(Select(first_id));
-        let day = app.now.date().succ_opt().unwrap();
+        let day = app.now.date();
         let before = app.lessons_on(day).len();
         assert!(before > 0);
         let _ = app.subject_action(ConfirmEnd);
@@ -2624,10 +2624,10 @@ mod tests {
         assert_eq!(app.lessons_on(day).len(), before - 1);
         let ended: Ended =
             serde_json::from_slice(&serde_json::to_vec(&app.ended).unwrap()).unwrap();
-        assert!(ended.hidden("26-27/1", "CSC10006", day));
-        assert!(!ended.hidden("26-27/2", "CSC10006", day));
+        assert!(ended.hidden("26-27/1", "CSC10121", day));
+        assert!(!ended.hidden("26-27/2", "CSC10121", day));
         assert!(!ended.hidden("26-27/1", "CSC10009", day));
-        assert!(!ended.hidden("26-27/1", "CSC10006", day - chrono::Days::new(7)));
+        assert!(!ended.hidden("26-27/1", "CSC10121", day - chrono::Days::new(7)));
         let _ = app.subject_action(AskEnd(true));
         let _ = app.subject_action(ConfirmEnd);
         assert_eq!(app.lessons_on(day).len(), before);

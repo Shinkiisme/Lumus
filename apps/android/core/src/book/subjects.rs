@@ -312,10 +312,13 @@ pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
     Ok(list)
 }
 
-/// Five sample courses of the desktop preview with a document each; reads and writes nothing.
+/// The sample courses of the desktop preview with a document each; reads and writes nothing.
 pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
     let term = term_name(Some(portal::terms(today)[0]));
-    let codes = ["CSC10002", "CSC10006", "CSC10008", "CSC14003", "CSC10007"];
+    let codes = [
+        "CSC10002", "CSC10006", "CSC10008", "CSC14003", "CSC10007", "CSC10121", "CSC10004",
+        "MTH00041",
+    ];
     let mut list = SubjectList {
         subjects: vec![],
         current: term.clone(),

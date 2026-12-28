@@ -75,7 +75,7 @@ fn build(today: NaiveDate) -> SampleData {
         portal: PortalInfo {
             fetched: unix(now),
             terms: vec![subjects.current.clone()],
-            classes: 4,
+            classes: 7,
             ctda: false,
         },
         subjects,
@@ -116,8 +116,8 @@ mod tests {
         assert!(s.exams.rows.iter().any(|r| r.at.is_some()));
         assert!(s.exams.rows.iter().all(|r| r.at.is_none_or(|at| at >= now)));
         assert_eq!(s.news.posts.len(), 5);
-        assert_eq!(s.subjects.subjects.len(), 5);
-        assert_eq!(s.details.len(), 5);
+        assert_eq!(s.subjects.subjects.len(), 8);
+        assert_eq!(s.details.len(), 8);
         assert!(
             s.subjects
                 .subjects

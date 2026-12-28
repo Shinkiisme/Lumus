@@ -93,8 +93,10 @@ pub(super) struct Exam {
 }
 impl Data {
     // A few lessons around the sample week, for the preview window.
+    // One full week counted from `now`, so the sample shows lessons on whatever day it is opened.
     pub(super) fn preview(now: NaiveDateTime) -> Self {
-        let lesson = |code: &str, name: &str, room: &str, day, first, last| {
+        let today = now.weekday().num_days_from_monday();
+        let lesson = |code: &str, name: &str, room: &str, after: u32, first, last| {
             let (start, end) = hours(room, first, last).unwrap();
             Class {
                 term: names(terms(now.date())[0]).0,
@@ -103,7 +105,7 @@ impl Data {
                 group: "24TN".into(),
                 kind: String::new(),
                 room: room.into(),
-                day,
+                day: (today + after) % 7,
                 start,
                 end,
                 from: now.date() - chrono::Days::new(90),
@@ -114,10 +116,13 @@ impl Data {
             terms: vec!["26-27/1".into()],
             fetched: 0,
             classes: vec![
-                lesson("CSC10006", "Cơ sở dữ liệu", "cs2:E207", 0, 1, 4),
-                lesson("CSC10009", "Hệ thống máy tính", "cs2:F206", 2, 6, 9),
-                lesson("CSC10121", "Kỹ năng mềm", "cs1:I.41", 6, 1, 3),
-                lesson("MTH00051", "Toán ứng dụng và thống kê", "cs2:E203", 6, 6, 8),
+                lesson("CSC10121", "Kỹ năng mềm", "cs2:E105", 0, 6, 8),
+                lesson("MTH00041", "Toán rời rạc", "cs2:B11", 0, 1, 3),
+                lesson("CSC10006", "Cơ sở dữ liệu", "cs2:C23", 0, 9, 10),
+                lesson("CSC10008", "Mạng máy tính", "cs2:B11", 1, 1, 3),
+                lesson("CSC10007", "Hệ điều hành", "cs2:C31", 2, 3, 5),
+                lesson("CSC10002", "Lập trình nâng cao", "cs2:D104", 2, 6, 8),
+                lesson("CSC14003", "Trí tuệ nhân tạo", "cs2:E301", 5, 1, 3),
             ],
             exams: vec![],
         }
