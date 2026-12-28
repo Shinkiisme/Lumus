@@ -1691,6 +1691,13 @@ pub(super) struct State {
     // Exams set in course forums, with what they are called.
     pub(super) forum: Vec<(String, portal::Exam)>,
 }
+
+impl State {
+    // Whether the schedule was ever read, so an empty list may be called empty.
+    pub(super) fn fetched(&self) -> bool {
+        self.refreshed > 0
+    }
+}
 impl State {
     pub(super) fn preview() -> Self {
         let row = Exam {
@@ -2152,6 +2159,19 @@ impl App {
                 Some((r.at, slot.name.as_str(), details, slot.key.as_str()))
             })
             .collect()
+    }
+    // The room of one of a day's exams, for its block.
+    pub(super) fn exam_room(&self, day: NaiveDate, name: &str, start: chrono::NaiveTime) -> String {
+        self.exams
+            .filtered(self.now, "", false)
+            .into_iter()
+            .find_map(|(slot, exam)| {
+                exam.filter(|r| {
+                    r.at.date() == day && r.at.time() == start && slot.name == name
+                })
+                .map(|r| r.place.clone())
+            })
+            .unwrap_or_default()
     }
     pub(super) fn upcoming(&self) -> Vec<NaiveDateTime> {
         self.matching_exams(false)
@@ -3811,7 +3831,7 @@ mod tests {
         for q in ["cau truc", "24tn", "24tn lt", "24_6", "giai tich"] {
             let _ = app.update(Msg::Search(q.into()));
             assert_eq!(app.matching_exams(false).len(), 1, "{q}");
-            assert!(app.suggestion.is_none());
+            assert_eq!(app.suggestion_count(), 0);
         }
         let _ = app.update(Msg::Search("lab".into()));
         assert!(app.matching_exams(false).is_empty());

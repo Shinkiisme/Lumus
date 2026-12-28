@@ -374,9 +374,12 @@ impl App {
                 && self.picker.is_none()
                 && !self.guide.visible()
                 && self.reading.is_none()
-                && ticket.as_ref().map_or(self.detail == Some(key), |t| {
-                    !self.preview && self.detail.is_none() && t.valid()
-                })
+                // From the dialog, or from a page with no other work open.
+                && ticket
+                    .as_ref()
+                    .map_or(self.detail.is_none_or(|open| open == key), |t| {
+                        !self.preview && self.detail.is_none() && t.valid()
+                    })
         }) else {
             if let Some(t) = ticket {
                 t.finish("blocked");
@@ -911,7 +914,11 @@ impl App {
     }
 }
 
-pub(super) fn primary(p: Colors, name: &'static str, action: Msg) -> widget::Button<'static, Msg> {
+pub(super) fn primary(
+    p: Colors,
+    name: impl Into<std::borrow::Cow<'static, str>>,
+    action: Msg,
+) -> widget::Button<'static, Msg> {
     let external = matches!(action, Msg::Open(_));
     p.btn(
         row![

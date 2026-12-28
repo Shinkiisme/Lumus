@@ -1,12 +1,9 @@
-// The Today page: what is still due today, exams today and tomorrow, unread notices, and
-// a look at tomorrow. It only rearranges data the other sections already hold.
+// The Today page: the date, the classes still to come as blocks under the time marker, then the
+// work due today and tomorrow. It only rearranges data the other sections already hold.
 use super::*;
-use crate::reminders::Notice;
-use iced::widget::column;
-use std::collections::{BTreeMap, BTreeSet};
-
-const ATTENTION: usize = 3;
-const TOMORROW_ROWS: usize = 3;
+use chrono::NaiveTime;
+use iced::widget::{column, row};
+use planner::{Block, Kind};
 
 // A deadline before 05:00 belongs to the night before, as the timeline already says.
 fn study_day(at: NaiveDateTime) -> NaiveDate {
@@ -27,30 +24,9 @@ pub(super) struct Plan<'a> {
     // Not submitted, due today, including ones already past.
     pub(super) today: Vec<&'a Item>,
     pub(super) tomorrow: Vec<&'a Item>,
-    pub(super) drafts: usize,
-    pub(super) late: usize,
-    // Indexes into the recent notices: unread, at or after `since`, newest first.
-    pub(super) notices: Vec<usize>,
 }
 
-#[cfg(test)]
-pub(super) fn plan<'a>(
-    items: &'a [Item],
-    notices: &[Notice],
-    read: &BTreeSet<String>,
-    now: NaiveDateTime,
-    since: i64,
-) -> Plan<'a> {
-    plan_with(items.iter(), notices, read, now, since)
-}
-
-pub(super) fn plan_with<'a>(
-    items: impl Iterator<Item = &'a Item>,
-    notices: &[Notice],
-    read: &BTreeSet<String>,
-    now: NaiveDateTime,
-    since: i64,
-) -> Plan<'a> {
+pub(super) fn plan<'a>(items: impl Iterator<Item = &'a Item>, now: NaiveDateTime) -> Plan<'a> {
     // Days follow the calendar, so after midnight Ngày mai still means the date shown beside
     // it. Last night's deadlines (before 05:00) stay in Today until morning.
     let today = now.date();
@@ -66,559 +42,1164 @@ pub(super) fn plan_with<'a>(
             plan.tomorrow.push(i);
         }
     }
-    plan.drafts = plan
-        .today
-        .iter()
-        .filter(|i| i.status == Status::Draft)
-        .count();
-    plan.late = plan.today.iter().filter(|i| i.due <= now).count();
-    let since_day =
-        chrono::DateTime::from_timestamp(since, 0).map(|t| t.with_timezone(&Local).date_naive());
-    plan.notices = notices
-        .iter()
-        .enumerate()
-        .filter(|(_, n)| {
-            n.0 >= since
-                && (n.1 != "Tin trường" || reminders::notice_day(n) >= since_day)
-                && !read.contains(&notice_key(n))
-        })
-        .map(|(i, _)| i)
-        .take(ATTENTION)
-        .collect();
     plan
 }
 
+// Cuts long text at a word and marks the cut.
+pub(super) fn shorten(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_owned();
+    }
+    let cut: String = s.chars().take(max.saturating_sub(1)).collect();
+    let end = cut
+        .rfind(' ')
+        .filter(|&n| n > cut.len() / 2)
+        .unwrap_or(cut.len());
+    format!("{}…", cut[..end].trim_end_matches([' ', ',', ':']))
+}
+
+// The words of the time marker before or during a class, and how far the wait (the last hour)
+// or the class has gone, 0 to 1.
+pub(super) fn countdown(start: NaiveDateTime, end: NaiveDateTime, now: NaiveDateTime) -> (String, f32) {
+    let minutes = |to: NaiveDateTime| ((to - now).num_seconds() + 59) / 60;
+    let (left, progress) = if now < start {
+        let left = minutes(start);
+        (left, 1. - left as f32 / 60.)
+    } else {
+        let length = (end - start).num_seconds().max(1);
+        (minutes(end), (now - start).num_seconds() as f32 / length as f32)
+    };
+    let words = match (left / 60, left % 60) {
+        (0, m) => format!("Còn {m} phút"),
+        (h, 0) => format!("Còn {h} giờ"),
+        (h, m) => format!("Còn {h} giờ {m} phút"),
+    };
+    (words, progress.clamp(0., 1.))
+}
+
+// Between two blocks of a day, and between the tracks of the page.
+const GAP: f32 = 12.;
+
+// Where the second of two columns starts and how wide a column is.
+fn two_columns(window: f32, width: f32) -> (f32, f32) {
+    let gap = if window >= 1060. { 72. } else { 48. };
+    let column = ((width - gap) / 2.).floor();
+    (column + gap, column)
+}
+
+// The widths of the day's blocks. The first is the large one, and the later ones line up with
+// the columns below.
+pub(super) fn widths(n: usize, window: f32, width: f32) -> Vec<f32> {
+    if n == 0 {
+        return vec![];
+    }
+    let gaps = GAP * (n - 1) as f32;
+    let first = if n == 1 {
+        width
+    } else if window >= 1300. {
+        let third = ((width - 144.) / 3.).floor();
+        (if n == 2 { 2. } else { 1. }) * (third + 72.) - GAP
+    } else if window >= 900. && n < 5 {
+        two_columns(window, width).0 - GAP
+    } else {
+        ((width - gaps) * 2. / (2. + 1.3 * (n - 1) as f32)).round()
+    };
+    let rest = (width - first - gaps) / (n - 1).max(1) as f32;
+    (0..n).map(|i| if i == 0 { first } else { rest }).collect()
+}
+
+// Classes and exams not yet ended, in start order.
+fn to_come(mut blocks: Vec<Block>, day: NaiveDate, now: NaiveDateTime) -> Vec<Block> {
+    blocks.retain(|b| day.and_time(b.end) > now);
+    blocks.sort_by_key(|b| b.start);
+    blocks
+}
+
+// About how many characters of the design's type fit a line.
+fn chars(width: f32, size: f32) -> usize {
+    (width / (size * 0.54)).max(4.) as usize
+}
+
+fn hm(t: NaiveTime) -> String {
+    t.format("%H:%M").to_string()
+}
+
+// A heading over a column, with what stands at its right end.
+pub(super) fn heading<'a>(p: Colors, words: String, end: Option<El<'a>>) -> El<'a> {
+    let mut line = row![
+        sized(words, 18., p.ink)
+            .font(BOLD)
+            .wrapping(text::Wrapping::None)
+            .width(Fill)
+    ]
+    .align_y(Center)
+    .height(36);
+    if let Some(end) = end {
+        line = line.push(end);
+    }
+    container(line).padding([0, 12]).into()
+}
+
+// The round blue plus of a list of work.
+pub(super) fn add_button(p: Colors) -> El<'static> {
+    let msg = Msg::Personal(personal::Action::New);
+    let face = button(container(icon("plus", 19, p.on_blue)).center(34))
+        .padding(0)
+        .on_press(msg.clone())
+        .style(move |_, status| button::Style {
+            background: Some(
+                match status {
+                    button::Status::Hovered | button::Status::Pressed => mix(p.blue, p.ink, 0.15),
+                    _ => p.blue,
+                }
+                .into(),
+            ),
+            border: border::rounded(17),
+            ..Default::default()
+        });
+    hatch::focusable(p, p.tip(face, "Thêm việc"), msg, 17.)
+}
+
+// A line of the page with one blue action after it.
+fn suggestion<'a>(p: Colors, words: &'a str, action: &'static str, msg: Msg) -> El<'a> {
+    row![
+        sized(words, 15., p.ink),
+        p.text_action(sized(action, 15., p.blue).font(BOLD), msg)
+    ]
+    .spacing(6)
+    .align_y(Center)
+    .wrap()
+    .into()
+}
+
 impl App {
+    // Work of this student that is neither handed in nor marked done.
+    fn open_work(&self) -> impl Iterator<Item = &Item> {
+        self.items
+            .iter()
+            .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
+            .filter(|i| {
+                i.status != Status::Submitted && !self.completed.contains(&i.completion_key())
+            })
+    }
+
+    fn day_blocks(&self, day: NaiveDate) -> Vec<Block> {
+        self.blocks(day)
+            .into_iter()
+            .filter(|b| b.key.is_empty() || !self.completed.contains(&b.key))
+            .collect()
+    }
+
+    // The first day after today with a class or an exam.
+    fn next_day_with_blocks(&self) -> Option<(NaiveDate, Block)> {
+        (1..=14)
+            .map(|n| self.now.date() + chrono::Days::new(n))
+            .find_map(|day| {
+                let mut blocks = self.day_blocks(day);
+                blocks.retain(|b| b.kind != Kind::Off);
+                blocks.sort_by_key(|b| b.start);
+                blocks.into_iter().next().map(|b| (day, b))
+            })
+    }
+
+    // Where a class is held and, when a change moved it, where it was.
+    fn room_of(&self, day: NaiveDate, b: &Block) -> (String, Option<String>) {
+        if b.kind == Kind::Exam {
+            return (self.exam_room(day, &b.title, b.start), None);
+        }
+        let Some(l) = self
+            .lessons_on(day)
+            .into_iter()
+            .find(|l| lesson_key(day, l) == b.key)
+        else {
+            return Default::default();
+        };
+        let room = portal::place(l.room);
+        let was = (l.note == Some("Đổi phòng"))
+            .then(|| {
+                self.portal
+                    .classes
+                    .iter()
+                    .find(|c| c.code == l.code && c.on(day) && c.start == l.start)
+                    .map(|c| portal::place(&c.room))
+            })
+            .flatten()
+            .filter(|was| *was != room && !was.is_empty());
+        (room, was)
+    }
+
+    // One tall block of the day: name and time at the top, the room large at the bottom.
+    fn tall_block(
+        &self,
+        p: Colors,
+        day: NaiveDate,
+        b: &Block,
+        next: bool,
+        width: f32,
+    ) -> El<'static> {
+        let height = if self.width >= 1300. { 184. } else { 160. };
+        let narrow = width < 210.;
+        let x = if narrow { 14. } else { 18. };
+        let shape = if narrow {
+            hatch::shape(16., 0.60, 0.66)
+        } else {
+            hatch::shape(16., 0.47, 0.74)
+        };
+        let kind = match b.kind {
+            Kind::Exam => hatch::Kind::Exam,
+            Kind::Off => hatch::Kind::Finished,
+            Kind::Lesson if next => hatch::Kind::Next,
+            Kind::Lesson => hatch::Kind::Normal,
+        };
+        let paint = self.course_paint(p, &b.title, kind);
+        let name = planner::short_name(&b.title);
+        let title = match b.kind {
+            Kind::Exam => format!("Thi {name}"),
+            Kind::Off => format!("Nghỉ: {name}"),
+            Kind::Lesson => name.to_owned(),
+        };
+        let running = day == self.now.date() && self.now.time() >= b.start;
+        let time = if width < 132. || b.kind == Kind::Exam {
+            hm(b.start)
+        } else if running {
+            format!("Đang học, đến {}", hm(b.end))
+        } else {
+            format!("{} đến {}", hm(b.start), hm(b.end))
+        };
+        let room_width = width - 2. * x + 6.;
+        let top = column![
+            sized(shorten(&title, chars(room_width, 17.5) * 3), 17.5, paint.text)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.24)),
+            space().height(2),
+            sized(time, 14.5, paint.text.scale_alpha(hatch::QUIET))
+                .wrapping(text::Wrapping::None),
+        ];
+        let (room, was) = self.room_of(day, b);
+        let mut bottom = Column::new();
+        if let Some(was) = was {
+            bottom = bottom.push(sized(
+                format!("đổi từ {was}"),
+                14.,
+                paint.text.scale_alpha(hatch::QUIET),
+            ));
+        }
+        bottom = bottom.push(
+            sized(shorten(&room, chars(room_width, 26.)), 26., paint.text)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.2))
+                .wrapping(text::Wrapping::None),
+        );
+        let content = column![top, space().height(Fill), bottom].padding(iced::Padding {
+            top: 13.,
+            right: x - 5.,
+            bottom: 11.,
+            left: x,
+        });
+        let msg = if b.kind == Kind::Exam {
+            Msg::ShowExam(day, b.title.clone(), b.start)
+        } else {
+            Msg::LessonOpen(Some(b.key.clone()))
+        };
+        self.press_block(content.into(), paint, shape, width, height, msg)
+    }
+
+    // A one-row block: a class or exam of a coming day in its list.
+    fn low_block(&self, p: Colors, day: NaiveDate, b: &Block, width: f32) -> El<'static> {
+        let kind = match b.kind {
+            Kind::Exam => hatch::Kind::Exam,
+            Kind::Off => hatch::Kind::Finished,
+            Kind::Lesson => hatch::Kind::Normal,
+        };
+        let paint = self.course_paint(p, &b.title, kind);
+        let name = planner::short_name(&b.title);
+        let title = match b.kind {
+            Kind::Exam => format!("Thi {name}"),
+            Kind::Off => format!("Nghỉ: {name}"),
+            Kind::Lesson => name.to_owned(),
+        };
+        let mut about = format!("{} đến {}", hm(b.start), hm(b.end));
+        if b.kind == Kind::Exam {
+            about = hm(b.start);
+        }
+        let (room, _) = self.room_of(day, b);
+        if !room.is_empty() {
+            about = format!("{about}, phòng {room}");
+        }
+        let content = container(column![
+            sized(shorten(&title, chars(width - 36., 16.5)), 16.5, paint.text)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.35))
+                .wrapping(text::Wrapping::None),
+            sized(
+                shorten(&about, chars(width - 36., 14.5)),
+                14.5,
+                paint.text.scale_alpha(hatch::QUIET)
+            )
+            .wrapping(text::Wrapping::None),
+        ])
+        .padding([0, 18])
+        .center_y(Fill);
+        let msg = if b.kind == Kind::Exam {
+            Msg::ShowExam(day, b.title.clone(), b.start)
+        } else {
+            Msg::LessonOpen(Some(b.key.clone()))
+        };
+        self.press_block(
+            content.into(),
+            paint,
+            hatch::shape(15., 0.52, 0.95),
+            width,
+            66.,
+            msg,
+        )
+    }
+
+    fn press_block(
+        &self,
+        content: El<'static>,
+        paint: hatch::Paint,
+        shape: hatch::Shape,
+        width: f32,
+        height: f32,
+        msg: Msg,
+    ) -> El<'static> {
+        let p = if self.dark { DARK } else { LIGHT };
+        let press = button(content)
+            .width(width)
+            .height(height)
+            .padding(0)
+            .clip(true)
+            .on_press(msg.clone())
+            .style(move |_, _| button::Style {
+                text_color: paint.text,
+                ..Default::default()
+            });
+        hatch::focusable(p, hatch::block(press, paint, shape), msg, shape.radius)
+    }
+
+    pub(super) fn course_paint(&self, p: Colors, name: &str, kind: hatch::Kind) -> hatch::Paint {
+        hatch::paint(
+            planner::subject_index(&self.palette(), name),
+            kind,
+            p.dark(),
+        )
+    }
+
+    // The date, and at the right end what is being fetched and the exam coming soon.
+    fn title_row(&self, p: Colors) -> El<'_> {
+        let today = self.now.date();
+        let title = format!(
+            "{}, {} tháng {}",
+            weekday(today),
+            today.day(),
+            today.month()
+        );
+        let mut line = row![
+            sized(title, 28., p.ink)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.24))
+                .width(Fill)
+        ]
+        .spacing(16)
+        .align_y(Center)
+        .height(42);
+        if !self.preview && (self.busy || self.classroom.busy()) {
+            line = line.push(sized("Đang cập nhật", 14.5, p.muted));
+        } else if let Some(message) = self.error.as_deref() {
+            line = line.push(
+                row![
+                    sized(shorten(message, 48), 14.5, p.danger),
+                    p.text_action(sized("Thử lại", 14.5, p.blue).font(BOLD), Msg::Reload)
+                ]
+                .align_y(Center)
+                .spacing(4),
+            );
+        }
+        let soon = (1..=7)
+            .map(|n| today + chrono::Days::new(n))
+            .find_map(|day| {
+                let (at, name, _) = self.exams_on(day).into_iter().next()?;
+                Some((at, name.to_owned()))
+            });
+        if self.width >= 700.
+            && let Some((at, name)) = soon
+        {
+            let left = exams::countdown(at.date(), today).to_lowercase();
+            let words = row![
+                sized(format!("Thi {}", planner::short_name(&name)), 15.5, p.muted),
+                sized(left, 15.5, p.ink).font(BOLD)
+            ]
+            .spacing(8);
+            line = line.push(
+                p.text_action(words, Msg::ShowExam(at.date(), name, at.time()))
+                    .padding(0),
+            );
+        }
+        container(line).padding([0, 12]).into()
+    }
+
+    // The marker and the blocks: today's classes still to come, or the next day's first one.
+    fn day_strip(&self, p: Colors, width: f32) -> El<'_> {
+        let now = self.now;
+        let today = now.date();
+        let blocks = to_come(self.day_blocks(today), today, now);
+        let pad = |e: El<'static>| -> El<'static> { container(e).padding([0, 12]).into() };
+        if !blocks.is_empty() {
+            let sizes = widths(blocks.len(), self.width, width);
+            // A cancelled class is not waited for.
+            let at = blocks.iter().position(|b| b.kind != Kind::Off).unwrap_or(0);
+            let b = &blocks[at];
+            let (words, progress) = countdown(today.and_time(b.start), today.and_time(b.end), now);
+            let mut line = Row::new().spacing(GAP);
+            for (n, (b, &w)) in blocks.iter().zip(&sizes).enumerate() {
+                line = line.push(self.tall_block(p, today, b, n == at, w));
+            }
+            let before: f32 = sizes[..at].iter().map(|w| w + GAP).sum();
+            return column![
+                pad(row![
+                    space().width(before),
+                    hatch::marker(p, words, progress, sizes[at])
+                ]
+                .into()),
+                space().height(10),
+                pad(line.into()),
+            ]
+            .into();
+        }
+        let had = !self.lessons_on(today).is_empty() || !self.exams_on(today).is_empty();
+        let headline = if had {
+            "Hôm nay hết tiết rồi"
+        } else {
+            "Hôm nay không có tiết"
+        };
+        let mut words = column![
+            sized(headline, 22., p.ink)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.24))
+        ]
+        .spacing(4);
+        let Some((day, b)) = self.next_day_with_blocks() else {
+            return container(words).padding([0, 12]).into();
+        };
+        let name = match (day - today).num_days() {
+            1 => "ngày mai".to_owned(),
+            n if n < 7 => weekday(day).to_owned(),
+            _ => format!("{} tháng {}", day.day(), day.month()),
+        };
+        words = words.push(sized(
+            format!("Tiết kế tiếp là {} {name}", hm(b.start)),
+            16.,
+            p.muted,
+        ));
+        let mut label = name;
+        if let Some(first) = label.chars().next() {
+            label.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
+        }
+        let (second, column_width) = if self.narrow() {
+            (0., width)
+        } else {
+            two_columns(self.width, width)
+        };
+        let coming = column![
+            hatch::marker(p, label, 0., column_width),
+            space().height(10),
+            self.tall_block(p, day, &b, true, column_width),
+        ];
+        if self.narrow() {
+            column![words, space().height(16), coming]
+                .padding([0, 12])
+                .into()
+        } else {
+            row![
+                container(words).width(second).padding(padding::top(46)),
+                coming
+            ]
+            .padding([0, 12])
+            .into()
+        }
+    }
+
+    // One work to hand in: its circle, its name, its course and the time.
+    pub(super) fn work_row<'a>(
+        &'a self,
+        p: Colors,
+        i: &'a Item,
+        height: f32,
+        selected: bool,
+        msg: Msg,
+        width: f32,
+    ) -> El<'a> {
+        let course = if !i.course.is_empty() {
+            planner::short_name(&i.course).to_owned()
+        } else if i.site == agenda::PERSONAL {
+            "Việc riêng".to_owned()
+        } else {
+            i.site.name.to_owned()
+        };
+        let mut second = course;
+        if i.site == agenda::CLASSROOM {
+            second.push_str(", Classroom");
+        }
+        let classroom = self.classroom.status(i);
+        if let Some(state) = classroom.filter(|s| *s == "Đã huỷ nộp") {
+            second = format!("{second}, {}", state.to_lowercase());
+        } else if i.status == Status::Draft {
+            second.push_str(", có bản nháp");
+        } else if i.status != Status::Open && i.status != Status::Submitted {
+            second = format!("{second}, {}", task_label(i).1.to_lowercase());
+        }
+        if let Some(note) = night_note(i.due) {
+            second = format!("{second}, {}", note.to_lowercase());
+        }
+        let late = i.status != Status::Submitted && i.due <= self.now;
+        let when = if late {
+            "Quá hạn".to_owned()
+        } else {
+            hm(i.due.time())
+        };
+        // The circle's target, the space after it, the time and the edges.
+        let room = width - 4. - 40. - 8. - 72. - 12.;
+        let words = column![
+            sized(shorten(&i.title, chars(room, 16.5)), 16.5, p.ink)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.35))
+                .wrapping(text::Wrapping::None),
+            sized(shorten(&second, chars(room, 14.5)), 14.5, p.muted)
+                .wrapping(text::Wrapping::None),
+        ]
+        .width(Fill)
+        .clip(true);
+        let content = row![
+            self.circle(p, i),
+            words,
+            sized(when, 16.5, if late { p.danger } else { p.ink })
+                .font(BOLD)
+                .wrapping(text::Wrapping::None),
+        ]
+        .spacing(8)
+        .align_y(Center)
+        .height(Fill);
+        button(content)
+            .width(Fill)
+            .height(height)
+            .padding(iced::Padding::new(0.).left(4).right(12))
+            .on_press(msg)
+            .style(move |_, status| button::Style {
+                background: if selected {
+                    Some(p.soft.into())
+                } else {
+                    matches!(status, button::Status::Hovered | button::Status::Pressed)
+                        .then(|| p.soft.scale_alpha(0.6).into())
+                },
+                text_color: p.ink,
+                border: border::rounded(15),
+                ..Default::default()
+            })
+            .into()
+    }
+
+    pub(super) fn circle(&self, p: Colors, i: &Item) -> El<'static> {
+        let done = self.display_status(i) == Status::Submitted;
+        let course = (!i.course.is_empty() || i.site != agenda::PERSONAL)
+            .then(|| planner::subject_index(&self.palette(), &i.course));
+        let hint = if done {
+            "Đã xong"
+        } else if i.site == agenda::PERSONAL {
+            "Đánh dấu đã xong"
+        } else {
+            "Đánh dấu đã nộp trong Lumus"
+        };
+        hatch::tick(p, course, done, Msg::HandIn(i.key()), hint)
+    }
+
+    // Changes waiting for an answer: the first as a block, the rest behind one button.
+    fn confirm_section(&self, p: Colors, width: f32) -> Option<El<'_>> {
+        let pending: Vec<_> = self
+            .changes_to_show()
+            .into_iter()
+            .filter(|(_, a)| a.state == adjust::State::Pending)
+            .collect();
+        if pending.is_empty() {
+            return None;
+        }
+        let all = self.change_open.as_deref() == Some("*");
+        let shown = if all { pending.len() } else { 1 };
+        let mut section = column![heading(p, "Cần bạn xác nhận".into(), None), space().height(8)];
+        for &(n, a) in pending.iter().take(shown) {
+            section = section.push(container(self.confirm_block(p, n, a, width)).padding([0, 12]));
+            if self.change_open.as_deref() == Some(a.id.as_str()) {
+                section = section.push(container(self.change_source(p, a)).padding([4, 12]));
+            }
+            section = section.push(space().height(6));
+        }
+        if pending.len() > 1 {
+            let (words, to) = if all {
+                ("Thu gọn".to_owned(), None)
+            } else {
+                (
+                    format!("Xem cả {} thay đổi", pending.len()),
+                    Some("*".to_owned()),
+                )
+            };
+            section = section.push(
+                container(p.text_action(sized(words, 15., p.blue).font(BOLD), Msg::ChangeOpen(to)))
+                    .padding([0, 2]),
+            );
+        }
+        Some(section.into())
+    }
+
+    fn confirm_block<'a>(
+        &self,
+        p: Colors,
+        n: usize,
+        a: &'a adjust::Adjust,
+        width: f32,
+    ) -> El<'a> {
+        let paint = self.course_paint(p, &a.name, hatch::Kind::Normal);
+        let name = planner::short_name(&a.name);
+        let (title, about) = if a.kind == adjust::Kind::Makeup {
+            let mut about = format!(
+                "{}, {} tháng {}",
+                weekday(a.date),
+                a.date.day(),
+                a.date.month()
+            );
+            if (a.date - self.now.date()).num_days() < 7 {
+                about = weekday(a.date).to_owned();
+            }
+            if let (Some(start), Some(end)) = (a.start, a.end) {
+                about = format!("{about}, {} đến {}", hm(start), hm(end));
+            }
+            let room = portal::room_words(&a.room);
+            if !room.is_empty() {
+                about = format!("{about}, {room}");
+            }
+            (format!("Học bù {name}"), about)
+        } else {
+            (name.to_owned(), a.summary())
+        };
+        let room = chars(width - 36., 16.5);
+        let words = column![
+            sized(shorten(&title, room), 16.5, paint.text)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.35)),
+            sized(about, 14.5, paint.text.scale_alpha(hatch::QUIET)),
+        ];
+        // The words open the sentence they were read from.
+        let open = self.change_open.as_deref() == Some(a.id.as_str());
+        let words = button(words)
+            .padding(0)
+            .on_press(Msg::ChangeOpen((!open).then(|| a.id.clone())))
+            .style(move |_, _| button::Style {
+                text_color: paint.text,
+                ..Default::default()
+            });
+        let pill = |name: &'static str, filled: bool, msg: Msg| {
+            button(container(sized(name, 15., if filled { p.on_blue } else { paint.text }).font(BOLD)).center_y(38))
+                .padding([0, if filled { 17 } else { 12 }])
+                .on_press(msg)
+                .style(move |_, status| {
+                    let over = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                    button::Style {
+                        background: if filled {
+                            Some(mix(p.blue, p.ink, if over { 0.15 } else { 0. }).into())
+                        } else {
+                            over.then(|| paint.text.scale_alpha(0.08).into())
+                        },
+                        border: border::rounded(19),
+                        ..Default::default()
+                    }
+                })
+        };
+        let mut actions = row![].spacing(8);
+        if !a.missing_time() {
+            actions = actions.push(pill(
+                "Thêm vào lịch",
+                true,
+                Msg::Adjust(adjust::Action::Accept(n)),
+            ));
+        }
+        actions = actions.push(pill("Bỏ qua", false, Msg::Adjust(adjust::Action::Dismiss(n))));
+        let content = container(column![words, space().height(12), actions])
+            .padding([15, 18])
+            .width(width);
+        hatch::block(content, paint, hatch::shape(16., 0.6, 0.95))
+    }
+
+    // Under the blocks: what was applied on its own for another day, the student's own timed
+    // tasks of today, and today's Google events.
+    fn day_lines(&self, p: Colors) -> Vec<El<'_>> {
+        let today = self.now.date();
+        let lessons = self.lessons_on(today);
+        let mut lines: Vec<El<'_>> = self
+            .changes_to_show()
+            .into_iter()
+            .filter(|(_, a)| a.state != adjust::State::Pending)
+            .filter(|(_, a)| !lessons.iter().any(|l| a.on_lesson(today, l)))
+            .map(|(n, a)| self.change_row(p, n, a))
+            .collect();
+        let mut own: Vec<&Item> = self
+            .open_work()
+            .filter(|i| i.site == agenda::PERSONAL && study_day(i.due) == study_day(self.now))
+            .collect();
+        own.sort_by_key(|i| i.due);
+        for i in own {
+            let late = i.due <= self.now;
+            let content = row![
+                self.circle(p, i),
+                sized(
+                    if late { "Quá hạn".into() } else { hm(i.due.time()) },
+                    15.,
+                    if late { p.danger } else { p.ink }
+                )
+                .font(BOLD),
+                sized(i.title.as_str(), 15., p.ink).width(Fill),
+                sized("Việc riêng", 14.5, p.muted),
+            ]
+            .spacing(8)
+            .align_y(Center);
+            lines.push(
+                button(content)
+                    .width(Fill)
+                    .padding(iced::Padding::new(0.).left(4).right(12))
+                    .on_press(Msg::Detail(i.key()))
+                    .style(move |_, status| button::Style {
+                        background: matches!(
+                            status,
+                            button::Status::Hovered | button::Status::Pressed
+                        )
+                        .then(|| p.soft.scale_alpha(0.6).into()),
+                        text_color: p.ink,
+                        border: border::rounded(15),
+                        ..Default::default()
+                    })
+                    .into(),
+            );
+        }
+        for e in self.google_on(today) {
+            lines.push(container(self.google_chip(p, e)).padding([2, 12]).into());
+        }
+        lines
+    }
+
     pub(super) fn today_page(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.entrance(stage(t, 0));
         let now = self.now;
-        let cal_day = now.date();
-        let next_cal_day = cal_day + chrono::Days::new(1);
-        let since = now
-            .and_local_timezone(Local)
-            .earliest()
-            .map_or(0, |at| at.timestamp())
-            - 86_400;
-        let plan = plan_with(
-            self.items
-                .iter()
-                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
-                .filter(|i| !self.completed.contains(&i.completion_key())),
-            &self.notices,
-            &self.read,
-            now,
-            since,
-        );
-        let exams_today = self.exams_on(cal_day);
-        let exams_tomorrow = self.exams_on(next_cal_day);
-        let exam_count = exams_tomorrow.len();
-        // A lesson that has ended is no longer news.
-        let today_slots = self.lessons_on(cal_day);
-        let next_slots = self.lessons_on(next_cal_day);
-        let finished = self.items.iter().filter(|i| {
-            (i.site == agenda::PERSONAL || self.uses(i.site))
-                && self.display_status(i) == Status::Submitted
-        });
-        let ended = [(cal_day, &today_slots), (next_cal_day, &next_slots)]
-            .into_iter()
-            .flat_map(|(day, slots)| slots.iter().map(move |l| (day, l)))
-            .filter(|(day, l)| self.completed.contains(&lesson_key(*day, l)));
-        let mut count = 0;
-        let mut done = BTreeMap::<NaiveDate, Vec<El<'static>>>::new();
-        for (day, l) in ended {
-            count += 1;
-            if self.show_done {
-                let details = format!(
-                    "Buổi học · {} – {}",
-                    l.start.format("%H:%M"),
-                    l.end.format("%H:%M")
-                );
-                done.entry(day).or_default().push(completed_row(
-                    colors,
-                    l.name.to_string(),
-                    details,
-                    None,
-                    Some(Msg::Complete(lesson_key(day, l), false)),
-                ));
-            }
-        }
-        for i in finished {
-            count += 1;
-            if self.show_done {
-                done.entry(i.due.date()).or_default().push(completed_task(
-                    colors,
-                    i,
-                    false,
-                    self.classroom.status(i),
-                ));
-            }
-        }
-        let lessons: Vec<_> = today_slots
-            .into_iter()
-            .filter(|l| {
-                cal_day.and_time(l.end) > now && !self.completed.contains(&lesson_key(cal_day, l))
-            })
-            .collect();
-        let held = lessons.iter().filter(|l| !l.off).count();
-        let tomorrow_lessons: Vec<_> = next_slots
-            .into_iter()
-            .filter(|l| !l.off && !self.completed.contains(&lesson_key(next_cal_day, l)))
-            .collect();
-        let free = plan.today.is_empty() && lessons.is_empty() && exams_today.is_empty();
-        let palette = self.subject_palette(
-            cal_day,
-            lessons.iter().chain(&tomorrow_lessons).map(|c| c.name),
-        );
-        let changes = self.changes_to_show();
+        let today = now.date();
+        let width = (self.width - 2. * self.gutter()).min(BODY_MAX);
+        // Before any source answered, nothing may claim there is nothing due.
+        let connected = self.preview || self.synced.is_some() || self.classroom.connected();
+        let timetable =
+            self.preview || !self.portal.terms.is_empty() || !self.scheduled_exams(None).is_empty();
+        let plan = plan(self.open_work(), now);
 
-        let mut parts = vec![if !plan.today.is_empty() {
-            format!("Hôm nay còn {} việc", plan.today.len())
-        } else if held > 0 || !exams_today.is_empty() {
-            "Không còn deadline hôm nay".to_owned()
+        let mut page = column![self.title_row(p), space().height(16)].width(Fill);
+        let pad = |e| container(e).padding([0, 12]);
+        if let Some(editor) = self.google_editor(p) {
+            page = page.push(pad(editor)).push(space().height(16));
+        }
+        if self.personal_error {
+            page = page
+                .push(pad(
+                    self.notice(p, "Không đọc được việc cá nhân đã lưu trên máy.")
+                ))
+                .push(space().height(16));
+        }
+        if !connected {
+            page = page.push(pad(self.no_data(p))).push(space().height(24));
+        } else if timetable {
+            page = page.push(self.day_strip(p, width));
         } else {
-            "Hôm nay không còn việc nào".to_owned()
-        }];
-        if plan.late > 0 {
-            parts.push(format!("{} đã quá hạn", plan.late));
+            page = page.push(pad(suggestion(
+                p,
+                "Chưa có thời khoá biểu.",
+                "Lấy từ Portal",
+                Msg::SyncHub(sync_ui::Action::Open(sync_ui::Modal::Source(
+                    sync_ui::Source::Portal,
+                ))),
+            )));
         }
-        if plan.drafts > 0 {
-            parts.push(format!("{} bản nháp", plan.drafts));
+        let lines = self.day_lines(p);
+        if !lines.is_empty() {
+            page = page
+                .push(space().height(8))
+                .push(Column::with_children(lines).spacing(2));
         }
-        if held > 0 {
-            parts.push(format!("{held} buổi học"));
-        }
-        if !exams_today.is_empty() {
-            parts.push(format!("{} ca thi", exams_today.len()));
-        }
-        let title = format!(
-            "{}, {} tháng {}",
-            weekday(cal_day),
-            cal_day.day(),
-            cal_day.month()
-        );
-        let heading = |name: &'static str, p: Colors| {
-            column![
-                space().height(28),
-                label(name, 16, p.ink).font(BOLD),
-                space().height(10)
-            ]
-        };
-        let mut head_row = row![
-            label(title, if self.width < 850. { 22 } else { 28 }, p.ink)
-                .font(BOLD)
-                .width(Fill)
-        ]
-        .align_y(Center);
-        head_row = head_row.spacing(6).push(filter_button(
-            p,
-            format!("Đã xong · {count}"),
-            self.show_done,
-            Msg::ShowDone,
-        ));
-        if self.width < 940. {
-            head_row = head_row.push(
-                p.btn(
-                    row![
-                        icon("today", 14, p.blue),
-                        label("Mở lịch", 14, p.blue).font(BOLD)
-                    ]
-                    .spacing(6)
-                    .align_y(Center),
-                    Msg::Planner,
-                    p.next,
-                ),
-            );
-        }
-        let mut page = column![container(head_row).center_y(48)].width(Fill);
-        if self.show_done {
-            if done.is_empty() {
-                page = page.push(label("Chưa có mục nào đã xong.", 14, p.muted));
-            }
-            for (day, entries) in done {
-                page = page
-                    .push(label(day.format("%d/%m").to_string(), 14, p.muted).font(BOLD))
-                    .push(p.settings_group(entries));
+        // The lesson picked among the blocks: its details and what can be done with it.
+        if let Some(key) = self.lesson_open.as_deref() {
+            let found = (0..=14)
+                .map(|n| today + chrono::Days::new(n))
+                .find_map(|day| {
+                    let l = self
+                        .lessons_on(day)
+                        .into_iter()
+                        .find(|l| lesson_key(day, l) == key)?;
+                    Some((day, l))
+                });
+            if let Some((day, l)) = found {
+                page = page.push(pad(self.lesson_detail(p, day, &l)));
             }
         }
-        page = if free {
-            page.push(
-                container(
-                    row![
-                        icon("done", 16, p.blue),
-                        label("Hôm nay không có lịch học hay deadline nào", 14, p.muted)
-                    ]
-                    .spacing(8)
-                    .align_y(Center),
-                )
-                .width(Fill)
-                .padding([10, 12])
-                .style(move |_| panel(p.next, 10)),
-            )
-        } else {
-            page.push(label(parts.join(", "), 16, p.muted))
-        };
-        if !self.insight.active()
+        // At most one suggestion, the most pressing first.
+        if connected
+            && !self.classroom.connected()
+            && SITES.into_iter().any(|site| self.waiting(site))
+        {
+            let buttons = Row::with_children(self.connect_buttons(p))
+                .spacing(8)
+                .wrap();
+            page = page.push(space().height(16)).push(pad(buttons.into()));
+        } else if !self.insight.active()
             && let Some(panel) = self.insight_panel(p)
         {
-            page = page.push(space().height(10)).push(panel);
+            page = page.push(space().height(16)).push(pad(panel));
         }
-        if let Some(editor) = self.google_editor(p) {
-            page = page.push(space().height(12)).push(editor);
-        }
-        let google_today = self.google_on(cal_day);
-        if !google_today.is_empty() {
-            let mut gcols = Column::new().spacing(4);
-            for e in google_today {
-                gcols = gcols.push(self.google_chip(p, e));
-            }
-            page = page
-                .push(heading("Sự kiện Google Calendar", p))
-                .push(p.settings_group(vec![container(gcols).padding([8, 12]).width(Fill).into()]));
-        }
-        if self.width < 940. {
-            page = page.push(space().height(6)).push(self.assignment_sync(p));
-        }
-        if !self.classroom.connected() && SITES.into_iter().any(|site| self.waiting(site)) {
-            page = page.push(space().height(12)).push(
-                Row::with_children(self.connect_buttons(p))
-                    .spacing(8)
-                    .wrap(),
-            );
-        } else if !self.preview
-            && !self.classroom.connected()
-            && !SITES.iter().any(|s| self.uses(*s))
-        {
-            page = page.push(space().height(12)).push(self.state_block(
-                p,
-                "refresh",
-                "Bạn đã tắt đồng bộ Courses",
-                Some("Bật lại trong Cài đặt để xem bài tập.".into()),
-                Some(row![p.btn(
-                    label("Mở Cài đặt", 14, p.blue),
-                    Msg::Settings,
-                    p.next
-                )]),
-            ));
-        }
-        if self.busy && self.items.is_empty() {
-            page = page.push(space().height(16)).push(self.skeleton(p));
-        }
-        if let Some(message) = self.error.as_deref() {
-            page = page.push(space().height(12)).push(self.notice(p, message));
-        }
+        page = page.push(space().height(28));
 
-        let mut index = 0;
-        let mut next_alpha = || {
-            index += 1;
-            self.row_alpha(t, index - 1)
-        };
-
-        if !plan.today.is_empty() {
-            let rows = plan
-                .today
-                .iter()
-                .enumerate()
-                .map(|(n, i)| {
-                    today_task_row(
-                        colors.fade(next_alpha()),
-                        i,
-                        self.classroom.status(i),
-                        now,
-                        n == plan.late,
-                        false,
-                    )
-                })
-                .collect();
-            page = page
-                .push(heading("Cần làm hôm nay", p))
-                .push(p.settings_group(rows));
-        }
-
-        if !lessons.is_empty() {
-            let rows = lessons
-                .iter()
-                .map(|c| lesson_row(colors.fade(next_alpha()), c, cal_day, now, &palette))
-                .collect();
-            page = page
-                .push(heading("Lịch học", p))
-                .push(p.settings_group(rows));
-        }
-
-        if !changes.is_empty() {
-            let mut rows = Vec::new();
-            for (i, a) in changes {
-                let alpha = next_alpha();
-                let p = colors.fade(alpha);
-                let pending = a.state == adjust::State::Pending;
-                let mut actions = row![].spacing(8).align_y(Center);
-                if pending {
-                    if a.missing_time() {
-                        actions = actions
-                            .push(label("Thiếu giờ cụ thể — xem bài gốc", 13, p.muted))
-                            .push(p.text_action(
-                                label("Bỏ qua", 14, p.muted),
-                                Msg::Adjust(adjust::Action::Dismiss(i)),
-                            ));
-                    } else {
-                        actions = actions
-                            .push(p.btn(
-                                label("Áp dụng", 14, p.blue).font(BOLD),
-                                Msg::Adjust(adjust::Action::Accept(i)),
-                                p.next,
-                            ))
-                            .push(p.text_action(
-                                label("Bỏ qua", 14, p.muted),
-                                Msg::Adjust(adjust::Action::Dismiss(i)),
-                            ));
-                    }
-                } else {
-                    actions = actions
-                        .push(p.btn(
-                            label("Đã hiểu", 14, p.blue).font(BOLD),
-                            Msg::Adjust(adjust::Action::Acknowledge(i)),
-                            p.next,
-                        ))
-                        .push(p.text_action(
-                            label("Hoàn tác", 14, p.muted),
-                            Msg::Adjust(adjust::Action::Dismiss(i)),
-                        ));
-                }
-                if !a.link.is_empty() {
-                    actions = actions.push(
-                        p.text_action(
-                            row![label("Bài gốc", 14, p.muted), icon("open", 13, p.muted)]
-                                .spacing(5)
-                                .align_y(Center),
-                            Msg::Open(a.link.clone()),
-                        ),
-                    );
-                }
-                let mut card_col = column![
-                    label(
-                        if pending {
-                            "Cần xác nhận"
-                        } else {
-                            if a.auto {
-                                "Đã tự cập nhật"
-                            } else {
-                                "Đã áp dụng"
-                            }
-                        },
-                        12,
-                        if pending {
-                            self.amber().scale_alpha(p.ink.a)
-                        } else {
-                            p.muted
-                        }
-                    )
-                    .font(BOLD),
-                    label(&a.name, 16, p.ink).font(BOLD),
-                    label(a.summary(), 14, p.ink),
-                ]
-                .spacing(4)
-                .width(Fill);
-                if !a.quote.is_empty() {
-                    card_col = card_col.push(label(format!("“{}”", a.quote), 13, p.muted));
-                }
-                card_col = card_col.push(space().height(2)).push(actions.wrap());
-                rows.push(
-                    container(card_col)
-                        .padding(row_padding(13., 14., alpha))
-                        .into(),
-                );
-            }
-            page = page
-                .push(heading("Thay đổi lịch", p))
-                .push(p.settings_group(rows));
-        }
-
-        if !exams_today.is_empty() || exam_count > 0 {
-            let rows = exams_today
-                .into_iter()
-                .chain(exams_tomorrow)
-                .map(|exam| today_exam_row(colors.fade(next_alpha()), exam, cal_day))
-                .collect();
-            page = page
-                .push(heading("Lịch thi", p))
-                .push(p.settings_group(rows));
-        }
-
-        if !plan.notices.is_empty() {
-            let mut rows = Vec::new();
-            for &n in &plan.notices {
-                let alpha = next_alpha();
-                let p = colors.fade(alpha);
-                let (at, kind, body, _, _) = &self.notices[n];
-                let time = chrono::DateTime::from_timestamp(*at, 0)
-                    .filter(|_| kind != "Tin trường")
-                    .map(|t| {
-                        let local = t.with_timezone(&Local);
-                        if local.date_naive() < cal_day {
-                            format!("Hôm qua {}", local.format("%H:%M"))
-                        } else {
-                            local.format("%H:%M").to_string()
-                        }
-                    })
-                    .unwrap_or_default();
-                let entry = notice_summary(p, kind, body);
-                rows.push(
-                    p.settings_btn(
-                        row![entry, label(time, 14, p.muted)]
-                            .spacing(16)
-                            .align_y(Center),
-                        Msg::Read(n),
-                    )
-                    .width(Fill)
-                    .padding(row_padding(13., 14., alpha))
-                    .into(),
-                );
-            }
-            page = page
-                .push(space().height(28))
-                .push(
-                    row![
-                        label("Cần chú ý", 16, p.ink).font(BOLD).width(Fill),
-                        p.text_action(label("Xem tất cả", 14, p.blue), Msg::Inbox)
-                    ]
-                    .align_y(Center),
-                )
-                .push(space().height(10))
-                .push(p.settings_group(rows));
-        }
-
-        let mut tomorrow = vec![];
-        if !tomorrow_lessons.is_empty() {
-            tomorrow.push(format!("{} buổi học", tomorrow_lessons.len()));
-        }
-        let personal = plan
-            .tomorrow
-            .iter()
-            .filter(|i| i.site == agenda::PERSONAL)
-            .count();
-        let (group, unit) = if personal == 0 {
-            ("Deadline", "deadline")
-        } else if personal == plan.tomorrow.len() {
-            ("Việc riêng", "việc riêng")
+        // Columns: two from 900, a third from 1300; one below that.
+        let count = if self.width >= 1300. {
+            3
+        } else if self.width >= 900. {
+            2
         } else {
-            ("Việc cần làm", "việc")
+            1
         };
-        if !plan.tomorrow.is_empty() {
-            tomorrow.push(format!("{} {unit}", plan.tomorrow.len()));
-        }
-        if exam_count > 0 {
-            tomorrow.push(format!("{exam_count} ca thi ở trên"));
-        }
-        if tomorrow.is_empty() {
-            tomorrow.push("Ngày mai chưa có việc nào".into());
-        }
-        let subgroup = |name| {
-            column![
-                space().height(16),
-                label(name, 13, p.muted).font(BOLD),
-                space().height(6)
-            ]
+        let gap = if count == 1 {
+            0.
+        } else if self.width >= 1060. {
+            72.
+        } else {
+            48.
         };
-        page = page
-            .push(space().height(28))
-            .push(
-                row![
-                    label("Ngày mai", 16, p.ink).font(BOLD),
-                    label(
-                        format!(
-                            "{}, {}",
-                            weekday(next_cal_day),
-                            next_cal_day.format("%d/%m")
-                        ),
-                        14,
-                        p.muted
-                    )
-                ]
-                .spacing(10)
-                .align_y(Center),
-            )
-            .push(space().height(6))
-            .push(label(tomorrow.join(", "), 14, p.muted));
-        if show_tomorrow_lessons(lessons.is_empty(), !tomorrow_lessons.is_empty()) {
-            let rows = tomorrow_lessons
-                .iter()
-                .map(|c| lesson_row(colors.fade(next_alpha()), c, next_cal_day, now, &palette))
-                .collect();
-            page = page.push(subgroup("Lịch học")).push(p.settings_group(rows));
+        let each = ((width - gap * (count - 1) as f32) / count as f32).floor();
+
+        let mut first = column![
+            heading(p, "Cần nộp hôm nay".into(), Some(add_button(p))),
+            space().height(6)
+        ]
+        .width(each + 24.);
+        let due: Vec<&Item> = plan
+            .today
+            .iter()
+            .copied()
+            .filter(|i| i.site != agenda::PERSONAL)
+            .collect();
+        for &i in &due {
+            first = first.push(self.work_row(p, i, 64., false, Msg::Detail(i.key()), each));
         }
-        if !plan.tomorrow.is_empty() {
-            let rows = plan
-                .tomorrow
-                .iter()
-                .take(TOMORROW_ROWS)
-                .map(|i| {
-                    today_task_row(
-                        colors.fade(next_alpha()),
-                        i,
-                        self.classroom.status(i),
-                        now,
-                        false,
-                        false,
-                    )
-                })
-                .collect();
-            page = page.push(subgroup(group)).push(p.settings_group(rows));
-            if plan.tomorrow.len() > TOMORROW_ROWS {
-                page = page.push(space().height(6)).push(p.text_action(
-                    label(
-                        format!("Xem cả {} việc trong Deadline", plan.tomorrow.len()),
-                        14,
-                        p.blue,
-                    ),
-                    Msg::Section(ASSIGNMENTS),
-                ));
+        if due.is_empty() {
+            if connected {
+                first = first.push(self.all_done(p, today));
+            } else {
+                first = first.push(pad(sized("Chưa có dữ liệu", 14.5, p.muted).into()));
             }
         }
-        // Show upcoming work and the nearest exam (2..=14 days) even when today still has items.
-        let ahead = upcoming(
-            self.items
-                .iter()
-                .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
-                .filter(|i| !self.completed.contains(&i.completion_key())),
-            now,
+
+        let mut second = Column::new().width(each + 24.);
+        if let Some(section) = self.confirm_section(p, each) {
+            second = second.push(section).push(space().height(12));
+        }
+        let ranh = to_come(self.day_blocks(today), today, now).is_empty();
+        let next = today + chrono::Days::new(1);
+        // Once today has no class left, tomorrow's first one is already shown above.
+        second = self.later_day(
+            p,
+            second,
+            next,
+            if ranh { "Cần nộp ngày mai" } else { "Ngày mai" }.into(),
+            !ranh,
+            each,
         );
-        let exam = (2..=14)
-            .map(|d| cal_day + chrono::Days::new(d))
-            .find_map(|d| self.exams_on(d).into_iter().next());
-        let mut rows: Vec<_> = ahead
+        let mut columns: Vec<El<'_>> = vec![first.into(), second.into()];
+        if count == 3 {
+            let after = today + chrono::Days::new(2);
+            let title = format!(
+                "{}, {} tháng {}",
+                weekday(after),
+                after.day(),
+                after.month()
+            );
+            columns.push(
+                self.later_day(p, Column::new().width(each + 24.), after, title, true, each)
+                    .into(),
+            );
+        }
+        if count == 1 {
+            let mut columns = columns.into_iter();
+            page = page.extend(columns.next());
+            page = page.push(space().height(14)).extend(columns);
+        } else {
+            page = page.push(Row::with_children(columns).spacing(gap - 24.));
+        }
+
+        let finished = self.done_section(colors, Column::new(), today);
+        page.push(space().height(16)).push(pad(finished.into()))
+    }
+
+    // Nothing left to hand in today, and when the next one is.
+    fn all_done(&self, p: Colors, today: NaiveDate) -> El<'_> {
+        let next = self
+            .open_work()
+            .filter(|i| i.due > self.now && study_day(i.due) != study_day(self.now))
+            .min_by_key(|i| i.due);
+        let when = next.map(|i| {
+            let day = match (study_day(i.due) - today).num_days() {
+                1 => "ngày mai".to_owned(),
+                _ => format!("ngày {} tháng {}", i.due.day(), i.due.month()),
+            };
+            format!("Bài gần nhất là {} {day}", hm(i.due.time()))
+        });
+        let mark = container(icon("tick", 15, p.on_blue))
+            .center_x(24)
+            .center_y(24)
+            .style(move |_| panel(p.blue, 12));
+        let words = column![sized("Bạn đã nộp hết", 16.5, p.ink).font(BOLD)]
+            .extend(when.map(|w| sized(w, 14.5, p.muted).into()));
+        row![container(mark).center_x(40), words]
+            .spacing(8)
+            .align_y(Center)
+            .height(64)
+            .padding(padding::left(4))
+            .into()
+    }
+
+    // A coming day: its classes as low blocks, then its work.
+    fn later_day<'a>(
+        &'a self,
+        p: Colors,
+        mut column: Column<'a, Msg>,
+        day: NaiveDate,
+        title: String,
+        blocks: bool,
+        width: f32,
+    ) -> Column<'a, Msg> {
+        column = column.push(heading(p, title, None)).push(space().height(8));
+        let mut empty = true;
+        if blocks {
+            let mut list = self.day_blocks(day);
+            list.sort_by_key(|b| b.start);
+            for b in &list {
+                empty = false;
+                column = column
+                    .push(container(self.low_block(p, day, b, width)).padding([0, 12]))
+                    .push(space().height(6));
+            }
+        }
+        let mut work: Vec<&Item> = self
+            .open_work()
+            .filter(|i| study_day(i.due) == day && study_day(i.due) != study_day(self.now))
+            .collect();
+        work.sort_by_key(|i| i.due);
+        for i in work {
+            empty = false;
+            column = column.push(self.work_row(p, i, 64., false, Msg::Detail(i.key()), width));
+        }
+        if empty {
+            column = column.push(container(sized("Chưa có gì", 14.5, p.muted)).padding([0, 12]));
+        }
+        column
+    }
+
+    fn done_section<'a>(
+        &'a self,
+        colors: Colors,
+        mut left: Column<'a, Msg>,
+        day: NaiveDate,
+    ) -> Column<'a, Msg> {
+        let finished: Vec<&Item> = self
+            .items
             .iter()
-            .map(|i| {
-                today_task_row(
-                    colors.fade(next_alpha()),
-                    i,
-                    self.classroom.status(i),
-                    now,
-                    false,
-                    true,
-                )
+            .filter(|i| {
+                (i.site == agenda::PERSONAL || self.uses(i.site))
+                    && self.display_status(i) == Status::Submitted
             })
             .collect();
-        if let Some(exam) = exam {
-            let pos = ahead.partition_point(|i| i.due <= exam.0);
-            rows.insert(
-                pos,
-                today_exam_row(colors.fade(next_alpha()), exam, cal_day),
+        let ended: Vec<_> = self
+            .lessons_on(day)
+            .into_iter()
+            .filter(|l| self.completed.contains(&lesson_key(day, l)))
+            .collect();
+        let count = finished.len() + ended.len();
+        if count == 0 {
+            return left;
+        }
+        left = left.push(self.done_toggle(colors, count));
+        if !self.show_done {
+            return left;
+        }
+        for l in ended {
+            left = left.push(completed_row(
+                colors,
+                l.name.to_string(),
+                format!(
+                    "Buổi học, {} đến {}",
+                    l.start.format("%H:%M"),
+                    l.end.format("%H:%M")
+                ),
+                None,
+                Some(Msg::Complete(lesson_key(day, &l), false)),
+            ));
+        }
+        for i in finished {
+            left = left.push(completed_task(colors, i, true, self.classroom.status(i)));
+        }
+        left
+    }
+
+    fn no_data(&self, p: Colors) -> El<'_> {
+        let (words, action): (&str, Option<El<'_>>) =
+            if !self.preview && !self.classroom.connected() && !SITES.iter().any(|s| self.uses(*s))
+            {
+                (
+                    "Bạn đã tắt đồng bộ Courses. Bật lại trong Cài đặt để xem deadline.",
+                    Some(submission_ui::primary(p, "Mở Cài đặt", Msg::Settings).into()),
+                )
+            } else if self.busy {
+                return column![
+                    label("Đang lấy deadline từ Courses…", 14, p.muted),
+                    space().height(8),
+                    self.skeleton(p)
+                ]
+                .into();
+            } else {
+                (
+                    "Chưa có dữ liệu. Đăng nhập Courses để xem deadline của bạn.",
+                    Some(
+                        Row::with_children(self.sign_in_buttons(p))
+                            .spacing(8)
+                            .wrap()
+                            .into(),
+                    ),
+                )
+            };
+        column![label(words, 15, p.ink)]
+            .extend(action)
+            .spacing(16)
+            .into()
+    }
+
+    // A change read from a school notice on one line; opening it shows the sentence it came
+    // from.
+    fn change_row<'a>(&self, p: Colors, n: usize, a: &'a adjust::Adjust) -> El<'a> {
+        let open = self.change_open.as_deref() == Some(a.id.as_str());
+        let mut words = a.summary();
+        if let Some(first) = words.chars().next() {
+            words.replace_range(..first.len_utf8(), &first.to_lowercase().to_string());
+        }
+        let toggle = (!open).then(|| a.id.clone());
+        let head = row![
+            due::flat_row(
+                p,
+                label(format!("{} {words}", a.name), 14, p.ink),
+                Msg::ChangeOpen(toggle),
+                false,
+            )
+            .padding([8, 0]),
+            self.change_actions(p, n, a),
+        ]
+        .spacing(8)
+        .align_y(Center);
+        let mut block = column![head];
+        if open {
+            block = block.push(self.change_source(p, a)).push(space().height(8));
+        }
+        block.into()
+    }
+
+    fn change_actions(&self, p: Colors, n: usize, a: &adjust::Adjust) -> El<'static> {
+        let act = |name: &'static str, ink: Color, action: adjust::Action| {
+            p.text_action(label(name, 14, ink).font(BOLD), Msg::Adjust(action))
+                .padding([6, 8])
+        };
+        let skip = act("Bỏ qua", p.muted, adjust::Action::Dismiss(n));
+        if a.state != adjust::State::Pending {
+            row![
+                act("Đã hiểu", p.blue, adjust::Action::Acknowledge(n)),
+                act("Hoàn tác", p.muted, adjust::Action::Dismiss(n))
+            ]
+        } else if a.missing_time() {
+            row![skip]
+        } else {
+            row![act("Áp dụng", p.blue, adjust::Action::Accept(n)), skip]
+        }
+        .spacing(4)
+        .into()
+    }
+
+    // The sentence the change came from, and where to read it.
+    fn change_source<'a>(&self, p: Colors, a: &'a adjust::Adjust) -> El<'a> {
+        let mut block = Column::new().spacing(4);
+        if a.missing_time() {
+            block = block.push(label("Thiếu giờ cụ thể, xem bài gốc.", 13, p.muted));
+        }
+        if !a.quote.is_empty() {
+            block = block.push(label(format!("“{}”", a.quote), 13, p.muted));
+        }
+        if !a.link.is_empty() {
+            block = block.push(
+                p.text_action(
+                    row![label("Bài gốc", 13, p.blue), icon("open", 13, p.blue)]
+                        .spacing(5)
+                        .align_y(Center),
+                    Msg::Open(a.link.clone()),
+                )
+                .padding([4, 0]),
             );
         }
-        if !rows.is_empty() {
-            let target = if ahead.is_empty() { EXAMS } else { ASSIGNMENTS };
-            page = page
-                .push(space().height(28))
-                .push(
-                    row![
-                        label("Sắp tới", 16, p.ink).font(BOLD).width(Fill),
-                        p.text_action(label("Xem tất cả", 14, p.blue), Msg::Section(target))
-                    ]
-                    .align_y(Center),
+        block.into()
+    }
+
+    pub(super) fn lesson_detail<'a>(
+        &'a self,
+        p: Colors,
+        day: NaiveDate,
+        l: &adjust::Lesson<'_>,
+    ) -> El<'a> {
+        let room = portal::room_words(l.room);
+        let about = [
+            format!("{} đến {}", l.start.format("%H:%M"), l.end.format("%H:%M")),
+            match l.note.unwrap_or("") {
+                "Đổi phòng" => "Đã đổi phòng".to_owned(),
+                note => note.to_owned(),
+            },
+            room,
+            lesson_kind(l.kind).to_owned(),
+            l.group.to_owned(),
+        ]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+        let mut block = column![
+            row![
+                label(l.name.to_owned(), 15, p.ink).font(BOLD).width(Fill),
+                p.tip(p.small_square("close", Msg::LessonOpen(None)), "Đóng")
+            ]
+            .align_y(Center),
+            label(about, 14, p.muted)
+        ]
+        .spacing(2);
+        if !l.off {
+            block = block.push(
+                p.text_action(
+                    label("Đánh dấu đã kết thúc", 14, p.blue),
+                    Msg::Complete(lesson_key(day, l), true),
                 )
-                .push(space().height(10))
-                .push(p.settings_group(rows));
+                .padding([6, 0]),
+            );
         }
-        page
+        for (n, a) in self.changes_to_show() {
+            if a.on_lesson(day, l) {
+                block = block
+                    .push(space().height(8))
+                    .push(label(a.summary(), 14, p.ink))
+                    .push(self.change_source(p, a))
+                    .push(self.change_actions(p, n, a));
+            }
+        }
+        block.padding([12, 0]).into()
     }
 }
 
@@ -630,7 +1211,7 @@ fn lesson_kind(kind: &str) -> &str {
     }
 }
 
-fn today_remaining(i: &Item, now: NaiveDateTime) -> String {
+pub(super) fn today_remaining(i: &Item, now: NaiveDateTime) -> String {
     let text = remaining(i, now);
     if i.status == Status::Submitted || !text.is_empty() {
         return text;
@@ -643,238 +1224,8 @@ fn today_remaining(i: &Item, now: NaiveDateTime) -> String {
     }
 }
 
-fn time_column(p: Colors, top: String, bottom: String, accent: Color) -> Column<'static, Msg> {
-    column![
-        label(top, 15, accent).font(BOLD),
-        label(bottom, 12, p.muted)
-    ]
-    .width(64)
-    .align_x(iced::Right)
-    .spacing(3)
-}
-
-fn row_info<'a>(p: Colors, title: &'a str, ink: Color, details: String) -> Column<'a, Msg> {
-    column![
-        label(title, 15, ink).font(BOLD),
-        (!details.is_empty()).then(|| label(details, 13, p.muted))
-    ]
-    .spacing(4)
-    .width(Fill)
-}
-
-fn pill(text: impl Into<String>, ink: Color, bg: Color) -> El<'static> {
-    container(label(text.into(), 13, ink).font(BOLD))
-        .padding([4, 9])
-        .style(move |_| panel(bg, 12))
-        .into()
-}
-
-fn lesson_key(day: NaiveDate, l: &adjust::Lesson<'_>) -> String {
+pub(super) fn lesson_key(day: NaiveDate, l: &adjust::Lesson<'_>) -> String {
     format!("l:{day}:{}:{}:{}:{}", l.start, l.kind, l.group, l.name)
-}
-
-fn lesson_row<'a>(
-    p: Colors,
-    c: &adjust::Lesson<'a>,
-    day: NaiveDate,
-    now: NaiveDateTime,
-    palette: &BTreeMap<String, usize>,
-) -> El<'a> {
-    let live = !c.off && now >= day.and_time(c.start) && now < day.and_time(c.end);
-    let ink = if c.off { p.muted } else { p.ink };
-    let time = time_column(
-        p,
-        c.start.format("%H:%M").to_string(),
-        c.end.format("%H:%M").to_string(),
-        if live { p.blue } else { ink },
-    );
-    let accent = if c.off {
-        p.rule
-    } else {
-        planner::subject_accent(p, palette, c.name).scale_alpha(p.ink.a)
-    };
-    let dot = container(space())
-        .width(8)
-        .height(8)
-        .style(move |_| panel(accent, 4));
-    let details = [c.note.unwrap_or(""), lesson_kind(c.kind), c.group]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
-    let info = row_info(p, c.name, ink, details);
-    let room = portal::place(c.room);
-    let content = row![
-        if c.off {
-            space().width(16).into()
-        } else {
-            completion_tick(
-                p,
-                Msg::Complete(lesson_key(day, c), true),
-                "Đánh dấu đã kết thúc",
-            )
-        },
-        time,
-        container(dot).center_x(14),
-        info,
-        c.off.then(|| pill("Nghỉ", p.muted, p.hover)),
-        live.then(|| pill("Đang học", p.blue, p.tint)),
-        (!room.is_empty()).then(|| container(label(room, 13, ink).font(BOLD))
-            .padding([4, 9])
-            .style(move |_| panel(p.paper.scale_alpha(p.ink.a), 12)
-                .border(border::rounded(12).width(1).color(p.line)))),
-    ]
-    .spacing(10)
-    .align_y(Center);
-    container(content)
-        .width(Fill)
-        .padding(row_padding(13., 14., p.ink.a))
-        .into()
-}
-
-fn danger_pill(p: Colors, text: String) -> El<'static> {
-    pill(
-        text,
-        p.danger,
-        mix(p.sky.scale_alpha(p.ink.a), p.danger, 0.09),
-    )
-}
-
-fn today_task_row<'a>(
-    p: Colors,
-    i: &'a Item,
-    classroom_status: Option<&str>,
-    now: NaiveDateTime,
-    active: bool,
-    show_date: bool,
-) -> El<'a> {
-    let personal = i.site == agenda::PERSONAL;
-    let late = i.due <= now;
-    let accent = if late {
-        p.danger
-    } else if active {
-        p.blue
-    } else {
-        p.ink
-    };
-    let sub = if show_date {
-        i.due.format("%d/%m").to_string()
-    } else if personal {
-        "Việc riêng".into()
-    } else {
-        "Hạn nộp".into()
-    };
-    let time = time_column(p, i.due.format("%H:%M").to_string(), sub, accent);
-    let course = if personal && i.course.is_empty() {
-        "Cá nhân"
-    } else {
-        &i.course
-    };
-    let night = night_note(i.due);
-    let details = [
-        course,
-        if i.site == agenda::CLASSROOM {
-            "Classroom"
-        } else {
-            ""
-        },
-        if let Some(status) = classroom_status {
-            status
-        } else if i.status != Status::Open {
-            i.status.label().1
-        } else {
-            ""
-        },
-        night.as_deref().unwrap_or(""),
-    ]
-    .into_iter()
-    .filter(|s| !s.is_empty())
-    .collect::<Vec<_>>()
-    .join(" · ");
-    let info = row_info(p, &i.title, p.ink, details);
-    let text = today_remaining(i, now);
-    let countdown = if late {
-        danger_pill(p, text)
-    } else if active {
-        pill(text, p.blue, p.tint)
-    } else {
-        let (ink, bg) = match (personal, p.dark()) {
-            (false, false) => (color!(0x9a4d09), color!(0xffefd9)),
-            (false, true) => (color!(0xffbd78), color!(0x493222)),
-            (true, false) => (color!(0x046c56), color!(0xdaf5ec)),
-            (true, true) => (color!(0x69dbbb), color!(0x173e37)),
-        };
-        pill(text, ink.scale_alpha(p.ink.a), bg.scale_alpha(p.ink.a))
-    };
-    p.settings_btn(
-        row![
-            task_tick(p, i),
-            time,
-            container(planner::Mark::due(i).view(p)).center_x(14),
-            info,
-            countdown
-        ]
-        .spacing(10)
-        .align_y(Center),
-        Msg::Detail(i.key()),
-    )
-    .width(Fill)
-    .padding(row_padding(13., 14., p.ink.a))
-    .into()
-}
-
-fn today_exam_row<'a>(
-    p: Colors,
-    (at, name, details): (NaiveDateTime, &'a str, String),
-    today: NaiveDate,
-) -> El<'a> {
-    let time = time_column(
-        p,
-        at.format("%d/%m").to_string(),
-        at.format("%H:%M").to_string(),
-        p.ink,
-    );
-    let info = row_info(p, name, p.ink, details);
-    let when = if at.date() == today + chrono::Days::new(1) {
-        "Ngày mai".into()
-    } else {
-        exams::countdown(at.date(), today)
-    };
-    p.settings_btn(
-        row![
-            time,
-            container(planner::Mark::Exam.view(p)).center_x(14),
-            info,
-            danger_pill(p, when),
-            icon("right", 15, p.muted)
-        ]
-        .spacing(10)
-        .align_y(Center),
-        Msg::Section(EXAMS),
-    )
-    .width(Fill)
-    .padding(row_padding(13., 14., p.ink.a))
-    .into()
-}
-
-fn show_tomorrow_lessons(today_lessons_empty: bool, tomorrow_lessons_not_empty: bool) -> bool {
-    today_lessons_empty && tomorrow_lessons_not_empty
-}
-
-// Prefer this week, looking a week further only if it has no open work.
-fn upcoming<'a>(items: impl Iterator<Item = &'a Item>, now: NaiveDateTime) -> Vec<&'a Item> {
-    let day = now.date();
-    let mut list: Vec<&Item> = items
-        .filter(|i| i.status != Status::Submitted)
-        .filter(|i| (2..=14).contains(&(study_day(i.due) - day).num_days()))
-        .collect();
-    list.sort_by_key(|i| i.due);
-    let week = list.partition_point(|i| (study_day(i.due) - day).num_days() <= 7);
-    if week > 0 {
-        list.truncate(week);
-    }
-    list.truncate(TOMORROW_ROWS);
-    list
 }
 
 #[cfg(test)]
@@ -894,48 +1245,6 @@ mod tests {
             page: String::new(),
             links: vec![],
         }
-    }
-
-    #[test]
-    fn upcoming_prefers_this_week_then_falls_back_through_day_fourteen() {
-        let now = item(0, "2026-12-01 12:00", Status::Open).due;
-        let items = [
-            item(7, "2026-12-08 12:00", Status::Open),
-            item(2, "2026-12-03 12:00", Status::Draft),
-            item(3, "2026-12-04 12:00", Status::Submitted),
-            item(14, "2026-12-15 12:00", Status::Open),
-            item(8, "2026-12-09 12:00", Status::Open),
-            item(15, "2026-12-16 12:00", Status::Open),
-        ];
-        let ids = |start: usize| {
-            upcoming(items[start..].iter(), now)
-                .iter()
-                .map(|i| i.id)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(ids(0), [2, 7]);
-        assert_eq!(ids(2), [8, 14]);
-        assert!(ids(5).is_empty());
-    }
-
-    #[test]
-    fn show_tomorrow_lessons_only_when_today_has_no_remaining_lessons() {
-        assert!(show_tomorrow_lessons(true, true));
-        assert!(!show_tomorrow_lessons(false, true));
-        assert!(!show_tomorrow_lessons(true, false));
-        assert!(!show_tomorrow_lessons(false, false));
-    }
-
-    #[test]
-    fn upcoming_still_returns_ahead_work_when_today_is_busy() {
-        let now = item(0, "2026-12-19 15:42", Status::Open).due;
-        let items = [
-            item(1, "2026-12-20 00:00", Status::Open),
-            item(2, "2026-12-20 23:59", Status::Open),
-            item(3, "2026-12-27 23:59", Status::Open),
-        ];
-        let ids: Vec<_> = upcoming(items.iter(), now).iter().map(|i| i.id).collect();
-        assert_eq!(ids, [3]);
     }
 
     #[test]
@@ -980,7 +1289,7 @@ mod tests {
     #[test]
     fn today_splits_at_the_study_day_and_skips_submitted() {
         let now = NaiveDateTime::parse_from_str("2026-12-15 18:00", "%Y-%m-%d %H:%M").unwrap();
-        let items = vec![
+        let items = [
             item(1, "2026-12-15 23:59", Status::Draft),
             item(2, "2026-12-15 09:00", Status::Open),
             item(3, "2026-12-15 21:00", Status::Submitted),
@@ -990,18 +1299,16 @@ mod tests {
             item(6, "2026-12-17 09:00", Status::Open),
             item(7, "2026-12-14 23:00", Status::Open),
         ];
-        let plan = plan(&items, &[], &BTreeSet::new(), now, 0);
+        let plan = plan(items.iter(), now);
         let ids = |rows: &[&Item]| rows.iter().map(|i| i.id).collect::<Vec<_>>();
         assert_eq!(ids(&plan.today), [2, 1, 4]);
         assert_eq!(ids(&plan.tomorrow), [5]);
-        assert_eq!(plan.drafts, 1);
-        assert_eq!(plan.late, 1);
     }
 
     #[test]
     fn after_midnight_tomorrow_is_the_next_calendar_day() {
         let now = NaiveDateTime::parse_from_str("2026-12-20 01:55", "%Y-%m-%d %H:%M").unwrap();
-        let items = vec![
+        let items = [
             // Last night's work stays in Today until 05:00.
             item(1, "2026-12-19 20:00", Status::Open),
             item(2, "2026-12-20 00:30", Status::Open),
@@ -1010,50 +1317,68 @@ mod tests {
             item(4, "2026-12-21 09:00", Status::Open),
             item(5, "2026-12-22 12:00", Status::Open),
         ];
-        let plan = plan(&items, &[], &BTreeSet::new(), now, 0);
+        let plan = plan(items.iter(), now);
         let ids = |rows: &[&Item]| rows.iter().map(|i| i.id).collect::<Vec<_>>();
         assert_eq!(ids(&plan.today), [1, 2, 3]);
         assert_eq!(ids(&plan.tomorrow), [4]);
-        let ahead: Vec<_> = upcoming(items.iter(), now).iter().map(|i| i.id).collect();
-        assert_eq!(ahead, [5]);
         assert_eq!(today_remaining(&items[4], now), "Còn 2 ngày");
     }
 
     #[test]
-    fn only_recent_unread_notices_need_attention() {
-        let now = NaiveDateTime::parse_from_str("2026-12-15 18:00", "%Y-%m-%d %H:%M").unwrap();
-        let notice = |at: i64, body: &str| -> Notice {
-            (
-                at,
-                "Bài tập mới".into(),
-                body.into(),
-                String::new(),
-                String::new().into(),
-            )
+    fn the_marker_counts_down_to_a_class_and_through_it() {
+        let at = |h, m| {
+            NaiveDate::from_ymd_opt(2026, 12, 28)
+                .unwrap()
+                .and_hms_opt(h, m, 0)
+                .unwrap()
         };
-        let mut stale = notice(450, "Bài cũ\nHọc vụ · 07/11/2026");
-        stale.1 = "Tin trường".into();
-        let notices = vec![
-            notice(500, "a"),
-            notice(400, "b"),
-            notice(300, "c"),
-            notice(200, "d"),
-            notice(50, "old"),
-        ];
-        let read = BTreeSet::from([notice_key(&notices[1])]);
-        let plan = plan(&[], &notices, &read, now, 100);
-        assert_eq!(plan.notices, [0, 2, 3]);
-        let since = now
-            .and_local_timezone(Local)
-            .earliest()
-            .unwrap()
-            .timestamp()
-            - 86_400;
-        stale.0 = since + 100;
-        assert!(
-            self::plan(&[], &[stale], &read, now, since)
-                .notices
-                .is_empty()
+        let (start, end) = (at(13, 0), at(15, 30));
+        assert_eq!(countdown(start, end, at(12, 40)), ("Còn 20 phút".into(), 1. - 20. / 60.));
+        assert_eq!(countdown(start, end, at(11, 55)), ("Còn 1 giờ 5 phút".into(), 0.));
+        assert_eq!(countdown(start, end, at(12, 0)).0, "Còn 1 giờ");
+        let (words, progress) = countdown(start, end, at(14, 10));
+        assert_eq!(words, "Còn 1 giờ 20 phút");
+        assert!((progress - 70. / 150.).abs() < 1e-3);
+    }
+
+    #[test]
+    fn block_widths_follow_the_design() {
+        // 1080 wide: the second block lines up with the right column.
+        assert_eq!(widths(1, 1080., 984.), [984.]);
+        assert_eq!(widths(2, 1080., 984.), [516., 456.]);
+        assert_eq!(widths(3, 1080., 984.), [516., 222., 222.]);
+        // Five or more share by weight; a narrow window does too.
+        let five = widths(5, 1080., 984.);
+        assert_eq!(five[0], (936f32 * 2. / 7.2).round());
+        assert!((five.iter().sum::<f32>() + 48. - 984.).abs() < 0.01);
+        assert_eq!(widths(2, 768., 712.)[0], 424.);
+        assert!(widths(0, 1080., 984.).is_empty());
+    }
+
+    #[test]
+    fn only_blocks_not_yet_ended_are_shown_in_start_order() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let block = |start: u32, end: u32| Block {
+            start: NaiveTime::from_hms_opt(start, 0, 0).unwrap(),
+            end: NaiveTime::from_hms_opt(end, 0, 0).unwrap(),
+            kind: Kind::Lesson,
+            title: format!("{start}"),
+            detail: String::new(),
+            key: String::new(),
+        };
+        let list = vec![block(15, 17), block(7, 10), block(12, 14)];
+        let left = to_come(list, day, day.and_hms_opt(13, 0, 0).unwrap());
+        let names: Vec<_> = left.iter().map(|b| b.title.as_str()).collect();
+        assert_eq!(names, ["12", "15"]);
+    }
+
+    #[test]
+    fn long_names_are_cut_at_a_word() {
+        assert_eq!(shorten("Cây tìm kiếm", 20), "Cây tìm kiếm");
+        assert_eq!(
+            shorten("Cây tìm kiếm nhị phân cân bằng", 16),
+            "Cây tìm kiếm…"
         );
+        assert_eq!(shorten("Abcdefghijklmnop", 8), "Abcdefg…");
     }
 }

@@ -56,6 +56,8 @@ fn spec(name: &str) -> (&'static str, &'static str) {
             "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c3.5 3 3.5 15 0 18-3.5-3-3.5-15 0-18",
         ),
         "trend" => ("trend", "m3 17 6-6 4 4 8-8m-6 0h6v6"),
+        "more" => ("more", "M5 12h.01M12 12h.01M19 12h.01"),
+        "filter" => ("filter", "M3 6h18M7 12h10M10 18h4"),
         "today" => (
             "today",
             "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M10.5 15.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0",
@@ -110,7 +112,7 @@ fn spec(name: &str) -> (&'static str, &'static str) {
             "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z",
         ),
         "minus" => ("minus", "M4 12a8 8 0 1 1 16 0a8 8 0 1 1-16 0M8 12h8"),
-        "plus" => ("plus", "M5 12h14M12 5v14"),
+        "plus" => ("plus", "M11.7 5h.6v6.7H19v.6h-6.7V19h-.6v-6.7H5v-.6h6.7z"),
         "tick" => ("tick", "M5 12.5 10 17.5 19 7"),
         "command" => (
             "command",
