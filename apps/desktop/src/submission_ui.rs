@@ -428,6 +428,12 @@ impl App {
     pub(super) fn submit_action(&mut self, a: Action) -> Task<Msg> {
         use Action::*;
         if let Start(key) = a {
+            // The form lives in the dialog, so starting from a page opens it first.
+            if self.detail != Some(key) {
+                let open = self.update(Msg::Detail(key));
+                let start = self.begin_submission(key, String::new(), vec![], None);
+                return Task::batch([open, start]);
+            }
             return self.begin_submission(key, String::new(), vec![], None);
         }
         let Some(f) = self.submission.as_mut() else {
@@ -911,7 +917,11 @@ impl App {
     }
 }
 
-pub(super) fn primary(p: Colors, name: &'static str, action: Msg) -> widget::Button<'static, Msg> {
+pub(super) fn primary(
+    p: Colors,
+    name: impl Into<std::borrow::Cow<'static, str>>,
+    action: Msg,
+) -> widget::Button<'static, Msg> {
     let external = matches!(action, Msg::Open(_));
     p.btn(
         row![

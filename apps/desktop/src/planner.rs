@@ -6,7 +6,7 @@ use iced::widget::{column, row};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Kind {
+pub(super) enum Kind {
     Lesson,
     Off,
     Exam,
@@ -120,12 +120,14 @@ pub(super) fn legend(p: Colors) -> El<'static> {
 
 // One thing that takes time on a day.
 #[derive(Debug)]
-struct Block {
-    start: NaiveTime,
-    end: NaiveTime,
-    kind: Kind,
-    title: String,
-    detail: String,
+pub(super) struct Block {
+    pub(super) start: NaiveTime,
+    pub(super) end: NaiveTime,
+    pub(super) kind: Kind,
+    pub(super) title: String,
+    pub(super) detail: String,
+    // Marks a lesson as ended; empty for exams.
+    pub(super) key: String,
 }
 
 // An exam's end is not known; this is how much of the grid it takes.
@@ -142,7 +144,7 @@ fn span(days: &[Vec<Block>]) -> (u32, u32) {
     (first.min(7), last.clamp(17, 24))
 }
 // Blocks that overlap sit side by side: each goes in the first lane free at its start.
-fn lanes(blocks: &[Block]) -> Vec<Vec<&Block>> {
+pub(super) fn lanes(blocks: &[Block]) -> Vec<Vec<&Block>> {
     let mut sorted: Vec<&Block> = blocks.iter().collect();
     sorted.sort_by_key(|b| (b.start, b.end));
     let mut lanes: Vec<Vec<&Block>> = vec![];
@@ -183,7 +185,7 @@ const SUBJECT_DARK: [Color; 10] = [
 ];
 
 // "Lập trình hướng đối tượng - CQ2024/21" reads as the course; the class code is noise here.
-fn short_name(name: &str) -> &str {
+pub(super) fn short_name(name: &str) -> &str {
     match name.rsplit_once(" - ") {
         Some((course, class))
             if !class.contains(' ') && class.chars().any(|c| c.is_ascii_digit()) =>
@@ -392,7 +394,7 @@ impl App {
         }
         subject_palette_keys(keys)
     }
-    fn blocks(&self, day: NaiveDate) -> Vec<Block> {
+    pub(super) fn blocks(&self, day: NaiveDate) -> Vec<Block> {
         let mut list: Vec<Block> = self
             .lessons_on(day)
             .into_iter()
@@ -405,6 +407,7 @@ impl App {
                     .collect::<Vec<_>>()
                     .join(", ");
                 Block {
+                    key: today::lesson_key(day, &l),
                     start: l.start,
                     end: l.end,
                     kind: if l.off { Kind::Off } else { Kind::Lesson },
@@ -416,6 +419,7 @@ impl App {
         for (at, name, details) in self.exams_on(day) {
             let end = at + chrono::Duration::hours(EXAM_HOURS);
             list.push(Block {
+                key: String::new(),
                 start: at.time(),
                 end: if end.date() == day {
                     end.time()
@@ -1407,6 +1411,7 @@ mod tests {
             kind: Kind::Lesson,
             title: String::new(),
             detail: String::new(),
+            key: String::new(),
         }
     }
     #[test]

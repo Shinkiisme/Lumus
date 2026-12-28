@@ -13,8 +13,10 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 24] = [
+const SCENES: [&str; 26] = [
     "today",
+    "today-dark",
+    "home-dark",
     "exams",
     "news",
     "planner-month",
@@ -116,7 +118,7 @@ impl App {
         let name = SCENES[run.scene];
         self.dark = name.ends_with("-dark");
         // Today shows the timetable by the hour; the planner opens on the week with an exam.
-        self.calendar_week = matches!(name, "today" | "done" | "planner");
+        self.calendar_week = matches!(name, "today" | "today-dark" | "done" | "planner");
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name == "planner" { 1 } else { 0 });
         // Leave whatever the last screen opened.
@@ -126,6 +128,8 @@ impl App {
         self.splash = None;
         self.clear_popup();
         self.submission = None;
+        self.picked = None;
+        self.today_day = None;
         self.ai.open = false;
         self.feedback.open = false;
         let mut tasks = vec![
@@ -136,7 +140,7 @@ impl App {
         let key = self.items[0].key();
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
-            "today" => send(self, Msg::Section(TODAY)),
+            "today" | "today-dark" => send(self, Msg::Section(TODAY)),
             "done" => {
                 send(self, Msg::Section(TODAY));
                 let task = self.items[0].completion_key();
@@ -147,7 +151,7 @@ impl App {
                 send(self, Msg::Section(TODAY));
                 send(self, Msg::Planner);
             }
-            "home" => send(self, Msg::Section(ASSIGNMENTS)),
+            "home" | "home-dark" => send(self, Msg::Section(ASSIGNMENTS)),
             "exams" => send(self, Msg::Section(EXAMS)),
             "news" => send(self, Msg::Section(NEWS)),
             "detail" => send(self, Msg::Detail(key)),
@@ -213,6 +217,8 @@ impl App {
             flow.sample_text("Em gửi bài làm của nhóm em. Cảm ơn thầy cô.");
             tasks.push(self.update(Msg::Submit(submission_ui::Action::Review(false))));
         }
+        // The Escapes above cleared the selection the Deadline page opens with.
+        self.picked = None;
         Task::batch(tasks)
     }
 }

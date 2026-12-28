@@ -56,6 +56,7 @@ fn spec(name: &str) -> (&'static str, &'static str) {
             "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c3.5 3 3.5 15 0 18-3.5-3-3.5-15 0-18",
         ),
         "trend" => ("trend", "m3 17 6-6 4 4 8-8m-6 0h6v6"),
+        "filter" => ("filter", "M3 6h18M7 12h10M10 18h4"),
         "today" => (
             "today",
             "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M10.5 15.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0",

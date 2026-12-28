@@ -1691,6 +1691,13 @@ pub(super) struct State {
     // Exams set in course forums, with what they are called.
     pub(super) forum: Vec<(String, portal::Exam)>,
 }
+
+impl State {
+    // Still loading, or the last load left the list incomplete.
+    pub(super) fn unsettled(&self) -> bool {
+        self.loading || self.status.is_some_and(|e| e != NONE && e != LOGIN)
+    }
+}
 impl State {
     pub(super) fn preview() -> Self {
         let row = Exam {
@@ -3811,7 +3818,7 @@ mod tests {
         for q in ["cau truc", "24tn", "24tn lt", "24_6", "giai tich"] {
             let _ = app.update(Msg::Search(q.into()));
             assert_eq!(app.matching_exams(false).len(), 1, "{q}");
-            assert!(app.suggestion.is_none());
+            assert_eq!(app.suggestion_count(), 0);
         }
         let _ = app.update(Msg::Search("lab".into()));
         assert!(app.matching_exams(false).is_empty());

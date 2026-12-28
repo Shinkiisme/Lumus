@@ -131,13 +131,13 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Hỏi Lumus và deadline",
-        "Bấm Hỏi Lumus ở góc dưới bên phải. Bạn có thể chuyển giữa các màn chính và Hộp thư mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt.\n\nThử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để tìm riêng trong Hộp thư, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm trong dữ liệu đã lưu và không xác nhận bạn đã đóng tiền. Khi có nhiều môn trùng tên, gửi thêm mã môn. Chọn Chat mới để bắt đầu lại.\n\nChọn Quét trên đầu khung chat. Kéo ảnh vào khung hoặc dán văn bản, bấm Phân tích rồi dùng mũi tên quay lại để tiếp tục chat. Kiểm tra ngày đăng, môn và thời hạn trước khi lưu việc, đề xuất đổi lịch hoặc gắn yêu cầu vào bài nộp.\n\nHôm nay tách rõ việc cần làm hôm nay (tính tới 5 giờ sáng hôm sau), ngày mai và mục Sắp tới (2–14 ngày cùng ca thi gần nhất). Buổi học đã xong tự ẩn; khi hôm nay không còn tiết, trang hiện luôn lịch học ngày mai kèm giờ và phòng. Bấm một dòng để mở bài. Bấm vòng tròn trước giờ để ẩn bài đã làm, việc riêng hoặc buổi học đã kết thúc. Lumus ngừng nhắc mục đó. Thao tác này chỉ lưu trên máy, không nộp bài lên Courses.\n\nMở Đã xong để xem lại theo ngày. Bấm Hoàn tác để đưa mục bạn đánh dấu trở lại danh sách. Bài đã nộp trên Courses không có nút hoàn tác.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Bài FIT chọn cá nhân hoặc nhóm và cam kết nộp bài cũng nộp ngay trong Lumus sau khi đăng nhập phiên web Courses trong cửa sổ tích hợp (dùng lại khi còn hiệu lực, đăng nhập lại khi hết hạn hoặc đổi tài khoản; bài FIT chưa từng nộp cũng có thể cần phiên web để kiểm tra `fitnhom`). Sau khi lưu nháp hoặc nộp thành công, Lumus nhớ lựa chọn cá nhân hoặc nhóm theo từng môn và tài khoản trên máy này. Nếu bài tiếp theo chưa có lựa chọn, bấm Dùng nhóm gần nhất của môn này hoặc Dùng lại lựa chọn làm một mình. Lumus chỉ điền những bạn còn trong danh sách lớp và báo số bạn bị thiếu. Bạn vẫn cần xem lại và xác nhận trước khi gửi. Đăng xuất sẽ xoá nhóm đã nhớ của trang đó. Khi máy thiếu WebView hoặc biểu mẫu có trường mới chưa hỗ trợ, bạn vẫn mở được trên trình duyệt.",
+        "Gõ câu hỏi vào ô Tìm hoặc hỏi ở thanh bên rồi chọn Hỏi Lumus, hoặc bấm / rồi Enter. Bạn có thể chuyển giữa các màn chính và Hộp thư mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt.\n\nThử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để tìm riêng trong Hộp thư, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm trong dữ liệu đã lưu và không xác nhận bạn đã đóng tiền. Khi có nhiều môn trùng tên, gửi thêm mã môn. Chọn Chat mới để bắt đầu lại.\n\nChọn Quét trên đầu khung chat. Kéo ảnh vào khung hoặc dán văn bản, bấm Phân tích rồi dùng mũi tên quay lại để tiếp tục chat. Kiểm tra ngày đăng, môn và thời hạn trước khi lưu việc, đề xuất đổi lịch hoặc gắn yêu cầu vào bài nộp.\n\nHôm nay tách rõ việc cần làm hôm nay (tính tới 5 giờ sáng hôm sau), ngày mai và mục Sắp tới (2–14 ngày cùng ca thi gần nhất). Buổi học đã xong tự ẩn; khi hôm nay không còn tiết, trang hiện luôn lịch học ngày mai kèm giờ và phòng. Bấm một dòng để mở bài. Bấm vòng tròn trước giờ để ẩn bài đã làm, việc riêng hoặc buổi học đã kết thúc. Lumus ngừng nhắc mục đó. Thao tác này chỉ lưu trên máy, không nộp bài lên Courses.\n\nMở Đã xong để xem lại theo ngày. Bấm Hoàn tác để đưa mục bạn đánh dấu trở lại danh sách. Bài đã nộp trên Courses không có nút hoàn tác.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Nút lọc ở đầu danh sách chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Bài FIT chọn cá nhân hoặc nhóm và cam kết nộp bài cũng nộp ngay trong Lumus sau khi đăng nhập phiên web Courses trong cửa sổ tích hợp (dùng lại khi còn hiệu lực, đăng nhập lại khi hết hạn hoặc đổi tài khoản; bài FIT chưa từng nộp cũng có thể cần phiên web để kiểm tra `fitnhom`). Sau khi lưu nháp hoặc nộp thành công, Lumus nhớ lựa chọn cá nhân hoặc nhóm theo từng môn và tài khoản trên máy này. Nếu bài tiếp theo chưa có lựa chọn, bấm Dùng nhóm gần nhất của môn này hoặc Dùng lại lựa chọn làm một mình. Lumus chỉ điền những bạn còn trong danh sách lớp và báo số bạn bị thiếu. Bạn vẫn cần xem lại và xác nhận trước khi gửi. Đăng xuất sẽ xoá nhóm đã nhớ của trang đó. Khi máy thiếu WebView hoặc biểu mẫu có trường mới chưa hỗ trợ, bạn vẫn mở được trên trình duyệt.",
         "Mở Deadline",
     ),
     (
         "Thiết lập lịch thi",
         "Bạn có thể xem lịch thi công khai trên trang Khảo thí HCMUS (và bảng chi tiết trên ctda.hcmus.edu.vn nếu học Chương trình Đề án CNTT) mà không cần đăng nhập. Khi bạn kết nối Courses, Lumus đối chiếu môn và lớp của bạn với lịch trường để tìm ca thi. Portal HCMUS là tuỳ chọn: với các chương trình dùng Portal HCMUS, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố trên Portal.\n\nBấm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Với Thi riêng, nhập giờ rồi ngày theo mẫu 09:00 20/12/2026, ứng dụng tự thêm dấu : và /. Môn không có thi thì chọn Không thi. Lịch vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học được thêm vào đây với tên riêng, ví dụ Vấn đáp. Muốn xem lại, mở Đã ẩn và chọn Hiện lại. Cuối danh sách có Kế hoạch năm học, mở PDF kế hoạch giảng dạy và học tập đã tải về máy. Khi có bản mới, ứng dụng tự thay bản cũ sau khi tải thành công.",
-        "Mở Lịch thi",
+        "Mở Lịch",
     ),
     (
         "Theo dõi tin trường",
@@ -156,7 +156,7 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Chương trình đào tạo, kế hoạch năm học và TKB (PDF)",
-        "Trong Cài đặt, chọn ngành và chương trình học nếu được yêu cầu. Kết nối Courses để Lumus xác định khoá nhập học. Khi đủ thông tin, bấm Chương trình đào tạo để mở PDF đúng ngành và khoá.\n\nỞ cuối Lịch thi, bấm Kế hoạch năm học để xem kế hoạch giảng dạy. Tệp này được tải theo chương trình học ngay cả khi chưa biết ngành hoặc khoá. Riêng Chương trình Đề án khoa CNTT có thêm nút Mở TKB (PDF) trong Cài đặt và trên tiêu đề lịch tuần để tải thời khoá biểu PDF từ ctda.hcmus.edu.vn.\n\nCác PDF công khai tự tải khi đồng bộ. Khi mất mạng, bấm vào mục tương ứng để mở bản đã lưu. Bản mới chỉ thay bản cũ sau khi tải và kiểm tra xong. Nếu chưa có tệp, kiểm tra mạng rồi bấm lại. Nếu tệp đã tải nhưng không mở được, chọn ứng dụng đọc PDF mặc định trên máy.",
+        "Trong Cài đặt, chọn ngành và chương trình học nếu được yêu cầu. Kết nối Courses để Lumus xác định khoá nhập học. Khi đủ thông tin, bấm Chương trình đào tạo để mở PDF đúng ngành và khoá.\n\nỞ cuối mục Lịch, bấm Kế hoạch năm học để xem kế hoạch giảng dạy. Tệp này được tải theo chương trình học ngay cả khi chưa biết ngành hoặc khoá. Riêng Chương trình Đề án khoa CNTT có thêm nút Mở TKB (PDF) trong Cài đặt và trên tiêu đề lịch tuần để tải thời khoá biểu PDF từ ctda.hcmus.edu.vn.\n\nCác PDF công khai tự tải khi đồng bộ. Khi mất mạng, bấm vào mục tương ứng để mở bản đã lưu. Bản mới chỉ thay bản cũ sau khi tải và kiểm tra xong. Nếu chưa có tệp, kiểm tra mạng rồi bấm lại. Nếu tệp đã tải nhưng không mở được, chọn ứng dụng đọc PDF mặc định trên máy.",
         "Mở Cài đặt",
     ),
     (
@@ -184,8 +184,8 @@ const CMD: &str = if cfg!(target_os = "macos") {
 const KEYS: [(&str, &[&str]); 15] = [
     ("Hôm nay", &[CMD, "1"]),
     ("Deadline", &[CMD, "2"]),
-    ("Môn học", &[CMD, "3"]),
-    ("Lịch thi", &[CMD, "4"]),
+    ("Lịch", &[CMD, "3"]),
+    ("Môn học", &[CMD, "4"]),
     ("Tin trường", &[CMD, "5"]),
     ("Cài đặt", &[CMD, ","]),
     ("Tìm kiếm nhanh", &["/"]),
@@ -452,9 +452,7 @@ impl App {
             }
             4 => "Chọn ít nhất một mục rồi bấm Kết nối để dùng Google Calendar.",
             5 => match self.section {
-                TODAY => {
-                    "Hôm nay tổng hợp việc sắp tới. Bấm các mục trên thanh điều hướng để xem thử."
-                }
+                TODAY => "Hôm nay tổng hợp việc sắp tới. Bấm các mục ở thanh bên để xem thử.",
                 SUBJECTS => {
                     "Chọn môn để xem giảng viên và tải tài liệu. Dùng mũi tên để đổi năm học."
                 }
