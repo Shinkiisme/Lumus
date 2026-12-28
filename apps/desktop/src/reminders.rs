@@ -1028,6 +1028,12 @@ pub(crate) fn forget(notices: &[Notice]) -> Result<()> {
     Ok(())
 }
 
+// Put back what was just forgotten.
+pub(crate) fn restore(notices: &[Notice]) -> Result<()> {
+    let _lock = lock()?;
+    record(&data_dir().join("notices.json"), notices.iter().cloned())
+}
+
 fn record(path: &std::path::Path, batch: impl IntoIterator<Item = Notice>) -> Result<()> {
     let mut incoming = batch.into_iter().peekable();
     if incoming.peek().is_none() {

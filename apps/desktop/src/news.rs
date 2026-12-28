@@ -1421,9 +1421,7 @@ impl App {
         }
         let total = rows.len();
         let featured = rows.iter().position(|(_, _, reason)| reason.is_none());
-        let min_rows = ((self.height - HEADER - 200.).max(200.) / 84.)
-            .ceil()
-            .max(4.) as usize;
+        let min_rows = ((self.height - 200.).max(200.) / 84.).ceil().max(4.) as usize;
         let limit = state.shown_limit.max(NEWS_PAGE_SIZE).max(min_rows);
         let shown = total.min(limit);
         rows.truncate(shown);
@@ -1680,7 +1678,7 @@ impl App {
             let viewport_h = if state.viewport_h > 0.0 {
                 state.viewport_h
             } else {
-                (self.height - HEADER).max(400.0)
+                self.height.max(400.0)
             };
             let header_h = if state.header_h > 0.0 {
                 state.header_h
@@ -2698,7 +2696,7 @@ mod tests {
         let mut app = App::new(true).0;
         let _ = app.update(Msg::Section(NEWS));
         let _ = app.update(Msg::Search("hcmus".into()));
-        assert_eq!(app.suggestion, None);
+        assert_eq!(app.suggestion_count(), 0);
         let g = app.news.fetch_gen;
         let _ = app.news_action(Action::Loaded {
             generation: g,

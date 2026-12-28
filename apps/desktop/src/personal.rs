@@ -985,7 +985,7 @@ impl App {
                 p,
                 container(content).padding(padding::right(10)),
             ))
-            .max_height((self.height - HEADER - 64.).max(240.)),
+            .max_height((self.height - 64.).max(240.)),
         )
         .width(Fill)
         .padding(if self.height < 540. { 18 } else { 24 })

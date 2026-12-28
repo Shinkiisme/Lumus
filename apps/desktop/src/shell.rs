@@ -1,0 +1,355 @@
+// The window's frame: the bar across the top with the five places, and the search panel that
+// also opens Hỏi Lumus.
+use super::*;
+use iced::widget::{column, row};
+
+// The bar and the air around it; the page starts under it.
+pub(super) const BAR: f32 = 76.;
+// Below this window width pages keep one column and the detail is a dialog.
+pub(super) const NARROW: f32 = 900.;
+const MENU: f32 = 440.;
+
+impl App {
+    pub(super) fn narrow(&self) -> bool {
+        self.width < NARROW
+    }
+    // One of the five places in the pill.
+    fn place(&self, p: Colors, section: Section, name: &'static str, n: usize) -> El<'static> {
+        let on = self.page == Page::Agenda && self.section == section;
+        let slim = self.width < 820.;
+        let words = sized(
+            name,
+            if slim { 14.5 } else { 15. },
+            if on { p.ink } else { p.muted },
+        )
+        .font(if on { BOLD } else { MEDIUM })
+        .wrapping(text::Wrapping::None);
+        let msg = Msg::Section(section);
+        let item = button(container(words).center_y(36))
+            .padding([0, if slim { 13 } else { 17 }])
+            .on_press(msg.clone())
+            .style(move |_, status| button::Style {
+                background: if on {
+                    Some(p.nang.into())
+                } else {
+                    matches!(status, button::Status::Hovered | button::Status::Pressed)
+                        .then(|| p.nang.scale_alpha(0.5).into())
+                },
+                text_color: p.ink,
+                border: border::rounded(18),
+                shadow: if on {
+                    iced::Shadow {
+                        color: Color::from_rgba8(20, 30, 60, 0.14 * p.ink.a),
+                        offset: iced::Vector::new(0., 2.),
+                        blur_radius: 8.,
+                    }
+                } else {
+                    Default::default()
+                },
+                snap: false,
+            });
+        let key = format!(
+            "{}{}",
+            if cfg!(target_os = "macos") {
+                "⌘"
+            } else {
+                "Ctrl+"
+            },
+            n + 1
+        );
+        hatch::focusable(p, p.tip(item, key), msg, 18.)
+    }
+    // A round icon button at the right of the bar.
+    fn round(
+        &self,
+        p: Colors,
+        symbol: &'static str,
+        on: bool,
+        dot: bool,
+        msg: Msg,
+        hint: &'static str,
+    ) -> El<'static> {
+        let face = button(container(icon(symbol, 20, p.ink)).center(40))
+            .padding(0)
+            .on_press(msg.clone())
+            .style(move |_, status| button::Style {
+                background: (on
+                    || matches!(status, button::Status::Hovered | button::Status::Pressed))
+                .then(|| p.soft.into()),
+                text_color: p.ink,
+                border: border::rounded(20),
+                ..Default::default()
+            });
+        let mut mark = stack![face];
+        if dot {
+            let dot = container(space()).width(12).height(12).style(move |_| {
+                panel(p.blue, 6).border(border::rounded(6).width(2).color(p.paper))
+            });
+            mark = mark.push(container(dot).align_right(40).padding([7, 7]));
+        }
+        hatch::focusable(p, p.tip(mark, hint), msg, 20.)
+    }
+
+    pub(super) fn top_bar(&self, p: Colors) -> El<'_> {
+        let slim = self.width < 820.;
+        let live = self.preview || self.ready();
+        let mut brand = row![svg(LOGO.clone()).width(32).height(32)]
+            .spacing(11)
+            .align_y(Center);
+        if !slim {
+            brand = brand.push(label("Lumus", 19, p.ink).font(BOLD));
+        }
+        let pill: Option<El<'_>> = live.then(|| {
+            let mut places = Row::new();
+            for (n, &(section, _, name)) in SECTIONS.iter().enumerate() {
+                places = places.push(self.place(p, section, name, n));
+            }
+            let pill = container(places)
+                .padding(4)
+                .style(move |_| panel(p.soft, 22));
+            if self.guide.step == 5 {
+                let t = self.step_progress();
+                container(pill)
+                    .padding(2)
+                    .style(move |_| {
+                        panel(p.tint.scale_alpha(t), 24)
+                            .border(border::rounded(24).width(2).color(p.blue.scale_alpha(t)))
+                    })
+                    .into()
+            } else {
+                pill.into()
+            }
+        });
+        let unread = self
+            .notices
+            .iter()
+            .any(|n| !self.read.contains(&notice_key(n)));
+        let mut tools = row![].spacing(if slim { 2 } else { 6 });
+        if live {
+            tools = tools
+                .push(self.round(
+                    p,
+                    "search",
+                    self.search_open,
+                    false,
+                    Msg::Focus,
+                    "Tìm hoặc hỏi (/)",
+                ))
+                .push(self.round(
+                    p,
+                    "bell",
+                    self.page == Page::Inbox,
+                    unread && self.page != Page::Inbox,
+                    Msg::Inbox,
+                    "Thông báo",
+                ));
+        }
+        tools = tools.push(self.round(
+            p,
+            "gear",
+            self.page == Page::Settings,
+            self.update.version().is_some(),
+            Msg::Settings,
+            if self.update.version().is_some() {
+                "Cài đặt, có bản cập nhật"
+            } else {
+                "Cài đặt"
+            },
+        ));
+        let side = self.gutter();
+        // The pill sits in the middle of the window; a narrow one has no room for that and
+        // centres it between the logo and the buttons.
+        let line = if self.width < 720. {
+            row![brand, space().width(Fill), pill, space().width(Fill), tools]
+        } else {
+            row![
+                container(brand).width(Fill),
+                pill,
+                container(tools).align_right(Fill)
+            ]
+        };
+        container(line.align_y(Center).height(44))
+            .padding(iced::Padding {
+                top: 16.,
+                bottom: 16.,
+                left: side,
+                // The last button reaches a little into the margin, so its icon lines up.
+                right: side - 10.,
+            })
+            .width(Fill)
+            .into()
+    }
+
+    // The text field that searches the page and asks Lumus.
+    pub(super) fn search_field(&self, p: Colors) -> El<'_> {
+        let has_query = !self.query.is_empty();
+        let input = text_input("Tìm hoặc hỏi", &self.query)
+            .on_input(Msg::Search)
+            .on_submit(Msg::SearchSubmit)
+            .id("search")
+            .size(14)
+            .padding(iced::Padding {
+                top: 8.,
+                right: 28.,
+                bottom: 8.,
+                left: 32.,
+            })
+            .style(p.input_style(false));
+        let trailing: El<'_> = if has_query {
+            p.tip(
+                p.btn(
+                    icon("close", 12, p.muted),
+                    Msg::Search(String::new()),
+                    CLEAR,
+                )
+                .padding([4, 5]),
+                "Xoá tìm kiếm (Esc)",
+            )
+        } else {
+            container(label("/", 13, p.muted))
+                .padding(padding::right(6))
+                .into()
+        };
+        stack![
+            input,
+            container(icon("search", 15, p.muted))
+                .padding(padding::left(10))
+                .center_y(Fill),
+            container(trailing)
+                .padding(padding::right(5))
+                .center_y(Fill)
+                .align_right(Fill),
+        ]
+        .into()
+    }
+
+    // The panel under the bar: the field, then suggestions for what is typed, ending with the
+    // question for Lumus.
+    pub(super) fn search_layer(&self, p: Colors) -> Option<El<'_>> {
+        if self.suggestion.is_none() && !self.search_open {
+            return None;
+        }
+        // Only the pages that list deadlines suggest them; elsewhere the page itself filters.
+        let lists = matches!(self.section, TODAY | ASSIGNMENTS) && self.page == Page::Agenda;
+        let width = MENU.min(self.width - 2. * self.gutter());
+        let mut layer = column![self.search_field(p)].spacing(4).width(width);
+        if let Some(index) = self.suggestion {
+            let rows = if lists { self.suggestions() } else { vec![] };
+            let selected = index.min(rows.len());
+            let mut list = Column::new().spacing(2).width(Fill);
+            if lists && rows.is_empty() {
+                list =
+                    list.push(container(label("Không có gợi ý phù hợp", 13, p.muted)).padding(8));
+            }
+            let count = rows.len();
+            for (n, i) in rows.into_iter().enumerate() {
+                let line = |s, size, color| {
+                    container(label(s, size, color).wrapping(text::Wrapping::None))
+                        .width(Fill)
+                        .clip(true)
+                };
+                let due = if i.due.date() == self.now.date() {
+                    i.due.format("Hôm nay %H:%M").to_string()
+                } else {
+                    i.due.format("%d/%m").to_string()
+                };
+                let right = match i.status {
+                    Status::Submitted => format!("Đã nộp, {due}"),
+                    Status::Draft => format!("Bản nháp, {due}"),
+                    _ => due,
+                };
+                let content = column![
+                    line(&i.title, 14, p.ink),
+                    row![line(&i.course, 12, p.muted), label(right, 12, p.muted)].spacing(6)
+                ]
+                .spacing(2);
+                list = list.push(
+                    p.btn(
+                        content,
+                        Msg::Detail(i.key()),
+                        if n == selected { p.tint } else { CLEAR },
+                    )
+                    .padding(8)
+                    .width(Fill),
+                );
+            }
+            let ask = label(format!("Hỏi Lumus: {}", self.query), 14, p.blue)
+                .wrapping(text::Wrapping::None);
+            list = list.push(
+                p.btn(
+                    container(ask).width(Fill).clip(true),
+                    Msg::Insight(intelligence_ui::Action::FromSearch),
+                    if selected == count { p.tint } else { CLEAR },
+                )
+                .padding(8)
+                .width(Fill),
+            );
+            layer = layer.push(list);
+        }
+        let panel_of = container(layer)
+            .padding(8)
+            .style(move |_| container::Style {
+                shadow: iced::Shadow {
+                    color: Color::BLACK.scale_alpha(if p.dark() { 0.45 } else { 0.14 }),
+                    offset: iced::Vector::new(0., 8.),
+                    blur_radius: 24.,
+                },
+                ..panel(p.paper, 18).border(border::rounded(18).width(1).color(p.line))
+            });
+        let place = container(opaque(panel_of))
+            .padding(padding::top(BAR - 12.))
+            .center_x(Fill);
+        // A click beside the panel dismisses it; the bar stays clickable.
+        let outside = container(opaque(
+            mouse_area(space().width(Fill).height(Fill)).on_press(Msg::DismissSuggestions),
+        ))
+        .padding(padding::top(BAR));
+        Some(stack![outside, place].into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_places_match_the_shortcuts() {
+        let names: Vec<_> = SECTIONS.iter().map(|s| s.2).collect();
+        assert_eq!(
+            names,
+            ["Hôm nay", "Deadline", "Lịch", "Môn học", "Tin trường"]
+        );
+        // "Lịch" is the exam page, so links and the saved last tab keep working.
+        assert_eq!(SECTIONS[2].0, EXAMS);
+        assert_eq!(preferences("exams", "").0, EXAMS);
+    }
+
+    #[test]
+    fn slash_opens_the_search_panel_at_any_width() {
+        let (mut app, _) = App::new(true);
+        for width in [640., 1080.] {
+            app.width = width;
+            let _ = app.update(Msg::Focus);
+            assert!(app.search_open);
+            let _ = app.update(Msg::DismissSuggestions);
+            assert!(!app.search_open);
+        }
+        app.width = 899.;
+        assert!(app.narrow());
+        app.width = 900.;
+        assert!(!app.narrow());
+    }
+
+    #[test]
+    fn the_last_suggestion_asks_lumus() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Section(ASSIGNMENTS));
+        let _ = app.update(Msg::Search("Lab".into()));
+        for _ in 0..9 {
+            let _ = app.update(Msg::MoveSuggestion(1));
+        }
+        assert_eq!(app.suggestion, Some(app.suggestions().len()));
+        let _ = app.update(Msg::ChooseSuggestion);
+        assert!(app.insight.active() && app.detail.is_none());
+    }
+}

@@ -838,6 +838,17 @@ pub(super) fn lessons<'a>(
     list
 }
 impl Adjust {
+    // Whether an applied change is what a lesson of that day already shows.
+    pub(super) fn on_lesson(&self, day: NaiveDate, l: &Lesson<'_>) -> bool {
+        self.state == State::Applied
+            && self.code == l.code
+            && match self.kind {
+                Kind::Off => l.off && self.date == day,
+                Kind::Room => self.date == day || (self.lasting && self.date <= day),
+                Kind::Makeup => self.date == day && self.start == Some(l.start),
+                Kind::Due | Kind::Exam => false,
+            }
+    }
     fn still_matches(&self, classes: &[Class]) -> bool {
         self.scope.as_ref().is_none_or(|s| {
             classes
@@ -854,10 +865,10 @@ impl Adjust {
             _ => false,
         }
     }
-    // "Nghỉ 17/12", "Học bù 20/12, 07:30, E207", "Đổi phòng từ 30/09 → E207".
+    // "Nghỉ 17/12", "Học bù 20/12, 07:30, phòng E207", "Đổi phòng từ 30/09, phòng E207".
     pub(super) fn summary(&self) -> String {
         let day = self.date.format("%d/%m");
-        let place = portal::place(&self.room);
+        let place = portal::room_words(&self.room);
         match self.kind {
             Kind::Off => format!("Nghỉ {day}"),
             Kind::Makeup | Kind::Exam => {
@@ -870,7 +881,7 @@ impl Adjust {
                         && let Some(end) = self.end
                     {
                         s.push_str(&format!(
-                            ", {}–{}",
+                            ", {} đến {}",
                             start.format("%H:%M"),
                             end.format("%H:%M")
                         ));
@@ -889,8 +900,8 @@ impl Adjust {
             Kind::Room if self.room.eq_ignore_ascii_case("Trực tuyến") => {
                 format!("Học trực tuyến ngày {day}")
             }
-            Kind::Room if self.lasting => format!("Đổi phòng từ {day} → {place}"),
-            Kind::Room => format!("Đổi phòng ngày {day} → {place}"),
+            Kind::Room if self.lasting => format!("Đổi phòng từ {day}, {place}"),
+            Kind::Room => format!("Đổi phòng ngày {day}, {place}"),
             Kind::Due => {
                 let new_due = self.due();
                 let same_year = new_due.get(11..) == self.before.get(11..);
@@ -1541,7 +1552,10 @@ mod tests {
             ),
             &sample(),
         );
-        assert_eq!(list[0].summary(), "Học bù 19/12, 07:30–11:00, E301");
+        assert_eq!(
+            list[0].summary(),
+            "Học bù 19/12, 07:30 đến 11:00, phòng E301"
+        );
         assert_eq!(list[0].state, State::Applied);
         let added = lessons(&classes, &list, day(12, 19), &Default::default());
         assert!(
@@ -1849,7 +1863,7 @@ mod tests {
                 State::Applied
             )
         );
-        assert_eq!(a.summary(), "Vấn đáp 18/12, 08:30, E201");
+        assert_eq!(a.summary(), "Vấn đáp 18/12, 08:30, phòng E201");
         let mut dismissed = one.clone();
         dismissed[0].state = State::Dismissed;
         let mut repeat = one.clone();

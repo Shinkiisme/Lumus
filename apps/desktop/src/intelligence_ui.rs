@@ -236,11 +236,13 @@ pub(super) fn checklist(p: Colors, lines: Vec<String>) -> Option<El<'static>> {
         items = items.push(label(s, 14, p.ink));
     }
     Some(
-        container(items)
-            .padding(12)
-            .width(Fill)
-            .style(move |_| panel(p.next, 10))
-            .into(),
+        column![
+            super::line(p.line),
+            items.padding([12, 0]),
+            super::line(p.line)
+        ]
+        .width(Fill)
+        .into(),
     )
 }
 
@@ -1052,7 +1054,7 @@ impl App {
                         exam_key: None,
                         event: None,
                         title,
-                        source: Some(Msg::Planner),
+                        source: Some(Msg::SectionShortcut(EXAMS)),
                     },
                 ));
             }
@@ -1073,7 +1075,7 @@ impl App {
                         exam_key: Some(slot.into()),
                         event: None,
                         title,
-                        source: Some(Msg::Section(EXAMS)),
+                        source: Some(Msg::ExamList(true)),
                     },
                 ));
             }
@@ -1111,43 +1113,14 @@ impl App {
         static SHADOW: LazyLock<image::Handle> = LazyLock::new(|| shadow_picture(398., 440.));
         // Match the right edge of the centered page, including the scroll gutter.
         let right = (f32::from(self.pad()) - 4.).max((self.width - BODY_MAX) / 2.) + 12.;
-        let layer: El<'_> = if self.insight.active() {
-            let panel = self.insight_panel(p).expect("open chat has a panel");
-            container(soft_shadow(
-                opaque(panel),
-                &SHADOW,
-                if p.dark() { 0.65 } else { 0.24 },
-                right,
-            ))
-            .padding(padding::right((right - BLUR).max(0.)))
-            .into()
-        } else {
-            let launcher = button(
-                row![
-                    icon("assistant", 21, p.paper),
-                    label("Hỏi Lumus", 15, p.paper).font(BOLD)
-                ]
-                .spacing(9)
-                .align_y(Center),
-            )
-            .padding([12, 18])
-            .on_press(msg(Action::Mode(Mode::Ask)))
-            .style(move |_, status| button::Style {
-                background: Some(
-                    match status {
-                        button::Status::Hovered => mix(p.blue, p.ink, 0.13),
-                        button::Status::Pressed => mix(p.blue, p.ink, 0.24),
-                        _ => p.blue,
-                    }
-                    .into(),
-                ),
-                border: border::rounded(24),
-                ..Default::default()
-            });
-            container(launcher)
-                .padding(padding::right(right).bottom(BLUR + DROP))
-                .into()
-        };
+        let panel = self.insight_panel(p).expect("open chat has a panel");
+        let layer = container(soft_shadow(
+            opaque(panel),
+            &SHADOW,
+            if p.dark() { 0.65 } else { 0.24 },
+            right,
+        ))
+        .padding(padding::right((right - BLUR).max(0.)));
         container(layer).align_right(Fill).align_bottom(Fill).into()
     }
 

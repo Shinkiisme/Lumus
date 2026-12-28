@@ -21,16 +21,16 @@ def run(name, args, data):
 
 # Build one real PDF page with a text layer and a known date.
 stream = b"BT /F1 44 Tf 45 90 Td (25/12/2026) Tj ET\n"
-font = (model / "Geist-Regular.ttf").read_bytes()
+font = (model / "LumusSans-Regular.ttf").read_bytes()
 objects = [
     b"<< /Type /Catalog /Pages 2 0 R >>",
     b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 350 210] "
     b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
     b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
-    b"<< /Type /Font /Subtype /TrueType /BaseFont /Geist-Regular /Encoding /WinAnsiEncoding "
+    b"<< /Type /Font /Subtype /TrueType /BaseFont /LumusSans-Regular /Encoding /WinAnsiEncoding "
     b"/FontDescriptor 6 0 R /FirstChar 47 /LastChar 57 /Widths [400 630 500 620 620 640 620 620 590 630 620] >>",
-    b"<< /Type /FontDescriptor /FontName /Geist-Regular /Flags 32 /FontBBox [-100 -250 1100 1000] "
+    b"<< /Type /FontDescriptor /FontName /LumusSans-Regular /Flags 32 /FontBBox [-100 -250 1100 1000] "
     b"/Ascent 950 /Descent -250 /CapHeight 700 /ItalicAngle 0 /StemV 80 /FontFile2 7 0 R >>",
     b"<< /Length %d /Length1 %d >>\nstream\n" % (len(font), len(font)) + font + b"\nendstream",
 ]
