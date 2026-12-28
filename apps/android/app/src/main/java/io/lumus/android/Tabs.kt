@@ -285,7 +285,7 @@ internal fun noticeHeading(kind: String, body: String): Pair<String, String> {
 }
 
 @Composable
-fun NoticeRow(n: NoticeInfo, unread: Boolean = false, pinned: Boolean = false, onClick: (() -> Unit)?) {
+fun NoticeRow(n: NoticeInfo, unread: Boolean = false, pinned: Boolean = false, group: uniffi.lumus_core.NoticeGroup? = null, onClick: (() -> Unit)?) {
     val (heading, title) = noticeHeading(n.kind, n.body)
     val (symbol, ink) = when {
         "diễn đàn" in n.kind -> "message" to lumus.cobalt
@@ -312,6 +312,8 @@ fun NoticeRow(n: NoticeInfo, unread: Boolean = false, pinned: Boolean = false, o
             if (n.schoolDate() == null) Muted(stamp, small = true)
         }
         Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (group != null && group.sources.size > 1) Muted("${group.sources.size} nguồn", small = true)
+        if (group != null && group.quote.isNotBlank()) Muted(if (group.due.isBlank()) "Kiểm tra hạn" else "Hạn ${group.due}", small = true)
         val detail = n.body.lineSequence().drop(1).firstOrNull()
         if (!detail.isNullOrBlank()) Muted(detail, small = true, maxLines = 2)
     }

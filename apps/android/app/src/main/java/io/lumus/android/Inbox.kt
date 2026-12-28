@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 import org.json.JSONArray
 import uniffi.lumus_core.NoticeInfo
+import uniffi.lumus_core.NoticeGroup
 
 private val publicationDate = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT)
 
@@ -35,7 +36,14 @@ fun noticeKey(n: NoticeInfo): String {
 
 enum class NoticeAction { Read, Unread, ReadAll, Pin, Unpin, Delete }
 
-data class Inbox(val items: List<NoticeInfo> = emptyList(), val read: Set<NoticeInfo> = emptySet(), val pinned: Set<NoticeInfo> = emptySet())
+data class Inbox(val items: List<NoticeInfo> = emptyList(), val read: Set<NoticeInfo> = emptySet(), val pinned: Set<NoticeInfo> = emptySet(),
+    val groups: Map<NoticeInfo, NoticeGroup> = emptyMap(),
+) {
+    fun matches(n: NoticeInfo, link: String) = groups[n]?.members?.hasLink(link) ?: (link.isNotBlank() && n.link == link)
+}
+
+internal fun List<NoticeInfo>.hasLink(link: String) = link.isNotBlank() && any { it.link == link }
+internal fun inboxForSession(start: Long, current: Long, inbox: Inbox): Inbox? = inbox.takeIf { start == current }
 
 class InboxStore(context: Context) {
     private val prefs = context.getSharedPreferences("inbox", Context.MODE_PRIVATE)
@@ -46,7 +54,7 @@ class InboxStore(context: Context) {
     }
 
     @Synchronized
-    fun pruneAccountNotices(classroomOnly: Boolean = false) {
+    fun pruneAccountNotices(classroomOnly: Boolean = false, siteUrl: String? = null) {
         fun isAccountNotice(n: NoticeInfo): Boolean = n.kind.contains("thi") ||
             listOf(
                 "https://courses.fit.hcmus.edu.vn/",
@@ -64,7 +72,7 @@ class InboxStore(context: Context) {
             val a = JSONArray(it)
             NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4), if (a.isNull(5)) null else a.getString(5))
         }.filter { n ->
-            val remove = n.fromClassroom() || (!classroomOnly && isAccountNotice(n))
+            val remove = if (siteUrl != null) n.link.startsWith(siteUrl.trimEnd('/') + "/") else n.fromClassroom() || (!classroomOnly && isAccountNotice(n))
             if (remove) {
                 val key = noticeKey(n)
                 read.remove(key)
@@ -90,30 +98,36 @@ class InboxStore(context: Context) {
             val a = JSONArray(it)
             NoticeInfo(a.getLong(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4), if (a.isNull(5)) null else a.getString(5))
         }.toMutableSet()
-        val recent = uniffi.lumus_core.notices()
-        for (n in selection) {
-            val key = noticeKey(n)
+        val groups = uniffi.lumus_core.noticeGroups(pinned.toList()).associateBy { it.head }
+        val batch = selection.toSet()
+        for ((head, group) in groups) {
+            if (head !in batch) continue
+            val keys = group.members.map(::noticeKey).toSet()
             when (action) {
-                NoticeAction.Read, NoticeAction.ReadAll -> read.add(key)
-                NoticeAction.Unread -> read.remove(key)
-                NoticeAction.Pin -> pinned.add(n)
-                NoticeAction.Unpin -> pinned.remove(n)
+                NoticeAction.Read, NoticeAction.ReadAll -> read.addAll(keys)
+                NoticeAction.Unread -> read.removeAll(keys)
+                NoticeAction.Pin -> pinned.add(head)
+                NoticeAction.Unpin -> pinned.removeAll(group.members.toSet())
                 NoticeAction.Delete -> {
-                    pinned.remove(n)
-                    read.remove(key)
-                    deleted.add(key)
+                    pinned.removeAll(group.members.toSet())
+                    read.removeAll(keys)
+                    deleted.addAll(keys)
                 }
                 null -> Unit
             }
         }
-        val keys = (recent + pinned).associateWith(::noticeKey)
         if (action != null) {
             val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content, it.anchors)).toString() }.toSet()
             check(prefs.edit().putStringSet("read", read)
                 .putStringSet("deleted", deleted).putStringSet("pins", pins).commit())
         }
-        val items = keys.keys.filter { keys[it] !in deleted }
-            .sortedWith(noticeOrder(pinned))
-        return Inbox(items, items.filterTo(mutableSetOf()) { keys[it] in read }, pinned)
+        val pinnedHeads = groups.filterValues { g -> g.members.any { it in pinned } }.keys
+        val items = groups.keys.filter { noticeKey(it) !in deleted }.sortedWith(noticeOrder(pinnedHeads))
+        val readHeads = items.filterTo(mutableSetOf()) { n ->
+            val g = groups.getValue(n)
+            noticeKey(n) in read || (g.before.isBlank() && n.kind !in setOf("Sắp đến hạn", "Hạn nộp đã thay đổi", "Bài diễn đàn đã chỉnh sửa")
+                && g.members.any { noticeKey(it) in read })
+        }
+        return Inbox(items, readHeads, pinnedHeads, groups)
     }
 }

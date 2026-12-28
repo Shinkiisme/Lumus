@@ -653,7 +653,7 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             if (index > 0 || unreadCount > 0) Hairline(Modifier.padding(horizontal = Gutter))
             val unread = n !in inbox.read
             val pinned = n in inbox.pinned
-            NoticeRow(n, unread, pinned) { model.readNotice(n) }
+            NoticeRow(n, unread, pinned, inbox.groups[n]) { model.readNotice(n) }
         }
     }
 }
@@ -678,6 +678,27 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
     FadingList(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("meta") { Muted(if (n.schoolDate() != null) n.kind else "${n.kind} · ${dueText(n.at)}", small = true) }
         item("title") { Text(n.body, style = MaterialTheme.typography.titleLarge) }
+        ui.inbox.groups[n]?.let { group ->
+            item("notice-group") {
+                var due by remember(group.version) { mutableStateOf(group.due) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (group.quote.isNotBlank()) Text(group.quote.trim())
+                    if (group.due.isNotBlank()) {
+                        val previous = group.before.takeIf { it.isNotEmpty() }?.let { "$it → " }.orEmpty()
+                        Muted("Hạn $previous${group.due}")
+                    }
+                    group.sources.filter { it.url != n.link && it.url.startsWith("https://") }.forEach { source ->
+                        LButton("Mở ${source.name}", { openLink(context, source.url) }, kind = Kind.Quiet)
+                    }
+                    group.actions.forEach { choice ->
+                        if (choice.action == "edit") {
+                            LumusTextField(due, { due = it }, Modifier.fillMaxWidth(), label = "Hạn mới", placeholder = "hh:mm dd/mm/yyyy", singleLine = true)
+                        }
+                        LButton(choice.label, { model.decideNotice(group, choice, due) }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                    }
+                }
+            }
+        }
         if (n.content.isNotBlank() && n.content != n.body) {
             item("content") {
                 ArticleText(n.content, n.anchors)

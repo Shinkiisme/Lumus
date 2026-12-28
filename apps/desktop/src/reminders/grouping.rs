@@ -272,6 +272,8 @@ use chrono::Local;
 pub(crate) use store::Index;
 
 pub(crate) fn alias(n: &Notice) -> String {
+    #[cfg(lumus_mobile)]
+    let n = &(n.0, &n.1, super::tidy(&n.2), &n.3, &n.4);
     hash(&serde_json::to_string(n).expect("notice fields are strings and integers"))
 }
 

@@ -788,23 +788,110 @@ pub struct NoticeInfo {
     pub anchors: Option<String>,
 }
 
-/// Notices already sent, newest first.
+fn notice_info((at, kind, body, link, content): crate::reminders::Notice) -> NoticeInfo {
+    let (content, anchors) = content.mobile();
+    NoticeInfo {
+        at,
+        kind,
+        body: crate::reminders::tidy(&body),
+        link,
+        content,
+        anchors,
+    }
+}
+
 #[uniffi::export]
 pub fn notices() -> Vec<NoticeInfo> {
     crate::reminders::recent()
         .into_iter()
-        .map(|(at, kind, body, link, content)| {
-            let (content, anchors) = content.mobile();
-            NoticeInfo {
-                at,
-                kind,
-                body: crate::reminders::tidy(&body),
-                link,
-                content,
-                anchors,
-            }
-        })
+        .map(notice_info)
         .collect()
+}
+
+#[derive(uniffi::Record)]
+pub struct NoticeChoice {
+    pub action: String,
+    pub member: String,
+    pub label: String,
+}
+#[derive(uniffi::Record)]
+pub struct NoticeSource {
+    pub name: String,
+    pub url: String,
+}
+#[derive(uniffi::Record)]
+pub struct NoticeGroup {
+    pub group: String,
+    pub version: String,
+    pub head: NoticeInfo,
+    pub members: Vec<NoticeInfo>,
+    pub sources: Vec<NoticeSource>,
+    pub quote: String,
+    pub before: String,
+    pub due: String,
+    pub actions: Vec<NoticeChoice>,
+}
+
+#[uniffi::export]
+pub fn notice_groups(pinned: Vec<NoticeInfo>) -> Result<Vec<NoticeGroup>> {
+    use crate::reminders::{self, Article, grouping};
+    let mut raw = reminders::try_recent()?;
+    let index = grouping::Index::load(&platform::data_dir()).unwrap_or_default();
+    for n in pinned {
+        let content = match n.anchors.and_then(|a| serde_json::from_str(&a).ok()) {
+            Some(anchors) => Article::Courses {
+                text: n.content,
+                anchors,
+            },
+            None => Article::Plain(n.content),
+        };
+        let notice = (n.at, n.kind, n.body, n.link, content);
+        if !raw
+            .iter()
+            .any(|r| grouping::alias(r) == grouping::alias(&notice))
+        {
+            raw.push(notice);
+        }
+    }
+    Ok(grouping::project(&index, &raw)
+        .into_iter()
+        .map(|(n, c)| NoticeGroup {
+            head: notice_info(n),
+            members: c.members.into_iter().map(notice_info).collect(),
+            group: c.group,
+            version: c.version,
+            quote: c.quote,
+            before: c.before,
+            due: c.due,
+            actions: c
+                .actions
+                .into_iter()
+                .map(|(action, member, label)| NoticeChoice {
+                    action: action.into(),
+                    member,
+                    label,
+                })
+                .collect(),
+            sources: c
+                .sources
+                .into_iter()
+                .map(|(name, url)| NoticeSource { name, url })
+                .collect(),
+        })
+        .collect())
+}
+
+#[uniffi::export]
+pub fn notice_decision(
+    group: String,
+    version: String,
+    action: String,
+    member: String,
+    due: String,
+) -> Result<()> {
+    Ok(crate::reminders::grouping::act(
+        &group, &version, &action, &member, &due,
+    )?)
 }
 
 #[uniffi::export]

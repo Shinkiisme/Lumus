@@ -425,17 +425,34 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     private suspend fun loadNotices(action: NoticeAction? = null, selection: List<NoticeInfo> = emptyList()): Boolean {
+        val gen = sessionGen
         inboxLock.lock()
         try {
-            val inbox = io { inboxStore.update(action, selection) }
+            if (gen != sessionGen) return false
+            val loaded = io { inboxStore.update(action, selection) }
+            val inbox = inboxForSession(gen, sessionGen, loaded) ?: return false
             state.update { it.copy(inbox = inbox) }
             return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            say("Không cập nhật được hộp thông báo.")
+            if (gen == sessionGen) say("Không cập nhật được hộp thông báo.")
             return false
         } finally { inboxLock.unlock() }
+    }
+
+    fun decideNotice(group: uniffi.lumus_core.NoticeGroup, choice: uniffi.lumus_core.NoticeChoice, due: String) = viewModelScope.launch {
+        if (blocked() || sampling) return@launch
+        val gen = sessionGen
+        try {
+            io { uniffi.lumus_core.noticeDecision(group.group, group.version, choice.action, choice.member, due) }
+            if (gen != sessionGen) return@launch
+            if (state.value.screen == Screen.Reader(group.head)) goBack()
+            loadNotices()
+            if (gen == sessionGen) loadPersonal()
+        } catch (e: LumusException) {
+            if (gen == sessionGen) fail(e)
+        }
     }
 
     fun noticeAction(action: NoticeAction, n: NoticeInfo? = null) = viewModelScope.launch {
@@ -750,6 +767,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 io {
                     cancelLogin(site.key)
                     logout(site.key)
+                    inboxStore.pruneAccountNotices(siteUrl = site.url)
                 }
             }
             val cleared = app.cookieAuthority.clearCoursesSite(site.url)
@@ -1002,7 +1020,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val item = state.value.agenda?.items?.firstOrNull { it.page == link && link.isNotEmpty() }
         if (item != null) {
             opening = null
-            state.value.inbox.items.filter { it.link == link }.maxByOrNull { it.at }?.let { noticeAction(NoticeAction.Read, it) }
+            state.value.inbox.items.filter { state.value.inbox.matches(it, link) }.maxByOrNull { it.at }?.let { noticeAction(NoticeAction.Read, it) }
             go(Screen.Detail(item))
             return
         }
@@ -1013,7 +1031,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             val gen = sessionGen
             viewModelScope.launch {
                 loadNotices()
-                val notice = state.value.inbox.items.filter { it.link == link }.maxByOrNull { it.at }
+                val notice = state.value.inbox.items.filter { state.value.inbox.matches(it, link) }.maxByOrNull { it.at }
                 val cached = io { cachedDeadline(link) }
                 if (gen != sessionGen) return@launch
                 val atInbox = state.value.screen == Screen.Notices || state.value.screen is Screen.Reader
@@ -1042,7 +1060,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
         val item = state.value.agenda?.items?.firstOrNull { it.page == link } ?: return
         opening = null
-        state.value.inbox.items.filter { it.link == link }.maxByOrNull { it.at }?.let { noticeAction(NoticeAction.Read, it) }
+        state.value.inbox.items.filter { state.value.inbox.matches(it, link) }.maxByOrNull { it.at }?.let { noticeAction(NoticeAction.Read, it) }
         replaceScreen(Screen.Detail(item))
     }
 
@@ -1624,7 +1642,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     private suspend fun loadPersonal() {
         try {
+            val gen = sessionGen
             val list = io { personalTasks() }
+            if (gen != sessionGen) return
             state.update { it.copy(personal = list) }
         } catch (e: LumusException) {
             fail(e)
