@@ -90,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -315,10 +316,12 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             }
         },
         floatingActionButton = {
+            // With large text the label would cover too much of the page.
+            val labelled = addExpanded && LocalDensity.current.fontScale < 1.5f
             if (addList != null) ExtendedFloatingActionButton(
                 onClick = { model.newTask() },
-                expanded = addExpanded,
-                icon = { Icon(icon("plus"), if (addExpanded) null else "Thêm việc") },
+                expanded = labelled,
+                icon = { Icon(icon("plus"), if (labelled) null else "Thêm việc") },
                 text = { Text("Thêm việc") },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.primary,

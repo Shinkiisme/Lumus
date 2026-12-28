@@ -51,7 +51,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -208,7 +207,9 @@ fun TodayTab(
             if (nowAt >= 0 && nowAt == entries.size && !empty) item(key = "now-last") { NowLine(now) }
 
             if (isToday) {
-                val classes = lessonsOn(tomorrow).count { !it.off }
+                val next = lessonsOn(tomorrow)
+                val spelled = listsTomorrow(lessons, next, now)
+                val classes = if (spelled) 0 else next.count { !it.off }
                 val tasks = dueOn(all, tomorrow, now).size
                 val tests = examsOn(tomorrow).size
                 val summary = listOfNotNull(
@@ -216,16 +217,9 @@ fun TodayTab(
                     "$tasks bài".takeIf { tasks > 0 },
                     "$tests ca thi".takeIf { tests > 0 },
                 )
-                if (summary.isNotEmpty()) item(key = "tomorrow") {
+                if (spelled || summary.isNotEmpty()) item(key = "tomorrow") {
                     Divider()
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPick(tomorrow.toEpochDay()) }.heightIn(min = 56.dp)
-                            .padding(horizontal = Edge, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Ngày mai", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                        Text(summary.joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
-                    }
+                    Tomorrow(if (spelled) next else emptyList(), summary.joinToString(", ")) { onPick(tomorrow.toEpochDay()) }
                 }
                 if (ahead.isNotEmpty()) {
                     item(key = "ahead") {
@@ -368,6 +362,31 @@ private fun GapRow(gap: Gap) {
     }
 }
 
+/** One line that opens tomorrow; with no class left today, it names tomorrow's classes first. */
+@Composable
+private fun Tomorrow(lessons: List<LessonInfo>, summary: String, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Xem ngày mai", onClick = open).heightIn(min = 56.dp).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("Ngày mai", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        for (l in lessons) {
+            GutterRow(Modifier.padding(top = 8.dp), gutter = { GutterTime(clockText(l.start), colors.onSurfaceVariant) }) {
+                Text(l.name, style = MaterialTheme.typography.bodyLarge, textDecoration = if (l.off) TextDecoration.LineThrough else null)
+                val room = joinDetails(if (l.off) "Nghỉ" else "", roomText(l.room).ifEmpty { null })
+                if (room.isNotEmpty()) Muted(room.replaceFirstChar(Char::uppercaseChar))
+            }
+        }
+        if (summary.isNotEmpty()) {
+            Text(
+                summary, Modifier.padding(horizontal = Edge).padding(top = if (lessons.isEmpty()) 2.dp else 8.dp),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun Divider() = Hairline(Modifier.padding(horizontal = Edge).padding(top = 4.dp))
 
@@ -396,10 +415,16 @@ private fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, pal
     }
     val extra = listOf(l.kind, l.group).filter { it.isNotBlank() }.joinToString(", ")
         .ifEmpty { if (l.room.isEmpty()) l.details else "" }
+    val ended = lessonEnded(l, now)
     GutterRow(
-        Modifier.padding(vertical = 4.dp),
-        gutter = { GutterTime(clockText(l.start), if (l.off) colors.onSurfaceVariant else colors.onSurface) },
+        Modifier.padding(vertical = if (ended) 0.dp else 4.dp),
+        gutter = { GutterTime(clockText(l.start), if (l.off || ended) colors.onSurfaceVariant else colors.onSurface) },
     ) {
+        if (ended) {
+            Box(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                Text(l.name, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else
         if (l.off) {
             Column(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 56.dp).padding(vertical = 8.dp)) {
                 Text(l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)

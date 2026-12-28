@@ -27,7 +27,7 @@ details 14sp. Side margin 20dp.
 - Top bar, at most three actions: search or ask, bell with an unread dot, Cài đặt. Deadline has
   search and Lọc.
 - Thêm việc on Hôm nay and Deadline: extended button in the light container, small neutral shadow,
-  shrinks to its icon on scroll.
+  shrinks to its icon on scroll and from 150% text.
 - Lịch is the week or month grid with a row leading to all exams.
 
 ## Hôm nay
@@ -40,10 +40,13 @@ same baseline as the first line beside it.
   cancelled one is struck through on the page.
 - Deadlines, exams and Google events are text on the page. Only the nearest open assignment shows
   its time left in amber under the name, Nộp bài (the only solid blue button) and Xem đề.
-- Free time of 60 minutes or more is one quiet row with a dashed line (`freeGaps` in `Day.kt`).
-  Nothing is called free while a calendar source is loading or failing, or after an exam until the
-  next class ends, since exams have no end time.
-- Then Ngày mai, Sắp tới, a quiet Đã xong line and recent notices. At most one suggestion on top.
+- An hour or more after a class or timed event is one quiet row with a dashed line, rounded down to
+  the half hour (`freeGaps` in `Day.kt`). Never after a deadline or an exam (no known end), a running
+  one only before a class, exam or event, and never while a calendar source is loading or failing.
+- A finished class is one secondary line; hatching is for classes running or to come.
+- Then Ngày mai (one line; with no class left today it lists tomorrow's), Sắp tới, a quiet Đã xong
+  line and recent notices. At most one suggestion on top.
+- With no source connected, sign-in is the only solid blue button.
 
 ## Deadline
 

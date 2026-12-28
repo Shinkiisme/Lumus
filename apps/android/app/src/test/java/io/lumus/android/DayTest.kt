@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -128,23 +129,38 @@ class DayTest {
         }
     }
 
-    @Test fun freeTimeMergesOverlapsAndCountsFromNow() {
+    @Test fun freeTimeFollowsAClassNeverADeadline() {
         fun h(hours: Double) = (hours * 3600).toLong()
         fun block(from: Double, to: Double) = Busy(h(from), h(to))
         fun due(at: Double) = Busy(h(at), h(at))
-        // 13-15:30, then a deadline at 21: one gap.
-        assertEquals(listOf(Gap(h(15.5), h(21.0), false)), freeGaps(listOf(due(21.0), block(13.0, 15.5)), null))
-        // A long class covering a short one leaves no false gap; 59 minutes is not a gap.
+        // After the class until the first deadline, and nothing between the two deadlines.
+        assertEquals(listOf(Gap(h(15.5), h(21.0), false)), freeGaps(listOf(due(23.99), due(21.0), block(13.0, 15.5)), null))
+        assertEquals(emptyList<Gap>(), freeGaps(listOf(due(9.0), due(21.0)), null))
+        // Overlaps merge, a deadline inside a class changes nothing, and 59 minutes is not a gap.
         assertEquals(emptyList<Gap>(), freeGaps(listOf(block(7.0, 12.0), block(8.0, 9.0), due(11.0), block(12.98, 14.0)), null))
-        // A gap under way counts from now, and vanishes once less than an hour is left.
+        assertEquals(listOf(Gap(h(12.0), h(14.0), false)), freeGaps(listOf(block(7.0, 12.0), due(8.0), block(14.0, 15.0)), null))
+        // A running gap counts from now, and shows only before a class, exam or event.
         val day = listOf(block(7.0, 9.0), block(13.0, 15.0))
         assertEquals(listOf(Gap(h(10.0), h(13.0), true)), freeGaps(day, h(10.0)))
         assertEquals(emptyList<Gap>(), freeGaps(day, h(12.5)))
-        // Nobody knows when an exam ends, so nothing is free until the next block has ended.
-        val exam = Busy(h(8.0), null)
-        assertEquals(listOf(Gap(h(15.0), h(21.0), false)), freeGaps(listOf(exam, due(10.0), block(13.0, 15.0), due(21.0)), null))
-        assertEquals("Trống 5 giờ rưỡi", freeText(h(5.5)))
+        assertEquals(emptyList<Gap>(), freeGaps(listOf(block(7.0, 9.0), due(21.0)), h(10.0)))
+        assertEquals(1, freeGaps(listOf(block(7.0, 9.0), due(13.0), Busy(h(13.0), null)), h(10.0)).size)
+        // Nobody knows when an exam ends.
+        assertEquals(emptyList<Gap>(), freeGaps(listOf(Busy(h(8.0), null), due(10.0), block(13.0, 15.0)), null))
+        assertEquals("Trống 3 giờ", freeText(h(3.0) + 29 * 60))
+        assertEquals("Trống 5 giờ rưỡi", freeText(h(5.5) + 29 * 60))
         assertEquals("Trống 1 giờ", freeText(h(1.0)))
-        assertEquals("Trống 2 giờ 17 phút", freeText(h(2.0) + 17 * 60))
+    }
+
+    @Test fun finishedClassesShrinkAndTomorrowIsSpelledOutOnceTodayHasNone() {
+        fun lesson(end: Long, off: Boolean = false) = LessonInfo("C", "Môn", "", "", "", "E1", "", end - 100, end, off)
+        assertTrue(lessonEnded(lesson(200), 200))
+        assertFalse(lessonEnded(lesson(200), 199))
+        assertFalse(lessonEnded(lesson(200, off = true), 300))
+        val next = listOf(lesson(900))
+        assertTrue(listsTomorrow(listOf(lesson(200), lesson(400, off = true)), next, 300))
+        assertTrue(listsTomorrow(emptyList(), next, 300))
+        assertFalse(listsTomorrow(listOf(lesson(400)), next, 300))
+        assertFalse(listsTomorrow(emptyList(), emptyList(), 300))
     }
 }

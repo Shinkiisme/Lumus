@@ -176,7 +176,9 @@ fun DeadlineActions(d: Deadline, model: LumusModel) {
 /** Sign-in for the Courses sites still signed out, as plain lines on the page. */
 @Composable
 fun SignInLines(ui: UiState, model: LumusModel, text: (String) -> String? = { "Đăng nhập Courses $it để cập nhật deadline." }) {
-    for (site in pendingSignInSites(ui.sites)) {
+    // With no source at all, signing in is what the page is for.
+    val noSource = !ui.hasDeadlineSource && !ui.hasTimetable
+    pendingSignInSites(ui.sites).forEachIndexed { index, site ->
         Column(Modifier.fillMaxWidth()) {
             val connecting = site.key in ui.connectingSites
             text(site.name)?.let {
@@ -186,7 +188,8 @@ fun SignInLines(ui: UiState, model: LumusModel, text: (String) -> String? = { "�
                 { model.startLogin(site) },
                 Modifier.padding(top = 6.dp).heightIn(min = 44.dp),
                 enabled = !connecting,
-                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                colors = if (noSource && index == 0) androidx.compose.material3.ButtonDefaults.buttonColors()
+                else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.primary,
                 ),

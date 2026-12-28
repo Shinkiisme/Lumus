@@ -59,32 +59,46 @@ data class Busy(val start: Long, val end: Long?)
 /** A free stretch ending where [until] starts. A running one already began, so it counts from now. */
 data class Gap(val from: Long, val until: Long, val running: Boolean)
 
-/** Stretches of an hour or more between items; overlaps merge, and nothing is free after an open end. */
+/**
+ * Stretches of an hour or more that follow a class or event. A deadline is only a moment: nothing is
+ * free after one, and a running stretch that ends at one says nothing its time left does not. An
+ * exam has no known end, so nothing is free after it until a later class or event is over.
+ */
 fun freeGaps(items: List<Busy>, now: Long?): List<Gap> {
     val gaps = mutableListOf<Gap>()
     var end: Long? = null
     var open = false
-    for (item in items.sortedBy { it.start }) {
+    var afterBlock = false
+    for (item in items.sortedWith(compareBy<Busy> { it.start }.thenBy { it.end == it.start })) {
+        val moment = item.end == item.start
         end?.let {
             val from = maxOf(it, now ?: it)
-            if (!open && item.start - from >= 3600) gaps += Gap(from, item.start, from != it)
+            val running = from != it
+            if (!open && afterBlock && item.start - from >= 3600 && !(running && moment)) gaps += Gap(from, item.start, running)
         }
-        // A deadline is only a moment, so it cannot tell that an exam before it is over.
-        if (item.end == null) open = true else if (item.end > item.start) open = false
-        end = maxOf(end ?: 0, item.end ?: item.start)
+        if (item.end == null) open = true else if (!moment) open = false
+        val last = item.end ?: item.start
+        val before = end
+        if (before == null || last > before) {
+            end = last
+            afterBlock = !moment
+        } else if (last == before && !moment) afterBlock = true
     }
     return gaps
 }
 
+/** Rounded down to the half hour, so it never promises more than there is. */
 fun freeText(seconds: Long): String {
-    // Rounded up like the time left on a deadline, so the two never disagree by a minute.
-    val total = (seconds + 59) / 60
-    return "Trống ${total / 60} giờ" + when (val minutes = total % 60) {
-        0L -> ""
-        30L -> " rưỡi"
-        else -> " $minutes phút"
-    }
+    val halves = seconds / 1800
+    return "Trống ${halves / 2} giờ" + if (halves % 2 == 1L) " rưỡi" else ""
 }
+
+/** A finished class shrinks to one line; a cancelled one is already flat. */
+fun lessonEnded(l: LessonInfo, now: Long): Boolean = !l.off && now >= l.end
+
+/** Ngày mai spells out its classes once today has none left. */
+fun listsTomorrow(today: List<LessonInfo>, tomorrow: List<LessonInfo>, now: Long): Boolean =
+    tomorrow.isNotEmpty() && today.none { !it.off && it.end > now }
 
 /** The name of an earlier lesson that is still running when this one starts. */
 fun clashWith(lesson: LessonInfo, lessons: List<LessonInfo>): String? =
