@@ -1017,12 +1017,12 @@ pub(crate) fn try_read_notices(path: &std::path::Path) -> Result<Vec<Notice>> {
 
 // Drop one notice from the recent list. Hold the reminder lock so a running check
 // cannot write the old list back over this change.
-pub(crate) fn forget(notice: &Notice) -> Result<()> {
+pub(crate) fn forget(notices: &[Notice]) -> Result<()> {
     let _lock = lock()?;
     let path = data_dir().join("notices.json");
     let mut all = try_read_notices(&path)?;
-    if let Some(i) = all.iter().position(|n| n == notice) {
-        all.remove(i);
+    if all.iter().any(|n| notices.contains(n)) {
+        all.retain(|n| !notices.contains(n));
         write_notices(&path, &all)?;
     }
     Ok(())

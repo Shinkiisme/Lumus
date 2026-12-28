@@ -65,7 +65,7 @@ impl App {
                 settings.editing = editing;
                 self.pins.show = false;
                 if !editing && !self.preview {
-                    self.notices = reminders::recent();
+                    self.set_notices(reminders::recent());
                 }
                 self.page = Page::Inbox;
                 self.suggestion = None;

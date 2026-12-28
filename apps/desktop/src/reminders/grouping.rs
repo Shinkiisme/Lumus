@@ -505,6 +505,7 @@ impl Index {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Card {
+    pub members: Vec<Notice>,
     pub group: String,
     pub version: String,
     pub sources: Vec<(String, String)>,
@@ -522,18 +523,24 @@ pub(crate) fn project(index: &Index, raw: &[Notice]) -> Vec<(Notice, Card)> {
             }
         }
     }
-    let mut shown = BTreeSet::new();
-    let mut out = vec![];
+    let mut shown = BTreeMap::new();
+    let mut out: Vec<(Notice, Card)> = Vec::new();
     for n in raw {
         let Some(&(id, g)) = known.get(&alias(n)) else {
-            out.push((n.clone(), Card::default()));
+            out.push((
+                n.clone(),
+                Card {
+                    members: vec![n.clone()],
+                    ..Default::default()
+                },
+            ));
             continue;
         };
-        if !shown.insert(id) {
-            continue;
-        }
-        let card = g.review(index, id);
-        out.push((n.clone(), card));
+        let pos = *shown.entry(id).or_insert_with(|| {
+            out.push((n.clone(), g.review(index, id)));
+            out.len() - 1
+        });
+        out[pos].1.members.push(n.clone());
     }
     out
 }

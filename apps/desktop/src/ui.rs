@@ -196,6 +196,8 @@ enum Msg {
     Frost(Overlay, Option<window::Screenshot>),
     Inbox,
     Open(String),
+    NoticeDue(String),
+    NoticeDecision(String, String, &'static str, String),
     Read(usize),
     Accounts(accounts::Action),
     Subjects(subjects::Action),
@@ -380,6 +382,9 @@ struct App {
     refreshed: Option<NaiveDateTime>,
     alerts: notification_settings::Panel,
     notices: Vec<Notice>,
+    raw_notices: Vec<Notice>,
+    notice_cards: Vec<reminders::grouping::Card>,
+    notice_due: String,
     read: std::collections::BTreeSet<String>,
     source: &'static str,
     filter: Option<Status>,
@@ -1177,6 +1182,9 @@ impl App {
             show_done: false,
             source: "Tất cả",
             read: serde_json::from_str(&read("read.json")).unwrap_or_default(),
+            raw_notices: vec![],
+            notice_cards: vec![],
+            notice_due: String::new(),
             notices: if preview {
                 preview::notices()
             } else {
@@ -1203,6 +1211,8 @@ impl App {
         // The year read from the student number last time, until the accounts answer again.
         if !preview {
             app.news.year = news::saved_intake();
+            let raw = std::mem::take(&mut app.notices);
+            app.set_notices(raw);
         }
         app.switches = SITES.map(|site| switch(!app.off.contains(&site)));
         let task = if preview {
@@ -1343,7 +1353,7 @@ impl App {
         self.guide.close();
         self.suggestion = None;
         if !self.preview {
-            self.notices = reminders::recent();
+            self.set_notices(reminders::recent());
         }
         self.enter_page();
         self.popup = appear(self.frame, FADE, Easing::EaseOutCubic);
@@ -1357,9 +1367,16 @@ impl App {
         self.reading = self
             .notices
             .iter()
-            .find(|n| !link.is_empty() && platform::notice_id(n) == link)
+            .find(|n| {
+                !link.is_empty()
+                    && self
+                        .members(n)
+                        .iter()
+                        .any(|item| platform::notice_id(item) == link)
+            })
             .cloned();
         if let Some(n) = &self.reading {
+            self.notice_due.clear();
             self.mark_read(vec![notice_key(n)]);
         }
     }
@@ -1475,8 +1492,8 @@ impl App {
             return;
         }
         if self.classroom.load(&mut self.items) {
-            self.notices = reminders::recent();
             self.pins = pins::State::new(false);
+            self.set_notices(reminders::recent());
             self.completed = agenda::completed().unwrap_or_default();
             self.insight.reset_sources();
             if self
@@ -1868,6 +1885,25 @@ impl App {
                     Some(status)
                 };
             }
+            Msg::NoticeDue(value) => self.notice_due = value,
+            Msg::NoticeDecision(id, version, action, member) => {
+                if self.preview {
+                    return Task::none();
+                }
+                match reminders::grouping::act(&id, &version, action, &member, &self.notice_due) {
+                    Ok(()) => {
+                        self.clear_popup();
+                        self.set_notices(reminders::recent());
+                        if let Ok(entries) = personal::load() {
+                            self.personal = entries;
+                            self.personal_items();
+                        }
+                        self.error = None;
+                    }
+                    Err(e) => self.pins.error = Some(e.into()),
+                }
+                return Task::none();
+            }
             Msg::Read(n) => {
                 if let Some(notice) = self.notices.get(n) {
                     return self.capture(Overlay::Reader(notice.clone()));
@@ -1877,7 +1913,7 @@ impl App {
             Msg::Forget(n) => {
                 if let Some(notice) = self.notices.get(n) {
                     if !self.preview
-                        && let Err(e) = reminders::forget(notice)
+                        && let Err(e) = reminders::forget(self.members(notice))
                     {
                         self.error = Some(e.into());
                         return Task::none();
@@ -2310,7 +2346,7 @@ impl App {
                         self.personal_items();
                     }
                     if let Ok(notices) = reminders::try_recent() {
-                        self.notices = notices;
+                        self.set_notices(notices);
                         tasks.push(self.suggest_tasks());
                     }
                     self.checked = reminders::last_check();
@@ -2717,11 +2753,11 @@ impl App {
                 } else {
                     Page::Inbox
                 };
-                self.notices = if self.preview {
-                    preview::notices()
+                if self.preview {
+                    self.notices = preview::notices()
                 } else {
-                    reminders::recent()
-                };
+                    self.set_notices(reminders::recent())
+                }
             }
             Msg::Reset => {
                 self.filter = None;
@@ -2999,6 +3035,7 @@ impl App {
     fn capture(&mut self, overlay: Overlay) -> Task<Msg> {
         self.reveal = None;
         if let Overlay::Reader(n) = &overlay {
+            self.notice_due.clear();
             self.mark_read(vec![notice_key(n)]);
         }
         if self.preview {
@@ -6311,7 +6348,10 @@ impl App {
             }
             let mark_all = list
                 .iter()
-                .filter(|n| self.source == "Tất cả" || source(n) == self.source)
+                .filter(|n| {
+                    self.source == "Tất cả"
+                        || self.members(n).iter().any(|m| source(m) == self.source)
+                })
                 .any(|n| !self.read.contains(&notice_key(n)))
                 .then(|| {
                     p.text_action(
@@ -6329,10 +6369,9 @@ impl App {
                     .spacing(4)
                     .align_y(Center),
             );
-            if !list
-                .iter()
-                .any(|n| self.source == "Tất cả" || source(n) == self.source)
-            {
+            if !list.iter().any(|n| {
+                self.source == "Tất cả" || self.members(n).iter().any(|m| source(m) == self.source)
+            }) {
                 return page.push(space().height(20)).push(self.state_block(
                     p,
                     "bell",
@@ -6383,7 +6422,13 @@ impl App {
             let mut rows = Vec::new();
 
             for notice in day {
-                if !self.pins.show && self.source != "Tất cả" && source(notice) != self.source {
+                if !self.pins.show
+                    && self.source != "Tất cả"
+                    && !self
+                        .members(notice)
+                        .iter()
+                        .any(|m| source(m) == self.source)
+                {
                     index += 1;
                     continue;
                 }
@@ -6395,8 +6440,24 @@ impl App {
                 } else {
                     stamp(*at).map_or_else(String::new, |t| t.format("%H:%M").to_string())
                 };
-                let entry = notice_summary(p, kind, body);
-                let pinned = self.pins.has(notice);
+                let mut entry = notice_summary(p, kind, body);
+                if let Some(card) = self.card(notice) {
+                    let mut info = vec![];
+                    if card.sources.len() > 1 {
+                        info.push(format!("{} nguồn", card.sources.len()));
+                    }
+                    if !card.quote.is_empty() {
+                        info.push(if card.due.is_empty() {
+                            "Kiểm tra hạn".into()
+                        } else {
+                            format!("Hạn {}", card.due)
+                        });
+                    }
+                    if !info.is_empty() {
+                        entry = entry.push(label(info.join(" · "), 13, p.blue));
+                    }
+                }
+                let pinned = self.members(notice).iter().any(|m| self.pins.has(m));
                 let pin = p.tip(
                     p.btn(
                         container(icon("pin", 16, if pinned { p.blue } else { p.muted }))
@@ -7089,7 +7150,7 @@ impl App {
     }
     fn reader<'a>(&'a self, p: Colors, notice: &'a Notice) -> El<'a> {
         let (_, kind, body, link, article) = notice;
-        let pinned = self.pins.has(notice);
+        let pinned = self.members(notice).iter().any(|m| self.pins.has(m));
         let body = reminders::tidy(body);
         let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
         let header = p.heading(
@@ -7123,6 +7184,47 @@ impl App {
         }
         if !source.is_empty() {
             content = content.push(label(source.to_owned(), 14, p.muted));
+        }
+        if let Some(card) = self.card(notice) {
+            if !card.quote.is_empty() {
+                content = content.push(label(card.quote.trim(), 14, p.ink));
+            }
+            if !card.due.is_empty() {
+                let before = if card.before.is_empty() {
+                    String::new()
+                } else {
+                    format!("{} → ", card.before)
+                };
+                content =
+                    content.push(label(format!("Hạn {before}{}", card.due), 15, p.blue).font(BOLD));
+            }
+            for (name, url) in &card.sources {
+                if url != link && agenda::browser_url(url).is_some() {
+                    content = content.push(p.text_action(
+                        label(format!("Mở {name}"), 14, p.blue),
+                        Msg::Open(url.clone()),
+                    ));
+                }
+            }
+            for (action, member, name) in &card.actions {
+                if *action == "edit" {
+                    content = content.push(
+                        text_input("hh:mm dd/mm/yyyy", &self.notice_due)
+                            .on_input(Msg::NoticeDue)
+                            .padding(8)
+                            .size(14),
+                    );
+                }
+                content = content.push(p.text_action(
+                    label(name.as_str(), 14, p.blue),
+                    Msg::NoticeDecision(
+                        card.group.clone(),
+                        card.version.clone(),
+                        action,
+                        member.clone(),
+                    ),
+                ));
+            }
         }
         let body_text = if article.is_empty() {
             label("Không có nội dung.", 14, p.muted).into()
@@ -8399,5 +8501,57 @@ mod tests {
         assert_eq!(app.text_scale, TextScale::Large);
         assert!((app.width - orig_w / 1.1).abs() < 0.01);
         assert!((app.height - orig_h / 1.1).abs() < 0.01);
+    }
+}
+
+#[test]
+fn pinned_source_outlives_recent() {
+    let saved = crate::preview::notices();
+    let all = inbox_members(&saved[1..], &saved[..1]);
+    assert!(all.contains(&saved[0]));
+    assert_eq!(inbox_members(&saved, &saved[..1]).len(), saved.len());
+}
+
+fn inbox_members(recent: &[Notice], pinned: &[Notice]) -> Vec<Notice> {
+    let mut all = recent.to_vec();
+    all.extend(pinned.iter().filter(|n| !recent.contains(n)).cloned());
+    all
+}
+impl App {
+    fn card(&self, n: &Notice) -> Option<&reminders::grouping::Card> {
+        self.notice_cards.iter().find(|c| c.members.contains(n))
+    }
+    fn members<'a>(&'a self, n: &'a Notice) -> &'a [Notice] {
+        self.card(n)
+            .map_or_else(|| std::slice::from_ref(n), |c| c.members.as_slice())
+    }
+    fn set_notices(&mut self, raw: Vec<Notice>) {
+        use reminders::grouping::{Index, project};
+        let index = Index::load(&platform::data_dir()).unwrap_or_default();
+        let all = inbox_members(&raw, self.pins.list());
+        self.notice_cards.clear();
+        self.notices.clear();
+        for (head, card) in project(&index, &all) {
+            if !card.group.is_empty() {
+                if card
+                    .members
+                    .iter()
+                    .skip(1)
+                    .any(|n| self.read.contains(&notice_key(n)))
+                    && !matches!(
+                        head.1.as_str(),
+                        reminders::FORUM_EDIT | "Hạn nộp đã thay đổi" | "Sắp đến hạn"
+                    )
+                    && card.before.is_empty()
+                {
+                    self.read.insert(notice_key(&head));
+                }
+                self.notice_cards.push(card);
+            }
+            if raw.contains(&head) {
+                self.notices.push(head);
+            }
+        }
+        self.raw_notices = raw;
     }
 }

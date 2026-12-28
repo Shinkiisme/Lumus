@@ -1192,7 +1192,11 @@ impl App {
         let tasks = self.tasks_from_news();
         let (found, edited) = discover(
             &self.alerts.prefs,
-            &self.notices,
+            if self.preview {
+                &self.notices
+            } else {
+                &self.raw_notices
+            },
             &self.news.posts,
             &self.portal.classes,
             tasks,

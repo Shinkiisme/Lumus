@@ -85,7 +85,7 @@ impl App {
     }
     fn toggle_pin(&mut self, notice: Notice) {
         let mut next = self.pins.list.clone();
-        let removed = if let Some(i) = next.iter().position(|n| *n == notice) {
+        let removed = if let Some(i) = next.iter().position(|n| self.members(&notice).contains(n)) {
             Some(next.remove(i))
         } else if next.len() >= MAX {
             self.pins.error = Some(format!(
