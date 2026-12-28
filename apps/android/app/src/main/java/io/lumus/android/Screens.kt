@@ -245,7 +245,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         bottomBar = {
             Column {
                 val tabs = screen == Screen.Home && !keyboardOpen
-                if (ui.sample && !keyboardOpen) Box(if (tabs) Modifier else Modifier.navigationBarsPadding()) { SampleBar(model) }
+                if (ui.sample && !ui.capture && !keyboardOpen) Box(if (tabs) Modifier else Modifier.navigationBarsPadding()) { SampleBar(model) }
                 AnimatedVisibility(
                     visible = tabs,
                     enter = if (reduced) fadeIn(tween(fadeDuration(120, true)))

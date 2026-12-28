@@ -57,10 +57,14 @@ class MainActivity : ComponentActivity() {
             if (input != null) model.receiveShare(input)
             return
         }
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            intent.getStringExtra(EXTRA_CAPTURE)?.let { model.prepareCapture(change = it == "change") }
+        }
         intent.getStringExtra(EXTRA_LINK)?.let(model::open)
     }
 
     companion object {
         const val EXTRA_LINK = "io.lumus.android.LINK"
+        private const val EXTRA_CAPTURE = "capture"
     }
 }

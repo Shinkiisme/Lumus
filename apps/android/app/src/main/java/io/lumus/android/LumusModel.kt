@@ -254,6 +254,8 @@ data class UiState(
     val deleting: Set<NoticeInfo> = emptySet(),
     // "Thử dữ liệu mẫu": the screens show the core's sample set and nothing is saved, sent or fetched.
     val sample: Boolean = false,
+    // Debug builds only: the sample strip stays off the screen captures.
+    val capture: Boolean = false,
     val navDepth: Int = 0,
     val bootReady: Boolean = false,
     val incoming: Screen.Assistant? = null,
@@ -1562,6 +1564,28 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             } finally {
                 startingSample = false
             }
+        }
+    }
+
+    /**
+     * For screen captures from a debug build: hides the sample strip, and with [change] shows a moved
+     * room and a make-up class waiting for a decision, which the sample set has no room for.
+     */
+    fun prepareCapture(change: Boolean) {
+        state.update { ui ->
+            if (!ui.sample) return@update ui
+            if (!change) return@update ui.copy(capture = true)
+            val today = java.time.LocalDate.now()
+            val day = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
+            val ahead = ui.lessonsAhead.map { d ->
+                if (d.date != today.toString()) d
+                else d.copy(lessons = d.lessons.map { if (it.name == "Kỹ năng mềm") it.copy(room = "E202 (LT)", note = "Đổi phòng") else it })
+            }
+            val changes = listOf(
+                ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false),
+                ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false),
+            )
+            ui.copy(capture = true, lessonsAhead = ahead, changes = changes)
         }
     }
 
