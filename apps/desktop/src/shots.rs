@@ -13,7 +13,7 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 43] = [
+const SCENES: [&str; 44] = [
     "today",
     "today-dark",
     "today-noon",
@@ -35,6 +35,7 @@ const SCENES: [&str; 43] = [
     "subject",
     "inbox",
     "inbox-dark",
+    "inbox-undo",
     "done",
     "detail",
     "chat",
@@ -235,6 +236,10 @@ impl App {
             }
             "news" => send(self, Msg::Section(NEWS)),
             "detail" => send(self, Msg::Detail(key)),
+            "inbox-undo" => {
+                send(self, Msg::Inbox);
+                send(self, Msg::Forget(0));
+            }
             "inbox" => send(self, Msg::Inbox),
             "faculty" => {
                 send(self, Msg::Settings);
