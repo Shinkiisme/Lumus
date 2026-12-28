@@ -123,6 +123,8 @@ sealed interface Screen {
     }
     class ScanReview(val rows: List<uniffi.lumus_core.InsightRow>, val course: String, val posted: String) : Screen
     data object Setup : Screen
+    data object Welcome : Screen
+    data object Connect : Screen
     data object Home : Screen
     data object Notices : Screen
     data class Reader(val notice: NoticeInfo) : Screen
@@ -130,6 +132,7 @@ sealed interface Screen {
     data object Alerts : Screen
     data object Accounts : Screen
     data object Week : Screen
+    data object Exams : Screen
     data class Detail(val item: Deadline) : Screen
     data class Login(val site: SiteInfo, val request: LoginRequest) : Screen
     data class Task(val task: PersonalTask, val reminder: NewsReminder? = null) : Screen
@@ -152,8 +155,8 @@ enum class PortalPhase {
 enum class Tab(val label: String) {
     TODAY("Hôm nay"),
     DEADLINES("Deadline"),
+    CALENDAR("Lịch"),
     SUBJECTS("Môn học"),
-    EXAMS("Lịch thi"),
     NEWS("Tin trường"),
 }
 
@@ -166,6 +169,35 @@ data class Scan(
 )
 
 enum class NewsFilter(val label: String) { FOR_YOU("Dành cho bạn"), ALL("Tất cả"), SAVED("Đã lưu") }
+
+/** [done] runs when the offer to go back lapses. */
+class Undo(val text: String, val back: () -> Unit, val done: () -> Unit = {})
+
+/** Offers a way back; an earlier offer is settled first. */
+internal fun MutableStateFlow<UiState>.offerUndo(undo: Undo) {
+    value.undo?.done?.invoke()
+    update { it.copy(undo = undo) }
+}
+
+/** Ends the offer once: a lapse after Hoàn tác, or a second lapse, does nothing. */
+internal fun MutableStateFlow<UiState>.settleUndo(undo: Undo, back: Boolean) {
+    if (value.undo !== undo) return
+    update { it.copy(undo = null) }
+    if (back) undo.back() else undo.done()
+}
+
+/** Hides [n] at once; [commit] deletes it when the offer lapses and calls back when it has. */
+internal fun MutableStateFlow<UiState>.offerDelete(n: NoticeInfo, commit: (done: () -> Unit) -> Unit) {
+    val show = { update { it.copy(deleting = it.deleting - n) } }
+    offerUndo(Undo("Đã xoá thông báo", back = show) { commit(show) })
+    update { it.copy(deleting = it.deleting + n) }
+}
+
+/** [toggle] hides the post now and, on Hoàn tác, brings it back. */
+internal fun MutableStateFlow<UiState>.offerHide(toggle: () -> Unit) {
+    toggle()
+    offerUndo(Undo("Đã ẩn tin", back = toggle))
+}
 
 data class UiState(
     val screen: Screen = Screen.Home,
@@ -216,11 +248,12 @@ data class UiState(
     val newsLoading: Boolean = false,
     val newsLoadingMore: Boolean = false,
     val message: String? = null,
+    // Something just removed that can still be brought back.
+    val undo: Undo? = null,
+    // Notices hidden from the inbox but not yet deleted, while Hoàn tác is offered.
+    val deleting: Set<NoticeInfo> = emptySet(),
     // "Thử dữ liệu mẫu": the screens show the core's sample set and nothing is saved, sent or fetched.
     val sample: Boolean = false,
-    // The step of the tour being shown, if any.
-    val tour: Int? = null,
-    val tourMissing: Set<Int> = emptySet(),
     val navDepth: Int = 0,
     val bootReady: Boolean = false,
     val incoming: Screen.Assistant? = null,
@@ -228,6 +261,10 @@ data class UiState(
 ) {
     val canGoBack: Boolean get() = navDepth > 0
 }
+
+/** The week strip of Hôm nay. */
+// A day past the week, so a moved class can be compared with its usual room.
+private const val LESSON_DAYS = 8u
 
 fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "", false, "", "")
 
@@ -343,9 +380,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 fail(e)
                 emptySet()
             }
-            if (s.ready && !app.introSeen) app.introSeen = true
             // Keep a screen a notification already opened; only an unfinished setup takes over.
-            state.update { it.copy(studies = s, faculties = f, agenda = cached, completed = completed, screen = if (s.ready) it.screen else if (app.introSeen) Screen.Setup else GuideScreen.Intro, bootReady = true) }
+            state.update { it.copy(studies = s, faculties = f, agenda = cached, completed = completed, screen = if (s.ready) it.screen else Screen.Welcome, bootReady = true) }
             loadNotices()
             readGoogle()
             if (s.ready) {
@@ -371,6 +407,23 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun dismissMessage() = state.update { it.copy(message = null) }
 
+    /** Hides something and keeps a way back; an earlier offer is settled first. */
+    fun offerUndo(undo: Undo) = state.offerUndo(undo)
+
+    fun settleUndo(undo: Undo, back: Boolean) = state.settleUndo(undo, back)
+
+    /** The notice leaves the list at once and is deleted only when Hoàn tác is no longer offered. */
+    fun deleteNotice(n: NoticeInfo) {
+        if (blocked()) return
+        state.offerDelete(n) { done -> noticeAction(NoticeAction.Delete, n).invokeOnCompletion { done() } }
+        if (state.value.screen == Screen.Reader(n)) goBack()
+    }
+
+    fun hideNews(link: String) {
+        if (blocked()) return
+        state.offerHide { ignore(link) }
+    }
+
     fun notify(text: String) = say(text)
 
     fun go(screen: Screen) {
@@ -383,6 +436,19 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    /** The full exams list, reached from Lịch or from an exam on Hôm nay. */
+    fun openExams() {
+        state.update { it.copy(query = null) }
+        go(Screen.Exams)
+        if (!sampling && state.value.exams == null && !state.value.examsLoading) loadExams(false)
+    }
+
+    /** The exams list with Lịch behind it, for links that used to open the Lịch thi tab. */
+    fun showExams() {
+        showTab(Tab.CALENDAR)
+        openExams()
+    }
+
     /** Returns false when there is nothing to go back to, so the activity can close. */
     fun goBack(): Boolean {
         val previous = back.removeLastOrNull() ?: return false
@@ -390,7 +456,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (current is Screen.Subject) subjectJob?.cancel()
         if (current is Screen.Login) loginJob?.cancel()
         if (current == Screen.Notices || (current is Screen.Reader && previous != Screen.Notices)) opening = null
-        state.update { it.copy(screen = previous, navDepth = back.size) }
+        state.update { it.copy(screen = previous, navDepth = back.size, query = if (current == Screen.Exams) null else it.query) }
         return true
     }
 
@@ -401,12 +467,6 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.update { it.copy(screen = screen, navDepth = back.size) }
     }
 
-    /** Leaves the intro: the first run continues to the setup, a replay returns to Settings. */
-    fun finishIntro() {
-        app.introSeen = true
-        if (!goBack()) state.update { it.copy(screen = Screen.Setup, navDepth = back.size) }
-    }
-
     /** Opens a tab from a guide article, dropping the screens in between. */
     fun showTab(tab: Tab) {
         back.clear()
@@ -415,18 +475,21 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     private var tabChosen = false
-    fun search(query: String?) = state.update { it.copy(query = query) }
+    fun search(query: String?) {
+        state.update { it.copy(query = query) }
+        if (state.value.screen == Screen.Home && state.value.tab == Tab.NEWS) searchNews(query.orEmpty())
+    }
 
     fun selectTab(tab: Tab) {
         tabChosen = true
-        if (sampling) {
-            state.update { it.copy(tab = tab, query = null) }
-            return
-        }
-        app.lastTab = tab
+        // A news search never stays on behind a closed field.
+        if (state.value.newsQuery.isNotEmpty()) searchNews("")
         state.update { it.copy(tab = tab, query = null) }
+        if (tab == Tab.CALENDAR) showCalendar(state.value.selectedDay ?: java.time.LocalDate.now())
+        if (sampling) return
+        app.lastTab = tab
         val s = state.value
-        if (tab == Tab.EXAMS && s.exams == null && !s.examsLoading) loadExams(false)
+        if (tab == Tab.CALENDAR && s.exams == null && !s.examsLoading) loadExams(false)
         if (tab == Tab.NEWS && s.news == null && !s.newsLoading) loadNews(false)
         if (tab == Tab.SUBJECTS && s.subjects == null && !s.subjectsLoading) loadSubjects(true)
     }
@@ -483,15 +546,16 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    fun saveChoice(faculty: String, major: String?, program: String?) = viewModelScope.launch {
+    fun saveChoice(faculty: String, major: String?, program: String?, firstRun: Boolean = false) = viewModelScope.launch {
         if (blocked()) return@launch
         try {
-            val s = io {
+            val (s, sites) = io {
                 saveStudies(faculty, major, program)
-                studies()
+                studies() to sites()
             }
             back.clear()
-            state.update { it.copy(studies = s, screen = if (s.ready) Screen.Home else Screen.Setup, navDepth = 0, exams = null, news = null) }
+            val next = if (!s.ready) Screen.Setup else if (firstRun) Screen.Connect.also { back.addLast(Screen.Welcome) } else Screen.Home
+            state.update { it.copy(studies = s, sites = sites, screen = next, navDepth = back.size, exams = null, news = null) }
             if (s.ready) {
                 readClassroom()
                 reloadProfile()
@@ -624,6 +688,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             return
         }
         val entry = app.loginSync.prepare(site.key, site.name, uri, request.expected)
+        // The first run ends on Hôm nay, which shows the deadlines arriving.
+        if (state.value.screen == Screen.Connect) showTab(Tab.TODAY)
         say("Đang hoàn tất đăng nhập Courses ${site.name} ở nền…")
         viewModelScope.launch {
             var enqueued = false
@@ -717,7 +783,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             app.updates.reset()
             val (s, sites) = io { studies() to sites() }
             back.clear()
-            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = GuideScreen.Intro, navDepth = 0)
+            state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = Screen.Welcome, navDepth = 0)
             loadNotices()
             readGoogle()
             null
@@ -1007,7 +1073,6 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     /** Shows the deadline a notification points at, or the notice list when it names none. */
     fun open(link: String) {
-        if (state.value.tour != null) endTour()
         if (sampling) exitSample()
         if (link.startsWith("personal-")) {
             val id = link.removePrefix("personal-").toULongOrNull()
@@ -1453,7 +1518,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    // Sample data and the tour
+    // Sample data
 
     val sampling get() = state.value.sample
 
@@ -1466,12 +1531,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private var real: UiState? = null
     private var realBack: List<Screen> = emptyList()
     private var samples: uniffi.lumus_core.SampleData? = null
-    private var tourSample = false
-    private val missing = mutableSetOf<Int>()
 
-    /** Swaps the real screens for the sample set; [then] runs once it is showing. */
-    fun startSample(then: () -> Unit = {}) {
-        if (sampling || startingSample) return then()
+    /** Swaps the real screens for the sample set. */
+    fun startSample() {
+        if (sampling || startingSample) return
         startingSample = true
         classroomRevision++
         classroomJob?.cancel()
@@ -1483,9 +1546,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             try {
                 val d = io { sampleData() }
                 val today = java.time.LocalDate.now().toString()
-                val (ahead, names) = io { sampleLessons(today, 2u) to sampleTimetableSubjects(today) }
+                val (ahead, names) = io { sampleLessons(today, LESSON_DAYS) to sampleTimetableSubjects(today) }
                 val before = state.value
-                real = before.copy(incoming = null, classroomBusy = false, loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
+                real = before.copy(incoming = null, classroomBusy = false, loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false)
                 realBack = back.toList()
                 back.clear()
                 samples = d
@@ -1496,7 +1559,6 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     agenda = d.deadlines, inbox = Inbox(d.notices), exams = d.exams, news = d.news, subjects = d.subjects,
                     portal = d.portal, lessonsAhead = ahead, termSubjects = names, todaySubjects = names,
                 )
-                then()
             } finally {
                 startingSample = false
             }
@@ -1509,69 +1571,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         listOf(newsJob, newsMoreJob, searchJob, calendarJob).forEach { it?.cancel() }
         real = null
         samples = null
-        tourSample = false
-        missing.clear()
         back.clear()
         back.addAll(realBack)
-        state.value = before.copy(navDepth = back.size, tourMissing = emptySet())
+        state.value = before.copy(navDepth = back.size)
         if (before.studies?.ready == true) viewModelScope.launch { readClassroom() }
-    }
-
-    private fun showStep(step: Int) {
-        val settings = TOUR[step].settings
-        if (settings != (state.value.screen == Screen.Settings)) {
-            back.clear()
-            state.update { it.copy(screen = Screen.Home, navDepth = 0) }
-            if (settings) go(Screen.Settings)
-        }
-        state.update { it.copy(tour = step, tourMissing = missing.toSet(), query = null) }
-    }
-
-    /** Starts the tour. Before the first setup there is nothing to show, so it runs on the sample data. */
-    fun startTour() {
-        app.introSeen = true
-        missing.clear()
-        state.update { it.copy(tourMissing = emptySet()) }
-        if (state.value.studies?.ready != true && !sampling) {
-            tourSample = true
-            startSample { showStep(0) }
-        } else {
-            showStep(0)
-        }
-    }
-
-    fun tourNext() {
-        tourMove(state.value.tour ?: return, 1)
-    }
-
-    fun tourPrev() {
-        tourMove(state.value.tour ?: return, -1)
-    }
-
-    /** The highlighted element is not on this screen: skip its step. */
-    fun tourMissing(step: Int) {
-        if (state.value.tour != step) return
-        missing.add(step)
-        state.update { it.copy(tourMissing = missing.toSet()) }
-        tourMove(step, 1)
-    }
-
-    private fun tourMove(from: Int, dir: Int) {
-        val next = nextTourStep(from, dir, TOUR.size, missing)
-        if (next == null) endTour() else showStep(next)
-    }
-
-    fun endTour() {
-        if (state.value.tour == null) return
-        TourBounds.current = null
-        missing.clear()
-        state.update { it.copy(tour = null, tourMissing = emptySet()) }
-        back.clear()
-        state.update { it.copy(screen = Screen.Home, navDepth = 0) }
-        if (tourSample) {
-            exitSample()
-            if (state.value.studies?.ready != true) state.update { it.copy(screen = Screen.Setup, navDepth = 0) }
-        }
     }
 
     // Timetable
@@ -1581,7 +1584,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (sampling) return
         val gen = sessionGen
         val (info, ahead, names) = io {
-            Triple(portalInfo(), lessons(from.toString(), 2u), timetableSubjects(from.toString()))
+            Triple(portalInfo(), lessons(from.toString(), LESSON_DAYS), timetableSubjects(from.toString()))
         }
         if (gen != sessionGen || sampling) return
         state.update {
@@ -1590,10 +1593,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    fun openWeek() {
-        val today = java.time.LocalDate.now()
+    fun openWeek(day: java.time.LocalDate = java.time.LocalDate.now()) {
         go(Screen.Week)
-        showCalendar(today)
+        showCalendar(day)
     }
 
     private var calendarJob: Job? = null
@@ -1731,7 +1733,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     // Notification settings
 
-    private fun loadAlerts() = viewModelScope.launch {
+    fun loadAlerts() = viewModelScope.launch {
         alertLock.lock()
         try {
             val s = io { alertSettings() }
@@ -1822,7 +1824,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.update { it.copy(pdfLoading = true) }
         try {
             val path = io { schoolPdf(curriculum) }
-            if (gen == sessionGen && state.value.screen == Screen.Home && state.value.tab == (if (curriculum) Tab.SUBJECTS else Tab.EXAMS)) open(path)
+            val here = if (curriculum) state.value.screen == Screen.Home && state.value.tab == Tab.SUBJECTS else state.value.screen == Screen.Exams
+            if (gen == sessionGen && here) open(path)
         } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
         finally { if (gen == sessionGen) state.update { it.copy(pdfLoading = false) } }
     }

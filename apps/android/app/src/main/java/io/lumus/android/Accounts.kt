@@ -34,7 +34,7 @@ fun AccountsEntryRow(model: LumusModel) {
     var rows by remember { mutableStateOf<List<DownloadedSubject>>(emptyList()) }
     LaunchedEffect(Unit) { rows = withContext(Dispatchers.IO) { downloadedSubjects() } }
     GroupRow(
-        "Tài khoản và dữ liệu",
+        "Dữ liệu trên máy",
         accountsSummary(rows),
         onClick = { model.go(Screen.Accounts) },
         leading = { Icon(icon("user"), null) },
@@ -42,7 +42,7 @@ fun AccountsEntryRow(model: LumusModel) {
     )
 }
 
-/** Settings → "Tài khoản và dữ liệu", matching the desktop's accounts page. */
+/** Settings → "Dữ liệu trên máy", matching the desktop's accounts page. */
 @Composable
 fun AccountsScreen(modifier: Modifier, model: LumusModel) {
     val scope = rememberCoroutineScope()

@@ -13,7 +13,7 @@ import uniffi.lumus_core.DeadlineStatus
 class AgendaTest {
     @Test
     fun noticeLabelsKeepTitlesAndSeparateSites() {
-        assertEquals("Diễn đàn · FIT" to "Seminar, nhóm 2",
+        assertEquals("Diễn đàn, FIT" to "Seminar, nhóm 2",
             noticeHeading("Bài mới trên diễn đàn", "FIT, Seminar, nhóm 2\nMôn học"))
         assertEquals("Nhắc hạn nộp" to "Lab, bài 1",
             noticeHeading("Sắp đến hạn", "Lab, bài 1\nMôn học"))
@@ -105,9 +105,10 @@ class AgendaTest {
             item(9, now + 1, DeadlineStatus.SUBMITTED),
         )
         val s = sections(list, now, zone)
-        assertEquals(listOf("Hôm nay", "Ngày mai", "Thứ Hai"), s.map { it.title })
-        assertEquals("21/12", shortDate(s[2].date))
-        assertEquals(listOf(9uL, 2uL, 1uL, 6uL), s.flatMap { it.items }.map { it.id })
+        // Unsubmitted overdue work comes first; submitted overdue work is gone.
+        assertEquals(listOf(5uL, 3uL, 8uL, 7uL, 9uL, 2uL, 1uL, 6uL), s.flatMap { it.items }.map { it.id })
+        assertEquals(listOf("Hôm nay", "Ngày mai", "Thứ Hai"), s.takeLast(3).map { it.title })
+        assertEquals("21/12", shortDate(s.last().date))
         assertEquals("Thứ Năm, 17/12 lúc 23:00", dueText(at(17, 23), zone))
     }
 
@@ -170,12 +171,13 @@ class AgendaTest {
         val due = at(18, 12)
         val rows = listOf(item(1, due), item(2, due, site = "hcmus"), item(3, due, site = PERSONAL))
         assertEquals(3, byCourse(rows).size)
-        assertTrue(sections(rows, due, zone).isEmpty())
+        assertEquals(3, sections(rows, due, zone).flatMap { it.items }.size)
     }
     @Test fun restoreTabSafely() {
         assertEquals(Tab.TODAY, restoredTab("removed"))
         assertEquals(Tab.TODAY, restoredTab(null))
-        assertEquals(Tab.EXAMS, restoredTab("EXAMS"))
+        assertEquals(Tab.CALENDAR, restoredTab("EXAMS"))
+        assertEquals(Tab.SUBJECTS, restoredTab("SUBJECTS"))
     }
     @Test fun progressBelongsToOneFile() {
         assertNull(progressFor("b", "a", 5uL, 10uL))

@@ -3,6 +3,7 @@ package io.lumus.android
 import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +39,7 @@ fun notificationBlock(sample: Boolean, enabled: Boolean, appAllowed: Boolean, ch
 
 /** Looks again on every resume, so it goes away once the student allows notifications. */
 @Composable
-fun BlockedNotificationsWarning(ui: UiState, modifier: Modifier = Modifier) {
+fun rememberNotificationBlock(ui: UiState): NotificationBlock? {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var block by remember { mutableStateOf<NotificationBlock?>(null) }
@@ -58,8 +59,18 @@ fun BlockedNotificationsWarning(ui: UiState, modifier: Modifier = Modifier) {
             )
         }
     }
-    val blocked = block ?: return
-    Column(modifier.padding(vertical = 8.dp)) {
+    return block
+}
+
+@Composable
+fun BlockedNotificationsWarning(ui: UiState, modifier: Modifier = Modifier) {
+    rememberNotificationBlock(ui)?.let { NotificationBlockWarning(it, modifier) }
+}
+
+@Composable
+fun NotificationBlockWarning(blocked: NotificationBlock, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Column(modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             if (blocked == NotificationBlock.APP) {
                 "Máy đang chặn thông báo của Lumus nên bạn sẽ không nhận được nhắc hạn."
