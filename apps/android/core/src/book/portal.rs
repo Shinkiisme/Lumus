@@ -230,7 +230,7 @@ mod tests {
         let now = chrono::Local::now().naive_local();
         let data = super::Data::preview(now);
         let names = super::subjects_for_classes(&data.classes, &now.date().to_string());
-        assert_eq!(names.len(), 4);
+        assert_eq!(names.len(), 7);
         assert!(names.windows(2).all(|w| w[0] < w[1]));
     }
 }

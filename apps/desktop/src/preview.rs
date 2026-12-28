@@ -46,12 +46,15 @@ pub fn pinned() -> Vec<crate::reminders::Notice> {
     ));
     list
 }
-pub const COURSES: [&str; 5] = [
+pub const COURSES: [&str; 8] = [
     "Lập trình nâng cao",
     "Cơ sở dữ liệu",
     "Mạng máy tính",
     "Trí tuệ nhân tạo",
     "Hệ điều hành",
+    "Kỹ năng mềm",
+    "Cấu trúc dữ liệu",
+    "Toán rời rạc",
 ];
 pub fn items() -> Vec<Item> {
     let mut items = vec![];

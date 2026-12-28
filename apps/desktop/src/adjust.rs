@@ -1001,7 +1001,7 @@ pub(super) fn preview(data: &portal::Data, now: NaiveDateTime) -> Vec<Adjust> {
             State::Applied,
         ));
     }
-    if let Some(c) = data.classes.iter().find(|c| !c.on(today)) {
+    if let Some(c) = data.classes.iter().rfind(|c| c.on(today)) {
         let date = today + chrono::Days::new(2);
         list.push(sample(
             c,
@@ -1758,7 +1758,7 @@ mod tests {
             (
                 at,
                 "Bài mới trên diễn đàn".to_owned(),
-                "Nghỉ học\nCơ sở dữ liệu - 24TN · Thầy A".to_owned(),
+                "Nghỉ học\nMạng máy tính - 24TN · Thầy A".to_owned(),
                 link.to_owned(),
                 format!("Lớp nghỉ học ngày {}.", monday.format("%d/%m/%Y")).into(),
             )
