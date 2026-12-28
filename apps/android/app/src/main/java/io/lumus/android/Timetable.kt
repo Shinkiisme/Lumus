@@ -394,7 +394,7 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text(if (ctda) "Portal CTĐA · CNTT" else "Portal HCMUS") },
+                title = { Text(if (ctda) "Portal CTĐA khoa CNTT" else "Portal HCMUS") },
                 navigationIcon = { IconButton(onClick = model::closePortal) { Icon(icon("close"), "Huỷ đăng nhập") } },
             )
         },

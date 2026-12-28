@@ -206,7 +206,7 @@ internal fun noticeHeading(kind: String, body: String): Pair<String, String> {
     val label = when (kind) {
         "Sắp đến hạn" -> "Nhắc hạn nộp"
         "Bài mới trên diễn đàn" -> "Diễn đàn"
-        "Bài diễn đàn đã chỉnh sửa" -> "Diễn đàn · Đã sửa"
+        "Bài diễn đàn đã chỉnh sửa" -> "Diễn đàn, đã sửa"
         else -> kind
     }
     return (if (source == null) label else "$label, $source") to
