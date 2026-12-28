@@ -399,8 +399,11 @@ impl App {
             .lessons_on(day)
             .into_iter()
             .map(|l| {
-                let room = portal::place(l.room);
-                let note = l.note.filter(|_| !l.off).unwrap_or("");
+                let room = portal::room_words(l.room);
+                let note = match l.note.filter(|_| !l.off).unwrap_or("") {
+                    "Đổi phòng" => "Đã đổi phòng",
+                    note => note,
+                };
                 let detail = [note, room.as_str()]
                     .into_iter()
                     .filter(|s| !s.is_empty())

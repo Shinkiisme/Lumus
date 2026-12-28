@@ -236,11 +236,13 @@ pub(super) fn checklist(p: Colors, lines: Vec<String>) -> Option<El<'static>> {
         items = items.push(label(s, 14, p.ink));
     }
     Some(
-        container(items)
-            .padding(12)
-            .width(Fill)
-            .style(move |_| panel(p.next, 10))
-            .into(),
+        column![
+            super::line(p.line),
+            items.padding([12, 0]),
+            super::line(p.line)
+        ]
+        .width(Fill)
+        .into(),
     )
 }
 

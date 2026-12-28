@@ -529,6 +529,20 @@ pub(super) fn place(room: &str) -> String {
     };
     format!("{name} ({campus})")
 }
+// A room as a sentence names it: "phòng E203".
+pub(super) fn room_words(room: &str) -> String {
+    let name = place(room);
+    let lower = name.to_lowercase();
+    if name.is_empty()
+        || ["phòng", "trực tuyến", "online", "hội trường"]
+            .iter()
+            .any(|w| lower.starts_with(w))
+    {
+        name
+    } else {
+        format!("phòng {name}")
+    }
+}
 pub(super) fn hours(room: &str, first: u32, last: u32) -> Option<(NaiveTime, NaiveTime)> {
     let table: &[(u32, u32)] = if room.to_ascii_lowercase().starts_with("cs1") {
         &NVC
@@ -862,6 +876,9 @@ mod tests {
         assert_eq!(place("cs2:E203"), "E203 (LT)");
         assert_eq!(place("E202"), "E202");
         assert_eq!(place(""), "");
+        assert_eq!(room_words("cs2:E203"), "phòng E203 (LT)");
+        assert_eq!(room_words("Phòng máy 1"), "Phòng máy 1");
+        assert_eq!(room_words(""), "");
         assert_eq!(Exam::term_key("26-27/1"), "2627-1");
     }
 }

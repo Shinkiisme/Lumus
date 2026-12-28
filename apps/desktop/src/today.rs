@@ -64,10 +64,24 @@ fn lessons_over(mut ends: impl Iterator<Item = NaiveDateTime>, now: NaiveDateTim
     ends.all(|end| end <= now)
 }
 
-// Monday to Sunday around a day.
-pub(super) fn week_of(day: NaiveDate) -> [NaiveDate; 7] {
-    let monday = day - chrono::Days::new(day.weekday().num_days_from_monday().into());
-    std::array::from_fn(|n| monday + chrono::Days::new(n as u64))
+// The seven days from today that hold the chosen one, so the strip looks ahead.
+pub(super) fn week_of(today: NaiveDate, chosen: NaiveDate) -> [NaiveDate; 7] {
+    let weeks = (chosen - today).num_days().div_euclid(7);
+    let first = today + chrono::Duration::weeks(weeks);
+    std::array::from_fn(|n| first + chrono::Days::new(n as u64))
+}
+
+// Cuts long text at a word and marks the cut.
+pub(super) fn shorten(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_owned();
+    }
+    let cut: String = s.chars().take(max.saturating_sub(1)).collect();
+    let end = cut
+        .rfind(' ')
+        .filter(|&n| n > cut.len() / 2)
+        .unwrap_or(cut.len());
+    format!("{}…", cut[..end].trim_end_matches([' ', ',', ':']))
 }
 
 impl App {
@@ -84,7 +98,7 @@ impl App {
     fn week_strip(&self, p: Colors, chosen: NaiveDate) -> El<'static> {
         let today = self.now.date();
         let mut strip = Row::new().width(Fill);
-        for (n, day) in week_of(chosen).into_iter().enumerate() {
+        for day in week_of(today, chosen) {
             let due: Vec<_> = self
                 .open_work()
                 .filter(|i| study_day(i.due) == day)
@@ -108,7 +122,8 @@ impl App {
             let lead = on || day == today;
             let cell = column![
                 label(
-                    ["T2", "T3", "T4", "T5", "T6", "T7", "CN"][n],
+                    ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+                        [day.weekday().num_days_from_monday() as usize],
                     13,
                     if lead { p.blue } else { p.muted }
                 )
@@ -170,6 +185,11 @@ impl App {
         if !is_today {
             head = head.push(p.text_action(label("Về hôm nay", 14, p.blue), Msg::TodayDay(None)));
         }
+        for (symbol, hint, step) in [("left", "7 ngày trước", -7), ("right", "7 ngày sau", 7)]
+        {
+            let to = day + chrono::Duration::days(step);
+            head = head.push(p.tip(p.small_square(symbol, Msg::TodayDay(Some(to))), hint));
+        }
         head = head.push(
             p.text_action(
                 row![
@@ -224,21 +244,26 @@ impl App {
         } else {
             vec![]
         };
-        // A change waiting for an answer stands above the day.
-        for &(n, a) in changes
-            .iter()
-            .filter(|c| c.1.state == adjust::State::Pending)
-        {
+        // Changes to answer, and applied ones that no lesson today shows, stand above the day
+        // as one line each.
+        let lessons = self.lessons_on(today);
+        let above: Vec<_> = changes
+            .into_iter()
+            .filter(|(_, a)| !lessons.iter().any(|l| a.on_lesson(today, l)))
+            .collect();
+        for &(n, a) in &above {
             left = left
                 .push(self.change_row(colors.fade(next_alpha()), n, a))
-                .push(line(p.line))
-                .push(space().height(16));
+                .push(line(p.line));
+        }
+        if !above.is_empty() {
+            left = left.push(space().height(20));
         }
 
         if let Some(i) = main {
             left = left.push(self.focal_block(colors.fade(next_alpha()), i));
         } else if !connected {
-            left = left.push(self.no_data(p));
+            left = left.push(self.no_data(p)).push(space().height(24));
         } else if due.is_empty() {
             left = left.push(label(
                 if is_today {
@@ -293,15 +318,6 @@ impl App {
         {
             left = left.push(line(p.line)).push(self.lesson_detail(p, day, &l));
         }
-        for &(n, a) in changes
-            .iter()
-            .filter(|c| c.1.state != adjust::State::Pending)
-        {
-            left = left
-                .push(line(p.line))
-                .push(self.change_row(colors.fade(next_alpha()), n, a));
-        }
-
         if is_today {
             let next_day = today + chrono::Days::new(1);
             let lessons = self
@@ -374,7 +390,7 @@ impl App {
                     } else {
                         l.name.to_owned()
                     };
-                    let room = portal::place(l.room);
+                    let room = portal::room_words(l.room);
                     let mut words = column![label(name, 14, if l.off { p.muted } else { p.ink })];
                     if !room.is_empty() && !l.off {
                         words = words.push(label(room, 13, p.muted));
@@ -540,13 +556,14 @@ impl App {
             about.insert(1, how.to_owned());
         }
         let tone = self.due_tone(p, i);
-        let size = if self.width - self.side_width() < 620. {
-            24
-        } else {
-            30
-        };
+        let small = self.width - self.side_width() < 620.;
+        let long = i.title.chars().count() > 45;
+        let size = if small || long { 24 } else { 30 };
+        // Two lines at most; the detail has the whole name.
+        let room = self.width - self.side_width() - 2. * self.gutter() - self.ruler_width() - 40.;
+        let title = shorten(&i.title, (room / (size as f32 * 0.56) * 1.9) as usize);
         let mut block = column![
-            label(i.title.as_str(), size, p.ink).font(BOLD),
+            label(title, size, p.ink).font(BOLD),
             label(due::due_line(i, self.now), 16, tone).font(BOLD),
             label(about.join(", "), 14, p.muted),
         ]
@@ -607,67 +624,90 @@ impl App {
         .into()
     }
 
-    // A change read from a school notice: what it does, the sentence it came from, and the
-    // answer or the way back.
+    // A change read from a school notice on one line; opening it shows the sentence it came
+    // from.
     fn change_row<'a>(&self, p: Colors, n: usize, a: &'a adjust::Adjust) -> El<'a> {
-        let pending = a.state == adjust::State::Pending;
+        let open = self.change_open.as_deref() == Some(a.id.as_str());
+        let mut words = a.summary();
+        if let Some(first) = words.chars().next() {
+            words.replace_range(..first.len_utf8(), &first.to_lowercase().to_string());
+        }
+        let toggle = (!open).then(|| a.id.clone());
+        let head = row![
+            due::flat_row(
+                p,
+                label(format!("{} {words}", a.name), 14, p.ink),
+                Msg::ChangeOpen(toggle),
+                false,
+            )
+            .padding([8, 0]),
+            self.change_actions(p, n, a),
+        ]
+        .spacing(8)
+        .align_y(Center);
+        let mut block = column![head];
+        if open {
+            block = block.push(self.change_source(p, a)).push(space().height(8));
+        }
+        block.into()
+    }
+
+    fn change_actions(&self, p: Colors, n: usize, a: &adjust::Adjust) -> El<'static> {
         let act = |name: &'static str, ink: Color, action: adjust::Action| {
             p.text_action(label(name, 14, ink).font(BOLD), Msg::Adjust(action))
-                .padding([6, 10])
+                .padding([6, 8])
         };
-        let mut actions = Row::new().spacing(4).align_y(Center);
-        if !pending {
-            actions = actions
-                .push(act("Đã hiểu", p.blue, adjust::Action::Acknowledge(n)))
-                .push(act("Hoàn tác", p.muted, adjust::Action::Dismiss(n)));
+        let skip = act("Bỏ qua", p.muted, adjust::Action::Dismiss(n));
+        if a.state != adjust::State::Pending {
+            row![
+                act("Đã hiểu", p.blue, adjust::Action::Acknowledge(n)),
+                act("Hoàn tác", p.muted, adjust::Action::Dismiss(n))
+            ]
         } else if a.missing_time() {
-            actions = actions
-                .push(label("Thiếu giờ cụ thể, xem bài gốc", 13, p.muted))
-                .push(act("Bỏ qua", p.muted, adjust::Action::Dismiss(n)));
+            row![skip]
         } else {
-            actions = actions
-                .push(act("Áp dụng", p.blue, adjust::Action::Accept(n)))
-                .push(act("Bỏ qua", p.muted, adjust::Action::Dismiss(n)));
+            row![act("Áp dụng", p.blue, adjust::Action::Accept(n)), skip]
+        }
+        .spacing(4)
+        .into()
+    }
+
+    // The sentence the change came from, and where to read it.
+    fn change_source<'a>(&self, p: Colors, a: &'a adjust::Adjust) -> El<'a> {
+        let mut block = Column::new().spacing(4);
+        if a.missing_time() {
+            block = block.push(label("Thiếu giờ cụ thể, xem bài gốc.", 13, p.muted));
+        }
+        if !a.quote.is_empty() {
+            block = block.push(label(format!("“{}”", a.quote), 13, p.muted));
         }
         if !a.link.is_empty() {
-            actions = actions.push(
+            block = block.push(
                 p.text_action(
-                    row![label("Bài gốc", 14, p.muted), icon("open", 13, p.muted)]
+                    row![label("Bài gốc", 13, p.blue), icon("open", 13, p.blue)]
                         .spacing(5)
                         .align_y(Center),
                     Msg::Open(a.link.clone()),
-                ),
+                )
+                .padding([4, 0]),
             );
         }
-        let state = if pending {
-            "Cần xác nhận"
-        } else if a.auto {
-            "Đã tự cập nhật"
-        } else {
-            "Đã áp dụng"
-        };
-        let mut words = column![
-            label(state, 13, if pending { p.due } else { p.muted }).font(BOLD),
-            label(&a.name, 15, p.ink).font(BOLD),
-            label(a.summary(), 14, p.ink),
-        ]
-        .spacing(2)
-        .width(Fill);
-        if !a.quote.is_empty() {
-            words = words.push(label(format!("“{}”", a.quote), 13, p.muted));
-        }
-        words
-            .push(space().height(4))
-            .push(actions.wrap())
-            .padding([12, 0])
-            .into()
+        block.into()
     }
 
-    fn lesson_detail<'a>(&self, p: Colors, day: NaiveDate, l: &adjust::Lesson<'a>) -> El<'a> {
-        let room = portal::place(l.room);
+    pub(super) fn lesson_detail<'a>(
+        &'a self,
+        p: Colors,
+        day: NaiveDate,
+        l: &adjust::Lesson<'_>,
+    ) -> El<'a> {
+        let room = portal::room_words(l.room);
         let about = [
             format!("{} đến {}", l.start.format("%H:%M"), l.end.format("%H:%M")),
-            l.note.unwrap_or("").to_owned(),
+            match l.note.unwrap_or("") {
+                "Đổi phòng" => "Đã đổi phòng".to_owned(),
+                note => note.to_owned(),
+            },
             room,
             lesson_kind(l.kind).to_owned(),
             l.group.to_owned(),
@@ -678,7 +718,7 @@ impl App {
         .join(", ");
         let mut block = column![
             row![
-                label(l.name, 15, p.ink).font(BOLD).width(Fill),
+                label(l.name.to_owned(), 15, p.ink).font(BOLD).width(Fill),
                 p.tip(p.small_square("close", Msg::LessonOpen(None)), "Đóng")
             ]
             .align_y(Center),
@@ -693,6 +733,15 @@ impl App {
                 )
                 .padding([6, 0]),
             );
+        }
+        for (n, a) in self.changes_to_show() {
+            if a.on_lesson(day, l) {
+                block = block
+                    .push(space().height(8))
+                    .push(label(a.summary(), 14, p.ink))
+                    .push(self.change_source(p, a))
+                    .push(self.change_actions(p, n, a));
+            }
         }
         block.padding([12, 0]).into()
     }
@@ -863,11 +912,13 @@ mod tests {
     }
 
     #[test]
-    fn the_week_strip_runs_from_monday_around_the_chosen_day() {
+    fn the_week_strip_looks_ahead_from_today() {
         let day = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
-        let week = week_of(day(12, 13));
-        assert_eq!((week[0], week[6]), (day(12, 7), day(12, 13)));
-        assert_eq!(week_of(day(12, 28))[0], day(12, 28));
+        let week = week_of(day(12, 13), day(12, 13));
+        assert_eq!((week[0], week[6]), (day(12, 13), day(12, 19)));
+        assert_eq!(week_of(day(12, 13), day(12, 19))[0], day(12, 13));
+        assert_eq!(week_of(day(12, 13), day(12, 20))[0], day(12, 20));
+        assert_eq!(week_of(day(12, 13), day(12, 12))[0], day(12, 6));
     }
 
     #[test]
@@ -877,6 +928,16 @@ mod tests {
         assert!(lessons_over([].into_iter(), now));
         assert!(lessons_over([at(9), at(13)].into_iter(), now));
         assert!(!lessons_over([at(9), at(15)].into_iter(), now));
+    }
+
+    #[test]
+    fn long_names_are_cut_at_a_word() {
+        assert_eq!(shorten("Cây tìm kiếm", 20), "Cây tìm kiếm");
+        assert_eq!(
+            shorten("Cây tìm kiếm nhị phân cân bằng", 16),
+            "Cây tìm kiếm…"
+        );
+        assert_eq!(shorten("Abcdefghijklmnop", 8), "Abcdefg…");
     }
 
     #[test]

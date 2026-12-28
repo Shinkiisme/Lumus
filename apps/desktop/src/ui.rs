@@ -194,6 +194,8 @@ enum Msg {
     SearchSubmit,
     // Hôm nay shows another day of the week; None is today.
     TodayDay(Option<NaiveDate>),
+    // The schedule change opened to read its source.
+    ChangeOpen(Option<String>),
     LessonOpen(Option<String>),
     // The work shown beside the Deadline list.
     Select(Option<(Site, u64)>),
@@ -330,6 +332,7 @@ struct App {
     lesson_open: Option<String>,
     picked: Option<Option<(Site, u64)>>,
     filter_open: bool,
+    change_open: Option<String>,
     group: Group,
     exams: exams::State,
     school: [school::State; 3],
@@ -1101,6 +1104,7 @@ impl App {
             lesson_open: None,
             picked: None,
             filter_open: false,
+            change_open: None,
             group,
             news: news::State::new(preview),
             subjects: subjects::State::default(),
@@ -1885,6 +1889,7 @@ impl App {
                 return self.check_page();
             }
             Msg::Filter(status) => {
+                self.filter_open = false;
                 self.filter = if self.filter == Some(status) {
                     None
                 } else {
@@ -2490,6 +2495,10 @@ impl App {
                 self.lesson_open = None;
                 self.reset_scroll_fades();
             }
+            Msg::ChangeOpen(id) => {
+                self.change_open = id;
+                return Task::none();
+            }
             Msg::LessonOpen(key) => {
                 self.lesson_open = key.filter(|k| self.lesson_open.as_ref() != Some(k));
                 return Task::none();
@@ -2707,7 +2716,7 @@ impl App {
                 // TextInput unfocuses itself on Escape.
                 return widget::operation::focus("search");
             }
-            Msg::Escape if self.filter_open && self.split() => {
+            Msg::Escape if self.filter_open => {
                 self.filter_open = false;
                 return Task::none();
             }
@@ -2942,6 +2951,7 @@ impl App {
                 }
             }
             Msg::Group(group) => {
+                self.filter_open = false;
                 self.group = group;
                 self.reset_scroll_fades();
                 self.save_setting(
@@ -3699,7 +3709,7 @@ fn edge_gradient(paper: Color, strength: f32, top: bool) -> iced::gradient::Line
 }
 // Fades the page into its background where more waits off-screen, above or below.
 fn scroll_fades<'a>(paper: Color, above: f32, below: f32) -> El<'a> {
-    const HEIGHT: f32 = 48.;
+    const HEIGHT: f32 = 20.;
     let top_strength = (above / HEIGHT).clamp(0., 1.);
     let bottom_strength = (below / HEIGHT).clamp(0., 1.);
     let top_veil = edge_gradient(paper, top_strength, true);
@@ -4169,7 +4179,7 @@ fn hidden_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> 
 // Put the gradient inside the scroller. Iced supplies the visible rectangle in
 // content coordinates, including after resizes and programmatic scrolling.
 fn vertical_scroll<'a>(p: Colors, content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
-    scroll_with_fade(p.paper, 48., content)
+    scroll_with_fade(p.paper, 20., content)
 }
 
 fn scroll_with_fade<'a>(
@@ -4249,7 +4259,11 @@ fn top() -> Task<Msg> {
 }
 impl App {
     fn book_top(&self) -> f32 {
-        if self.width < 940. { 12. } else { 28. }
+        if self.width < 940. { 16. } else { 24. }
+    }
+    // The space beside every page, so titles start at the same place on all of them.
+    fn gutter(&self) -> f32 {
+        if self.width < 940. { 24. } else { 32. }
     }
     fn pad(&self) -> u16 {
         if self.width < 1024. {
@@ -4459,7 +4473,7 @@ impl App {
         };
 
         let scroll = |content, id| {
-            let content = container(content).center_x(Fill).padding(
+            let content = container(content).width(Fill).padding(
                 iced::Padding::new(0.)
                     // Slide vertically so titles keep their final line breaks.
                     .top(
@@ -4470,8 +4484,7 @@ impl App {
                                 0.
                             },
                     )
-                    .bottom(if settings { 16 } else { 48 })
-                    .right(12),
+                    .bottom(if settings { 16 } else { 48 }),
             );
             let pane = if id == "book" {
                 hidden_scroll(content)
@@ -4531,8 +4544,8 @@ impl App {
             self.due_split(p, t)
         } else {
             container(container(layout).max_width(BODY_MAX))
-                .center_x(Fill)
-                .padding([0, self.pad().saturating_sub(4)])
+                .width(Fill)
+                .padding([0., self.gutter()])
                 .into()
         };
         let side = self.sidebar(p);
@@ -4573,6 +4586,8 @@ impl App {
             self.sync_modal_view(faded, modal)
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             self.dialog(faded, i)
+        } else if let Some(menu) = self.filter_layer(p) {
+            return page.push(menu).into();
         } else if let Some(menu) = self.search_layer(p) {
             return page.push(menu).into();
         } else if self.chat_available() && self.insight.active() {
@@ -4905,6 +4920,7 @@ impl App {
                         .into()
                 };
                 p.btn(content, msg.clone(), p.next)
+                    .padding([10, 16])
                     .on_press_maybe((!locked).then_some(msg))
                     .into()
             })

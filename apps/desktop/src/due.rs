@@ -238,9 +238,6 @@ impl App {
         .spacing(4)
         .align_y(Center);
         let mut page = column![container(header).padding([0, 12])].width(Fill);
-        if self.filter_open {
-            page = page.push(self.filter_menu(p));
-        }
         // What is narrowing the list, each removable.
         let mut active = Row::new().spacing(4);
         let chip = |words: String, msg: Msg| {
@@ -418,6 +415,33 @@ impl App {
         }
     }
 
+    // The filter opens over the list, so nothing under it moves; a click outside closes it.
+    pub(super) fn filter_layer(&self, p: Colors) -> Option<El<'_>> {
+        if !(self.filter_open && self.section == ASSIGNMENTS && self.page == Page::Agenda) {
+            return None;
+        }
+        const WIDTH: f32 = 232.;
+        let left = if self.split() {
+            self.side_width() + LIST - WIDTH - 12.
+        } else {
+            self.width - WIDTH - self.gutter()
+        };
+        let outside =
+            widget::mouse_area(space().width(Fill).height(Fill)).on_press(Msg::FilterMenu);
+        let menu = container(self.filter_menu(p))
+            .padding(6)
+            .width(WIDTH)
+            .style(move |_| panel(p.paper, 8).border(border::rounded(8).width(1).color(p.line)));
+        Some(
+            stack![
+                outside,
+                container(widget::opaque(menu))
+                    .padding(padding::top(self.book_top() + 40.).left(left.max(0.)))
+            ]
+            .into(),
+        )
+    }
+
     fn filter_menu(&self, p: Colors) -> El<'_> {
         let query = self.assignment_query();
         let found: Vec<_> = self
@@ -425,21 +449,22 @@ impl App {
             .iter()
             .filter(|i| self.day.is_none_or(|d| i.due.date() == d) && self.matches(i, &query))
             .collect();
-        let choice = |words: String, on: bool, msg: Msg| {
+        let choice = |words: &'static str, count: Option<usize>, on: bool, msg: Msg| {
             p.btn(
                 row![
+                    container(on.then(|| icon("tick", 14, p.blue))).width(14),
                     label(words, 14, p.ink).width(Fill),
-                    on.then(|| icon("tick", 14, p.blue))
+                    count.map(|n| label(n.to_string(), 13, p.muted))
                 ]
                 .spacing(8)
                 .align_y(Center),
                 msg,
                 CLEAR,
             )
-            .padding([6, 12])
+            .padding([6, 8])
             .width(Fill)
         };
-        let mut list = column![line(p.line), space().height(4)].spacing(0);
+        let mut list = Column::new();
         for status in [
             Status::Open,
             Status::Draft,
@@ -453,7 +478,8 @@ impl App {
             let on = self.filter == Some(status);
             if count > 0 || on {
                 list = list.push(choice(
-                    format!("{} ({count})", self.status_name(status)),
+                    self.status_name(status),
+                    Some(count),
                     on,
                     Msg::Filter(status),
                 ));
@@ -461,19 +487,18 @@ impl App {
         }
         let by_course = self.group == Group::Course;
         list = list
-            .push(container(line(p.line)).padding([4, 12]))
+            .push(container(line(p.line)).padding([4, 0]))
             .push(choice(
-                "Nhóm theo môn".into(),
+                "Nhóm theo môn",
+                None,
                 by_course,
                 Msg::Group(if by_course {
                     Group::Date
                 } else {
                     Group::Course
                 }),
-            ))
-            .push(space().height(4))
-            .push(line(p.line));
-        container(list).padding(padding::top(8)).into()
+            ));
+        list.into()
     }
 
     fn due_row<'a>(&'a self, p: Colors, i: &'a Item, selected: bool) -> El<'a> {
@@ -525,7 +550,6 @@ impl App {
     }
 
     fn due_detail<'a>(&'a self, p: Colors, i: &'a Item) -> Column<'a, Msg> {
-        let done = i.status == Status::Submitted;
         let state = self.classroom.status(i).unwrap_or(task_label(i).1);
         let mut about = vec![if i.course.is_empty() {
             i.site.name.to_owned()
@@ -590,15 +614,6 @@ impl App {
                     body.push(flat_row(p, content, Msg::Open(url.clone()), false).padding([8, 0]));
             }
         }
-        if !done && i.site != agenda::PERSONAL {
-            body = body.push(space().height(20)).push(
-                p.text_action(
-                    label("Đánh dấu đã nộp trong Lumus", 13, p.muted),
-                    Msg::Complete(i.completion_key(), true),
-                )
-                .padding([6, 0]),
-            );
-        }
         body
     }
 
@@ -657,6 +672,12 @@ impl App {
             actions = actions.push(link("Xem đề", Msg::Detail(i.key())));
         } else if i.assignment() && !done && !i.page.is_empty() {
             actions = actions.push(link(site, Msg::Open(i.page.clone())));
+        }
+        if !brief && !done && i.site != agenda::PERSONAL {
+            actions = actions.push(link(
+                "Đánh dấu đã nộp trong Lumus",
+                Msg::Complete(i.completion_key(), true),
+            ));
         }
         actions.wrap().into()
     }

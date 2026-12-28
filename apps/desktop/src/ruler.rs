@@ -140,14 +140,14 @@ impl App {
                 .align_y(Center)
                 .into(),
                 Entry::Free(span) => {
-                    let dashes = column((0..6).map(|_| {
+                    let dashes = column((0..9).map(|_| {
                         container(space())
                             .width(1)
-                            .height(8)
+                            .height(4)
                             .style(move |_| panel(p.muted.scale_alpha(0.4), 0))
                             .into()
                     }))
-                    .spacing(5);
+                    .spacing(4);
                     // The line for now already names the time of a gap that is running.
                     let start: El<'a> = if Some(at) == now {
                         space().width(GUTTER).into()
@@ -156,7 +156,7 @@ impl App {
                     };
                     entry_row(
                         start,
-                        row![dashes, label(free_words(span), 14, p.ink).font(BOLD)]
+                        row![dashes, label(free_words(span), 14, p.ink)]
                             .spacing(14)
                             .align_y(Center)
                             .into(),
@@ -167,6 +167,8 @@ impl App {
                     let name = planner::short_name(&b.title);
                     let name = if b.kind == Kind::Off {
                         format!("Nghỉ: {name}")
+                    } else if b.detail.starts_with("Đã đổi phòng") {
+                        format!("{name}, đã đổi phòng")
                     } else {
                         name.to_owned()
                     };
@@ -192,7 +194,14 @@ impl App {
                     } else {
                         p.ink
                     };
-                    let words = label(format!("Hạn {}", i.title), 14, p.ink);
+                    // One line; the detail has the whole name.
+                    let room = (self.ruler_width() - GUTTER - 14.) / 7.4;
+                    let words = label(
+                        today::shorten(&format!("Hạn {}", i.title), room as usize),
+                        14,
+                        p.ink,
+                    )
+                    .wrapping(text::Wrapping::None);
                     entry_row(
                         time(at, ink),
                         due::flat_row(p, words, Msg::Detail(i.key()), false)

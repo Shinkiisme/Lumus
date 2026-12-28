@@ -374,9 +374,12 @@ impl App {
                 && self.picker.is_none()
                 && !self.guide.visible()
                 && self.reading.is_none()
-                && ticket.as_ref().map_or(self.detail == Some(key), |t| {
-                    !self.preview && self.detail.is_none() && t.valid()
-                })
+                // From the dialog, or from a page with no other work open.
+                && ticket
+                    .as_ref()
+                    .map_or(self.detail.is_none_or(|open| open == key), |t| {
+                        !self.preview && self.detail.is_none() && t.valid()
+                    })
         }) else {
             if let Some(t) = ticket {
                 t.finish("blocked");
@@ -428,12 +431,6 @@ impl App {
     pub(super) fn submit_action(&mut self, a: Action) -> Task<Msg> {
         use Action::*;
         if let Start(key) = a {
-            // The form lives in the dialog, so starting from a page opens it first.
-            if self.detail != Some(key) {
-                let open = self.update(Msg::Detail(key));
-                let start = self.begin_submission(key, String::new(), vec![], None);
-                return Task::batch([open, start]);
-            }
             return self.begin_submission(key, String::new(), vec![], None);
         }
         let Some(f) = self.submission.as_mut() else {
