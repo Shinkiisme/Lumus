@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 pub(super) struct Run {
     dir: PathBuf,
+    scenes: Vec<&'static str>,
     scene: usize,
     ready: bool,
     pending: bool,
@@ -13,13 +14,19 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 48] = [
+const SCENES: &[&str] = &[
     "today",
     "today-dark",
     "today-running",
+    "today-running-dark",
+    "today-early",
+    "today-early-dark",
     "today-five",
+    "today-five-dark",
     "today-free",
+    "today-free-dark",
     "today-done",
+    "today-done-dark",
     "today-change",
     "today-change-dark",
     "today-nodata",
@@ -67,7 +74,14 @@ const SCENES: [&str; 48] = [
 impl Run {
     pub(super) fn from_env(preview: bool) -> Option<Self> {
         let dir = std::env::var_os("LUMUS_SHOTS")?;
-        preview.then(|| Self {
+        let selected = std::env::var("LUMUS_SHOT_SCENES").unwrap_or_default();
+        let scenes: Vec<_> = SCENES
+            .iter()
+            .copied()
+            .filter(|name| selected.is_empty() || selected.split(',').any(|s| s == *name))
+            .collect();
+        (preview && !scenes.is_empty()).then(|| Self {
+            scenes,
             dir: dir.into(),
             scene: 0,
             ready: false,
@@ -84,7 +98,7 @@ impl App {
         let Some(run) = self.shots.as_mut() else {
             return Task::none();
         };
-        if run.scene == SCENES.len() || (run.pending && taken.is_none()) {
+        if run.scene == run.scenes.len() || (run.pending && taken.is_none()) {
             return Task::none();
         }
         if run.warmup > 0 {
@@ -92,7 +106,14 @@ impl App {
             return Task::none();
         }
         if let Some(shot) = taken {
-            let name = SCENES[run.scene];
+            // A busy renderer can deliver multiple timer ticks before drawing the new
+            // scene. Wait for a real composite before taking the picture we keep.
+            if !run.settled {
+                run.settled = true;
+                run.pending = false;
+                return Task::none();
+            }
+            let name = run.scenes[run.scene];
             let mut ppm =
                 format!("P6\n{} {}\n255\n", shot.size.width, shot.size.height).into_bytes();
             ppm.extend(
@@ -108,7 +129,7 @@ impl App {
             run.ready = false;
             run.settled = false;
             run.pending = false;
-            if run.scene == SCENES.len() {
+            if run.scene == run.scenes.len() {
                 return quit();
             }
             return Task::none();
@@ -125,19 +146,13 @@ impl App {
                 let _ = self.update(Msg::Frame(Instant::now()));
                 return Task::none();
             }
-            // The compositor can still be showing the previous frame when the animation ends.
-            if !run.settled {
-                run.settled = true;
-                let _ = self.update(Msg::Frame(Instant::now()));
-                return Task::none();
-            }
             run.pending = true;
             return window::latest()
                 .and_then(window::screenshot)
                 .map(|shot| Msg::Shot(Some(shot)));
         }
         run.ready = true;
-        let name = SCENES[run.scene];
+        let name = run.scenes[run.scene];
         self.scene(name)
     }
 
@@ -164,6 +179,7 @@ impl App {
         if name.starts_with("today") || name.starts_with("home") || name.starts_with("detail") {
             let (month, date, hour, minute) = match name {
                 "today-running" => (12, 28, 13, 50),
+                "today-early" => (12, 28, 7, 10),
                 "today-five" => (12, 28, 11, 40),
                 "today-free" => (1, 1, 12, 20),
                 _ if name.starts_with("today") => (12, 28, 12, 20),
@@ -174,7 +190,7 @@ impl App {
         let day = self.now.date();
         let long = "Đồ án cuối kỳ: phân tích, thiết kế và cài đặt hệ thống quản lý thư viện trực tuyến nhiều chi nhánh";
         match name {
-            "today-five" => {
+            "today-five" | "today-early" => {
                 let base = self.portal.classes[0].clone();
                 let today = base.day;
                 self.portal.classes.retain(|c| c.day != today);
@@ -201,6 +217,11 @@ impl App {
             "today-change" => {
                 self.portal.classes[0].room = "cs2:E105".into();
                 self.changes = adjust::preview(&self.portal, self.now);
+                let makeup = &mut self.changes[1];
+                makeup.date = day + chrono::Days::new(1);
+                makeup.start = chrono::NaiveTime::from_hms_opt(13, 0, 0);
+                makeup.end = chrono::NaiveTime::from_hms_opt(15, 30, 0);
+                makeup.quote = "Lớp học bù ngày 29/12 ở phòng F104 từ 13:00 đến 15:30.".into();
             }
             "today-done" => {
                 for i in self.items.iter_mut().filter(|i| i.due.date() == day) {
@@ -334,6 +355,10 @@ impl App {
             flow.sample_text("Em gửi bài làm của nhóm em. Cảm ơn thầy cô.");
             tasks.push(self.update(Msg::Submit(submission_ui::Action::Review(false))));
         }
+        // A queued frame can arrive after a screenshot tick on a slow compositor.
+        self.enter = Animation::new(true);
+        self.arriving = Animation::new(true);
+        self.popup = Animation::new(self.popup.value());
         Task::batch(tasks)
     }
 
@@ -404,4 +429,29 @@ impl App {
         self.notice_cards.clear();
         self.raw_notices.clear();
     }
+}
+
+#[test]
+fn design_scenes_keep_the_expected_classes_and_work() {
+    let (mut app, _) = App::new(true);
+    for (scene, count) in [
+        ("today", 2),
+        ("today-early", 5),
+        ("today-five", 3),
+        ("today-free", 0),
+    ] {
+        let _ = app.scene(scene);
+        let day = app.now.date();
+        assert_eq!(
+            app.blocks(day)
+                .iter()
+                .filter(|b| b.end > app.now.time())
+                .count(),
+            count,
+            "{scene}"
+        );
+    }
+    let _ = app.scene("home");
+    app.sync_copy();
+    assert_eq!(app.copy.1.text(), app.items[0].description.as_str());
 }

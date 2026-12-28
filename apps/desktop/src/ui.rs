@@ -3127,7 +3127,8 @@ impl App {
                 return column![
                     widget::rich_text(spans)
                         .wrapping(text::Wrapping::WordOrGlyph)
-                        .size(16)
+                        .size(16.5)
+                        .line_height(text::LineHeight::Relative(1.65))
                         .on_link_click(Msg::Open),
                     p.text_action(label("Sao chép nội dung", 14, p.blue), Msg::CopyArticle),
                 ]
@@ -3714,11 +3715,7 @@ fn label<'a>(s: impl Into<std::borrow::Cow<'a, str>>, size: u32, c: Color) -> wi
         .wrapping(text::Wrapping::WordOrGlyph)
 }
 // Text at the design's sizes, which are not whole numbers, on its line height.
-fn sized<'a>(
-    s: impl Into<std::borrow::Cow<'a, str>>,
-    size: f32,
-    c: Color,
-) -> widget::Text<'a> {
+fn sized<'a>(s: impl Into<std::borrow::Cow<'a, str>>, size: f32, c: Color) -> widget::Text<'a> {
     text(s.into())
         .size(size)
         .line_height(text::LineHeight::Relative(1.45))
@@ -4737,7 +4734,11 @@ impl App {
     fn query_chip(&self, p: Colors) -> El<'static> {
         p.btn(
             row![
-                label(format!("Đang tìm “{}”", today::shorten(&self.query, 40)), 14, p.blue),
+                label(
+                    format!("Đang tìm “{}”", today::shorten(&self.query, 40)),
+                    14,
+                    p.blue
+                ),
                 icon("close", 11, p.blue)
             ]
             .spacing(8)
@@ -6437,13 +6438,7 @@ impl App {
             },
         )
     }
-    fn article<'a>(
-        &self,
-        p: Colors,
-        header: El<'a>,
-        body: El<'a>,
-        link: &str,
-    ) -> El<'a> {
+    fn article<'a>(&self, p: Colors, header: El<'a>, body: El<'a>, link: &str) -> El<'a> {
         let short = self.height < 560.;
         let mut view = column![
             header,

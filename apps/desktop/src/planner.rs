@@ -370,6 +370,27 @@ impl App {
             .map(subject_key)
             .filter(|k| !k.is_empty())
             .collect();
+        // Keep the sample colours stable when a scene omits a course.
+        if self.preview {
+            let mut palette = BTreeMap::new();
+            for name in [
+                "Kỹ năng mềm",
+                "Cơ sở dữ liệu",
+                "Mạng máy tính",
+                "Hệ điều hành",
+                "Lập trình nâng cao",
+                "Cấu trúc dữ liệu",
+                "Trí tuệ nhân tạo",
+                "Toán rời rạc",
+            ] {
+                palette.insert(subject_key(name), palette.len());
+            }
+            for key in keys {
+                let index = palette.len() % SUBJECT_LIGHT.len();
+                palette.entry(key).or_insert(index);
+            }
+            return palette;
+        }
         subject_palette_keys(keys)
     }
     pub(super) fn blocks(&self, day: NaiveDate) -> Vec<Block> {

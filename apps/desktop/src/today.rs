@@ -60,14 +60,21 @@ pub(super) fn shorten(s: &str, max: usize) -> String {
 
 // The words of the time marker before or during a class, and how far the wait (the last hour)
 // or the class has gone, 0 to 1.
-pub(super) fn countdown(start: NaiveDateTime, end: NaiveDateTime, now: NaiveDateTime) -> (String, f32) {
+pub(super) fn countdown(
+    start: NaiveDateTime,
+    end: NaiveDateTime,
+    now: NaiveDateTime,
+) -> (String, f32) {
     let minutes = |to: NaiveDateTime| ((to - now).num_seconds() + 59) / 60;
     let (left, progress) = if now < start {
         let left = minutes(start);
         (left, 1. - left as f32 / 60.)
     } else {
         let length = (end - start).num_seconds().max(1);
-        (minutes(end), (now - start).num_seconds() as f32 / length as f32)
+        (
+            minutes(end),
+            (now - start).num_seconds() as f32 / length as f32,
+        )
     };
     let words = match (left / 60, left % 60) {
         (0, m) => format!("Còn {m} phút"),
@@ -217,11 +224,7 @@ impl App {
     }
 
     // The room a class is held in, where it was before a change moved it, and its campus.
-    fn room_of(
-        &self,
-        day: NaiveDate,
-        b: &Block,
-    ) -> (String, Option<String>, Option<&'static str>) {
+    fn room_of(&self, day: NaiveDate, b: &Block) -> (String, Option<String>, Option<&'static str>) {
         if b.kind == Kind::Exam {
             return (self.exam_room(day, &b.title, b.start), None, None);
         }
@@ -291,9 +294,13 @@ impl App {
         }
         let room_width = width - 2. * x + 6.;
         let top = column![
-            sized(shorten(&title, chars(room_width, 17.5) * 3), 17.5, paint.text)
-                .font(BOLD)
-                .line_height(text::LineHeight::Relative(1.24)),
+            sized(
+                shorten(&title, chars(room_width, 17.5) * 3),
+                17.5,
+                paint.text
+            )
+            .font(BOLD)
+            .line_height(text::LineHeight::Relative(1.24)),
             space().height(2),
             sized(time, 14.5, paint.text.scale_alpha(hatch::QUIET)),
         ];
@@ -649,7 +656,10 @@ impl App {
         }
         let all = self.change_open.as_deref() == Some("*");
         let shown = if all { pending.len() } else { 1 };
-        let mut section = column![heading(p, "Cần bạn xác nhận".into(), None), space().height(8)];
+        let mut section = column![
+            heading(p, "Cần bạn xác nhận".into(), None),
+            space().height(8)
+        ];
         for &(n, a) in pending.iter().take(shown) {
             section = section.push(container(self.confirm_block(p, n, a, width)).padding([0, 12]));
             if self.change_open.as_deref() == Some(a.id.as_str()) {
@@ -674,13 +684,7 @@ impl App {
         Some(section.into())
     }
 
-    fn confirm_block<'a>(
-        &self,
-        p: Colors,
-        n: usize,
-        a: &'a adjust::Adjust,
-        width: f32,
-    ) -> El<'a> {
+    fn confirm_block<'a>(&self, p: Colors, n: usize, a: &'a adjust::Adjust, width: f32) -> El<'a> {
         let paint = self.course_paint(p, &a.name, hatch::Kind::Normal);
         let name = planner::short_name(&a.name);
         let (title, about) = if a.kind == adjust::Kind::Makeup {
@@ -721,21 +725,24 @@ impl App {
                 ..Default::default()
             });
         let pill = |name: &'static str, filled: bool, msg: Msg| {
-            button(container(sized(name, 15., if filled { p.on_blue } else { paint.text }).font(BOLD)).center_y(38))
-                .padding([0, if filled { 17 } else { 12 }])
-                .on_press(msg)
-                .style(move |_, status| {
-                    let over = matches!(status, button::Status::Hovered | button::Status::Pressed);
-                    button::Style {
-                        background: if filled {
-                            Some(mix(p.blue, p.ink, if over { 0.15 } else { 0. }).into())
-                        } else {
-                            over.then(|| paint.text.scale_alpha(0.08).into())
-                        },
-                        border: border::rounded(19),
-                        ..Default::default()
-                    }
-                })
+            button(
+                container(sized(name, 15., if filled { p.on_blue } else { paint.text }).font(BOLD))
+                    .center_y(38),
+            )
+            .padding([0, if filled { 17 } else { 12 }])
+            .on_press(msg)
+            .style(move |_, status| {
+                let over = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                button::Style {
+                    background: if filled {
+                        Some(mix(p.blue, p.ink, if over { 0.15 } else { 0. }).into())
+                    } else {
+                        over.then(|| paint.text.scale_alpha(0.08).into())
+                    },
+                    border: border::rounded(19),
+                    ..Default::default()
+                }
+            })
         };
         let mut actions = row![].spacing(8);
         if !a.missing_time() {
@@ -745,7 +752,11 @@ impl App {
                 Msg::Adjust(adjust::Action::Accept(n)),
             ));
         }
-        actions = actions.push(pill("Bỏ qua", false, Msg::Adjust(adjust::Action::Dismiss(n))));
+        actions = actions.push(pill(
+            "Bỏ qua",
+            false,
+            Msg::Adjust(adjust::Action::Dismiss(n)),
+        ));
         let content = container(column![words, space().height(12), actions])
             .padding([15, 18])
             .width(width);
@@ -774,7 +785,11 @@ impl App {
             let content = row![
                 self.circle(p, i),
                 sized(
-                    if late { "Quá hạn".into() } else { hm(i.due.time()) },
+                    if late {
+                        "Quá hạn".into()
+                    } else {
+                        hm(i.due.time())
+                    },
                     15.,
                     if late { p.danger } else { p.ink }
                 )
@@ -880,7 +895,13 @@ impl App {
         {
             page = page.push(space().height(16)).push(pad(panel));
         }
-        page = page.push(space().height(28));
+        page = page.push(space().height(if self.narrow() {
+            24
+        } else if self.width >= 1300. {
+            32
+        } else {
+            28
+        }));
 
         // Columns: two from 900, a third from 1300; one below that.
         let count = if self.width >= 1300. {
@@ -932,7 +953,12 @@ impl App {
             p,
             second,
             next,
-            if ranh { "Cần nộp ngày mai" } else { "Ngày mai" }.into(),
+            if ranh {
+                "Cần nộp ngày mai"
+            } else {
+                "Ngày mai"
+            }
+            .into(),
             !ranh,
             each,
         );
@@ -1367,8 +1393,14 @@ mod tests {
                 .unwrap()
         };
         let (start, end) = (at(13, 0), at(15, 30));
-        assert_eq!(countdown(start, end, at(12, 40)), ("Còn 20 phút".into(), 1. - 20. / 60.));
-        assert_eq!(countdown(start, end, at(11, 55)), ("Còn 1 giờ 5 phút".into(), 0.));
+        assert_eq!(
+            countdown(start, end, at(12, 40)),
+            ("Còn 20 phút".into(), 1. - 20. / 60.)
+        );
+        assert_eq!(
+            countdown(start, end, at(11, 55)),
+            ("Còn 1 giờ 5 phút".into(), 0.)
+        );
         assert_eq!(countdown(start, end, at(12, 0)).0, "Còn 1 giờ");
         let (words, progress) = countdown(start, end, at(14, 10));
         assert_eq!(words, "Còn 1 giờ 20 phút");

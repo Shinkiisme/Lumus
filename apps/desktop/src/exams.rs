@@ -2176,17 +2176,15 @@ impl App {
             .filtered(self.now, "", false)
             .into_iter()
             .find_map(|(slot, exam)| {
-                exam.filter(|r| {
-                    r.at.date() == day && r.at.time() == start && slot.name == name
-                })
-                .map(|r| {
-                    // "F102, cơ sở Linh Trung": only the room is wanted.
-                    r.place
-                        .split(", ")
-                        .find(|part| part.contains(|c: char| c.is_ascii_digit()))
-                        .unwrap_or_default()
-                        .to_owned()
-                })
+                exam.filter(|r| r.at.date() == day && r.at.time() == start && slot.name == name)
+                    .map(|r| {
+                        // "F102, cơ sở Linh Trung": only the room is wanted.
+                        r.place
+                            .split(", ")
+                            .find(|part| part.contains(|c: char| c.is_ascii_digit()))
+                            .unwrap_or_default()
+                            .to_owned()
+                    })
             })
             .unwrap_or_default()
     }

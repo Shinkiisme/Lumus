@@ -169,7 +169,10 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
         static CACHE: RefCell<HashMap<Key, svg::Handle>> = RefCell::default();
     }
     let key = (
-        [w, h, p.hatch, p.ring, s.radius, s.dau, s.ngang, s.cach, s.day].map(f32::to_bits),
+        [
+            w, h, p.hatch, p.ring, s.radius, s.dau, s.ngang, s.cach, s.day,
+        ]
+        .map(f32::to_bits),
         [p.g1, p.g2, p.text].map(Color::into_rgba8),
     );
     CACHE.with_borrow_mut(|cache| {
@@ -324,12 +327,7 @@ pub(super) fn tick(
         circle_mark(p, fill, edge, done, alpha),
         circle_mark(p, fill, if done { edge } else { p.blue }, done, alpha),
     );
-    focusable(
-        p,
-        p.tip(stack![circle, target], hint),
-        msg,
-        20.,
-    )
+    focusable(p, p.tip(stack![circle, target], hint), msg, 20.)
 }
 
 fn circle_mark(p: Colors, fill: Color, edge: Color, done: bool, alpha: f32) -> El<'static> {
@@ -339,13 +337,10 @@ fn circle_mark(p: Colors, fill: Color, edge: Color, done: bool, alpha: f32) -> E
         space().into()
     };
     let (fill, edge) = if done { (p.blue, p.blue) } else { (fill, edge) };
-    let mark = container(inner)
-        .center_x(24)
-        .center_y(24)
-        .style(move |_| {
-            panel(fill.scale_alpha(alpha), 12)
-                .border(border::rounded(12).width(2).color(edge.scale_alpha(alpha)))
-        });
+    let mark = container(inner).center_x(24).center_y(24).style(move |_| {
+        panel(fill.scale_alpha(alpha), 12)
+            .border(border::rounded(12).width(2).color(edge.scale_alpha(alpha)))
+    });
     container(mark).center(40).into()
 }
 
@@ -445,12 +440,9 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
         operation: &mut dyn iced::advanced::widget::Operation,
     ) {
         operation.focusable(None, layout.bounds(), tree.state.downcast_mut::<Focused>());
-        self.content.as_widget_mut().operate(
-            &mut tree.children[0],
-            layout,
-            renderer,
-            operation,
-        );
+        self.content
+            .as_widget_mut()
+            .operate(&mut tree.children[0], layout, renderer, operation);
     }
     fn update(
         &mut self,
