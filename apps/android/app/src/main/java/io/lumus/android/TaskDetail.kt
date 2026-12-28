@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -73,7 +74,7 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
                     Column {
                         if (d.course.isNotBlank()) Text(d.course, Modifier.alpha(0.86f), style = lumusStyle(15.5f, 1.45f, -0.01f))
                         Text(
-                            wide(d.title, -0.03f, 0.09f), Modifier.padding(top = 4.dp).semantics { heading() },
+                            wide(d.title, -0.03f, 0.09f), Modifier.padding(top = 4.dp).widthIn(max = 290.dp).semantics { heading() },
                             style = MaterialTheme.typography.headlineSmall, maxLines = 4, overflow = TextOverflow.Ellipsis,
                         )
                     }

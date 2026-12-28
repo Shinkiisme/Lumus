@@ -191,7 +191,7 @@ fun TodayTab(
         LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 24.dp)) {
             item(key = "header") { header(weekday(today), "${today.dayOfMonth} tháng ${today.monthValue}") }
             item(key = "suggestion") { Suggestion(ui, model, signInShownBelow = noSource) }
-            item(key = "head-space") { Spacer(Modifier.height(21.dp)) }
+            item(key = "head-space") { Spacer(Modifier.height(19.dp)) }
 
             if (noSource || off || loading && blocks.isEmpty()) item(key = "no-data") {
                 Column(Modifier.padding(horizontal = Edge).padding(bottom = 18.dp)) {

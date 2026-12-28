@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -69,7 +70,7 @@ fun HeaderAction(iconName: String, label: String, dot: Boolean = false, tint: Co
 /** A tab's title, with its own actions and at most one line under it. */
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().padding(start = Edge, end = 12.dp, top = 2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = Edge, end = 12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 wide(title, -0.03f, 0.09f), Modifier.weight(1f).semantics { heading() },
@@ -77,7 +78,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable (
             )
             actions()
         }
-        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = lumus.ink2)
+        if (subtitle != null) Text(subtitle, Modifier.offset(y = (-4).dp), style = MaterialTheme.typography.bodyLarge, color = lumus.ink2)
     }
 }
 
