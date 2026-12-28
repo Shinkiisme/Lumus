@@ -13,75 +13,85 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 data class PillColors(val fill: Color, val ink: Color)
 
 data class LumusTokens(
     val dark: Boolean,
-    val canvas: Color,
-    val surface: Color,
-    val well: Color,
-    val hairline: Color,
-    val divider: Color,
+    val sheet: Color,
+    val soft: Color,
+    // The open item inside a pill.
+    val nang: Color,
+    val line: Color,
     val ink: Color,
-    val secondary: Color,
-    val tertiary: Color,
-    // The ring of an unticked item: quiet, yet 3:1 against the page.
-    val rule: Color,
-    val cobalt: Color,
-    val container: Color,
-    val wash: Color,
-    val deadline: Color,
-    val personal: Color,
-    val active: PillColors,
-    val submitted: PillColors,
-    val pending: PillColors,
+    val ink2: Color,
+    // Decoration only, never text that has to be read.
+    val ink3: Color,
+    val blue: Color,
+    val onBlue: Color,
+    val blues: Color,
+    val warn: Color,
     val urgent: PillColors,
-)
+) {
+    // The names the other screens still use.
+    val canvas get() = sheet
+    val surface get() = sheet
+    val well get() = soft
+    val hairline get() = line
+    val divider get() = line
+    val secondary get() = ink2
+    val tertiary get() = ink2
+    val rule get() = ink3
+    val cobalt get() = blue
+    val container get() = blues
+    val wash get() = blues
+    val deadline get() = ink
+    val personal get() = ink2
+    val active get() = PillColors(blues, blue)
+    val submitted get() = PillColors(soft, ink2)
+    val pending get() = PillColors(soft, ink)
+}
 
 private val porcelain = LumusTokens(
     dark = false,
-    canvas = Color.White, surface = Color.White, well = Color(0xFFF0F1F4),
-    hairline = Color(0xFFE1E4E9), divider = Color(0xFFE1E4E9),
-    ink = Color(0xFF161719), secondary = Color(0xFF4B505B), tertiary = Color(0xFF686E7A), rule = Color(0xFF8E939D),
-    cobalt = Color(0xFF1D5FBF), container = Color(0xFFEAF1FC), wash = Color(0xFFEAF1FC),
-    deadline = Color(0xFFA8480A), personal = Color(0xFF04765F),
-    active = PillColors(Color(0xFFE8F1FF), Color(0xFF1D5FBF)),
-    submitted = PillColors(Color(0xFFDFF3EC), Color(0xFF0A6A56)),
-    pending = PillColors(Color(0xFFFDF0D5), Color(0xFF9A4D09)),
+    sheet = Color.White, soft = Color(0xFFF1F3F7), nang = Color.White, line = Color(0xFFE8EBF0),
+    ink = Color(0xFF121926), ink2 = Color(0xFF5A6372), ink3 = Color(0xFF8C95A3),
+    blue = Color(0xFF164FDA), onBlue = Color.White, blues = Color(0xFFE9EFFF), warn = Color(0xFFB42328),
     urgent = PillColors(Color(0xFFFDECEC), Color(0xFFB42328)),
 )
 
 private val midnight = LumusTokens(
     dark = true,
-    canvas = Color(0xFF141519), surface = Color(0xFF1D1F25), well = Color(0xFF262932),
-    hairline = Color(0xFF2C2F38), divider = Color(0xFF2C2F38),
-    ink = Color(0xFFF3F4F8), secondary = Color(0xFFB9BDC9), tertiary = Color(0xFF7A8090), rule = Color(0xFF767A88),
-    cobalt = Color(0xFFA7CCFF), container = Color(0xFF222C3D), wash = Color(0xFF222C3D),
-    deadline = Color(0xFFF5B27A), personal = Color(0xFF69DBBB),
-    active = PillColors(Color(0xFF22324B), Color(0xFFA7CCFF)),
-    submitted = PillColors(Color(0xFF1D3831), Color(0xFF69DBBB)),
-    pending = PillColors(Color(0xFF3D3018), Color(0xFFFFBD78)),
-    urgent = PillColors(Color(0xFF422125), Color(0xFFFF9C96)),
+    sheet = Color(0xFF0F1218), soft = Color(0xFF1C212B), nang = Color(0xFF2B3240), line = Color(0xFF262C38),
+    ink = Color(0xFFF0F3F8), ink2 = Color(0xFFA7B0BF), ink3 = Color(0xFF7A8392),
+    blue = Color(0xFF9DB8FF), onBlue = Color(0xFF0B1838), blues = Color(0xFF1D2948), warn = Color(0xFFFF9D92),
+    urgent = PillColors(Color(0xFF422125), Color(0xFFFF9D92)),
 )
 
-internal val SUBJECT_LIGHT = arrayOf(
-    Color(0xFF1D5FBF), Color(0xFF0D8A6A), Color(0xFF7048C6), Color(0xFFB86B00), Color(0xFFB03A7E),
-    Color(0xFF0284A8), Color(0xFF4F8419), Color(0xFFB4532A), Color(0xFF3F51B5), Color(0xFF3B7A8C),
-)
+/** The ten course colours, as paper and ink, in palette order. */
 internal val SUBJECT_DARK = arrayOf(
-    Color(0xFF7EB4FF), Color(0xFF5AD6B2), Color(0xFFB69BFF), Color(0xFFF2B65E), Color(0xFFEA8FC4),
-    Color(0xFF5CCBE8), Color(0xFF9ED16B), Color(0xFFE89C78), Color(0xFF92A0F8), Color(0xFF83BFD0),
+    Color(0xFFCFEEE0), Color(0xFFD3E6FB), Color(0xFFFBE3B4), Color(0xFFFBD8C4), Color(0xFFE2DAFA),
+    Color(0xFFDCEFC4), Color(0xFFFAD5E2), Color(0xFFC9ECF2), Color(0xFFEFCFF3), Color(0xFFE6D8BF),
+)
+internal val SUBJECT_LIGHT = arrayOf(
+    Color(0xFF0A4535), Color(0xFF0C3A70), Color(0xFF5E3B00), Color(0xFF6F2A0C), Color(0xFF3B2580),
+    Color(0xFF2F4D0C), Color(0xFF6D1440), Color(0xFF07454F), Color(0xFF5A1A66), Color(0xFF4D350F),
 )
 
 private fun LumusTokens.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-    primary = cobalt, onPrimary = if (dark) Color(0xFF0C2242) else surface,
+    primary = blue, onPrimary = onBlue,
     primaryContainer = container, onPrimaryContainer = cobalt,
     inversePrimary = if (dark) porcelain.cobalt else midnight.cobalt,
     secondary = cobalt, onSecondary = if (dark) canvas else surface,
@@ -106,38 +116,48 @@ private val LocalLumus = staticCompositionLocalOf { porcelain }
 val lumus: LumusTokens
     @Composable @ReadOnlyComposable get() = LocalLumus.current
 
-private val Geist = FontFamily(
-    Font(R.font.geist_regular, FontWeight.Normal),
-    Font(R.font.geist_semibold, FontWeight.SemiBold),
+private val BeVietnam = FontFamily(
+    Font(R.font.be_vietnam_pro_regular, FontWeight.Normal),
+    Font(R.font.be_vietnam_pro_medium, FontWeight.Medium),
+    Font(R.font.be_vietnam_pro_semibold, FontWeight.SemiBold),
 )
 
-private fun style(size: Int, line: Int, bold: Boolean = false) = TextStyle(
-    fontFamily = Geist,
-    fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+/** A text style as the design writes it: size, line height as a factor, letter spacing in em. */
+internal fun lumusStyle(size: Float, line: Float, tracking: Float, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontFamily = BeVietnam,
+    fontWeight = weight,
     fontSize = size.sp,
-    lineHeight = line.sp,
-    letterSpacing = if (size >= 24) (-0.4).sp else 0.sp,
+    lineHeight = (size * line).sp,
+    letterSpacing = tracking.em,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
     fontFeatureSettings = "tnum",
 )
 
-// Geist ships 400 and 600 only, so every style names one of the two.
+private val Bold = FontWeight.SemiBold
 private val type = Typography(
-    displayLarge = style(52, 58, true),
-    displayMedium = style(44, 50, true),
-    displaySmall = style(36, 44, true),
-    headlineLarge = style(30, 38, true),
-    headlineMedium = style(26, 34, true),
-    headlineSmall = style(25, 32, true),
-    titleLarge = style(20, 28, true),
-    titleMedium = style(17, 23, true),
-    titleSmall = style(14, 20, true),
-    bodyLarge = style(16, 24),
-    bodyMedium = style(15, 21),
-    bodySmall = style(13, 18),
-    labelLarge = style(14, 20, true),
-    labelMedium = style(12, 16, true),
-    labelSmall = style(11, 16, true),
+    displayLarge = lumusStyle(52f, 1.15f, -0.03f, Bold),
+    displayMedium = lumusStyle(44f, 1.15f, -0.03f, Bold),
+    displaySmall = lumusStyle(36f, 1.2f, -0.03f, Bold),
+    headlineLarge = lumusStyle(30f, 1.45f, -0.03f, Bold),
+    headlineMedium = lumusStyle(26f, 1.3f, -0.03f, Bold),
+    headlineSmall = lumusStyle(25f, 1.24f, -0.03f, Bold),
+    titleLarge = lumusStyle(20f, 1.35f, -0.024f, Bold),
+    titleMedium = lumusStyle(17f, 1.35f, -0.02f, Bold),
+    titleSmall = lumusStyle(14f, 1.45f, -0.012f, Bold),
+    bodyLarge = lumusStyle(16f, 1.45f, -0.01f),
+    bodyMedium = lumusStyle(15f, 1.45f, -0.006f),
+    bodySmall = lumusStyle(13f, 1.45f, -0.006f),
+    labelLarge = lumusStyle(14.5f, 1.4f, -0.012f, Bold),
+    labelMedium = lumusStyle(12f, 1.35f, -0.01f, Bold),
+    labelSmall = lumusStyle(11f, 1.45f, -0.006f, Bold),
 )
+
+/** The design widens the spaces of its semibold lines by [extra] em. */
+internal fun wide(text: String, tracking: Float, extra: Float = 0.05f): AnnotatedString = buildAnnotatedString {
+    append(text)
+    text.forEachIndexed { i, c -> if (c == ' ') addStyle(SpanStyle(letterSpacing = (tracking + extra).em), i, i + 1) }
+}
 
 private val shapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),

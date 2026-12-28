@@ -263,7 +263,8 @@ data class UiState(
 }
 
 /** The week strip of Hôm nay. */
-private const val LESSON_DAYS = 7u
+// A day past the week, so a moved class can be compared with its usual room.
+private const val LESSON_DAYS = 8u
 
 fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "", false, "", "")
 

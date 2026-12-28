@@ -215,11 +215,12 @@ private fun LessonBlock(
     val exam = event.exam != null
     val title = event.lesson?.name ?: event.exam?.name ?: return
     val code = remember(title) { abbrevCourseName(title) }
-    val shade = lessonColors(subjectAccent(palette, title, false), lumus.dark)
+    val dark = lumus.dark
+    val shade = blockPaint(subjectIndex(palette, title), BlockKind.Normal, dark)
     val ink = when {
         off -> lumus.secondary
         exam -> lumus.urgent.ink
-        else -> shade.name
+        else -> shade.text
     }
     val time = clockText(event.at)
     val scale = LocalDensity.current.fontScale
@@ -232,7 +233,7 @@ private fun LessonBlock(
                 when {
                     off -> Modifier.background(lumus.surface)
                     exam -> Modifier.clip(RoundedCornerShape(6.dp)).background(lumus.urgent.fill)
-                    else -> Modifier.lessonHatch(shade, corner = 6.dp)
+                    else -> Modifier.courseBlock(shade, BlockKind.Normal, 8.dp, Hatch(0.52f, 0.66f), dark)
                 },
             )
             .semantics { contentDescription = "$label, $title, ${dueText(event.at)}" }

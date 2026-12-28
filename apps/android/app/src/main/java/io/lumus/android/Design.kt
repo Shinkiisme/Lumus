@@ -1,0 +1,220 @@
+package io.lumus.android
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+
+// The parts every screen is built from. A circle is something to hand in; the rest is plain text.
+
+/** The side margin of a page. */
+val Edge = 22.dp
+
+/** An icon button of the header: 42 across to the eye, 48 to the finger. */
+@Composable
+fun HeaderAction(iconName: String, label: String, dot: Boolean = false, tint: Color = lumus.ink, size: Dp = 23.dp, onClick: () -> Unit) {
+    Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.requiredSize(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                Icon(icon(iconName), null, Modifier.size(size), tint = tint)
+                if (dot) Box(
+                    Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp).size(12.dp)
+                        .background(lumus.sheet, CircleShape).padding(2.dp).background(lumus.blue, CircleShape),
+                )
+            }
+        }
+    }
+}
+
+/** A tab's title, with its own actions and at most one line under it. */
+@Composable
+fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(start = Edge, end = 12.dp, top = 2.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                wide(title, -0.03f, 0.09f), Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge, color = lumus.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            actions()
+        }
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = lumus.ink2)
+    }
+}
+
+/**
+ * The one time marker: a dot, the time left, and a line to the end of the block it belongs to.
+ * [progress], 0 to 1, is how much of the wait is behind; the mascot will stand there.
+ */
+@Composable
+fun TimeMarker(text: String, @Suppress("UNUSED_PARAMETER") progress: Float, modifier: Modifier = Modifier) {
+    val blue = lumus.blue
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 24.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).background(blue, CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = lumusStyle(17f, 1.4f, -0.022f, FontWeight.SemiBold), color = blue, maxLines = 2)
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.weight(1f).height(2.dp).background(blue, CircleShape))
+    }
+}
+
+/**
+ * The one tick circle. [course] colours it; null is a personal task. [onToggle] is null when the
+ * state cannot be changed here, as for work Courses already holds.
+ */
+@Composable
+fun TickCircle(description: String, course: Int?, done: Boolean = false, onToggle: (() -> Unit)?) {
+    val dark = lumus.dark
+    val paint = remember(course, dark) { blockPaint(course, BlockKind.Normal, dark) }
+    val interaction = remember { MutableInteractionSource() }
+    // Takes 24dp of the row; the 48dp target spills around it.
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        var target = Modifier.requiredSize(48.dp).clip(CircleShape)
+        target = if (onToggle == null) target.semantics { contentDescription = description }
+        else target.clickable(interaction, ripple(), role = Role.Checkbox, onClick = onToggle)
+            .semantics { contentDescription = description }
+        Box(target, contentAlignment = Alignment.Center) {
+            when {
+                done -> Box(Modifier.size(24.dp).background(lumus.blue, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(icon("tick", width = 3f), null, Modifier.size(15.dp), tint = lumus.onBlue)
+                }
+                course == null -> Box(Modifier.size(24.dp).border(2.dp, lumus.ink3, CircleShape))
+                else -> Box(Modifier.size(24.dp).background(paint.tick, CircleShape).border(2.dp, paint.tickRing, CircleShape))
+            }
+        }
+    }
+}
+
+/** A row of work: the circle, the name over one quiet line, and the time at the end. */
+@Composable
+fun WorkLine(
+    title: String,
+    details: String,
+    time: String,
+    modifier: Modifier = Modifier,
+    late: Boolean = false,
+    faded: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    tick: @Composable () -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+            .padding(horizontal = Edge).heightIn(min = 66.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        tick()
+        Column(Modifier.weight(1f)) {
+            Text(
+                wide(title, -0.02f), style = lumusStyle(16.5f, 1.35f, -0.02f, FontWeight.SemiBold),
+                color = if (faded) lumus.ink2 else lumus.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (details.isNotEmpty()) Text(
+                details, style = lumusStyle(14.5f, 1.45f, -0.006f), color = lumus.ink2,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (time.isNotEmpty()) Text(
+            time, style = lumusStyle(16.5f, 1.35f, -0.015f, FontWeight.SemiBold),
+            color = if (late) lumus.warn else lumus.ink, textAlign = TextAlign.End,
+        )
+    }
+}
+
+/** A section's name, with at most one thing at its end. */
+@Composable
+fun SectionLine(text: String, color: Color = lumus.ink, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Edge).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            wide(text, -0.024f, 0.09f), Modifier.weight(1f).semantics { heading() },
+            style = lumusStyle(18f, 1.35f, -0.024f, FontWeight.SemiBold), color = color,
+        )
+        trailing()
+    }
+}
+
+/** Thêm việc: the round blue plus. */
+@Composable
+fun RoundPlus(onClick: () -> Unit) {
+    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.requiredSize(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "Thêm việc" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(38.dp).background(lumus.blue, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon("plus"), null, Modifier.size(21.dp), tint = lumus.onBlue)
+            }
+        }
+    }
+}
+
+/** A pill button: blue for the one action, soft or bare for the rest. */
+@Composable
+fun Pill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    height: Dp = 54.dp,
+    bare: Color? = null,
+    enabled: Boolean = true,
+) {
+    val ink = bare ?: if (primary) lumus.onBlue else lumus.ink
+    val fill = if (bare != null) Color.Transparent else if (primary) lumus.blue else lumus.soft
+    Box(
+        modifier.heightIn(min = maxOf(height, 48.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.matchParentSize().padding(vertical = ((48.dp - height) / 2).coerceAtLeast(0.dp)).background(fill, CircleShape),
+        )
+        Text(
+            text, Modifier.padding(horizontal = if (height < 50.dp) 17.dp else 24.dp, vertical = 8.dp),
+            style = lumusStyle(if (height < 50.dp) 15f else 16.5f, 1.4f, -0.012f, FontWeight.SemiBold),
+            color = ink, textAlign = TextAlign.Center,
+        )
+    }
+}

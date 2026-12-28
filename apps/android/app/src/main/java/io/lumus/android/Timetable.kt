@@ -299,7 +299,7 @@ private fun LazyListScope.dayAgendaItems(
             if (d.status == DeadlineStatus.SUBMITTED) {
                 Box(Modifier.padding(horizontal = 8.dp)) { CompletedTask(d, ui.canUndoMark(d), model) }
             } else {
-                DueEntry(d, ui, model, now, date == LocalDate.now(), false)
+                DueEntry(d, ui, model, now, date == LocalDate.now())
             }
         }
         event.exam?.let { exam ->

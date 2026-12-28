@@ -97,24 +97,15 @@ fun now(): Long {
 internal fun Deadline.completionKey() = "d:$site:$id"
 internal fun LessonInfo.completionKey() = "l:$start:$kind:$group:$name"
 
+/** The circle of an open task: pressing it marks it handed in, with undo. */
 @Composable
-internal fun CompletionTick(description: String, done: Boolean = false, onClick: () -> Unit) {
-    val circle = RoundedCornerShape(50)
-    Box(
-        Modifier.size(48.dp).clip(circle)
-            .semantics { contentDescription = description }
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+internal fun TaskTick(d: Deadline, palette: Map<String, Int>, model: LumusModel) {
+    val personal = d.site == PERSONAL
+    TickCircle(
+        (if (personal) "Đánh dấu đã xong: " else "Đánh dấu đã nộp trong Lumus: ") + d.title,
+        d.course.takeIf { it.isNotBlank() }?.let { subjectIndex(palette, it) },
     ) {
-        if (done) Icon(icon("done"), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-        else Spacer(Modifier.size(22.dp).border(1.5.dp, lumus.rule, circle))
-    }
-}
-
-@Composable
-internal fun TaskTick(d: Deadline, model: LumusModel) {
-    CompletionTick((if (d.site == PERSONAL) "Đánh dấu đã xong: " else "Đánh dấu đã nộp trong Lumus: ") + d.title) {
-        if (d.site == PERSONAL) model.setDone(d.id, true)
+        if (personal) model.setDone(d.id, true)
         else model.markComplete(d.completionKey(), true)
     }
 }
@@ -166,19 +157,8 @@ fun statusNote(d: Deadline, classroom: ClassroomData? = null): String? = when {
 
 @Composable
 internal fun CompletedRow(title: String, details: String, open: (() -> Unit)? = null, undo: (() -> Unit)?) {
-    Row(
-        Modifier.fillMaxWidth().then(if (open == null) Modifier else Modifier.clickable(onClick = open))
-            .padding(start = 12.dp, end = if (undo == null) Gutter else 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon("done"), null, Modifier.size(18.dp), tint = lumus.submitted.ink)
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Muted(details, small = true)
-        }
-        if (undo != null) IconButton(onClick = undo) {
-            Icon(icon("undo"), "Hoàn tác $title", Modifier.size(18.dp), tint = lumus.cobalt)
-        }
+    WorkLine(title, details, "", faded = true, onClick = open) {
+        TickCircle(if (undo == null) "Đã nộp: $title" else "Hoàn tác $title", null, done = true, onToggle = undo)
     }
 }
 

@@ -275,15 +275,16 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
 /** The subject's hatch and abbreviation, as its blocks look in the week grid. */
 @Composable
 private fun SubjectTile(name: String, palette: Map<String, Int>) {
-    val shade = lessonColors(subjectAccent(palette, name, false), lumus.dark)
+    val dark = lumus.dark
+    val shade = blockPaint(subjectIndex(palette, name), BlockKind.Normal, dark)
     val code = remember(name) { abbrevCourseName(name) }
     CappedFontScale(1.3f) {
-        Box(Modifier.size(44.dp).lessonHatch(shade, corner = 8.dp).padding(2.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).courseBlock(shade, BlockKind.Normal, 10.dp, Hatch(0.6f, 0.6f), dark).padding(2.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
             Text(
                 // Only a long abbreviation may break onto a second line.
                 code, maxLines = if (code.length > 4) 2 else 1, softWrap = code.length > 4, textAlign = TextAlign.Center,
                 autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp),
-                style = MaterialTheme.typography.labelMedium.copy(color = shade.name, lineHeight = TextUnit.Unspecified),
+                style = MaterialTheme.typography.labelMedium.copy(color = shade.text, lineHeight = TextUnit.Unspecified),
             )
         }
     }

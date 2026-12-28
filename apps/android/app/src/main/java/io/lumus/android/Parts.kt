@@ -121,7 +121,7 @@ fun ScrollFadeBox(
 @Composable
 private fun ReadableContent(contentPadding: PaddingValues, content: @Composable (PaddingValues) -> Unit) {
     BoxWithConstraints(propagateMinConstraints = true) {
-        val extra = ((maxWidth - 760.dp) / 2).coerceAtLeast(0.dp)
+        val extra = ((maxWidth - 640.dp) / 2).coerceAtLeast(0.dp)
         content(contentPadding + PaddingValues(horizontal = extra))
     }
 }

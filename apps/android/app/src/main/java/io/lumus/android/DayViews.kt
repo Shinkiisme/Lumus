@@ -35,12 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uniffi.lumus_core.Deadline
 
-/** The side margin of Hôm nay and Deadline. */
-val Edge = 20.dp
 private val GutterGap = 14.dp
 
 /** A page column that stays readable on wide screens. */
-fun Modifier.page(): Modifier = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp)
+fun Modifier.page(): Modifier = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 640.dp)
 
 /** Chrome with no room to grow (the bottom bar, the week strip) stops at [max] times the text size. */
 @Composable
@@ -101,7 +99,6 @@ fun WorkRow(
     details: AnnotatedString,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    big: Boolean = false,
     faded: Boolean = false,
     tick: (@Composable () -> Unit)? = null,
 ) {
@@ -113,8 +110,7 @@ fun WorkRow(
         Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
-                style = if (big) MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp)
-                else MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = if (faded) colors.onSurfaceVariant else colors.onSurface,
                 maxLines = 3,
@@ -124,13 +120,7 @@ fun WorkRow(
                 Text(details, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
-        // The 48dp target reaches into the margin so the ring lines up with the page edge.
-        if (tick != null) Box(
-            Modifier.padding(top = 2.dp).layout { measurable, constraints ->
-                val box = measurable.measure(constraints.copy(minWidth = 0))
-                layout((box.width - 13.dp.roundToPx()).coerceAtLeast(0), box.height) { box.place(0, 0) }
-            },
-        ) { tick() }
+        if (tick != null) Box(Modifier.padding(top = 14.dp)) { tick() }
     }
 }
 
@@ -140,36 +130,6 @@ fun leadText(lead: String, color: androidx.compose.ui.graphics.Color, rest: Stri
     if (rest.isNotEmpty()) {
         append("  ")
         append(rest)
-    }
-}
-
-/** Nộp bài and Xem đề, under the nearest assignment only. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-fun DeadlineActions(d: Deadline, model: LumusModel) {
-    val context = LocalContext.current
-    FlowRow(
-        Modifier.padding(bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val main: Pair<String, () -> Unit>? = when {
-            canSubmit(d.site, d.quiz) -> "Nộp bài" to {
-                if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else model.openSubmit(d)
-            }
-            d.site == CLASSROOM && hasDirectLink(d.page) -> "Mở trên Classroom" to { openLink(context, d.page) }
-            else -> null
-        }
-        if (main != null) {
-            androidx.compose.material3.Button(
-                main.second,
-                Modifier.heightIn(min = 44.dp),
-                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
-            ) { Text(main.first) }
-        }
-        TextButton(
-            { openDeadline(model, d) },
-            contentPadding = PaddingValues(horizontal = if (main == null) 0.dp else 14.dp, vertical = 8.dp),
-        ) { Text("Xem đề") }
     }
 }
 

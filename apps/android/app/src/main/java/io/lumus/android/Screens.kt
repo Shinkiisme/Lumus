@@ -157,8 +157,6 @@ private data class ScreenFrame(val screen: Screen, val depth: Int)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AppContent(ui: UiState, model: LumusModel) {
-    // The day picked on Hôm nay's week strip, as an epoch day; null is today.
-    var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val reduced = LocalReducedMotion.current
     LaunchedEffect(ui.undo) {
@@ -191,88 +189,47 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     }
     var lastQuery by remember { mutableStateOf("") }
     if (ui.query != null) lastQuery = ui.query
-    val (title, actions) = when (screen) {
-        is Screen.ScanReview -> "Kết quả quét" to false
-        is Screen.Assistant -> (if (screen.ask) "Hỏi Lumus" else "Quét") to false
-        Screen.Home -> ui.tab.label to true
-        Screen.Setup -> "Hồ sơ học tập" to false
-        Screen.Welcome, Screen.Connect -> "" to false
-        is Screen.Reader -> "Chi tiết thông báo" to false
-        Screen.Notices -> "Thông báo" to false
-        Screen.Settings -> "Cài đặt" to false
-        Screen.Alerts -> "Cài đặt thông báo" to false
-        Screen.Accounts -> "Dữ liệu trên máy" to false
-        Screen.Week -> "Lịch" to false
-        Screen.Exams -> "Lịch thi" to false
-        is Screen.Detail -> "Chi tiết" to false
-        is Screen.Task -> (if (screen.task.id == 0uL) "Thêm việc" else "Việc cá nhân") to false
-        is Screen.Subject -> "Môn học" to false
-        is Screen.Login -> "" to false
-        is GuideScreen -> guideTitle(screen) to false
+    val title = when (screen) {
+        is Screen.ScanReview -> "Kết quả quét"
+        is Screen.Assistant -> (if (screen.ask) "Hỏi Lumus" else "Quét")
+        Screen.Home -> ui.tab.label
+        Screen.Setup -> "Hồ sơ học tập"
+        Screen.Welcome, Screen.Connect -> ""
+        is Screen.Reader -> "Chi tiết thông báo"
+        Screen.Notices -> "Thông báo"
+        Screen.Settings -> "Cài đặt"
+        Screen.Alerts -> "Cài đặt thông báo"
+        Screen.Accounts -> "Dữ liệu trên máy"
+        Screen.Week -> "Lịch"
+        Screen.Exams -> "Lịch thi"
+        is Screen.Detail -> "Chi tiết"
+        is Screen.Task -> (if (screen.task.id == 0uL) "Thêm việc" else "Việc cá nhân")
+        is Screen.Subject -> "Môn học"
+        is Screen.Login -> ""
+        is GuideScreen -> guideTitle(screen)
     }
     val keyboardOpen = WindowInsets.isImeVisible
     val todayList = rememberLazyListState()
     val dueList = rememberLazyListState()
-    var filtering by rememberSaveable { mutableStateOf(false) }
-    val onToday = screen == Screen.Home && ui.tab == Tab.TODAY
-    val today = dayOf(now())
-    val date = shownDay(pickedDay, today)
-    // The list the Thêm việc button floats over; it shrinks to its icon once that list has scrolled.
-    val addList = when {
-        screen != Screen.Home || keyboardOpen -> null
-        ui.tab == Tab.TODAY -> todayList
-        ui.tab == Tab.DEADLINES -> dueList
-        else -> null
-    }
-    val addExpanded by remember(addList) {
-        derivedStateOf { addList == null || addList.firstVisibleItemIndex == 0 && addList.firstVisibleItemScrollOffset == 0 }
-    }
-    BackHandler(enabled = onToday && date != today && ui.query == null) { pickedDay = null }
     Scaffold(
         topBar = {
-            Column {
-            TopAppBar(
+            // The tabs and a task's page draw their own headers.
+            if (screen != Screen.Home && screen !is Screen.Detail) TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
-                    AnimatedContent(
-                        targetState = (if (onToday) day(date) else title) to actions,
-                        transitionSpec = {
-                            fadeIn(tween(fadeDuration(Motion.FastMs, reduced))) togetherWith
-                                fadeOut(tween(fadeDuration(110, reduced)))
-                        },
-                        label = "topBarTitle",
-                    ) { (text, isHome) ->
-                        val style = if (isHome) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge
-                        // Shrinks before it would cut the date off.
-                        Text(
-                            text,
-                            if (isHome) Modifier.padding(start = 4.dp) else Modifier,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = style.fontSize),
-                            style = style.copy(lineHeight = TextUnit.Unspecified),
-                        )
-                    }
+                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
-                    if (screen != Screen.Home && screen != Screen.Welcome && !(screen == Screen.Setup && ui.studies?.ready != true)) {
+                    if (screen != Screen.Welcome && !(screen == Screen.Setup && ui.studies?.ready != true)) {
                         IconButton(onClick = { model.goBack() }) { Icon(icon("left"), "Quay lại") }
                     }
                 },
                 actions = {
-                    val searches = screen == Screen.Exams ||
-                        actions && (ui.tab == Tab.DEADLINES || ui.tab == Tab.SUBJECTS || ui.tab == Tab.NEWS)
-                    if (searches) {
+                    if (screen == Screen.Exams) {
                         IconButton(onClick = { model.search(if (ui.query == null) "" else null) }) {
                             if (ui.query == null) Icon(icon("search"), "Tìm kiếm")
                             else Icon(icon("close"), "Đóng tìm kiếm")
                         }
-                    } else if (actions) {
-                        IconButton(onClick = { model.go(Screen.Assistant(ask = true)) }) {
-                            Icon(icon("search"), "Tìm hoặc hỏi Lumus")
-                        }
-                    }
-                    if (screen == Screen.Exams) {
                         val context = LocalContext.current
                         OverflowMenu(
                             listOfNotNull(
@@ -281,62 +238,24 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                             ),
                         )
                     }
-                    if (actions && ui.tab == Tab.DEADLINES) {
-                        IconButton(onClick = { filtering = true }) { Icon(icon("filter"), "Lọc") }
-                    } else if (actions) {
-                        val hasUnread = ui.inbox.items.any { it !in ui.inbox.read && it !in ui.deleting }
-                        IconButton(onClick = { model.go(Screen.Notices) }) {
-                            BadgedBox(badge = { if (hasUnread) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
-                                Icon(icon("bell"), if (hasUnread) "Thông báo, có tin chưa đọc" else "Thông báo")
-                            }
-                        }
-                        IconButton(onClick = { model.go(Screen.Settings) }) {
-                            val updates = (LocalContext.current.applicationContext as LumusApp).updates
-                            val available = !ui.sample && (updates.latest != null || updates.installState != InstallState.Idle)
-                            BadgedBox(badge = { if (available) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
-                                Icon(icon("gear"), if (available) "Cài đặt, có bản cập nhật" else "Cài đặt")
-                            }
-                        }
-                    }
                     Spacer(Modifier.width(4.dp))
                 },
             )
-            AnimatedVisibility(
-                visible = ui.sample,
-                enter = expandSectionEnter(reduced),
-                exit = shrinkSectionExit(reduced),
-            ) {
-                SampleBar(model)
-            }
-            }
         },
         bottomBar = {
-            AnimatedVisibility(
-                visible = screen == Screen.Home && !keyboardOpen,
-                enter = if (reduced) fadeIn(tween(fadeDuration(120, true)))
-                else slideInVertically(tween(Motion.MediumMs, easing = Motion.EmphasizedDecelerate)) { it / 2 } + fadeIn(tween(Motion.FastMs)),
-                exit = if (reduced) fadeOut(tween(fadeDuration(100, true)))
-                else slideOutVertically(tween(Motion.ExitMs, easing = Motion.EmphasizedAccelerate)) { it / 2 } + fadeOut(tween(120)),
-            ) {
-                BottomBar(ui.tab) { tab ->
-                    // Hôm nay tapped again goes back to today.
-                    if (tab == Tab.TODAY && ui.tab == Tab.TODAY) pickedDay = null
-                    model.selectTab(tab)
+            Column {
+                val tabs = screen == Screen.Home && !keyboardOpen
+                if (ui.sample && !keyboardOpen) Box(if (tabs) Modifier else Modifier.navigationBarsPadding()) { SampleBar(model) }
+                AnimatedVisibility(
+                    visible = tabs,
+                    enter = if (reduced) fadeIn(tween(fadeDuration(120, true)))
+                    else slideInVertically(tween(Motion.MediumMs, easing = Motion.EmphasizedDecelerate)) { it / 2 } + fadeIn(tween(Motion.FastMs)),
+                    exit = if (reduced) fadeOut(tween(fadeDuration(100, true)))
+                    else slideOutVertically(tween(Motion.ExitMs, easing = Motion.EmphasizedAccelerate)) { it / 2 } + fadeOut(tween(120)),
+                ) {
+                    BottomBar(ui.tab) { model.selectTab(it) }
                 }
             }
-        },
-        floatingActionButton = {
-            // With large text the label would cover too much of the page.
-            val labelled = addExpanded && LocalDensity.current.fontScale < 1.5f
-            if (addList != null) ExtendedFloatingActionButton(
-                onClick = { model.newTask() },
-                expanded = labelled,
-                icon = { Icon(icon("plus"), if (labelled) null else "Thêm việc") },
-                text = { Text("Thêm việc") },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.primary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 2.dp),
-            )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -355,29 +274,53 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 Screen.Connect -> ConnectScreen(ui, inner, model)
                 Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
                 Screen.Home -> {
-                    Column(inner) {
-                        AnimatedVisibility(
-                            visible = ui.query != null,
-                            enter = expandSectionEnter(reduced),
-                            exit = shrinkSectionExit(reduced),
-                        ) {
-                            Box(Modifier.padding(horizontal = Gutter, vertical = 8.dp)) {
-                                SearchField(ui.query ?: lastQuery, model::search, "Tìm trong ${ui.tab.label}", autoFocus = ui.query != null)
+                    AnimatedContent(
+                        targetState = ui.tab,
+                        modifier = inner,
+                        transitionSpec = { directionalSlideTransition(tabDirection(initialState, targetState), reduced, 0.06f, 180) },
+                        label = "homeTab",
+                    ) { activeTab ->
+                        val page = Modifier.fillMaxSize()
+                        val search: @Composable () -> Unit = {
+                            if (ui.query == null) HeaderAction("search", "Tìm kiếm") { model.search("") }
+                            else HeaderAction("close", "Đóng tìm kiếm") { model.search(null) }
+                        }
+                        val field: @Composable () -> Unit = {
+                            AnimatedVisibility(
+                                visible = ui.query != null,
+                                enter = expandSectionEnter(reduced),
+                                exit = shrinkSectionExit(reduced),
+                            ) {
+                                Box(Modifier.padding(horizontal = Edge, vertical = 8.dp)) {
+                                    SearchField(ui.query ?: lastQuery, model::search, "Tìm trong ${activeTab.label}", autoFocus = ui.query != null)
+                                }
                             }
                         }
-                        AnimatedContent(
-                            targetState = ui.tab,
-                            modifier = Modifier.fillMaxSize(),
-                            transitionSpec = { directionalSlideTransition(tabDirection(initialState, targetState), reduced, 0.06f, 180) },
-                            label = "homeTab",
-                        ) { activeTab ->
-                            val page = Modifier.fillMaxSize()
-                            when (activeTab) {
-                                Tab.TODAY -> TodayTab(ui, page, model, todayList, pickedDay) { pickedDay = it }
-                                Tab.DEADLINES -> DeadlinesTab(ui, page, model, dueList, filtering) { filtering = false }
-                                Tab.CALENDAR -> CalendarTab(ui, page, model)
-                                Tab.SUBJECTS -> SubjectsTab(ui, page, model)
-                                Tab.NEWS -> NewsTab(ui, page, model)
+                        when (activeTab) {
+                            Tab.TODAY -> TodayTab(ui, page, model, todayList) { title, date ->
+                                ScreenHeader(title, date) { HomeActions(ui, model) }
+                            }
+                            Tab.DEADLINES -> DeadlinesTab(ui, page, model, dueList) { filter ->
+                                Column {
+                                    ScreenHeader(activeTab.label) {
+                                        search()
+                                        filter()
+                                        HeaderAction("plus", "Thêm việc") { model.newTask() }
+                                    }
+                                    field()
+                                }
+                            }
+                            else -> Column(page) {
+                                Column(Modifier.page()) {
+                                    ScreenHeader(activeTab.label) { if (activeTab != Tab.CALENDAR) search() }
+                                    field()
+                                }
+                                val body = Modifier.fillMaxWidth().weight(1f)
+                                when (activeTab) {
+                                    Tab.CALENDAR -> CalendarTab(ui, body, model)
+                                    Tab.SUBJECTS -> SubjectsTab(ui, body, model)
+                                    else -> NewsTab(ui, body, model)
+                                }
                             }
                         }
                     }
@@ -404,13 +347,23 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 is Screen.Subject -> SubjectScreen(currentScreen.info, ui, inner, model)
                 is Screen.Detail -> DetailScreen(
                     ui.agenda?.items?.firstOrNull { it.site == currentScreen.item.site && it.id == currentScreen.item.id } ?: currentScreen.item,
-                    inner, model,
+                    ui, inner, model,
                 )
                 is GuideScreen -> GuideContent(currentScreen, inner, model)
                 is Screen.Login -> Unit
             }
         }
     }
+}
+
+/** Notices and settings, on Hôm nay only. */
+@Composable
+private fun HomeActions(ui: UiState, model: LumusModel) {
+    val hasUnread = ui.inbox.items.any { it !in ui.inbox.read && it !in ui.deleting }
+    HeaderAction("bell", if (hasUnread) "Thông báo, có tin chưa đọc" else "Thông báo", dot = hasUnread) { model.go(Screen.Notices) }
+    val updates = (LocalContext.current.applicationContext as LumusApp).updates
+    val available = !ui.sample && (updates.latest != null || updates.installState != InstallState.Idle)
+    HeaderAction("gear", if (available) "Cài đặt, có bản cập nhật" else "Cài đặt", dot = available) { model.go(Screen.Settings) }
 }
 
 internal fun needsProgram(
@@ -537,87 +490,6 @@ fun openLink(context: android.content.Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri))
     } catch (_: Exception) {
-    }
-}
-
-@Composable
-private fun ArticleText(content: String, anchors: String?) {
-    val context = LocalContext.current
-    val color = MaterialTheme.colorScheme.primary
-    val parts = remember(content, anchors) { uniffi.lumus_core.articleParts(content, anchors) }
-    val text = remember(parts, color, context) {
-        val styles = TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline))
-        buildAnnotatedString {
-            for (part in parts) {
-                val url = part.url
-                if (url == null) append(part.text)
-                else withLink(LinkAnnotation.Url(url, styles) { openLink(context, url) }) {
-                    append(part.text)
-                }
-            }
-        }
-    }
-    androidx.compose.foundation.text.selection.SelectionContainer {
-        Text(text, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@Composable
-fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
-    val context = LocalContext.current
-    val now = now()
-    val colors = MaterialTheme.colorScheme
-    FadingColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(d.title, style = MaterialTheme.typography.headlineSmall)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // Colour only while the time still asks for something.
-            val open = d.status != DeadlineStatus.SUBMITTED
-            Text(
-                "${if (d.quiz) "Đóng bài" else "Hạn nộp"} ${dueText(d.due)}",
-                style = MaterialTheme.typography.titleMedium,
-                color = when {
-                    open && d.due <= now -> colors.error
-                    open && studyDay(d.due) == dayOf(now) -> lumus.deadline
-                    else -> colors.onSurface
-                },
-            )
-            nightNote(d.due)?.let { Muted(it) }
-            if (d.course.isNotBlank()) Muted(d.course)
-            Muted(statusLine(d, LocalClassroom.current))
-        }
-        if (canSubmit(d.site, d.quiz)) Requirements(d, model.ui.value.sample)
-        SubmitEntry(d, model, primary = true)
-        if (hasDirectLink(d.page)) {
-            LButton(
-                if (d.site == CLASSROOM) "Mở trên Classroom" else "Mở trên Courses",
-                { openLink(context, d.page) }, Modifier.fillMaxWidth(),
-                kind = if (canSubmit(d.site, d.quiz)) Kind.Tint else Kind.Primary, leading = icon("open"),
-            )
-        }
-        val description = remember(d) { detailDescription(d) }
-        if (description.isNotBlank()) {
-            ArticleText(description, d.anchors)
-        }
-        if (d.links.isNotEmpty()) Column {
-            Hairline()
-            Text("Tệp và liên kết", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            for (link in d.links) LinkRow(link.name, Uri.parse(link.url).host) { openLink(context, link.url) }
-        }
-    }
-}
-
-/** A link as a line of the page, flush with the text above it. */
-@Composable
-private fun LinkRow(name: String, note: String?, open: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 52.dp).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(name, color = MaterialTheme.colorScheme.primary)
-            if (!note.isNullOrEmpty()) Muted(note)
-        }
-        Icon(icon("open"), null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -89,6 +89,12 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         FlatHeading("Khác")
         Rows(
             *listOfNotNull<@Composable () -> Unit>(
+                {
+                    GroupRow(
+                        "Hỏi Lumus", "Tìm trong dữ liệu đã lưu, quét ảnh hoặc văn bản",
+                        onClick = { model.go(Screen.Assistant(ask = true)) }, leading = { Icon(icon("assistant"), null) }, chevron = true,
+                    )
+                },
                 if (ui.sample) null else ({ AccountsEntryRow(model) }),
                 {
                     GroupRow("Hướng dẫn sử dụng", onClick = { model.go(GuideScreen.Topics) }, leading = { Icon(icon("book"), null) }, chevron = true)

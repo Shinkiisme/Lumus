@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,23 +68,22 @@ import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.LessonInfo
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TodayTab(
     ui: UiState,
     modifier: Modifier,
     model: LumusModel,
     list: LazyListState,
-    picked: Long?,
-    onPick: (Long?) -> Unit,
+    header: @Composable (String, String) -> Unit,
 ) {
     val now = now()
     val today = dayOf(now)
-    val date = shownDay(picked, today)
-    val isToday = date == today
     val tomorrow = today.plusDays(1)
     var showDone by rememberSaveable { mutableStateOf(false) }
-    var openLesson by remember(date) { mutableStateOf<String?>(null) }
+    var showChanges by rememberSaveable { mutableStateOf(false) }
+    var openLesson by remember { mutableStateOf<String?>(null) }
+    var openChange by remember { mutableStateOf<String?>(null) }
 
     val all = remember(ui.agenda, ui.personal, ui.completed, now) { allDeadlines(ui, now) }
     val exams = remember(ui.exams) { ui.exams?.rows.orEmpty().filter { it.at != null } }
@@ -90,66 +91,96 @@ fun TodayTab(
     fun allLessons(d: LocalDate) = ui.lessonsAhead.firstOrNull { it.date == d.toString() }?.lessons.orEmpty()
     // A lesson the student ticked off moves to Đã xong.
     fun lessonsOn(d: LocalDate) = allLessons(d).filter { it.completionKey() !in ui.completed }
+    val week = remember(ui.lessonsAhead) { ui.lessonsAhead.flatMap { it.lessons } }
 
-    val lessons = remember(ui.lessonsAhead, ui.completed, date) { lessonsOn(date) }
-    val due = remember(all, date, now) { dueOn(all, date, now) }
-    val events = remember(ui.google.events, date) { ui.google.events.filter { googleOn(it.start, it.end, date) } }
-    val timed = events.filter { it.start.length > 10 && it.start.take(10) == date.toString() }
-    val entries = remember(lessons, due, exams, timed, date) {
-        timeline(lessons, due, examsOn(date), timed.map {
-            DayEntry.Event(it, LocalDateTime.parse(it.start).atZone(ZoneId.systemDefault()).toEpochSecond())
-        })
-    }
-    val allDay = events - timed.toSet()
-    val keys = remember(entries) { entryKeys(entries) }
-    val nowAt = if (isToday) nowIndex(entries.map { it.at }, now) else -1
-    val nearest = remember(all, now) { nearestDeadline(all, now) }
     val palette = rememberPalette(ui)
-    val attached = remember(lessons, ui.changes, date) {
-        lessons.mapNotNull { l -> changeFor(l, date, ui.changes)?.let { l.completionKey() to it } }.toMap()
+    val blocks = blocksToCome(lessonsOn(today), examsOn(today), now)
+    val lead = blocks.firstOrNull { !it.off }
+    // With nothing left today, the first class of the next day that has one takes its place.
+    val next = if (lead != null) null else {
+        val days = (ui.lessonsAhead.map { LocalDate.parse(it.date) } + exams.map { dayOf(it.at!!) }).filter { it > today }.sorted().distinct()
+        days.firstNotNullOfOrNull { d -> blocksToCome(lessonsOn(d), examsOn(d), now).firstOrNull { !it.off } }
     }
-    val loose = ui.changes - attached.values.toSet()
+    val timetable = (ui.portal?.fetched ?: 0L) > 0L
 
-    val week = remember(all, exams, today) {
-        weekAhead(all.filter { it.status != DeadlineStatus.SUBMITTED }, exams, today)
+    val open = all.filter { it.status != DeadlineStatus.SUBMITTED }
+    val late = open.filter { it.due <= now }.sortedBy { it.due }
+    val dueToday = dueOn(all, today, now).filter { it.due > now }
+    val (ownToday, workToday) = dueToday.partition { it.site == PERSONAL }
+    val timedEvents = ui.google.events.filter { it.start.length > 10 && it.start.take(10) == today.toString() }
+    val allDay = ui.google.events.filter { googleOn(it.start, it.end, today) } - timedEvents.toSet()
+    val tomorrowWork = dueOn(all, tomorrow, now)
+    val tomorrowBlocks = blocksToCome(lessonsOn(tomorrow), examsOn(tomorrow), now)
+        .filter { next == null || it != next }
+
+    val attached = remember(ui.lessonsAhead, ui.changes) {
+        ui.lessonsAhead.flatMap { day ->
+            day.lessons.mapNotNull { l -> changeFor(l, LocalDate.parse(day.date), ui.changes)?.let { l.completionKey() to it } }
+        }.toMap()
     }
-    // The nearest assignment keeps its buttons on the page even when it is not due today.
-    val ahead = remember(week, nearest, today, now) {
-        val shownToday = dueOn(all, today, now)
-        val first = nearest?.takeIf { n -> shownToday.none { it.site == n.site && it.id == n.id } }
-            ?.let { AheadRow(it.due, it, null, 0) }
-        listOfNotNull(first) + week.filterNot { row -> row.deadline != null && row.deadline.site == first?.deadline?.site && row.deadline.id == first?.deadline?.id }
-    }
+    val onScreen = (blocks + tomorrowBlocks + listOfNotNull(next)).mapNotNull { it.lesson?.completionKey()?.let(attached::get) }
+    val waiting = ui.changes - onScreen.toSet()
 
     val finished = all.filter { it.status == DeadlineStatus.SUBMITTED }
-    val ended = ui.lessonsAhead.flatMap { it.lessons }.filter { it.completionKey() in ui.completed }
-    val since = now - 86_400
-    val recent = remember(ui.inbox, ui.deleting, since) {
-        val firstDay = dayOf(since)
-        shownNotices(ui.inbox.items, ui.deleting).filter {
-            it.at >= since && it !in ui.inbox.read && it.schoolDate()?.isBefore(firstDay) != true
-        }.take(3)
-    }
-    // Free time is only claimed when every calendar source has answered.
-    val calendarUnsure = ui.googleBusy || ui.examsLoading || ui.portalPhase != PortalPhase.Idle ||
-        ui.googleError.isNotEmpty() || ui.google.error.isNotEmpty() || ui.exams?.retry == true
-    val gaps = if (!ui.hasTimetable || calendarUnsure || (lessons.all { it.off } && examsOn(date).isEmpty())) emptyMap() else {
-        fun local(s: String) = LocalDateTime.parse(s.take(19)).atZone(ZoneId.systemDefault()).toEpochSecond()
-        freeGaps(
-            lessons.filter { !it.off }.map { Busy(it.start, it.end) } +
-                due.map { Busy(it.due, it.due) } +
-                examsOn(date).map { Busy(it.at!!, null) } +
-                events.filter { it.start.length > 10 }.map { Busy(local(it.start), local(it.end)) },
-            if (isToday) now else null,
-        ).associateBy { it.until }
-    }
-    val empty = entries.isEmpty() && allDay.isEmpty()
-    val noData = empty && !ui.hasDeadlineSource && !ui.hasTimetable
+    val ended = week.filter { it.completionKey() in ui.completed }
+
+    val noSource = !ui.hasDeadlineSource && !ui.hasTimetable
+    val loading = ui.connectingSites.isNotEmpty() || ui.agenda == null && ui.loading
+    val off = ui.sites.isNotEmpty() && ui.sites.none { it.enabled } && !ui.hasTimetable
 
     openLesson?.let { key ->
-        lessons.firstOrNull { it.completionKey() == key }?.let { l ->
-            LessonSheet(l, date, now, attached[key], ui.applying, model) { openLesson = null }
+        week.firstOrNull { it.completionKey() == key }?.let { l ->
+            LessonSheet(l, dayOf(l.start), now, attached[key], ui.applying, model) { openLesson = null }
         }
+    }
+    openChange?.let { id ->
+        ui.changes.firstOrNull { it.id == id }?.let { ChangeSheet(it, ui.applying, model) { openChange = null } }
+    }
+
+    @Composable
+    fun Big(block: DayBlock, running: Boolean) {
+        val lesson = block.lesson
+        if (lesson == null) {
+            val exam = block.exam!!
+            BigBlock(subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}", "Thi lúc ${clockText(block.start)}", exam.place, null) {
+                model.openWeek(dayOf(block.start))
+            }
+            return
+        }
+        val time = if (running) "Đang học, đến ${clockText(lesson.end)}" else "${clockText(lesson.start)} đến ${clockText(lesson.end)}"
+        val former = formerRoom(lesson, week)
+        val note = when {
+            former != null -> "đổi từ $former"
+            lesson.note == "Đổi phòng" -> "đã đổi phòng"
+            else -> lesson.note.replaceFirstChar(Char::lowercaseChar)
+        }
+        val clash = clashWith(lesson, allLessons(dayOf(lesson.start)))?.let { "Trùng giờ với $it" }
+        BigBlock(subjectIndex(palette, lesson.name), BlockKind.Next, lesson.name, listOfNotNull(time, clash).joinToString("\n"), lesson.room, note) {
+            openLesson = lesson.completionKey()
+        }
+    }
+
+    @Composable
+    fun Small(block: DayBlock) {
+        val lesson = block.lesson
+        if (lesson == null) {
+            val exam = block.exam!!
+            BlockRow(
+                subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}",
+                joinDetails(clockText(block.start), roomText(exam.place).ifEmpty { null }),
+            ) { model.openWeek(dayOf(block.start)) }
+            return
+        }
+        val time = "${clockText(lesson.start)} đến ${clockText(lesson.end)}"
+        val note = when {
+            lesson.off -> "nghỉ"
+            lesson.note == "Đổi phòng" -> "đã đổi phòng"
+            else -> lesson.note.ifEmpty { null }
+        }
+        BlockRow(
+            subjectIndex(palette, lesson.name), if (lesson.off) BlockKind.Finished else BlockKind.Normal, lesson.name,
+            joinDetails(time, roomText(lesson.room).ifEmpty { null }, note),
+        ) { openLesson = lesson.completionKey() }
     }
 
     PullToRefreshBox(
@@ -157,248 +188,291 @@ fun TodayTab(
         onRefresh = { model.refresh(); model.loadExams(false) },
         modifier = modifier,
     ) {
-        // Room under the last row for the Thêm việc button.
-        LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 96.dp)) {
-            item(key = "strip") {
-                WeekStrip(today, date, { d ->
-                    DayNote(
-                        dayMarker(examsOn(d).size, dueOn(all, d, now).size, allLessons(d)),
-                        examsOn(d).isNotEmpty(),
-                    )
-                }) { onPick(if (it == today) null else it.toEpochDay()) }
-            }
-            if (!isToday) item(key = "back") {
-                TextButton({ onPick(null) }, Modifier.padding(start = 8.dp)) { Text("Về hôm nay") }
-            }
-            if (isToday) item(key = "remind") { ReminderOffer(ui, model, Modifier.padding(horizontal = Edge).padding(top = 14.dp)) }
-            if (isToday) item(key = "suggestion") { Suggestion(ui, model, signInShownBelow = noData) }
-            if (isToday) items(loose, key = { "change-" + it.id }) { ChangeRow(it, ui.applying, model, Modifier.animateItem()) }
-            items(allDay, key = { "all-" + it.key }) { event -> EventRow(event, "Cả ngày", model) }
+        LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 24.dp)) {
+            item(key = "header") { header(weekday(today), "${today.dayOfMonth} tháng ${today.monthValue}") }
+            item(key = "suggestion") { Suggestion(ui, model, signInShownBelow = noSource) }
+            item(key = "head-space") { Spacer(Modifier.height(21.dp)) }
 
-            if (empty) item(key = "empty") {
-                Column(Modifier.padding(horizontal = Edge, vertical = 24.dp)) {
-                    val loading = ui.connectingSites.isNotEmpty() || ui.agenda == null && ui.loading
-                    val off = ui.sites.isNotEmpty() && ui.sites.none { it.enabled } && !ui.hasTimetable
+            if (noSource || off || loading && blocks.isEmpty()) item(key = "no-data") {
+                Column(Modifier.padding(horizontal = Edge).padding(bottom = 18.dp)) {
                     Text(
                         when {
                             loading -> "Đang tải deadline…"
                             off -> deadlinesEmptyText(ui.sites, false)
-                            else -> emptyDayText(ui.hasDeadlineSource, ui.hasTimetable, isToday)
+                            else -> NO_DATA
                         },
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-                    else if (noData && !off) Column(Modifier.padding(top = 4.dp)) { SignInLines(ui, model) { null } }
+                    else if (!off) Column(Modifier.padding(top = 4.dp)) { SignInLines(ui, model) { null } }
                 }
             }
-            if (!empty) item(key = "gap") { Spacer(Modifier.height(10.dp)) }
-            itemsIndexed(entries, key = { i, _ -> keys[i] }) { i, entry ->
-                Column(Modifier.animateItem()) {
-                    // Items starting together share one gap, shown above the first of them.
-                    val gap = gaps[entry.at]?.takeIf { i == 0 || entries[i - 1].at != entry.at }
-                    if (i == nowAt) NowLine(now)
-                    // Lines part rows of text; lesson blocks and free time already stand apart.
-                    else if (gap == null && i > 0 && entry !is DayEntry.Lesson && entries[i - 1] !is DayEntry.Lesson) ContentHairline()
-                    if (gap != null) GapRow(gap)
-                    when (entry) {
-                        is DayEntry.Lesson -> LessonEntry(entry.lesson, now, lessons, palette) { openLesson = entry.lesson.completionKey() }
-                        is DayEntry.Due -> DueEntry(entry.deadline, ui, model, now, isToday, entry.deadline == nearest)
-                        is DayEntry.Exam -> ExamEntry(entry.exam, clockText(entry.at), model)
-                        is DayEntry.Event -> EventRow(entry.event, entry.event.start.substring(11, 16), model)
-                    }
-                }
-            }
-            if (nowAt >= 0 && nowAt == entries.size && !empty) item(key = "now-last") { NowLine(now) }
 
-            if (isToday) {
-                val next = lessonsOn(tomorrow)
-                val spelled = listsTomorrow(lessons, next, now)
-                val classes = if (spelled) 0 else next.count { !it.off }
-                val tasks = dueOn(all, tomorrow, now).size
-                val tests = examsOn(tomorrow).size
-                val summary = listOfNotNull(
-                    "$classes buổi học".takeIf { classes > 0 },
-                    "$tasks bài".takeIf { tasks > 0 },
-                    "$tests ca thi".takeIf { tests > 0 },
-                )
-                if (spelled || summary.isNotEmpty()) item(key = "tomorrow") {
-                    Divider()
-                    Tomorrow(if (spelled) next else emptyList(), summary.joinToString(", ")) { onPick(tomorrow.toEpochDay()) }
-                }
-                if (ahead.isNotEmpty()) {
-                    item(key = "ahead") {
-                        Divider()
-                        SectionTitle(aheadHeading(empty, week), "Tất cả") {
-                            if (ahead.all { it.exam != null }) model.openExams() else model.selectTab(Tab.DEADLINES)
-                        }
+            if (lead == null && timetable && !loading) item(key = "no-class") {
+                Column(Modifier.padding(horizontal = Edge)) {
+                    val had = allLessons(today).any { !it.off } || examsOn(today).isNotEmpty()
+                    Text(
+                        wide(if (had) "Hôm nay hết tiết rồi" else "Hôm nay không có tiết", -0.028f, 0.09f),
+                        Modifier.semantics { heading() }, style = lumusStyle(22f, 1.45f, -0.028f, FontWeight.SemiBold),
+                    )
+                    next?.let {
+                        Text(
+                            "Tiết kế tiếp là ${clockText(it.start)} ${dayWords(dayOf(it.start), today)}",
+                            style = MaterialTheme.typography.bodyMedium, color = lumus.ink2,
+                        )
                     }
-                    items(ahead, key = { "ahead-" + (it.exam?.key ?: "${it.deadline!!.site}-${it.deadline.id}") }) { row ->
-                        val exam = row.exam
-                        if (exam != null) ExamEntry(exam, shortDate(dayOf(row.at)), model, clockText(row.at))
-                        else DueEntry(row.deadline!!, ui, model, now, false, row.deadline == nearest, shortDate(dayOf(row.at)))
+                    Spacer(Modifier.height(18.dp))
+                }
+            }
+            lead?.let { block ->
+                item(key = "lead") {
+                    val marker = classMarker(block.start, block.end, now)
+                    Column(Modifier.padding(horizontal = Edge)) {
+                        TimeMarker(marker.text, marker.progress)
+                        Spacer(Modifier.height(10.dp))
+                        Big(block, running = now >= block.start)
                     }
                 }
             }
+            next?.let { block ->
+                item(key = "next") {
+                    val date = dayOf(block.start)
+                    Column(Modifier.padding(horizontal = Edge)) {
+                        TimeMarker(if (date == tomorrow) "Ngày mai" else weekday(date), 0f)
+                        Spacer(Modifier.height(10.dp))
+                        Big(block, running = false)
+                    }
+                }
+            }
+            items(blocks.filter { it != lead }, key = { "block-" + (it.lesson?.completionKey() ?: it.exam!!.key) }) { block ->
+                Box(Modifier.padding(start = Edge, end = Edge, top = 10.dp)) { Small(block) }
+            }
+
+            items(allDay, key = { "all-" + it.key }) { event -> PlainRow("Cả ngày", event.title, event.source, onClick = eventAction(event, model)) }
+            items(timedEvents, key = { "event-" + it.key }) { event ->
+                PlainRow(
+                    event.start.substring(11, 16), event.title,
+                    listOf("Đến ${event.end.substring(11, 16)}", event.source, event.location).filter(String::isNotBlank).joinToString(", "),
+                    onClick = eventAction(event, model),
+                )
+            }
+            items(ownToday, key = { "own-" + it.id }) { d ->
+                PlainRow(clockText(d.due), d.title, "Việc cá nhân", onClick = { openDeadline(model, d) }) { TaskTick(d, palette, model) }
+            }
+
+            if (waiting.isNotEmpty()) item(key = "waiting") {
+                Column(Modifier.padding(top = 18.dp)) {
+                    SectionLine("Cần bạn xác nhận")
+                    Spacer(Modifier.height(6.dp))
+                    for (change in if (showChanges) waiting else waiting.take(1)) {
+                        ChangeBlock(change, today, palette, ui.applying, model) { openChange = change.id }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    if (waiting.size > 1) TextButton({ showChanges = !showChanges }, Modifier.padding(start = 10.dp)) {
+                        Text(if (showChanges) "Thu gọn" else "Xem cả ${waiting.size} thay đổi")
+                    }
+                }
+            }
+
+            // Only the nearest exam of the coming week, on one line.
+            exams.filter { dayOf(it.at!!) in tomorrow..today.plusDays(7) }.minByOrNull { it.at!! }?.let { exam ->
+                item(key = "exam-line") {
+                    val days = java.time.temporal.ChronoUnit.DAYS.between(today, dayOf(exam.at!!))
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = "Xem trong Lịch") { model.openWeek(dayOf(exam.at!!)) }
+                            .padding(horizontal = Edge).padding(top = 6.dp).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Thi ${exam.name}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = lumus.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("còn $days ngày", style = lumusStyle(16f, 1.45f, -0.014f, FontWeight.SemiBold))
+                    }
+                }
+            }
+
+            if (ui.hasDeadlineSource || all.isNotEmpty()) {
+                item(key = "due") {
+                    Column(Modifier.padding(top = 18.dp)) {
+                        SectionLine("Cần nộp hôm nay") { RoundPlus { model.newTask() } }
+                        Spacer(Modifier.height(2.dp))
+                    }
+                }
+                items(late + workToday, key = { "due-${it.site}-${it.id}" }) { d ->
+                    DueLine(d, ui, model, palette, now, Modifier.animateItem(), if (d.due <= now) lateText(d.due, now) else clockText(d.due))
+                }
+                if (late.isEmpty() && dueToday.isEmpty() && ui.hasDeadlineSource && !loading) item(key = "all-in") {
+                    val nearest = open.filter { it.due > now }.minByOrNull { it.due }
+                    WorkLine(
+                        "Bạn đã nộp hết",
+                        nearest?.let { "Bài gần nhất là ${clockText(it.due)} ${dayWords(dayOf(it.due), today)}" }.orEmpty(),
+                        "",
+                    ) { TickCircle("Đã nộp hết", null, done = true, onToggle = null) }
+                }
+            } else if (!noSource) item(key = "no-courses") {
+                Column(Modifier.padding(horizontal = Edge).padding(top = 18.dp)) {
+                    Text("Chưa có deadline từ Courses.", style = MaterialTheme.typography.bodyLarge)
+                    SignInLines(ui, model) { null }
+                    TextButton({ model.newTask() }, contentPadding = PaddingValues(0.dp)) { Text("Thêm việc") }
+                }
+            }
+
+            if (tomorrowBlocks.isNotEmpty() || tomorrowWork.isNotEmpty()) {
+                item(key = "tomorrow") {
+                    Column(Modifier.padding(top = 10.dp)) {
+                        SectionLine(if (tomorrowBlocks.isEmpty()) "Cần nộp ngày mai" else "Ngày mai")
+                        Spacer(Modifier.height(if (tomorrowBlocks.isEmpty()) 2.dp else 6.dp))
+                    }
+                }
+                items(tomorrowBlocks, key = { "tomorrow-" + (it.lesson?.completionKey() ?: it.exam!!.key) }) { block ->
+                    Box(Modifier.padding(start = Edge, end = Edge, bottom = 4.dp)) { Small(block) }
+                }
+                items(tomorrowWork, key = { "tomorrow-${it.site}-${it.id}" }) { d ->
+                    DueLine(d, ui, model, palette, now, Modifier.animateItem(), clockText(d.due))
+                }
+            }
+
+            item(key = "hint") { if (!hasProblem(ui)) IntelligenceToday(ui, model) }
 
             if (finished.isNotEmpty() || ended.isNotEmpty()) completed(finished, ended, showDone, ui, model) { showDone = !showDone }
+        }
+    }
+}
 
-            if (isToday && recent.isNotEmpty()) {
-                item(key = "notices") {
-                    Divider()
-                    SectionTitle("Thông báo gần đây", "Xem tất cả") { model.go(Screen.Notices) }
-                }
-                items(recent, key = { "notice-" + noticeKey(it) }) { n ->
-                    Column(
-                        Modifier.fillMaxWidth().clickable { model.readNotice(n) }.heightIn(min = 56.dp)
-                            .padding(horizontal = Edge, vertical = 8.dp),
-                    ) {
-                        Text(noticeHeading(n.kind, n.body).second, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Muted(n.kind, small = true)
-                    }
-                }
+/** A problem that takes the page's one suggestion. */
+@Composable
+private fun hasProblem(ui: UiState): Boolean =
+    pendingSignInSites(ui.sites).isNotEmpty() || ui.portal?.fetched == 0L ||
+        rememberNotificationBlock(ui) != null ||
+        offerReminder(ui.sample, ui.agenda?.items?.size ?: 0, !missingPermission(LocalContext.current), (LocalContext.current.applicationContext as LumusApp).reminderAnswered)
+
+/**
+ * At most one suggestion at a time, in this order: sign in again, allow reminders, get the
+ * timetable. What Lumus read in the notices comes last, at the end of the day.
+ */
+@Composable
+private fun Suggestion(ui: UiState, model: LumusModel, signInShownBelow: Boolean) {
+    val context = LocalContext.current
+    val blocked = rememberNotificationBlock(ui)
+    val app = context.applicationContext as LumusApp
+    val site = pendingSignInSites(ui.sites).firstOrNull()
+    val pad = Modifier.padding(horizontal = Edge).padding(top = 12.dp)
+    when {
+        site != null -> if (!signInShownBelow) {
+            val connecting = site.key in ui.connectingSites
+            SuggestionRow(
+                if (connecting) "Courses ${site.name} đang hoàn tất ở nền…" else "Đăng nhập Courses ${site.name} để cập nhật deadline.",
+                "Đăng nhập".takeIf { !connecting }, pad,
+            ) { model.startLogin(site) }
+        }
+        offerReminder(ui.sample, ui.agenda?.items?.size ?: 0, !missingPermission(context), app.reminderAnswered) -> ReminderOffer(ui, model, pad)
+        // A missing permission is the reminder offer's business, and a "Không" there stays a no.
+        blocked != null && !missingPermission(context) -> NotificationBlockWarning(blocked, pad)
+        ui.portal?.fetched == 0L -> if (ui.portalPhase == PortalPhase.Idle) {
+            SuggestionRow("Chưa có thời khoá biểu cho học kỳ này.", "Lấy từ Portal", pad, model::startPortal)
+        } else SuggestionRow("Đang cập nhật thời khoá biểu…", null, pad) {}
+    }
+}
+
+@Composable
+private fun SuggestionRow(text: String, action: String?, modifier: Modifier, onAction: () -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = lumus.ink2)
+        if (action != null) TextButton(onAction) { Text(action) }
+    }
+}
+
+/** The next class or exam: name and time at the top, the room large at the bottom. */
+@Composable
+private fun BigBlock(course: Int, kind: BlockKind, name: String, time: String, room: String, note: String?, open: () -> Unit) {
+    CourseBlock(course, kind, 16.dp, Hatch(0.47f, 0.74f), Modifier.fillMaxWidth(), open) {
+        Column(Modifier.heightIn(min = 156.dp).padding(start = 20.dp, end = 15.dp, top = 15.dp, bottom = 12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text(wide(name, -0.024f), style = lumusStyle(21f, 1.24f, -0.024f, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(time, Modifier.padding(top = 2.dp).alpha(0.86f), style = lumusStyle(16f, 1.45f, -0.008f))
+            }
+            Column(Modifier.padding(top = 8.dp)) {
+                if (!note.isNullOrEmpty()) Text(note, Modifier.alpha(0.86f), style = lumusStyle(14f, 1.45f, -0.006f))
+                if (room.isNotEmpty()) Text(room, style = lumusStyle(30f, 1.2f, -0.035f, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-private fun entryKeys(entries: List<DayEntry>): List<String> {
-    val seen = mutableMapOf<String, Int>()
-    return entries.map { e ->
-        val key = when (e) {
-            is DayEntry.Lesson -> e.lesson.completionKey()
-            is DayEntry.Due -> "d-${e.deadline.site}-${e.deadline.id}"
-            is DayEntry.Exam -> "e-${e.exam.key}"
-            is DayEntry.Event -> "g-${e.event.key}"
-        }
-        val n = seen.getOrDefault(key, 0)
-        seen[key] = n + 1
-        "$n-$key"
-    }
-}
-
-private class DayNote(val text: String, val exam: Boolean)
-
-/** Seven days; the underline marks the one on screen. */
+/** A later class or an exam as one low block. */
 @Composable
-private fun WeekStrip(today: LocalDate, selected: LocalDate, note: (LocalDate) -> DayNote, choose: (LocalDate) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val line = lumus.divider
-    CappedFontScale(1.3f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).selectableGroup()) {
-            for (d in stripDays(today)) {
-                val on = d == selected
-                val current = d == today
-                val dayNote = note(d)
-                val label = if (d.dayOfWeek.value == 7) "CN" else "T${d.dayOfWeek.value + 1}"
-                val accent = if (on || current) colors.primary else colors.onSurfaceVariant
-                Column(
-                    Modifier.weight(1f)
-                        .selectable(on, role = Role.Tab) { choose(d) }
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = listOfNotNull(day(d), "hôm nay".takeIf { current }, dayNote.text.takeIf { it.isNotEmpty() })
-                                .joinToString(", ")
-                        }
-                        .drawBehind {
-                            val stroke = 2.dp.toPx()
-                            val y = size.height - stroke / 2
-                            drawLine(if (on) colors.primary else line, Offset(0f, y), Offset(size.width, y), stroke)
-                        }
-                        .padding(top = 6.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = accent, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal)
-                    Text(
-                        d.dayOfMonth.toString(),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = if (on) colors.primary else colors.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Text(
-                        dayNote.text.ifEmpty { " " },
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = if (dayNote.exam) colors.error else colors.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
+private fun BlockRow(course: Int, kind: BlockKind, name: String, details: String, open: () -> Unit) {
+    CourseBlock(course, kind, 15.dp, Hatch(0.52f, 0.95f), Modifier.fillMaxWidth(), open) {
+        Column(Modifier.heightIn(min = 66.dp).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+            Text(wide(name, -0.02f), style = lumusStyle(16.5f, 1.35f, -0.02f, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(details, Modifier.alpha(0.86f), style = lumusStyle(14.5f, 1.45f, -0.006f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
+/** A timed task or event: its time, its name and where it comes from, without block or colour. */
 @Composable
-private fun NowLine(now: Long) {
-    val blue = MaterialTheme.colorScheme.primary
+private fun PlainRow(time: String, title: String, source: String, onClick: (() -> Unit)?, tick: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Bây giờ ${clockText(now)}" },
+        Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+            .padding(horizontal = Edge).padding(top = 10.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        Text(
-            clockText(now), Modifier.widthIn(min = 46.dp * scale),
-            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = blue, maxLines = 1,
-        )
-        Box(Modifier.weight(1f).height(2.dp).background(blue))
-    }
-}
-
-/** An hour or more with nothing on the clock. */
-@Composable
-private fun GapRow(gap: Gap) {
-    val rule = lumus.rule
-    GutterRow(
-        Modifier.padding(vertical = 4.dp),
-        gutter = { if (!gap.running) GutterTime(clockText(gap.from), MaterialTheme.colorScheme.onSurfaceVariant) },
-    ) {
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).drawBehind {
-                val dash = 4.dp.toPx()
-                drawLine(rule, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
-            }.padding(start = 16.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(freeText(gap.until - gap.from), style = MaterialTheme.typography.bodyMedium)
+        Text(time, style = lumusStyle(15f, 1.45f, -0.012f, FontWeight.SemiBold))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = lumusStyle(16.5f, 1.35f, -0.02f, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (source.isNotEmpty()) Text(source, style = lumusStyle(14.5f, 1.45f, -0.006f), color = lumus.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        tick?.invoke()
     }
 }
 
-/** One line that opens tomorrow; with no class left today, it names tomorrow's classes first. */
 @Composable
-private fun Tomorrow(lessons: List<LessonInfo>, summary: String, open: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Xem ngày mai", onClick = open).heightIn(min = 56.dp).padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.Center,
+private fun eventAction(event: GoogleEvent, model: LumusModel): (() -> Unit)? {
+    val context = LocalContext.current
+    var edit by remember(event.raw) { mutableStateOf(false) }
+    if (edit) GoogleEditor(model, LocalDate.parse(event.start.take(10)), event) { edit = false }
+    return if (event.editable) ({ edit = true }) else if (event.link.isNotEmpty()) ({ openLink(context, event.link) }) else null
+}
+
+/** A change waiting for the student, on a block of its course; pressing it shows the original words. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ChangeBlock(change: ChangeInfo, today: LocalDate, palette: Map<String, Int>, applying: Boolean, model: LumusModel, open: () -> Unit) {
+    val (title, line) = changeCard(change.summary, today)
+    CourseBlock(
+        subjectIndex(palette, change.summary.substringBefore('\n')), BlockKind.Normal, 16.dp, Hatch(0.62f, 0.9f),
+        Modifier.padding(horizontal = Edge).fillMaxWidth(), open,
     ) {
-        Text("Ngày mai", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-        for (l in lessons) {
-            GutterRow(Modifier.padding(top = 8.dp), gutter = { GutterTime(clockText(l.start), colors.onSurfaceVariant) }) {
-                Text(l.name, style = MaterialTheme.typography.bodyLarge, textDecoration = if (l.off) TextDecoration.LineThrough else null)
-                val room = joinDetails(if (l.off) "Nghỉ" else "", roomText(l.room).ifEmpty { null })
-                if (room.isNotEmpty()) Muted(room.replaceFirstChar(Char::uppercaseChar))
+        Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 12.dp)) {
+            Text(wide(title, -0.02f), style = lumusStyle(17f, 1.35f, -0.02f, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(line, Modifier.alpha(0.86f).padding(bottom = 8.dp), style = lumusStyle(15f, 1.45f, -0.006f))
+            if (change.missingTime && !change.applied) Text("Thiếu giờ cụ thể, xem bài gốc", style = MaterialTheme.typography.bodySmall)
+            val ink = LocalContentColor.current
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (change.applied) {
+                    Pill("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, primary = true, height = 40.dp, enabled = !applying)
+                    Pill("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, height = 40.dp, bare = ink, enabled = !applying)
+                } else {
+                    if (!change.missingTime) Pill("Thêm vào lịch", { model.syncChanges(change, ChangeAction.ACCEPT) }, primary = true, height = 40.dp, enabled = !applying)
+                    Pill("Bỏ qua", { model.syncChanges(change, ChangeAction.DISMISS) }, height = 40.dp, bare = ink, enabled = !applying)
+                }
             }
         }
-        if (summary.isNotEmpty()) {
-            Text(
-                summary, Modifier.padding(horizontal = Edge).padding(top = if (lessons.isEmpty()) 2.dp else 8.dp),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-            )
-        }
     }
 }
 
+/** The original sentence behind a change, its source and its choices. */
 @Composable
-private fun Divider() = Hairline(Modifier.padding(horizontal = Edge).padding(top = 4.dp))
-
-@Composable
-private fun SectionTitle(text: String, action: String, onAction: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-        TextButton(onAction) { Text(action) }
+private fun ChangeSheet(change: ChangeInfo, applying: Boolean, model: LumusModel, dismiss: () -> Unit) {
+    ChoiceSheet(change.summary.substringBefore('\n'), dismiss) {
+        item("change") {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(change.summary.substringAfter('\n'), fontWeight = FontWeight.SemiBold)
+                if (change.quote.isNotBlank()) Muted(change.quote)
+                ChangeButtons(change, applying, model)
+            }
+        }
     }
 }
 
@@ -435,14 +509,13 @@ internal fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, pa
                 Muted(joinDetails("Nghỉ", roomText(l.room).ifEmpty { null }))
             }
         } else {
-            val shade = lessonColors(subjectAccent(palette, l.name, false), lumus.dark)
-            val soft = colors.onSurfaceVariant
+            CourseBlock(subjectIndex(palette, l.name), BlockKind.Normal, 15.dp, Hatch(0.52f, 0.95f), Modifier.fillMaxWidth(), open) {
+            val soft = LocalContentColor.current.copy(alpha = 0.86f)
             Column(
-                Modifier.fillMaxWidth().lessonHatch(shade).clickable(onClick = open)
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(l.name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp), color = shade.name, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(l.name, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(joinDetails("Đến ${clockText(l.end)}", roomText(l.room).ifEmpty { null }), color = soft, style = MaterialTheme.typography.bodyMedium)
                 for (line in listOf(
                     change,
@@ -451,51 +524,29 @@ internal fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, pa
                     clashWith(l, lessons)?.let { "Trùng giờ với $it" }.orEmpty(),
                 )) if (line.isNotEmpty()) Text(line, color = soft, style = MaterialTheme.typography.bodyMedium)
             }
+            }
         }
     }
 }
 
 @Composable
-internal fun DueEntry(
-    d: Deadline,
-    ui: UiState,
-    model: LumusModel,
-    now: Long,
-    isToday: Boolean,
-    nearest: Boolean,
-    gutter: String = clockText(d.due),
-) {
+internal fun DueEntry(d: Deadline, ui: UiState, model: LumusModel, now: Long, isToday: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val overdue = d.due <= now
+    val palette = rememberPalette(ui)
     val color = when {
-        overdue -> colors.error
-        isToday -> lumus.deadline
+        d.due <= now -> colors.error
         else -> colors.onSurface
     }
     val classroom = LocalClassroom.current
     val details = joinDetails(
         d.course,
         if (d.site == PERSONAL) "Việc riêng" else statusNote(d, classroom),
-        if (overdue) "Đã quá hạn" else null,
+        if (d.due <= now) "Đã quá hạn" else null,
         nightNote(d.due),
     )
-    GutterRow(gutter = { GutterTime(gutter, color) }) {
-        // Outside today the gutter holds the date, so the time joins the line.
-        val timed = gutter == clockText(d.due)
-        val left = todayRemaining(d, now)
-        val line = when {
-            // The nearest one says how long is left right under its name.
-            nearest -> buildAnnotatedString {
-                withStyle(SpanStyle(color = lumus.deadline, fontWeight = FontWeight.SemiBold)) {
-                    append(if (timed) left else "${clockText(d.due)}, ${left.replaceFirstChar(Char::lowercaseChar)}")
-                }
-                if (details.isNotEmpty()) append("\n$details")
-            }
-            timed -> AnnotatedString(details)
-            else -> leadText(clockText(d.due), color, details)
-        }
-        WorkRow(d.title, line, { openDeadline(model, d) }, big = nearest, tick = { TaskTick(d, model) })
-        if (nearest) DeadlineActions(d, model)
+    GutterRow(gutter = { GutterTime(clockText(d.due), color) }) {
+        val left = if (isToday) todayRemaining(d, now) else ""
+        WorkRow(d.title, AnnotatedString(joinDetails(left, details)), { openDeadline(model, d) }, tick = { TaskTick(d, palette, model) })
     }
 }
 
@@ -522,17 +573,6 @@ internal fun EventRow(event: GoogleEvent, gutter: String, model: LumusModel) {
         )
     }
     if (edit) GoogleEditor(model, LocalDate.parse(event.start.take(10)), event) { edit = false }
-}
-
-/** A schedule change that still needs a decision, or that no lesson on screen shows. */
-@Composable
-private fun ChangeRow(change: ChangeInfo, applying: Boolean, model: LumusModel, modifier: Modifier) {
-    Column(modifier.padding(horizontal = Edge).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(change.summary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-        if (change.quote.isNotBlank()) Muted(change.quote, maxLines = 4)
-        ChangeButtons(change, applying, model)
-        Hairline(Modifier.padding(top = 4.dp))
-    }
 }
 
 @Composable
@@ -591,30 +631,6 @@ private fun LessonSheet(
     }
 }
 
-/**
- * At most one suggestion at a time, in this order: sign in again, allow reminders, get the
- * timetable, then what Lumus read in the notices.
- */
-@Composable
-private fun Suggestion(ui: UiState, model: LumusModel, signInShownBelow: Boolean) {
-    val blocked = rememberNotificationBlock(ui)
-    val pad = Modifier.padding(horizontal = Edge).padding(top = 14.dp)
-    when {
-        pendingSignInSites(ui.sites).isNotEmpty() -> if (!signInShownBelow) Column(pad) { SignInLines(ui, model) }
-        // A missing permission is the reminder offer's business, and a "Không" there stays a no.
-        blocked != null && !missingPermission(LocalContext.current) -> NotificationBlockWarning(blocked, pad)
-        ui.portal?.fetched == 0L -> Column(pad) {
-            if (ui.portalPhase == PortalPhase.Idle) {
-                Text("Chưa có thời khoá biểu cho học kỳ này.", style = MaterialTheme.typography.bodyMedium)
-                TextButton(model::startPortal, contentPadding = PaddingValues(vertical = 8.dp)) { Text("Lấy từ Portal") }
-            } else {
-                Muted("Đang cập nhật thời khoá biểu…")
-            }
-        }
-        else -> IntelligenceToday(ui, model)
-    }
-}
-
 /** One quiet line; open it to see finished work by day and undo a mistake. */
 private fun LazyListScope.completed(
     finished: List<Deadline>,
@@ -625,13 +641,13 @@ private fun LazyListScope.completed(
     toggle: () -> Unit,
 ) {
     item(key = "done") {
-        Divider()
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Thu gọn" else "Mở", onClick = toggle)
                 .heightIn(min = 48.dp).padding(horizontal = Edge),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Muted("Đã xong ${finished.size + ended.size}", Modifier.weight(1f))
+            Text("Đã xong ${finished.size + ended.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = lumus.ink2)
             androidx.compose.material3.Icon(
                 icon("down"), null,
                 Modifier.size(18.dp).rotate(if (open) 180f else 0f),
@@ -644,8 +660,8 @@ private fun LazyListScope.completed(
     val classes = ended.groupBy { dayOf(it.start) }
     for (day in (tasks.keys + classes.keys).sorted()) {
         item(key = "done-$day") {
-            Column(Modifier.padding(horizontal = 8.dp)) {
-                Muted(longDay(day), Modifier.padding(start = 12.dp, top = 8.dp), small = true)
+            Column {
+                Muted(longDay(day), Modifier.padding(start = Edge, top = 8.dp), small = true)
                 for (l in classes[day].orEmpty()) {
                     CompletedRow(l.name, "Buổi học, ${clockText(l.start)} đến ${clockText(l.end)}") {
                         model.markComplete(l.completionKey(), false)

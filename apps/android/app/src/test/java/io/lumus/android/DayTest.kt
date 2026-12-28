@@ -1,6 +1,7 @@
 package io.lumus.android
 
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import kotlin.math.hypot
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -27,29 +28,6 @@ class DayTest {
         LessonInfo("C", name, "", "", "", "E1", note, start, end, off)
 
     @Test
-    fun nearestSkipsDoneOverdueAndPersonal() {
-        val now = at(28, 12)
-        val items = listOf(
-            item(1, at(28, 9)),
-            item(2, at(28, 13), DeadlineStatus.SUBMITTED),
-            item(3, at(28, 14), site = PERSONAL),
-            item(4, at(29, 9)),
-            item(5, at(28, 21), DeadlineStatus.DRAFT),
-        )
-        assertEquals(5uL, nearestDeadline(items, now)?.id)
-        assertNull(nearestDeadline(items.take(3), now))
-    }
-
-    @Test
-    fun theStripStartsTodayAndForgetsAPickThatIsPast() {
-        assertEquals(List(7) { today.plusDays(it.toLong()) }, stripDays(today))
-        assertEquals(today, shownDay(null, today))
-        assertEquals(today.plusDays(6), shownDay(today.plusDays(6).toEpochDay(), today))
-        assertEquals(today, shownDay(today.minusDays(1).toEpochDay(), today))
-        assertEquals(today, shownDay(today.plusDays(7).toEpochDay(), today))
-    }
-
-    @Test
     fun todayKeepsLastNightAndOverdueWorkButNotFinishedWork() {
         val items = listOf(
             item(1, at(29, 1)),
@@ -59,34 +37,6 @@ class DayTest {
         )
         assertEquals(listOf(2uL, 1uL), dueOn(items, today, at(28, 12), zone).map { it.id })
         assertEquals(listOf(4uL), dueOn(items, today.plusDays(1), at(28, 12), zone).map { it.id })
-    }
-
-    @Test
-    fun nowLineFollowsWhatHasStarted() {
-        val starts = listOf(at(28, 7), at(28, 13), at(28, 21))
-        assertEquals(0, nowIndex(starts, at(28, 6)))
-        assertEquals(1, nowIndex(starts, at(28, 12, 40)))
-        assertEquals(2, nowIndex(starts, at(28, 13)))
-        assertEquals(3, nowIndex(starts, at(28, 23)))
-    }
-
-    @Test
-    fun timelineIsInTimeOrderAndClashesAreNamed() {
-        val a = lesson("A", at(28, 13), at(28, 15))
-        val b = lesson("B", at(28, 14), at(28, 16))
-        val entries = timeline(listOf(a, b), listOf(item(1, at(28, 13, 30))), emptyList(), emptyList())
-        assertEquals(listOf(at(28, 13), at(28, 13, 30), at(28, 14)), entries.map { it.at })
-        assertEquals("A", clashWith(b, listOf(a, b)))
-        assertNull(clashWith(a, listOf(a, b)))
-    }
-
-    @Test
-    fun markerPrefersExamThenWorkThenDayOff() {
-        val off = listOf(lesson("A", 0, 1, off = true))
-        assertEquals("Thi", dayMarker(1, 2, off))
-        assertEquals("2 bài", dayMarker(0, 2, off))
-        assertEquals("Nghỉ", dayMarker(0, 0, off))
-        assertEquals("", dayMarker(0, 0, emptyList()))
     }
 
     @Test
@@ -101,14 +51,6 @@ class DayTest {
     }
 
     @Test
-    fun anEmptyDayNeverClaimsMoreThanItsSourcesKnow() {
-        assertEquals(NO_DATA, emptyDayText(courses = false, timetable = false, today = true))
-        assertTrue("deadline" !in emptyDayText(false, true, true).substringBefore('.'))
-        assertTrue("Chưa có thời khoá biểu" in emptyDayText(true, false, true))
-        assertEquals("Ngày này không có lịch học hay deadline nào.", emptyDayText(true, true, false))
-    }
-
-    @Test
     fun filtersBecomeRemovableChips() {
         assertEquals(emptyList<String>(), filterChips(null, false, false))
         assertEquals(listOf("Bản nháp", "Nhóm theo môn"), filterChips(StatusFilter.DRAFT, true, false))
@@ -118,49 +60,104 @@ class DayTest {
     }
 
     @Test
-    fun lessonTextStaysReadableEvenWhereAHatchLineCrossesIt() {
-        for (dark in listOf(false, true)) for (accent in SUBJECT_LIGHT) {
-            val block = lessonColors(accent, dark)
-            val secondary = Color(if (dark) 0xFFB9BDC9 else 0xFF4B505B)
-            for (ground in listOf(block.fill, block.line)) {
-                assertTrue("$accent $dark", contrast(block.name, ground) >= 4.5f)
-                assertTrue("$accent $dark", contrast(secondary, ground) >= 4.5f)
+    fun theNextAssignmentMayBeAPersonalTaskButNotDoneOrLate() {
+        val now = at(28, 12)
+        val items = listOf(item(1, at(28, 9)), item(2, at(28, 13), DeadlineStatus.SUBMITTED), item(3, at(28, 14), site = PERSONAL), item(4, at(29, 9)))
+        assertEquals(3uL, nearestOpen(items, now)?.id)
+        assertNull(nearestOpen(items.take(2), now))
+    }
+
+    @Test
+    fun onlyClassesThatHaveNotEndedStayInStartOrder() {
+        val day = listOf(lesson("B", at(28, 13), at(28, 15)), lesson("A", at(28, 7), at(28, 10)), lesson("C", at(28, 16), at(28, 17)))
+        assertEquals(listOf("B", "C"), blocksToCome(day, emptyList(), at(28, 12)).map { it.lesson!!.name })
+        assertEquals(listOf("C"), blocksToCome(day, emptyList(), at(28, 15)).map { it.lesson!!.name })
+    }
+
+    @Test
+    fun markerCountsDownToAClassThenThroughIt() {
+        val start = at(28, 13)
+        val end = at(28, 15, 30)
+        assertEquals(Marker("Còn 20 phút", 1 - 20 / 60f), classMarker(start, end, at(28, 12, 40)))
+        assertEquals(Marker("Còn 1 giờ 5 phút", 0f), classMarker(start, end, at(28, 11, 55)))
+        assertEquals("Còn 1 giờ 20 phút", classMarker(start, end, at(28, 14, 10)).text)
+        assertEquals(70 / 150f, classMarker(start, end, at(28, 14, 10)).progress, 0.001f)
+    }
+
+    @Test
+    fun aTaskSaysItsLargestUnitAndLateWorkHowLate() {
+        val now = at(28, 12, 40)
+        assertEquals("Còn 8 giờ", taskMarker(at(28, 21), now).text)
+        assertEquals(1 - 500 / 1440f, taskMarker(at(28, 21), now).progress, 0.001f)
+        assertEquals("Còn 30 phút", taskMarker(at(28, 13, 10), now).text)
+        assertEquals("Còn 2 ngày", taskMarker(at(30, 23), now).text)
+        assertEquals("Quá hạn", lateText(at(28, 9), now, zone))
+        assertEquals("Hôm qua", lateText(at(27, 23), now, zone))
+        assertEquals("3 ngày trước", lateText(at(25, 23), now, zone))
+        assertEquals("ngày mai", dayWords(today.plusDays(1), today))
+        assertEquals("thứ Bảy, 2 tháng 1", dayWords(LocalDate.of(2027, 1, 2), today))
+    }
+
+    @Test
+    fun aWaitingChangeReadsAsATitleAndOneLine() {
+        assertEquals(
+            "Học bù Cơ sở dữ liệu" to "Thứ Ba, 13:00 đến 15:30, phòng F104",
+            changeCard("Cơ sở dữ liệu\nHọc bù 29/12, 13:00–15:30, F104", today),
+        )
+        assertEquals("Nghỉ A" to "Thứ Hai, 4 tháng 1", changeCard("A\nNghỉ 04/01", today))
+        assertEquals("Đổi phòng A" to "Thứ Hai, 28 tháng 12, phòng E202", changeCard("A\nĐổi phòng ngày 28/12 → E202", today))
+        assertEquals("A" to "Hạn mới 17:00 23/12", changeCard("A\nHạn mới 17:00 23/12", today))
+    }
+
+    @Test
+    fun aMovedClassRecallsItsUsualRoomFromAnotherWeek() {
+        val moved = lesson("A", at(28, 13), at(28, 15), note = "Đổi phòng").apply { room = "E202" }
+        val usual = LessonInfo("C", "A", "", "", "", "E105", "", moved.start + 7 * 86_400, moved.end + 7 * 86_400, false)
+        assertEquals("E105", formerRoom(moved, listOf(moved, usual)))
+        assertNull(formerRoom(moved, listOf(moved)))
+        assertNull(formerRoom(usual, listOf(moved, usual)))
+    }
+
+    @Test
+    fun courseTextStaysReadableEvenWhereAHatchLineCrossesIt() {
+        for (dark in listOf(false, true)) for (index in listOf(null) + (0..9)) for (kind in listOf(BlockKind.Normal, BlockKind.Next, BlockKind.Exam)) {
+            // An exam always belongs to a course.
+            if (index == null && kind == BlockKind.Exam) continue
+            val paint = blockPaint(index, kind, dark)
+            val secondary = paint.text.copy(alpha = 0.86f)
+            for (fill in listOf(paint.start, paint.end)) {
+                val line = paint.line.compositeOver(fill)
+                assertTrue("$index $kind $dark", contrast(paint.text, fill) >= 4.5f)
+                assertTrue("$index $kind $dark", contrast(paint.text, line) >= 4.5f)
+                assertTrue("$index $kind $dark", contrast(secondary.compositeOver(fill), fill) >= 4.5f)
+                // Only the thickest lines, in the bottom right corner where no text starts.
+                assertTrue("$index $kind $dark", contrast(secondary.compositeOver(line), line) >= 3.4f)
             }
         }
     }
 
-    @Test fun freeTimeFollowsAClassNeverADeadline() {
-        fun h(hours: Double) = (hours * 3600).toLong()
-        fun block(from: Double, to: Double) = Busy(h(from), h(to))
-        fun due(at: Double) = Busy(h(at), h(at))
-        // After the class until the first deadline, and nothing between the two deadlines.
-        assertEquals(listOf(Gap(h(15.5), h(21.0), false)), freeGaps(listOf(due(23.99), due(21.0), block(13.0, 15.5)), null))
-        assertEquals(emptyList<Gap>(), freeGaps(listOf(due(9.0), due(21.0)), null))
-        // Overlaps merge, a deadline inside a class changes nothing, and 59 minutes is not a gap.
-        assertEquals(emptyList<Gap>(), freeGaps(listOf(block(7.0, 12.0), block(8.0, 9.0), due(11.0), block(12.98, 14.0)), null))
-        assertEquals(listOf(Gap(h(12.0), h(14.0), false)), freeGaps(listOf(block(7.0, 12.0), due(8.0), block(14.0, 15.0)), null))
-        // A running gap counts from now, and shows only before a class, exam or event.
-        val day = listOf(block(7.0, 9.0), block(13.0, 15.0))
-        assertEquals(listOf(Gap(h(10.0), h(13.0), true)), freeGaps(day, h(10.0)))
-        assertEquals(emptyList<Gap>(), freeGaps(day, h(12.5)))
-        assertEquals(emptyList<Gap>(), freeGaps(listOf(block(7.0, 9.0), due(21.0)), h(10.0)))
-        assertEquals(1, freeGaps(listOf(block(7.0, 9.0), due(13.0), Busy(h(13.0), null)), h(10.0)).size)
-        // Nobody knows when an exam ends.
-        assertEquals(emptyList<Gap>(), freeGaps(listOf(Busy(h(8.0), null), due(10.0), block(13.0, 15.0)), null))
-        assertEquals("Trống 3 giờ", freeText(h(3.0) + 29 * 60))
-        assertEquals("Trống 5 giờ rưỡi", freeText(h(5.5) + 29 * 60))
-        assertEquals("Trống 1 giờ", freeText(h(1.0)))
+    @Test
+    fun linesAreHairThinUnderTheTextOfABlock() {
+        // Name and time of the next class and of a later row, as laid out on a 412dp phone.
+        for ((size, hatch, text) in listOf(
+            Triple(368f to 156f, Hatch(0.47f, 0.74f), 170f to 70f),
+            Triple(368f to 66f, Hatch(0.52f, 0.95f), 210f to 60f),
+        )) {
+            val under = hatchLines(size.first, size.second, hatch).flatMap { line ->
+                (0 until line.size / 4).filter { line[it * 2] <= text.first && line[it * 2 + 1] in 0f..text.second }
+                    .map { hypot(line[it * 2] - line[line.size - 2 - it * 2], line[it * 2 + 1] - line[line.size - 1 - it * 2]) }
+            }
+            assertTrue("$size", under.all { it <= 0.35f })
+        }
     }
 
-    @Test fun finishedClassesShrinkAndTomorrowIsSpelledOutOnceTodayHasNone() {
-        fun lesson(end: Long, off: Boolean = false) = LessonInfo("C", "Môn", "", "", "", "E1", "", end - 100, end, off)
-        assertTrue(lessonEnded(lesson(200), 200))
-        assertFalse(lessonEnded(lesson(200), 199))
-        assertFalse(lessonEnded(lesson(200, off = true), 300))
-        val next = listOf(lesson(900))
-        assertTrue(listsTomorrow(listOf(lesson(200), lesson(400, off = true)), next, 300))
-        assertTrue(listsTomorrow(emptyList(), next, 300))
-        assertFalse(listsTomorrow(listOf(lesson(400)), next, 300))
-        assertFalse(listsTomorrow(emptyList(), emptyList(), 300))
+    @Test
+    fun hatchLinesStayOffTheTextAndThickenToTheBottomRight() {
+        val lines = hatchLines(368f, 156f, Hatch(0.47f, 0.74f))
+        assertTrue(lines.size > 20)
+        fun widest(p: FloatArray) = (0 until p.size / 4).maxOf { hypot(p[it * 2] - p[p.size - 2 - it * 2], p[it * 2 + 1] - p[p.size - 1 - it * 2]) }
+        assertTrue(lines.all { line -> (0 until line.size step 2).maxOf { line[it] } > 368 * 0.3f })
+        assertTrue(lines.all { widest(it) <= 1.76f })
+        assertTrue(widest(lines.last()) > widest(lines.first()))
     }
 }

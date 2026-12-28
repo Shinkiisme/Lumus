@@ -42,7 +42,7 @@ class WeekAndUndoTest {
         assertEquals(10, names.map { subjectAccent(palette, it, false) }.distinct().size)
         assertEquals(10, names.map { subjectAccent(palette, it, true) }.distinct().size)
         assertEquals(
-            listOf(0xFF1D5FBF, 0xFF0D8A6A, 0xFF7048C6, 0xFFB86B00, 0xFFB03A7E, 0xFF0284A8, 0xFF4F8419, 0xFFB4532A, 0xFF3F51B5, 0xFF3B7A8C),
+            listOf(0xFF0A4535, 0xFF0C3A70, 0xFF5E3B00, 0xFF6F2A0C, 0xFF3B2580, 0xFF2F4D0C, 0xFF6D1440, 0xFF07454F, 0xFF5A1A66, 0xFF4D350F),
             SUBJECT_LIGHT.map { it.value.shr(32).toLong() },
         )
     }

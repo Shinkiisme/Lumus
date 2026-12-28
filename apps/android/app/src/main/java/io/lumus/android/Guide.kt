@@ -23,7 +23,7 @@ private val settings: (LumusModel) -> Unit = { it.go(Screen.Settings) }
 private val TOPICS = listOf(
     Topic(
         "Hôm nay",
-        "Buổi học, ca thi và hạn nộp của một ngày, xếp theo giờ. Chạm một ngày trên dải tuần để xem ngày đó, chạm một dòng để mở chi tiết.\n\nChạm vòng tròn bên phải để ẩn việc đã làm. Thao tác chỉ lưu trên máy, không nộp bài. Mở Đã xong để hoàn tác.\n\nThêm việc tạo việc cá nhân, dùng chung mốc nhắc với deadline. Chuông mở hộp thông báo, bánh răng mở Cài đặt, kính lúp mở Hỏi Lumus và Quét ảnh.",
+        "Các buổi học còn lại hôm nay, bài cần nộp hôm nay và ngày mai. Chạm một khối hoặc một dòng để mở chi tiết.\n\nChạm vòng tròn bên trái để đánh dấu đã nộp. Thao tác chỉ lưu trên máy, không nộp bài. Mở Đã xong để hoàn tác.\n\nNút cộng tạo việc cá nhân, dùng chung mốc nhắc với deadline. Chuông mở hộp thông báo, bánh răng mở Cài đặt. Hỏi Lumus và Quét ảnh nằm trong Cài đặt.",
         "Mở Hôm nay", tab(Tab.TODAY),
     ),
     Topic(

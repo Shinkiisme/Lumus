@@ -32,17 +32,19 @@ fun termSubjectNames(ui: UiState): List<String> = buildList {
 fun rememberPalette(ui: UiState): Map<String, Int> =
     remember(ui.subjects, ui.todaySubjects, ui.lessonsAhead, ui.exams, ui.agenda) { subjectPalette(termSubjectNames(ui)) }
 
-fun subjectAccent(palette: Map<String, Int>, title: String, dark: Boolean): Color {
+/** The place of a course in the ten colours, the same on every screen. */
+fun subjectIndex(palette: Map<String, Int>, title: String): Int {
     val key = subjectKey(title)
-    val colors = if (dark) SUBJECT_DARK else SUBJECT_LIGHT
-    val index = palette[key] ?: run {
+    return palette[key] ?: run {
         // FNV-1a over UTF-8, with unsigned 32-bit wrapping as in planner.rs.
         var hash = 2166136261u
         for (byte in key.encodeToByteArray()) hash = (hash xor byte.toUByte().toUInt()) * 16777619u
-        (hash % colors.size.toUInt()).toInt()
+        (hash % SUBJECT_LIGHT.size.toUInt()).toInt()
     }
-    return colors[index % colors.size]
 }
+
+fun subjectAccent(palette: Map<String, Int>, title: String, dark: Boolean): Color =
+    (if (dark) SUBJECT_DARK else SUBJECT_LIGHT)[subjectIndex(palette, title) % SUBJECT_LIGHT.size]
 
 fun vnBaseUpper(ch: Char): Char = when (val upper = ch.uppercaseChar()) {
     in "ÀÁẢÃẠ" -> 'A'
