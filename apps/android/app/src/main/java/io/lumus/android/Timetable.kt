@@ -57,6 +57,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.time.LocalDate
+import androidx.compose.material3.TextButton
+import uniffi.lumus_core.DeadlineStatus
+import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.LessonInfo
 import uniffi.lumus_core.portalScript
 
@@ -99,79 +102,12 @@ internal fun lessonKeys(lessons: List<LessonInfo>) =
     uniqueKeys(lessons.map { "${it.start}-${it.end}-${it.name}-${it.details}" })
 
 @Composable
-internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, Int>, onDone: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val live = !l.off && now >= l.start && now < l.end
-    val ink = if (l.off) colors.onSurfaceVariant else colors.onSurface
-    val accent = if (l.off) lumus.tertiary else subjectAccent(palette, l.name, lumus.dark)
-    val metadata = listOf(l.note, l.kind, l.group).filter { it.isNotBlank() }.joinToString(" · ")
-        .ifEmpty { if (l.room.isEmpty()) l.details else "" }
-    Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = Gutter, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (l.off) 10.dp else 0.dp),
-    ) {
-        Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(clockText(l.start), fontWeight = FontWeight.SemiBold, color = if (live) colors.primary else ink)
-            Muted(clockText(l.end), small = true)
-            if (!l.off) CompletionTick("Đánh dấu đã kết thúc", onClick = onDone)
-        }
-        Box(Modifier.padding(top = 8.dp).width(if (l.off) 8.dp else 28.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(8.dp).background(accent, CircleShape))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = ink,
-                textDecoration = if (l.off) TextDecoration.LineThrough else null,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            if (metadata.isNotEmpty()) Muted(metadata, small = true)
-            if (l.room.isNotEmpty() || live || l.off) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (l.room.isNotEmpty()) StatusPill(l.room, PillColors(lumus.well, lumus.ink))
-                    if (live) StatusPill("Đang học", lumus.active)
-                    if (l.off) StatusPill("Nghỉ", PillColors(lumus.well, lumus.secondary))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun LessonRow(l: LessonInfo, now: Long, first: Boolean, last: Boolean, palette: Map<String, Int> = emptyMap()) {
-    val held = !l.off && now >= l.start && now < l.end
-    TimelineRow(
-        time = clockText(l.start), below = clockText(l.end),
-        title = l.name, subtitle = l.details,
-        remain = if (held) "Đang học" else if (l.off) "Nghỉ" else "",
-        accent = if (l.off) lumus.tertiary else subjectAccent(palette, l.name, lumus.dark),
-        pill = if (l.off) PillColors(lumus.well, lumus.secondary) else lumus.active,
-        active = held, struck = l.off, faded = l.off || now >= l.end,
-        first = first, last = last,
-    )
-}
-
-/** Asks for the Portal while Lumus has no timetable yet. */
-fun LazyListScope.portalPrompt(ui: UiState, model: LumusModel) {
-    if (ui.portal?.fetched != 0L) return
-    item(key = "portal") {
-        if (ui.portalPhase == PortalPhase.Idle) {
-            Banner("Chưa có thời khoá biểu cho học kỳ này.", "Lấy từ Portal", onAction = model::startPortal)
-        } else {
-            Muted("Đang cập nhật thời khoá biểu…", Modifier.padding(vertical = 8.dp))
-        }
-    }
-}
-
-@Composable
 fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val selected = ui.selectedDay ?: return
     val now = now()
     val today = LocalDate.now()
     val days = remember(selected, ui.month) { visibleDays(selected, ui.month) }
-    val palette = remember(ui.termSubjects) { subjectPalette(ui.termSubjects) }
+    val palette = rememberPalette(ui)
     val events = remember(ui.week, ui.agenda, ui.personal, ui.exams, ui.google, today) { calendarEvents(ui) }
     val rows = events[selected].orEmpty()
     val keys = remember(rows) {
@@ -194,7 +130,9 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val canAdd = ui.google.target.isNotEmpty() && selected >= today.minusDays(1) && selected <= today.plusDays(35)
     var reveal by remember { mutableStateOf<CalendarItem?>(null) }
     detail?.let { event ->
-        BlockSheet(event, now, { detail = null }) {
+        // A class tapped in the month's day list has nowhere further to go.
+        val action = if (event.exam != null) "Đổi ca thi" else if (ui.month) null else "Xem lịch ngày"
+        BlockSheet(event, { detail = null }, action) {
             detail = null
             val targetDay = dayOf(event.at)
             model.showCalendar(targetDay)
@@ -212,21 +150,11 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             uniqueKeys(sheetRows.map { "${it.kind}-${it.key}-${it.at}-${it.lesson?.details.orEmpty()}" })
         }
         val canAddForSheet = ui.google.target.isNotEmpty() && sheetDay >= today.minusDays(1) && sheetDay <= today.plusDays(35)
-        DaySheet(
-            sheetDay = sheetDay,
-            rows = sheetRows,
-            keys = sheetKeys,
-            now = now,
-            palette = palette,
-            canAdd = canAddForSheet,
-            editingExam = sheetEditingExam,
-            onToggleExam = { key -> sheetEditingExam = if (sheetEditingExam == key) null else key },
-            onAdd = { addingDay = sheetDay },
-            onEditGoogle = { editingGoogle = it },
-            onOpenLink = { openLink(context, it) },
-            model = model,
-            dismiss = { openDay = null },
-        )
+        DaySheet(sheetDay, canAddForSheet, if (sheetRows.isEmpty()) emptyCalendarText(ui) else null, { addingDay = sheetDay }, { openDay = null }) {
+            dayAgendaItems(sheetRows, sheetKeys, sheetDay, now, palette, ui, sheetEditingExam,
+                { key -> sheetEditingExam = if (sheetEditingExam == key) null else key },
+                { openDay = null; detail = it }, model)
+        }
     }
     LaunchedEffect(reveal, selected) {
         val event = reveal ?: return@LaunchedEffect
@@ -240,61 +168,51 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
     val reduced = LocalReducedMotion.current
     val view = LocalView.current
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.page()) {
         Segmented(
             listOf("Tuần", "Tháng"),
             if (ui.month) 1 else 0,
             { openDay = null; model.showCalendar(selected, it == 1) },
-            Modifier.padding(horizontal = Gutter).padding(top = 4.dp, bottom = 4.dp),
+            Modifier.padding(horizontal = Edge, vertical = 4.dp),
         )
-        AnimatedContent(
-            targetState = ui.month,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = {
-                fadeIn(tween(fadeDuration(Motion.MediumMs, reduced))) togetherWith
-                    fadeOut(tween(fadeDuration(120, reduced)))
-            },
-            label = "calendarMode",
-        ) { isMonth ->
-            if (!isMonth) {
-                Column(Modifier.fillMaxSize().padding(horizontal = Gutter).padding(bottom = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ performLightHaptic(view); shift(-1) }) { Icon(icon("left"), "Tuần trước") }
+        FadingList(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+            item("controls") {
+                val unit = if (ui.month) "Tháng" else "Tuần"
+                Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ performLightHaptic(view); shift(-1) }) { Icon(icon("left"), "$unit trước") }
                     Text(
-                        weekTitle(days.first()),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.SemiBold,
+                        if (ui.month) "Tháng ${selected.monthValue}, ${selected.year}" else weekTitle(days.first()),
+                        Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold,
                     )
-                    if (today !in days) {
-                        LButton("Hôm nay", { model.showCalendar(today) }, kind = Kind.Quiet)
-                    }
-                    IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "Tuần sau") }
+                    if (!ui.month && today !in days) LButton("Hôm nay", { model.showCalendar(today) }, kind = Kind.Quiet)
+                    IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "$unit sau") }
                 }
-                if (ui.portal?.ctda == true) {
-                    Spacer(Modifier.height(4.dp))
-                    Banner(
-                        "Thời khoá biểu CTĐA của khoa CNTT",
-                        if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
-                    ) { model.timetableDocument { openFile(context, it, model::notify) } }
-                    Spacer(Modifier.height(4.dp))
-                }
-                Group(Modifier.weight(1f).fillMaxWidth()) {
-                    AnimatedContent(
-                        targetState = days.first() to days,
-                        contentKey = { it.first },
-                        transitionSpec = {
-                            directionalSlideTransition(dateDirection(initialState.first, targetState.first), reduced, 0.08f, Motion.MediumMs)
-                        },
-                        label = "weekGridRange",
-                    ) { (_, weekDays) ->
+                if (ui.portal?.ctda == true) Box(Modifier.flatInset()) { GroupRow(
+                    "Thời khoá biểu CTĐA của khoa CNTT",
+                    if (ui.pdfLoading) "Đang tải…" else "Mở TKB (PDF)",
+                    onClick = { model.timetableDocument { openFile(context, it, model::notify) } },
+                    chevron = true,
+                ) }
+            }
+            item("calendar") {
+                AnimatedContent(
+                    targetState = Triple(ui.month, days.first(), days),
+                    contentKey = { it.first to it.second },
+                    transitionSpec = {
+                        directionalSlideTransition(dateDirection(initialState.second, targetState.second), reduced, 0.08f, Motion.MediumMs)
+                    },
+                    label = "calendarRange",
+                ) { (isMonth, _, shown) ->
+                    if (isMonth) {
+                        CalendarGrid(shown, selected, events) { model.showCalendar(it) }
+                    } else {
                         WeekTimetableGrid(
-                            days = weekDays,
+                            days = shown,
                             selected = selected,
                             events = events,
                             palette = palette,
                             now = now,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.padding(start = 4.dp, end = 8.dp),
                             choose = { date ->
                                 model.showCalendar(date)
                                 openDay = date
@@ -303,104 +221,96 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                         )
                     }
                 }
-                CalendarLegend()
             }
-        } else {
-            FadingList(
-                Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = PaddingValues(start = Gutter, end = Gutter, top = 2.dp, bottom = 32.dp),
-            ) {
-                item("controls") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ performLightHaptic(view); shift(-1) }) { Icon(icon("left"), "Tháng trước") }
-                        Text("Tháng ${selected.monthValue}, ${selected.year}",
-                            Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
-                        IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "Tháng sau") }
-                    }
-                    if (ui.portal?.ctda == true) {
-                        Spacer(Modifier.height(6.dp))
-                        Banner(
-                            "Thời khoá biểu CTĐA của khoa CNTT",
-                            if (ui.pdfLoading) "Đang tải…" else "TKB (PDF)",
-                        ) { model.timetableDocument { openFile(context, it, model::notify) } }
-                    }
-                }
-                item("calendar") {
-                    Group {
-                        AnimatedContent(
-                            targetState = selected.withDayOfMonth(1) to days,
-                            contentKey = { it.first },
-                            transitionSpec = {
-                                directionalSlideTransition(dateDirection(initialState.first, targetState.first), reduced, 0.08f, Motion.MediumMs)
-                            },
-                            label = "monthGridRange",
-                        ) { (_, monthDays) ->
-                            CalendarGrid(monthDays, selected, events) { model.showCalendar(it) }
-                        }
-                    }
-                }
+            if (ui.month) {
                 item("day") {
-                    SectionHeader(day(selected), if (today != selected) "Hôm nay" else null) { model.showCalendar(today) }
+                    FlatHeading(day(selected), if (today != selected) "Hôm nay" else null) { model.showCalendar(today) }
                 }
                 if (canAdd) item("add") {
-                    LButton("Thêm sự kiện", { addingDay = selected }, kind = Kind.Tint, leading = icon("plus"))
+                    LButton("Thêm sự kiện", { addingDay = selected }, Modifier.padding(horizontal = Edge), kind = Kind.Tint, leading = icon("plus"))
                 }
-                if (rows.isEmpty() && ui.week.isNotEmpty()) item("empty") { Empty("today", "Ngày này không có sự kiện.") }
-                dayAgendaItems(
-                    rows = rows,
-                    keys = keys,
-                    now = now,
-                    palette = palette,
-                    editingExam = editing,
-                    onToggleExam = { key -> editing = if (editing == key) null else key },
-                    onEditGoogle = { editingGoogle = it },
-                    onOpenLink = { openLink(context, it) },
-                    model = model,
-                )
+                if (rows.isEmpty()) item("empty") { Muted(emptyCalendarText(ui), Modifier.padding(horizontal = Edge, vertical = 12.dp)) }
+                dayAgendaItems(rows, keys, selected, now, palette, ui, editing, { key -> editing = if (editing == key) null else key }, { detail = it }, model)
             }
-        }
+            item("exams") { UpcomingExams(ui, now, model) }
         }
     }
 }
 
+private fun emptyCalendarText(ui: UiState): String =
+    if (!ui.hasDeadlineSource && !ui.hasTimetable) "Chưa có dữ liệu cho ngày này." else "Ngày này không có sự kiện."
+
+/** The next few exams still to come. */
+internal fun upcomingExams(rows: List<ExamRow>, now: Long, limit: Int = 3): List<ExamRow> =
+    rows.filter { (it.at ?: 0) > now }.sortedBy { it.at }.take(limit)
+
+@Composable
+private fun UpcomingExams(ui: UiState, now: Long, model: LumusModel) {
+    val next = remember(ui.exams, now) { upcomingExams(ui.exams?.rows.orEmpty(), now) }
+    val red = MaterialTheme.colorScheme.error
+    Column {
+        Hairline(Modifier.padding(horizontal = Edge).padding(top = 12.dp))
+        FlatHeading("Ca thi sắp tới")
+        if (next.isEmpty()) {
+            Muted(
+                when {
+                    ui.exams == null && ui.examsLoading -> "Đang tải lịch thi…"
+                    ui.exams == null -> "Chưa có dữ liệu ca thi."
+                    else -> "Chưa có ca thi nào sắp tới."
+                },
+                Modifier.padding(horizontal = Edge, vertical = 4.dp),
+            )
+        }
+        next.forEachIndexed { i, e ->
+            if (i > 0) ContentHairline()
+            val at = e.at!!
+            GutterRow(gutter = { GutterTime(shortDate(dayOf(at)), red) }) {
+                WorkRow(
+                    e.name,
+                    leadText(clockText(at), red, listOf(examDetails(e), countdown(at, now).lowercase()).filter(String::isNotEmpty).joinToString(", ")),
+                    { model.openExams() },
+                )
+            }
+        }
+        TextButton({ model.openExams() }, Modifier.padding(start = 8.dp)) { Text("Xem tất cả ca thi") }
+        if (!ui.hasDeadlineSource && !ui.hasTimetable) Column(Modifier.padding(horizontal = Edge)) { SignInLines(ui, model) { null } }
+    }
+}
+
+/** The chosen day, drawn as on Hôm nay. */
 private fun LazyListScope.dayAgendaItems(
     rows: List<CalendarItem>,
     keys: List<String>,
+    date: LocalDate,
     now: Long,
     palette: Map<String, Int>,
+    ui: UiState,
     editingExam: String?,
     onToggleExam: (String) -> Unit,
-    onEditGoogle: (GoogleEvent) -> Unit,
-    onOpenLink: (String) -> Unit,
+    openLesson: (CalendarItem) -> Unit,
     model: LumusModel,
 ) {
+    val lessons = rows.mapNotNull { it.lesson }
     itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, event ->
-        val first = i == 0
-        val last = i == rows.lastIndex
-        event.google?.let { ev ->
-            val allDay = ev.start.length == 10
-            TimelineRow(
-                time = if (allDay) "Cả ngày" else ev.start.substring(11, 16),
-                below = if (allDay) null else ev.end.substring(11, 16),
-                title = ev.title,
-                subtitle = listOf(ev.source, ev.location).filter(String::isNotBlank).joinToString(", "),
-                first = first,
-                last = last,
-                onClick = if (ev.editable) ({ onEditGoogle(ev) }) else if (ev.link.isNotEmpty()) ({ onOpenLink(ev.link) }) else null,
-            )
+        if (i > 0 && event.lesson == null && rows[i - 1].lesson == null) ContentHairline()
+        event.google?.let { ev -> EventRow(ev, if (ev.start.length == 10) "Cả ngày" else ev.start.substring(11, 16), model) }
+        event.lesson?.let { LessonEntry(it, now, lessons, palette) { openLesson(event) } }
+        event.deadline?.let { d ->
+            if (d.status == DeadlineStatus.SUBMITTED) {
+                Box(Modifier.padding(horizontal = 8.dp)) { CompletedTask(d, ui.canUndoMark(d), model) }
+            } else {
+                DueEntry(d, ui, model, now, date == LocalDate.now())
+            }
         }
-        event.lesson?.let { LessonRow(it, now, first, last, palette) }
-        event.deadline?.let { DeadlineRow(it, model, now, false, first, last) }
         event.exam?.let { exam ->
             val reduced = LocalReducedMotion.current
-            ExamTimeline(exam, now, false, first, last) { onToggleExam(exam.key) }
+            ExamEntry(exam, clockText(event.at), model) { onToggleExam(exam.key) }
             AnimatedVisibility(
                 visible = editingExam == exam.key,
                 enter = expandSectionEnter(reduced),
                 exit = shrinkSectionExit(reduced),
             ) {
-                Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(exam, model) { onToggleExam(exam.key) } }
+                Column(Modifier.padding(horizontal = Edge)) { ExamEditor(exam, model) { onToggleExam(exam.key) } }
             }
         }
     }
@@ -409,66 +319,48 @@ private fun LazyListScope.dayAgendaItems(
 @Composable
 private fun DaySheet(
     sheetDay: LocalDate,
-    rows: List<CalendarItem>,
-    keys: List<String>,
-    now: Long,
-    palette: Map<String, Int>,
     canAdd: Boolean,
-    editingExam: String?,
-    onToggleExam: (String) -> Unit,
+    empty: String?,
     onAdd: () -> Unit,
-    onEditGoogle: (GoogleEvent) -> Unit,
-    onOpenLink: (String) -> Unit,
-    model: LumusModel,
     dismiss: () -> Unit,
+    agenda: LazyListScope.() -> Unit,
 ) {
     ChoiceSheet(day(sheetDay), dismiss) {
         if (canAdd) item("add") {
-            LButton("Thêm sự kiện", onAdd, Modifier.fillMaxWidth().padding(bottom = 8.dp), kind = Kind.Tint, leading = icon("plus"))
+            LButton("Thêm sự kiện", onAdd, Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = 8.dp), kind = Kind.Tint, leading = icon("plus"))
         }
-        if (rows.isEmpty()) item("empty") {
-            Empty("today", "Ngày này không có sự kiện.")
-        }
-        dayAgendaItems(
-            rows = rows,
-            keys = keys,
-            now = now,
-            palette = palette,
-            editingExam = editingExam,
-            onToggleExam = onToggleExam,
-            onEditGoogle = onEditGoogle,
-            onOpenLink = onOpenLink,
-            model = model,
-        )
+        if (empty != null) item("empty") { Muted(empty, Modifier.padding(horizontal = Edge, vertical = 24.dp)) }
+        agenda()
+        item("end") { Spacer(Modifier.height(16.dp)) }
     }
 }
 
+/** Everything known about one block of the grid. */
 @Composable
-private fun BlockSheet(event: CalendarItem, now: Long, dismiss: () -> Unit, open: () -> Unit) {
+private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?, open: () -> Unit) {
     val lesson = event.lesson
     val exam = event.exam
     val title = lesson?.name ?: exam?.name ?: return
-    val (status, colors) = when {
-        exam != null -> "Lịch thi" to lumus.urgent
-        lesson!!.off -> "Nghỉ" to PillColors(lumus.well, lumus.secondary)
-        now < lesson.start -> "Sắp học" to lumus.active
-        now < lesson.end -> "Đang học" to lumus.active
-        else -> "Đã học" to lumus.submitted
-    }
     ChoiceSheet(title, dismiss) {
         item("details") {
             Column(
-                Modifier.padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.padding(horizontal = Gutter, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StatusPill(status, colors)
-                Text(day(dayOf(event.at)), style = MaterialTheme.typography.titleMedium)
                 val end = lesson?.end ?: (event.at + 3600)
-                Text("${clockText(event.at)}–${clockText(end)}")
-                if (exam != null) Muted("Giờ kết thúc dự kiến", small = true)
-                val details = lesson?.details ?: examDetails(requireNotNull(exam))
-                if (details.isNotBlank()) Text(details)
-                LButton(if (exam == null) "Xem lịch ngày" else "Đổi ca thi", open, Modifier.fillMaxWidth())
+                Text("${day(dayOf(event.at))}, ${clockText(event.at)} đến ${clockText(end)}")
+                if (exam != null) {
+                    Text("Ca thi", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                    Muted("Giờ kết thúc dự kiến", small = true)
+                    if (examDetails(exam).isNotEmpty()) Text(examDetails(exam))
+                } else if (lesson != null) {
+                    if (lesson.off) Text("Nghỉ", fontWeight = FontWeight.SemiBold)
+                    val lines = listOf(roomText(lesson.room).replaceFirstChar(Char::uppercaseChar), lesson.kind, lesson.group, lesson.note)
+                        .filter(String::isNotBlank)
+                    for (line in lines) Text(line)
+                    if (lesson.details.isNotBlank()) Muted(lesson.details)
+                }
+                if (action != null) LButton(action, open, Modifier.fillMaxWidth(), kind = Kind.Tint)
             }
         }
     }
@@ -502,7 +394,7 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text(if (ctda) "Portal CTĐA · CNTT" else "Portal HCMUS") },
+                title = { Text(if (ctda) "Portal CTĐA khoa CNTT" else "Portal HCMUS") },
                 navigationIcon = { IconButton(onClick = model::closePortal) { Icon(icon("close"), "Huỷ đăng nhập") } },
             )
         },
@@ -577,3 +469,7 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
         }
     }
 }
+
+/** The Lịch tab: the calendar and the next exams. */
+@Composable
+fun CalendarTab(ui: UiState, modifier: Modifier, model: LumusModel) = WeekScreen(ui, modifier, model)

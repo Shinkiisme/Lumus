@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,34 +54,40 @@ internal fun DownloadLink() {
     LButton("Mở trang tải", { openLink(context, DOWNLOAD_WEB_URL) }, kind = Kind.Quiet)
 }
 
+/** The one line at the top of Cài đặt while a new version is waiting; nothing otherwise. */
 @Composable
-fun UpdateSettings() {
+fun UpdateNotice() {
+    val u = (LocalContext.current.applicationContext as LumusApp).updates
+    val action = updateAction(u) ?: return
+    Column(Modifier.padding(horizontal = Edge, vertical = 8.dp)) {
+        Text(
+            action.message, style = MaterialTheme.typography.titleMedium,
+            color = if (action.error) MaterialTheme.colorScheme.error else lumus.ink,
+        )
+        val download = u.installState as? InstallState.Downloading
+        if (download != null) {
+            val percent = download.percent
+            if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+        LButton(action.label, action.run, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+        if (action.error) DownloadLink()
+    }
+}
+
+/** Under Nâng cao: check by hand, or stop the daily check. */
+@Composable
+fun UpdateChecks() {
     val u = (LocalContext.current.applicationContext as LumusApp).updates
     val scope = rememberCoroutineScope()
-    val action = updateAction(u)
-    SectionHeader("Cập nhật")
-    Group {
-        if (action != null) {
-            Text(action.message, Modifier.padding(Gutter), style = MaterialTheme.typography.titleMedium,
-                color = if (action.error) MaterialTheme.colorScheme.error else lumus.ink)
-            val download = u.installState as? InstallState.Downloading
-            if (download != null) {
-                val percent = download.percent
-                if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
-            }
-            LButton(action.label, action.run, Modifier.fillMaxWidth().padding(Gutter), kind = Kind.Primary)
-            if (action.error) DownloadLink()
-        } else {
-            GroupRow(
-                if (u.checking) "Đang kiểm tra…" else "Kiểm tra ngay",
-                u.manual ?: "Bạn đang dùng ${u.current}",
-                onClick = { scope.launch { u.now() } },
-                leading = { Icon(icon("download"), null) },
-            )
-            if (u.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        Hairline(start = Gutter)
+    Column(Modifier.flatInset()) {
+        GroupRow(
+            if (u.checking) "Đang kiểm tra…" else "Kiểm tra ngay",
+            u.manual ?: "Bạn đang dùng ${u.current}",
+            onClick = { scope.launch { u.now() } },
+            leading = { Icon(icon("download"), null) },
+        )
+        if (u.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
         GroupRow(
             "Tự kiểm tra bản mới", "Một lần mỗi ngày, không gửi thông tin cá nhân",
             onClick = u::toggle, leading = { Icon(icon("clock"), null) },

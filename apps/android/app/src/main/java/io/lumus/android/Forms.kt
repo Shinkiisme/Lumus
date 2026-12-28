@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -282,6 +283,7 @@ private val examHours = listOf(168L to "7 ngày", 72L to "3 ngày", 24L to "24 g
 /** The desktop's notification settings: sources, reminders ahead, quiet hours and refresh interval. */
 @Composable
 fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
+    var custom by rememberSaveable { mutableStateOf(false) }
     val s = ui.alerts ?: return
     fun has(flag: String) = flag in s.flags
     fun save(next: AlertSettings) = model.saveAlerts(next)
@@ -338,78 +340,87 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
         if (!has("Enabled")) return@FadingColumn
         BlockedNotificationsWarning(ui)
-        SectionHeader("Chế độ nhanh")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LButton("Tối giản", { model.preset(AlertMode.MINIMAL) }, Modifier.weight(1f), kind = Kind.Tint)
-            LButton("Cân bằng", { model.preset(AlertMode.BALANCED) }, Modifier.weight(1f), kind = Kind.Tint)
-            LButton("Đầy đủ", { model.preset(AlertMode.FULL) }, Modifier.weight(1f), kind = Kind.Tint)
+        val mode = alertModeOf(s)
+        SectionHeader("Chế độ nhắc")
+        Group {
+            // 4dp here plus the row's own 12dp lines the names up with the rows around them.
+            Column(Modifier.padding(4.dp)) {
+                AlertMode.entries.forEach { ChoiceRow(it.label, mode == it, note = it.covers) { model.preset(it) } }
+            }
+            Hairline(start = Gutter)
+            GroupRow(
+                "Tuỳ chỉnh", if (mode == null) "Đang dùng lựa chọn riêng của bạn" else "Chọn từng loại thông báo",
+                onClick = { custom = !custom },
+            ) { Icon(icon(if (custom) "down" else "right"), if (custom) "Thu gọn" else "Mở rộng") }
         }
-        Group(Modifier.padding(top = 12.dp)) {
-            Switched("Deadline", "Deadline", heading = true)
-            if (has("Deadline")) {
-                Hairline()
-                Switched("NewTask", "Bài tập mới")
-                Hairline(start = Gutter)
-                Switched("ChangedTask", "Thay đổi hạn nộp")
-                Hairline(start = Gutter)
-                Switched("DueTask", "Sắp đến hạn")
-                if (has("DueTask")) {
+        if (custom) {
+            Group(Modifier.padding(top = 12.dp)) {
+                Switched("Deadline", "Deadline", heading = true)
+                if (has("Deadline")) {
+                    Hairline()
+                    Switched("NewTask", "Bài tập mới")
                     Hairline(start = Gutter)
-                    Hours(false)
+                    Switched("ChangedTask", "Thay đổi hạn nộp")
+                    Hairline(start = Gutter)
+                    Switched("DueTask", "Sắp đến hạn")
+                    if (has("DueTask")) {
+                        Hairline(start = Gutter)
+                        Hours(false)
+                    }
                 }
             }
-        }
-        Group(Modifier.padding(top = 12.dp)) {
-            Switched("Exams", "Lịch thi", heading = true)
-            if (has("Exams")) {
-                Hairline()
-                Switched("NewExam", "Có lịch thi mới")
-                Hairline(start = Gutter)
-                Switched("ChangedExam", "Đổi ngày, giờ hoặc phòng thi")
-                Hairline(start = Gutter)
-                Switched("DueExam", "Sắp đến giờ thi")
-                if (has("DueExam")) {
+            Group(Modifier.padding(top = 12.dp)) {
+                Switched("Exams", "Lịch thi", heading = true)
+                if (has("Exams")) {
+                    Hairline()
+                    Switched("NewExam", "Có lịch thi mới")
                     Hairline(start = Gutter)
-                    Hours(true)
+                    Switched("ChangedExam", "Đổi ngày, giờ hoặc phòng thi")
+                    Hairline(start = Gutter)
+                    Switched("DueExam", "Sắp đến giờ thi")
+                    if (has("DueExam")) {
+                        Hairline(start = Gutter)
+                        Hours(true)
+                    }
                 }
             }
-        }
-        Group(Modifier.padding(top = 12.dp)) {
-            Switched("News", "Tin trường", heading = true)
-            if (has("News")) {
-                Hairline()
-                Switched("AllStudents", "Cả tin ngoài hồ sơ học tập")
-                for (t in remember(ui.news?.year, LocalDate.now()) { newsTopics() }) {
+            Group(Modifier.padding(top = 12.dp)) {
+                Switched("News", "Tin trường", heading = true)
+                if (has("News")) {
+                    Hairline()
+                    Switched("AllStudents", "Cả tin ngoài hồ sơ học tập")
+                    for (t in remember(ui.news?.year, LocalDate.now()) { newsTopics() }) {
+                        Hairline(start = Gutter)
+                        Switched(t.flag, t.name)
+                    }
                     Hairline(start = Gutter)
-                    Switched(t.flag, t.name)
-                }
-                Hairline(start = Gutter)
-                LumusTextField(
-                    s.keywords,
-                    { save(s.copy(keywords = it)) },
-                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
-                    label = "Từ khoá ưu tiên",
-                    supportingText = "Luôn báo tin có từ khoá. Ngăn cách bằng dấu phẩy.",
-                    placeholder = "Học bổng, TOEIC, đăng ký học phần",
-                    nested = true,
-                )
-            }
-        }
-        Group(Modifier.padding(top = 12.dp)) {
-            Switched("Lessons", "Thay đổi lịch", heading = true)
-            if (has("Lessons")) {
-                Hairline()
-                Switched("LessonsAuto", "Tự áp dụng lịch học và lịch thi rõ ràng")
-                Hairline(start = Gutter)
-                Switched("Moves", "Theo dõi gia hạn từ tin trường")
-                if (movesEnabled(s.flags)) {
-                    Hairline(start = Gutter)
-                    Switched("MovesAuto", "Tự áp dụng gia hạn rõ ràng")
+                    LumusTextField(
+                        s.keywords,
+                        { save(s.copy(keywords = it)) },
+                        Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
+                        label = "Từ khoá ưu tiên",
+                        supportingText = "Luôn báo tin có từ khoá. Ngăn cách bằng dấu phẩy.",
+                        placeholder = "Học bổng, TOEIC, đăng ký học phần",
+                        nested = true,
+                    )
                 }
             }
-        }
-        Group(Modifier.padding(top = 12.dp)) {
-            Switched("Forum", "Diễn đàn môn học", heading = true)
+            Group(Modifier.padding(top = 12.dp)) {
+                Switched("Lessons", "Thay đổi lịch", heading = true)
+                if (has("Lessons")) {
+                    Hairline()
+                    Switched("LessonsAuto", "Tự áp dụng lịch học và lịch thi rõ ràng")
+                    Hairline(start = Gutter)
+                    Switched("Moves", "Theo dõi gia hạn từ tin trường")
+                    if (movesEnabled(s.flags)) {
+                        Hairline(start = Gutter)
+                        Switched("MovesAuto", "Tự áp dụng gia hạn rõ ràng")
+                    }
+                }
+            }
+            Group(Modifier.padding(top = 12.dp)) {
+                Switched("Forum", "Diễn đàn môn học", heading = true)
+            }
         }
         Group(Modifier.padding(top = 12.dp)) {
             Switched("Quiet", "Giờ yên lặng", heading = true)

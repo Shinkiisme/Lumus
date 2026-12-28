@@ -1,9 +1,6 @@
 package io.lumus.android
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
@@ -12,12 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import uniffi.lumus_core.DeadlineStatus
 import java.time.*
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.ExamRow
@@ -72,89 +69,56 @@ internal fun calendarDayDescription(
     add(if (count == 0) "không có sự kiện" else "$count sự kiện: ${types.joinToString(", ")}")
 }.joinToString(", ")
 
-@Composable
-internal fun CalendarMark(kind: CalendarKind) {
-    val colors = MaterialTheme.colorScheme
-    val mark = when (kind) {
-        CalendarKind.Class -> Modifier.size(9.dp, 4.dp).background(colors.primary, RoundedCornerShape(2.dp))
-        CalendarKind.Due -> Modifier.size(6.dp).rotate(45f).background(lumus.deadline)
-        CalendarKind.Exam -> Modifier.size(7.dp).background(colors.error, RoundedCornerShape(1.dp))
-        CalendarKind.Personal -> Modifier.size(4.dp, 8.dp).background(lumus.personal)
+/** What a day's cell says under its number: an exam, else the open work, else a dot for anything on. */
+fun calendarNote(events: List<CalendarItem>): String {
+    val kinds = markers(events)
+    val open = events.count { it.deadline != null && it.deadline.status != DeadlineStatus.SUBMITTED }
+    return when {
+        CalendarKind.Exam in kinds -> "Thi"
+        open > 0 -> "$open bài"
+        kinds.any { it == CalendarKind.Class || it == CalendarKind.Personal } -> "•"
+        else -> ""
     }
-    Box(mark)
 }
 
 @Composable
-fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>, choose: (LocalDate) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = maxOf(maxWidth, 48.dp * 7)
-        val state = rememberScrollState()
-        ScrollFadeBox(state, color = MaterialTheme.colorScheme.surface, horizontal = true) {
-            Column(Modifier.horizontalScroll(state).width(width)) {
-                CalendarCells(days, selected, events, choose)
+fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>, choose: (LocalDate) -> Unit) =
+    CappedFontScale(1.3f) {
+        val colors = MaterialTheme.colorScheme
+        val today = LocalDate.now()
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Row {
+                for (label in listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Muted(label, small = true) }
+                }
             }
-        }
-    }
-    CalendarLegend()
-}
-
-@Composable
-private fun CalendarCells(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>, choose: (LocalDate) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row {
-        for (label in listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Muted(label, small = true) }
-        }
-    }
-    val today = LocalDate.now()
-    for (week in days.chunked(7)) Row {
-        for (date in week) {
-            val on = date == selected
-            val entries = events[date].orEmpty()
-            val types = entries.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
-            val outOfMonth = days.size > 7 && date.month != selected.month
-            val isToday = date == today
-            val color = when {
-                on -> colors.onPrimaryContainer
-                isToday -> colors.primary
-                outOfMonth -> colors.onSurfaceVariant
-                else -> colors.onSurface
-            }
-            Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-                .background(if (on) colors.primaryContainer else Color.Transparent)
-                .then(if (isToday && !on) Modifier.border(1.5.dp, colors.primary.copy(alpha = 0.6f), MaterialTheme.shapes.medium) else Modifier)
-                .selectable(on, onClick = { choose(date) })
-                .semantics { contentDescription = calendarDayDescription(date, entries.size, types, isToday) },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(
-                    date.dayOfMonth.toString(),
-                    color = color,
-                    style = if (outOfMonth) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge,
-                )
-                Row(
-                    Modifier.padding(top = 3.dp).height(9.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    markers(entries).forEach { CalendarMark(it) }
+            for (week in days.chunked(7)) Row {
+                for (date in week) {
+                    val on = date == selected
+                    val entries = events[date].orEmpty()
+                    val types = entries.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
+                    val outOfMonth = days.size > 7 && date.month != selected.month
+                    val isToday = date == today
+                    val note = calendarNote(entries)
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
+                            .background(if (on) colors.primaryContainer else Color.Transparent)
+                            .selectable(on, onClick = { choose(date) })
+                            .semantics { contentDescription = calendarDayDescription(date, entries.size, types, isToday) },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            date.dayOfMonth.toString(),
+                            color = if (isToday || on) colors.primary else if (outOfMonth) colors.onSurfaceVariant else colors.onSurface,
+                            style = if (isToday) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            note.ifEmpty { " " },
+                            fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+                            color = if (note == "Thi") colors.error else colors.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
     }
-}
-
-@Composable
-internal fun CalendarLegend() {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        for (kind in CalendarKind.entries) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CalendarMark(kind)
-                Muted(kind.label, Modifier.padding(start = 6.dp), small = true)
-            }
-        }
-    }
-}

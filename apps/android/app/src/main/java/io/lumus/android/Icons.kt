@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 
 // The desktop's stroke icons (apps/desktop/src/icons.rs), drawn the same way: 24×24, width 1.8, round ends.
 private val paths = mapOf(
+    "sun" to "M12 7.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8M12 2.6v1.7M12 19.7v1.7M2.6 12h1.7M19.7 12h1.7M5.4 5.4l1.2 1.2M17.4 17.4l1.2 1.2M18.6 5.4l-1.2 1.2M6.6 17.4l-1.2 1.2",
     "moon" to "M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z",
     "filter" to "M3 5h18M6 12h12M10 19h4",
     "layers" to "m12 3 9 5-9 5-9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5",
@@ -58,38 +59,27 @@ private val widths = mapOf("left" to 2.2f, "right" to 2.2f, "down" to 2.2f, "mor
 private val cache = mutableMapOf<String, ImageVector>()
 
 /** A stroke icon; [filled] also paints its inside, for a turned-on bookmark. */
-fun icon(name: String, filled: Boolean = false): ImageVector = cache.getOrPut(if (filled) "$name+" else name) {
+fun icon(name: String, filled: Boolean = false, width: Float? = null): ImageVector = cache.getOrPut("$name $filled $width") {
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         .addPath(
             pathData = addPathNodes(paths.getValue(name)),
             fill = if (filled) SolidColor(Color.Black) else null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = widths[name] ?: 1.8f,
+            strokeLineWidth = width ?: widths[name] ?: 1.8f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
         )
         .build()
 }
 
-fun tabIcon(tab: Tab): ImageVector = icon(
+/** The open tab's icon is drawn a little heavier. */
+fun tabIcon(tab: Tab, open: Boolean = false): ImageVector = icon(
     when (tab) {
-        Tab.TODAY -> "today"
+        Tab.TODAY -> "sun"
         Tab.DEADLINES -> "hourglass"
         Tab.SUBJECTS -> "book"
-        Tab.EXAMS -> "exam"
+        Tab.CALENDAR -> "today"
         Tab.NEWS -> "news"
     },
-)
-
-/** The desktop's icon for a school news topic. */
-fun topicIcon(topic: String): ImageVector = icon(
-    when {
-        topic.startsWith("Học vụ") -> "book"
-        topic.startsWith("Học phí") -> "wallet"
-        topic.startsWith("Tốt nghiệp") -> "cap"
-        topic.startsWith("Rèn luyện") -> "file"
-        topic.startsWith("Sự kiện") -> "ticket"
-        topic.startsWith("Thực tập") -> "briefcase"
-        else -> "bell"
-    },
+    width = if (open) 2.1f else null,
 )

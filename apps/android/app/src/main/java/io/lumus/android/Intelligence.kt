@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
@@ -57,13 +59,14 @@ internal fun Requirements(d: Deadline, sample: Boolean, review: SubmitReview? = 
                 val extra = if (sample) emptyList() else attachedRequirements(d.site, d.id)
                 val text = (extra + d.description).joinToString("\n")
                 (review?.checklist(text) ?: checkRequirements(text, emptyList())).map { line ->
-                    if (extra.any { line.contains(it) }) "Từ Quét • $line" else line
+                    if (extra.any { line.contains(it) }) "Từ Quét: $line" else line
                 }
             }.getOrDefault(emptyList())
         }
     }
-    if (rows.isNotEmpty()) Group {
-        Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (rows.isNotEmpty()) Column {
+        Hairline()
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Kiểm tra bài nộp", style = MaterialTheme.typography.titleMedium)
             rows.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Muted("Hãy đối chiếu với yêu cầu gốc trước khi nộp.", small = true)
@@ -142,34 +145,35 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
         LaunchedEffect(Unit) {
             hints = withContext(Dispatchers.Default) { runCatching { findSuggestions(ui) }.getOrDefault(emptyList()) }
         }
-        if (hints.isNotEmpty()) {
-            if (hints.size > 1) {
-                SectionHeader("Việc có thể bạn bỏ sót", if (expanded) "Thu gọn" else "Xem tất cả") {
-                    expanded = !expanded
+        if (hints.isNotEmpty()) Column(Modifier.padding(horizontal = Edge).padding(top = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Việc có thể bạn bỏ sót", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (hints.size > 1) LButton(if (expanded) "Thu gọn" else "Xem tất cả", { expanded = !expanded }, kind = Kind.Quiet)
+            }
+            for (s in hints.take(if (expanded) hints.size else 1)) {
+                val row = s.row
+                Column(
+                    Modifier.fillMaxWidth().clickable { model.go(Screen.Task(row.taskDraft(s.course()))) }
+                        .heightIn(min = 48.dp).padding(vertical = 6.dp),
+                ) {
+                    Text(row.title)
+                    Muted(listOf(displayDate(row.date), row.time, s.course()).filter { it.isNotBlank() }.joinToString(", "))
+                    s.assignment?.let { Muted("Hạn trên Courses: ${dueText(it.due)}") }
                 }
-            } else SectionHeader("Việc có thể bạn bỏ sót")
-            Group {
-                for (s in hints.take(if (expanded) hints.size else 1)) {
-                    val row = s.row
-                    GroupRow(row.title, listOf(displayDate(row.date), row.time, s.course())
-                        .filter { it.isNotBlank() }.joinToString(" "), onClick = {
-                        model.go(Screen.Task(row.taskDraft(s.course())))
-                    }, chevron = true)
-                    s.assignment?.let { Muted("Hạn trên Courses: ${dueText(it.due)}", Modifier.padding(horizontal = Gutter)) }
-                    Row(Modifier.padding(horizontal = 8.dp)) {
-                        LButton("Xem nguồn", {
-                            s.notice?.let { model.go(Screen.Reader(it)) }
-                            s.assignment?.let { openDeadline(model, it) }
-                        }, kind = Kind.Quiet)
-                        LButton("Bỏ qua", {
-                            scope.launch {
-                                if (ui.sample || withContext(Dispatchers.IO) { dismissInsight(s.key()) }) hints = hints - s
-                                else model.notify("Chưa lưu được lựa chọn.")
-                            }
-                        }, kind = Kind.Quiet)
-                    }
+                Row {
+                    LButton("Xem nguồn", {
+                        s.notice?.let { model.go(Screen.Reader(it)) }
+                        s.assignment?.let { openDeadline(model, it) }
+                    }, kind = Kind.Quiet)
+                    LButton("Bỏ qua", {
+                        scope.launch {
+                            if (ui.sample || withContext(Dispatchers.IO) { dismissInsight(s.key()) }) hints = hints - s
+                            else model.notify("Chưa lưu được lựa chọn.")
+                        }
+                    }, kind = Kind.Quiet)
                 }
             }
+            Hairline()
         }
     }
 }
@@ -633,7 +637,7 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
                         row.deadline != null -> openDeadline(model, row.deadline)
                         row.notice != null -> model.readNotice(row.notice)
                         row.link != null -> openLink(context, row.link)
-                        row.fact.kind == "exam" -> model.showTab(Tab.EXAMS)
+                        row.fact.kind == "exam" -> model.showExams()
                         else -> {
                             model.go(Screen.Week)
                             model.showCalendar(LocalDate.parse(row.fact.date))

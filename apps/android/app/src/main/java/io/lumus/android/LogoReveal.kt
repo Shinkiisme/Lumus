@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-const val INTRO_LOGO_MS = 1150
 const val SPLASH_ASSEMBLY_MS = 560L
 const val SPLASH_HOLD_MS = 80L
 const val SPLASH_FADE_MS = 200L
