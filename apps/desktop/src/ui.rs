@@ -3591,19 +3591,14 @@ fn segmented_sized(
 ) -> El<'static> {
     let small = size < 13;
     let dark = p.dark();
-    let track_bg = (if dark { p.bar } else { p.hover }).scale_alpha(p.ink.a);
+
     let active_bg = (if dark { color!(0x353945) } else { p.paper }).scale_alpha(p.ink.a);
-    let active_edge = (if dark {
-        p.rule.scale_alpha(0.5)
-    } else {
-        p.rule
-    })
-    .scale_alpha(p.ink.a);
+    let active_edge = p.line;
     let mut track = Row::new().spacing(2);
     for (name, on, msg) in choices {
         let words =
             label(name, size, if on { p.ink } else { p.muted }).font(if on { BOLD } else { FONT });
-        let r = if small { 6 } else { 8 };
+        let r = if small { 12 } else { 18 };
         let mut c = p;
         c.hover = c.hover.scale_alpha(0.55);
         track = track.push(
@@ -3643,13 +3638,7 @@ fn segmented_sized(
     }
     container(track)
         .padding(if small { 2 } else { 3 })
-        .style(move |_| {
-            panel(track_bg, if small { 8 } else { 11 }).border(
-                border::rounded(if small { 8 } else { 11 })
-                    .width(1)
-                    .color(p.line),
-            )
-        })
+        .style(move |_| panel(p.soft, 20))
         .into()
 }
 fn first(date: NaiveDate) -> NaiveDate {

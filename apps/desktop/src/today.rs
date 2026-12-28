@@ -224,7 +224,11 @@ impl App {
     }
 
     // The room a class is held in, where it was before a change moved it, and its campus.
-    fn room_of(&self, day: NaiveDate, b: &Block) -> (String, Option<String>, Option<&'static str>) {
+    pub(super) fn room_of(
+        &self,
+        day: NaiveDate,
+        b: &Block,
+    ) -> (String, Option<String>, Option<&'static str>) {
         if b.kind == Kind::Exam {
             return (self.exam_room(day, &b.title, b.start), None, None);
         }

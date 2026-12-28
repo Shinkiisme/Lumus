@@ -5,7 +5,7 @@ use iced::advanced::{Renderer as _, svg::Renderer as _, widget::Tree};
 use std::{cell::RefCell, collections::HashMap};
 
 // Paper and ink of the ten courses, by palette index.
-const COURSES: [(Color, Color); 10] = [
+pub(super) const COURSES: [(Color, Color); 10] = [
     (color!(0xcfeee0), color!(0x0a4535)),
     (color!(0xd3e6fb), color!(0x0c3a70)),
     (color!(0xfbe3b4), color!(0x5e3b00)),

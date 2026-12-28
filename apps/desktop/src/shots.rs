@@ -181,13 +181,21 @@ impl App {
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name.starts_with("calendar") { 1 } else { 0 });
         // Today and Deadline show the week the design was drawn for, at the time each needs.
-        if name.starts_with("today") || name.starts_with("home") || name.starts_with("detail") {
+        if matches!(name, "calendar" | "calendar-month" | "subjects" | "subject")
+            || name.starts_with("today")
+            || name.starts_with("home")
+            || name.starts_with("detail")
+        {
             let (month, date, hour, minute) = match name {
                 "today-running" => (12, 28, 13, 50),
                 "today-early" => (12, 28, 7, 10),
                 "today-five" => (12, 28, 11, 40),
                 "today-free" => (1, 1, 12, 20),
-                _ if name.starts_with("today") => (12, 28, 12, 20),
+                _ if name.starts_with("today")
+                    || matches!(name, "calendar" | "calendar-month" | "subjects" | "subject") =>
+                {
+                    (12, 28, 12, 20)
+                }
                 _ => (12, 28, 13, 0),
             };
             self.design_week(month, date, hour, minute);
