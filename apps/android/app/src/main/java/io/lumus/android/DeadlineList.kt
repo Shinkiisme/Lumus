@@ -48,9 +48,9 @@ fun filterChips(status: StatusFilter?, grouped: Boolean, personal: Boolean): Lis
 /** The weekday as the date column writes it: "Thứ 2", "CN". */
 fun shortWeekday(date: LocalDate): String = if (date.dayOfWeek.value == 7) "CN" else "Thứ ${date.dayOfWeek.value + 1}"
 
-/** A date in another month than today's says which. */
-fun monthNote(date: LocalDate, today: LocalDate): String? =
-    if (date.year == today.year && date.month == today.month) null else "thg ${date.monthValue}"
+/** The first date of another month than the one before it says which. */
+fun monthNote(date: LocalDate, before: LocalDate): String? =
+    if (date.year == before.year && date.month == before.month) null else "thg ${date.monthValue}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,8 +67,9 @@ fun DeadlinesTab(
     val app = LocalContext.current.applicationContext as LumusApp
     var grouped by remember { mutableStateOf(app.deadlineGrouped) }
     var status by remember { mutableStateOf(app.deadlineStatus) }
-    fun group(on: Boolean) { grouped = on; if (!ui.sample) app.deadlineGrouped = on }
-    fun pick(filter: StatusFilter?) { status = filter; if (!ui.sample) app.deadlineStatus = filter }
+    // A new filter starts at the top, where its chip is.
+    fun group(on: Boolean) { grouped = on; if (!ui.sample) app.deadlineGrouped = on; list.requestScrollToItem(0) }
+    fun pick(filter: StatusFilter?) { status = filter; if (!ui.sample) app.deadlineStatus = filter; list.requestScrollToItem(0) }
     val query = searchKey(ui.query.orEmpty())
     val found = remember(ui.agenda, ui.personal, ui.completed, now, query) {
         allDeadlines(ui, now).filter { query.isEmpty() || query in searchKey("${it.title} ${it.course}") }
@@ -151,14 +152,15 @@ fun DeadlinesTab(
                         )
                     }
                     itemsIndexed(rows, key = { _, d -> d.site + "-" + d.id }) { _, d ->
-                        ListRow(d, ui, model, now, today, showDate = true, showCourse = false, Modifier.animateItem())
+                        ListRow(d, ui, model, now, today, monthNote(dayOf(d.due), today), showDate = true, showCourse = false, Modifier.animateItem())
                     }
                 }
-            } else for (section in sections) {
+            } else for ((index, section) in sections.withIndex()) {
+                val month = monthNote(section.date, sections.getOrNull(index - 1)?.date ?: today)
                 itemsIndexed(section.items, key = { _, d -> d.site + "-" + d.id }) { i, d ->
                     Column(Modifier.animateItem()) {
                         if (i == 0) Hairline(Modifier.padding(horizontal = Edge))
-                        ListRow(d, ui, model, now, today, showDate = i == 0, showCourse = true)
+                        ListRow(d, ui, model, now, today, month, showDate = i == 0, showCourse = true)
                         if (i == section.items.lastIndex) Box(Modifier.padding(bottom = 6.dp))
                     }
                 }
@@ -184,6 +186,7 @@ private fun ListRow(
     model: LumusModel,
     now: Long,
     today: LocalDate,
+    month: String?,
     showDate: Boolean,
     showCourse: Boolean,
     modifier: Modifier = Modifier,
@@ -205,7 +208,7 @@ private fun ListRow(
             if (showDate) Column(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) {}) {
                 Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.headlineMedium, color = accent, maxLines = 1, softWrap = false)
                 Text(shortWeekday(date), style = MaterialTheme.typography.bodySmall, color = if (date == today) accent else colors.onSurfaceVariant)
-                monthNote(date, today)?.let { Muted(it, small = true) }
+                month?.let { Muted(it, small = true) }
             }
         },
     ) {

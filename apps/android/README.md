@@ -8,7 +8,8 @@
 | --- | --- | --- |
 | ![Các mục đã hoàn thành theo ngày](../../docs/android-done.png) | ![Loại tin, tiêu đề và giờ nhận](../../docs/android-inbox.png) | ![Cài đặt và các mục đồng bộ](../../docs/android-settings.png) |
 
-- Chạm vòng tròn dưới giờ trong **Hôm nay** hoặc **Deadline** để đánh dấu hoàn thành trên máy. Trong **Đã xong**, chạm mũi tên để hoàn tác. Bài đã nộp trên Courses chỉ hiện trạng thái. [Phân biệt các trạng thái](../../README.md#đã-xong).
+- Năm mục ở thanh dưới cùng là **Hôm nay**, **Deadline**, **Lịch**, **Môn học** và **Tin trường**. Lịch thi nằm trong **Lịch → Xem tất cả ca thi**.
+- Chạm vòng tròn bên phải bài trong **Hôm nay** hoặc **Deadline** để đánh dấu hoàn thành trên máy. Trong **Đã xong**, chạm mũi tên để hoàn tác. Bài đã nộp trên Courses chỉ hiện trạng thái. [Phân biệt các trạng thái](../../README.md#đã-xong).
 - Chạm chuông để xem **Nhắc hạn nộp**, **Diễn đàn** và các loại tin khác. Chạm từng tin để đọc nội dung.
 - Chấm xanh trên bánh răng báo có bản mới. Vào **Cài đặt → Cập nhật** để kiểm tra thủ công hoặc chọn **Cập nhật ngay**. [Cách cài bản mới](../../README.md#cập-nhật-lumus).
 

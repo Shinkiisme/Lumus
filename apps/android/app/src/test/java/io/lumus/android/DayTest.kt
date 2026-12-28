@@ -127,4 +127,24 @@ class DayTest {
             }
         }
     }
+
+    @Test fun freeTimeMergesOverlapsAndCountsFromNow() {
+        fun h(hours: Double) = (hours * 3600).toLong()
+        fun block(from: Double, to: Double) = Busy(h(from), h(to))
+        fun due(at: Double) = Busy(h(at), h(at))
+        // 13-15:30, then a deadline at 21: one gap.
+        assertEquals(listOf(Gap(h(15.5), h(21.0), false)), freeGaps(listOf(due(21.0), block(13.0, 15.5)), null))
+        // A long class covering a short one leaves no false gap; 59 minutes is not a gap.
+        assertEquals(emptyList<Gap>(), freeGaps(listOf(block(7.0, 12.0), block(8.0, 9.0), due(11.0), block(12.98, 14.0)), null))
+        // A gap under way counts from now, and vanishes once less than an hour is left.
+        val day = listOf(block(7.0, 9.0), block(13.0, 15.0))
+        assertEquals(listOf(Gap(h(10.0), h(13.0), true)), freeGaps(day, h(10.0)))
+        assertEquals(emptyList<Gap>(), freeGaps(day, h(12.5)))
+        // Nobody knows when an exam ends, so nothing is free until the next block has ended.
+        val exam = Busy(h(8.0), null)
+        assertEquals(listOf(Gap(h(15.0), h(21.0), false)), freeGaps(listOf(exam, due(10.0), block(13.0, 15.0), due(21.0)), null))
+        assertEquals("Trống 5 giờ rưỡi", freeText(h(5.5)))
+        assertEquals("Trống 1 giờ", freeText(h(1.0)))
+        assertEquals("Trống 2 giờ 17 phút", freeText(h(2.0) + 17 * 60))
+    }
 }

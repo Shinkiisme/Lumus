@@ -105,7 +105,7 @@ internal fun CompletionTick(description: String, done: Boolean = false, onClick:
         contentAlignment = Alignment.Center,
     ) {
         if (done) Icon(icon("done"), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-        else Spacer(Modifier.size(22.dp).border(1.5.dp, MaterialTheme.colorScheme.outline, circle))
+        else Spacer(Modifier.size(22.dp).border(1.5.dp, lumus.rule, circle))
     }
 }
 

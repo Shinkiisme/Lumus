@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -46,6 +47,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -126,6 +130,19 @@ fun TodayTab(
             it.at >= since && it !in ui.inbox.read && it.schoolDate()?.isBefore(firstDay) != true
         }.take(3)
     }
+    // Free time is only claimed when every calendar source has answered.
+    val calendarUnsure = ui.googleBusy || ui.examsLoading || ui.portalPhase != PortalPhase.Idle ||
+        ui.googleError.isNotEmpty() || ui.google.error.isNotEmpty() || ui.exams?.retry == true
+    val gaps = if (!ui.hasTimetable || calendarUnsure || (lessons.all { it.off } && examsOn(date).isEmpty())) emptyMap() else {
+        fun local(s: String) = LocalDateTime.parse(s.take(19)).atZone(ZoneId.systemDefault()).toEpochSecond()
+        freeGaps(
+            lessons.filter { !it.off }.map { Busy(it.start, it.end) } +
+                due.map { Busy(it.due, it.due) } +
+                examsOn(date).map { Busy(it.at!!, null) } +
+                events.filter { it.start.length > 10 }.map { Busy(local(it.start), local(it.end)) },
+            if (isToday) now else null,
+        ).associateBy { it.until }
+    }
     val empty = entries.isEmpty() && allDay.isEmpty()
     val noData = empty && !ui.hasDeadlineSource && !ui.hasTimetable
 
@@ -174,9 +191,12 @@ fun TodayTab(
             if (!empty) item(key = "gap") { Spacer(Modifier.height(10.dp)) }
             itemsIndexed(entries, key = { i, _ -> keys[i] }) { i, entry ->
                 Column(Modifier.animateItem()) {
+                    // Items starting together share one gap, shown above the first of them.
+                    val gap = gaps[entry.at]?.takeIf { i == 0 || entries[i - 1].at != entry.at }
                     if (i == nowAt) NowLine(now)
-                    // Lines part rows of text; lesson blocks already stand apart.
-                    else if (i > 0 && entry !is DayEntry.Lesson && entries[i - 1] !is DayEntry.Lesson) ContentHairline()
+                    // Lines part rows of text; lesson blocks and free time already stand apart.
+                    else if (gap == null && i > 0 && entry !is DayEntry.Lesson && entries[i - 1] !is DayEntry.Lesson) ContentHairline()
+                    if (gap != null) GapRow(gap)
                     when (entry) {
                         is DayEntry.Lesson -> LessonEntry(entry.lesson, now, lessons, palette) { openLesson = entry.lesson.completionKey() }
                         is DayEntry.Due -> DueEntry(entry.deadline, ui, model, now, isToday, entry.deadline == nearest)
@@ -328,6 +348,26 @@ private fun NowLine(now: Long) {
     }
 }
 
+/** An hour or more with nothing on the clock. */
+@Composable
+private fun GapRow(gap: Gap) {
+    val rule = lumus.rule
+    GutterRow(
+        Modifier.padding(vertical = 4.dp),
+        gutter = { if (!gap.running) GutterTime(clockText(gap.from), MaterialTheme.colorScheme.onSurfaceVariant) },
+    ) {
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).drawBehind {
+                val dash = 4.dp.toPx()
+                drawLine(rule, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
+            }.padding(start = 16.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(freeText(gap.until - gap.from), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 @Composable
 private fun Divider() = Hairline(Modifier.padding(horizontal = Edge).padding(top = 4.dp))
 
@@ -358,7 +398,7 @@ private fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, pal
         .ifEmpty { if (l.room.isEmpty()) l.details else "" }
     GutterRow(
         Modifier.padding(vertical = 4.dp),
-        gutter = { GutterTime(clockText(l.start), if (l.off) colors.onSurfaceVariant else colors.onSurface, 12.dp) },
+        gutter = { GutterTime(clockText(l.start), if (l.off) colors.onSurfaceVariant else colors.onSurface) },
     ) {
         if (l.off) {
             Column(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 56.dp).padding(vertical = 8.dp)) {
@@ -408,13 +448,24 @@ private fun DueEntry(
         d.course,
         if (d.site == PERSONAL) "Việc riêng" else statusNote(d, classroom),
         if (overdue) "Đã quá hạn" else null,
-        if (nearest) todayRemaining(d, now) else null,
-        // Outside today the gutter holds the date, so the time joins the line.
-        if (gutter != clockText(d.due)) "lúc ${clockText(d.due)}" else null,
         nightNote(d.due),
     )
     GutterRow(gutter = { GutterTime(gutter, color) }) {
-        WorkRow(d.title, AnnotatedString(details), { openDeadline(model, d) }, big = nearest, tick = { TaskTick(d, model) })
+        // Outside today the gutter holds the date, so the time joins the line.
+        val timed = gutter == clockText(d.due)
+        val left = todayRemaining(d, now)
+        val line = when {
+            // The nearest one says how long is left right under its name.
+            nearest -> buildAnnotatedString {
+                withStyle(SpanStyle(color = lumus.deadline, fontWeight = FontWeight.SemiBold)) {
+                    append(if (timed) left else "${clockText(d.due)}, ${left.replaceFirstChar(Char::lowercaseChar)}")
+                }
+                if (details.isNotEmpty()) append("\n$details")
+            }
+            timed -> AnnotatedString(details)
+            else -> leadText(clockText(d.due), color, details)
+        }
+        WorkRow(d.title, line, { openDeadline(model, d) }, big = nearest, tick = { TaskTick(d, model) })
         if (nearest) DeadlineActions(d, model)
     }
 }
@@ -424,7 +475,7 @@ private fun ExamEntry(e: ExamRow, gutter: String, model: LumusModel, time: Strin
     GutterRow(gutter = { GutterTime(gutter, MaterialTheme.colorScheme.error) }) {
         WorkRow(
             e.name,
-            leadText("Ca thi", MaterialTheme.colorScheme.error, joinDetails(examDetails(e), if (time.isEmpty()) null else "lúc $time")),
+            leadText(if (time.isEmpty()) "Ca thi" else "Ca thi $time", MaterialTheme.colorScheme.error, examDetails(e)),
             { model.openExams() },
         )
     }

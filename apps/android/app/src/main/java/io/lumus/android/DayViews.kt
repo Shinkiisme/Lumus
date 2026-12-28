@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -30,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uniffi.lumus_core.Deadline
@@ -70,8 +70,9 @@ fun GutterRow(
         }
     } else {
         Row(modifier.fillMaxWidth().padding(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(GutterGap)) {
-            Column(Modifier.width(46.dp * scale.coerceAtLeast(1f)), content = gutter)
-            Column(Modifier.weight(1f), content = content)
+            // The time or date sits on the same line as the first words beside it.
+            Column(Modifier.width(46.dp * scale.coerceAtLeast(1f)).alignByBaseline(), content = gutter)
+            Column(Modifier.weight(1f).alignByBaseline(), content = content)
         }
     }
 }
@@ -85,9 +86,8 @@ fun ContentHairline() {
 }
 
 @Composable
-fun GutterTime(text: String, color: androidx.compose.ui.graphics.Color, top: Dp = 14.dp) = Text(
+fun GutterTime(text: String, color: androidx.compose.ui.graphics.Color) = Text(
     text,
-    Modifier.padding(top = top),
     style = MaterialTheme.typography.bodyMedium,
     fontWeight = FontWeight.SemiBold,
     color = color,
@@ -110,7 +110,7 @@ fun WorkRow(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 56.dp),
     ) {
-        Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
                 style = if (big) MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp)
@@ -125,7 +125,12 @@ fun WorkRow(
             }
         }
         // The 48dp target reaches into the margin so the ring lines up with the page edge.
-        if (tick != null) Box(Modifier.padding(top = 4.dp).wrapContentWidth(Alignment.End)) { tick() }
+        if (tick != null) Box(
+            Modifier.padding(top = 2.dp).layout { measurable, constraints ->
+                val box = measurable.measure(constraints.copy(minWidth = 0))
+                layout((box.width - 13.dp.roundToPx()).coerceAtLeast(0), box.height) { box.place(0, 0) }
+            },
+        ) { tick() }
     }
 }
 

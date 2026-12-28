@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.foundation.lazy.rememberLazyListState
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -319,8 +320,9 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 expanded = addExpanded,
                 icon = { Icon(icon("plus"), if (addExpanded) null else "Thêm việc") },
                 text = { Text("Thêm việc") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.primary,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 2.dp),
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

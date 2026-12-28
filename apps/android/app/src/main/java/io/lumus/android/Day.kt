@@ -53,6 +53,39 @@ fun timeline(lessons: List<LessonInfo>, due: List<Deadline>, exams: List<ExamRow
 /** Where the now line goes: after everything that has started. */
 fun nowIndex(starts: List<Long>, now: Long): Int = starts.count { it <= now }
 
+/** Something on the day's clock. [end] is null when nobody knows when it is over (an exam). */
+data class Busy(val start: Long, val end: Long?)
+
+/** A free stretch ending where [until] starts. A running one already began, so it counts from now. */
+data class Gap(val from: Long, val until: Long, val running: Boolean)
+
+/** Stretches of an hour or more between items; overlaps merge, and nothing is free after an open end. */
+fun freeGaps(items: List<Busy>, now: Long?): List<Gap> {
+    val gaps = mutableListOf<Gap>()
+    var end: Long? = null
+    var open = false
+    for (item in items.sortedBy { it.start }) {
+        end?.let {
+            val from = maxOf(it, now ?: it)
+            if (!open && item.start - from >= 3600) gaps += Gap(from, item.start, from != it)
+        }
+        // A deadline is only a moment, so it cannot tell that an exam before it is over.
+        if (item.end == null) open = true else if (item.end > item.start) open = false
+        end = maxOf(end ?: 0, item.end ?: item.start)
+    }
+    return gaps
+}
+
+fun freeText(seconds: Long): String {
+    // Rounded up like the time left on a deadline, so the two never disagree by a minute.
+    val total = (seconds + 59) / 60
+    return "Trống ${total / 60} giờ" + when (val minutes = total % 60) {
+        0L -> ""
+        30L -> " rưỡi"
+        else -> " $minutes phút"
+    }
+}
+
 /** The name of an earlier lesson that is still running when this one starts. */
 fun clashWith(lesson: LessonInfo, lessons: List<LessonInfo>): String? =
     lessons.takeWhile { it !== lesson }.firstOrNull { !it.off && !lesson.off && it.end > lesson.start }?.name
