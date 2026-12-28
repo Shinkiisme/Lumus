@@ -66,7 +66,8 @@ fn task(e: Entry) -> PersonalTask {
 }
 
 pub(in crate::ui) fn linked(e: &Entry) -> Option<(u64, &str, &str, &str, &str)> {
-    (!e.done && !e.source.is_empty()).then_some((e.id, &e.title, &e.due, &e.source, &e.topic))
+    (!e.done && e.inferred.is_none() && !e.source.is_empty())
+        .then_some((e.id, &e.title, &e.due, &e.source, &e.topic))
 }
 
 pub(in crate::ui) fn move_due(entries: &mut [Entry], id: u64, from: &str, to: &str) -> Result<()> {
@@ -124,8 +125,13 @@ pub fn personal_save(task: PersonalTask) -> std::result::Result<u64, LumusError>
             format!("{note} {}", task.source)
         };
     }
+    let inferred = entries.iter_mut().find(|e| e.id == id).and_then(|e| {
+        e.edited();
+        e.inferred.take()
+    });
     entries.retain(|e| e.id != id);
     entries.push(Entry {
+        inferred,
         id,
         title,
         course: task.course.trim().to_owned(),

@@ -1116,7 +1116,7 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         }
     }
     let mut bodies = BTreeMap::new();
-    let tasks = personal::items()?;
+    let tasks = personal::calendar_items()?;
     // A user can edit a task while pages are loading. Retry against a fresh local snapshot.
     for event in events {
         if let Some(id) = event.task

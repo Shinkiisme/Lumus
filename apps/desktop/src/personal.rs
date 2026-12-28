@@ -58,6 +58,8 @@ use iced::widget::column;
 
 #[derive(Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Entry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inferred: Option<Inferred>,
     id: u64,
     title: String,
     course: String,
@@ -205,6 +207,7 @@ fn note_url(note: &str) -> String {
         .unwrap_or_default()
 }
 // The student's own tasks as list items.
+#[cfg(lumus_mobile)]
 pub(super) fn items() -> Result<Vec<Item>> {
     load()?.iter().map(|e| e.item().ok_or(ERROR)).collect()
 }
@@ -351,7 +354,7 @@ impl App {
         }
         self.personal
             .iter()
-            .filter(|e| !e.done)
+            .filter(|e| !e.done && e.inferred.is_none())
             .filter_map(|e| {
                 let link = if e.source.is_empty() {
                     e.note
@@ -603,6 +606,7 @@ impl App {
                             format!("{} {}", entry.note.trim(), n.url)
                         };
                     }
+                    entry.edited();
                     saved = Some(entry);
                 }
                 let id = e.id;
@@ -1281,6 +1285,9 @@ pub(super) fn google_update(
     let _adjust = adjust::mobile::lock()?;
     let _guard = lock()?;
     let mut entries = load()?;
+    if entries.iter().any(|e| e.id == id && !e.exportable()) {
+        return Err(ERROR);
+    }
     if deleted {
         entries.retain(|e| e.id != id);
     } else {
@@ -1295,6 +1302,7 @@ pub(super) fn google_update(
         }
         if let Some(e) = entries.iter_mut().find(|e| e.id == id) {
             e.done = done;
+            e.edited();
             e.title = title.into();
             e.due = due;
         } else {
@@ -1339,4 +1347,158 @@ fn note_url_extracts_first_valid_link_from_mixed_note() {
         "https://en.wikipedia.org/wiki/Foo_(bar)"
     );
     assert_eq!(note_url("chỉ là ghi chú thường"), "");
+}
+
+#[test]
+fn recovered_inference_keeps_id() {
+    let mut entries = vec![];
+    let mut draft = Inference {
+        group: "g",
+        version: "v1",
+        title: "Bài",
+        source: "https://fit.hcmus.edu.vn/p/1",
+        expected: None,
+        due: "17:00 05/01/2099",
+        confirm: false,
+    };
+    let id = draft.apply(&mut entries).unwrap();
+    let mut entries: Vec<Entry> =
+        serde_json::from_slice(&serde_json::to_vec(&entries).unwrap()).unwrap();
+    assert_eq!(draft.apply(&mut entries), Ok(id));
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].exportable());
+    draft.expected = Some(draft.due);
+    draft.due = "19:00 05/01/2099";
+    draft.version = "v2";
+    assert_eq!(draft.apply(&mut entries), Ok(id));
+    assert_eq!(entries[0].due, draft.due);
+    entries[0].due = "20:00 05/01/2099".into();
+    assert!(draft.apply(&mut entries).is_err());
+    assert!(Entry::default().exportable());
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct Inferred {
+    group: String,
+    version: String,
+    confirmed: bool,
+    edited: bool,
+}
+impl Entry {
+    fn edited(&mut self) {
+        if let Some(i) = &mut self.inferred {
+            i.edited = true;
+        }
+    }
+    fn exportable(&self) -> bool {
+        self.inferred.as_ref().is_none_or(|i| i.confirmed)
+    }
+}
+pub(super) fn calendar_items() -> Result<Vec<Item>> {
+    load()?
+        .iter()
+        .filter(|e| e.exportable())
+        .map(|e| e.item().ok_or(ERROR))
+        .collect()
+}
+
+pub(crate) struct Inference<'a> {
+    pub group: &'a str,
+    pub version: &'a str,
+    pub title: &'a str,
+    pub source: &'a str,
+    pub expected: Option<&'a str>,
+    pub due: &'a str,
+    pub confirm: bool,
+}
+
+const STALE: &str = "Việc này đã thay đổi. Hãy kiểm tra lại hạn.";
+impl Inference<'_> {
+    fn apply(&self, entries: &mut Vec<Entry>) -> Result<u64> {
+        if exams::typed(self.due).is_none_or(|d| d <= Local::now().naive_local())
+            || self.title.trim().is_empty()
+            || self.group.is_empty()
+        {
+            return Err("Nhập hạn trong tương lai theo hh:mm dd/mm/yyyy.");
+        }
+        if let Some(e) = entries
+            .iter_mut()
+            .find(|e| e.inferred.as_ref().is_some_and(|i| i.group == self.group))
+        {
+            let meta = e.inferred.as_mut().unwrap();
+            if e.done || meta.edited || (meta.confirmed && !self.confirm) {
+                return Err(STALE);
+            }
+            if !(meta.version == self.version && e.due == self.due)
+                && self.expected != Some(e.due.as_str())
+            {
+                return Err(STALE);
+            }
+            meta.confirmed |= self.confirm;
+            meta.version = self.version.into();
+            e.due = self.due.into();
+            return Ok(e.id);
+        }
+        if self.expected.is_some()
+            || entries.iter().any(|e| {
+                !self.source.is_empty()
+                    && (e.source == self.source
+                        || e.note.split_whitespace().any(|s| s == self.source))
+                    || (e.due == self.due && normalize(&e.title) == normalize(self.title))
+            })
+        {
+            return Err(STALE);
+        }
+        let mut id = Local::now().timestamp_micros() as u64;
+        while entries.iter().any(|e| e.id == id) {
+            id += 1;
+        }
+        entries.push(Entry {
+            id,
+            title: self.title.into(),
+            source: self.source.into(),
+            topic: self.title.into(),
+            due: self.due.into(),
+            inferred: Some(Inferred {
+                group: self.group.into(),
+                version: self.version.into(),
+                confirmed: self.confirm,
+                edited: false,
+            }),
+            ..Default::default()
+        });
+        Ok(id)
+    }
+    pub(crate) fn save(&self) -> Result<u64> {
+        change_inferred(|entries| self.apply(entries))
+    }
+}
+
+fn change_inferred<T>(f: impl FnOnce(&mut Vec<Entry>) -> Result<T>) -> Result<T> {
+    #[cfg(lumus_mobile)]
+    let _adjust = adjust::mobile::lock()?;
+    let _guard = lock()?;
+    let mut entries = load()?;
+    let result = f(&mut entries)?;
+    reminders::save(&path(), &serde_json::to_vec(&entries).map_err(|_| ERROR)?)?;
+    Ok(result)
+}
+pub(crate) fn undo_inferred(group: &str, version: &str, before: &str) -> Result<()> {
+    change_inferred(|entries| {
+        let pos = entries
+            .iter()
+            .position(|e| {
+                !e.done
+                    && e.inferred.as_ref().is_some_and(|i| {
+                        i.group == group && i.version == version && !i.edited && !i.confirmed
+                    })
+            })
+            .ok_or(STALE)?;
+        if before.is_empty() {
+            entries.remove(pos);
+        } else {
+            entries[pos].due = before.into();
+        }
+        Ok(())
+    })
 }

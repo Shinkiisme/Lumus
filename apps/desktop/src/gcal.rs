@@ -279,7 +279,7 @@ fn wanted(
         .into_iter()
         .filter(|i| sites.contains(&i.site))
         .map(|i| (i, false))
-        .chain(personal::items()?.into_iter().map(|i| (i, true)))
+        .chain(personal::calendar_items()?.into_iter().map(|i| (i, true)))
     {
         if mine && !kinds.personal {
             continue;
