@@ -355,7 +355,48 @@ fn save_snapshot(posts: &[Post], cursor: &sources::FeedCursor) {
         || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
     {
         eprintln!("Không lưu được tin trường.");
+        return;
     }
+    if let Err(err) = enrich_notifications(&snapshot) {
+        eprintln!("{err}")
+    }
+}
+
+fn enrich_notifications(posts: &[Post]) -> Result<()> {
+    if !posts.iter().any(|p| p.complete) {
+        return Ok(());
+    }
+    let Ok(_lock) = reminders::lock() else {
+        return Ok(());
+    };
+    let dir = platform::data_dir();
+    let mut index = reminders::grouping::Index::load(&dir)?;
+    if index.groups.is_empty() {
+        return Ok(());
+    }
+    let prefs = crate::alerts::Preferences::load()?;
+    let studies = crate::Studies::saved();
+    let year = saved_intake();
+    let hidden = ignored();
+    let raw = reminders::try_recent()?;
+    let mut changed = std::collections::BTreeSet::new();
+    for post in posts.iter().filter(|post| {
+        post.complete && !hidden.contains(&post.link) && wanted(post, &prefs, &studies, year)
+    }) {
+        if let Some(n) = raw.iter().find(|n| {
+            n.1 == "Tin trường"
+                && n.3 == post.link
+                && n.2.lines().next() == Some(post.title.as_str())
+        }) {
+            index.enrich(n, post.evidence(&studies, year), &mut changed);
+        }
+    }
+    if !changed.is_empty() {
+        let _guard = crate::classroom::guard()?;
+        index.apply_deadlines(&changed, &prefs);
+        index.save(&dir)?;
+    }
+    Ok(())
 }
 
 // Moodle's internal userid is unrelated to the student number.
@@ -433,6 +474,23 @@ pub(super) fn detect_with_status(sites: Vec<Site>) -> Result<(Option<i32>, bool)
 }
 
 impl Post {
+    fn evidence(&self, studies: &Studies, year: Option<i32>) -> (String, bool, bool, i64) {
+        let targeted = self.hidden(studies, year).is_none()
+            && (self.reason(studies, year).is_some()
+                || normalize(&self.source).contains("tat ca sinh vien")
+                || normalize(&self.source).contains("sinh vien toan truong"));
+        (
+            self.source.clone(),
+            self.complete,
+            targeted,
+            self.date
+                .and_hms_opt(0, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp(),
+        )
+    }
+
     // What the lesson-change reader needs: title, original text, link and the day it was posted.
     pub(super) fn change_source(&self) -> (&str, &str, &str, NaiveDate) {
         (&self.title, &self.source, &self.link, self.date)
@@ -1937,16 +1995,7 @@ pub(crate) fn alerts(
         {
             pending.details.news.insert(
                 post.link.clone(),
-                (
-                    post.source.clone(),
-                    post.complete,
-                    post.hidden(studies, year).is_none(),
-                    post.date
-                        .and_hms_opt(0, 0, 0)
-                        .unwrap()
-                        .and_utc()
-                        .timestamp(),
-                ),
+                post.evidence(studies, year.or_else(saved_intake)),
             );
             pending.queue(
                 (

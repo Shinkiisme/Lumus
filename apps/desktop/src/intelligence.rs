@@ -31,11 +31,12 @@ mod faculty;
 mod hybrid;
 #[path = "intelligence/runtime.rs"]
 mod runtime;
-#[allow(unused_imports)] // The Android bindings also expose model readiness.
 pub(crate) fn notices_enabled() -> bool {
     runtime::active()
 }
-pub(crate) use runtime::{edge_ai_ready, set_edge_ai_enabled};
+#[cfg(any(test, lumus_mobile))]
+pub(crate) use runtime::edge_ai_ready;
+pub(crate) use runtime::set_edge_ai_enabled;
 #[cfg(test)]
 #[path = "intelligence/bench_v13.rs"]
 mod bench_v13;

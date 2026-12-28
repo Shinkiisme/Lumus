@@ -33,7 +33,7 @@ enum Relation {
 fn scope(text: &str) -> BTreeMap<String, String> {
     static TAG: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"\b(hk|hoc ky|k|khoa|dot|nhom|bai tap|bai|lab|lop|ca|nam hoc|[a-z]{2,5})\s*([0-9]+[a-z0-9]*|iii|ii|i)\b"
+        r"\b(hk|hoc ky|k|khoa|dot|nhom|bai tap|bai|lab|lop|ca|nam hoc|csc|mth|phy|che|bio|sta|eng)\s*([0-9]+[a-z0-9]*|iii|ii|i)\b"
     ).unwrap()
     });
     let mut out = BTreeMap::<String, String>::new();
@@ -383,6 +383,10 @@ fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
         };
         let plain = normalize(&format!("{title}\n{body}"));
         e.scope = scope(&plain);
+        if forum && let Some(course) = n.2.lines().nth(1) {
+            let course = course.rsplit_once(" · ").map_or(course, |(name, _)| name);
+            e.scope.insert("course".into(), normalize(course));
+        }
         let audience = e.scope.get("k").is_none_or(|k| {
             crate::ui::news::saved_intake()
                 .is_some_and(|y| *k == y.to_string() || *k == (y % 100).to_string())
@@ -407,6 +411,11 @@ fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
             .iter()
             .any(|w| plain.contains(w));
         e.reference = reference(n);
+        if e.reference.is_empty() && !body.is_empty() {
+            let mut copy = n.clone();
+            copy.4 = body.into();
+            e.reference = reference(&copy);
+        }
         e.action = [
             "dang ky",
             "nop bai",
@@ -466,7 +475,15 @@ impl Index {
     }
 
     // Work on a snapshot. The caller persists it only after the operating system accepts delivery.
-    pub(super) fn prepare(&mut self, p: &Pending) -> Vec<Notice> {
+    #[cfg(test)]
+    fn prepare(&mut self, p: &Pending) -> Vec<Notice> {
+        self.prepare_groups(p, &mut BTreeSet::new())
+    }
+    pub(super) fn prepare_groups(
+        &mut self,
+        p: &Pending,
+        changed: &mut BTreeSet<String>,
+    ) -> Vec<Notice> {
         let mut out = vec![];
         let mut rows = vec![];
         for (list, quiet) in [(&p.notices, false), (&p.silent, true)] {
@@ -488,12 +505,21 @@ impl Index {
                 .map(|g| (g.version.clone(), g.members[&key].evidence.complete));
             let id = self.classify(m);
             let g = self.groups.get_mut(&id).unwrap();
+            if old
+                .as_ref()
+                .is_none_or(|(previous, _)| *previous != g.version)
+            {
+                changed.insert(id.clone());
+            }
             if let Some((previous, complete)) = old
                 && g.version != previous
                 && complete
                 && event == Delivery::New
             {
                 event = Delivery::Changed(g.version.clone());
+            }
+            if matches!(event, Delivery::New) && !g.sent.is_empty() {
+                continue;
             }
             if select(&g.sent, &event, quiet) {
                 g.sent.insert(event);
@@ -829,4 +855,106 @@ pub(crate) fn prune_owner(owner: &str) -> crate::Result<()> {
     let removed = index.prune(owner);
     crate::ui::personal::prune_inferred(&removed, &links)?;
     index.save(&dir)
+}
+#[cfg(test)]
+#[path = "grouping/replay.rs"]
+mod replay;
+
+impl Index {
+    fn reconcile(
+        &mut self,
+        changed: &BTreeSet<String>,
+        moves: bool,
+        mut save: impl FnMut(crate::ui::personal::Inference<'_>) -> crate::Result<u64>,
+    ) {
+        for id in changed {
+            let Some(g) = self.groups.get_mut(id) else {
+                continue;
+            };
+            if g.dismissed || g.confirmed || g.conflict || g.official() {
+                continue;
+            }
+            let Some(m) = g.selected() else { continue };
+            if !m.proposal.auto || m.evidence.cancelled || !m.evidence.reference.is_empty() {
+                continue;
+            }
+            let expected = if g.task.is_some() {
+                if !moves || !m.evidence.correction || g.before.is_empty() {
+                    g.conflict = true;
+                    continue;
+                }
+                Some(g.before.as_str())
+            } else {
+                if m.evidence.correction {
+                    g.conflict = true;
+                    continue;
+                }
+                None
+            };
+            let draft = crate::ui::personal::Inference {
+                group: id,
+                version: &g.version,
+                title: &m.title,
+                source: &m.evidence.object,
+                expected,
+                due: &m.proposal.due,
+                confirm: false,
+            };
+            match save(draft) {
+                Ok(task) => g.task = Some(task),
+                Err(_) => g.conflict = true,
+            }
+        }
+    }
+    pub(crate) fn apply_deadlines(
+        &mut self,
+        changed: &BTreeSet<String>,
+        prefs: &crate::alerts::Preferences,
+    ) {
+        use crate::alerts::Flag::*;
+        if prefs.has(Enabled) && prefs.has(Deadline) && crate::intelligence::notices_enabled() {
+            self.reconcile(changed, prefs.has(Moves) && prefs.has(MovesAuto), |draft| {
+                draft.save()
+            });
+        }
+    }
+    pub(super) fn personal_reminder(&mut self, n: &Notice, changed: &BTreeSet<String>) -> bool {
+        let Some(task) =
+            n.3.strip_prefix("personal-")
+                .and_then(|s| s.parse::<u64>().ok())
+        else {
+            return false;
+        };
+        let Some((id, g)) = self.groups.iter_mut().find(|(_, g)| g.task == Some(task)) else {
+            return false;
+        };
+        if let Some(m) = g.members.get_mut(&g.source) {
+            m.aliases.insert(alias(n));
+        }
+        changed.contains(id) && !g.conflict && !g.confirmed && !g.dismissed
+    }
+}
+
+impl Index {
+    // Foreground reads may complete a preview, but may not consume a new delivery.
+    pub(crate) fn enrich(
+        &mut self,
+        n: &Notice,
+        data: (String, bool, bool, i64),
+        changed: &mut BTreeSet<String>,
+    ) {
+        let id = alias(n);
+        if !self.groups.values().any(|g| {
+            g.members.values().any(|m| {
+                m.aliases.contains(&id) && !m.evidence.complete && m.evidence.object == n.3
+            })
+        }) {
+            return;
+        }
+        let mut details = Details::default();
+        details.news.insert(n.3.clone(), data);
+        if let Some((m, _)) = member(n, &details) {
+            changed.insert(self.classify(m));
+        }
+    }
 }

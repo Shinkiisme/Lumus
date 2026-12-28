@@ -108,8 +108,10 @@ impl Index {
                 .zip(old.revision)
                 .is_some_and(|(new, old)| new < old)
                 || (old.complete && !e.complete)
-                || (e.text_hash != g.version
-                    && g.sent.contains(&Delivery::Changed(e.text_hash.clone())));
+                || (e.target.is_empty()
+                    && e.text_hash != g.version
+                    && g.sent.contains(&Delivery::Changed(e.text_hash.clone()))
+                    && e.revision <= old.revision);
             if stale
                 || (e.text_hash == old.text_hash && e.due == old.due && old.complete == e.complete)
             {
@@ -123,6 +125,9 @@ impl Index {
                 && (e.cancelled
                     || (e.target.is_empty() && relation != Relation::Update)
                     || (changed && g.source != key));
+            if changed && !e.target.is_empty() {
+                g.sent.retain(|event| matches!(event, Delivery::New));
+            }
             if changed && !old.due.is_empty() {
                 g.before.clone_from(&old.due);
             }

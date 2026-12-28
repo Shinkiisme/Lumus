@@ -1224,9 +1224,6 @@ fn run_with(force: bool) -> Result<()> {
     {
         eprintln!("Lịch học: {e}");
     }
-    if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
-        eprintln!("{e}");
-    }
     if ready
         && let Err(e) = crate::ui::exams::alerts(&studies, &active, &prefs, quiet, &mut pending)
     {
@@ -1300,10 +1297,33 @@ fn run_with(force: bool) -> Result<()> {
     let mut groups = grouping::Index::load(&dir)
         .inspect_err(|e| eprintln!("{e}"))
         .ok();
-    let popups = match &mut groups {
-        Some(index) => index.prepare(&pending),
+    let mut changed = BTreeSet::new();
+    let mut popups = match &mut groups {
+        Some(index) => index.prepare_groups(&pending, &mut changed),
         None => pending.notices.clone(),
     };
+    if let Some(index) = &mut groups
+        && classroom_guard.is_some()
+    {
+        index.apply_deadlines(&changed, &prefs);
+    }
+    let offset = pending.notices.len();
+    if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
+        eprintln!("{e}");
+    }
+    for n in &pending.notices[offset..] {
+        if !groups
+            .as_mut()
+            .is_some_and(|idx| idx.personal_reminder(n, &changed))
+        {
+            popups.push(n.clone());
+        }
+    }
+    newest_first(&mut popups);
+    #[cfg(lumus_mobile)]
+    if crate::account::epoch() != account_ep {
+        return Ok(());
+    }
     if let Some((title, body)) = summary(&popups) {
         // A single item opens itself; a group opens the notification list.
         let id = match popups.as_slice() {
