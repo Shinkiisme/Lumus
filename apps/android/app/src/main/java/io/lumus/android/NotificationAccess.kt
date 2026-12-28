@@ -3,6 +3,7 @@ package io.lumus.android
 import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +70,7 @@ fun BlockedNotificationsWarning(ui: UiState, modifier: Modifier = Modifier) {
 @Composable
 fun NotificationBlockWarning(blocked: NotificationBlock, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    Column(modifier.padding(vertical = 8.dp)) {
+    Column(modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             if (blocked == NotificationBlock.APP) {
                 "Máy đang chặn thông báo của Lumus nên bạn sẽ không nhận được nhắc hạn."

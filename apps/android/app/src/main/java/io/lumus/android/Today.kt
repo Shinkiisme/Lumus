@@ -513,7 +513,7 @@ private fun EventRow(event: GoogleEvent, gutter: String, model: LumusModel) {
     GutterRow(gutter = { GutterTime(gutter, MaterialTheme.colorScheme.onSurface) }) {
         WorkRow(
             event.title,
-            AnnotatedString(listOf(if (event.start.length > 10) "đến ${event.end.substring(11, 16)}" else "", event.source, event.location).filter(String::isNotBlank).joinToString(", ")),
+            AnnotatedString(listOf(if (event.start.length > 10) "Đến ${event.end.substring(11, 16)}" else "", event.source, event.location).filter(String::isNotBlank).joinToString(", ")),
             if (event.editable) ({ edit = true }) else if (event.link.isNotEmpty()) ({ openLink(context, event.link) }) else null,
         )
     }
@@ -523,11 +523,11 @@ private fun EventRow(event: GoogleEvent, gutter: String, model: LumusModel) {
 /** A schedule change that still needs a decision, or that no lesson on screen shows. */
 @Composable
 private fun ChangeRow(change: ChangeInfo, applying: Boolean, model: LumusModel, modifier: Modifier) {
-    Column(modifier.padding(horizontal = Edge).padding(top = 12.dp)) {
+    Column(modifier.padding(horizontal = Edge).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(change.summary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         if (change.quote.isNotBlank()) Muted(change.quote, maxLines = 4)
         ChangeButtons(change, applying, model)
-        Hairline()
+        Hairline(Modifier.padding(top = 4.dp))
     }
 }
 
