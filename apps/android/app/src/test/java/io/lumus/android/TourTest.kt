@@ -30,8 +30,8 @@ class TourTest {
             listOf(
                 TourSpot.TAB_TODAY,
                 TourSpot.TAB_DEADLINES,
+                TourSpot.TAB_CALENDAR,
                 TourSpot.TAB_SUBJECTS,
-                TourSpot.TAB_EXAMS,
                 TourSpot.TAB_NEWS,
                 TourSpot.BELL,
                 TourSpot.GEAR,

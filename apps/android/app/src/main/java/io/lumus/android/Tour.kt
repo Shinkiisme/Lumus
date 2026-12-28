@@ -62,7 +62,7 @@ import kotlinx.coroutines.delay
 
 /** The step-by-step tour of the desktop's guide.rs: a dimmed screen with one highlighted area and a caption. */
 enum class TourSpot {
-    TAB_TODAY, TAB_DEADLINES, TAB_SUBJECTS, TAB_EXAMS, TAB_NEWS,
+    TAB_TODAY, TAB_DEADLINES, TAB_CALENDAR, TAB_SUBJECTS, TAB_NEWS,
     BELL, GEAR,
     PROFILE, SYNC, ALERTS,
 }
@@ -71,9 +71,9 @@ class TourStep(val spot: TourSpot, val settings: Boolean, val title: String, val
 
 val TOUR = listOf(
     TourStep(TourSpot.TAB_TODAY, false, "Hôm nay", "Xem nhanh việc cần làm trong ngày, buổi học sắp tới, thay đổi lịch và thông báo mới."),
-    TourStep(TourSpot.TAB_DEADLINES, false, "Deadline", "Theo dõi bài tập theo ngày hoặc môn, thêm việc cá nhân và nộp bài ngay trong ứng dụng."),
+    TourStep(TourSpot.TAB_DEADLINES, false, "Deadline", "Theo dõi bài tập theo ngày hoặc môn, thêm việc cá nhân, lọc và nộp bài ngay trong ứng dụng."),
+    TourStep(TourSpot.TAB_CALENDAR, false, "Lịch", "Xem lịch tuần, lịch tháng và danh sách ca thi tự khớp theo môn và lớp."),
     TourStep(TourSpot.TAB_SUBJECTS, false, "Môn học", "Xem giảng viên, chương trình đào tạo và tải tài liệu từng môn để mở ngoại tuyến."),
-    TourStep(TourSpot.TAB_EXAMS, false, "Lịch thi", "Xem ca thi tự khớp theo môn và lớp, chọn lại ca thi hoặc mở kế hoạch năm học."),
     TourStep(TourSpot.TAB_NEWS, false, "Tin trường", "Đọc thông báo đã lọc theo khoa, chương trình và khoá học; tạo lời nhắc từ hạn trong tin và PDF."),
     TourStep(TourSpot.BELL, false, "Hộp thông báo", "Mọi lời nhắc Lumus đã gửi nằm ở chuông. Chạm một tin để đọc, ghim hoặc xoá."),
     TourStep(TourSpot.GEAR, false, "Cài đặt", "Mở Cài đặt để chọn hồ sơ học tập, kết nối tài khoản và tuỳ chỉnh thông báo."),

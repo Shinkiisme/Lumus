@@ -38,7 +38,7 @@ fun notificationBlock(sample: Boolean, enabled: Boolean, appAllowed: Boolean, ch
 
 /** Looks again on every resume, so it goes away once the student allows notifications. */
 @Composable
-fun BlockedNotificationsWarning(ui: UiState, modifier: Modifier = Modifier) {
+fun rememberNotificationBlock(ui: UiState): NotificationBlock? {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var block by remember { mutableStateOf<NotificationBlock?>(null) }
@@ -58,7 +58,17 @@ fun BlockedNotificationsWarning(ui: UiState, modifier: Modifier = Modifier) {
             )
         }
     }
-    val blocked = block ?: return
+    return block
+}
+
+@Composable
+fun BlockedNotificationsWarning(ui: UiState, modifier: Modifier = Modifier) {
+    rememberNotificationBlock(ui)?.let { NotificationBlockWarning(it, modifier) }
+}
+
+@Composable
+fun NotificationBlockWarning(blocked: NotificationBlock, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     Column(modifier.padding(vertical = 8.dp)) {
         Text(
             if (blocked == NotificationBlock.APP) {

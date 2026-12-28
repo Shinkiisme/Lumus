@@ -73,10 +73,10 @@ fun icon(name: String, filled: Boolean = false): ImageVector = cache.getOrPut(if
 
 fun tabIcon(tab: Tab): ImageVector = icon(
     when (tab) {
-        Tab.TODAY -> "today"
+        Tab.TODAY -> "done"
         Tab.DEADLINES -> "hourglass"
         Tab.SUBJECTS -> "book"
-        Tab.EXAMS -> "exam"
+        Tab.CALENDAR -> "today"
         Tab.NEWS -> "news"
     },
 )

@@ -91,6 +91,7 @@ fun screenTransitionKey(screen: Screen): String = when (screen) {
     Screen.Alerts -> "alerts"
     Screen.Accounts -> "accounts"
     Screen.Week -> "week"
+    Screen.Exams -> "exams"
     is Screen.Reader -> "reader:${screen.notice.at}:${screen.notice.link}"
     is Screen.Detail -> "detail:${screen.item.site}:${screen.item.id}"
     is Screen.Task -> "task:${screen.task.id}"

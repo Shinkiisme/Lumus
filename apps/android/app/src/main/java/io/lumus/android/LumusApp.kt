@@ -100,4 +100,6 @@ class LumusApp : Application() {
     }
 }
 
-fun restoredTab(name: String?): Tab = Tab.entries.firstOrNull { it.name == name } ?: Tab.TODAY
+// "EXAMS" was the Lịch thi tab, which now lives inside Lịch.
+fun restoredTab(name: String?): Tab =
+    if (name == "EXAMS") Tab.CALENDAR else Tab.entries.firstOrNull { it.name == name } ?: Tab.TODAY

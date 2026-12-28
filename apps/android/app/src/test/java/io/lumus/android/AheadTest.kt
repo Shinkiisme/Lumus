@@ -72,14 +72,6 @@ class AheadTest {
     }
 
     @Test
-    fun showTomorrowLessonsDependsOnlyOnRemainingTodayLessons() {
-        assertTrue(showTomorrowLessons(lessonsTodayEmpty = true, lessonsTomorrowNotEmpty = true))
-        assertFalse(showTomorrowLessons(lessonsTodayEmpty = false, lessonsTomorrowNotEmpty = true))
-        assertFalse(showTomorrowLessons(lessonsTodayEmpty = true, lessonsTomorrowNotEmpty = false))
-        assertFalse(showTomorrowLessons(lessonsTodayEmpty = false, lessonsTomorrowNotEmpty = false))
-    }
-
-    @Test
     fun aheadHeadingReflectsFreeDayAndHorizon() {
         val soon = listOf(AheadRow(at(13), item(1, at(13)), null, 3L))
         val later = listOf(AheadRow(at(18), item(2, at(18)), null, 8L))

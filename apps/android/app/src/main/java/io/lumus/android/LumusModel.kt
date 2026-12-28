@@ -130,6 +130,7 @@ sealed interface Screen {
     data object Alerts : Screen
     data object Accounts : Screen
     data object Week : Screen
+    data object Exams : Screen
     data class Detail(val item: Deadline) : Screen
     data class Login(val site: SiteInfo, val request: LoginRequest) : Screen
     data class Task(val task: PersonalTask, val reminder: NewsReminder? = null) : Screen
@@ -152,8 +153,8 @@ enum class PortalPhase {
 enum class Tab(val label: String) {
     TODAY("Hôm nay"),
     DEADLINES("Deadline"),
+    CALENDAR("Lịch"),
     SUBJECTS("Môn học"),
-    EXAMS("Lịch thi"),
     NEWS("Tin trường"),
 }
 
@@ -228,6 +229,9 @@ data class UiState(
 ) {
     val canGoBack: Boolean get() = navDepth > 0
 }
+
+/** The week strip of Hôm nay. */
+private const val LESSON_DAYS = 7u
 
 fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "", false, "", "")
 
@@ -383,6 +387,19 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    /** The full exams list, reached from Lịch or from an exam on Hôm nay. */
+    fun openExams() {
+        state.update { it.copy(query = null) }
+        go(Screen.Exams)
+        if (!sampling && state.value.exams == null && !state.value.examsLoading) loadExams(false)
+    }
+
+    /** The exams list with Lịch behind it, for links that used to open the Lịch thi tab. */
+    fun showExams() {
+        showTab(Tab.CALENDAR)
+        openExams()
+    }
+
     /** Returns false when there is nothing to go back to, so the activity can close. */
     fun goBack(): Boolean {
         val previous = back.removeLastOrNull() ?: return false
@@ -390,7 +407,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (current is Screen.Subject) subjectJob?.cancel()
         if (current is Screen.Login) loginJob?.cancel()
         if (current == Screen.Notices || (current is Screen.Reader && previous != Screen.Notices)) opening = null
-        state.update { it.copy(screen = previous, navDepth = back.size) }
+        state.update { it.copy(screen = previous, navDepth = back.size, query = if (current == Screen.Exams) null else it.query) }
         return true
     }
 
@@ -419,14 +436,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun selectTab(tab: Tab) {
         tabChosen = true
-        if (sampling) {
-            state.update { it.copy(tab = tab, query = null) }
-            return
-        }
-        app.lastTab = tab
         state.update { it.copy(tab = tab, query = null) }
+        if (tab == Tab.CALENDAR) showCalendar(state.value.selectedDay ?: java.time.LocalDate.now())
+        if (sampling) return
+        app.lastTab = tab
         val s = state.value
-        if (tab == Tab.EXAMS && s.exams == null && !s.examsLoading) loadExams(false)
+        if (tab == Tab.CALENDAR && s.exams == null && !s.examsLoading) loadExams(false)
         if (tab == Tab.NEWS && s.news == null && !s.newsLoading) loadNews(false)
         if (tab == Tab.SUBJECTS && s.subjects == null && !s.subjectsLoading) loadSubjects(true)
     }
@@ -1483,7 +1498,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             try {
                 val d = io { sampleData() }
                 val today = java.time.LocalDate.now().toString()
-                val (ahead, names) = io { sampleLessons(today, 2u) to sampleTimetableSubjects(today) }
+                val (ahead, names) = io { sampleLessons(today, LESSON_DAYS) to sampleTimetableSubjects(today) }
                 val before = state.value
                 real = before.copy(incoming = null, classroomBusy = false, loading = false, examsLoading = false, newsLoading = false, newsLoadingMore = false, subjectsLoading = false, subjectLoading = false, tour = null)
                 realBack = back.toList()
@@ -1519,6 +1534,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     private fun showStep(step: Int) {
         val settings = TOUR[step].settings
+        // The bell and the gear sit on Hôm nay; Deadline has neither.
+        if (!settings) state.update { it.copy(tab = Tab.TODAY) }
         if (settings != (state.value.screen == Screen.Settings)) {
             back.clear()
             state.update { it.copy(screen = Screen.Home, navDepth = 0) }
@@ -1581,7 +1598,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (sampling) return
         val gen = sessionGen
         val (info, ahead, names) = io {
-            Triple(portalInfo(), lessons(from.toString(), 2u), timetableSubjects(from.toString()))
+            Triple(portalInfo(), lessons(from.toString(), LESSON_DAYS), timetableSubjects(from.toString()))
         }
         if (gen != sessionGen || sampling) return
         state.update {
@@ -1590,10 +1607,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    fun openWeek() {
-        val today = java.time.LocalDate.now()
+    fun openWeek(day: java.time.LocalDate = java.time.LocalDate.now()) {
         go(Screen.Week)
-        showCalendar(today)
+        showCalendar(day)
     }
 
     private var calendarJob: Job? = null
@@ -1822,7 +1838,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.update { it.copy(pdfLoading = true) }
         try {
             val path = io { schoolPdf(curriculum) }
-            if (gen == sessionGen && state.value.screen == Screen.Home && state.value.tab == (if (curriculum) Tab.SUBJECTS else Tab.EXAMS)) open(path)
+            val here = if (curriculum) state.value.screen == Screen.Home && state.value.tab == Tab.SUBJECTS else state.value.screen == Screen.Exams
+            if (gen == sessionGen && here) open(path)
         } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
         finally { if (gen == sessionGen) state.update { it.copy(pdfLoading = false) } }
     }

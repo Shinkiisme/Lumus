@@ -99,47 +99,6 @@ internal fun lessonKeys(lessons: List<LessonInfo>) =
     uniqueKeys(lessons.map { "${it.start}-${it.end}-${it.name}-${it.details}" })
 
 @Composable
-internal fun TodayLessonCardRow(l: LessonInfo, now: Long, palette: Map<String, Int>, onDone: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val live = !l.off && now >= l.start && now < l.end
-    val ink = if (l.off) colors.onSurfaceVariant else colors.onSurface
-    val accent = if (l.off) lumus.tertiary else subjectAccent(palette, l.name, lumus.dark)
-    val metadata = listOf(l.note, l.kind, l.group).filter { it.isNotBlank() }.joinToString(" · ")
-        .ifEmpty { if (l.room.isEmpty()) l.details else "" }
-    Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = Gutter, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (l.off) 10.dp else 0.dp),
-    ) {
-        Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(clockText(l.start), fontWeight = FontWeight.SemiBold, color = if (live) colors.primary else ink)
-            Muted(clockText(l.end), small = true)
-            if (!l.off) CompletionTick("Đánh dấu đã kết thúc", onClick = onDone)
-        }
-        Box(Modifier.padding(top = 8.dp).width(if (l.off) 8.dp else 28.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(8.dp).background(accent, CircleShape))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = ink,
-                textDecoration = if (l.off) TextDecoration.LineThrough else null,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            if (metadata.isNotEmpty()) Muted(metadata, small = true)
-            if (l.room.isNotEmpty() || live || l.off) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (l.room.isNotEmpty()) StatusPill(l.room, PillColors(lumus.well, lumus.ink))
-                    if (live) StatusPill("Đang học", lumus.active)
-                    if (l.off) StatusPill("Nghỉ", PillColors(lumus.well, lumus.secondary))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun LessonRow(l: LessonInfo, now: Long, first: Boolean, last: Boolean, palette: Map<String, Int> = emptyMap()) {
     val held = !l.off && now >= l.start && now < l.end
     TimelineRow(
@@ -151,18 +110,6 @@ fun LessonRow(l: LessonInfo, now: Long, first: Boolean, last: Boolean, palette: 
         active = held, struck = l.off, faded = l.off || now >= l.end,
         first = first, last = last,
     )
-}
-
-/** Asks for the Portal while Lumus has no timetable yet. */
-fun LazyListScope.portalPrompt(ui: UiState, model: LumusModel) {
-    if (ui.portal?.fetched != 0L) return
-    item(key = "portal") {
-        if (ui.portalPhase == PortalPhase.Idle) {
-            Banner("Chưa có thời khoá biểu cho học kỳ này.", "Lấy từ Portal", onAction = model::startPortal)
-        } else {
-            Muted("Đang cập nhật thời khoá biểu…", Modifier.padding(vertical = 8.dp))
-        }
-    }
 }
 
 @Composable
@@ -575,5 +522,22 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
                 },
             )
         }
+    }
+}
+
+/** The Lịch tab: the calendar, and the way to the full exams list. */
+@Composable
+fun CalendarTab(ui: UiState, modifier: Modifier, model: LumusModel) {
+    val now = now()
+    val next = ui.exams?.rows.orEmpty().mapNotNull { it.at }.filter { it > now }.minOrNull()
+    Column(modifier) {
+        WeekScreen(ui, Modifier.weight(1f), model)
+        Hairline()
+        GroupRow(
+            "Xem tất cả ca thi",
+            next?.let { "Ca gần nhất ${day(dayOf(it))} lúc ${clockText(it)}" },
+            onClick = { model.openExams() },
+            chevron = true,
+        )
     }
 }

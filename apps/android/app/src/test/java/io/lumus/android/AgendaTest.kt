@@ -175,7 +175,8 @@ class AgendaTest {
     @Test fun restoreTabSafely() {
         assertEquals(Tab.TODAY, restoredTab("removed"))
         assertEquals(Tab.TODAY, restoredTab(null))
-        assertEquals(Tab.EXAMS, restoredTab("EXAMS"))
+        assertEquals(Tab.CALENDAR, restoredTab("EXAMS"))
+        assertEquals(Tab.SUBJECTS, restoredTab("SUBJECTS"))
     }
     @Test fun progressBelongsToOneFile() {
         assertNull(progressFor("b", "a", 5uL, 10uL))

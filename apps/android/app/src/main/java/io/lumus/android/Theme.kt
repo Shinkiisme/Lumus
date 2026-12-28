@@ -45,11 +45,11 @@ data class LumusTokens(
 
 private val porcelain = LumusTokens(
     dark = false,
-    canvas = Color(0xFFF6F7F9), surface = Color.White, well = Color(0xFFECEEF2),
-    hairline = Color(0xFFD9DDE3), divider = Color(0xFFE3E6EC),
-    ink = Color(0xFF14161B), secondary = Color(0xFF4B505B), tertiary = Color(0xFF686E7A),
-    cobalt = Color(0xFF1D5FBF), container = Color(0xFFE8F1FF), wash = Color(0xFFEEF5FF),
-    deadline = Color(0xFFB45309), personal = Color(0xFF04765F),
+    canvas = Color.White, surface = Color.White, well = Color(0xFFF0F1F4),
+    hairline = Color(0xFFE1E4E9), divider = Color(0xFFE1E4E9),
+    ink = Color(0xFF161719), secondary = Color(0xFF4B505B), tertiary = Color(0xFF686E7A),
+    cobalt = Color(0xFF1D5FBF), container = Color(0xFFEAF1FC), wash = Color(0xFFEAF1FC),
+    deadline = Color(0xFFA8480A), personal = Color(0xFF04765F),
     active = PillColors(Color(0xFFE8F1FF), Color(0xFF1D5FBF)),
     submitted = PillColors(Color(0xFFDFF3EC), Color(0xFF0A6A56)),
     pending = PillColors(Color(0xFFFDF0D5), Color(0xFF9A4D09)),
@@ -59,14 +59,14 @@ private val porcelain = LumusTokens(
 private val midnight = LumusTokens(
     dark = true,
     canvas = Color(0xFF141519), surface = Color(0xFF1D1F25), well = Color(0xFF262932),
-    hairline = Color(0xFF2F3340), divider = Color(0xFF262A34),
-    ink = Color(0xFFF3F4F8), secondary = Color(0xFFB2B7C4), tertiary = Color(0xFF7A8090),
-    cobalt = Color(0xFFA7CCFF), container = Color(0xFF253650), wash = Color(0xFF222B3B),
-    deadline = Color(0xFFFFBD78), personal = Color(0xFF69DBBB),
+    hairline = Color(0xFF2C2F38), divider = Color(0xFF2C2F38),
+    ink = Color(0xFFF3F4F8), secondary = Color(0xFFB9BDC9), tertiary = Color(0xFF7A8090),
+    cobalt = Color(0xFFA7CCFF), container = Color(0xFF222C3D), wash = Color(0xFF222C3D),
+    deadline = Color(0xFFF5B27A), personal = Color(0xFF69DBBB),
     active = PillColors(Color(0xFF22324B), Color(0xFFA7CCFF)),
     submitted = PillColors(Color(0xFF1D3831), Color(0xFF69DBBB)),
     pending = PillColors(Color(0xFF3D3018), Color(0xFFFFBD78)),
-    urgent = PillColors(Color(0xFF422125), Color(0xFFFF9999)),
+    urgent = PillColors(Color(0xFF422125), Color(0xFFFF9C96)),
 )
 
 internal val SUBJECT_LIGHT = arrayOf(
@@ -79,7 +79,7 @@ internal val SUBJECT_DARK = arrayOf(
 )
 
 private fun LumusTokens.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-    primary = cobalt, onPrimary = if (dark) canvas else surface,
+    primary = cobalt, onPrimary = if (dark) Color(0xFF0C2242) else surface,
     primaryContainer = container, onPrimaryContainer = cobalt,
     inversePrimary = if (dark) porcelain.cobalt else midnight.cobalt,
     secondary = cobalt, onSecondary = if (dark) canvas else surface,

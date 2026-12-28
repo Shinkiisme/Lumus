@@ -1,6 +1,12 @@
 package io.lumus.android
 
 import android.Manifest
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,18 +20,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -33,8 +34,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,7 +46,6 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,14 +65,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -123,14 +118,14 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     val shouldMountContent = !awaitingFirstIntro && (!showSplash || contentMounted)
     val interceptBack = ui.tour != null ||
         ui.portalPhase == PortalPhase.Login ||
-        (ui.screen == Screen.Home && ui.query != null) ||
+        ((ui.screen == Screen.Home || ui.screen == Screen.Exams) && ui.query != null) ||
         ui.canGoBack ||
         (ui.sample && ui.screen == Screen.Home)
     BackHandler(enabled = interceptBack && !showSplash) {
         when {
             ui.tour != null -> model.endTour()
             ui.portalPhase == PortalPhase.Login -> model.closePortal()
-            ui.screen == Screen.Home && ui.query != null -> model.search(null)
+            (ui.screen == Screen.Home || ui.screen == Screen.Exams) && ui.query != null -> model.search(null)
             ui.canGoBack -> if (!model.goBack()) onClose()
             ui.sample -> model.exitSample()
             else -> if (!model.goBack()) onClose()
@@ -165,6 +160,8 @@ private data class ScreenFrame(val screen: Screen, val depth: Int)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AppContent(ui: UiState, model: LumusModel) {
+    // The day picked on Hôm nay's week strip, as an epoch day; null is today.
+    var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val reduced = LocalReducedMotion.current
     LaunchedEffect(ui.message) {
@@ -203,6 +200,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         Screen.Alerts -> "Cài đặt thông báo" to false
         Screen.Accounts -> "Tài khoản và dữ liệu" to false
         Screen.Week -> "Lịch" to false
+        Screen.Exams -> "Lịch thi" to false
         is Screen.Detail -> "Chi tiết" to false
         is Screen.Task -> (if (screen.task.id == 0uL) "Thêm việc" else "Việc cá nhân") to false
         is Screen.Subject -> "Môn học" to false
@@ -210,6 +208,23 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         is GuideScreen -> guideTitle(screen) to false
     }
     val keyboardOpen = WindowInsets.isImeVisible
+    val todayList = rememberLazyListState()
+    val dueList = rememberLazyListState()
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    val onToday = screen == Screen.Home && ui.tab == Tab.TODAY
+    val today = dayOf(now())
+    val date = shownDay(pickedDay, today)
+    // The list the Thêm việc button floats over; it shrinks to its icon once that list has scrolled.
+    val addList = when {
+        screen != Screen.Home || keyboardOpen -> null
+        ui.tab == Tab.TODAY -> todayList
+        ui.tab == Tab.DEADLINES -> dueList
+        else -> null
+    }
+    val addExpanded by remember(addList) {
+        derivedStateOf { addList == null || addList.firstVisibleItemIndex == 0 && addList.firstVisibleItemScrollOffset == 0 }
+    }
+    BackHandler(enabled = onToday && date != today && ui.query == null && ui.tour == null) { pickedDay = null }
     Scaffold(
         topBar = {
             Column {
@@ -217,18 +232,22 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     AnimatedContent(
-                        targetState = title to actions,
+                        targetState = (if (onToday) day(date) else title) to actions,
                         transitionSpec = {
                             fadeIn(tween(fadeDuration(Motion.FastMs, reduced))) togetherWith
                                 fadeOut(tween(fadeDuration(110, reduced)))
                         },
                         label = "topBarTitle",
                     ) { (text, isHome) ->
+                        val style = if (isHome) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge
+                        // Shrinks before it would cut the date off.
                         Text(
                             text,
+                            if (isHome) Modifier.padding(start = 4.dp) else Modifier,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = if (isHome) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = style.fontSize),
+                            style = style.copy(lineHeight = TextUnit.Unspecified),
                         )
                     }
                 },
@@ -238,30 +257,25 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                     }
                 },
                 actions = {
-                    if (actions) {
-                        if (ui.tab == Tab.TODAY) {
-                            IconButton(onClick = { model.go(Screen.Assistant(ask = true)) }) {
-                                Icon(icon("assistant"), "Hỏi Lumus và quét thông báo", tint = MaterialTheme.colorScheme.primary)
-                            }
-                        } else if (ui.tab != Tab.NEWS) {
-                            IconButton(onClick = { model.search(if (ui.query == null) "" else null) }) {
-                                if (ui.query == null) Icon(icon("search"), "Tìm kiếm")
-                                else Icon(icon("close"), "Đóng tìm kiếm")
-                            }
+                    val searches = screen == Screen.Exams ||
+                        actions && (ui.tab == Tab.DEADLINES || ui.tab == Tab.SUBJECTS)
+                    if (searches) {
+                        IconButton(onClick = { model.search(if (ui.query == null) "" else null) }) {
+                            if (ui.query == null) Icon(icon("search"), "Tìm kiếm")
+                            else Icon(icon("close"), "Đóng tìm kiếm")
                         }
-                        if (ui.tab == Tab.TODAY || ui.tab == Tab.DEADLINES) {
-                            FilledTonalIconButton(
-                                onClick = { model.newTask() },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.primary,
-                                ),
-                            ) { Icon(icon("plus"), "Thêm việc") }
+                    } else if (actions) {
+                        IconButton(onClick = { model.go(Screen.Assistant(ask = true)) }) {
+                            Icon(icon("search"), "Tìm hoặc hỏi Lumus")
                         }
+                    }
+                    if (actions && ui.tab == Tab.DEADLINES) {
+                        IconButton(onClick = { filtering = true }) { Icon(icon("filter"), "Lọc") }
+                    } else if (actions) {
                         val hasUnread = ui.inbox.items.any { it !in ui.inbox.read }
                         IconButton(onClick = { model.go(Screen.Notices) }, Modifier.tourSpot(TourSpot.BELL)) {
                             BadgedBox(badge = { if (hasUnread) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
-                                Icon(icon("bell"), "Thông báo")
+                                Icon(icon("bell"), if (hasUnread) "Thông báo, có tin chưa đọc" else "Thông báo")
                             }
                         }
                         IconButton(onClick = { model.go(Screen.Settings) }, Modifier.tourSpot(TourSpot.GEAR)) {
@@ -272,6 +286,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                             }
                         }
                     }
+                    Spacer(Modifier.width(4.dp))
                 },
             )
             AnimatedVisibility(
@@ -291,8 +306,22 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 exit = if (reduced) fadeOut(tween(fadeDuration(100, true)))
                 else slideOutVertically(tween(Motion.ExitMs, easing = Motion.EmphasizedAccelerate)) { it / 2 } + fadeOut(tween(120)),
             ) {
-                TabCapsule(ui.tab, model::selectTab)
+                BottomBar(ui.tab) { tab ->
+                    // Hôm nay tapped again goes back to today.
+                    if (tab == Tab.TODAY && ui.tab == Tab.TODAY) pickedDay = null
+                    model.selectTab(tab)
+                }
             }
+        },
+        floatingActionButton = {
+            if (addList != null) ExtendedFloatingActionButton(
+                onClick = { model.newTask() },
+                expanded = addExpanded,
+                icon = { Icon(icon("plus"), if (addExpanded) null else "Thêm việc") },
+                text = { Text("Thêm việc") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -327,14 +356,26 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                         ) { activeTab ->
                             val page = Modifier.fillMaxSize()
                             when (activeTab) {
-                                Tab.TODAY -> TodayTab(ui, page, model)
-                                Tab.DEADLINES -> DeadlinesTab(ui, page, model)
+                                Tab.TODAY -> TodayTab(ui, page, model, todayList, pickedDay) { pickedDay = it }
+                                Tab.DEADLINES -> DeadlinesTab(ui, page, model, dueList, filtering) { filtering = false }
+                                Tab.CALENDAR -> CalendarTab(ui, page, model)
                                 Tab.SUBJECTS -> SubjectsTab(ui, page, model)
-                                Tab.EXAMS -> ExamsTab(ui, page, model)
                                 Tab.NEWS -> NewsTab(ui, page, model)
                             }
                         }
                     }
+                }
+                Screen.Exams -> Column(inner) {
+                    AnimatedVisibility(
+                        visible = ui.query != null,
+                        enter = expandSectionEnter(reduced),
+                        exit = shrinkSectionExit(reduced),
+                    ) {
+                        Box(Modifier.padding(horizontal = Gutter, vertical = 8.dp)) {
+                            SearchField(ui.query ?: lastQuery, model::search, "Tìm trong Lịch thi", autoFocus = ui.query != null)
+                        }
+                    }
+                    ExamsTab(ui, Modifier.fillMaxSize(), model)
                 }
                 is Screen.Reader -> Reader(currentScreen.notice, ui, inner, model)
                 Screen.Notices -> NoticesScreen(ui, inner, model)
@@ -350,82 +391,6 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 )
                 is GuideScreen -> GuideContent(currentScreen, inner, model)
                 is Screen.Login -> Unit
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabCapsule(selected: Tab, choose: (Tab) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val reduced = LocalReducedMotion.current
-    val view = LocalView.current
-    Surface(
-        modifier = Modifier.navigationBarsPadding()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 520.dp),
-        shape = CircleShape,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        shadowElevation = 6.dp,
-    ) {
-        SlidingPillTrack(
-            selectedIndex = selected.ordinal,
-            itemCount = Tab.entries.size,
-            pillColor = colors.primaryContainer,
-            modifier = Modifier.fillMaxWidth().selectableGroup().padding(6.dp),
-        ) { slot ->
-            for (tab in Tab.entries) {
-                val active = selected == tab
-                val ink by animateColorAsState(
-                    targetValue = if (active) colors.primary else colors.onSurfaceVariant,
-                    animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
-                    label = "tabInk",
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (active && !reduced) 1.06f else 1f,
-                    animationSpec = if (reduced) tween(0) else Motion.PillSpring,
-                    label = "tabIconScale",
-                )
-                val interaction = remember { MutableInteractionSource() }
-                val spot = when (tab) {
-                    Tab.TODAY -> Modifier.tourSpot(TourSpot.TAB_TODAY)
-                    Tab.DEADLINES -> Modifier.tourSpot(TourSpot.TAB_DEADLINES)
-                    Tab.SUBJECTS -> Modifier.tourSpot(TourSpot.TAB_SUBJECTS)
-                    Tab.EXAMS -> Modifier.tourSpot(TourSpot.TAB_EXAMS)
-                    Tab.NEWS -> Modifier.tourSpot(TourSpot.TAB_NEWS)
-                }
-                Column(
-                    spot.then(slot(tab.ordinal))
-                        .weight(if (tab == Tab.NEWS) 1.12f else 1f)
-                        .pressScale(interaction, 0.95f)
-                        .clip(CircleShape)
-                        .selectable(
-                            selected = active,
-                            interactionSource = interaction,
-                            indication = null,
-                            role = Role.Tab,
-                        ) {
-                            if (!active) performLightHaptic(view)
-                            choose(tab)
-                        }
-                        .heightIn(min = 56.dp).padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                ) {
-                    Icon(
-                        tabIcon(tab),
-                        null,
-                        Modifier.size(22.dp).graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
-                        },
-                        tint = ink,
-                    )
-                    Text(tab.label, color = ink, textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
             }
         }
     }

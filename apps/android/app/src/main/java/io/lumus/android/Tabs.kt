@@ -96,7 +96,7 @@ internal fun Deadline.completionKey() = "d:$site:$id"
 internal fun LessonInfo.completionKey() = "l:$start:$kind:$group:$name"
 
 @Composable
-internal fun CompletionTick(description: String, accent: Color = MaterialTheme.colorScheme.outline, onClick: () -> Unit) {
+internal fun CompletionTick(description: String, done: Boolean = false, onClick: () -> Unit) {
     val circle = RoundedCornerShape(50)
     Box(
         Modifier.size(48.dp).clip(circle)
@@ -104,16 +104,14 @@ internal fun CompletionTick(description: String, accent: Color = MaterialTheme.c
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Spacer(Modifier.size(18.dp).border(1.5.dp, accent, circle))
+        if (done) Icon(icon("done"), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+        else Spacer(Modifier.size(22.dp).border(1.5.dp, MaterialTheme.colorScheme.outline, circle))
     }
 }
 
 @Composable
-private fun TaskTick(d: Deadline, model: LumusModel, active: Boolean = false) {
-    CompletionTick(
-        if (d.site == PERSONAL) "Đánh dấu đã xong" else "Đánh dấu đã nộp trong Lumus",
-        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-    ) {
+internal fun TaskTick(d: Deadline, model: LumusModel) {
+    CompletionTick((if (d.site == PERSONAL) "Đánh dấu đã xong: " else "Đánh dấu đã nộp trong Lumus: ") + d.title) {
         if (d.site == PERSONAL) model.setDone(d.id, true)
         else model.markComplete(d.completionKey(), true)
     }
@@ -175,7 +173,7 @@ fun openDeadline(model: LumusModel, d: Deadline) {
 
 /** The state worth a glance after a deadline's course; an open Moodle item says nothing. */
 fun statusNote(d: Deadline, classroom: ClassroomData? = null): String? = when {
-    d.site == CLASSROOM -> "Classroom · " + (classroom?.status?.get(d.id) ?: statusText(d.status))
+    d.site == CLASSROOM -> "Classroom, " + (classroom?.status?.get(d.id) ?: statusText(d.status))
     d.site == PERSONAL -> if (d.status == DeadlineStatus.SUBMITTED) "Đã xong" else "Việc cá nhân"
     d.quiz -> listOfNotNull("Bài kiểm tra", statusText(d.status).takeIf { d.status != DeadlineStatus.OPEN }).joinToString(", ")
     d.status == DeadlineStatus.OPEN -> null
@@ -183,7 +181,7 @@ fun statusNote(d: Deadline, classroom: ClassroomData? = null): String? = when {
 }
 
 @Composable
-private fun CompletedRow(title: String, details: String, open: (() -> Unit)? = null, undo: (() -> Unit)?) {
+internal fun CompletedRow(title: String, details: String, open: (() -> Unit)? = null, undo: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().then(if (open == null) Modifier else Modifier.clickable(onClick = open))
             .padding(start = 12.dp, end = if (undo == null) Gutter else 0.dp),
@@ -201,7 +199,7 @@ private fun CompletedRow(title: String, details: String, open: (() -> Unit)? = n
 }
 
 @Composable
-private fun CompletedTask(d: Deadline, manual: Boolean, model: LumusModel, date: String? = null) {
+internal fun CompletedTask(d: Deadline, manual: Boolean, model: LumusModel, date: String? = null) {
     val personal = d.site == PERSONAL
     val state = when {
         personal -> "Việc cá nhân"
@@ -210,7 +208,7 @@ private fun CompletedTask(d: Deadline, manual: Boolean, model: LumusModel, date:
         else -> "Đã nộp trên Courses"
     }
     val details = listOfNotNull(date, clockText(d.due), d.course.takeIf { !personal && it.isNotBlank() }, state)
-    CompletedRow(d.title, details.joinToString(" · "), { openDeadline(model, d) }, when {
+    CompletedRow(d.title, details.joinToString(", "), { openDeadline(model, d) }, when {
         personal -> { { model.setDone(d.id, false) } }
         manual -> { { model.markComplete(d.completionKey(), false) } }
         else -> null
@@ -251,7 +249,7 @@ fun DeadlineRow(
         last = last,
         onClick = { openDeadline(model, d) },
         marker = if (d.site == PERSONAL) CalendarKind.Personal else CalendarKind.Due,
-        leading = { TaskTick(d, model, active) },
+        leading = { TaskTick(d, model) },
     )
 }
 
@@ -319,356 +317,10 @@ fun NoticeRow(n: NoticeInfo, unread: Boolean = false, pinned: Boolean = false, g
     }
 }
 
-@Composable
-private fun TodayActionRow(
-    time: String,
-    label: String,
-    timeColor: Color,
-    mark: CalendarKind,
-    title: String,
-    subtitle: String,
-    remain: String,
-    pill: PillColors,
-    onClick: () -> Unit,
-    tick: (@Composable () -> Unit)? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp)
-            .padding(start = 12.dp, end = Gutter, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (tick == null) 10.dp else 0.dp),
-    ) {
-        Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(time, fontWeight = FontWeight.SemiBold, color = timeColor)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            tick?.invoke()
-        }
-        Box(Modifier.padding(top = 7.dp).width(if (tick == null) 8.dp else 28.dp), contentAlignment = Alignment.Center) {
-            CalendarMark(mark)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle.isNotEmpty()) Muted(subtitle, small = true)
-            if (remain.isNotEmpty()) StatusPill(remain, pill)
-        }
-        if (tick == null) Box(Modifier.align(Alignment.CenterVertically)) {
-            Icon(icon("right"), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun TodayDeadlineCardRow(d: Deadline, model: LumusModel, now: Long, active: Boolean, showDate: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    val personal = d.site == PERSONAL
-    val done = d.status == DeadlineStatus.SUBMITTED
-    val overdue = !done && d.due <= now
-    val course = d.course
-    TodayActionRow(
-        time = clockText(d.due),
-        label = when {
-            showDate -> shortDate(dayOf(d.due))
-            personal -> "Việc riêng"
-            else -> "Hạn nộp"
-        },
-        timeColor = when {
-            overdue -> lumus.urgent.ink
-            active -> colors.primary
-            else -> colors.onSurface
-        },
-        title = d.title,
-        subtitle = listOfNotNull(course, statusNote(d, LocalClassroom.current).takeUnless { personal }, nightNote(d.due)).filter { it.isNotBlank() }.joinToString(" · "),
-        remain = todayRemaining(d, now),
-        pill = when {
-            overdue -> lumus.urgent
-            active -> lumus.active
-            personal -> lumus.submitted
-            else -> lumus.pending
-        },
-        onClick = { openDeadline(model, d) },
-        mark = if (personal) CalendarKind.Personal else CalendarKind.Due,
-        tick = { TaskTick(d, model, active) },
-    )
-}
-
-@Composable
-private fun TodayExamCardRow(e: ExamRow, today: LocalDate, onClick: () -> Unit) {
-    val at = e.at!!
-    val date = dayOf(at)
-    val whenText = when (date) {
-        today -> "Hôm nay"
-        today.plusDays(1) -> "Ngày mai"
-        else -> daysLeft(ChronoUnit.DAYS.between(today, date))
-    }
-    TodayActionRow(
-        time = shortDate(date),
-        label = clockText(at),
-        timeColor = MaterialTheme.colorScheme.onSurface,
-        mark = CalendarKind.Exam,
-        title = e.name,
-        subtitle = examDetails(e),
-        remain = whenText,
-        pill = lumus.urgent,
-        onClick = onClick,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TodayTab(ui: UiState, modifier: Modifier, model: LumusModel) {
-    val now = now()
-    val today = dayOf(now)
-    val tomorrow = today.plusDays(1)
-    var showDone by rememberSaveable { mutableStateOf(false) }
-    val all = remember(ui.agenda, ui.personal, ui.completed, now) { allDeadlines(ui, now) }
-    val open = remember(all) { all.filter { it.status != DeadlineStatus.SUBMITTED }.sortedBy { it.due } }
-    val (dueToday, dueTomorrow) = remember(open, today, now) { splitTodayTomorrow(open, now) }
-    val next = dueToday.firstOrNull { it.due > now }
-    val exams = remember(ui.exams) { ui.exams?.rows.orEmpty().filter { it.at != null } }
-    fun examsOn(d: LocalDate) = exams.filter { dayOf(it.at!!) == d }
-    val examsToday = remember(exams, today) { examsOn(today) }
-    val examsTomorrow = remember(exams, tomorrow) { examsOn(tomorrow) }
-    val since = now - 86_400
-    val recent = remember(ui.inbox, since) {
-        val firstDay = dayOf(since)
-        ui.inbox.items.filter {
-            it.at >= since && it !in ui.inbox.read && it.schoolDate()?.isBefore(firstDay) != true
-        }.take(3)
-    }
-    fun lessonsOn(d: LocalDate) = ui.lessonsAhead.firstOrNull { it.date == d.toString() }?.lessons.orEmpty()
-    // A lesson that has ended is no longer news.
-    val lessonsToday = remember(ui.lessonsAhead, today, now, ui.completed) { lessonsOn(today).filter { it.end > now && it.completionKey() !in ui.completed } }
-    val lessonsTomorrow = remember(ui.lessonsAhead, tomorrow, ui.completed) { lessonsOn(tomorrow).filter { !it.off && it.completionKey() !in ui.completed } }
-    val google = remember(ui.google.events, today) { ui.google.events.filter { googleOn(it.start, it.end, today) } }
-    val week = remember(open, exams, today) { weekAhead(open, exams, today) }
-    val palette = remember(ui.todaySubjects) { subjectPalette(ui.todaySubjects) }
-    val finished = all.filter { it.status == DeadlineStatus.SUBMITTED }
-    val ended = (lessonsOn(today) + lessonsOn(tomorrow)).filter { it.completionKey() in ui.completed }
-    val free = dueToday.isEmpty() && examsToday.isEmpty() && lessonsToday.isEmpty()
-    val showLessonsTomorrow = showTomorrowLessons(lessonsToday.isEmpty(), lessonsTomorrow.isNotEmpty())
-    PullToRefreshBox(isRefreshing = ui.loading || ui.classroomBusy, onRefresh = { model.refresh(); model.loadExams(false) }, modifier = modifier) {
-        FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
-            item(key = "date") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Muted(day(today), Modifier.weight(1f))
-                    LButton("Đã xong · ${finished.size + ended.size}", { showDone = !showDone }, kind = if (showDone) Kind.Tint else Kind.Quiet, leading = icon("done"))
-                    Spacer(Modifier.width(8.dp))
-                    LButton("Lịch", { model.openWeek() }, kind = Kind.Tint, leading = icon("today"))
-                }
-            }
-            item("notifications-blocked") { BlockedNotificationsWarning(ui) }
-            item("intelligence") { IntelligenceToday(ui, model) }
-            if (showDone) item("completed") {
-                val tasks = finished.groupBy { dayOf(it.due) }
-                val classes = ended.groupBy { dayOf(it.start) }
-                val days = (tasks.keys + classes.keys).sorted()
-                Column {
-                    if (days.isEmpty()) Muted("Chưa có mục nào đã xong.")
-                    for (day in days) {
-                        SectionHeader(longDay(day))
-                        Group {
-                            val lessons = classes[day].orEmpty()
-                            lessons.forEachIndexed { index, l ->
-                                if (index > 0) Hairline(start = Gutter)
-                                CompletedRow(l.name, "Buổi học · ${clockText(l.start)} – ${clockText(l.end)}") {
-                                    model.markComplete(l.completionKey(), false)
-                                }
-                            }
-                            tasks[day].orEmpty().forEachIndexed { index, d ->
-                                if (lessons.isNotEmpty() || index > 0) Hairline(start = Gutter)
-                                CompletedTask(d, ui.canUndoMark(d), model)
-                            }
-                        }
-                    }
-                }
-            }
-            if (free) item("free") {
-                val shape = RoundedCornerShape(12.dp)
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp).background(lumus.wash, shape)
-                        .border(1.dp, lumus.hairline, shape).padding(horizontal = Gutter, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(icon("done"), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("Hôm nay không có lịch học hay deadline nào", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            if (google.isNotEmpty()) item("google") {
-                SectionHeader("Google Calendar")
-                GroupOf(google) { GoogleRow(it, model) }
-            }
-            if (ui.changes.isNotEmpty()) {
-                item("changes") { SectionHeader("Thay đổi lịch") }
-                items(ui.changes, key = { "change-" + it.id }) { change ->
-                    val context = LocalContext.current
-                    Group(Modifier.animateItem().padding(bottom = 8.dp)) {
-                        Column(Modifier.padding(horizontal = Gutter, vertical = 10.dp)) {
-                            Text(change.summary, style = MaterialTheme.typography.titleMedium)
-                            if (change.quote.isNotBlank()) Muted(change.quote, maxLines = 4)
-                            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (change.applied) {
-                                    LButton("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, kind = Kind.Tint, enabled = !ui.applying)
-                                    LButton("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, kind = Kind.Quiet, enabled = !ui.applying)
-                                } else {
-                                    if (change.missingTime) {
-                                        Muted("Thiếu giờ cụ thể — xem bài gốc", Modifier.padding(vertical = 8.dp), small = true)
-                                    } else {
-                                        LButton("Áp dụng", { model.syncChanges(change, ChangeAction.ACCEPT) }, kind = Kind.Tint, enabled = !ui.applying)
-                                    }
-                                    LButton("Bỏ qua", { model.syncChanges(change, ChangeAction.DISMISS) }, kind = Kind.Quiet, enabled = !ui.applying)
-                                }
-                                if (change.link.startsWith("https://")) LButton("Xem nguồn", { openLink(context, change.link) }, kind = Kind.Quiet)
-                            }
-                        }
-                    }
-                }
-            }
-            if (examsToday.isNotEmpty() || examsTomorrow.isNotEmpty()) item("exams") {
-                SectionHeader("Lịch thi")
-                GroupOf(examsToday + examsTomorrow) { e ->
-                    TodayExamCardRow(e, today) { model.selectTab(Tab.EXAMS) }
-                }
-            }
-            if (dueToday.isNotEmpty()) item("today") {
-                SectionHeader("Cần làm hôm nay")
-                GroupOf(dueToday) { d -> TodayDeadlineCardRow(d, model, now, active = d == next) }
-            }
-            if (lessonsToday.isNotEmpty()) item("lessons") {
-                SectionHeader("Lịch học")
-                GroupOf(lessonsToday) { TodayLessonCardRow(it, now, palette) { model.markComplete(it.completionKey(), true) } }
-            }
-            if (showLessonsTomorrow || dueTomorrow.isNotEmpty() || examsTomorrow.isNotEmpty()) item("tomorrow") {
-                val personal = dueTomorrow.count { it.site == PERSONAL }
-                val (heading, unit) = when (personal) {
-                    0 -> "Deadline" to "deadline"
-                    dueTomorrow.size -> "Việc riêng" to "việc riêng"
-                    else -> "Việc cần làm" to "việc"
-                }
-                val summary = buildList {
-                    if (showLessonsTomorrow) add("${lessonsTomorrow.size} buổi học")
-                    if (dueTomorrow.isNotEmpty()) add("${dueTomorrow.size} $unit")
-                    if (examsTomorrow.isNotEmpty()) add("${examsTomorrow.size} ca thi ở trên")
-                }
-                DayHeader("Ngày mai", day(tomorrow))
-                Summary(summary.joinToString(", "))
-                if (showLessonsTomorrow) {
-                    TomorrowLabel("Lịch học")
-                    GroupOf(lessonsTomorrow) { TodayLessonCardRow(it, now, palette) { model.markComplete(it.completionKey(), true) } }
-                }
-                if (dueTomorrow.isNotEmpty()) {
-                    TomorrowLabel(heading)
-                    GroupOf(dueTomorrow.take(3)) { TodayDeadlineCardRow(it, model, now, active = false) }
-                    if (dueTomorrow.size > 3) {
-                        LButton("Xem cả ${dueTomorrow.size} việc trong Deadline", { model.selectTab(Tab.DEADLINES) }, kind = Kind.Quiet)
-                    }
-                }
-            }
-            if (week.isNotEmpty()) item("week") {
-                val heading = aheadHeading(free, week)
-                val target = if (week.all { it.exam != null }) Tab.EXAMS else Tab.DEADLINES
-                SectionHeader(heading, "Tất cả") { model.selectTab(target) }
-                GroupOf(week) { row ->
-                    if (row.exam != null) {
-                        TodayExamCardRow(row.exam, today) { model.selectTab(Tab.EXAMS) }
-                    } else {
-                        TodayDeadlineCardRow(row.deadline!!, model, now, active = false, showDate = true)
-                    }
-                }
-            }
-            signIn(ui, model)
-            portalPrompt(ui, model)
-            if (recent.isNotEmpty()) {
-                item(key = "notices-h") { SectionHeader("Thông báo gần đây", "Xem tất cả") { model.go(Screen.Notices) } }
-                item(key = "notices") { GroupOf(recent) { n -> NoticeRow(n) { model.readNotice(n) } } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TomorrowLabel(text: String) {
-    Text(
-        text, Modifier.padding(top = 10.dp, bottom = 6.dp),
-        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
 internal fun dayOf(at: Long): LocalDate = Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
 internal fun examDetails(e: ExamRow): String =
     listOf(e.kind, e.`class`, e.place).filter { it.isNotEmpty() }.joinToString(", ")
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DeadlinesTab(ui: UiState, modifier: Modifier, model: LumusModel) {
-    val now = now()
-    val app = LocalContext.current.applicationContext as LumusApp
-    var grouped by remember { mutableStateOf(app.deadlineGrouped) }
-    var status by remember { mutableStateOf(app.deadlineStatus) }
-    val query = searchKey(ui.query.orEmpty())
-    val found = remember(ui.agenda, ui.personal, ui.completed, now, query) {
-        allDeadlines(ui, now).filter { query.isEmpty() || query in searchKey("${it.title} ${it.course}") }
-    }
-    val list = remember(found, status, now) {
-        val rows = if (status == null) found.filterNot { it.status == DeadlineStatus.SUBMITTED }
-            else filterByStatus(found, status)
-        sections(rows, now, includeDoneToday = status == StatusFilter.SUBMITTED)
-    }
-    val flat = remember(list) { list.flatMap { it.items } }
-    val groupedRows = remember(flat, grouped) { if (grouped) byCourse(flat) else emptyMap() }
-    val upcoming = remember(found, now) {
-        found.filter { it.due > now || (it.status == DeadlineStatus.SUBMITTED && studyDay(it.due) == studyDay(now)) }
-    }
-    val next = flat.firstOrNull { it.due > now && it.status != DeadlineStatus.SUBMITTED }
-    val today = LocalDate.now()
-    PullToRefreshBox(isRefreshing = ui.loading || ui.classroomBusy, onRefresh = { model.refresh() }, modifier = modifier) {
-        FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
-            ui.agenda?.let { a ->
-                item(key = "summary") {
-                    val courses = ui.sites.any { it.signedIn && it.enabled }
-                    if (a.synced > 0 && courses) Summary(syncText(a.synced, now))
-                    if (ui.classroom.at > 0) Summary("Classroom · " + syncText(ui.classroom.at, now))
-                    if (ui.classroom.error.isNotBlank()) Banner(ui.classroom.error)
-                    if (a.quizMissing) Banner("Một số bài kiểm tra chưa tải được.")
-                }
-            }
-            signIn(ui, model)
-            item("grouping") {
-                Segmented(listOf("Theo ngày", "Theo môn"), if (grouped) 1 else 0, { grouped = it == 1; if (!ui.sample) app.deadlineGrouped = grouped }, Modifier.padding(top = 4.dp))
-            }
-            item("status") { StatusFilters(upcoming, status) { status = it; if (!ui.sample) app.deadlineStatus = it } }
-            if (list.isEmpty() && !ui.loading) {
-                item(key = "empty") { Empty("hourglass", deadlinesEmptyText(ui.sites, query.isNotEmpty() || status != null)) }
-            }
-            if (grouped) for ((key, rows) in groupedRows) {
-                item("course-${key.first}-${key.second}") { SectionHeader(if (key.first == PERSONAL) key.second else "${key.second} (${key.first.uppercase()})") }
-                itemsIndexed(rows, key = { _, d -> d.site + "-" + d.id }) { i, d ->
-                    Box(Modifier.animateItem()) {
-                        DeadlineRow(d, model, now, d == next, i == 0, i == rows.lastIndex, shortDate(dayOf(d.due)), showCourse = false, manual = ui.canUndoMark(d))
-                    }
-                }
-            } else for (section in list) {
-                item(key = "h-" + section.title + section.date) {
-                    DayHeader(
-                        section.title,
-                        if (section.date == today || section.date == today.plusDays(1)) "" else shortDate(section.date),
-                    )
-                }
-                itemsIndexed(section.items, key = { _, d -> d.site + "-" + d.id }) { i, d ->
-                    Box(Modifier.animateItem()) {
-                        DeadlineRow(
-                            d, model, now, d == next, i == 0, i == section.items.lastIndex, manual = ui.canUndoMark(d),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
