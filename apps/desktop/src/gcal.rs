@@ -1,6 +1,5 @@
 #[path = "gcal/sync.rs"]
 mod bridge;
-pub(crate) use bridge::RowData;
 #[path = "gcal/remote.rs"]
 mod remote;
 use super::*;

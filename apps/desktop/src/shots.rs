@@ -13,7 +13,7 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 44] = [
+const SCENES: [&str; 43] = [
     "today",
     "today-dark",
     "today-noon",
@@ -21,7 +21,6 @@ const SCENES: [&str; 44] = [
     "today-crowded",
     "today-empty",
     "today-nodata",
-    "today-day",
     "home",
     "home-dark",
     "home-filter",
@@ -207,7 +206,6 @@ impl App {
         let mut tasks = vec![self.update(Msg::Guide(guide::Action::Close))];
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
-            "today-day" => send(self, Msg::TodayDay(Some(day + chrono::Days::new(1)))),
             "done" => {
                 let task = self.items[0].completion_key();
                 send(self, Msg::Complete(task, true));

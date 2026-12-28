@@ -1697,10 +1697,6 @@ impl State {
     pub(super) fn fetched(&self) -> bool {
         self.refreshed > 0
     }
-    // Still loading, or the last load left the list incomplete.
-    pub(super) fn unsettled(&self) -> bool {
-        self.loading || self.status.is_some_and(|e| e != NONE && e != LOGIN)
-    }
 }
 impl State {
     pub(super) fn preview() -> Self {
@@ -2163,6 +2159,19 @@ impl App {
                 Some((r.at, slot.name.as_str(), details, slot.key.as_str()))
             })
             .collect()
+    }
+    // The room of one of a day's exams, for its block.
+    pub(super) fn exam_room(&self, day: NaiveDate, name: &str, start: chrono::NaiveTime) -> String {
+        self.exams
+            .filtered(self.now, "", false)
+            .into_iter()
+            .find_map(|(slot, exam)| {
+                exam.filter(|r| {
+                    r.at.date() == day && r.at.time() == start && slot.name == name
+                })
+                .map(|r| r.place.clone())
+            })
+            .unwrap_or_default()
     }
     pub(super) fn upcoming(&self) -> Vec<NaiveDateTime> {
         self.matching_exams(false)

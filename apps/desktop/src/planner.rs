@@ -122,29 +122,30 @@ fn lanes<'a>(blocks: &[&'a Block]) -> Vec<Vec<&'a Block>> {
     lanes
 }
 // Ordered so the first ones differ most once mixed pale into the page.
+// The ink of each course on a light page and its paper on a dark one.
 const SUBJECT_LIGHT: [Color; 10] = [
-    color!(0x1d5fbf), // cobalt blue
-    color!(0x0d8a6a), // emerald teal
-    color!(0x7048c6), // violet
-    color!(0xb86b00), // amber ochre
-    color!(0xb03a7e), // plum magenta
-    color!(0x0284a8), // sky cyan
-    color!(0x4f8419), // moss green
-    color!(0xb4532a), // terracotta bronze
-    color!(0x3f51b5), // indigo
-    color!(0x3b7a8c), // steel teal
+    color!(0x0a4535),
+    color!(0x0c3a70),
+    color!(0x5e3b00),
+    color!(0x6f2a0c),
+    color!(0x3b2580),
+    color!(0x2f4d0c),
+    color!(0x6d1440),
+    color!(0x07454f),
+    color!(0x5a1a66),
+    color!(0x4d350f),
 ];
 const SUBJECT_DARK: [Color; 10] = [
-    color!(0x7eb4ff),
-    color!(0x5ad6b2),
-    color!(0xb69bff),
-    color!(0xf2b65e),
-    color!(0xea8fc4),
-    color!(0x5ccbe8),
-    color!(0x9ed16b),
-    color!(0xe89c78),
-    color!(0x92a0f8),
-    color!(0x83bfd0),
+    color!(0xcfeee0),
+    color!(0xd3e6fb),
+    color!(0xfbe3b4),
+    color!(0xfbd8c4),
+    color!(0xe2dafa),
+    color!(0xdcefc4),
+    color!(0xfad5e2),
+    color!(0xc9ecf2),
+    color!(0xefcff3),
+    color!(0xe6d8bf),
 ];
 
 // "Lập trình hướng đối tượng - CQ2024/21" reads as the course; the class code is noise here.
@@ -188,22 +189,24 @@ fn fit(words: &str, width: f32) -> (String, u32) {
     let keep = ((width / (9. * GLYPH)) as usize).clamp(3, n);
     (today::shorten(words, keep), 9)
 }
+// Which of the ten colours a subject wears.
+pub(super) fn subject_index(palette: &BTreeMap<String, usize>, title: &str) -> usize {
+    let key = subject_key(title);
+    palette.get(&key).copied().unwrap_or_else(|| {
+        let mut hash = 2166136261u32;
+        for b in key.as_bytes() {
+            hash = (hash ^ u32::from(*b)).wrapping_mul(16777619);
+        }
+        hash as usize % SUBJECT_LIGHT.len()
+    })
+}
 pub(super) fn subject_accent(p: Colors, palette: &BTreeMap<String, usize>, title: &str) -> Color {
     let colors = if p.dark() {
         &SUBJECT_DARK
     } else {
         &SUBJECT_LIGHT
     };
-    let key = subject_key(title);
-    let idx = palette.get(&key).copied().unwrap_or_else(|| {
-        let mut hash = 2166136261u32;
-        for b in key.as_bytes() {
-            hash ^= u32::from(*b);
-            hash = hash.wrapping_mul(16777619);
-        }
-        hash as usize % colors.len()
-    });
-    colors[idx % colors.len()]
+    colors[subject_index(palette, title)]
 }
 fn vn_base_upper(ch: char) -> char {
     match ch {
@@ -522,22 +525,27 @@ impl App {
         height: f32,
         palette: &BTreeMap<String, usize>,
     ) -> El<'a> {
-        let tone = (b.kind == Kind::Lesson)
-            .then(|| hatch::tone(subject_accent(LIGHT, palette, &b.title), p.dark()));
+        let tone = (b.kind == Kind::Lesson).then(|| {
+            hatch::paint(
+                subject_index(palette, &b.title),
+                hatch::Kind::Normal,
+                p.dark(),
+            )
+        });
         let fill = match b.kind {
             Kind::Lesson => CLEAR,
             Kind::Off => p.hover,
             Kind::Exam => mix(p.paper, p.danger, if p.dark() { 0.24 } else { 0.13 }),
         };
         let ink = match (b.kind, tone) {
-            (_, Some(tone)) => tone.name,
+            (_, Some(tone)) => tone.text,
             (Kind::Off, _) => p.muted,
             _ => p.ink,
         };
-        let soft = if b.kind == Kind::Exam {
-            p.danger
-        } else {
-            p.muted
+        let soft = match tone {
+            Some(tone) => tone.text.scale_alpha(hatch::QUIET),
+            None if b.kind == Kind::Exam => p.danger,
+            None => p.muted,
         };
         let time = if b.kind == Kind::Exam {
             b.start.format("%H:%M").to_string()
@@ -607,7 +615,7 @@ impl App {
                 }
             });
         let body: El<'a> = match tone {
-            Some(tone) => hatch::hatched(press, tone),
+            Some(tone) => hatch::block(press, tone, hatch::shape(8., 0.6, 0.66)),
             None => press.into(),
         };
         // Screenshots for the README must not catch a tooltip under the resting pointer.
@@ -669,7 +677,7 @@ impl App {
         } else {
             0.
         };
-        let room = self.width - self.side_width() - 2. * self.gutter() - side;
+        let room = self.width - 2. * self.gutter() - side;
         let views = segmented(
             p,
             60,

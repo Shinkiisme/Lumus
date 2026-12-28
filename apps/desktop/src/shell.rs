@@ -1,111 +1,183 @@
-// The window's frame: the left sidebar with the five places, and the search field that also
-// opens Hỏi Lumus.
+// The window's frame: the bar across the top with the five places, and the search panel that
+// also opens Hỏi Lumus.
 use super::*;
-use iced::widget::{column, row, tooltip};
+use iced::widget::{column, row};
 
-pub(super) const SIDE: f32 = 200.;
-pub(super) const SIDE_NARROW: f32 = 64.;
-// Below this window width the sidebar keeps only its icons.
-pub(super) const NARROW: f32 = 940.;
-const MENU: f32 = 320.;
+// The bar and the air around it; the page starts under it.
+pub(super) const BAR: f32 = 76.;
+// Below this window width pages keep one column and the detail is a dialog.
+pub(super) const NARROW: f32 = 900.;
+const MENU: f32 = 440.;
 
 impl App {
     pub(super) fn narrow(&self) -> bool {
         self.width < NARROW
     }
-    pub(super) fn side_width(&self) -> f32 {
-        if self.narrow() { SIDE_NARROW } else { SIDE }
+    // One of the five places in the pill.
+    fn place(&self, p: Colors, section: Section, name: &'static str, n: usize) -> El<'static> {
+        let on = self.page == Page::Agenda && self.section == section;
+        let slim = self.width < 820.;
+        let words = sized(
+            name,
+            if slim { 14.5 } else { 15. },
+            if on { p.ink } else { p.muted },
+        )
+        .font(if on { BOLD } else { MEDIUM })
+        .wrapping(text::Wrapping::None);
+        let msg = Msg::Section(section);
+        let item = button(container(words).center_y(36))
+            .padding([0, if slim { 13 } else { 17 }])
+            .on_press(msg.clone())
+            .style(move |_, status| button::Style {
+                background: if on {
+                    Some(p.nang.into())
+                } else {
+                    matches!(status, button::Status::Hovered | button::Status::Pressed)
+                        .then(|| p.nang.scale_alpha(0.5).into())
+                },
+                text_color: p.ink,
+                border: border::rounded(18),
+                shadow: if on {
+                    iced::Shadow {
+                        color: Color::from_rgba8(20, 30, 60, 0.14 * p.ink.a),
+                        offset: iced::Vector::new(0., 2.),
+                        blur_radius: 8.,
+                    }
+                } else {
+                    Default::default()
+                },
+                snap: false,
+            });
+        let key = format!(
+            "{}{}",
+            if cfg!(target_os = "macos") {
+                "⌘"
+            } else {
+                "Ctrl+"
+            },
+            n + 1
+        );
+        hatch::focusable(p, p.tip(item, key), msg, 18.)
     }
-    // Deadlines and personal tasks still waiting, as the Deadline list counts them.
-    fn pending_count(&self) -> usize {
-        self.items
-            .iter()
-            .filter(|i| self.visible(i) && self.display_status(i) != Status::Submitted)
-            .count()
-    }
-    #[allow(clippy::too_many_arguments)]
-    fn nav_item(
+    // A round icon button at the right of the bar.
+    fn round(
         &self,
         p: Colors,
         symbol: &'static str,
-        name: &'static str,
-        count: usize,
-        dot: bool,
         on: bool,
+        dot: bool,
         msg: Msg,
-        hint: String,
+        hint: &'static str,
     ) -> El<'static> {
-        let narrow = self.narrow();
-        let ink = if on { p.ink } else { p.muted };
-        let mark = || {
-            container(container(space()).width(8).height(8).style(move |_| {
-                panel(p.blue, 4).border(border::rounded(4).width(1.5).color(p.side))
-            }))
-        };
-        let content: El<'static> = if narrow {
-            let mut inner = stack![container(icon(symbol, 20, ink)).center(36)];
-            if dot || count > 0 {
-                inner = inner.push(mark().align_right(36).padding([5, 5]));
-            }
-            inner.into()
-        } else {
-            row![
-                stack![container(icon(symbol, 18, ink)).center_y(36)]
-                    .extend(dot.then(|| mark().padding(padding::left(12).top(6)).into())),
-                label(name, 14, ink)
-                    .font(if on { BOLD } else { FONT })
-                    .width(Fill),
-                (count > 0).then(|| label(count.to_string(), 13, p.muted)),
-            ]
-            .spacing(10)
-            .align_y(Center)
-            .into()
-        };
-        let item = button(content)
-            .width(if narrow {
-                iced::Length::Fixed(40.)
-            } else {
-                Fill
-            })
-            .padding(if narrow { [0, 2] } else { [0, 10] })
-            .on_press(msg)
+        let face = button(container(icon(symbol, 20, p.ink)).center(40))
+            .padding(0)
+            .on_press(msg.clone())
             .style(move |_, status| button::Style {
                 background: (on
                     || matches!(status, button::Status::Hovered | button::Status::Pressed))
-                .then(|| {
-                    if on {
-                        p.hover
-                    } else {
-                        p.hover.scale_alpha(0.6)
-                    }
-                    .into()
-                }),
-                text_color: ink,
-                border: border::rounded(8),
+                .then(|| p.soft.into()),
+                text_color: p.ink,
+                border: border::rounded(20),
                 ..Default::default()
             });
-        if narrow || !hint.is_empty() {
-            let caption = container(label(
-                if narrow {
-                    if hint.is_empty() {
-                        name.to_owned()
-                    } else {
-                        format!("{name} ({hint})")
-                    }
-                } else {
-                    hint
-                },
-                12,
-                p.ink,
-            ))
-            .padding([4, 8])
-            .style(move |_| panel(p.paper, 8).border(border::rounded(8).width(1).color(p.line)));
-            tooltip(item, caption, tooltip::Position::Right)
-                .gap(6)
-                .into()
-        } else {
-            item.into()
+        let mut mark = stack![face];
+        if dot {
+            let dot = container(space()).width(12).height(12).style(move |_| {
+                panel(p.blue, 6).border(border::rounded(6).width(2).color(p.paper))
+            });
+            mark = mark.push(container(dot).align_right(40).padding([7, 7]));
         }
+        hatch::focusable(p, p.tip(mark, hint), msg, 20.)
+    }
+
+    pub(super) fn top_bar(&self, p: Colors) -> El<'_> {
+        let slim = self.width < 820.;
+        let live = self.preview || self.ready();
+        let mut brand = row![svg(LOGO.clone()).width(32).height(32)]
+            .spacing(11)
+            .align_y(Center);
+        if !slim {
+            brand = brand.push(label("Lumus", 19, p.ink).font(BOLD));
+        }
+        let pill: Option<El<'_>> = live.then(|| {
+            let mut places = Row::new();
+            for (n, &(section, _, name)) in SECTIONS.iter().enumerate() {
+                places = places.push(self.place(p, section, name, n));
+            }
+            let pill = container(places)
+                .padding(4)
+                .style(move |_| panel(p.soft, 22));
+            if self.guide.step == 5 {
+                let t = self.step_progress();
+                container(pill)
+                    .padding(2)
+                    .style(move |_| {
+                        panel(p.tint.scale_alpha(t), 24)
+                            .border(border::rounded(24).width(2).color(p.blue.scale_alpha(t)))
+                    })
+                    .into()
+            } else {
+                pill.into()
+            }
+        });
+        let unread = self
+            .notices
+            .iter()
+            .any(|n| !self.read.contains(&notice_key(n)));
+        let mut tools = row![].spacing(if slim { 2 } else { 6 });
+        if live {
+            tools = tools
+                .push(self.round(
+                    p,
+                    "search",
+                    self.search_open,
+                    false,
+                    Msg::Focus,
+                    "Tìm hoặc hỏi (/)",
+                ))
+                .push(self.round(
+                    p,
+                    "bell",
+                    self.page == Page::Inbox,
+                    unread && self.page != Page::Inbox,
+                    Msg::Inbox,
+                    "Thông báo",
+                ));
+        }
+        tools = tools.push(self.round(
+            p,
+            "gear",
+            self.page == Page::Settings,
+            self.update.version().is_some(),
+            Msg::Settings,
+            if self.update.version().is_some() {
+                "Cài đặt, có bản cập nhật"
+            } else {
+                "Cài đặt"
+            },
+        ));
+        let side = self.gutter();
+        // The pill sits in the middle of the window; a narrow one has no room for that and
+        // centres it between the logo and the buttons.
+        let line = if self.width < 720. {
+            row![brand, space().width(Fill), pill, space().width(Fill), tools]
+        } else {
+            row![
+                container(brand).width(Fill),
+                pill,
+                container(tools).align_right(Fill)
+            ]
+        };
+        container(line.align_y(Center).height(44))
+            .padding(iced::Padding {
+                top: 16.,
+                bottom: 16.,
+                left: side,
+                // The last button reaches a little into the margin, so its icon lines up.
+                right: side - 10.,
+            })
+            .width(Fill)
+            .into()
     }
 
     // The text field that searches the page and asks Lumus.
@@ -151,138 +223,16 @@ impl App {
         .into()
     }
 
-    pub(super) fn sidebar(&self, p: Colors) -> El<'_> {
-        let narrow = self.narrow();
-        let live = self.preview || self.ready();
-        let agenda = self.page == Page::Agenda;
-        let logo = svg(LOGO.clone()).width(26).height(26);
-        let brand: El<'_> = if narrow {
-            container(logo).center_x(40).center_y(32).into()
-        } else {
-            container(
-                row![logo, label("Lumus", 16, p.ink).font(BOLD)]
-                    .spacing(10)
-                    .align_y(Center),
-            )
-            .padding([0, 8])
-            .center_y(32)
-            .into()
-        };
-        let mut top = column![brand, space().height(12)].spacing(2);
-        if live {
-            top = top
-                .push(if narrow {
-                    self.nav_item(
-                        p,
-                        "search",
-                        "Tìm hoặc hỏi",
-                        0,
-                        false,
-                        self.search_open,
-                        Msg::Focus,
-                        "/".into(),
-                    )
-                } else {
-                    self.search_field(p)
-                })
-                .push(space().height(10));
-        }
-        let mut places = column![].spacing(2);
-        if live {
-            for (n, &(section, symbol, name)) in SECTIONS.iter().enumerate() {
-                let count = if section == ASSIGNMENTS {
-                    self.pending_count()
-                } else {
-                    0
-                };
-                let key = format!(
-                    "{}{}",
-                    if cfg!(target_os = "macos") {
-                        "⌘"
-                    } else {
-                        "Ctrl+"
-                    },
-                    n + 1
-                );
-                places = places.push(self.nav_item(
-                    p,
-                    symbol,
-                    name,
-                    // Icons alone have no room for a number.
-                    if narrow { 0 } else { count },
-                    false,
-                    agenda && self.section == section,
-                    Msg::Section(section),
-                    if narrow { key } else { String::new() },
-                ));
-            }
-        }
-        let places: El<'_> = if self.guide.step == 5 {
-            let t = self.step_progress();
-            container(places)
-                .padding(4)
-                .style(move |_| {
-                    panel(p.tint.scale_alpha(t), 12)
-                        .border(border::rounded(12).width(2).color(p.blue.scale_alpha(t)))
-                })
-                .into()
-        } else {
-            places.into()
-        };
-        let unread = self
-            .notices
-            .iter()
-            .filter(|n| !self.read.contains(&notice_key(n)))
-            .count();
-        let bottom = column![
-            self.nav_item(
-                p,
-                "bell",
-                "Thông báo",
-                unread,
-                false,
-                self.page == Page::Inbox,
-                Msg::Inbox,
-                String::new(),
-            ),
-            self.nav_item(
-                p,
-                "gear",
-                "Cài đặt",
-                0,
-                self.update.version().is_some(),
-                self.page == Page::Settings,
-                Msg::Settings,
-                if narrow {
-                    cmd!(",").into()
-                } else {
-                    String::new()
-                },
-            ),
-        ]
-        .spacing(2);
-        let content = column![top, places, space().height(Fill), bottom].padding([16, 12]);
-        container(content)
-            .width(self.side_width())
-            .height(Fill)
-            .style(move |_| panel(p.side, 0))
-            .into()
-    }
-
-    // Suggestions for what is typed, ending with the question for Lumus. With the icons-only
-    // sidebar the field itself floats here too.
+    // The panel under the bar: the field, then suggestions for what is typed, ending with the
+    // question for Lumus.
     pub(super) fn search_layer(&self, p: Colors) -> Option<El<'_>> {
-        let narrow = self.narrow();
-        if self.suggestion.is_none() && !(narrow && self.search_open) {
+        if self.suggestion.is_none() && !self.search_open {
             return None;
         }
         // Only the pages that list deadlines suggest them; elsewhere the page itself filters.
         let lists = matches!(self.section, TODAY | ASSIGNMENTS) && self.page == Page::Agenda;
-        let width = if lists || narrow { MENU } else { SIDE - 24. };
-        let mut layer = column![].spacing(4).width(width);
-        if narrow {
-            layer = layer.push(self.search_field(p));
-        }
+        let width = MENU.min(self.width - 2. * self.gutter());
+        let mut layer = column![self.search_field(p)].spacing(4).width(width);
         if let Some(index) = self.suggestion {
             let rows = if lists { self.suggestions() } else { vec![] };
             let selected = index.min(rows.len());
@@ -334,21 +284,26 @@ impl App {
                 .padding(8)
                 .width(Fill),
             );
-            layer = layer.push(opaque(container(list).padding(6).style(move |_| {
-                panel(p.paper, 12).border(border::rounded(12).width(1).color(p.line))
-            })));
+            layer = layer.push(list);
         }
-        let (left, top) = if narrow {
-            (SIDE_NARROW + 8., 58.)
-        } else {
-            (12., 100.)
-        };
-        let place = container(layer).padding(padding::left(left).top(top));
-        // A click beside the menu dismisses it; the sidebar stays clickable.
+        let panel_of = container(layer)
+            .padding(8)
+            .style(move |_| container::Style {
+                shadow: iced::Shadow {
+                    color: Color::BLACK.scale_alpha(if p.dark() { 0.45 } else { 0.14 }),
+                    offset: iced::Vector::new(0., 8.),
+                    blur_radius: 24.,
+                },
+                ..panel(p.paper, 18).border(border::rounded(18).width(1).color(p.line))
+            });
+        let place = container(opaque(panel_of))
+            .padding(padding::top(BAR - 12.))
+            .center_x(Fill);
+        // A click beside the panel dismisses it; the bar stays clickable.
         let outside = container(opaque(
             mouse_area(space().width(Fill).height(Fill)).on_press(Msg::DismissSuggestions),
         ))
-        .padding(padding::left(self.side_width()));
+        .padding(padding::top(BAR));
         Some(stack![outside, place].into())
     }
 }
@@ -358,7 +313,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sidebar_order_matches_the_shortcuts() {
+    fn the_places_match_the_shortcuts() {
         let names: Vec<_> = SECTIONS.iter().map(|s| s.2).collect();
         assert_eq!(
             names,
@@ -370,16 +325,19 @@ mod tests {
     }
 
     #[test]
-    fn narrow_windows_keep_only_the_icons_and_slash_opens_the_field() {
+    fn slash_opens_the_search_panel_at_any_width() {
         let (mut app, _) = App::new(true);
-        app.width = 1000.;
-        assert_eq!(app.side_width(), SIDE);
-        app.width = 939.;
-        assert_eq!(app.side_width(), SIDE_NARROW);
-        let _ = app.update(Msg::Focus);
-        assert!(app.search_open);
-        let _ = app.update(Msg::DismissSuggestions);
-        assert!(!app.search_open);
+        for width in [640., 1080.] {
+            app.width = width;
+            let _ = app.update(Msg::Focus);
+            assert!(app.search_open);
+            let _ = app.update(Msg::DismissSuggestions);
+            assert!(!app.search_open);
+        }
+        app.width = 899.;
+        assert!(app.narrow());
+        app.width = 900.;
+        assert!(!app.narrow());
     }
 
     #[test]
