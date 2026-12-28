@@ -102,7 +102,7 @@ fun TodayTab(
         days.firstNotNullOfOrNull { d -> blocksToCome(lessonsOn(d), examsOn(d), now).firstOrNull { !it.off } }
     }
     val timetable = (ui.portal?.fetched ?: 0L) > 0L
-    val campusShown = onTwoCampuses(week)
+    val campusShown = ui.twoCampuses
 
     val open = all.filter { it.status != DeadlineStatus.SUBMITTED }
     val late = open.filter { it.due <= now }.sortedBy { it.due }
@@ -143,7 +143,9 @@ fun TodayTab(
         val lesson = block.lesson
         if (lesson == null) {
             val exam = block.exam!!
-            BigBlock(subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}", "Thi lúc ${clockText(block.start)}", splitRoom(exam.place).first, null) {
+            val (room, campus) = splitRoom(exam.place)
+            val time = "Thi lúc ${clockText(block.start)}" + if (campusShown && campus != null) ", cơ sở $campus" else ""
+            BigBlock(subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}", time, room, null) {
                 model.openWeek(dayOf(block.start))
             }
             return
@@ -170,7 +172,7 @@ fun TodayTab(
             val exam = block.exam!!
             BlockRow(
                 subjectIndex(palette, exam.name), BlockKind.Exam, "Thi ${exam.name}",
-                joinDetails(clockText(block.start), roomText(splitRoom(exam.place).first).ifEmpty { null }),
+                joinDetails(clockText(block.start), roomLine(exam.place, campusShown)),
             ) { model.openWeek(dayOf(block.start)) }
             return
         }
@@ -182,9 +184,7 @@ fun TodayTab(
         }
         BlockRow(
             subjectIndex(palette, lesson.name), if (lesson.off) BlockKind.Finished else BlockKind.Normal, lesson.name,
-            splitRoom(lesson.room).let { (room, campus) ->
-                listOfNotNull(joinDetails(time, roomText(room).ifEmpty { null }), campus?.takeIf { campusShown }, note).joinToString(", ")
-            },
+            joinDetails(time, roomLine(lesson.room, campusShown), note),
         ) { openLesson = lesson.completionKey() }
     }
 
@@ -196,7 +196,7 @@ fun TodayTab(
         LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 24.dp)) {
             item(key = "header") { header(weekday(today), "${today.dayOfMonth} tháng ${today.monthValue}") }
             item(key = "suggestion") { Suggestion(ui, model, signInShownBelow = noSource) }
-            item(key = "head-space") { Spacer(Modifier.height(19.dp)) }
+            item(key = "head-space") { Spacer(Modifier.height(15.dp)) }
 
             if (noSource || off || loading && blocks.isEmpty()) item(key = "no-data") {
                 Column(Modifier.padding(horizontal = Edge).padding(bottom = 18.dp)) {
@@ -297,7 +297,7 @@ fun TodayTab(
 
             if (ui.hasDeadlineSource || all.isNotEmpty()) {
                 item(key = "due") {
-                    Column(Modifier.padding(top = 18.dp)) {
+                    Column(Modifier.padding(top = 6.dp)) {
                         SectionLine("Cần nộp hôm nay") { RoundPlus { model.newTask() } }
                         Spacer(Modifier.height(2.dp))
                     }
@@ -489,7 +489,7 @@ internal fun roomText(room: String): String = when {
 
 /** A class as a shaded block in its subject's colour; a cancelled one is struck through on the page. */
 @Composable
-internal fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, palette: Map<String, Int>, open: () -> Unit) {
+internal fun LessonEntry(l: LessonInfo, now: Long, twoCampuses: Boolean, lessons: List<LessonInfo>, palette: Map<String, Int>, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val change = when {
         l.note == "Đổi phòng" -> "Đã đổi phòng"
@@ -511,7 +511,7 @@ internal fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, pa
         if (l.off) {
             Column(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 56.dp).padding(vertical = 8.dp)) {
                 Text(l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
-                Muted(joinDetails("Nghỉ", roomText(l.room).ifEmpty { null }))
+                Muted(joinDetails("Nghỉ", roomLine(l.room, twoCampuses)))
             }
         } else {
             CourseBlock(subjectIndex(palette, l.name), BlockKind.Normal, 15.dp, Hatch(0.52f, 0.95f), Modifier.fillMaxWidth(), open) {
@@ -521,7 +521,7 @@ internal fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, pa
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(l.name, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(joinDetails("Đến ${clockText(l.end)}", roomText(l.room).ifEmpty { null }), color = soft, style = MaterialTheme.typography.bodyMedium)
+                Text(joinDetails("Đến ${clockText(l.end)}", roomLine(l.room, twoCampuses)), color = soft, style = MaterialTheme.typography.bodyMedium)
                 for (line in listOf(
                     change,
                     if (now >= l.start && now < l.end) "Đang học" else "",
@@ -613,9 +613,7 @@ private fun LessonSheet(
                 Text("${day(date)}, ${clockText(l.start)} đến ${clockText(l.end)}")
                 Muted(
                     joinDetails(
-                        splitRoom(l.room).let { (room, campus) ->
-                            listOfNotNull(roomText(room).ifEmpty { null }, campus?.let { "cơ sở $it" }).joinToString(", ")
-                        }.replaceFirstChar(Char::uppercaseChar),
+                        lessonRoom(l.room),
                         l.kind.ifEmpty { null }, l.group.ifEmpty { null }, l.note.ifEmpty { null },
                     ).ifEmpty { l.details },
                 )

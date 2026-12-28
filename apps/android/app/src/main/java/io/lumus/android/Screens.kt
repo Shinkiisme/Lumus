@@ -132,7 +132,7 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     // Resize the viewport itself so even the last field can scroll above the keyboard.
     Box(Modifier.fillMaxSize().imePadding()) {
         if (shouldMountContent) {
-            CompositionLocalProvider(LocalClassroom provides ui.classroom) { AppContent(ui, model) }
+            CompositionLocalProvider(LocalClassroom provides ui.classroom, LocalCaptureTime provides ui.captureAt) { AppContent(ui, model) }
             ui.submit?.let { SubmitSheet(it, model) }
             if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
                 PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
@@ -243,9 +243,9 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             )
         },
         bottomBar = {
-            Column {
-                val tabs = screen == Screen.Home && !keyboardOpen
-                if (ui.sample && !ui.capture && !keyboardOpen) Box(if (tabs) Modifier else Modifier.navigationBarsPadding()) { SampleBar(model) }
+            val tabs = screen == Screen.Home && !keyboardOpen
+            Column(if (tabs || keyboardOpen) Modifier else Modifier.navigationBarsPadding()) {
+                if (ui.sample && ui.captureAt == null && !keyboardOpen) SampleBar(model)
                 AnimatedVisibility(
                     visible = tabs,
                     enter = if (reduced) fadeIn(tween(fadeDuration(120, true)))

@@ -294,7 +294,7 @@ private fun LazyListScope.dayAgendaItems(
     itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, event ->
         if (i > 0 && event.lesson == null && rows[i - 1].lesson == null) ContentHairline()
         event.google?.let { ev -> EventRow(ev, if (ev.start.length == 10) "Cả ngày" else ev.start.substring(11, 16), model) }
-        event.lesson?.let { LessonEntry(it, now, lessons, palette) { openLesson(event) } }
+        event.lesson?.let { LessonEntry(it, now, ui.twoCampuses, lessons, palette) { openLesson(event) } }
         event.deadline?.let { d ->
             if (d.status == DeadlineStatus.SUBMITTED) {
                 Box(Modifier.padding(horizontal = 8.dp)) { CompletedTask(d, ui.canUndoMark(d), model) }
@@ -355,7 +355,7 @@ private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?
                     if (examDetails(exam).isNotEmpty()) Text(examDetails(exam))
                 } else if (lesson != null) {
                     if (lesson.off) Text("Nghỉ", fontWeight = FontWeight.SemiBold)
-                    val lines = listOf(roomText(lesson.room).replaceFirstChar(Char::uppercaseChar), lesson.kind, lesson.group, lesson.note)
+                    val lines = listOf(lessonRoom(lesson.room), lesson.kind, lesson.group, lesson.note)
                         .filter(String::isNotBlank)
                     for (line in lines) Text(line)
                     if (lesson.details.isNotBlank()) Muted(lesson.details)

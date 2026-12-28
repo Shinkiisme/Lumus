@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -146,23 +145,18 @@ fun ReminderOffer(ui: UiState, model: LumusModel, modifier: Modifier = Modifier)
     }
 }
 
-/** Stays under the top bar while the screens show made-up data. */
 @Composable
 fun SampleBar(model: LumusModel) {
-    Column {
-        Row(
-            Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(start = Gutter, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "Đang xem dữ liệu mẫu", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            LButton("Thoát", model::exitSample, kind = Kind.Quiet)
-        }
-        Hairline()
+    Row(
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .page().padding(horizontal = Edge),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Đang xem dữ liệu mẫu", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = lumus.ink2)
+        Text(
+            "Thoát", Modifier.clickable(role = Role.Button, onClick = model::exitSample)
+                .heightIn(min = 32.dp).wrapContentHeight().padding(start = 16.dp),
+            style = MaterialTheme.typography.titleSmall, color = lumus.blue,
+        )
     }
 }

@@ -221,7 +221,7 @@ private fun NearestTask(d: Deadline, ui: UiState, model: LumusModel, palette: Ma
         Spacer(Modifier.height(10.dp))
         CourseBlock(course, BlockKind.Next, 16.dp, Hatch(0.47f, 0.74f), Modifier.fillMaxWidth(), { openDeadline(model, d) }) {
             Row(
-                Modifier.heightIn(min = 162.dp).padding(start = 20.dp, end = 24.dp, top = 15.dp, bottom = 12.dp),
+                Modifier.heightIn(min = 162.dp).padding(start = 20.dp, end = 55.dp, top = 15.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Box(Modifier.padding(top = 1.dp)) { TaskTick(d, palette, model) }

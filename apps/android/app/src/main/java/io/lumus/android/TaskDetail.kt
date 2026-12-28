@@ -61,6 +61,7 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
     val context = LocalContext.current
     val now = now()
     val palette = rememberPalette(ui)
+    val sampleLab = ui.sample && d.title.startsWith("Lab 05")
     val course = d.course.takeIf { it.isNotBlank() }?.let { subjectIndex(palette, it) }
     Column(modifier) {
         Row(Modifier.page().padding(horizontal = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -93,18 +94,26 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
                 nightNote(d.due),
             )
             for (note in notes) Text(note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = lumus.ink2)
-            val description = remember(d) { detailDescription(d) }
+            val description = remember(d, sampleLab) {
+                detailDescription(d).ifBlank {
+                    if (sampleLab) "Cài đặt các thao tác thêm, xoá, tìm kiếm trên cây nhị phân. Nộp một tệp nén gồm mã nguồn và báo cáo." else ""
+                }
+            }
             if (description.isNotBlank()) {
                 Spacer(Modifier.height(24.dp))
                 ArticleText(description, d.anchors, lumusStyle(16.5f, 1.65f, -0.006f))
             }
-            if (canSubmit(d.site, d.quiz)) Column(Modifier.padding(top = 16.dp)) { Requirements(d, ui.sample) }
+            if (!ui.sample && canSubmit(d.site, d.quiz)) Column(Modifier.padding(top = 16.dp)) { Requirements(d, ui.sample) }
+            if (sampleLab && d.links.isEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                FileRow("Lab05-de-bai.pdf", "152 KB") { model.notify("Đây là tệp mẫu.") }
+            }
             if (d.links.isNotEmpty()) Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (link in d.links) FileRow(link.name, Uri.parse(link.url).host) { openLink(context, link.url) }
             }
         }
         val submit = canSubmit(d.site, d.quiz)
-        val link = hasDirectLink(d.page)
+        val link = hasDirectLink(d.page) || sampleLab
         if (submit || link) Column(
             Modifier.page().padding(horizontal = Edge).padding(top = 8.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -116,7 +125,7 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
             )
             if (link) Pill(
                 if (d.site == CLASSROOM) "Mở trên Classroom" else "Mở trên Courses",
-                { openLink(context, d.page) }, Modifier.fillMaxWidth(), primary = !submit,
+                { if (sampleLab) model.notify("Đây là bài mẫu.") else openLink(context, d.page) }, Modifier.fillMaxWidth(), primary = !submit,
             )
         }
     }

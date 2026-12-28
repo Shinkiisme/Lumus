@@ -167,6 +167,9 @@ class DayTest {
         assertEquals("I.41" to "Nguyễn Văn Cừ", splitRoom("I.41 (NVC)"))
         assertEquals("GD2_A" to "Nguyễn Văn Cừ", splitRoom("GD2_A, NVC"))
         assertEquals("Trực tuyến" to null, splitRoom("Trực tuyến"))
+        assertEquals("phòng C23", roomLine("C23 (LT)", false))
+        assertEquals("phòng C23, Linh Trung", roomLine("C23 (LT)", true))
+        assertEquals("Phòng I.41, cơ sở Nguyễn Văn Cừ", lessonRoom("I.41 (NVC)"))
         fun at(room: String) = lesson("A", 0, 1).apply { this.room = room }
         assertFalse(onTwoCampuses(listOf(at("E1 (LT)"), at("E2 (LT)"), at("Trực tuyến"))))
         assertTrue(onTwoCampuses(listOf(at("E1 (LT)"), at("I92 (NVC)"))))

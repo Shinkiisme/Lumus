@@ -83,8 +83,11 @@ import uniffi.lumus_core.NoticeInfo
 import uniffi.lumus_core.SiteInfo
 import uniffi.lumus_core.examMask
 
+internal val LocalCaptureTime = androidx.compose.runtime.staticCompositionLocalOf<Long?> { null }
+
 @Composable
 fun now(): Long {
+    LocalCaptureTime.current?.let { return it }
     val time by produceState(System.currentTimeMillis() / 1000) {
         while (true) {
             delay(60_000 - System.currentTimeMillis() % 60_000)

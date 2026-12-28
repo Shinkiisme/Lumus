@@ -105,9 +105,7 @@ fun changeCard(summary: String, today: LocalDate, twoCampuses: Boolean = false):
     val line = listOfNotNull(
         weekday(date) + if (time == null) ", ${date.dayOfMonth} tháng ${date.monthValue}" else "",
         time,
-        splitRoom(place).let { (room, campus) ->
-            listOfNotNull(roomText(room).ifEmpty { null }, campus.takeIf { twoCampuses }).joinToString(", ").ifEmpty { null }
-        },
+        roomLine(place, twoCampuses),
     ).joinToString(", ")
     return "$title $name" to line
 }
@@ -119,6 +117,17 @@ private val campusMark = Regex("""^(.*?)(?: \((LT|NVC)\)|, (LT|NVC))$""")
 fun splitRoom(place: String): Pair<String, String?> {
     val m = campusMark.matchEntire(place) ?: return place to null
     return m.groupValues[1] to campuses.getValue(m.groupValues[2].ifEmpty { m.groupValues[3] })
+}
+
+internal fun lessonRoom(place: String): String {
+    val (room, campus) = splitRoom(place)
+    return listOfNotNull(roomText(room).ifEmpty { null }, campus?.let { "cơ sở $it" })
+        .joinToString(", ").replaceFirstChar(Char::uppercaseChar)
+}
+
+internal fun roomLine(place: String, twoCampuses: Boolean): String? {
+    val (room, campus) = splitRoom(place)
+    return listOfNotNull(roomText(room).ifEmpty { null }, campus.takeIf { twoCampuses }).joinToString(", ").ifEmpty { null }
 }
 
 /** Only a timetable spread over both campuses needs to say which one a class is on. */

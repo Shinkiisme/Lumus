@@ -28,9 +28,14 @@ fun termSubjectNames(ui: UiState): List<String> = buildList {
     addAll(ui.agenda?.items.orEmpty().map { it.course })
 }
 
+// Keep the tutorial timetable and the sample screens in the same colours.
+internal val sampleCourses = listOf("Kỹ năng mềm", "Cơ sở dữ liệu", "Mạng máy tính", "Hệ điều hành",
+    "Lập trình nâng cao", "Cấu trúc dữ liệu", "Trí tuệ nhân tạo", "Toán rời rạc")
+private val samplePalette = sampleCourses.mapIndexed { i, name -> subjectKey(name) to i }.toMap()
+
 @Composable
 fun rememberPalette(ui: UiState): Map<String, Int> =
-    remember(ui.subjects, ui.todaySubjects, ui.lessonsAhead, ui.exams, ui.agenda) { subjectPalette(termSubjectNames(ui)) }
+    if (ui.sample) samplePalette else remember(ui.subjects, ui.todaySubjects, ui.lessonsAhead, ui.exams, ui.agenda) { subjectPalette(termSubjectNames(ui)) }
 
 /** The place of a course in the ten colours, the same on every screen. */
 fun subjectIndex(palette: Map<String, Int>, title: String): Int {

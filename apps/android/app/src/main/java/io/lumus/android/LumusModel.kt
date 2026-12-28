@@ -231,6 +231,7 @@ data class UiState(
     // Browsing another term must leave Today's colors unchanged.
     val termSubjects: List<String> = emptyList(),
     val todaySubjects: List<String> = emptyList(),
+    val twoCampuses: Boolean = false,
     val lessonsAhead: List<LessonDay> = emptyList(),
     val month: Boolean = false,
     val selectedDay: java.time.LocalDate? = null,
@@ -255,7 +256,7 @@ data class UiState(
     // "Thử dữ liệu mẫu": the screens show the core's sample set and nothing is saved, sent or fetched.
     val sample: Boolean = false,
     // Debug builds only: the sample strip stays off the screen captures.
-    val capture: Boolean = false,
+    val captureAt: Long? = null,
     val navDepth: Int = 0,
     val bootReady: Boolean = false,
     val incoming: Screen.Assistant? = null,
@@ -1559,7 +1560,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     faculties = before.faculties, sites = d.sites,
                     studies = uniffi.lumus_core.StudiesInfo(before.faculties.firstOrNull()?.key, null, null, true),
                     agenda = d.deadlines, inbox = Inbox(d.notices), exams = d.exams, news = d.news, subjects = d.subjects,
-                    portal = d.portal, lessonsAhead = ahead, termSubjects = names, todaySubjects = names,
+                    portal = d.portal, twoCampuses = onTwoCampuses(ahead.flatMap { it.lessons }), lessonsAhead = ahead, termSubjects = names, todaySubjects = names,
                 )
             } finally {
                 startingSample = false
@@ -1567,25 +1568,34 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    /**
-     * For screen captures from a debug build: hides the sample strip, and with [change] shows a moved
-     * room and a make-up class waiting for a decision, which the sample set has no room for.
-     */
-    fun prepareCapture(change: Boolean) {
-        state.update { ui ->
-            if (!ui.sample) return@update ui
-            if (!change) return@update ui.copy(capture = true)
-            val today = java.time.LocalDate.now()
-            val day = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
-            val ahead = ui.lessonsAhead.map { d ->
+    /** Debug scenes only change the in-memory sample. */
+    fun prepareCapture(scene: String) {
+        val data = samples ?: return
+        val today = java.time.LocalDate.now()
+        val day = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
+        val original = sampleLessons(today.toString(), LESSON_DAYS)
+        val items = data.deadlines.items
+        val start = today.atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+        val ahead = when (scene) {
+            "free" -> original.drop(1)
+            "change" -> original.map { d ->
                 if (d.date != today.toString()) d
                 else d.copy(lessons = d.lessons.map { if (it.name == "Kỹ năng mềm") it.copy(room = "E202 (LT)", note = "Đổi phòng") else it })
             }
-            val changes = listOf(
-                ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false),
-                ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false),
-            )
-            ui.copy(capture = true, lessonsAhead = ahead, changes = changes)
+            else -> original
+        }
+        val deadlines = when (scene) {
+            "free" -> items.filter { it.due >= start + 86400 }
+            "late" -> items.map { if (it.title == "Báo cáo lập lịch CPU") it.copy(due = start - 7200) else it }
+            else -> items
+        }
+        val changes = if (scene == "change") listOf(
+            ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false),
+            ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false),
+        ) else emptyList()
+        state.update { ui ->
+            if (!ui.sample) ui else ui.copy(captureAt = start + (if (scene == "running") 830 else 740) * 60, lessonsAhead = ahead, changes = changes,
+                agenda = data.deadlines.copy(items = deadlines), exams = data.exams.takeUnless { scene in listOf("change", "free") })
         }
     }
 
@@ -1607,12 +1617,17 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val from = java.time.LocalDate.now()
         if (sampling) return
         val gen = sessionGen
-        val (info, ahead, names) = io {
-            Triple(portalInfo(), lessons(from.toString(), LESSON_DAYS), timetableSubjects(from.toString()))
+        // Match timetableSubjects' term window. The core returns at most 62 days per call.
+        val (info, term, names) = io {
+            val portal = portalInfo()
+            val days = if (portal.fetched == 0L) emptyList() else
+                lessons(from.minusDays(45).toString(), 45u) + lessons(from.toString(), 46u)
+            Triple(portal, days, timetableSubjects(from.toString()))
         }
+        val ahead = term.drop(45).take(LESSON_DAYS.toInt())
         if (gen != sessionGen || sampling) return
         state.update {
-            it.copy(portal = info, lessonsAhead = ahead, todaySubjects = names,
+            it.copy(portal = info, twoCampuses = onTwoCampuses(term.flatMap { d -> d.lessons }), lessonsAhead = ahead, todaySubjects = names,
                 termSubjects = if (it.selectedDay == null || it.selectedDay == from) names else it.termSubjects)
         }
     }

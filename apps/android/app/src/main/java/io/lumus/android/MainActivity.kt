@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            intent.getStringExtra(EXTRA_CAPTURE)?.let { model.prepareCapture(change = it == "change") }
+            intent.getStringExtra(EXTRA_CAPTURE)?.let { model.prepareCapture(it) }
         }
         intent.getStringExtra(EXTRA_LINK)?.let(model::open)
     }
