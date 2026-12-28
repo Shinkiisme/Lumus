@@ -44,7 +44,7 @@ Các vấn đề chính, xếp theo mức ảnh hưởng:
 
 - **Tính cách:** đúng giờ, điềm tĩnh, gần gũi.
 - **Chất liệu:** cuốn sổ lịch học và bảng giờ của sinh viên.
-- **Điểm nhấn:** khối buổi học tô đặc theo màu môn. Mọi thứ quanh nó là chữ trên nền phẳng.
+- **Điểm nhấn:** khối buổi học nền nhạt theo màu môn, phủ gạch chéo mảnh như ô tô bút chì trong thời khoá biểu. Mọi thứ quanh nó là chữ trên nền phẳng.
 - **Dấu hiệu riêng:** vạch “bây giờ” màu xanh chạy trên trục giờ, kèm giờ hiện tại.
 
 Hai nền tảng dùng chung màu, phông, từ ngữ và ý nghĩa màu. Bố cục và thao tác thiết kế riêng, không sao chép màn hình của nhau.
@@ -71,7 +71,7 @@ Quy tắc giữ thông tin: ẩn nút, bộ lọc và thiết lập ít dùng, k
 ### Android: Dòng thời gian
 
 - **Thanh điều hướng dưới cùng** năm mục có chữ, dính đáy, thay thanh nổi và menu cũ. Thanh trên có tối đa ba nút: tìm hoặc hỏi, chuông, Cài đặt.
-- **Hôm nay:** tiêu đề là ngày, dải bảy ngày, rồi một dòng thời gian duy nhất: cột giờ bên trái, vạch bây giờ, khối buổi học tô đặc, hạn nộp là chữ trên nền phẳng. Chỉ bài gần hạn nhất có nút Nộp bài và Xem đề. Việc không có giờ đứng trên dòng thời gian. Ngày mai và Sắp tới nối tiếp bên dưới.
+- **Hôm nay:** tiêu đề là ngày, dải bảy ngày, rồi một dòng thời gian duy nhất: cột giờ bên trái, vạch bây giờ, khối buổi học gạch chéo, hạn nộp là chữ trên nền phẳng. Chỉ bài gần hạn nhất có nút Nộp bài và Xem đề. Việc không có giờ đứng trên dòng thời gian. Ngày mai và Sắp tới nối tiếp bên dưới.
 - **Deadline:** ngày lớn ở lề trái, các bài của ngày đó bên phải, ngăn bằng đường mảnh. Ngày sang tháng khác ghi thêm tháng. Nút Lọc mở bảng dưới cùng, gồm trạng thái và nhóm theo môn. Bộ lọc đang bật hiện thành nhãn xoá được.
 - Một nút Thêm việc có chữ ở Hôm nay và Deadline, thu gọn khi cuộn.
 
@@ -109,7 +109,7 @@ Chọn Để sau thì Hôm nay ghi “Chưa có dữ liệu. Đăng nhập Cours
 | Hạn hôm nay | `#A8480A` | `#F5B27A` |
 | Ca thi, lỗi | `#B42328` | `#FF9C96` cho chữ |
 
-- Khối buổi học dùng bảng 10 màu môn sẵn có, chữ trắng. Màu nào không đạt tương phản 4,5:1 với chữ trắng thì làm đậm thêm. Nền tối dùng bản trầm hơn.
+- Khối buổi học dùng bảng 10 màu môn sẵn có. Nền sáng: màu môn pha 9% lên trắng, đường gạch chéo 1px nghiêng 45 độ, cách nhau 8px, màu môn 18%, tên môn là màu môn làm đậm, chữ phụ `#4B505B`. Nền tối: màu môn pha 20% lên nền, gạch chéo sáng 17%, tên môn là màu môn làm sáng. Chữ đạt tương phản 4,5:1 kể cả chỗ có đường gạch. Chỉ buổi học có gạch chéo.
 - Cỡ chữ: tiêu đề màn 26, bài gần hạn nhất 28 trên desktop và 18 trên Android, tên dòng 15 đến 16, chữ phụ 13 đến 14. Hai độ đậm. Số dùng `tabular figures`.
 - Khoảng cách theo lưới 4. Dòng ngăn bằng khoảng trống và đường mảnh.
 - Không dùng: gradient, nền ám màu, bóng có màu, thẻ bo tròn lồng nhau, viên nhãn trạng thái nhiều màu, chữ nhỏ viết hoa trên tiêu đề, dấu chấm giữa để nối thông tin, vạch màu dọc cạnh thẻ, minh hoạ trang trí, chuyển động lặp.
