@@ -28,7 +28,6 @@ details 14sp. Side margin 20dp.
   search and Lọc.
 - Thêm việc on Hôm nay and Deadline: extended button in the light container, small neutral shadow,
   shrinks to its icon on scroll and from 150% text.
-- Lịch is the week or month grid with a row leading to all exams.
 
 ## Hôm nay
 
@@ -53,6 +52,34 @@ same baseline as the first line beside it.
 Large date in the gutter, hairlines between days, the month on the first date of a new one. Lọc opens
 a bottom sheet with status and group by course; active filters are removable chips.
 
+## Flat lists
+
+Rows sit on the page with inset hairlines (`Flat` in `Flat.kt`), a section has a plain heading, and
+rare or destructive actions wait behind ⋯ (`OverflowMenu`). Removing something offers Hoàn tác.
+Active filters are removable chips.
+
+## Lịch
+
+- Tuần and Tháng change only the time range. Below either one: Ca thi sắp tới (three at most), then
+  Xem tất cả ca thi.
+- Week: no frame or legend. Classes are hatched blocks (6dp corners), exams flat pale red blocks,
+  the now line blue; the day header says "N bài". Tapping a block opens its details. Text stops
+  growing at 130%; a block narrower than 30dp keeps only its abbreviation, wrapped.
+- Month: under each number "Thi", else "N bài", else a dot. The chosen day follows, drawn as on
+  Hôm nay.
+
+## Other screens
+
+- Lịch thi: date in the gutter, red time; a row opens its choices in place. ⋯ has Kế hoạch năm học
+  and Xem lịch thi gốc.
+- Môn học: a small hatched tile with the week grid's abbreviation and colour. Chương trình đào tạo
+  is the last, quiet row.
+- Tin trường: date, title, topic, and a deadline only when the student set a reminder for that post.
+  Its three tabs stop growing at 150%. Topics are in Lọc.
+- Thông báo: title first; type in Lọc; pin, read and delete in ⋯. Delete is committed when the
+  Hoàn tác offer lapses.
+- Details and readers: name first, amber or red only for a time that matters, one solid button.
+
 ## Rules
 
 - No gradients, tinted pages, coloured shadows, nested cards, multicolour status pills, small caps
@@ -62,5 +89,4 @@ a bottom sheet with status and group by course; active filters are removable chi
   week strip stop growing at 130%.
 - Motion answers an action, 120 to 220ms, and respects reduced motion.
 
-Screens not yet redesigned (Lịch, Môn học, Tin trường, Thông báo, first run, Cài đặt) keep their
-`Group` cards until their milestone.
+First run, Cài đặt and the guide keep their `Group` cards until their milestone.
