@@ -254,3 +254,6 @@ pub(crate) fn proposal(
         auto: complete && relevant && explicit && !ambiguous && intelligence::notices_enabled(),
     }
 }
+#[path = "grouping/store.rs"]
+mod store;
+use store::*;
