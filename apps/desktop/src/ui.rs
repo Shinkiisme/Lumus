@@ -16,6 +16,8 @@ macro_rules! cmd {
 mod accounts;
 #[path = "adjust.rs"]
 mod adjust;
+#[path = "dom_view.rs"]
+mod dom_view;
 #[path = "due.rs"]
 mod due;
 #[path = "exams.rs"]
@@ -221,6 +223,7 @@ enum Msg {
     Detail((Site, u64)),
     Close,
     Toggle,
+    ToggleDom,
     Snapshot(window::Screenshot),
     Frost(Overlay, Option<window::Screenshot>),
     Inbox,
@@ -323,6 +326,8 @@ enum Change {
 }
 
 struct App {
+    dom: std::cell::RefCell<crate::dom::Dom>,
+    food: (Color, Color),
     insight: intelligence_ui::State,
     submission: Option<submission_ui::Flow>,
     guide: guide::Guide,
@@ -640,6 +645,14 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         let (mut app, task) = App::new(preview);
         if preview {
             app.news = news::State::samples(app.now.date());
+            #[cfg(debug_assertions)]
+            if app.shots.is_none()
+                && let Ok(name) = std::env::var("LUMUS_PREVIEW_SCENE")
+            {
+                let scene = app.scene(&name);
+                app.sync_copy();
+                return (app, Task::batch([task, scene]));
+            }
         }
         if let Some(link) = &open {
             app.splash = None;
@@ -1227,6 +1240,8 @@ impl App {
             frost: None,
             reading: None,
             copy: (String::new(), text_editor::Content::new()),
+            dom: std::cell::RefCell::new(crate::dom::Dom::new(1, read("dom").trim() != "off")),
+            food: (CLEAR, CLEAR),
             enter: enter(now_instant),
             switches: SITES.map(|_| switch(true)),
             change: None,
@@ -1883,23 +1898,40 @@ impl App {
             }
             Msg::ShowDone => self.show_done = !self.show_done,
             Msg::FinishTask(id, done) => {
+                let changed = self.items.iter().any(|i| {
+                    i.key() == (agenda::PERSONAL, id) && (i.status == Status::Submitted) != done
+                });
                 if !self.finish_task(id, done) {
                     self.error = Some("Không lưu được việc cá nhân.".into());
+                } else if changed {
+                    self.feed_dom((agenda::PERSONAL, id), done);
                 }
                 return self.check_page();
             }
             Msg::Complete(key, done) => {
+                let changed = self.completed.contains(&key) != done;
+                let item = self
+                    .items
+                    .iter()
+                    .find(|i| i.completion_key() == key && i.status != Status::Submitted)
+                    .map(Item::key);
                 if self.preview {
                     if done {
-                        self.completed.insert(key);
+                        self.completed.insert(key.clone());
                     } else {
                         self.completed.remove(&key);
                     }
                 } else {
-                    match agenda::set_completed(key, done) {
+                    match agenda::set_completed(key.clone(), done) {
                         Ok(keys) => self.completed = keys,
                         Err(e) => self.error = Some(e.into()),
                     }
+                }
+                if changed
+                    && self.completed.contains(&key) == done
+                    && let Some(item) = item
+                {
+                    self.feed_dom(item, done);
                 }
                 return self.check_page();
             }
@@ -2812,6 +2844,17 @@ impl App {
                 } else {
                     focus
                 };
+            }
+            Msg::ToggleDom => {
+                let enabled = !self.dom.borrow().on();
+                self.dom
+                    .get_mut()
+                    .set_on(dom_view::clock(Instant::now()), enabled);
+                self.save_setting(
+                    platform::config_dir().join("dom"),
+                    if enabled { "on" } else { "off" },
+                );
+                return Task::none();
             }
             // The picture of the old theme is taken before anything changes.
             Msg::Toggle if self.reveal.is_none() && motion_allowed() => {
@@ -4583,6 +4626,7 @@ impl App {
                 .height(Fill)
                 .style(move |_| panel(p.paper, 0))
         ];
+        let page = page.push(self.firefly(p));
         let t = self.popup.interpolate(0., 1., self.frame);
         // Separate the two layers of text, even in preview without a blurred image.
         let faded = p.fade((1.5 * t - 0.5).max(0.));
@@ -5446,6 +5490,25 @@ impl App {
             .padding(row_pad)
             .width(Fill)
             .into(),
+            hatch::focusable(
+                c,
+                c.settings_btn(
+                    row![
+                        column![
+                            label("Đóm", 16, c.ink).font(MEDIUM),
+                            label("Chú đom đóm đứng trên vạch thời gian", 14, c.muted)
+                        ]
+                        .width(Fill),
+                        toggle(c, if self.dom.borrow().on() { 1. } else { 0. })
+                    ]
+                    .align_y(Center),
+                    Msg::ToggleDom,
+                )
+                .padding(row_pad)
+                .width(Fill),
+                Msg::ToggleDom,
+                12.,
+            ),
             container(
                 row![
                     row![

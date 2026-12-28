@@ -181,7 +181,7 @@ fn suggestion<'a>(p: Colors, words: &'a str, action: &'static str, msg: Msg) -> 
 
 impl App {
     // Work of this student that is neither handed in nor marked done.
-    fn open_work(&self) -> impl Iterator<Item = &Item> {
+    pub(super) fn open_work(&self) -> impl Iterator<Item = &Item> {
         self.items
             .iter()
             .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
@@ -630,10 +630,14 @@ impl App {
             .into()
     }
 
+    pub(super) fn circle_course(&self, i: &Item) -> Option<usize> {
+        (!i.course.is_empty() || i.site != agenda::PERSONAL)
+            .then(|| planner::subject_index(&self.palette(), &i.course))
+    }
+
     pub(super) fn circle(&self, p: Colors, i: &Item) -> El<'static> {
         let done = self.display_status(i) == Status::Submitted;
-        let course = (!i.course.is_empty() || i.site != agenda::PERSONAL)
-            .then(|| planner::subject_index(&self.palette(), &i.course));
+        let course = self.circle_course(i);
         let hint = if done {
             "Đã xong"
         } else if i.site == agenda::PERSONAL {

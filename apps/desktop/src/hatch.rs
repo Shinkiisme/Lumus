@@ -157,7 +157,7 @@ fn net(w: f32, h: f32, s: Shape) -> String {
     path
 }
 
-fn hex(c: Color) -> String {
+pub(super) fn hex(c: Color) -> String {
     let [r, g, b, _] = c.into_rgba8();
     format!("#{r:02x}{g:02x}{b:02x}")
 }
@@ -249,24 +249,26 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
             return;
         }
         if let Some(color) = self.paint.shadow {
-            // The design's shadow is pulled in from the sides and falls below the block.
-            renderer.fill_quad(
-                iced::advanced::renderer::Quad {
-                    bounds: bounds.shrink(10.),
-                    border: border::rounded(self.shape.radius),
-                    shadow: iced::Shadow {
-                        color,
-                        offset: iced::Vector::new(0., 14.),
-                        blur_radius: 24.,
+            // Tiny Skia's blurred quad paints outside partial redraws and accumulates
+            // over the block. Nested translucent contours respect the damage clip.
+            for n in 0..16 {
+                let inset = n as f32 - 6.;
+                let mut shadow = bounds.expand(6.).shrink(n as f32);
+                shadow.y += 11.;
+                renderer.fill_quad(
+                    iced::advanced::renderer::Quad {
+                        bounds: shadow,
+                        border: border::rounded(self.shape.radius - inset),
+                        ..Default::default()
                     },
-                    ..Default::default()
-                },
-                self.paint.g2,
-            );
+                    color.scale_alpha((n as f32 + 1.) / 136.),
+                );
+            }
         }
         let Some(clip) = bounds.intersection(viewport) else {
             return;
         };
+        dom_view::perch(bounds, viewport, shell::BAR);
         // Under the pointer the paper darkens very slightly.
         let mut paint = self.paint;
         if cursor.is_over(clip) {
@@ -304,18 +306,7 @@ pub(super) fn tick(
     msg: Msg,
     hint: &'static str,
 ) -> El<'static> {
-    let dark = p.dark();
-    let (fill, edge) = match course {
-        Some(n) => {
-            let (paper, ink) = COURSES[n % COURSES.len()];
-            if dark {
-                (paint(n, Kind::Normal, true).g1, mix(ink, paper, 0.30))
-            } else {
-                (paint(n, Kind::Normal, false).g1, mix(paper, ink, 0.54))
-            }
-        }
-        None => (CLEAR, p.ink3),
-    };
+    let (fill, edge) = tick_colors(p, course);
     let alpha = p.ink.a;
     let target = button(space())
         .width(40)
@@ -328,6 +319,21 @@ pub(super) fn tick(
         circle_mark(p, fill, if done { edge } else { p.blue }, done, alpha),
     );
     focusable(p, p.tip(stack![circle, target], hint), msg, 20.)
+}
+
+pub(super) fn tick_colors(p: Colors, course: Option<usize>) -> (Color, Color) {
+    let dark = p.dark();
+    match course {
+        Some(n) => {
+            let (paper, ink) = COURSES[n % COURSES.len()];
+            if dark {
+                (paint(n, Kind::Normal, true).g1, mix(ink, paper, 0.30))
+            } else {
+                (paint(n, Kind::Normal, false).g1, mix(paper, ink, 0.54))
+            }
+        }
+        None => (CLEAR, p.ink3),
+    }
 }
 
 fn circle_mark(p: Colors, fill: Color, edge: Color, done: bool, alpha: f32) -> El<'static> {
@@ -347,7 +353,7 @@ fn circle_mark(p: Colors, fill: Color, edge: Color, done: bool, alpha: f32) -> E
 // The one time marker: a dot, the words, and a line to the end of the block it belongs to.
 // `progress` (0 to 1) is how far the wait or the class has gone, for whoever stands on the
 // line.
-pub(super) fn marker(p: Colors, words: String, _progress: f32, width: f32) -> El<'static> {
+pub(super) fn marker(p: Colors, words: String, progress: f32, width: f32) -> El<'static> {
     let bar = |w: iced::Length, h: f32, r: u32| {
         container(space())
             .width(w)
@@ -359,13 +365,62 @@ pub(super) fn marker(p: Colors, words: String, _progress: f32, width: f32) -> El
         label(words, 17, p.blue)
             .font(BOLD)
             .wrapping(text::Wrapping::None),
-        container(bar(Fill, 2., 1)).padding(padding::left(4)),
+        container(Element::new(Marker {
+            progress,
+            color: p.blue
+        }))
+        .padding(padding::left(4)),
     ]
     .spacing(8)
     .align_y(Center)
     .width(width)
     .height(24)
     .into()
+}
+
+struct Marker {
+    progress: f32,
+    color: Color,
+}
+
+impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Marker {
+    fn size(&self) -> Size<iced::Length> {
+        Size::new(Fill, 2.into())
+    }
+    fn layout(
+        &mut self,
+        _: &mut Tree,
+        _: &iced::Renderer,
+        limits: &iced::advanced::layout::Limits,
+    ) -> iced::advanced::layout::Node {
+        iced::advanced::layout::Node::new(Size::new(limits.max().width, 2.))
+    }
+    fn draw(
+        &self,
+        _: &Tree,
+        renderer: &mut iced::Renderer,
+        _: &Theme,
+        _: &iced::advanced::renderer::Style,
+        layout: iced::advanced::Layout<'_>,
+        _: iced::mouse::Cursor,
+        viewport: &iced::Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let (bend, at) = dom_view::marker(bounds, viewport, shell::BAR, self.progress);
+        if bend.abs() < 0.1 || bounds.width < 1. {
+            renderer.fill_quad(
+                iced::advanced::renderer::Quad {
+                    bounds,
+                    border: border::rounded(1),
+                    ..Default::default()
+                },
+                self.color,
+            );
+            return;
+        }
+        // The stretched part must be painted over the adjacent course.
+        dom_view::bend(bounds, viewport, shell::BAR, self.color, bend, at);
+    }
 }
 
 // Buttons cannot take keyboard focus by themselves. This lets Tab stop on one, rings it, and

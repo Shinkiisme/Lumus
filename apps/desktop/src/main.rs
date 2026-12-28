@@ -4,6 +4,7 @@ mod agenda;
 mod alerts;
 mod classroom;
 mod decisions;
+mod dom;
 mod icons;
 mod intelligence;
 mod login;

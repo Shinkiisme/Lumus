@@ -30,6 +30,7 @@ const SCENES: &[&str] = &[
     "today-change",
     "today-change-dark",
     "today-nodata",
+    "today-eating",
     "home",
     "home-dark",
     "home-more",
@@ -72,6 +73,10 @@ const SCENES: &[&str] = &[
 ];
 
 impl Run {
+    pub(super) fn eating(&self) -> bool {
+        self.scenes.get(self.scene) == Some(&"today-eating")
+    }
+
     pub(super) fn from_env(preview: bool) -> Option<Self> {
         let dir = std::env::var_os("LUMUS_SHOTS")?;
         let selected = std::env::var("LUMUS_SHOT_SCENES").unwrap_or_default();
@@ -157,7 +162,7 @@ impl App {
     }
 
     // Every screen starts from the same fresh sample app, so none sees what another left.
-    fn scene(&mut self, name: &str) -> Task<Msg> {
+    pub(super) fn scene(&mut self, name: &str) -> Task<Msg> {
         let mut fresh = App::new(true).0;
         fresh.shots = self.shots.take();
         fresh.width = self.width;
@@ -222,6 +227,9 @@ impl App {
                 makeup.start = chrono::NaiveTime::from_hms_opt(13, 0, 0);
                 makeup.end = chrono::NaiveTime::from_hms_opt(15, 30, 0);
                 makeup.quote = "Lớp học bù ngày 29/12 ở phòng F104 từ 13:00 đến 15:30.".into();
+            }
+            "today-eating" => {
+                let _ = self.update(Msg::HandIn(self.items[0].key()));
             }
             "today-done" => {
                 for i in self.items.iter_mut().filter(|i| i.due.date() == day) {
