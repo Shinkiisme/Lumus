@@ -252,7 +252,7 @@ fun GroupRow(
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = titleColor, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (!sub.isNullOrEmpty()) Muted(sub, maxLines = 3)
         }
         if (trailing != null) {

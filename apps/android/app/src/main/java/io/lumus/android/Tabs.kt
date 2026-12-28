@@ -281,7 +281,10 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                             Note("Đang tải lịch thi…")
                         }
                     } else {
-                        Muted("Chưa có dữ liệu ca thi.", Modifier.padding(Edge))
+                        Column(Modifier.padding(Edge)) {
+                            Muted("Chưa có dữ liệu ca thi.")
+                            SignInLines(ui, model) { null }
+                        }
                     }
                 }
                 return@FadingList
@@ -375,12 +378,12 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             if (book.hidden.isNotEmpty()) {
                 item(key = "hidden-h") {
                     Hairline(Modifier.padding(horizontal = Edge))
-                    GroupRow(
+                    Box(Modifier.flatInset()) { GroupRow(
                         "Đã ẩn",
                         "${book.hidden.size} môn",
                         onClick = { showHidden = !showHidden },
                         titleColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) { ExpandMark(showHidden, null) }
+                    ) { ExpandMark(showHidden, null) } }
                 }
                 if (showHidden) item(key = "hidden") {
                     Column(Modifier.animateItem()) {
@@ -539,7 +542,10 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                             }
                         }
                     }
-                    Segmented(NewsFilter.entries.map { it.label }, ui.newsFilter.ordinal, { model.filterNews(NewsFilter.entries[it]) }, side)
+                    // Three tabs in one row have no room to grow past this.
+                    CappedFontScale(1.5f) {
+                        Segmented(NewsFilter.entries.map { it.label }, ui.newsFilter.ordinal, { model.filterNews(NewsFilter.entries[it]) }, side)
+                    }
                     ui.newsTopic?.let { topic -> FilterChips(listOf(topic)) { model.topicNews(null) } }
                 }
                 if (topicsOpen) ChoiceSheet("Lọc", { topicsOpen = false }) {

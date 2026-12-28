@@ -602,7 +602,8 @@ fun DetailScreen(d: Deadline, modifier: Modifier, model: LumusModel) {
                 },
             )
             nightNote(d.due)?.let { Muted(it) }
-            Muted(listOf(d.course, statusLine(d, LocalClassroom.current)).filter(String::isNotBlank).joinToString(", "))
+            if (d.course.isNotBlank()) Muted(d.course)
+            Muted(statusLine(d, LocalClassroom.current))
         }
         if (canSubmit(d.site, d.quiz)) Requirements(d, model.ui.value.sample)
         SubmitEntry(d, model, primary = true)
@@ -661,7 +662,11 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     var filtering by remember { mutableStateOf(false) }
     val all = shownNotices(inbox.items, ui.deleting)
     if (all.isEmpty()) {
-        Column(modifier) { Empty("bell", "Chưa có thông báo nào.") }
+        val noSource = !ui.hasDeadlineSource && !ui.hasTimetable
+        Column(modifier) {
+            Empty("bell", if (noSource) "Chưa có dữ liệu thông báo." else "Chưa có thông báo nào.")
+            if (noSource) Column(Modifier.padding(horizontal = Edge)) { SignInLines(ui, model) { null } }
+        }
         return
     }
     val shown = shownNotices(all, emptySet(), kind)
@@ -703,8 +708,10 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
         item("title") {
             Row {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(n.body, style = MaterialTheme.typography.titleLarge)
+                    Text(noticeHeading(n.kind, n.body).second, style = MaterialTheme.typography.titleLarge)
                     Muted(if (n.schoolDate() != null) n.kind else "${n.kind}, ${dueText(n.at)}")
+                    val rest = n.body.substringAfter('\n', "")
+                    if (rest.isNotBlank()) Text(rest)
                 }
                 OverflowMenu(noticeMenu(n, ui, model))
             }

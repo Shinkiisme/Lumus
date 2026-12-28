@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -195,6 +196,14 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             items(list?.errors.orEmpty(), key = { "err-$it" }) {
                 Text(it, Modifier.padding(horizontal = Edge, vertical = 4.dp), color = MaterialTheme.colorScheme.error)
             }
+            if (list == null && !ui.subjectsLoading) {
+                item(key = "none") {
+                    Column(Modifier.padding(horizontal = Edge, vertical = 16.dp)) {
+                        Text("Chưa có dữ liệu môn học.", style = MaterialTheme.typography.bodyLarge)
+                        SignInLines(ui, model) { null }
+                    }
+                }
+            }
             if (list != null && shown.isEmpty() && !ui.subjectsLoading) {
                 item(key = "empty") {
                     Empty(
@@ -231,7 +240,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             item(key = "programme") {
                 Hairline(Modifier.padding(horizontal = Edge))
-                GroupRow(
+                Box(Modifier.flatInset()) { GroupRow(
                     "Chương trình đào tạo",
                     "Đang mở…".takeIf { ui.pdfLoading },
                     onClick = {
@@ -241,7 +250,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         }
                     },
                     chevron = true,
-                )
+                ) }
             }
         }
     }
@@ -255,7 +264,8 @@ private fun SubjectTile(name: String, palette: Map<String, Int>) {
     CappedFontScale(1.3f) {
         Box(Modifier.size(44.dp).lessonHatch(shade, corner = 8.dp).padding(2.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
             Text(
-                code, maxLines = 1, softWrap = false,
+                // Only a long abbreviation may break onto a second line.
+                code, maxLines = if (code.length > 4) 2 else 1, softWrap = code.length > 4, textAlign = TextAlign.Center,
                 autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp),
                 style = MaterialTheme.typography.labelMedium.copy(color = shade.name, lineHeight = TextUnit.Unspecified),
             )

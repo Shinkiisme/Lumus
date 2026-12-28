@@ -34,9 +34,12 @@ import androidx.compose.ui.unit.dp
 fun <T> Flat(items: List<T>, row: @Composable (T) -> Unit) = Column {
     items.forEachIndexed { i, item ->
         if (i > 0) Hairline(Modifier.padding(horizontal = Edge))
-        row(item)
+        Column(Modifier.flatInset()) { row(item) }
     }
 }
+
+/** Brings a [GroupRow], made for cards, out to the page margin. */
+fun Modifier.flatInset(): Modifier = padding(horizontal = Edge - Gutter)
 
 /** A section's name on a flat page, with at most one way onward. */
 @Composable

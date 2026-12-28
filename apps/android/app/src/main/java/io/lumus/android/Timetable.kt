@@ -187,12 +187,12 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     if (!ui.month && today !in days) LButton("Hôm nay", { model.showCalendar(today) }, kind = Kind.Quiet)
                     IconButton({ performLightHaptic(view); shift(1) }) { Icon(icon("right"), "$unit sau") }
                 }
-                if (ui.portal?.ctda == true) GroupRow(
+                if (ui.portal?.ctda == true) Box(Modifier.flatInset()) { GroupRow(
                     "Thời khoá biểu CTĐA của khoa CNTT",
                     if (ui.pdfLoading) "Đang tải…" else "Mở TKB (PDF)",
                     onClick = { model.timetableDocument { openFile(context, it, model::notify) } },
                     chevron = true,
-                )
+                ) }
             }
             item("calendar") {
                 AnimatedContent(
@@ -273,6 +273,7 @@ private fun UpcomingExams(ui: UiState, now: Long, model: LumusModel) {
             }
         }
         TextButton({ model.openExams() }, Modifier.padding(start = 8.dp)) { Text("Xem tất cả ca thi") }
+        if (!ui.hasDeadlineSource && !ui.hasTimetable) Column(Modifier.padding(horizontal = Edge)) { SignInLines(ui, model) { null } }
     }
 }
 

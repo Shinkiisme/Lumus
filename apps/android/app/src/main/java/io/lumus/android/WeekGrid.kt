@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -217,7 +218,7 @@ private fun LessonBlock(
     val scale = LocalDensity.current.fontScale
     val interaction = remember { MutableInteractionSource() }
     val label = if (off) "Nghỉ" else if (exam) "Thi" else "Học"
-    Column(
+    BoxWithConstraints(
         modifier.fillMaxWidth().height(length).padding(horizontal = 1.dp, vertical = 0.5.dp)
             .pressScale(interaction, 0.96f)
             .then(
@@ -230,28 +231,32 @@ private fun LessonBlock(
             .semantics { contentDescription = "$label, $title, ${dueText(event.at)}" }
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = open)
             .padding(horizontal = 1.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        if (exam && length >= 36.dp * scale) {
+        // Overlapping classes share the column; a sliver keeps only the abbreviation, wrapped.
+        val roomy = maxWidth >= 30.dp * scale
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (exam && roomy && length >= 36.dp * scale) {
             Text("Thi", fontSize = 11.sp, lineHeight = 14.sp, color = ink, maxLines = 1, softWrap = false)
         }
         // The abbreviation shrinks to its narrow column instead of being cut.
         Text(
             code,
-            maxLines = 1,
-            softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
+            maxLines = if (roomy) 1 else 3,
+            softWrap = !roomy,
+            textAlign = TextAlign.Center,
+            autoSize = TextAutoSize.StepBased(minFontSize = if (roomy) 8.sp else 6.sp, maxFontSize = 12.sp),
             style = MaterialTheme.typography.labelMedium.copy(
                 color = ink, lineHeight = TextUnit.Unspecified,
                 textDecoration = if (off) TextDecoration.LineThrough else null,
             ),
         )
-        if (length >= 44.dp * scale) {
+        if (roomy && length >= 44.dp * scale) {
             Text(
                 time, fontSize = 10.sp, lineHeight = 14.sp,
                 color = if (exam) ink else lumus.secondary, maxLines = 1, softWrap = false,
             )
         }
+    }
     }
 }
