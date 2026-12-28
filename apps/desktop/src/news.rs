@@ -1914,7 +1914,15 @@ pub(crate) fn alerts(
         let since = chrono::DateTime::from_timestamp(last, 0)
             .map(|t| t.with_timezone(&Local).date_naive())
             .unwrap_or(today);
-        let new = new_announcements(&posts, &seen, since, today);
+        let mut new = new_announcements(&posts, &seen, since, today);
+        if let Ok(index) = reminders::grouping::Index::load(&platform::data_dir()) {
+            new.extend(posts.iter().filter(|post| {
+                post.date <= today
+                    && post.complete
+                    && seen.contains(&post.link)
+                    && index.changed_news(&post.link, &post.title, &post.source)
+            }));
+        }
         let year = if !new.is_empty()
             && (!p.has(AllStudents) || new.iter().any(|post| post.topic == TOPICS[2]))
         {
@@ -1927,6 +1935,19 @@ pub(crate) fn alerts(
             .into_iter()
             .filter(|post| !hidden.contains(&post.link) && wanted(post, p, studies, year))
         {
+            pending.details.news.insert(
+                post.link.clone(),
+                (
+                    post.source.clone(),
+                    post.complete,
+                    post.hidden(studies, year).is_none(),
+                    post.date
+                        .and_hms_opt(0, 0, 0)
+                        .unwrap()
+                        .and_utc()
+                        .timestamp(),
+                ),
+            );
             pending.queue(
                 (
                     now,

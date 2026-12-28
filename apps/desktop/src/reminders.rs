@@ -124,6 +124,7 @@ impl Article {
 type State = (std::path::PathBuf, Vec<u8>);
 #[derive(Default)]
 pub(crate) struct Pending {
+    pub(crate) details: grouping::Details,
     silent: Vec<Notice>,
     notices: Vec<Notice>,
     files: Vec<State>,
@@ -1008,7 +1009,7 @@ pub(crate) fn try_recent() -> Result<Vec<Notice>> {
 
 pub(crate) fn try_read_notices(path: &std::path::Path) -> Result<Vec<Notice>> {
     match fs::read(path) {
-        Ok(b) => Ok(serde_json::from_slice(&b).unwrap_or_default()),
+        Ok(b) => serde_json::from_slice(&b).map_err(|_| STATE_ERROR),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
         Err(_) => Err(STATE_ERROR),
     }
@@ -1237,7 +1238,7 @@ fn run_with(force: bool) -> Result<()> {
     // Before the popup, whose failure ends the run; a calendar error never stops reminders.
     // Android runs calendar sync in ReminderWorker after acquiring a Google grant.
     #[cfg(not(lumus_mobile))]
-    crate::ui::gcal::background(pending.courses);
+    crate::ui::gcal::background(std::mem::take(&mut pending.courses));
     #[cfg(lumus_mobile)]
     {
         if crate::account::epoch() != account_ep {
@@ -1257,7 +1258,12 @@ fn run_with(force: bool) -> Result<()> {
         drop_submitted_notices(&mut pending.notices, &submitted_pages);
         drop_submitted_notices(&mut pending.silent, &submitted_pages);
         if !pending.courses.is_empty() {
-            merge_agenda(&dir, pending.courses, started_status, account_ep);
+            merge_agenda(
+                &dir,
+                std::mem::take(&mut pending.courses),
+                started_status,
+                account_ep,
+            );
         }
     }
     // Collect last, after the network work. Keep the same account through delivery
@@ -1274,6 +1280,10 @@ fn run_with(force: bool) -> Result<()> {
             Ok(batch) => {
                 pending.notices.extend(batch.notices);
                 pending.silent.extend(batch.silent);
+                pending
+                    .details
+                    .assignments
+                    .extend(batch.details.assignments);
                 pending.files.extend(batch.files);
             }
             Err(e) => eprintln!("Classroom: {e}"),
@@ -1283,9 +1293,20 @@ fn run_with(force: bool) -> Result<()> {
     retain_since(&mut pending.notices, installed());
     retain_since(&mut pending.silent, installed());
     newest_first(&mut pending.notices);
-    if let Some((title, body)) = summary(&pending.notices) {
+    #[cfg(lumus_mobile)]
+    if crate::account::epoch() != account_ep {
+        return Ok(());
+    }
+    let mut groups = grouping::Index::load(&dir)
+        .inspect_err(|e| eprintln!("{e}"))
+        .ok();
+    let popups = match &mut groups {
+        Some(index) => index.prepare(&pending),
+        None => pending.notices.clone(),
+    };
+    if let Some((title, body)) = summary(&popups) {
         // A single item opens itself; a group opens the notification list.
-        let id = match pending.notices.as_slice() {
+        let id = match popups.as_slice() {
             [one] => crate::platform::notice_id(one),
             _ => String::new(),
         };
@@ -1301,19 +1322,19 @@ fn run_with(force: bool) -> Result<()> {
             pending.notices.iter().any(classroom_notice),
         )?;
     }
+    if let Some(groups) = groups
+        && !groups.groups.is_empty()
+    {
+        groups.save(&dir)?;
+    }
+    record(
+        &dir.join("notices.json"),
+        pending.silent.into_iter().chain(pending.notices),
+    )?;
     for (path, bytes) in pending.files {
         if let Err(e) = save(&path, &bytes) {
             result = Err(e);
         }
-    }
-    if !pending.notices.is_empty() {
-        println!("Đã gộp {} thông báo.", pending.notices.len());
-    }
-    if let Err(e) = record(
-        &dir.join("notices.json"),
-        pending.silent.into_iter().chain(pending.notices),
-    ) {
-        eprintln!("{e}");
     }
     drop(classroom_guard);
     if due && result.is_ok() {
@@ -1405,6 +1426,7 @@ impl Pending {
                 self.queue((at, kind, body, link, content), silent);
             }
         }
+        self.details.assignments.extend(data.details.assignments);
         self.files.extend(data.files);
         self.courses.extend(data.courses);
     }
@@ -1642,6 +1664,10 @@ fn remind(
                 due = format!("{due} ({night})");
             }
             let body = format!("{}\n{} · {due}{note}", item.title, item.course);
+            pending.details.assignments.insert(
+                item.page.clone(),
+                (item.completion_key(), item.due.and_utc().timestamp(), mark),
+            );
             pending.queue(
                 (
                     chrono::Utc::now().timestamp(),
@@ -2020,6 +2046,7 @@ mod tests {
         assert_eq!(alerts.len(), 1);
         assert!(alerts[0].contains("HCMUS"));
         let success = Pending {
+            details: Default::default(),
             courses: vec![],
             silent: vec![],
             notices: vec![(0, "New".into(), "Lab".into(), "".into(), "".into())],

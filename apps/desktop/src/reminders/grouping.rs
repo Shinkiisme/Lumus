@@ -257,3 +257,330 @@ pub(crate) fn proposal(
 #[path = "grouping/store.rs"]
 mod store;
 use store::*;
+#[test]
+fn copy_does_not_spend_due() {
+    let sent = BTreeSet::from([Delivery::New]);
+    assert!(!select(&sent, &Delivery::New, false));
+    assert!(select(&sent, &Delivery::Changed("v2".into()), false));
+    assert!(select(&sent, &Delivery::Due(8, 1234, 1), false));
+    assert!(!select(&sent, &Delivery::Due(8, 1234, 1), true));
+}
+
+use super::{Notice, Pending};
+use crate::agenda;
+use chrono::Local;
+pub(crate) use store::Index;
+
+pub(crate) fn alias(n: &Notice) -> String {
+    hash(&serde_json::to_string(n).expect("notice fields are strings and integers"))
+}
+
+fn select(sent: &BTreeSet<Delivery>, event: &Delivery, quiet: bool) -> bool {
+    !quiet && !sent.contains(event)
+}
+
+#[derive(Default)]
+pub(crate) struct Details {
+    // URLs are used before formatting the Courses and Classroom prefixes.
+    pub news: BTreeMap<String, (String, bool, bool, i64)>,
+    pub assignments: BTreeMap<String, (String, i64, i64)>,
+}
+
+fn reference(n: &Notice) -> String {
+    let mut urls = BTreeSet::new();
+    for (_, link) in n.4.parts() {
+        let Some(link) = link else { continue };
+        let Ok(u) = reqwest::Url::parse(&link) else {
+            continue;
+        };
+        let host = u.host_str().unwrap_or_default();
+        let path = u.path();
+        let item = if host == "classroom.google.com" {
+            path.contains("/a/") && path.contains("/c/")
+        } else if crate::SITES
+            .iter()
+            .any(|s| link.starts_with(&format!("{}/", s.url)))
+        {
+            matches!(
+                path,
+                "/mod/assign/view.php" | "/mod/quiz/view.php" | "/mod/forum/discuss.php"
+            ) && u
+                .query_pairs()
+                .any(|(k, v)| matches!(k.as_ref(), "id" | "d") && v.parse::<u64>().is_ok())
+        } else {
+            (host == "hcmus.edu.vn" || host.ends_with(".hcmus.edu.vn"))
+                && (path.trim_matches('/').contains('/')
+                    || path.chars().any(|c| c.is_ascii_digit()))
+                && !path.contains("form")
+        };
+        if item {
+            urls.insert(link);
+        }
+    }
+    if urls.len() == 1 {
+        urls.pop_first().unwrap()
+    } else {
+        String::new()
+    }
+}
+
+fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
+    let link = agenda::browser_url(&n.3)?;
+    let kind = n.1.as_str();
+    let school = kind == "Tin trường";
+    let forum = matches!(kind, super::FORUM_NEW | super::FORUM_EDIT);
+    let assignment = details.assignments.get(&n.3);
+    if !school && !forum && assignment.is_none() && kind != "Bài tập mới" {
+        return None;
+    }
+    let owner = if school {
+        "news"
+    } else if super::classroom_notice(n) {
+        if !link.contains("/a/") {
+            return None;
+        }
+        "classroom"
+    } else {
+        crate::SITES
+            .iter()
+            .find(|s| link.starts_with(&format!("{}/", s.url)))?
+            .key
+    };
+    let heading = n.2.lines().next()?;
+    let title = if school {
+        heading
+    } else {
+        heading.split_once(" · ").map_or(heading, |(_, t)| t)
+    };
+    let mut e = Evidence {
+        object: link,
+        owner: owner.into(),
+        ..Default::default()
+    };
+    let mut proposal_out = Proposal::default();
+    let delivery = if !school && !forum {
+        e.target = assignment.map_or_else(|| e.object.clone(), |(target, _, _)| target.clone());
+        e.scope = scope(title);
+        if let Some((_, due, _)) = assignment {
+            e.due = chrono::DateTime::from_timestamp(*due, 0)?
+                .format("%H:%M %d/%m/%Y")
+                .to_string();
+        }
+        e.text_hash = hash(&format!("{}\n{}", e.target, e.due));
+        match (kind, assignment) {
+            ("Sắp đến hạn", Some((_, due, mark))) => Delivery::Due(0, *due, *mark),
+            ("Hạn nộp đã thay đổi", _) => Delivery::Changed(e.text_hash.clone()),
+            _ => Delivery::New,
+        }
+    } else {
+        let (body, complete, relevant, revision) = if school {
+            let (body, complete, relevant, revision) = details.news.get(&n.3)?;
+            (body.as_str(), *complete, *relevant, *revision)
+        } else {
+            (n.4.as_str(), !n.4.is_empty(), true, n.0)
+        };
+        let plain = normalize(&format!("{title}\n{body}"));
+        e.scope = scope(&plain);
+        let audience = e.scope.get("k").is_none_or(|k| {
+            crate::ui::news::saved_intake()
+                .is_some_and(|y| *k == y.to_string() || *k == (y % 100).to_string())
+        });
+        let targeted = ["lop", "nhom", "ca"]
+            .iter()
+            .any(|tag| e.scope.contains_key(*tag));
+        e.complete = complete;
+        e.revision = Some(revision);
+        e.cancelled = [
+            "huy han",
+            "huy thong bao",
+            "huy lich",
+            "khong con phai",
+            "huy yeu cau",
+            "thu hoi",
+            "huy nop",
+        ]
+        .iter()
+        .any(|w| plain.contains(w));
+        e.correction = ["gia han", "doi han", "han moi", "dinh chinh", "lui han"]
+            .iter()
+            .any(|w| plain.contains(w));
+        e.reference = reference(n);
+        e.action = [
+            "dang ky",
+            "nop bai",
+            "dong hoc phi",
+            "nop ho so",
+            "nop bao cao",
+            "nghi hoc",
+            "doi phong",
+            "hoc bu",
+        ]
+        .into_iter()
+        .find(|w| plain.contains(w))
+        .unwrap_or_default()
+        .into();
+        e.text_hash = hash(&plain.split_whitespace().collect::<Vec<_>>().join(" "));
+        proposal_out = proposal(
+            title,
+            body,
+            Local::now().naive_local(),
+            complete,
+            relevant && audience && !targeted && !e.cancelled,
+        );
+        e.due = proposal_out.due.clone();
+        if kind == super::FORUM_EDIT {
+            Delivery::Changed(e.text_hash.clone())
+        } else {
+            Delivery::New
+        }
+    };
+    Some((
+        Member {
+            evidence: e,
+            title: title.to_owned(),
+            aliases: BTreeSet::from([alias(n)]),
+            proposal: proposal_out,
+        },
+        delivery,
+    ))
+}
+
+impl Index {
+    pub(crate) fn changed_news(&self, link: &str, title: &str, body: &str) -> bool {
+        let key = hash(&format!("news\n{link}"));
+        self.groups
+            .values()
+            .find_map(|g| g.members.get(&key))
+            .is_some_and(|m| {
+                !body.is_empty()
+                    && m.evidence.text_hash
+                        != hash(
+                            &normalize(&format!("{title}\n{body}"))
+                                .split_whitespace()
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                        )
+            })
+    }
+
+    // Work on a snapshot. The caller persists it only after the operating system accepts delivery.
+    pub(super) fn prepare(&mut self, p: &Pending) -> Vec<Notice> {
+        let mut out = vec![];
+        let mut rows = vec![];
+        for (list, quiet) in [(&p.notices, false), (&p.silent, true)] {
+            for n in list {
+                if let Some((m, event)) = member(n, &p.details) {
+                    rows.push((m, event, n, quiet))
+                } else if !quiet {
+                    out.push(n.clone());
+                }
+            }
+        }
+        rows.sort_by_cached_key(|(m, _, _, quiet)| (*quiet, m.evidence.target.is_empty(), m.key()));
+        for (m, mut event, n, quiet) in rows {
+            let key = m.key();
+            let old = self
+                .groups
+                .values()
+                .find(|g| g.members.contains_key(&key))
+                .map(|g| (g.version.clone(), g.members[&key].evidence.complete));
+            let id = self.classify(m);
+            let g = self.groups.get_mut(&id).unwrap();
+            if let Some((previous, complete)) = old
+                && g.version != previous
+                && complete
+                && event == Delivery::New
+            {
+                event = Delivery::Changed(g.version.clone());
+            }
+            if select(&g.sent, &event, quiet) {
+                g.sent.insert(event);
+                out.push(n.clone());
+            }
+        }
+        super::newest_first(&mut out);
+        out
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Card {
+    pub group: String,
+    pub version: String,
+    pub sources: Vec<(String, String)>,
+    pub before: String,
+    pub due: String,
+    pub quote: String,
+    pub actions: Vec<(&'static str, String, String)>,
+}
+pub(crate) fn project(index: &Index, raw: &[Notice]) -> Vec<(Notice, Card)> {
+    let mut known = BTreeMap::new();
+    for (id, g) in &index.groups {
+        for m in g.members.values() {
+            for a in &m.aliases {
+                known.insert(a, (id, g));
+            }
+        }
+    }
+    let mut shown = BTreeSet::new();
+    let mut out = vec![];
+    for n in raw {
+        let Some(&(id, g)) = known.get(&alias(n)) else {
+            out.push((n.clone(), Card::default()));
+            continue;
+        };
+        if !shown.insert(id) {
+            continue;
+        }
+        let mut card = Card {
+            group: id.clone(),
+            version: g.version.clone(),
+            before: g.before.clone(),
+            ..Default::default()
+        };
+        for m in g.members.values() {
+            card.sources
+                .push((m.evidence.owner.clone(), m.evidence.object.clone()));
+        }
+        if let Some(m) = g.selected() {
+            card.due = m.evidence.due.clone();
+            card.quote = m.proposal.quote.clone();
+        }
+        out.push((n.clone(), card));
+    }
+    out
+}
+
+#[test]
+fn repeated_notice_is_one_card_across_passes() {
+    let mut index = Index::default();
+    let url = "https://www.fit.hcmus.edu.vn/news/123";
+    let mut p = Pending::default();
+    p.details
+        .news
+        .insert(url.into(), ("Tin mới".into(), true, true, 1));
+    p.queue(
+        (
+            100,
+            "Tin trường".into(),
+            "Đăng ký HK2".into(),
+            url.into(),
+            "".into(),
+        ),
+        false,
+    );
+    p.queue(
+        (
+            101,
+            super::FORUM_NEW.into(),
+            "FIT · Đăng ký HK2".into(),
+            format!("{}/mod/forum/discuss.php?d=552", crate::SITES[0].url),
+            url.into(),
+        ),
+        false,
+    );
+    assert_eq!(index.prepare(&p).len(), 1);
+    assert_eq!(project(&index, &p.notices).len(), 1);
+    assert!(index.prepare(&p).is_empty());
+    assert_eq!(project(&index, &p.notices)[0].1.sources.len(), 2);
+}
