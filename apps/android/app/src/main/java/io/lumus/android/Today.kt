@@ -123,9 +123,9 @@ fun TodayTab(
     val finished = all.filter { it.status == DeadlineStatus.SUBMITTED }
     val ended = ui.lessonsAhead.flatMap { it.lessons }.filter { it.completionKey() in ui.completed }
     val since = now - 86_400
-    val recent = remember(ui.inbox, since) {
+    val recent = remember(ui.inbox, ui.deleting, since) {
         val firstDay = dayOf(since)
-        ui.inbox.items.filter {
+        shownNotices(ui.inbox.items, ui.deleting).filter {
             it.at >= since && it !in ui.inbox.read && it.schoolDate()?.isBefore(firstDay) != true
         }.take(3)
     }
@@ -398,7 +398,7 @@ private fun SectionTitle(text: String, action: String, onAction: () -> Unit) {
     }
 }
 
-private fun roomText(room: String): String = when {
+internal fun roomText(room: String): String = when {
     room.isEmpty() -> ""
     room.startsWith("phòng", ignoreCase = true) || room.equals("Trực tuyến", ignoreCase = true) -> room
     else -> "phòng $room"
@@ -406,7 +406,7 @@ private fun roomText(room: String): String = when {
 
 /** A class as a shaded block in its subject's colour; a cancelled one is struck through on the page. */
 @Composable
-private fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, palette: Map<String, Int>, open: () -> Unit) {
+internal fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, palette: Map<String, Int>, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val change = when {
         l.note == "Đổi phòng" -> "Đã đổi phòng"
@@ -452,7 +452,7 @@ private fun LessonEntry(l: LessonInfo, now: Long, lessons: List<LessonInfo>, pal
 }
 
 @Composable
-private fun DueEntry(
+internal fun DueEntry(
     d: Deadline,
     ui: UiState,
     model: LumusModel,
@@ -496,18 +496,18 @@ private fun DueEntry(
 }
 
 @Composable
-private fun ExamEntry(e: ExamRow, gutter: String, model: LumusModel, time: String = "") {
+internal fun ExamEntry(e: ExamRow, gutter: String, model: LumusModel, time: String = "", open: () -> Unit = { model.openExams() }) {
     GutterRow(gutter = { GutterTime(gutter, MaterialTheme.colorScheme.error) }) {
         WorkRow(
             e.name,
             leadText(if (time.isEmpty()) "Ca thi" else "Ca thi $time", MaterialTheme.colorScheme.error, examDetails(e)),
-            { model.openExams() },
+            open,
         )
     }
 }
 
 @Composable
-private fun EventRow(event: GoogleEvent, gutter: String, model: LumusModel) {
+internal fun EventRow(event: GoogleEvent, gutter: String, model: LumusModel) {
     val context = LocalContext.current
     var edit by remember(event.raw) { mutableStateOf(false) }
     GutterRow(gutter = { GutterTime(gutter, MaterialTheme.colorScheme.onSurface) }) {

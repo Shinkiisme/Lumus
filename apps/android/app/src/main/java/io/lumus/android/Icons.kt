@@ -80,16 +80,3 @@ fun tabIcon(tab: Tab): ImageVector = icon(
         Tab.NEWS -> "news"
     },
 )
-
-/** The desktop's icon for a school news topic. */
-fun topicIcon(topic: String): ImageVector = icon(
-    when {
-        topic.startsWith("Học vụ") -> "book"
-        topic.startsWith("Học phí") -> "wallet"
-        topic.startsWith("Tốt nghiệp") -> "cap"
-        topic.startsWith("Rèn luyện") -> "file"
-        topic.startsWith("Sự kiện") -> "ticket"
-        topic.startsWith("Thực tập") -> "briefcase"
-        else -> "bell"
-    },
-)

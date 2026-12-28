@@ -160,12 +160,6 @@ fun FadingColumn(
 }
 
 @Composable
-fun StatusPill(text: String, colors: PillColors) {
-    Text(text, Modifier.background(colors.fill, CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
-        color = colors.ink, style = MaterialTheme.typography.labelMedium)
-}
-
-@Composable
 fun Muted(text: String, modifier: Modifier = Modifier, small: Boolean = false, maxLines: Int = Int.MAX_VALUE) = Text(
     text,
     modifier,
@@ -268,100 +262,6 @@ fun GroupRow(
         if (chevron) {
             Icon(icon("right"), null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-/** The desktop's rail: a dot on a thin line that joins the rows above and below. */
-@Composable
-private fun Rail(active: Boolean, above: Boolean, below: Boolean, accent: Color?, marker: CalendarKind?) {
-    val line = lumus.hairline
-    val dot = accent ?: if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    Column(Modifier.width(12.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.width(1.dp).weight(1f).background(if (above) line else Color.Transparent))
-        if (marker != null) Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { CalendarMark(marker) } else Box(
-            Modifier.size(12.dp).clip(CircleShape)
-                .background(if (active || accent != null) dot else MaterialTheme.colorScheme.background)
-                .border(2.dp, dot, CircleShape),
-        )
-        Box(Modifier.width(1.dp).weight(1f).background(if (below) line else Color.Transparent))
-    }
-}
-
-/**
- * One timed thing on a day: the time, the rail, then what it is. The next one stands out on the
- * desktop's "next" colour; past or cancelled ones fade.
- */
-@Composable
-fun TimelineRow(
-    time: String,
-    title: String,
-    subtitle: String = "",
-    note: String? = null,
-    remain: String = "",
-    above: String? = null,
-    below: String? = null,
-    active: Boolean = false,
-    faded: Boolean = false,
-    struck: Boolean = false,
-    urgent: Boolean = false,
-    accent: Color? = null,
-    pill: PillColors? = null,
-    first: Boolean = true,
-    last: Boolean = true,
-    onClick: (() -> Unit)? = null,
-    marker: CalendarKind? = null,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (active) nextColor else Color.Transparent)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(start = 4.dp, end = if (trailing != null) 0.dp else 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.widthIn(min = 48.dp), horizontalAlignment = if (leading == null) Alignment.End else Alignment.CenterHorizontally) {
-            above?.let { Muted(it, small = true) }
-            Text(
-                time,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (active) colors.primary else if (faded) colors.onSurfaceVariant else colors.onSurface,
-            )
-            below?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
-            leading?.invoke()
-        }
-        Spacer(Modifier.width(10.dp))
-        Rail(active, !first, !last, accent, marker)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                title,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (faded) colors.onSurfaceVariant else colors.onSurface,
-                textDecoration = if (struck) TextDecoration.LineThrough else null,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle.isNotEmpty()) Muted(subtitle, maxLines = 2)
-            if (!note.isNullOrEmpty()) {
-                Text(
-                    note,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            if (remain.isNotEmpty()) {
-                StatusPill(remain, pill ?: when {
-                    urgent -> lumus.urgent
-                    active -> lumus.active
-                    else -> lumus.pending
-                })
-            }
-        }
-        trailing?.invoke()
     }
 }
 

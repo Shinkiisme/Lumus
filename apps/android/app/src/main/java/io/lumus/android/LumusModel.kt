@@ -168,6 +168,9 @@ data class Scan(
 
 enum class NewsFilter(val label: String) { FOR_YOU("Dành cho bạn"), ALL("Tất cả"), SAVED("Đã lưu") }
 
+/** [done] runs when the offer to go back lapses. */
+class Undo(val text: String, val back: () -> Unit, val done: () -> Unit = {})
+
 data class UiState(
     val screen: Screen = Screen.Home,
     val tab: Tab = Tab.TODAY,
@@ -217,6 +220,10 @@ data class UiState(
     val newsLoading: Boolean = false,
     val newsLoadingMore: Boolean = false,
     val message: String? = null,
+    // Something just removed that can still be brought back.
+    val undo: Undo? = null,
+    // Notices hidden from the inbox but not yet deleted, while Hoàn tác is offered.
+    val deleting: Set<NoticeInfo> = emptySet(),
     // "Thử dữ liệu mẫu": the screens show the core's sample set and nothing is saved, sent or fetched.
     val sample: Boolean = false,
     // The step of the tour being shown, if any.
@@ -374,6 +381,35 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private fun say(text: String) = state.update { it.copy(message = text) }
 
     fun dismissMessage() = state.update { it.copy(message = null) }
+
+    /** Hides something and keeps a way back; an earlier offer is settled first. */
+    fun offerUndo(undo: Undo) {
+        state.value.undo?.done?.invoke()
+        state.update { it.copy(undo = undo) }
+    }
+
+    fun settleUndo(undo: Undo, back: Boolean) {
+        if (state.value.undo !== undo) return
+        state.update { it.copy(undo = null) }
+        if (back) undo.back() else undo.done()
+    }
+
+    /** The notice leaves the list at once and is deleted only when Hoàn tác is no longer offered. */
+    fun deleteNotice(n: NoticeInfo) {
+        if (blocked()) return
+        fun show() = state.update { it.copy(deleting = it.deleting - n) }
+        offerUndo(Undo("Đã xoá thông báo", back = { show() }) {
+            noticeAction(NoticeAction.Delete, n).invokeOnCompletion { show() }
+        })
+        state.update { it.copy(deleting = it.deleting + n) }
+        if (state.value.screen == Screen.Reader(n)) goBack()
+    }
+
+    fun hideNews(link: String) {
+        if (blocked()) return
+        ignore(link)
+        offerUndo(Undo("Đã ẩn tin", back = { ignore(link) }))
+    }
 
     fun notify(text: String) = say(text)
 

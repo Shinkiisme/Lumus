@@ -76,7 +76,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Thiết lập lịch thi",
-        "Bạn xem được lịch thi công khai trên trang Khảo thí HCMUS (và bảng chi tiết trên ctda.hcmus.edu.vn nếu học Chương trình Đề án CNTT) mà không cần đăng nhập. Khi kết nối Courses, Lumus đối chiếu môn và lớp của bạn để tìm ca thi. Portal HCMUS là tuỳ chọn: khi bạn lấy thời khoá biểu từ Portal HCMUS, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố.\n\nChạm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Môn không có thi thì chọn Không thi. Ca vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học cũng được thêm vào đây. Muốn xem lại ca đã ẩn, mở Đã ẩn và chọn Hiện lại.\n\nĐầu danh sách có Kế hoạch năm học: PDF được lưu trên máy sau lần tải thành công.",
+        "Bạn xem được lịch thi công khai trên trang Khảo thí HCMUS (và bảng chi tiết trên ctda.hcmus.edu.vn nếu học Chương trình Đề án CNTT) mà không cần đăng nhập. Khi kết nối Courses, Lumus đối chiếu môn và lớp của bạn để tìm ca thi. Portal HCMUS là tuỳ chọn: khi bạn lấy thời khoá biểu từ Portal HCMUS, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố.\n\nChạm Xem lịch thi gốc để đối chiếu với thông báo của trường. Nếu chưa khớp ca, chọn môn rồi chọn lớp. Môn không có thi thì chọn Không thi. Ca vấn đáp, seminar hay thi riêng giảng viên đăng trên diễn đàn môn học cũng được thêm vào đây. Muốn xem lại ca đã ẩn, mở Đã ẩn và chọn Hiện lại.\n\nNút ba chấm ở góc trên có Xem lịch thi gốc và Kế hoạch năm học: PDF được lưu trên máy sau lần tải thành công.",
         "Mở Lịch thi", { it.showExams() },
     ),
     Topic(

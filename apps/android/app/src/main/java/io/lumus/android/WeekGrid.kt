@@ -19,6 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.TextUnit
+import uniffi.lumus_core.DeadlineStatus
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -56,13 +60,13 @@ internal fun WeekTimetableGrid(
     modifier: Modifier = Modifier,
     choose: (LocalDate) -> Unit,
     open: (CalendarItem) -> Unit,
-) {
+) = CappedFontScale(1.3f) {
     val blocks = remember(days, events) { days.map { events[it].orEmpty().mapNotNull(::blockFor) } }
     val hours = remember(blocks) { computeHourSpan(blocks.flatten()) }
     val lanes = remember(blocks) { blocks.map(::assignLanes) }
     val scale = maxOf(1f, LocalDensity.current.fontScale)
     val gutter = (26.dp * scale).coerceAtMost(34.dp)
-    val header = (54.dp * scale).coerceAtMost(64.dp)
+    val header = (62.dp * scale).coerceAtMost(76.dp)
     val topPad = 6.dp * scale
     val bottomPad = 14.dp * scale
     val hourCount = (hours.last - hours.first).coerceAtLeast(1)
@@ -107,9 +111,6 @@ internal fun WeekTimetableGrid(
                                 .clickable(interactionSource = tapSource, indication = null) { choose(date) }
                                 .drawBehind {
                                     val px = 1.dp.toPx()
-                                    if (index > 0) {
-                                        drawLine(rule, Offset(0f, topPad.toPx()), Offset(0f, (topPad + gridHeight).toPx()), px)
-                                    }
                                     for (hour in hours) {
                                         val y = ((hour - hours.first) * step.toPx()) + topPad.toPx()
                                         drawLine(rule, Offset(0f, y), Offset(size.width, y), px)
@@ -130,7 +131,7 @@ internal fun WeekTimetableGrid(
                             }
                             if (date == today && minute(now) in (hours.first * 60)..(hours.last * 60)) {
                                 val y = step * (minute(now) / 60f - hours.first) + topPad
-                                Box(Modifier.offset(y = y).fillMaxWidth().height(1.5.dp).background(lumus.urgent.ink))
+                                Box(Modifier.offset(y = y).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.primary))
                             }
                         }
                     }
@@ -142,6 +143,7 @@ internal fun WeekTimetableGrid(
 
 @Composable
 private fun WeekDay(date: LocalDate, selected: Boolean, today: Boolean, events: List<CalendarItem>, height: Dp, choose: () -> Unit) {
+    val open = events.count { it.deadline != null && it.deadline.status != DeadlineStatus.SUBMITTED }
     val types = events.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
     val reduced = LocalReducedMotion.current
     val dayInk by animateColorAsState(
@@ -188,12 +190,15 @@ private fun WeekDay(date: LocalDate, selected: Boolean, today: Boolean, events: 
                 color = numInk,
             )
         }
-        Row(Modifier.height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            markers(events).forEach { CalendarMark(it) }
-        }
+        // Deadlines and personal tasks, quietly; classes and exams are blocks below.
+        Text(
+            if (open > 0) "$open bài" else " ",
+            fontSize = 10.sp, lineHeight = 14.sp, color = lumus.secondary, maxLines = 1, softWrap = false,
+        )
     }
 }
 
+/** A class hatched in its subject's colour, an exam flat in pale red; the sheet has the rest. */
 @Composable
 private fun LessonBlock(
     event: CalendarItem, palette: Map<String, Int>, length: Dp, modifier: Modifier, open: () -> Unit,
@@ -202,62 +207,50 @@ private fun LessonBlock(
     val exam = event.exam != null
     val title = event.lesson?.name ?: event.exam?.name ?: return
     val code = remember(title) { abbrevCourseName(title) }
-    val accent = when {
-        off -> lumus.tertiary
-        exam -> lumus.urgent.ink
-        else -> subjectAccent(palette, title, lumus.dark)
-    }
-    val fill = when {
-        off -> lumus.surface
-        exam -> lumus.urgent.fill
-        else -> accent.copy(alpha = if (lumus.dark) 0.16f else 0.11f).compositeOver(lumus.surface)
-    }
+    val shade = lessonColors(subjectAccent(palette, title, false), lumus.dark)
     val ink = when {
         off -> lumus.secondary
         exam -> lumus.urgent.ink
-        else -> lumus.ink
-    }
-    val label = when {
-        off -> "Nghỉ"
-        exam -> "Thi"
-        else -> "Học"
+        else -> shade.name
     }
     val time = clockText(event.at)
-    val shape = MaterialTheme.shapes.extraSmall
     val scale = LocalDensity.current.fontScale
     val interaction = remember { MutableInteractionSource() }
+    val label = if (off) "Nghỉ" else if (exam) "Thi" else "Học"
     Column(
-        modifier.fillMaxWidth().height(length)
+        modifier.fillMaxWidth().height(length).padding(horizontal = 1.dp, vertical = 0.5.dp)
             .pressScale(interaction, 0.96f)
+            .then(
+                when {
+                    off -> Modifier.background(lumus.surface)
+                    exam -> Modifier.clip(RoundedCornerShape(6.dp)).background(lumus.urgent.fill)
+                    else -> Modifier.lessonHatch(shade, corner = 6.dp)
+                },
+            )
             .semantics { contentDescription = "$label, $title, ${dueText(event.at)}" }
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = open)
-            .padding(0.5.dp).clip(shape).background(fill).border(1.dp, accent, shape).padding(horizontal = 2.dp, vertical = 1.dp),
+            .padding(horizontal = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         if (exam && length >= 36.dp * scale) {
-            Text("Thi", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = ink, maxLines = 1, softWrap = false)
+            Text("Thi", fontSize = 11.sp, lineHeight = 14.sp, color = ink, maxLines = 1, softWrap = false)
         }
+        // The abbreviation shrinks to its narrow column instead of being cut.
         Text(
-            if (exam && length < 36.dp * scale) "Thi $code" else code,
-            style = MaterialTheme.typography.labelMedium,
-            fontSize = 11.sp,
-            color = ink,
+            code,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textDecoration = if (off) TextDecoration.LineThrough else null,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = ink, lineHeight = TextUnit.Unspecified,
+                textDecoration = if (off) TextDecoration.LineThrough else null,
+            ),
         )
         if (length >= 44.dp * scale) {
             Text(
-                time,
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Normal,
-                color = if (exam) ink else lumus.secondary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
+                time, fontSize = 10.sp, lineHeight = 14.sp,
+                color = if (exam) ink else lumus.secondary, maxLines = 1, softWrap = false,
             )
         }
     }

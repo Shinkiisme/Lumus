@@ -110,14 +110,7 @@ fun DeadlinesTab(
         LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 96.dp)) {
             val chips = filterChips(status, grouped, personal)
             if (chips.isNotEmpty()) item(key = "chips") {
-                FlowRow(Modifier.padding(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (chip in chips) InputChip(
-                        selected = true,
-                        onClick = { if (chip == BY_COURSE) group(false) else pick(null) },
-                        label = { Text(chip) },
-                        trailingIcon = { Icon(icon("close"), "Bỏ lọc", Modifier.size(16.dp)) },
-                    )
-                }
+                FilterChips(chips) { if (it == BY_COURSE) group(false) else pick(null) }
             }
             if (pendingSignInSites(ui.sites).isNotEmpty() && sections.isNotEmpty()) item(key = "sign-in") {
                 Column(Modifier.padding(horizontal = Edge).padding(bottom = 12.dp)) { SignInLines(ui, model) }

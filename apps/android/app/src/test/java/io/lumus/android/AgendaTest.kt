@@ -13,7 +13,7 @@ import uniffi.lumus_core.DeadlineStatus
 class AgendaTest {
     @Test
     fun noticeLabelsKeepTitlesAndSeparateSites() {
-        assertEquals("Diễn đàn · FIT" to "Seminar, nhóm 2",
+        assertEquals("Diễn đàn, FIT" to "Seminar, nhóm 2",
             noticeHeading("Bài mới trên diễn đàn", "FIT, Seminar, nhóm 2\nMôn học"))
         assertEquals("Nhắc hạn nộp" to "Lab, bài 1",
             noticeHeading("Sắp đến hạn", "Lab, bài 1\nMôn học"))

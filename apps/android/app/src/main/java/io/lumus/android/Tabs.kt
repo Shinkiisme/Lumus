@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -77,6 +79,7 @@ import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.NewsPost
+import uniffi.lumus_core.PersonalTask
 import uniffi.lumus_core.NoticeInfo
 import uniffi.lumus_core.SiteInfo
 import uniffi.lumus_core.examMask
@@ -143,24 +146,6 @@ internal fun deadlinesEmptyText(sites: List<SiteInfo>, hasQueryOrFilter: Boolean
 }
 
 /** One compact group for the Courses sites still signed out, instead of a card each. */
-private fun LazyListScope.signIn(ui: UiState, model: LumusModel) {
-    val out = pendingSignInSites(ui.sites)
-    if (out.isEmpty()) return
-    item(key = "sign-in") {
-        GroupOf(out, Modifier.padding(vertical = 8.dp)) { site ->
-            val connecting = site.key in ui.connectingSites
-            GroupRow(
-                "Courses ${site.name}",
-                sub = if (connecting) "Đang hoàn tất ở nền…" else null,
-                trailing = {
-                    if (connecting) LButton("Đang đồng bộ…", {}, kind = Kind.Quiet, enabled = false)
-                    else LButton("Đăng nhập", { model.startLogin(site) }, kind = Kind.Tint)
-                },
-            )
-        }
-    }
-}
-
 fun openDeadline(model: LumusModel, d: Deadline) {
     if (d.site == PERSONAL) {
         model.editTask(d.id)
@@ -215,60 +200,6 @@ internal fun CompletedTask(d: Deadline, manual: Boolean, model: LumusModel, date
     })
 }
 
-@Composable
-fun DeadlineRow(
-    d: Deadline,
-    model: LumusModel,
-    now: Long,
-    active: Boolean,
-    first: Boolean,
-    last: Boolean,
-    above: String? = null,
-    showCourse: Boolean = true,
-    manual: Boolean = false,
-) {
-    val done = d.status == DeadlineStatus.SUBMITTED
-    if (done) {
-        Column {
-            if (!first) Hairline(start = Gutter)
-            CompletedTask(d, manual, model, above)
-        }
-        return
-    }
-    val remain = remaining(d, now)
-    TimelineRow(
-        time = clockText(d.due),
-        above = above,
-        title = d.title,
-        subtitle = listOfNotNull(d.course.takeIf { showCourse && it.isNotEmpty() }, statusNote(d, LocalClassroom.current).takeUnless { done }).joinToString(", "),
-        note = nightNote(d.due),
-        remain = remain,
-        urgent = d.due <= now,
-        active = active,
-        first = first,
-        last = last,
-        onClick = { openDeadline(model, d) },
-        marker = if (d.site == PERSONAL) CalendarKind.Personal else CalendarKind.Due,
-        leading = { TaskTick(d, model) },
-    )
-}
-
-@Composable
-fun ExamTimeline(e: ExamRow, now: Long, active: Boolean, first: Boolean, last: Boolean, onClick: () -> Unit) {
-    val at = e.at!!
-    TimelineRow(
-        time = clockText(at),
-        title = e.name,
-        subtitle = examDetails(e),
-        remain = "Lịch thi", pill = lumus.urgent, accent = lumus.urgent.ink,
-        active = active,
-        faded = at < now,
-        first = first,
-        last = last,
-        onClick = onClick,
-    )
-}
-
 internal fun noticeHeading(kind: String, body: String): Pair<String, String> {
     val title = body.substringBefore('\n')
     val source = listOf("FIT", "HCMUS", "CTĐA", "CTDA").firstOrNull { title.startsWith("$it, ") || title.startsWith("$it · ") }
@@ -278,42 +209,46 @@ internal fun noticeHeading(kind: String, body: String): Pair<String, String> {
         "Bài diễn đàn đã chỉnh sửa" -> "Diễn đàn · Đã sửa"
         else -> kind
     }
-    return (if (source == null) label else "$label · $source") to
+    return (if (source == null) label else "$label, $source") to
         (if (source == null) title else title.removePrefix("$source · ").removePrefix("$source, "))
 }
 
+/** Notices on screen: those waiting out Hoàn tác are gone, and [kind] narrows to one type. */
+internal fun shownNotices(items: List<NoticeInfo>, deleting: Set<NoticeInfo>, kind: String? = null) =
+    items.filter { it !in deleting && (kind == null || it.kind == kind) }
+
 @Composable
-fun NoticeRow(n: NoticeInfo, unread: Boolean = false, pinned: Boolean = false, group: uniffi.lumus_core.NoticeGroup? = null, onClick: (() -> Unit)?) {
+fun NoticeRow(
+    n: NoticeInfo, unread: Boolean, pinned: Boolean, group: uniffi.lumus_core.NoticeGroup?,
+    menu: List<MenuAction>, onClick: () -> Unit,
+) {
     val (heading, title) = noticeHeading(n.kind, n.body)
-    val (symbol, ink) = when {
-        "diễn đàn" in n.kind -> "message" to lumus.cobalt
-        "hạn" in n.kind || "Hạn" in n.kind -> "clock" to lumus.pending.ink
-        "thi" in n.kind -> "exam" to lumus.urgent.ink
-        n.kind == "Tin trường" -> "news" to lumus.personal
-        "học" in n.kind -> "today" to lumus.cobalt
-        else -> "bell" to lumus.cobalt
-    }
     val date = dayOf(n.at)
-    val stamp = (if (date == LocalDate.now()) "" else shortDate(date) + " · ") + clockText(n.at)
-    Column(
-        Modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = Gutter, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon(symbol), null, Modifier.size(17.dp), tint = ink)
-            Text(heading, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelLarge)
-            if (pinned) Icon(icon("bookmark", filled = true), "Đã ghim", Modifier.size(15.dp), tint = lumus.cobalt)
-            if (unread) Box(Modifier.size(7.dp).background(lumus.cobalt, RoundedCornerShape(50))
-                .semantics { contentDescription = "Chưa đọc" })
-            if (n.schoolDate() == null) Muted(stamp, small = true)
+    val stamp = if (n.schoolDate() != null) null
+    else (if (date == LocalDate.now()) "" else shortDate(date) + " lúc ") + clockText(n.at)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Edge, end = 8.dp)) {
+        Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (unread) Box(
+                    Modifier.padding(top = 7.dp).size(8.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                        .semantics { contentDescription = "Chưa đọc" },
+                )
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                    fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Muted(listOfNotNull("Đã ghim".takeIf { pinned }, heading, stamp, group?.sources?.size?.takeIf { it > 1 }?.let { "$it nguồn" }).joinToString(", "))
+            val detail = n.body.lineSequence().drop(1).firstOrNull()
+            if (!detail.isNullOrBlank()) Muted(detail, maxLines = 2)
+            if (group != null && group.quote.isNotBlank()) Text(
+                if (group.due.isBlank()) "Kiểm tra hạn" else "Hạn ${group.due}",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = lumus.deadline,
+            )
         }
-        Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (group != null && group.sources.size > 1) Muted("${group.sources.size} nguồn", small = true)
-        if (group != null && group.quote.isNotBlank()) Muted(if (group.due.isBlank()) "Kiểm tra hạn" else "Hạn ${group.due}", small = true)
-        val detail = n.body.lineSequence().drop(1).firstOrNull()
-        if (!detail.isNullOrBlank()) Muted(detail, small = true, maxLines = 2)
+        OverflowMenu(menu)
     }
 }
 
@@ -325,97 +260,99 @@ internal fun examDetails(e: ExamRow): String =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
-    val context = LocalContext.current
     val query = searchKey(ui.query.orEmpty())
     val book = remember(ui.exams, query) {
         fun matches(e: ExamRow) = query in searchKey("${e.name} ${e.key} ${examDetails(e)} ${e.options.joinToString(" ") { it.details }}")
         ui.exams?.let { if (query.isEmpty()) it else it.copy(rows = it.rows.filter(::matches), hidden = it.hidden.filter(::matches)) }
     }
     val now = now()
+    val today = dayOf(now)
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val (scheduled, waiting) = remember(book) { book?.rows.orEmpty().partition { it.at != null } }
     var showHidden by rememberSaveable { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = ui.examsLoading, onRefresh = { model.loadExams(true) }, modifier = modifier) {
-        FadingList(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
-            item("plan") {
-                LButton(
-                    if (ui.pdfLoading) "Đang tải PDF…" else "Kế hoạch năm học",
-                    { model.schoolDocument(false) { openFile(context, it, model::notify) } },
-                    kind = Kind.Tint, leading = icon("file"),
-                )
-            }
+        FadingList(Modifier.fillMaxSize().page(), contentPadding = PaddingValues(bottom = 32.dp)) {
+            if (ui.pdfLoading) item("plan") { Note("Đang tải PDF…") }
             if (book == null) {
-                if (ui.examsLoading) item(key = "loading") {
-                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Note("Đang tải lịch thi…")
+                item(key = "loading") {
+                    if (ui.examsLoading) {
+                        Column(Modifier.padding(horizontal = Edge).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Note("Đang tải lịch thi…")
+                        }
+                    } else {
+                        Muted("Chưa có dữ liệu ca thi.", Modifier.padding(Edge))
                     }
                 }
                 return@FadingList
             }
-            if (book.refreshed > 0) item(key = "sync") { Summary(syncText(book.refreshed, now)) }
-            if (book.login) {
-                item(key = "login-note") { Banner("Đăng nhập Courses để lấy lịch thi các môn bạn đang học.") }
-                signIn(ui, model)
+            if (book.refreshed > 0) item(key = "sync") {
+                Muted(syncText(book.refreshed, now), Modifier.padding(horizontal = Edge, vertical = 4.dp), small = true)
+            }
+            if (book.login) item(key = "login") {
+                Column(Modifier.padding(horizontal = Edge, vertical = 8.dp)) {
+                    Text("Đăng nhập Courses để lấy lịch thi các môn bạn đang học.", style = MaterialTheme.typography.bodyMedium)
+                    SignInLines(ui, model) { null }
+                }
             }
             book.status?.let { status ->
                 item(key = "status") {
-                    if (book.retry) Banner(status, "Thử lại", error = true) { model.loadExams(true) }
-                    else Banner(status)
+                    Column(Modifier.padding(horizontal = Edge, vertical = 4.dp)) {
+                        Muted(status)
+                        if (book.retry) TextButton({ model.loadExams(true) }, contentPadding = PaddingValues(vertical = 8.dp)) { Text("Thử lại") }
+                    }
                 }
             }
-            val next = scheduled.firstOrNull { it.at!! > now }
             if (book.rows.isEmpty() && book.hidden.isEmpty() && !ui.examsLoading && (query.isNotEmpty() || book.status == null && !book.login)) {
                 item(key = "empty") { Empty("exam", if (query.isEmpty()) "Không có lịch thi sắp tới." else "Không tìm thấy kết quả.") }
             }
             itemsIndexed(scheduled, key = { _, e -> e.key }) { i, e ->
+                val at = e.at!!
+                val date = dayOf(at)
+                val before = scheduled.getOrNull(i - 1)?.at?.let(::dayOf)
                 val open = editing == e.key
+                val past = at < now
                 val reduced = LocalReducedMotion.current
-                val rotation by animateFloatAsState(
-                    targetValue = if (open) 180f else 0f,
-                    animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
-                    label = "examChevron",
-                )
+                val red = if (past) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                 Column(Modifier.animateItem()) {
-                    TimelineRow(
-                        time = clockText(e.at!!),
-                        above = shortDate(dayOf(e.at!!)),
-                        title = e.name,
-                        subtitle = examDetails(e),
-                        remain = countdown(e.at!!, now), pill = lumus.urgent, accent = lumus.urgent.ink,
-                        active = e == next,
-                        faded = e.at!! < now,
-                        first = i == 0,
-                        last = i == scheduled.lastIndex && !open,
-                        onClick = { editing = if (open) null else e.key },
-                        trailing = {
-                            Icon(
-                                icon("down"), if (open) "Thu gọn" else "Đổi ca thi",
-                                Modifier.padding(end = 12.dp).size(18.dp).rotate(rotation),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    if (date != before) Hairline(Modifier.padding(horizontal = Edge)) else ContentHairline()
+                    GutterRow(
+                        gutter = {
+                            if (date != before) {
+                                Column(Modifier.padding(top = 12.dp)) {
+                                    Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleLarge, color = red)
+                                    Muted(shortWeekday(date), small = true)
+                                    monthNote(date, before ?: today)?.let { Muted(it, small = true) }
+                                }
+                            }
                         },
-                    )
+                    ) {
+                        WorkRow(
+                            e.name,
+                            leadText(clockText(at), red, listOf(examDetails(e), countdown(at, now).lowercase()).filter(String::isNotEmpty).joinToString(", ")),
+                            { editing = if (open) null else e.key },
+                            faded = past,
+                            tick = { ExpandMark(open, "Đổi ca thi") },
+                        )
+                    }
                     AnimatedVisibility(
                         visible = open,
                         enter = expandSectionEnter(reduced),
                         exit = shrinkSectionExit(reduced),
                     ) {
-                        Group(Modifier.padding(top = 4.dp, bottom = 8.dp)) { ExamEditor(e, model) { editing = null } }
+                        ExamEditor(e, model) { editing = null }
                     }
                 }
             }
             if (waiting.isNotEmpty()) {
-                item(key = "waiting-h") { SectionHeader("Chưa xếp ca") }
+                item(key = "waiting-h") {
+                    Hairline(Modifier.padding(horizontal = Edge))
+                    FlatHeading("Chưa xếp ca")
+                }
                 item(key = "waiting") {
                     val reduced = LocalReducedMotion.current
-                    GroupOf(waiting) { e ->
+                    Flat(waiting) { e ->
                         val open = editing == e.key
-                        val rotation by animateFloatAsState(
-                            targetValue = if (open) 180f else 0f,
-                            animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
-                            label = "waitingExamChevron",
-                        )
                         GroupRow(
                             e.name,
                             when {
@@ -424,13 +361,7 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                                 else -> "${e.kind}, ${e.options.size} ca"
                             },
                             onClick = { editing = if (open) null else e.key },
-                        ) {
-                            Icon(
-                                icon("down"), if (open) "Thu gọn" else "Chọn ca thi",
-                                Modifier.padding(end = 12.dp).size(18.dp).rotate(rotation),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        ) { ExpandMark(open, "Chọn ca thi") }
                         AnimatedVisibility(
                             visible = open,
                             enter = expandSectionEnter(reduced),
@@ -443,38 +374,40 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (book.hidden.isNotEmpty()) {
                 item(key = "hidden-h") {
-                    val reduced = LocalReducedMotion.current
-                    val rotation by animateFloatAsState(
-                        targetValue = if (showHidden) 180f else 0f,
-                        animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
-                        label = "hiddenExamsChevron",
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 16.dp).clip(MaterialTheme.shapes.medium)
-                            .clickable { showHidden = !showHidden }.heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Đã ẩn", style = MaterialTheme.typography.titleMedium)
-                        Muted("${book.hidden.size} môn", Modifier.padding(start = 8.dp).weight(1f), small = true)
-                        Icon(
-                            icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp).rotate(rotation),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Hairline(Modifier.padding(horizontal = Edge))
+                    GroupRow(
+                        "Đã ẩn",
+                        "${book.hidden.size} môn",
+                        onClick = { showHidden = !showHidden },
+                        titleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) { ExpandMark(showHidden, null) }
                 }
                 if (showHidden) item(key = "hidden") {
-                    GroupOf(book.hidden, Modifier.animateItem()) { e ->
-                        GroupRow(e.name, e.kind, trailing = { LButton("Hiện lại", { model.restoreExam(e.key) }, kind = Kind.Quiet) })
+                    Column(Modifier.animateItem()) {
+                        Flat(book.hidden) { e ->
+                            GroupRow(e.name, e.kind, trailing = { TextButton({ model.restoreExam(e.key) }) { Text("Hiện lại") } })
+                        }
                     }
                 }
             }
-            item(key = "source") {
-                LButton(
-                    "Xem lịch thi gốc", { openLink(context, book.source) }, Modifier.padding(top = 16.dp),
-                    kind = Kind.Tint, leading = icon("open"),
-                )
-            }
         }
+    }
+}
+
+/** The arrow of a row that opens in place. */
+@Composable
+private fun ExpandMark(open: Boolean, label: String?) {
+    val reduced = LocalReducedMotion.current
+    val rotation by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = tween(motionDuration(Motion.MediumMs, reduced)),
+        label = "expandMark",
+    )
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Icon(
+            icon("down"), if (open) "Thu gọn" else label, Modifier.size(18.dp).rotate(rotation),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -562,8 +495,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
         }.filter { ui.newsTopic == null || it.topic == ui.newsTopic }
         // The newest post meant for the student stands out, as on the desktop.
     }
-    val featured = remember(posts) { posts.indexOfFirst { it.hidden == null } }
-    val side = Modifier.padding(horizontal = Gutter)
+    val side = Modifier.padding(horizontal = Edge)
     val listState = rememberLazyListState()
     LaunchedEffect(
         listState,
@@ -595,38 +527,22 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
     }
     PullToRefreshBox(isRefreshing = ui.newsLoading && book != null, onRefresh = { model.loadNews(true) }, modifier = modifier) {
-        FadingList(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
+        FadingList(Modifier.fillMaxSize().page(), state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
             item(key = "search") {
                 var topicsOpen by remember { mutableStateOf(false) }
-                Column(side.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(start = Edge, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { SearchField(ui.newsQuery, model::searchNews, "Tìm tin trường") }
                         if (!book?.topics.isNullOrEmpty() || ui.newsTopic != null) {
-                            FilledTonalIconButton(
-                                onClick = { topicsOpen = true },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = if (ui.newsTopic != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = if (ui.newsTopic != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            ) {
-                                Icon(icon("filter"), "Lọc theo chủ đề")
+                            IconButton({ topicsOpen = true }) {
+                                Icon(icon("filter"), "Lọc", tint = if (ui.newsTopic != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
-                    Segmented(NewsFilter.entries.map { it.label }, ui.newsFilter.ordinal, { model.filterNews(NewsFilter.entries[it]) })
-                    ui.newsTopic?.let { topic ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .padding(start = 12.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(topic, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                            IconButton(onClick = { model.topicNews(null) }) { Icon(icon("close"), "Bỏ lọc chủ đề") }
-                        }
-                    }
+                    Segmented(NewsFilter.entries.map { it.label }, ui.newsFilter.ordinal, { model.filterNews(NewsFilter.entries[it]) }, side)
+                    ui.newsTopic?.let { topic -> FilterChips(listOf(topic)) { model.topicNews(null) } }
                 }
-                if (topicsOpen) ChoiceSheet("Chủ đề", { topicsOpen = false }) {
+                if (topicsOpen) ChoiceSheet("Lọc", { topicsOpen = false }) {
                     item("all") { ChoiceRow("Tất cả chủ đề", ui.newsTopic == null) { model.topicNews(null); topicsOpen = false } }
                     items(book?.topics.orEmpty(), key = { "topic-$it" }) { topic ->
                         ChoiceRow(topic, ui.newsTopic == topic) { model.topicNews(topic); topicsOpen = false }
@@ -657,9 +573,9 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             items(posts.size, key = { "p-" + posts[it].link }) { i ->
                 Column(Modifier.animateItem()) {
-                    // Hairlines part the rows, except around the highlighted one.
-                    if (i > 0 && i != featured && i - 1 != featured) Hairline(Modifier.padding(start = 76.dp, end = Gutter))
-                    NewsRow(posts[i], i == featured, ui.newsTopic == null, model) { openLink(context, posts[i].link) }
+                    Hairline(Modifier.padding(horizontal = Edge))
+                    val post = posts[i]
+                    NewsRow(post, knownDue(post.link, ui.personal), ui.newsTopic == null, model) { openLink(context, post.link) }
                 }
             }
             if (ui.newsFilter != NewsFilter.SAVED && book != null) {
@@ -698,92 +614,47 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
 }
 
+/** A post's deadline is known only once the student has set a reminder for it. */
+internal fun knownDue(link: String, personal: List<PersonalTask>): Long? =
+    personal.filter { !it.done && it.source == link }.mapNotNull { parseDue(it.due) }.minOrNull()
+
 @Composable
-private fun NewsRow(post: NewsPost, featured: Boolean, showTopic: Boolean, model: LumusModel, onOpen: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun NewsRow(post: NewsPost, due: Long?, showTopic: Boolean, model: LumusModel, onOpen: () -> Unit) {
     val date = dayOf(post.day)
     val colors = MaterialTheme.colorScheme
-    val accent = if (featured) colors.primary else colors.onSurfaceVariant
     Row(
-        Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .background(if (featured) nextColor else Color.Transparent)
-            .clickable(onClick = onOpen)
-            .padding(start = 8.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = Edge, end = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.widthIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "%02d".format(date.dayOfMonth),
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                fontWeight = if (featured) FontWeight.SemiBold else FontWeight.Normal,
-                color = accent,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Text(
-                if (date.year == LocalDate.now().year) "Thg ${date.monthValue}" else "%02d/%02d".format(date.monthValue, date.year % 100),
-                style = MaterialTheme.typography.bodySmall,
-                color = accent,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Muted(shortDate(date) + if (date.year == LocalDate.now().year) "" else ", ${date.year}", small = true)
             Text(
                 post.title,
-                fontWeight = if (featured) FontWeight.SemiBold else FontWeight.Normal,
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                fontWeight = FontWeight.SemiBold,
                 color = if (post.hidden != null) colors.onSurfaceVariant else colors.onSurface,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            val why = post.hidden ?: post.reason
-            if (showTopic || why != null || post.saved) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (showTopic) Icon(topicIcon(post.topic), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
-                    val caption = if (showTopic) post.topic + (why?.let { " ($it)" } ?: "") else why
-                    if (caption != null) Muted(caption, Modifier.weight(1f, fill = false), small = true, maxLines = 2)
-                    if (post.saved) Icon(icon("bookmark", filled = true), "Đã lưu", Modifier.size(14.dp), tint = colors.primary)
-                }
-            }
+            val about = listOfNotNull(post.topic.takeIf { showTopic && it.isNotEmpty() }, post.hidden ?: post.reason, "Đã lưu".takeIf { post.saved })
+            if (about.isNotEmpty()) Muted(about.joinToString(", "))
+            if (due != null) Text("Hạn ${dueText(due)}", style = MaterialTheme.typography.bodyMedium, color = lumus.deadline, fontWeight = FontWeight.SemiBold)
         }
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(icon("more"), "Tuỳ chọn", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Nhắc tôi") },
-                    leadingIcon = { Icon(icon("clock"), null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; model.remind(post.link) },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (post.saved) "Bỏ lưu" else "Lưu tin") },
-                    leadingIcon = { Icon(icon("bookmark", filled = post.saved), null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; model.bookmark(post.link) },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (post.ignored) "Quan tâm lại" else "Không quan tâm") },
-                    leadingIcon = { Icon(icon(if (post.ignored) "bell" else "eye-off"), null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; model.ignore(post.link) },
-                )
-            }
-        }
+        OverflowMenu(
+            listOf(
+                MenuAction(if (post.saved) "Bỏ lưu" else "Lưu tin", "bookmark") { model.bookmark(post.link) },
+                MenuAction("Nhắc tôi", "clock") { model.remind(post.link) },
+                if (post.ignored) MenuAction("Quan tâm lại", "bell") { model.ignore(post.link) }
+                else MenuAction("Không quan tâm", "eye-off") { model.hideNews(post.link) },
+            ),
+        )
     }
 }
 
-@Composable
-fun StatusLabel(d: Deadline, classroom: ClassroomData) {
-    val pill = when (d.status) {
-        DeadlineStatus.SUBMITTED -> lumus.submitted
-        DeadlineStatus.UNKNOWN -> lumus.urgent
-        else -> lumus.pending
-    }
-    val text = when {
-        d.site == PERSONAL -> if (d.status == DeadlineStatus.SUBMITTED) "Đã xong" else "Việc cá nhân"
-        d.site == CLASSROOM -> classroom.status[d.id] ?: statusText(d.status)
-        d.quiz -> "Bài kiểm tra, " + statusText(d.status)
-        else -> statusText(d.status)
-    }
-    StatusPill(text, pill)
+/** Where a deadline stands, in words. */
+internal fun statusLine(d: Deadline, classroom: ClassroomData): String = when {
+    d.site == PERSONAL -> if (d.status == DeadlineStatus.SUBMITTED) "Đã xong" else "Việc cá nhân"
+    d.site == CLASSROOM -> classroom.status[d.id] ?: statusText(d.status)
+    d.quiz -> "Bài kiểm tra, " + statusText(d.status)
+    else -> statusText(d.status).replaceFirstChar(Char::uppercaseChar)
 }

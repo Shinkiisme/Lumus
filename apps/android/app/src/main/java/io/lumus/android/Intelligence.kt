@@ -59,13 +59,14 @@ internal fun Requirements(d: Deadline, sample: Boolean, review: SubmitReview? = 
                 val extra = if (sample) emptyList() else attachedRequirements(d.site, d.id)
                 val text = (extra + d.description).joinToString("\n")
                 (review?.checklist(text) ?: checkRequirements(text, emptyList())).map { line ->
-                    if (extra.any { line.contains(it) }) "Từ Quét • $line" else line
+                    if (extra.any { line.contains(it) }) "Từ Quét: $line" else line
                 }
             }.getOrDefault(emptyList())
         }
     }
-    if (rows.isNotEmpty()) Group {
-        Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (rows.isNotEmpty()) Column {
+        Hairline()
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Kiểm tra bài nộp", style = MaterialTheme.typography.titleMedium)
             rows.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Muted("Hãy đối chiếu với yêu cầu gốc trước khi nộp.", small = true)
