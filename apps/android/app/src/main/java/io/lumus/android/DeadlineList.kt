@@ -128,6 +128,7 @@ fun DeadlinesTab(
             item(key = "header") {
                 header { HeaderAction("filter", "Lọc", dot = status != null || grouped) { filtering = true } }
             }
+            ui.correction?.let { item("correction") { AfterCorrection(it, model) } }
             val chips = filterChips(status, grouped, personal)
             if (chips.isNotEmpty()) item(key = "chips") {
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge)) {

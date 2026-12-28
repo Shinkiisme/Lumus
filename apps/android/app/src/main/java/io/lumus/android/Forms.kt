@@ -172,6 +172,10 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                                 color = if (h.expired) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             )
                             Muted(h.quote)
+                            // Attachment text stays on this device.
+                            val quote = h.quote.takeIf { h.source == null && h.sourceLink == null }.orEmpty()
+                            InlineReport(Correction(uniffi.lumus_core.AiPlace.DEADLINE, "${start.source}:${h.date}:${h.time}",
+                                "${start.title}\n${h.date} ${h.time}\n$quote", "đề xuất", start.source))
                             h.source?.let { name ->
                                 val link = h.sourceLink
                                 if (link == null) Muted(name, small = true)
@@ -235,6 +239,10 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                 placeholder = "Thêm ghi chú",
                 minLines = 3,
             )
+            if (reminder == null) start.correction(ui)?.let { report ->
+                report.content.substringAfterLast('\n').takeIf { it.isNotBlank() && it != task.note && it != task.due }?.let { Muted(it) }
+                InlineReport(report)
+            }
             if (task.id != 0uL) {
                 Group {
                     Row(

@@ -1,6 +1,11 @@
 package io.lumus.android
 
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -41,6 +46,21 @@ internal fun alertModeOf(settings: AlertSettings): AlertMode? =
     remember(settings) { AlertMode.entries.firstOrNull { sameAlerts(settings, alertPreset(settings, it)) } }
 
 @Composable
+internal fun Setting(iconName: String, title: String, value: String?, onClick: () -> Unit) {
+    val stacked = LocalDensity.current.fontScale > 1.1f || (value?.length ?: 0) + title.length > 32
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 58.dp)
+        .padding(horizontal = Edge, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon(iconName), null, Modifier.size(23.dp))
+        Column(Modifier.weight(1f).padding(start = 16.dp, end = 6.dp)) {
+            Text(title, style = lumusStyle(16.5f, 1.4f, -.014f, FontWeight.Medium))
+            if (stacked && value != null) Muted(value)
+        }
+        if (!stacked && value != null) Muted(value)
+        Icon(icon("right"), null, Modifier.padding(start = 10.dp).size(18.dp), tint = lumus.ink3)
+    }
+}
+
+@Composable
 fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val faculty = ui.faculties.firstOrNull { it.key == ui.studies?.faculty }
     val program = faculty?.let { f -> programsOf(f).firstOrNull { it.key == ui.studies?.program } }
@@ -55,43 +75,44 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
 
     FadingColumn(modifier.page(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        ScreenHeader("Cài đặt")
+        Spacer(Modifier.height(14.dp))
         if (!ui.sample) UpdateNotice()
+        SectionLine("Tài khoản")
+        SyncSettingsSection(ui, model) {
+            Setting("cap", "Khoa", listOfNotNull(faculty?.name ?: "Chưa chọn khoa", major, program?.name).joinToString(", ")) {
+                model.go(Screen.Setup)
+            }
 
-        FlatHeading("Nguồn dữ liệu")
-        SyncSettingsSection(ui, model)
+            Spacer(Modifier.height(18.dp))
+            SectionLine("Nhắc nhở")
+            val settings = ui.alerts
+            fun before(flag: String, times: List<Long>?): String? = when {
+                settings == null -> null
+                !settings.flags.containsAll(listOf("Enabled", if (flag == "Task") "Deadline" else "Exams", "Due$flag")) || times.isNullOrEmpty() -> "Đang tắt"
+                else -> times.sorted().joinToString(", ") { "$it giờ" }
+            }
+            Setting("bell", "Nhắc trước khi nộp", before("Task", settings?.taskHours)) { model.go(Screen.Alerts) }
+            Setting("today", "Nhắc trước giờ thi", before("Exam", settings?.examHours)) { model.go(Screen.Alerts) }
+            val quiet = settings?.let {
+                if ("Quiet" in it.flags) "%02d:00 đến %02d:00".format(it.quietStart.toInt(), it.quietEnd.toInt()) else "Đang tắt"
+            }
+            Setting("clock", "Giờ yên lặng", quiet) { model.go(Screen.Alerts) }
 
-        FlatHeading("Của bạn")
-        Rows(
-            {
-                GroupRow(
-                    "Hồ sơ học tập",
-                    listOfNotNull(faculty?.name ?: "Chưa chọn khoa", major, program?.name).joinToString(", "),
-                    onClick = { model.go(Screen.Setup) }, leading = { Icon(icon("cap"), null) }, chevron = true,
-                )
-            },
-            {
-                GroupRow(
-                    "Thông báo", alerts,
-                    onClick = { model.go(Screen.Alerts) }, leading = { Icon(icon("bell"), null) }, chevron = true,
-                )
-            },
-            {
-                GroupRow("Giao diện", app.themeMode.label, onClick = { themeOpen = true }, leading = { Icon(icon("moon"), null) }, chevron = true)
-            },
-            {
-                GroupRow("Đóm", "Chú đom đóm đứng trên vạch thời gian", onClick = { app.showDom(!app.dom) }, switchState = app.dom) {
+            Spacer(Modifier.height(18.dp))
+            SectionLine("Giao diện")
+            Setting("moon", "Nền tối", app.themeMode.label) { themeOpen = true }
+            Box(Modifier.flatInset()) {
+                GroupRow("Đóm", "Chú đom đóm đứng trên vạch thời gian", onClick = { app.showDom(!app.dom) },
+                    leading = { Icon(icon("dom"), null) }, switchState = app.dom) {
                     androidx.compose.material3.Switch(app.dom, null)
                 }
-            },
-            {
-                GroupRow(
-                    "Cỡ chữ", "${app.textScale.label} (${app.textScale.detail})",
-                    onClick = { scaleOpen = true }, leading = { Icon(icon("type"), null) }, chevron = true,
-                )
-            },
-        )
-
-        FlatHeading("Khác")
+            }
+            Setting("eye", "Cỡ chữ", app.textScale.label) { scaleOpen = true }
+            Spacer(Modifier.height(18.dp))
+            SectionLine("Khác")
+            Setting("bell", "Thông báo", alerts) { model.go(Screen.Alerts) }
+        }
         Rows(
             *listOfNotNull<@Composable () -> Unit>(
                 {

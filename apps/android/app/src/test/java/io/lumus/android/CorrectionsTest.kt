@@ -1,0 +1,49 @@
+package io.lumus.android
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import uniffi.lumus_core.AiPlace
+
+class CorrectionsTest {
+    @Test fun onlyPublicNewsCanSupplyTheLink() {
+        val news = "https://www.fit.hcmus.edu.vn/tin/123"
+        assertEquals(news, publicPost(news))
+        for (url in listOf("https://courses.hcmus.edu.vn/mod/1", "https://new-portal4.hcmus.edu.vn/user",
+            "https://classroom.google.com/a", "https://google.com/x", "https://fit.hcmus.edu.vn@elsewhere.org/a",
+            "$news?token=abc", "$news#session", "https://fit.hcmus.edu.vn/%74oken/123")) assertEquals("", publicPost(url))
+    }
+
+    @Test fun credentialsAreNotPartOfNotesOrQuotes() {
+        assertEquals("Lab … … …", reportText("Lab token=secret password: example Bearer sample"))
+        assertEquals("Hạn 17:00, phòng F206", reportText("Hạn 17:00, phòng F206"))
+    }
+
+    @Test fun previewIsLocalAndRetryKeepsTheReason() = runBlocking {
+        val calls = mutableListOf<String>()
+        val sender: suspend (FeedbackKind, String, String, String) -> Boolean = { kind, text, contact, version ->
+            assertEquals(FeedbackKind.Bug, kind)
+            assertEquals("", contact)
+            calls.add(feedbackBody(kind, text, contact, version, "Android"))
+            calls.size > 1
+        }
+        val item = Correction(AiPlace.DEADLINE, "a", "optional", "đề xuất", "https://courses.hcmus.edu.vn/private")
+        val draft = ReportDraft()
+        draft.code = "time"
+        fun preview() = draft.body(item) { _, reason, _, link, _, content -> "$reason$link$content" }!!
+        assertEquals("time", preview())
+        draft.attach = true
+        assertEquals("timeoptional", preview())
+        assertTrue(calls.isEmpty())
+        draft.send(preview(), true, "1", sender)
+        assertTrue(calls.isEmpty())
+        draft.send(preview(), false, "1", sender)
+        assertTrue(draft.failed)
+        assertEquals("time", draft.code)
+        assertTrue(draft.attach)
+        repeat(2) { draft.send(preview(), false, "1", sender) }
+        assertTrue(draft.sent)
+        assertEquals(2, calls.size)
+        assertEquals(calls.first(), calls.last())
+    }
+}

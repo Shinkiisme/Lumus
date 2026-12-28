@@ -47,7 +47,8 @@ fun calendarEvents(ui: UiState): Map<LocalDate, List<CalendarItem>> {
         }
         for (day in ui.week) for (l in day.lessons) add(CalendarItem(l.start, CalendarKind.Class, l.name, lesson = l))
         for (e in ui.exams?.rows.orEmpty()) e.at?.let { add(CalendarItem(it, CalendarKind.Exam, e.key, exam = e)) }
-        for (d in ui.agenda?.items.orEmpty() + ui.personal.mapNotNull(::asDeadline)) {
+        for (item in ui.agenda?.items.orEmpty() + ui.personal.mapNotNull(::asDeadline)) {
+            val d = if (item.completionKey() in ui.completed) item.copy(status = DeadlineStatus.SUBMITTED) else item
             add(CalendarItem(d.due, if (d.site == PERSONAL) CalendarKind.Personal else CalendarKind.Due, d.site + d.id, deadline = d))
         }
     }

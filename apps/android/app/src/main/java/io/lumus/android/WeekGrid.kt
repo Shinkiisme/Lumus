@@ -1,41 +1,22 @@
 package io.lumus.android
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.TextUnit
-import uniffi.lumus_core.DeadlineStatus
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -52,219 +33,106 @@ private fun blockFor(event: CalendarItem): TimetableBlock? {
 
 @Composable
 internal fun WeekTimetableGrid(
-    days: List<LocalDate>,
-    selected: LocalDate,
-    events: Map<LocalDate, List<CalendarItem>>,
-    palette: Map<String, Int>,
-    now: Long,
-    modifier: Modifier = Modifier,
-    choose: (LocalDate) -> Unit,
-    open: (CalendarItem) -> Unit,
-) = CappedFontScale(1.3f) {
-    val blocks = remember(days, events) { days.map { events[it].orEmpty().mapNotNull(::blockFor) } }
-    val hours = remember(blocks) { computeHourSpan(blocks.flatten()) }
-    val slots = remember(blocks) { blocks.map(::layoutDay) }
-    val scale = maxOf(1f, LocalDensity.current.fontScale)
-    val gutter = (26.dp * scale).coerceAtMost(34.dp)
-    val header = (62.dp * scale).coerceAtMost(76.dp)
-    val topPad = 6.dp * scale
-    val bottomPad = 14.dp * scale
-    val hourCount = (hours.last - hours.first).coerceAtLeast(1)
+    days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>,
+    palette: Map<String, Int>, now: Long, twoCampuses: Boolean,
+    choose: (LocalDate) -> Unit, open: (CalendarItem) -> Unit, more: () -> Unit,
+) = Column {
     val today = dayOf(now)
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val step = if (constraints.hasBoundedHeight) {
-            computeHourStepDp((maxHeight - header - topPad - bottomPad).value, hourCount).dp
-        } else {
-            36.dp * scale
-        }
-        val gridHeight = step * hourCount
-        Row(Modifier.fillMaxWidth()) {
-            Box(Modifier.width(gutter).height(header + topPad + gridHeight + bottomPad)) {
-                for (hour in hours) {
-                    val y = (header + topPad + step * (hour - hours.first) - 7.dp * scale).coerceAtLeast(header - 2.dp)
-                    Text(
-                        hour.toString().padStart(2, '0'),
-                        Modifier.align(Alignment.TopCenter).offset(y = y),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        color = lumus.secondary,
-                    )
+    CappedFontScale(1.3f) {
+        Row(Modifier.padding(horizontal = 14.dp)) {
+            for (date in days) {
+                val on = date == selected
+                val rows = events[date].orEmpty()
+                val kinds = rows.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
+                val label = if (date.dayOfWeek.value == 7) "CN" else "T${date.dayOfWeek.value + 1}"
+                Column(
+                    Modifier.weight(1f).selectable(on) { choose(date) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Muted(label, small = true)
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        Modifier.size(40.dp).then(if (on) Modifier.background(lumus.blue, CircleShape) else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(date.dayOfMonth.toString(), Modifier.clearAndSetSemantics {
+                            contentDescription = calendarDayDescription(date, rows.size, kinds, date == today)
+                        }, color = if (on) lumus.onBlue else lumus.ink, style = lumusStyle(18f, 1.2f, -0.02f, FontWeight.SemiBold))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.size(5.dp).then(if (!on && kinds.isNotEmpty()) Modifier.background(lumus.ink3, CircleShape) else Modifier))
                 }
             }
-            Row(Modifier.weight(1f)) {
-                days.forEachIndexed { index, date ->
-                    val on = date == selected
-                    val rule = lumus.divider
-                    val tapSource = remember { MutableInteractionSource() }
+        }
+    }
+    val blocks = remember(events, selected) { events[selected].orEmpty().mapNotNull(::blockFor) }
+    if (blocks.isEmpty()) return@Column
+    val slots = remember(blocks) { layoutDay(blocks) }
+    val first = blocks.minOf { it.startMinute }
+    val last = blocks.maxOf { it.endMinute }
+    val current = minute(now).takeIf { today == selected && it in first - 60..last }
+    val start = minOf(first, current ?: first) - 18
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val step = 56.dp * scale
+    val gutter = 62.dp * scale.coerceAtMost(1.5f)
+    fun y(m: Int) = step * ((m - start) / 60f)
+    val lead = blocks.firstOrNull { it.endMinute > minute(now) && selected == today && it.event.lesson?.off == false }
+    BoxWithConstraints(Modifier.padding(horizontal = Edge).padding(top = 16.dp).fillMaxWidth().height(y(last))) {
+        for (slot in slots) {
+            val event = slot.event
+            val w = (maxWidth - gutter) / slot.lanes
+            val h = (y(slot.endMinute) - y(slot.startMinute) - 4.dp).coerceAtLeast(24.dp)
+            val place = Modifier.offset(gutter + w * slot.lane, y(slot.startMinute)).width(w - if (slot.lanes > 1) 3.dp else 0.dp).height(h)
+            if (event == null) {
+                Box(place.clickable(onClickLabel = "Xem lịch ngày", onClick = more), contentAlignment = Alignment.Center) {
+                    Text("+${slot.hidden}", color = lumus.blue)
+                }
+                continue
+            }
+            if (slot.lane == 0) Text(clockText(event.at), Modifier.offset(y = y(slot.startMinute)), color = lumus.ink2, style = lumusStyle(14f, 1.4f, -0.006f))
+            val lesson = event.lesson
+            val title = lesson?.name ?: event.exam!!.name
+            val (room, campus) = splitRoom(lesson?.room ?: event.exam!!.place)
+            val kind = when {
+                lesson?.off == true || selected < today || selected == today && slot.endMinute <= minute(now) -> BlockKind.Finished
+                event.exam != null -> BlockKind.Exam
+                event == lead?.event -> BlockKind.Next
+                else -> BlockKind.Normal
+            }
+            val compact = h < 108.dp * scale
+            val narrow = w < 210.dp
+            val name = when {
+                event.exam != null -> "Thi $title"
+                lesson?.off == true -> "Nghỉ $title"
+                else -> title
+            }
+            val until = lesson?.let { "đến ${clockText(it.end)}" }.orEmpty()
+            val details = listOfNotNull(until.ifBlank { null }, campus?.takeIf { twoCampuses }, lesson?.note?.ifBlank { null }).joinToString(", ")
+            CourseBlock(subjectIndex(palette, title), kind, 16.dp, if (narrow) Hatch(.6f, .66f) else Hatch(.47f, .74f),
+                place, { open(event) }) {
+                Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) 10.dp else 17.dp, vertical = if (compact) 7.dp else 11.dp),
+                    verticalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        WeekDay(date, on, date == today, events[date].orEmpty(), header) { choose(date) }
-                        Box(
-                            Modifier.fillMaxWidth().height(topPad + gridHeight + bottomPad)
-                                .clickable(interactionSource = tapSource, indication = null) { choose(date) }
-                                .drawBehind {
-                                    val px = 1.dp.toPx()
-                                    for (hour in hours) {
-                                        val y = ((hour - hours.first) * step.toPx()) + topPad.toPx()
-                                        drawLine(rule, Offset(0f, y), Offset(size.width, y), px)
-                                    }
-                                },
-                        ) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().height(topPad + gridHeight + bottomPad)) {
-                                for (slot in slots[index]) {
-                                    val width = maxWidth / slot.lanes
-                                    val y = step * (slot.startMinute / 60f - hours.first) + topPad
-                                    val rawLen = step * ((slot.endMinute - slot.startMinute) / 60f)
-                                    val length = rawLen.coerceIn(18.dp, (topPad + gridHeight - y + bottomPad).coerceAtLeast(18.dp))
-                                    val place = Modifier.offset(x = width * slot.lane, y = y).width(width)
-                                    val event = slot.event
-                                    if (event != null) LessonBlock(event, palette, length, place) { open(event) }
-                                    else MoreBlock(slot.hidden, length, place) { choose(date) }
-                                }
-                            }
-                            if (date == today && minute(now) in (hours.first * 60)..(hours.last * 60)) {
-                                val y = step * (minute(now) / 60f - hours.first) + topPad
-                                Box(Modifier.offset(y = y).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.primary))
-                            }
-                        }
+                        Text(wide(name, -.024f), style = lumusStyle(17.5f, 1.24f, -.024f, FontWeight.SemiBold),
+                            maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                        if (!compact && details.isNotEmpty()) Text(details.replaceFirstChar(Char::uppercaseChar), Modifier.alpha(.86f),
+                            style = lumusStyle(14.5f, 1.45f, -.008f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        if (room.isNotEmpty()) Text(room, style = lumusStyle(25f, 1.2f, -.035f, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (compact && details.isNotEmpty()) Text(details, Modifier.alpha(.86f), style = lumusStyle(14.5f, 1.45f, -.008f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun WeekDay(date: LocalDate, selected: Boolean, today: Boolean, events: List<CalendarItem>, height: Dp, choose: () -> Unit) {
-    val open = events.count { it.deadline != null && it.deadline.status != DeadlineStatus.SUBMITTED }
-    val types = events.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
-    val reduced = LocalReducedMotion.current
-    val dayInk by animateColorAsState(
-        targetValue = if (selected) lumus.cobalt else lumus.secondary,
-        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
-        label = "weekDayLabelInk",
-    )
-    val numBg by animateColorAsState(
-        targetValue = if (selected) lumus.container else Color.Transparent,
-        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
-        label = "weekDayNumBg",
-    )
-    val numInk by animateColorAsState(
-        targetValue = if (today || selected) lumus.cobalt else lumus.ink,
-        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
-        label = "weekDayNumInk",
-    )
-    Column(
-        Modifier.fillMaxWidth().height(height).selectable(selected, role = Role.Tab, onClick = choose)
-            .semantics { contentDescription = calendarDayDescription(date, events.size, types, today) },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-    ) {
-        Text(
-            if (date.dayOfWeek.value == 7) "CN" else "T${date.dayOfWeek.value + 1}",
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            softWrap = false,
-            color = dayInk,
-        )
-        Box(
-            Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 20.dp)
-                .then(if (today) Modifier.border(1.dp, lumus.cobalt, CircleShape) else Modifier)
-                .background(numBg, CircleShape)
-                .padding(horizontal = 4.dp, vertical = 1.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.labelLarge,
-                fontSize = 13.sp,
-                maxLines = 1,
-                softWrap = false,
-                color = numInk,
-            )
-        }
-        // Deadlines and personal tasks, quietly; classes and exams are blocks below.
-        Text(
-            if (open > 0) "$open bài" else " ",
-            fontSize = 10.sp, lineHeight = 14.sp, color = lumus.secondary, maxLines = 1, softWrap = false,
-        )
-    }
-}
-
-/** What a third class at the same hour hides behind; the day's list has them all. */
-@Composable
-private fun MoreBlock(count: Int, length: Dp, modifier: Modifier, open: () -> Unit) {
-    Box(
-        modifier.height(length).padding(horizontal = 1.dp, vertical = 0.5.dp)
-            .clip(RoundedCornerShape(6.dp)).background(lumus.well)
-            .semantics { contentDescription = "Còn $count mục trùng giờ, mở danh sách ngày" }
-            .clickable(role = Role.Button, onClick = open),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("+$count", style = MaterialTheme.typography.labelMedium, color = lumus.ink, maxLines = 1, softWrap = false)
-    }
-}
-
-/** A class hatched in its subject's colour, an exam flat in pale red; the sheet has the rest. */
-@Composable
-private fun LessonBlock(
-    event: CalendarItem, palette: Map<String, Int>, length: Dp, modifier: Modifier, open: () -> Unit,
-) {
-    val off = event.lesson?.off == true
-    val exam = event.exam != null
-    val title = event.lesson?.name ?: event.exam?.name ?: return
-    val code = remember(title) { abbrevCourseName(title) }
-    val dark = lumus.dark
-    val shade = blockPaint(subjectIndex(palette, title), BlockKind.Normal, dark)
-    val ink = when {
-        off -> lumus.secondary
-        exam -> lumus.urgent.ink
-        else -> shade.text
-    }
-    val time = clockText(event.at)
-    val scale = LocalDensity.current.fontScale
-    val interaction = remember { MutableInteractionSource() }
-    val label = if (off) "Nghỉ" else if (exam) "Thi" else "Học"
-    BoxWithConstraints(
-        modifier.height(length).padding(horizontal = 1.dp, vertical = 0.5.dp)
-            .pressScale(interaction, 0.96f)
-            .then(
-                when {
-                    off -> Modifier.background(lumus.surface)
-                    exam -> Modifier.clip(RoundedCornerShape(6.dp)).background(lumus.urgent.fill)
-                    else -> Modifier.courseBlock(shade, BlockKind.Normal, 8.dp, Hatch(0.52f, 0.66f), dark)
-                },
-            )
-            .semantics { contentDescription = "$label, $title, ${dueText(event.at)}" }
-            .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = open)
-            .padding(horizontal = 1.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        // A shared column keeps only the abbreviation, shortened if it has to be.
-        val roomy = maxWidth >= 30.dp * scale
-        val measurer = rememberTextMeasurer()
-        val style = MaterialTheme.typography.labelMedium.copy(
-            color = ink, lineHeight = TextUnit.Unspecified,
-            textDecoration = if (off) TextDecoration.LineThrough else null,
-        )
-        val room = constraints.maxWidth
-        val (shown, size) = remember(code, room, style, scale) {
-            fitLabel(code, listOf(12, 11, 10, 9)) { text, sp ->
-                measurer.measure(text, style.copy(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width <= room
+        if (current != null) {
+            val line = y(current)
+            if (blocks.none { kotlin.math.abs(it.startMinute - current) < 20 }) {
+                Text(clockText(now), Modifier.offset(y = line - 10.dp * scale), color = lumus.blue, style = lumusStyle(14f, 1.4f, -.01f, FontWeight.SemiBold))
             }
+            val progress = lead?.event?.lesson?.let { classMarker(it.start, it.end, now).progress } ?: 0f
+            MarkerLine(progress, Modifier.padding(start = gutter).offset(y = line).fillMaxWidth())
+            Box(Modifier.offset(gutter - 5.dp, line - 4.dp).size(10.dp).background(lumus.blue, CircleShape))
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (exam && roomy && length >= 36.dp * scale) {
-            Text("Thi", fontSize = 11.sp, lineHeight = 14.sp, color = ink, maxLines = 1, softWrap = false)
-        }
-        Text(shown, style = style, fontSize = size.sp, maxLines = 1, softWrap = false)
-        if (roomy && length >= 44.dp * scale) {
-            Text(
-                time, fontSize = 10.sp, lineHeight = 14.sp,
-                color = if (exam) ink else lumus.secondary, maxLines = 1, softWrap = false,
-            )
-        }
-    }
     }
 }

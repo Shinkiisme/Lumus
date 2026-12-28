@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-data class PillColors(val fill: Color, val ink: Color)
-
 data class LumusTokens(
     val dark: Boolean,
     val sheet: Color,
@@ -43,33 +41,13 @@ data class LumusTokens(
     val onBlue: Color,
     val blues: Color,
     val warn: Color,
-    val urgent: PillColors,
-) {
-    // The names the other screens still use.
-    val canvas get() = sheet
-    val surface get() = sheet
-    val well get() = soft
-    val hairline get() = line
-    val divider get() = line
-    val secondary get() = ink2
-    val tertiary get() = ink2
-    val rule get() = ink3
-    val cobalt get() = blue
-    val container get() = blues
-    val wash get() = blues
-    val deadline get() = ink
-    val personal get() = ink2
-    val active get() = PillColors(blues, blue)
-    val submitted get() = PillColors(soft, ink2)
-    val pending get() = PillColors(soft, ink)
-}
+)
 
 private val porcelain = LumusTokens(
     dark = false,
     sheet = Color.White, soft = Color(0xFFF1F3F7), nang = Color.White, line = Color(0xFFE8EBF0),
     ink = Color(0xFF121926), ink2 = Color(0xFF5A6372), ink3 = Color(0xFF8C95A3),
     blue = Color(0xFF164FDA), onBlue = Color.White, blues = Color(0xFFE9EFFF), warn = Color(0xFFB42328),
-    urgent = PillColors(Color(0xFFFDECEC), Color(0xFFB42328)),
 )
 
 private val midnight = LumusTokens(
@@ -77,7 +55,6 @@ private val midnight = LumusTokens(
     sheet = Color(0xFF0F1218), soft = Color(0xFF1C212B), nang = Color(0xFF2B3240), line = Color(0xFF262C38),
     ink = Color(0xFFF0F3F8), ink2 = Color(0xFFA7B0BF), ink3 = Color(0xFF7A8392),
     blue = Color(0xFF9DB8FF), onBlue = Color(0xFF0B1838), blues = Color(0xFF1D2948), warn = Color(0xFFFF9D92),
-    urgent = PillColors(Color(0xFF422125), Color(0xFFFF9D92)),
 )
 
 /** The ten course colours, as paper and ink, in palette order. */
@@ -92,22 +69,21 @@ internal val SUBJECT_LIGHT = arrayOf(
 
 private fun LumusTokens.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
     primary = blue, onPrimary = onBlue,
-    primaryContainer = container, onPrimaryContainer = cobalt,
-    inversePrimary = if (dark) porcelain.cobalt else midnight.cobalt,
-    secondary = cobalt, onSecondary = if (dark) canvas else surface,
-    secondaryContainer = well, onSecondaryContainer = ink,
-    tertiary = personal, onTertiary = if (dark) canvas else surface,
-    tertiaryContainer = submitted.fill, onTertiaryContainer = submitted.ink,
-    background = canvas, onBackground = ink,
-    surface = surface, onSurface = ink, surfaceTint = surface,
-    surfaceVariant = well, onSurfaceVariant = secondary,
-    inverseSurface = ink, inverseOnSurface = canvas,
-    error = urgent.ink, onError = if (dark) canvas else surface,
-    errorContainer = urgent.fill, onErrorContainer = urgent.ink,
-    outline = tertiary, outlineVariant = hairline,
-    surfaceBright = surface, surfaceDim = canvas, surfaceContainerLowest = canvas,
-    surfaceContainerLow = surface, surfaceContainer = surface,
-    surfaceContainerHigh = well, surfaceContainerHighest = well,
+    primaryContainer = blues, onPrimaryContainer = blue,
+    inversePrimary = if (dark) porcelain.blue else midnight.blue,
+    secondary = blue, onSecondary = onBlue,
+    secondaryContainer = soft, onSecondaryContainer = ink,
+    tertiary = ink2, onTertiary = sheet,
+    tertiaryContainer = soft, onTertiaryContainer = ink2,
+    background = sheet, onBackground = ink,
+    surface = sheet, onSurface = ink, surfaceTint = sheet,
+    surfaceVariant = soft, onSurfaceVariant = ink2,
+    inverseSurface = ink, inverseOnSurface = sheet,
+    error = warn, onError = sheet, errorContainer = warn.copy(alpha = .10f), onErrorContainer = warn,
+    outline = ink2, outlineVariant = line,
+    surfaceBright = sheet, surfaceDim = sheet, surfaceContainerLowest = sheet,
+    surfaceContainerLow = sheet, surfaceContainer = sheet,
+    surfaceContainerHigh = soft, surfaceContainerHighest = soft,
 )
 
 private val light = porcelain.scheme()

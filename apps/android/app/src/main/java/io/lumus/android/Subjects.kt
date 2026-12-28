@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import uniffi.lumus_core.DeadlineStatus
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -158,7 +158,7 @@ private fun TermPicker(term: String, current: String, counts: Map<String, Int>, 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
+fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Composable () -> Unit) {
     val context = LocalContext.current
     val list = ui.subjects
     val current = list?.current.orEmpty()
@@ -192,6 +192,14 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             it.term == term && subjectMatchesQuery(it, query)
         }
     }
+    val now = now()
+    val today = dayOf(now)
+    val next = ui.lessonsAhead.flatMap { it.lessons }.filter { !it.off && it.end > now }
+        .groupBy { subjectKey(it.name) }.mapValues { (_, lessons) -> lessons.minOf { it.start } }
+    val exams = ui.exams?.rows.orEmpty().filter { (it.at ?: 0) > now }.associate { subjectKey(it.name) to it.at }
+    val work = allDeadlines(ui, now).filter { it.status != DeadlineStatus.SUBMITTED }
+        .groupingBy { subjectKey(it.course) }.eachCount()
+    val columns = if (LocalDensity.current.fontScale > 1.4f) 1 else 2
     PullToRefreshBox(isRefreshing = ui.subjectsLoading || ui.classroomBusy, onRefresh = {
         model.loadSubjects(true)
         model.refreshClassroom()
@@ -199,9 +207,10 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
         FadingList(Modifier.fillMaxSize().page(), contentPadding = PaddingValues(bottom = 32.dp)) {
             // Keep the first key stable while the cached catalog is loading.
             item(key = "terms") {
-                if (list != null && list.subjects.isNotEmpty()) {
+                header()
+                if (counts.size > 1) {
                     TermPicker(term, current, counts, shown.size, model::chooseTerm)
-                    Hairline(Modifier.padding(horizontal = Edge))
+
                 }
             }
             if (list == null && ui.subjectsLoading) {
@@ -226,7 +235,6 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             if (list != null && shown.isEmpty() && !ui.subjectsLoading) {
                 item(key = "empty") {
                     Empty(
-                        "book",
                         if (ui.classroom.email.isNotEmpty() && query.isBlank() && list.subjects.isEmpty())
                             "Chưa theo dõi lớp nào. Chọn lớp trong Cài đặt → Google Classroom."
                         else subjectsEmptyText(ui.sites, query.isNotEmpty()),
@@ -248,19 +256,50 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     },
                     label = "subjectsTerm",
                 ) { (_, subjectsInTerm) ->
-                    Flat(subjectsInTerm) { s ->
-                        GroupRow(
-                            s.name,
-                            subjectCardSubtitle(s),
-                            onClick = { model.openSubject(s) },
-                            leading = { SubjectTile(s.name, palette) },
-                            chevron = true,
-                        )
+                    val ordered = if (term == current) subjectsInTerm.sortedBy {
+                        val key = subjectKey(it.name)
+                        minOf(next[key] ?: Long.MAX_VALUE, exams[key] ?: Long.MAX_VALUE)
+                    } else subjectsInTerm
+                    Column(Modifier.padding(horizontal = Edge, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        for (row in ordered.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            for (s in row) {
+                                val key = subjectKey(s.name)
+                                val upcoming = term == current && !s.ended
+                                val at = if (upcoming) listOfNotNull(next[key], exams[key]).minOrNull() else null
+                                val detail = when {
+                                    s.ended -> "Đã kết thúc"
+                                    at == null -> subjectCardSubtitle(s)
+                                    else -> {
+                                        val date = dayOf(at)
+                                        val whenText = when (date) {
+                                            today -> "Hôm nay"
+                                            today.plusDays(1) -> "Ngày mai"
+                                            else -> if (date <= today.plusDays(7)) weekday(date) else shortDate(date)
+                                        }
+                                        "$whenText, ${clockText(at)}"
+                                    }
+                                }
+                                CourseBlock(subjectIndex(palette, s.name), if (s.ended) BlockKind.Finished else BlockKind.Normal,
+                                    20.dp, Hatch(.6f, .6f), Modifier.weight(1f), { model.openSubject(s) }) {
+                                    Column(Modifier.fillMaxWidth().heightIn(min = 138.dp).padding(start = 17.dp, end = 12.dp, top = 15.dp, bottom = 14.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text(wide(shortCourseName(s.name), -.026f), style = lumusStyle(18.5f, 1.26f, -.026f, FontWeight.SemiBold),
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Column(Modifier.padding(top = 6.dp)) {
+                                            val tag = if (at != null && at == exams[key]) "Thi" else work[key]?.let { "$it bài" }
+                                            if (upcoming && tag != null) Text(tag, style = lumusStyle(14.5f, 1.42f, -.01f, FontWeight.SemiBold))
+                                            Text(detail, style = lumusStyle(14.5f, 1.42f, -.01f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                            if (row.size < columns) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
             item(key = "programme") {
-                Hairline(Modifier.padding(horizontal = Edge))
+                if (counts.size == 1) TermPicker(term, current, counts, shown.size, model::chooseTerm)
                 Box(Modifier.flatInset()) { GroupRow(
                     "Chương trình đào tạo",
                     "Đang mở…".takeIf { ui.pdfLoading },
@@ -268,24 +307,6 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                     chevron = true,
                 ) }
             }
-        }
-    }
-}
-
-/** The subject's hatch and abbreviation, as its blocks look in the week grid. */
-@Composable
-private fun SubjectTile(name: String, palette: Map<String, Int>) {
-    val dark = lumus.dark
-    val shade = blockPaint(subjectIndex(palette, name), BlockKind.Normal, dark)
-    val code = remember(name) { abbrevCourseName(name) }
-    CappedFontScale(1.3f) {
-        Box(Modifier.size(44.dp).courseBlock(shade, BlockKind.Normal, 10.dp, Hatch(0.6f, 0.6f), dark).padding(2.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            Text(
-                // Only a long abbreviation may break onto a second line.
-                code, maxLines = if (code.length > 4) 2 else 1, softWrap = code.length > 4, textAlign = TextAlign.Center,
-                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp),
-                style = MaterialTheme.typography.labelMedium.copy(color = shade.text, lineHeight = TextUnit.Unspecified),
-            )
         }
     }
 }
@@ -367,9 +388,12 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
 
     FadingList(modifier.page(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "head") {
-            Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(current.name, style = MaterialTheme.typography.headlineSmall)
-                Muted(listOf(current.listCode, current.site).filter { it.isNotBlank() }.joinToString(", "))
+            CourseBlock(subjectIndex(rememberPalette(ui), current.name), if (current.ended) BlockKind.Finished else BlockKind.Normal,
+                20.dp, Hatch(.6f, .6f), Modifier.padding(horizontal = Edge, vertical = 8.dp).fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(current.name, style = MaterialTheme.typography.headlineSmall)
+                    Text(subjectCardSubtitle(current), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
         val actions = buildList<Triple<String, String, () -> Unit>> {

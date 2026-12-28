@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -109,20 +110,26 @@ fun TimeMarker(text: String, progress: Float, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(10.dp))
         Text(text, style = lumusStyle(17f, 1.4f, -0.022f, FontWeight.SemiBold), color = blue, maxLines = 2)
         Spacer(Modifier.width(14.dp))
-        val stage = LocalDom.current
-        Box(Modifier.weight(1f).height(2.dp).domLine(progress).drawWithCache {
-            val path = Path()
-            val stroke = Stroke(size.height, cap = StrokeCap.Round)
-            onDrawBehind {
-                val (bend, at) = stage?.bend ?: (0f to 0f)
-                val y = size.height / 2
-                path.reset()
-                path.moveTo(y, y)
-                path.quadraticTo(size.width * at, y + 2 * bend.dp.toPx(), size.width - y, y)
-                drawPath(path, blue, style = stroke)
-            }
-        })
+        MarkerLine(progress, Modifier.weight(1f))
     }
+}
+
+@Composable
+internal fun MarkerLine(progress: Float, modifier: Modifier) {
+    val blue = lumus.blue
+    val stage = LocalDom.current
+    Box(modifier.height(2.dp).domLine(progress).drawWithCache {
+        val path = Path()
+        val stroke = Stroke(size.height, cap = StrokeCap.Round)
+        onDrawBehind {
+            val (bend, at) = stage?.bend ?: (0f to 0f)
+            val y = size.height / 2
+            path.reset()
+            path.moveTo(y, y)
+            path.quadraticTo(size.width * at, y + 2 * bend.dp.toPx(), size.width - y, y)
+            drawPath(path, blue, style = stroke)
+        }
+    })
 }
 
 /**
@@ -240,7 +247,7 @@ fun Pill(
     val ink = bare ?: if (primary) lumus.onBlue else lumus.ink
     val fill = if (bare != null) Color.Transparent else if (primary) lumus.blue else lumus.soft
     Box(
-        modifier.heightIn(min = maxOf(height, 48.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier.alpha(if (enabled) 1f else .45f).heightIn(min = maxOf(height, 48.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(

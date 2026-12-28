@@ -48,6 +48,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -132,7 +136,7 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     // Resize the viewport itself so even the last field can scroll above the keyboard.
     Box(Modifier.fillMaxSize().imePadding()) {
         if (shouldMountContent) {
-            CompositionLocalProvider(LocalClassroom provides ui.classroom, LocalCaptureTime provides ui.captureAt) {
+            CompositionLocalProvider(LocalClassroom provides ui.classroom, LocalCaptureTime provides ui.captureAt, LocalReportModel provides model, LocalSample provides ui.sample) {
                 val now = now()
                 val today = dayOf(now)
                 val lessons = remember(ui.lessonsAhead, today) {
@@ -154,8 +158,8 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
                     frozen = ui.captureAt != null && !ui.captureLive,
                     onRefresh = { model.refresh(); model.loadExams(false) },
                 ) { AppContent(ui, model) }
+                ui.submit?.let { SubmitSheet(it, model, ui.sample) }
             }
-            ui.submit?.let { SubmitSheet(it, model) }
             if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
                 PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
             }
@@ -222,16 +226,13 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         Screen.Home -> ui.tab.label
         Screen.Setup -> "Hồ sơ học tập"
         Screen.Welcome, Screen.Connect -> ""
-        is Screen.Reader -> "Chi tiết thông báo"
-        Screen.Notices -> "Thông báo"
-        Screen.Settings -> "Cài đặt"
+        is Screen.Reader, is Screen.Article, Screen.Notices, Screen.Settings, is Screen.Subject -> ""
         Screen.Alerts -> "Cài đặt thông báo"
         Screen.Accounts -> "Dữ liệu trên máy"
         Screen.Week -> "Lịch"
         Screen.Exams -> "Lịch thi"
         is Screen.Detail -> "Chi tiết"
         is Screen.Task -> (if (screen.task.id == 0uL) "Thêm việc" else "Việc cá nhân")
-        is Screen.Subject -> "Môn học"
         is Screen.Login -> ""
         is GuideScreen -> guideTitle(screen)
     }
@@ -241,7 +242,18 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     Scaffold(
         topBar = {
             // The tabs and a task's page draw their own headers.
-            if (screen != Screen.Home && screen !is Screen.Detail) TopAppBar(
+            if (screen is Screen.Article || screen is Screen.Reader || screen == Screen.Settings || screen == Screen.Notices || screen is Screen.Subject) {
+                Row(Modifier.statusBarsPadding().page().padding(horizontal = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HeaderAction("left", "Quay lại") { model.goBack() }
+                    Spacer(Modifier.weight(1f))
+                    if (screen is Screen.Article) {
+                        val context = LocalContext.current
+                        val post = ui.currentPost(screen.post)
+                        HeaderAction("bookmark", if (post.saved) "Bỏ lưu" else "Lưu tin", tint = if (post.saved) lumus.blue else lumus.ink) { model.bookmark(post.link) }
+                        HeaderAction("open", "Mở bài gốc") { if (!ui.sample) openLink(context, post.link) else model.notify("Tin mẫu không có bài gốc.") }
+                    }
+                }
+            } else if (screen != Screen.Home && screen !is Screen.Detail && screen != Screen.Welcome && screen != Screen.Connect) TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -297,8 +309,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             when (currentScreen) {
                 is Screen.ScanReview -> ScanReviewScreen(currentScreen, ui, model, inner)
                 is Screen.Assistant -> IntelligenceScreen(currentScreen, ui, model, inner)
-                Screen.Welcome -> WelcomeScreen(ui, inner, model)
-                Screen.Connect -> ConnectScreen(ui, inner, model)
+                Screen.Welcome -> WelcomeScreen(ui, Modifier.fillMaxSize().navigationBarsPadding(), model)
+                Screen.Connect -> ConnectScreen(ui, Modifier.fillMaxSize().navigationBarsPadding(), model)
                 Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
                 Screen.Home -> {
                     AnimatedContent(
@@ -337,18 +349,12 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                                     field()
                                 }
                             }
-                            else -> Column(page) {
-                                Column(Modifier.page()) {
-                                    ScreenHeader(activeTab.label) { if (activeTab != Tab.CALENDAR) search() }
-                                    field()
-                                }
-                                val body = Modifier.fillMaxWidth().weight(1f)
-                                when (activeTab) {
-                                    Tab.CALENDAR -> CalendarTab(ui, body, model)
-                                    Tab.SUBJECTS -> SubjectsTab(ui, body, model)
-                                    else -> NewsTab(ui, body, model)
-                                }
+                            Tab.CALENDAR -> CalendarTab(ui, page, model)
+                            Tab.SUBJECTS -> SubjectsTab(ui, page, model) {
+                                ScreenHeader(activeTab.label) { search() }
+                                field()
                             }
+                            Tab.NEWS -> NewsTab(ui, page, model, search, field)
                         }
                     }
                 }
@@ -364,6 +370,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                     }
                     ExamsTab(ui, Modifier.fillMaxSize(), model)
                 }
+                is Screen.Article -> Article(ui.currentPost(currentScreen.post), ui, inner, model)
                 is Screen.Reader -> Reader(currentScreen.notice, ui, inner, model)
                 Screen.Notices -> NoticesScreen(ui, inner, model)
                 Screen.Settings -> SettingsScreen(ui, inner, model)
@@ -520,7 +527,7 @@ fun openLink(context: android.content.Context, url: String) {
     }
 }
 
-private fun noticeMenu(n: uniffi.lumus_core.NoticeInfo, ui: UiState, model: LumusModel): List<MenuAction> {
+private fun noticeMenu(n: uniffi.lumus_core.NoticeInfo, ui: UiState, model: LumusModel, missed: () -> Unit): List<MenuAction> {
     val pinned = n in ui.inbox.pinned
     val read = n in ui.inbox.read
     return listOf(
@@ -530,6 +537,7 @@ private fun noticeMenu(n: uniffi.lumus_core.NoticeInfo, ui: UiState, model: Lumu
         MenuAction(if (read) "Đánh dấu chưa đọc" else "Đánh dấu đã đọc", "done") {
             model.noticeAction(if (read) NoticeAction.Unread else NoticeAction.Read, n)
         },
+        MenuAction("Lumus bỏ sót điều gì?", "message", missed),
         MenuAction("Xoá thông báo", "trash") { model.deleteNotice(n) },
     )
 }
@@ -540,10 +548,11 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var filtering by remember { mutableStateOf(false) }
     val all = shownNotices(inbox.items, ui.deleting)
-    if (all.isEmpty()) {
+    if (all.isEmpty() && ui.correction == null) {
         val noSource = !ui.hasDeadlineSource && !ui.hasTimetable
-        Column(modifier) {
-            Empty("bell", if (noSource) "Chưa có dữ liệu thông báo." else "Chưa có thông báo nào.")
+        Column(modifier.page().verticalScroll(rememberScrollState())) {
+            ScreenHeader("Thông báo")
+            Empty(if (noSource) "Chưa có dữ liệu thông báo." else "Chưa có thông báo nào.")
             if (noSource) Column(Modifier.padding(horizontal = Edge)) { SignInLines(ui, model) { null } }
         }
         return
@@ -551,23 +560,31 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val shown = shownNotices(all, emptySet(), kind)
     val unreadCount = all.count { it !in inbox.read }
     FadingList(modifier.page(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item(key = "tools") {
-            Row(
-                Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Muted(if (unreadCount > 0) "$unreadCount chưa đọc" else "", Modifier.weight(1f))
-                if (unreadCount > 0) TextButton({ model.noticeAction(NoticeAction.ReadAll) }) { Text("Đánh dấu đã đọc") }
-                IconButton({ filtering = true }) {
-                    Icon(icon("filter"), "Lọc", tint = if (kind != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        item("tools") {
+            ScreenHeader("Thông báo") {
+                if (unreadCount > 0) HeaderAction("done", "Đánh dấu đã đọc, $unreadCount chưa đọc") {
+                    model.noticeAction(NoticeAction.ReadAll)
                 }
+                OverflowMenu(listOf(MenuAction("Lọc", "filter") { filtering = true }))
             }
         }
+        ui.correction?.let { item("correction") { AfterCorrection(it, model) } }
         kind?.let { on -> item(key = "chips") { FilterChips(listOf(on)) { kind = null } } }
         if (shown.isEmpty()) item(key = "none") { Muted("Không còn thông báo loại này.", Modifier.padding(Edge)) }
-        itemsIndexed(shown, key = { _, notice -> noticeKey(notice) }) { _, n ->
-            Hairline(Modifier.padding(horizontal = Edge))
-            NoticeRow(n, n !in inbox.read, n in inbox.pinned, inbox.groups[n], noticeMenu(n, ui, model)) { model.readNotice(n) }
+        itemsIndexed(shown, key = { _, notice -> noticeKey(notice) }) { i, n ->
+            val date = dayOf(n.at)
+            if (i == 0 || date != dayOf(shown[i - 1].at)) {
+                val today = dayOf(now())
+                Spacer(Modifier.height(16.dp))
+                SectionLine(when (date) {
+                    today -> "Hôm nay"
+                    today.minusDays(1) -> "Hôm qua"
+                    else -> longDay(date)
+                })
+            }
+            var missed by rememberSaveable { mutableStateOf(false) }
+            NoticeRow(n, n !in inbox.read, n in inbox.pinned, inbox.groups[n], noticeMenu(n, ui, model) { missed = true }) { model.readNotice(n) }
+            if (missed) InlineReport(n.missed(), Modifier.padding(horizontal = Edge), "Lumus bỏ sót điều gì?", opened = true)
         }
     }
     if (filtering) ChoiceSheet("Lọc", { filtering = false }) {
@@ -586,6 +603,7 @@ internal fun withoutRepeat(title: String, text: String): String =
 private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     val group = ui.inbox.groups[n]
+    var missed by rememberSaveable(n.link, n.at) { mutableStateOf(false) }
     val source = (n.link.startsWith("https://") || n.link.startsWith("http://")) && hasDirectLink(n.link)
     // 8dp within the heading, 16dp before the body, 24dp before the buttons.
     FadingList(modifier, contentPadding = pagePadding()) {
@@ -593,12 +611,13 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
         item("title") {
             Row {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(heading, style = MaterialTheme.typography.titleLarge)
+                    Text(wide(heading, -.03f), style = lumusStyle(28f, 1.24f, -.03f, FontWeight.SemiBold))
                     Muted(if (n.schoolDate() != null) n.kind else "${n.kind}, ${dueText(n.at)}")
                 }
-                OverflowMenu(noticeMenu(n, ui, model))
+                OverflowMenu(noticeMenu(n, ui, model) { missed = true })
             }
         }
+        if (missed) item("missed") { InlineReport(n.missed(), label = "Lumus bỏ sót điều gì?", opened = true) }
         val rest = withoutRepeat(heading, n.body.substringAfter('\n', ""))
         if (rest.isNotBlank()) item("rest") { Text(rest, Modifier.padding(top = 16.dp)) }
         if (group != null) item("notice-group") {
@@ -607,7 +626,12 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                 if (group.quote.isNotBlank()) Text(group.quote.trim())
                 if (group.due.isNotBlank()) {
                     val previous = group.before.takeIf { it.isNotEmpty() }?.let { "$it → " }.orEmpty()
-                    Text("Hạn $previous${group.due}", fontWeight = FontWeight.SemiBold, color = lumus.deadline)
+                    Text("Hạn $previous${group.due}", fontWeight = FontWeight.SemiBold, color = lumus.ink)
+                }
+                if (group.quote.isNotBlank()) InlineReport(group.correction())
+                if (group.members.size > 1 || group.sources.size > 1) {
+                    Muted("Gộp từ ${group.sources.size.coerceAtLeast(group.members.size)} nguồn")
+                    InlineReport(group.correction(true))
                 }
                 group.sources.filter { it.url != n.link && it.url.startsWith("https://") }.forEach { other ->
                     LButton("Mở ${other.name}", { openLink(context, other.url) }, kind = Kind.Quiet)
@@ -617,12 +641,12 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                     if (choice.action == "edit") {
                         LumusTextField(due, { due = it }, Modifier.fillMaxWidth(), label = "Hạn mới", placeholder = "hh:mm dd/mm/yyyy", singleLine = true)
                     }
-                    LButton(choice.label, { model.decideNotice(group, choice, due) }, Modifier.fillMaxWidth(), kind = if (i == 0) Kind.Primary else Kind.Tint)
+                    LButton(choice.label.replace(" · ", ", "), { model.decideNotice(group, choice, due) }, Modifier.fillMaxWidth(), kind = if (i == 0) Kind.Primary else Kind.Tint)
                 }
             }
         }
         val content = if (n.content != n.body) withoutRepeat(heading, n.content) else ""
-        if (content.isNotBlank() && content.trim() != rest.trim()) {
+        if (content.isNotBlank() && content.trim() != rest.trim() && content.trim() != group?.quote?.trim()) {
             item("content") {
                 Box(Modifier.padding(top = 16.dp)) { ArticleText(content, n.anchors) }
             }
@@ -662,6 +686,7 @@ internal fun siteStatusSubtitle(signedIn: Boolean, enabled: Boolean, connecting:
 @Composable
 fun LoginScreen(site: SiteInfo, request: LoginRequest, onBack: () -> Unit, onToken: (String) -> Unit) {
     var done by remember { mutableStateOf(false) }
+    var offline by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -671,7 +696,12 @@ fun LoginScreen(site: SiteInfo, request: LoginRequest, onBack: () -> Unit, onTok
             )
         },
     ) { padding ->
-        AndroidView(
+        if (offline) {
+            Column(Modifier.padding(padding).padding(Edge)) {
+                Text("Không mở được trang đăng nhập. Kiểm tra kết nối mạng rồi thử lại.")
+                LButton("Thử lại", { offline = false }, kind = Kind.Quiet)
+            }
+        } else AndroidView(
             modifier = Modifier.padding(padding).fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
@@ -680,6 +710,10 @@ fun LoginScreen(site: SiteInfo, request: LoginRequest, onBack: () -> Unit, onTok
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
                     webViewClient = object : WebViewClient() {
+                        override fun onReceivedError(view: WebView, req: WebResourceRequest, error: android.webkit.WebResourceError) {
+                            if (req.isForMainFrame && !done) offline = true
+                        }
+
                         // Moodle hands the token back as a link to <scheme>://token=…, caught here
                         // so no other app on the phone (such as the Moodle app) receives it.
                         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
@@ -694,6 +728,7 @@ fun LoginScreen(site: SiteInfo, request: LoginRequest, onBack: () -> Unit, onTok
                             return !url.startsWith("https://")
                         }
                     }
+                    done = false
                     loadUrl(request.url)
                 }
             },

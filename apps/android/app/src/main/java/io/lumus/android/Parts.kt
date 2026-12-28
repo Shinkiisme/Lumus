@@ -171,7 +171,7 @@ fun Muted(text: String, modifier: Modifier = Modifier, small: Boolean = false, m
 
 @Composable
 fun Hairline(modifier: Modifier = Modifier, start: Dp = 0.dp) =
-    HorizontalDivider(modifier.padding(start = start), thickness = 1.dp, color = lumus.divider)
+    HorizontalDivider(modifier.padding(start = start), thickness = 1.dp, color = lumus.line)
 
 /** The page's state in one muted sentence, right under the top bar. */
 @Composable
@@ -200,17 +200,9 @@ fun DayHeader(name: String, meta: String, color: Color = MaterialTheme.colorSche
     }
 }
 
-/** One porcelain surface per group of related rows. */
 @Composable
-fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = MaterialTheme.shapes.large
-    Column(
-        modifier.fillMaxWidth().clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-        content = content,
-    )
-}
+fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth(), content = content)
 
 /** A [Group] of one row per item, split by hairlines. */
 @Composable
@@ -252,8 +244,8 @@ fun GroupRow(
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = titleColor, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (!sub.isNullOrEmpty()) Muted(sub, maxLines = 3)
+            Text(title, color = titleColor, style = lumusStyle(16.5f, 1.4f, -.014f, FontWeight.Medium))
+            if (!sub.isNullOrEmpty()) Muted(sub.replace(" · ", ", "))
         }
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
@@ -318,14 +310,14 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     SlidingPillTrack(
         selectedIndex = selected.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
         itemCount = options.size,
-        pillColor = colors.surface,
-        modifier = modifier.fillMaxWidth().clip(CircleShape).background(lumus.well).padding(4.dp),
+        pillColor = lumus.nang,
+        modifier = modifier.fillMaxWidth().clip(CircleShape).background(lumus.soft).padding(4.dp),
     ) { slot ->
         options.forEachIndexed { i, label ->
             val on = i == selected
             val interaction = remember(i) { MutableInteractionSource() }
             val textColor by animateColorAsState(
-                targetValue = if (on) colors.primary else colors.onSurfaceVariant,
+                targetValue = if (on) colors.onSurface else colors.onSurfaceVariant,
                 animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
                 label = "segInk",
             )
@@ -380,21 +372,21 @@ private fun LumusFieldBox(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
     val fill = when {
-        !enabled -> lumus.well.copy(alpha = if (lumus.dark) 0.55f else 0.72f)
-        isError -> lumus.urgent.fill.copy(alpha = if (lumus.dark) 0.45f else 0.65f)
-        nested -> lumus.well
-        else -> lumus.surface
+        !enabled -> lumus.soft.copy(alpha = if (lumus.dark) 0.55f else 0.72f)
+        isError -> lumus.warn.copy(alpha = .10f)
+        nested -> lumus.soft
+        else -> lumus.sheet
     }
     // Keep the edge identical across idle and focused states so tapping never draws a focus ring.
     val borderColor = when {
         isError -> colors.error.copy(alpha = 0.75f)
-        nested -> lumus.hairline.copy(alpha = if (lumus.dark) 0.7f else 0.55f)
-        else -> lumus.hairline.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
+        nested -> lumus.line.copy(alpha = if (lumus.dark) 0.7f else 0.55f)
+        else -> lumus.line.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
     }
     val placeholderColor = when {
-        lumus.dark -> lumus.secondary.copy(alpha = 0.78f)
-        nested -> lumus.secondary.copy(alpha = 0.88f)
-        else -> lumus.tertiary
+        lumus.dark -> lumus.ink2.copy(alpha = 0.78f)
+        nested -> lumus.ink2.copy(alpha = 0.88f)
+        else -> lumus.ink2
     }
     val compact = singleLine && minLines <= 1
     Column(Modifier.fillMaxWidth()) {
@@ -404,8 +396,8 @@ private fun LumusFieldBox(
                 style = MaterialTheme.typography.labelLarge,
                 color = when {
                     isError -> colors.error
-                    !enabled -> lumus.tertiary
-                    else -> lumus.secondary
+                    !enabled -> lumus.ink2
+                    else -> lumus.ink2
                 },
                 modifier = Modifier
                     .padding(start = 2.dp, bottom = 6.dp)
@@ -446,7 +438,7 @@ private fun LumusFieldBox(
             Text(
                 supportingText,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (isError) colors.error else lumus.secondary,
+                color = if (isError) colors.error else lumus.ink2,
                 modifier = Modifier.padding(start = 2.dp, top = 5.dp),
             )
         }
@@ -484,7 +476,7 @@ fun LumusTextField(
         minLines = resolvedMin,
         maxLines = resolvedMax,
         textStyle = MaterialTheme.typography.bodyLarge.copy(
-            color = if (enabled) colors.onSurface else lumus.tertiary,
+            color = if (enabled) colors.onSurface else lumus.ink2,
         ),
         cursorBrush = SolidColor(colors.primary),
         visualTransformation = visualTransformation,
@@ -541,7 +533,7 @@ fun LumusTextField(
         minLines = resolvedMin,
         maxLines = resolvedMax,
         textStyle = MaterialTheme.typography.bodyLarge.copy(
-            color = if (enabled) colors.onSurface else lumus.tertiary,
+            color = if (enabled) colors.onSurface else lumus.ink2,
         ),
         cursorBrush = SolidColor(colors.primary),
         visualTransformation = visualTransformation,
@@ -572,8 +564,8 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
-    val borderColor = lumus.hairline.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
-    val placeholderColor = if (lumus.dark) lumus.secondary.copy(alpha = 0.78f) else lumus.tertiary
+    val borderColor = lumus.line.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
+    val placeholderColor = if (lumus.dark) lumus.ink2.copy(alpha = 0.78f) else lumus.ink2
     LaunchedEffect(autoFocus) {
         if (autoFocus) requester.requestFocus()
     }
@@ -649,18 +641,19 @@ fun LButton(
     val primary = kind == Kind.Primary
     val fill = when (kind) {
         Kind.Primary -> colors.primary
-        Kind.Tint -> colors.primaryContainer
+        Kind.Tint -> lumus.soft
         else -> Color.Transparent
     }
     val ink = when (kind) {
         Kind.Primary -> colors.onPrimary
         Kind.Danger -> colors.error
+        Kind.Tint -> lumus.ink
         else -> colors.primary
     }
     val interaction = remember { MutableInteractionSource() }
     Button(
         onClick,
-        modifier.heightIn(min = if (primary) 52.dp else 48.dp).pressScale(interaction, 0.98f),
+        modifier.heightIn(min = if (primary) 54.dp else 48.dp).pressScale(interaction, 0.98f),
         enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
@@ -671,17 +664,15 @@ fun LButton(
             Icon(leading, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = if (primary) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+        Text(text, style = if (primary) lumusStyle(16.5f, 1.4f, -.012f, FontWeight.SemiBold) else MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center)
     }
 }
 
-/** What an empty list says, with the tab's own icon. */
+/** What an empty list says. */
 @Composable
-fun Empty(iconName: String, text: String) {
+fun Empty(text: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon(iconName), null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
         Text(
             text,
             Modifier.padding(horizontal = 32.dp),

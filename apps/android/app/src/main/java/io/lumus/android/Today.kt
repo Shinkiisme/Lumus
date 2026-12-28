@@ -195,6 +195,7 @@ fun TodayTab(
     ) {
         LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 24.dp)) {
             item(key = "header") { header(weekday(today), "${today.dayOfMonth} tháng ${today.monthValue}") }
+            ui.correction?.let { item("correction") { AfterCorrection(it, model) } }
             item(key = "suggestion") { Suggestion(ui, model, signInShownBelow = noSource) }
             item(key = "head-space") { Spacer(Modifier.height(15.dp)) }
 
@@ -405,7 +406,7 @@ private fun BigBlock(course: Int, kind: BlockKind, name: String, time: String, r
 
 /** A later class or an exam as one low block. */
 @Composable
-private fun BlockRow(course: Int, kind: BlockKind, name: String, details: String, open: () -> Unit) {
+internal fun BlockRow(course: Int, kind: BlockKind, name: String, details: String, open: () -> Unit) {
     CourseBlock(course, kind, 15.dp, Hatch(0.52f, 0.95f), Modifier.fillMaxWidth(), open) {
         Column(Modifier.heightIn(min = 66.dp).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
             Text(wide(name, -0.02f), style = lumusStyle(16.5f, 1.35f, -0.02f, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -556,13 +557,10 @@ internal fun DueEntry(d: Deadline, ui: UiState, model: LumusModel, now: Long, is
 }
 
 @Composable
-internal fun ExamEntry(e: ExamRow, gutter: String, model: LumusModel, time: String = "", open: () -> Unit = { model.openExams() }) {
-    GutterRow(gutter = { GutterTime(gutter, MaterialTheme.colorScheme.error) }) {
-        WorkRow(
-            e.name,
-            leadText(if (time.isEmpty()) "Ca thi" else "Ca thi $time", MaterialTheme.colorScheme.error, examDetails(e)),
-            open,
-        )
+internal fun ExamEntry(e: ExamRow, time: String, palette: Map<String, Int>, past: Boolean = false, open: () -> Unit) {
+    Box(Modifier.padding(horizontal = Edge, vertical = 4.dp)) {
+        BlockRow(subjectIndex(palette, e.name), if (past) BlockKind.Finished else BlockKind.Exam, "Thi ${e.name}",
+            listOf(time, examDetails(e)).filter(String::isNotBlank).joinToString(", "), open)
     }
 }
 
@@ -583,6 +581,7 @@ internal fun EventRow(event: GoogleEvent, gutter: String, model: LumusModel) {
 @Composable
 private fun ChangeButtons(change: ChangeInfo, applying: Boolean, model: LumusModel) {
     val context = LocalContext.current
+    InlineReport(change.correction())
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (change.applied) {
             LButton("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, kind = Kind.Tint, enabled = !applying)

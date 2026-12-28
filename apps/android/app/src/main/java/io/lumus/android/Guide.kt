@@ -20,10 +20,12 @@ private class Topic(val title: String, val body: String, val action: String, val
 private fun tab(t: Tab): (LumusModel) -> Unit = { it.showTab(t) }
 private val settings: (LumusModel) -> Unit = { it.go(Screen.Settings) }
 
+private const val REPORT_PRIVACY = "Khi thấy Lumus hiểu sai, chạm Chưa đúng rồi chọn lý do. Chỉ khi bạn chạm Gửi, Google Forms mới nhận lý do, vị trí trong ứng dụng, cách Lumus tạo kết quả, phiên bản ứng dụng, hệ thống và liên kết tin công khai nếu có. Ghi chú chỉ đi kèm khi bạn nhập. Nội dung chỉ đi kèm khi bạn đánh dấu và xem trước."
+
 private val TOPICS = listOf(
     Topic(
         "Hôm nay",
-        "Các buổi học còn lại hôm nay, bài cần nộp hôm nay và ngày mai. Chạm một khối hoặc một dòng để mở chi tiết.\n\nChạm vòng tròn bên trái để đánh dấu đã nộp. Thao tác chỉ lưu trên máy, không nộp bài. Mở Đã xong để hoàn tác.\n\nNút cộng tạo việc cá nhân, dùng chung mốc nhắc với deadline. Chuông mở hộp thông báo, bánh răng mở Cài đặt. Hỏi Lumus và Quét ảnh nằm trong Cài đặt.",
+        "Các buổi học còn lại hôm nay, bài cần nộp hôm nay và ngày mai. Chạm một khối hoặc một dòng để mở chi tiết.\n\nChạm vòng tròn bên trái để đánh dấu đã nộp. Thao tác chỉ lưu trên máy, không nộp bài. Mở Đã xong để hoàn tác.\n\nNút cộng tạo việc cá nhân, dùng chung mốc nhắc với deadline. Chuông mở hộp thông báo, bánh răng mở Cài đặt. Hỏi Lumus và Quét ảnh nằm trong Cài đặt.\n\nGiữ Đóm rồi thả để đổi nền sáng hoặc tối. Kéo vạch thời gian xuống để cập nhật. Bạn có thể tắt Đóm trong Cài đặt, mục Giao diện.",
         "Mở Hôm nay", tab(Tab.TODAY),
     ),
     Topic(
@@ -43,12 +45,12 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Tin trường",
-        "Tin từ HCMUS, CTSV, Khảo thí và khoa của bạn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác.\n\nChạm tiêu đề để mở bài gốc. Nút ba chấm để Lưu tin, Nhắc tôi hoặc Không quan tâm. Hạn đọc từ PDF có thể sai, hãy đối chiếu bài gốc trước khi lưu.",
+        "Tin từ HCMUS, CTSV, Khảo thí và khoa của bạn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác.\n\nChạm tiêu đề để đọc tin, chọn Mở bài gốc để xem trên trang của trường. Nút ba chấm để Lưu tin, Nhắc tôi hoặc Không quan tâm. Hạn đọc từ PDF có thể sai, hãy đối chiếu bài gốc trước khi lưu.",
         "Mở Tin trường", tab(Tab.NEWS),
     ),
     Topic(
         "Nguồn dữ liệu",
-        "Cài đặt → Nguồn dữ liệu có Courses, Google Classroom, Google Calendar và Portal, kèm trạng thái từng nguồn.\n\nĐăng nhập Courses trên trang của trường; hết phiên thì đăng nhập lại. Tắt công tắc để tạm ngừng đồng bộ mà vẫn giữ phiên. Google Calendar chỉ đồng bộ các nhóm bạn bật, trên lịch Lumus.",
+        "Trong Cài đặt, mở Tài khoản để xem Courses. Các kết nối Google Classroom, Google Calendar và Portal nằm ở mục Khác.\n\nĐăng nhập Courses trên trang của trường; hết phiên thì đăng nhập lại. Tắt công tắc để tạm ngừng đồng bộ mà vẫn giữ phiên. Google Calendar chỉ đồng bộ các nhóm bạn bật, trên lịch Lumus.",
         "Mở Cài đặt", settings,
     ),
     Topic(
@@ -56,6 +58,7 @@ private val TOPICS = listOf(
         "Khi đã có deadline, Lumus hỏi bạn có muốn được nhắc không. Muốn bật sau, mở Cài đặt → Thông báo.\n\nChọn Tối giản, Cân bằng hoặc Đầy đủ; Tuỳ chỉnh để chọn từng loại. Lời nhắc có thể trễ vài phút nếu máy không cho Lumus đặt báo thức chính xác.",
         "Mở Cài đặt thông báo", { it.go(Screen.Alerts) },
     ),
+    Topic("Báo kết quả chưa đúng", REPORT_PRIVACY, "Mở Cài đặt", settings),
     Topic(
         "Khi có gì không ổn",
         "Thiếu bài tập: kiểm tra đã đăng nhập Courses, bỏ bộ lọc rồi kéo để làm mới.\n\nKhông thấy lời nhắc: kiểm tra quyền thông báo của Android, chế độ nhắc và giờ yên lặng.\n\nBản mới hiện một dòng ở đầu Cài đặt; kiểm tra bằng tay trong Nâng cao. Góp ý và báo lỗi cũng ở Cài đặt, đừng dán mật khẩu.",
@@ -64,10 +67,11 @@ private val TOPICS = listOf(
 )
 
 private val PRIVACY = listOf(
+    "Báo kết quả chưa đúng gửi những gì?" to REPORT_PRIVACY,
     "Máy lưu những gì?" to
         "Để bạn xem lại khi mất mạng, Lumus lưu tên môn, nội dung bài tập, hạn nộp, trạng thái nộp, lịch thi và tin trường. Mục Môn học chỉ tải tệp khi bạn chạm Tải về. Đăng xuất vẫn giữ các tệp này trên máy. Máy cũng lưu lựa chọn của bạn, hộp thông báo, việc cá nhân và tin đã lưu. Nếu bạn lấy dữ liệu từ Portal, máy lưu thời khoá biểu và lịch thi của bạn, cùng những thay đổi lịch đọc được từ tin diễn đàn và tin trường. Khóa học của bạn được suy ra từ mã số sinh viên trong tài khoản Courses và chỉ lưu năm khóa, không lưu mã số.\n\nTất cả nằm trong bộ nhớ riêng của ứng dụng, các ứng dụng khác không đọc được. Hãy khoá màn hình khi rời máy.",
     "Thông tin nào được gửi tới trường?" to
-        "Lumus xử lý câu hỏi và ảnh bạn chọn trên máy. Máy lưu các đoạn yêu cầu bạn đã gắn vào bài và ghi nhớ gợi ý bạn bỏ qua. Việc đã lưu có thể đồng bộ với Google Calendar theo lựa chọn của bạn.\n\nKhi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Ứng dụng tải lịch thi, tin công khai và PDF công khai (kế hoạch năm học, chương trình đào tạo và thời khoá biểu PDF cho Chương trình Đề án CNTT) từ trang của trường, ctda.hcmus.edu.vn hoặc Google Drive. Lumus tải danh mục ngành, mốc học kỳ và liên kết tài liệu công khai từ GitHub mỗi ngày. Máy tự đối chiếu với hồ sơ của bạn, không gửi ngành, khóa hay tài khoản lên GitHub. Khi bạn chạm Lấy từ Portal, bạn đăng nhập trang Portal HCMUS chính thức; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu (Portal CTĐA khoa CNTT chỉ lấy lịch học). Khi bạn chọn Nhắc tôi ở Tin trường, ứng dụng nhận dạng chữ trong tệp đính kèm ngay trên máy và chỉ lưu phần chữ cùng nguồn, không giữ PDF hay ảnh trang. Việc lọc tin và tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, chỉ các nhóm bạn đang bật (Lịch học, Lịch thi, Hạn nộp, Việc riêng) mới được đồng bộ trên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus.\n\nLời nhắc được kiểm tra nền kể cả khi bạn đóng ứng dụng.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Nâng cao → Tự kiểm tra bản mới. Khi bạn chạm Cập nhật ngay, Lumus tải tệp APK phù hợp với máy từ GitHub Releases, kiểm tra mã SHA-256 rồi mở trình cài đặt của Android để bạn xác nhận. Phiên đăng nhập và dữ liệu được giữ nguyên. Bạn cũng có thể tải thủ công tại lumus-app.vercel.app.\n\nChỉ khi bạn chạm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và tên máy mới được gửi tới nhà phát triển qua Google Forms.",
+        "Lumus xử lý câu hỏi và ảnh bạn chọn trên máy. Máy lưu các đoạn yêu cầu bạn đã gắn vào bài và ghi nhớ gợi ý bạn bỏ qua. Việc đã lưu có thể đồng bộ với Google Calendar theo lựa chọn của bạn.\n\nKhi đồng bộ, Lumus gửi mã đăng nhập cho trang Courses bạn đã kết nối để lấy bài tập và tin diễn đàn. Ứng dụng tải lịch thi, tin công khai và PDF công khai (kế hoạch năm học, chương trình đào tạo và thời khoá biểu PDF cho Chương trình Đề án CNTT) từ trang của trường, ctda.hcmus.edu.vn hoặc Google Drive. Lumus tải danh mục ngành, mốc học kỳ và liên kết tài liệu công khai từ GitHub mỗi ngày. Máy tự đối chiếu với hồ sơ của bạn, không gửi ngành, khóa hay tài khoản lên GitHub. Khi bạn chạm Lấy từ Portal, bạn đăng nhập trang Portal HCMUS chính thức; trang đó đọc thời khoá biểu và lịch thi rồi chuyển về máy, Lumus không thấy mật khẩu (Portal CTĐA khoa CNTT chỉ lấy lịch học). Khi bạn chọn Nhắc tôi ở Tin trường, ứng dụng nhận dạng chữ trong tệp đính kèm ngay trên máy và chỉ lưu phần chữ cùng nguồn, không giữ PDF hay ảnh trang. Việc lọc tin và tìm nghỉ học, học bù, đổi phòng hay lịch vấn đáp đều diễn ra trên máy. Khi bạn xác nhận lưu nháp hoặc nộp bài, ứng dụng gửi nội dung và tệp đã duyệt tới Courses. Nếu bạn kết nối Google Calendar, chỉ các nhóm bạn đang bật (Lịch học, Lịch thi, Hạn nộp, Việc riêng) mới được đồng bộ trên lịch Lumus trong tài khoản Google của bạn; Lumus chỉ đọc và ghi sự kiện trên lịch Lumus.\n\nLời nhắc được kiểm tra nền kể cả khi bạn đóng ứng dụng.\n\nMỗi ngày một lần, Lumus hỏi GitHub xem có bản mới không. Yêu cầu này không gửi thông tin cá nhân và có thể tắt trong Cài đặt → Nâng cao → Tự kiểm tra bản mới. Khi bạn chạm Cập nhật ngay, Lumus tải tệp APK phù hợp với máy từ GitHub Releases, kiểm tra mã SHA-256 rồi mở trình cài đặt của Android để bạn xác nhận. Phiên đăng nhập và dữ liệu được giữ nguyên. Bạn cũng có thể tải thủ công tại lumus-app.vercel.app.\n\nKhi bạn chạm Gửi trong Góp ý và báo lỗi, nội dung bạn nhập, cách liên hệ (nếu có), phiên bản ứng dụng và tên máy mới được gửi tới nhà phát triển qua Google Forms.",
     "Lumus có giữ mật khẩu của tôi không?" to
         "Không. Bạn đăng nhập trên trang của trường. Lumus chỉ lưu mã truy cập do Courses cấp, được mã hoá bằng khoá trong Android Keystore và cất trong bộ nhớ riêng của ứng dụng, để bạn không phải đăng nhập mỗi lần. Khi nộp bài FIT hoặc bài cần cam kết trực tiếp, Lumus dùng chung bộ lưu trữ Android WebView/CookieManager mặc định với cửa sổ Portal, chỉ đọc cookie đúng phạm vi máy chủ Courses và xác minh đúng tài khoản trước khi đọc biểu mẫu. Đăng xuất từng trang sẽ xoá cookie Courses của trang đó (báo nếu chưa xoá hết MoodleSession); đăng xuất tất cả hoặc xoá dữ liệu sẽ xoá toàn bộ cookie và dữ liệu WebView. Nếu máy được đặt lại, bạn chỉ cần đăng nhập lại.",
     "Làm sao xoá dữ liệu trên máy?" to

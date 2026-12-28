@@ -1,28 +1,28 @@
 package io.lumus.android
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Alignment
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,62 +53,126 @@ internal fun programsToAsk(faculty: FacultyInfo, faculties: List<FacultyInfo>): 
 internal fun majorsToAsk(faculty: FacultyInfo?, major: String?): List<MajorInfo> =
     faculty?.majors?.takeIf { it.size > 1 && major == null }.orEmpty()
 
+/** Course blocks use the same paper, ink and hatching as the student's own timetable. */
 @Composable
-private fun Question(text: String) {
-    Text(
-        text,
-        Modifier.padding(horizontal = Edge).padding(top = 4.dp, bottom = 16.dp).semantics { heading() },
-        style = MaterialTheme.typography.headlineSmall,
-    )
+private fun TimetableWall() {
+    val sheet = lumus.sheet
+    Box(Modifier.fillMaxWidth().height(320.dp).clipToBounds().clearAndSetSemantics {}) {
+        CappedFontScale(1f) {
+            Box(Modifier.fillMaxSize().offset((-52).dp, (-30).dp).graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0f)
+                rotationZ = -9f
+            }) {
+                val order = listOf(2, 0, 6, 1, 4, 5, 3, 7)
+                val rooms = listOf("B11", "E202", "E301", "C23", "D104", "C32", "C31", "F204")
+                val short = listOf(setOf(1, 3), setOf(0, 4), setOf(2, 5))
+                repeat(5) { col ->
+                    var y = -(col * 67 % 110)
+                    repeat(6) { row ->
+                        val i = (col * 20 + row * 3) % 8
+                        val h = if (row in short[col % 3]) 78 else 115
+                        if (y < 465) CourseBlock(order[i], BlockKind.Normal, 18.dp, Hatch(.6f, .66f),
+                            Modifier.offset((col * 168).dp, y.dp).size(158.dp, h.dp)) {
+                            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.SpaceBetween) {
+                                Text(sampleCourses[order[i]], style = lumusStyle(16f, 1.24f, -.024f, FontWeight.SemiBold),
+                                    maxLines = if (h < 108) 1 else 2, overflow = TextOverflow.Ellipsis)
+                                Text(rooms[i], style = lumusStyle(26f, 1.2f, -.035f, FontWeight.SemiBold))
+                            }
+                        }
+                        y += h + 10
+                    }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
+            .background(Brush.verticalGradient(listOf(sheet.copy(alpha = 0f), sheet))))
+    }
 }
 
-/** First run, step 1: one tap on a faculty (and on a programme where it matters) continues. */
+@Composable
+private fun FirstTitle(text: String, size: Float) {
+    Text(wide(text, -.03f, .09f), Modifier.padding(top = 4.dp).semantics { heading() },
+        style = lumusStyle(size, 1.2f, -.03f, FontWeight.SemiBold))
+}
+
 @Composable
 fun WelcomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val faculty = ui.faculties.firstOrNull { it.key == picked }
     BackHandler(enabled = faculty != null) { picked = null }
-    FadingColumn(modifier.page(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        if (faculty == null) {
-            Question("Chào bạn. Bạn học khoa nào?")
-            Flat(ui.faculties) { f ->
-                GroupRow(
-                    f.name,
-                    onClick = {
-                        if (programsToAsk(f, ui.faculties).isEmpty()) {
-                            model.saveChoice(f.key, null, programsOf(f).singleOrNull()?.key, firstRun = true)
-                        } else picked = f.key
-                    },
-                    chevron = true,
-                )
+    Column(modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+        TimetableWall()
+        Column(Modifier.padding(horizontal = Edge)) {
+            FirstTitle("Hôm nay học gì?\nTối nay nộp gì?", 33f)
+            Text(if (faculty != null) "Bạn học chương trình nào?" else "Bạn học khoa nào?",
+                Modifier.padding(top = 22.dp, bottom = 2.dp), style = lumusStyle(18f, 1.4f, -.02f, FontWeight.SemiBold))
+            @Composable fun option(name: String, first: Boolean, select: () -> Unit) {
+                if (!first) Hairline()
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = select).heightIn(min = 54.dp)
+                    .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f), style = lumusStyle(16.5f, 1.4f, -.015f, FontWeight.Medium))
+                    Icon(icon("right"), null, Modifier.size(19.dp), tint = lumus.ink3)
+                }
             }
-            TextButton({ model.startSample() }, Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                Text("Xem thử với dữ liệu mẫu")
-            }
-        } else {
-            Question("Bạn học chương trình nào?")
-            Flat(programsToAsk(faculty, ui.faculties)) { p ->
-                GroupRow(p.name, onClick = { model.saveChoice(faculty.key, null, p.key, firstRun = true) }, chevron = true)
+            if (faculty == null) {
+                val front = ui.faculties.filter { f -> listOf("Công nghệ Thông tin", "Toán", "Vật lý", "Hóa học", "Sinh học").any { f.name.startsWith(it) } }
+                val shown = front + (ui.faculties - front.toSet())
+                shown.forEachIndexed { index, f ->
+                    if (index == minOf(6, shown.lastIndex)) {
+                        Text("Xem thử trước", Modifier.clickable(role = Role.Button, onClick = model::startSample)
+                            .heightIn(min = 48.dp).wrapContentHeight(), color = lumus.blue, style = lumusStyle(16f, 1.4f, -.01f, FontWeight.SemiBold))
+                    }
+                    option(f.name, index == 0) {
+                        if (programsToAsk(f, ui.faculties).isEmpty()) model.saveChoice(f.key, null, programsOf(f).singleOrNull()?.key, firstRun = true)
+                        else picked = f.key
+                    }
+                }
+            } else {
+                programsToAsk(faculty, ui.faculties).forEachIndexed { index, p ->
+                    option(p.name, index == 0) { model.saveChoice(faculty.key, null, p.key, firstRun = true) }
+                }
             }
         }
     }
 }
 
-/** First run, step 2: sign in to Courses, or later from Hôm nay. */
 @Composable
 fun ConnectScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
-    FadingColumn(modifier.page(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        Question("Lấy deadline từ Courses")
-        Column(Modifier.padding(horizontal = Edge), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SignInLines(ui, model) { null }
-            // A TextButton centres its short label and would leave it indented from the page margin.
-            Text(
-                "Để sau",
-                Modifier.clickable(role = Role.Button) { model.showTab(Tab.TODAY) }.heightIn(min = 48.dp).wrapContentHeight().padding(end = 16.dp),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            )
-            Muted("Bạn đăng nhập trên trang của trường. Lumus không lưu mật khẩu, chỉ lưu mã truy cập Courses cấp, được mã hoá trên máy.")
-            Muted("Bài tập và hạn nộp tải về được lưu trong vùng riêng của Lumus trên máy này.")
+    val sites = pendingSignInSites(ui.sites)
+    Box(modifier.page()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            TimetableWall()
+            Column(Modifier.padding(horizontal = Edge)) {
+                FirstTitle("Lấy lịch học và\ndeadline từ Courses", 32f)
+                Spacer(Modifier.height(24.dp))
+                @Composable fun benefit(iconName: String, name: String, detail: String) {
+                    Row(Modifier.padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Icon(icon(iconName), null, Modifier.size(24.dp), tint = lumus.blue)
+                        Column {
+                            Text(name, style = lumusStyle(16.5f, 1.4f, -.02f, FontWeight.SemiBold))
+                            Muted(detail)
+                        }
+                    }
+                }
+                benefit("today", "Lịch học và phòng", "Tự cập nhật khi lớp đổi phòng hay học bù")
+                benefit("hourglass", "Deadline", "Nhắc bạn trước giờ nộp")
+                benefit("shield", "Riêng tư", "Bạn đăng nhập trên trang của trường. Lumus không lưu mật khẩu.")
+            }
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(horizontal = Edge, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                sites.forEachIndexed { i, site ->
+                    val connecting = site.key in ui.connectingSites
+                    val label = if (sites.size > 1) "Đăng nhập Courses ${site.name}" else "Đăng nhập Courses"
+                    Pill(if (connecting) "Đang đồng bộ…" else label, { model.startLogin(site) },
+                        Modifier.fillMaxWidth(), primary = i == 0, enabled = !connecting)
+                }
+                Pill(if (sites.isEmpty()) "Tiếp tục" else "Để sau", { model.showTab(Tab.TODAY) },
+                    Modifier.fillMaxWidth(), primary = sites.isEmpty(), height = 50.dp, bare = lumus.ink2.takeIf { sites.isNotEmpty() })
+            }
+        }
+        Box(Modifier.statusBarsPadding().padding(start = 12.dp).background(lumus.sheet, CircleShape)) {
+            HeaderAction("left", "Quay lại") { model.goBack() }
         }
     }
 }

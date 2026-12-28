@@ -59,7 +59,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
 object Motion {
     const val FastMs = 150
     const val MediumMs = 220
-    const val ScreenMs = 260
+    const val ScreenMs = 220
     const val ExitMs = 160
 
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
@@ -94,6 +94,7 @@ fun screenTransitionKey(screen: Screen): String = when (screen) {
     Screen.Accounts -> "accounts"
     Screen.Week -> "week"
     Screen.Exams -> "exams"
+    is Screen.Article -> "post:${screen.post.link}"
     is Screen.Reader -> "reader:${screen.notice.at}:${screen.notice.link}"
     is Screen.Detail -> "detail:${screen.item.site}:${screen.item.id}"
     is Screen.Task -> "task:${screen.task.id}"

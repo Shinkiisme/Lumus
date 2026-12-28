@@ -70,6 +70,7 @@ internal fun Requirements(d: Deadline, sample: Boolean, review: SubmitReview? = 
             Text("Kiểm tra bài nộp", style = MaterialTheme.typography.titleMedium)
             rows.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Muted("Hãy đối chiếu với yêu cầu gốc trước khi nộp.", small = true)
+            InlineReport(Correction(AiPlace.SUBMISSION, d.completionKey(), rows.joinToString("\n")))
         }
     }
 }
@@ -159,7 +160,11 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
                     Text(row.title)
                     Muted(listOf(displayDate(row.date), row.time, s.course()).filter { it.isNotBlank() }.joinToString(", "))
                     s.assignment?.let { Muted("Hạn trên Courses: ${dueText(it.due)}") }
+                    if (row.quote.isNotBlank()) Muted(row.quote, maxLines = 3)
                 }
+                val report = Correction(AiPlace.DEADLINE, s.key(), "${row.title} ${row.date} ${row.time}\n${row.quote}", "đề xuất",
+                    s.notice?.takeIf { it.kind == "Tin trường" }?.link.orEmpty())
+                InlineReport(report)
                 Row {
                     LButton("Xem nguồn", {
                         s.notice?.let { model.go(Screen.Reader(it)) }
@@ -167,7 +172,10 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
                     }, kind = Kind.Quiet)
                     LButton("Bỏ qua", {
                         scope.launch {
-                            if (ui.sample || withContext(Dispatchers.IO) { dismissInsight(s.key()) }) hints = hints - s
+                            if (ui.sample || withContext(Dispatchers.IO) { dismissInsight(s.key()) }) {
+                                hints = hints - s
+                                model.offerCorrection(report)
+                            }
                             else model.notify("Chưa lưu được lựa chọn.")
                         }
                     }, kind = Kind.Quiet)
@@ -289,6 +297,8 @@ internal fun ScanReviewScreen(screen: Screen.ScanReview, ui: UiState, model: Lum
         for (row in results.filter { it.kind == "requirement" }) {
             RequirementLink(row, ui, model)
         }
+        InlineReport(Correction(AiPlace.SCAN, results.hashCode().toString(),
+            results.joinToString("\n") { "${it.title} ${it.date} ${it.time}\n${it.quote}" }))
         LButton("Sửa nội dung quét", { model.goBack() }, kind = Kind.Quiet)
     }
 }
@@ -483,9 +493,9 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
         row.copy(detail = checkRequirements(row.fact.text, emptyList()).joinToString("\n")
             .ifBlank { "Chưa xác định được yêu cầu. Mở bài để kiểm tra." })
     } else if (kind == "search") matched.map { row ->
-        row.copy(detail = chatSourceLabel(row.fact.kind) + " · " + row.detail)
+        row.copy(detail = chatSourceLabel(row.fact.kind) + ", " + row.detail)
     } else if (kind == "schedule") matched.map { row ->
-        row.copy(detail = (if (row.fact.kind == "lesson") "Học · " else "Thi · ") + row.detail)
+        row.copy(detail = (if (row.fact.kind == "lesson") "Học, " else "Thi, ") + row.detail)
     } else matched
     val first = rows.firstOrNull()
     val warning = if (newsWarning != null && rows.isEmpty()) newsWarning
@@ -602,7 +612,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
         ui.agenda?.synced?.takeIf { it > 0 && question == null &&
             chat.turns.lastOrNull()?.kind in listOf("open", "draft", "submitted", "group", "requirements",
                 "status", "content", "countdown") }?.let {
-            Muted("Courses · ${dueText(it)}", Modifier.padding(horizontal = Gutter), small = true)
+            Muted("Courses, ${dueText(it)}", Modifier.padding(horizontal = Gutter), small = true)
         }
         Row(Modifier.padding(horizontal = Gutter, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -663,6 +673,8 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
                 when (turn.vote) {
                     true -> Muted("Cảm ơn bạn!", small = true)
                     false -> {
+                        val content = (listOf(question, note) + rows.map { "${it.label} ${it.detail}" }).joinToString("\n")
+                        InlineReport(Correction(AiPlace.CHAT, content, content, turn.kind), opened = true)
                         if (revise != null) LButton("Sửa câu hỏi", revise, kind = Kind.Quiet)
                         Muted("Bạn có thể sửa bằng cách nhắn “Ý mình là…”", small = true)
                     }

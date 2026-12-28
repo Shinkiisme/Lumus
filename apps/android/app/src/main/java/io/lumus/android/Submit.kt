@@ -306,7 +306,7 @@ internal fun shouldAllowSheetTransition(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SubmitSheet(session: SubmitSession, model: LumusModel) {
+fun SubmitSheet(session: SubmitSession, model: LumusModel, sample: Boolean) {
     val context = LocalContext.current
     val d = session.deadline
     val info = remember(session.form) { session.form?.info() }
@@ -417,7 +417,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel) {
                     }
                 }
                 session.step is SubmitStep.Review -> ReviewStep(
-                    info, session.step, session.deadline, model.ui.value.sample, session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
+                    info, session.step, session.deadline, sample, session.error, session.busy, model::backSubmitToCompose, model::sendSubmit,
                 )
                 else -> ComposeStep(
                     info, session.text, model::setSubmitText, session.picked, session.removed,

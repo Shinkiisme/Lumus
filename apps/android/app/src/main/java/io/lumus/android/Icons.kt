@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 
 // The desktop's stroke icons (apps/desktop/src/icons.rs), drawn the same way: 24×24, width 1.8, round ends.
 private val paths = mapOf(
+    "dom" to "M12 7.5c-3.6 0-5.6 3-5.6 6.3 0 3.6 2.4 5.4 5.6 5.4s5.6-1.8 5.6-5.4c0-3.3-2-6.3-5.6-6.3M10 7.8 8.2 4.4M14 7.8l1.8-3.4M9.8 13.4v.01M14.2 13.6v.01",
     "sun" to "M12 7.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8M12 2.6v1.7M12 19.7v1.7M2.6 12h1.7M19.7 12h1.7M5.4 5.4l1.2 1.2M17.4 17.4l1.2 1.2M18.6 5.4l-1.2 1.2M6.6 17.4l-1.2 1.2",
     "moon" to "M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z",
     "filter" to "M3 5h18M6 12h12M10 19h4",

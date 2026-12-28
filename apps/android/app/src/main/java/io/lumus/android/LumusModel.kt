@@ -127,6 +127,7 @@ sealed interface Screen {
     data object Connect : Screen
     data object Home : Screen
     data object Notices : Screen
+    data class Article(val post: uniffi.lumus_core.NewsPost) : Screen
     data class Reader(val notice: NoticeInfo) : Screen
     data object Settings : Screen
     data object Alerts : Screen
@@ -258,6 +259,7 @@ data class UiState(
     // Debug builds only: the sample strip stays off the screen captures.
     val captureAt: Long? = null,
     val captureLive: Boolean = false,
+    val correction: Correction? = null,
     val navDepth: Int = 0,
     val bootReady: Boolean = false,
     val incoming: Screen.Assistant? = null,
@@ -274,7 +276,9 @@ fun blankTask(due: String = ""): PersonalTask = PersonalTask(0uL, "", "", due, "
 
 class LumusModel(application: android.app.Application) : androidx.lifecycle.AndroidViewModel(application) {
     private val app = application as LumusApp
+    internal val reports = mutableMapOf<String, ReportDraft>()
     private val state = MutableStateFlow(UiState())
+    internal fun offerCorrection(item: Correction?) = state.update { it.copy(correction = item) }
     val ui: StateFlow<UiState> = state
     // A notification can arrive before the first list is loaded.
     private var opening: String? = null
@@ -419,6 +423,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     /** The notice leaves the list at once and is deleted only when Hoàn tác is no longer offered. */
     fun deleteNotice(n: NoticeInfo) {
         if (blocked()) return
+        state.value.inbox.groups[n]?.takeIf { it.due.isNotEmpty() }?.let { offerCorrection(it.correction()) }
         state.offerDelete(n) { done -> noticeAction(NoticeAction.Delete, n).invokeOnCompletion { done() } }
         if (state.value.screen == Screen.Reader(n)) goBack()
     }
@@ -527,6 +532,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             io { uniffi.lumus_core.noticeDecision(group.group, group.version, choice.action, choice.member, due) }
             if (gen != sessionGen) return@launch
             if (state.value.screen == Screen.Reader(group.head)) goBack()
+            if (choice.action in listOf("split", "dismiss", "undo")) offerCorrection(group.correction(choice.action == "split"))
             loadNotices()
             if (gen == sessionGen) loadPersonal()
         } catch (e: LumusException) {
@@ -787,6 +793,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             app.updates.reset()
             val (s, sites) = io { studies() to sites() }
             back.clear()
+            reports.clear()
             state.value = UiState(studies = s, faculties = state.value.faculties, sites = sites, screen = Screen.Welcome, navDepth = 0)
             loadNotices()
             readGoogle()
@@ -1305,6 +1312,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 if (gen != sessionGen) return@launch
                 if (list != state.value.changes || change != null) {
                     state.update { it.copy(changes = list) }
+                    if (change != null && (action == ChangeAction.UNDO || action == ChangeAction.DISMISS)) offerCorrection(change.correction())
                     loadPersonal()
                     loadLessons()
                     state.value.selectedDay?.let { showCalendar(it, force = true) }
@@ -1590,12 +1598,17 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             "late" -> items.map { if (it.title == "Báo cáo lập lịch CPU") it.copy(due = start - 7200) else it }
             else -> items
         }
+        val inbox = if (scene == "deadline") {
+            val notice = data.notices.first().copy(kind = "Tin trường", body = "Nộp hồ sơ học bổng", content = "Nộp trước 17:00 ngày 30/12.", link = "")
+            val group = uniffi.lumus_core.NoticeGroup("demo", "1", notice, listOf(notice), emptyList(), notice.content, "", "17:00 30/12/2026", emptyList())
+            Inbox(listOf(notice), groups = mapOf(notice to group))
+        } else Inbox(data.notices)
         val changes = if (scene == "change") listOf(
             ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false),
             ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false),
         ) else emptyList()
         state.update { ui ->
-            if (!ui.sample) ui else ui.copy(captureLive = scene == "live", captureAt = start + (if (scene == "running") 830 else 740) * 60, lessonsAhead = ahead, changes = changes,
+            if (!ui.sample) ui else ui.copy(inbox = inbox, captureLive = scene == "live", captureAt = start + (if (scene == "running") 830 else 740) * 60, lessonsAhead = ahead, changes = changes,
                 agenda = data.deadlines.copy(items = deadlines), exams = data.exams.takeUnless { scene in listOf("change", "free") })
         }
     }
@@ -1741,7 +1754,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun deleteTask(id: ULong) = viewModelScope.launch {
         if (blocked()) return@launch
         try {
+            val report = state.value.personal.firstOrNull { it.id == id }?.correction(state.value)
             io { personalDelete(id) }
+            if (report != null) offerCorrection(report)
             loadPersonal()
             syncChanges()
             goBack()

@@ -13,7 +13,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,12 +58,13 @@ fun FlatHeading(text: String, action: String? = null, onAction: () -> Unit = {})
 @Composable
 fun FilterChips(chips: List<String>, remove: (String) -> Unit) {
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (chip in chips) InputChip(
-            selected = true,
-            onClick = { remove(chip) },
-            label = { Text(chip) },
-            trailingIcon = { Icon(icon("close"), "Bỏ lọc", Modifier.size(16.dp)) },
-        )
+        for (chip in chips) Row(
+            Modifier.clickable(role = Role.Button, onClickLabel = "Bỏ lọc") { remove(chip) }.heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(chip, color = lumus.blue)
+            Icon(icon("close"), null, Modifier.padding(start = 4.dp).size(16.dp), tint = lumus.blue)
+        }
     }
 }
 

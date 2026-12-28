@@ -60,7 +60,7 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
     val classSummary = when {
         ui.classroomBusy -> "Đang đồng bộ…"
         classAlert -> ui.classroomError.ifEmpty { classData.error }
-        classConnected -> "${classData.email} · ${classData.classes.count { it.follow }}/${classData.classes.size} lớp"
+        classConnected -> "${classData.email}, ${classData.classes.count { it.follow }}/${classData.classes.size} lớp"
         else -> "Đọc lớp, bài tập và trạng thái nộp"
     }
 
@@ -72,7 +72,7 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
         gcalAlert -> ui.googleError.ifEmpty { g.error }
         gcalConnected -> {
             val count = listOf(g.lessons, g.exams, g.deadlines, g.personal).count { it }
-            if (g.at > 0L) "$count nhóm · Cập nhật ${clockText(g.at)} ngày ${dateText(g.at)}"
+            if (g.at > 0L) "$count nhóm, Cập nhật ${clockText(g.at)} ngày ${dateText(g.at)}"
             else g.email
         }
         else -> "Chọn nhóm sự kiện để đồng bộ"
@@ -86,7 +86,7 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
         portal != null -> listOfNotNull(
             portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
             "Đã lấy ngày ${dateText(portal.fetched)}",
-        ).joinToString(" · ")
+        ).joinToString(", ")
         portalCtda -> "Thời khoá biểu CTĐA (PDF)"
         else -> "Mỗi học kỳ lấy một lần"
     }
@@ -124,7 +124,7 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
         ),
         SyncSourceSummary(
             source = SyncSource.PORTAL,
-            title = if (portalCtda) "Portal CTĐA · CNTT" else "Portal HCMUS",
+            title = if (portalCtda) "Portal CTĐA, CNTT" else "Portal HCMUS",
             description = "Thời khoá biểu chính thức và lịch thi theo kỳ",
             summary = portalSummary,
             icon = "clock",
@@ -143,7 +143,7 @@ private fun SyncSource.toSheetView() = when (this) {
 }
 
 @Composable
-fun SyncSettingsSection(ui: UiState, model: LumusModel) {
+fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable () -> Unit) {
     val context = LocalContext.current
     val summaries = remember(ui) { syncSummaries(ui) }
 
@@ -223,7 +223,14 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel) {
         }.onFailure { googleMessage = failed }
     }
 
-    Flat(summaries.filter { it.available }) { s ->
+    val courses = summaries.first { it.source == SyncSource.COURSES }
+    Setting("user", "Courses", when {
+        ui.connectingSites.isNotEmpty() -> "Đang kết nối…"
+        courses.connected -> "Đã kết nối"
+        else -> "Chưa kết nối"
+    }) { sheetView = SyncSheetView.COURSES }
+    preferences()
+    Flat(summaries.filter { it.available && it.source != SyncSource.COURSES }) { s ->
         GroupRow(
             s.title,
             s.summary,
@@ -246,7 +253,7 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel) {
             SyncSheetView.CLASSROOM -> "Google Classroom"
             SyncSheetView.CLASSROOM_CLASSES -> "Quản lý lớp"
             SyncSheetView.GOOGLE_CALENDAR -> "Google Calendar"
-            SyncSheetView.PORTAL -> if (ui.portal?.ctda == true) "Portal CTĐA · CNTT" else "Portal HCMUS"
+            SyncSheetView.PORTAL -> if (ui.portal?.ctda == true) "Portal CTĐA, CNTT" else "Portal HCMUS"
         }
         ChoiceSheet(title, { sheetView = null }) {
             if (activeView == SyncSheetView.CLASSROOM_CLASSES) {
@@ -261,6 +268,7 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel) {
             }
             when (activeView) {
                 SyncSheetView.COURSES -> item("courses-list") {
+                    Muted(courses.summary, Modifier.padding(horizontal = Gutter))
                     GroupOf(ui.sites) { site ->
                         val connecting = site.key in ui.connectingSites
                         GroupRow(site.name, sub = siteStatusSubtitle(site.signedIn, site.enabled, connecting)) {
