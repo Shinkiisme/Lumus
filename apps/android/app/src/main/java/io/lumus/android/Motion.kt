@@ -86,6 +86,8 @@ fun dateDirection(from: LocalDate, to: LocalDate): Int = to.compareTo(from).coer
 fun screenTransitionKey(screen: Screen): String = when (screen) {
     Screen.Home -> "home"
     Screen.Setup -> "setup"
+    Screen.Welcome -> "welcome"
+    Screen.Connect -> "connect"
     Screen.Notices -> "notices"
     Screen.Settings -> "settings"
     Screen.Alerts -> "alerts"
@@ -99,7 +101,6 @@ fun screenTransitionKey(screen: Screen): String = when (screen) {
     is Screen.ScanReview -> "scan-review"
     is Screen.Assistant -> if (screen.ask) "ask" else "capture"
     is Screen.Login -> "login:${screen.site.key}"
-    GuideScreen.Intro -> "guide:intro"
     GuideScreen.Topics -> "guide:topics"
     GuideScreen.Privacy -> "guide:privacy"
     is GuideScreen.Article -> "guide:article:${screen.index}"

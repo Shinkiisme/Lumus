@@ -29,7 +29,7 @@ import com.google.android.gms.auth.api.identity.Identity
 
 enum class SyncSource { COURSES, CLASSROOM, GOOGLE_CALENDAR, PORTAL }
 
-enum class SyncSheetView { CATALOG, COURSES, CLASSROOM, CLASSROOM_CLASSES, GOOGLE_CALENDAR, PORTAL }
+enum class SyncSheetView { COURSES, CLASSROOM, CLASSROOM_CLASSES, GOOGLE_CALENDAR, PORTAL }
 
 data class SyncSourceSummary(
     val source: SyncSource,
@@ -38,7 +38,6 @@ data class SyncSourceSummary(
     val summary: String,
     val icon: String,
     val connected: Boolean,
-    val visibleInCard: Boolean,
     val alert: Boolean,
     val available: Boolean,
 )
@@ -49,7 +48,8 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
     val coursesConnecting = ui.connectingSites.isNotEmpty()
     val coursesSummary = when {
         coursesConnecting -> "Đang kết nối và đồng bộ ở nền…"
-        coursesConnected -> activeSites.joinToString(", ") { it.name } + " · Đang đồng bộ"
+        coursesConnected -> activeSites.joinToString(", ") { it.name } +
+            (ui.agenda?.synced?.takeIf { it > 0L }?.let { ", cập nhật ${clockText(it)} ngày ${dateText(it)}" } ?: ", đang đồng bộ")
         else -> "Chưa đăng nhập trang Courses nào"
     }
 
@@ -57,7 +57,6 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
     val classData = ui.classroom
     val classConnected = classAvailable && classData.email.isNotBlank()
     val classAlert = classAvailable && (ui.classroomError.isNotEmpty() || classData.error.isNotEmpty())
-    val classVisible = classAvailable && (classConnected || ui.classroomBusy || classAlert)
     val classSummary = when {
         ui.classroomBusy -> "Đang đồng bộ…"
         classAlert -> ui.classroomError.ifEmpty { classData.error }
@@ -68,7 +67,6 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
     val g = ui.google
     val gcalConnected = g.email.isNotBlank()
     val gcalAlert = ui.googleError.isNotEmpty() || g.error.isNotEmpty()
-    val gcalVisible = gcalConnected || ui.googleBusy || gcalAlert
     val gcalSummary = when {
         ui.googleBusy -> "Đang đồng bộ…"
         gcalAlert -> ui.googleError.ifEmpty { g.error }
@@ -83,7 +81,6 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
     val portal = ui.portal?.takeIf { it.fetched > 0 }
     val portalConnected = portal != null
     val portalCtda = ui.portal?.ctda == true
-    val portalVisible = portalConnected || ui.portalPhase != PortalPhase.Idle || portalCtda
     val portalSummary = when {
         ui.portalPhase != PortalPhase.Idle -> "Đang tải từ Portal…"
         portal != null -> listOfNotNull(
@@ -102,7 +99,6 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
             summary = coursesSummary,
             icon = "book",
             connected = coursesConnected,
-            visibleInCard = coursesConnected || coursesConnecting,
             alert = false,
             available = true,
         ),
@@ -113,7 +109,6 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
             summary = classSummary,
             icon = "layers",
             connected = classConnected,
-            visibleInCard = classVisible,
             alert = classAlert,
             available = classAvailable,
         ),
@@ -124,7 +119,6 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
             summary = gcalSummary,
             icon = "today",
             connected = gcalConnected,
-            visibleInCard = gcalVisible,
             alert = gcalAlert,
             available = true,
         ),
@@ -135,15 +129,11 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
             summary = portalSummary,
             icon = "clock",
             connected = portalConnected,
-            visibleInCard = portalVisible,
             alert = false,
             available = true,
         ),
     )
 }
-
-internal fun unconnectedSyncCount(summaries: List<SyncSourceSummary>) =
-    summaries.count { it.available && !it.connected }
 
 private fun SyncSource.toSheetView() = when (this) {
     SyncSource.COURSES -> SyncSheetView.COURSES
@@ -153,11 +143,9 @@ private fun SyncSource.toSheetView() = when (this) {
 }
 
 @Composable
-fun SyncSettingsSection(ui: UiState, model: LumusModel, modifier: Modifier = Modifier) {
+fun SyncSettingsSection(ui: UiState, model: LumusModel) {
     val context = LocalContext.current
     val summaries = remember(ui) { syncSummaries(ui) }
-    val visible = summaries.filter { it.visibleInCard }
-    val unconnected = unconnectedSyncCount(summaries)
 
     var sheetView by remember { mutableStateOf<SyncSheetView?>(null) }
     var classroomAuthorizing by remember { mutableStateOf(false) }
@@ -169,9 +157,9 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, modifier: Modifier = Mod
 
     LaunchedEffect(ui.classroom.email) {
         if (ui.classroom.email.isBlank() &&
-            (sheetView == SyncSheetView.CLASSROOM || sheetView == SyncSheetView.CLASSROOM_CLASSES)
+            sheetView == SyncSheetView.CLASSROOM_CLASSES
         ) {
-            sheetView = SyncSheetView.CATALOG
+            sheetView = SyncSheetView.CLASSROOM
         }
     }
 
@@ -235,38 +223,18 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, modifier: Modifier = Mod
         }.onFailure { googleMessage = failed }
     }
 
-    SectionHeader("Đồng bộ")
-    Group(modifier) {
-        if (visible.isEmpty()) {
-            GroupRow(
-                "Chưa kết nối nguồn nào",
-                "Chạm “Thêm nguồn” để kết nối Courses, Classroom, Calendar hoặc Portal.",
-            )
-        } else {
-            visible.forEachIndexed { index, s ->
-                if (index > 0) Hairline(start = Gutter)
-                GroupRow(
-                    s.title,
-                    s.summary,
-                    onClick = { sheetView = s.source.toSheetView() },
-                    leading = {
-                        Icon(
-                            icon(s.icon), null,
-                            tint = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    titleColor = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    chevron = true,
-                )
-            }
-        }
-        Hairline(start = Gutter)
-        val addLabel = if (unconnected > 0) "Thêm nguồn ($unconnected)" else "Thêm nguồn"
+    Flat(summaries.filter { it.available }) { s ->
         GroupRow(
-            addLabel,
-            onClick = { sheetView = SyncSheetView.CATALOG },
-            leading = { Icon(icon("plus"), null, tint = MaterialTheme.colorScheme.primary) },
-            titleColor = MaterialTheme.colorScheme.primary,
+            s.title,
+            s.summary,
+            onClick = { sheetView = s.source.toSheetView() },
+            leading = {
+                Icon(
+                    icon(s.icon), null,
+                    tint = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            titleColor = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             chevron = true,
         )
     }
@@ -274,7 +242,6 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, modifier: Modifier = Mod
     val activeView = sheetView
     if (activeView != null) {
         val title = when (activeView) {
-            SyncSheetView.CATALOG -> "Thêm nguồn đồng bộ"
             SyncSheetView.COURSES -> "Courses HCMUS"
             SyncSheetView.CLASSROOM -> "Google Classroom"
             SyncSheetView.CLASSROOM_CLASSES -> "Quản lý lớp"
@@ -282,65 +249,17 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, modifier: Modifier = Mod
             SyncSheetView.PORTAL -> if (ui.portal?.ctda == true) "Portal CTĐA · CNTT" else "Portal HCMUS"
         }
         ChoiceSheet(title, { sheetView = null }) {
-            if (activeView != SyncSheetView.CATALOG) {
-                val backTarget = if (activeView == SyncSheetView.CLASSROOM_CLASSES) SyncSheetView.CLASSROOM else SyncSheetView.CATALOG
-                val backLabel = if (activeView == SyncSheetView.CLASSROOM_CLASSES) "Google Classroom" else "Tất cả nguồn"
+            if (activeView == SyncSheetView.CLASSROOM_CLASSES) {
                 item("sync-back") {
                     GroupRow(
-                        backLabel,
-                        onClick = { sheetView = backTarget },
+                        "Google Classroom",
+                        onClick = { sheetView = SyncSheetView.CLASSROOM },
                         leading = { Icon(icon("left"), null, tint = MaterialTheme.colorScheme.primary) },
                         titleColor = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
             when (activeView) {
-                SyncSheetView.CATALOG -> {
-                    val study = summaries.filter { it.available && (it.source == SyncSource.COURSES || it.source == SyncSource.CLASSROOM) }
-                    val schedule = summaries.filter { it.available && (it.source == SyncSource.GOOGLE_CALENDAR || it.source == SyncSource.PORTAL) }
-                    if (study.isNotEmpty()) {
-                        item("grp-study-h") { SectionHeader("Học tập") }
-                        item("grp-study") {
-                            GroupOf(study) { s ->
-                                GroupRow(
-                                    s.title,
-                                    s.description,
-                                    onClick = { sheetView = s.source.toSheetView() },
-                                    leading = { Icon(icon(s.icon), null) },
-                                    chevron = true,
-                                ) {
-                                    Text(
-                                        if (s.connected) "Đã kết nối" else "Kết nối",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (s.connected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(end = 4.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (schedule.isNotEmpty()) {
-                        item("grp-schedule-h") { SectionHeader("Lịch & Trường") }
-                        item("grp-schedule") {
-                            GroupOf(schedule) { s ->
-                                GroupRow(
-                                    s.title,
-                                    s.description,
-                                    onClick = { sheetView = s.source.toSheetView() },
-                                    leading = { Icon(icon(s.icon), null) },
-                                    chevron = true,
-                                ) {
-                                    Text(
-                                        if (s.connected) "Đã kết nối" else "Kết nối",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (s.connected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(end = 4.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
                 SyncSheetView.COURSES -> item("courses-list") {
                     GroupOf(ui.sites) { site ->
                         val connecting = site.key in ui.connectingSites

@@ -89,4 +89,7 @@ Active filters are removable chips.
   week strip stop growing at 130%.
 - Motion answers an action, 120 to 220ms, and respects reduced motion.
 
-First run, Cài đặt and the guide keep their `Group` cards until their milestone.
+First run asks one question a screen, as flat rows: faculty (programme only where it picks the
+Courses site), then sign-in with one solid button and Để sau. The notification permission is asked
+only from Bật nhắc on Hôm nay. Cài đặt is flat, in Nguồn dữ liệu, Của bạn and Khác, with current
+values under each name. Alert types, the alert screen's own cards included, sit under Tuỳ chỉnh.

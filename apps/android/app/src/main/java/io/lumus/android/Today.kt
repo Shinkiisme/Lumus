@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -169,22 +170,25 @@ fun TodayTab(
             if (!isToday) item(key = "back") {
                 TextButton({ onPick(null) }, Modifier.padding(start = 8.dp)) { Text("Về hôm nay") }
             }
+            if (isToday) item(key = "remind") { ReminderOffer(ui, model, Modifier.padding(horizontal = Edge).padding(top = 14.dp)) }
             if (isToday) item(key = "suggestion") { Suggestion(ui, model, signInShownBelow = noData) }
             if (isToday) items(loose, key = { "change-" + it.id }) { ChangeRow(it, ui.applying, model, Modifier.animateItem()) }
             items(allDay, key = { "all-" + it.key }) { event -> EventRow(event, "Cả ngày", model) }
 
             if (empty) item(key = "empty") {
                 Column(Modifier.padding(horizontal = Edge, vertical = 24.dp)) {
+                    val loading = ui.connectingSites.isNotEmpty() || ui.agenda == null && ui.loading
                     val off = ui.sites.isNotEmpty() && ui.sites.none { it.enabled } && !ui.hasTimetable
                     Text(
                         when {
-                            ui.agenda == null && ui.loading -> "Đang tải deadline…"
+                            loading -> "Đang tải deadline…"
                             off -> deadlinesEmptyText(ui.sites, false)
                             else -> emptyDayText(ui.hasDeadlineSource, ui.hasTimetable, isToday)
                         },
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (noData && !off) Column(Modifier.padding(top = 4.dp)) { SignInLines(ui, model) { null } }
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    else if (noData && !off) Column(Modifier.padding(top = 4.dp)) { SignInLines(ui, model) { null } }
                 }
             }
             if (!empty) item(key = "gap") { Spacer(Modifier.height(10.dp)) }
@@ -597,7 +601,8 @@ private fun Suggestion(ui: UiState, model: LumusModel, signInShownBelow: Boolean
     val pad = Modifier.padding(horizontal = Edge).padding(top = 14.dp)
     when {
         pendingSignInSites(ui.sites).isNotEmpty() -> if (!signInShownBelow) Column(pad) { SignInLines(ui, model) }
-        blocked != null -> NotificationBlockWarning(blocked, pad)
+        // A missing permission is the reminder offer's business, and a "Không" there stays a no.
+        blocked != null && !missingPermission(LocalContext.current) -> NotificationBlockWarning(blocked, pad)
         ui.portal?.fetched == 0L -> Column(pad) {
             if (ui.portalPhase == PortalPhase.Idle) {
                 Text("Chưa có thời khoá biểu cho học kỳ này.", style = MaterialTheme.typography.bodyMedium)

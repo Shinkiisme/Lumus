@@ -20,9 +20,9 @@ class LumusApp : Application() {
         get() = restoredTab(preferences.getString("lastTab", null))
         set(value) { preferences.edit().putString("lastTab", value.name).apply() }
 
-    var introSeen: Boolean
-        get() = preferences.getBoolean("introSeen", false)
-        set(value) { preferences.edit().putBoolean("introSeen", value).apply() }
+    var reminderAnswered: Boolean
+        get() = preferences.getBoolean("reminderAnswered", false)
+        set(value) { preferences.edit().putBoolean("reminderAnswered", value).apply() }
 
     var deadlineGrouped: Boolean
         get() = preferences.getBoolean("deadlineGrouped", false)

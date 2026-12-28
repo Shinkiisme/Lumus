@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -161,6 +162,24 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     val list = ui.subjects
     val current = list?.current.orEmpty()
+    val faculty = ui.faculties.firstOrNull { it.key == ui.studies?.faculty }
+    var askMajor by rememberSaveable { mutableStateOf(false) }
+    fun programme() {
+        model.schoolDocument(true) {
+            if (it.startsWith("https://")) openLink(context, it)
+            else openFile(context, it, model::notify)
+        }
+    }
+    if (askMajor) ChoiceSheet("Bạn học ngành nào?", { askMajor = false }) {
+        items(majorsToAsk(faculty, ui.studies?.major), key = { it.name }) { major ->
+            ChoiceRow(major.name, false) {
+                askMajor = false
+                val program = ui.studies?.program?.takeIf { p -> major.programs.any { it.key == p } }
+                    ?: major.preferredProgram ?: major.programs.singleOrNull()?.key
+                model.saveChoice(faculty!!.key, major.name, program).invokeOnCompletion { programme() }
+            }
+        }
+    }
     val counts = remember(list, ui.classroom) {
         list?.subjects.orEmpty().groupingBy { it.term }.eachCount().toMutableMap().apply {
             if (current.isNotEmpty() && isNotEmpty()) putIfAbsent(current, 0)
@@ -245,12 +264,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 Box(Modifier.flatInset()) { GroupRow(
                     "Chương trình đào tạo",
                     "Đang mở…".takeIf { ui.pdfLoading },
-                    onClick = {
-                        model.schoolDocument(true) {
-                            if (it.startsWith("https://")) openLink(context, it)
-                            else openFile(context, it, model::notify)
-                        }
-                    },
+                    onClick = { if (!ui.sample && majorsToAsk(faculty, ui.studies?.major).isNotEmpty()) askMajor = true else programme() },
                     chevron = true,
                 ) }
             }

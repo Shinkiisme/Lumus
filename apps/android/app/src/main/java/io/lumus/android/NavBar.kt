@@ -14,14 +14,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 
-private fun spot(tab: Tab) = when (tab) {
-    Tab.TODAY -> TourSpot.TAB_TODAY
-    Tab.DEADLINES -> TourSpot.TAB_DEADLINES
-    Tab.CALENDAR -> TourSpot.TAB_CALENDAR
-    Tab.SUBJECTS -> TourSpot.TAB_SUBJECTS
-    Tab.NEWS -> TourSpot.TAB_NEWS
-}
-
 /** The five destinations, always labelled, fixed to the bottom edge. */
 @Composable
 fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
@@ -39,7 +31,6 @@ fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
                             if (!active) performLightHaptic(view)
                             choose(tab)
                         },
-                        modifier = Modifier.tourSpot(spot(tab)),
                         icon = { Icon(tabIcon(tab), null) },
                         label = {
                             Text(

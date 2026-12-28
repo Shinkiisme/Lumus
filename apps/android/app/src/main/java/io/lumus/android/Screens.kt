@@ -114,23 +114,14 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     val reduced = LocalReducedMotion.current
     var splashDismissed by rememberSaveable { mutableStateOf(launchedFromLink || reduced) }
     var contentMounted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(ui.bootReady, ui.screen) {
-        if (ui.bootReady && ui.screen == GuideScreen.Intro) {
-            splashDismissed = true
-            contentMounted = true
-        }
-    }
-    val showSplash = !splashDismissed && !reduced && (app.introSeen || (ui.bootReady && ui.screen != GuideScreen.Intro))
-    val awaitingFirstIntro = !splashDismissed && !ui.bootReady && !app.introSeen
-    val shouldMountContent = !awaitingFirstIntro && (!showSplash || contentMounted)
-    val interceptBack = ui.tour != null ||
-        ui.portalPhase == PortalPhase.Login ||
+    val showSplash = !splashDismissed && !reduced
+    val shouldMountContent = !showSplash || contentMounted
+    val interceptBack = ui.portalPhase == PortalPhase.Login ||
         ((ui.screen == Screen.Home || ui.screen == Screen.Exams) && ui.query != null) ||
         ui.canGoBack ||
         (ui.sample && ui.screen == Screen.Home)
     BackHandler(enabled = interceptBack && !showSplash) {
         when {
-            ui.tour != null -> model.endTour()
             ui.portalPhase == PortalPhase.Login -> model.closePortal()
             (ui.screen == Screen.Home || ui.screen == Screen.Exams) && ui.query != null -> model.search(null)
             ui.canGoBack -> if (!model.goBack()) onClose()
@@ -146,7 +137,6 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
             if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
                 PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
             }
-            ui.tour?.let { TourOverlay(it, ui, model) }
         } else {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         }
@@ -184,9 +174,9 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         }
     }
 
-    LaunchedEffect(ui.incoming, ui.screen, ui.bootReady, ui.submit, ui.tour, ui.portalPhase) {
+    LaunchedEffect(ui.incoming, ui.screen, ui.bootReady, ui.submit, ui.portalPhase) {
         if (ui.incoming != null && ui.bootReady && ui.screen == Screen.Home &&
-            ui.submit == null && ui.tour == null && ui.portalPhase == PortalPhase.Idle) model.openIncoming()
+            ui.submit == null && ui.portalPhase == PortalPhase.Idle) model.openIncoming()
     }
     val screen = ui.screen
     if (screen is Screen.Login) {
@@ -196,7 +186,6 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         return
     }
     if (screen == Screen.Home) {
-        AskForNotifications()
         val updates = (LocalContext.current.applicationContext as LumusApp).updates
         LaunchedEffect(ui.sample) { if (!ui.sample) updates.auto() }
     }
@@ -207,11 +196,12 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         is Screen.Assistant -> (if (screen.ask) "Hỏi Lumus" else "Quét") to false
         Screen.Home -> ui.tab.label to true
         Screen.Setup -> "Hồ sơ học tập" to false
+        Screen.Welcome, Screen.Connect -> "" to false
         is Screen.Reader -> "Chi tiết thông báo" to false
         Screen.Notices -> "Thông báo" to false
         Screen.Settings -> "Cài đặt" to false
         Screen.Alerts -> "Cài đặt thông báo" to false
-        Screen.Accounts -> "Tài khoản và dữ liệu" to false
+        Screen.Accounts -> "Dữ liệu trên máy" to false
         Screen.Week -> "Lịch" to false
         Screen.Exams -> "Lịch thi" to false
         is Screen.Detail -> "Chi tiết" to false
@@ -237,7 +227,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     val addExpanded by remember(addList) {
         derivedStateOf { addList == null || addList.firstVisibleItemIndex == 0 && addList.firstVisibleItemScrollOffset == 0 }
     }
-    BackHandler(enabled = onToday && date != today && ui.query == null && ui.tour == null) { pickedDay = null }
+    BackHandler(enabled = onToday && date != today && ui.query == null) { pickedDay = null }
     Scaffold(
         topBar = {
             Column {
@@ -265,7 +255,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                     }
                 },
                 navigationIcon = {
-                    if (screen != Screen.Home && !((screen == Screen.Setup || screen == GuideScreen.Intro) && ui.studies?.ready != true)) {
+                    if (screen != Screen.Home && screen != Screen.Welcome && !(screen == Screen.Setup && ui.studies?.ready != true)) {
                         IconButton(onClick = { model.goBack() }) { Icon(icon("left"), "Quay lại") }
                     }
                 },
@@ -295,12 +285,12 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                         IconButton(onClick = { filtering = true }) { Icon(icon("filter"), "Lọc") }
                     } else if (actions) {
                         val hasUnread = ui.inbox.items.any { it !in ui.inbox.read && it !in ui.deleting }
-                        IconButton(onClick = { model.go(Screen.Notices) }, Modifier.tourSpot(TourSpot.BELL)) {
+                        IconButton(onClick = { model.go(Screen.Notices) }) {
                             BadgedBox(badge = { if (hasUnread) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
                                 Icon(icon("bell"), if (hasUnread) "Thông báo, có tin chưa đọc" else "Thông báo")
                             }
                         }
-                        IconButton(onClick = { model.go(Screen.Settings) }, Modifier.tourSpot(TourSpot.GEAR)) {
+                        IconButton(onClick = { model.go(Screen.Settings) }) {
                             val updates = (LocalContext.current.applicationContext as LumusApp).updates
                             val available = !ui.sample && (updates.latest != null || updates.installState != InstallState.Idle)
                             BadgedBox(badge = { if (available) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
@@ -361,6 +351,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             when (currentScreen) {
                 is Screen.ScanReview -> ScanReviewScreen(currentScreen, ui, model, inner)
                 is Screen.Assistant -> IntelligenceScreen(currentScreen, ui, model, inner)
+                Screen.Welcome -> WelcomeScreen(ui, inner, model)
+                Screen.Connect -> ConnectScreen(ui, inner, model)
                 Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
                 Screen.Home -> {
                     Column(inner) {
@@ -535,18 +527,6 @@ fun SetupScreen(
             Modifier.fillMaxWidth().padding(top = 24.dp),
             enabled = chosen != null && (!needProgram || effectiveProgram != null),
         )
-    }
-}
-
-@Composable
-private fun AskForNotifications() {
-    if (Build.VERSION.SDK_INT < 33) return
-    val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
     }
 }
 
@@ -776,73 +756,6 @@ internal fun siteStatusSubtitle(signedIn: Boolean, enabled: Boolean, connecting:
     !enabled -> "Đã tắt đồng bộ"
     signedIn -> "Đang đồng bộ"
     else -> "Chưa đăng nhập"
-}
-
-@Composable
-fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
-    val faculty = ui.faculties.firstOrNull { it.key == ui.studies?.faculty }
-    val program = faculty?.majors?.flatMap { it.programs }?.firstOrNull { it.key == ui.studies?.program }
-    val portal = ui.portal?.takeIf { it.fetched > 0 }
-    val major = ui.studies?.major?.takeUnless { it.equals(faculty?.name, ignoreCase = true) }
-    FadingColumn(modifier) {
-        if (!ui.sample) UpdateSettings()
-        SectionHeader("Hồ sơ học tập")
-        Group(Modifier.tourSpot(TourSpot.PROFILE)) {
-            GroupRow(
-                faculty?.name ?: "Chọn khoa",
-                listOfNotNull(major, program?.name).joinToString(", "),
-                onClick = { model.go(Screen.Setup) }, leading = { Icon(icon("cap"), null) }, chevron = true,
-            )
-        }
-        SyncSettingsSection(ui, model, Modifier.tourSpot(TourSpot.SYNC))
-        SectionHeader("Tuỳ chọn")
-        Group {
-            val app = LocalContext.current.applicationContext as LumusApp
-            var themeOpen by remember { mutableStateOf(false) }
-            GroupRow("Giao diện", onClick = { themeOpen = true }, leading = { Icon(icon("moon"), null) }) {
-                Muted(app.themeMode.label)
-                Spacer(Modifier.width(4.dp))
-                Icon(icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (themeOpen) ChoiceSheet("Giao diện", { themeOpen = false }) {
-                items(ThemeMode.entries, key = { it.name }) { mode ->
-                    ChoiceRow(mode.label, app.themeMode == mode) {
-                        themeOpen = false
-                        app.selectTheme(mode)
-                    }
-                }
-            }
-            Hairline(start = Gutter)
-            var scaleOpen by remember { mutableStateOf(false) }
-            GroupRow("Cỡ chữ", onClick = { scaleOpen = true }, leading = { Icon(icon("type"), null) }) {
-                Muted("${app.textScale.label} (${app.textScale.detail})")
-                Spacer(Modifier.width(4.dp))
-                Icon(icon("down"), null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (scaleOpen) ChoiceSheet("Cỡ chữ", { scaleOpen = false }) {
-                items(TextScale.entries, key = { it.name }) { scale ->
-                    ChoiceRow("${scale.label} (${scale.detail})", app.textScale == scale) {
-                        scaleOpen = false
-                        app.selectTextScale(scale)
-                    }
-                }
-            }
-            Hairline(start = Gutter)
-            Box(Modifier.tourSpot(TourSpot.ALERTS)) {
-                GroupRow(
-                    "Thông báo", "Mốc nhắc và giờ yên lặng",
-                    onClick = { model.go(Screen.Alerts) }, leading = { Icon(icon("bell"), null) }, chevron = true,
-                )
-            }
-            if (!ui.sample) {
-                Hairline(start = Gutter)
-                AccountsEntryRow(model)
-                Hairline(start = Gutter)
-                FeedbackRow { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
-            }
-        }
-        GuideSettings(model)
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
