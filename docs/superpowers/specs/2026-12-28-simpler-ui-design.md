@@ -4,7 +4,7 @@
 
 Mở Lumus là biết ngay việc tiếp theo cần làm. Mỗi màn hình trả lời một câu hỏi và có tối đa một nút chính. Người mới thấy deadline thật của mình sau hai lần chạm và một lần đăng nhập (khoa Công nghệ Thông tin thêm một lần chọn chương trình), không phải xem hướng dẫn trước.
 
-Giữ mọi chức năng đang có, phông Geist, màu xanh Lumus và dữ liệu đã lưu. Thay đổi nằm ở cách sắp xếp và thời điểm xuất hiện. Phần bị bỏ được liệt kê riêng ở cuối.
+Giữ mọi chức năng đang có, logo và tên Lumus, dữ liệu đã lưu. Thay đổi nằm ở cách sắp xếp và thời điểm xuất hiện. Phần bị bỏ được liệt kê riêng ở cuối.
 
 ## Hiện trạng đã đo
 
@@ -38,94 +38,131 @@ Các vấn đề chính, xếp theo mức ảnh hưởng:
 | Xin quyền thông báo từ thao tác của người dùng, sau khi họ đã quen app | [Android Developers](https://developer.android.com/develop/ui/compose/notifications/notification-permission) | Hỏi “Nhắc bạn trước hạn?” sau khi có deadline đầu tiên. |
 | Màn trống phải nói rõ sẽ có gì và cách lấy | [NN/g, Empty states](https://www.nngroup.com/articles/empty-state-interface-design/) | Không báo “không có deadline” khi chưa có nguồn. |
 | Ít mục điều hướng hơn, việc hay dùng ở gần, hoàn tác thay cho hỏi lại | [Windows](https://learn.microsoft.com/en-us/windows/apps/design/basics/navigation-basics), [GNOME HIG](https://developer.gnome.org/hig/principles.html) | Năm mục chính cố định, luôn có chữ. |
-| Ít nhưng tốt hơn, chỉ đòi sự chú ý tối thiểu | [Dieter Rams](https://www.vitsoe.com/us/about/good-design), [Calm Technology](https://calmtech.com/) | Màu chỉ dùng khi có ý nghĩa. Xanh cho thao tác và thời điểm hiện tại, cam cho hạn hôm nay, đỏ cho ca thi và lỗi. |
+| Ít nhưng tốt hơn, chỉ đòi sự chú ý tối thiểu | [Dieter Rams](https://www.vitsoe.com/us/about/good-design), [Calm Technology](https://calmtech.com/) | Màu chỉ dùng khi có ý nghĩa. Màu nhạt cho môn học, xanh cho thao tác và mốc giờ, đỏ cho quá hạn và lỗi. |
 
 ## Hướng thiết kế
 
-- **Tính cách:** đúng giờ, điềm tĩnh, gần gũi.
-- **Chất liệu:** cuốn sổ lịch học và bảng giờ của sinh viên.
-- **Điểm nhấn:** khối buổi học nền nhạt theo màu môn, phủ gạch chéo mảnh như ô tô bút chì trong thời khoá biểu. Mọi thứ quanh nó là chữ trên nền phẳng.
-- **Dấu hiệu riêng:** vạch “bây giờ” màu xanh chạy trên trục giờ, kèm giờ hiện tại.
+Một luật đọc cho cả hai app:
 
-Hai nền tảng dùng chung màu, phông, từ ngữ và ý nghĩa màu. Bố cục và thao tác thiết kế riêng, không sao chép màn hình của nhau.
+- **Khối nhạt có gạch chéo là môn học:** buổi học, ca thi, ô môn.
+- **Vòng tròn là bài cần nộp.** Bấm vào là đánh dấu đã nộp.
+- **Còn lại là chữ trên nền trắng.** Không khung, không thẻ, không nhãn màu.
+- **Xanh chỉ cho thao tác, mục đang mở và mốc giờ.**
+
+Điều hữu ích nhất phải dễ thấy nhất: buổi học kế tiếp, còn bao lâu, ở phòng nào. Hai nền tảng dùng chung màu, phông, từ ngữ và ý nghĩa. Bố cục và thao tác thiết kế riêng.
 
 Quy tắc giữ thông tin: ẩn nút, bộ lọc và thiết lập ít dùng, không ẩn ngày, giờ, phòng, trạng thái hay nguồn.
 
 | Mục | Câu hỏi | Nội dung |
 |---|---|---|
-| **Hôm nay** | Hôm nay làm gì, ở đâu, lúc nào? | Buổi học, ca thi, hạn nộp và việc riêng theo giờ |
+| **Hôm nay** | Sắp học gì, ở đâu, tối nay nộp gì? | Các buổi còn lại, bài cần nộp hôm nay, ngày mai |
 | **Deadline** | Còn những bài nào? | Mọi bài và việc riêng theo ngày |
-| **Lịch** | Tuần này và tháng này ra sao? | Lưới tuần hoặc tháng, kèm danh sách ca thi sắp tới |
-| **Môn học** | Môn này có gì? | Giữ chức năng hiện có |
-| **Tin trường** | Trường thông báo gì? | Dành cho bạn, Tất cả, Đã lưu. Chủ đề nằm trong Lọc |
+| **Lịch** | Tuần này và tháng này ra sao? | Lịch tuần hoặc tháng, ca thi sắp tới |
+| **Môn học** | Môn này có gì? | Lưới ô môn, chi tiết môn như hiện có |
+| **Tin trường** | Trường thông báo gì? | Dành cho bạn, Tất cả, Đã lưu, chủ đề |
 
-“Tuần / Tháng” chỉ đổi khoảng thời gian. Lịch thi là một phần nội dung có tiêu đề riêng và lối “Xem tất cả ca thi” mở danh sách đầy đủ hiện có, không phải lựa chọn thứ ba cạnh Tuần và Tháng.
+### Hôm nay
 
-### Desktop: Sổ tay
-
-- **Thanh bên trái 200px**, nền xám nhạt trung tính: logo, ô “Tìm hoặc hỏi” có phím `/`, năm mục kèm số bài đang chờ ở Deadline. Thông báo và Cài đặt nằm cuối. Cửa sổ dưới 940px thu còn 64px, chỉ hiện biểu tượng kèm chú thích khi rê chuột. Bỏ thanh trên cùng và nút Hỏi Lumus nổi.
-- **Hôm nay:** tiêu đề là ngày, nút Thêm việc. Dải bảy ngày có số bài hoặc chữ Thi, ngày đang chọn gạch chân xanh. Bên trái là bài gần hạn nhất, không có khung: tên bài chữ lớn đứng đầu, rồi hạn và thời gian còn lại, môn, Nộp bài và Xem đề. Tiếp theo là các việc còn lại rồi Ngày mai. Bên phải là lịch trong ngày theo thứ tự giờ, có vạch bây giờ, khối buổi học, khoảng trống thu gọn và mốc hạn nộp. Không kẻ đủ từng giờ.
-- **Deadline:** danh sách 360px bên trái, chi tiết bài bên phải ngay trong trang. Bấm hoặc dùng mũi tên để đổi bài, Enter mở nộp bài, Esc bỏ chọn. Mặc định chọn bài gần hạn nhất. Khi hẹp dưới 940px, chi tiết mở như hiện nay.
-- Rê chuột vào dòng mới hiện thao tác phụ. Bàn phím và trình đọc màn hình vẫn tới được các thao tác đó.
-
-### Android: Dòng thời gian
-
-- **Thanh điều hướng dưới cùng** năm mục có chữ, dính đáy, thay thanh nổi và menu cũ. Thanh trên có tối đa ba nút: tìm hoặc hỏi, chuông, Cài đặt.
-- **Hôm nay:** tiêu đề là ngày, dải bảy ngày, rồi một dòng thời gian duy nhất: cột giờ bên trái, vạch bây giờ, khối buổi học gạch chéo, hạn nộp là chữ trên nền phẳng. Chỉ bài gần hạn nhất có nút Nộp bài và Xem đề. Việc không có giờ đứng trên dòng thời gian. Ngày mai và Sắp tới nối tiếp bên dưới.
-- **Deadline:** ngày lớn ở lề trái, các bài của ngày đó bên phải, ngăn bằng đường mảnh. Ngày sang tháng khác ghi thêm tháng. Nút Lọc mở bảng dưới cùng, gồm trạng thái và nhóm theo môn. Bộ lọc đang bật hiện thành nhãn xoá được.
-- Một nút Thêm việc nền xanh nhạt, có chữ, ở Hôm nay và Deadline, thu gọn khi cuộn. Nộp bài là nút xanh đậm duy nhất.
-- Giờ ở cột trái thẳng hàng với dòng đầu của mục bên phải.
-
-### Quy tắc chung của Hôm nay
-
-- Dải bảy ngày bắt đầu từ hôm nay để luôn nhìn về phía trước.
-- Chọn ngày khác trên dải tuần thì hiện nội dung của ngày đó, không có vạch bây giờ. Có lối về hôm nay.
-- Khoảng trống từ 60 phút sau một buổi học, ca thi hoặc sự kiện có giờ gộp thành một dòng “Trống 5 giờ rưỡi”, làm tròn xuống nửa giờ. Không hiện giữa hai hạn nộp. Khoảng trống đang diễn ra chỉ hiện khi mục kế tiếp là buổi học, ca thi hoặc sự kiện, vì hạn nộp đã ghi thời gian còn lại. Chỉ hiện khi đã có thời khoá biểu và ngày đó có buổi học hoặc ca thi. Không hiện khi một nguồn lịch đang lỗi hoặc chưa tải xong.
-- Buổi học đã kết thúc thu thành một dòng chữ phụ, không còn khối gạch chéo.
-- Khi hôm nay không còn buổi học, Ngày mai hiện đủ giờ, tên và phòng của từng buổi. Khi còn buổi học, Ngày mai chỉ là một dòng tóm tắt mở được.
-- Thay đổi lịch hiện trên chính buổi học (“Phòng E202, đổi từ E105”). Mở ra để xem câu gốc và Hoàn tác. Thay đổi cần duyệt hoặc không khớp buổi nào có dòng gọn phía trên. Trên desktop câu gốc hiện khi mở dòng, để bài gần hạn nhất không bị đẩy xuống.
+- **Tiêu đề là ngày.** Có ca thi trong bảy ngày tới thì thêm một dòng “Thi Cấu trúc dữ liệu, còn 3 ngày”, bấm mở ca thi đó trong Lịch.
+- **Mốc giờ** nằm ngay trên khối buổi học kế tiếp: chữ xanh rồi một vạch. Trước giờ học ghi “Còn 20 phút”, vạch chạy dần trong 60 phút cuối. Đang học ghi thời gian còn lại của buổi và khối ghi “Đang học, đến 15:30”.
+- **Khối buổi học** chỉ gồm các buổi chưa kết thúc. Buổi kế tiếp là khối lớn nhất. Mỗi khối có tên môn, giờ và số phòng chữ lớn. Phòng vừa đổi ghi “đổi từ E105” ngay trên số phòng, mở khối để xem câu gốc và Hoàn tác. Ca thi hôm nay là khối đặc màu.
+- **Hết buổi học trong ngày:** ghi “Hôm nay hết tiết rồi” (hoặc “Hôm nay không có tiết”), mốc giờ đổi thành “Ngày mai” hay tên ngày có tiết kế tiếp, vạch không đếm gì nữa, khối là buổi học đầu tiên của ngày đó.
+- **Cần nộp hôm nay** có nút cộng để thêm việc. Bài quá hạn đứng đầu, ghi “Quá hạn” màu đỏ. Đã nộp hết thì ghi “Bạn đã nộp hết” cùng hạn gần nhất kế tiếp.
+- **Ngày mai** gồm các buổi học dạng hàng rồi các bài.
+- **Cần bạn xác nhận** chỉ hiện khi có thay đổi lịch chờ duyệt, tối đa một khối, có Thêm vào lịch và Bỏ qua.
+- Việc riêng có giờ và sự kiện Google của hôm nay là dòng chữ dưới các khối. Việc đã xong nằm sau một dòng “Đã xong” cuối trang.
+- Xem ngày khác trong Lịch, Hôm nay không còn dải tuần.
 - Tối đa một gợi ý mỗi lần, theo thứ tự: đăng nhập lại nguồn hết phiên, bật nhắc, lấy thời khoá biểu, gợi ý từ thông báo.
-- Bài đã nộp và việc đã xong xem được qua một dòng “Đã xong” cuối trang.
 
-### Deadline, Lịch và Môn học trên cả hai nền tảng
+### Desktop
 
-- Bài chưa nộp đã quá hạn mà Lumus còn giữ đứng đầu Deadline, ghi “Đã quá hạn” màu đỏ.
-- Lưới tuần dùng khối gạch chéo không viền, ca thi là khối đỏ nhạt phẳng, vạch bây giờ màu xanh. Không có chú thích màu, thông tin đầy đủ hiện khi mở khối.
-- Dưới lưới là “Ca thi sắp tới” với ngày, giờ, loại, phòng và số ngày còn lại, rồi “Xem tất cả ca thi”.
-- Môn học là danh sách phẳng. Mỗi môn có ô ký hiệu gạch chéo ghi tên viết tắt giống trong lưới tuần, để người dùng quen ký hiệu.
+- **Thanh trên cùng** 44px: logo và tên bên trái, năm mục trong một viên xám nhạt ở giữa, ba nút tròn bên phải (tìm hoặc hỏi, chuông, Cài đặt). Bỏ thanh bên. Phím `/` mở ô tìm hoặc hỏi.
+- **Hôm nay:** các khối xếp ngang theo giờ. Khối kế tiếp rộng nhất, các khối sau thẳng mép với cột phải bên dưới. Bên dưới là hai cột Cần nộp hôm nay và Ngày mai. Cửa sổ từ 1300px có ba cột, thêm một ngày nữa. Dưới 900px còn một cột.
+- **Deadline:** danh sách bên trái, chi tiết bên phải mở đầu bằng khối màu của môn. Mũi tên đổi bài, Enter mở nộp bài, Esc bỏ chọn. Dưới 900px chi tiết mở thành hộp như hiện nay.
+- **Lịch:** bảy cột bắt đầu từ hôm nay. Chỉ kẻ đường mảnh ở những giờ có tiết bắt đầu. Bài cần nộp là vòng tròn nhỏ dưới số ngày.
+- **Môn học:** lưới bốn cột. **Tin trường:** danh sách và bài đọc cạnh nhau.
 
-### Thông báo và Cài đặt
+### Android
 
-- Chuông giữ cách gộp nguồn, ghim và xác nhận hạn hiện có. Lọc theo loại nằm trong Lọc. Ghim và xoá nằm trong ⋯, xoá có hoàn tác.
-- Tin trường: mỗi dòng có ngày, tiêu đề, chủ đề và hạn nếu nhận ra. Lưu, nhắc và ẩn nằm trong ⋯.
-- Cài đặt có ba nhóm: Nguồn dữ liệu (từng nguồn, trạng thái, lần cập nhật), Của bạn (Hồ sơ học tập, Thông báo, Giao diện kèm giá trị đang chọn), Khác (dữ liệu trên máy, trợ giúp và góp ý, nâng cao). Có bản mới thì hiện một dòng Cập nhật ở đầu.
+- **Thanh dưới cùng** năm mục có chữ. Chuông và Cài đặt chỉ ở Hôm nay, các mục khác chỉ có nút của riêng nó.
+- **Hôm nay:** khối kế tiếp cao, các buổi sau là hàng thấp, rồi ca thi, bài cần nộp, ngày mai. Kéo xuống để cập nhật.
+- **Deadline:** bài gần hạn nhất là một khối có vòng tròn, trên nó là mốc “Còn 8 giờ”. Các bài sau theo ngày. Bộ lọc mở bằng bảng dưới cùng.
+- **Lịch:** dải bảy ngày rồi lịch của ngày đang chọn, chiều cao khối đúng tỉ lệ thời gian. Tháng là lựa chọn thứ hai.
+- **Môn học:** lưới hai cột. **Tin trường:** tin đầu có ngày sắp tới thì kèm ô ngày.
+- Mở một bài, một tin, Thông báo và Cài đặt là trang riêng có nút quay lại.
+
+### Lịch và ca thi
+
+- “Tuần / Tháng” chỉ đổi khoảng thời gian. Dưới lịch là “Ca thi sắp tới” rồi “Xem tất cả ca thi” mở danh sách đầy đủ hiện có.
+- Ca thi là khối đặc màu môn. Buổi đã qua nhạt đi và không có gạch chéo.
+- Mốc hiện tại là vạch xanh có chấm tròn.
+
+### Thông báo, Tin trường và Cài đặt
+
+- Thông báo: chấm xanh là chưa đọc. Giữ cách gộp nguồn, ghim và xác nhận hạn hiện có. Lọc, ghim và xoá nằm trong ⋯, xoá có hoàn tác.
+- Tin trường: tin có hạn hoặc ngày mở thì có ô ngày và nút Nhắc tôi. Lưu, nhắc và ẩn nằm trong ⋯.
+- Cài đặt là danh sách phẳng: Tài khoản, Nhắc nhở, Giao diện (Nền tối, Đóm, Cỡ chữ), Khác (cập nhật, dữ liệu, riêng tư, kết nối AI, góp ý, hướng dẫn, gỡ ứng dụng).
+
+## Đóm
+
+Đóm là con đom đóm mặt đơ đứng trên vạch của mốc giờ. Bản mẫu chạy được là chuẩn cho hình dáng và phản ứng. Mỗi trò gắn với một việc thật:
+
+| Người dùng làm | Đóm làm | App làm |
+|---|---|---|
+| Bấm vòng tròn của một bài | Bay tới ăn vòng tròn, tròn thêm một chút | Đánh dấu đã nộp, hiện Hoàn tác |
+| Bấm Hoàn tác | “Ợ” trả vòng tròn | Bỏ đánh dấu |
+| Kéo vạch giờ rồi buông | Bị bắn lên | Cập nhật dữ liệu |
+| Bấm giữ Đóm rồi thả | Nín thở phồng lên, phù | Đổi nền sáng hoặc tối |
+| Chọc, chọc năm cái liền, nhấc, ném | Nói nhảm, xỉu, giãy, rơi và nảy trên các khối | Không gì cả |
+| Ném mạnh ra mép | Trốn, chỉ thò đầu vào | Không gì cả cho tới khi chọc nó |
+
+- **Theo giờ:** còn hai phút thì chạy cuống lên, đang học thì ngủ, hết tiết thì nằm dài, sau 22 giờ mà còn bài hôm nay thì nhìn về phía bài đó.
+- **Không cản việc:** chỉ thân nó nhận bấm. Lúc đứng yên không che chữ hay nút. Đang tự bay thì bấm xuyên qua được. Đánh dấu đã nộp có hiệu lực ngay, không đợi nó ăn xong.
+- **Không làm phiền:** không âm thanh. Tự nhúc nhích thưa, cách nhau 20 đến 40 giây, ngủ khi không ai động tới, không vẽ lại màn hình khi đứng yên.
+- **Tắt được** trong Cài đặt. Tắt rồi thì bấm vòng tròn hiện dấu tích như bình thường, vạch giờ vẫn còn. Bật giảm chuyển động của máy thì nó đứng yên, các thao tác vẫn có hiệu lực.
+- Trình đọc màn hình bỏ qua Đóm. Mọi việc nó làm đều có nút hoặc thiết lập tương đương.
 
 ## Lần đầu mở app
 
-1. **Chào bạn. Bạn học khoa nào?** Chạm một khoa là đi tiếp, không cần nút Lưu. Chỉ hỏi chương trình khi lựa chọn đó đổi trang Courses. Hỏi ngành khi người dùng mở chương trình đào tạo. Có lối Xem thử với dữ liệu mẫu.
-2. **Lấy deadline từ Courses.** Một nút Đăng nhập Courses, một lối Để sau, hai câu về mật khẩu và dữ liệu.
+Hai bước đầu có một mảng thời khoá biểu nghiêng dựng bằng chính các khối môn của app: bên phải trên desktop, phía trên trên Android.
+
+1. **“Hôm nay học gì? Tối nay nộp gì?” rồi “Bạn học khoa nào?”** Chạm một khoa là đi tiếp, không cần nút Lưu. Chỉ hỏi chương trình khi lựa chọn đó đổi trang Courses. Hỏi ngành khi người dùng mở chương trình đào tạo. Có lối Xem thử với dữ liệu mẫu.
+2. **“Lấy lịch học và deadline từ Courses”.** Ba dòng: lịch học và phòng, deadline, riêng tư. Một nút Đăng nhập Courses, một lối Để sau.
 3. **Hôm nay với dữ liệu thật.** Trong lúc tải hiện khung chờ. Khi có deadline đầu tiên thì hỏi “Nhắc bạn trước hạn một ngày?”. Bấm Bật nhắc mới mở hộp quyền hệ thống. Từ chối thì không hỏi lại, bật được trong Cài đặt.
 
 Chọn Để sau thì Hôm nay ghi “Chưa có dữ liệu. Đăng nhập Courses để xem deadline của bạn.” cùng nút đăng nhập. Việc riêng vẫn dùng được. Người đang dùng app không thấy lại luồng này.
 
 ## Hình thức
 
+Phông Be Vietnam Pro, ba độ đậm 400, 500, 600.
+
 | Vai trò | Sáng | Tối |
 |---|---|---|
-| Nền | `#FFFFFF` | `#141519` |
-| Thanh bên | `#F5F6F8` | `#1A1B20` |
-| Chữ chính, phụ | `#161719`, `#4B505B` | `#F3F4F8`, `#B9BDC9` |
-| Đường mảnh | `#E1E4E9` | `#2C2F38` |
-| Xanh thao tác | `#1D5FBF` | `#A7CCFF` |
-| Dòng đang chọn | `#EAF1FC` | `#222C3D` |
-| Hạn hôm nay | `#A8480A` | `#F5B27A` |
-| Ca thi, lỗi | `#B42328` | `#FF9C96` cho chữ |
+| Nền | `#FFFFFF` | `#0F1218` |
+| Nền phụ (dòng đang chọn, nút phụ, viên mục) | `#F1F3F7` | `#1C212B` |
+| Mục đang mở trong viên | `#FFFFFF` | `#2B3240` |
+| Đường mảnh | `#E8EBF0` | `#262C38` |
+| Chữ chính, phụ, mờ | `#121926`, `#5A6372`, `#8C95A3` | `#F0F3F8`, `#A7B0BF`, `#7A8392` |
+| Xanh thao tác, chữ trên nó | `#164FDA`, `#FFFFFF` | `#9DB8FF`, `#0B1838` |
+| Xanh nhạt | `#E9EFFF` | `#1D2948` |
+| Quá hạn, lỗi | `#B42328` | `#FF9D92` |
 
-- Khối buổi học dùng bảng 10 màu môn sẵn có. Nền sáng: màu môn pha 9% lên trắng, đường gạch chéo 1px nghiêng 45 độ, cách nhau 8px, màu môn 18%, tên môn là màu môn làm đậm, chữ phụ `#4B505B`. Nền tối: màu môn pha 20% lên nền, gạch chéo sáng 17%, tên môn là màu môn làm sáng. Chữ đạt tương phản 4,5:1 kể cả chỗ có đường gạch. Chỉ buổi học và ô ký hiệu môn có gạch chéo. Tên môn trong danh sách bài để màu chữ phụ.
-- Cỡ chữ: tiêu đề màn 26, bài gần hạn nhất 28 trên desktop và 18 trên Android, tên dòng 15 đến 16, chữ phụ 13 đến 14. Hai độ đậm. Số dùng `tabular figures`.
-- Khoảng cách theo lưới 4. Dòng ngăn bằng khoảng trống và đường mảnh.
-- Không dùng: gradient, nền ám màu, bóng có màu, thẻ bo tròn lồng nhau, viên nhãn trạng thái nhiều màu, chữ nhỏ viết hoa trên tiêu đề, dấu chấm giữa để nối thông tin, vạch màu dọc cạnh thẻ, minh hoạ trang trí, chuyển động lặp.
-- Chuyển động chỉ phản hồi thao tác, 120 đến 220ms. Thao tác bằng phím không có chuyển động. Tôn trọng giảm chuyển động.
+Mười màu môn, mỗi màu một cặp giấy và mực, dùng chung mọi màn hình. Tối đa mười môn thì không trùng màu.
+
+| | Giấy | Mực | | Giấy | Mực |
+|---|---|---|---|---|---|
+| 1 | `#CFEEE0` | `#0A4535` | 6 | `#DCEFC4` | `#2F4D0C` |
+| 2 | `#D3E6FB` | `#0C3A70` | 7 | `#FAD5E2` | `#6D1440` |
+| 3 | `#FBE3B4` | `#5E3B00` | 8 | `#C9ECF2` | `#07454F` |
+| 4 | `#FBD8C4` | `#6F2A0C` | 9 | `#EFCFF3` | `#5A1A66` |
+| 5 | `#E2DAFA` | `#3B2580` | 10 | `#E6D8BF` | `#4D350F` |
+
+- **Khối:** nền chuyển rất nhẹ từ nửa giấy nửa trắng sang giấy theo hướng 150 độ. Gạch chéo nghiêng 62 độ, cách 5,8px, dày dần từ 0 ở chỗ có chữ tới 1,75px ở góc dưới phải, màu mực 27%. Nền tối dùng mực pha vào nền tối, chữ và gạch màu giấy, gạch 21%. Ca thi đảo lại: nền mực, chữ giấy. Chỉ khối kế tiếp có bóng.
+- Vòng tròn 24px, viền 2px màu môn, ruột màu giấy.
+- Chữ đạt tương phản 4,5:1 kể cả chỗ có gạch, viền vòng tròn đạt 3:1.
+- Tên môn trong danh sách bài để màu chữ phụ.
+- Không dùng: nền ám màu sau trang, khung quanh nhóm, thẻ lồng nhau, viên nhãn trạng thái, chữ nhỏ viết hoa trên tiêu đề, dấu chấm giữa để nối thông tin, vạch màu cạnh thẻ, hình vẽ riêng cho từng môn, chữ khổng lồ.
+- Chuyển động chỉ phản hồi thao tác, 120 đến 220ms, trừ Đóm. Tôn trọng giảm chuyển động.
 
 ## Tương thích
 
@@ -136,15 +173,17 @@ Chọn Để sau thì Hôm nay ghi “Chưa có dữ liệu. Đăng nhập Cours
 ## Phần bị bỏ
 
 - Hai trang giới thiệu, hướng dẫn 10 bước trên Android và 6 bước trên desktop. Trang Hướng dẫn sử dụng vẫn còn và được viết lại ngắn theo năm mục.
-- Lịch nhỏ cạnh danh sách, chú thích màu lịch, nút Hỏi Lumus nổi, thanh trên cùng và nút đổi sáng tối trên desktop (đổi trong Cài đặt).
+- Dải tuần trên Hôm nay, dòng “Trống 5 giờ rưỡi” và thanh bên trên desktop.
+- Lịch nhỏ cạnh danh sách, chú thích màu lịch, nút Hỏi Lumus nổi và nút đổi sáng tối trên thanh của desktop (đổi trong Cài đặt).
 
 ## Thứ tự làm
 
 Desktop và Android làm song song, mỗi mốc được xem lại bằng ảnh chụp app thật.
 
-1. Khung điều hướng, Hôm nay và Deadline, sáng và tối.
-2. Lịch kèm ca thi, Môn học, Tin trường, Thông báo.
-3. Lần đầu mở app, màn trống trung thực, Cài đặt, trang hướng dẫn và ảnh trong tài liệu.
+1. Màu, phông, khối gạch chéo, khung điều hướng, Hôm nay, Deadline và chi tiết bài.
+2. Lịch, Môn học, Tin trường, Thông báo, Cài đặt, lần đầu mở app và các màn còn lại.
+3. Đóm. Phần tính toán chuyển động viết một lần bằng Rust, hai app cùng dùng.
+4. Ảnh trong tài liệu, README và trang hướng dẫn.
 
 ## Tiêu chí nghiệm thu
 
