@@ -171,7 +171,7 @@ data class Scan(
 enum class NewsFilter(val label: String) { FOR_YOU("Dành cho bạn"), ALL("Tất cả"), SAVED("Đã lưu") }
 
 /** [done] runs when the offer to go back lapses. */
-class Undo(val text: String, val back: () -> Unit, val done: () -> Unit = {})
+class Undo(val text: String, val back: () -> Unit, val task: String? = null, val done: () -> Unit = {})
 
 /** Offers a way back; an earlier offer is settled first. */
 internal fun MutableStateFlow<UiState>.offerUndo(undo: Undo) {
@@ -257,6 +257,7 @@ data class UiState(
     val sample: Boolean = false,
     // Debug builds only: the sample strip stays off the screen captures.
     val captureAt: Long? = null,
+    val captureLive: Boolean = false,
     val navDepth: Int = 0,
     val bootReady: Boolean = false,
     val incoming: Screen.Assistant? = null,
@@ -1594,7 +1595,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false),
         ) else emptyList()
         state.update { ui ->
-            if (!ui.sample) ui else ui.copy(captureAt = start + (if (scene == "running") 830 else 740) * 60, lessonsAhead = ahead, changes = changes,
+            if (!ui.sample) ui else ui.copy(captureLive = scene == "live", captureAt = start + (if (scene == "running") 830 else 740) * 60, lessonsAhead = ahead, changes = changes,
                 agenda = data.deadlines.copy(items = deadlines), exams = data.exams.takeUnless { scene in listOf("change", "free") })
         }
     }
@@ -1749,21 +1750,31 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
-    fun markComplete(key: String, done: Boolean) = viewModelScope.launch {
-        if (blocked()) return@launch
+    fun markComplete(key: String, done: Boolean): Job = viewModelScope.launch {
+        val preview = state.value.captureLive
+        if (!preview && blocked()) return@launch
+        if (done == (key in state.value.completed)) return@launch
+        val gen = sessionGen
         try {
-            io { setCompleted(key, done) }
+            if (!preview) io { setCompleted(key, done) }
+            if (sessionGen != gen || sampling != preview) return@launch
             state.update { it.copy(completed = if (done) it.completed + key else it.completed - key) }
+            if (done && key.startsWith("d:")) offerUndo(Undo("Đã đánh dấu nộp bài", { markComplete(key, false) }, task = key))
         } catch (e: LumusException) {
             fail(e)
         }
     }
 
-    fun setDone(id: ULong, done: Boolean) = viewModelScope.launch {
+    fun setDone(id: ULong, done: Boolean): Job = viewModelScope.launch {
         if (blocked()) return@launch
         try {
+            val gen = sessionGen
             io { personalDone(id, done) }
             loadPersonal()
+            if (gen != sessionGen || sampling) return@launch
+            if (done && state.value.personal.any { it.id == id && it.done }) {
+                offerUndo(Undo("Đã xong", { setDone(id, false) }, task = id.toString()))
+            }
             syncChanges()
         } catch (e: LumusException) {
             fail(e)

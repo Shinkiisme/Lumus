@@ -270,7 +270,7 @@ internal fun DueLine(
             val undo: (() -> Unit)? = if (ui.canUndoMark(d) || d.site == PERSONAL) {
                 { if (d.site == PERSONAL) model.setDone(d.id, false) else model.markComplete(d.completionKey(), false) }
             } else null
-            TickCircle(if (undo == null) "Đã nộp: ${d.title}" else "Hoàn tác ${d.title}", null, done = true, onToggle = undo)
+            TickCircle(if (undo == null) "Đã nộp: ${d.title}" else "Hoàn tác ${d.title}", null, done = true, key = d.snackKey(), onToggle = undo)
         }
     }
 }

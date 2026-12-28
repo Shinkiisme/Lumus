@@ -79,6 +79,11 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 GroupRow("Giao diện", app.themeMode.label, onClick = { themeOpen = true }, leading = { Icon(icon("moon"), null) }, chevron = true)
             },
             {
+                GroupRow("Đóm", "Chú đom đóm đứng trên vạch thời gian", onClick = { app.showDom(!app.dom) }, switchState = app.dom) {
+                    androidx.compose.material3.Switch(app.dom, null)
+                }
+            },
+            {
                 GroupRow(
                     "Cỡ chữ", "${app.textScale.label} (${app.textScale.detail})",
                     onClick = { scaleOpen = true }, leading = { Icon(icon("type"), null) }, chevron = true,

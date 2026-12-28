@@ -173,7 +173,7 @@ fun CourseBlock(
     val dark = lumus.dark
     val paint = remember(course, kind, dark) { blockPaint(course, kind, dark) }
     val interaction = remember { MutableInteractionSource() }
-    var m = modifier
+    var m = modifier.domPerch()
     if (onClick != null) m = m.pressScale(interaction, 0.98f)
     m = m.courseBlock(paint, kind, radius, hatch, dark)
     if (onClick != null) m = m.clickable(interaction, androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)

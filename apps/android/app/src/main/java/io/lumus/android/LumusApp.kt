@@ -40,6 +40,14 @@ class LumusApp : Application() {
     var themeMode by mutableStateOf(ThemeMode.System)
         private set
 
+    var dom by mutableStateOf(true)
+        private set
+
+    fun showDom(enabled: Boolean) {
+        dom = enabled
+        preferences.edit().putBoolean("dom", enabled).apply()
+    }
+
     var textScale by mutableStateOf(TextScale.Normal)
         private set
 
@@ -63,6 +71,7 @@ class LumusApp : Application() {
 
     fun resetAppearance() {
         themeMode = ThemeMode.System
+        dom = true
         textScale = TextScale.Normal
         applyEdgeAi(true)
         preferences.edit().clear().commit()
@@ -70,6 +79,7 @@ class LumusApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        dom = preferences.getBoolean("dom", true)
         val saved = preferences.getString("theme", null)
         themeMode = ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System
         textScale = TextScale.parse(preferences.getString("textScale", null))

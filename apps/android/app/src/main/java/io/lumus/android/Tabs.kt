@@ -98,6 +98,7 @@ fun now(): Long {
 }
 
 internal fun Deadline.completionKey() = "d:$site:$id"
+internal fun Deadline.snackKey() = if (site == PERSONAL) id.toString() else completionKey()
 internal fun LessonInfo.completionKey() = "l:$start:$kind:$group:$name"
 
 /** The circle of an open task: pressing it marks it handed in, with undo. */
@@ -106,7 +107,7 @@ internal fun TaskTick(d: Deadline, palette: Map<String, Int>, model: LumusModel)
     val personal = d.site == PERSONAL
     TickCircle(
         (if (personal) "Đánh dấu đã xong: " else "Đánh dấu đã nộp trong Lumus: ") + d.title,
-        d.course.takeIf { it.isNotBlank() }?.let { subjectIndex(palette, it) },
+        d.course.takeIf { it.isNotBlank() }?.let { subjectIndex(palette, it) }, key = d.snackKey(),
     ) {
         if (personal) model.setDone(d.id, true)
         else model.markComplete(d.completionKey(), true)
@@ -159,9 +160,9 @@ fun statusNote(d: Deadline, classroom: ClassroomData? = null): String? = when {
 }
 
 @Composable
-internal fun CompletedRow(title: String, details: String, open: (() -> Unit)? = null, undo: (() -> Unit)?) {
+internal fun CompletedRow(title: String, details: String, open: (() -> Unit)? = null, task: Deadline? = null, undo: (() -> Unit)?) {
     WorkLine(title, details, "", faded = true, onClick = open) {
-        TickCircle(if (undo == null) "Đã nộp: $title" else "Hoàn tác $title", null, done = true, onToggle = undo)
+        TickCircle(if (undo == null) "Đã nộp: $title" else "Hoàn tác $title", null, done = true, key = task?.snackKey(), onToggle = undo)
     }
 }
 
@@ -175,7 +176,7 @@ internal fun CompletedTask(d: Deadline, manual: Boolean, model: LumusModel, date
         else -> "Đã nộp trên Courses"
     }
     val details = listOfNotNull(date, clockText(d.due), d.course.takeIf { !personal && it.isNotBlank() }, state)
-    CompletedRow(d.title, details.joinToString(", "), { openDeadline(model, d) }, when {
+    CompletedRow(d.title, details.joinToString(", "), { openDeadline(model, d) }, d, when {
         personal -> { { model.setDone(d.id, false) } }
         manual -> { { model.markComplete(d.completionKey(), false) } }
         else -> null

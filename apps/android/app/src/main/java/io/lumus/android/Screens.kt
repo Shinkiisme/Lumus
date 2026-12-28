@@ -106,7 +106,7 @@ import uniffi.lumus_core.FacultyInfo
 import uniffi.lumus_core.LoginRequest
 import uniffi.lumus_core.SiteInfo
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: () -> Unit) {
     val ui by model.ui.collectAsStateWithLifecycle()
@@ -132,7 +132,29 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     // Resize the viewport itself so even the last field can scroll above the keyboard.
     Box(Modifier.fillMaxSize().imePadding()) {
         if (shouldMountContent) {
-            CompositionLocalProvider(LocalClassroom provides ui.classroom, LocalCaptureTime provides ui.captureAt) { AppContent(ui, model) }
+            CompositionLocalProvider(LocalClassroom provides ui.classroom, LocalCaptureTime provides ui.captureAt) {
+                val now = now()
+                val today = dayOf(now)
+                val lessons = remember(ui.lessonsAhead, today) {
+                    ui.lessonsAhead.firstOrNull { it.date == today.toString() }?.lessons.orEmpty()
+                        .filterNot { it.off }.map { it.start..it.end }
+                }
+                val open = remember(ui.agenda, ui.completed, ui.personal, now) {
+                    dueOn(allDeadlines(ui, now), today, now).isNotEmpty()
+                }
+                val eaten = remember(ui.completed, ui.personal) {
+                    ui.completed.filterTo(mutableSetOf()) { it.startsWith("d:") }.apply {
+                        for (task in ui.personal) if (task.done) add(task.id.toString())
+                    }
+                }
+                DomBox(
+                    page = screenTransitionKey(ui.screen) + ui.tab.name,
+                    shown = !WindowInsets.isImeVisible && (ui.screen == Screen.Home || ui.screen is Screen.Detail || ui.screen is Screen.Subject),
+                    mood = domMood(now, lessons, open), eaten = eaten, last = !open,
+                    frozen = ui.captureAt != null && !ui.captureLive,
+                    onRefresh = { model.refresh(); model.loadExams(false) },
+                ) { AppContent(ui, model) }
+            }
             ui.submit?.let { SubmitSheet(it, model) }
             if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
                 PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
@@ -157,12 +179,17 @@ private data class ScreenFrame(val screen: Screen, val depth: Int)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AppContent(ui: UiState, model: LumusModel) {
+    val stage = LocalDom.current
     val snackbar = remember { SnackbarHostState() }
     val reduced = LocalReducedMotion.current
     LaunchedEffect(ui.undo) {
         ui.undo?.let {
             val result = snackbar.showSnackbar(it.text, "Hoàn tác", duration = SnackbarDuration.Long)
-            model.settleUndo(it, result == SnackbarResult.ActionPerformed)
+            val undo = result == SnackbarResult.ActionPerformed
+            if (undo && it.task != null) stage?.snack?.takeIf { snack -> snack.key == it.task }?.let { snack ->
+                stage.snack = snack.copy(time = seconds(), undo = true)
+            }
+            model.settleUndo(it, undo)
         }
     }
     LaunchedEffect(ui.message) {
@@ -244,7 +271,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         },
         bottomBar = {
             val tabs = screen == Screen.Home && !keyboardOpen
-            Column(if (tabs || keyboardOpen) Modifier else Modifier.navigationBarsPadding()) {
+            Column(Modifier.domFloor().then(if (tabs || keyboardOpen) Modifier else Modifier.navigationBarsPadding())) {
                 if (ui.sample && ui.captureAt == null && !keyboardOpen) SampleBar(model)
                 AnimatedVisibility(
                     visible = tabs,

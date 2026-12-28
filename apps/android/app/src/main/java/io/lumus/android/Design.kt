@@ -24,6 +24,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,10 +81,13 @@ fun HeaderAction(iconName: String, label: String, dot: Boolean = false, tint: Co
 fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(start = Edge, end = 12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                wide(title, -0.03f, 0.09f), Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge, color = lumus.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            Row(Modifier.weight(1f).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    wide(title, -0.03f, 0.09f), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge, color = lumus.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.weight(1f).height(46.dp).domGap())
+            }
             actions()
         }
         if (subtitle != null) Text(subtitle, Modifier.offset(y = (-4).dp), style = MaterialTheme.typography.bodyLarge, color = lumus.ink2)
@@ -87,17 +99,29 @@ fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable (
  * [progress], 0 to 1, is how much of the wait is behind; the mascot will stand there.
  */
 @Composable
-fun TimeMarker(text: String, @Suppress("UNUSED_PARAMETER") progress: Float, modifier: Modifier = Modifier) {
+fun TimeMarker(text: String, progress: Float, modifier: Modifier = Modifier) {
     val blue = lumus.blue
     Row(
-        modifier.fillMaxWidth().heightIn(min = 24.dp).semantics(mergeDescendants = true) {},
+        modifier.zIndex(1f).fillMaxWidth().heightIn(min = 24.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(10.dp).background(blue, CircleShape))
         Spacer(Modifier.width(10.dp))
         Text(text, style = lumusStyle(17f, 1.4f, -0.022f, FontWeight.SemiBold), color = blue, maxLines = 2)
         Spacer(Modifier.width(14.dp))
-        Box(Modifier.weight(1f).height(2.dp).background(blue, CircleShape))
+        val stage = LocalDom.current
+        Box(Modifier.weight(1f).height(2.dp).domLine(progress).drawWithCache {
+            val path = Path()
+            val stroke = Stroke(size.height, cap = StrokeCap.Round)
+            onDrawBehind {
+                val (bend, at) = stage?.bend ?: (0f to 0f)
+                val y = size.height / 2
+                path.reset()
+                path.moveTo(y, y)
+                path.quadraticTo(size.width * at, y + 2 * bend.dp.toPx(), size.width - y, y)
+                drawPath(path, blue, style = stroke)
+            }
+        })
     }
 }
 
@@ -106,15 +130,25 @@ fun TimeMarker(text: String, @Suppress("UNUSED_PARAMETER") progress: Float, modi
  * state cannot be changed here, as for work Courses already holds.
  */
 @Composable
-fun TickCircle(description: String, course: Int?, done: Boolean = false, onToggle: (() -> Unit)?) {
+fun TickCircle(description: String, course: Int?, done: Boolean = false, key: String? = null, onToggle: (() -> Unit)?) {
     val dark = lumus.dark
     val paint = remember(course, dark) { blockPaint(course, BlockKind.Normal, dark) }
     val interaction = remember { MutableInteractionSource() }
     // Takes 24dp of the row; the 48dp target spills around it.
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+    val stage = LocalDom.current
+    val density = LocalDensity.current
+    val centre = remember { arrayOf(Offset.Zero) }
+    val fill = if (course == null) Color.Transparent else paint.tick
+    val ring = if (course == null) lumus.ink3 else paint.tickRing
+    Box(Modifier.size(24.dp).onGloballyPositioned {
+        centre[0] = it.boundsInRoot().center / density.density
+    }, contentAlignment = Alignment.Center) {
         var target = Modifier.requiredSize(48.dp).clip(CircleShape)
         target = if (onToggle == null) target.semantics { contentDescription = description }
-        else target.clickable(interaction, ripple(), role = Role.Checkbox, onClick = onToggle)
+        else target.clickable(interaction, ripple(), role = Role.Checkbox) {
+            if (stage != null && key != null) stage.snack = Snack(key, centre[0], fill, ring, seconds(), done)
+            onToggle()
+        }
             .semantics { contentDescription = description }
         Box(target, contentAlignment = Alignment.Center) {
             when {
