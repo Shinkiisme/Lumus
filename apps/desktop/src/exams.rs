@@ -1693,6 +1693,10 @@ pub(super) struct State {
 }
 
 impl State {
+    // Whether the schedule was ever read, so an empty list may be called empty.
+    pub(super) fn fetched(&self) -> bool {
+        self.refreshed > 0
+    }
     // Still loading, or the last load left the list incomplete.
     pub(super) fn unsettled(&self) -> bool {
         self.loading || self.status.is_some_and(|e| e != NONE && e != LOGIN)

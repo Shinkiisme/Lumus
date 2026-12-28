@@ -1054,7 +1054,7 @@ impl App {
                         exam_key: None,
                         event: None,
                         title,
-                        source: Some(Msg::Planner),
+                        source: Some(Msg::SectionShortcut(EXAMS)),
                     },
                 ));
             }
@@ -1075,7 +1075,7 @@ impl App {
                         exam_key: Some(slot.into()),
                         event: None,
                         title,
-                        source: Some(Msg::Section(EXAMS)),
+                        source: Some(Msg::ExamList(true)),
                     },
                 ));
             }

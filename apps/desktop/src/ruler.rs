@@ -184,7 +184,7 @@ impl App {
                         .into(),
                     )
                 }
-                Entry::Block(b) => entry_row(time(at, p.ink), self.ruler_block(p, day, &b)),
+                Entry::Block(b) => entry_row(time(at, p.ink), self.ruler_block(p, &b)),
                 Entry::Event(e) => entry_row(time(at, p.ink), self.google_chip(p, e)),
                 Entry::Due(i) => {
                     let ink = if i.due <= self.now {
@@ -224,12 +224,12 @@ impl App {
         }
     }
 
-    fn ruler_block<'a>(&'a self, p: Colors, day: NaiveDate, b: &Block) -> El<'a> {
+    fn ruler_block<'a>(&'a self, p: Colors, b: &Block) -> El<'a> {
         let exam = b.kind == Kind::Exam;
         let off = b.kind == Kind::Off;
         // Lessons are shaded; a cancelled one and an exam stay flat.
         let shade = (b.kind == Kind::Lesson).then(|| {
-            let palette = self.subject_palette(day, [b.title.as_str()]);
+            let palette = self.palette();
             hatch::tone(planner::subject_accent(LIGHT, &palette, &b.title), p.dark())
         });
         let fill = if exam {
@@ -263,7 +263,7 @@ impl App {
         }
         let card = container(words.spacing(2)).padding([12, 14]).width(Fill);
         let msg = if exam {
-            Msg::Section(EXAMS)
+            Msg::ExamList(true)
         } else {
             Msg::LessonOpen(Some(b.key.clone()))
         };

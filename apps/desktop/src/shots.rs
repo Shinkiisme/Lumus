@@ -13,7 +13,7 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 41] = [
+const SCENES: [&str; 43] = [
     "today",
     "today-dark",
     "today-noon",
@@ -28,8 +28,6 @@ const SCENES: [&str; 41] = [
     "home-long",
     "home-empty",
     "home-nodata",
-    "exams",
-    "exams-dark",
     "news",
     "news-dark",
     "subjects",
@@ -53,8 +51,12 @@ const SCENES: [&str; 41] = [
     "notifications",
     "submit-compose",
     "submit-review",
-    "planner",
-    "planner-month",
+    "calendar",
+    "calendar-dark",
+    "calendar-month",
+    "calendar-open",
+    "calendar-clash",
+    "exams-all",
 ];
 
 impl Run {
@@ -150,9 +152,9 @@ impl App {
         self.studies.major = FACULTIES[0].majors.first().copied();
         self.studies.program = Some(crate::STANDARD);
         // Today shows the timetable by the hour; the planner opens on the week with an exam.
-        self.calendar_week = matches!(name, "today" | "done" | "planner");
+        self.calendar_week = !matches!(name, "calendar-month");
         self.calendar_date =
-            self.now.date() + chrono::Days::new(if name == "planner" { 1 } else { 0 });
+            self.now.date() + chrono::Days::new(if name.starts_with("calendar") { 1 } else { 0 });
         let day = self.now.date();
         let at = |h, m| day.and_hms_opt(h, m, 0).unwrap();
         let long = "Đồ án cuối kỳ: phân tích, thiết kế và cài đặt hệ thống quản lý thư viện trực tuyến nhiều chi nhánh";
@@ -168,6 +170,19 @@ impl App {
                     i.course = "Nhập môn công nghệ phần mềm và quản lý dự án".into();
                     i.due = at(16 + n as u32, 0);
                     self.items.push(i);
+                }
+            }
+            // Three lessons at once and one long name, on the same morning.
+            "calendar-clash" => {
+                let base = self.portal.classes[0].clone();
+                for (n, name) in ["Nhập môn công nghệ phần mềm", long, "Xác suất thống kê"]
+                    .iter()
+                    .enumerate()
+                {
+                    let mut class = base.clone();
+                    class.code = format!("CLASH{n}");
+                    class.name = (*name).into();
+                    self.portal.classes.push(class);
                 }
             }
             "home-long" => {
@@ -197,7 +212,20 @@ impl App {
                 send(self, Msg::Complete(task, true));
                 send(self, Msg::ShowDone);
             }
-            "planner" | "planner-month" => send(self, Msg::Planner),
+            "calendar" | "calendar-month" | "calendar-clash" => send(self, Msg::Section(EXAMS)),
+            "calendar-open" => {
+                send(self, Msg::Section(EXAMS));
+                let day = self.now.date() + chrono::Days::new(1);
+                let lesson = self
+                    .lessons_on(day)
+                    .first()
+                    .map(|l| today::lesson_key(day, l));
+                send(
+                    self,
+                    Msg::CalOpen(lesson.map(|key| planner::CalPick::Lesson(day, key))),
+                );
+            }
+            "exams-all" => send(self, Msg::ExamList(true)),
             "home" | "home-long" | "home-empty" | "home-nodata" => {
                 send(self, Msg::Section(ASSIGNMENTS))
             }
@@ -205,7 +233,6 @@ impl App {
                 send(self, Msg::Section(ASSIGNMENTS));
                 send(self, Msg::FilterMenu);
             }
-            "exams" => send(self, Msg::Section(EXAMS)),
             "news" => send(self, Msg::Section(NEWS)),
             "detail" => send(self, Msg::Detail(key)),
             "inbox" => send(self, Msg::Inbox),

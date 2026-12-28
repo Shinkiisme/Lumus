@@ -112,7 +112,6 @@ type El<'a> = Element<'a, Msg>;
 enum Overlay {
     Detail((Site, u64)),
     Reader(Notice),
-    Calendar,
     Sync(sync_ui::Modal),
 }
 #[derive(Clone, Debug)]
@@ -168,17 +167,15 @@ enum Msg {
     Loaded(Result<[Result<Option<agenda::Loaded>>; SITES.len()]>),
     Checked(Site, Result<Vec<(u64, Status)>>),
     Shift(i32),
-    ToggleMonth,
-    Day(NaiveDate),
     // The calendar by the week (true) or the month.
     CalendarView(bool),
-    // Open the large calendar over the page.
-    Planner,
-    // In the large calendar: show the week of a day, or that day's work in the list.
+    // What is open beside the calendar, and the full exam list in its place.
+    CalOpen(Option<planner::CalPick>),
+    ExamList(bool),
+    // In the calendar: show the week of a day, or that day's work in the list.
     PlannerWeek(NaiveDate),
     PlannerDay(NaiveDate),
     PlannerToday,
-    PlannerExams,
     PlannerToggleDue,
     PlannerScroll(f32, f32),
     Section(Section),
@@ -342,12 +339,10 @@ struct App {
     width: f32,
     now: NaiveDateTime,
     calendar_date: NaiveDate,
-    show_month: bool,
-    // Beside the lists and in the large calendar: the week by the hour instead of the month.
+    // The calendar by the week instead of the month.
     calendar_week: bool,
-    planner: bool,
-    // Work opened from the large calendar goes back to it when closed.
-    planner_back: bool,
+    cal_open: Option<planner::CalPick>,
+    exam_list_open: bool,
     planner_due_expanded: bool,
     planner_above: f32,
     planner_below: f32,
@@ -1147,12 +1142,11 @@ impl App {
             width: init_w / display_scale,
             now,
             calendar_date: now.date(),
-            show_month: false,
-            calendar_week: !preview
-                && fs::read_to_string(platform::config_dir().join("calendar-view"))
-                    .is_ok_and(|v| v == "week"),
-            planner: false,
-            planner_back: false,
+            calendar_week: preview
+                || !fs::read_to_string(platform::config_dir().join("calendar-view"))
+                    .is_ok_and(|v| v == "month"),
+            cal_open: None,
+            exam_list_open: false,
             planner_due_expanded: false,
             planner_above: 0.,
             planner_below: 0.,
@@ -1681,7 +1675,8 @@ impl App {
                 _ => {}
             }
         }
-        if self.planner
+        if self.calendar_shown()
+            && !self.overlaid()
             && self.google_draft.is_none()
             && matches!(msg, Msg::Guide(guide::Action::Prev | guide::Action::Next))
         {
@@ -1748,10 +1743,8 @@ impl App {
             | Msg::Feedback(feedback::Action::Open)
             | Msg::AiSettings(mcp_settings::Action::Open) => self.animate(Change::Tool),
             Msg::Accounts(accounts::Action::Close) => self.enter_page(),
-            Msg::Day(_) | Msg::Group(_) | Msg::Reset => self.animate(Change::Rows(0)),
-            Msg::ToggleMonth | Msg::CalendarView(_) | Msg::PlannerWeek(_) => {
-                self.animate(Change::Calendar(0))
-            }
+            Msg::Group(_) | Msg::Reset => self.animate(Change::Rows(0)),
+            Msg::CalendarView(_) | Msg::PlannerWeek(_) => self.animate(Change::Calendar(0)),
             Msg::Shift(step) => self.animate(Change::Calendar(step.signum())),
             Msg::Settings
             | Msg::Inbox
@@ -2500,6 +2493,9 @@ impl App {
                 return Task::none();
             }
             Msg::LessonOpen(key) => {
+                if key.is_none() {
+                    self.cal_open = None;
+                }
                 self.lesson_open = key.filter(|k| self.lesson_open.as_ref() != Some(k));
                 return Task::none();
             }
@@ -2524,14 +2520,6 @@ impl App {
                 self.suggestion = None;
                 self.search_open = false;
                 return Task::none();
-            }
-            // From the large calendar the work opens in its place, over the same veil.
-            Msg::Detail(id) if self.planner => {
-                self.planner = false;
-                self.planner_back = true;
-                self.google_draft = None;
-                self.detail = Some(id);
-                return self.check_page();
             }
             Msg::Detail(id) => return self.capture(Overlay::Detail(id)),
             Msg::Uninstall => {
@@ -2655,12 +2643,6 @@ impl App {
                 return self.update(Msg::SyncHub(sync_ui::Action::Close));
             }
             Msg::Close if self.page == Page::Settings => return self.update(Msg::Settings),
-            Msg::Close if self.planner_back && self.detail.is_some() => {
-                self.planner_back = false;
-                self.detail = None;
-                self.planner = true;
-                return Task::none();
-            }
             Msg::Close => {
                 self.frame = Instant::now().max(self.frame);
                 flip(&mut self.popup, false, self.frame);
@@ -2691,12 +2673,25 @@ impl App {
                 self.enter_page();
                 return Task::none();
             }
+            Msg::Escape if self.cal_open.is_some() && self.calendar_shown() && !self.overlaid() => {
+                self.cal_open = None;
+                return Task::none();
+            }
             Msg::Escape
                 if self.page == Page::Agenda
                     && self.section == EXAMS
                     && self.exams.cancel_edit() =>
             {
                 return Task::none();
+            }
+            Msg::Escape
+                if self.page == Page::Agenda
+                    && self.section == EXAMS
+                    && self.exam_list_open
+                    && !self.overlaid()
+                    && !self.search_open =>
+            {
+                return self.update(Msg::ExamList(false));
             }
             Msg::Escape
                 if self.page == Page::Agenda
@@ -2795,7 +2790,6 @@ impl App {
                         return self.check_page();
                     }
                     Overlay::Reader(notice) => self.reading = Some(notice),
-                    Overlay::Calendar => self.planner = true,
                     Overlay::Sync(modal) => self.sync_modal = Some(modal),
                 }
                 return Task::none();
@@ -2838,7 +2832,6 @@ impl App {
                 self.day = None;
                 self.reset_scroll_fades();
             }
-            Msg::ToggleMonth => self.show_month = !self.show_month,
             Msg::CalendarView(week) => {
                 self.calendar_week = week;
                 self.planner_due_expanded = false;
@@ -2849,11 +2842,20 @@ impl App {
                     if week { "week" } else { "month" },
                 );
             }
-            Msg::Planner => {
-                self.planner_due_expanded = false;
-                self.planner_above = 0.;
-                self.planner_below = 0.;
-                return self.capture(Overlay::Calendar);
+            Msg::CalOpen(pick) => {
+                self.cal_open = pick;
+                return Task::none();
+            }
+            Msg::ExamList(open) => {
+                let task = if open {
+                    self.update(Msg::Section(EXAMS))
+                } else {
+                    self.reset_scroll_fades();
+                    Task::none()
+                };
+                self.exam_list_open = open;
+                self.cal_open = None;
+                return task;
             }
             Msg::PlannerToday => {
                 self.calendar_date = self.now.date();
@@ -2873,19 +2875,13 @@ impl App {
                 }
             }
             Msg::PlannerDay(day) => {
-                let close = self.update(Msg::Close);
+                self.cal_open = None;
                 self.page = Page::Agenda;
                 self.section = ASSIGNMENTS;
                 self.day = Some(day);
                 self.calendar_date = day;
-                self.show_month = false;
                 self.reset_scroll_fades();
                 self.animate(Change::Rows(0));
-                return Task::batch([close, self.check_page()]);
-            }
-            Msg::PlannerExams => {
-                let close = self.update(Msg::Close);
-                return Task::batch([close, self.update(Msg::Section(EXAMS))]);
             }
             Msg::PlannerToggleDue => {
                 self.planner_due_expanded = !self.planner_due_expanded;
@@ -2945,6 +2941,8 @@ impl App {
                 self.filter_open = false;
                 self.today_day = None;
                 self.lesson_open = None;
+                self.exam_list_open = false;
+                self.cal_open = None;
                 if self.guide.step == 0 {
                     self.section_tip(section);
                     self.save_setting(platform::config_dir().join("section"), section.0);
@@ -2961,16 +2959,6 @@ impl App {
                         Group::Date => "date",
                     },
                 );
-            }
-            Msg::Day(d) => {
-                self.page = Page::Agenda;
-                if self.section == TODAY {
-                    self.section = ASSIGNMENTS;
-                }
-                self.day = (self.day != Some(d)).then_some(d);
-                self.calendar_date = d;
-                self.show_month = false;
-                self.reset_scroll_fades();
             }
             Msg::Search(q) => {
                 self.page = Page::Agenda;
@@ -3092,11 +3080,9 @@ impl App {
             .into()
     }
     fn overlaid(&self) -> bool {
-        self.detail.is_some() || self.reading.is_some() || self.planner || self.sync_modal.is_some()
+        self.detail.is_some() || self.reading.is_some() || self.sync_modal.is_some()
     }
     fn clear_popup(&mut self) {
-        self.planner = false;
-        self.planner_back = false;
         self.planner_due_expanded = false;
         self.planner_above = 0.;
         self.planner_below = 0.;
@@ -4389,6 +4375,7 @@ impl App {
             row![label(title, if self.width < 850. { 22 } else { 26 }, faded.ink).font(BOLD)]
                 .spacing(8)
                 .align_y(Center);
+        let back = faded.text_action(label("Về lịch", 14, faded.blue), Msg::ExamList(false));
         let count = upcoming
             .iter()
             .filter(|at| self.day.is_none_or(|d| at.date() == d))
@@ -4396,12 +4383,8 @@ impl App {
         if count > 0 {
             heading = heading.push(label(format!("{count} ca thi"), 14, faded.muted));
         }
-        let away = if self.week_mode() {
-            self.calendar_date.iso_week() != self.now.date().iso_week()
-        } else {
-            first(self.calendar_date) != first(self.now.date())
-        };
-        if !self.query.trim().is_empty() || self.day.is_some() || away {
+        heading = heading.push(space().width(Fill)).push(back);
+        if !self.query.trim().is_empty() || self.day.is_some() {
             heading = heading.push(faded.text_action(label("Đặt lại", 14, faded.blue), Msg::Reset))
         }
         let compact = self.width < 940.;
@@ -4412,38 +4395,6 @@ impl App {
         let settings = self.page == Page::Settings;
         let short = (settings && self.short_settings()) || (choosing && self.height < 560.);
         let top_padding = if short { 12. } else { self.book_top() };
-        let calendar = || {
-            let pad = if compact {
-                6.
-            } else if self.height < 680. {
-                12.
-            } else {
-                16.
-            };
-            let mut inset = iced::Padding::new(pad);
-            if let Some(Change::Calendar(direction)) = self.change {
-                let travel = self.arriving.interpolate(pad, 0., self.frame).round();
-                if direction == 0 {
-                    inset = inset.top(pad + travel).bottom(pad - travel);
-                } else {
-                    let dx = direction as f32 * travel;
-                    inset = inset.left(pad + dx).right(pad - dx);
-                }
-            }
-            container(self.calendar(p, &found, &upcoming))
-                .padding(inset)
-                .style(move |_| p.surface(12))
-        };
-        let agenda_head = |heading| {
-            let mut top = column![container(heading).center_y(48)].width(Fill);
-            if compact {
-                top = top
-                    .push(space().height(6))
-                    .push(calendar())
-                    .push(self.exam_sync(p));
-            }
-            top.push(space().height(if compact { 8 } else { 20 }))
-        };
         let book = if let Some(state) = &self.uninstall {
             column![self.uninstall_dialog(faded, state)].max_width(520)
         } else if let Some(picker) = self.picker {
@@ -4467,7 +4418,14 @@ impl App {
         } else if self.section == NEWS {
             self.news_list(p, t)
         } else if exams {
-            agenda_head(heading).push(self.exam_list(p, t))
+            column![
+                container(heading).center_y(48),
+                self.exam_sync(p),
+                space().height(12),
+                self.exam_list(p, t)
+            ]
+            .width(Fill)
+            .max_width(960)
         } else {
             self.due_list(p, t)
         };
@@ -4527,20 +4485,17 @@ impl App {
         let left_col: El<'_> = stack![book_scroll, scroll_fades(p.paper, self.above, self.below)]
             .width(Fill)
             .into();
-        let mut layout = row![left_col].spacing(if compact {
+        let layout = row![left_col].spacing(if compact {
             16
         } else if self.width >= 1440. {
             40
         } else {
             32
         });
-        if agenda && exams && !compact {
-            let side = column![self.exam_sync(p), calendar()]
-                .spacing(8)
-                .width(Fill);
-            layout = layout.push(scroll(side, "side").width((self.width * 0.31).clamp(260., 440.)));
-        }
-        let body: El<'_> = if self.split() && self.uninstall.is_none() && self.picker.is_none() {
+        let plain = self.uninstall.is_none() && self.picker.is_none();
+        let body: El<'_> = if self.calendar_shown() && plain {
+            self.calendar_page(p, t)
+        } else if self.split() && plain {
             self.due_split(p, t)
         } else {
             container(container(layout).max_width(BODY_MAX))
@@ -4575,10 +4530,6 @@ impl App {
         let mut wide = 552.;
         let content = if let Some(form) = &self.editor {
             self.personal_view(faded, form)
-        } else if self.planner {
-            let pad = if self.height < 560. { 24. } else { 64. };
-            wide = (self.width - 48.).min(1440.);
-            self.planner_view(faded, wide, (self.height - pad).max(320.))
         } else if let Some(notice) = &self.reading {
             self.reader(faded, notice)
         } else if let Some(modal) = self.sync_modal {
@@ -6302,314 +6253,11 @@ impl App {
         .into()
     }
     fn week_mode(&self) -> bool {
-        if self.planner || self.width >= 940. {
-            self.calendar_week
-        } else {
-            !self.show_month
-        }
+        self.calendar_week
     }
     fn week_start(&self) -> NaiveDate {
         self.calendar_date
             - chrono::Days::new(self.calendar_date.weekday().num_days_from_monday() as u64)
-    }
-    fn calendar<'a>(&self, p: Colors, items: &[&'a Item], upcoming: &[NaiveDateTime]) -> El<'a> {
-        let narrow = self.width < 940.;
-        let weekly = self.week_mode();
-        let m = if weekly {
-            self.week_start()
-        } else {
-            first(self.calendar_date)
-        };
-        let cell_height = if narrow {
-            34
-        } else if self.height < 680. {
-            38
-        } else {
-            46
-        };
-        let mut grid = Column::new().width(Fill);
-        if !narrow {
-            // One line at >=1107px, two clean rows below so controls never clip at 1000px.
-            let end = m + chrono::Days::new(6);
-            let title = if weekly && m.month() == end.month() {
-                if m.year() == self.now.year() {
-                    format!("{}–{}/{}", m.day(), end.day(), m.month())
-                } else {
-                    format!("{}–{}/{}/{}", m.day(), end.day(), m.month(), m.year())
-                }
-            } else if weekly {
-                if m.year() == end.year() && end.year() == self.now.year() {
-                    format!("{}/{}–{}/{}", m.day(), m.month(), end.day(), end.month())
-                } else if m.year() == end.year() {
-                    format!(
-                        "{}/{}–{}/{}/{}",
-                        m.day(),
-                        m.month(),
-                        end.day(),
-                        end.month(),
-                        end.year()
-                    )
-                } else {
-                    format!(
-                        "{}/{}/{:02}–{}/{}/{:02}",
-                        m.day(),
-                        m.month(),
-                        m.year().rem_euclid(100),
-                        end.day(),
-                        end.month(),
-                        end.year().rem_euclid(100),
-                    )
-                }
-            } else if m.year() == self.now.year() {
-                format!("Tháng {}", m.month())
-            } else {
-                format!("Tháng {}/{}", m.month(), m.year())
-            };
-            let (back, ahead) = if weekly {
-                ("Tuần trước", "Tuần sau")
-            } else {
-                ("Tháng trước", "Tháng sau")
-            };
-            let views = segmented_sized(
-                p,
-                44,
-                12,
-                vec![
-                    ("Tuần".into(), weekly, Msg::CalendarView(true)),
-                    ("Tháng".into(), !weekly, Msg::CalendarView(false)),
-                ],
-            );
-            let nav = row![
-                p.tip(p.small_square("left", Msg::Shift(-1)), back),
-                p.tip(p.small_square("right", Msg::Shift(1)), ahead),
-                p.tip(p.small_square("expand", Msg::Planner), "Phóng to lịch"),
-            ]
-            .spacing(2)
-            .align_y(Center);
-            if self.width < 1107. {
-                grid = grid
-                    .push(
-                        row![
-                            label(title, 15, p.ink)
-                                .font(BOLD)
-                                .wrapping(text::Wrapping::None),
-                            gap(),
-                            nav
-                        ]
-                        .spacing(4)
-                        .align_y(Center),
-                    )
-                    .push(space().height(6))
-                    .push(container(views).center_x(Fill))
-                    .push(space().height(8));
-            } else {
-                let header = row![
-                    label(title, 15, p.ink)
-                        .font(BOLD)
-                        .wrapping(text::Wrapping::None),
-                    gap(),
-                    views,
-                    space().width(4),
-                    nav
-                ]
-                .spacing(2)
-                .align_y(Center);
-                grid = grid.push(header).push(space().height(8));
-            }
-        } else if !weekly {
-            let month_title = if m.year() == self.now.year() {
-                format!("Tháng {}", m.month())
-            } else {
-                format!("Tháng {}/{}", m.month(), m.year())
-            };
-            let header = row![
-                label(month_title, 16, p.ink).font(BOLD),
-                gap(),
-                p.btn(label("Xem tuần", 14, p.blue), Msg::ToggleMonth, CLEAR),
-                p.tip(p.square("left", Msg::Shift(-1)), "Tháng trước"),
-                p.tip(p.square("right", Msg::Shift(1)), "Tháng sau"),
-                p.tip(p.square("expand", Msg::Planner), "Phóng to lịch"),
-            ]
-            .align_y(Center);
-            grid = grid.push(header).push(space().height(6));
-        }
-        if !narrow {
-            let body = if weekly {
-                let p = if matches!(self.change, Some(Change::Calendar(_))) {
-                    p.entrance(self.changed_alpha())
-                } else {
-                    p
-                };
-                self.mini_week(p, items)
-            } else {
-                self.month_grid(p, items, upcoming, m, cell_height)
-            };
-            return grid.push(body).into();
-        }
-        grid.push(self.month_grid(p, items, upcoming, m, cell_height))
-            .into()
-    }
-    fn month_grid<'a>(
-        &self,
-        p: Colors,
-        items: &[&'a Item],
-        upcoming: &[NaiveDateTime],
-        m: NaiveDate,
-        cell_height: u32,
-    ) -> El<'a> {
-        let narrow = self.width < 940.;
-        let weekly = self.week_mode() && narrow;
-        let mut grid = Column::new().width(Fill);
-        let mut names = Row::new();
-        for s in ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] {
-            names = names.push(container(label(s, 12, p.muted)).center_x(Fill).center_y(
-                if weekly {
-                    18
-                } else if self.height < 680. {
-                    24
-                } else {
-                    32
-                },
-            ));
-        }
-        grid = grid.push(names);
-        let p = if matches!(self.change, Some(Change::Calendar(_))) {
-            p.entrance(self.changed_alpha())
-        } else {
-            p
-        };
-        let offset = if weekly {
-            0
-        } else {
-            m.weekday().num_days_from_monday()
-        };
-        let mut index = 0;
-        let mut day = m;
-        while day.month() == m.month() {
-            let mut week = Row::new().width(Fill);
-            for _ in 0..7 {
-                if index < offset || (!weekly && day.month() != m.month()) {
-                    week = week.push(gap());
-                    index += 1;
-                    continue;
-                }
-                let due = Self::due_on(items, day);
-                let personal = due.iter().filter(|i| i.site == agenda::PERSONAL).count();
-                let deadlines = due.len() - personal;
-                let today = day == self.now.date();
-                let selected = self.day == Some(day);
-                let exams = upcoming.iter().filter(|at| at.date() == day).count();
-                let lessons = self.lessons_on(day).iter().filter(|l| !l.off).count();
-                let google = self.google_on(day).len();
-                let empty = due.is_empty() && exams == 0 && google == 0;
-                let color = if today {
-                    p.paper
-                } else if lessons > 0 || !empty {
-                    p.ink
-                } else {
-                    p.muted
-                };
-                let num = label(day.day().to_string(), 14, color).font(if empty && !today {
-                    FONT
-                } else {
-                    BOLD
-                });
-                let dots = planner::marks(p, lessons > 0, exams > 0, &due, google > 0);
-                let size = if narrow {
-                    24
-                } else if self.height < 680. {
-                    26
-                } else {
-                    30
-                };
-                let circle =
-                    container(num)
-                        .center(size)
-                        .padding(padding::top(1))
-                        .style(move |_| {
-                            let base = panel(
-                                if today {
-                                    p.blue
-                                } else if selected {
-                                    p.tint
-                                } else {
-                                    CLEAR
-                                },
-                                size / 2,
-                            );
-                            if today && selected {
-                                base.border(border::rounded(size / 2).width(2).color(p.ink))
-                            } else {
-                                base
-                            }
-                        });
-                let content = container(column![circle, dots].align_x(Center).spacing(2))
-                    .center_x(Fill)
-                    .center_y(cell_height);
-                let cell = button(content)
-                    .width(Fill)
-                    .padding(0)
-                    .on_press(Msg::Day(day))
-                    .style(move |_, s| {
-                        let bg = match s {
-                            button::Status::Hovered => mix(p.sky, p.blue, 0.07),
-                            button::Status::Pressed => p.tint,
-                            _ => CLEAR,
-                        };
-                        button::Style {
-                            background: Some(bg.into()),
-                            border: border::rounded(cell_height / 2),
-                            ..Default::default()
-                        }
-                    });
-                week = if lessons > 0 || !empty {
-                    week.push(p.tip(
-                        cell,
-                        day_summary(lessons, deadlines, exams, personal + google),
-                    ))
-                } else {
-                    week.push(cell)
-                };
-                index += 1;
-                day = day.succ_opt().unwrap()
-            }
-            grid = grid.push(week);
-            if weekly {
-                let end = m + chrono::Days::new(6);
-                let month = if m.month() == end.month() {
-                    format!("Tháng {}", m.month())
-                } else {
-                    format!("Tháng {}–{}", m.month(), end.month())
-                };
-                let month = if self.calendar_date.year() != self.now.year() {
-                    format!("{month}/{}", self.calendar_date.year())
-                } else {
-                    month
-                };
-                let toggle = column![
-                    label(month, 14, p.ink).font(BOLD),
-                    label("Xem tháng", 12, p.blue)
-                ]
-                .spacing(2);
-                let strip = row![
-                    p.btn(toggle, Msg::ToggleMonth, CLEAR),
-                    p.tip(p.square("left", Msg::Shift(-1)), "Tuần trước"),
-                    grid,
-                    p.tip(p.square("right", Msg::Shift(1)), "Tuần sau"),
-                    p.tip(p.square("expand", Msg::Planner), "Phóng to lịch")
-                ]
-                .align_y(Center)
-                .width(Fill);
-                grid = column![strip];
-                break;
-            }
-        }
-        grid = grid.push(
-            container(planner::legend(p))
-                .padding(padding::top(6))
-                .center_x(Fill),
-        );
-        grid.into()
     }
     fn reader<'a>(&'a self, p: Colors, notice: &'a Notice) -> El<'a> {
         let (_, kind, body, link, article) = notice;
@@ -7221,7 +6869,7 @@ mod tests {
             Msg::Focus,
             Msg::Settings,
             Msg::Reset,
-            Msg::Day(app.now.date()),
+            Msg::PlannerDay(app.now.date()),
             Msg::Search("Lab".into()),
         ] {
             let _ = app.update(Msg::Settings);
@@ -7318,25 +6966,37 @@ mod tests {
     }
 
     #[test]
-    fn work_opened_from_the_large_calendar_returns_to_it() {
+    fn what_is_opened_in_the_calendar_closes_with_escape() {
         let mut app = many_items();
-        let _ = app.update(Msg::Planner);
-        assert!(app.planner);
-        let _ = app.update(Msg::Detail(app.items[0].key()));
+        let _ = app.update(Msg::Section(EXAMS));
+        assert!(app.calendar_shown() && app.calendar_week);
+        let pick = planner::CalPick::Due(app.items[0].key());
+        let _ = app.update(Msg::CalOpen(Some(pick)));
+        let _ = app.view();
         let _ = app.update(Msg::Escape);
-        assert!(app.planner && app.detail.is_none() && !app.planner_back);
+        assert!(app.cal_open.is_none() && app.calendar_shown());
     }
 
     #[test]
-    fn planner_day_and_today_update_calendar_and_filters() {
+    fn exam_links_open_the_full_list_and_escape_returns_to_the_calendar() {
+        let mut app = many_items();
+        let _ = app.update(Msg::ExamList(true));
+        assert_eq!(app.section, EXAMS);
+        assert!(app.exam_list_open && !app.calendar_shown());
+        let _ = app.view();
+        let _ = app.update(Msg::Escape);
+        assert!(app.calendar_shown());
+        let _ = app.update(Msg::ExamList(true));
+        let _ = app.update(Msg::Section(EXAMS));
+        assert!(app.calendar_shown());
+    }
+
+    #[test]
+    fn a_calendar_day_opens_its_work_and_today_returns() {
         let mut app = many_items();
         let target = app.now.date() + chrono::Days::new(4);
-        let _ = app.update(Msg::Planner);
-        assert!(app.planner);
+        let _ = app.update(Msg::Section(EXAMS));
         let _ = app.update(Msg::PlannerDay(target));
-        assert!(!app.popup.value());
-        let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(FADE)));
-        assert!(!app.planner);
         assert_eq!(app.section, ASSIGNMENTS);
         assert_eq!(app.day, Some(target));
         assert_eq!(app.calendar_date, target);
@@ -7348,16 +7008,11 @@ mod tests {
     #[test]
     fn planner_due_toggle_expands_and_resets() {
         let mut app = many_items();
-        let _ = app.update(Msg::Planner);
+        let _ = app.update(Msg::Section(EXAMS));
         assert!(!app.planner_due_expanded);
         let _ = app.update(Msg::PlannerToggleDue);
         assert!(app.planner_due_expanded);
         let _ = app.update(Msg::Shift(1));
-        assert!(!app.planner_due_expanded);
-        let _ = app.update(Msg::PlannerToggleDue);
-        assert!(app.planner_due_expanded);
-        let _ = app.update(Msg::Close);
-        let _ = app.update(Msg::Frame(app.frame + Duration::from_millis(FADE)));
         assert!(!app.planner_due_expanded);
     }
 
@@ -7714,7 +7369,7 @@ mod tests {
             .map(|i| i.id)
             .collect();
         assert_eq!(ids, (1..=33).filter(|id| *id != 16).collect::<Vec<_>>());
-        let _ = app.update(Msg::Day(app.now.date()));
+        let _ = app.update(Msg::PlannerDay(app.now.date()));
         assert_eq!(app.through.unwrap().1, 17);
     }
     #[test]
@@ -7862,13 +7517,14 @@ mod tests {
     }
 
     #[test]
-    fn compact_weeks_cross_months_and_preserve_the_selected_day() {
+    fn weeks_cross_months_and_the_month_view_steps_by_month() {
         let (mut app, _) = App::new(true);
         app.width = 640.;
         let date = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
-        let _ = app.update(Msg::ToggleMonth);
+        let _ = app.update(Msg::CalendarView(false));
         assert!(!app.week_mode());
-        let _ = app.update(Msg::Day(date));
+        let _ = app.update(Msg::CalendarView(true));
+        let _ = app.update(Msg::PlannerDay(date));
         assert!(app.week_mode());
         assert_eq!(app.day, Some(date));
         assert_eq!(app.week_start(), date - chrono::Days::new(3));
@@ -7888,8 +7544,9 @@ mod tests {
         assert_eq!(upcoming.len(), 9);
         assert_eq!(remaining(upcoming[0], app.now), "Còn 2 giờ 30 phút");
         assert!(app.matches(upcoming[1], "co so du lieu"));
-        let _ = app.update(Msg::Day(app.now.date()));
+        let _ = app.update(Msg::PlannerDay(app.now.date()));
         assert_eq!(app.items.iter().filter(|i| app.in_scope(i, "")).count(), 2);
+        app.calendar_week = false;
         let _ = app.update(Msg::Shift(1));
         assert_eq!(
             Some(first(app.calendar_date)),

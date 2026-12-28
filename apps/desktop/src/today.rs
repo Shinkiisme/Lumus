@@ -765,7 +765,7 @@ fn exam_row(p: Colors, name: &str, details: String, time: String, note: String) 
         ]
         .spacing(12)
         .align_y(Center),
-        Msg::Section(EXAMS),
+        Msg::ExamList(true),
         false,
     )
     .padding([12, 0])

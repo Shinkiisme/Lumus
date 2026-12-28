@@ -619,7 +619,7 @@ impl App {
         let hint = if self.section == SUBJECTS {
             "Đổi năm học bằng mũi tên, chọn học kỳ rồi mở môn để tải tài liệu."
         } else if self.section == EXAMS {
-            "Bấm vào môn để chọn lớp, nhập giờ thi riêng hoặc ẩn kỳ thi."
+            "Bấm vào buổi học để xem chi tiết. Mở Xem tất cả ca thi để chọn lớp, nhập giờ thi riêng hoặc ẩn kỳ thi."
         } else {
             "Chọn chủ đề để lọc tin. Chuyển sang Tất cả để xem cả tin ngoài nhóm gợi ý."
         };

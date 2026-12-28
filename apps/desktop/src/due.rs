@@ -549,7 +549,7 @@ impl App {
         flat_row(p, content, msg, selected).padding([9, 12]).into()
     }
 
-    fn due_detail<'a>(&'a self, p: Colors, i: &'a Item) -> Column<'a, Msg> {
+    pub(super) fn due_detail<'a>(&'a self, p: Colors, i: &'a Item) -> Column<'a, Msg> {
         let state = self.classroom.status(i).unwrap_or(task_label(i).1);
         let mut about = vec![if i.course.is_empty() {
             i.site.name.to_owned()
