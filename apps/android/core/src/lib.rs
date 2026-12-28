@@ -5,15 +5,19 @@ uniffi::setup_scaffolding!();
 #[allow(dead_code, unused_imports)]
 #[path = "../../../desktop/src/agenda.rs"]
 mod agenda;
+#[allow(dead_code)]
+#[path = "../../../desktop/src/ai_feedback.rs"]
+mod ai_feedback;
+mod ai_feedback_api;
 #[allow(dead_code, unused_imports)]
 #[path = "../../../desktop/src/alerts.rs"]
 mod alerts;
 #[path = "../../../desktop/src/classroom.rs"]
 mod classroom;
-#[allow(dead_code)]
 #[path = "../../../desktop/src/dom.rs"]
 mod dom;
 mod dom_api;
+pub use ai_feedback_api::*;
 pub use dom_api::*;
 #[allow(dead_code, unused_imports)]
 #[path = "../../../desktop/src/login.rs"]
