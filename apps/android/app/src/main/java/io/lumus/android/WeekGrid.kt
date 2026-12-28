@@ -19,8 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.TextUnit
 import uniffi.lumus_core.DeadlineStatus
 import androidx.compose.ui.geometry.Offset
@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,7 +63,7 @@ internal fun WeekTimetableGrid(
 ) = CappedFontScale(1.3f) {
     val blocks = remember(days, events) { days.map { events[it].orEmpty().mapNotNull(::blockFor) } }
     val hours = remember(blocks) { computeHourSpan(blocks.flatten()) }
-    val lanes = remember(blocks) { blocks.map(::assignLanes) }
+    val slots = remember(blocks) { blocks.map(::layoutDay) }
     val scale = maxOf(1f, LocalDensity.current.fontScale)
     val gutter = (26.dp * scale).coerceAtMost(34.dp)
     val header = (62.dp * scale).coerceAtMost(76.dp)
@@ -97,15 +96,9 @@ internal fun WeekTimetableGrid(
             Row(Modifier.weight(1f)) {
                 days.forEachIndexed { index, date ->
                     val on = date == selected
-                    val reduced = LocalReducedMotion.current
                     val rule = lumus.divider
-                    val dayBg by animateColorAsState(
-                        targetValue = if (on) nextColor else Color.Transparent,
-                        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
-                        label = "weekDayBg",
-                    )
                     val tapSource = remember { MutableInteractionSource() }
-                    Column(Modifier.weight(1f).background(dayBg)) {
+                    Column(Modifier.weight(1f)) {
                         WeekDay(date, on, date == today, events[date].orEmpty(), header) { choose(date) }
                         Box(
                             Modifier.fillMaxWidth().height(topPad + gridHeight + bottomPad)
@@ -118,16 +111,16 @@ internal fun WeekTimetableGrid(
                                     }
                                 },
                         ) {
-                            Row(Modifier.fillMaxWidth().height(topPad + gridHeight + bottomPad)) {
-                                for (lane in lanes[index]) {
-                                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                                        for (block in lane) {
-                                            val y = step * (block.startMinute / 60f - hours.first) + topPad
-                                            val rawLen = step * ((block.endMinute - block.startMinute) / 60f)
-                                            val clamped = rawLen.coerceIn(18.dp, (topPad + gridHeight - y + bottomPad).coerceAtLeast(18.dp))
-                                            LessonBlock(block.event, palette, clamped, Modifier.offset(y = y)) { open(block.event) }
-                                        }
-                                    }
+                            BoxWithConstraints(Modifier.fillMaxWidth().height(topPad + gridHeight + bottomPad)) {
+                                for (slot in slots[index]) {
+                                    val width = maxWidth / slot.lanes
+                                    val y = step * (slot.startMinute / 60f - hours.first) + topPad
+                                    val rawLen = step * ((slot.endMinute - slot.startMinute) / 60f)
+                                    val length = rawLen.coerceIn(18.dp, (topPad + gridHeight - y + bottomPad).coerceAtLeast(18.dp))
+                                    val place = Modifier.offset(x = width * slot.lane, y = y).width(width)
+                                    val event = slot.event
+                                    if (event != null) LessonBlock(event, palette, length, place) { open(event) }
+                                    else MoreBlock(slot.hidden, length, place) { choose(date) }
                                 }
                             }
                             if (date == today && minute(now) in (hours.first * 60)..(hours.last * 60)) {
@@ -199,6 +192,20 @@ private fun WeekDay(date: LocalDate, selected: Boolean, today: Boolean, events: 
     }
 }
 
+/** What a third class at the same hour hides behind; the day's list has them all. */
+@Composable
+private fun MoreBlock(count: Int, length: Dp, modifier: Modifier, open: () -> Unit) {
+    Box(
+        modifier.height(length).padding(horizontal = 1.dp, vertical = 0.5.dp)
+            .clip(RoundedCornerShape(6.dp)).background(lumus.well)
+            .semantics { contentDescription = "Còn $count mục trùng giờ, mở danh sách ngày" }
+            .clickable(role = Role.Button, onClick = open),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("+$count", style = MaterialTheme.typography.labelMedium, color = lumus.ink, maxLines = 1, softWrap = false)
+    }
+}
+
 /** A class hatched in its subject's colour, an exam flat in pale red; the sheet has the rest. */
 @Composable
 private fun LessonBlock(
@@ -219,7 +226,7 @@ private fun LessonBlock(
     val interaction = remember { MutableInteractionSource() }
     val label = if (off) "Nghỉ" else if (exam) "Thi" else "Học"
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(length).padding(horizontal = 1.dp, vertical = 0.5.dp)
+        modifier.height(length).padding(horizontal = 1.dp, vertical = 0.5.dp)
             .pressScale(interaction, 0.96f)
             .then(
                 when {
@@ -233,24 +240,24 @@ private fun LessonBlock(
             .padding(horizontal = 1.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // Overlapping classes share the column; a sliver keeps only the abbreviation, wrapped.
+        // A shared column keeps only the abbreviation, shortened if it has to be.
         val roomy = maxWidth >= 30.dp * scale
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelMedium.copy(
+            color = ink, lineHeight = TextUnit.Unspecified,
+            textDecoration = if (off) TextDecoration.LineThrough else null,
+        )
+        val room = constraints.maxWidth
+        val (shown, size) = remember(code, room, style, scale) {
+            fitLabel(code, listOf(12, 11, 10, 9)) { text, sp ->
+                measurer.measure(text, style.copy(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width <= room
+            }
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (exam && roomy && length >= 36.dp * scale) {
             Text("Thi", fontSize = 11.sp, lineHeight = 14.sp, color = ink, maxLines = 1, softWrap = false)
         }
-        // The abbreviation shrinks to its narrow column instead of being cut.
-        Text(
-            code,
-            maxLines = if (roomy) 1 else 3,
-            softWrap = !roomy,
-            textAlign = TextAlign.Center,
-            autoSize = TextAutoSize.StepBased(minFontSize = if (roomy) 8.sp else 6.sp, maxFontSize = 12.sp),
-            style = MaterialTheme.typography.labelMedium.copy(
-                color = ink, lineHeight = TextUnit.Unspecified,
-                textDecoration = if (off) TextDecoration.LineThrough else null,
-            ),
-        )
+        Text(shown, style = style, fontSize = size.sp, maxLines = 1, softWrap = false)
         if (roomy && length >= 44.dp * scale) {
             Text(
                 time, fontSize = 10.sp, lineHeight = 14.sp,

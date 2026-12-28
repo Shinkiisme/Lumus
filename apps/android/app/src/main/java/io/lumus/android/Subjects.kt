@@ -216,8 +216,10 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (shown.isNotEmpty()) item(key = "subjects") {
                 val reduced = LocalReducedMotion.current
-                // The same palette as the timetable, so a subject keeps its colour.
-                val palette = remember(ui.termSubjects) { subjectPalette(ui.termSubjects) }
+                // This term's colours are the app's; an earlier term is numbered on its own.
+                val appColors = rememberPalette(ui)
+                val palette = if (term == current) appColors
+                else remember(shown) { subjectPalette(shown.map { it.name }) }
                 AnimatedContent(
                     targetState = term to shown,
                     contentKey = { it.first },

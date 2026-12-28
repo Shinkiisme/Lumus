@@ -271,7 +271,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 },
                 actions = {
                     val searches = screen == Screen.Exams ||
-                        actions && (ui.tab == Tab.DEADLINES || ui.tab == Tab.SUBJECTS)
+                        actions && (ui.tab == Tab.DEADLINES || ui.tab == Tab.SUBJECTS || ui.tab == Tab.NEWS)
                     if (searches) {
                         IconButton(onClick = { model.search(if (ui.query == null) "" else null) }) {
                             if (ui.query == null) Icon(icon("search"), "Tìm kiếm")
@@ -699,26 +699,32 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
 }
 
+/** A body whose first line only says the title again starts after it. */
+internal fun withoutRepeat(title: String, text: String): String =
+    if (text.substringBefore('\n').trim() == title.trim()) text.substringAfter('\n', "").trimStart('\n') else text
+
 @Composable
 private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     val group = ui.inbox.groups[n]
     val source = (n.link.startsWith("https://") || n.link.startsWith("http://")) && hasDirectLink(n.link)
-    FadingList(modifier, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // 8dp within the heading, 16dp before the body, 24dp before the buttons.
+    FadingList(modifier, contentPadding = pagePadding()) {
+        val heading = noticeHeading(n.kind, n.body).second
         item("title") {
             Row {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(noticeHeading(n.kind, n.body).second, style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(heading, style = MaterialTheme.typography.titleLarge)
                     Muted(if (n.schoolDate() != null) n.kind else "${n.kind}, ${dueText(n.at)}")
-                    val rest = n.body.substringAfter('\n', "")
-                    if (rest.isNotBlank()) Text(rest)
                 }
                 OverflowMenu(noticeMenu(n, ui, model))
             }
         }
+        val rest = withoutRepeat(heading, n.body.substringAfter('\n', ""))
+        if (rest.isNotBlank()) item("rest") { Text(rest, Modifier.padding(top = 16.dp)) }
         if (group != null) item("notice-group") {
             var due by remember(group.version) { mutableStateOf(group.due) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (group.quote.isNotBlank()) Text(group.quote.trim())
                 if (group.due.isNotBlank()) {
                     val previous = group.before.takeIf { it.isNotEmpty() }?.let { "$it → " }.orEmpty()
@@ -736,16 +742,17 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                 }
             }
         }
-        if (n.content.isNotBlank() && n.content != n.body) {
+        val content = if (n.content != n.body) withoutRepeat(heading, n.content) else ""
+        if (content.isNotBlank() && content.trim() != rest.trim()) {
             item("content") {
-                ArticleText(n.content, n.anchors)
+                Box(Modifier.padding(top = 16.dp)) { ArticleText(content, n.anchors) }
             }
         }
         if (source) item("source") {
             LButton(
                 if (n.link.startsWith("https://classroom.google.com/")) "Mở trên Classroom" else "Mở nguồn",
                 { openLink(context, n.link) },
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().padding(top = 24.dp),
                 kind = if (group?.actions.isNullOrEmpty()) Kind.Primary else Kind.Tint,
                 leading = icon("open"),
             )
@@ -757,7 +764,7 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                     val posted = n.analysisDate()
                     scan.posted.value = displayDate(posted?.toString().orEmpty())
                     model.go(scan)
-                }, Modifier.fillMaxWidth(), kind = Kind.Quiet)
+                }, Modifier.fillMaxWidth().padding(top = if (source) 8.dp else 24.dp), kind = Kind.Quiet)
             }
         }
     }

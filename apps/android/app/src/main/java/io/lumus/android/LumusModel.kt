@@ -171,6 +171,32 @@ enum class NewsFilter(val label: String) { FOR_YOU("Dành cho bạn"), ALL("Tấ
 /** [done] runs when the offer to go back lapses. */
 class Undo(val text: String, val back: () -> Unit, val done: () -> Unit = {})
 
+/** Offers a way back; an earlier offer is settled first. */
+internal fun MutableStateFlow<UiState>.offerUndo(undo: Undo) {
+    value.undo?.done?.invoke()
+    update { it.copy(undo = undo) }
+}
+
+/** Ends the offer once: a lapse after Hoàn tác, or a second lapse, does nothing. */
+internal fun MutableStateFlow<UiState>.settleUndo(undo: Undo, back: Boolean) {
+    if (value.undo !== undo) return
+    update { it.copy(undo = null) }
+    if (back) undo.back() else undo.done()
+}
+
+/** Hides [n] at once; [commit] deletes it when the offer lapses and calls back when it has. */
+internal fun MutableStateFlow<UiState>.offerDelete(n: NoticeInfo, commit: (done: () -> Unit) -> Unit) {
+    val show = { update { it.copy(deleting = it.deleting - n) } }
+    offerUndo(Undo("Đã xoá thông báo", back = show) { commit(show) })
+    update { it.copy(deleting = it.deleting + n) }
+}
+
+/** [toggle] hides the post now and, on Hoàn tác, brings it back. */
+internal fun MutableStateFlow<UiState>.offerHide(toggle: () -> Unit) {
+    toggle()
+    offerUndo(Undo("Đã ẩn tin", back = toggle))
+}
+
 data class UiState(
     val screen: Screen = Screen.Home,
     val tab: Tab = Tab.TODAY,
@@ -383,32 +409,20 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun dismissMessage() = state.update { it.copy(message = null) }
 
     /** Hides something and keeps a way back; an earlier offer is settled first. */
-    fun offerUndo(undo: Undo) {
-        state.value.undo?.done?.invoke()
-        state.update { it.copy(undo = undo) }
-    }
+    fun offerUndo(undo: Undo) = state.offerUndo(undo)
 
-    fun settleUndo(undo: Undo, back: Boolean) {
-        if (state.value.undo !== undo) return
-        state.update { it.copy(undo = null) }
-        if (back) undo.back() else undo.done()
-    }
+    fun settleUndo(undo: Undo, back: Boolean) = state.settleUndo(undo, back)
 
     /** The notice leaves the list at once and is deleted only when Hoàn tác is no longer offered. */
     fun deleteNotice(n: NoticeInfo) {
         if (blocked()) return
-        fun show() = state.update { it.copy(deleting = it.deleting - n) }
-        offerUndo(Undo("Đã xoá thông báo", back = { show() }) {
-            noticeAction(NoticeAction.Delete, n).invokeOnCompletion { show() }
-        })
-        state.update { it.copy(deleting = it.deleting + n) }
+        state.offerDelete(n) { done -> noticeAction(NoticeAction.Delete, n).invokeOnCompletion { done() } }
         if (state.value.screen == Screen.Reader(n)) goBack()
     }
 
     fun hideNews(link: String) {
         if (blocked()) return
-        ignore(link)
-        offerUndo(Undo("Đã ẩn tin", back = { ignore(link) }))
+        state.offerHide { ignore(link) }
     }
 
     fun notify(text: String) = say(text)
@@ -468,10 +482,15 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     }
 
     private var tabChosen = false
-    fun search(query: String?) = state.update { it.copy(query = query) }
+    fun search(query: String?) {
+        state.update { it.copy(query = query) }
+        if (state.value.screen == Screen.Home && state.value.tab == Tab.NEWS) searchNews(query.orEmpty())
+    }
 
     fun selectTab(tab: Tab) {
         tabChosen = true
+        // A news search never stays on behind a closed field.
+        if (state.value.newsQuery.isNotEmpty()) searchNews("")
         state.update { it.copy(tab = tab, query = null) }
         if (tab == Tab.CALENDAR) showCalendar(state.value.selectedDay ?: java.time.LocalDate.now())
         if (sampling) return

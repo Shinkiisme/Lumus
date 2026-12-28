@@ -72,12 +72,12 @@ private val midnight = LumusTokens(
 )
 
 internal val SUBJECT_LIGHT = arrayOf(
-    Color(0xFF1D5FBF), Color(0xFF0D8A6A), Color(0xFF7048C6), Color(0xFFB86B00), Color(0xFF0284A8),
-    Color(0xFFB03A7E), Color(0xFF4F8419), Color(0xFF3F51B5), Color(0xFFB4532A), Color(0xFF3B7A8C),
+    Color(0xFF1D5FBF), Color(0xFF0D8A6A), Color(0xFF7048C6), Color(0xFFB86B00), Color(0xFFB03A7E),
+    Color(0xFF0284A8), Color(0xFF4F8419), Color(0xFFB4532A), Color(0xFF3F51B5), Color(0xFF3B7A8C),
 )
 internal val SUBJECT_DARK = arrayOf(
-    Color(0xFF7EB4FF), Color(0xFF5AD6B2), Color(0xFFB69BFF), Color(0xFFF2B65E), Color(0xFF5CCBE8),
-    Color(0xFFEA8FC4), Color(0xFF9ED16B), Color(0xFF92A0F8), Color(0xFFE89C78), Color(0xFF83BFD0),
+    Color(0xFF7EB4FF), Color(0xFF5AD6B2), Color(0xFFB69BFF), Color(0xFFF2B65E), Color(0xFFEA8FC4),
+    Color(0xFF5CCBE8), Color(0xFF9ED16B), Color(0xFFE89C78), Color(0xFF92A0F8), Color(0xFF83BFD0),
 )
 
 private fun LumusTokens.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
@@ -105,8 +105,6 @@ private val dark = midnight.scheme()
 private val LocalLumus = staticCompositionLocalOf { porcelain }
 val lumus: LumusTokens
     @Composable @ReadOnlyComposable get() = LocalLumus.current
-val nextColor: Color
-    @Composable @ReadOnlyComposable get() = lumus.wash
 
 private val Geist = FontFamily(
     Font(R.font.geist_regular, FontWeight.Normal),

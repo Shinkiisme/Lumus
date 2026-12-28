@@ -1,6 +1,5 @@
 package io.lumus.android
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -488,7 +487,6 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
 @Composable
 fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
-    BackHandler(enabled = ui.newsQuery.isNotEmpty()) { model.searchNews("") }
     val book = ui.news
     val posts = remember(book, ui.newsFilter, ui.newsTopic) {
         when (ui.newsFilter) {
@@ -535,16 +533,17 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 var topicsOpen by remember { mutableStateOf(false) }
                 Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.padding(start = Edge, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { SearchField(ui.newsQuery, model::searchNews, "Tìm tin trường") }
+                        // Three tabs in one row have no room to grow past this.
+                        Box(Modifier.weight(1f)) {
+                            CappedFontScale(1.5f) {
+                                Segmented(NewsFilter.entries.map { it.label }, ui.newsFilter.ordinal, { model.filterNews(NewsFilter.entries[it]) })
+                            }
+                        }
                         if (!book?.topics.isNullOrEmpty() || ui.newsTopic != null) {
                             IconButton({ topicsOpen = true }) {
                                 Icon(icon("filter"), "Lọc", tint = if (ui.newsTopic != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                    }
-                    // Three tabs in one row have no room to grow past this.
-                    CappedFontScale(1.5f) {
-                        Segmented(NewsFilter.entries.map { it.label }, ui.newsFilter.ordinal, { model.filterNews(NewsFilter.entries[it]) }, side)
                     }
                     ui.newsTopic?.let { topic -> FilterChips(listOf(topic)) { model.topicNews(null) } }
                 }
@@ -633,7 +632,6 @@ private fun NewsRow(post: NewsPost, due: Long?, showTopic: Boolean, model: Lumus
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Muted(shortDate(date) + if (date.year == LocalDate.now().year) "" else ", ${date.year}", small = true)
             Text(
                 post.title,
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
@@ -642,8 +640,9 @@ private fun NewsRow(post: NewsPost, due: Long?, showTopic: Boolean, model: Lumus
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            val about = listOfNotNull(post.topic.takeIf { showTopic && it.isNotEmpty() }, post.hidden ?: post.reason, "Đã lưu".takeIf { post.saved })
-            if (about.isNotEmpty()) Muted(about.joinToString(", "))
+            val posted = shortDate(date) + if (date.year == LocalDate.now().year) "" else "/${date.year}"
+            val about = listOfNotNull(post.topic.takeIf { showTopic && it.isNotEmpty() }, posted, post.hidden ?: post.reason, "đã lưu".takeIf { post.saved })
+            Muted(about.joinToString(", "))
             if (due != null) Text("Hạn ${dueText(due)}", style = MaterialTheme.typography.bodyMedium, color = lumus.deadline, fontWeight = FontWeight.SemiBold)
         }
         OverflowMenu(

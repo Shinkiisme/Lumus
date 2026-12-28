@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 
 /** Matches the desktop planner's section suffix, including codes such as CQ2024/21. */
@@ -13,6 +15,22 @@ fun subjectKey(name: String) = shortCourseName(name).trim().lowercase()
 fun subjectPalette(names: Iterable<String>): Map<String, Int> =
     names.map(::subjectKey).filter(String::isNotEmpty).toSortedSet()
         .mapIndexed { index, key -> key to index % SUBJECT_LIGHT.size }.toMap()
+
+/**
+ * Every subject known for the current term, so one palette serves every screen: the catalogue,
+ * the timetable, the exams and the assignments.
+ */
+fun termSubjectNames(ui: UiState): List<String> = buildList {
+    ui.subjects?.let { list -> addAll(list.subjects.filter { it.term == list.current }.map { it.name }) }
+    addAll(ui.todaySubjects)
+    addAll(ui.lessonsAhead.flatMap { day -> day.lessons.map { it.name } })
+    addAll((ui.exams?.rows.orEmpty() + ui.exams?.hidden.orEmpty()).map { it.name })
+    addAll(ui.agenda?.items.orEmpty().map { it.course })
+}
+
+@Composable
+fun rememberPalette(ui: UiState): Map<String, Int> =
+    remember(ui.subjects, ui.todaySubjects, ui.lessonsAhead, ui.exams, ui.agenda) { subjectPalette(termSubjectNames(ui)) }
 
 fun subjectAccent(palette: Map<String, Int>, title: String, dark: Boolean): Color {
     val key = subjectKey(title)
@@ -81,4 +99,49 @@ fun assignLanes(blocks: List<TimetableBlock>): List<List<TimetableBlock>> {
         if (free == null) lanes.add(mutableListOf(block)) else free.add(block)
     }
     return lanes
+}
+
+/** One block of a day column: a class or exam, or [hidden] more that the day's list holds. */
+data class Slot(
+    val startMinute: Int, val endMinute: Int, val event: CalendarItem?, val hidden: Int,
+    val lane: Int, val lanes: Int,
+)
+
+/**
+ * Lanes are shared only by blocks that actually overlap; a block with no clash takes the whole
+ * column. Three or more at once show the first lane and one "+N" beside it.
+ */
+fun layoutDay(blocks: List<TimetableBlock>): List<Slot> {
+    val out = mutableListOf<Slot>()
+    val cluster = mutableListOf<TimetableBlock>()
+    var end = 0
+    fun flush() {
+        if (cluster.isEmpty()) return
+        val lanes = assignLanes(cluster)
+        val shown = if (lanes.size > 2) lanes.take(1) else lanes
+        val columns = if (lanes.size > 2) 2 else lanes.size
+        shown.forEachIndexed { i, lane ->
+            lane.forEach { out += Slot(it.startMinute, it.endMinute, it.event, 0, i, columns) }
+        }
+        val rest = lanes.drop(shown.size).flatten()
+        if (rest.isNotEmpty()) {
+            out += Slot(rest.minOf { it.startMinute }, rest.maxOf { it.endMinute }, null, rest.size, 1, columns)
+        }
+        cluster.clear()
+    }
+    for (block in blocks.sortedWith(compareBy({ it.startMinute }, { it.endMinute }))) {
+        if (block.startMinute >= end) flush()
+        end = if (cluster.isEmpty()) block.endMinute else maxOf(end, block.endMinute)
+        cluster += block
+    }
+    flush()
+    return out
+}
+
+/** The whole abbreviation at the largest size that fits one line, else a shorter one at the smallest. */
+fun fitLabel(code: String, sizes: List<Int>, fits: (String, Int) -> Boolean): Pair<String, Int> {
+    sizes.firstOrNull { fits(code, it) }?.let { return code to it }
+    val smallest = sizes.last()
+    val cut = (code.length - 1 downTo 2).map { code.take(it) }.firstOrNull { fits(it, smallest) }
+    return (cut ?: code.take(2)) to smallest
 }

@@ -107,7 +107,7 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val now = now()
     val today = LocalDate.now()
     val days = remember(selected, ui.month) { visibleDays(selected, ui.month) }
-    val palette = remember(ui.termSubjects) { subjectPalette(ui.termSubjects) }
+    val palette = rememberPalette(ui)
     val events = remember(ui.week, ui.agenda, ui.personal, ui.exams, ui.google, today) { calendarEvents(ui) }
     val rows = events[selected].orEmpty()
     val keys = remember(rows) {

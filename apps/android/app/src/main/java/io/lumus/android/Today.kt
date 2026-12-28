@@ -103,7 +103,7 @@ fun TodayTab(
     val keys = remember(entries) { entryKeys(entries) }
     val nowAt = if (isToday) nowIndex(entries.map { it.at }, now) else -1
     val nearest = remember(all, now) { nearestDeadline(all, now) }
-    val palette = remember(ui.todaySubjects) { subjectPalette(ui.todaySubjects) }
+    val palette = rememberPalette(ui)
     val attached = remember(lessons, ui.changes, date) {
         lessons.mapNotNull { l -> changeFor(l, date, ui.changes)?.let { l.completionKey() to it } }.toMap()
     }
