@@ -5,6 +5,18 @@ use std::sync::{Arc, Weak};
 mod news_deadlines;
 pub(super) use news_deadlines::{Hint, deadlines};
 
+pub(crate) fn deadline_candidates(
+    title: &str,
+    body: &str,
+    now: chrono::NaiveDateTime,
+) -> Vec<(String, String, String)> {
+    deadlines(title, body, now)
+        .into_iter()
+        .filter(|h| !h.expired)
+        .map(|h| (h.date, h.time, h.quote))
+        .collect()
+}
+
 #[derive(Default)]
 struct NewsDraft {
     hints: Vec<Hint>,

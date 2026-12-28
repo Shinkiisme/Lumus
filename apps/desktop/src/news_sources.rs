@@ -1042,6 +1042,7 @@ fn make_post(
         tags,
         body,
         source,
+        complete: false,
         files,
         fetched,
         origin: origin.to_owned(),
@@ -1995,6 +1996,7 @@ fn hydrate_from_cache(post: &mut Post, known: &[Post], now: i64) -> bool {
         && (0..86400).contains(&(now.saturating_sub(old.fetched)))
     {
         post.source.clone_from(&old.source);
+        post.complete = old.complete;
         post.body.clone_from(&old.body);
         post.files.clone_from(&old.files);
         post.fetched = old.fetched;
@@ -2018,6 +2020,10 @@ fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
         if let Some((files, body, source)) = fetch_chem_detail(&post.link) {
             post.files = files;
             post.body = body;
+            post.complete = !source.is_empty()
+                && source.chars().count() < BODY_LIMIT
+                && !source.ends_with(['…'])
+                && !source.ends_with("...");
             post.source = source;
             post.fetched = now;
         }
@@ -2032,6 +2038,10 @@ fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
         if !body.is_empty() {
             post.files = files;
             post.body = body;
+            post.complete = !source.is_empty()
+                && source.chars().count() < BODY_LIMIT
+                && !source.ends_with(['…'])
+                && !source.ends_with("...");
             post.source = source;
             post.fetched = now;
         }
@@ -2040,6 +2050,7 @@ fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
         && let Some(old) = latest_cached_post(known, &post.link)
     {
         post.source.clone_from(&old.source);
+        post.complete = old.complete;
         post.body.clone_from(&old.body);
         post.files.clone_from(&old.files);
         post.fetched = old.fetched;

@@ -500,6 +500,7 @@ mod tests {
             words,
             tags: String::new(),
             body: String::new(),
+            complete: false,
             source: String::new(),
             files: String::new(),
             fetched: 1,

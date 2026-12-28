@@ -47,6 +47,7 @@ pub(super) struct Post {
     body: String,
     // Preserve punctuation and accents for deadline suggestions and quotes.
     source: String,
+    complete: bool,
     // Words of the attached files' names, which often say which cohort a list is for.
     files: String,
     fetched: i64,
@@ -233,6 +234,7 @@ fn pack(posts: &[Post]) -> Vec<u8> {
                 &p.fetched.to_string(),
                 p.source.as_str(),
                 p.origin.as_str(),
+                if p.complete { "1" } else { "0" },
             ]
             .map(str::to_owned)
         })
@@ -264,6 +266,7 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
                 tags: String::new(),
                 body: row.get(4).cloned().unwrap_or_default(),
                 files: row.get(5).cloned().unwrap_or_default(),
+                complete: row.get(9).is_some_and(|v| v == "1"),
                 source: row.get(7).cloned().unwrap_or_default(),
                 fetched: row.get(6).and_then(|s| s.parse().ok()).unwrap_or(0),
                 title: title.clone(),
@@ -759,6 +762,7 @@ impl State {
                 words,
                 tags: String::new(),
                 body: String::new(),
+                complete: false,
                 source: match i {
                     0 => "Hạn đăng ký đến 17h00 ngày 22/12/2026.".into(),
                     1 => "Hạn nộp hồ sơ ngày 25/12/2026.".into(),
@@ -2853,6 +2857,7 @@ mod tests {
             words: words(title),
             tags: words(title),
             body: words(body),
+            complete: false,
             source: String::new(),
             files: String::new(),
             fetched: 0,
@@ -3193,6 +3198,7 @@ mod tests {
                     date: d["date"].as_str().unwrap().parse().unwrap(),
                     topic: "Tin chung",
                     body,
+                    complete: false,
                     source: String::new(),
                     files: words(raw_files),
                     fetched: 0,
@@ -3695,6 +3701,7 @@ mod tests {
             words: words(title),
             tags: words(title),
             body: words(body),
+            complete: false,
             source: String::new(),
             files: String::new(),
             fetched: 0,

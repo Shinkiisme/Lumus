@@ -158,3 +158,99 @@ fn identity_and_scope() {
     };
     assert_eq!(relation(&post(1), &post(2)), Relation::Separate);
 }
+
+#[test]
+fn clipped_notice_never_creates() {
+    crate::intelligence::set_edge_ai_enabled(true);
+    let now = chrono::NaiveDate::from_ymd_opt(2027, 1, 1)
+        .unwrap()
+        .and_hms_opt(8, 0, 0)
+        .unwrap();
+    let body = "Mở ngày 02/01/2027. Hạn đăng ký 17h ngày 05/01/2027. Công bố ngày 08/01/2027.";
+    let check = |s, complete| proposal("Đăng ký học phần", s, now, complete, true);
+    assert!(!check(body, false).auto);
+    let p = check(body, true);
+    assert_eq!(p.due, "17:00 05/01/2027");
+    assert!(p.auto, "{p:?}");
+    for s in [
+        "Hạn nộp ngày 05/01/2027",
+        "Hạn nộp bài 1 17h ngày 05/01/2027. Hạn nộp bài 2 17h ngày 05/01/2027.",
+        "Không cần nộp trước 17h ngày 05/01/2027.",
+    ] {
+        assert!(!check(s, true).auto);
+    }
+    crate::intelligence::set_edge_ai_enabled(false);
+    assert!(!check(body, true).auto);
+}
+
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct Proposal {
+    pub due: String,
+    pub quote: String,
+    pub auto: bool,
+}
+
+pub(crate) fn proposal(
+    title: &str,
+    body: &str,
+    now: chrono::NaiveDateTime,
+    complete: bool,
+    relevant: bool,
+) -> Proposal {
+    use crate::{intelligence, ui::personal::deadline_candidates};
+    static CUE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+        r"\b(han (nop|dang ky|chot|cuoi|moi|dong|thanh toan|gui)|cham nhat|gia han|deadline|nop truoc)\b").unwrap()
+    });
+    let text = format!("{title}\n{body}");
+    let plain = normalize(&text);
+    if !CUE.is_match(&plain) {
+        return Proposal::default();
+    }
+    let hints = deadline_candidates(title, body, now);
+    let findings = intelligence::analyze(&text, None);
+    let tasks: Vec<_> = findings.iter().filter(|f| f.kind == "task").collect();
+    let Some((day, time, quote)) = hints.first() else {
+        if let Some(f) = tasks
+            .first()
+            .filter(|f| f.date.is_empty() && !f.quote.is_empty())
+        {
+            return Proposal {
+                quote: f.quote.clone(),
+                ..Default::default()
+            };
+        }
+        return Proposal::default();
+    };
+    let ambiguous = [
+        "khong ",
+        "chua ",
+        "huy ",
+        "de xuat",
+        "du kien",
+        "xin gia han",
+        "neu ",
+        "tam hoan",
+        "tuy chon",
+        "da het han",
+    ]
+    .iter()
+    .any(|w| plain.contains(w));
+    let explicit = !time.is_empty()
+        && hints.len() == 1
+        && CUE.find_iter(&plain).count() == 1
+        && tasks.len() == 1
+        && tasks[0].time == *time
+        && text.contains(&tasks[0].quote)
+        && chrono::NaiveDate::parse_from_str(day, "%d/%m/%Y")
+            .is_ok_and(|d| tasks[0].date == d.to_string());
+    Proposal {
+        due: if hints.len() == 1 {
+            format!("{time} {day}").trim().into()
+        } else {
+            String::new()
+        },
+        quote: quote.chars().take(320).collect(),
+        auto: complete && relevant && explicit && !ambiguous && intelligence::notices_enabled(),
+    }
+}
