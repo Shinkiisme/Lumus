@@ -46,6 +46,7 @@ fn replay_first_and_copy() {
             tasks.insert(draft.group.to_owned(), draft.due.to_owned());
             Ok(1)
         });
+        assert!(!index.groups.values().any(|g| g.conflict));
         log.extend(p.notices);
         assert_eq!(project(&index, &log).len(), 1);
         index = serde_json::from_slice(&serde_json::to_vec(&index).unwrap()).unwrap();
@@ -124,4 +125,112 @@ fn duplicate_sources_and_same_link_edits_are_distinct() {
     assert_eq!(changed.len(), 1);
     assert_eq!(project(&index, &p.notices)[0].1.due, "17:00 05/01/2099");
     assert!(index.prepare(&p).is_empty());
+}
+
+#[test]
+fn forum_ids_and_revision_are_authoritative() {
+    let row = |id| {
+        (
+            11,
+            super::super::FORUM_EDIT.into(),
+            "FIT · Bài 1\nCSC10001 · GV".into(),
+            format!("{}/mod/forum/discuss.php?d={id}", crate::SITES[0].url),
+            "Nộp bài 1 trước thứ Sáu".into(),
+        )
+    };
+    let mut p = Pending::default();
+    p.queue(row(1), false);
+    p.queue(row(2), false);
+    let mut index = Index::default();
+    index.prepare(&p);
+    assert_eq!(index.groups.len(), 2);
+    assert_eq!(
+        member(&row(1), &p.details).unwrap().0.evidence.revision,
+        None
+    );
+}
+
+#[test]
+fn linked_conflict_blocks_both_actions() {
+    let url = "https://www.fit.hcmus.edu.vn/news/123";
+    let mut p = Pending::default();
+    p.details.news.insert(
+        url.into(),
+        ("Hạn đăng ký 17h ngày 05/01/2099.".into(), true, true, 1),
+    );
+    p.queue(
+        (
+            1,
+            "Tin trường".into(),
+            "Đăng ký học phần HK2".into(),
+            url.into(),
+            "".into(),
+        ),
+        false,
+    );
+    p.queue(
+        (
+            2,
+            super::super::FORUM_NEW.into(),
+            "FIT · Đăng ký HK2".into(),
+            format!("{}/mod/forum/discuss.php?d=552", crate::SITES[0].url),
+            format!("Hủy thông báo {url}").into(),
+        ),
+        false,
+    );
+    let mut index = Index::default();
+    index.prepare(&p);
+    assert!(index.groups.values().all(|g| g.conflict));
+}
+
+#[test]
+fn linked_forum_first_waits_for_full_school_text() {
+    crate::intelligence::set_edge_ai_enabled(true);
+    let url = "https://www.fit.hcmus.edu.vn/news/123";
+    let mut p = Pending::default();
+    let mut index = Index::default();
+    let mut changed = BTreeSet::new();
+    p.queue(
+        (
+            1,
+            super::super::FORUM_NEW.into(),
+            "FIT · Đăng ký HK2".into(),
+            format!("{}/mod/forum/discuss.php?d=552", crate::SITES[0].url),
+            url.into(),
+        ),
+        false,
+    );
+    assert_eq!(index.prepare_groups(&p, &mut changed).len(), 1);
+    index.reconcile(&changed, true, |_| panic!("link alone"));
+    changed.clear();
+    let mut full = Pending::default();
+    full.details.news.insert(
+        url.into(),
+        ("Hạn đăng ký 17h ngày 05/01/2099.".into(), true, true, 1),
+    );
+    full.queue(
+        (
+            2,
+            "Tin trường".into(),
+            "Đăng ký học phần HK2".into(),
+            url.into(),
+            "".into(),
+        ),
+        false,
+    );
+    let expected = member(&full.notices[0], &full.details)
+        .unwrap()
+        .0
+        .evidence
+        .text_hash;
+    assert!(index.prepare_groups(&full, &mut changed).is_empty());
+    let mut writes = 0;
+    index.reconcile(&changed, true, |draft| {
+        assert_eq!(draft.version, expected);
+        assert_eq!(draft.due, "17:00 05/01/2099");
+        writes += 1;
+        Ok(1)
+    });
+    assert_eq!(writes, 1);
+    assert_eq!(index.groups.len(), 1);
 }

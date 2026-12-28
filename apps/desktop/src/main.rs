@@ -331,10 +331,10 @@ fn main() -> ExitCode {
     }
 }
 
-fn verify(fetch: impl Fn(&str) -> Result<Value>) -> Result<()> {
+fn verify(fetch: impl Fn(&str) -> Result<Value>) -> Result<u64> {
     let info = fetch(INFO)?;
     check(&info)?;
-    account(&info)?;
+    let user = account(&info)?;
     let list = fetch(LIST)?;
     check(&list)?;
     let courses = list["courses"]
@@ -344,7 +344,7 @@ fn verify(fetch: impl Fn(&str) -> Result<Value>) -> Result<()> {
         return Err("Thiếu danh sách bài tập.");
     }
     println!("Đọc được danh sách bài tập của {} môn.", courses.len());
-    Ok(())
+    Ok(user)
 }
 
 fn authenticated(site: Site, mode: &str) -> Result<()> {
@@ -355,12 +355,14 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
     {
         match verify_token(&token) {
             Err(INVALID_TOKEN) => println!("Phiên đã hết hạn. Đang kết nối lại…"),
-            result => return result,
+            result => return result.map(|_| ()),
         }
     }
     if mode != "--token" {
         let token = login::browser(site)?;
-        verify_token(&token)?;
+        let user = verify_token(&token)?;
+        let _pass = reminders::lock()?;
+        reminders::prepare_login(site, user)?;
         login::save(site, &token)?;
         println!("Đã kiểm tra đăng nhập và lưu vào kho mật khẩu của máy.");
         return Ok(());
@@ -374,7 +376,7 @@ fn authenticated(site: Site, mode: &str) -> Result<()> {
     if token.contains(':') || token.contains(char::is_whitespace) {
         return Err("Chỉ nhập token Web Services, không dán cặp token.");
     }
-    verify_token(token)
+    verify_token(token).map(|_| ())
 }
 
 fn legacy_dir(dir: &std::path::Path) -> std::path::PathBuf {

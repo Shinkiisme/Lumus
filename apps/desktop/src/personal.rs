@@ -1503,29 +1503,79 @@ pub(crate) fn undo_inferred(group: &str, version: &str, before: &str) -> Result<
     })
 }
 
+pub(crate) fn inferred_ids() -> Result<std::collections::BTreeSet<u64>> {
+    Ok(load()?
+        .into_iter()
+        .filter(|e| e.inferred.is_some())
+        .map(|e| e.id)
+        .collect())
+}
+
 // Account cleanup can already own the Android adjustment lock.
 pub(crate) fn prune_inferred(
-    removed: &[String],
-    links: &std::collections::BTreeSet<String>,
+    owner: &str,
+    active: &std::collections::BTreeSet<String>,
 ) -> Result<()> {
     let _lock = lock()?;
     let mut entries = load()?;
+    if detach_sources(&mut entries, owner, active) {
+        reminders::save(&path(), &serde_json::to_vec(&entries).map_err(|_| ERROR)?)?;
+    }
+    Ok(())
+}
+
+fn detach_sources(
+    entries: &mut Vec<Entry>,
+    owner: &str,
+    active: &std::collections::BTreeSet<String>,
+) -> bool {
+    let prefix = if owner == "classroom" {
+        "https://classroom.google.com/".to_owned()
+    } else if let Some(s) = crate::SITES.iter().find(|s| s.key == owner) {
+        format!("{}/", s.url)
+    } else {
+        return false;
+    };
+    let mut changed = false;
     entries.retain_mut(|e| {
-        let Some(meta) = e.inferred.as_ref() else {
+        let Some(meta) = e.inferred.as_mut() else {
             return true;
         };
-        if removed.contains(&meta.group) {
+        if !e.source.starts_with(&prefix) {
+            return true;
+        }
+        changed = true;
+        if !active.contains(&meta.group) {
             if !meta.confirmed && !meta.edited {
                 return false;
             }
-            e.inferred = None;
+            // An ordinary edit does not grant permission to export to Calendar.
+            meta.group.clear();
+            meta.version.clear();
         }
-        if links.contains(&e.source) {
-            e.note = e.note.replace(&e.source, "").trim().to_owned();
-            e.source.clear();
-            e.topic.clear();
-        }
+        e.note = e.note.replace(&e.source, "").trim().to_owned();
+        e.source.clear();
+        e.topic.clear();
         true
     });
-    reminders::save(&path(), &serde_json::to_vec(&entries).map_err(|_| ERROR)?)
+    changed
+}
+
+#[test]
+fn signout_preserves_edits_without_allowing_calendar_export() {
+    let make = |edited| Entry {
+        source: format!("{}/mod/forum/discuss.php?d=3", crate::SITES[0].url),
+        inferred: Some(Inferred {
+            group: "lost".into(),
+            version: "v".into(),
+            confirmed: false,
+            edited,
+        }),
+        ..Default::default()
+    };
+    let mut entries = vec![make(true), make(false)];
+    detach_sources(&mut entries, "fit", &Default::default());
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].exportable());
+    assert!(entries[0].source.is_empty());
 }

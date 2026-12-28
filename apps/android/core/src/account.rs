@@ -94,7 +94,7 @@ pub(crate) fn bump_epoch() -> u64 {
     ACCOUNT_EPOCH.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1
 }
 
-fn retry_lock<T>(
+pub(crate) fn retry_lock<T>(
     mut f: impl FnMut() -> std::result::Result<T, &'static str>,
 ) -> Result<T, LumusError> {
     for attempt in 0..40 {
@@ -191,6 +191,7 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
         "notices.json",
         "pinned.json",
         "notice-groups.json",
+        "notice-pins.json",
         "personal.json",
         "personal-alerts.json",
         "news.json",

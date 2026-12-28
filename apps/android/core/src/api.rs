@@ -279,13 +279,15 @@ pub fn cancel_all_logins() -> Result<()> {
     crate::account::clear_all_site_logins_locked()
 }
 
-fn commit_login(site: Site, token: &str, request_id: &str) -> Result<()> {
+fn commit_login(site: Site, token: &str, request_id: &str, account: u64) -> Result<Option<String>> {
     let _login = crate::account::LOGIN_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     if crate::account::active_site_login_locked(site).as_deref() != Some(request_id) {
         return Err("Phiên đăng nhập đã bị huỷ.".into());
     }
+    let _pass = crate::account::retry_lock(crate::reminders::lock)?;
+    let replaced = crate::reminders::prepare_login(site, account)?;
     // Persist the token before consuming request_id so a transient store failure stays retryable.
     login::save(site, token)?;
     let _ = crate::account::clear_site_login_locked(site);
@@ -296,7 +298,7 @@ fn commit_login(site: Site, token: &str, request_id: &str) -> Result<()> {
     crate::ui::exams::mobile::forget();
     crate::ui::news::mobile::forget();
     crate::ui::subjects::mobile::forget();
-    Ok(())
+    Ok(replaced.then(|| site.url.to_string()))
 }
 
 #[uniffi::export]
@@ -332,7 +334,7 @@ pub fn finish_login(
     uri: String,
     expected: String,
     request_id: String,
-) -> Result<()> {
+) -> Result<Option<String>> {
     let site = site(&site_key)?;
     let req_id = request_id.trim();
     if req_id.is_empty() {
@@ -350,8 +352,7 @@ pub fn finish_login(
         .ok_or("Moodle chưa trả về phiên hợp lệ cho Lumus.")?;
     let info = crate::request(site, &client()?, &token, INFO, None)?;
     check(&info)?;
-    crate::account(&info)?;
-    commit_login(site, &token, req_id)
+    commit_login(site, &token, req_id, crate::account(&info)?)
 }
 
 #[uniffi::export]
@@ -360,6 +361,7 @@ pub fn logout(site_key: String) -> Result<()> {
     let _login = crate::account::LOGIN_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    let _pass = crate::account::retry_lock(crate::reminders::lock)?;
     crate::account::bump_epoch();
     crate::account::clear_site_login_locked(s)?;
     login::logout(s)?;
@@ -832,24 +834,41 @@ pub struct NoticeGroup {
     pub actions: Vec<NoticeChoice>,
 }
 
+fn pinned_notice(n: NoticeInfo) -> crate::reminders::Notice {
+    use crate::reminders::Article;
+    let content = match n.anchors.and_then(|a| serde_json::from_str(&a).ok()) {
+        Some(anchors) => Article::Courses {
+            text: n.content,
+            anchors,
+        },
+        None => Article::Plain(n.content),
+    };
+    (n.at, n.kind, n.body, n.link, content)
+}
+
+// The worker needs only the hashes of pins that outlive the recent list.
+#[uniffi::export]
+pub fn notice_pins(pinned: Vec<NoticeInfo>) -> Result<()> {
+    use crate::reminders::{self, grouping};
+    let pins: std::collections::BTreeSet<_> = pinned
+        .into_iter()
+        .map(|n| grouping::alias(&pinned_notice(n)))
+        .collect();
+    reminders::save(
+        &platform::data_dir().join("notice-pins.json"),
+        &serde_json::to_vec(&pins).map_err(|_| "Không lưu được ghim.")?,
+    )?;
+    Ok(())
+}
+
 #[uniffi::export]
 pub fn notice_groups(pinned: Vec<NoticeInfo>) -> Result<Vec<NoticeGroup>> {
-    use crate::reminders::{self, Article, grouping};
+    use crate::reminders::{self, grouping};
     let mut raw = reminders::try_recent()?;
     let index = grouping::Index::load(&platform::data_dir()).unwrap_or_default();
-    for n in pinned {
-        let content = match n.anchors.and_then(|a| serde_json::from_str(&a).ok()) {
-            Some(anchors) => Article::Courses {
-                text: n.content,
-                anchors,
-            },
-            None => Article::Plain(n.content),
-        };
-        let notice = (n.at, n.kind, n.body, n.link, content);
-        if !raw
-            .iter()
-            .any(|r| grouping::alias(r) == grouping::alias(&notice))
-        {
+    let mut known: std::collections::BTreeSet<_> = raw.iter().map(grouping::alias).collect();
+    for notice in pinned.into_iter().map(pinned_notice) {
+        if known.insert(grouping::alias(&notice)) {
             raw.push(notice);
         }
     }
@@ -1147,25 +1166,29 @@ mod tests {
         let tok_a = "11111111111111111111111111111111";
         let tok_b = "22222222222222222222222222222222";
         register_login("fit".into(), "fit-1".into()).unwrap();
+        {
+            let _pass = crate::reminders::lock().unwrap();
+            assert!(logout("fit".into()).is_err());
+        }
         logout("fit".into()).unwrap();
-        assert!(commit_login(SITES[0], tok_a, "fit-1").is_err());
+        assert!(commit_login(SITES[0], tok_a, "fit-1", 7).is_err());
         assert_eq!(login::saved(SITES[0]).unwrap(), None);
 
         register_login("fit".into(), "fit-2".into()).unwrap();
         crate::account::sign_out_all().unwrap();
-        assert!(commit_login(SITES[0], tok_a, "fit-2").is_err());
+        assert!(commit_login(SITES[0], tok_a, "fit-2", 7).is_err());
         assert_eq!(login::saved(SITES[0]).unwrap(), None);
 
         register_login("fit".into(), "fit-old".into()).unwrap();
         register_login("fit".into(), "fit-new".into()).unwrap();
-        assert!(commit_login(SITES[0], tok_a, "fit-old").is_err());
-        assert!(commit_login(SITES[0], tok_a, "fit-new").is_ok());
+        assert!(commit_login(SITES[0], tok_a, "fit-old", 7).is_err());
+        assert!(commit_login(SITES[0], tok_a, "fit-new", 7).is_ok());
         assert_eq!(login::saved(SITES[0]).unwrap().as_deref(), Some(tok_a));
 
         register_login("fit".into(), "overlap-fit".into()).unwrap();
         register_login("hcmus".into(), "overlap-hcmus".into()).unwrap();
-        assert!(commit_login(SITES[0], tok_a, "overlap-fit").is_ok());
-        assert!(commit_login(SITES[1], tok_b, "overlap-hcmus").is_ok());
+        assert!(commit_login(SITES[0], tok_a, "overlap-fit", 7).is_ok());
+        assert!(commit_login(SITES[1], tok_b, "overlap-hcmus", 7).is_ok());
         assert_eq!(login::saved(SITES[1]).unwrap().as_deref(), Some(tok_b));
 
         // H2: stale web cookie write after generation bump is rejected.
@@ -1194,17 +1217,17 @@ mod tests {
         register_login("fit".into(), "retry-id".into()).unwrap();
         fake.fail_save
             .store(true, std::sync::atomic::Ordering::SeqCst);
-        assert!(commit_login(SITES[0], tok_a, "retry-id").is_err());
+        assert!(commit_login(SITES[0], tok_a, "retry-id", 7).is_err());
         fake.fail_save
             .store(false, std::sync::atomic::Ordering::SeqCst);
-        assert!(commit_login(SITES[0], tok_a, "retry-id").is_ok());
+        assert!(commit_login(SITES[0], tok_a, "retry-id", 7).is_ok());
 
         register_login("fit".into(), "dir-cancel".into()).unwrap();
         let req_path = platform::data_dir().join("login-req-fit.id");
         let _ = fs::remove_file(&req_path);
         fs::create_dir_all(&req_path).unwrap();
         assert!(cancel_login("fit".into()).is_err());
-        assert!(commit_login(SITES[0], tok_a, "dir-cancel").is_err());
+        assert!(commit_login(SITES[0], tok_a, "dir-cancel", 7).is_err());
         let _ = fs::remove_dir_all(&req_path);
 
         // H3: saved() is side-effect free; migrate_legacy_moodle_pair rewrites under lock.

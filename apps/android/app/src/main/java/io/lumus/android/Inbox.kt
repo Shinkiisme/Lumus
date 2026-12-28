@@ -88,6 +88,7 @@ class InboxStore(context: Context) {
                 .putStringSet("pins", pins)
                 .commit(),
         )
+        uniffi.lumus_core.noticePins(pinned)
     }
 
     @Synchronized
@@ -120,6 +121,9 @@ class InboxStore(context: Context) {
             val pins = pinned.map { JSONArray(listOf(it.at, it.kind, it.body, it.link, it.content, it.anchors)).toString() }.toSet()
             check(prefs.edit().putStringSet("read", read)
                 .putStringSet("deleted", deleted).putStringSet("pins", pins).commit())
+        }
+        if (action in setOf(NoticeAction.Pin, NoticeAction.Unpin, NoticeAction.Delete)) {
+            uniffi.lumus_core.noticePins(pinned.toList())
         }
         val pinnedHeads = groups.filterValues { g -> g.members.any { it in pinned } }.keys
         val items = groups.keys.filter { noticeKey(it) !in deleted }.sortedWith(noticeOrder(pinnedHeads))

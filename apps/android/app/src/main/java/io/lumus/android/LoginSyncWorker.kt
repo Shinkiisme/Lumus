@@ -566,7 +566,11 @@ class LoginSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 siteName = siteName,
                 id = id,
                 runAttemptCount = runAttemptCount,
-                doFinishLogin = { s, u, e, reqId -> finishLogin(s, u, e, reqId) },
+                doFinishLogin = { s, u, e, reqId ->
+                    finishLogin(s, u, e, reqId)?.let { url ->
+                        InboxStore(applicationContext).pruneAccountNotices(siteUrl = url)
+                    }
+                },
                 doDeadlines = { deadlines() },
                 doSchedule = { ReminderAlarm.schedule(applicationContext) },
             )

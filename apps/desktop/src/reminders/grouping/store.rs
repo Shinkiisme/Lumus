@@ -91,6 +91,23 @@ impl Index {
         super::super::save(&dir.join(FILE), &bytes)
     }
 
+    pub(crate) fn compact(&mut self, keep: &BTreeSet<String>, tasks: &BTreeSet<u64>) {
+        self.groups.retain(|_, g| {
+            for m in g.members.values_mut() {
+                m.aliases.retain(|a| keep.contains(a));
+            }
+            g.task.is_some_and(|t| tasks.contains(&t))
+                || g.members.values().any(|m| !m.aliases.is_empty())
+        });
+        let keys: BTreeSet<_> = self
+            .groups
+            .values()
+            .flat_map(|g| g.members.keys())
+            .collect();
+        self.splits
+            .retain(|(a, b)| keys.contains(a) && keys.contains(b));
+    }
+
     // Same source ID wins over matching text. Never transitively join incompatible groups.
     pub(super) fn classify(&mut self, mut row: Member) -> String {
         let key = row.key();
@@ -167,7 +184,7 @@ impl Index {
                     }));
             g.members.insert(key.clone(), row);
             if better {
-                g.source = key;
+                g.reset_source(key);
             }
             return id.clone();
         }
@@ -175,6 +192,10 @@ impl Index {
             conflict: e.cancelled || e.correction || !copies.is_empty() || !candidates.is_empty(),
             ..Default::default()
         };
+        for candidate in &candidates {
+            let other = self.groups.get_mut(candidate).unwrap();
+            other.conflict = true;
+        }
         if let [candidate] = &candidates[..] {
             g.candidate = candidate.clone();
             if let Some(other) = self.groups[candidate].selected() {
@@ -261,4 +282,32 @@ fn index_roundtrip_and_pruning() {
     let mut restored: Index = serde_json::from_slice(&serde_json::to_vec(&index).unwrap()).unwrap();
     assert_eq!(restored.prune("fit"), vec![separate]);
     assert_eq!(restored.groups[&id].members.len(), 1);
+}
+
+#[test]
+fn retaining_recent_pins_and_tasks_drops_expired_aliases() {
+    let mut idx = Index::default();
+    for name in ["recent", "pin", "task", "expired"] {
+        let id = idx.classify(Member {
+            evidence: Evidence {
+                object: name.into(),
+                ..Default::default()
+            },
+            aliases: BTreeSet::from([name.into(), "old".into()]),
+            ..Default::default()
+        });
+        if name == "task" {
+            idx.groups.get_mut(&id).unwrap().task = Some(43);
+        }
+    }
+    idx.compact(
+        &BTreeSet::from(["recent".into(), "pin".into()]),
+        &BTreeSet::from([43]),
+    );
+    assert_eq!(idx.groups.len(), 3);
+    assert!(
+        idx.groups
+            .values()
+            .all(|g| !g.selected().unwrap().aliases.contains("old"))
+    );
 }

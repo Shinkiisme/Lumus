@@ -1367,6 +1367,7 @@ impl App {
         self.reading = self
             .notices
             .iter()
+            .chain(self.pins.list())
             .find(|n| {
                 !link.is_empty()
                     && self
@@ -1376,8 +1377,8 @@ impl App {
             })
             .cloned();
         if let Some(n) = &self.reading {
-            self.notice_due.clear();
-            self.mark_read(vec![notice_key(n)]);
+            self.notice_due = self.card(n).map(|c| c.due.clone()).unwrap_or_default();
+            self.mark_read(self.members(n).iter().map(notice_key).collect());
         }
     }
     fn mark_read(&mut self, keys: Vec<String>) {
@@ -1395,6 +1396,7 @@ impl App {
             .notices
             .iter()
             .chain(self.pins.list())
+            .flat_map(|n| self.members(n))
             .map(notice_key)
             .collect();
         self.read.retain(|k| known.contains(k));
@@ -1848,7 +1850,13 @@ impl App {
             }
             Msg::Personal(a) => return self.personal_action(a),
             Msg::ReadAll => {
-                self.mark_read(self.notices.iter().map(notice_key).collect());
+                self.mark_read(
+                    self.notices
+                        .iter()
+                        .flat_map(|n| self.members(n))
+                        .map(notice_key)
+                        .collect(),
+                );
                 return Task::none();
             }
             Msg::Source(s) => {
@@ -2098,6 +2106,13 @@ impl App {
                 crate::login::clear_courses_profile(site);
                 self.news.invalidate_profile();
                 self.subjects.reset();
+                if !self.preview {
+                    self.pins = pins::State::new(false);
+                    self.set_notices(reminders::recent());
+                    if self.reading.is_some() {
+                        self.clear_popup();
+                    }
+                }
                 let reload = if self.busy {
                     self.again = true;
                     Task::none()
@@ -3035,8 +3050,8 @@ impl App {
     fn capture(&mut self, overlay: Overlay) -> Task<Msg> {
         self.reveal = None;
         if let Overlay::Reader(n) = &overlay {
-            self.notice_due.clear();
-            self.mark_read(vec![notice_key(n)]);
+            self.notice_due = self.card(n).map(|c| c.due.clone()).unwrap_or_default();
+            self.mark_read(self.members(n).iter().map(notice_key).collect());
         }
         if self.preview {
             return self.update(Msg::Frost(overlay, None));
@@ -6410,6 +6425,7 @@ impl App {
         let date = reminders::notice_day;
         let mut index = 0;
         let mut visible = 0;
+        let mut shown = std::collections::BTreeSet::new();
         for day in list.chunk_by(|a, b| date(a) == date(b)) {
             let name = date(&day[0]).map_or_else(
                 || "Khác".into(),
@@ -6422,6 +6438,14 @@ impl App {
             let mut rows = Vec::new();
 
             for notice in day {
+                if self.pins.show
+                    && self
+                        .card(notice)
+                        .is_some_and(|c| !shown.insert(c.group.as_str()))
+                {
+                    index += 1;
+                    continue;
+                }
                 if !self.pins.show
                     && self.source != "Tất cả"
                     && !self
@@ -7510,6 +7534,24 @@ mod tests {
         assert_ne!(app.display_status(&other), Status::Submitted);
         let _ = app.update(Msg::Complete(key, false));
         assert_eq!(app.display_status(&item), bucket(&item));
+    }
+    #[test]
+    fn reading_a_group_marks_its_pinned_and_recent_copies() {
+        let mut app = App::new(true).0;
+        app.notices[0].0 += 123;
+        let head = app.notices[0].clone();
+        let pin = app.pins.list()[0].clone();
+        app.read.clear();
+        app.notice_cards.push(reminders::grouping::Card {
+            group: "test".into(),
+            members: vec![head.clone(), pin.clone()],
+            due: "17:00 05/01/2099".into(),
+            ..Default::default()
+        });
+        let _ = app.update(Msg::Read(0));
+        assert!(app.read.contains(&notice_key(&head)));
+        assert!(app.read.contains(&notice_key(&pin)));
+        assert_eq!(app.notice_due, "17:00 05/01/2099");
     }
     #[test]
     fn read_and_filter_do_not_mix_notices_with_matching_links() {

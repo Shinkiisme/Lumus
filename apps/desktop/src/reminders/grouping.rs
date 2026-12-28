@@ -77,6 +77,17 @@ fn relation(a: &Evidence, b: &Evidence) -> Relation {
         || same(&a.reference, &b.object)
         || same(&b.reference, &a.object)
         || same(&a.reference, &b.reference);
+    if !linked
+        && a.owner == b.owner
+        && a.owner != "news"
+        && !a.object.is_empty()
+        && !b.object.is_empty()
+    {
+        return Separate;
+    }
+    if !a.reference.is_empty() && !b.reference.is_empty() && a.reference != b.reference {
+        return Separate;
+    }
     let exact = a.complete
         && b.complete
         && a.scope == b.scope
@@ -285,6 +296,7 @@ fn select(sent: &BTreeSet<Delivery>, event: &Delivery, quiet: bool) -> bool {
 pub(crate) struct Details {
     // URLs are used before formatting the Courses and Classroom prefixes.
     pub news: BTreeMap<String, (String, bool, bool, i64)>,
+    pub forum_revisions: BTreeMap<String, i64>,
     pub assignments: BTreeMap<String, (String, i64, i64)>,
 }
 
@@ -395,7 +407,11 @@ fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
             .iter()
             .any(|tag| e.scope.contains_key(*tag));
         e.complete = complete;
-        e.revision = Some(revision);
+        e.revision = if forum {
+            details.forum_revisions.get(&n.3).copied()
+        } else {
+            Some(revision)
+        };
         e.cancelled = [
             "huy han",
             "huy thong bao",
@@ -505,10 +521,10 @@ impl Index {
                 .map(|g| (g.version.clone(), g.members[&key].evidence.complete));
             let id = self.classify(m);
             let g = self.groups.get_mut(&id).unwrap();
-            if old
-                .as_ref()
-                .is_none_or(|(previous, _)| *previous != g.version)
-            {
+            if old.as_ref().map_or_else(
+                || g.members.len() == 1 || (g.source == key && (g.task.is_none() || g.official())),
+                |(previous, _)| *previous != g.version,
+            ) {
                 changed.insert(id.clone());
             }
             if let Some((previous, complete)) = old
@@ -638,12 +654,14 @@ fn label(owner: &str) -> String {
 impl Group {
     fn token(&self) -> String {
         hash(&format!(
-            "{}:{}:{:?}:{}:{}:{:?}",
+            "{}:{}:{:?}:{}:{}:{}:{}:{:?}",
             self.version,
             self.source,
             self.task,
             self.dismissed,
             self.confirmed,
+            self.conflict,
+            self.candidate,
             self.members.keys().collect::<Vec<_>>()
         ))
     }
@@ -841,20 +859,23 @@ pub(crate) fn act(
 
 pub(crate) fn prune_owner(owner: &str) -> crate::Result<()> {
     let dir = super::data_dir();
-    let mut index = Index::load(&dir)?;
-    let links: BTreeSet<_> = index
+    let mut index = match Index::load(&dir) {
+        Ok(index) => index,
+        Err(e) => {
+            crate::ui::personal::prune_inferred(owner, &BTreeSet::new())?;
+            return Err(e);
+        }
+    };
+    let affected = index
         .groups
         .values()
-        .flat_map(|g| g.members.values())
-        .filter(|m| m.evidence.owner == owner)
-        .map(|m| m.evidence.object.clone())
-        .collect();
-    if links.is_empty() {
-        return Ok(());
+        .any(|g| g.members.values().any(|m| m.evidence.owner == owner));
+    index.prune(owner);
+    crate::ui::personal::prune_inferred(owner, &index.groups.keys().cloned().collect())?;
+    if affected {
+        index.save(&dir)?;
     }
-    let removed = index.prune(owner);
-    crate::ui::personal::prune_inferred(&removed, &links)?;
-    index.save(&dir)
+    Ok(())
 }
 #[cfg(test)]
 #[path = "grouping/replay.rs"]

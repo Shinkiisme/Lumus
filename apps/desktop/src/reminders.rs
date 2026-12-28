@@ -1038,7 +1038,9 @@ fn record(path: &std::path::Path, batch: impl IntoIterator<Item = Notice>) -> Re
         if notice.1 == FORUM_EDIT {
             all.retain(|old| old.3 != notice.3);
         }
-        all.push(notice);
+        if !all.contains(&notice) {
+            all.push(notice);
+        }
     }
     // Backfilled posts must not push more recent activity from another site out of the inbox.
     newest_first(&mut all);
@@ -1342,15 +1344,27 @@ fn run_with(force: bool) -> Result<()> {
             pending.notices.iter().any(classroom_notice),
         )?;
     }
-    if let Some(groups) = groups
-        && !groups.groups.is_empty()
-    {
-        groups.save(&dir)?;
-    }
     record(
         &dir.join("notices.json"),
         pending.silent.into_iter().chain(pending.notices),
     )?;
+    if let Some(mut groups) = groups
+        && !groups.groups.is_empty()
+    {
+        #[cfg(lumus_mobile)]
+        let pins = crate::read_optional::<BTreeSet<String>>(dir.join("notice-pins.json"))
+            .map(Option::unwrap_or_default);
+        #[cfg(not(lumus_mobile))]
+        let pins = try_read_notices(&dir.join("pinned.json"))
+            .map(|list| list.iter().map(grouping::alias).collect::<BTreeSet<_>>());
+        if let (Ok(mut keep), Ok(tasks), Ok(recent)) =
+            (pins, crate::ui::personal::inferred_ids(), try_recent())
+        {
+            keep.extend(recent.iter().map(grouping::alias));
+            groups.compact(&keep, &tasks);
+        }
+        groups.save(&dir)?;
+    }
     for (path, bytes) in pending.files {
         if let Err(e) = save(&path, &bytes) {
             result = Err(e);
@@ -1446,6 +1460,9 @@ impl Pending {
                 self.queue((at, kind, body, link, content), silent);
             }
         }
+        self.details
+            .forum_revisions
+            .extend(data.details.forum_revisions);
         self.details.assignments.extend(data.details.assignments);
         self.files.extend(data.files);
         self.courses.extend(data.courses);
@@ -1542,8 +1559,9 @@ fn forums(
     courses: &Value,
     forums: Result<Value>,
     fetch: impl Fn(&str, Option<u64>) -> Result<Value> + Sync,
-    batch: &mut Vec<Notice>,
+    pending: &mut Pending,
 ) -> Result<State> {
+    let batch = &mut pending.notices;
     let path = dir.join(filename(site, "forums", account));
     let (since, mut seen) = match fs::read(&path) {
         Ok(bytes) => forum_history(&bytes)?,
@@ -1599,6 +1617,12 @@ fn forums(
                     post["created"].as_i64().unwrap()
                 };
                 let page = format!("{}/mod/forum/discuss.php?d={topic}", site.url);
+                if let Some(modified) = post["modified"].as_i64().filter(|m| *m > 0) {
+                    pending
+                        .details
+                        .forum_revisions
+                        .insert(page.clone(), modified);
+                }
                 let content = html_article(post["message"].as_str().unwrap_or_default(), &page);
                 batch.push((
                     at,
@@ -1811,6 +1835,33 @@ fn classroom_pass(prefs: &Preferences, quiet: bool) -> Result<Pending> {
     Ok(pending)
 }
 
+// Called under the reminder lock after Moodle verifies the new account.
+pub(crate) fn prepare_login(site: Site, account: u64) -> Result<bool> {
+    let dir = data_dir();
+    if !account_changed(&dir, site, account)? {
+        return Ok(false);
+    }
+    grouping::prune_owner(site.key)?;
+    let prefix = format!("{}/", site.url);
+    let name = format!("{} · ", site.name);
+    for file in ["notices.json", "pinned.json"] {
+        let path = dir.join(file);
+        let mut list = try_read_notices(&path)?;
+        let len = list.len();
+        list.retain(|n| !n.3.starts_with(&prefix) && !n.2.starts_with(&name));
+        if list.len() != len {
+            write_notices(&path, &list)?;
+        }
+    }
+    Ok(true)
+}
+fn account_changed(dir: &std::path::Path, site: Site, account: u64) -> Result<bool> {
+    Ok(
+        crate::read_optional::<(Vec<u8>, u64)>(dir.join(filename(site, "reminders", 0)))?
+            .is_some_and(|(_, old)| old != account),
+    )
+}
+
 // Which account a login belongs to, for when Courses cannot say. Account 0 does not exist, so the
 // name is free, and wiping the histories removes it too.
 fn account_record(dir: &std::path::Path, site: Site, token: &str, account: u64) -> Result<State> {
@@ -1928,10 +1979,10 @@ fn sync(
         }
         _ => true,
     };
-    let mut batch = Vec::new();
+    let mut pending = Pending::default();
     // Forum trouble must not stop deadline reminders.
     let forum_state = if let Some(forum_list) = forum_list {
-        match forums(site, dir, account, &list, forum_list, fetch, &mut batch) {
+        match forums(site, dir, account, &list, forum_list, fetch, &mut pending) {
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
             Err(e) => {
                 eprintln!("Diễn đàn: {e}");
@@ -1947,10 +1998,10 @@ fn sync(
                 .map_err(|_| STATE_ERROR)?,
         ))
     };
-    let mut pending = Pending::default();
-    for n in batch.drain(..) {
-        pending.queue(n, quiet);
+    if quiet {
+        pending.silent.append(&mut pending.notices);
     }
+    let mut batch = vec![];
     let undated_path = dir.join(filename(site, "assigns", account));
     let seen: Option<BTreeSet<u64>> = match fs::read(&undated_path) {
         Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?),
@@ -2277,6 +2328,8 @@ mod tests {
         assert_eq!(run("mine").counts(), (0, 0));
         let (path, record) = account_record(&dir, SITES[0], "mine", 5).unwrap();
         fs::write(path, record).unwrap();
+        assert!(!account_changed(&dir, SITES[0], 5).unwrap());
+        assert!(account_changed(&dir, SITES[0], 6).unwrap());
         assert_eq!(run("other").counts(), (0, 0));
         let pending = run("mine");
         assert_eq!(pending.counts(), (1, 0));

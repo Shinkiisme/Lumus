@@ -275,8 +275,15 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 val gen = sessionGen
                 when (event) {
                     is LoginSyncEvent.Authenticated -> {
+                        val loginGen = ++sessionGen
+                        back.removeAll { it is Screen.Reader }
+                        if (state.value.screen is Screen.Reader) goBack()
+                        state.update { it.copy(inbox = Inbox(), navDepth = back.size) }
                         val list = runCatching { io { sites() } }.getOrNull() ?: return@collect
-                        if (gen == sessionGen) state.update { it.copy(sites = list) }
+                        if (loginGen == sessionGen) {
+                            state.update { it.copy(sites = list) }
+                            loadNotices()
+                        }
                     }
                     is LoginSyncEvent.Completed -> {
                         val list = runCatching { io { sites() } }.getOrNull() ?: state.value.sites
@@ -429,9 +436,14 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         inboxLock.lock()
         try {
             if (gen != sessionGen) return false
+            val epoch = accountEpoch()
             val loaded = io { inboxStore.update(action, selection) }
+            if (epoch != accountEpoch()) return false
             val inbox = inboxForSession(gen, sessionGen, loaded) ?: return false
-            state.update { it.copy(inbox = inbox) }
+            fun stale(screen: Screen) = screen is Screen.Reader && screen.notice !in inbox.items
+            back.removeAll(::stale)
+            if (stale(state.value.screen)) goBack()
+            state.update { it.copy(inbox = inbox, navDepth = back.size) }
             return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

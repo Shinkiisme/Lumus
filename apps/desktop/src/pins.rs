@@ -86,7 +86,9 @@ impl App {
     fn toggle_pin(&mut self, notice: Notice) {
         let mut next = self.pins.list.clone();
         let removed = if let Some(i) = next.iter().position(|n| self.members(&notice).contains(n)) {
-            Some(next.remove(i))
+            let removed = next.remove(i);
+            next.retain(|n| !self.members(&notice).contains(n));
+            Some(removed)
         } else if next.len() >= MAX {
             self.pins.error = Some(format!(
                 "Chỉ ghim được tối đa {MAX} thông báo. Hãy bỏ ghim bớt."
@@ -159,4 +161,14 @@ mod tests {
         assert!(app.pins.error.is_some());
         assert!(app.error.is_none());
     }
+}
+
+#[test]
+fn pinned_only_link_opens() {
+    let mut app = App::new(true).0;
+    app.notices.clear();
+    app.pins.list[0].3 = "https://www.fit.hcmus.edu.vn/news/123".into();
+    let link = platform::notice_id(&app.pins.list[0]);
+    app.show(&link);
+    assert_eq!(app.reading.as_ref(), Some(&app.pins.list[0]));
 }
