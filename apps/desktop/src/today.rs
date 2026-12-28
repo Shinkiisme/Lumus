@@ -202,10 +202,28 @@ impl App {
             })
     }
 
-    // Where a class is held and, when a change moved it, where it was.
-    fn room_of(&self, day: NaiveDate, b: &Block) -> (String, Option<String>) {
+    // Whether this term's lessons are spread over both campuses; only then does a block say
+    // which one.
+    fn two_campuses(&self) -> bool {
+        let today = self.now.date();
+        let mut seen = self
+            .portal
+            .classes
+            .iter()
+            .filter(|c| (c.from..=c.until).contains(&today))
+            .filter_map(|c| portal::campus(&c.room));
+        seen.next()
+            .is_some_and(|first| seen.any(|other| other != first))
+    }
+
+    // The room a class is held in, where it was before a change moved it, and its campus.
+    fn room_of(
+        &self,
+        day: NaiveDate,
+        b: &Block,
+    ) -> (String, Option<String>, Option<&'static str>) {
         if b.kind == Kind::Exam {
-            return (self.exam_room(day, &b.title, b.start), None);
+            return (self.exam_room(day, &b.title, b.start), None, None);
         }
         let Some(l) = self
             .lessons_on(day)
@@ -214,18 +232,19 @@ impl App {
         else {
             return Default::default();
         };
-        let room = portal::place(l.room);
-        let was = (l.note == Some("Đổi phòng"))
-            .then(|| {
-                self.portal
-                    .classes
-                    .iter()
-                    .find(|c| c.code == l.code && c.on(day) && c.start == l.start)
-                    .map(|c| portal::place(&c.room))
-            })
-            .flatten()
+        let usual = self
+            .portal
+            .classes
+            .iter()
+            .find(|c| c.code == l.code && c.on(day) && c.start == l.start);
+        let room = portal::room_name(l.room).to_owned();
+        let was = usual
+            .filter(|_| l.note == Some("Đổi phòng"))
+            .map(|c| portal::room_name(&c.room).to_owned())
             .filter(|was| *was != room && !was.is_empty());
-        (room, was)
+        // A change names only the room; the campus stays that of the timetable.
+        let campus = portal::campus(l.room).or_else(|| usual.and_then(|c| portal::campus(&c.room)));
+        (room, was, campus)
     }
 
     // One tall block of the day: name and time at the top, the room large at the bottom.
@@ -259,23 +278,25 @@ impl App {
             Kind::Lesson => name.to_owned(),
         };
         let running = day == self.now.date() && self.now.time() >= b.start;
-        let time = if width < 132. || b.kind == Kind::Exam {
+        let (room, was, campus) = self.room_of(day, b);
+        let mut time = if width < 132. || b.kind == Kind::Exam {
             hm(b.start)
         } else if running {
             format!("Đang học, đến {}", hm(b.end))
         } else {
             format!("{} đến {}", hm(b.start), hm(b.end))
         };
+        if let Some(campus) = campus.filter(|_| width >= 132. && self.two_campuses()) {
+            time = format!("{time}, cơ sở {campus}");
+        }
         let room_width = width - 2. * x + 6.;
         let top = column![
             sized(shorten(&title, chars(room_width, 17.5) * 3), 17.5, paint.text)
                 .font(BOLD)
                 .line_height(text::LineHeight::Relative(1.24)),
             space().height(2),
-            sized(time, 14.5, paint.text.scale_alpha(hatch::QUIET))
-                .wrapping(text::Wrapping::None),
+            sized(time, 14.5, paint.text.scale_alpha(hatch::QUIET)),
         ];
-        let (room, was) = self.room_of(day, b);
         let mut bottom = Column::new();
         if let Some(was) = was {
             bottom = bottom.push(sized(
@@ -322,9 +343,12 @@ impl App {
         if b.kind == Kind::Exam {
             about = hm(b.start);
         }
-        let (room, _) = self.room_of(day, b);
+        let (room, _, campus) = self.room_of(day, b);
         if !room.is_empty() {
             about = format!("{about}, phòng {room}");
+        }
+        if let Some(campus) = campus.filter(|_| self.two_campuses()) {
+            about = format!("{about}, {campus}");
         }
         let content = container(column![
             sized(shorten(&title, chars(width - 36., 16.5)), 16.5, paint.text)
@@ -672,7 +696,7 @@ impl App {
             if let (Some(start), Some(end)) = (a.start, a.end) {
                 about = format!("{about}, {} đến {}", hm(start), hm(end));
             }
-            let room = portal::room_words(&a.room);
+            let room = portal::room_words(portal::room_name(&a.room));
             if !room.is_empty() {
                 about = format!("{about}, {room}");
             }
@@ -1157,7 +1181,17 @@ impl App {
         day: NaiveDate,
         l: &adjust::Lesson<'_>,
     ) -> El<'a> {
-        let room = portal::room_words(l.room);
+        let mut room = portal::room_words(portal::room_name(l.room));
+        let campus = portal::campus(l.room).or_else(|| {
+            self.portal
+                .classes
+                .iter()
+                .find(|c| c.code == l.code && c.start == l.start)
+                .and_then(|c| portal::campus(&c.room))
+        });
+        if let Some(campus) = campus.filter(|_| !room.is_empty()) {
+            room = format!("{room}, cơ sở {campus}");
+        }
         let about = [
             format!("{} đến {}", l.start.format("%H:%M"), l.end.format("%H:%M")),
             match l.note.unwrap_or("") {
@@ -1370,6 +1404,17 @@ mod tests {
         let left = to_come(list, day, day.and_hms_opt(13, 0, 0).unwrap());
         let names: Vec<_> = left.iter().map(|b| b.title.as_str()).collect();
         assert_eq!(names, ["12", "15"]);
+    }
+
+    #[test]
+    fn a_block_names_the_campus_only_when_the_term_uses_both() {
+        let (mut app, _) = App::new(true);
+        assert!(!app.two_campuses());
+        app.portal.classes[0].room = "cs1:I.41".into();
+        assert!(app.two_campuses());
+        assert_eq!(portal::room_name("cs2:F206"), "F206");
+        assert_eq!(portal::room_name("E202"), "E202");
+        assert_eq!(portal::campus("cs1:I.41"), Some("Nguyễn Văn Cừ"));
     }
 
     #[test]

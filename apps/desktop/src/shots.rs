@@ -13,20 +13,27 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 43] = [
+const SCENES: [&str; 48] = [
     "today",
     "today-dark",
-    "today-noon",
-    "today-noon-dark",
-    "today-crowded",
-    "today-empty",
+    "today-running",
+    "today-five",
+    "today-free",
+    "today-done",
+    "today-change",
+    "today-change-dark",
     "today-nodata",
     "home",
     "home-dark",
+    "home-more",
     "home-filter",
     "home-long",
     "home-empty",
     "home-nodata",
+    "detail",
+    "detail-dark",
+    "search",
+    "done",
     "news",
     "news-dark",
     "subjects",
@@ -35,8 +42,6 @@ const SCENES: [&str; 43] = [
     "inbox",
     "inbox-dark",
     "inbox-undo",
-    "done",
-    "detail",
     "chat",
     "settings",
     "settings-dark",
@@ -155,21 +160,51 @@ impl App {
         self.calendar_week = !matches!(name, "calendar-month");
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name.starts_with("calendar") { 1 } else { 0 });
+        // Today and Deadline show the week the design was drawn for, at the time each needs.
+        if name.starts_with("today") || name.starts_with("home") || name.starts_with("detail") {
+            let (month, date, hour, minute) = match name {
+                "today-running" => (12, 28, 13, 50),
+                "today-five" => (12, 28, 11, 40),
+                "today-free" => (1, 1, 12, 20),
+                _ if name.starts_with("today") => (12, 28, 12, 20),
+                _ => (12, 28, 13, 0),
+            };
+            self.design_week(month, date, hour, minute);
+        }
         let day = self.now.date();
-        let at = |h, m| day.and_hms_opt(h, m, 0).unwrap();
         let long = "Đồ án cuối kỳ: phân tích, thiết kế và cài đặt hệ thống quản lý thư viện trực tuyến nhiều chi nhánh";
         match name {
-            "today-noon" => self.now = at(10, 40),
-            "today-crowded" => {
-                self.now = at(10, 40);
-                let base = self.items[0].clone();
-                for n in 0..6u64 {
-                    let mut i = base.clone();
-                    i.id = 9000 + n;
-                    i.title = format!("Bài tập lớn số {}: {long}", n + 1);
-                    i.course = "Nhập môn công nghệ phần mềm và quản lý dự án".into();
-                    i.due = at(16 + n as u32, 0);
-                    self.items.push(i);
+            "today-five" => {
+                let base = self.portal.classes[0].clone();
+                let today = base.day;
+                self.portal.classes.retain(|c| c.day != today);
+                for (n, (name, room, from, to)) in [
+                    ("Phương pháp nghiên cứu khoa học", "C41", (7, 30), (9, 10)),
+                    ("Toán rời rạc", "B11", (9, 20), (11, 0)),
+                    ("Cơ sở dữ liệu", "C23", (12, 40), (14, 20)),
+                    ("Nhập môn công nghệ phần mềm", "E202", (14, 30), (16, 10)),
+                    ("Kỹ năng mềm", "F204", (16, 20), (18, 0)),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let time = |(h, m)| chrono::NaiveTime::from_hms_opt(h, m, 0).unwrap();
+                    let mut class = base.clone();
+                    class.code = format!("FIVE{n}");
+                    class.name = name.into();
+                    class.room = format!("cs2:{room}");
+                    class.start = time(from);
+                    class.end = time(to);
+                    self.portal.classes.push(class);
+                }
+            }
+            "today-change" => {
+                self.portal.classes[0].room = "cs2:E105".into();
+                self.changes = adjust::preview(&self.portal, self.now);
+            }
+            "today-done" => {
+                for i in self.items.iter_mut().filter(|i| i.due.date() == day) {
+                    i.status = Status::Submitted;
                 }
             }
             // Three lessons at once and one long name, on the same morning.
@@ -185,15 +220,8 @@ impl App {
                     self.portal.classes.push(class);
                 }
             }
-            "home-long" => {
-                self.items[0].title = long.into();
-                self.items[0].description = "Cài đặt các thao tác thêm, xoá, tìm kiếm trên cây nhị phân. Nộp một tệp nén gồm mã nguồn và báo cáo.".into();
-                self.items[0].links = vec![(
-                    "Lab05-de-bai.pdf".into(),
-                    "https://courses.fit.hcmus.edu.vn/a.pdf".into(),
-                )];
-            }
-            "today-empty" | "home-empty" => self.clear_sample(),
+            "home-long" => self.items[0].title = long.into(),
+            "home-empty" => self.clear_sample(),
             "today-nodata" | "home-nodata" => {
                 self.clear_sample();
                 self.preview = false;
@@ -225,15 +253,26 @@ impl App {
                 );
             }
             "exams-all" => send(self, Msg::ExamList(true)),
-            "home" | "home-long" | "home-empty" | "home-nodata" => {
-                send(self, Msg::Section(ASSIGNMENTS))
+            "home" | "home-long" | "home-empty" | "home-nodata" | "detail" => {
+                send(self, Msg::Section(ASSIGNMENTS));
+                if name == "detail" {
+                    send(self, Msg::Detail(key));
+                }
+            }
+            "home-more" => {
+                send(self, Msg::Section(ASSIGNMENTS));
+                send(self, Msg::DetailMenu);
+            }
+            "search" => {
+                send(self, Msg::Section(ASSIGNMENTS));
+                send(self, Msg::Focus);
+                send(self, Msg::Search("Lab".into()));
             }
             "home-filter" => {
                 send(self, Msg::Section(ASSIGNMENTS));
                 send(self, Msg::FilterMenu);
             }
             "news" => send(self, Msg::Section(NEWS)),
-            "detail" => send(self, Msg::Detail(key)),
             "inbox-undo" => {
                 send(self, Msg::Inbox);
                 send(self, Msg::Forget(0));
@@ -296,6 +335,62 @@ impl App {
             tasks.push(self.update(Msg::Submit(submission_ui::Action::Review(false))));
         }
         Task::batch(tasks)
+    }
+
+    // The sample week counted from Monday 28/12/2026, with the work and exam the design shows.
+    fn design_week(&mut self, month: u32, date: u32, hour: u32, minute: u32) {
+        let day = |m, d| {
+            let year = if m == 1 { 2027 } else { 2026 };
+            chrono::NaiveDate::from_ymd_opt(year, m, d).unwrap()
+        };
+        let monday = day(12, 28).and_hms_opt(12, 20, 0).unwrap();
+        self.portal = portal::Data::preview(monday);
+        // The room of the pictures; "today-change" puts the old one back and moves it.
+        self.portal.classes[0].room = "cs2:E202".into();
+        self.now = day(month, date).and_hms_opt(hour, minute, 0).unwrap();
+        self.calendar_date = self.now.date();
+        self.changes.clear();
+        self.exams = exams::State::sample(
+            "Cấu trúc dữ liệu",
+            day(12, 31).and_hms_opt(7, 30, 0).unwrap(),
+            "C32",
+        );
+        let base = self.items[0].clone();
+        self.items = [
+            ("Lab 05: Cây tìm kiếm nhị phân", "Lập trình nâng cao", (12, 28), (21, 0), "Cài đặt các thao tác thêm, xoá, tìm kiếm trên cây nhị phân. Nộp một tệp nén gồm mã nguồn và báo cáo."),
+            ("Truy vấn SQL nâng cao", "Cơ sở dữ liệu", (12, 28), (23, 59), "Viết mười câu truy vấn có nhóm, lồng nhau và hàm cửa sổ."),
+            ("Phân tích gói tin Wireshark", "Mạng máy tính", (12, 29), (17, 0), ""),
+            ("Cài đặt thuật toán A*", "Trí tuệ nhân tạo", (12, 29), (23, 59), ""),
+            ("Quản lý bộ nhớ ảo", "Hệ điều hành", (1, 2), (23, 59), ""),
+            ("Đồ án cuối kỳ", "Cơ sở dữ liệu", (1, 9), (23, 59), ""),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(n, (title, course, (m, d), (h, min), about))| {
+            let mut i = base.clone();
+            i.id = 100 + n as u64;
+            i.title = title.into();
+            i.course = course.into();
+            i.due = day(m, d).and_hms_opt(h, min, 0).unwrap();
+            i.status = Status::Open;
+            i.description = about.into();
+            i.page = "https://courses.fit.hcmus.edu.vn/mod/assign".into();
+            i.links = if n == 0 {
+                vec![(
+                    "Lab05-de-bai.pdf".into(),
+                    "https://courses.fit.hcmus.edu.vn/a.pdf".into(),
+                )]
+            } else {
+                vec![]
+            };
+            // Work whose day has passed was handed in.
+            if i.due < self.now {
+                i.status = Status::Submitted;
+            }
+            i
+        })
+        .collect();
+        self.advance_clock(self.now);
     }
 
     fn clear_sample(&mut self) {
