@@ -147,6 +147,7 @@ fn scrub_notices(data: &Path, drop: impl Fn(&reminders::Notice) -> bool) -> Resu
 }
 
 pub(crate) fn scrub_notices_for_site(site: crate::Site) -> Result<(), LumusError> {
+    reminders::grouping::prune_owner(site.key)?;
     let url_prefix = format!("{}/", site.url);
     let name_prefix = format!("{} · ", site.name);
     scrub_notices(&platform::data_dir(), |n| {
@@ -189,6 +190,7 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
     for f in [
         "notices.json",
         "pinned.json",
+        "notice-groups.json",
         "personal.json",
         "personal-alerts.json",
         "news.json",
@@ -250,6 +252,9 @@ fn forget_memory() {
 
 fn sign_out_everywhere() -> Result<(), LumusError> {
     let mut failed = crate::classroom::disconnect().is_err();
+    for site in SITES {
+        failed |= reminders::grouping::prune_owner(site.key).is_err();
+    }
     for site in SITES.into_iter().chain([crate::ui::gcal::ACCOUNT]) {
         failed |= crate::login::logout(site).is_err();
     }
@@ -431,6 +436,7 @@ fn wipe_and_sizes_use_only_the_given_dirs() {
     for f in [
         "fitnhom-groups.json",
         "news-ocr.json",
+        "notice-groups.json",
         "personal.json",
         "reminders-hcmus-9.json",
         "tessdata.keep",

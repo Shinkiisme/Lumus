@@ -1502,3 +1502,30 @@ pub(crate) fn undo_inferred(group: &str, version: &str, before: &str) -> Result<
         Ok(())
     })
 }
+
+// Account cleanup can already own the Android adjustment lock.
+pub(crate) fn prune_inferred(
+    removed: &[String],
+    links: &std::collections::BTreeSet<String>,
+) -> Result<()> {
+    let _lock = lock()?;
+    let mut entries = load()?;
+    entries.retain_mut(|e| {
+        let Some(meta) = e.inferred.as_ref() else {
+            return true;
+        };
+        if removed.contains(&meta.group) {
+            if !meta.confirmed && !meta.edited {
+                return false;
+            }
+            e.inferred = None;
+        }
+        if links.contains(&e.source) {
+            e.note = e.note.replace(&e.source, "").trim().to_owned();
+            e.source.clear();
+            e.topic.clear();
+        }
+        true
+    });
+    reminders::save(&path(), &serde_json::to_vec(&entries).map_err(|_| ERROR)?)
+}

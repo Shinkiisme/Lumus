@@ -96,6 +96,9 @@ fn purge_inner(choice: Choice) -> Result<()> {
     for site in SITES.into_iter().filter(|s| choice.includes(*s)) {
         failed |= platform::logout(site).is_err();
         failed |= subjects::merge::prune_site(site.key).is_err();
+        if choice != Choice::Clear {
+            failed |= reminders::grouping::prune_owner(site.key).is_err();
+        }
         if choice == Choice::Clear {
             failed |= subjects::clear(site).is_err();
         }
@@ -158,6 +161,7 @@ fn purge_inner(choice: Choice) -> Result<()> {
     }
     if choice == Choice::Clear {
         for name in [
+            "notice-groups.json",
             "personal.json",
             "personal-alerts.json",
             "news.json",

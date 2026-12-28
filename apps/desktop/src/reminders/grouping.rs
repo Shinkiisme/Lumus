@@ -532,20 +532,7 @@ pub(crate) fn project(index: &Index, raw: &[Notice]) -> Vec<(Notice, Card)> {
         if !shown.insert(id) {
             continue;
         }
-        let mut card = Card {
-            group: id.clone(),
-            version: g.version.clone(),
-            before: g.before.clone(),
-            ..Default::default()
-        };
-        for m in g.members.values() {
-            card.sources
-                .push((m.evidence.owner.clone(), m.evidence.object.clone()));
-        }
-        if let Some(m) = g.selected() {
-            card.due = m.evidence.due.clone();
-            card.quote = m.proposal.quote.clone();
-        }
+        let card = g.review(index, id);
         out.push((n.clone(), card));
     }
     out
@@ -583,4 +570,254 @@ fn repeated_notice_is_one_card_across_passes() {
     assert_eq!(project(&index, &p.notices).len(), 1);
     assert!(index.prepare(&p).is_empty());
     assert_eq!(project(&index, &p.notices)[0].1.sources.len(), 2);
+}
+#[test]
+fn stale_action_is_rejected() {
+    let mut index = Index::default();
+    let id = index.classify(Member {
+        evidence: Evidence {
+            object: "a".into(),
+            text_hash: "v1".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    assert!(index.action(&id, "v0", "dismiss", "", "").is_err());
+    assert!(index.action(&id, "v1", "unknown", "", "").is_err());
+    index.prune("");
+    assert!(index.action(&id, "v1", "confirm", "", "").is_err());
+}
+
+const STALE: &str = "Thông báo đã thay đổi. Hãy mở lại để kiểm tra.";
+fn label(owner: &str) -> String {
+    match owner {
+        "news" => "Tin trường",
+        "classroom" => "Classroom",
+        _ => crate::SITES
+            .iter()
+            .find(|s| s.key == owner)
+            .map_or("Courses", |s| s.name),
+    }
+    .into()
+}
+impl Group {
+    fn token(&self) -> String {
+        hash(&format!(
+            "{}:{}:{:?}:{}:{}:{:?}",
+            self.version,
+            self.source,
+            self.task,
+            self.dismissed,
+            self.confirmed,
+            self.members.keys().collect::<Vec<_>>()
+        ))
+    }
+    fn review(&self, index: &Index, id: &str) -> Card {
+        let mut c = Card {
+            group: id.into(),
+            version: self.token(),
+            before: self.before.clone(),
+            ..Default::default()
+        };
+        for (key, m) in &self.members {
+            let name = label(&m.evidence.owner);
+            c.sources.push((name.clone(), m.evidence.object.clone()));
+            if self.members.len() > 1 && key != &self.source {
+                c.actions
+                    .push(("split", key.clone(), format!("Tách {name} · {}", m.title)));
+            }
+        }
+        let Some(m) = self.selected() else { return c };
+        c.due = if self.confirmed {
+            m.proposal.due.clone()
+        } else {
+            m.evidence.due.clone()
+        };
+        if self.dismissed {
+            return c;
+        }
+        if self.conflict {
+            c.quote = "Cần kiểm tra lại thông tin giữa các phiên bản.".into();
+        }
+        if !self.official() && !m.proposal.quote.is_empty() {
+            c.quote.push_str(&format!("\n“{}”", m.proposal.quote));
+            if !self.confirmed && !m.evidence.cancelled {
+                if !c.due.is_empty() && c.due.contains(':') {
+                    c.actions.push((
+                        "confirm",
+                        String::new(),
+                        if self.task.is_some() {
+                            "Xác nhận hạn"
+                        } else {
+                            "Thêm hạn"
+                        }
+                        .into(),
+                    ));
+                }
+                c.actions
+                    .push(("edit", String::new(), "Lưu hạn đã sửa".into()));
+                if self.task.is_some() && !self.conflict {
+                    c.actions.push(("undo", String::new(), "Hoàn tác".into()));
+                }
+            }
+            if self.confirmed {
+                c.quote.push_str("\nĐã xác nhận hạn.");
+            } else if self.task.is_some() && !self.conflict {
+                c.quote.push_str("\nĐã tự thêm trên máy.");
+            }
+        }
+        if let Some(other) = index.groups.get(&self.candidate)
+            && self.task.is_none()
+            && !(self.official() && other.official())
+            && let Some(target) = other.selected()
+        {
+            c.actions.push((
+                "merge",
+                self.candidate.clone(),
+                format!("Gộp với {}", target.title),
+            ));
+            c.sources.push((
+                format!("Đối chiếu · {}", label(&target.evidence.owner)),
+                target.evidence.object.clone(),
+            ));
+        }
+        if !self.confirmed
+            && (self.conflict
+                || self.task.is_none() && !m.proposal.quote.is_empty() && !self.official())
+        {
+            c.actions.push(("dismiss", String::new(), "Bỏ qua".into()));
+        }
+        c
+    }
+}
+
+impl Index {
+    fn action(
+        &mut self,
+        id: &str,
+        version: &str,
+        action: &str,
+        member: &str,
+        due: &str,
+    ) -> crate::Result<()> {
+        let g = self.groups.get(id).ok_or(STALE)?;
+        if version != g.token()
+            || !g
+                .review(self, id)
+                .actions
+                .iter()
+                .any(|(a, m, _)| *a == action && m == member)
+        {
+            return Err(STALE);
+        }
+        let m = g.selected().ok_or(STALE)?;
+        match action {
+            "dismiss" => self.groups.get_mut(id).unwrap().dismissed = true,
+            "split" => {
+                let g = self.groups.get_mut(id).unwrap();
+                let row = g.members.remove(member).ok_or(STALE)?;
+                for other in g.members.keys() {
+                    self.splits.insert(pair(member, other));
+                }
+                let mut split = Group {
+                    sent: g.sent.clone(),
+                    conflict: true,
+                    ..Default::default()
+                };
+                split.members.insert(member.into(), row);
+                split.reset_source(member.into());
+                let mut new_id = member.to_string();
+                while self.groups.contains_key(&new_id) {
+                    new_id = hash(&new_id);
+                }
+                self.groups.insert(new_id, split);
+            }
+            "merge" => {
+                let from = self.groups.remove(id).ok_or(STALE)?;
+                let other = self.groups.get_mut(member).ok_or(STALE)?;
+                other.members.extend(from.members);
+                other.sent.extend(from.sent);
+                if !from.before.is_empty() {
+                    other.conflict = true;
+                }
+                for group in self.groups.values_mut().filter(|g| g.candidate == id) {
+                    group.candidate.clear();
+                }
+            }
+            "edit" | "confirm" => {
+                let due = if action == "edit" {
+                    due.trim()
+                } else {
+                    &m.proposal.due
+                };
+                let expected = if g.task.is_some() {
+                    Some(if g.conflict && !g.before.is_empty() {
+                        g.before.as_str()
+                    } else {
+                        m.proposal.due.as_str()
+                    })
+                } else {
+                    None
+                };
+                let task = crate::ui::personal::Inference {
+                    group: id,
+                    version: &g.version,
+                    title: &m.title,
+                    source: &m.evidence.object,
+                    expected,
+                    due,
+                    confirm: true,
+                }
+                .save()?;
+                let due = due.to_owned();
+                let g = self.groups.get_mut(id).unwrap();
+                g.task = Some(task);
+                g.confirmed = true;
+                g.conflict = false;
+                g.members.get_mut(&g.source).unwrap().proposal.due = due;
+            }
+            "undo" => {
+                crate::ui::personal::undo_inferred(id, &g.version, &g.before)?;
+                let g = self.groups.get_mut(id).unwrap();
+                if g.before.is_empty() {
+                    g.task = None;
+                }
+                g.dismissed = true;
+            }
+            _ => return Err(STALE),
+        }
+        Ok(())
+    }
+}
+pub(crate) fn act(
+    id: &str,
+    version: &str,
+    action: &str,
+    member: &str,
+    due: &str,
+) -> crate::Result<()> {
+    let _guard = super::lock()?;
+    let _classroom = crate::classroom::guard()?;
+    let dir = super::data_dir();
+    let mut index = Index::load(&dir)?;
+    index.action(id, version, action, member, due)?;
+    index.save(&dir)
+}
+
+pub(crate) fn prune_owner(owner: &str) -> crate::Result<()> {
+    let dir = super::data_dir();
+    let mut index = Index::load(&dir)?;
+    let links: BTreeSet<_> = index
+        .groups
+        .values()
+        .flat_map(|g| g.members.values())
+        .filter(|m| m.evidence.owner == owner)
+        .map(|m| m.evidence.object.clone())
+        .collect();
+    if links.is_empty() {
+        return Ok(());
+    }
+    let removed = index.prune(owner);
+    crate::ui::personal::prune_inferred(&removed, &links)?;
+    index.save(&dir)
 }

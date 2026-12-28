@@ -1713,6 +1713,7 @@ pub(crate) fn clear_classroom() -> Result<()> {
             write_notices(&path, &rows)?;
         }
     }
+    grouping::prune_owner("classroom")?;
     agenda::clear_classroom_completed()
 }
 
