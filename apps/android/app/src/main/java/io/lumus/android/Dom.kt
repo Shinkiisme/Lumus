@@ -311,7 +311,6 @@ fun DomBox(
     }
     LaunchedEffect(still) { stage.engine.setStill(still); stage.changed() }
     LaunchedEffect(app.dom) { stage.engine.setOn(seconds(), app.dom); stage.changed() }
-    DisposableEffect(stage) { onDispose { stage.engine.close() } }
     LaunchedEffect(shown, app.dom) { if (shown && app.dom) stage.run() }
 
     val before = remember { arrayOf(eaten) }
