@@ -1588,33 +1588,81 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val today = java.time.LocalDate.now()
         val day = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
         val original = sampleLessons(today.toString(), LESSON_DAYS)
-        val items = data.deadlines.items
         val start = today.atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
-        val ahead = when (scene) {
-            "free" -> original.drop(1)
-            "change" -> original.map { d ->
-                if (d.date != today.toString()) d
-                else d.copy(lessons = d.lessons.map { if (it.name == "Kỹ năng mềm") it.copy(room = "E202 (LT)", note = "Đổi phòng") else it })
+        val items = data.deadlines.items.mapNotNull { item ->
+            when (item.title) {
+                "Lab 05: Cây tìm kiếm nhị phân", "Cài đặt thuật toán A*" -> item
+                "Truy vấn SQL nâng cao" -> item.copy(status = DeadlineStatus.OPEN)
+                "Thiết kế lược đồ quan hệ" -> item.copy(title = "Đồ án cuối kỳ", due = start + 13 * 86400 - 60)
+                "Thực hành phân tích gói tin với Wireshark" -> item.copy(title = "Phân tích gói tin Wireshark")
+                "Quản lý bộ nhớ ảo" -> item.copy(due = start + 6 * 86400 - 60)
+                else -> item.takeIf { scene == "late" }
             }
-            else -> original
-        }
+        }.sortedBy { it.due }
+        val ahead = original.map { d ->
+            d.copy(lessons = d.lessons.map {
+                if (it.name != "Kỹ năng mềm") it
+                else it.copy(room = "E202 (LT)", details = it.details.replace("E105", "E202"),
+                    note = if (scene == "change" && d.date == today.toString()) "Đổi phòng" else "")
+            })
+        }.let { if (scene == "free") it.drop(1) else it }
         val deadlines = when (scene) {
             "free" -> items.filter { it.due >= start + 86400 }
             "late" -> items.map { if (it.title == "Báo cáo lập lịch CPU") it.copy(due = start - 7200) else it }
+            "done" -> items.map { if (it == items.first()) it.copy(status = DeadlineStatus.SUBMITTED) else it }
             else -> items
         }
         val inbox = if (scene == "deadline") {
             val notice = data.notices.first().copy(kind = "Tin trường", body = "Nộp hồ sơ học bổng", content = "Nộp trước 17:00 ngày 30/12.", link = "")
             val group = uniffi.lumus_core.NoticeGroup("demo", "1", notice, listOf(notice), emptyList(), notice.content, "", "17:00 30/12/2026", emptyList())
             Inbox(listOf(notice), groups = mapOf(notice to group))
-        } else Inbox(data.notices)
+        } else {
+            val n = data.notices.first()
+            val messages = buildList {
+                if (scene == "night") add(n.copy(at = start + 21 * 3600, kind = "Sắp đến hạn",
+                    body = "Phân tích gói tin Wireshark\nMạng máy tính, 17:00 ngày 29/12"))
+                add(n.copy(at = start + 12 * 3600 + 15 * 60, kind = "Tài liệu mới",
+                    body = "Classroom, Chuong-1.pdf\nLập trình nâng cao", link = "https://classroom.google.com/c/sample",
+                    content = "Chuong-1.pdf\nSlide chương 1"))
+                add(n.copy(at = start + 9 * 3600, kind = "Đổi phòng", body = "Kỹ năng mềm đổi phòng\nHọc ở E202 thay cho E105"))
+                add(n.copy(at = start + 8 * 3600, kind = "Bài tập mới", body = "Quản lý bộ nhớ ảo\nHệ điều hành, 23:59 ngày 02/01"))
+            }
+            Inbox(messages, read = messages.takeLast(2).toSet())
+        }
         val changes = if (scene == "change") listOf(
             ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false, ""),
             ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false, ""),
         ) else emptyList()
+        val exam = data.exams.rows.first().copy(at = start + 3 * 86400 + 450 * 60, place = "C32")
+        val minutes = when (scene) {
+            "running" -> 830
+            "night" -> 1350
+            else -> 740
+        }
+        val classroom = if (scene == "classroom") ClassroomData(
+            email = "sinhvien@example.edu", at = start + 12 * 3600, missing = true,
+            classes = listOf(ClassroomCourse("sample", "Lập trình nâng cao", "", "", "follow", true, emptyList())),
+        ) else ClassroomData()
         state.update { ui ->
-            if (!ui.sample) ui else ui.copy(inbox = inbox, captureLive = scene == "live", captureAt = start + (if (scene == "running") 830 else 740) * 60, lessonsAhead = ahead, changes = changes,
-                agenda = data.deadlines.copy(items = deadlines), exams = data.exams.takeUnless { scene in listOf("change", "free") })
+            if (!ui.sample) ui else ui.copy(inbox = inbox, captureLive = scene == "live", captureAt = start + minutes * 60,
+                lessonsAhead = ahead, changes = changes, classroom = classroom, agenda = data.deadlines.copy(items = deadlines),
+                exams = data.exams.copy(rows = listOf(exam)).takeUnless { scene in listOf("change", "free") })
+        }
+        showTab(when (scene) {
+            "subjects", "subject" -> Tab.SUBJECTS
+            "news" -> Tab.NEWS
+            "home" -> Tab.DEADLINES
+            else -> Tab.TODAY
+        })
+        when (scene) {
+            "calendar", "week" -> state.update { it.copy(tab = Tab.CALENDAR, week = ahead, selectedDay = today, month = scene == "calendar") }
+            "inbox", "night", "deadline" -> go(Screen.Notices)
+            "subject" -> openSubject(data.subjects.subjects.first())
+            "settings", "classroom" -> go(Screen.Settings)
+            "exams" -> go(Screen.Exams)
+            "chat" -> go(Screen.Assistant(ask = true).apply { chat.send("Mai học gì?") })
+            "guide-chat" -> go(GuideScreen.Article(9))
+            "guide-google" -> go(GuideScreen.Article(5))
         }
     }
 

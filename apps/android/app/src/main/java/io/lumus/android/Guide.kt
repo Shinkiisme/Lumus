@@ -25,7 +25,7 @@ private const val REPORT_PRIVACY = "Khi thấy Lumus hiểu sai, chạm Chưa đ
 private val TOPICS = listOf(
     Topic(
         "Hôm nay",
-        "Các buổi học còn lại hôm nay, bài cần nộp hôm nay và ngày mai. Chạm một khối hoặc một dòng để mở chi tiết.\n\nChạm vòng tròn bên trái để đánh dấu đã nộp. Thao tác chỉ lưu trên máy, không nộp bài. Mở Đã xong để hoàn tác.\n\nNút cộng tạo việc cá nhân, dùng chung mốc nhắc với deadline. Chuông mở hộp thông báo, bánh răng mở Cài đặt. Hỏi Lumus và Quét ảnh nằm trong Cài đặt.\n\nGiữ Đóm rồi thả để đổi nền sáng hoặc tối. Kéo vạch thời gian xuống để cập nhật. Bạn có thể tắt Đóm trong Cài đặt, mục Giao diện.",
+        "Đóm đứng trên vạch giờ. Ngay dưới là giờ học và phòng của buổi tới. Bên dưới các buổi học là bài cần nộp hôm nay và lịch ngày mai. Chạm một khối hoặc một dòng để mở chi tiết.\n\nChạm vòng tròn bên trái để đánh dấu đã nộp. Thao tác chỉ lưu trên máy, không nộp bài. Mở Đã xong để hoàn tác.\n\nNút cộng tạo việc cá nhân, dùng chung mốc nhắc với deadline. Chuông mở hộp thông báo, bánh răng mở Cài đặt. Mở Cài đặt → Hỏi Lumus để hỏi về lịch, bài tập hoặc quét ảnh.\n\nGiữ Đóm rồi thả để đổi nền sáng hoặc tối. Kéo vạch thời gian xuống để cập nhật. Bạn có thể tắt Đóm trong Cài đặt, mục Giao diện.",
         "Mở Hôm nay", tab(Tab.TODAY),
     ),
     Topic(
@@ -35,12 +35,12 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Lịch và lịch thi",
-        "Lịch có chế độ Tuần và Tháng. Thời khoá biểu lấy từ Portal mỗi học kỳ một lần: mở Cài đặt, chọn Portal, đăng nhập và tự giải CAPTCHA.\n\nLịch thi nằm trong Lịch, lấy từ trang của trường. Chưa khớp ca thì chọn môn rồi chọn lớp. Khi có tin nghỉ, bù hay đổi phòng, Hôm nay đề xuất thay đổi để bạn kiểm tra, áp dụng hoặc bỏ qua.",
+        "Lịch có chế độ Tuần và Tháng. Thời khoá biểu lấy từ Portal mỗi học kỳ một lần: mở Cài đặt, chọn Portal, đăng nhập và tự giải CAPTCHA.\n\nLịch thi nằm trong Lịch, lấy từ trang của trường. Chưa khớp ca thì chọn môn rồi chọn lớp. Khi có tin nghỉ, học bù hay đổi phòng, mở buổi học ở Hôm nay để kiểm tra. Bạn có thể hoàn tác thay đổi đã áp dụng. Trong Cần bạn xác nhận, chọn Thêm vào lịch hoặc Bỏ qua.",
         "Mở Lịch", tab(Tab.CALENDAR),
     ),
     Topic(
         "Môn học và tài liệu",
-        "Chạm tên học kỳ để đổi kỳ. Trong một môn, chạm tệp để tải về rồi chạm lại để mở, kể cả khi mất mạng. Môn học xong có thể Đánh dấu đã kết thúc. Lớp Google Classroom đang theo dõi cũng có tài liệu, bài đăng và tệp đính kèm trong môn; chạm để mở trong trình duyệt.\n\nChương trình đào tạo ở cuối trang. Lumus hỏi ngành ở lần mở đầu tiên nếu khoa có nhiều ngành. Xem hoặc xoá tệp đã tải ở Cài đặt → Dữ liệu trên máy.",
+        "Chạm tên học kỳ để đổi kỳ. Trong một môn, tải tệp Courses về để xem cả khi mất mạng. Liên kết mở trong trình duyệt. Môn học xong có thể Đánh dấu đã kết thúc. Lớp Google Classroom bạn theo dõi cũng có tài liệu, bài đăng và tệp đính kèm trong môn. Chạm để mở trong trình duyệt.\n\nKhoảng 30 phút một lần, Lumus kiểm tra tài liệu và liên kết. Lần đầu chỉ ghi nhận những gì đã có. Sau đó, chạm Tài liệu mới → Mở môn học để xem mục Mới hoặc Đã cập nhật. Bạn có thể tắt Tài liệu và liên kết mới trong Cài đặt → Thông báo.\n\nChương trình đào tạo ở cuối trang. Lumus hỏi ngành ở lần mở đầu tiên nếu khoa có nhiều ngành. Xem hoặc xoá tệp đã tải ở Cài đặt → Dữ liệu trên máy.",
         "Mở Môn học", tab(Tab.SUBJECTS),
     ),
     Topic(
@@ -50,12 +50,12 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Nguồn dữ liệu",
-        "Trong Cài đặt, mở Tài khoản để xem Courses. Các kết nối Google Classroom, Google Calendar và Portal nằm ở mục Khác.\n\nĐăng nhập Courses trên trang của trường; hết phiên thì đăng nhập lại. Tắt công tắc để tạm ngừng đồng bộ mà vẫn giữ phiên. Google Calendar chỉ đồng bộ các nhóm bạn bật, trên lịch Lumus.",
+        "Mở Cài đặt → Courses để xem các trang của trường. Google Classroom, Google Calendar và Portal nằm ở mục Khác. Để dùng Classroom, cho phép đọc lớp và bài tập. Quyền xem tài liệu và bài đăng là tuỳ chọn. Nếu thiếu, mở Google Classroom rồi chạm Cấp thêm quyền.\n\nĐăng nhập Courses trên trang của trường; hết phiên thì đăng nhập lại. Tắt công tắc để tạm ngừng đồng bộ mà vẫn giữ phiên. Google Calendar chỉ đồng bộ các nhóm bạn bật, trên lịch Lumus.",
         "Mở Cài đặt", settings,
     ),
     Topic(
         "Thông báo và nhắc hạn",
-        "Khi đã có deadline, Lumus hỏi bạn có muốn được nhắc không. Muốn bật sau, mở Cài đặt → Thông báo.\n\nChọn Tối giản, Cân bằng hoặc Đầy đủ; Tuỳ chỉnh để chọn từng loại. Lời nhắc có thể trễ vài phút nếu máy không cho Lumus đặt báo thức chính xác.",
+        "Hạn tìm thấy trong bài đăng chỉ là gợi ý. Mở thông báo, kiểm tra đoạn trích rồi chạm Thêm hạn hoặc Xác nhận hạn. Bạn có thể sửa ngày giờ hoặc bỏ qua.\n\nKhi đã có deadline, Lumus hỏi bạn có muốn được nhắc không. Muốn bật sau, mở Cài đặt → Thông báo.\n\nChọn Tối giản, Cân bằng hoặc Đầy đủ. Mở Tuỳ chỉnh để chọn từng loại. Lời nhắc có thể trễ vài phút nếu máy không cho Lumus đặt báo thức chính xác.",
         "Mở Cài đặt thông báo", { it.go(Screen.Alerts) },
     ),
     Topic("Báo kết quả chưa đúng", REPORT_PRIVACY, "Mở Cài đặt", settings),
@@ -63,6 +63,11 @@ private val TOPICS = listOf(
         "Khi có gì không ổn",
         "Thiếu bài tập: kiểm tra đã đăng nhập Courses, bỏ bộ lọc rồi kéo để làm mới.\n\nKhông thấy lời nhắc: kiểm tra quyền thông báo của Android, chế độ nhắc và giờ yên lặng.\n\nBản mới hiện một dòng ở đầu Cài đặt; kiểm tra bằng tay trong Nâng cao. Góp ý và báo lỗi cũng ở Cài đặt, đừng dán mật khẩu.",
         "Mở Cài đặt", settings,
+    ),
+    Topic(
+        "Hỏi Lumus và Quét",
+        "Trong Cài đặt, mở Hỏi Lumus và thử hỏi “Mai học gì?”. Lumus tra lịch và dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới rồi hỏi lại.\n\nChạm Quét để dán thông báo, chọn ảnh hoặc chụp ảnh. Kiểm tra môn học, ngày đăng và giờ trong kết quả. Chỉ lưu việc khi bạn đã đối chiếu với bài gốc.",
+        "Hỏi Lumus", { it.go(Screen.Assistant(ask = true)) },
     ),
 )
 
@@ -75,7 +80,7 @@ private val PRIVACY = listOf(
     "Lumus có giữ mật khẩu của tôi không?" to
         "Không. Bạn đăng nhập trên trang của trường. Lumus chỉ lưu mã truy cập do Courses cấp, được mã hoá bằng khoá trong Android Keystore và cất trong bộ nhớ riêng của ứng dụng, để bạn không phải đăng nhập mỗi lần. Khi nộp bài FIT hoặc bài cần cam kết trực tiếp, Lumus dùng chung bộ lưu trữ Android WebView/CookieManager mặc định với cửa sổ Portal, chỉ đọc cookie đúng phạm vi máy chủ Courses và xác minh đúng tài khoản trước khi đọc biểu mẫu. Đăng xuất từng trang sẽ xoá cookie Courses của trang đó (báo nếu chưa xoá hết MoodleSession); đăng xuất tất cả hoặc xoá dữ liệu sẽ xoá toàn bộ cookie và dữ liệu WebView. Nếu máy được đặt lại, bạn chỉ cần đăng nhập lại.",
     "Làm sao xoá dữ liệu trên máy?" to
-        "Chạm Đăng xuất trong Cài đặt → Courses HCMUS để xoá mã đăng nhập của trang đó, dữ liệu học tập vẫn còn. Muốn xoá cả dữ liệu học tập, vào Cài đặt → Dữ liệu trên máy → Đăng xuất và xoá dữ liệu trên máy. Gỡ Lumus khỏi máy cũng xoá toàn bộ dữ liệu và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
+        "Chạm Đăng xuất trong Cài đặt → Courses để xoá mã đăng nhập của trang đó, dữ liệu học tập vẫn còn. Muốn xoá cả dữ liệu học tập, vào Cài đặt → Dữ liệu trên máy → Đăng xuất và xoá dữ liệu trên máy. Gỡ Lumus khỏi máy cũng xoá toàn bộ dữ liệu và dừng nhắc việc.\n\nBài đã nộp và tài khoản trên Courses vẫn còn. Nếu dùng máy chung, hãy đăng xuất khỏi trang trường trong trình duyệt.",
 )
 
 @Composable

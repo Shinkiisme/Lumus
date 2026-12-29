@@ -124,7 +124,7 @@ impl Panel {
     }
     /// An invented class with materials, for the captures.
     #[cfg(debug_assertions)]
-    pub(in crate::ui) fn sample(&mut self, class: &str, missing: bool) {
+    pub(in crate::ui) fn sample(&mut self, class: &str, missing: bool, at: i64) {
         let link = "https://classroom.google.com/c/sample";
         let files = |names: &[&str]| -> Vec<_> {
             names
@@ -137,7 +137,7 @@ impl Panel {
                 "link": format!("{link}/p/{id}"), "files": files(names)})
         };
         self.data = core::parsed(serde_json::json!({
-            "subject": "sample", "email": "sinhvien@example.edu", "at": Local::now().timestamp(),
+            "subject": "sample", "email": "sinhvien@example.edu", "at": at,
             "error": "", "modes": {"sample": "follow"},
             "classes": [{"id": "sample", "name": class, "section": "", "created": null,
                 "link": link, "archived": false, "work": [],

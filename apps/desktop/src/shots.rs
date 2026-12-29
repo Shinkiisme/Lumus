@@ -31,6 +31,7 @@ const SCENES: &[&str] = &[
     "today-change-dark",
     "today-nodata",
     "today-eating",
+    "today-night-dark",
     "home",
     "home-dark",
     "home-more",
@@ -51,8 +52,11 @@ const SCENES: &[&str] = &[
     "classroom-missing",
     "inbox",
     "inbox-dark",
+    "materials",
+    "suggestion",
     "inbox-undo",
     "chat",
+    "chat-dark",
     "chat-report",
     "chat-report-dark",
     "deadline-report",
@@ -185,31 +189,24 @@ impl App {
         self.studies.faculty = Some(FACULTIES[0]);
         self.studies.major = FACULTIES[0].majors.first().copied();
         self.studies.program = Some(crate::STANDARD);
-        // Today shows the timetable by the hour; the planner opens on the week with an exam.
-        self.calendar_week = !matches!(name, "calendar-month");
-        self.calendar_date =
-            self.now.date() + chrono::Days::new(if name.starts_with("calendar") { 1 } else { 0 });
-        // Today and Deadline show the week the design was drawn for, at the time each needs.
-        if matches!(name, "calendar" | "calendar-month" | "subjects" | "subject")
-            || name.starts_with("today")
-            || name.starts_with("home")
-            || name.starts_with("detail")
-        {
-            let (month, date, hour, minute) = match name {
-                "today-running" => (12, 28, 13, 50),
-                "today-early" => (12, 28, 7, 10),
-                "today-five" => (12, 28, 11, 40),
-                "today-free" => (1, 1, 12, 20),
-                _ if name.starts_with("today")
-                    || matches!(name, "calendar" | "calendar-month" | "subjects" | "subject") =>
-                {
-                    (12, 28, 12, 20)
-                }
-                _ => (12, 28, 13, 0),
-            };
-            self.design_week(month, date, hour, minute);
-        }
+        self.calendar_week = name != "calendar-month";
+        let (month, date, hour, minute) = match name {
+            "today-running" => (12, 28, 13, 50),
+            "today-early" => (12, 28, 7, 10),
+            "today-five" => (12, 28, 11, 40),
+            "today-free" => (1, 1, 12, 20),
+            "today-night" => (12, 28, 22, 30),
+            "news" | "inbox" | "materials" | "deadline-report" => (12, 28, 12, 40),
+            _ => (12, 28, 12, 20),
+        };
+        self.design_week(month, date, hour, minute);
         let day = self.now.date();
+        let at = self
+            .now
+            .and_local_timezone(Local)
+            .earliest()
+            .unwrap()
+            .timestamp();
         let long = "Đồ án cuối kỳ: phân tích, thiết kế và cài đặt hệ thống quản lý thư viện trực tuyến nhiều chi nhánh";
         match name {
             "today-five" | "today-early" => {
@@ -248,7 +245,7 @@ impl App {
             "today-eating" => {
                 let _ = self.update(Msg::HandIn(self.items[0].key()));
             }
-            "today-done" => {
+            "today-done" | "today-night" => {
                 for i in self.items.iter_mut().filter(|i| i.due.date() == day) {
                     i.status = Status::Submitted;
                 }
@@ -280,7 +277,6 @@ impl App {
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
             "done" => {
-                self.design_week(12, 28, 12, 20);
                 self.items.truncate(2);
                 send(self, Msg::Section(ASSIGNMENTS));
                 let task = self.items[0].completion_key();
@@ -321,19 +317,16 @@ impl App {
                 send(self, Msg::FilterMenu);
             }
             "news" => {
-                self.design_week(12, 28, 12, 40);
                 self.news = news::State::design_posts(self.now.date());
                 send(self, Msg::Section(NEWS));
             }
             "chat-report" => {
-                self.design_week(12, 28, 12, 20);
                 send(self, Msg::Section(TODAY));
                 self.chat_sample();
             }
-            "deadline-report" => {
-                self.design_week(12, 28, 12, 40);
+            "deadline-report" | "suggestion" => {
                 let n: Notice = (
-                    self.now.and_utc().timestamp(),
+                    at,
                     "Diễn đàn".into(),
                     "Lab 05: Cây tìm kiếm nhị phân\nLập trình nâng cao".into(),
                     String::new(),
@@ -350,7 +343,9 @@ impl App {
                     ],
                     ..Default::default()
                 };
-                self.reports.open(ResultInfo::card(&n, &card, false));
+                if name == "deadline-report" {
+                    self.reports.open(ResultInfo::card(&n, &card, false));
+                }
                 send(self, Msg::Inbox);
                 self.notice_cards = vec![card];
                 self.notices = vec![n];
@@ -360,10 +355,17 @@ impl App {
                 send(self, Msg::Inbox);
                 send(self, Msg::Forget(0));
             }
-            "inbox" => {
+            "inbox" | "materials" => {
                 send(self, Msg::Inbox);
-                self.design_week(12, 28, 12, 40);
                 self.notices = [
+                    (
+                        0,
+                        12,
+                        35,
+                        reminders::MATERIALS_NEW,
+                        "Bài giảng SQL.pdf",
+                        "Cơ sở dữ liệu",
+                    ),
                     (
                         0,
                         12,
@@ -386,7 +388,7 @@ impl App {
                         40,
                         "Học bù",
                         "Học bù Cơ sở dữ liệu",
-                        "Thứ Ba, 12:40 ở F104",
+                        "Thứ Ba, 13:00 ở F104",
                     ),
                     (
                         1,
@@ -417,6 +419,19 @@ impl App {
                 })
                 .collect();
                 self.read = self.notices.iter().skip(3).map(notice_key).collect();
+                if name == "materials" {
+                    let notice = &mut self.notices[0];
+                    notice.3 = "https://courses.fit.hcmus.edu.vn/course/view.php?id=101".into();
+                    notice.4 = reminders::Article::Courses {
+                        text: "Bài giảng SQL.pdf\nTuần 5: Truy vấn dữ liệu".into(),
+                        anchors: vec![(
+                            0,
+                            "Bài giảng SQL.pdf".len(),
+                            "https://example.edu/sql.pdf".into(),
+                        )],
+                    };
+                    send(self, Msg::Read(0));
+                }
             }
             "faculty" => {
                 send(self, Msg::Settings);
@@ -430,16 +445,14 @@ impl App {
                 }
             }
             "subject-classroom" => {
-                let class = self.portal.classes[0].name.clone();
-                self.classroom.sample(&class, false);
+                self.classroom.sample(crate::preview::COURSES[0], false, at);
                 send(self, Msg::Section(SUBJECTS));
                 if let Some(id) = self.first_subject_id(true) {
                     send(self, Msg::Subjects(subjects::Action::Select(id)));
                 }
             }
             "classroom-missing" => {
-                let class = self.portal.classes[0].name.clone();
-                self.classroom.sample(&class, true);
+                self.classroom.sample(crate::preview::COURSES[0], true, at);
                 send(self, Msg::Settings);
                 let source = sync_ui::Modal::Source(sync_ui::Source::Classroom);
                 send(self, Msg::SyncHub(sync_ui::Action::Open(source)));

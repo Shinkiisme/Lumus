@@ -147,7 +147,10 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
     val context = LocalContext.current
     val summaries = remember(ui) { syncSummaries(ui) }
 
-    var sheetView by remember { mutableStateOf<SyncSheetView?>(null) }
+    var sheetView by remember {
+        val capture = ui.sample && ui.captureAt != null && ui.classroom.missing
+        mutableStateOf(if (capture) SyncSheetView.CLASSROOM else null)
+    }
     var classroomAuthorizing by remember { mutableStateOf(false) }
     var classroomMessage by remember { mutableStateOf("") }
     var classroomConfirmDisconnect by remember(ui.classroom.email) { mutableStateOf(false) }
@@ -179,6 +182,7 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
         )
     }
     fun authorizeClassroom() {
+        if (ui.sample) return
         val playError = "Không kết nối được Google. Kiểm tra mạng và Dịch vụ Google Play."
         classroomAuthorizing = true
         classroomMessage = ""

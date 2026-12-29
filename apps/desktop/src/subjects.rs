@@ -1221,8 +1221,13 @@ impl App {
                     });
                 }
             }
-            if let Some(first) = state.data.subjects.first() {
-                state.unseen.sample(first, 2);
+            if let Some(subject) = state
+                .data
+                .subjects
+                .iter()
+                .find(|s| s.course.name == crate::preview::COURSES[0])
+            {
+                state.unseen.sample(subject, 2);
             }
             return Task::none();
         }
