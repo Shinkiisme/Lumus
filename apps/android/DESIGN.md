@@ -40,7 +40,7 @@ The five labelled tabs are Hôm nay, Deadline, Lịch, Môn học and Tin trư�
 
 ## Setup and settings
 
-First run offers Xem thử trước, then faculty, programme when needed and Courses sign-in or Để sau. Bật nhắc requests notification permission. Settings fits one screen at the default text size and has no section headings: Courses, Khoa, Google và Portal (a sheet with Classroom, Calendar and Portal), Nhắc nhở và thông báo (one page: on or off, hours before a deadline and an exam, mode, quiet hours, refresh), Nền tối, Cỡ chữ, Đóm, Hỏi Lumus, Hướng dẫn and Góp ý, then a footer with privacy, device data and the version (update checks). Some actions are unavailable during sample mode.
+First run offers Xem thử trước, then faculty, programme when needed and Courses sign-in or Để sau. Bật nhắc requests notification permission. Settings fits one screen at the default text size and has no section headings: Courses, Khoa, Google và Portal (a sheet with Classroom, Calendar and Portal), Nhắc nhở và thông báo (one page that also fits one screen: on or off, hours before a deadline and an exam, quiet hours, mode, then Tuỳ chỉnh with each type and the refresh interval), Nền tối, Cỡ chữ, Đóm, Hỏi Lumus, Hướng dẫn and Góp ý, then a footer with privacy, device data and the version (update checks). Some actions are unavailable during sample mode.
 
 Lists have no lines between rows. Row text sits on the same left edge as the page title. A subject page lists materials, then teachers, then other actions, and ends with a quiet Đánh dấu đã kết thúc pill.
 

@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
@@ -322,7 +323,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     fun Ahead(title: String, exam: Boolean) {
         val need = if (exam) listOf("Enabled", "Exams", "DueExam") else listOf("Enabled", "Deadline", "DueTask")
         val hours = if (exam) s.examHours else s.taskHours
-        SectionHeader(title)
+        SectionHeader(title, top = 8.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((h, label) in if (exam) examHours else taskHours) {
                 val selected = s.flags.containsAll(need) && h in hours
@@ -340,7 +341,8 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
     }
 
-    FadingColumn(modifier) {
+    // No slack at the bottom: blocked and with quiet hours on, the page still has to fit.
+    FadingColumn(modifier, contentPadding = PaddingValues(start = Gutter, end = Gutter, top = 8.dp, bottom = 8.dp)) {
         Group {
             Switched(
                 "Enabled",
@@ -353,11 +355,27 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         val mode = alertModeOf(s)
         Ahead("Nhắc trước khi nộp", exam = false)
         Ahead("Nhắc trước giờ thi", exam = true)
-        SectionHeader("Chế độ nhắc")
+        Group(Modifier.padding(top = 12.dp)) {
+            Switched("Quiet", "Giờ yên lặng", heading = true)
+            if (has("Quiet")) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Muted("Từ")
+                    HourPicker("Giờ bắt đầu", s.quietStart) { save(s.copy(quietStart = it)) }
+                    Muted("đến")
+                    HourPicker("Giờ kết thúc", s.quietEnd) { save(s.copy(quietEnd = it)) }
+                }
+            }
+        }
+        SectionHeader("Chế độ nhắc", top = 8.dp)
         Group {
-            AlertMode.entries.forEach { ChoiceRow(it.label, mode == it, note = it.covers) { model.preset(it) } }
+            // Only the chosen mode says what it covers, so the page stays on one screen.
+            AlertMode.entries.forEach { ChoiceRow(it.label, mode == it, note = if (mode == it) it.covers else null) { model.preset(it) } }
             GroupRow(
-                "Tuỳ chỉnh", if (mode == null) "Đang dùng lựa chọn riêng của bạn" else "Chọn từng loại thông báo",
+                "Tuỳ chỉnh", if (mode == null) "Đang dùng lựa chọn riêng của bạn" else null,
                 onClick = { custom = !custom },
             ) { Icon(icon(if (custom) "down" else "right"), if (custom) "Thu gọn" else "Mở rộng") }
         }
@@ -407,37 +425,24 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 Switched("Forum", "Diễn đàn môn học", heading = true)
                 Switched("Materials", "Tài liệu và liên kết mới", heading = true)
             }
-        }
-        Group(Modifier.padding(top = 12.dp)) {
-            Switched("Quiet", "Giờ yên lặng", heading = true)
-            if (has("Quiet")) {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Muted("Từ")
-                    HourPicker("Giờ bắt đầu", s.quietStart) { save(s.copy(quietStart = it)) }
-                    Muted("đến")
-                    HourPicker("Giờ kết thúc", s.quietEnd) { save(s.copy(quietEnd = it)) }
-                }
+            if (has("Quiet")) Group(Modifier.padding(top = 12.dp)) {
                 Switched("Urgent", "Vẫn báo hạn nộp còn ≤ 1 giờ và ca thi còn ≤ 2 giờ")
             }
-        }
-        SectionHeader("Tự cập nhật")
-        Group {
-            Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Muted("Chế độ tiết kiệm pin có thể làm chậm cập nhật.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (m in remember { syncChoices() }) {
-                        val selected = s.syncMinutes == m
-                        FilterChip(
-                            selected = selected,
-                            onClick = { save(s.copy(syncMinutes = m)) },
-                            label = { Text("$m phút") },
-                            colors = lumusFilterChipColors(),
-                            border = lumusFilterChipBorder(selected),
-                        )
+            SectionHeader("Tự cập nhật")
+            Group {
+                Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Muted("Chế độ tiết kiệm pin có thể làm chậm cập nhật.")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (m in remember { syncChoices() }) {
+                            val selected = s.syncMinutes == m
+                            FilterChip(
+                                selected = selected,
+                                onClick = { save(s.copy(syncMinutes = m)) },
+                                label = { Text("$m phút") },
+                                colors = lumusFilterChipColors(),
+                                border = lumusFilterChipBorder(selected),
+                            )
+                        }
                     }
                 }
             }

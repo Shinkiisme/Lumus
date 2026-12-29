@@ -193,9 +193,9 @@ fun Hairline(modifier: Modifier = Modifier, start: Dp = 0.dp) =
 fun Summary(text: String) = Muted(text, Modifier.padding(bottom = 4.dp), small = true)
 
 @Composable
-fun SectionHeader(text: String, action: String? = null, onAction: () -> Unit = {}) {
+fun SectionHeader(text: String, action: String? = null, top: Dp = 20.dp, onAction: () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp).heightIn(min = 32.dp),
+        Modifier.fillMaxWidth().padding(top = top, bottom = 6.dp).heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
