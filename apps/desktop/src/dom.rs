@@ -285,6 +285,14 @@ impl Dom {
         let moved = std::mem::replace(&mut self.page, page) != page;
         let before = std::mem::replace(&mut self.home, home);
         let changed = std::mem::replace(&mut self.mood, mood) != mood;
+        // A peeking firefly has no perch to follow when the window resizes.
+        if self.mode == Mode::Hide && self.size != size {
+            if self.hide_x > self.size.0 / 2. {
+                self.x += size.0 - self.size.0;
+                self.hide_x += size.0 - self.size.0;
+            }
+            self.y = (self.y * size.1 / self.size.1.max(1.)).clamp(0., size.1.max(0.));
+        }
         (self.size, self.line, self.perches) = (size, line, perches);
         if changed {
             self.told = false;
@@ -1806,6 +1814,18 @@ mod tests {
         page(&mut d, now, 3, Mood::Day);
         run(&mut d, &mut now, 3.);
         assert!(at_home(&d));
+    }
+
+    #[test]
+    fn a_peeking_firefly_stays_on_the_edge_after_a_resize() {
+        let (mut d, mut now) = ready(Mood::Day);
+        d.scene(now, 2, (800., 600.), None, None, Mood::Day, vec![]);
+        run(&mut d, &mut now, 3.);
+        for size in [(640., 460.), (880., 700.)] {
+            d.scene(now, 2, size, None, None, Mood::Day, vec![]);
+            assert_eq!((d.x, d.hide_x), (size.0 - 2., size.0 - 2.));
+            assert!((d.y - size.1 * 0.62).abs() < 0.01);
+        }
     }
 
     #[test]

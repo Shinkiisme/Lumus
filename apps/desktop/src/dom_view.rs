@@ -309,12 +309,12 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
                 shell.capture_event();
                 shell.request_redraw();
             }
-            Event::Window(window::Event::Unfocused) => {
-                if std::mem::take(&mut state.held) != Held::Nothing {
-                    dom.cancel(now);
-                    dom.let_go(now);
-                    shell.request_redraw();
-                }
+            Event::Window(window::Event::Unfocused)
+                if std::mem::take(&mut state.held) != Held::Nothing =>
+            {
+                dom.cancel(now);
+                dom.let_go(now);
+                shell.request_redraw();
             }
             _ => {}
         }
