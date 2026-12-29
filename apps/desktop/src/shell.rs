@@ -119,6 +119,27 @@ impl App {
             .any(|n| !self.read.contains(&notice_key(n)));
         let mut tools = row![].spacing(if slim { 2 } else { 6 });
         if live {
+            let controls = match (self.page, self.section) {
+                (Page::Agenda, SUBJECTS) if !self.subjects.selected() => Some((
+                    self.subjects.options,
+                    Msg::Subjects(subjects::Action::Options),
+                    "Chọn học kỳ và làm mới",
+                )),
+                (Page::Agenda, NEWS) => Some((
+                    self.news.filters,
+                    Msg::News(news::Action::Filters),
+                    "Lọc tin và làm mới",
+                )),
+                _ => None,
+            };
+            if let Some((on, msg, help)) = controls {
+                let filter = self.round(p, "filter", on, false, msg, help);
+                if slim {
+                    brand = row![filter]
+                } else {
+                    tools = tools.push(filter);
+                }
+            }
             tools = tools
                 .push(self.round(
                     p,

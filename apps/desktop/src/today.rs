@@ -842,8 +842,13 @@ impl App {
             self.preview || !self.portal.terms.is_empty() || !self.scheduled_exams(None).is_empty();
         let plan = plan(self.open_work(), now);
 
-        let mut page =
-            column![self.title_row(p), self.after_report(p), space().height(16)].width(Fill);
+        let mut page = column![
+            self.title_row(p),
+            self.remind_prompt(p),
+            self.after_report(p),
+            space().height(16)
+        ]
+        .width(Fill);
         let pad = |e| container(e).padding([0, 12]);
         if let Some(editor) = self.google_editor(p) {
             page = page.push(pad(editor)).push(space().height(16));

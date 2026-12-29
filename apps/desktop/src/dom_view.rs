@@ -619,7 +619,7 @@ mod tests {
     #[test]
     fn a_scrolled_block_is_placed_where_it_is_seen() {
         let block = Rectangle::new(Point::new(48., 180.), Size::new(300., 160.));
-        let seen = |scrolled| {
+        let seen = |scrolled: f32| {
             let viewport = Rectangle::new(Point::new(0., 76. + scrolled), Size::new(900., 500.));
             on_screen(block, &viewport, 76.).y
         };

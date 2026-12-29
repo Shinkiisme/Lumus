@@ -773,7 +773,7 @@ fn msg(a: Action) -> Msg {
 
 #[derive(Default)]
 pub(super) struct State {
-    options: bool,
+    pub(super) options: bool,
     term: Option<Term>,
     data: Catalog,
     merges: merge::MergeStore,
@@ -1547,10 +1547,12 @@ impl State {
         p: Colors,
         group: &merge::SubjectGroup,
         all_groups: &[merge::SubjectGroup],
-        ended: &Ended,
-        preview: bool,
-        narrow: bool,
+        app: &App,
     ) -> Column<'static, Msg> {
+        let preview = app.preview;
+        let narrow = app.width < 760.;
+        let ended = &app.ended;
+        let paint = app.course_paint(p, &group.name, hatch::Kind::Normal);
         let merged = merge::merge_detail(
             group,
             &self.raw_details,
@@ -1576,7 +1578,7 @@ impl State {
                             if blocked { p.muted } else { p.blue },
                         ),
                         Msg::Open(src.url.clone()),
-                        if blocked { p.hover } else { p.tint },
+                        CLEAR,
                     )
                     .on_press_maybe((!blocked).then(|| Msg::Open(src.url.clone())));
                 if blocked {
@@ -1587,10 +1589,13 @@ impl State {
             })
             .collect();
         let mut head = row![
-            p.tip(p.square("left", msg(Back)), "Quay lại (Esc)"),
+            p.tip(
+                hatch::focusable(p, p.square("left", msg(Back)), msg(Back), 20.),
+                "Quay lại (Esc)"
+            ),
             column![
-                label(group.name.clone(), 22, p.ink).font(BOLD),
-                label(subtitle, 14, p.muted)
+                label(group.name.clone(), 26, paint.text).font(BOLD),
+                label(subtitle, 15, paint.text.scale_alpha(0.88))
             ]
             .spacing(4)
             .width(Fill),
@@ -1600,7 +1605,12 @@ impl State {
         if open_buttons.len() == 1 && !narrow {
             head = head.push(open_buttons.pop().unwrap());
         }
-        let mut body = column![head].width(Fill).max_width(960).spacing(14);
+        let header = hatch::block(
+            container(head).center_y(118).width(Fill).padding([16, 12]),
+            paint,
+            hatch::shape(20., 0.58, 0.78),
+        );
+        let mut body = column![header].width(Fill).max_width(960).spacing(16);
         if !open_buttons.is_empty() {
             body = body.push(
                 Row::with_children(open_buttons)
@@ -2004,7 +2014,7 @@ impl State {
                             .btn(
                                 label("Tải về", 14, if blocked { p.muted } else { p.blue }),
                                 msg(Download(i)),
-                                if blocked { p.hover } else { p.tint },
+                                CLEAR,
                             )
                             .on_press_maybe((!blocked).then_some(msg(Download(i))));
                         line = line.push(if preview {
@@ -2210,16 +2220,7 @@ impl App {
         };
         let p = p.fade(0.6 + 0.4 * t);
         if let Some(group) = detail {
-            return state
-                .course_view(
-                    p,
-                    group,
-                    &groups,
-                    &self.ended,
-                    self.preview,
-                    self.width < 760.,
-                )
-                .padding(slide);
+            return state.course_view(p, group, &groups, self).padding(slide);
         }
         let current = self.studies.term(self.now.date());
         let (year, hk) = state.term.unwrap_or(current);
@@ -2466,13 +2467,7 @@ impl App {
             while tiles.peek().is_some() {
                 grid = grid.push(Row::with_children(tiles.by_ref().take(columns)).spacing(20));
             }
-            let action = msg(Options);
-            let more = p.tip(
-                hatch::focusable(p, p.square("more", action.clone()), action, 20.),
-                "Chọn học kỳ và làm mới",
-            );
-            body.push(grid)
-                .push(row![state.options.then_some(controls), gap(), more].align_y(Center))
+            body.push(state.options.then_some(controls)).push(grid)
         }
     }
 }

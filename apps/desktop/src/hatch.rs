@@ -217,6 +217,114 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
     })
 }
 
+// The decorative timetable uses the same inks and hatch as the live courses.
+pub(super) fn welcome_wall(dark: bool) -> svg::Handle {
+    static WALL: [LazyLock<svg::Handle>; 2] =
+        [LazyLock::new(|| wall(false)), LazyLock::new(|| wall(true))];
+    WALL[dark as usize].clone()
+}
+fn wall(dark: bool) -> svg::Handle {
+    use std::fmt::Write;
+    // The SVG renderer only knows system fonts. Shape the labels in the app font once.
+    use iced::advanced::graphics::text::{
+        self as graphics,
+        cosmic_text::{Buffer, Command, Metrics, Shaping, SwashCache},
+    };
+    let mut fonts = graphics::font_system()
+        .write()
+        .unwrap_or_else(|e| e.into_inner());
+    let fonts = fonts.raw();
+    let mut cache = SwashCache::new();
+    let mut outline = |label: &str, size: f32| {
+        let mut line = Buffer::new(fonts, Metrics::new(size, size * 1.3));
+        line.set_text(
+            fonts,
+            label,
+            &graphics::to_attributes(BOLD),
+            Shaping::Advanced,
+            None,
+        );
+        let mut d = String::new();
+        for run in line.layout_runs() {
+            for glyph in run.glyphs {
+                let key = glyph.physical((0., 0.), 1.).cache_key;
+                let Some(commands) = cache.get_outline_commands(fonts, key) else {
+                    continue;
+                };
+                let x = glyph.x + glyph.x_offset * size;
+                for command in commands {
+                    let _ = match command {
+                        Command::MoveTo(a) => write!(d, "M{:.2} {:.2}", x + a.x, -a.y),
+                        Command::LineTo(a) => write!(d, "L{:.2} {:.2}", x + a.x, -a.y),
+                        Command::QuadTo(a, b) => {
+                            write!(d, "Q{:.2} {:.2} {:.2} {:.2}", x + a.x, -a.y, x + b.x, -b.y)
+                        }
+                        Command::CurveTo(a, b, c) => write!(
+                            d,
+                            "C{:.2} {:.2} {:.2} {:.2} {:.2} {:.2}",
+                            x + a.x,
+                            -a.y,
+                            x + b.x,
+                            -b.y,
+                            x + c.x,
+                            -c.y
+                        ),
+                        Command::Close => write!(d, "Z"),
+                    };
+                }
+            }
+        }
+        d
+    };
+    let sample = [
+        (2, "Mạng máy tính", "B11"),
+        (0, "Kỹ năng mềm", "E202"),
+        (6, "Trí tuệ nhân tạo", "E301"),
+        (1, "Cơ sở dữ liệu", "C23"),
+        (4, "Lập trình nâng cao", "D104"),
+        (5, "Cấu trúc dữ liệu", "C32"),
+        (3, "Hệ điều hành", "C31"),
+        (7, "Toán rời rạc", "F204"),
+    ];
+    let mut svg = String::from(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="540" height="680"><g transform="translate(54 -20) rotate(-9)" >"#,
+    );
+    let mut j = 0;
+    for col in 0..3 {
+        let x = col * 208;
+        let mut y = -(col * 67 % 110);
+        for i in 0..6 {
+            let h = if [[1, 3], [0, 4], [2, 5]][col as usize % 3].contains(&i) {
+                102
+            } else {
+                150
+            };
+            let (index, title, room) = sample[j % 8];
+            let title = outline(title, 17.);
+            let room = outline(room, 26.);
+            let tone = paint(index, Kind::Normal, dark);
+            let ink = hex(tone.text);
+            let _ = write!(
+                svg,
+                r##"<g transform="translate({x} {y})"><linearGradient id="g{j}" x2="50%" y2="90%"><stop stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient><clipPath id="c{j}"><rect width="196" height="{h}" rx="18"/></clipPath><g clip-path="url(#c{j})"><rect width="196" height="{h}" fill="url(#g{j})"/><path d="{}" fill="{ink}" fill-opacity="{}"/></g><path transform="translate(15 29)" d="{title}" fill="{ink}"/><path transform="translate(15 {})" d="{room}" fill="{ink}"/></g>"##,
+                hex(tone.g1),
+                hex(tone.g2),
+                net(196., h as f32, shape(18., 0.5, 0.72)),
+                tone.hatch,
+                h - 15
+            );
+            j += 3;
+            y += h + 12;
+        }
+        j += 2;
+    }
+    let paper = hex(if dark { DARK.paper } else { LIGHT.paper });
+    let _ = write!(
+        svg,
+        r##"</g><linearGradient id="fade"><stop stop-color="{paper}"/><stop offset="1" stop-color="{paper}" stop-opacity="0"/></linearGradient><rect width="70" height="680" fill="url(#fade)"/></svg>"##
+    );
+    svg::Handle::from_memory(svg.into_bytes())
+}
 struct Cell {
     paint: Paint,
     shape: Shape,
@@ -436,12 +544,23 @@ pub(super) fn focusable<'a>(
         ring: p.blue,
         msg,
         radius,
+        row_menu: false,
+    })
+}
+pub(super) fn row_menu(p: Colors, msg: Msg) -> El<'static> {
+    Element::new(Focus {
+        content: p.small_square("more", msg.clone()),
+        ring: p.blue,
+        msg,
+        radius: 15.,
+        row_menu: true,
     })
 }
 
 struct Focus<'a> {
     content: El<'a>,
     ring: Color,
+    row_menu: bool,
     msg: Msg,
     radius: f32,
 }
@@ -549,6 +668,18 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
         cursor: iced::mouse::Cursor,
         viewport: &iced::Rectangle,
     ) {
+        if self.row_menu && !tree.state.downcast_ref::<Focused>().0 {
+            let b = layout.bounds();
+            let row = iced::Rectangle {
+                x: viewport.x,
+                y: b.y - 8.,
+                width: b.x + b.width - viewport.x,
+                height: 68.,
+            };
+            if !cursor.is_over(row) {
+                return;
+            }
+        }
         self.content.as_widget().draw(
             &tree.children[0],
             renderer,

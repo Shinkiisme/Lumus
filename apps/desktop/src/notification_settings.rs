@@ -57,6 +57,7 @@ impl App {
     pub(super) fn alert_action(&mut self, action: Action) -> Task<Msg> {
         let settings = &mut self.alerts;
         let prefs = &mut settings.prefs;
+        let was_enabled = prefs.has(Enabled);
         match action {
             Tab(editing) => {
                 settings.from_settings = editing
@@ -132,6 +133,12 @@ impl App {
         }
         if !self.preview {
             settings.error = prefs.save().err();
+            if settings.error.is_none() && !was_enabled && prefs.has(Enabled) {
+                welcome::permission();
+                if self.first_run == welcome::Step::Remind {
+                    self.progress_intro(welcome::Step::Done);
+                }
+            }
         }
         Task::none()
     }

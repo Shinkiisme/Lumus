@@ -69,6 +69,8 @@ mod sync_ui;
 mod today;
 #[path = "update.rs"]
 mod update;
+#[path = "welcome.rs"]
+mod welcome;
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SAVE_FAILED, SITES, Site,
     Studies,
@@ -141,6 +143,7 @@ enum Msg {
     Ai(crate::mcp::Incoming),
     AiSettings(mcp_settings::Action),
     Submit(submission_ui::Action),
+    Welcome(welcome::Action),
     Guide(guide::Action),
     Update(update::Action),
     Pins(pins::Action),
@@ -336,6 +339,7 @@ struct App {
     food: (Color, Color),
     insight: intelligence_ui::State,
     submission: Option<submission_ui::Flow>,
+    first_run: welcome::Step,
     guide: guide::Guide,
     update: update::State,
     pins: pins::State,
@@ -642,7 +646,10 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         platform::prepare();
     }
     #[cfg(target_os = "linux")]
-    if !preview {
+    if !preview
+        && platform::config_dir().join("faculty").exists()
+        && crate::alerts::Preferences::load().is_ok_and(|p| p.has(crate::alerts::Flag::Enabled))
+    {
         platform::background();
     }
     if !preview {
@@ -1109,8 +1116,9 @@ impl App {
             TextScale::parse(fs::read_to_string(text_scale_path()).ok().as_deref())
         };
         let display_scale = text_scale.fit(init_w, init_h);
-        let guide = guide::Guide::new(preview, dark, now_instant);
-        let splash = (!preview && motion_allowed() && !guide.visible())
+        let first_run = welcome::Step::load(preview, studies);
+        let guide = guide::Guide::new(preview);
+        let splash = (!preview && !first_run.visible() && motion_allowed() && !guide.visible())
             .then(|| splash::ColdSplash::new(now_instant, dark));
         let completed = if preview {
             Ok(Default::default())
@@ -1125,6 +1133,7 @@ impl App {
             editor: None,
             accounts: None,
             guide,
+            first_run,
             update: update::State::new(preview),
             pins: pins::State::new(preview),
             reports: Default::default(),
@@ -1267,6 +1276,11 @@ impl App {
             app.news.year = news::saved_intake();
             let raw = std::mem::take(&mut app.notices);
             app.set_notices(raw);
+        }
+        if app.first_run.visible() && !platform::config_dir().join("alerts.json").exists() {
+            app.alerts.prefs.flags.remove(&crate::alerts::Flag::Enabled);
+            app.save_error |= app.alerts.prefs.save().is_err();
+            app.progress_intro(first_run);
         }
         app.switches = SITES.map(|site| switch(!app.off.contains(&site)));
         let task = if preview {
@@ -1577,6 +1591,30 @@ impl App {
         ) {
             self.notice_menu = None;
             self.reports.after = None;
+        }
+        if self.first_run.visible() {
+            match msg {
+                Msg::Back | Msg::Escape if self.studies.faculty.is_none() => {
+                    self.first_run = welcome::Step::Faculty;
+                    return top();
+                }
+                Msg::Back | Msg::Escape => {
+                    self.studies = Studies::default();
+                    self.progress_intro(welcome::Step::Faculty);
+                    for key in ["faculty", "major", "program"] {
+                        self.save_setting(platform::config_dir().join(key), "");
+                    }
+                    return top();
+                }
+                Msg::SectionShortcut(_)
+                | Msg::Settings
+                | Msg::Inbox
+                | Msg::Focus
+                | Msg::Search(_)
+                | Msg::ChooseSuggestion
+                | Msg::External(_) => return Task::none(),
+                _ => {}
+            }
         }
         if matches!(msg, Msg::Exit) {
             // Checked first: can_exit cancels a download.
@@ -2163,6 +2201,14 @@ impl App {
                     }
                     _ => {}
                 }
+                if self.first_run.visible() {
+                    self.progress_intro(if self.ready() {
+                        welcome::Step::Login
+                    } else {
+                        welcome::Step::Faculty
+                    });
+                    return top();
+                }
                 let changed = profile != self.studies;
                 if changed {
                     self.news.invalidate_profile();
@@ -2706,6 +2752,7 @@ impl App {
                 self.uninstall = Some(Uninstall::Failed(errors.join("\n")));
                 return Task::none();
             }
+            Msg::Welcome(a) => return self.welcome_action(a),
             Msg::Guide(action) => return self.guide_action(action),
             Msg::Subjects(action) => return self.subject_action(action),
             Msg::DismissSaveError => {
@@ -4413,6 +4460,9 @@ impl App {
             && !self.overlaid()
     }
     fn screen_body<'a>(&'a self, p: Colors) -> El<'a> {
+        if self.first_run.visible() {
+            return self.welcome_view(p);
+        }
         if let Some(panel) = &self.accounts {
             return panel.view(p, self.any_worker_busy(), &self.subjects);
         }
@@ -5329,7 +5379,7 @@ impl App {
         .spacing(if pad < 12 { 6 } else { 10 })
         .into()
     }
-    // Two columns on a laptop screen: rows tighten so both halves fit without scrolling.
+    // Keep controls within reach on short windows.
     fn short_settings(&self) -> bool {
         self.height < 900.
     }
@@ -5425,255 +5475,227 @@ impl App {
         }
         choices
     }
-    fn settings(&self, c: Colors) -> Column<'_, Msg> {
-        let short = self.short_settings();
-        let row_pad = [self.settings_pad(), 14];
-        let head = row![
-            c.tip(c.square("left", Msg::Settings), "Quay lại (Esc)"),
-            label("Cài đặt", if self.width < 850. { 22 } else { 28 }, c.ink).font(BOLD)
-        ]
-        .spacing(8)
-        .align_y(Center);
-        let mut choices = self.study_rows(c);
-        if self.studies.faculty.is_some() && self.guide.step != 1 {
-            choices.push(
-                c.settings_btn(
-                    row![
-                        label("Chương trình đào tạo", 14, c.ink),
-                        label(
-                            self.school_status(school::Kind::Curriculum),
-                            14,
-                            if self.school_error(school::Kind::Curriculum) {
-                                c.danger
-                            } else {
-                                c.muted
-                            }
-                        )
-                        .width(Fill)
-                        .align_x(iced::Right),
-                        icon("file", 16, c.muted)
-                    ]
-                    .spacing(10)
-                    .align_y(Center),
-                    school::Kind::Curriculum.open(),
-                )
-                .padding(row_pad)
-                .width(Fill)
-                .into(),
-            );
-        }
-        let section = |title: &'static str, group: El<'static>| {
-            column![label(title, 16, c.ink).font(BOLD), group].spacing(if short { 6 } else { 10 })
-        };
-        let studies = self.guided(
-            c,
-            1,
-            section("Thông tin học tập", c.settings_group(choices)),
-        );
-        let theme = segmented(
-            c,
-            48,
-            vec![
-                ("Sáng".into(), !self.dark, Msg::Toggle),
-                ("Tối".into(), self.dark, Msg::Toggle),
-            ],
-        );
-        let links = c.settings_group(vec![
-            container(
-                row![label("Giao diện", 14, c.ink), gap(), theme]
-                    .align_y(Center)
-                    .spacing(8),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
+    fn settings(&self, p: Colors) -> Column<'_, Msg> {
+        use crate::alerts::Flag;
+        use sync_ui::{Action, Modal, Source};
+        let title = |name| container(label(name, 19, p.ink).font(BOLD)).center_y(32);
+        let entry = |symbol, name, value: String, msg: Msg| {
+            let content = row![
+                icon(symbol, 21, p.ink),
+                label(name, 16, p.ink).font(MEDIUM),
+                label(value, 15, p.muted).width(Fill).align_x(iced::Right),
+                icon("right", 17, p.muted)
+            ]
+            .spacing(14)
+            .align_y(Center);
             hatch::focusable(
-                c,
-                c.settings_btn(
-                    row![
-                        column![
-                            label("Đóm", 16, c.ink).font(MEDIUM),
-                            label("Chú đom đóm đứng trên vạch thời gian", 14, c.muted)
-                        ]
-                        .width(Fill),
-                        toggle(c, if self.dom.borrow().on() { 1. } else { 0. })
-                    ]
-                    .align_y(Center),
-                    Msg::ToggleDom,
-                )
-                .padding(row_pad)
-                .width(Fill),
-                Msg::ToggleDom,
+                p,
+                p.settings_btn(container(content).center_y(47), msg.clone())
+                    .width(Fill)
+                    .padding(0),
+                msg,
                 12.,
+            )
+        };
+        let prefs = &self.alerts.prefs;
+        let alert = Msg::Alerts(notification_settings::Action::Tab(true));
+        let timing = |flag, set: &std::collections::BTreeSet<i64>| {
+            if !prefs.has(Flag::Enabled) || !prefs.has(flag) {
+                "Đang tắt".into()
+            } else {
+                set.iter()
+                    .map(|h| {
+                        if h % 24 == 0 {
+                            format!("{} ngày", h / 24)
+                        } else {
+                            format!("{h} giờ")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        };
+        let connected = self
+            .sync_summaries()
+            .iter()
+            .any(|s| s.source == Source::Courses && s.connected);
+        let account = column![
+            title("Tài khoản"),
+            entry(
+                "user",
+                "Courses",
+                if connected {
+                    "Đã kết nối"
+                } else {
+                    "Chưa kết nối"
+                }
+                .into(),
+                Msg::SyncHub(Action::Open(Modal::Source(Source::Courses)))
             ),
-            container(
-                row![
-                    row![
-                        icon("type", 16, c.muted),
-                        column![
-                            label("Cỡ chữ", 14, c.ink),
-                            label(
-                                if self.display_scale < self.text_scale.factor() {
-                                    format!("Đang dùng {:.0}%", self.display_scale * 100.)
-                                } else {
-                                    self.text_scale.label().to_owned()
-                                },
-                                12,
-                                c.muted
-                            )
-                        ]
-                        .spacing(2)
-                    ]
-                    .spacing(8)
-                    .align_y(Center),
-                    gap(),
-                    c.tip(
-                        segmented_sized(
-                            c,
-                            if self.width < 800. { 36 } else { 42 },
-                            12,
-                            TextScale::ALL
-                                .into_iter()
-                                .map(|s| (
-                                    s.percent().into(),
-                                    self.text_scale == s,
-                                    Msg::TextScale(s),
-                                ))
-                                .collect(),
-                        ),
-                        "Phím tắt: Ctrl + / - / 0",
-                    )
-                ]
-                .align_y(Center)
-                .spacing(8),
+            entry(
+                "cap",
+                "Khoa",
+                self.studies.faculty.map_or("Chọn khoa", |f| f.name).into(),
+                Msg::Pick(Picker::Faculty)
             )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-            c.settings_btn(
-                row![
-                    icon("bell", 16, c.muted),
-                    label("Thông báo", 14, c.ink),
-                    gap(),
-                    label("Tuỳ chỉnh", 14, c.muted),
-                    icon("right", 16, c.muted)
-                ]
-                .align_y(Center)
-                .spacing(8),
-                Msg::Alerts(notification_settings::Action::Tab(true)),
+        ];
+        let reminders = column![
+            title("Nhắc nhở"),
+            entry(
+                "bell",
+                "Nhắc trước khi nộp",
+                timing(Flag::DueTask, &prefs.task_hours),
+                alert.clone()
+            ),
+            entry(
+                "today",
+                "Nhắc trước giờ thi",
+                timing(Flag::DueExam, &prefs.exam_hours),
+                alert.clone()
+            ),
+            entry(
+                "clock",
+                "Giờ yên lặng",
+                if prefs.has(Flag::Quiet) {
+                    format!("{:02}:00 đến {:02}:00", prefs.start, prefs.end)
+                } else {
+                    "Đang tắt".into()
+                },
+                alert.clone()
             )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-            c.settings_btn(
-                row![
-                    icon("plug", 16, c.muted),
-                    label("Kết nối AI (MCP)", 14, c.ink),
-                    gap(),
-                    icon("right", 16, c.muted)
-                ]
-                .align_y(Center)
-                .spacing(8),
-                Msg::AiSettings(mcp_settings::Action::Open),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-            c.settings_btn(
-                row![
-                    icon("user", 16, c.muted),
-                    label("Tài khoản và dữ liệu", 14, c.ink),
-                    gap(),
-                    icon("right", 16, c.muted)
-                ]
-                .align_y(Center)
-                .spacing(8),
-                Msg::Accounts(accounts::Action::Open),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-            c.settings_btn(
-                row![
-                    icon("shield", 16, c.muted),
-                    label("Quyền riêng tư và dữ liệu", 14, c.ink),
-                    gap(),
-                    icon("right", 16, c.muted)
-                ]
-                .align_y(Center)
-                .spacing(8),
-                Msg::Guide(guide::Action::Privacy),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-            c.settings_btn(
-                row![
-                    icon("forum", 16, c.muted),
-                    label("Góp ý và báo lỗi", 14, c.ink),
-                    gap(),
-                    icon("right", 16, c.muted)
-                ]
-                .align_y(Center)
-                .spacing(8),
-                Msg::Feedback(feedback::Action::Open),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-            c.settings_btn(
-                row![
-                    icon("help", 16, c.muted),
-                    label("Hướng dẫn sử dụng", 14, c.ink),
-                    gap(),
-                    icon("right", 16, c.muted)
-                ]
-                .align_y(Center)
-                .spacing(8),
-                Msg::Guide(guide::Action::Help),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .into(),
-        ]);
-        let spacing = if !short {
-            20
-        } else if self.height >= 760. {
-            16
-        } else if self.height >= 660. {
-            12
-        } else if self.height < 560.
-            || self.error.is_some()
-            || SITES.into_iter().any(|site| self.waiting(site))
-        {
-            5
+        ];
+        let dom = row![
+            icon("sun", 21, p.ink),
+            column![
+                label("Đóm", 16, p.ink).font(MEDIUM),
+                label("Chú đom đóm đứng trên vạch thời gian", 14, p.muted)
+            ]
+            .width(Fill),
+            toggle(p, if self.dom.borrow().on() { 1. } else { 0. })
+        ]
+        .spacing(14)
+        .align_y(Center);
+        let size = segmented_sized(
+            p,
+            48,
+            13,
+            TextScale::ALL
+                .into_iter()
+                .map(|s| (s.percent().into(), self.text_scale == s, Msg::TextScale(s)))
+                .collect(),
+        );
+        let mut typography = column![label("Cỡ chữ", 16, p.ink).font(MEDIUM)];
+        if self.display_scale < self.text_scale.factor() {
+            typography = typography.push(label(
+                format!("Đang dùng {:.0}%", self.display_scale * 100.),
+                13,
+                p.muted,
+            ));
         } else {
-            10
-        };
-        let error = self.error.as_deref().map(|message| self.notice(c, message));
-        let links = self.guided(c, 0, section("Ứng dụng", links));
-        let update = self.guided(c, 0, self.update_setting(c));
-        let about = self.guided(c, 0, self.about(c));
-        // On short windows the title bar has room for the footer.
-        let mut left = column![studies, self.guided(c, 0, self.sync_card(c))]
-            .spacing(spacing)
-            .width(Fill);
-        let col_gap = if self.width < 800. { 12 } else { 28 };
-        let head = if self.inline_about() {
-            row![container(head).width(Fill), container(about).width(Fill)]
-                .spacing(col_gap)
-                .align_y(Center)
-        } else {
-            left = left.push(about);
-            head
-        };
-        let right = column![update, links].spacing(spacing).width(Fill);
-        column![head, error, row![left, right].spacing(col_gap)]
-            .spacing(spacing)
-            .max_width(1120)
-    }
-    fn inline_about(&self) -> bool {
-        self.width < 960. || self.height < 660.
+            typography = typography.push(label(self.text_scale.label(), 13, p.muted));
+        }
+        let look = column![
+            title("Giao diện"),
+            entry(
+                "moon",
+                "Nền tối",
+                if self.dark {
+                    "Đang bật"
+                } else {
+                    "Đang tắt"
+                }
+                .into(),
+                Msg::Toggle
+            ),
+            hatch::focusable(
+                p,
+                p.settings_btn(dom, Msg::ToggleDom)
+                    .padding([6, 0])
+                    .width(Fill),
+                Msg::ToggleDom,
+                12.
+            ),
+            row![
+                icon("eye", 21, p.ink),
+                typography,
+                gap(),
+                p.tip(size, "Phím tắt Ctrl + / - / 0")
+            ]
+            .spacing(14)
+            .height(48)
+            .align_y(Center)
+        ];
+        let mut choices = self.study_rows(p);
+        if self.studies.faculty.is_some() && self.guide.step != 1 {
+            choices.push(entry(
+                "file",
+                "Chương trình đào tạo",
+                self.school_status(school::Kind::Curriculum).into(),
+                school::Kind::Curriculum.open(),
+            ));
+        }
+        let studies = self.guided(
+            p,
+            1,
+            column![title("Thông tin học tập"), p.settings_group(choices)],
+        );
+        let more = column![
+            title("Khác"),
+            entry("bell", "Tuỳ chỉnh thông báo", String::new(), alert),
+            entry(
+                "user",
+                "Tài khoản và dữ liệu",
+                String::new(),
+                Msg::Accounts(accounts::Action::Open)
+            ),
+            entry(
+                "shield",
+                "Quyền riêng tư và dữ liệu",
+                String::new(),
+                Msg::Guide(guide::Action::Privacy)
+            ),
+            entry(
+                "plug",
+                "Kết nối AI (MCP)",
+                String::new(),
+                Msg::AiSettings(mcp_settings::Action::Open)
+            ),
+            entry(
+                "forum",
+                "Góp ý và báo lỗi",
+                String::new(),
+                Msg::Feedback(feedback::Action::Open)
+            ),
+            entry(
+                "help",
+                "Hướng dẫn sử dụng",
+                String::new(),
+                Msg::Guide(guide::Action::Help)
+            ),
+            entry(
+                "book",
+                "Xem thử với dữ liệu mẫu",
+                String::new(),
+                Msg::Guide(guide::Action::Demo)
+            ),
+        ];
+        let error = self.error.as_deref().map(|e| self.notice(p, e));
+        let content = column![
+            container(label("Cài đặt", 28, p.ink).font(BOLD)).center_y(42),
+            error,
+            account,
+            reminders,
+            look,
+            studies,
+            self.sync_card(p),
+            self.update_setting(p),
+            more,
+            self.about(p)
+        ]
+        .spacing(12)
+        .width(Fill)
+        .max_width(560);
+        column![content].width(Fill).align_x(Center)
     }
     // Who made the app, and the two things nobody opens often: the source and the uninstaller.
     fn about(&self, p: Colors) -> El<'static> {
@@ -6168,9 +6190,8 @@ impl App {
                 let mut slot = column![
                     row![
                         item,
-                        hatch::focusable(p, p.small_square("more", show.clone()), show, 15.)
+                        container(hatch::row_menu(p, show)).padding(padding::top(8))
                     ]
-                    .align_y(Center)
                     .spacing(4)
                 ];
                 if menu {
@@ -6413,9 +6434,14 @@ impl App {
         let pinned = self.members(notice).iter().any(|m| self.pins.has(m));
         let body = reminders::tidy(body);
         let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
+        let menu = self.notice_menu.as_deref() == Some("reader");
+        let more = Msg::NoticeMenu((!menu).then(|| "reader".into()));
         let header = p.heading(
             column![
-                label(title.to_owned(), 22, p.ink).font(BOLD),
+                row![
+                    label(title.to_owned(), 22, p.ink).font(BOLD).width(Fill),
+                    hatch::focusable(p, p.small_square("more", more.clone()), more, 15.)
+                ],
                 row![
                     icon("bell", 16, p.muted),
                     label(kind, 14, p.muted),
@@ -6449,9 +6475,55 @@ impl App {
             if !card.quote.is_empty() {
                 content = content.push(label(card.quote.trim(), 14, p.ink));
             }
-            if card.sources.len() > 1 {
-                content = content.push(self.reports.view(p, ResultInfo::card(notice, card, true)));
+            if !card.due.is_empty() {
+                let before = if card.before.is_empty() {
+                    String::new()
+                } else {
+                    format!("{} → ", card.before)
+                };
+                let due = NaiveDateTime::parse_from_str(&card.due, "%H:%M %d/%m/%Y")
+                    .ok()
+                    .filter(|d| d.date() == self.now.date())
+                    .map(|d| format!("{} hôm nay", d.format("%H:%M")))
+                    .unwrap_or_else(|| card.due.clone());
+                content = content.push(label(format!("Hạn {before}{due}"), 18, p.ink).font(BOLD));
             }
+            let mut actions = Row::new().spacing(12).align_y(Center);
+            for (action, member, name) in &card.actions {
+                if *action == "edit" {
+                    continue;
+                }
+                let msg = Msg::NoticeDecision(
+                    card.group.clone(),
+                    card.version.clone(),
+                    action,
+                    member.clone(),
+                );
+                let btn = if *action == "confirm" {
+                    p.rounded_btn(
+                        label(name, 15, p.on_blue).font(BOLD),
+                        msg.clone(),
+                        p.blue,
+                        22,
+                    )
+                    .padding([10, 18])
+                } else {
+                    p.text_action(
+                        label(
+                            name,
+                            15,
+                            if *action == "dismiss" {
+                                p.muted
+                            } else {
+                                p.blue
+                            },
+                        ),
+                        msg.clone(),
+                    )
+                };
+                actions = actions.push(hatch::focusable(p, btn, msg, 18.));
+            }
+            content = content.push(actions.wrap().vertical_spacing(6));
             if !card.quote.is_empty()
                 && (card.quote.contains('“')
                     || card
@@ -6461,14 +6533,31 @@ impl App {
             {
                 content = content.push(self.reports.view(p, ResultInfo::card(notice, card, false)));
             }
-            if !card.due.is_empty() {
-                let before = if card.before.is_empty() {
-                    String::new()
-                } else {
-                    format!("{} → ", card.before)
-                };
-                content =
-                    content.push(label(format!("Hạn {before}{}", card.due), 15, p.blue).font(BOLD));
+            for (action, member, name) in &card.actions {
+                if *action == "edit" {
+                    let msg = Msg::NoticeDecision(
+                        card.group.clone(),
+                        card.version.clone(),
+                        action,
+                        member.clone(),
+                    );
+                    content = content.push(
+                        row![
+                            text_input("hh:mm dd/mm/yyyy", &self.notice_due)
+                                .on_input(Msg::NoticeDue)
+                                .padding(8)
+                                .size(14),
+                            hatch::focusable(
+                                p,
+                                p.text_action(label(name, 14, p.blue), msg.clone()),
+                                msg,
+                                10.
+                            )
+                        ]
+                        .spacing(8)
+                        .align_y(Center),
+                    );
+                }
             }
             for (name, url) in &card.sources {
                 if url != link && agenda::browser_url(url).is_some() {
@@ -6478,24 +6567,8 @@ impl App {
                     ));
                 }
             }
-            for (action, member, name) in &card.actions {
-                if *action == "edit" {
-                    content = content.push(
-                        text_input("hh:mm dd/mm/yyyy", &self.notice_due)
-                            .on_input(Msg::NoticeDue)
-                            .padding(8)
-                            .size(14),
-                    );
-                }
-                content = content.push(p.text_action(
-                    label(name.as_str(), 14, p.blue),
-                    Msg::NoticeDecision(
-                        card.group.clone(),
-                        card.version.clone(),
-                        action,
-                        member.clone(),
-                    ),
-                ));
+            if card.sources.len() > 1 {
+                content = content.push(self.reports.view(p, ResultInfo::card(notice, card, true)));
             }
         }
         let body_text = if article.is_empty() {
@@ -6511,8 +6584,6 @@ impl App {
             body.to_string(),
         )
         .public(link);
-        let menu = self.notice_menu.as_deref() == Some("reader");
-        content = content.push(p.square("more", Msg::NoticeMenu((!menu).then(|| "reader".into()))));
         if menu || self.reports.visible(&missed) {
             content = content.push(self.reports.view(p, missed));
         }

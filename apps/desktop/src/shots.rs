@@ -59,6 +59,9 @@ const SCENES: &[&str] = &[
     "settings-dark",
     "mcp",
     "welcome",
+    "welcome-dark",
+    "signin",
+    "signin-dark",
     "faculty",
     "guide",
     "guide-article",
@@ -440,9 +443,10 @@ impl App {
                 send(self, Msg::AiSettings(mcp_settings::Action::Details));
             }
             "welcome" => {
-                send(self, Msg::Guide(guide::Action::Replay));
-                send(self, Msg::Guide(guide::Action::Next));
+                self.studies = Studies::default();
+                self.first_run = welcome::Step::Faculty;
             }
+            "signin" => self.first_run = welcome::Step::Login,
             "guide" | "guide-article" | "guide-keys" => {
                 send(self, Msg::Guide(guide::Action::Help));
                 if name != "guide" {

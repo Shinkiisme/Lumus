@@ -187,16 +187,14 @@ Xem thêm [Đã xong](docs/android-done.png), [Thông báo](docs/android-inbox.p
 
 ## Bắt đầu
 
-Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. Lumus sẽ tô sáng từng vùng cần thao tác. Bạn có thể **Thử dữ liệu mẫu** trước khi đăng nhập hoặc **Bỏ qua hướng dẫn**. Để làm lại, mở **Cài đặt → Hướng dẫn sử dụng → Hướng dẫn từng bước**. Nút **Xem lại giới thiệu** chỉ phát lại hai màn đầu.
+Trên máy tính, chọn **Xem thử trước** để xem lịch và deadline mẫu mà không cần đăng nhập. Trong **Cài đặt → Hướng dẫn sử dụng**, bạn có thể xem hướng dẫn từng bước.
 
-<p align="center"><img src="docs/welcome.png" width="720" alt="Màn giới thiệu với ví dụ thông tin học tập và nút Bắt đầu thiết lập"></p>
-
-1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
-2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường (hỗ trợ cả Google / Microsoft SSO). Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở** — trên máy tính Lumus tự quay lại phía trước, lọc các môn đang học và đồng bộ song song kèm trạng thái từng trang. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
+1. **Chọn khoa.** Chọn khoa ngay khi mở Lumus lần đầu. Khoa Công nghệ Thông tin chọn thêm **chương trình học**. Để đổi sau này, mở **Cài đặt → Khoa**.
+2. **Kết nối Courses.** Bấm **Đăng nhập Courses** hoặc chọn **Để sau** rồi kết nối trong **Cài đặt → Courses**. Trình duyệt mở trang đăng nhập của trường (hỗ trợ cả Google / Microsoft SSO). Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở** — trên máy tính Lumus tự quay lại phía trước, lọc các môn đang học và đồng bộ song song kèm trạng thái từng trang. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
 3. **Lấy thời khoá biểu (tuỳ chọn).** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Bạn có thể bỏ qua bước này và vẫn xem lịch thi công khai. Với CTĐA khoa CNTT, kiểm tra học kỳ rồi bấm **Lấy lịch**. Lumus chọn sẵn kỳ theo ngày trên PDF của chương trình nếu có. Nếu thiếu PDF đúng kỳ, nhập ngày học theo thông báo của khoa. Phòng chưa khớp sẽ để trống.
 4. **Đồng bộ Google Calendar nếu muốn.** Chọn ít nhất một mục rồi bấm **Kết nối**, hoặc chọn **Để sau**.
-5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch thi** để xem ca thi và kế hoạch năm học.
-6. **Chọn cách nhắc.** Bấm biểu tượng chuông rồi **Tuỳ chỉnh** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
+5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch** để xem buổi học và ca thi.
+6. **Chọn cách nhắc.** Khi có deadline đầu tiên, chọn **Bật nhắc** hoặc **Để sau**. Mở **Cài đặt → Nhắc nhở** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
 
 Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại. Tra cứu từng tính năng trong **Cài đặt → Hướng dẫn sử dụng**.
 

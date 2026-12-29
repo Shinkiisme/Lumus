@@ -742,7 +742,7 @@ pub(super) struct State {
     #[cfg(not(lumus_mobile))]
     menu: bool,
     #[cfg(not(lumus_mobile))]
-    filters: bool,
+    pub(super) filters: bool,
     pub(super) posts: Vec<Post>,
     shown_limit: usize,
     #[cfg(not(lumus_mobile))]
@@ -1069,7 +1069,8 @@ impl App {
             }
             Action::Filters => {
                 state.filters = !state.filters;
-                return Task::none();
+                state.selection = None;
+                return top();
             }
             Action::Refresh => {
                 if state.loading || self.preview {
@@ -1957,13 +1958,6 @@ impl App {
                 .width(Fill)
                 .spacing(0),
             );
-        }
-        if !posts.is_empty() {
-            let filters = Msg::News(Action::Filters);
-            list = list.push(p.tip(
-                hatch::focusable(p, p.square("more", filters.clone()), filters, 20.),
-                "Lọc tin và làm mới",
-            ));
         }
         let at_end_of_loaded = shown == total;
         if !state.saved_only && shown > 0 {
