@@ -134,7 +134,7 @@ function lumusWindow() {
     dom.style.left = (onLine ? 37 : view === "news" || view === "subjects" ? 71.9 : 73.6) + "%";
     dom.style.top = onLine ? "calc(24.1% - 4.32cqw)" : "calc(5.2% - 2.35cqw)";
   }
-  const files = name => [`/assets/app/${name}-dark.webp`, `/assets/app/${name}.webp`];
+  const files = name => [`/assets/app/${name}-dark.webp?v=16`, `/assets/app/${name}.webp?v=16`];
   function paint(picture, name) {
     const [dark, light] = files(name);
     picture.querySelector("source").srcset = dark;

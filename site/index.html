@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://lumus-app.vercel.app/">
 <meta property="og:title" content="Lumus cho sinh viên HCMUS">
 <meta property="og:description" content="Hôm nay học phòng nào, tối nay nộp gì? Xem lịch học và hạn nộp ngay trên máy của bạn.">
-<meta property="og:image" content="https://lumus-app.vercel.app/assets/app/share.png">
+<meta property="og:image" content="https://lumus-app.vercel.app/assets/app/share.png?v=16">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lumus-app.vercel.app/">
@@ -18,7 +18,7 @@
 <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/LumusSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/LumusSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/app/win-today.webp" as="image" type="image/webp" media="(min-width: 681px) and (prefers-color-scheme: light)">
+<link rel="preload" href="/assets/app/win-today.webp?v=16" as="image" type="image/webp" media="(min-width: 681px) and (prefers-color-scheme: light)">
 <link rel="stylesheet" href="/styles.css">
 <script>document.documentElement.className = "js";</script>
 <script src="/app.js" defer></script>
@@ -62,8 +62,8 @@
       </div>
     </div>
     <div class="app" id="app" data-view="home">
-      <div class="desk-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/win-today-dark.webp"><img src="/assets/app/win-today.webp" width="1920" height="1050" alt="Màn Hôm nay của Lumus: Kỹ năng mềm ở E202 còn 20 phút, Cơ sở dữ liệu ở C23, hai bài cần nộp hôm nay" fetchpriority="high"></picture></div>
-      <div class="phone-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp"><img src="/assets/app/android-today.webp" width="824" height="1849" alt="Màn Hôm nay của Lumus trên Android"></picture></div>
+      <div class="desk-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/win-today-dark.webp?v=16"><img src="/assets/app/win-today.webp?v=16" width="1920" height="1050" alt="Màn Hôm nay của Lumus: Kỹ năng mềm ở E202 còn 20 phút, Cơ sở dữ liệu ở C23, hai bài cần nộp hôm nay" fetchpriority="high"></picture></div>
+      <div class="phone-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp?v=16"><img src="/assets/app/android-today.webp?v=16" width="824" height="1849" alt="Màn Hôm nay của Lumus trên Android"></picture></div>
       <div class="spots" role="group" aria-label="Bấm để xem từng màn hình" hidden>
         <button type="button" class="tab" data-view="home" aria-pressed="true" aria-label="Hôm nay"></button>
         <button type="button" class="tab" data-view="deadline" aria-pressed="false" aria-label="Deadline"></button>
@@ -159,9 +159,9 @@
       <p><a class="button" href="https://github.com/Shinkiisme/Lumus/releases/download/android-v0.10.0/lumus-android-0.10.0-arm64-v8a.apk"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Tải cho Android</a></p>
     </div>
     <div class="phones">
-      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp"><img loading="lazy" src="/assets/app/android-today.webp" width="824" height="1849" alt="Hôm nay trên Android: Kỹ năng mềm ở E202 còn 20 phút"></picture>
-      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-week-dark.webp"><img loading="lazy" src="/assets/app/android-week.webp" width="824" height="1849" alt="Lịch tuần trên Android với các buổi học trong ngày"></picture>
-      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-deadline-dark.webp"><img loading="lazy" src="/assets/app/android-deadline.webp" width="824" height="1849" alt="Deadline trên Android, bài gần nhất nằm trên cùng"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp?v=16"><img loading="lazy" src="/assets/app/android-today.webp?v=16" width="824" height="1849" alt="Hôm nay trên Android: Kỹ năng mềm ở E202 còn 20 phút"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-week-dark.webp?v=16"><img loading="lazy" src="/assets/app/android-week.webp?v=16" width="824" height="1849" alt="Lịch tuần trên Android với các buổi học trong ngày"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-deadline-dark.webp?v=16"><img loading="lazy" src="/assets/app/android-deadline.webp?v=16" width="824" height="1849" alt="Deadline trên Android, bài gần nhất nằm trên cùng"></picture>
     </div>
   </section>
 
@@ -174,24 +174,24 @@
   </section>
 
   <section class="wrap" id="demo" aria-labelledby="h-film">
-    <h2 id="h-film">Lumus trong một phút rưỡi</h2>
+    <h2 id="h-film">Lumus trong một phút</h2>
     <div class="player">
       <button type="button" class="button" hidden>Phát video</button>
-      <video controls playsinline preload="none" width="1920" height="1080" aria-labelledby="h-film" poster="/assets/app/demo.webp" src="/assets/lumus.mp4">
-        <track kind="captions" src="/assets/lumus.vi.vtt" srclang="vi" label="Tiếng Việt" default>
-        <a href="/assets/lumus.mp4">Tải video</a>
+      <video controls playsinline preload="none" width="1920" height="1080" aria-labelledby="h-film" poster="/assets/app/demo.webp?v=16" src="/assets/lumus.mp4?v=16">
+        <track kind="captions" src="/assets/lumus.vi.vtt?v=16" srclang="vi" label="Tiếng Việt">
+        <a href="/assets/lumus.mp4?v=16">Tải video</a>
       </video>
     </div>
     <nav class="chapters" aria-label="Chọn đoạn video" hidden>
       <!-- Chapter starts from film/chapters.json. -->
-      <button type="button" data-at="0"><time>00:00</time><span>Đổi phòng học và xác nhận lịch học bù</span></button>
-        <button type="button" data-at="20.84"><time>00:20</time><span>Xem tài liệu mới và thêm hạn từ bài đăng</span></button>
-        <button type="button" data-at="27.82"><time>00:27</time><span>Đặt lời nhắc từ tin trường</span></button>
-        <button type="button" data-at="35.82"><time>00:35</time><span>Quét thông báo từ ảnh</span></button>
-        <button type="button" data-at="43.82"><time>00:43</time><span>Kiểm tra tệp và nộp bài trên Courses</span></button>
-        <button type="button" data-at="61.2"><time>01:01</time><span>Xem lịch thi trong tuần</span></button>
-        <button type="button" data-at="68.13"><time>01:08</time><span>Hỏi Lumus về lịch học và học phí</span></button>
-        <button type="button" data-at="80.94"><time>01:20</time><span>Nhận thông báo nhắc hạn trên điện thoại</span></button>
+      <button type="button" data-at="0"><time>00:00</time><span>Lịch học hôm nay</span></button>
+      <button type="button" data-at="7.8"><time>00:07</time><span>Đổi phòng và học bù</span></button>
+      <button type="button" data-at="13.2"><time>00:13</time><span>Tài liệu và hạn nộp</span></button>
+      <button type="button" data-at="19.52"><time>00:19</time><span>Nhắc lịch từ tin trường</span></button>
+      <button type="button" data-at="23.32"><time>00:23</time><span>Quét ảnh thông báo</span></button>
+      <button type="button" data-at="26.8"><time>00:26</time><span>Kiểm tra và nộp bài</span></button>
+      <button type="button" data-at="37.2"><time>00:37</time><span>Lịch thi trong tuần</span></button>
+      <button type="button" data-at="42"><time>00:42</time><span>Hỏi Lumus và nhận lời nhắc</span></button>
     </nav>
   </section>
 

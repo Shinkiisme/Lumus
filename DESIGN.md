@@ -60,7 +60,7 @@ Use blue for actions, selected items and the time line. Courses carry their own 
 - Lumus đọc giúp bạn puts the sentence from the post above what it did: a changed room with Hoàn tác, a make-up lesson that waits for Thêm vào lịch, a typed notice beside its Quét result, and a live review panel where adding the missing PDF changes the check line. Say once that this reading runs on the student’s own machine.
 - Tin trường sits on a soft grey band as one live card: a short list beside the open post, where Nhắc tôi adds a reminder row.
 - Hỏi Lumus is one narrow column of answers the app really gave. The follow-up appears after the first news question. Without JavaScript all three answers are shown.
-- Let visitors start the film or jump to a chapter. Keep its 16:9 area reserved, with native playback controls and a Vietnamese caption track. Avoid autoplay. Chapter times have their own column so wrapped titles align. On phones the chapters sit below the film.
+- Let visitors start the film or jump to a chapter. Keep its 16:9 area reserved, with native playback controls and a Vietnamese caption track. Avoid autoplay. Chapter times have their own column so wrapped titles align. On a laptop the film and its chapters fit one screen side by side. On narrow screens the chapters sit below the film. A file under /assets is cached for a week, so raise its ?v= number when its content changes.
 - End with a short privacy explanation, questions, installation instructions and Đóm asleep on the same line. Put warnings beside the relevant download. A visitor on iPhone can go straight to the instructions for Google Calendar.
 
 ## Reading and maintenance

@@ -166,12 +166,20 @@ section{padding-block:clamp(48px,5.2vw,76px)}
 .player{position:relative;margin-top:clamp(28px,3vw,44px)}
 .player video{width:100%;aspect-ratio:16/9;border-radius:24px;border:1px solid var(--rule);background:var(--soft)}
 .player>button{position:absolute;left:28px;bottom:28px;z-index:1;box-shadow:0 8px 30px -8px #12192655}
-.chapters{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 16px;margin-top:20px}
+.chapters{display:grid;grid-template-columns:repeat(4,1fr);align-items:start;gap:4px 16px;margin-top:20px}
 .chapters button{display:block;padding:12px 14px;border-radius:14px;font-size:16px;line-height:1.4;color:var(--muted)}
 .chapters time{display:block;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
 .chapters button:hover{color:var(--ink);background:var(--soft)}
 .chapters button[aria-current=true]{color:var(--blue);background:var(--tint)}
 .chapters button[aria-current=true] time{color:inherit}
+/* Film and chapters fit one laptop screen side by side. */
+@media (min-width:1101px){
+  #demo{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:32px}
+  #demo h2{grid-column:1/-1}
+  .chapters{grid-template-columns:1fr;align-content:space-between;gap:0;margin-top:clamp(28px,3vw,44px)}
+  .chapters button{display:flex;gap:16px}
+  .chapters time{flex:0 0 48px}
+}
 
 /* Downloads and questions share one grid */
 .split{display:grid;grid-template-columns:4fr 7fr;gap:28px clamp(32px,5vw,80px);align-items:start}
