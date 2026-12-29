@@ -112,7 +112,13 @@ internal fun WeekTimetableGrid(
             val details = listOfNotNull(until.ifBlank { null }, campus?.takeIf { twoCampuses }, lesson?.note?.ifBlank { null }).joinToString(", ")
             CourseBlock(subjectIndex(palette, title), kind, 16.dp, if (narrow) Hatch(.6f, .66f) else Hatch(.47f, .74f),
                 place, { open(event) }) {
-                Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) 10.dp else 17.dp, vertical = if (compact) 7.dp else 11.dp),
+                // Too short for two lines: the name first, the room after it.
+                if (h < 72.dp * scale) Row(Modifier.fillMaxSize().padding(horizontal = if (narrow) 10.dp else 17.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Text(wide(name, -.024f), Modifier.weight(1f), style = lumusStyle(16f, 1.24f, -.024f, FontWeight.SemiBold),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (room.isNotEmpty()) Text(room, style = lumusStyle(16f, 1.2f, -.02f, FontWeight.SemiBold), maxLines = 1)
+                } else Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) 10.dp else 17.dp, vertical = if (compact) 7.dp else 11.dp),
                     verticalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text(wide(name, -.024f), style = lumusStyle(17.5f, 1.24f, -.024f, FontWeight.SemiBold),

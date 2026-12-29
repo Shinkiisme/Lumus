@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -713,6 +714,10 @@ fun Article(post: NewsPost, ui: UiState, modifier: Modifier, model: LumusModel, 
     val today = dayOf(now())
     val hints = post.hints(ui.sample, today)
     val date = post.reminderDate(ui, today, hints)
+    // On a low screen the button scrolls with the text instead of holding a third of it.
+    val low = LocalConfiguration.current.screenHeightDp < 480
+    @Composable fun original() = Pill("Mở bài gốc", { if (!ui.sample) openLink(context, post.link) else model.notify("Tin mẫu không có bài gốc.") },
+        Modifier.padding(horizontal = Edge, vertical = 8.dp).fillMaxWidth())
     Column(modifier.page()) {
         FadingColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
             Column(Modifier.padding(horizontal = Edge)) {
@@ -749,9 +754,9 @@ fun Article(post: NewsPost, ui: UiState, modifier: Modifier, model: LumusModel, 
                 }
                 else Muted("Mở bài gốc để đọc nội dung.")
             }
+            if (low) original()
         }
-        Pill("Mở bài gốc", { if (!ui.sample) openLink(context, post.link) else model.notify("Tin mẫu không có bài gốc.") },
-            Modifier.padding(horizontal = Edge, vertical = 8.dp).fillMaxWidth())
+        if (!low) original()
     }
 }
 

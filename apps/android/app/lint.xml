@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- UniFFI's generated bindings check for the newer Java classes at run time, which lint cannot see. -->
+    <issue id="NewApi">
+        <ignore regexp="build/generated/rust/kotlin" />
+    </issue>
+</lint>
