@@ -133,6 +133,10 @@ impl ChatTurn {
         )
     }
 }
+// A text button's padding is only for its hover shape; its words stay in line with the rest.
+fn flush<'a>(content: impl Into<El<'a>>) -> El<'a> {
+    container(content).padding(padding::left(-10.)).into()
+}
 fn chat_end() -> Task<Msg> {
     widget::operation::snap_to("lumus-chat", widget::operation::RelativeOffset::END)
 }
@@ -1269,7 +1273,7 @@ impl App {
                             };
                             let title = label(title, 14, p.ink);
                             reply = if let Some(target) = &a.source {
-                                reply.push(p.text_action(title, target.clone()))
+                                reply.push(flush(p.text_action(title, target.clone())))
                             } else {
                                 reply.push(title)
                             };
@@ -1293,10 +1297,10 @@ impl App {
                                 && st.question.is_empty()
                                 && st.sending.is_none()
                             {
-                                reply = reply.push(p.text_action(
+                                reply = reply.push(flush(p.text_action(
                                     label("Sửa câu hỏi", 13, p.blue),
                                     msg(Action::Revise(i)),
-                                ));
+                                )));
                             }
                             if turn.vote == Some(false) || self.reports.visible(&turn.report()) {
                                 reply = reply.push(self.reports.view(p, turn.report()));
@@ -1311,24 +1315,21 @@ impl App {
                                     p.muted,
                                 ));
                             } else {
-                                reply = reply.push(
-                                    row![
+                                reply = reply.push(flush(row![
+                                    p.text_action(
+                                        label("Đúng", 13, p.blue),
+                                        msg(Action::Vote(i, true))
+                                    ),
+                                    hatch::focusable(
+                                        p,
                                         p.text_action(
-                                            label("Đúng", 13, p.blue),
-                                            msg(Action::Vote(i, true))
+                                            label("Chưa đúng", 13, p.muted),
+                                            msg(Action::Vote(i, false))
                                         ),
-                                        hatch::focusable(
-                                            p,
-                                            p.text_action(
-                                                label("Chưa đúng", 13, p.muted),
-                                                msg(Action::Vote(i, false))
-                                            ),
-                                            msg(Action::Vote(i, false)),
-                                            8.
-                                        ),
-                                    ]
-                                    .spacing(14),
-                                );
+                                        msg(Action::Vote(i, false)),
+                                        8.
+                                    ),
+                                ]));
                             }
                         }
                         messages = messages.push(user(&turn.question)).push(
@@ -1433,6 +1434,10 @@ impl App {
                     )
                     .font(BOLD),
                     gap(),
+                    reviewing.then(|| p.text_action(
+                        label("Sửa nội dung", 14, p.blue),
+                        msg(Action::Mode(Mode::Scan)),
+                    )),
                     empty.then(|| p
                         .text_action(
                             row![icon("scan", 16, p.blue), label("Chọn ảnh", 14, p.blue)]
@@ -1447,10 +1452,6 @@ impl App {
                 .spacing(7);
                 let mut body = Column::new().spacing(10);
                 if reviewing {
-                    body = body.push(p.text_action(
-                        label("Sửa nội dung quét", 14, p.blue),
-                        msg(Action::Mode(Mode::Scan)),
-                    ));
                     if let Some(rows) = self.insight_rows(p, true) {
                         body = body.push(rows);
                     } else {
@@ -1624,11 +1625,18 @@ impl App {
                 if scan { "quét" } else { "đề xuất" },
                 format!("{heading}\n{}\n{}", s.course, f.quote),
             );
+            let when = match (day.is_empty(), f.time.is_empty()) {
+                (true, true) => "chưa rõ ngày".to_owned(),
+                (true, false) => format!("{}, chưa rõ ngày", f.time),
+                (false, true) => day,
+                (false, false) => format!("{}, {day}", f.time),
+            };
             let mut card = column![
-                label(heading, 13, p.ink).font(BOLD),
-                label(f.quote.clone(), 14, p.ink)
+                label(what, 14, p.muted),
+                label(when, 18, p.ink).font(BOLD),
+                label(f.quote.clone(), 15, p.ink)
             ]
-            .spacing(5);
+            .spacing(6);
             if !s.course.is_empty() {
                 card = card.push(label(s.course.clone(), 13, p.muted));
             }
@@ -1646,10 +1654,10 @@ impl App {
                 ));
             }
             if scan && f.kind == "requirement" {
-                card = card.push(p.text_action(
+                card = card.push(flush(p.text_action(
                     label("Gắn vào bài…", 14, p.blue),
                     msg(Action::Link(Box::new(f.clone()))),
-                ));
+                )));
                 if st.linking.as_ref() == Some(f) {
                     let mut found = false;
                     for item in self.items.iter().filter(|i| {
@@ -1673,28 +1681,36 @@ impl App {
                 }
             }
             if scan && matches!(f.kind.as_str(), "off" | "room" | "makeup" | "online") {
-                card = card.push(p.text_action(
+                card = card.push(flush(p.text_action(
                     label("Đề xuất đổi lịch", 14, p.blue),
                     msg(Action::Schedule(Box::new(f.clone()))),
-                ));
+                )));
             }
-            card = card.push(
-                row![
-                    (f.kind != "requirement").then(|| p.text_action(
-                        label("Thêm việc", 14, p.blue),
-                        msg(Action::Draft(Box::new(s.clone())))
-                    )),
-                    s.source
-                        .clone()
-                        .map(|m| p.text_action(label("Xem nguồn", 14, p.blue), m)),
-                    p.text_action(
-                        label("Bỏ qua", 14, p.muted),
-                        msg(Action::Ignore(Box::new(s.clone())))
+            let adds = f.kind != "requirement";
+            let actions = row![
+                adds.then(|| p
+                    .rounded_btn(
+                        label("Thêm việc", 14, p.on_blue).font(BOLD),
+                        msg(Action::Draft(Box::new(s.clone()))),
+                        p.blue,
+                        18
                     )
-                ]
-                .spacing(6)
-                .wrap(),
-            );
+                    .padding([8, 16])),
+                s.source
+                    .clone()
+                    .map(|m| p.text_action(label("Xem nguồn", 14, p.blue), m)),
+                p.text_action(
+                    label("Bỏ qua", 14, p.muted),
+                    msg(Action::Ignore(Box::new(s.clone())))
+                )
+            ]
+            .align_y(Center)
+            .spacing(6);
+            card = card.push(space().height(2)).push(if adds {
+                actions.wrap().into()
+            } else {
+                flush(actions.wrap())
+            });
             if !scan || count > 1 {
                 panel_content = panel_content.push(line(p.line));
             }

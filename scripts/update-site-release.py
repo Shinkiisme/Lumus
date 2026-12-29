@@ -18,7 +18,7 @@ ANDROID_TAG_RE = re.compile(
     r"(https://github\.com/Shinkiisme/Lumus/releases/tag/android-v)(\d+\.\d+\.\d+)"
 )
 ANDROID_BADGE_RE = re.compile(
-    r'(Android 8\.0 trở lên · APK arm64 · <a href="https://github\.com/Shinkiisme/Lumus/releases/tag/android-v\d+\.\d+\.\d+">)v(\d+\.\d+\.\d+)(</a>)'
+    r'(Android 8\.0 trở lên, APK arm64, <a href="https://github\.com/Shinkiisme/Lumus/releases/tag/android-v\d+\.\d+\.\d+">)v(\d+\.\d+\.\d+)(</a>)'
 )
 DOC_ANDROID_APK_RE = re.compile(
     r"(lumus-android-)(\d+\.\d+\.\d+)(-(?:arm64-v8a|x86_64)\.apk)"

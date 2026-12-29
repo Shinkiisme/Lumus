@@ -537,7 +537,7 @@ pub(crate) fn source_note(text: &str, kind: &str, count: usize, note: String) ->
         return note;
     }
     let reason = match kind {
-        "news" => "Tin trường · Tiêu đề và nội dung đã tải",
+        "news" => "Tìm trong tiêu đề và nội dung đã tải",
         "open" | "group" | "draft" | "personal" => match query::due_reason(&t) {
             Some(reason) => reason,
             None => return note,
