@@ -665,7 +665,14 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                 Box(Modifier.padding(top = 16.dp)) { ArticleText(content, n.anchors) }
             }
         }
-        if (source) item("source") {
+        if (n.kind == "Tài liệu mới") item("course") {
+            LButton(
+                "Mở môn học",
+                { model.openCourse(n.link) { openLink(context, it) } },
+                Modifier.fillMaxWidth().padding(top = 24.dp),
+                kind = Kind.Primary,
+            )
+        } else if (source) item("source") {
             LButton(
                 if (n.link.startsWith("https://classroom.google.com/")) "Mở trên Classroom" else "Mở nguồn",
                 { openLink(context, n.link) },

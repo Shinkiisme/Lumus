@@ -897,7 +897,7 @@ pub(super) fn normalize_section(s: &str) -> String {
         .join(" ")
 }
 
-fn normalize_doc_name(name: &str) -> String {
+pub(super) fn normalize_doc_name(name: &str) -> String {
     normalize(name)
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -964,6 +964,8 @@ pub(super) struct GroupDoc {
     pub section: String,
     pub source_tag: String,
     pub is_local: bool,
+    // New since the course was last opened; true for a replaced file.
+    pub mark: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -972,6 +974,7 @@ pub(super) struct GroupLink {
     pub name: String,
     pub url: String,
     pub source_tag: String,
+    pub mark: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -1082,6 +1085,7 @@ pub(super) fn merge_detail(
                     section,
                     source_tag: tag.clone(),
                     is_local,
+                    mark: d.marks.get(&doc.item).copied(),
                 });
             }
         }
@@ -1094,6 +1098,7 @@ pub(super) fn merge_detail(
                     section,
                     source_tag: tag.clone(),
                     is_local: true,
+                    mark: None,
                 });
             }
         }
@@ -1117,6 +1122,7 @@ pub(super) fn merge_detail(
                         name: l.name.clone(),
                         url: l.url.clone(),
                         source_tag: tag.clone(),
+                        mark: d.marks.get(&l.item).copied(),
                     });
                 }
             }
@@ -1132,8 +1138,9 @@ pub(super) fn merge_detail(
             .position(|k| k == &norm)
             .unwrap_or(section_order.len())
     };
-    docs.sort_by_key(|d| order_index(&d.section));
-    links.sort_by_key(|l| order_index(&l.section));
+    // Within a section what is new comes first.
+    docs.sort_by_key(|d| (order_index(&d.section), d.mark.is_none()));
+    links.sort_by_key(|l| (order_index(&l.section), l.mark.is_none()));
 
     let multi_classroom = group.classroom.len() >= 2;
     let mut classroom_work = Vec::new();
@@ -1236,6 +1243,7 @@ mod tests {
             bytes,
             key: [key; 32],
             url: url.into(),
+            item: String::new(),
         }
     }
 
@@ -1497,11 +1505,13 @@ mod tests {
             section: "Tuần 1".into(),
             name: "Drive".into(),
             url: "https://drive.google.com/file/d/abc/view?usp=sharing".into(),
+            item: String::new(),
         };
         let link_th = Link {
             section: "Tuần 1".into(),
             name: "Drive duplicate".into(),
             url: "https://drive.google.com/file/d/abc/view/?utm_source=x#top".into(),
+            item: String::new(),
         };
 
         let raw_contents = vec![

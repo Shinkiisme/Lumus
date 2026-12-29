@@ -1,6 +1,8 @@
 // Moodle enrolments are a single index. Only opening a course fetches its contents.
 #[path = "subjects/merge.rs"]
 pub(crate) mod merge;
+#[path = "subjects/updates.rs"]
+pub(crate) mod updates;
 
 use super::*;
 #[cfg(not(lumus_mobile))]
@@ -154,6 +156,9 @@ impl Subject {
         root(self.site, self.owner).join(self.course.id.to_string())
     }
 }
+fn course_page(site: Site, id: u64) -> String {
+    format!("{}/course/view.php?id={id}", site.url)
+}
 fn fingerprint(s: &str) -> [u8; 32] {
     Sha256::digest(s.as_bytes()).into()
 }
@@ -204,13 +209,17 @@ struct Doc {
     key: [u8; 32],
     #[serde(skip)]
     url: String,
+    // Module id and file path: the same file keeps it when Courses serves a new revision.
+    #[serde(skip)]
+    item: String,
 }
-// A link in a course page that leads to a document kept elsewhere, such as a Drive file.
+// A link in a course page: a URL module, an anchor in its text, or a page to read on Courses.
 #[derive(Debug, Clone)]
 struct Link {
     section: String,
     name: String,
     url: String,
+    item: String,
 }
 impl Doc {
     fn dir(&self, s: &Subject) -> PathBuf {
@@ -371,6 +380,8 @@ pub(super) struct Detail {
     docs: Vec<Doc>,
     links: Vec<Link>,
     errors: Vec<String>,
+    // Items new since the student last opened the course; true for a replaced one.
+    marks: std::collections::BTreeMap<String, bool>,
 }
 fn email(s: &str) -> bool {
     s.split_once('@')
@@ -435,14 +446,27 @@ fn file_url(site: Site, raw: &str) -> Result<Url> {
     url.set_fragment(None);
     Ok(url)
 }
+// Courses marks what this student may not open.
+fn visible(rows: &Value) -> impl Iterator<Item = &Value> {
+    rows.as_array()
+        .into_iter()
+        .flatten()
+        .filter(|v| v["uservisible"] != false)
+}
+fn section_title(section: &Value) -> &str {
+    section["name"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Tài liệu chung")
+}
 fn documents(site: Site, data: &Value) -> Result<Vec<Doc>> {
     let mut docs = vec![];
-    let Some(sections) = data.as_array() else {
+    if !data.is_array() {
         crate::check(data)?;
         return Err(READ);
-    };
-    for section in sections {
-        for module in section["modules"].as_array().into_iter().flatten() {
+    }
+    for section in visible(data) {
+        for module in visible(&section["modules"]) {
             for file in module["contents"].as_array().into_iter().flatten() {
                 if file["type"] != "file" {
                     continue;
@@ -465,76 +489,97 @@ fn documents(site: Site, data: &Value) -> Result<Vec<Doc>> {
                 if docs.iter().any(|d: &Doc| d.key == key) {
                     continue;
                 }
-                let title = section["name"]
-                    .as_str()
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or("Tài liệu chung");
+                let path = file["filepath"].as_str().unwrap_or("/");
                 docs.push(Doc {
-                    section: title.into(),
+                    section: section_title(section).into(),
                     name: name.into(),
                     bytes,
                     key,
                     url: url.into(),
+                    item: format!("{}{path}{name}", module["id"]),
                 });
             }
         }
     }
     Ok(docs)
 }
-fn leads_to_document(url: &Url) -> bool {
-    const HOSTS: [&str; 6] = [
-        "docs.google.com",
-        "drive.google.com",
-        "1drv.ms",
-        "onedrive.live.com",
-        "sharepoint.com",
-        "dropbox.com",
-    ];
-    const EXTENSIONS: [&str; 9] = [
-        "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "zip", "rar",
-    ];
-    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() {
-        return false;
-    }
-    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-    HOSTS
-        .iter()
-        .any(|h| host == *h || host.ends_with(&format!(".{h}")))
-        || url
-            .path()
-            .rsplit_once('.')
-            .is_some_and(|(_, e)| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+fn web_link(raw: &str) -> Option<Url> {
+    Url::parse(raw).ok().filter(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
 }
-fn links(data: &Value) -> Vec<Link> {
+// Links written in a section summary or a module description, except those back into this Courses.
+fn anchors(site: Site, html: &Value) -> Vec<(String, Url)> {
+    let own = web_link(site.url);
+    let own = own.as_ref().and_then(Url::host_str);
+    reminders::html_article(html.as_str().unwrap_or_default(), site.url)
+        .parts()
+        .into_iter()
+        .filter_map(|(text, url)| {
+            let url = web_link(&url?).filter(|u| u.host_str() != own)?;
+            let name = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let name = if name.is_empty() || name == "[Ảnh]" {
+                url.to_string()
+            } else {
+                name
+            };
+            Some((name, url))
+        })
+        .collect()
+}
+fn links(site: Site, data: &Value) -> Vec<Link> {
     let mut links: Vec<Link> = vec![];
-    for section in data.as_array().into_iter().flatten() {
-        for module in section["modules"].as_array().into_iter().flatten() {
+    for section in visible(data) {
+        let title = section_title(section);
+        let mut add = |item: String, name: &str, url: Url| {
+            if links.iter().all(|l| l.url != url.as_str()) {
+                links.push(Link {
+                    section: title.into(),
+                    name: name.into(),
+                    url: url.into(),
+                    item,
+                });
+            }
+        };
+        for (name, url) in anchors(site, &section["summary"]) {
+            add(format!("s{}:{url}", section["id"]), &name, url);
+        }
+        for module in visible(&section["modules"]) {
+            let id = &module["id"];
+            let named = |other: &Value| {
+                [&module["name"], other]
+                    .into_iter()
+                    .find_map(|n| n.as_str().map(str::trim).filter(|n| !n.is_empty()))
+                    .map(str::to_owned)
+            };
+            let kind = module["modname"].as_str().unwrap_or_default();
+            // A page or a book is read on Courses itself.
+            if matches!(kind, "page" | "book")
+                && let Some(url) = module["url"].as_str().and_then(web_link)
+            {
+                let name = named(&Value::Null).unwrap_or_else(|| url.to_string());
+                add(format!("{id}:url"), &name, url);
+            }
             for item in module["contents"].as_array().into_iter().flatten() {
-                let Some(url) = item["type"]
-                    .as_str()
-                    .filter(|t| *t == "url")
-                    .and_then(|_| item["fileurl"].as_str())
-                    .and_then(|raw| Url::parse(raw).ok())
-                    .filter(leads_to_document)
+                let Some(url) = (item["type"] == "url")
+                    .then(|| item["fileurl"].as_str().and_then(web_link))
+                    .flatten()
                 else {
                     continue;
                 };
-                if links.iter().any(|l| l.url == url.as_str()) {
-                    continue;
-                }
-                let name = [&module["name"], &item["filename"]]
-                    .into_iter()
-                    .find_map(|n| n.as_str().map(str::trim).filter(|n| !n.is_empty()))
-                    .unwrap_or(url.as_str());
-                links.push(Link {
-                    section: section["name"]
-                        .as_str()
-                        .filter(|s| !s.trim().is_empty())
-                        .unwrap_or("Tài liệu chung")
-                        .into(),
-                    name: name.into(),
-                    url: url.into(),
-                });
+                let name = named(&item["filename"]).unwrap_or_else(|| url.to_string());
+                // A URL module holds one link, so pointing it elsewhere is an update.
+                let key = if kind == "url" {
+                    format!("{id}:url")
+                } else {
+                    format!("{id}:{url}")
+                };
+                add(key, &name, url);
+            }
+            for (name, url) in anchors(site, &module["description"]) {
+                add(format!("{id}:{url}"), &name, url);
             }
         }
     }
@@ -573,7 +618,7 @@ fn detail(s: &Subject, contacts: bool) -> Result<Detail> {
             "core_course_get_contents",
             &[("courseid", &s.course.id.to_string())],
         )
-        .and_then(|v| Ok((documents(s.site, &v)?, links(&v))))
+        .and_then(|v| Ok((documents(s.site, &v)?, links(s.site, &v))))
         {
             Ok((docs, links)) => {
                 detail.docs = docs;
@@ -732,6 +777,9 @@ pub(super) enum Action {
     Select(String),
     AskEnd(bool),
     ConfirmEnd,
+    // The course page a notice names.
+    #[cfg(not(lumus_mobile))]
+    OpenCourse(String),
     MergePicker(bool),
     MergeWith(String),
     SplitSource(String),
@@ -788,6 +836,11 @@ pub(super) struct State {
     merge_picker: bool,
     raw_details: Vec<(Subject, Detail)>,
     raw_contacts: Vec<(Subject, Detail)>,
+    #[cfg(not(lumus_mobile))]
+    unseen: updates::Unseen,
+    // A course to open as soon as the list is there.
+    #[cfg(not(lumus_mobile))]
+    wanted: Option<String>,
     transfer: Option<(Saved, u64)>,
     contacts_loading: bool,
     confirm: Option<(usize, bool)>,
@@ -868,6 +921,10 @@ impl State {
         self.ask_end = false;
         self.merge_picker = false;
         active
+    }
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn refresh_unseen(&mut self) {
+        self.unseen = updates::Unseen::load(&platform::data_dir(), &self.data.subjects);
     }
     pub(super) fn reset(&mut self) {
         *self = Self {
@@ -951,6 +1008,29 @@ impl App {
             }
         }
     }
+    // Opens the course a notice points at; one that is not listed opens in the browser.
+    fn open_wanted(&mut self) -> Task<Msg> {
+        if self.section != SUBJECTS {
+            self.subjects.wanted = None;
+        }
+        let Some(link) = self.subjects.wanted.clone() else {
+            return Task::none();
+        };
+        let group = self.subject_groups().into_iter().find(|g| {
+            g.moodle
+                .iter()
+                .any(|s| course_page(s.site, s.course.id) == link)
+        });
+        if let Some(group) = group {
+            self.subjects.wanted = None;
+            return self.open_group(group);
+        }
+        if self.subjects.loaded {
+            self.subjects.wanted = None;
+            return self.update(Msg::Open(link));
+        }
+        self.ensure_subjects()
+    }
     fn open_group(&mut self, group: merge::SubjectGroup) -> Task<Msg> {
         let state = &mut self.subjects;
         state.ask_end = false;
@@ -988,6 +1068,7 @@ impl App {
                                 bytes: 156008,
                                 key: [0; 32],
                                 url: String::new(),
+                                item: "1".into(),
                             },
                             Doc {
                                 section: "Tuần 2: Thực hành".into(),
@@ -995,13 +1076,16 @@ impl App {
                                 bytes: 2034567,
                                 key: [1; 32],
                                 url: String::new(),
+                                item: "2".into(),
                             },
                         ],
                         links: vec![Link {
                             section: "Tuần 2: Thực hành".into(),
                             name: "Bài đọc thêm (Google Drive)".into(),
                             url: "https://drive.google.com/file/d/example/view".into(),
+                            item: "3".into(),
                         }],
+                        marks: [("2".to_owned(), true), ("3".to_owned(), false)].into(),
                         ..Detail::default()
                     },
                 ));
@@ -1103,6 +1187,9 @@ impl App {
                     });
                 }
             }
+            if let Some(first) = state.data.subjects.first() {
+                state.unseen.sample(first, 2);
+            }
             return Task::none();
         }
         state.merges = merge::MergeStore::load();
@@ -1155,9 +1242,19 @@ impl App {
                     Ok(data) => state.data = data,
                     Err(e) => state.message = Some(e.into()),
                 }
+                if !self.preview {
+                    state.refresh_unseen();
+                }
                 if !online {
                     return self.ensure_subjects();
                 }
+                return self.open_wanted();
+            }
+            OpenCourse(link) => {
+                let task = self.update(Msg::Section(SUBJECTS));
+                self.subjects.selected = None;
+                self.subjects.wanted = Some(link);
+                return Task::batch([task, self.open_wanted()]);
             }
             Term(term) => {
                 let state = &mut self.subjects;
@@ -1309,7 +1406,17 @@ impl App {
                 self.subjects.contacts_loading = false;
                 self.subjects.raw_contacts = rows;
             }
-            Details(g, rows) if self.subjects.generation == g => {
+            Details(g, mut rows) if self.subjects.generation == g => {
+                if !self.preview {
+                    let dir = platform::data_dir();
+                    let now = chrono::Utc::now().timestamp();
+                    for (s, d) in &mut rows {
+                        if d.errors.is_empty() {
+                            d.marks = updates::open(&dir, s, &d.docs, &d.links, now);
+                        }
+                    }
+                    self.subjects.refresh_unseen();
+                }
                 self.subjects.loading = false;
                 self.subjects.raw_details = rows;
             }
@@ -1911,12 +2018,21 @@ impl State {
                 body = body.push(label("Đang lấy tài liệu…", 14, p.muted));
             } else if merged.docs.is_empty() && merged.links.is_empty() {
                 body = body.push(label(
-                    "Không có tệp tải trực tiếp. Mở trên Courses để xem các liên kết và nội dung khác.",
+                    "Môn này chưa có tài liệu hay liên kết. Mở trên Courses để xem nội dung khác.",
                     14,
                     p.muted,
                 ));
             }
-            let link_rows = |section: &String| -> Vec<El<'static>> {
+            let words = |parts: &[&str]| {
+                parts
+                    .iter()
+                    .copied()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            // Each row says whether it is old, so that new ones can go first.
+            let link_rows = |section: &String| -> Vec<(bool, El<'static>)> {
                 merged
                     .links
                     .iter()
@@ -1933,21 +2049,16 @@ impl State {
                         } else {
                             open_btn.into()
                         };
-                        let content = if link.source_tag.is_empty() {
-                            column![label(link.name.clone(), 14, p.ink)].width(Fill)
-                        } else {
-                            column![
-                                label(link.name.clone(), 14, p.ink),
-                                label(link.source_tag.clone(), 12, p.muted)
-                            ]
+                        let meta = words(&[updates::label(link.mark), &link.source_tag]);
+                        let content = column![label(link.name.clone(), 14, p.ink)]
+                            .push((!meta.is_empty()).then(|| label(meta, 12, p.muted)))
                             .spacing(2)
-                            .width(Fill)
-                        };
-                        row![icon("open", 17, p.muted), content, open_el]
+                            .width(Fill);
+                        let line = row![icon("open", 17, p.muted), content, open_el]
                             .align_y(Center)
                             .spacing(8)
-                            .padding([10, 14])
-                            .into()
+                            .padding([10, 14]);
+                        (link.mark.is_none(), line.into())
                     })
                     .collect()
             };
@@ -1957,15 +2068,11 @@ impl State {
                 for gdoc in chunk {
                     let s = &gdoc.subject;
                     let doc = &gdoc.doc;
-                    let meta = if gdoc.source_tag.is_empty() {
-                        merge::doc_version_label(gdoc, &merged.docs)
-                    } else {
-                        format!(
-                            "{} · {}",
-                            merge::doc_version_label(gdoc, &merged.docs),
-                            gdoc.source_tag
-                        )
-                    };
+                    let meta = words(&[
+                        updates::label(gdoc.mark),
+                        &merge::doc_version_label(gdoc, &merged.docs),
+                        &gdoc.source_tag,
+                    ]);
                     let mut line = row![
                         icon("file", 17, p.muted),
                         column![label(doc.name.clone(), 14, p.ink), label(meta, 12, p.muted)]
@@ -2025,13 +2132,14 @@ impl State {
                             dl.into()
                         });
                     }
-                    rows.push(line.padding([10, 14]).into());
+                    rows.push((gdoc.mark.is_none(), line.padding([10, 14]).into()));
                     i += 1;
                 }
                 rows.extend(link_rows(&chunk[0].section));
+                rows.sort_by_key(|(old, _)| *old);
                 body = body
                     .push(label(chunk[0].section.clone(), 14, p.muted).font(BOLD))
-                    .push(p.settings_group(rows));
+                    .push(p.settings_group(rows.into_iter().map(|(_, row)| row).collect()));
             }
             let mut leftover = vec![];
             for link in &merged.links {
@@ -2045,7 +2153,9 @@ impl State {
             for section in leftover {
                 body = body
                     .push(label(section.clone(), 14, p.muted).font(BOLD))
-                    .push(p.settings_group(link_rows(section)));
+                    .push(p.settings_group(
+                        link_rows(section).into_iter().map(|(_, row)| row).collect(),
+                    ));
             }
         }
         body
@@ -2372,15 +2482,20 @@ impl App {
             } else {
                 g.list_code.clone()
             };
-            let info = if next.is_some_and(|n| n.2) {
-                "Thi".into()
+            let mut info = vec![];
+            if next.is_some_and(|n| n.2) {
+                info.push("Thi".to_owned());
             } else if work > 0 && !ended && state.term == Some(current) {
-                format!("{work} bài")
-            } else if count > 0 {
-                format!("{count} tệp trên máy")
-            } else {
-                String::new()
-            };
+                info.push(format!("{work} bài"));
+            }
+            let new = state.unseen.count(&g.moodle);
+            if new > 0 && !ended {
+                info.push(format!("{new} mục mới"));
+            }
+            if info.is_empty() && count > 0 {
+                info.push(format!("{count} tệp trên máy"));
+            }
+            let info = info.join(", ");
             let paint = self.course_paint(
                 p,
                 &g.name,
@@ -2511,6 +2626,7 @@ mod tests {
                     bytes: 42,
                     key: [0; 32],
                     url: String::new(),
+                    item: String::new(),
                 },
             });
         }
@@ -2570,6 +2686,7 @@ mod tests {
                 bytes: 4,
                 key: [0; 32],
                 url: "private".into(),
+                item: String::new(),
             },
         };
         for bytes in [b"abc".as_slice(), b"abcde"] {
@@ -2640,21 +2757,6 @@ mod tests {
         let empty = json!({"type":"file","filename":"index.html","filesize":0,"fileurl":url});
         let page = json!([{"name":"Thực hành","modules":[{"contents":[empty]}]}]);
         assert!(documents(site, &page).unwrap().is_empty());
-        let link = |u: &str| json!({"name":"Slide","contents":[{"type":"url","fileurl":u}]});
-        let pages = json!([{"name":"Tuần 3","modules":[
-            link("https://drive.google.com/file/d/1/view"),
-            link("https://drive.google.com/file/d/1/view"),
-            link("https://example.org/notes/Week3.PDF?x=1"),
-            link("https://youtu.be/abc"),
-            link("https://user@docs.google.com/d/1"),
-            link("javascript:alert(1)")]}]);
-        let found = links(&pages);
-        assert_eq!(found.len(), 2);
-        assert_eq!(
-            (found[0].section.as_str(), found[0].name.as_str()),
-            ("Tuần 3", "Slide")
-        );
-        assert!(links(&json!([{"modules":[{"contents":[{"type":"file"}]}]}])).is_empty());
         let mut old = list[0].clone();
         old.key = [0; 32];
         old.url.clear();
@@ -2670,6 +2772,72 @@ mod tests {
         assert!(file_url(SITES[1], &url).is_err());
         assert!(email("name+tag@example.edu"));
         assert!(!email("a@x.edu?bcc=b@x.edu"));
+    }
+    #[test]
+    fn every_link_of_a_course_is_shown() {
+        let site = SITES[0];
+        let link = |id: u64, u: &str| json!({"id":id,"modname":"url","name":"Slide","contents":[{"type":"url","fileurl":u}]});
+        let own = format!("{}/mod/forum/view.php?id=3", site.url);
+        let data = json!([
+            {"id":1,"name":"Tuần 1",
+             "summary":format!("<p><a href='https://zoom.us/j/1'>Phòng học</a> <a href='{own}'>Diễn đàn</a> <a href='/user/view.php?id=2'>GV</a> <a href='javascript:alert(1)'>x</a> <a href='https://a:b@example.org/'>y</a> <a href='https://meet.google.com/abc'><img src='/pix/banner.png'></a></p>"),
+             "modules":[
+                link(10, "https://youtu.be/abc"),
+                link(11, "https://youtu.be/abc"),
+                link(12, "https://drive.google.com/file/d/1/view"),
+                link(13, "https://user@docs.google.com/d/1"),
+                link(14, "javascript:alert(1)"),
+                {"id":20,"modname":"label","name":"Ghi chú","description":"<a href=\"https://github.com/lop/bai-tap\">Mã nguồn</a>"},
+                {"id":21,"modname":"page","name":"Đọc trước","url":format!("{}/mod/page/view.php?id=21", site.url),"contents":[{"type":"file","filename":"index.html","filesize":0}]},
+                {"id":22,"modname":"url","uservisible":false,"name":"Ẩn","contents":[{"type":"url","fileurl":"https://hidden.example.org/"}]},
+             ]},
+            {"id":2,"name":"Ẩn","uservisible":false,"summary":"<a href='https://secret.example.org/'>Kín</a>","modules":[]},
+        ]);
+        let found = links(site, &data);
+        let found: Vec<_> = found
+            .iter()
+            .map(|l| (l.name.as_str(), l.url.as_str(), l.item.as_str()))
+            .collect();
+        let page = format!("{}/mod/page/view.php?id=21", site.url);
+        assert_eq!(
+            found,
+            vec![
+                ("Phòng học", "https://zoom.us/j/1", "s1:https://zoom.us/j/1"),
+                (
+                    "https://meet.google.com/abc",
+                    "https://meet.google.com/abc",
+                    "s1:https://meet.google.com/abc"
+                ),
+                ("Slide", "https://youtu.be/abc", "10:url"),
+                ("Slide", "https://drive.google.com/file/d/1/view", "12:url"),
+                (
+                    "Mã nguồn",
+                    "https://github.com/lop/bai-tap",
+                    "20:https://github.com/lop/bai-tap"
+                ),
+                ("Đọc trước", page.as_str(), "21:url"),
+            ]
+        );
+        assert!(links(site, &json!([{"modules":[{"contents":[{"type":"file"}]}]}])).is_empty());
+    }
+    #[test]
+    fn a_notice_opens_its_course_and_marks_go_first() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Section(SUBJECTS));
+        let group = app
+            .subject_groups()
+            .into_iter()
+            .find(|g| g.moodle.iter().any(|s| s.course.id == 1))
+            .unwrap();
+        let link = course_page(SITES[0], 1);
+        let _ = app.update(Msg::Section(TODAY));
+        let _ = app.update(Msg::Subjects(Action::OpenCourse(link)));
+        assert_eq!(app.section, SUBJECTS);
+        assert_eq!(app.subjects.selected.as_ref(), Some(&group.id));
+        // The sample course has one replaced file and one new link.
+        let merged = merge::merge_detail(&group, &app.subjects.raw_details, &[], &[]);
+        assert_eq!(merged.docs.len(), 2);
+        assert_eq!(merged.links[0].mark, Some(false));
     }
     #[test]
     fn ending_a_subject_only_hides_its_lessons_from_today_until_reopened() {

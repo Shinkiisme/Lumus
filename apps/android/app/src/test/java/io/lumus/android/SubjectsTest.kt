@@ -30,6 +30,8 @@ class SubjectsTest {
         classroomWork = classroomWork,
         sourceCount = 3u,
         searchText = searchText,
+        newItems = 0u,
+        pages = emptyList(),
     )
 
     @Test fun cardSubtitleShowsCodeSourcesEndedSavedAndWork() {
@@ -44,10 +46,17 @@ class SubjectsTest {
     }
 
     @Test fun docSubtitleIncludesSourceTagAndTransferState() {
-        val doc = DocInfo(0u, "Tuần 1", "Slide.pdf", "1,2 MB", null, true, "FIT TH")
+        val doc = DocInfo(0u, "Tuần 1", "Slide.pdf", "1,2 MB", null, true, "FIT TH", "")
         assertEquals("1,2 MB, FIT TH", docRowSubtitle(doc, busy = false))
         assertEquals("1,2 MB, FIT TH, Đang tải…", docRowSubtitle(doc, busy = true))
         assertEquals("1,2 MB, FIT TH, Đã tải", docRowSubtitle(doc.copy(path = "/tmp/doc.pdf"), busy = false))
+        assertEquals("Đã cập nhật, 1,2 MB, FIT TH", docRowSubtitle(doc.copy(mark = "Đã cập nhật"), busy = false))
+    }
+
+    @Test fun cardTagJoinsWorkAndNewItems() {
+        assertEquals("2 bài, 3 mục mới", cardTag(false, 2, 3u))
+        assertEquals("Thi", cardTag(true, 2, 0u))
+        assertEquals("", cardTag(false, null, 0u))
     }
 
     @Test fun queryMatchesMergedNamesCodesAndClassroomWork() {

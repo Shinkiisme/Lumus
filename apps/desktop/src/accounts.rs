@@ -230,9 +230,15 @@ fn history_file(name: &str) -> bool {
         return false;
     };
     id.parse::<u64>().is_ok()
-        && ["reminders", "assigns", "forums"].iter().any(|k| {
-            prefix == *k || prefix == format!("{k}-ctda") || prefix == format!("{k}-hcmus")
-        })
+        && [
+            "reminders",
+            "assigns",
+            "forums",
+            "materials",
+            "materials-seen",
+        ]
+        .iter()
+        .any(|k| prefix == *k || prefix == format!("{k}-ctda") || prefix == format!("{k}-hcmus"))
 }
 impl App {
     pub(super) fn account_action(&mut self, a: Action) -> Task<Msg> {

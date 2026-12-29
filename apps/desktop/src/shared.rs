@@ -300,6 +300,7 @@ pub(crate) const ATTEMPTS: &str = "mod_quiz_get_user_attempts";
 pub(crate) const STATUS: &str = "mod_assign_get_submission_status";
 pub(crate) const FORUMS: &str = "mod_forum_get_forums_by_courses";
 pub(crate) const DISCUSSIONS: &str = "mod_forum_get_forum_discussions";
+pub(crate) const CONTENTS: &str = "core_course_get_contents";
 pub(crate) type Result<T> = std::result::Result<T, &'static str>;
 
 // The configured list contains at most three independent Moodle hosts. Keep caller order.
@@ -626,6 +627,7 @@ pub(crate) fn request(
         assignid = id.to_string();
         let key = match method {
             DISCUSSIONS => "forumid",
+            CONTENTS => "courseid",
             ATTEMPTS => "quizid",
             COURSES => "userid",
             _ => "assignid",

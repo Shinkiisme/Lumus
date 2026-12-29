@@ -69,7 +69,13 @@ internal fun subjectCardSubtitle(s: SubjectInfo): String = listOfNotNull(
     if (s.classroomWork > 0u) "${s.classroomWork} bài" else null,
 ).joinToString(", ")
 
+internal fun cardTag(exam: Boolean, work: Int?, newItems: UInt): String = listOfNotNull(
+    if (exam) "Thi" else work?.let { "$it bài" },
+    newItems.takeIf { it > 0u }?.let { "$it mục mới" },
+).joinToString(", ")
+
 internal fun docRowSubtitle(d: DocInfo, busy: Boolean): String = listOfNotNull(
+    d.mark.takeIf { it.isNotBlank() },
     d.size.takeIf { it.isNotBlank() },
     d.source.takeIf { it.isNotBlank() },
     when {
@@ -286,8 +292,8 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
                                         Text(wide(shortCourseName(s.name), -.026f), style = lumusStyle(18.5f, 1.26f, -.026f, FontWeight.SemiBold),
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Column(Modifier.padding(top = 6.dp)) {
-                                            val tag = if (at != null && at == exams[key]) "Thi" else work[key]?.let { "$it bài" }
-                                            if (upcoming && tag != null) Text(tag, style = lumusStyle(14.5f, 1.42f, -.01f, FontWeight.SemiBold))
+                                            val tag = cardTag(upcoming && at != null && at == exams[key], work[key].takeIf { upcoming }, s.newItems)
+                                            if (tag.isNotEmpty()) Text(tag, style = lumusStyle(14.5f, 1.42f, -.01f, FontWeight.SemiBold))
                                             Text(detail, style = lumusStyle(14.5f, 1.42f, -.01f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
@@ -514,10 +520,11 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
         if (detail.links.isNotEmpty()) {
             item(key = "l-h") { SubjectSection("Liên kết") }
             item(key = "links") {
-                Flat(detail.links) { l ->
+                // New ones first.
+                Flat(detail.links.sortedBy { it.mark.isEmpty() }) { l ->
                     GroupRow(
                         l.name,
-                        listOfNotNull(l.section.takeIf { it.isNotBlank() }, l.source.takeIf { it.isNotBlank() })
+                        listOfNotNull(l.mark.takeIf { it.isNotBlank() }, l.section.takeIf { it.isNotBlank() }, l.source.takeIf { it.isNotBlank() })
                             .joinToString(", ")
                             .ifEmpty { null },
                         onClick = { openLink(context, l.url) },

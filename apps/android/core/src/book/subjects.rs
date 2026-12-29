@@ -47,6 +47,10 @@ pub struct SubjectInfo {
     pub classroom_work: u32,
     pub source_count: u32,
     pub search_text: String,
+    // Documents and links found since the course was last opened.
+    pub new_items: u32,
+    // Course pages of its Courses members, as notices link them.
+    pub pages: Vec<String>,
 }
 
 #[derive(uniffi::Record)]
@@ -85,6 +89,8 @@ pub struct DocInfo {
     pub path: Option<String>,
     pub online: bool,
     pub source: String,
+    // "Mới", "Đã cập nhật" or empty.
+    pub mark: String,
 }
 
 #[derive(uniffi::Record)]
@@ -93,6 +99,7 @@ pub struct LinkInfo {
     pub name: String,
     pub url: String,
     pub source: String,
+    pub mark: String,
 }
 
 #[derive(uniffi::Record)]
@@ -128,7 +135,18 @@ fn recompute_groups(book: &mut Book) {
     );
 }
 
+// An ended course shows no count.
+fn new_items(unseen: &updates::Unseen, g: &merge::SubjectGroup, ended: &Ended) -> u32 {
+    let keys = merge::group_end_keys(&g.moodle);
+    if !keys.is_empty() && keys.iter().all(|(t, c)| ended.contains(t, c)) {
+        0
+    } else {
+        unseen.count(&g.moodle) as u32
+    }
+}
+
 fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
+    let unseen = updates::Unseen::load(&platform::data_dir(), &book.data.subjects);
     SubjectList {
         subjects: book
             .groups
@@ -161,6 +179,12 @@ fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
                     classroom_work: classroom_work as u32,
                     source_count: g.sources.len() as u32,
                     search_text: g.search_text.clone(),
+                    new_items: new_items(&unseen, g, ended),
+                    pages: g
+                        .moodle
+                        .iter()
+                        .map(|s| course_page(s.site, s.course.id))
+                        .collect(),
                 }
             })
             .collect(),
@@ -195,6 +219,7 @@ fn build_detail(book: &Book, group: &merge::SubjectGroup, open: &OpenGroup) -> S
                 path,
                 online: !gdoc.doc.url.is_empty(),
                 source: gdoc.source_tag.clone(),
+                mark: updates::label(gdoc.mark).into(),
             }
         })
         .collect();
@@ -218,6 +243,7 @@ fn build_detail(book: &Book, group: &merge::SubjectGroup, open: &OpenGroup) -> S
                 name: l.name.clone(),
                 url: l.url.clone(),
                 source: l.source_tag.clone(),
+                mark: updates::label(l.mark).into(),
             })
             .collect(),
         teachers: open
@@ -312,6 +338,23 @@ pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
     Ok(list)
 }
 
+/// How many new items each listed course has now, for a list already on screen.
+#[uniffi::export]
+pub fn subject_new_items() -> std::collections::HashMap<String, u32> {
+    let Ok(ended) = Ended::load() else {
+        return Default::default();
+    };
+    let slot = guard();
+    let Some(book) = slot.as_ref() else {
+        return Default::default();
+    };
+    let unseen = updates::Unseen::load(&platform::data_dir(), &book.data.subjects);
+    book.groups
+        .iter()
+        .map(|g| (g.id.clone(), new_items(&unseen, g, &ended)))
+        .collect()
+}
+
 /// The sample courses of the desktop preview with a document each; reads and writes nothing.
 pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
     let term = term_name(Some(portal::terms(today)[0]));
@@ -340,6 +383,8 @@ pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
             classroom_work: 0,
             source_count: 1,
             search_text: format!("{name} {short}"),
+            new_items: if i == 0 { 2 } else { 0 },
+            pages: vec![],
         });
         details.push(SubjectDetail {
             id: id.clone(),
@@ -353,8 +398,18 @@ pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
                 path: None,
                 online: true,
                 source: String::new(),
+                mark: if i == 0 { "Đã cập nhật" } else { "" }.into(),
             }],
-            links: vec![],
+            links: (i == 0)
+                .then(|| LinkInfo {
+                    section: "Tuần 1".into(),
+                    name: "Video buổi học đầu".into(),
+                    url: "https://example.edu/video".into(),
+                    source: String::new(),
+                    mark: "Mới".into(),
+                })
+                .into_iter()
+                .collect(),
             teachers: vec![Teacher {
                 name: "Nguyễn An".into(),
                 email: None,
@@ -385,7 +440,7 @@ pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, Lum
         .as_ref()
         .and_then(|b| b.groups.iter().find(|g| g.id == subject).cloned())
         .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
-    let raw_contents: Vec<(Subject, Detail)> = group
+    let mut raw_contents: Vec<(Subject, Detail)> = group
         .moodle
         .iter()
         .cloned()
@@ -403,6 +458,13 @@ pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, Lum
     let mut slot = guard();
     if OPEN.load(Ordering::Relaxed) != request {
         return Err("Môn học đã đổi.".into());
+    }
+    // These contents reach the screen: from now on they are seen.
+    let (dir, now) = (platform::data_dir(), chrono::Utc::now().timestamp());
+    for (s, d) in &mut raw_contents {
+        if d.errors.is_empty() {
+            d.marks = updates::open(&dir, s, &d.docs, &d.links, now);
+        }
     }
     let book = slot
         .as_mut()
@@ -738,6 +800,7 @@ mod tests {
             bytes: 12,
             key: [1; 32],
             url: "https://courses.fit.hcmus.edu.vn/webservice/pluginfile.php/1/a.pdf".into(),
+            item: "1/a.pdf".into(),
         };
         let doc_th = Doc {
             section: "tuan-1".into(),
@@ -745,6 +808,7 @@ mod tests {
             bytes: 12,
             key: [2; 32],
             url: "https://courses.fit.hcmus.edu.vn/webservice/pluginfile.php/2/a.pdf".into(),
+            item: "2/a.pdf".into(),
         };
         let mut book = Book {
             data: Catalog {

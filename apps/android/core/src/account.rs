@@ -129,9 +129,15 @@ fn history_file(name: &str) -> bool {
         return false;
     };
     id.parse::<u64>().is_ok()
-        && ["reminders", "assigns", "forums"].iter().any(|k| {
-            prefix == *k || prefix == format!("{k}-ctda") || prefix == format!("{k}-hcmus")
-        })
+        && [
+            "reminders",
+            "assigns",
+            "forums",
+            "materials",
+            "materials-seen",
+        ]
+        .iter()
+        .any(|k| prefix == *k || prefix == format!("{k}-ctda") || prefix == format!("{k}-hcmus"))
 }
 
 /// The files of a sign-out of every site: exam snapshots, and the notices of Courses and exams.

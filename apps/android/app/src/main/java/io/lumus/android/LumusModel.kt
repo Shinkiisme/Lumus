@@ -62,6 +62,7 @@ import uniffi.lumus_core.subjectContacts
 import uniffi.lumus_core.subjectDetail
 import uniffi.lumus_core.subjectDownload
 import uniffi.lumus_core.subjectMerge
+import uniffi.lumus_core.subjectNewItems
 import uniffi.lumus_core.subjectRemove
 import uniffi.lumus_core.subjectSplit
 import uniffi.lumus_core.subjects
@@ -519,6 +520,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             back.removeAll(::stale)
             if (stale(state.value.screen)) goBack()
             state.update { it.copy(inbox = inbox, navDepth = back.size) }
+            refreshNewItems()
             return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1919,6 +1921,30 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         finally { if (gen == sessionGen) state.update { it.copy(pdfLoading = false) } }
     }
 
+    // Course cards follow what the background pass found and what was just opened.
+    private suspend fun refreshNewItems() {
+        if (sampling || state.value.subjects == null) return
+        val counts = io { subjectNewItems() }
+        state.update { s ->
+            s.copy(subjects = s.subjects?.let { list ->
+                list.copy(subjects = list.subjects.map { it.copy(newItems = counts[it.id] ?: it.newItems) })
+            })
+        }
+    }
+
+    /** A notice about a whole course opens it here; one that is not listed opens in the browser. */
+    fun openCourse(link: String, elsewhere: (String) -> Unit) = viewModelScope.launch {
+        fun find() = state.value.subjects?.subjects?.firstOrNull { link in it.pages }
+        val from = state.value.screen
+        if (find() == null && !sampling) {
+            catalogJob?.join()
+            if (find() == null) refreshSubjects(true)
+        }
+        // The student moved on while the list loaded.
+        if (state.value.screen != from) return@launch
+        find()?.let(::openSubject) ?: elsewhere(link)
+    }
+
     fun chooseTerm(term: String?) = state.update { it.copy(subjectTerm = term) }
 
     fun openSubject(info: SubjectInfo) {
@@ -1939,6 +1965,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 val detail = io { subjectDetail(info.id) }
                 if (gen != sessionGen) return@launch
                 state.update { it.copy(subject = detail, subjectLoading = false) }
+                refreshNewItems()
                 if (detail.sources.any { !it.classroom }) {
                     val contacts = io { subjectContacts(info.id) }
                     if (gen != sessionGen) return@launch

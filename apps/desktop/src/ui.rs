@@ -2528,6 +2528,7 @@ impl App {
                         self.set_notices(notices);
                         tasks.push(self.suggest_tasks());
                     }
+                    self.subjects.refresh_unseen();
                     self.checked = reminders::last_check();
                     self.scan_changes();
                     if self.accounts.is_none() && self.uninstall.is_none() {
@@ -3517,6 +3518,8 @@ fn notice_key(n: &Notice) -> String {
 fn source(n: &Notice) -> &'static str {
     if n.1 == "Tin trường" {
         "Tin trường"
+    } else if n.1 == reminders::MATERIALS_NEW {
+        "Môn học"
     } else if n.1.contains("diễn đàn") {
         "Diễn đàn"
     } else if n.1.contains("thi") {
@@ -6094,7 +6097,14 @@ impl App {
         }
         if !pinned {
             let mut bar = Row::new().spacing(4);
-            for s in ["Tất cả", "Deadline", "Lịch thi", "Tin trường", "Diễn đàn"] {
+            for s in [
+                "Tất cả",
+                "Deadline",
+                "Lịch thi",
+                "Tin trường",
+                "Diễn đàn",
+                "Môn học",
+            ] {
                 bar = bar.push(filter_button(
                     p,
                     s.to_string(),
@@ -6682,17 +6692,19 @@ impl App {
             link
         };
         if !link.is_empty() {
-            let name = if news::is_school_link(link) {
-                "Mở trên trang trường"
+            let open = Msg::Open(link.to_owned());
+            let (name, msg) = if news::is_school_link(link) {
+                ("Mở trên trang trường", open)
             } else if link.starts_with("https://classroom.google.com/") {
-                "Mở trên Classroom"
+                ("Mở trên Classroom", open)
+            } else if link.contains("/course/view.php?id=") {
+                // A notice about a whole course opens it here.
+                let course = subjects::Action::OpenCourse(link.to_owned());
+                ("Mở môn học", Msg::Subjects(course))
             } else {
-                "Mở trên Courses"
+                ("Mở trên Courses", open)
             };
-            view = view.push(row![
-                gap(),
-                submission_ui::primary(p, name, Msg::Open(link.to_owned()))
-            ]);
+            view = view.push(row![gap(), submission_ui::primary(p, name, msg)]);
         }
         container(view)
             .width(Fill)

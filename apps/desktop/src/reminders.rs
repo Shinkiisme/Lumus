@@ -1,7 +1,7 @@
 use crate::alerts::{Flag::*, NONE, Preferences, window};
 use crate::platform::{data_dir, notify};
 use crate::{
-    DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, Site,
+    CONTENTS, DISCUSSIONS, FORUMS, INVALID_TOKEN, LIST, Result, SITES, Site,
     agenda::{self, Status, night_note},
     check, client, login, request,
 };
@@ -131,7 +131,7 @@ pub(crate) struct Pending {
     courses: Vec<(Site, agenda::Loaded)>,
 }
 
-fn filename(site: Site, kind: &str, account: u64) -> String {
+pub(crate) fn filename(site: Site, kind: &str, account: u64) -> String {
     if site == SITES[0] {
         format!("{kind}-{account}.json")
     } else {
@@ -1193,7 +1193,7 @@ fn run_with(force: bool) -> Result<()> {
     let results = crate::across_sites(sites, |site| {
         login::saved(site).and_then(|token| {
             token
-                .map(|token| sync(&dir, site, &token, &prefs, quiet))
+                .map(|token| sync(&dir, site, &token, &prefs, quiet, force))
                 .transpose()
         })
     });
@@ -1434,6 +1434,11 @@ impl Pending {
     pub(crate) fn counts(&self) -> (usize, usize) {
         (self.notices.len(), self.silent.len())
     }
+    // What would pop up, and what would only be recorded.
+    #[cfg(test)]
+    pub(crate) fn queued(&self) -> (&[Notice], &[Notice]) {
+        (&self.notices, &self.silent)
+    }
     pub(crate) fn queue(&mut self, notice: Notice, silent: bool) {
         if silent {
             self.silent.push(notice)
@@ -1501,6 +1506,7 @@ impl Pending {
 
 pub(crate) const FORUM_NEW: &str = "Bài mới trên diễn đàn";
 pub(crate) const FORUM_EDIT: &str = "Bài diễn đàn đã chỉnh sửa";
+pub(crate) const MATERIALS_NEW: &str = "Tài liệu mới";
 
 // Legacy histories can have a zero cutoff. Clamp them to the installation below.
 // Older installations stored only the IDs. Establish their baseline without replaying them.
@@ -1915,12 +1921,42 @@ fn saved_reminders(
     Ok(pending)
 }
 
+// The active courses with their names; without a list of them, those that have assignments.
+fn contents_courses(
+    enrolled: Option<Value>,
+    active: Option<&[u64]>,
+    assignments: &Value,
+) -> Vec<(u64, String)> {
+    let named = |rows: &Value| -> Vec<(u64, String)> {
+        rows.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                Some((
+                    c["id"].as_u64()?,
+                    html_text(c["fullname"].as_str().unwrap_or_default()),
+                ))
+            })
+            .collect()
+    };
+    match active {
+        Some(ids) => {
+            let mut rows = enrolled.as_ref().map(named).unwrap_or_default();
+            rows.retain(|c| ids.contains(&c.0));
+            rows
+        }
+        None => named(&assignments["courses"]),
+    }
+}
+
 fn sync(
     dir: &std::path::Path,
     site: Site,
     token: &str,
     prefs: &Preferences,
     quiet: bool,
+    // An Android exact alarm is in a hurry: it does not look at course contents.
+    alarm: bool,
 ) -> Result<Pending> {
     let client = client()?;
     let check_data = |data: Result<Value>| -> Result<Value> {
@@ -2060,6 +2096,29 @@ fn sync(
         ),
     ];
     files.extend(forum_state);
+    // Trouble with course contents must not stop deadline or forum notices.
+    if !alarm {
+        let courses = contents_courses(
+            crate::site_data(site, &client, token, true).ok(),
+            course_ids.as_deref(),
+            &list,
+        );
+        match crate::ui::subjects::updates::check(
+            site,
+            dir,
+            account,
+            &courses,
+            |id| request(site, &client, token, CONTENTS, Some(id)),
+            chrono::Utc::now().timestamp(),
+            prefs.has(Enabled) && prefs.has(Materials),
+            quiet,
+            &mut pending,
+        ) {
+            Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
+            Err(e) => eprintln!("Tài liệu: {e}"),
+            Ok(state) => files.extend(state),
+        }
+    }
     files.push(account_record(dir, site, token, account)?);
     pending.files = files;
     pending.courses.push((
