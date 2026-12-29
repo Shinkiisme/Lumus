@@ -918,7 +918,7 @@ pub(super) fn primary(
     p: Colors,
     name: impl Into<std::borrow::Cow<'static, str>>,
     action: Msg,
-) -> widget::Button<'static, Msg> {
+) -> Control<'static> {
     let external = matches!(action, Msg::Open(_));
     p.btn(
         row![
@@ -954,7 +954,7 @@ pub(super) fn when_ready(
     action: &'static str,
     ready: bool,
     on_press: Action,
-) -> widget::Button<'static, Msg> {
+) -> Control<'static> {
     when(p, action, ready, msg(on_press))
 }
 pub(super) fn when(
@@ -962,11 +962,11 @@ pub(super) fn when(
     action: &'static str,
     ready: bool,
     on_press: Msg,
-) -> widget::Button<'static, Msg> {
+) -> Control<'static> {
     if ready {
         primary(p, action, on_press)
     } else {
-        button(label(action, 14, p.muted).font(BOLD))
+        control(label(action, 14, p.muted).font(BOLD))
             .padding([10, 16])
             .style(move |_, _| button::Style {
                 background: Some(p.sky.into()),
@@ -1355,7 +1355,7 @@ impl Flow {
                         let body =
                             label(title, 14, text_color).font(if active { BOLD } else { FONT });
                         if editable {
-                            button(body)
+                            control(body)
                                 .padding([9, 14])
                                 .on_press(msg(Action::FitNhomKind(kind)))
                                 .style(move |_, status| button::Style {
@@ -1415,7 +1415,7 @@ impl Flow {
                                 "Dùng nhóm gần nhất của môn này"
                             };
                             card = card.push(
-                                button(label(title, 14, p.blue).font(BOLD))
+                                control(label(title, 14, p.blue).font(BOLD))
                                     .on_press(msg(Action::ApplyPreset))
                                     .padding([9, 14])
                                     .style(button::text),
@@ -1482,13 +1482,16 @@ impl Flow {
                                 for (_, _, m) in matches {
                                     let id = m.id;
                                     let checked = self.draft.fitnhom_members.contains(&id);
-                                    list = list.push(
+                                    list = list.push(hatch::focusable(
+                                        p,
                                         checkbox(checked)
                                             .label(&m.label)
                                             .text_size(14)
                                             .style(p.checkbox_style())
                                             .on_toggle(move |_| msg(Action::FitNhomToggle(id))),
-                                    );
+                                        msg(Action::FitNhomToggle(id)),
+                                        6.,
+                                    ));
                                 }
                             }
                             card = card.push(
@@ -1761,13 +1764,16 @@ impl Flow {
                         };
                         content = content.push(label(hint, 14, p.muted));
                     }
-                    content = content.push(
+                    content = content.push(hatch::focusable(
+                        p,
                         checkbox(checked)
                             .label(text)
                             .text_size(14)
                             .style(p.checkbox_style())
                             .on_toggle(move |_| msg(Action::ToggleConsent(key_num))),
-                    );
+                        msg(Action::ToggleConsent(key_num)),
+                        6.,
+                    ));
                 }
                 let action = if self.draft.save_draft {
                     "Lưu nháp"

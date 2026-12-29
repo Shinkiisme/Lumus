@@ -268,7 +268,6 @@ impl App {
             "home-empty" => self.clear_sample(),
             "today-nodata" | "home-nodata" => {
                 self.clear_sample();
-                self.preview = false;
                 self.synced = None;
                 self.disconnected = SITES.to_vec();
             }
@@ -279,6 +278,9 @@ impl App {
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
             "done" => {
+                self.design_week(12, 28, 12, 20);
+                self.items.truncate(2);
+                send(self, Msg::Section(ASSIGNMENTS));
                 let task = self.items[0].completion_key();
                 send(self, Msg::Complete(task, true));
                 send(self, Msg::ShowDone);
@@ -566,6 +568,10 @@ fn design_scenes_keep_the_expected_classes_and_work() {
             count,
             "{scene}"
         );
+    }
+    for scene in ["today-nodata", "home-nodata"] {
+        let _ = app.scene(scene);
+        assert!(app.preview && app.items.is_empty());
     }
     let _ = app.scene("home");
     app.sync_copy();

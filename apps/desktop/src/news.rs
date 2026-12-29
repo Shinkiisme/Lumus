@@ -738,9 +738,9 @@ struct NewsPage<'a> {
 #[derive(Default)]
 pub(super) struct State {
     #[cfg(not(lumus_mobile))]
-    selection: Option<String>,
+    pub(super) selection: Option<String>,
     #[cfg(not(lumus_mobile))]
-    menu: bool,
+    pub(super) menu: bool,
     #[cfg(not(lumus_mobile))]
     pub(super) filters: bool,
     pub(super) posts: Vec<Post>,

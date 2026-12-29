@@ -150,7 +150,7 @@ pub(super) fn heading<'a>(p: Colors, words: String, end: Option<El<'a>>) -> El<'
 // The round blue plus of a list of work.
 pub(super) fn add_button(p: Colors) -> El<'static> {
     let msg = Msg::Personal(personal::Action::New);
-    let face = button(container(icon("plus", 19, p.on_blue)).center(34))
+    let face = control(container(icon("plus", 19, p.on_blue)).center(34))
         .padding(0)
         .on_press(msg.clone())
         .style(move |_, status| button::Style {
@@ -400,7 +400,7 @@ impl App {
         msg: Msg,
     ) -> El<'static> {
         let p = if self.dark { DARK } else { LIGHT };
-        let press = button(content)
+        let press = control(content)
             .width(width)
             .height(height)
             .padding(0)
@@ -615,7 +615,7 @@ impl App {
         .spacing(8)
         .align_y(Center)
         .height(Fill);
-        button(content)
+        control(content)
             .width(Fill)
             .height(height)
             .padding(iced::Padding::new(0.).left(4).right(12))
@@ -725,7 +725,7 @@ impl App {
         ];
         // The words open the sentence they were read from.
         let open = self.change_open.as_deref() == Some(a.id.as_str());
-        let words = button(words)
+        let words = control(words)
             .padding(0)
             .on_press(Msg::ChangeOpen((!open).then(|| a.id.clone())))
             .style(move |_, _| button::Style {
@@ -733,7 +733,7 @@ impl App {
                 ..Default::default()
             });
         let pill = |name: &'static str, filled: bool, msg: Msg| {
-            button(
+            control(
                 container(sized(name, 15., if filled { p.on_blue } else { paint.text }).font(BOLD))
                     .center_y(38),
             )
@@ -808,7 +808,7 @@ impl App {
             .spacing(8)
             .align_y(Center);
             lines.push(
-                button(content)
+                control(content)
                     .width(Fill)
                     .padding(iced::Padding::new(0.).left(4).right(12))
                     .on_press(Msg::Detail(i.key()))
@@ -837,7 +837,7 @@ impl App {
         let today = now.date();
         let width = (self.width - 2. * self.gutter()).min(BODY_MAX);
         // Before any source answered, nothing may claim there is nothing due.
-        let connected = self.preview || self.synced.is_some() || self.classroom.connected();
+        let connected = self.has_work_source();
         let timetable =
             self.preview || !self.portal.terms.is_empty() || !self.scheduled_exams(None).is_empty();
         let plan = plan(self.open_work(), now);
@@ -1029,6 +1029,12 @@ impl App {
             .into()
     }
 
+    fn has_work_source(&self) -> bool {
+        (self.preview && self.disconnected.is_empty())
+            || self.synced.is_some()
+            || self.classroom.connected()
+    }
+
     // A coming day: its classes as low blocks, then its work.
     fn later_day<'a>(
         &'a self,
@@ -1061,7 +1067,12 @@ impl App {
             column = column.push(self.work_row(p, i, 64., false, Msg::Detail(i.key()), width));
         }
         if empty {
-            column = column.push(container(sized("Chưa có gì", 14.5, p.muted)).padding([0, 12]));
+            let status = if self.has_work_source() {
+                "Chưa có gì"
+            } else {
+                "Chưa có dữ liệu"
+            };
+            column = column.push(container(sized(status, 14.5, p.muted)).padding([0, 12]));
         }
         column
     }

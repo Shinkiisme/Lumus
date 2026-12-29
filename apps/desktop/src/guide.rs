@@ -125,12 +125,12 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Kết nối và đồng bộ Courses",
-        "1. Mở Cài đặt → Courses. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus; Lumus sẽ tự quay lại phía trước và đồng bộ song song các môn đang học. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó. Trong Cài đặt → Ứng dụng, bạn có thể chỉnh Cỡ chữ 4 mức (90% · 100% · 110% · 125%) hoặc bấm Ctrl/Cmd + / - / 0.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ tìm Portal HCMUS trong Cài đặt rồi chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Riêng Chương trình Đề án khoa CNTT (Tăng cường tiếng Anh, Tiên tiến) dùng Portal CTĐA. Chọn học kỳ, nhập ngày nếu thiếu PDF rồi chọn Lấy lịch. Lumus đối chiếu PDF của khoa để bổ sung phòng. Kiểm tra buổi học ở Hôm nay. Chọn Tuần để xem theo giờ hoặc bấm nút phóng to ở góc lịch. Trong lịch lớn, hàng Hạn gom mỗi mục thành một dòng (rê chuột xem tên đầy đủ, bấm mũi tên Hạn hoặc +N việc để mở rộng) để khung giờ cả ngày luôn hiển thị trọn vẹn.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi về tin này cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, vào Thông báo → Tuỳ chỉnh → Thay đổi lịch.",
+        "1. Mở Cài đặt → Courses. Bấm Kết nối bên cạnh trang Courses bạn học, đăng nhập trong trình duyệt rồi cho phép mở Lumus; Lumus sẽ tự quay lại phía trước và đồng bộ song song các môn đang học. Khi hết phiên, chọn Đăng nhập lại.\n\n2. Chọn chu kỳ Tự làm mới từ 5 đến 60 phút. Tác vụ nhắc hạn nền dùng cùng chu kỳ. Tắt một trang để ẩn bài và ngừng nhắc hạn từ trang đó. Trong Cài đặt → Giao diện, chọn cỡ chữ 90%, 100%, 110% hoặc 125%. Ở cửa sổ nhỏ, Lumus tự giảm cỡ chữ để vừa màn hình.\n\n3. Nếu muốn xem thời khoá biểu, mỗi học kỳ tìm Portal HCMUS trong Cài đặt rồi chọn Lấy từ Portal hoặc Lấy lại. Đăng nhập Portal HCMUS và tự giải CAPTCHA. Riêng Chương trình Đề án khoa CNTT (Tăng cường tiếng Anh, Tiên tiến) dùng Portal CTĐA. Chọn học kỳ, nhập ngày nếu thiếu PDF rồi chọn Lấy lịch. Lumus đối chiếu PDF của khoa để bổ sung phòng. Kiểm tra buổi học ở Hôm nay. Mở Lịch rồi chọn Tuần để xem theo giờ hoặc Tháng để xem nhiều tuần. Bấm một buổi học để xem chi tiết.\n\n4. Xem mục Thay đổi lịch ở Hôm nay khi có tin nghỉ học, học bù hoặc đổi phòng. Với thay đổi đã tự áp dụng, bạn có thể bấm Hoàn tác. Với đề xuất cần xác nhận, chọn Áp dụng hoặc Bỏ qua.\n\nCa vấn đáp, seminar, thuyết trình và thi riêng trên diễn đàn cũng được xử lý như vậy. Nếu có nhiều ca, chỉ áp dụng ca của nhóm bạn. Việc tạo bằng Nhắc tôi cũng có thể được dời hạn khi trường thông báo gia hạn.\n\nĐể đổi cách xử lý, mở Cài đặt, bấm Nhắc trước khi nộp rồi chọn Thay đổi lịch.",
         "Mở Cài đặt",
     ),
     (
         "Hỏi Lumus và deadline",
-        "Gõ câu hỏi vào ô tìm kiếm trên thanh trên cùng rồi chọn Hỏi Lumus, hoặc bấm / rồi Enter. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt.\n\nThử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để tìm riêng trong Thông báo, hỏi “Thông báo có tin học phí nào?”. Lumus tìm trong dữ liệu đã lưu và không xác nhận bạn đã đóng tiền. Khi có nhiều môn trùng tên, gửi thêm mã môn. Chọn Chat mới để bắt đầu lại.\n\nKhi thấy kết quả sai, chọn “Chưa đúng” hoặc “Lumus bỏ sót điều gì?” rồi chọn lý do. Chỉ khi bạn bấm Gửi, Lumus mới gửi báo cáo qua Google Forms cho nhà phát triển. Báo cáo gồm lý do, mục xảy ra lỗi, cách Lumus tạo kết quả, phiên bản ứng dụng, hệ điều hành và đường dẫn bài gốc nếu là tin công khai của trường hoặc khoa. Ghi chú chỉ gửi khi bạn điền. Nội dung kết quả chỉ gửi khi bạn chọn “Gửi kèm nội dung này”. Bạn có thể xem lại trước khi gửi.\n\nChọn Quét trên đầu khung chat. Kéo ảnh vào khung hoặc dán văn bản, bấm Phân tích rồi dùng mũi tên quay lại để tiếp tục chat. Kiểm tra ngày đăng, môn và thời hạn trước khi lưu việc, đề xuất đổi lịch hoặc gắn yêu cầu vào bài nộp.\n\nHôm nay cho biết giờ học, phòng và các bài cần nộp trước 5 giờ sáng hôm sau. Bấm ô môn để xem chi tiết. Kéo vạch thời gian xuống rồi thả để làm mới. Nhấn giữ Đóm rồi thả để đổi nền sáng hoặc tối. Trong Cài đặt → Giao diện, bạn có thể tắt Đóm. Buổi học đã xong nhạt đi, khi hôm nay không còn tiết, trang hiện luôn lịch học ngày mai kèm giờ và phòng. Bấm một dòng để mở bài. Bấm vòng tròn để đánh dấu bài đã nộp hoặc việc đã xong. Lumus ngừng nhắc mục đó. Thao tác này chỉ lưu trên máy, không nộp bài lên Courses.\n\nMở Đã xong để xem lại theo ngày. Bấm Hoàn tác để đưa mục bạn đánh dấu trở lại danh sách. Bài đã nộp trên Courses không có nút hoàn tác.\n\nBấm số lượng theo trạng thái để lọc, bấm lại để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Nút lọc ở đầu danh sách chuyển giữa Theo ngày và Theo môn. Chọn một ngày để lọc, bấm lại để bỏ lọc. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Bài FIT chọn cá nhân hoặc nhóm và cam kết nộp bài cũng nộp ngay trong Lumus sau khi đăng nhập phiên web Courses trong cửa sổ tích hợp (dùng lại khi còn hiệu lực, đăng nhập lại khi hết hạn hoặc đổi tài khoản; bài FIT chưa từng nộp cũng có thể cần phiên web để kiểm tra `fitnhom`). Sau khi lưu nháp hoặc nộp thành công, Lumus nhớ lựa chọn cá nhân hoặc nhóm theo từng môn và tài khoản trên máy này. Nếu bài tiếp theo chưa có lựa chọn, bấm Dùng nhóm gần nhất của môn này hoặc Dùng lại lựa chọn làm một mình. Lumus chỉ điền những bạn còn trong danh sách lớp và báo số bạn bị thiếu. Bạn vẫn cần xem lại và xác nhận trước khi gửi. Đăng xuất sẽ xoá nhóm đã nhớ của trang đó. Khi máy thiếu WebView hoặc biểu mẫu có trường mới chưa hỗ trợ, bạn vẫn mở được trên trình duyệt.",
+        "Gõ câu hỏi vào ô tìm kiếm trên thanh trên cùng rồi chọn Hỏi Lumus, hoặc bấm / rồi Enter. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt.\n\nThử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để tìm riêng trong Thông báo, hỏi “Thông báo có tin học phí nào?”. Lumus tìm trong dữ liệu đã lưu và không xác nhận bạn đã đóng tiền. Khi có nhiều môn trùng tên, gửi thêm mã môn. Bấm dấu + trong khung chat để bắt đầu lại.\n\nKhi thấy kết quả sai, chọn “Chưa đúng” hoặc “Lumus bỏ sót điều gì?” rồi chọn lý do. Chỉ khi bạn bấm Gửi, Lumus mới gửi báo cáo qua Google Forms cho nhà phát triển. Báo cáo gồm lý do, mục xảy ra lỗi, cách Lumus tạo kết quả, phiên bản ứng dụng, hệ điều hành và đường dẫn bài gốc nếu là tin công khai của trường hoặc khoa. Ghi chú chỉ gửi khi bạn điền. Nội dung kết quả chỉ gửi khi bạn chọn “Gửi kèm nội dung này”. Bạn có thể xem lại trước khi gửi.\n\nChọn Quét trên đầu khung chat. Kéo ảnh vào khung hoặc dán văn bản, bấm Phân tích rồi dùng mũi tên quay lại để tiếp tục chat. Kiểm tra ngày đăng, môn và thời hạn trước khi lưu việc, đề xuất đổi lịch hoặc gắn yêu cầu vào bài nộp.\n\nHôm nay cho biết giờ học, phòng và các bài cần nộp trước 5 giờ sáng hôm sau. Bấm ô môn để xem chi tiết. Kéo vạch thời gian xuống rồi thả để làm mới. Nhấn giữ Đóm rồi thả để đổi nền sáng hoặc tối. Trong Cài đặt → Giao diện, bạn có thể tắt Đóm. Buổi học đã xong nhạt đi, khi hôm nay không còn tiết, trang hiện luôn lịch học ngày mai kèm giờ và phòng. Bấm một dòng để mở bài. Bấm vòng tròn để đánh dấu bài đã nộp hoặc việc đã xong. Lumus ngừng nhắc mục đó. Thao tác này chỉ lưu trên máy, không nộp bài lên Courses.\n\nMở Đã xong để xem lại theo ngày. Bấm Hoàn tác để đưa mục bạn đánh dấu trở lại danh sách. Bài đã nộp trên Courses không có nút hoàn tác.\n\nMở bộ lọc để chọn trạng thái. Bấm dấu × cạnh trạng thái để bỏ lọc. Thêm việc lưu trên máy, dùng chung mốc nhắc Deadline. Quiz có giờ đóng sẽ hiện khi Courses cho phép. Mở Quiz trên trình duyệt. Trong bộ lọc ở đầu danh sách, bật Nhóm theo môn hoặc tắt để xếp theo ngày. Bài đã nộp vẫn hiện đến khi hết hạn. Hạn 00:00 là cuối ngày hôm trước. Chọn Nộp bài để soạn và xem lại trước khi gửi. Bài FIT chọn cá nhân hoặc nhóm và cam kết nộp bài cũng nộp ngay trong Lumus sau khi đăng nhập phiên web Courses trong cửa sổ tích hợp (dùng lại khi còn hiệu lực, đăng nhập lại khi hết hạn hoặc đổi tài khoản; bài FIT chưa từng nộp cũng có thể cần phiên web để kiểm tra `fitnhom`). Sau khi lưu nháp hoặc nộp thành công, Lumus nhớ lựa chọn cá nhân hoặc nhóm theo từng môn và tài khoản trên máy này. Nếu bài tiếp theo chưa có lựa chọn, bấm Dùng nhóm gần nhất của môn này hoặc Dùng lại lựa chọn làm một mình. Lumus chỉ điền những bạn còn trong danh sách lớp và báo số bạn bị thiếu. Bạn vẫn cần xem lại và xác nhận trước khi gửi. Đăng xuất sẽ xoá nhóm đã nhớ của trang đó. Khi máy thiếu WebView hoặc biểu mẫu có trường mới chưa hỗ trợ, bạn vẫn mở được trên trình duyệt.",
         "Mở Deadline",
     ),
     (
@@ -140,12 +140,12 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Theo dõi tin trường",
-        "Lumus lấy tin từ HCMUS, CTSV, Khảo thí, trang web khoa bạn chọn và (với Chương trình Đề án CNTT) ctda.hcmus.edu.vn, đồng thời tự ẩn tin sau đại học và hệ đào tạo khác (từ xa, vừa làm vừa học, văn bằng 2). Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc cuộn để nạp thêm tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác; khoá lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để đọc tin. Chọn Mở bài gốc để xem trên trang trường. Trong menu ⋯ của bài, chọn Lưu tin, Nhắc tôi hoặc Ẩn tin. Menu ⋯ cuối danh sách mở bộ lọc và nút Làm mới. Vào Tất cả để hiện lại.\n\nKhi bấm Nhắc tôi, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
+        "Lumus lấy tin từ HCMUS, CTSV, Khảo thí, trang web khoa bạn chọn và (với Chương trình Đề án CNTT) ctda.hcmus.edu.vn, đồng thời tự ẩn tin sau đại học và hệ đào tạo khác (từ xa, vừa làm vừa học, văn bằng 2). Chọn chủ đề, tìm không dấu theo tiêu đề, nội dung bài hoặc tên tệp đính kèm, hoặc cuộn để nạp thêm tin cũ hơn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác; khoá lấy từ mã số sinh viên trên Courses. Bấm tiêu đề để đọc tin. Chọn Mở bài gốc để xem trên trang trường. Trong menu ⋯ của bài, chọn Lưu tin, Nhắc tôi hoặc Ẩn tin. Nút lọc trên thanh trên cùng mở bộ lọc và nút Làm mới. Vào Tất cả để hiện lại.\n\nKhi bấm Nhắc tôi, ứng dụng tìm hạn trong tin và tối đa 8 trang đầu của mỗi PDF đủ điều kiện. Chọn hạn nếu có nhiều mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Bấm số trang để mở tài liệu và kiểm tra vì bản quét có thể bị đọc sai. Nếu chỉ có ngày, bạn cần nhập thêm giờ. Kiểm tra với bài gốc rồi bấm Thêm việc để lưu.",
         "Mở Tin trường",
     ),
     (
         "Tìm môn và tải tài liệu",
-        "1. Mở Môn học để xem kỳ hiện tại. Bấm ⋯ dưới các ô môn để chọn kỳ. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, PDF…) nằm cùng tuần, bấm Mở để xem trong trình duyệt; liên kết không được lưu ngoại tuyến. Với tệp trên 512 MiB, chọn Tải trên Courses để mở trực tiếp hoặc Mở trên Courses.\n\n4. Trong Môn học, mở môn, bấm Đánh dấu đã kết thúc rồi xác nhận. Lumus ẩn các buổi học và học bù từ hôm nay của đúng mã môn và học kỳ. Khi đồng bộ thành công, các buổi này cũng được gỡ khỏi lịch do Lumus tạo trên Google Calendar. Lịch thi, hạn nộp, tài liệu và sự kiện tự tạo vẫn được giữ. Chọn Mở lại môn để khôi phục lịch trong khoảng đồng bộ. Nếu thiếu mã môn hoặc học kỳ, ứng dụng chỉ đổi trạng thái trong danh sách.",
+        "1. Mở Môn học để xem kỳ hiện tại. Bấm nút lọc trên thanh trên cùng để chọn kỳ. Dùng mũi tên hai bên năm học, rồi chọn HK 1, HK 2 hoặc Hè. Bấm Kỳ hiện tại để quay về. Nếu thiếu môn, thử Chưa rõ kỳ (nếu có), kiểm tra trang Courses đã kết nối rồi bấm Làm mới.\n\n2. Tìm theo tên hoặc mã môn rồi mở môn. Bấm email để soạn thư hoặc Sao chép để lấy địa chỉ. Lumus chỉ hiện thông tin giảng viên mà Courses cho phép xem.\n\n3. Trong Tài liệu môn học, tìm đúng tuần hoặc chủ đề rồi bấm Tải về. Bấm Mở để xem bản đã lưu kể cả khi mất mạng. Liên kết dẫn đến tài liệu (Google Drive, PDF…) nằm cùng tuần, bấm Mở để xem trong trình duyệt; liên kết không được lưu ngoại tuyến. Với tệp trên 512 MiB, chọn Tải trên Courses để mở trực tiếp hoặc Mở trên Courses.\n\n4. Trong Môn học, mở môn, bấm Đánh dấu đã kết thúc rồi xác nhận. Lumus ẩn các buổi học và học bù từ hôm nay của đúng mã môn và học kỳ. Khi đồng bộ thành công, các buổi này cũng được gỡ khỏi lịch do Lumus tạo trên Google Calendar. Lịch thi, hạn nộp, tài liệu và sự kiện tự tạo vẫn được giữ. Chọn Mở lại môn để khôi phục lịch trong khoảng đồng bộ. Nếu thiếu mã môn hoặc học kỳ, ứng dụng chỉ đổi trạng thái trong danh sách.",
         "Mở Môn học",
     ),
     (
@@ -165,7 +165,7 @@ const HELP: [(&str, &str, &str); 12] = [
     ),
     (
         "Tuỳ chỉnh thông báo",
-        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Mở ⋯ cạnh tiêu đề Thông báo để lọc theo nguồn hoặc xem tin đã ghim. Chấm xanh chỉ tin chưa đọc. Bấm từng tin để đọc nội dung. Mở ⋯ trên một dòng để ghim hoặc xoá tin. Nếu xoá nhầm, chọn Hoàn tác. Bản đã ghim vẫn còn cho đến khi bạn bỏ ghim.",
+        "Chọn một chế độ, sau đó mở từng nhóm để chọn mốc nhắc hoặc chủ đề. Ngăn cách từ khoá bằng dấu phẩy. Mở ⋯ cạnh tiêu đề Thông báo để lọc theo nguồn hoặc xem tin đã ghim. Chấm xanh chỉ tin chưa đọc. Bấm từng tin để đọc nội dung. Đưa chuột đến một dòng hoặc bấm Tab để thấy nút ⋯ rồi chọn Ghim hoặc Xoá. Nếu xoá nhầm, chọn Hoàn tác. Bản đã ghim vẫn còn cho đến khi bạn bỏ ghim.",
         "Mở Tuỳ chỉnh",
     ),
     ("Phím tắt", "", ""),
@@ -180,7 +180,7 @@ const CMD: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl"
 };
-const KEYS: [(&str, &[&str]); 15] = [
+const KEYS: [(&str, &[&str]); 17] = [
     ("Hôm nay", &[CMD, "1"]),
     ("Deadline", &[CMD, "2"]),
     ("Lịch", &[CMD, "3"]),
@@ -193,36 +193,46 @@ const KEYS: [(&str, &[&str]); 15] = [
     ("Phóng to giao diện", &[CMD, "+"]),
     ("Thu nhỏ giao diện", &[CMD, "-"]),
     ("Cỡ chữ mặc định (100%)", &[CMD, "0"]),
-    ("Di chuyển giữa các ô", &["Tab"]),
+    ("Chuyển sang mục tiếp theo", &["Tab"]),
+    ("Quay về mục trước", &["Shift", "Tab"]),
+    ("Chọn mục đang có viền", &["Enter"]),
     ("Quay lại hoặc đóng hộp thoại", &["Esc"]),
     ("Đổi trang hoặc chuyển tuần", &["←", "→"]),
 ];
 fn keys(p: Colors, short: bool) -> El<'static> {
-    let mut list = Column::new();
-    for (i, (name, caps)) in KEYS.into_iter().enumerate() {
-        let mut row = Row::new().spacing(4).align_y(Center);
-        for cap in caps {
-            row = row.push(
-                container(label(*cap, 12, p.ink).font(BOLD))
-                    .padding([3, 8])
-                    .center_x(if cap.chars().count() == 1 {
-                        iced::Length::Fixed(26.)
-                    } else {
-                        iced::Length::Shrink
-                    })
-                    .style(move |_| panel(p.line, 6)),
+    let group = |items: &[(&'static str, &'static [&'static str])]| {
+        let mut list = Column::new().width(Fill);
+        for (i, &(name, caps)) in items.iter().enumerate() {
+            let mut row = Row::new().spacing(4).align_y(Center);
+            for cap in caps {
+                row = row.push(
+                    container(label(*cap, 12, p.ink).font(BOLD))
+                        .padding([3, 8])
+                        .center_x(if cap.chars().count() == 1 {
+                            iced::Length::Fixed(26.)
+                        } else {
+                            iced::Length::Shrink
+                        })
+                        .style(move |_| panel(p.line, 6)),
+                );
+            }
+            if i > 0 {
+                list = list.push(line(p.line));
+            }
+            list = list.push(
+                row![label(name, 14, p.ink).width(Fill), row]
+                    .align_y(Center)
+                    .padding([if short { 5 } else { 10 }, 0]),
             );
         }
-        if i > 0 {
-            list = list.push(line(p.line));
-        }
-        list = list.push(
-            row![label(name, 14, p.ink).width(Fill), row]
-                .align_y(Center)
-                .padding([if short { 5 } else { 10 }, 0]),
-        );
+        list
+    };
+    if short {
+        let (left, right) = KEYS.split_at(KEYS.len().div_ceil(2));
+        row![group(left), group(right)].spacing(28).into()
+    } else {
+        group(&KEYS).into()
     }
-    list.into()
 }
 // Measure after layout so wrapped text and the one-column settings page scroll correctly.
 #[derive(Default)]

@@ -426,24 +426,26 @@ impl App {
                 let end = group.iter().map(|b| b.end).max().unwrap_or(first.end);
                 let more = group.len() - 1;
                 layers = layers.push(place(first.start, end, w + 2., &|h| {
-                    button(container(label(format!("+{more}"), 12, p.blue).font(BOLD)).center(Fill))
-                        .padding(0)
-                        .width(w)
-                        .height(h)
-                        .on_press(Msg::CalOpen(Some(CalPick::Day(day))))
-                        .style(move |_, s| button::Style {
-                            background: Some(
-                                if matches!(s, button::Status::Hovered | button::Status::Pressed) {
-                                    p.tint
-                                } else {
-                                    p.hover
-                                }
-                                .into(),
-                            ),
-                            border: border::rounded(8),
-                            ..Default::default()
-                        })
-                        .into()
+                    control(
+                        container(label(format!("+{more}"), 12, p.blue).font(BOLD)).center(Fill),
+                    )
+                    .padding(0)
+                    .width(w)
+                    .height(h)
+                    .on_press(Msg::CalOpen(Some(CalPick::Day(day))))
+                    .style(move |_, s| button::Style {
+                        background: Some(
+                            if matches!(s, button::Status::Hovered | button::Status::Pressed) {
+                                p.tint
+                            } else {
+                                p.hover
+                            }
+                            .into(),
+                        ),
+                        border: border::rounded(8),
+                        ..Default::default()
+                    })
+                    .into()
                 }));
             } else {
                 for (k, lane) in lanes.iter().enumerate() {
@@ -549,7 +551,7 @@ impl App {
         };
         let open = self.cal_open.as_ref() == Some(&pick);
         let msg = Msg::CalOpen(Some(pick));
-        let press = button(card)
+        let press = control(card)
             .padding(0)
             .on_press(msg.clone())
             .style(move |_, s| button::Style {
@@ -1308,7 +1310,7 @@ impl App {
                 // The day's ground sits under its contents and stretches to the week's height.
                 let faded = if inside { 1. } else { 0.55 };
                 ground = ground.push(
-                    button(space())
+                    control(space())
                         .width(Fill)
                         .height(Fill)
                         .padding(0)

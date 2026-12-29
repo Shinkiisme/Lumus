@@ -2512,7 +2512,7 @@ impl App {
                         } else {
                             p.next
                         };
-                        let btn = button(info)
+                        let btn = control(info)
                             .on_press(choose(slot.choice(r)))
                             .padding([8, 12])
                             .width(Fill)

@@ -34,6 +34,9 @@ pub(crate) mod gcal;
 mod guide;
 #[path = "hatch.rs"]
 mod hatch;
+#[path = "keyboard.rs"]
+mod keys;
+use keys::{Control, control};
 #[path = "intelligence_ui.rs"]
 mod intelligence_ui;
 #[path = "mcp_settings.rs"]
@@ -1879,24 +1882,7 @@ impl App {
                 }
                 return self.feedback_action(action);
             }
-            Msg::Tab(shift) => {
-                if self.editor.is_some() {
-                    return self.personal_action(personal::Action::Tab(shift));
-                }
-                if self.overlaid()
-                    && self.google_draft.is_none()
-                    && self.submission.is_none()
-                    && !self.feedback.open
-                    && !self.ai.open
-                {
-                    return Task::none();
-                }
-                return if shift {
-                    widget::operation::focus_previous()
-                } else {
-                    widget::operation::focus_next()
-                };
-            }
+            Msg::Tab(shift) => return keys::advance(shift),
             Msg::Unfocus => {
                 if self.suggestion.take().is_some() {
                     return self.update(Msg::Focus);
@@ -2844,6 +2830,13 @@ impl App {
             Msg::Escape if self.overlaid() => {
                 return self.update(Msg::Close);
             }
+            Msg::Escape if self.search_open && self.suggestion.is_none() => {
+                self.search_open = false;
+                if self.query.is_empty() {
+                    return widget::operation::focus("unfocused");
+                }
+                return self.update(Msg::Search(String::new()));
+            }
             Msg::Escape if self.page == Page::Settings => return self.update(Msg::Settings),
             Msg::Escape if self.page == Page::Inbox => {
                 if self.alerts.editing {
@@ -2900,6 +2893,29 @@ impl App {
             Msg::Escape if self.suggestion.take().is_some() => {
                 // TextInput unfocuses itself on Escape.
                 return widget::operation::focus("search");
+            }
+            Msg::Escape if self.page == Page::Agenda && self.section == NEWS && self.news.menu => {
+                return self.update(Msg::News(news::Action::Menu));
+            }
+            Msg::Escape
+                if self.page == Page::Agenda
+                    && self.section == NEWS
+                    && self.width < 900.
+                    && self.news.selection.is_some() =>
+            {
+                return self.update(Msg::News(news::Action::Read(None)));
+            }
+            Msg::Escape
+                if self.page == Page::Agenda && self.section == NEWS && self.news.filters =>
+            {
+                return self.update(Msg::News(news::Action::Filters));
+            }
+            Msg::Escape
+                if self.page == Page::Agenda
+                    && self.section == SUBJECTS
+                    && self.subjects.options =>
+            {
+                return self.subject_action(subjects::Action::Options);
             }
             Msg::Escape if self.filter_open => {
                 self.filter_open = false;
@@ -3632,7 +3648,7 @@ fn completed_task(
     )
 }
 
-fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> widget::Button<'static, Msg> {
+fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> Control<'static> {
     let mut c = p;
     if !on {
         c.hover = c.hover.scale_alpha(0.55);
@@ -3913,15 +3929,15 @@ impl Colors {
         }
         self
     }
-    fn btn<'a>(self, content: impl Into<El<'a>>, msg: Msg, bg: Color) -> widget::Button<'a, Msg> {
+    fn btn<'a>(self, content: impl Into<El<'a>>, msg: Msg, bg: Color) -> Control<'a> {
         self.rounded_btn(content, msg, bg, 8)
     }
-    fn danger_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> widget::Button<'a, Msg> {
+    fn danger_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
         let idle = mix(self.paper, self.danger, 0.12).scale_alpha(self.ink.a);
         let hovered = mix(self.paper, self.danger, 0.20).scale_alpha(self.ink.a);
         let pressed = mix(self.paper, self.danger, 0.28).scale_alpha(self.ink.a);
         let edge = self.danger.scale_alpha(0.42);
-        button(content)
+        control(content)
             .on_press(msg)
             .padding([8, 12])
             .style(move |_, s| button::Style {
@@ -4100,7 +4116,7 @@ impl Colors {
             }
         }
     }
-    fn text_action<'a>(mut self, content: impl Into<El<'a>>, msg: Msg) -> widget::Button<'a, Msg> {
+    fn text_action<'a>(mut self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
         self.hover = self.hover.scale_alpha(0.7);
         self.btn(content, msg, CLEAR).padding([6, 10])
     }
@@ -4110,9 +4126,9 @@ impl Colors {
         msg: Msg,
         bg: Color,
         radius: u32,
-    ) -> widget::Button<'a, Msg> {
+    ) -> Control<'a> {
         let press_k = if self.dark() { 0.18 } else { 0.10 };
-        button(content)
+        control(content)
             .on_press(msg)
             .padding([8, 12])
             .style(move |_, s| button::Style {
@@ -4163,7 +4179,7 @@ impl Colors {
             Some(true) => content = content.push(icon("tick", 16, self.blue)),
             Some(false) => {}
         }
-        button(
+        control(
             container(content)
                 .width(Fill)
                 .height(iced::Length::Shrink)
@@ -4192,7 +4208,7 @@ impl Colors {
         })
         .into()
     }
-    fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> widget::Button<'a, Msg> {
+    fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
         self.rounded_btn(content, msg, CLEAR, 12)
     }
     fn settings_group<'a>(self, rows: Vec<El<'a>>) -> El<'a> {
@@ -4280,9 +4296,11 @@ fn task_page<'a>(p: Colors, content: Column<'a, Msg>) -> El<'a> {
 }
 // No visible bar; the wheel and touchpad still scroll.
 fn hidden_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
-    scrollable(content).direction(scrollable::Direction::Vertical(
-        scrollable::Scrollbar::hidden(),
-    ))
+    scrollable(content)
+        .id(iced::advanced::widget::Id::unique())
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::hidden(),
+        ))
 }
 
 // Put the gradient inside the scroller. Iced supplies the visible rectangle in
@@ -4667,13 +4685,21 @@ impl App {
         } else {
             (self.guided(p, 0, bar), body)
         };
-        let page = stack![
-            container(column![bar, body])
+        let page = |overlay: Option<El<'a>>| -> El<'a> {
+            let mut base = container(column![bar, body])
                 .width(Fill)
                 .height(Fill)
-                .style(move |_| panel(p.paper, 0))
-        ];
-        let page = page.push(self.firefly(p));
+                .style(move |_| panel(p.paper, 0));
+            if overlay.is_some() {
+                base = base.id("behind-panel");
+            }
+            let layers = stack![base, self.firefly(p)];
+            match overlay {
+                Some(above) => layers.push(above),
+                None => layers,
+            }
+            .into()
+        };
         let t = self.popup.interpolate(0., 1., self.frame);
         // Separate the two layers of text, even in preview without a blurred image.
         let faded = p.fade((1.5 * t - 0.5).max(0.));
@@ -4688,15 +4714,15 @@ impl App {
         } else if let Some(i) = self.items.iter().find(|i| Some(i.key()) == self.detail) {
             self.dialog(faded, i)
         } else if let Some(menu) = self.filter_layer(p) {
-            return page.push(menu).into();
+            return page(Some(menu));
         } else if let Some(menu) = self.search_layer(p) {
-            return page.push(menu).into();
+            return page(Some(menu));
         } else if self.chat_available() && self.insight.active() {
-            return page.push(self.chat_corner(p)).into();
+            return page(Some(self.chat_corner(p)));
         } else {
-            return page.into();
+            return page(None);
         };
-        page.push(self.layer(content, t, wide)).into()
+        page(Some(self.layer(content, t, wide)))
     }
     // The first run's questions: the faculty, then the programme for those who are asked.
     fn questions(&self, p: Colors, t: f32) -> Column<'static, Msg> {
@@ -6953,6 +6979,22 @@ mod tests {
             Ok(None),
         ])));
         assert_eq!(app.change, Some(Change::Sites(vec![SITES[1]])));
+    }
+
+    #[test]
+    fn escape_closes_the_post_menu_then_the_narrow_reader_then_filters() {
+        let (mut app, _) = App::new(true);
+        app.width = 700.;
+        app.section = NEWS;
+        app.news.filters = true;
+        app.news.menu = true;
+        app.news.selection = Some("post".into());
+        let _ = app.update(Msg::Escape);
+        assert!(!app.news.menu && app.news.selection.is_some());
+        let _ = app.update(Msg::Escape);
+        assert!(app.news.selection.is_none() && app.news.filters);
+        let _ = app.update(Msg::Escape);
+        assert!(!app.news.filters);
     }
 
     #[test]

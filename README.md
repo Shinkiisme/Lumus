@@ -226,7 +226,7 @@ Trong **Hôm nay** hoặc **Deadline**, chọn vòng tròn trước giờ trên 
 
 ### Thông báo
 
-Hai tin cùng tên có thể là **Nhắc hạn nộp** và **Diễn đàn**. Nhìn nhãn phía trên tiêu đề để biết loại tin và nguồn nếu có. Chấm xanh bên cạnh giờ nhận báo tin chưa đọc. Mở tin để đọc toàn bộ nội dung.
+Chấm xanh bên trái đánh dấu tin chưa đọc. Mở tin để xem nguồn và nội dung. Đưa chuột đến một dòng hoặc dùng **Tab** để thấy nút **⋯**. Bạn có thể ghim, xoá hoặc báo điều Lumus bỏ sót.
 
 | Tuỳ chỉnh thông báo | Thông báo gần đây |
 | --- | --- |
@@ -238,7 +238,9 @@ Lumus kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (syst
 
 | Phím | Việc |
 |---|---|
-| **Ctrl+1 / 2 / 3 / 4 / 5** | Mở Hôm nay, Deadline, Môn học, Lịch thi, Tin trường |
+| **Ctrl+1 / 2 / 3 / 4 / 5** | Mở Hôm nay, Deadline, Lịch, Môn học, Tin trường |
+| **Tab / Shift+Tab** | Chuyển đến mục tiếp theo hoặc quay về mục trước |
+| **Enter / Space** | Kích hoạt nút đang có viền |
 | **Ctrl+,** | Mở Cài đặt |
 | **Ctrl+K / Ctrl+F / /** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
 | **Ctrl++ / Ctrl+- / Ctrl+0** | Phóng to, thu nhỏ hoặc đưa cỡ chữ về 100% |
@@ -300,7 +302,7 @@ Lumus dùng chung mốc học kỳ cho các chương trình Đề án ở mọi 
 | Muốn xem | Mở ở đâu | Khi nào có tệp |
 | --- | --- | --- |
 | Chương trình đào tạo | **Cài đặt → Chương trình đào tạo** | Chọn ngành và chương trình phù hợp. Kết nối Courses để ứng dụng xác định khoá nhập học. Trường cần có PDF khớp với lựa chọn đó. |
-| Kế hoạch giảng dạy | **Lịch thi → Kế hoạch năm học** ở cuối trang | Theo chương trình đại trà hoặc đề án, kể cả khi chưa biết ngành hoặc khoá. |
+| Kế hoạch giảng dạy | **Lịch → Kế hoạch năm học** ở cuối trang | Theo chương trình đại trà hoặc đề án, kể cả khi chưa biết ngành hoặc khoá. |
 | Thời khoá biểu (CTĐA) | **Cài đặt → Portal HCMUS → Mở TKB (PDF)** hoặc nút **TKB (PDF)** ở lịch lớn / Android | Dành cho Chương trình Đề án khoa CNTT, tải từ `ctda.hcmus.edu.vn`. |
 
 Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định trên máy. Nếu thấy **Mở PDF đã lưu**, bạn vẫn có thể xem bản cũ khi mất mạng. Khi đã có tệp, Lumus chờ 12 giờ sau lần kiểm tra thành công trước khi kiểm tra lại. App chỉ thay bản cũ sau khi tải và kiểm tra bản mới. Nếu chưa có tệp, kiểm tra mạng và bấm lại để thử tải. Nếu không mở được tệp đã lưu, hãy chọn trình đọc PDF mặc định trên máy.
@@ -356,7 +358,7 @@ Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trư�
 
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 
-- **Máy tính** — Bấm **Hỏi Lumus** ở góc dưới bên phải. Bạn có thể chuyển giữa các màn chính và Hộp thư mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới. Chọn **Quét** ngay trong khung chat và dùng mũi tên để quay lại.
+- **Máy tính** — Bấm **/**, nhập câu hỏi rồi chọn **Hỏi Lumus**. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới. Chọn **Quét** ngay trong khung chat và dùng mũi tên để quay lại.
 - **Android** — Trên thanh tiêu đề **Hôm nay**, chạm biểu tượng trợ lý. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề. Nút **Quét** nằm ở đầu cuộc trò chuyện.
 
 | Máy tính | Android |
@@ -428,7 +430,7 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu
 - **Nhóm FIT** — Sau khi lưu nháp hoặc nộp thành công, Lumus nhớ lựa chọn cá nhân hoặc nhóm theo từng môn và tài khoản trên máy này. Nếu bài tiếp theo chưa có lựa chọn, bấm **Dùng nhóm gần nhất của môn này** hoặc **Dùng lại lựa chọn làm một mình**. Lumus chỉ điền những bạn còn trong danh sách lớp và báo số bạn bị thiếu. Bạn vẫn cần xem lại và xác nhận trước khi gửi. Tệp `fitnhom-groups.json` chứa mã và tên hiển thị của thành viên. Đăng xuất một trang sẽ xoá nhóm đã nhớ của trang đó.
 - **Phiên web Courses (nộp bài FIT / cam kết trực tiếp)** trên máy tính dùng hồ sơ WebView riêng theo từng trang tại `courses-webview/<site>`, tách khỏi `portal-webview` (trên macOS dùng chế độ ẩn danh, không lưu lên đĩa). `lumus-portal` xuất các cookie khớp máy chủ và đường dẫn cần thiết cho Lumus. Sau khi xác minh tài khoản với Courses, Lumus lưu phiên web dưới dạng mã hoá trong kho bảo mật của hệ điều hành, tách riêng với mã truy cập. Nếu kho không dùng được hoặc phiên quá lớn, Lumus chỉ giữ bản sao này trong RAM. Khi mở lại ứng dụng, bạn vào thẳng màn soạn nếu phiên đã lưu còn hiệu lực. Khi đồng bộ, Lumus thử gia hạn phiên bằng `core_session_touch` tối đa một lần mỗi 25 phút cho mỗi trang đang bật. Máy chủ vẫn có thể kết thúc phiên. Lumus yêu cầu đăng nhập khi thiếu phiên hợp lệ hoặc Courses từ chối phiên. Kết nối lại, đăng xuất, xoá dữ liệu hoặc gỡ ứng dụng sẽ xoá phiên. Trên Android, Portal và Courses dùng **chung** bộ lưu trữ `WebView`/`CookieManager` mặc định của hệ thống; Lumus đọc cookie theo đúng phạm vi máy chủ Courses, xác minh tài khoản trước khi đọc biểu mẫu, xoá cookie Courses của trang đó khi đăng xuất từng trang (báo nếu còn `MoodleSession`) và xoá toàn bộ cookie/dữ liệu WebView khi đăng xuất tất cả hoặc xoá dữ liệu.
 - **Google Calendar** là tuỳ chọn. Dữ liệu thuộc các nhóm bạn đang bật (**Lịch học**, **Lịch thi**, **Hạn nộp**, **Việc riêng**) đi trực tiếp đến Google. Lumus đọc danh sách lịch để tìm lịch do ứng dụng tạo. Máy lưu thông tin tài khoản, các lịch Lumus tìm được và sự kiện của lịch đã liên kết. Xem [quyền và cách ngắt kết nối](#đồng-bộ-google-calendar).
-- **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
+- **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Nếu bạn báo lỗi, chỉ nội dung bạn chọn đính kèm mới được gửi cùng báo cáo.
 - **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.
 

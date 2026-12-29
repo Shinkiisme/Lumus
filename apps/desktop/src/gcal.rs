@@ -1301,7 +1301,7 @@ mod desktop {
                 } else {
                     row![label(title, 13, p.ink)]
                 };
-                button(container(content).center_x(Fill))
+                control(container(content).center_x(Fill))
                     .on_press_maybe((!self.google_busy).then(msg))
                     .padding([6, 2])
                     .width(Fill)

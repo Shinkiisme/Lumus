@@ -610,13 +610,11 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
         &mut self,
         tree: &mut Tree,
         layout: iced::advanced::Layout<'_>,
-        renderer: &iced::Renderer,
+        _: &iced::Renderer,
         operation: &mut dyn iced::advanced::widget::Operation,
     ) {
+        // A decorated button and its inner hit area are one tab stop.
         operation.focusable(None, layout.bounds(), tree.state.downcast_mut::<Focused>());
-        self.content
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, renderer, operation);
     }
     fn update(
         &mut self,
@@ -632,14 +630,18 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
         let state = tree.state.downcast_mut::<Focused>();
         match event {
             iced::Event::Mouse(iced::mouse::Event::ButtonPressed(_)) => state.0 = false,
-            iced::Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
-                if state.0
-                    && matches!(
-                        key.as_ref(),
-                        keyboard::Key::Named(
-                            keyboard::key::Named::Enter | keyboard::key::Named::Space
-                        )
-                    ) =>
+            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                repeat: false,
+                modifiers,
+                ..
+            }) if state.0
+                && modifiers.is_empty()
+                && !shell.is_event_captured()
+                && matches!(
+                    key.as_ref(),
+                    keyboard::Key::Named(keyboard::key::Named::Enter | keyboard::key::Named::Space)
+                ) =>
             {
                 shell.publish(self.msg.clone());
                 shell.capture_event();
@@ -690,17 +692,29 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
             viewport,
         );
         if tree.state.downcast_ref::<Focused>().0 {
-            let ring = self.ring;
+            let ring = if matches!(theme, Theme::Dark) {
+                DARK.blue
+            } else {
+                self.ring
+            };
             let radius = self.radius;
             renderer.with_layer(*viewport, |renderer| {
-                renderer.fill_quad(
-                    iced::advanced::renderer::Quad {
-                        bounds: layout.bounds(),
-                        border: border::rounded(radius).width(2).color(ring),
-                        ..Default::default()
-                    },
-                    CLEAR,
-                );
+                // Keep the outline visible on filled actions of the same blue.
+                let paper = if matches!(theme, Theme::Dark) {
+                    DARK.paper
+                } else {
+                    LIGHT.paper
+                };
+                for (outset, color) in [(1., paper), (3., ring)] {
+                    renderer.fill_quad(
+                        iced::advanced::renderer::Quad {
+                            bounds: layout.bounds().expand(outset),
+                            border: border::rounded(radius + outset).width(2).color(color),
+                            ..Default::default()
+                        },
+                        CLEAR,
+                    );
+                }
             });
         }
     }
