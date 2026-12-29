@@ -1244,6 +1244,7 @@ mod tests {
             key: [key; 32],
             url: url.into(),
             item: String::new(),
+            version: String::new(),
         }
     }
 

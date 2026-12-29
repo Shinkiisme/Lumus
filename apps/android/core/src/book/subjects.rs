@@ -801,6 +801,7 @@ mod tests {
             key: [1; 32],
             url: "https://courses.fit.hcmus.edu.vn/webservice/pluginfile.php/1/a.pdf".into(),
             item: "1/a.pdf".into(),
+            version: String::new(),
         };
         let doc_th = Doc {
             section: "tuan-1".into(),
@@ -809,6 +810,7 @@ mod tests {
             key: [2; 32],
             url: "https://courses.fit.hcmus.edu.vn/webservice/pluginfile.php/2/a.pdf".into(),
             item: "2/a.pdf".into(),
+            version: String::new(),
         };
         let mut book = Book {
             data: Catalog {

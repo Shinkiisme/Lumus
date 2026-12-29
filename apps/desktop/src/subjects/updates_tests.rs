@@ -141,6 +141,22 @@ fn only_what_is_new_or_replaced_is_announced_once() {
             "a.pdf\nTuần 1, Đã cập nhật\n\nVideo\nTuần 1\n\nVideo\nTuần 1"
         )]
     );
+    // Editing only the settings gives the same file a new address: not news.
+    let mut settings = changed.clone();
+    let contents = &mut settings[0]["modules"][0]["contents"][0];
+    contents["fileurl"] = json!(format!(
+        "{}/webservice/pluginfile.php/1/mod_resource/content/3/a.pdf",
+        SITES[0].url
+    ));
+    let (pending, _) = pass(
+        &dir,
+        7,
+        T + 3 * HOUR + 1800,
+        true,
+        false,
+        &[(1, Ok(settings))],
+    );
+    assert!(told(&pending).is_empty());
     // Removed, then back again: not news.
     let gone = course(&[file(11, "b.pdf", 1)]);
     assert!(told(&pass(&dir, 7, T + 4 * HOUR, true, false, &[(1, Ok(gone))]).0).is_empty());

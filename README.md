@@ -419,7 +419,7 @@ Trên Windows, `command` là `C:\\Users\\USERNAME\\AppData\\Local\\Programs\\Lum
 Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu gì trên máy và cách xoá dữ liệu.
 
 - **Đăng nhập** qua trình duyệt. Lumus lưu mã truy cập do Courses cấp trong kho bảo mật của hệ điều hành (Secret Service trên Linux, Credential Manager trên Windows, Keychain trên macOS và Android Keystore trên Android). Đừng chia sẻ đường dẫn trả về sau khi đăng nhập.
-- **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/Lumus`) thông tin bài tập, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
+- **Trên máy**, ứng dụng lưu (trên macOS trong `~/Library/Application Support/Lumus`) thông tin bài tập, danh sách tài liệu và liên kết của môn, lịch thi, tin trường, cài đặt, tối đa 200 thông báo gần nhất và các thông báo bạn ghim (tối đa 50, đến khi bạn bỏ ghim). Người dùng chung tài khoản máy tính có thể đọc các tệp này.
 - Sau khi kiểm tra thành công, **Tự kiểm tra bản mới** chờ ít nhất 24 giờ trước lần tiếp theo. **Kiểm tra ngay** gửi yêu cầu khi bạn bấm. Cả hai dùng thông tin phát hành công khai, không gửi tài khoản hoặc dữ liệu học tập.
 - **Danh mục học vụ** tải độc lập với kiểm tra phiên bản. Mọi máy tải cùng một tệp công khai từ GitHub. Việc đối chiếu khoa, ngành, chương trình và khóa diễn ra trên thiết bị.
 - **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.

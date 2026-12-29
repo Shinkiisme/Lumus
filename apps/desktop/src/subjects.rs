@@ -212,6 +212,9 @@ struct Doc {
     // Module id and file path: the same file keeps it when Courses serves a new revision.
     #[serde(skip)]
     item: String,
+    // Changes only with the file itself; the address also changes when its settings are edited.
+    #[serde(skip)]
+    version: String,
 }
 // A link in a course page: a URL module, an anchor in its text, or a page to read on Courses.
 #[derive(Debug, Clone)]
@@ -497,6 +500,7 @@ fn documents(site: Site, data: &Value) -> Result<Vec<Doc>> {
                     key,
                     url: url.into(),
                     item: format!("{}{path}{name}", module["id"]),
+                    version: format!("{name}:{}:{bytes}", file["timemodified"]),
                 });
             }
         }
@@ -1069,6 +1073,7 @@ impl App {
                                 key: [0; 32],
                                 url: String::new(),
                                 item: "1".into(),
+                                version: String::new(),
                             },
                             Doc {
                                 section: "Tuần 2: Thực hành".into(),
@@ -1077,6 +1082,7 @@ impl App {
                                 key: [1; 32],
                                 url: String::new(),
                                 item: "2".into(),
+                                version: String::new(),
                             },
                         ],
                         links: vec![Link {
@@ -2627,6 +2633,7 @@ mod tests {
                     key: [0; 32],
                     url: String::new(),
                     item: String::new(),
+                    version: String::new(),
                 },
             });
         }
@@ -2687,6 +2694,7 @@ mod tests {
                 key: [0; 32],
                 url: "private".into(),
                 item: String::new(),
+                version: String::new(),
             },
         };
         for bytes in [b"abc".as_slice(), b"abcde"] {

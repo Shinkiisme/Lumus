@@ -40,7 +40,7 @@ fn items(docs: &[Doc], links: &[Link]) -> Vec<Item> {
     let line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let docs = docs.iter().map(|d| Item {
         key: d.item.clone(),
-        version: hex(d.key),
+        version: d.version.clone(),
         same: format!("{}|{}", merge::normalize_doc_name(&d.name), d.bytes),
         name: line(&d.name),
         section: line(&d.section),
