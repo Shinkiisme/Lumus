@@ -247,7 +247,7 @@ impl App {
             ));
         }
         let mut tools = Some(tools.push(filter).push(add_button(q)).into());
-        let mut page = Column::new().width(Fill);
+        let mut page = Column::new().width(Fill).push(self.after_report(p));
         if !self.preview && (self.busy || self.classroom.busy()) {
             page = page.push(container(sized("Đang cập nhật", 14.5, p.muted)).padding([0, 12]));
         }
@@ -620,6 +620,8 @@ impl App {
                 .push(space().height(12))
                 .push(intelligence_ui::checklist(
                     p,
+                    &self.reports,
+                    i,
                     crate::intelligence::checklist(&self.insight.description(i), &[]),
                 ));
         }

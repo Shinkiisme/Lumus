@@ -160,7 +160,9 @@ impl App {
 
         row![
             back,
-            label("Thông báo", if self.width < 850. { 22 } else { 28 }, p.ink).font(BOLD),
+            editing.then(
+                || label("Thông báo", if self.width < 850. { 22 } else { 28 }, p.ink).font(BOLD)
+            ),
             gap(),
             tab(
                 "Gần đây".into(),

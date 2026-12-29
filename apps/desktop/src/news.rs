@@ -20,10 +20,6 @@ const SAVED_LIMIT: usize = 30;
 const NEWS_PAGE_SIZE: usize = 20;
 const AUTO_FILL_MAX_BATCHES: u32 = 5;
 const LIST_WIDTH: f32 = 1000.;
-const DATE_WIDTH: u32 = 56;
-const ENTRY_GAP: u32 = 16;
-const ENTRY_PAD: u32 = 12;
-const ARROW: u32 = 16;
 const NETWORK: &str = "Không tải được tin trường. Kiểm tra mạng rồi thử lại.";
 const INVALID: &str = "Không đọc được tin trường lúc này. Thử lại sau.";
 const TOPICS: [&str; 6] = [
@@ -546,18 +542,6 @@ impl Post {
             .map(|f| f.name.to_string())
     }
 
-    fn topic_icon(&self) -> &'static str {
-        match self.topic {
-            "Học vụ" => "book",
-            "Học phí & học bổng" => "wallet",
-            "Tốt nghiệp" => "cap",
-            "Rèn luyện & hành chính" => "file",
-            "Sự kiện" => "ticket",
-            "Thực tập & việc làm" => "briefcase",
-            _ => "bell",
-        }
-    }
-
     pub(super) fn hidden(&self, studies: &Studies, year: Option<i32>) -> Option<&'static str> {
         filter::hidden(self, studies, year)
     }
@@ -598,7 +582,12 @@ enum Undo {
 #[derive(Clone, Debug)]
 pub(super) enum Action {
     Remind(String),
-    Sample(String),
+    #[cfg(not(lumus_mobile))]
+    Read(Option<String>),
+    #[cfg(not(lumus_mobile))]
+    Menu,
+    #[cfg(not(lumus_mobile))]
+    Filters,
     Refresh,
     FetchMore,
     Retry,
@@ -748,6 +737,12 @@ struct NewsPage<'a> {
 
 #[derive(Default)]
 pub(super) struct State {
+    #[cfg(not(lumus_mobile))]
+    selection: Option<String>,
+    #[cfg(not(lumus_mobile))]
+    menu: bool,
+    #[cfg(not(lumus_mobile))]
+    filters: bool,
     pub(super) posts: Vec<Post>,
     shown_limit: usize,
     #[cfg(not(lumus_mobile))]
@@ -799,6 +794,16 @@ impl State {
             shown_limit: NEWS_PAGE_SIZE,
             ..Self::default()
         }
+    }
+    #[cfg(all(debug_assertions, not(lumus_mobile)))]
+    pub(super) fn design_posts(today: NaiveDate) -> Self {
+        let mut state = Self::samples(today);
+        let base = state.posts[0].clone();
+        state.posts=["Đăng ký học phần học kỳ 2","Học bổng khuyến khích học tập học kỳ 1","Thông báo thu học phí học kỳ 2","Hội thảo việc làm ngành Công nghệ thông tin","Kế hoạch tổ chức thi cuối kỳ","Xét tốt nghiệp đợt 1 năm 2027","Lịch nhận thẻ sinh viên"].into_iter().enumerate().map(|(i,title)|{
+            let words=words(title);
+            Post{link:format!("preview-{i}"),date:today-chrono::Days::new([0,1,2,4,6,7,10][i]),origin:format!("sample{i}"),title:title.into(),topic:topic(&words),words,source:if i==0{"Sinh viên đăng ký trên Portal theo khung giờ của từng khoá. Kiểm tra học phí và điều kiện tiên quyết trước khi đăng ký.\nSau khi hết khung giờ, danh sách lớp được khoá để xếp phòng.".into()}else{String::new()},..base.clone()}
+        }).collect();
+        state
     }
     pub(super) fn samples(today: NaiveDate) -> Self {
         let posts = [
@@ -1046,15 +1051,25 @@ impl App {
                 }
                 return Task::none();
             }
-            Action::Sample(title) => {
-                let copy = "Đây là tin minh hoạ. Khi bạn dùng tài khoản thật, chọn một tin để mở bài gốc trên trang trường.";
-                return self.capture(Overlay::Reader((
-                    0,
-                    "Tin trường (dữ liệu mẫu)".into(),
-                    title,
-                    String::new(),
-                    copy.into(),
-                )));
+            Action::Read(link) => {
+                state.selection = link;
+                state.menu = false;
+                return widget::operation::scroll_to(
+                    if self.width >= 900. {
+                        "school-reader"
+                    } else {
+                        "book"
+                    },
+                    widget::scrollable::AbsoluteOffset::<f32>::default(),
+                );
+            }
+            Action::Menu => {
+                state.menu = !state.menu;
+                return Task::none();
+            }
+            Action::Filters => {
+                state.filters = !state.filters;
+                return Task::none();
             }
             Action::Refresh => {
                 if state.loading || self.preview {
@@ -1437,6 +1452,173 @@ impl App {
         }
     }
 
+    fn post_meta(&self, post: &Post) -> String {
+        let origin = if self.preview {
+            match post.origin.as_str() {
+                "sample0" | "sample5" => Some("Phòng Đào tạo"),
+                "sample1" | "sample6" => Some("Công tác Sinh viên"),
+                "sample2" => Some("Kế hoạch Tài chính"),
+                "sample3" => Some("Khoa Công nghệ Thông tin"),
+                "sample4" => Some("Phòng Khảo thí"),
+                _ => None,
+            }
+        } else {
+            None
+        }
+        .or_else(|| sources::origin_label(&post.origin))
+        .unwrap_or("Trường ĐH Khoa học Tự nhiên");
+        let date = match (self.now.date() - post.date).num_days() {
+            0 => "hôm nay".into(),
+            1 => "hôm qua".into(),
+            _ if post.date.year() == self.now.year() => {
+                format!("{} tháng {}", post.date.day(), post.date.month())
+            }
+            _ => post.date.format("%d/%m/%Y").to_string(),
+        };
+        format!("{origin}, {date}")
+    }
+
+    fn post_event(&self, post: &Post) -> Option<(NaiveDate, String, String)> {
+        let (date, name) = if self.preview && post.origin == "sample0" {
+            (post.date + chrono::Days::new(7), "Mở đăng ký".into())
+        } else {
+            let hint = personal::deadlines(&post.title, &post.source, self.now)
+                .into_iter()
+                .find(|h| !h.expired)?;
+            (
+                NaiveDate::parse_from_str(&hint.date, "%d/%m/%Y").ok()?,
+                if hint.time.is_empty() {
+                    "Hạn chót".into()
+                } else {
+                    format!("Hạn lúc {}", hint.time)
+                },
+            )
+        };
+        let when = match (date - self.now.date()).num_days() {
+            0 => "hôm nay".into(),
+            1 => "ngày mai".into(),
+            days => format!("còn {days} ngày"),
+        };
+        Some((date, name, when))
+    }
+    pub(super) fn school_reader(&self, p: Colors) -> El<'_> {
+        let state = &self.news;
+        let page = self.news_rows();
+        let Some(&(post, _, _)) = page
+            .posts
+            .iter()
+            .find(|(post, _, _)| state.selection.as_ref() == Some(&post.link))
+            .or_else(|| page.posts.first())
+        else {
+            return space().into();
+        };
+        let mut body = Column::new().width(Fill);
+        if self.width < 900. {
+            body = body.push(p.text_action(
+                label("‹ Tin trường", 15, p.blue),
+                Msg::News(Action::Read(None)),
+            ));
+        }
+        let menu = Msg::News(Action::Menu);
+        body = body
+            .push(row![
+                sized(&post.title, 28., p.ink)
+                    .font(BOLD)
+                    .width(Fill)
+                    .line_height(text::LineHeight::Relative(1.24)),
+                hatch::focusable(p, p.small_square("more", menu.clone()), menu, 15.)
+            ])
+            .push(space().height(6))
+            .push(sized(self.post_meta(post), 15.5, p.muted));
+        let missed = ResultInfo::new(
+            Place::Missed,
+            &post.link,
+            "tin trường",
+            format!("{}\n{}", post.title, post.source),
+        )
+        .public(&post.link);
+        if state.menu {
+            let hidden = state.ignored.contains(&post.link);
+            let saved = state.saved.iter().any(|s| s.link == post.link);
+            let act = |title, action| p.text_action(label(title, 14, p.blue), Msg::News(action));
+            body = body.push(
+                row![
+                    act(
+                        if saved { "Bỏ lưu" } else { "Lưu tin" },
+                        Action::Bookmark(post.link.clone())
+                    ),
+                    act("Nhắc tôi", Action::Remind(post.link.clone())),
+                    (!state.saved_only).then(|| act(
+                        if hidden { "Hiện lại" } else { "Ẩn tin" },
+                        Action::Ignore(post.link.clone())
+                    ))
+                ]
+                .spacing(10)
+                .wrap(),
+            );
+        }
+        if state.menu || self.reports.visible(&missed) {
+            body = body.push(self.reports.view(p, missed));
+        }
+        if let Some((date, name, when)) = self.post_event(post) {
+            let day = container(
+                column![
+                    label(format!("Tháng {}", date.month()), 12, p.blue),
+                    label(date.day().to_string(), 26, p.blue).font(BOLD)
+                ]
+                .align_x(Center),
+            )
+            .center(64)
+            .style(move |_| panel(p.tint, 15));
+            let remind = Msg::News(Action::Remind(post.link.clone()));
+            body = body.push(space().height(22)).push(
+                row![
+                    day,
+                    column![
+                        sized(name, 17.5, p.ink).font(BOLD),
+                        label(when, 15, p.muted)
+                    ]
+                    .width(Fill),
+                    hatch::focusable(
+                        p,
+                        p.rounded_btn(
+                            container(label("Nhắc tôi", 15, p.on_blue).font(BOLD)).center_y(42),
+                            remind.clone(),
+                            p.blue,
+                            21
+                        )
+                        .padding([0, 18]),
+                        remind,
+                        21.
+                    )
+                ]
+                .spacing(16)
+                .align_y(Center),
+            );
+        }
+        body = body.push(space().height(12));
+        for para in post.source.lines().filter(|line| !line.trim().is_empty()) {
+            body = body
+                .push(space().height(12))
+                .push(sized(para, 16.5, p.ink).line_height(text::LineHeight::Relative(1.7)));
+        }
+        let open = Msg::Open(post.link.clone());
+        let button = p
+            .rounded_btn(
+                label("Mở bài gốc", 15, p.ink).font(BOLD),
+                open.clone(),
+                p.soft,
+                21,
+            )
+            .padding([10, 18])
+            .on_press_maybe((!self.preview).then_some(open.clone()));
+        let original: El = if self.preview {
+            p.tip(button, "Dữ liệu mẫu")
+        } else {
+            hatch::focusable(p, button, open, 21.)
+        };
+        body.push(space().height(26)).push(original).into()
+    }
     pub(super) fn news_list(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.entrance(stage(t, 0));
         let state = &self.news;
@@ -1447,7 +1629,10 @@ impl App {
             room_for_more,
         } = self.news_rows();
         let shown = posts.len();
-        let small = self.width < 850.;
+        if self.width < 900. && state.selection.is_some() && !posts.is_empty() {
+            return column![self.school_reader(p)];
+        }
+        let small = self.width < 1500.;
         let filter = |name: &'static str, on: bool, action| {
             let room = label(name, 14, CLEAR).font(BOLD);
             let words = label(name, 14, if on { p.blue } else { p.muted }).font(if on {
@@ -1493,24 +1678,13 @@ impl App {
                 .into(),
             )
         };
-        let mut title = row![
-            label("Tin trường", if small { 22 } else { 28 }, p.ink).font(BOLD),
-            label(
-                if shown < total {
-                    format!("{shown}/{total} tin")
-                } else {
-                    format!("{total} tin")
-                },
-                14,
-                p.muted
-            ),
+        let title = row![
+            label(format!("{shown}/{total} tin"), 14, p.muted),
             gap(),
+            refresh
         ]
-        .spacing(10)
+        .spacing(8)
         .align_y(Center);
-        if let Some(refresh) = refresh {
-            title = title.push(refresh);
-        }
         let year = if state.detecting {
             "Đang xác định khoá…".into()
         } else {
@@ -1559,14 +1733,18 @@ impl App {
                 Action::Topic(Some(topic)),
             ));
         }
-        let mut header_col = column![
-            container(title).center_y(48),
-            audience,
-            topics.wrap().vertical_spacing(4),
-            line(p.line)
-        ]
-        .width(Fill)
-        .spacing(8);
+        let mut header_col = Column::new().width(Fill).spacing(8);
+        if state.filters
+            || state.topic.is_some()
+            || state.saved_only
+            || state.all
+            || posts.is_empty()
+        {
+            header_col = header_col
+                .push(title)
+                .push(audience)
+                .push(topics.wrap().vertical_spacing(4));
+        }
         if let Some(error) = state.preference_error {
             let amber = self.amber().scale_alpha(p.ink.a);
             let wash = self.amber_wash().scale_alpha(p.ink.a);
@@ -1624,7 +1802,7 @@ impl App {
         ]
         .width(Fill)
         .max_width(LIST_WIDTH)
-        .spacing(8);
+        .spacing(4);
         if posts.is_empty() && state.loading {
             list = list.push(self.skeleton(p));
         } else if posts.is_empty()
@@ -1699,115 +1877,57 @@ impl App {
             {
                 let alpha = self.row_alpha(t, i);
                 let p = colors.fade(alpha);
-                let latest = featured == Some(i);
-                let accent = if latest { p.blue } else { p.muted };
-                let month = if post.date.year() == self.now.year() {
-                    format!("Thg {}", post.date.month())
-                } else {
-                    post.date.format("%m/%Y").to_string()
-                };
-                let weight = if latest { BOLD } else { FONT };
-                let title_color = if reason.is_some() { p.muted } else { p.ink };
-                let date = column![
-                    label(post.date.format("%d").to_string(), 22, accent).font(weight),
-                    label(month, 12, accent)
+                let selected = self.width >= 900.;
+                let active = selected
+                    && state
+                        .selection
+                        .as_ref()
+                        .and_then(|link| posts.iter().position(|p| &p.0.link == link))
+                        .or(featured)
+                        .unwrap_or_default()
+                        == i;
+                let date = self.post_meta(post);
+                let description = reason
+                    .map(String::from)
+                    .or_else(|| cached_reason.clone().filter(|why| !date.contains(why)));
+                let mut content = column![
+                    sized(
+                        &post.title,
+                        16.,
+                        if reason.is_some() { p.muted } else { p.ink }
+                    )
+                    .font(BOLD)
+                    .line_height(text::LineHeight::Relative(1.32)),
+                    row![
+                        sized(date, 14.5, p.muted).width(Fill),
+                        self.post_event(post)
+                            .map(|(_, _, when)| sized(when, 14.5, p.blue).font(BOLD))
+                    ]
+                    .spacing(5)
                 ]
-                .align_x(Center)
-                .width(DATE_WIDTH);
-                let mut content =
-                    column![label(&post.title, 16, title_color).font(weight).width(Fill)]
-                        .width(Fill)
-                        .spacing(4);
+                .spacing(2)
+                .width(Fill);
+                if let Some(why) = description {
+                    content = content.push(label(why, 13, p.muted));
+                }
                 if state.failed_link.as_ref() == Some(&post.link) {
                     content = content.push(label(
-                        "Không mở được trình duyệt. Bấm vào bài để thử lại.",
+                        "Không mở được trình duyệt. Bấm Mở bài gốc để thử lại.",
                         14,
                         p.danger,
                     ));
                 }
-                let mut meta = row![
-                    icon(post.topic_icon(), 14, accent),
-                    label(post.topic, 12, accent)
-                ]
-                .spacing(6)
-                .align_y(Center);
-                if let Some(why) = reason {
-                    meta = meta.push(label(format!("({why})"), 12, p.muted));
-                } else if let Some(why) = cached_reason {
-                    meta = meta.push(label(format!("({why})"), 12, p.muted));
-                } else if let Some(origin) = sources::origin_label(&post.origin) {
-                    meta = meta.push(label(format!("({origin})"), 12, p.muted));
-                }
-                let row = row![
-                    date,
-                    content.push(meta.wrap().vertical_spacing(2)),
-                    icon("open", ARROW, accent)
-                ]
-                .spacing(ENTRY_GAP)
-                .align_y(Center);
-                // Move only newly revealed stories without shifting the rows below.
+                let msg = Msg::News(Action::Read(Some(post.link.clone())));
                 let entry = p
                     .rounded_btn(
-                        row,
-                        if self.preview {
-                            Msg::News(Action::Sample(post.title.clone()))
-                        } else {
-                            Msg::Open(post.link.clone())
-                        },
-                        if latest { p.next } else { CLEAR },
-                        12,
+                        content,
+                        msg.clone(),
+                        if active { p.soft } else { CLEAR },
+                        15,
                     )
                     .width(Fill)
-                    .padding(row_padding(8., ENTRY_PAD as f32, alpha));
-                let divider = container(line(p.line))
-                    .padding(padding::left(ENTRY_PAD + DATE_WIDTH + ENTRY_GAP).right(ENTRY_PAD));
-                let saved = state.saved.iter().any(|s| s.link == post.link);
-                let hidden = state.ignored.contains(&post.link);
-                let action = |name, hint, on: bool, msg| {
-                    p.tip(
-                        p.btn(
-                            container(icon(name, 16, if on { p.blue } else { p.muted })).center(34),
-                            msg,
-                            if on { p.tint } else { CLEAR },
-                        )
-                        .padding(0),
-                        hint,
-                    )
-                };
-                let mut actions = row![
-                    action(
-                        "bookmark",
-                        if saved { "Bỏ lưu" } else { "Lưu tin" },
-                        saved,
-                        Msg::News(Action::Bookmark(post.link.clone()))
-                    ),
-                    action(
-                        "bell",
-                        "Nhắc tôi",
-                        false,
-                        Msg::News(Action::Remind(post.link.clone()))
-                    ),
-                ]
-                .spacing(3);
-                if !state.saved_only {
-                    actions = actions.push(action(
-                        if hidden { "eye" } else { "minus" },
-                        if hidden {
-                            "Hiện lại"
-                        } else {
-                            "Không quan tâm"
-                        },
-                        false,
-                        Msg::News(Action::Ignore(post.link.clone())),
-                    ));
-                }
-                let mut slot = column![row![entry, actions].align_y(Center).spacing(6)].spacing(8);
-                if i + 1 < shown {
-                    slot = slot.push(divider);
-                }
-                let slot = container(slot)
-                    .width(Fill)
-                    .padding(padding::bottom(if i + 1 < shown { 8 } else { 0 }));
+                    .padding(row_padding(11., 14., alpha));
+                let slot = hatch::focusable(p, entry, msg, 15.);
                 let link_show = post.link.clone();
                 let link_resize = post.link.clone();
                 let measured = widget::sensor(slot)
@@ -1838,6 +1958,13 @@ impl App {
                 .spacing(0),
             );
         }
+        if !posts.is_empty() {
+            let filters = Msg::News(Action::Filters);
+            list = list.push(p.tip(
+                hatch::focusable(p, p.square("more", filters.clone()), filters, 20.),
+                "Lọc tin và làm mới",
+            ));
+        }
         let at_end_of_loaded = shown == total;
         if !state.saved_only && shown > 0 {
             if state.loading && state.batches > 0 {
@@ -1850,7 +1977,7 @@ impl App {
                     p.next,
                 );
                 list = list.push(container(retry).center_x(Fill));
-            } else if state.end && at_end_of_loaded {
+            } else if state.end && at_end_of_loaded && shown > NEWS_PAGE_SIZE {
                 list =
                     list.push(container(label("Đã hiển thị hết tin", 14, p.muted)).center_x(Fill));
             } else if !state.end

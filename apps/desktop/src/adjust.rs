@@ -1326,6 +1326,9 @@ impl App {
             }
         }
         let a = &mut self.changes[i];
+        if matches!(action, Action::Dismiss(_)) {
+            self.reports.after = Some((self.page, self.section, ResultInfo::change(a)));
+        }
         a.offer_undo =
             matches!(action, Action::Accept(_)) && (a.scope.is_some() || a.id.starts_with("scan|"));
         a.state = match action {

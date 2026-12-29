@@ -51,6 +51,10 @@ const SCENES: &[&str] = &[
     "inbox-dark",
     "inbox-undo",
     "chat",
+    "chat-report",
+    "chat-report-dark",
+    "deadline-report",
+    "deadline-report-dark",
     "settings",
     "settings-dark",
     "mcp",
@@ -309,12 +313,104 @@ impl App {
                 send(self, Msg::Section(ASSIGNMENTS));
                 send(self, Msg::FilterMenu);
             }
-            "news" => send(self, Msg::Section(NEWS)),
+            "news" => {
+                self.design_week(12, 28, 12, 40);
+                self.news = news::State::design_posts(self.now.date());
+                send(self, Msg::Section(NEWS));
+            }
+            "chat-report" => {
+                self.design_week(12, 28, 12, 20);
+                send(self, Msg::Section(TODAY));
+                self.chat_sample();
+            }
+            "deadline-report" => {
+                self.design_week(12, 28, 12, 40);
+                let n: Notice = (
+                    self.now.and_utc().timestamp(),
+                    "Diễn đàn".into(),
+                    "Lab 05: Cây tìm kiếm nhị phân\nLập trình nâng cao".into(),
+                    String::new(),
+                    "Nộp một tệp nén gồm mã nguồn và báo cáo.".into(),
+                );
+                let card = reminders::grouping::Card {
+                    members: vec![n.clone()],
+                    group: "lab05".into(),
+                    quote: "“Nộp bài trước 21:00 ngày 28/12/2026.”".into(),
+                    due: "21:00 28/12/2026".into(),
+                    actions: vec![
+                        ("confirm", String::new(), "Thêm hạn".into()),
+                        ("dismiss", String::new(), "Bỏ qua".into()),
+                    ],
+                    ..Default::default()
+                };
+                self.reports.open(ResultInfo::card(&n, &card, false));
+                send(self, Msg::Inbox);
+                self.notice_cards = vec![card];
+                self.notices = vec![n];
+                send(self, Msg::Read(0));
+            }
             "inbox-undo" => {
                 send(self, Msg::Inbox);
                 send(self, Msg::Forget(0));
             }
-            "inbox" => send(self, Msg::Inbox),
+            "inbox" => {
+                send(self, Msg::Inbox);
+                self.design_week(12, 28, 12, 40);
+                self.notices = [
+                    (
+                        0,
+                        12,
+                        30,
+                        "Sắp đến hạn",
+                        "Lab 05 còn hơn 8 giờ",
+                        "Nộp trước 21:00 hôm nay",
+                    ),
+                    (
+                        0,
+                        9,
+                        12,
+                        "Đổi phòng",
+                        "Kỹ năng mềm đổi phòng",
+                        "Học ở E202 thay cho E105",
+                    ),
+                    (
+                        0,
+                        8,
+                        40,
+                        "Học bù",
+                        "Học bù Cơ sở dữ liệu",
+                        "Thứ Ba, 12:40 ở F104",
+                    ),
+                    (
+                        1,
+                        16,
+                        20,
+                        "Bài mới",
+                        "Bài mới: Quản lý bộ nhớ ảo",
+                        "Hệ điều hành, nộp ngày 2 tháng 1",
+                    ),
+                    (1, 10, 5, "Điểm", "Có điểm Bài tập 3", "Cơ sở dữ liệu"),
+                ]
+                .into_iter()
+                .map(|(offset, h, m, kind, title, about)| {
+                    let at = (self.now.date() - chrono::Days::new(offset))
+                        .and_hms_opt(h, m, 0)
+                        .unwrap()
+                        .and_local_timezone(Local)
+                        .earliest()
+                        .unwrap()
+                        .timestamp();
+                    (
+                        at,
+                        kind.into(),
+                        format!("{title}\n{about}"),
+                        String::new(),
+                        about.into(),
+                    )
+                })
+                .collect();
+                self.read = self.notices.iter().skip(3).map(notice_key).collect();
+            }
             "faculty" => {
                 send(self, Msg::Settings);
                 send(self, Msg::Pick(Picker::Faculty));

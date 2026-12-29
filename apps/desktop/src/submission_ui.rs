@@ -1220,6 +1220,7 @@ impl Flow {
         preview: bool,
         compact: bool,
         now: NaiveDateTime,
+        reports: &report::Reports,
     ) -> El<'_> {
         use Phase::*;
         if let Some(s) = &self.snapshot
@@ -1710,7 +1711,12 @@ impl Flow {
                 }
                 content = content
                     .push(p.body(changes))
-                    .push(intelligence_ui::checklist(p, self.checklist.clone()));
+                    .push(intelligence_ui::checklist(
+                        p,
+                        reports,
+                        &self.item,
+                        self.checklist.clone(),
+                    ));
                 let slots = consent_slots(s, review);
                 let alt = if cfg!(target_os = "macos") {
                     "⌥"

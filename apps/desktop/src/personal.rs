@@ -642,6 +642,11 @@ impl App {
                     }
                     entries
                 };
+                if matches!(a, Delete)
+                    && let Some(info) = form.original.report(&self.notice_cards)
+                {
+                    self.reports.after = Some((self.page, self.section, info));
+                }
                 self.personal = entries;
                 self.personal_mtime = modified();
                 self.editor = None;
@@ -894,6 +899,9 @@ impl App {
         let mut content = column![
             head,
             fields,
+            form.original
+                .report(&self.notice_cards)
+                .map(|info| self.reports.view(p, info)),
             (e.id != 0).then(|| p.text_action(
                 row![
                     icon(
@@ -1385,6 +1393,28 @@ struct Inferred {
     edited: bool,
 }
 impl Entry {
+    #[cfg(not(lumus_mobile))]
+    fn report(&self, cards: &[reminders::grouping::Card]) -> Option<ResultInfo> {
+        let inferred = self.inferred.as_ref()?;
+        if let Some(c) = cards.iter().find(|c| c.group == inferred.group)
+            && let Some(n) = c.members.first()
+        {
+            return Some(ResultInfo::card(n, c, false));
+        }
+        Some(
+            ResultInfo::new(
+                Place::Deadline,
+                &inferred.group,
+                if inferred.confirmed {
+                    "đề xuất"
+                } else {
+                    "tự thêm"
+                },
+                format!("{}\n{}", self.title, self.due),
+            )
+            .public(&self.source),
+        )
+    }
     fn edited(&mut self) {
         if let Some(i) = &mut self.inferred {
             i.edited = true;

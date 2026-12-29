@@ -22,6 +22,10 @@ mod dom_view;
 mod due;
 #[path = "exams.rs"]
 pub(crate) mod exams;
+#[path = "report.rs"]
+mod report;
+use crate::ai_feedback::Place;
+use report::ResultInfo;
 #[path = "feedback.rs"]
 mod feedback;
 #[path = "gcal.rs"]
@@ -156,6 +160,8 @@ enum Msg {
     // Delete the n-th notice of the recent list, leaving any pinned copy.
     Forget(usize),
     Unforget,
+    Report(String, report::Action),
+    NoticeMenu(Option<String>),
     Feedback(feedback::Action),
     Alerts(notification_settings::Action),
     TextScale(TextScale),
@@ -333,6 +339,8 @@ struct App {
     guide: guide::Guide,
     update: update::State,
     pins: pins::State,
+    reports: report::Reports,
+    notice_menu: Option<String>,
     feedback: feedback::State,
     ai: mcp_settings::Settings,
     picker: Option<Picker>,
@@ -1119,6 +1127,8 @@ impl App {
             guide,
             update: update::State::new(preview),
             pins: pins::State::new(preview),
+            reports: Default::default(),
+            notice_menu: None,
             feedback: feedback::State::default(),
             ai: mcp_settings::Settings::default(),
             insight: Default::default(),
@@ -1555,6 +1565,19 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if let Msg::Report(key, action @ report::Action::Done(_)) = msg {
+            return self.report_action(key, action);
+        }
+        if matches!(msg, Msg::Escape) && self.notice_menu.take().is_some() {
+            return Task::none();
+        }
+        if matches!(
+            msg,
+            Msg::Section(_) | Msg::Inbox | Msg::Settings | Msg::Close | Msg::Read(_)
+        ) {
+            self.notice_menu = None;
+            self.reports.after = None;
+        }
         if matches!(msg, Msg::Exit) {
             // Checked first: can_exit cancels a download.
             if self.submission.as_mut().is_some_and(|f| f.holds_exit()) {
@@ -1771,6 +1794,12 @@ impl App {
                 | Msg::Connected(..)
         ) {
             self.insight.reset_sources();
+            if matches!(
+                msg,
+                Msg::Accounts(accounts::Action::Confirm) | Msg::Faculty(_) | Msg::Connected(..)
+            ) {
+                self.reports = Default::default();
+            }
         }
         match msg {
             Msg::Section(s) if self.page == Page::Agenda && s == self.section => {}
@@ -1795,6 +1824,8 @@ impl App {
             _ => {}
         }
         match msg {
+            Msg::Report(key, action) => return self.report_action(key, action),
+            Msg::NoticeMenu(key) => self.notice_menu = key,
             Msg::DismissSplash => return Task::none(),
             Msg::AiSettings(action) => {
                 if matches!(action, mcp_settings::Action::Open) {
@@ -1950,6 +1981,16 @@ impl App {
                 }
                 match reminders::grouping::act(&id, &version, action, &member, &self.notice_due) {
                     Ok(()) => {
+                        if matches!(action, "split" | "undo" | "dismiss")
+                            && let Some(n) = &self.reading
+                            && let Some(c) = self.card(n)
+                        {
+                            self.reports.after = Some((
+                                self.page,
+                                self.section,
+                                ResultInfo::card(n, c, action == "split"),
+                            ));
+                        }
                         self.clear_popup();
                         self.set_notices(reminders::recent());
                         if let Ok(entries) = personal::load() {
@@ -3426,32 +3467,17 @@ fn notice_heading<'a>(kind: &str, body: &'a str) -> (String, &'a str) {
 
 fn notice_summary(p: Colors, kind: &str, body: &str) -> Column<'static, Msg> {
     let (heading, title) = notice_heading(kind, body);
-    let (symbol, ink) = match kind {
-        reminders::FORUM_NEW | reminders::FORUM_EDIT => ("message", p.blue),
-        "Tin trường" => ("news", completed_color(p)),
-        k if k.contains("hạn") || k.starts_with("Hạn") => (
-            "clock",
-            if p.dark() {
-                color!(0xffbd78)
-            } else {
-                color!(0x9a4d09)
-            },
-        ),
-        k if k.contains("thi") => ("exam", p.danger),
-        k if k.contains("học") => ("today", p.blue),
-        _ => ("bell", p.blue),
-    };
+    let subtitle = body
+        .lines()
+        .nth(1)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&heading);
     column![
-        row![icon(symbol, 15, ink), label(heading, 13, ink).font(BOLD)]
-            .spacing(6)
-            .align_y(Center),
-        label(title.to_owned(), 16, p.ink).font(BOLD),
-        body.lines()
-            .nth(1)
-            .filter(|s| !s.is_empty())
-            .map(|s| label(s.to_owned(), 14, p.muted))
+        sized(title.to_owned(), 16.5, p.ink)
+            .font(BOLD)
+            .line_height(text::LineHeight::Relative(1.35)),
+        sized(subtitle.to_owned(), 14.5, p.muted)
     ]
-    .spacing(4)
     .width(Fill)
 }
 
@@ -4108,62 +4134,28 @@ impl Colors {
                     } else if hovered {
                         self.hover
                     } else {
-                        self.sky.scale_alpha(self.ink.a)
+                        CLEAR
                     }
                     .into(),
                 ),
                 text_color: self.ink,
-                border: border::rounded(12).width(1).color(if hovered || on {
-                    self.blue
-                } else {
-                    self.line
-                }),
+                border: border::rounded(12),
                 ..Default::default()
             }
         })
         .into()
     }
     fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> widget::Button<'a, Msg> {
-        // Keep the full hit target while insetting the highlight inside the row.
-        self.btn(content, msg, CLEAR).style(move |_, status| {
-            let fill = match status {
-                button::Status::Hovered => mix(self.sky, self.line, 0.44),
-                button::Status::Pressed => mix(self.sky, self.blue, 0.18),
-                _ => CLEAR,
-            };
-            button::Style {
-                background: Some(fill.scale_alpha(self.ink.a).into()),
-                border: border::rounded(11)
-                    .width(4)
-                    .color(self.sky.scale_alpha(self.ink.a)),
-                text_color: self.ink,
-                ..Default::default()
-            }
-        })
+        self.rounded_btn(content, msg, CLEAR, 12)
     }
     fn settings_group<'a>(self, rows: Vec<El<'a>>) -> El<'a> {
-        let mut group = Column::new();
-        for (i, item) in rows.into_iter().enumerate() {
-            if i > 0 {
-                group = group.push(container(line(self.line)).padding([0, 14]));
-            }
-            group = group.push(item);
-        }
-        container(group)
-            .padding(2)
-            .style(move |_| self.surface(12))
-            .into()
+        Column::with_children(rows).width(Fill).into()
     }
     fn surface(self, radius: u32) -> container::Style {
-        panel(self.sky.scale_alpha(self.ink.a), radius)
-            .border(border::rounded(radius).color(self.line).width(1))
+        panel(self.paper, radius)
     }
     fn body<'a>(self, content: impl Into<El<'a>>) -> El<'a> {
-        container(content)
-            .width(Fill)
-            .padding(20)
-            .style(move |_| self.surface(16))
-            .into()
+        container(content).width(Fill).padding([10, 0]).into()
     }
     fn heading<'a>(self, title: impl Into<El<'a>>) -> El<'a> {
         row![
@@ -4425,7 +4417,7 @@ impl App {
             return panel.view(p, self.any_worker_busy(), &self.subjects);
         }
         if let Some(flow) = self.submission.as_ref().filter(|f| !f.quiet()) {
-            return flow.view(p, self.preview, self.height < 540., self.now);
+            return flow.view(p, self.preview, self.height < 540., self.now, &self.reports);
         }
         if self.ai.open {
             return self.ai_view(p);
@@ -4488,7 +4480,9 @@ impl App {
             if self.alerts.editing {
                 self.alert_settings(faded)
             } else {
-                self.recent(p, t).max_width(820)
+                column![self.recent(p, t).max_width(580)]
+                    .width(Fill)
+                    .align_x(Center)
             }
         } else if choosing {
             column![self.questions(p, t).max_width(760)]
@@ -4581,6 +4575,20 @@ impl App {
         let plain = self.uninstall.is_none() && self.picker.is_none();
         let body: El<'_> = if self.calendar_shown() && plain {
             self.calendar_page(p, t)
+        } else if news && plain && self.width >= 900. {
+            let width = (self.width - 2. * self.gutter()).min(BODY_MAX);
+            let left = container(left_col).width((width * 0.42).round() + 28.);
+            let side = vertical_scroll(
+                p,
+                container(self.school_reader(p)).padding(iced::Padding::new(0.).top(24).bottom(48)),
+            )
+            .id("school-reader")
+            .width(Fill)
+            .height(Fill);
+            container(row![left, side].spacing(50).width(width + 14.))
+                .center_x(Fill)
+                .padding(padding::right(14))
+                .into()
         } else if self.split() && plain {
             self.due_split(p, t)
         } else {
@@ -5924,14 +5932,43 @@ impl App {
     }
     fn recent(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.entrance(stage(t, 0));
-        let title = self.inbox_header(p);
+
         let pinned = self.pins.show;
         let list = if pinned {
             self.pins.list()
         } else {
             &self.notices
         };
-        let mut page = column![container(title).center_y(48)].width(Fill);
+        let options = self.notice_menu.as_deref() == Some("filters");
+        let mark_all = (!pinned
+            && list.iter().any(|n| {
+                (self.source == "Tất cả"
+                    || self.members(n).iter().any(|m| source(m) == self.source))
+                    && !self.read.contains(&notice_key(n))
+            }))
+        .then(|| {
+            p.text_action(
+                label("Đánh dấu đã đọc", 15, p.blue).font(BOLD),
+                Msg::ReadAll,
+            )
+        });
+        let title = row![
+            space().width(22),
+            label(if pinned { "Đã ghim" } else { "Thông báo" }, 28, p.ink)
+                .font(BOLD)
+                .width(Fill),
+            mark_all,
+            p.square(
+                "more",
+                Msg::NoticeMenu((!options).then(|| "filters".into()))
+            )
+        ]
+        .height(42)
+        .align_y(Center);
+        let mut page = column![title, self.after_report(p)].width(Fill);
+        if options || pinned || self.source != "Tất cả" {
+            page = page.push(self.inbox_header(p));
+        }
         if let Some(message) = self.pins.error.as_deref() {
             page = page
                 .push(space().height(8))
@@ -6004,29 +6041,9 @@ impl App {
                     Msg::Source(s),
                 ));
             }
-            let mark_all = list
-                .iter()
-                .filter(|n| {
-                    self.source == "Tất cả"
-                        || self.members(n).iter().any(|m| source(m) == self.source)
-                })
-                .any(|n| !self.read.contains(&notice_key(n)))
-                .then(|| {
-                    p.text_action(
-                        row![
-                            icon("tick", 16, p.blue),
-                            label("Đánh dấu tất cả đã đọc", 14, p.blue)
-                        ]
-                        .spacing(5)
-                        .align_y(Center),
-                        Msg::ReadAll,
-                    )
-                });
-            page = page.push(space().height(8)).push(
-                row![container(bar.wrap()).width(Fill), mark_all]
-                    .spacing(4)
-                    .align_y(Center),
-            );
+            if options || self.source != "Tất cả" {
+                page = page.push(bar.wrap());
+            }
             if !list.iter().any(|n| {
                 self.source == "Tất cả" || self.members(n).iter().any(|m| source(m) == self.source)
             }) {
@@ -6125,58 +6142,55 @@ impl App {
                     }
                 }
                 let pinned = self.members(notice).iter().any(|m| self.pins.has(m));
-                let pin = p.tip(
-                    p.btn(
-                        container(icon("pin", 16, if pinned { p.blue } else { p.muted }))
-                            .center(30),
-                        Msg::Pins(pin(index)),
-                        CLEAR,
-                    )
-                    .padding(0),
-                    if pinned { "Bỏ ghim" } else { "Ghim" },
-                );
-                let forget = forget.map(|forget| {
-                    p.tip(
-                        button(container(icon("trash", 16, p.muted)).center(30))
-                            .on_press(forget(index))
-                            .padding(0)
-                            .style(move |_, s| {
-                                let bg = match s {
-                                    button::Status::Hovered => mix(p.paper, p.danger, 0.14),
-                                    button::Status::Pressed => mix(p.paper, p.danger, 0.24),
-                                    _ => CLEAR,
-                                };
-                                button::Style {
-                                    background: Some(bg.into()),
-                                    border: border::rounded(8),
-                                    ..Default::default()
-                                }
-                            }),
-                        "Xoá thông báo này",
-                    )
-                });
-                let unread = !self.pins.show && !self.read.contains(&notice_key(notice));
+                let key = notice_key(notice);
+                let unread = !self.pins.show && !self.read.contains(&key);
+                let dot = container(space())
+                    .width(8)
+                    .height(8)
+                    .style(move |_| panel(if unread { p.blue } else { CLEAR }, 4));
                 let content = row![
+                    container(dot).padding(padding::top(8)),
                     entry,
-                    row![
-                        unread.then(|| container(space())
-                            .width(7)
-                            .height(7)
-                            .style(move |_| panel(p.blue, 4))),
-                        label(time, 14, p.muted),
-                        pin,
-                        forget
-                    ]
-                    .spacing(6)
-                    .align_y(Center)
+                    sized(time, 14.5, p.muted)
                 ]
-                .spacing(16);
-                rows.push(
-                    p.settings_btn(content, read(index))
-                        .width(Fill)
-                        .padding(row_padding(13., 14., alpha))
-                        .into(),
+                .spacing(14);
+                let open = read(index);
+                let item = hatch::focusable(
+                    p,
+                    p.settings_btn(content, open.clone())
+                        .padding([12, 0])
+                        .width(Fill),
+                    open,
+                    12.,
                 );
+                let menu = self.notice_menu.as_ref() == Some(&key);
+                let show = Msg::NoticeMenu((!menu).then(|| key.clone()));
+                let mut slot = column![
+                    row![
+                        item,
+                        hatch::focusable(p, p.small_square("more", show.clone()), show, 15.)
+                    ]
+                    .align_y(Center)
+                    .spacing(4)
+                ];
+                if menu {
+                    slot = slot.push(
+                        row![
+                            p.text_action(
+                                label(if pinned { "Bỏ ghim" } else { "Ghim" }, 14, p.blue),
+                                Msg::Pins(pin(index))
+                            ),
+                            forget.map(|f| p.text_action(label("Xoá", 14, p.danger), f(index)))
+                        ]
+                        .spacing(8),
+                    );
+                }
+                let missed = ResultInfo::new(Place::Missed, &key, "thông báo", body.clone())
+                    .public(&notice.3);
+                if menu || self.reports.visible(&missed) {
+                    slot = slot.push(self.reports.view(p, missed));
+                }
+                rows.push(slot.into());
                 index += 1;
                 visible += 1;
             }
@@ -6185,9 +6199,8 @@ impl App {
             }
             page = page
                 .push(space().height(18))
-                .push(label(name, 16, p.ink).font(BOLD))
-                .push(space().height(8))
-                .push(p.settings_group(rows));
+                .push(container(label(name, 18, p.ink).font(BOLD)).padding(padding::left(22)))
+                .push(Column::with_children(rows));
         }
         page
     }
@@ -6436,6 +6449,18 @@ impl App {
             if !card.quote.is_empty() {
                 content = content.push(label(card.quote.trim(), 14, p.ink));
             }
+            if card.sources.len() > 1 {
+                content = content.push(self.reports.view(p, ResultInfo::card(notice, card, true)));
+            }
+            if !card.quote.is_empty()
+                && (card.quote.contains('“')
+                    || card
+                        .actions
+                        .iter()
+                        .any(|a| matches!(a.0, "edit" | "confirm" | "undo")))
+            {
+                content = content.push(self.reports.view(p, ResultInfo::card(notice, card, false)));
+            }
             if !card.due.is_empty() {
                 let before = if card.before.is_empty() {
                     String::new()
@@ -6479,6 +6504,18 @@ impl App {
             self.copyable(p, article)
         };
         content = content.push(body_text);
+        let missed = ResultInfo::new(
+            Place::Missed,
+            notice_key(notice),
+            "thông báo",
+            body.to_string(),
+        )
+        .public(link);
+        let menu = self.notice_menu.as_deref() == Some("reader");
+        content = content.push(p.square("more", Msg::NoticeMenu((!menu).then(|| "reader".into()))));
+        if menu || self.reports.visible(&missed) {
+            content = content.push(self.reports.view(p, missed));
+        }
         self.article(
             p,
             header,
