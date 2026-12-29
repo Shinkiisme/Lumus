@@ -1639,18 +1639,28 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             "night" -> 1350
             else -> 740
         }
+        val registration = data.news.posts.first()
+        fun feePost(title: String, days: Int) = registration.copy(
+            title = title, searchText = title, link = "sample-fees-$days", day = start - 86400L * days, topic = "Học phí",
+        )
+        val news = data.news.copy(posts = listOf(
+            registration,
+            feePost("Thời hạn đóng học phí học kỳ 1", 0),
+            data.news.posts[1],
+            feePost("Thông báo thu học phí học kỳ 2", 2),
+        ) + data.news.posts.drop(2))
         val classroom = if (scene == "classroom") ClassroomData(
             email = "sinhvien@example.edu", at = start + 12 * 3600, missing = true,
             classes = listOf(ClassroomCourse("sample", "Lập trình nâng cao", "", "", "follow", true, emptyList())),
         ) else ClassroomData()
         state.update { ui ->
-            if (!ui.sample) ui else ui.copy(inbox = inbox, captureLive = scene == "live", captureAt = start + minutes * 60,
+            if (!ui.sample) ui else ui.copy(news = news, submit = null, inbox = inbox, captureLive = scene == "live", captureAt = start + minutes * 60,
                 lessonsAhead = ahead, changes = changes, classroom = classroom, agenda = data.deadlines.copy(items = deadlines),
                 exams = data.exams.copy(rows = listOf(exam)).takeUnless { scene in listOf("change", "free") })
         }
         showTab(when (scene) {
             "subjects", "subject" -> Tab.SUBJECTS
-            "news" -> Tab.NEWS
+            "news", "news-open", "news-reminder" -> Tab.NEWS
             "home" -> Tab.DEADLINES
             else -> Tab.TODAY
         })
@@ -1660,6 +1670,36 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             "subject" -> openSubject(data.subjects.subjects.first())
             "settings", "classroom" -> go(Screen.Settings)
             "exams" -> go(Screen.Exams)
+            "news-open" -> go(Screen.Article(registration))
+            "news-reminder" -> {
+                val due = today.plusDays(7).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                val hint = uniffi.lumus_core.DeadlineHint(due, "17:00", "trước 17:00 ngày $due", false, null, null)
+                val reminder = NewsReminder(registration.title, registration.link, listOf(hint))
+                val task = blankTask("17:00 $due").copy(title = registration.title, source = registration.link, topic = registration.title)
+                go(Screen.Task(task, reminder))
+            }
+            "scan-empty" -> go(Screen.Assistant())
+            "scan-result" -> go(Screen.Assistant(initial = "Cơ sở dữ liệu: nộp phiếu chọn đề tài trước 11:00 ngày 06/01/2027.").apply {
+                posted.value = "28/12/2026"
+            })
+            "chat-fees", "chat-follow" -> {
+                val screen = Screen.Assistant(ask = true)
+                screen.chat.send("Có tin học phí tuần này?")
+                go(screen)
+                if (scene == "chat-follow") viewModelScope.launch {
+                    while (state.value.screen === screen && screen.chat.sending != null) delay(50)
+                    if (state.value.screen === screen) screen.chat.send("Còn tuần trước?")
+                }
+            }
+            "submit-check" -> {
+                val task = items.first().copy(description = "Nộp mã nguồn C++ và báo cáo PDF.")
+                val file = java.io.File(app.cacheDir, "Lab05.cpp")
+                file.writeText("struct Node { int key; Node *left, *right; };\n")
+                val picked = SubmitPicked(file.name, file.path)
+                val session = SubmitSession(task, uniffi.lumus_core.sampleSubmit(), picked = listOf(picked))
+                state.update { it.copy(submit = session) }
+                reviewSubmit(false)
+            }
             "chat" -> go(Screen.Assistant(ask = true).apply { chat.send("Mai học gì?") })
             "guide-chat" -> go(GuideScreen.Article(9))
             "guide-google" -> go(GuideScreen.Article(5))

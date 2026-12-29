@@ -1159,6 +1159,11 @@ impl App {
     }
 
     #[cfg(debug_assertions)]
+    pub(super) fn reading_sample(&self) -> bool {
+        self.insight.sending.is_some() || self.insight.pending.is_some()
+    }
+
+    #[cfg(debug_assertions)]
     pub(super) fn chat_sample(&mut self) {
         self.insight.mode = Mode::Ask;
         self.insight.chat.push(ChatTurn {

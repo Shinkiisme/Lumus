@@ -588,6 +588,8 @@ internal fun UiState.currentPost(post: NewsPost) =
 // The search index loses accents and punctuation. Read the original notice or the
 // dated excerpts in the local cache. The source link always opens the whole post.
 private fun NewsPost.articleText(ui: UiState, hints: List<uniffi.lumus_core.DeadlineHint>): String = when {
+    ui.captureAt != null && ui.sample && link == "preview-0" ->
+        "Đăng ký học phần trên Portal trước 17:00 ngày 04/01/2027.\n\nSinh viên kiểm tra điều kiện tiên quyết trước khi đăng ký."
     ui.sample && link == "preview-0" -> "Sinh viên đăng ký trên Portal theo khung giờ của từng khoá. Kiểm tra học phí và điều kiện tiên quyết trước khi đăng ký.\n\nSau khi hết khung giờ, danh sách lớp được khoá để xếp phòng."
     ui.sample -> withoutRepeat(title, searchText).trim().removePrefix(topic).trim()
     else -> ui.inbox.items.firstOrNull { it.link == link && it.kind == "Tin trường" && it.content.isNotBlank() }
@@ -668,8 +670,7 @@ private fun NewsRow(post: NewsPost, ui: UiState, model: LumusModel) {
                 if (date == null) Muted(post.byline(today, ui.sample, ui.newsTopic == null))
                 else {
                     val days = ChronoUnit.DAYS.between(today, date)
-                    val label = if (ui.sample && post.link == "preview-0") "Mở đăng ký, " else ""
-                    Text(label + when {
+                    Text(when {
                         days < 0 -> "Quá hạn"
                         days == 0L -> "Hôm nay"
                         else -> "còn $days ngày"
@@ -702,7 +703,7 @@ fun Article(post: NewsPost, ui: UiState, modifier: Modifier, model: LumusModel, 
                     if (date != null) {
                         PostDate(date, 64)
                         Column(Modifier.weight(1f)) {
-                            Text(if (ui.sample) "Mở đăng ký" else longDay(date), style = MaterialTheme.typography.titleMedium)
+                            Text(longDay(date), style = MaterialTheme.typography.titleMedium)
                             val days = ChronoUnit.DAYS.between(today, date)
                             if (days > 0) Muted("còn $days ngày")
                         }

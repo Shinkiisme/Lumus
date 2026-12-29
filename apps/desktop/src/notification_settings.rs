@@ -232,7 +232,7 @@ impl App {
         if let Some(e) = settings.error {
             view = view.push(self.notice(p, e));
         }
-        let status = if self.preview {
+        let status = if self.preview && self.shots.is_none() {
             "Xem trước"
         } else if settings.error.is_none() {
             "Tự động lưu"

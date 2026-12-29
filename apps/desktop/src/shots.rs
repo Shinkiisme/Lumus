@@ -57,6 +57,14 @@ const SCENES: &[&str] = &[
     "inbox-undo",
     "chat",
     "chat-dark",
+    "news-open",
+    "news-reminder",
+    "chat-fees",
+    "chat-follow",
+    "scan-empty",
+    "scan-result",
+    "submit-check",
+    "submit-check-complete",
     "chat-report",
     "chat-report-dark",
     "deadline-report",
@@ -153,6 +161,10 @@ impl App {
             return Task::none();
         }
         if run.ready {
+            if self.reading_sample() {
+                return Task::none();
+            }
+            let run = self.shots.as_mut().unwrap();
             if self.enter.is_animating(self.frame)
                 || self.arriving.is_animating(self.frame)
                 || self.popup.is_animating(self.frame)
@@ -316,9 +328,53 @@ impl App {
                 send(self, Msg::Section(ASSIGNMENTS));
                 send(self, Msg::FilterMenu);
             }
-            "news" => {
+            "news" | "news-open" | "news-reminder" => {
                 self.news = news::State::design_posts(self.now.date());
                 send(self, Msg::Section(NEWS));
+                if name != "news" {
+                    send(
+                        self,
+                        Msg::News(news::Action::Read(Some("preview-0".into()))),
+                    );
+                }
+                if name == "news-reminder" {
+                    send(self, Msg::News(news::Action::Remind("preview-0".into())));
+                }
+            }
+            "scan-empty" | "scan-result" => {
+                use intelligence_ui::{Action, Mode};
+                send(self, Msg::Insight(Action::Mode(Mode::Scan)));
+                if name == "scan-result" {
+                    send(self, Msg::Insight(Action::Date("28122026".into())));
+                    if let Some(path) = self
+                        .shots
+                        .as_ref()
+                        .map(|s| s.dir.join("notice.png"))
+                        .filter(|p| p.is_file())
+                    {
+                        send(self, Msg::Insight(Action::Pick(Some(path))));
+                    } else {
+                        let text =
+                            "Cơ sở dữ liệu: nộp phiếu chọn đề tài trước 11:00 ngày 06/01/2027.";
+                        send(
+                            self,
+                            Msg::Insight(Action::Edit(text_editor::Action::Edit(
+                                text_editor::Edit::Paste(std::sync::Arc::new(text.into())),
+                            ))),
+                        );
+                        send(self, Msg::Insight(Action::Scan));
+                    }
+                }
+            }
+            "chat-fees" | "chat-follow" => {
+                use intelligence_ui::{Action, Mode};
+                self.news = news::State::design_posts(day);
+                send(self, Msg::Insight(Action::Mode(Mode::Ask)));
+                let mut ask = self.update(Msg::Insight(Action::Prompt("Có tin học phí tuần này?")));
+                if name == "chat-follow" {
+                    ask = ask.chain(Task::done(Msg::Insight(Action::Prompt("Còn tuần trước?"))));
+                }
+                tasks.push(ask);
             }
             "chat-report" => {
                 send(self, Msg::Section(TODAY));
@@ -491,11 +547,28 @@ impl App {
                 send(self, Msg::Settings);
                 send(self, Msg::Alerts(notification_settings::Action::Tab(true)));
             }
-            "submit-compose" | "submit-review" => {
+            "submit-compose" | "submit-review" | "submit-check" | "submit-check-complete" => {
+                if name.starts_with("submit-check") {
+                    self.items[0].description = "Nộp mã nguồn C++ và báo cáo PDF.".into();
+                }
                 send(self, Msg::Detail(key));
                 send(self, Msg::Submit(submission_ui::Action::Start(key)));
             }
             _ => {}
+        }
+        if name.starts_with("submit-check")
+            && let Some(run) = &self.shots
+        {
+            let mut files = vec![run.dir.join("Lab05.cpp")];
+            if name == "submit-check-complete" {
+                files.push(run.dir.join("BaoCao.pdf"));
+            }
+            if files.iter().all(|path| path.is_file()) {
+                for path in files {
+                    tasks.push(self.update(Msg::Submit(submission_ui::Action::Drop(path))));
+                }
+                tasks.push(self.update(Msg::Submit(submission_ui::Action::Review(false))));
+            }
         }
         if name == "submit-review"
             && let Some(flow) = self.submission.as_mut()

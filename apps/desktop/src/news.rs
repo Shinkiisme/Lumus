@@ -792,10 +792,47 @@ impl State {
     pub(super) fn design_posts(today: NaiveDate) -> Self {
         let mut state = Self::samples(today);
         let base = state.posts[0].clone();
-        state.posts=["Đăng ký học phần học kỳ 2","Học bổng khuyến khích học tập học kỳ 1","Thông báo thu học phí học kỳ 2","Hội thảo việc làm ngành Công nghệ thông tin","Kế hoạch tổ chức thi cuối kỳ","Xét tốt nghiệp đợt 1 năm 2027","Lịch nhận thẻ sinh viên"].into_iter().enumerate().map(|(i,title)|{
-            let words=words(title);
-            Post{link:format!("preview-{i}"),date:today-chrono::Days::new([0,1,2,4,6,7,10][i]),origin:format!("sample{i}"),title:title.into(),topic:topic(&words),words,source:if i==0{"Sinh viên đăng ký trên Portal theo khung giờ của từng khoá. Kiểm tra học phí và điều kiện tiên quyết trước khi đăng ký.\nSau khi hết khung giờ, danh sách lớp được khoá để xếp phòng.".into()}else{String::new()},..base.clone()}
-        }).collect();
+        state.posts = [
+            "Đăng ký học phần học kỳ 2",
+            "Học bổng khuyến khích học tập học kỳ 1",
+            "Thông báo thu học phí học kỳ 2",
+            "Hội thảo việc làm ngành Công nghệ thông tin",
+            "Kế hoạch tổ chức thi cuối kỳ",
+            "Xét tốt nghiệp đợt 1 năm 2027",
+            "Lịch nhận thẻ sinh viên",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, title)| {
+            let words = words(title);
+            Post {
+                link: format!("preview-{i}"),
+                date: today - chrono::Days::new([0, 1, 2, 4, 6, 7, 10][i]),
+                origin: format!("sample{i}"),
+                title: title.into(),
+                topic: topic(&words),
+                words,
+                source: String::new(),
+                ..base.clone()
+            }
+        })
+        .collect();
+        state.posts[0].source = "Đăng ký học phần trên Portal trước 17:00 ngày 04/01/2027.\nSinh viên kiểm tra điều kiện tiên quyết trước khi đăng ký.".into();
+        state.posts[0].complete = true;
+        let title = "Thời hạn đóng học phí học kỳ 1";
+        state.posts.insert(
+            1,
+            Post {
+                title: title.into(),
+                link: "preview-fees".into(),
+                date: today,
+                words: words(title),
+                topic: topic(&words(title)),
+                source: "Sinh viên kiểm tra học phí trên Portal.".into(),
+                origin: "sample-fees".into(),
+                ..base
+            },
+        );
         state
     }
     pub(super) fn samples(today: NaiveDate) -> Self {
@@ -820,7 +857,10 @@ impl State {
                 body: String::new(),
                 complete: false,
                 source: match i {
-                    0 => "Hạn đăng ký đến 17h00 ngày 22/12/2026.".into(),
+                    0 => format!(
+                        "Hạn đăng ký đến 17h00 ngày {}.",
+                        (today + chrono::Days::new(7)).format("%d/%m/%Y")
+                    ),
                     1 => "Hạn nộp hồ sơ ngày 25/12/2026.".into(),
                     2 => "Hạn nộp đơn 20/12/2026. Hạn bổ sung hồ sơ 28/12/2026.".into(),
                     _ => String::new(),
@@ -1473,20 +1513,14 @@ impl App {
     }
 
     fn post_event(&self, post: &Post) -> Option<(NaiveDate, String, String)> {
-        let (date, name) = if self.preview && post.origin == "sample0" {
-            (post.date + chrono::Days::new(7), "Mở đăng ký".into())
+        let hint = personal::deadlines(&post.title, &post.source, self.now)
+            .into_iter()
+            .find(|h| !h.expired)?;
+        let date = NaiveDate::parse_from_str(&hint.date, "%d/%m/%Y").ok()?;
+        let name = if hint.time.is_empty() {
+            "Hạn chót".into()
         } else {
-            let hint = personal::deadlines(&post.title, &post.source, self.now)
-                .into_iter()
-                .find(|h| !h.expired)?;
-            (
-                NaiveDate::parse_from_str(&hint.date, "%d/%m/%Y").ok()?,
-                if hint.time.is_empty() {
-                    "Hạn chót".into()
-                } else {
-                    format!("Hạn lúc {}", hint.time)
-                },
-            )
+            format!("Hạn lúc {}", hint.time)
         };
         let when = match (date - self.now.date()).num_days() {
             0 => "hôm nay".into(),

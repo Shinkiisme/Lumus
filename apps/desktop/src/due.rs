@@ -540,7 +540,7 @@ impl App {
 
     pub(super) fn due_detail<'a>(&'a self, p: Colors, i: &'a Item) -> Column<'a, Msg> {
         let mut about = vec![];
-        if !self.preview && !i.course.is_empty() && i.site != agenda::PERSONAL {
+        if !i.course.is_empty() && i.site != agenda::PERSONAL {
             about.push(i.site.name.to_owned());
         }
         if let Some(how) = hand_in(i) {

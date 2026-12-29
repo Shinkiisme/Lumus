@@ -130,6 +130,12 @@ impl SubmitForm {
     }
 }
 
+/// Local sample for the submission review screen. No account or network access.
+#[uniffi::export]
+pub fn sample_submit() -> Arc<SubmitForm> {
+    Arc::new(SubmitForm(mock(crate::SITES[0], 9), 0, String::new()))
+}
+
 /// Reads the assignment's rules and current submission from Courses. Errors mean "open it on Courses".
 #[uniffi::export]
 pub fn submit_inspect(site_key: String, id: u64) -> std::result::Result<Arc<SubmitForm>, Fail> {
