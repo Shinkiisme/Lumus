@@ -1305,27 +1305,19 @@ fn run_with(force: bool) -> Result<()> {
     let mut groups = grouping::Index::load(&dir)
         .inspect_err(|e| eprintln!("{e}"))
         .ok();
-    let mut changed = BTreeSet::new();
     let mut popups = match &mut groups {
-        Some(index) => index.prepare_groups(&pending, &mut changed),
+        Some(index) => index.prepare(&pending),
         None => pending.notices.clone(),
     };
-    if let Some(index) = &mut groups
-        && classroom_guard.is_some()
-    {
-        index.apply_deadlines(&changed, &prefs);
-    }
     let offset = pending.notices.len();
     if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
         eprintln!("{e}");
     }
     for n in &pending.notices[offset..] {
-        if !groups
-            .as_mut()
-            .is_some_and(|idx| idx.personal_reminder(n, &changed))
-        {
-            popups.push(n.clone());
+        if let Some(idx) = &mut groups {
+            idx.personal_reminder(n);
         }
+        popups.push(n.clone());
     }
     newest_first(&mut popups);
     #[cfg(lumus_mobile)]

@@ -49,7 +49,7 @@ class DayTest {
 
     @Test
     fun onlyAnAppliedChangeForThisDayAttachesToItsLesson() {
-        fun change(text: String, applied: Boolean = true) = ChangeInfo(text, "A\n$text", "", "", applied, false)
+        fun change(text: String, applied: Boolean = true) = ChangeInfo(text, "A\n$text", "", "", applied, false, "")
         val moved = lesson("A", at(28, 13), at(28, 15), note = "Đổi phòng")
         val room = change("Đổi phòng ngày 28/12 → E202")
         assertEquals(room, changeFor(moved, today, listOf(room)))

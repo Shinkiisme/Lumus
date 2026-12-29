@@ -384,12 +384,10 @@ fn enrich_notifications(posts: &[Post]) -> Result<()> {
                 && n.3 == post.link
                 && n.2.lines().next() == Some(post.title.as_str())
         }) {
-            index.enrich(n, post.evidence(&studies, year), &mut changed);
+            index.enrich(n, post.evidence(), &mut changed);
         }
     }
     if !changed.is_empty() {
-        let _guard = crate::classroom::guard()?;
-        index.apply_deadlines(&changed, &prefs);
         index.save(&dir)?;
     }
     Ok(())
@@ -470,15 +468,10 @@ pub(super) fn detect_with_status(sites: Vec<Site>) -> Result<(Option<i32>, bool)
 }
 
 impl Post {
-    fn evidence(&self, studies: &Studies, year: Option<i32>) -> (String, bool, bool, i64) {
-        let targeted = self.hidden(studies, year).is_none()
-            && (self.reason(studies, year).is_some()
-                || normalize(&self.source).contains("tat ca sinh vien")
-                || normalize(&self.source).contains("sinh vien toan truong"));
+    fn evidence(&self) -> (String, bool, i64) {
         (
             self.source.clone(),
             self.complete,
-            targeted,
             self.date
                 .and_hms_opt(0, 0, 0)
                 .unwrap()
@@ -2112,10 +2105,10 @@ pub(crate) fn alerts(
             .into_iter()
             .filter(|post| !hidden.contains(&post.link) && wanted(post, p, studies, year))
         {
-            pending.details.news.insert(
-                post.link.clone(),
-                post.evidence(studies, year.or_else(saved_intake)),
-            );
+            pending
+                .details
+                .news
+                .insert(post.link.clone(), post.evidence());
             pending.queue(
                 (
                     now,
@@ -3260,6 +3253,40 @@ mod tests {
         sources::clear_http_cache();
     }
 
+    #[test]
+    fn a_deadline_from_a_later_post_moves_only_when_accepted() {
+        let mut app = App::new(true).0;
+        app.changes.clear();
+        app.personal = serde_json::from_str(
+            r#"[{"id":1,"title":"Nộp hồ sơ xét học bổng học kỳ 1","course":"","due":"17:00 18/12/2099","note":"","done":false,"source":"https://fit.hcmus.edu.vn/cu"}]"#,
+        )
+        .unwrap();
+        let post = |source: &str, link: &str| Post {
+            title: "Gia hạn nộp hồ sơ xét học bổng học kỳ 1".into(),
+            source: source.into(),
+            link: link.into(),
+            date: app.now.date(),
+            ..parse(SAMPLE).unwrap().remove(0)
+        };
+        app.news.posts = vec![post(
+            "Hạn nộp đến ngày 23/12/2099.",
+            "https://fit.hcmus.edu.vn/moi",
+        )];
+        app.scan_changes();
+        assert_eq!(app.tasks_from_news()[0].2, "17:00 18/12/2099");
+        let id = app.changes[0].id.clone();
+        let accept = |app: &mut App| {
+            let _ = app.update(Msg::Adjust(adjust::Action::Accept(0)));
+        };
+        // A day without an hour waits for the student's own.
+        accept(&mut app);
+        assert_eq!(app.tasks_from_news()[0].2, "17:00 18/12/2099");
+        let _ = app.update(Msg::ChangeTime(id, "1900".into()));
+        accept(&mut app);
+        assert_eq!(app.tasks_from_news()[0].2, "19:00 23/12/2099");
+        let _ = app.update(Msg::Adjust(adjust::Action::Dismiss(0)));
+        assert_eq!(app.tasks_from_news()[0].2, "17:00 18/12/2099");
+    }
     #[test]
     fn preview_streams_before_loaded_and_ignores_stale_generation() {
         let mut app = App::new(true).0;

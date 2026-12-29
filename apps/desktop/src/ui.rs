@@ -241,6 +241,7 @@ enum Msg {
     Inbox,
     Open(String),
     NoticeDue(String),
+    ChangeTime(String, String),
     NoticeDecision(String, String, &'static str, String),
     Read(usize),
     Accounts(accounts::Action),
@@ -437,6 +438,8 @@ struct App {
     raw_notices: Vec<Notice>,
     notice_cards: Vec<reminders::grouping::Card>,
     notice_due: String,
+    // The hour typed for a moved deadline that names only a day: (change id, "hh:mm").
+    change_time: (String, String),
     read: std::collections::BTreeSet<String>,
     source: &'static str,
     filter: Option<Status>,
@@ -1249,6 +1252,7 @@ impl App {
             raw_notices: vec![],
             notice_cards: vec![],
             notice_due: String::new(),
+            change_time: Default::default(),
             notices: if preview {
                 preview::notices()
             } else {
@@ -1999,6 +2003,15 @@ impl App {
                 };
             }
             Msg::NoticeDue(value) => self.notice_due = value,
+            Msg::ChangeTime(id, value) => {
+                let old = if self.change_time.0 == id {
+                    self.change_time.1.as_str()
+                } else {
+                    ""
+                };
+                let value = exams::mask_digits(old, &value, 4, &[(2, ':')]);
+                self.change_time = (id, value);
+            }
             Msg::NoticeDecision(id, version, action, member) => {
                 if self.preview {
                     return Task::none();
@@ -6567,12 +6580,40 @@ impl App {
                         action,
                         member.clone(),
                     );
-                    content = content.push(
+                    // A notice naming only a day: the date is filled in, the hour is the student's.
+                    let fields = if !card.due.is_empty() && !card.due.contains(':') {
+                        let (time, date) = self
+                            .notice_due
+                            .split_once(' ')
+                            .unwrap_or(("", &self.notice_due));
+                        let (time, date) = (time.to_owned(), date.to_owned());
+                        let (kept_time, kept_date) = (time.clone(), date.clone());
+                        row![
+                            text_input("hh:mm", &time)
+                                .on_input(move |t| {
+                                    let t = exams::mask_digits(&kept_time, &t, 4, &[(2, ':')]);
+                                    Msg::NoticeDue(format!("{t} {kept_date}"))
+                                })
+                                .padding(8)
+                                .size(14)
+                                .width(72),
+                            text_input("dd/mm/yyyy", &date)
+                                .on_input(move |d| Msg::NoticeDue(format!("{time} {d}")))
+                                .padding(8)
+                                .size(14),
+                        ]
+                        .spacing(8)
+                    } else {
                         row![
                             text_input("hh:mm dd/mm/yyyy", &self.notice_due)
                                 .on_input(Msg::NoticeDue)
                                 .padding(8)
-                                .size(14),
+                                .size(14)
+                        ]
+                    };
+                    content = content.push(
+                        row![
+                            fields,
                             hatch::focusable(
                                 p,
                                 p.text_action(label(name, 14, p.blue), msg.clone()),

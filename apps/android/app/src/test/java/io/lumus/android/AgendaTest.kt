@@ -198,11 +198,6 @@ class AgendaTest {
         assertNotEquals(noticeKey(a), noticeKey(b))
         assertEquals(noticeKey(a), noticeKey(a.copy()))
     }
-    @Test fun disabledGroupWins() {
-        assertFalse(movesEnabled(listOf("Moves", "MovesAuto")))
-        assertTrue(movesEnabled(listOf("Lessons", "Moves")))
-    }
-
     @Test fun smallHoursNameTheNightBefore() {
         fun due(hour: Int, minute: Int) =
             LocalDateTime.of(2026, 12, 20, hour, minute).atZone(zone).toEpochSecond()

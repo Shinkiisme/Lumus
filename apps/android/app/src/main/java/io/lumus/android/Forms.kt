@@ -419,11 +419,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     Hairline()
                     Switched("LessonsAuto", "Tự áp dụng lịch học và lịch thi rõ ràng")
                     Hairline(start = Gutter)
-                    Switched("Moves", "Theo dõi gia hạn từ tin trường")
-                    if (movesEnabled(s.flags)) {
-                        Hairline(start = Gutter)
-                        Switched("MovesAuto", "Tự áp dụng gia hạn rõ ràng")
-                    }
+                    Switched("Moves", "Đề xuất dời hạn từ tin trường")
                 }
             }
             Group(Modifier.padding(top = 12.dp)) {
@@ -483,4 +479,3 @@ private fun HourPicker(title: String, value: UInt, onPick: (UInt) -> Unit) {
     }
 }
 
-fun movesEnabled(flags: List<String>) = "Lessons" in flags && "Moves" in flags

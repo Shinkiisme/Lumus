@@ -495,15 +495,7 @@ impl App {
                                 LessonsAuto,
                                 "Tự cập nhật lịch học khi thông báo rõ ràng",
                             ))
-                            .push(option_with(sub, Moves, "Dời hạn việc tạo từ tin trường"));
-                        if prefs.has(Moves) {
-                            body = body.push(option_with(
-                                sub,
-                                MovesAuto,
-                                "Tự dời hạn khi tin rõ ràng",
-                            ));
-                        }
-                        body = body
+                            .push(option_with(sub, Moves, "Đề xuất dời hạn từ tin trường"))
                             .push(option_with(
                                 sub,
                                 ChangeAlert,
@@ -511,7 +503,7 @@ impl App {
                             ))
                             .push(inset(
                                 label(
-                                    "Đọc tin nghỉ học, học bù, đổi phòng và tin gia hạn trên máy. Khi tắt tự cập nhật, mọi thay đổi chờ bạn xác nhận ở Hôm nay.",
+                                    "Lumus chỉ thêm hoặc dời hạn khi bạn xác nhận.",
                                     14,
                                     sub.muted,
                                 )

@@ -1303,7 +1303,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         syncChanges()
     }
 
-    fun syncChanges(change: ChangeInfo? = null, action: ChangeAction? = null): Job {
+    fun syncChanges(change: ChangeInfo? = null, action: ChangeAction? = null, due: String = ""): Job {
         val job = viewModelScope.launch {
             if (sampling) return@launch
             val gen = sessionGen
@@ -1311,7 +1311,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             try {
                 if (gen != sessionGen) return@launch
                 if (change != null) state.update { it.copy(applying = true) }
-                val list = io { if (change != null && action != null) changeAction(change.id, action) else scanChanges() }
+                val list = io { if (change != null && action != null) changeAction(change.id, action, due) else scanChanges() }
                 if (gen != sessionGen) return@launch
                 if (list != state.value.changes || change != null) {
                     state.update { it.copy(changes = list) }
@@ -1607,8 +1607,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             Inbox(listOf(notice), groups = mapOf(notice to group))
         } else Inbox(data.notices)
         val changes = if (scene == "change") listOf(
-            ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false),
-            ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false),
+            ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false, ""),
+            ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false, ""),
         ) else emptyList()
         state.update { ui ->
             if (!ui.sample) ui else ui.copy(inbox = inbox, captureLive = scene == "live", captureAt = start + (if (scene == "running") 830 else 740) * 60, lessonsAhead = ahead, changes = changes,

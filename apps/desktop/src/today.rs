@@ -752,8 +752,12 @@ impl App {
                 }
             })
         };
-        let mut actions = row![].spacing(8);
-        if !a.missing_time() {
+        let mut actions = row![].spacing(8).align_y(Center);
+        let needs_time = a.kind == adjust::Kind::Due && a.missing_time();
+        if needs_time {
+            actions = actions.push(self.change_time_input(p, n, a));
+        }
+        if !a.missing_time() || needs_time {
             actions = actions.push(pill(
                 "Thêm vào lịch",
                 true,
@@ -1183,6 +1187,24 @@ impl App {
         block.into()
     }
 
+    // The new day is known; only the student can say the hour.
+    fn change_time_input(&self, p: Colors, n: usize, a: &adjust::Adjust) -> El<'static> {
+        let id = a.id.clone();
+        let value = if self.change_time.0 == a.id {
+            self.change_time.1.clone()
+        } else {
+            String::new()
+        };
+        text_input("hh:mm", &value)
+            .on_input(move |v| Msg::ChangeTime(id.clone(), v))
+            .on_submit(Msg::Adjust(adjust::Action::Accept(n)))
+            .padding(8)
+            .size(14)
+            .width(72)
+            .style(p.input_style(false))
+            .into()
+    }
+
     fn change_actions(&self, p: Colors, n: usize, a: &adjust::Adjust) -> El<'static> {
         let act = |name: &'static str, ink: Color, action: adjust::Action| {
             p.text_action(label(name, 14, ink).font(BOLD), Msg::Adjust(action))
@@ -1194,6 +1216,13 @@ impl App {
                 act("Đã hiểu", p.blue, adjust::Action::Acknowledge(n)),
                 act("Hoàn tác", p.muted, adjust::Action::Dismiss(n))
             ]
+        } else if a.kind == adjust::Kind::Due && a.missing_time() {
+            row![
+                self.change_time_input(p, n, a),
+                act("Áp dụng", p.blue, adjust::Action::Accept(n)),
+                skip
+            ]
+            .align_y(Center)
         } else if a.missing_time() {
             row![skip]
         } else {
@@ -1207,7 +1236,12 @@ impl App {
     fn change_source<'a>(&self, p: Colors, a: &'a adjust::Adjust) -> El<'a> {
         let mut block = Column::new().spacing(4);
         if a.missing_time() {
-            block = block.push(label("Thiếu giờ cụ thể, xem bài gốc.", 13, p.muted));
+            let hint = if a.kind == adjust::Kind::Due {
+                "Tin chỉ ghi ngày. Nhập giờ nộp rồi bấm áp dụng."
+            } else {
+                "Thiếu giờ cụ thể, xem bài gốc."
+            };
+            block = block.push(label(hint, 13, p.muted));
         }
         if !a.quote.is_empty() {
             block = block.push(label(format!("“{}”", a.quote), 13, p.muted));

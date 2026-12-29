@@ -21,7 +21,7 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
     static CUE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"\b(?:han (?:chot|cuoi|nop|dang ky|dong|thanh toan|nhan|xac nhan|bo sung|gui|hoan tat|hoan thanh|lam thu tuc)",
-            r"|thoi han|cham nhat|muon nhat|het han|ket thuc|den het|den ngay|truoc ngay|nop truoc|han:|den \d|truoc \d|den $|truoc $)"
+            r"|thoi han|cham nhat|muon nhat|het han|ket thuc|den het|het ngay|den ngay|truoc ngay|nop truoc|han:|den \d|truoc \d|den $|truoc $)"
         )).unwrap()
     });
     static BEFORE: LazyLock<Regex> = LazyLock::new(|| {
@@ -101,6 +101,12 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                     expired = clock <= now;
                     clock.format("%H:%M").to_string()
                 })
+            } else if ["den het", "het ngay"]
+                .iter()
+                .any(|end| before.trim_end_matches([' ', ':']).ends_with(end))
+            {
+                expired = day.and_hms_opt(23, 59, 0).unwrap() <= now;
+                "23:59".into()
             } else {
                 String::new()
             };
@@ -222,6 +228,9 @@ fn midnight_weekdays_and_tu_van_keep_the_deadline() {
             .collect::<Vec<_>>()
     };
     for (body, want) in [
+        ("Nộp đến hết 23/12/2026", "23:59 23/12/2026"),
+        ("Nộp hết ngày 23/12/2026", "23:59 23/12/2026"),
+        ("Nộp đến hết ngày 23/12/2026", "23:59 23/12/2026"),
         ("Hạn chót: 24h00 ngày 23/12/2026", "23:59 23/12/2026"),
         ("Hạn nộp đến 24 giờ ngày 23/12/2026", "23:59 23/12/2026"),
         ("Hạn nộp: 23/12/2026 (24:00)", "23:59 23/12/2026"),

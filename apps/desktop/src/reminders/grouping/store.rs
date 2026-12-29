@@ -44,6 +44,9 @@ pub(crate) struct Group {
     pub dismissed: bool,
     pub conflict: bool,
     pub confirmed: bool,
+    // A later version arrived after the deadline was saved: undo no longer matches the card.
+    #[serde(default)]
+    pub revised: bool,
 }
 impl Group {
     pub(super) fn selected(&self) -> Option<&Member> {
@@ -54,7 +57,9 @@ impl Group {
     }
     pub(super) fn reset_source(&mut self, key: String) {
         self.source = key;
-        self.version = self.members[&self.source].evidence.text_hash.clone();
+        let version = &self.members[&self.source].evidence.text_hash;
+        self.revised |= self.task.is_some() && self.version != *version;
+        self.version.clone_from(version);
         self.dismissed = false;
         self.confirmed = false;
     }

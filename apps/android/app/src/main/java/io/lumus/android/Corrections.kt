@@ -50,7 +50,7 @@ internal fun ChangeInfo.correction() = Correction(AiPlace.SCHEDULE, id, "$summar
 internal fun NoticeGroup.correction(grouped: Boolean = false) = Correction(
     if (grouped) AiPlace.GROUP else AiPlace.DEADLINE, group,
     if (grouped) members.joinToString("\n") { it.body } else "${head.body}\n$due\n$quote",
-    if (grouped) "" else if (actions.any { it.action == "undo" }) "tự thêm" else "đề xuất",
+    if (grouped) "" else "đề xuất",
     head.link.takeIf { head.kind == "Tin trường" }.orEmpty(),
 )
 

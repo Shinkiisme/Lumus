@@ -1421,6 +1421,7 @@ mod tests {
         );
         assert_eq!(kept.into_iter().map(|d| d.id).collect::<Vec<_>>(), vec![1]);
         crate::ui::adjust::mobile::verify_recovery();
+        crate::ui::adjust::mobile::verify_moves_need_accept();
         // Use the isolated profile initialized above, including the real mobile file paths.
         let mut prefs = crate::settings::alert_settings().unwrap();
         prefs.keywords = "seminar".into();

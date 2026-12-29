@@ -31,10 +31,10 @@ pub enum Flag {
     Lessons,
     LessonsAuto,
     Moves,
-    MovesAuto,
+    MovesAuto, // Legacy settings only. Removed on load.
     ChangeAlert,
 }
-const CHANGES: [Flag; 5] = [Lessons, LessonsAuto, Moves, MovesAuto, ChangeAlert];
+const CHANGES: [Flag; 4] = [Lessons, LessonsAuto, Moves, ChangeAlert];
 use Flag::*;
 pub const TOPICS: [(Flag, &str); 8] = [
     (Academic, "Học vụ"),
@@ -109,6 +109,7 @@ impl Preferences {
         }
     }
     fn upgraded(mut self) -> Self {
+        self.flags.remove(&MovesAuto);
         if self.version < 1 {
             self.flags.extend(CHANGES);
             self.version = 1;
@@ -211,17 +212,27 @@ mod tests {
         let mut p = Preferences::default();
         p.flags.insert(Quiet);
         assert!(p.quiet(23) && p.quiet(6) && !p.quiet(7));
-        p.flags.remove(&MovesAuto);
+        p.flags.remove(&Moves);
         p.preset(Mode::Minimal);
         assert!(!p.has(News) && !p.has(Forum) && p.has(Quiet));
-        assert!(p.has(Lessons) && !p.has(MovesAuto));
+        assert!(p.has(Lessons) && !p.has(Moves));
         // Settings saved before these switches existed get them on; a later choice is kept.
         let old: Preferences = serde_json::from_str(
             r#"{"flags":["Enabled"],"task_hours":[],"exam_hours":[],"keywords":"","start":23,"end":7}"#,
         )
         .unwrap();
         assert!(old.upgraded().has(ChangeAlert));
-        assert!(!p.clone().upgraded().has(MovesAuto));
+        let mut legacy = serde_json::to_value(&p).unwrap();
+        legacy["flags"]
+            .as_array_mut()
+            .unwrap()
+            .push("MovesAuto".into());
+        assert_eq!(
+            serde_json::from_value::<Preferences>(legacy)
+                .unwrap()
+                .upgraded(),
+            p
+        );
         p.preset(Mode::Full);
         assert_eq!(window(72 * 3600, &p.task_hours), 72);
         assert_eq!(window(3600, &p.task_hours), 1);

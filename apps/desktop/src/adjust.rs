@@ -1,6 +1,4 @@
-// Lesson changes read from forum posts and school news: a cancelled lesson, a make-up lesson or a
-// new room. Also new deadlines for tasks made from school news, when a later post moves them. A change that passes every check below applies on its own and can be undone; anything
-// less certain waits for the student to accept it.
+// Clear class changes can apply automatically. Deadline changes always need confirmation.
 use super::*;
 use chrono::NaiveTime;
 use personal::Hint;
@@ -667,8 +665,6 @@ fn numbers(title: &str) -> BTreeSet<String> {
 }
 // A task made from school news, and the posts read since: (title, text, link, day posted).
 pub(super) type Post<'a> = (&'a str, &'a str, &'a str, NaiveDate);
-// The deadline a later post about the same thing gives a task made from news. It applies on its
-// own only when the new post's title nearly repeats the old one and says it changes something.
 pub(super) fn due_change(
     (task, name, due, link, topic): (u64, &str, &str, &str, &str),
     posts: &[Post],
@@ -711,28 +707,26 @@ pub(super) fn due_change(
             .into_iter()
             .filter(|h| !h.expired)
             .collect();
+        // A post naming several days cannot be read alone.
         let days: BTreeSet<&str> = hints.iter().map(|h| h.date.as_str()).collect();
-        // The old deadline still stands, or the post names several and cannot be read alone.
-        if days.len() != 1 || days.contains(current.format("%d/%m/%Y").to_string().as_str()) {
+        if days.len() != 1 {
             continue;
         }
         let h = hints
             .iter()
             .find(|h| !h.time.is_empty())
             .unwrap_or(&hints[0]);
-        let time = if h.time.is_empty() {
-            current.format("%H:%M").to_string()
-        } else {
-            h.time.clone()
-        };
-        let Some(at) = exams::typed(&format!("{time} {}", h.date)) else {
+        let date = NaiveDate::parse_from_str(&h.date, "%d/%m/%Y").ok()?;
+        let start = NaiveTime::parse_from_str(&h.time, "%H:%M").ok();
+        if date == current.date() && start.is_none_or(|time| time == current.time()) {
             continue;
-        };
+        }
         if best.as_ref().is_some_and(|(d, _)| *d >= day) {
             continue;
         }
-        let sure = share >= 0.8 && says(&head) && named == about;
-        let new_due = format!("{time} {}", h.date);
+        // The id keeps the hour older versions filled in, so a move answered before stays answered.
+        let id_time = start.unwrap_or_else(|| current.time()).format("%H:%M");
+        let new_due = format!("{id_time} {}", h.date);
         best = Some((
             day,
             Adjust {
@@ -740,17 +734,17 @@ pub(super) fn due_change(
                 code: String::new(),
                 name: name.to_owned(),
                 kind: Kind::Due,
-                date: at.date(),
+                date,
                 lasting: false,
                 scope: None,
                 offer_undo: false,
-                start: Some(at.time()),
+                start,
                 end: None,
                 room: String::new(),
                 quote: clip_quote(&h.quote),
                 link: post_link.to_owned(),
-                state: if sure { State::Applied } else { State::Pending },
-                auto: sure,
+                state: State::Pending,
+                auto: false,
                 task,
                 before: due.to_owned(),
                 label: String::new(),
@@ -861,7 +855,7 @@ impl Adjust {
     pub(super) fn missing_time(&self) -> bool {
         match self.kind {
             Kind::Makeup => self.start.is_none() || self.end.is_none(),
-            Kind::Exam => self.start.is_none(),
+            Kind::Exam | Kind::Due => self.start.is_none(),
             _ => false,
         }
     }
@@ -922,8 +916,17 @@ impl Adjust {
     }
     // The new deadline, written as tasks keep it.
     pub(super) fn due(&self) -> String {
-        let time = self.start.unwrap_or_default().format("%H:%M");
-        format!("{time} {}", self.date.format("%d/%m/%Y"))
+        let day = self.date.format("%d/%m/%Y");
+        match self.start {
+            Some(t) => format!("{} {day}", t.format("%H:%M")),
+            None => day.to_string(),
+        }
+    }
+    fn entered_time(&self, due: &str) -> Result<NaiveTime> {
+        exams::typed(due.trim())
+            .filter(|d| d.date() == self.date && *d > Local::now().naive_local())
+            .map(|d| d.time())
+            .ok_or("Nhập giờ theo mẫu hh:mm trước ngày đã chọn.")
     }
     // The last day this change still matters.
     fn last(&self, classes: &[Class]) -> NaiveDate {
@@ -1100,7 +1103,7 @@ fn discover<'a>(
     // The group switch turns off both readers.
     let lessons = prefs.has(Lessons);
     let moves = lessons && prefs.has(Moves);
-    let (lessons_auto, moves_auto) = (prefs.has(LessonsAuto), prefs.has(MovesAuto));
+    let lessons_auto = prefs.has(LessonsAuto);
     let mut sources = vec![];
     // While reading is off, nothing is marked read, so turning it on reads what came meanwhile.
     if lessons {
@@ -1156,11 +1159,7 @@ fn discover<'a>(
     if moves {
         let posts: Vec<Post> = news.iter().map(|p| p.change_source()).collect();
         for t in tasks {
-            if let Some(mut a) = due_change(t, &posts, now) {
-                if !moves_auto {
-                    a.state = State::Pending;
-                    a.auto = false;
-                }
+            if let Some(a) = due_change(t, &posts, now) {
                 fresh.push(a);
             }
         }
@@ -1219,13 +1218,6 @@ impl App {
         let mut changed = reconcile(&mut self.changes, &fresh, &edited);
         retain_new(&self.changes, &mut fresh);
         changed |= !fresh.is_empty();
-        for a in &mut fresh {
-            if a.kind == Kind::Due && a.state == State::Applied && !self.move_due(a.task, &a.due())
-            {
-                a.state = State::Pending;
-                a.auto = false;
-            }
-        }
         self.alert_changes(&fresh);
         self.changes.extend(fresh);
         let today = self.now.date();
@@ -1292,6 +1284,21 @@ impl App {
             self.error = Some("Buổi học đã thay đổi. Hãy kiểm tra lại lịch.".into());
             return Task::none();
         }
+        let mut a = a.clone();
+        if matches!(action, Action::Accept(_)) && a.kind == Kind::Due && a.missing_time() {
+            let typed = if self.change_time.0 == a.id {
+                self.change_time.1.as_str()
+            } else {
+                ""
+            };
+            match a.entered_time(&format!("{typed} {}", a.due())) {
+                Ok(t) => a.start = Some(t),
+                Err(e) => {
+                    self.error = Some(e.into());
+                    return Task::none();
+                }
+            }
+        }
         if matches!(action, Action::Accept(_)) && a.missing_time() {
             self.error = Some(
                 "Thông báo của trường chưa ghi rõ giờ nên Lumus chưa đổi lịch. Mở bài gốc để xem."
@@ -1325,12 +1332,13 @@ impl App {
                 return Task::none();
             }
         }
+        self.changes[i].start = a.start;
         let a = &mut self.changes[i];
         if matches!(action, Action::Dismiss(_)) {
             self.reports.after = Some((self.page, self.section, ResultInfo::change(a)));
         }
-        a.offer_undo =
-            matches!(action, Action::Accept(_)) && (a.scope.is_some() || a.id.starts_with("scan|"));
+        a.offer_undo = matches!(action, Action::Accept(_))
+            && (a.kind == Kind::Due || a.scope.is_some() || a.id.starts_with("scan|"));
         a.state = match action {
             Action::Accept(_) => State::Applied,
             Action::Dismiss(_) => State::Dismissed,
@@ -1681,9 +1689,19 @@ mod tests {
         let a = due_change(task, &[fees, extended, origin], now).unwrap();
         assert_eq!(
             (a.due().as_str(), a.state, a.task),
-            ("17:00 23/12/2026", State::Applied, 7)
+            ("17:00 23/12/2026", State::Pending, 7)
         );
         assert_eq!(a.summary(), "Hạn mới 17:00 23/12 (trước đó 17:00 18/12)");
+        assert!(!a.auto);
+        let undated = (
+            extended.0,
+            "Hạn nộp ngày 23/12/2026.",
+            extended.2,
+            extended.3,
+        );
+        let pending = due_change(task, &[undated], now).unwrap();
+        assert!(pending.missing_time() && pending.entered_time(&pending.due()).is_err());
+        assert_eq!(pending.due(), "23/12/2026");
         // A post that only partly repeats the title waits for the student.
         let partly = (
             "Nộp hồ sơ xét học bổng HK1 đợt bổ sung",
@@ -1730,7 +1748,7 @@ mod tests {
             "Gia hạn nộp hồ sơ xét học bổng học kỳ I",
             "Gia hạn lần 2 nộp hồ sơ xét học bổng học kỳ 1 đến ngày 23/12/2026",
         ] {
-            assert_eq!(state(old, new), Some(State::Applied), "{new}");
+            assert_eq!(state(old, new), Some(State::Pending), "{new}");
         }
         for new in [
             "Gia hạn nộp hồ sơ xét học bổng học kỳ 2",

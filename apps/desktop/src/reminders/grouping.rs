@@ -170,45 +170,24 @@ fn identity_and_scope() {
     assert_eq!(relation(&post(1), &post(2)), Relation::Separate);
 }
 
-#[test]
-fn clipped_notice_never_creates() {
-    crate::intelligence::set_edge_ai_enabled(true);
-    let now = chrono::NaiveDate::from_ymd_opt(2027, 1, 1)
-        .unwrap()
-        .and_hms_opt(8, 0, 0)
-        .unwrap();
-    let body = "Mở ngày 02/01/2027. Hạn đăng ký 17h ngày 05/01/2027. Công bố ngày 08/01/2027.";
-    let check = |s, complete| proposal("Đăng ký học phần", s, now, complete, true);
-    assert!(!check(body, false).auto);
-    let p = check(body, true);
-    assert_eq!(p.due, "17:00 05/01/2027");
-    assert!(p.auto, "{p:?}");
-    for s in [
-        "Hạn nộp ngày 05/01/2027",
-        "Hạn nộp bài 1 17h ngày 05/01/2027. Hạn nộp bài 2 17h ngày 05/01/2027.",
-        "Không cần nộp trước 17h ngày 05/01/2027.",
-    ] {
-        assert!(!check(s, true).auto);
-    }
-    crate::intelligence::set_edge_ai_enabled(false);
-    assert!(!check(body, true).auto);
-}
-
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct Proposal {
     pub due: String,
     pub quote: String,
-    pub auto: bool,
 }
 
-pub(crate) fn proposal(
-    title: &str,
-    body: &str,
-    now: chrono::NaiveDateTime,
-    complete: bool,
-    relevant: bool,
-) -> Proposal {
-    use crate::{intelligence, ui::personal::deadline_candidates};
+pub(crate) fn proposal(title: &str, body: &str, now: chrono::NaiveDateTime) -> Proposal {
+    let hints = crate::ui::personal::deadline_candidates(title, body, now);
+    if let Some((day, time, quote)) = hints.first() {
+        return Proposal {
+            due: if hints.len() == 1 {
+                format!("{time} {day}").trim().into()
+            } else {
+                String::new()
+            },
+            quote: quote.chars().take(320).collect(),
+        };
+    }
     static CUE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
         r"\b(han (nop|dang ky|chot|cuoi|moi|dong|thanh toan|gui)|cham nhat|gia han|deadline|nop truoc)\b").unwrap()
@@ -218,51 +197,14 @@ pub(crate) fn proposal(
     if !CUE.is_match(&plain) {
         return Proposal::default();
     }
-    let hints = deadline_candidates(title, body, now);
-    let findings = intelligence::analyze(&text, None);
-    let tasks: Vec<_> = findings.iter().filter(|f| f.kind == "task").collect();
-    let Some((day, time, quote)) = hints.first() else {
-        if let Some(f) = tasks
-            .first()
-            .filter(|f| f.date.is_empty() && !f.quote.is_empty())
-        {
-            return Proposal {
-                quote: f.quote.clone(),
-                ..Default::default()
-            };
-        }
-        return Proposal::default();
-    };
-    let ambiguous = [
-        "khong ",
-        "chua ",
-        "huy ",
-        "de xuat",
-        "du kien",
-        "xin gia han",
-        "neu ",
-        "tam hoan",
-        "tuy chon",
-        "da het han",
-    ]
-    .iter()
-    .any(|w| plain.contains(w));
-    let explicit = !time.is_empty()
-        && hints.len() == 1
-        && CUE.find_iter(&plain).count() == 1
-        && tasks.len() == 1
-        && tasks[0].time == *time
-        && text.contains(&tasks[0].quote)
-        && chrono::NaiveDate::parse_from_str(day, "%d/%m/%Y")
-            .is_ok_and(|d| tasks[0].date == d.to_string());
+    let quote = crate::intelligence::analyze(&text, None)
+        .into_iter()
+        .find(|f| f.kind == "task" && f.date.is_empty())
+        .map(|f| f.quote)
+        .unwrap_or_default();
     Proposal {
-        due: if hints.len() == 1 {
-            format!("{time} {day}").trim().into()
-        } else {
-            String::new()
-        },
-        quote: quote.chars().take(320).collect(),
-        auto: complete && relevant && explicit && !ambiguous && intelligence::notices_enabled(),
+        quote,
+        ..Default::default()
     }
 }
 #[path = "grouping/store.rs"]
@@ -295,7 +237,7 @@ fn select(sent: &BTreeSet<Delivery>, event: &Delivery, quiet: bool) -> bool {
 #[derive(Default)]
 pub(crate) struct Details {
     // URLs are used before formatting the Courses and Classroom prefixes.
-    pub news: BTreeMap<String, (String, bool, bool, i64)>,
+    pub news: BTreeMap<String, (String, bool, i64)>,
     pub forum_revisions: BTreeMap<String, i64>,
     pub assignments: BTreeMap<String, (String, i64, i64)>,
 }
@@ -387,11 +329,11 @@ fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
             _ => Delivery::New,
         }
     } else {
-        let (body, complete, relevant, revision) = if school {
-            let (body, complete, relevant, revision) = details.news.get(&n.3)?;
-            (body.as_str(), *complete, *relevant, *revision)
+        let (body, complete, revision) = if school {
+            let (body, complete, revision) = details.news.get(&n.3)?;
+            (body.as_str(), *complete, *revision)
         } else {
-            (n.4.as_str(), !n.4.is_empty(), true, n.0)
+            (n.4.as_str(), !n.4.is_empty(), n.0)
         };
         let plain = normalize(&format!("{title}\n{body}"));
         e.scope = scope(&plain);
@@ -399,13 +341,6 @@ fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
             let course = course.rsplit_once(" · ").map_or(course, |(name, _)| name);
             e.scope.insert("course".into(), normalize(course));
         }
-        let audience = e.scope.get("k").is_none_or(|k| {
-            crate::ui::news::saved_intake()
-                .is_some_and(|y| *k == y.to_string() || *k == (y % 100).to_string())
-        });
-        let targeted = ["lop", "nhom", "ca"]
-            .iter()
-            .any(|tag| e.scope.contains_key(*tag));
         e.complete = complete;
         e.revision = if forum {
             details.forum_revisions.get(&n.3).copied()
@@ -447,13 +382,7 @@ fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
         .unwrap_or_default()
         .into();
         e.text_hash = hash(&plain.split_whitespace().collect::<Vec<_>>().join(" "));
-        proposal_out = proposal(
-            title,
-            body,
-            Local::now().naive_local(),
-            complete,
-            relevant && audience && !targeted && !e.cancelled,
-        );
+        proposal_out = proposal(title, body, Local::now().naive_local());
         e.due = proposal_out.due.clone();
         if kind == super::FORUM_EDIT {
             Delivery::Changed(e.text_hash.clone())
@@ -491,15 +420,7 @@ impl Index {
     }
 
     // Work on a snapshot. The caller persists it only after the operating system accepts delivery.
-    #[cfg(test)]
-    fn prepare(&mut self, p: &Pending) -> Vec<Notice> {
-        self.prepare_groups(p, &mut BTreeSet::new())
-    }
-    pub(super) fn prepare_groups(
-        &mut self,
-        p: &Pending,
-        changed: &mut BTreeSet<String>,
-    ) -> Vec<Notice> {
+    pub(crate) fn prepare(&mut self, p: &Pending) -> Vec<Notice> {
         let mut out = vec![];
         let mut rows = vec![];
         for (list, quiet) in [(&p.notices, false), (&p.silent, true)] {
@@ -521,12 +442,6 @@ impl Index {
                 .map(|g| (g.version.clone(), g.members[&key].evidence.complete));
             let id = self.classify(m);
             let g = self.groups.get_mut(&id).unwrap();
-            if old.as_ref().map_or_else(
-                || g.members.len() == 1 || (g.source == key && (g.task.is_none() || g.official())),
-                |(previous, _)| *previous != g.version,
-            ) {
-                changed.insert(id.clone());
-            }
             if let Some((previous, complete)) = old
                 && g.version != previous
                 && complete
@@ -596,7 +511,7 @@ fn repeated_notice_is_one_card_across_passes() {
     let mut p = Pending::default();
     p.details
         .news
-        .insert(url.into(), ("Tin mới".into(), true, true, 1));
+        .insert(url.into(), ("Tin mới".into(), true, 1));
     p.queue(
         (
             100,
@@ -707,16 +622,18 @@ impl Group {
                         .into(),
                     ));
                 }
-                c.actions
-                    .push(("edit", String::new(), "Lưu hạn đã sửa".into()));
-                if self.task.is_some() && !self.conflict {
-                    c.actions.push(("undo", String::new(), "Hoàn tác".into()));
-                }
+                let save = if !c.due.is_empty() && !c.due.contains(':') {
+                    "Lưu hạn"
+                } else {
+                    "Lưu hạn đã sửa"
+                };
+                c.actions.push(("edit", String::new(), save.into()));
             }
             if self.confirmed {
-                c.quote.push_str("\nĐã xác nhận hạn.");
-            } else if self.task.is_some() && !self.conflict {
-                c.quote.push_str("\nĐã tự thêm trên máy.");
+                c.quote.push_str("\nĐã lưu hạn.");
+            }
+            if self.task.is_some() && !self.revised && !self.conflict && !m.evidence.cancelled {
+                c.actions.push(("undo", String::new(), "Hoàn tác".into()));
             }
         }
         if let Some(other) = index.groups.get(&self.candidate)
@@ -736,7 +653,9 @@ impl Group {
         }
         if !self.confirmed
             && (self.conflict
-                || self.task.is_none() && !m.proposal.quote.is_empty() && !self.official())
+                || (self.task.is_none() || self.revised)
+                    && !m.proposal.quote.is_empty()
+                    && !self.official())
         {
             c.actions.push(("dismiss", String::new(), "Bỏ qua".into()));
         }
@@ -804,7 +723,7 @@ impl Index {
                     &m.proposal.due
                 };
                 let expected = if g.task.is_some() {
-                    Some(if g.conflict && !g.before.is_empty() {
+                    Some(if !g.before.is_empty() {
                         g.before.as_str()
                     } else {
                         m.proposal.due.as_str()
@@ -819,13 +738,15 @@ impl Index {
                     source: &m.evidence.object,
                     expected,
                     due,
-                    confirm: true,
                 }
                 .save()?;
                 let due = due.to_owned();
+                let before = expected.unwrap_or_default().to_owned();
                 let g = self.groups.get_mut(id).unwrap();
+                g.before = before;
                 g.task = Some(task);
                 g.confirmed = true;
+                g.revised = false;
                 g.conflict = false;
                 g.members.get_mut(&g.source).unwrap().proposal.due = due;
             }
@@ -835,6 +756,7 @@ impl Index {
                 if g.before.is_empty() {
                     g.task = None;
                 }
+                g.confirmed = false;
                 g.dismissed = true;
             }
             _ => return Err(STALE),
@@ -882,77 +804,18 @@ pub(crate) fn prune_owner(owner: &str) -> crate::Result<()> {
 mod replay;
 
 impl Index {
-    fn reconcile(
-        &mut self,
-        changed: &BTreeSet<String>,
-        moves: bool,
-        mut save: impl FnMut(crate::ui::personal::Inference<'_>) -> crate::Result<u64>,
-    ) {
-        for id in changed {
-            let Some(g) = self.groups.get_mut(id) else {
-                continue;
-            };
-            if g.dismissed || g.confirmed || g.conflict || g.official() {
-                continue;
-            }
-            let Some(m) = g.selected() else { continue };
-            if !m.proposal.auto || m.evidence.cancelled || !m.evidence.reference.is_empty() {
-                continue;
-            }
-            let expected = if g.task.is_some() {
-                if !moves || !m.evidence.correction || g.before.is_empty() {
-                    g.conflict = true;
-                    continue;
-                }
-                Some(g.before.as_str())
-            } else {
-                if m.evidence.correction {
-                    g.conflict = true;
-                    continue;
-                }
-                None
-            };
-            let draft = crate::ui::personal::Inference {
-                group: id,
-                version: &g.version,
-                title: &m.title,
-                source: &m.evidence.object,
-                expected,
-                due: &m.proposal.due,
-                confirm: false,
-            };
-            match save(draft) {
-                Ok(task) => g.task = Some(task),
-                Err(_) => g.conflict = true,
-            }
-        }
-    }
-    pub(crate) fn apply_deadlines(
-        &mut self,
-        changed: &BTreeSet<String>,
-        prefs: &crate::alerts::Preferences,
-    ) {
-        use crate::alerts::Flag::*;
-        if prefs.has(Enabled) && prefs.has(Deadline) && crate::intelligence::notices_enabled() {
-            self.reconcile(changed, prefs.has(Moves) && prefs.has(MovesAuto), |draft| {
-                draft.save()
-            });
-        }
-    }
-    pub(super) fn personal_reminder(&mut self, n: &Notice, changed: &BTreeSet<String>) -> bool {
+    pub(super) fn personal_reminder(&mut self, n: &Notice) {
         let Some(task) =
             n.3.strip_prefix("personal-")
                 .and_then(|s| s.parse::<u64>().ok())
         else {
-            return false;
+            return;
         };
-        let Some((id, g)) = self.groups.iter_mut().find(|(_, g)| g.task == Some(task)) else {
-            return false;
-        };
-        if let Some(m) = g.members.get_mut(&g.source) {
+        if let Some(g) = self.groups.values_mut().find(|g| g.task == Some(task))
+            && let Some(m) = g.members.get_mut(&g.source)
+        {
             m.aliases.insert(alias(n));
         }
-        changed.contains(id) && !g.conflict && !g.confirmed && !g.dismissed
     }
 }
 
@@ -961,7 +824,7 @@ impl Index {
     pub(crate) fn enrich(
         &mut self,
         n: &Notice,
-        data: (String, bool, bool, i64),
+        data: (String, bool, i64),
         changed: &mut BTreeSet<String>,
     ) {
         let id = alias(n);

@@ -53,13 +53,7 @@ impl ResultInfo {
         .public(&a.link)
     }
     pub(super) fn card(n: &Notice, c: &reminders::grouping::Card, group: bool) -> Self {
-        let how = if group {
-            "gộp tin"
-        } else if c.actions.iter().any(|a| a.0 == "undo") {
-            "tự thêm"
-        } else {
-            "đề xuất"
-        };
+        let how = if group { "gộp tin" } else { "đề xuất" };
         let place = if group { Place::Group } else { Place::Deadline };
         let content = if group {
             format!(

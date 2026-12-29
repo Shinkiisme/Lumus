@@ -10,6 +10,7 @@ pub struct ChangeInfo {
     pub link: String,
     pub applied: bool,
     pub missing_time: bool,
+    pub due: String,
 }
 
 #[derive(Clone, Copy, uniffi::Enum)]
@@ -66,7 +67,7 @@ pub(crate) fn lock() -> Result<MutexGuard<'static, ()>> {
 }
 
 fn update(
-    action: Option<(String, ChangeAction)>,
+    action: Option<(String, ChangeAction, String)>,
     notices: &[reminders::Notice],
 ) -> Result<Vec<ChangeInfo>> {
     let _guard = lock()?;
@@ -80,17 +81,21 @@ fn update(
         moves: vec![],
     };
     next.changes.retain(|a| a.last(&classes) >= now.date());
-    if let Some((id, action)) = action {
+    if let Some((id, action, due)) = action {
         let a = next.changes.iter_mut().find(|a| a.id == id).ok_or(STALE)?;
         match (action, a.state) {
             (ChangeAction::Accept, State::Pending) => {
+                if a.kind == Kind::Due && a.missing_time() {
+                    a.start = Some(a.entered_time(&due)?);
+                }
                 if a.missing_time() {
                     return Err("Thông báo chưa ghi rõ giờ. Mở bài gốc để kiểm tra.");
                 }
                 if !a.still_matches(&classes) {
                     return Err(STALE);
                 }
-                a.offer_undo = a.scope.is_some() || a.id.starts_with("scan|");
+                a.offer_undo =
+                    a.kind == Kind::Due || a.scope.is_some() || a.id.starts_with("scan|");
                 a.state = State::Applied;
             }
             (ChangeAction::Dismiss, State::Pending) => a.state = State::Dismissed,
@@ -101,7 +106,7 @@ fn update(
             }
             _ => return Err(STALE),
         }
-        if a.kind == Kind::Due && !matches!(action, ChangeAction::Dismiss) {
+        if a.kind == Kind::Due && matches!(action, ChangeAction::Accept | ChangeAction::Undo) {
             let (from, to) = if a.state == State::Applied {
                 (a.before.clone(), a.due())
             } else {
@@ -129,11 +134,6 @@ fn update(
         );
         reconcile(&mut next.changes, &fresh, &edited);
         retain_new(&next.changes, &mut fresh);
-        for a in &fresh {
-            if a.kind == Kind::Due && a.state == State::Applied {
-                next.moves.push((a.task, a.before.clone(), a.due()));
-            }
-        }
         next.changes.extend(fresh);
     }
     if next.changes != old {
@@ -171,6 +171,11 @@ fn update(
             link: a.link.clone(),
             applied: a.state == State::Applied,
             missing_time: a.missing_time(),
+            due: if a.kind == Kind::Due {
+                a.due()
+            } else {
+                String::new()
+            },
         })
         .collect())
 }
@@ -190,8 +195,9 @@ pub fn scan_changes() -> std::result::Result<Vec<ChangeInfo>, LumusError> {
 pub fn change_action(
     id: String,
     action: ChangeAction,
+    due: String,
 ) -> std::result::Result<Vec<ChangeInfo>, LumusError> {
-    Ok(update(Some((id, action)), &[])?)
+    Ok(update(Some((id, action, due)), &[])?)
 }
 
 #[cfg(test)]
@@ -226,6 +232,46 @@ pub(crate) fn verify_recovery() {
             .2,
         "new"
     );
+}
+
+#[cfg(test)]
+pub(crate) fn verify_moves_need_accept() {
+    let tasks = platform::data_dir().join("personal.json");
+    fs::write(&tasks, r#"[{"id":1,"title":"Nộp hồ sơ xét học bổng học kỳ 1","course":"","due":"17:00 18/12/2099","note":"","done":false,"source":"https://fit.hcmus.edu.vn/cu"}]"#).unwrap();
+    let row = [
+        "Gia hạn nộp hồ sơ xét học bổng học kỳ 1",
+        "https://fit.hcmus.edu.vn/moi",
+        "2099-12-01",
+        "Tin chung",
+        "",
+        "",
+        "0",
+        "Hạn nộp đến ngày 23/12/2099.",
+        "fit",
+        "1",
+    ];
+    let front = platform::data_dir().join("news-front.json");
+    write(&front, &[row]).unwrap();
+    write(&path(), &Vec::<Adjust>::new()).unwrap();
+    let due = || {
+        let entries = personal::load().unwrap();
+        personal::mobile::linked(&entries[0]).unwrap().2.to_owned()
+    };
+    let found = scan_changes().unwrap();
+    assert_eq!(
+        (found[0].applied, found[0].due.as_str()),
+        (false, "23/12/2099")
+    );
+    assert_eq!(due(), "17:00 18/12/2099");
+    let id = found[0].id.clone();
+    let act = |action, time: &str| change_action(id.clone(), action, time.into());
+    assert!(act(ChangeAction::Accept, "23/12/2099").is_err());
+    assert_eq!(due(), "17:00 18/12/2099");
+    act(ChangeAction::Accept, "19:00 23/12/2099").unwrap();
+    assert_eq!(due(), "19:00 23/12/2099");
+    act(ChangeAction::Undo, "").unwrap();
+    assert_eq!(due(), "17:00 18/12/2099");
+    fs::remove_file(front).unwrap();
 }
 
 #[uniffi::export]

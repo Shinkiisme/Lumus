@@ -93,8 +93,7 @@ fn replay_public_posts() {
                 ));
                 if wanted || data["all"] == true {
                     let mut pending = reminders::Pending::default();
-                    let evidence = post.evidence(&studies, Some(year));
-                    log["targeted"] = json!(evidence.2);
+                    let evidence = post.evidence();
                     pending.details.news.insert(post.link.clone(), evidence);
                     pending.queue(
                         (
@@ -111,7 +110,7 @@ fn replay_public_posts() {
                         ),
                         false,
                     );
-                    log["popups"] = json!(index.replay_post(&pending, &prefs));
+                    log["popups"] = json!(index.prepare(&pending).len());
                     log["tasks"] = json!(personal::load().unwrap());
                 }
             }

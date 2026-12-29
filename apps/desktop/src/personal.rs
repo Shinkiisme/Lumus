@@ -1324,13 +1324,14 @@ fn recovered_inference_keeps_id() {
         source: "https://fit.hcmus.edu.vn/p/1",
         expected: None,
         due: "17:00 05/01/2099",
-        confirm: false,
     };
     let id = draft.apply(&mut entries).unwrap();
     let mut entries: Vec<Entry> =
         serde_json::from_slice(&serde_json::to_vec(&entries).unwrap()).unwrap();
     assert_eq!(draft.apply(&mut entries), Ok(id));
     assert_eq!(entries.len(), 1);
+    assert!(entries[0].exportable());
+    entries[0].inferred.as_mut().unwrap().confirmed = false;
     assert!(!entries[0].exportable());
     draft.expected = Some(draft.due);
     draft.due = "19:00 05/01/2099";
@@ -1362,11 +1363,7 @@ impl Entry {
             ResultInfo::new(
                 Place::Deadline,
                 &inferred.group,
-                if inferred.confirmed {
-                    "đề xuất"
-                } else {
-                    "tự thêm"
-                },
+                "đề xuất",
                 format!("{}\n{}", self.title, self.due),
             )
             .public(&self.source),
@@ -1396,7 +1393,6 @@ pub(crate) struct Inference<'a> {
     pub source: &'a str,
     pub expected: Option<&'a str>,
     pub due: &'a str,
-    pub confirm: bool,
 }
 
 const STALE: &str = "Việc này đã thay đổi. Hãy kiểm tra lại hạn.";
@@ -1413,7 +1409,7 @@ impl Inference<'_> {
             .find(|e| e.inferred.as_ref().is_some_and(|i| i.group == self.group))
         {
             let meta = e.inferred.as_mut().unwrap();
-            if e.done || meta.edited || (meta.confirmed && !self.confirm) {
+            if e.done || meta.edited {
                 return Err(STALE);
             }
             if !(meta.version == self.version && e.due == self.due)
@@ -1421,7 +1417,7 @@ impl Inference<'_> {
             {
                 return Err(STALE);
             }
-            meta.confirmed |= self.confirm;
+            meta.confirmed = true;
             meta.version = self.version.into();
             e.due = self.due.into();
             return Ok(e.id);
@@ -1449,7 +1445,7 @@ impl Inference<'_> {
             inferred: Some(Inferred {
                 group: self.group.into(),
                 version: self.version.into(),
-                confirmed: self.confirm,
+                confirmed: true,
                 edited: false,
             }),
             ..Default::default()
@@ -1476,9 +1472,9 @@ pub(crate) fn undo_inferred(group: &str, version: &str, before: &str) -> Result<
             .iter()
             .position(|e| {
                 !e.done
-                    && e.inferred.as_ref().is_some_and(|i| {
-                        i.group == group && i.version == version && !i.edited && !i.confirmed
-                    })
+                    && e.inferred
+                        .as_ref()
+                        .is_some_and(|i| i.group == group && i.version == version && !i.edited)
             })
             .ok_or(STALE)?;
         if before.is_empty() {

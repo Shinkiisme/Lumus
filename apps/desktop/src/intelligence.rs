@@ -31,6 +31,7 @@ mod faculty;
 mod hybrid;
 #[path = "intelligence/runtime.rs"]
 mod runtime;
+#[cfg(all(test, not(lumus_mobile)))]
 pub(crate) fn notices_enabled() -> bool {
     runtime::active()
 }

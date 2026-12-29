@@ -35,6 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.KeyboardOptions
+import uniffi.lumus_core.maskDate
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -453,14 +457,17 @@ private fun ChangeBlock(change: ChangeInfo, today: LocalDate, palette: Map<Strin
         Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 12.dp)) {
             Text(wide(title, -0.02f), style = lumusStyle(17f, 1.35f, -0.02f, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(line, Modifier.alpha(0.86f).padding(bottom = 8.dp), style = lumusStyle(15f, 1.45f, -0.006f))
-            if (change.missingTime && !change.applied) Text("Thiếu giờ cụ thể, xem bài gốc", style = MaterialTheme.typography.bodySmall)
+            val needsHour = change.missingTime && !change.applied && change.due.isNotEmpty()
+            var hour by remember(change.id) { mutableStateOf(TextFieldValue()) }
+            if (needsHour) HourField(change, hour) { hour = it }
+            else if (change.missingTime && !change.applied) Text("Thiếu giờ cụ thể, xem bài gốc", style = MaterialTheme.typography.bodySmall)
             val ink = LocalContentColor.current
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (change.applied) {
                     Pill("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, primary = true, height = 40.dp, enabled = !applying)
                     Pill("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, height = 40.dp, bare = ink, enabled = !applying)
                 } else {
-                    if (!change.missingTime) Pill("Thêm vào lịch", { model.syncChanges(change, ChangeAction.ACCEPT) }, primary = true, height = 40.dp, enabled = !applying)
+                    if (!change.missingTime || needsHour) Pill("Thêm vào lịch", { model.syncChanges(change, ChangeAction.ACCEPT, typedDue(change, hour.text)) }, primary = true, height = 40.dp, enabled = !applying && (!needsHour || hour.text.length == 4))
                     Pill("Bỏ qua", { model.syncChanges(change, ChangeAction.DISMISS) }, height = 40.dp, bare = ink, enabled = !applying)
                 }
             }
@@ -577,17 +584,39 @@ internal fun EventRow(event: GoogleEvent, gutter: String, model: LumusModel) {
     if (edit) GoogleEditor(model, LocalDate.parse(event.start.take(10)), event) { edit = false }
 }
 
+/** The hour and day of a move that named only a day, as the core reads it. */
+private fun typedDue(change: ChangeInfo, hour: String) =
+    if (hour.isEmpty()) "" else maskDate("", hour, false) + " " + change.due
+
+/** The notice gave the new day only; the student adds the hour. */
+@Composable
+private fun HourField(change: ChangeInfo, hour: TextFieldValue, set: (TextFieldValue) -> Unit) {
+    LumusTextField(
+        hour,
+        { set(it.digitsOnly(4)) },
+        Modifier.fillMaxWidth(),
+        label = "Giờ nộp ngày ${change.due}",
+        placeholder = "hh:mm",
+        visualTransformation = remember { dateMask { maskDate("", it, false) } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+    )
+}
+
 @Composable
 private fun ChangeButtons(change: ChangeInfo, applying: Boolean, model: LumusModel) {
     val context = LocalContext.current
     InlineReport(change.correction())
+    val needsHour = change.missingTime && !change.applied && change.due.isNotEmpty()
+    var hour by remember(change.id) { mutableStateOf(TextFieldValue()) }
+    if (needsHour) HourField(change, hour) { hour = it }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (change.applied) {
             LButton("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, kind = Kind.Tint, enabled = !applying)
             LButton("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, kind = Kind.Quiet, enabled = !applying)
         } else {
-            if (change.missingTime) Muted("Thiếu giờ cụ thể, xem bài gốc", Modifier.padding(vertical = 14.dp), small = true)
-            else LButton("Áp dụng", { model.syncChanges(change, ChangeAction.ACCEPT) }, kind = Kind.Tint, enabled = !applying)
+            if (change.missingTime && !needsHour) Muted("Thiếu giờ cụ thể, xem bài gốc", Modifier.padding(vertical = 14.dp), small = true)
+            else LButton("Áp dụng", { model.syncChanges(change, ChangeAction.ACCEPT, typedDue(change, hour.text)) }, kind = Kind.Tint, enabled = !applying && (!needsHour || hour.text.length == 4))
             LButton("Bỏ qua", { model.syncChanges(change, ChangeAction.DISMISS) }, kind = Kind.Quiet, enabled = !applying)
         }
         if (change.link.startsWith("https://")) LButton("Xem nguồn", { openLink(context, change.link) }, kind = Kind.Quiet)
