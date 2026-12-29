@@ -1,363 +1,316 @@
-(() => {
-  const top = document.querySelector(".top");
-  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
-  const revealChange = (element, direction = 0) => {
-    if (!motion.matches) return;
-    element.animate([
-      { opacity: .45, transform: direction ? `translateX(${direction * 18}px)` : "translateY(6px)" },
-      { opacity: 1, transform: "none" }
-    ], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
-  };
-  const apply = document.querySelector(".update button");
-  if (apply) {
-    const lesson = document.querySelector(".extra");
-    const room = document.querySelector(".db");
-    const headline = document.querySelector(".update b");
-    const info = document.querySelector(".update p");
-    const cases = document.querySelector(".cases");
-    const hint = document.querySelector(".hint");
-    let move = false;
-    let accepted = false;
-    const showSchedule = () => {
-      const moved = move && accepted;
-      lesson.hidden = move || !accepted;
-      room.classList.toggle("changed", moved);
-      const number = moved ? "F104" : "E207";
-      room.querySelector("small").textContent = number;
-      room.setAttribute("aria-label", "Thứ Hai, 7 giờ 30, Cơ sở dữ liệu, phòng " + number);
-      apply.textContent = accepted ? "Hoàn tác" : "Áp dụng";
-      headline.textContent = move
-        ? (accepted ? "Đã đổi sang phòng F104" : "Cơ sở dữ liệu đổi phòng")
-        : (accepted ? "Đã thêm buổi học bù" : "Học bù môn Cơ sở dữ liệu");
-      info.textContent = move ? "Thứ Hai, 14/12 · E207 → F104" : "Thứ Ba, 15/12 · 07:30 · F104";
-      hint.innerHTML = accepted
-        ? "Lịch mẫu đã cập nhật. Bấm <strong>Hoàn tác</strong> để quay lại lịch cũ."
-        : move ? "Bấm <strong>Áp dụng</strong> để đổi phòng học thứ Hai từ E207 sang F104."
-        : "Bấm <strong>Áp dụng</strong> để thêm buổi học thứ Ba vào lịch mẫu.";
-      revealChange(headline.parentElement);
-      revealChange(hint);
-    };
-    cases.hidden = false;
-    const options = [...cases.querySelectorAll("button")];
-    options.forEach((button, i) => button.addEventListener("click", () => {
-      if (move === (i === 1)) return;
-      move = i === 1;
-      accepted = false;
-      options.forEach(option => option.setAttribute("aria-pressed", String(option === button)));
-      showSchedule();
-    }));
-    apply.hidden = false;
-    apply.addEventListener("click", () => {
-      accepted = !accepted;
-      showSchedule();
-    });
-  }
+"use strict";
 
-  if (motion.matches && document.querySelector(".example")) {
-    const preview = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.classList.add("in-view");
-        preview.unobserve(entry.target);
-      }
-    }, { threshold: .25 });
-    document.querySelectorAll(".planner, .update, .alert-sample time, .notification, .film-inline, .os")
-      .forEach(el => preview.observe(el));
+function chooseDownload() {
+  const ua = navigator.userAgent;
+  const primary = document.querySelector("#download");
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
+    primary.href = "#iphone";
+    primary.querySelector("span").textContent = "Google Calendar";
+    primary.setAttribute("aria-label", "Google Calendar trên iPhone và iPad");
+    primary.querySelector("use").setAttribute("href", "#i-arrow");
+    return;
   }
+  let platform;
+  if (/Android/i.test(ua)) platform = "android";
+  else if (navigator.userAgentData?.mobile || /Mobile|Phone/i.test(ua)) return;
+  else if (/Windows NT/i.test(ua)) platform = "windows";
+  else if (/Macintosh/i.test(ua) && navigator.maxTouchPoints < 2) platform = "macos";
+  else if (/Linux|X11/i.test(ua) && !(navigator.maxTouchPoints && innerWidth < 820)) platform = "linux-cmd";
+  const row = document.getElementById("os-" + platform);
+  if (!row) return;
+  primary.href = row.querySelector(".button").href;
+  primary.querySelector("span").textContent = "Tải cho " + row.querySelector("summary").textContent;
+  row.open = true;
+}
 
-  const advance = document.querySelector(".advance");
-  if (advance) {
-    const sample = document.querySelector(".alert-sample");
-    const task = document.querySelector(".due select");
-    const due = document.querySelector(".due input");
-    const days = ["thứ Bảy", "Chủ nhật", "thứ Hai"];
-    const two = n => String(n).padStart(2, "0");
-    task.closest(".due").hidden = false;
-    advance.hidden = false;
-    const remind = () => {
-      const minutes = Number(advance.querySelector(":checked").value);
-      const duration = minutes === 60 ? "1 giờ" : minutes + " phút";
-      const selected = task.selectedOptions[0];
-      const day = Number(selected.dataset.day);
-      const offset = due.valueAsNumber / 60000 - minutes;
-      if (!Number.isFinite(offset)) return;
-      const clock = (offset + 1440) % 1440;
-      const when = days[offset < 0 ? day - 1 : day];
-      due.previousElementSibling.textContent = "Hạn nộp " + days[day];
-      sample.querySelector("span").textContent = when[0].toUpperCase() + when.slice(1);
-      sample.querySelector("time").textContent = two(Math.floor(clock / 60)) + ":" + two(clock % 60);
-      sample.querySelector("strong").textContent = "Còn " + duration + " để nộp bài";
-      sample.querySelector(".notification span").textContent =
-        selected.text + " · Hạn nộp lúc " + due.value + " " + days[day];
-    };
-    const chooseTask = () => {
-      due.value = task.value;
-      remind();
-    };
-    task.addEventListener("change", chooseTask);
-    document.querySelectorAll("[data-due]").forEach(link => link.addEventListener("click", event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      task.value = link.dataset.due;
-      chooseTask();
-    }));
-    remind();
-    due.addEventListener("input", remind);
-    due.addEventListener("blur", () => {
-      if (!due.value) due.value = task.value;
-      remind();
-    });
-    advance.addEventListener("change", () => {
-      remind();
-      revealChange(sample);
-    });
-  }
-
-  const menu = document.querySelector(".menu");
-  if (menu) {
-    const closeMenu = () => menu.setAttribute("aria-expanded", "false");
-    menu.addEventListener("click", () => {
-      menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
-    });
-    document.addEventListener("click", (event) => {
-      if (!menu.contains(event.target)) closeMenu();
-    });
-    top.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
-        closeMenu();
-        menu.focus();
-      }
-    });
-    top.addEventListener("focusout", (event) => {
-      if (!top.contains(event.relatedTarget)) closeMenu();
-    });
-  }
-
-  for (const group of document.querySelectorAll(".choices")) {
-    const choices = [...group.querySelectorAll("summary")];
-    choices.forEach((choice, i) => {
-      choice.addEventListener("click", event => {
-        if (choice.parentElement.open) event.preventDefault();
-        if (group.classList.contains("topics")) {
-          const current = group.querySelector("[open] summary");
-          if (current && current !== choice) {
-            revealChange(choice.parentElement.querySelector(".preview"), i > choices.indexOf(current) ? 1 : -1);
-          }
-          // Wait for the disclosure to open before measuring its visible screenshots.
-          requestAnimationFrame(() => {
-            const below = [...group.querySelectorAll("[open] .preview img")]
-              .some(img => img.getBoundingClientRect().bottom > innerHeight);
-            if (below || group.getBoundingClientRect().top < top.offsetHeight - 1) {
-              group.scrollIntoView({ block: "start" });
-            }
-          });
-        }
-      });
-      choice.addEventListener("keydown", event => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1
-          : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-        if (!step) return;
-        event.preventDefault();
-        const next = choices[(i + step + choices.length) % choices.length];
-        next.focus();
-        next.click();
-      });
-    });
-  }
-  const topics = [...document.querySelectorAll(".topics details")];
-  const followHash = () => {
-    const topic = topics.find((el) => el.id === location.hash.slice(1));
-    if (topic) {
-      topic.open = true;
-      topic.closest(".topics").scrollIntoView({ block: "start" });
+// Tapered polygons from the course block prototype, recalculated only on resize.
+function hatch(width, height) {
+  const a = 62 * Math.PI / 180, dx = Math.cos(a), dy = -Math.sin(a);
+  const nx = -dy, ny = dx;
+  let path = "";
+  for (let s = -5.8; s < nx * width + ny * height + 5.8; s += 5.8) {
+    const from = Math.max(-nx*s/dx, (height-ny*s)/dy) - 4;
+    const to = Math.min((width-nx*s)/dx, -ny*s/dy) + 4;
+    if (to <= from) continue;
+    const count = Math.max(4, Math.floor((to-from)/16));
+    const left = [], right = [];
+    let max = 0;
+    for (let i = 0; i <= count; i++) {
+      const t = from + (to-from)*i/count, x = nx*s + dx*t, y = ny*s + dy*t;
+      const u = Math.max(0, Math.min(1, (x/width*.8 + y/height*.2 - .4)/.6));
+      const k = 1.75 * u**1.3 / 2;
+      max = Math.max(max, 2*k);
+      left.push((x+nx*k).toFixed(1) + " " + (y+ny*k).toFixed(1));
+      right.push((x-nx*k).toFixed(1) + " " + (y-ny*k).toFixed(1));
     }
-  };
-  followHash();
-  addEventListener("hashchange", followHash);
-
-  const viewer = document.querySelector(".viewer");
-  if (viewer?.showModal) {
-    const image = viewer.querySelector("img");
-    const scale = image.parentElement;
-    const frame = scale.parentElement;
-    const desktop = [...document.querySelectorAll(".shot, .remind .zoom")];
-    const phones = [...document.querySelectorAll(".phone")];
-    let shots = desktop;
-    const [device, previous, next] = viewer.querySelectorAll("nav button");
-    const position = viewer.querySelector("output");
-    let current = 0;
-    const show = (index) => {
-      const direction = Math.sign(index - current);
-      current = (index + shots.length) % shots.length;
-      const shot = shots[current];
-      scale.setAttribute("aria-pressed", "false");
-      frame.scrollTo(0, 0);
-      viewer.classList.toggle("portrait", shots === phones);
-      device.hidden = !shot.closest(".preview");
-      device.querySelector("span").textContent = shots === phones ? "Máy tính" : "Android";
-      image.src = shot.href;
-      image.alt = shot.querySelector("img").alt;
-      if (viewer.open) revealChange(image, direction);
-      position.value = `${current + 1} / ${shots.length}`;
-    };
-    device.addEventListener("click", () => {
-      const pair = shots[current].closest(".preview");
-      shots = shots === phones ? desktop : phones;
-      show(shots.findIndex(link => pair.contains(link)));
-    });
-    previous.addEventListener("click", () => show(current - 1));
-    next.addEventListener("click", () => show(current + 1));
-    let start;
-    viewer.addEventListener("touchstart", (event) => {
-      start = event.touches.length === 1 && scale.contains(event.target) &&
-        scale.getAttribute("aria-pressed") === "false" ? event.touches[0] : null;
-    }, { passive: true });
-    viewer.addEventListener("touchcancel", () => { start = null; });
-    viewer.addEventListener("touchend", (event) => {
-      if (!start) return;
-      const end = event.changedTouches[0];
-      const dx = end.clientX - start.clientX;
-      const dy = end.clientY - start.clientY;
-      start = null;
-      if (Math.abs(dx) < 48 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
-      if (event.cancelable) event.preventDefault();
-      show(current + (dx < 0 ? 1 : -1));
-    });
-    viewer.addEventListener("keydown", (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      event.preventDefault();
-      show(current + (event.key === "ArrowLeft" ? -1 : 1));
-    });
-    [...desktop, ...phones].forEach((link) => {
-      link.addEventListener("click", (event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        shots = link.classList.contains("phone") ? phones : desktop;
-        show(shots.indexOf(link));
-        viewer.showModal();
-      });
-    });
-    scale.addEventListener("click", (event) => {
-      const zoomIn = scale.getAttribute("aria-pressed") === "false";
-      const rect = image.getBoundingClientRect();
-      // Keep the chosen part of the screenshot in view. Keyboard activation targets the centre.
-      const x = event.detail ? (event.clientX - rect.left) / rect.width : 0.5;
-      const y = event.detail ? (event.clientY - rect.top) / rect.height : 0.5;
-      scale.setAttribute("aria-pressed", String(zoomIn));
-      if (zoomIn) {
-        frame.scrollTo(image.clientWidth * x - frame.clientWidth / 2,
-          image.clientHeight * y - frame.clientHeight / 2);
-      }
-    });
-    viewer.addEventListener("click", (event) => {
-      if (event.target === viewer) viewer.close();
-    });
+    if (max > .14) path += "M" + left.concat(right.reverse()).join("L") + "Z";
   }
+  return path;
+}
 
-  const demo = document.querySelector("#demo");
-  if (demo?.showModal) {
-    const inline = document.querySelector(".film-inline");
-    const video = inline.querySelector("video");
-    const chapterBar = demo.querySelector(".chapters");
-    const chapters = [...chapterBar.querySelectorAll("button")];
-    const openDemo = () => {
-      chapterBar.before(video);
-      demo.showModal();
-    };
-    const play = () => video.play().catch(() => video.focus());
-    document.querySelectorAll(".watch, [data-chapter]").forEach(link => link.addEventListener("click", event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      openDemo();
-      if (link.dataset.chapter) video.currentTime = Number(link.dataset.chapter);
-      else if (video.ended) video.currentTime = 0;
-      play();
-    }));
-    chapters.forEach(button => button.addEventListener("click", () => {
-      video.currentTime = Number(button.value);
-      play();
-    }));
-    video.addEventListener("timeupdate", () => {
-      if (!demo.open) return;
-      const active = chapters.findLast(button => Number(button.value) <= video.currentTime);
-      const previous = chapterBar.querySelector("[aria-current]");
-      if (previous === active) return;
-      previous?.removeAttribute("aria-current");
-      active?.setAttribute("aria-current", "true");
-    });
-    demo.addEventListener("click", (event) => {
-      if (event.target === demo) demo.close();
-    });
-    demo.addEventListener("close", () => {
-      video.pause();
-      inline.prepend(video);
-    });
-    if (location.hash === "#demo") openDemo();
-  }
-
-  const langs = [...document.querySelectorAll(".lang a")];
-  if (langs.length) {
-    const tocs = [...document.querySelectorAll("aside ol[lang]")];
-    const mark = (id) => {
-      langs.forEach((a) => a.setAttribute("aria-current", a.hash === `#${id}` ? "true" : "false"));
-      tocs.forEach((o) => (o.hidden = o.lang !== id));
-    };
-    mark("vi");
-    const read = new IntersectionObserver((entries) => {
-      entries.forEach((e) => e.isIntersecting && mark(e.target.id));
-    }, { rootMargin: "-30% 0px -60% 0px" });
-    document.querySelectorAll("article[id]").forEach((a) => read.observe(a));
-  }
-
-  document.querySelectorAll("[data-copy]").forEach((b) => {
-    b.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(b.previousElementSibling.textContent);
-        b.textContent = "Đã chép";
-      } catch {
-        b.textContent = "Bôi đen để chép";
-      }
-      setTimeout(() => (b.textContent = "Chép"), 2000);
-    });
+function tryToday(sample) {
+  const blocks = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      const w = target.clientWidth, h = target.clientHeight;
+      const svg = target.querySelector("svg");
+      if (!w || !h) continue;
+      svg.setAttribute("viewBox", [0, 0, w, h].join(" "));
+      svg.firstChild.setAttribute("d", hatch(w, h));
+    }
+  });
+  document.querySelectorAll(".course").forEach(block => {
+    block.insertAdjacentHTML("beforeend", '<svg aria-hidden="true"><path/></svg>');
+    blocks.observe(block);
   });
 
-  const primary = document.querySelector(".hero .button.big");
-  if (primary) {
-    document.querySelectorAll(".instructions").forEach(button => {
-      const guide = document.getElementById(button.getAttribute("aria-controls"));
-      guide.hidden = true;
-      button.hidden = false;
-      button.addEventListener("click", () => {
-        guide.hidden = !guide.hidden;
-        button.setAttribute("aria-expanded", String(!guide.hidden));
-      });
-    });
-    const ua = navigator.userAgent;
-    let platform;
-    if (/Android/i.test(ua)) platform = "android";
-    else if (/Windows NT/i.test(ua)) platform = "windows";
-    else if (/Macintosh/i.test(ua) && navigator.maxTouchPoints < 2) platform = "macos";
-    else if (/Linux|X11/i.test(ua)) platform = "linux-cmd";
-
-    const preferred = document.querySelector(`.also a[href="#os-${platform}"]`);
-    if (preferred) {
-      primary.href = platform === "windows" ? document.querySelector("#os-windows .button").href : preferred.hash;
-      primary.querySelector("span").textContent = "Tải cho " + preferred.textContent;
-      preferred.hidden = true;
-      preferred.parentElement.prepend("Cũng có trên ");
-    }
-
-    const openInstaller = (hash) => {
-      const installer = document.getElementById(hash?.slice(1));
-      if (installer?.matches(".os details, #iphone")) installer.open = true;
-      // Opening it closes a question above, which moves the page.
-      if (installer?.id === "iphone") installer.scrollIntoView();
-    };
-    openInstaller(location.hash.startsWith("#os-") ? location.hash : preferred?.hash || "#os-windows");
-    addEventListener("hashchange", () => openInstaller(location.hash));
-    primary.closest(".hero").addEventListener("click", (event) => {
-      openInstaller(event.target.closest("a")?.hash);
-    });
+  const dom = sample.querySelector("#dom");
+  const hint = sample.querySelector(".hint");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const eyes = dom.querySelector(".mat"), mouth = dom.querySelector(".mom");
+  function expression(group, state) {
+    for (const part of group.children) part.style.display = part.dataset.m === state ? "" : "none";
   }
-})();
+  function say(text) {
+    hint.textContent = text;
+  }
+  dom.hidden = false;
+  expression(eyes, "mo");
+  expression(mouth, "phang");
+  say("Thử đánh dấu một bài để cho Đóm ăn.");
+  let busy = false, blink;
+  dom.addEventListener("click", () => {
+    if (busy) return;
+    clearTimeout(blink);
+    expression(eyes, "to");
+    say(["Đóm bảo “nhột”", "Đóm bảo “ủa?”", "Đóm đang bận đứng."][Math.floor(Math.random()*3)]);
+    if (!reduced.matches) dom.animate({transform:["none","scale(1.2,.66)","scale(.92,1.12)","none"]},380);
+    blink = setTimeout(() => expression(eyes,"mo"),420);
+  });
+  // The prototype looks towards the pointer and blinks a moment after a poke.
+  window.addEventListener("pointermove", event => {
+    if (busy || reduced.matches || event.pointerType === "touch") return;
+    const rect = dom.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > innerHeight) return;
+    const x = event.clientX - rect.left - rect.width/2, y = event.clientY - rect.top - rect.height/2;
+    const d = Math.max(90, Math.hypot(x,y));
+    eyes.style.transform = `translate(${7*x/d}px,${5*y/d}px)`;
+    mouth.style.transform = `translate(${4*x/d}px,${3*y/d}px)`;
+  }, {passive:true});
+
+  async function eat(tick) {
+    busy = true;
+    const a = tick.getBoundingClientRect(), b = dom.getBoundingClientRect();
+    // Stay above both task titles, including when the second one is checked.
+    const heading = sample.querySelector("h2").getBoundingClientRect();
+    const goal = heading.right - 49;
+    const x = goal - b.left - b.width/2;
+    const y = heading.bottom - b.bottom + 4;
+    const flight = ["none", `translate(${x*.5}px,${y*.5-50}px) rotate(-12deg)`, `translate(${x}px,${y}px)`];
+    const wings = [...dom.querySelectorAll(".c1,.c2")].map((wing,i) =>
+      wing.animate({transform:["none",`rotate(${i ? -26 : 26}deg)`]}, {duration:65,direction:"alternate",iterations:Infinity}));
+    const crumb = tick.cloneNode();
+    const box = sample.getBoundingClientRect();
+    crumb.classList.add("flying");
+    crumb.style.left = a.left-box.left+"px";
+    crumb.style.top = a.top-box.top+"px";
+    sample.append(crumb);
+    const fly = dom.animate({transform:flight},{duration:345,fill:"forwards",easing:"ease-in-out"});
+    try {
+      await fly.finished;
+      expression(mouth, "ha");
+      const up = heading.top - a.top - 22;
+      await crumb.animate({transform:["none", `translateY(${up}px) scale(.85)`,
+        `translate(${goal-a.left-12}px,${up}px) scale(.25)`]},210).finished;
+      crumb.remove();
+      for (const m of ["phang","o","phang","o","phang"]) {
+        expression(mouth,m);
+        await new Promise(resolve => setTimeout(resolve,85));
+      }
+      fly.reverse();
+      await fly.finished;
+    } finally {
+      fly.cancel();
+      crumb.remove();
+      wings.forEach(wing => wing.cancel());
+      busy = false;
+      expression(mouth,"phang");
+    }
+  }
+  for (const task of sample.querySelectorAll(".task")) {
+    task.disabled = false;
+    const time = task.querySelector("time"), due = time.textContent;
+    task.onclick = () => {
+      const done = task.getAttribute("aria-pressed") === "false";
+      task.setAttribute("aria-pressed", done);
+      time.textContent = done ? "Hoàn tác" : due;
+      say(done ? "Đã đánh dấu trên máy. Bài chưa được gửi lên Courses." : "Đã hoàn tác. Đóm lại đói rồi.");
+      if (done && !busy && !reduced.matches) eat(task.querySelector(".tick"));
+    };
+  }
+  const screen = document.querySelector(".screen");
+  screen.querySelector("img").addEventListener("load", event => { screen.href = event.target.currentSrc; });
+  if (screen.querySelector("img").currentSrc) screen.href = screen.querySelector("img").currentSrc;
+}
+
+function tryDay() {
+  const day = document.querySelector(".day");
+  const live = day.querySelector(".live");
+  const clock = document.getElementById("clock");
+  const slider = day.querySelector(".needle");
+  const courses = day.querySelectorAll("[data-start]");
+  const tasks = day.querySelectorAll(".task");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const hm = minutes => [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
+
+  function render() {
+    day.querySelector(".stills").hidden = !reduced.matches;
+    live.hidden = reduced.matches;
+    if (reduced.matches) {
+      day.classList.remove("night");
+      return;
+    }
+    const now = clock.valueAsNumber;
+    day.classList.toggle("night", now >= 1080);
+    day.classList.toggle("sleeping", now >= 1320);
+    slider.style.left = (now - clock.min) / (clock.max - clock.min) * 100 + "%";
+    slider.querySelector("time").textContent = hm(now);
+    const changed = now >= 560;
+    live.querySelector("em").hidden = !changed;
+    day.querySelector("#room").textContent = changed ? "E202" : "E105";
+    let next;
+    for (const course of courses) {
+      const start = Number(course.dataset.start), end = Number(course.dataset.end);
+      course.hidden = now >= end;
+      if (course.hidden) continue;
+      course.querySelector("span").textContent = (now >= start ? "Đang học, đến " : hm(start) + " đến ") + hm(end);
+      next ??= course;
+    }
+    day.querySelector(".gold").hidden = !!next;
+    let message = "Hôm nay hết tiết rồi";
+    if (next) {
+      const {start, end} = next.dataset;
+      const left = (now >= start ? end : start) - now;
+      const h = Math.floor(left / 60), m = left % 60;
+      message = "Còn " + [h && h + " giờ", m && m + " phút"].filter(Boolean).join(" ");
+    }
+    day.querySelector("#remaining").textContent = message;
+    tasks[0].hidden = now >= 1170;
+    tasks[1].hidden = now >= 1240;
+    tasks[2].hidden = !tasks[1].hidden;
+    const current = next || day.querySelector(".gold");
+    clock.setAttribute("aria-valuetext", [hm(now), message, current.innerText, tasks[2].hidden ? "" : "Bạn đã nộp hết"].join(" "));
+  }
+  clock.oninput = render;
+  reduced.addEventListener("change", render);
+  render();
+}
+
+function tryPost() {
+  const decision = document.querySelector(".decision");
+  const [add, skip] = decision.children;
+  const status = decision.nextElementSibling;
+  decision.hidden = false;
+  function update(text) {
+    status.textContent = text;
+    status.nextElementSibling.hidden = text !== "Đã lưu hạn.";
+    add.textContent = text ? "Hoàn tác" : "Thêm hạn";
+    skip.hidden = !!text;
+    add.focus({preventScroll:true});
+  }
+  add.onclick = () => update(skip.hidden ? "" : "Đã lưu hạn.");
+  skip.onclick = () => update("Đã bỏ qua.");
+}
+
+// The follow-up only makes sense after the first news question.
+function tryAsk() {
+  const chat = document.querySelector(".chat");
+  const bar = document.querySelector(".suggest");
+  const turns = Object.fromEntries([...chat.children].map(turn => [turn.dataset.turn, turn]));
+  turns.fees.hidden = turns.before.hidden = true;
+  bar.hidden = false;
+  const [fees, before] = bar.children;
+  for (const button of bar.children) {
+    button.onclick = () => {
+      turns[button.dataset.ask].hidden = false;
+      button.hidden = true;
+      if (button === fees) before.hidden = false;
+      (before.hidden ? chat : before).focus({preventScroll: true});
+    };
+  }
+  chat.tabIndex = -1;
+}
+
+function playFilm() {
+  const video = document.querySelector("video");
+  const chapters = document.querySelector(".chapters");
+  const buttons = [...chapters.children];
+  const start = document.querySelector(".player button");
+  chapters.hidden = false;
+  start.hidden = false;
+  video.controls = false;
+  const play = at => {
+    const seek = () => { video.currentTime = at; };
+    if (video.readyState) seek();
+    else video.onloadedmetadata = seek;
+    start.hidden = true;
+    video.controls = true;
+    video.play().catch(() => video.focus());
+  };
+  start.onclick = () => {
+    play(0);
+    video.focus({preventScroll:true});
+  };
+  for (const button of buttons) {
+    button.onclick = () => play(Number(button.dataset.at));
+  }
+  video.ontimeupdate = () => {
+    const current = buttons.filter(button => button.dataset.at <= video.currentTime).pop();
+    for (const button of buttons) button.setAttribute("aria-current", String(button === current));
+  };
+}
+
+function openSection() {
+  const section = document.getElementById(location.hash.slice(1));
+  const details = section?.closest("details");
+  if (details && !details.open) {
+    details.open = true;
+    details.scrollIntoView();
+  }
+}
+
+const sample = document.querySelector(".sample");
+if (sample) {
+  chooseDownload();
+  tryToday(sample);
+  tryDay();
+  tryPost();
+  tryAsk();
+  playFilm();
+  document.querySelectorAll('a[href="#iphone"]').forEach(link => {
+    link.onclick = () => { document.querySelector("#iphone").open = true; };
+  });
+  openSection();
+  window.addEventListener("hashchange", openSection);
+  document.querySelectorAll("[data-copy]").forEach(button => {
+    button.hidden = false;
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+        button.textContent = "Đã chép";
+      } catch {
+        button.textContent = "Bôi đen để chép";
+      }
+      setTimeout(() => button.textContent = "Chép", 2000);
+    };
+  });
+} else {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const lang = entry.target.lang;
+      document.querySelectorAll(".lang a").forEach(a => a.setAttribute("aria-current", String(a.lang === lang)));
+      document.querySelectorAll("aside ol").forEach(ol => ol.hidden = ol.lang !== lang);
+    }
+  }, {rootMargin: "-30% 0px -60% 0px"});
+  document.querySelectorAll("article[lang]").forEach(article => observer.observe(article));
+}
