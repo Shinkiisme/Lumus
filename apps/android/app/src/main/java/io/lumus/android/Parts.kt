@@ -92,8 +92,8 @@ val RowPad = 12.dp
 fun Modifier.rowGround(): Modifier = padding(horizontal = Edge - RowPad).clip(RoundedCornerShape(RowPad))
 
 /** The same for a row already inside the page margin: it widens into the margin instead of moving its text. */
-fun Modifier.rowBleed(): Modifier = layout { measurable, constraints ->
-    val pad = RowPad.roundToPx()
+fun Modifier.rowBleed(by: Dp = RowPad): Modifier = layout { measurable, constraints ->
+    val pad = by.roundToPx()
     val placed = measurable.measure(constraints.offset(horizontal = 2 * pad))
     layout(placed.width - 2 * pad, placed.height) { placed.place(-pad, 0) }
 }.clip(RoundedCornerShape(RowPad))
@@ -638,7 +638,10 @@ fun lumusFilterChipBorder(selected: Boolean): BorderStroke = FilterChipDefaults.
     selectedBorderWidth = 0.dp,
 )
 
-enum class Kind { Primary, Tint, Quiet, Danger }
+enum class Kind { Primary, Tint, Quiet, Muted, Danger }
+
+/** The side padding of a text button: `rowBleed(TextPad)` puts its words on the paragraph's edge. */
+val TextPad = 10.dp
 
 @Composable
 fun LButton(
@@ -660,6 +663,7 @@ fun LButton(
         Kind.Primary -> colors.onPrimary
         Kind.Danger -> colors.error
         Kind.Tint -> lumus.ink
+        Kind.Muted -> lumus.ink2
         else -> colors.primary
     }
     val interaction = remember { MutableInteractionSource() }
@@ -669,14 +673,18 @@ fun LButton(
         enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
-        contentPadding = PaddingValues(horizontal = if (primary) 16.dp else 10.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = if (primary) 16.dp else TextPad, vertical = 8.dp),
         interactionSource = interaction,
     ) {
         if (leading != null) {
             Icon(leading, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = if (primary) lumusStyle(16.5f, 1.4f, -.012f, FontWeight.SemiBold) else MaterialTheme.typography.labelLarge,
+        Text(text, style = when {
+            primary -> lumusStyle(16.5f, 1.4f, -.012f, FontWeight.SemiBold)
+            kind == Kind.Muted -> MaterialTheme.typography.bodySmall
+            else -> MaterialTheme.typography.labelLarge
+        },
             textAlign = TextAlign.Center)
     }
 }

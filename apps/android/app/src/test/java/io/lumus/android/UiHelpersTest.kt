@@ -114,3 +114,12 @@ class PickAheadTest {
         org.junit.Assert.assertEquals(emptyList<Long>(), pickAhead(need, listOf(24L), need, 24L).second)
     }
 }
+
+class ScanWhenTest {
+    @org.junit.Test
+    fun `time comes before the date`() {
+        org.junit.Assert.assertEquals("11:00, 06/01/2027", scanWhen("2027-01-06", "11:00"))
+        org.junit.Assert.assertEquals("06/01/2027", scanWhen("2027-01-06", ""))
+        org.junit.Assert.assertEquals("Chưa rõ ngày", scanWhen("", ""))
+    }
+}
