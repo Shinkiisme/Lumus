@@ -1,12 +1,21 @@
-# Lumus Desktop
+# Lumus trên máy tính
 
-Ứng dụng Rust và Iced cho sinh viên HCMUS trên Linux, Windows và macOS (mặc định giao diện sáng với độ tương phản cao và bố cục tự thích ứng màn hình rộng). Đăng nhập Courses qua trình duyệt (tự quay lại cửa sổ Lumus khi xong, đồng bộ song song các môn đang học), lưu mã trong kho bảo mật của hệ điều hành (Secret Service, Credential Manager, Keychain), hỗ trợ nhắc hạn nền, tuỳ chỉnh cỡ chữ 4 mức (`90%–125%`, phím tắt `Ctrl/Cmd +/-/0`), đồng bộ Portal HCMUS (riêng Chương trình Đề án CNTT mở thời khoá biểu PDF, lịch thi chi tiết và kế hoạch năm học công khai từ `ctda.hcmus.edu.vn`), đồng bộ hai chiều Google Calendar theo từng nhóm sự kiện và Kết nối AI qua MCP cục bộ.
+Sinh viên HCMUS dùng Lumus trên Windows, macOS và Linux để biết buổi học tiếp theo, bài cần nộp và thay đổi vừa được đăng. Ứng dụng viết bằng Rust và Iced. Xem [hướng dẫn sử dụng và dựng ứng dụng](README.md).
 
-## Hỏi Lumus và đồng bộ
+## Một ngày đi học
 
-Bấm **Hỏi Lumus** ở góc dưới bên phải. Bạn có thể chuyển giữa các màn chính và Hộp thư mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới. Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu.
+**Hôm nay** đặt giờ và phòng lên trước. Đóm đứng trên vạch giờ, phản ứng khi bạn bấm hoặc kéo và ăn dấu tích khi bạn đánh dấu xong. Kéo vạch xuống để làm mới. Giữ Đóm rồi thả để đổi nền hoặc tắt Đóm trong **Cài đặt → Giao diện**. Có bốn mức cỡ chữ từ 90% đến 125%.
 
-Mở **Cài đặt → Google Calendar**. Chọn ít nhất một mục trước khi bấm **Kết nối**. Trên máy tính, bấm trực tiếp từng mục. Nền xanh và dấu tích cho biết mục đang bật.
+**Deadline** phân biệt bài chưa nộp, bản nháp, bài đã nộp và bài cần kiểm tra. Dấu tự đánh trên máy có thể hoàn tác. Nộp bài lên Courses cần xem lại và xác nhận. Bài Classroom mở trên Classroom.
 
-## Dữ liệu
-Một bài có môn học, hạn nộp và trạng thái riêng. Số bài có hạn khác số bài còn phải nộp. Phải phân biệt bài đã nộp, chưa nộp, bản nháp và chưa xác minh. Cảnh báo quyền truy cập chỉ ảnh hưởng đến một phần dữ liệu. Giữ những bài đã đọc được và cho biết thời điểm cập nhật. Tin trường dùng phân trang cursor cuộn vô hạn, lọc tin sau đại học và các hệ đào tạo không hỗ trợ ngay trên máy.
+**Lịch** có tuần, tháng và danh sách ca thi. Thông báo rõ ràng về lịch học có thể được áp dụng khi bật tuỳ chọn tương ứng. Giữ nguồn để kiểm tra và cho phép hoàn tác. Hạn trong bài đăng chỉ được thêm hoặc dời sau khi người dùng xác nhận.
+
+**Môn học** gom các nguồn của một môn. Tệp Courses có thể tải để xem ngoại tuyến. Tài liệu, bài đăng và tệp đính kèm Classroom mở trong trình duyệt. Kiểm tra tài liệu và liên kết khoảng 30 phút một lần khi tác vụ nền chạy. Lần đầu chỉ ghi nhận. Các lượt sau báo **Tài liệu mới** theo môn.
+
+**Tin trường** lọc theo hồ sơ học tập. **Nhắc tôi** cho xem hạn gợi ý và nguồn. Bấm **/**, nhập câu hỏi rồi chọn **Hỏi Lumus** để tra dữ liệu đã lưu. Chọn **Quét** để đọc ảnh hoặc văn bản. Khung hỏi giữ cuộc trò chuyện khi đổi trang chính và ẩn trong Cài đặt.
+
+## Kết nối và dữ liệu
+
+Chọn khoa và chương trình rồi kết nối từng trang Courses. Trong **Cài đặt → Đồng bộ → Thêm nguồn**, chọn Portal, Google Classroom hoặc Google Calendar. Portal CTĐA kết hợp giờ học với PDF của khoa. Quyền Classroom đọc tài liệu và bài đăng là tuỳ chọn. Calendar chỉ đồng bộ các nhóm được chọn trên lịch Lumus đã liên kết.
+
+Không có máy chủ Lumus. Mã đăng nhập Courses dùng kho bảo mật của hệ điều hành. Trên Linux thiếu kho, ứng dụng dùng tệp riêng của người dùng. Khi một nguồn lỗi, giữ dữ liệu đã lấy được và cho biết nguồn cần kiểm tra. MCP là kết nối riêng trên máy tính, mặc định tắt. Người dùng cấp từng quyền và duyệt thao tác gửi bài.

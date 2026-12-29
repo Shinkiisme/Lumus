@@ -1,95 +1,41 @@
 # Lumus Android
 
-Flat pages, plain Vietnamese, colour only where it means something. The approved direction is
-[the simpler UI spec](../../docs/superpowers/specs/2026-12-28-simpler-ui-design.md); this file
-describes what the app ships today. Values live in `Theme.kt`.
+The app follows the [simpler interface](../../docs/superpowers/specs/2026-12-28-simpler-ui-design.md). Use the current screens and [Theme.kt](app/src/main/java/io/lumus/android/Theme.kt) for measurements. All example screens use invented data.
 
 ## Colour and type
 
-| Token | Light | Dark | Use |
-| --- | --- | --- | --- |
-| canvas | `#FFFFFF` | `#141519` | page |
-| ink / secondary | `#161719` / `#4B505B` | `#F3F4F8` / `#B9BDC9` | text / details and course names |
-| hairline | `#E1E4E9` | `#2C2F38` | separators |
-| rule | `#8E939D` | `#767A88` | tick rings, dashed free time |
-| primary | `#1D5FBF` | `#A7CCFF` | actions, now line, selection |
-| container | `#EAF1FC` | `#222C3D` | Thêm việc, nav indicator |
-| deadline | `#A8480A` | `#F5B27A` | due today, time left |
-| error | `#B42328` | `#FF9C96` | exams, overdue |
+| Role | Light | Dark |
+| --- | --- | --- |
+| Sheet | #FFFFFF | #0F1218 |
+| Secondary surface | #F1F3F7 | #1C212B |
+| Selected surface | #FFFFFF | #2B3240 |
+| Separator | #E8EBF0 | #262C38 |
+| Text | #121926 | #F0F3F8 |
+| Secondary text | #5A6372 | #A7B0BF |
+| Action and time marker | #164FDA | #9DB8FF |
+| Selection tint | #E9EFFF | #1D2948 |
+| Overdue and error | #B42328 | #FF9D92 |
 
-Geist 400 and 600, tabular figures. Screen title 26sp, nearest assignment 18sp, row title 16sp,
-details 14sp. Side margin 20dp.
+Use Be Vietnam Pro at 400, 500 and 600, with tabular numerals. The type scale includes 26sp headings, 17sp medium titles and 16sp body text. Allow wrapping for long titles and larger system text. Keep touch targets at least 48dp and matching descriptions on icon buttons.
 
-## Frame
+## Course blocks
 
-- Fixed bottom bar, always labelled: Hôm nay, Deadline, Lịch, Môn học, Tin trường. The selected one
-  gets a soft indicator (the stroke icons have no filled form).
-- Top bar, at most three actions: search or ask, bell with an unread dot, Cài đặt. Deadline has
-  search and Lọc.
-- Thêm việc on Hôm nay and Deadline: extended button in the light container, small neutral shadow,
-  shrinks to its icon on scroll and from 150% text.
+Keep the course colour across the calendar, a subject tile and a task heading. Ten paper and ink pairs live in the theme. The light sheet mixes white into the upper left and tapers the 62° hatch towards the text. The next class has a subtle shadow. A scheduled exam reverses the emphasis with a solid course colour. Rows for work use a circle on the left and the due time on the right.
 
-## Hôm nay
+## A day on a phone
 
-One column: seven days from today, then the day in time order. A 46dp gutter holds the time, on the
-same baseline as the first line beside it.
+The five labelled tabs are Hôm nay, Deadline, Lịch, Môn học and Tin trường. The bell and gear sit beside the day. Search, filters and add actions belong to the relevant page. A detail view has a way back.
 
-- Lessons are pale blocks in the subject colour with 45 degree hatching (`LessonHatch.kt`), 12dp
-  corners, no outline or shadow. Text keeps 4.5:1 across the lines. Only lessons are hatched. A
-  cancelled one is struck through on the page.
-- Deadlines, exams and Google events are text on the page. Only the nearest open assignment shows
-  its time left in amber under the name, Nộp bài (the only solid blue button) and Xem đề.
-- An hour or more after a class or timed event is one quiet row with a dashed line, rounded down to
-  the half hour (`freeGaps` in `Day.kt`). Never after a deadline or an exam (no known end), a running
-  one only before a class, exam or event, and never while a calendar source is loading or failing.
-- A finished class is one secondary line; hatching is for classes running or to come.
-- Then Ngày mai (one line; with no class left today it lists tomorrow's), Sắp tới, a quiet Đã xong
-  line and recent notices. At most one suggestion on top.
-- With no source connected, sign-in is the only solid blue button.
+- [Hôm nay](../../docs/android-today.png) puts the next room and time first. Later classes are compact. After the last class, show the next available lesson. Keep a missing timetable distinct from a free day. The next exam, any change awaiting confirmation, work due today, tomorrow and finished items follow as applicable.
+- Đóm stands on the time line, reacts to touch and eats a tick. Holding and releasing changes theme. Pull the line down to refresh. Keep the marker usable with Đóm off. Respect reduced motion.
+- [Deadline](../../docs/android-deadline.png) leads with the closest open task, then groups the list. A tick marks completion on this device. Actual submission needs review and confirmation.
+- [Lịch](../../docs/android-week.png) has a week strip and the selected day's hours. Month cells show a scheduled exam, a count of open tasks or a dot. Upcoming exams and the full exam list follow the timetable.
+- [Môn học](../../docs/android-subjects.png) uses a grid with the next lesson or exam, task count and unread materials when known. The detail view keeps downloads and browser links distinct. New or changed items lead their section. A Classroom link opens in a browser.
+- Tin trường shows a dated lead item when available, then titles with sources and dates. Nhắc tôi opens a review of suggested dates. Only confirmation saves work.
+- A notice keeps its title, type, time and source together. Tài liệu mới offers Mở môn học. Keep pin, read and delete actions in the overflow menu.
 
-## Deadline
+## Setup and settings
 
-Large date in the gutter, hairlines between days, the month on the first date of a new one. Lọc opens
-a bottom sheet with status and group by course; active filters are removable chips.
+First run offers Xem thử trước, then faculty, programme when needed and Courses sign-in or Để sau. Bật nhắc requests notification permission. Settings groups are Tài khoản, Nhắc nhở, Giao diện and Khác. The last includes optional integrations, Hỏi Lumus, guides, device data and advanced update checks. Some actions are unavailable during sample mode.
 
-## Flat lists
-
-Rows sit on the page with inset hairlines (`Flat` in `Flat.kt`), a section has a plain heading, and
-rare or destructive actions wait behind ⋯ (`OverflowMenu`). Removing something offers Hoàn tác.
-Active filters are removable chips.
-
-## Lịch
-
-- Tuần and Tháng change only the time range. Below either one: Ca thi sắp tới (three at most), then
-  Xem tất cả ca thi.
-- Week: no frame or legend. Classes are hatched blocks (6dp corners), exams flat pale red blocks,
-  the now line blue; the day header says "N bài". Tapping a block opens its details. Text stops
-  growing at 130%; a block narrower than 30dp keeps only its abbreviation, wrapped.
-- Month: under each number "Thi", else "N bài", else a dot. The chosen day follows, drawn as on
-  Hôm nay.
-
-## Other screens
-
-- Lịch thi: date in the gutter, red time; a row opens its choices in place. ⋯ has Kế hoạch năm học
-  and Xem lịch thi gốc.
-- Môn học: a small hatched tile with the week grid's abbreviation and colour. Chương trình đào tạo
-  is the last, quiet row.
-- Tin trường: date, title, topic, and a deadline only when the student set a reminder for that post.
-  Its three tabs stop growing at 150%. Topics are in Lọc.
-- Thông báo: title first; type in Lọc; pin, read and delete in ⋯. Delete is committed when the
-  Hoàn tác offer lapses.
-- Details and readers: name first, amber or red only for a time that matters, one solid button.
-
-## Rules
-
-- No gradients, tinted pages, coloured shadows, nested cards, multicolour status pills, small caps
-  eyebrows, middle dots joining details, side stripes, decoration or looping motion.
-- Never invent data. With no source, say there is no data yet and offer sign-in.
-- Targets at least 48dp. At 150% text and up the gutter stacks above its content; the bottom bar and
-  week strip stop growing at 130%.
-- Motion answers an action, 120 to 220ms, and respects reduced motion.
-
-First run asks one question a screen, as flat rows: faculty (programme only where it picks the
-Courses site), then sign-in with one solid button and Để sau. The notification permission is asked
-only from Bật nhắc on Hôm nay. Cài đặt is flat, in Nguồn dữ liệu, Của bạn and Khác, with current
-values under each name. Alert types, the alert screen's own cards included, sit under Tuỳ chỉnh.
+Use short Vietnamese labels. Keep optional access separate from required sign-in. Show the source before applying changes, allow undo where supported and acknowledge failed syncs without discarding the last readable data.
