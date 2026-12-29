@@ -1,69 +1,121 @@
 WEBVTT
 
-00:00.000 --> 00:04.100 line:4%
-[Nhạc điện tử nhẹ]
-Mai học phòng nào?
+00:00.000 --> 00:03.800 line:83%
+[Tiếng đàn nhẹ, một tiếng bật]
+Đóm trượt chân trên vạch giờ.
 
-00:04.100 --> 00:06.700 line:6%
-Mở Hỏi Lumus ở góc dưới bên phải.
-Nhắn “Mai học gì?”
+00:03.950 --> 00:07.500 line:87%
+Kỹ năng mềm sắp bắt đầu.
+Bài đăng báo đổi phòng.
 
-00:06.700 --> 00:10.100 line:4%
-Cơ sở dữ liệu, phòng E207.
-Bắt đầu lúc 07:30 ngày 14/12.
+00:07.550 --> 00:10.200 line:5%
+[Hai tiếng gõ]
+Từ E105 sang E202. Có thể hoàn tác.
 
-00:10.100 --> 00:12.300 line:5%
-Tối nay nộp gì?
+00:10.450 --> 00:13.900 line:84%
+Lịch học và bài cần nộp hôm nay.
 
-00:12.300 --> 00:14.100 line:4%
-Mở Lab 05, hạn 21:00.
-Chọn Nộp bài.
+00:14.040 --> 00:16.330 line:83%
+Buổi học bù thứ Bảy
+còn chờ bạn xác nhận.
 
-00:14.100 --> 00:17.850 line:4%
-Chọn tệp hoặc nhập nội dung.
-Bấm Xem lại bài nộp.
+00:16.460 --> 00:19.100 line:84%
+[Tiếng giấy lướt, một tiếng chạm]
+Đã thêm buổi học bù ở phòng F104.
 
-00:17.850 --> 00:22.000 line:4%
-Kiểm tra nội dung rồi tích ô xác nhận.
-Bạn quyết định khi nào gửi.
+00:19.450 --> 00:22.330 line:6%
+[Chuông báo]
+Môn Cơ sở dữ liệu vừa có tài liệu mới.
 
-00:22.000 --> 00:25.100 line:6%
-Lịch tuần từ 14 đến 20 tháng 12.
+00:22.450 --> 00:24.080 line:5%
+Mở môn học để xem tệp.
 
-00:25.100 --> 00:28.050 line:4%
-Bốn buổi học, năm hạn nộp
-và một ca thi.
+00:24.200 --> 00:26.000 line:6%
+Bài đăng nhắc đăng ký nhóm.
 
-00:28.050 --> 00:32.100 line:4%
-Thi Cấu trúc dữ liệu lúc 09:55
-thứ Tư, ngày 16/12.
+00:26.050 --> 00:27.820 line:6%
+Bạn chọn thêm hạn lúc 17 giờ ngày 30/12.
 
-00:32.100 --> 00:36.100 line:4%
-Chọn ít nhất một mục để đồng bộ
-với Google Calendar.
+00:28.040 --> 00:30.810 line:84%
+[Tiếng lật giấy]
+Tin trường báo lịch đăng ký học phần.
 
-00:36.100 --> 00:38.550 line:5%
-Có tin học bổng nào?
+00:30.950 --> 00:33.350 line:84%
+Hạn lúc 17:00, còn 7 ngày. Chọn “Nhắc tôi”.
 
-00:38.550 --> 00:42.050 line:5%
-Trong Tin trường, chọn Học phí và học bổng
-để xem thông báo xét học bổng.
+00:33.400 --> 00:35.740 line:83%
+[Tiếng gõ phím]
+Hạn 17 giờ ngày 4/1 đã điền sẵn.
 
-00:42.050 --> 00:46.100 line:4%
-[Tiếng chuông]
-Nhắc trước hạn nộp 24 giờ.
+00:35.920 --> 00:38.750 line:83%
+Quét ảnh thông báo của lớp.
 
-00:46.100 --> 00:49.800
-Xem tin trường, lịch tuần và lịch thi
-trên Android.
+00:39.030 --> 00:41.500 line:84%
+Lumus đọc thông báo ngay trên máy.
 
-00:49.800 --> 00:54.100 line:4%
-Hỏi “Bài nào đang nháp?”
-Lumus tìm thấy bài Truy vấn SQL nâng cao.
+00:41.550 --> 00:43.750 line:84%
+Kiểm tra ngày và giờ trước khi lưu.
 
-00:54.100 --> 00:56.800
-Bạn lo học, Lumus lo nhớ.
+00:43.950 --> 00:47.700 line:85%
+Kiểm tra bài nộp báo còn thiếu
+báo cáo PDF.
 
-00:56.800 --> 01:00.000 line:6%
-Windows, macOS, Linux và Android.
-lumus-app.vercel.app
+00:47.850 --> 00:49.300 line:83%
+Thêm báo cáo PDF, Lumus thấy
+định dạng liên quan.
+
+00:49.400 --> 00:50.650 line:4%
+[Hai tiếng chạm]
+Bạn xác nhận rồi bấm “Nộp bài”.
+
+00:50.700 --> 00:51.990 line:5%
+[Chuông reo] Courses đã nhận bài.
+
+00:52.030 --> 00:54.630 line:81%
+Bài SQL đã nộp rồi.
+Đánh dấu trên Lumus.
+
+00:54.950 --> 00:56.630 line:8%
+Đóm nhắm vào dấu tích.
+
+00:56.670 --> 00:59.280 line:8%
+[Nhạc ngắt, tiếng nhai và nuốt ực]
+Đóm no quá.
+
+00:59.570 --> 01:01.180 line:82%
+Hôm nay đã nộp hết bài.
+
+01:01.440 --> 01:04.480 line:5%
+[Nhạc rộn lên, tiếng chân bước]
+Đóm đi dọc lịch tuần.
+
+01:04.660 --> 01:08.000 line:5%
+Thứ Năm, 31/12, thi Cấu trúc dữ liệu
+ở phòng C32.
+
+01:08.430 --> 01:10.680 line:83%
+[Tiếng gõ phím]
+Mai học gì?
+
+01:10.870 --> 01:12.930 line:82%
+Mạng máy tính lúc 7 giờ 30, phòng B11.
+
+01:13.030 --> 01:16.830 line:83%
+Có tin học phí tuần này?
+
+01:17.060 --> 01:20.810 line:83%
+Còn tuần trước?
+
+01:21.200 --> 01:24.600 line:82%
+[Điện thoại rung hai lần rồi báo chuông]
+
+01:24.680 --> 01:27.990 line:9%
+Bài phân tích gói tin Wireshark
+đến hạn lúc 17 giờ ngày mai.
+
+01:28.100 --> 01:31.150 line:83%
+[Tiếng chăn sột soạt]
+Đóm ngủ rồi.
+
+01:31.220 --> 01:33.900 line:6%
+[Đóm ngáy khẽ. Tiếng đàn nhỏ dần.]
