@@ -195,7 +195,7 @@ fun ReminderOffer(ui: UiState, model: LumusModel, modifier: Modifier = Modifier)
     var granted by remember { mutableStateOf(!missingPermission(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it
-        if (!it) model.notify("Bạn có thể bật nhắc trong Cài đặt → Thông báo.")
+        if (!it) model.notify("Bạn có thể bật nhắc trong Cài đặt → Nhắc nhở và thông báo.")
     }
     fun answer() {
         app.reminderAnswered = true

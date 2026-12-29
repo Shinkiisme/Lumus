@@ -96,16 +96,14 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - Giao diện mới, ít thứ phải chọn hơn: Hôm nay mở đầu bằng phòng, giờ học và bài sắp tới hạn. Mỗi môn có một màu nhạt riêng.
-            - Có Đóm, chú đom đóm trên vạch giờ. Chạm, giữ hoặc kéo để chơi. Tắt được trong Cài đặt → Giao diện.
-            - Báo khi môn học có tài liệu hoặc liên kết mới. Lần kiểm tra đầu tiên chỉ ghi nhận những gì đang có.
-            - Xem tài liệu và bài đăng của Google Classroom trong từng môn. Hai quyền đọc này là tuỳ chọn.
-            - Hạn đọc từ bài đăng chỉ là gợi ý, kèm đoạn trích. Lumus chỉ lưu khi bạn chọn Thêm hạn.
-            - Thay đổi lịch học chưa chắc chắn nằm ở mục Cần bạn xác nhận.
-            - Đọc đúng hơn khoảng thời gian, hạn đóng đăng ký và giờ nộp hồ sơ trong thông báo. Tin đăng lại chỉ hiện một lần.
-            - Đọc tin trường ngay cạnh danh sách.
-            - Báo chỗ Lumus hiểu sai ngay tại nơi nó hiện ra, với lý do chọn sẵn.
-            - Dùng được bằng bàn phím ở nhiều chỗ hơn.
+            - Cài đặt gọn trong một màn hình, không còn phải cuộn.
+            - Nút đổi nền sáng tối nằm ngay cạnh nút Cài đặt. Đổi nền không còn giật.
+            - Tin trường gọn hơn và dùng hết bề rộng cửa sổ: danh sách chỉ còn điều cần đọc, bài mở ngay bên cạnh.
+            - Danh sách hiện ngay khi chuyển trang.
+            - Kết quả quét ghi rõ việc cần làm, ngày giờ và câu gốc.
+            - Hướng dẫn trong ứng dụng được viết lại theo giao diện hiện tại.
+            - Tên môn dài không còn che mất phòng học. Thu nhỏ cửa sổ không còn để lại khoảng trống bên phải.
+            - Biểu tượng sắc nét ở mọi mức phóng của màn hình.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 

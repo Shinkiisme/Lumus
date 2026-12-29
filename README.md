@@ -25,7 +25,7 @@ Xem [hướng dẫn cài trên máy tính](apps/desktop/README.md#cài-đặt) h
 
 Năm phút đầu, bạn có thể thử ngay với **Xem thử trước** hoặc kết nối tài khoản của mình.
 
-1. Chọn khoa và chương trình nếu được hỏi. Chọn **Đăng nhập Courses** hoặc **Để sau**. Khi cần thêm trang, mở **Cài đặt → Courses**. Lumus hỗ trợ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn).
+1. Chọn khoa và chương trình nếu được hỏi. Chọn **Đăng nhập Courses** hoặc **Để sau**. Khi cần thêm trang trên máy tính, mở **Cài đặt → Đồng bộ → Courses HCMUS**. Trên Android, mở **Cài đặt → Courses**. Lumus hỗ trợ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn).
 2. Lấy thời khoá biểu từ **Portal** mỗi học kỳ. Trên máy tính, vào **Cài đặt → Đồng bộ → Thêm nguồn**. Trên Android, vào **Cài đặt → Google và Portal**. Đăng nhập trên trang trường và tự giải CAPTCHA nếu có.
 3. Mở **Hôm nay** để kiểm tra phòng và giờ học. Chọn **Bật nhắc** nếu muốn nhận thông báo trước hạn. Bạn có thể đổi mốc nhắc và giờ yên lặng trong **Cài đặt**.
 
