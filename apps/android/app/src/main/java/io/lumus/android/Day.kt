@@ -130,6 +130,21 @@ internal fun roomLine(place: String, twoCampuses: Boolean): String? {
     return listOfNotNull(roomText(room).ifEmpty { null }, campus.takeIf { twoCampuses }).joinToString(", ").ifEmpty { null }
 }
 
+// The core also sends ready-made schedule lines to the inbox and Android notifications.
+// Keep the stored text intact for grouping, source quotes and links.
+private val timeSpan = Regex("""(\d{1,2}:\d{2})[ ]*[–-][ ]*(\d{1,2}:\d{2})""")
+private val roomAfterTime = Regex("""(\d{1,2}:\d{2})[, ]+(?:phòng )?([A-Z][A-Z0-9.\-]*\d[A-Z0-9.\-]*)(?= |,|$)""")
+private val campusSuffix = Regex(""" (?:\((LT|NVC)\))|, (LT|NVC)\b""")
+
+internal fun scheduleText(line: String, twoCampuses: Boolean): String {
+    val span = timeSpan.replace(line, "$1 đến $2")
+    val room = roomAfterTime.replace(span, "$1, phòng $2")
+    return campusSuffix.replace(room) {
+        val campus = it.groupValues[1].ifEmpty { it.groupValues[2] }
+        if (twoCampuses) ", ${campuses.getValue(campus)}" else ""
+    }
+}
+
 /** Only a timetable spread over both campuses needs to say which one a class is on. */
 fun onTwoCampuses(lessons: List<LessonInfo>): Boolean = lessons.mapNotNull { splitRoom(it.room).second }.distinct().size > 1
 

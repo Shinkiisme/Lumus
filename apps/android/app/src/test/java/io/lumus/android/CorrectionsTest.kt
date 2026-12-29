@@ -19,6 +19,27 @@ class CorrectionsTest {
         assertEquals("Hạn 17:00, phòng F206", reportText("Hạn 17:00, phòng F206"))
     }
 
+    @Test fun sendingWithoutAttachmentOmitsTheAnswerAndAnyPrivateLink() = runBlocking {
+        val item = Correction(AiPlace.CHAT, "q", "private answer", "lessons", "https://portal.hcmus.edu.vn/profile")
+        val draft = ReportDraft()
+        draft.code = "other"
+        fun body() = draft.body(item) { _, code, how, link, note, content ->
+            listOf(code, how, link, note, content).joinToString("|")
+        }
+        assertNull(body())
+        draft.note = "incorrect"
+        val text = requireNotNull(body())
+        assertEquals("other|lessons||incorrect|", text)
+        draft.send(text, false, "1") { kind, message, contact, version ->
+            val payload = feedbackBody(kind, message, contact, version, "Android")
+            assertFalse(payload.contains("private"))
+            assertFalse(payload.contains("portal"))
+            assertTrue(payload.contains("incorrect"))
+            true
+        }
+        assertTrue(draft.sent)
+    }
+
     @Test fun previewIsLocalAndRetryKeepsTheReason() = runBlocking {
         val calls = mutableListOf<String>()
         val sender: suspend (FeedbackKind, String, String, String) -> Boolean = { kind, text, contact, version ->

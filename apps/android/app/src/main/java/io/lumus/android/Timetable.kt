@@ -288,7 +288,7 @@ private fun UpcomingExams(ui: UiState, now: Long, model: LumusModel) {
                 Modifier.padding(horizontal = Edge, vertical = 4.dp),
             )
         }
-        for (e in next) ExamEntry(e, "${shortDate(dayOf(e.at!!))}, ${clockText(e.at!!)}", palette) { model.openExams() }
+        for (e in next) ExamEntry(e, "${shortDate(dayOf(e.at!!))}, ${clockText(e.at!!)}", palette, ui.twoCampuses) { model.openExams() }
         TextButton({ model.openExams() }, Modifier.padding(start = 8.dp)) { Text("Xem tất cả ca thi") }
         if (!ui.hasDeadlineSource && !ui.hasTimetable) Column(Modifier.padding(horizontal = Edge)) { SignInLines(ui, model) { null } }
     }
@@ -321,7 +321,7 @@ private fun LazyListScope.dayAgendaItems(
         }
         event.exam?.let { exam ->
             val reduced = LocalReducedMotion.current
-            ExamEntry(exam, clockText(event.at), palette) { onToggleExam(exam.key) }
+            ExamEntry(exam, clockText(event.at), palette, ui.twoCampuses) { onToggleExam(exam.key) }
             AnimatedVisibility(
                 visible = editingExam == exam.key,
                 enter = expandSectionEnter(reduced),
@@ -375,7 +375,7 @@ private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?
                     val lines = listOf(lessonRoom(lesson.room), lesson.kind, lesson.group, lesson.note)
                         .filter(String::isNotBlank)
                     for (line in lines) Text(line)
-                    if (lesson.details.isNotBlank()) Muted(lesson.details)
+                    if (lesson.details.isNotBlank()) Muted(scheduleText(lesson.details, true))
                 }
                 if (action != null) LButton(action, open, Modifier.fillMaxWidth(), kind = Kind.Tint)
             }

@@ -28,6 +28,14 @@ class DayTest {
         LessonInfo("C", name, "", "", "", "E1", note, start, end, off)
 
     @Test
+    fun notificationRoomAndHoursMatchTheTimetable() {
+        assertEquals("07:30 đến 10:00, phòng B11", scheduleText("07:30 – 10:00  B11 (LT)", false))
+        assertEquals("12:40 đến 15:10, phòng I.41, Nguyễn Văn Cừ", scheduleText("12:40-15:10, phòng I.41 (NVC)", true))
+        assertEquals("Đổi phòng sang F206, Linh Trung", scheduleText("Đổi phòng sang F206 (LT)", true))
+        assertEquals("Lịch thi ngày 30/12", scheduleText("Lịch thi ngày 30/12", false))
+    }
+
+    @Test
     fun todayKeepsLastNightAndOverdueWorkButNotFinishedWork() {
         val items = listOf(
             item(1, at(29, 1)),

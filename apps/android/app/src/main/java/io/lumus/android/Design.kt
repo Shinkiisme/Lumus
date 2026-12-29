@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -156,7 +158,7 @@ fun TickCircle(description: String, course: Int?, done: Boolean = false, key: St
             if (stage != null && key != null) stage.snack = Snack(key, centre[0], fill, ring, seconds(), done)
             onToggle()
         }
-            .semantics { contentDescription = description }
+            .semantics { contentDescription = description; toggleableState = ToggleableState(done) }
         Box(target, contentAlignment = Alignment.Center) {
             when {
                 done -> Box(Modifier.size(24.dp).background(lumus.blue, CircleShape), contentAlignment = Alignment.Center) {
@@ -181,6 +183,13 @@ fun WorkLine(
     onClick: (() -> Unit)? = null,
     tick: @Composable () -> Unit,
 ) {
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+    @Composable fun Time() {
+        if (time.isNotEmpty()) Text(
+            time, style = lumusStyle(16.5f, 1.35f, -0.015f, FontWeight.SemiBold),
+            color = if (late) lumus.warn else lumus.ink, textAlign = TextAlign.End,
+        )
+    }
     Row(
         modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
             .padding(horizontal = Edge).heightIn(min = 66.dp).padding(vertical = 8.dp),
@@ -197,11 +206,9 @@ fun WorkLine(
                 details, style = lumusStyle(14.5f, 1.45f, -0.006f), color = lumus.ink2,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
+            if (stacked) Time()
         }
-        if (time.isNotEmpty()) Text(
-            time, style = lumusStyle(16.5f, 1.35f, -0.015f, FontWeight.SemiBold),
-            color = if (late) lumus.warn else lumus.ink, textAlign = TextAlign.End,
-        )
+        if (!stacked) Time()
     }
 }
 

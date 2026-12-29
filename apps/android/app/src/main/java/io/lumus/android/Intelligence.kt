@@ -433,7 +433,7 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
         }
         if (kind == "inbox" || kind == "search") {
             for (notice in ui.inbox.items) {
-                val title = notice.kind + " · " + notice.body.substringBefore('\n')
+                val title = notice.kind + ", " + scheduleText(notice.body.substringBefore('\n'), ui.twoCampuses)
                 val text = ("$title\n" + notice.body + "\n" + notice.content).take(16000)
                 add(Answer(StudyFact("inbox", text, dayOf(notice.at).toString(), clockText(notice.at)),
                     title, dueText(notice.at), link = notice.link.takeIf { it.isNotBlank() }, notice = notice))
@@ -466,11 +466,11 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
         }.getOrDefault(ui.lessonsAhead) else emptyList()
         for (day in days) for (l in day.lessons.filterNot { it.off }) {
             add(Answer(StudyFact("lesson", l.name + " · " + l.room, day.date, "${clockText(l.start)}-${clockText(l.end)}"), l.name,
-                "${dueText(l.start)} – ${clockText(l.end)}  ${l.room}", lessonCode = l.code))
+                joinDetails("${dueText(l.start)} đến ${clockText(l.end)}", roomLine(l.room, ui.twoCampuses)), lessonCode = l.code))
         }
         if (kind in listOf("exams", "schedule", "free", "search")) for (e in examBook?.rows.orEmpty()) {
             val at = e.at ?: continue
-            add(Answer(StudyFact("exam", "${e.name} · ${examDetails(e)}", dayOf(at).toString(), clockText(at)), e.name, dueText(at) + "  " + examDetails(e), examKey = e.key))
+            add(Answer(StudyFact("exam", "${e.name} · ${examDetails(e)}", dayOf(at).toString(), clockText(at)), e.name, listOf(dueText(at), examDetails(e, ui.twoCampuses)).filter(String::isNotBlank).joinToString(", "), examKey = e.key))
         }
     }
     val candidates = when {
@@ -582,8 +582,8 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             state.scrollToItem(if (question != null) chat.turns.size else chat.turns.lastIndex.coerceAtLeast(0))
         }
     }
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Gutter), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.page()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Edge), verticalAlignment = Alignment.CenterVertically) {
             LButton("Quét", { model.go(Screen.Assistant()) }, kind = Kind.Quiet, leading = icon("scan"))
             Spacer(Modifier.weight(1f))
             if (chat.turns.isNotEmpty() || question != null) {
@@ -591,7 +591,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             }
         }
         if (ui.incoming != null) LButton("Mở nội dung vừa chia sẻ", model::openIncoming, kind = Kind.Tint)
-        FadingList(Modifier.weight(1f), state, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        FadingList(Modifier.weight(1f), state, contentPadding = PaddingValues(horizontal = Edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (chat.turns.isEmpty() && question == null) item {
                 Text("Bạn muốn xem lịch học, lịch thi hay deadline?", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(12.dp))
@@ -612,9 +612,9 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
         ui.agenda?.synced?.takeIf { it > 0 && question == null &&
             chat.turns.lastOrNull()?.kind in listOf("open", "draft", "submitted", "group", "requirements",
                 "status", "content", "countdown") }?.let {
-            Muted("Courses, ${dueText(it)}", Modifier.padding(horizontal = Gutter), small = true)
+            Muted("Courses, ${dueText(it)}", Modifier.padding(horizontal = Edge), small = true)
         }
-        Row(Modifier.padding(horizontal = Gutter, vertical = 8.dp),
+        Row(Modifier.padding(horizontal = Edge, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LumusTextField(draft, { draft = it.take(300) }, Modifier.weight(1f),
                 placeholder = "Nhắn cho Lumus…", singleLine = true,
@@ -636,9 +636,7 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
         Text(question, Modifier.align(Alignment.End).padding(start = 28.dp)
             .background(colors.primaryContainer, MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp),
             color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
-        Column(Modifier.padding(end = 16.dp)
-            .background(colors.surfaceContainer, MaterialTheme.shapes.large).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(note, style = MaterialTheme.typography.bodyMedium)
             if (rows.isNotEmpty()) GroupOf((if (expanded) rows else rows.take(3)).withIndex().toList()) { (i, row) ->
                 val label = if (rows.size > 1) "${i + 1}. ${row.label}" else row.label

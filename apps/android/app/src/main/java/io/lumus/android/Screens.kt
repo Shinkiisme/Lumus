@@ -236,6 +236,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         is Screen.Login -> ""
         is GuideScreen -> guideTitle(screen)
     }
+    var missed by rememberSaveable(screenTransitionKey(screen)) { mutableStateOf(false) }
     val keyboardOpen = WindowInsets.isImeVisible
     val todayList = rememberLazyListState()
     val dueList = rememberLazyListState()
@@ -245,11 +246,13 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             if (screen is Screen.Article || screen is Screen.Reader || screen == Screen.Settings || screen == Screen.Notices || screen is Screen.Subject) {
                 Row(Modifier.statusBarsPadding().page().padding(horizontal = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
                     HeaderAction("left", "Quay lại") { model.goBack() }
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.weight(1f).height(46.dp).domGap())
+                    if (screen is Screen.Reader) OverflowMenu(noticeMenu(screen.notice, ui, model) { missed = true })
                     if (screen is Screen.Article) {
                         val context = LocalContext.current
                         val post = ui.currentPost(screen.post)
                         HeaderAction("bookmark", if (post.saved) "Bỏ lưu" else "Lưu tin", tint = if (post.saved) lumus.blue else lumus.ink) { model.bookmark(post.link) }
+                        OverflowMenu(postActions(post, model) { missed = true })
                         HeaderAction("open", "Mở bài gốc") { if (!ui.sample) openLink(context, post.link) else model.notify("Tin mẫu không có bài gốc.") }
                     }
                 }
@@ -370,8 +373,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                     }
                     ExamsTab(ui, Modifier.fillMaxSize(), model)
                 }
-                is Screen.Article -> Article(ui.currentPost(currentScreen.post), ui, inner, model)
-                is Screen.Reader -> Reader(currentScreen.notice, ui, inner, model)
+                is Screen.Article -> Article(ui.currentPost(currentScreen.post), ui, inner, model, missed)
+                is Screen.Reader -> Reader(currentScreen.notice, ui, inner, model, missed)
                 Screen.Notices -> NoticesScreen(ui, inner, model)
                 Screen.Settings -> SettingsScreen(ui, inner, model)
                 Screen.Alerts -> AlertsScreen(ui, inner, model)
@@ -583,7 +586,7 @@ fun NoticesScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 })
             }
             var missed by rememberSaveable { mutableStateOf(false) }
-            NoticeRow(n, n !in inbox.read, n in inbox.pinned, inbox.groups[n], noticeMenu(n, ui, model) { missed = true }) { model.readNotice(n) }
+            NoticeRow(n, ui.twoCampuses, n !in inbox.read, n in inbox.pinned, inbox.groups[n], noticeMenu(n, ui, model) { missed = true }) { model.readNotice(n) }
             if (missed) InlineReport(n.missed(), Modifier.padding(horizontal = Edge), "Lumus bỏ sót điều gì?", opened = true)
         }
     }
@@ -600,25 +603,20 @@ internal fun withoutRepeat(title: String, text: String): String =
     if (text.substringBefore('\n').trim() == title.trim()) text.substringAfter('\n', "").trimStart('\n') else text
 
 @Composable
-private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modifier, model: LumusModel) {
+private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modifier, model: LumusModel, missed: Boolean) {
     val context = LocalContext.current
     val group = ui.inbox.groups[n]
-    var missed by rememberSaveable(n.link, n.at) { mutableStateOf(false) }
     val source = (n.link.startsWith("https://") || n.link.startsWith("http://")) && hasDirectLink(n.link)
     // 8dp within the heading, 16dp before the body, 24dp before the buttons.
-    FadingList(modifier, contentPadding = pagePadding()) {
-        val heading = noticeHeading(n.kind, n.body).second
+    FadingList(modifier, contentPadding = PaddingValues(start = Edge, end = Edge, top = 8.dp, bottom = 32.dp)) {
+        val body = scheduleText(n.body, ui.twoCampuses)
+        val heading = noticeHeading(n.kind, body).second
         item("title") {
-            Row {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(wide(heading, -.03f), style = lumusStyle(28f, 1.24f, -.03f, FontWeight.SemiBold))
-                    Muted(if (n.schoolDate() != null) n.kind else "${n.kind}, ${dueText(n.at)}")
-                }
-                OverflowMenu(noticeMenu(n, ui, model) { missed = true })
-            }
+            Text(wide(heading, -.03f), style = lumusStyle(28f, 1.24f, -.03f, FontWeight.SemiBold))
+            Muted(if (n.schoolDate() != null) n.kind else "${n.kind}, ${dueText(n.at)}", Modifier.padding(top = 8.dp))
         }
         if (missed) item("missed") { InlineReport(n.missed(), label = "Lumus bỏ sót điều gì?", opened = true) }
-        val rest = withoutRepeat(heading, n.body.substringAfter('\n', ""))
+        val rest = withoutRepeat(heading, body.substringAfter('\n', ""))
         if (rest.isNotBlank()) item("rest") { Text(rest, Modifier.padding(top = 16.dp)) }
         if (group != null) item("notice-group") {
             var due by remember(group.version) { mutableStateOf(group.due) }

@@ -423,9 +423,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     /** The notice leaves the list at once and is deleted only when Hoàn tác is no longer offered. */
     fun deleteNotice(n: NoticeInfo) {
         if (blocked()) return
-        state.value.inbox.groups[n]?.takeIf { it.due.isNotEmpty() }?.let { offerCorrection(it.correction()) }
+        val report = state.value.inbox.groups[n]?.takeIf { it.quote.isNotBlank() }?.correction()
         state.offerDelete(n) { done -> noticeAction(NoticeAction.Delete, n).invokeOnCompletion { done() } }
         if (state.value.screen == Screen.Reader(n)) goBack()
+        if (report != null) offerCorrection(report)
     }
 
     fun hideNews(link: String) {
@@ -437,7 +438,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     fun go(screen: Screen) {
         back.addLast(state.value.screen)
-        state.update { it.copy(screen = screen, navDepth = back.size) }
+        state.update { it.copy(screen = screen, navDepth = back.size, correction = null) }
         when (screen) {
             Screen.Notices -> if (!sampling) viewModelScope.launch { loadNotices() }
             Screen.Alerts -> loadAlerts()
@@ -465,7 +466,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (current is Screen.Subject) subjectJob?.cancel()
         if (current is Screen.Login) loginJob?.cancel()
         if (current == Screen.Notices || (current is Screen.Reader && previous != Screen.Notices)) opening = null
-        state.update { it.copy(screen = previous, navDepth = back.size, query = if (current == Screen.Exams) null else it.query) }
+        state.update { it.copy(screen = previous, navDepth = back.size, correction = null, query = if (current == Screen.Exams) null else it.query) }
         return true
     }
 
@@ -473,7 +474,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (state.value.screen is Screen.Reader && back.lastOrNull() == Screen.Notices) {
             back.removeLastOrNull()
         }
-        state.update { it.copy(screen = screen, navDepth = back.size) }
+        state.update { it.copy(screen = screen, navDepth = back.size, correction = null) }
     }
 
     /** Opens a tab from a guide article, dropping the screens in between. */
@@ -493,7 +494,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         tabChosen = true
         // A news search never stays on behind a closed field.
         if (state.value.newsQuery.isNotEmpty()) searchNews("")
-        state.update { it.copy(tab = tab, query = null) }
+        state.update { it.copy(tab = tab, query = null, correction = null) }
         if (tab == Tab.CALENDAR) showCalendar(state.value.selectedDay ?: java.time.LocalDate.now())
         if (sampling) return
         app.lastTab = tab
@@ -1640,8 +1641,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
         val ahead = term.drop(45).take(LESSON_DAYS.toInt())
         if (gen != sessionGen || sampling) return
+        val twoCampuses = onTwoCampuses(term.flatMap { it.lessons })
+        app.twoCampuses = twoCampuses
         state.update {
-            it.copy(portal = info, twoCampuses = onTwoCampuses(term.flatMap { d -> d.lessons }), lessonsAhead = ahead, todaySubjects = names,
+            it.copy(portal = info, twoCampuses = twoCampuses, lessonsAhead = ahead, todaySubjects = names,
                 termSubjects = if (it.selectedDay == null || it.selectedDay == from) names else it.termSubjects)
         }
     }
@@ -1756,10 +1759,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         try {
             val report = state.value.personal.firstOrNull { it.id == id }?.correction(state.value)
             io { personalDelete(id) }
-            if (report != null) offerCorrection(report)
             loadPersonal()
             syncChanges()
             goBack()
+            if (report != null) offerCorrection(report)
         } catch (e: LumusException) {
             fail(e)
         }

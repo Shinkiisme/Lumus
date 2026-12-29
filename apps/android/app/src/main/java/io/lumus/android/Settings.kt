@@ -102,8 +102,8 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Spacer(Modifier.height(18.dp))
             SectionLine("Giao diện")
             Setting("moon", "Nền tối", app.themeMode.label) { themeOpen = true }
-            Box(Modifier.flatInset()) {
-                GroupRow("Đóm", "Chú đom đóm đứng trên vạch thời gian", onClick = { app.showDom(!app.dom) },
+            Box(Modifier.flatInset().padding(end = 8.dp)) {
+                GroupRow("Đóm", "Đứng trên vạch thời gian", onClick = { app.showDom(!app.dom) },
                     leading = { Icon(icon("dom"), null) }, switchState = app.dom) {
                     androidx.compose.material3.Switch(app.dom, null)
                 }

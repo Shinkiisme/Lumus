@@ -233,12 +233,14 @@ class AndroidHost(context: Context) : Host {
         val pending = PendingIntent.getActivity(
             app, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val twoCampuses = (app as LumusApp).twoCampuses
+        val message = scheduleText(body, twoCampuses)
         val notification = NotificationCompat.Builder(app, LumusApp.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .addExtras(android.os.Bundle().apply { putBoolean(CLASSROOM_NOTICE, classroom) })
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentTitle(scheduleText(title, twoCampuses))
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()

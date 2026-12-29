@@ -85,6 +85,9 @@ private fun TimetableWall() {
                 }
             }
         }
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(sheet, sheet.copy(alpha = .96f), sheet.copy(alpha = 0f))))
+            .statusBarsPadding().height(36.dp))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
             .background(Brush.verticalGradient(listOf(sheet.copy(alpha = 0f), sheet))))
     }
@@ -101,39 +104,38 @@ fun WelcomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val faculty = ui.faculties.firstOrNull { it.key == picked }
     BackHandler(enabled = faculty != null) { picked = null }
-    Column(modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
-        TimetableWall()
-        Column(Modifier.padding(horizontal = Edge)) {
-            FirstTitle("Hôm nay học gì?\nTối nay nộp gì?", 33f)
-            Text(if (faculty != null) "Bạn học chương trình nào?" else "Bạn học khoa nào?",
-                Modifier.padding(top = 22.dp, bottom = 2.dp), style = lumusStyle(18f, 1.4f, -.02f, FontWeight.SemiBold))
-            @Composable fun option(name: String, first: Boolean, select: () -> Unit) {
-                if (!first) Hairline()
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = select).heightIn(min = 54.dp)
-                    .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f), style = lumusStyle(16.5f, 1.4f, -.015f, FontWeight.Medium))
-                    Icon(icon("right"), null, Modifier.size(19.dp), tint = lumus.ink3)
-                }
-            }
-            if (faculty == null) {
-                val front = ui.faculties.filter { f -> listOf("Công nghệ Thông tin", "Toán", "Vật lý", "Hóa học", "Sinh học").any { f.name.startsWith(it) } }
-                val shown = front + (ui.faculties - front.toSet())
-                shown.forEachIndexed { index, f ->
-                    if (index == minOf(6, shown.lastIndex)) {
-                        Text("Xem thử trước", Modifier.clickable(role = Role.Button, onClick = model::startSample)
-                            .heightIn(min = 48.dp).wrapContentHeight(), color = lumus.blue, style = lumusStyle(16f, 1.4f, -.01f, FontWeight.SemiBold))
-                    }
-                    option(f.name, index == 0) {
-                        if (programsToAsk(f, ui.faculties).isEmpty()) model.saveChoice(f.key, null, programsOf(f).singleOrNull()?.key, firstRun = true)
-                        else picked = f.key
+    Column(modifier.page()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            TimetableWall()
+            Column(Modifier.padding(horizontal = Edge)) {
+                FirstTitle("Hôm nay học gì?\nTối nay nộp gì?", 33f)
+                Text(if (faculty != null) "Bạn học chương trình nào?" else "Bạn học khoa nào?",
+                    Modifier.padding(top = 22.dp, bottom = 2.dp), style = lumusStyle(18f, 1.4f, -.02f, FontWeight.SemiBold))
+                @Composable fun option(name: String, first: Boolean, select: () -> Unit) {
+                    if (!first) Hairline()
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = select).heightIn(min = 54.dp)
+                        .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f), style = lumusStyle(16.5f, 1.4f, -.015f, FontWeight.Medium))
+                        Icon(icon("right"), null, Modifier.size(19.dp), tint = lumus.ink3)
                     }
                 }
-            } else {
-                programsToAsk(faculty, ui.faculties).forEachIndexed { index, p ->
-                    option(p.name, index == 0) { model.saveChoice(faculty.key, null, p.key, firstRun = true) }
+                if (faculty == null) {
+                    ui.faculties.forEachIndexed { index, f ->
+                        option(f.name, index == 0) {
+                            if (programsToAsk(f, ui.faculties).isEmpty()) model.saveChoice(f.key, null, programsOf(f).singleOrNull()?.key, firstRun = true)
+                            else picked = f.key
+                        }
+                    }
+                } else {
+                    programsToAsk(faculty, ui.faculties).forEachIndexed { index, p ->
+                        option(p.name, index == 0) { model.saveChoice(faculty.key, null, p.key, firstRun = true) }
+                    }
                 }
             }
         }
+        if (faculty == null) Text("Xem thử trước", Modifier.padding(horizontal = Edge).padding(bottom = 8.dp)
+            .clickable(role = Role.Button, onClick = model::startSample).heightIn(min = 48.dp).wrapContentHeight(),
+            color = lumus.blue, style = lumusStyle(16f, 1.4f, -.01f, FontWeight.SemiBold))
     }
 }
 

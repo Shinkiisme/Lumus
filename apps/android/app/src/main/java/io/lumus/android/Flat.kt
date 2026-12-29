@@ -14,6 +14,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,12 +82,32 @@ fun OverflowMenu(actions: List<MenuAction>, label: String = "Tuỳ chọn") {
         IconButton({ open = true }) {
             Icon(icon("more"), label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(open, { open = false }) {
-            for (action in actions) DropdownMenuItem(
-                text = { Text(action.label) },
-                leadingIcon = { Icon(icon(action.iconName), null, Modifier.size(20.dp)) },
-                onClick = { open = false; action.run() },
-            )
+        ActionMenu(actions, open) { open = false }
+    }
+}
+
+@Composable
+private fun ActionMenu(actions: List<MenuAction>, open: Boolean, dismiss: () -> Unit) {
+    DropdownMenu(open, dismiss) {
+        for (action in actions) DropdownMenuItem(
+            text = { Text(action.label) },
+            leadingIcon = { Icon(icon(action.iconName), null, Modifier.size(20.dp)) },
+            onClick = { dismiss(); action.run() },
+        )
+    }
+}
+
+/** A long press and the accessibility actions expose the same choices as the reader. */
+@Composable
+internal fun MenuRow(actions: List<MenuAction>, onClick: () -> Unit, content: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClickLabel = "Tuỳ chọn",
+        onLongClick = { open = true }).semantics {
+        customActions = actions.map { choice ->
+            CustomAccessibilityAction(choice.label) { choice.run(); true }
         }
+    }) {
+        content()
+        ActionMenu(actions, open) { open = false }
     }
 }

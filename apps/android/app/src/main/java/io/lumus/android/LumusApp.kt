@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -18,19 +19,24 @@ class LumusApp : Application() {
     private val preferences by lazy { getSharedPreferences("appearance", MODE_PRIVATE) }
     var lastTab: Tab
         get() = restoredTab(preferences.getString("lastTab", null))
-        set(value) { preferences.edit().putString("lastTab", value.name).apply() }
+        set(value) { preferences.edit { putString("lastTab", value.name) } }
+
+    // Background notifications can arrive before the first screen reads the timetable.
+    var twoCampuses: Boolean
+        get() = preferences.getBoolean("twoCampuses", false)
+        set(value) { preferences.edit { putBoolean("twoCampuses", value) } }
 
     var reminderAnswered: Boolean
         get() = preferences.getBoolean("reminderAnswered", false)
-        set(value) { preferences.edit().putBoolean("reminderAnswered", value).apply() }
+        set(value) { preferences.edit { putBoolean("reminderAnswered", value) } }
 
     var deadlineGrouped: Boolean
         get() = preferences.getBoolean("deadlineGrouped", false)
-        set(value) { preferences.edit().putBoolean("deadlineGrouped", value).apply() }
+        set(value) { preferences.edit { putBoolean("deadlineGrouped", value) } }
 
     var deadlineStatus: StatusFilter?
         get() = StatusFilter.entries.find { it.name == preferences.getString("deadlineStatus", null) }
-        set(value) { preferences.edit().putString("deadlineStatus", value?.name).apply() }
+        set(value) { preferences.edit { putString("deadlineStatus", value?.name) } }
 
     val updates by lazy { UpdateChecker(this) }
     val loginSync by lazy { LoginSyncCoordinator(this) }
@@ -45,7 +51,7 @@ class LumusApp : Application() {
 
     fun showDom(enabled: Boolean) {
         dom = enabled
-        preferences.edit().putBoolean("dom", enabled).apply()
+        preferences.edit { putBoolean("dom", enabled) }
     }
 
     var textScale by mutableStateOf(TextScale.Normal)
@@ -61,12 +67,12 @@ class LumusApp : Application() {
 
     fun selectTheme(mode: ThemeMode) {
         themeMode = mode
-        preferences.edit().putString("theme", mode.name).apply()
+        preferences.edit { putString("theme", mode.name) }
     }
 
     fun selectTextScale(scale: TextScale) {
         textScale = scale
-        preferences.edit().putString("textScale", scale.name).apply()
+        preferences.edit { putString("textScale", scale.name) }
     }
 
     fun resetAppearance() {

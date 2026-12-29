@@ -227,7 +227,7 @@ fun TodayTab(
                             style = MaterialTheme.typography.bodyMedium, color = lumus.ink2,
                         )
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(if (next != null && LocalDom.current != null) 40.dp else 18.dp))
                 }
             }
             lead?.let { block ->
@@ -474,7 +474,7 @@ private fun ChangeSheet(change: ChangeInfo, applying: Boolean, model: LumusModel
     ChoiceSheet(change.summary.substringBefore('\n'), dismiss) {
         item("change") {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(change.summary.substringAfter('\n'), fontWeight = FontWeight.SemiBold)
+                Text(scheduleText(change.summary.substringAfter('\n'), true), fontWeight = FontWeight.SemiBold)
                 if (change.quote.isNotBlank()) Muted(change.quote)
                 ChangeButtons(change, applying, model)
             }
@@ -497,8 +497,7 @@ internal fun LessonEntry(l: LessonInfo, now: Long, twoCampuses: Boolean, lessons
         l.note == "Học bù" -> "Học bù"
         else -> ""
     }
-    val extra = listOf(l.kind, l.group).filter { it.isNotBlank() }.joinToString(", ")
-        .ifEmpty { if (l.room.isEmpty()) l.details else "" }
+    val extra = l.kind
     val ended = lessonEnded(l, now)
     GutterRow(
         Modifier.padding(vertical = if (ended) 0.dp else 4.dp),
@@ -557,10 +556,10 @@ internal fun DueEntry(d: Deadline, ui: UiState, model: LumusModel, now: Long, is
 }
 
 @Composable
-internal fun ExamEntry(e: ExamRow, time: String, palette: Map<String, Int>, past: Boolean = false, open: () -> Unit) {
+internal fun ExamEntry(e: ExamRow, time: String, palette: Map<String, Int>, twoCampuses: Boolean, past: Boolean = false, open: () -> Unit) {
     Box(Modifier.padding(horizontal = Edge, vertical = 4.dp)) {
         BlockRow(subjectIndex(palette, e.name), if (past) BlockKind.Finished else BlockKind.Exam, "Thi ${e.name}",
-            listOf(time, examDetails(e)).filter(String::isNotBlank).joinToString(", "), open)
+            listOf(time, examDetails(e, twoCampuses)).filter(String::isNotBlank).joinToString(", "), open)
     }
 }
 
@@ -618,7 +617,7 @@ private fun LessonSheet(
                 )
                 if (change != null) {
                     Hairline()
-                    Text(change.summary.substringAfter('\n'), fontWeight = FontWeight.SemiBold)
+                    Text(scheduleText(change.summary.substringAfter('\n'), true), fontWeight = FontWeight.SemiBold)
                     if (change.quote.isNotBlank()) Muted(change.quote)
                     ChangeButtons(change, applying, model)
                 }

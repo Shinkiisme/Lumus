@@ -203,35 +203,37 @@ internal fun shownNotices(items: List<NoticeInfo>, deleting: Set<NoticeInfo>, ki
 
 @Composable
 fun NoticeRow(
-    n: NoticeInfo, unread: Boolean, pinned: Boolean, group: uniffi.lumus_core.NoticeGroup?,
+    n: NoticeInfo, twoCampuses: Boolean, unread: Boolean, pinned: Boolean, group: uniffi.lumus_core.NoticeGroup?,
     menu: List<MenuAction>, onClick: () -> Unit,
 ) {
-    val (heading, title) = noticeHeading(n.kind, n.body)
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(start = 8.dp, end = 4.dp)) {
-        Box(Modifier.width(14.dp).padding(top = 22.dp)) {
-            if (unread) Box(Modifier.size(8.dp).background(lumus.blue, RoundedCornerShape(50))
-                .semantics { contentDescription = "Chưa đọc" })
+    val body = scheduleText(n.body, twoCampuses)
+    val (heading, title) = noticeHeading(n.kind, body)
+    MenuRow(menu, onClick) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 8.dp, end = Edge)) {
+            Box(Modifier.width(14.dp).padding(top = 22.dp)) {
+                if (unread) Box(Modifier.size(8.dp).background(lumus.blue, RoundedCornerShape(50))
+                    .semantics { contentDescription = "Chưa đọc" })
+            }
+            Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = lumusStyle(16.5f, 1.35f, -.02f, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Muted(listOfNotNull("Đã ghim".takeIf { pinned }, heading, group?.sources?.size?.takeIf { it > 1 }?.let { "$it nguồn" }).joinToString(", "))
+                val detail = body.lineSequence().drop(1).firstOrNull()
+                if (!detail.isNullOrBlank()) Muted(detail, maxLines = 2)
+                if (group != null && group.quote.isNotBlank()) Text(
+                    if (group.due.isBlank()) "Kiểm tra hạn" else "Hạn ${group.due}",
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = lumus.ink,
+                )
+            }
+            if (n.schoolDate() == null) Text(clockText(n.at), Modifier.padding(start = 6.dp, top = 14.dp),
+                style = lumusStyle(14.5f, 1.4f, -.01f), color = lumus.ink2)
         }
-        Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = lumusStyle(16.5f, 1.35f, -.02f, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Muted(listOfNotNull("Đã ghim".takeIf { pinned }, heading, group?.sources?.size?.takeIf { it > 1 }?.let { "$it nguồn" }).joinToString(", "))
-            val detail = n.body.lineSequence().drop(1).firstOrNull()
-            if (!detail.isNullOrBlank()) Muted(detail, maxLines = 2)
-            if (group != null && group.quote.isNotBlank()) Text(
-                if (group.due.isBlank()) "Kiểm tra hạn" else "Hạn ${group.due}",
-                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = lumus.ink,
-            )
-        }
-        if (n.schoolDate() == null) Text(clockText(n.at), Modifier.padding(start = 6.dp, top = 14.dp),
-            style = lumusStyle(14.5f, 1.4f, -.01f), color = lumus.ink2)
-        OverflowMenu(menu, "Tuỳ chọn cho $title")
     }
 }
 
 internal fun dayOf(at: Long): LocalDate = Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
-internal fun examDetails(e: ExamRow): String =
-    listOf(e.kind, e.`class`, e.place).filter { it.isNotEmpty() }.joinToString(", ")
+internal fun examDetails(e: ExamRow, twoCampuses: Boolean = true): String =
+    listOfNotNull(e.kind, e.`class`, roomLine(e.place, twoCampuses)).filter { it.isNotEmpty() }.joinToString(", ")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -295,7 +297,7 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 val palette = rememberPalette(ui)
                 Column(Modifier.animateItem()) {
                     if (date != before) SectionLine(day(date))
-                    ExamEntry(e, "${clockText(at)}, ${countdown(at, now).lowercase()}", palette, past) { editing = if (open) null else e.key }
+                    ExamEntry(e, "${clockText(at)}, ${countdown(at, now).lowercase()}", palette, ui.twoCampuses, past) { editing = if (open) null else e.key }
                     AnimatedVisibility(
                         visible = open,
                         enter = expandSectionEnter(reduced),
@@ -632,19 +634,16 @@ private fun PostDate(date: LocalDate, size: Int = 72) {
     }
 }
 
-@Composable
-private fun PostMenu(post: NewsPost, model: LumusModel, missed: () -> Unit) {
-    OverflowMenu(listOf(
-        MenuAction(if (post.saved) "Bỏ lưu" else "Lưu tin", "bookmark") { model.bookmark(post.link) },
-        MenuAction("Nhắc tôi", "clock") { model.remind(post.link) },
-        MenuAction("Lumus bỏ sót điều gì?", "message", missed),
-        if (post.ignored) MenuAction("Quan tâm lại", "bell") { model.ignore(post.link) }
-        else MenuAction("Không quan tâm", "eye-off") { model.hideNews(post.link) },
-    ), "Tuỳ chọn cho ${post.title}")
-}
+internal fun postActions(post: NewsPost, model: LumusModel, missed: () -> Unit) = listOf(
+    MenuAction(if (post.saved) "Bỏ lưu" else "Lưu tin", "bookmark") { model.bookmark(post.link) },
+    MenuAction("Nhắc tôi", "clock") { model.remind(post.link) },
+    MenuAction("Lumus bỏ sót điều gì?", "message", missed),
+    if (post.ignored) MenuAction("Quan tâm lại", "bell") { model.ignore(post.link) }
+    else MenuAction("Không quan tâm", "eye-off") { model.hideNews(post.link) },
+)
 
 @Composable
-private fun NewsPost.missed(body: String) = InlineReport(
+private fun NewsPost.MissedReport(body: String) = InlineReport(
     Correction(uniffi.lumus_core.AiPlace.MISSED, link, "$title\n$body", link = link),
     Modifier.padding(horizontal = Edge), "Lumus bỏ sót điều gì?", opened = true,
 )
@@ -655,49 +654,47 @@ private fun NewsRow(post: NewsPost, ui: UiState, model: LumusModel) {
     val hints = post.hints(ui.sample, today)
     val date = post.reminderDate(ui, today, hints)
     var missed by rememberSaveable(post.link) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable { model.go(Screen.Article(post)) }.padding(start = Edge, end = 4.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (date != null) {
-            PostDate(date)
-            Spacer(Modifier.width(16.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (date == null) 2.dp else 4.dp)) {
-            Text(wide(post.title, -.02f), style = if (date != null) lumusStyle(19f, 1.28f, -.026f, FontWeight.SemiBold)
-                else lumusStyle(17f, 1.32f, -.02f, FontWeight.SemiBold),
-                color = if (post.hidden != null) lumus.ink2 else lumus.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (date == null) Muted(post.byline(today, ui.sample, ui.newsTopic == null))
-            else {
-                val days = ChronoUnit.DAYS.between(today, date)
-                val label = if (ui.sample && post.link == "preview-0") "Mở đăng ký, " else ""
-                Text(label + when {
-                    days < 0 -> "Quá hạn"
-                    days == 0L -> "Hôm nay"
-                    else -> "còn $days ngày"
-                }, color = if (days < 0) lumus.warn else lumus.blue, style = lumusStyle(15f, 1.4f, -.01f, FontWeight.SemiBold))
+    MenuRow(postActions(post, model) { missed = true }, { model.go(Screen.Article(post)) }) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (date != null) {
+                PostDate(date)
+                Spacer(Modifier.width(16.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (date == null) 2.dp else 4.dp)) {
+                Text(wide(post.title, -.02f), style = if (date != null) lumusStyle(19f, 1.28f, -.026f, FontWeight.SemiBold)
+                    else lumusStyle(17f, 1.32f, -.02f, FontWeight.SemiBold),
+                    color = if (post.hidden != null) lumus.ink2 else lumus.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (date == null) Muted(post.byline(today, ui.sample, ui.newsTopic == null))
+                else {
+                    val days = ChronoUnit.DAYS.between(today, date)
+                    val label = if (ui.sample && post.link == "preview-0") "Mở đăng ký, " else ""
+                    Text(label + when {
+                        days < 0 -> "Quá hạn"
+                        days == 0L -> "Hôm nay"
+                        else -> "còn $days ngày"
+                    }, color = if (days < 0) lumus.warn else lumus.blue, style = lumusStyle(15f, 1.4f, -.01f, FontWeight.SemiBold))
+                }
             }
         }
-        PostMenu(post, model) { missed = true }
     }
-    if (missed) post.missed(post.articleText(ui, hints))
+    if (missed) post.MissedReport(post.articleText(ui, hints))
 }
 
 @Composable
-fun Article(post: NewsPost, ui: UiState, modifier: Modifier, model: LumusModel) {
+fun Article(post: NewsPost, ui: UiState, modifier: Modifier, model: LumusModel, missed: Boolean) {
     val context = LocalContext.current
     val today = dayOf(now())
     val hints = post.hints(ui.sample, today)
     val date = post.reminderDate(ui, today, hints)
-    var missed by rememberSaveable(post.link) { mutableStateOf(false) }
     Column(modifier.page()) {
         FadingColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
             Column(Modifier.padding(horizontal = Edge)) {
                 Text(wide(post.title, -.03f), style = lumusStyle(28f, 1.24f, -.03f, FontWeight.SemiBold))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(post.byline(today, ui.sample), Modifier.weight(1f), color = lumus.ink2, style = MaterialTheme.typography.bodyLarge)
-                    PostMenu(post, model) { missed = true }
-                }
+                Text(post.byline(today, ui.sample), Modifier.padding(top = 6.dp, bottom = 20.dp),
+                    color = lumus.ink2, style = MaterialTheme.typography.bodyLarge)
             }
-            if (missed) post.missed(post.articleText(ui, hints))
+            if (missed) post.MissedReport(post.articleText(ui, hints))
             Column(Modifier.padding(horizontal = Edge), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 val stacked = LocalDensity.current.fontScale > 1.2f
                 @Composable fun remind() = Pill("Nhắc tôi", { model.remind(post.link) }, primary = true, height = 46.dp)

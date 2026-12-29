@@ -143,7 +143,10 @@ fun DeadlinesTab(
                     }
                 }
             }
-            item(key = "head-space") { Spacer(Modifier.height(20.dp)) }
+            item(key = "head-space") {
+                val perch = nearest != null && late.isEmpty() && LocalDom.current != null
+                Spacer(Modifier.height(if (perch) 38.dp else 20.dp))
+            }
 
             if (pendingSignInSites(ui.sites).isNotEmpty() && !empty) item(key = "sign-in") {
                 Column(Modifier.padding(horizontal = Edge).padding(bottom = 12.dp)) { SignInLines(ui, model) }
@@ -173,7 +176,7 @@ fun DeadlinesTab(
             if (late.isNotEmpty()) {
                 item(key = "late") { SectionLine("Quá hạn", lumus.warn) }
                 items(late, key = { "${it.site}-${it.id}" }) { d -> Line(d, lateText(d.due, now), Modifier.animateItem()) }
-                item(key = "late-space") { Spacer(Modifier.height(14.dp)) }
+                item(key = "late-space") { Spacer(Modifier.height(if (nearest != null && LocalDom.current != null) 30.dp else 14.dp)) }
             }
             nearest?.let { d ->
                 item(key = "nearest") { NearestTask(d, ui, model, palette, now, today) }

@@ -115,8 +115,9 @@ fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDa
                         )
                         Text(
                             note.ifEmpty { " " },
+                            fontWeight = if (note == "Thi") androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                             fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
-                            color = if (note == "Thi") colors.error else colors.onSurfaceVariant,
+                            color = if (note == "Thi") colors.onSurface else colors.onSurfaceVariant,
                         )
                     }
                 }
