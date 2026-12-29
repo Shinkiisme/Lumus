@@ -1468,8 +1468,11 @@ fn parse_fbb_html(html: &str, spec: SourceSpec, fallback: NaiveDate) -> Vec<(Pos
     let base = Url::parse("https://fbb.hcmus.edu.vn/").unwrap();
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
+    let mut last = 0;
     for m in TITLE.captures_iter(html) {
-        let pos = m.get(0).unwrap().start();
+        let title = m.get(0).unwrap();
+        // The date stands anywhere between the previous title and this one.
+        let window = &html[std::mem::replace(&mut last, title.end())..title.start()];
         let Ok(joined) = base.join(&unescape_html(&m[1])) else {
             continue;
         };
@@ -1483,13 +1486,8 @@ fn parse_fbb_html(html: &str, spec: SourceSpec, fallback: NaiveDate) -> Vec<(Pos
         if title.trim().is_empty() {
             continue;
         }
-        let window_start = html[..pos]
-            .char_indices()
-            .rev()
-            .nth(700)
-            .map_or(0, |(i, _)| i);
         let date = VDATE
-            .captures_iter(&html[window_start..pos])
+            .captures_iter(window)
             .last()
             .and_then(|c| parse_dmy_date(&c[1]));
         out.push((
@@ -2506,4 +2504,31 @@ fn only_a_whole_feed_article_is_complete() {
     assert!(wp("Hạn đăng ký ngày 05/12/2026."));
     assert!(!wp("Hạn đăng ký […]") && !wp("Xem tiếp…") && !wp(""));
     assert!(!wp(&"a ".repeat(BODY_LIMIT)));
+}
+
+#[test]
+fn a_faculty_post_keeps_its_date_behind_many_topic_links() {
+    let spec = spec(
+        "sinh",
+        Kind::FbbHtml,
+        "https://fbb.hcmus.edu.vn/tin-tu-khoa.html",
+        8,
+        10,
+        false,
+        false,
+    );
+    let item = |date: &str, topics: usize, slug: &str| {
+        format!(
+            r#"<div class="vdateall"> <span>{date}</span> </div>{}<div class="dstitle"><h3><a href="https://fbb.hcmus.edu.vn/{slug}.html">Tin {slug}</a></h3></div>"#,
+            r#"<a href="https://fbb.hcmus.edu.vn/chu-de.html">Chủ đề của bài viết</a>"#
+                .repeat(topics)
+        )
+    };
+    let html = item("14/10/2026", 20, "a") + &item("12/10/2026", 0, "b");
+    let day = |d| NaiveDate::from_ymd_opt(2026, 10, d).unwrap();
+    let dates: Vec<_> = parse_fbb_html(&html, spec, day(1))
+        .into_iter()
+        .map(|(p, _)| p.date)
+        .collect();
+    assert_eq!(dates, [day(14), day(12)]);
 }
