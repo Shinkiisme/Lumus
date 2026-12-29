@@ -167,7 +167,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                             timeError = null
                         },
                     ) {
-                        Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 listOf(h.time, h.date).filter { it.isNotEmpty() }.joinToString(" ") + if (h.expired) " (đã qua)" else "",
                                 fontWeight = FontWeight.SemiBold,
@@ -246,13 +246,12 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                 Group {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(RowPad)).toggleable(task.done, role = Role.Checkbox) { task = task.copy(done = it) }
-                            .heightIn(min = 56.dp).padding(horizontal = Gutter),
+                            .heightIn(min = 56.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(task.done, null)
                         Text("Đã xong", Modifier.padding(start = 10.dp))
                     }
-                    Hairline(start = Gutter)
                     GroupRow(
                         "Xoá việc",
                         onClick = { confirmDelete = true },
@@ -281,7 +280,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                     }
                 }
             },
-            Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
             enabled = !saving,
         )
     }
@@ -289,6 +288,11 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
 
 private val taskHours = listOf(72L to "3 ngày", 24L to "24 giờ", 6L to "6 giờ", 1L to "1 giờ")
 private val examHours = listOf(168L to "7 ngày", 72L to "3 ngày", 24L to "24 giờ", 2L to "2 giờ")
+
+/** A reminder hour picked while its type is off also turns the type on; otherwise it toggles. */
+internal fun pickAhead(flags: List<String>, hours: List<Long>, need: List<String>, h: Long): Pair<List<String>, List<Long>> =
+    if (flags.containsAll(need)) flags to (if (h in hours) hours - h else hours + h)
+    else flags + (need - flags.toSet()) to (hours + h).distinct()
 
 /** The desktop's notification settings: sources, reminders ahead, quiet hours and refresh interval. */
 @Composable
@@ -298,17 +302,10 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     fun has(flag: String) = flag in s.flags
     fun save(next: AlertSettings) = model.saveAlerts(next)
     fun toggle(flag: String) = save(s.copy(flags = if (has(flag)) s.flags - flag else s.flags + flag))
-    fun hour(exam: Boolean, h: Long) {
-        val list = if (exam) s.examHours else s.taskHours
-        val next = if (h in list) list - h else list + h
-        save(if (exam) s.copy(examHours = next) else s.copy(taskHours = next))
-    }
-
     @Composable
     fun Switched(flag: String, title: String, sub: String? = null, heading: Boolean = false) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Gutter - RowPad).clip(RoundedCornerShape(RowPad))
-                .toggleable(has(flag), role = Role.Switch) { toggle(flag) }
+            Modifier.fillMaxWidth().rowBleed().toggleable(has(flag), role = Role.Switch) { toggle(flag) }
                 .heightIn(min = 52.dp).padding(horizontal = RowPad, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -322,21 +319,23 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     }
 
     @Composable
-    fun Hours(exam: Boolean) {
-        val list = if (exam) s.examHours else s.taskHours
-        Column(Modifier.padding(horizontal = Gutter, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Muted("Nhắc trước", small = true)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((h, label) in if (exam) examHours else taskHours) {
-                    val selected = h in list
-                    FilterChip(
-                        selected = selected,
-                        onClick = { hour(exam, h) },
-                        label = { Text(label) },
-                        colors = lumusFilterChipColors(),
-                        border = lumusFilterChipBorder(selected),
-                    )
-                }
+    fun Ahead(title: String, exam: Boolean) {
+        val need = if (exam) listOf("Enabled", "Exams", "DueExam") else listOf("Enabled", "Deadline", "DueTask")
+        val hours = if (exam) s.examHours else s.taskHours
+        SectionHeader(title)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((h, label) in if (exam) examHours else taskHours) {
+                val selected = s.flags.containsAll(need) && h in hours
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        val (flags, next) = pickAhead(s.flags, hours, need, h)
+                        save(if (exam) s.copy(flags = flags, examHours = next) else s.copy(flags = flags, taskHours = next))
+                    },
+                    label = { Text(label) },
+                    colors = lumusFilterChipColors(),
+                    border = lumusFilterChipBorder(selected),
+                )
             }
         }
     }
@@ -352,13 +351,11 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         if (!has("Enabled")) return@FadingColumn
         BlockedNotificationsWarning(ui)
         val mode = alertModeOf(s)
+        Ahead("Nhắc trước khi nộp", exam = false)
+        Ahead("Nhắc trước giờ thi", exam = true)
         SectionHeader("Chế độ nhắc")
         Group {
-            // 4dp here plus the row's own 12dp lines the names up with the rows around them.
-            Column(Modifier.padding(4.dp)) {
-                AlertMode.entries.forEach { ChoiceRow(it.label, mode == it, note = it.covers) { model.preset(it) } }
-            }
-            Hairline(start = Gutter)
+            AlertMode.entries.forEach { ChoiceRow(it.label, mode == it, note = it.covers) { model.preset(it) } }
             GroupRow(
                 "Tuỳ chỉnh", if (mode == null) "Đang dùng lựa chọn riêng của bạn" else "Chọn từng loại thông báo",
                 onClick = { custom = !custom },
@@ -368,47 +365,30 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Group(Modifier.padding(top = 12.dp)) {
                 Switched("Deadline", "Deadline", heading = true)
                 if (has("Deadline")) {
-                    Hairline()
                     Switched("NewTask", "Bài tập mới")
-                    Hairline(start = Gutter)
                     Switched("ChangedTask", "Thay đổi hạn nộp")
-                    Hairline(start = Gutter)
                     Switched("DueTask", "Sắp đến hạn")
-                    if (has("DueTask")) {
-                        Hairline(start = Gutter)
-                        Hours(false)
-                    }
                 }
             }
             Group(Modifier.padding(top = 12.dp)) {
                 Switched("Exams", "Lịch thi", heading = true)
                 if (has("Exams")) {
-                    Hairline()
                     Switched("NewExam", "Có lịch thi mới")
-                    Hairline(start = Gutter)
                     Switched("ChangedExam", "Đổi ngày, giờ hoặc phòng thi")
-                    Hairline(start = Gutter)
                     Switched("DueExam", "Sắp đến giờ thi")
-                    if (has("DueExam")) {
-                        Hairline(start = Gutter)
-                        Hours(true)
-                    }
                 }
             }
             Group(Modifier.padding(top = 12.dp)) {
                 Switched("News", "Tin trường", heading = true)
                 if (has("News")) {
-                    Hairline()
                     Switched("AllStudents", "Cả tin ngoài hồ sơ học tập")
                     for (t in remember(ui.news?.year, LocalDate.now()) { newsTopics() }) {
-                        Hairline(start = Gutter)
                         Switched(t.flag, t.name)
                     }
-                    Hairline(start = Gutter)
                     LumusTextField(
                         s.keywords,
                         { save(s.copy(keywords = it)) },
-                        Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         label = "Từ khoá ưu tiên",
                         supportingText = "Luôn báo tin có từ khoá. Ngăn cách bằng dấu phẩy.",
                         placeholder = "Học bổng, TOEIC, đăng ký học phần",
@@ -419,24 +399,20 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Group(Modifier.padding(top = 12.dp)) {
                 Switched("Lessons", "Thay đổi lịch", heading = true)
                 if (has("Lessons")) {
-                    Hairline()
                     Switched("LessonsAuto", "Tự áp dụng lịch học và lịch thi rõ ràng")
-                    Hairline(start = Gutter)
                     Switched("Moves", "Đề xuất dời hạn từ tin trường")
                 }
             }
             Group(Modifier.padding(top = 12.dp)) {
                 Switched("Forum", "Diễn đàn môn học", heading = true)
-                Hairline()
                 Switched("Materials", "Tài liệu và liên kết mới", heading = true)
             }
         }
         Group(Modifier.padding(top = 12.dp)) {
             Switched("Quiet", "Giờ yên lặng", heading = true)
             if (has("Quiet")) {
-                Hairline()
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -445,13 +421,12 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     Muted("đến")
                     HourPicker("Giờ kết thúc", s.quietEnd) { save(s.copy(quietEnd = it)) }
                 }
-                Hairline(start = Gutter)
                 Switched("Urgent", "Vẫn báo hạn nộp còn ≤ 1 giờ và ca thi còn ≤ 2 giờ")
             }
         }
         SectionHeader("Tự cập nhật")
         Group {
-            Column(Modifier.padding(horizontal = Gutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Muted("Chế độ tiết kiệm pin có thể làm chậm cập nhật.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (m in remember { syncChoices() }) {

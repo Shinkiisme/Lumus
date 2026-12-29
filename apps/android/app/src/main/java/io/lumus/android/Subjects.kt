@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.layout.height
 import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
@@ -242,9 +243,10 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
                 item(key = "empty") {
                     Empty(
                         if (ui.classroom.email.isNotEmpty() && query.isBlank() && list.subjects.isEmpty())
-                            "Chưa theo dõi lớp nào. Chọn lớp trong Cài đặt → Google Classroom."
+                            "Chưa theo dõi lớp nào. Chọn lớp trong Cài đặt → Google và Portal."
                         else subjectsEmptyText(ui.sites, query.isNotEmpty()),
                     )
+                    if (query.isBlank()) Column(Modifier.padding(horizontal = Edge)) { SignInLines(ui, model) { null } }
                 }
             }
             if (shown.isNotEmpty()) item(key = "subjects") {
@@ -402,26 +404,6 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                 }
             }
         }
-        val actions = buildList<Triple<String, String, () -> Unit>> {
-            for (src in detail?.sources.orEmpty()) {
-                if (src.url.isNotEmpty()) add(Triple(src.label, "open") { openLink(context, src.url) })
-            }
-            if (detail?.canEnd == true) add(
-                Triple(if (current.ended) "Mở lại môn" else "Đánh dấu đã kết thúc", "done") {
-                    if (current.ended) model.setEnded(current) else confirm = true
-                },
-            )
-            if (candidates.isNotEmpty()) add(Triple("Gộp với môn khác", "plus") { sheet = SubjectSheet.MERGE })
-            if (!ui.sample && detail != null && detail.sources.size >= 2) add(Triple("Tách nguồn", "close") { sheet = SubjectSheet.SPLIT })
-        }
-        if (actions.isNotEmpty()) item(key = "actions") {
-            Flat(actions) { (label, name, run) ->
-                GroupRow(
-                    label, onClick = run, titleColor = MaterialTheme.colorScheme.primary,
-                    leading = { Icon(icon(name), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },
-                )
-            }
-        }
         if (detail == null) {
             item(key = "loading") {
                 Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -437,18 +419,6 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
         }
         items(detail.errors, key = { "e-$it" }) {
             Text(it, Modifier.padding(horizontal = Edge, vertical = 4.dp), color = MaterialTheme.colorScheme.error)
-        }
-        if (detail.teachers.isNotEmpty()) {
-            item(key = "t-h") { SubjectSection("Giảng viên") }
-            item(key = "teachers") {
-                Flat(detail.teachers) { t ->
-                    GroupRow(
-                        t.name, t.email,
-                        onClick = t.email?.let { e -> { openLink(context, "mailto:$e") } },
-                        chevron = t.email != null,
-                    )
-                }
-            }
         }
         if (detail.classroomWork.isNotEmpty() || detail.sources.any { it.classroom }) {
             item(key = "cw-h") { SubjectSection("Bài tập Classroom") }
@@ -487,7 +457,7 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                 Flat(docs) { d ->
                     val busy = ui.downloading == (info.id to d.index)
                     Row(
-                        Modifier.fillMaxWidth().rowGround()
+                        Modifier.fillMaxWidth().rowBleed()
                             .clickable(enabled = ui.downloading == null) {
                                 val path = d.path
                                 if (path != null) openFile(context, path, model::notify)
@@ -536,12 +506,47 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                 }
             }
         }
+        if (detail.teachers.isNotEmpty()) {
+            item(key = "t-h") { SubjectSection("Giảng viên") }
+            item(key = "teachers") {
+                Flat(detail.teachers) { t ->
+                    GroupRow(
+                        t.name, t.email,
+                        onClick = t.email?.let { e -> { openLink(context, "mailto:$e") } },
+                        chevron = t.email != null,
+                    )
+                }
+            }
+        }
+        // What is done to the subject itself comes after what is in it; ending it is rare, so last and quiet.
+        val actions = buildList<Triple<String, String, () -> Unit>> {
+            for (src in detail.sources) {
+                if (src.url.isNotEmpty()) add(Triple(src.label, "open") { openLink(context, src.url) })
+            }
+            if (candidates.isNotEmpty()) add(Triple("Gộp với môn khác", "plus") { sheet = SubjectSheet.MERGE })
+            if (!ui.sample && detail.sources.size >= 2) add(Triple("Tách nguồn", "close") { sheet = SubjectSheet.SPLIT })
+        }
+        if (actions.isNotEmpty()) item(key = "actions") {
+            Spacer(Modifier.height(16.dp))
+            Flat(actions) { (label, name, run) ->
+                GroupRow(label, onClick = run, leading = { Icon(icon(name), null, Modifier.size(20.dp)) })
+            }
+        }
+        if (detail.canEnd) item(key = "end") {
+            Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+                Pill(
+                    if (current.ended) "Mở lại môn" else "Đánh dấu đã kết thúc",
+                    { if (current.ended) model.setEnded(current) else confirm = true },
+                    height = 44.dp,
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun SubjectSection(name: String) {
-    Hairline(Modifier.padding(horizontal = Edge).padding(top = 8.dp))
+    Spacer(Modifier.height(8.dp))
     FlatHeading(name)
 }
 

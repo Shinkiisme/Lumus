@@ -16,7 +16,7 @@ The app follows the [simpler interface](../../docs/superpowers/specs/2026-12-28-
 | Selection tint | #E9EFFF | #1D2948 |
 | Overdue and error | #B42328 | #FF9D92 |
 
-Use Be Vietnam Pro at 400, 500 and 600, with tabular numerals. The type scale includes 26sp headings, 17sp medium titles and 16sp body text. Allow wrapping for long titles and larger system text. Keep touch targets at least 48dp and matching descriptions on icon buttons.
+Use Be Vietnam Pro at 400, 500 and 600, with tabular numerals. The type scale includes 26sp headings, 17sp medium titles and 16sp body text. Allow wrapping for long titles and larger system text. Text meets 4.5:1 against its ground in both themes; the third ink is for icons only. Keep touch targets at least 48dp and matching descriptions on icon buttons.
 
 ## Pressing
 
@@ -40,6 +40,8 @@ The five labelled tabs are Hôm nay, Deadline, Lịch, Môn học and Tin trư�
 
 ## Setup and settings
 
-First run offers Xem thử trước, then faculty, programme when needed and Courses sign-in or Để sau. Bật nhắc requests notification permission. Settings groups are Tài khoản, Nhắc nhở, Giao diện and Khác. The last includes optional integrations, Hỏi Lumus, guides, device data and advanced update checks. Some actions are unavailable during sample mode.
+First run offers Xem thử trước, then faculty, programme when needed and Courses sign-in or Để sau. Bật nhắc requests notification permission. Settings fits one screen at the default text size and has no section headings: Courses, Khoa, Google và Portal (a sheet with Classroom, Calendar and Portal), Nhắc nhở và thông báo (one page: on or off, hours before a deadline and an exam, mode, quiet hours, refresh), Nền tối, Cỡ chữ, Đóm, Hỏi Lumus, Hướng dẫn and Góp ý, then a footer with privacy, device data and the version (update checks). Some actions are unavailable during sample mode.
+
+Lists have no lines between rows. Row text sits on the same left edge as the page title. A subject page lists materials, then teachers, then other actions, and ends with a quiet Đánh dấu đã kết thúc pill.
 
 Use short Vietnamese labels. Keep optional access separate from required sign-in. Show the source before applying changes, allow undo where supported and acknowledge failed syncs without discarding the last readable data.

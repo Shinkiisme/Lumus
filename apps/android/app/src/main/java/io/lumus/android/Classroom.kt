@@ -163,19 +163,16 @@ internal fun LazyListScope.classroomSyncItems(
                     data.email,
                     if (data.at == 0L) "Chưa cập nhật" else "Cập nhật ${clockText(data.at)} ngày ${dateText(data.at)}",
                 )
-                Hairline(start = Gutter)
                 GroupRow(
                     "Quản lý lớp",
                     "Đang theo dõi ${data.classes.count { it.follow }} / ${data.classes.size} lớp",
                     onClick = onManageClasses,
                     chevron = true,
                 )
-                Hairline(start = Gutter)
             }
             if (connected && data.missing && !authorizing && !ui.classroomBusy) {
                 GroupRow("Chưa có quyền xem tài liệu và bài đăng của lớp.")
                 GroupRow("Cấp thêm quyền", onClick = onAuthorize)
-                Hairline(start = Gutter)
             }
             if (authorizing || ui.classroomBusy) {
                 GroupRow(if (authorizing) "Đang chờ Google…" else "Đang đồng bộ…")
@@ -189,17 +186,14 @@ internal fun LazyListScope.classroomSyncItems(
             } else {
                 GroupRow("Đồng bộ ngay", onClick = { onClearMessage(); model.refreshClassroom() })
                 if (data.error.isNotEmpty() || ui.classroomError.isNotEmpty()) {
-                    Hairline(start = Gutter)
                     GroupRow("Kết nối lại", onClick = onAuthorize)
                 }
             }
             if (connected && !authorizing) {
-                Hairline(start = Gutter)
                 GroupRow("Ngắt kết nối", onClick = onAskDisconnect)
             }
             val error = message.ifEmpty { ui.classroomError }.ifEmpty { data.error }
             if (error.isNotEmpty()) {
-                Hairline(start = Gutter)
                 GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
             }
         }

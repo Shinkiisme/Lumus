@@ -276,7 +276,7 @@ internal fun ScanReviewScreen(screen: Screen.ScanReview, ui: UiState, model: Lum
         results.filter { it.kind != "requirement" }.forEach { row ->
             val saved = ui.personal.any { it.note == row.quote && it.title == row.title }
             Group {
-                Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(when (row.kind) {
                         "off" -> "Nghỉ học"
                         "makeup" -> "Học bù"
@@ -331,7 +331,7 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
     var busy by remember { mutableStateOf(false) }
     var linked by remember { mutableStateOf<Deadline?>(null) }
     Group {
-        Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Yêu cầu nộp bài", style = MaterialTheme.typography.titleMedium)
             Text(row.quote)
             if (linked != null) Muted("Đã gắn vào ${linked?.title}")

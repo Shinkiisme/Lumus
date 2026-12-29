@@ -222,10 +222,7 @@ fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 /** A [Group] of one row per item, split by hairlines. */
 @Composable
 fun <T> GroupOf(items: List<T>, modifier: Modifier = Modifier, row: @Composable (T) -> Unit) = Group(modifier) {
-    items.forEachIndexed { i, item ->
-        if (i > 0) Hairline(start = Gutter)
-        row(item)
-    }
+    items.forEach { row(it) }
 }
 
 /** A line of a group: a title, an optional muted line, and whatever sits at its end. */
@@ -242,7 +239,7 @@ fun GroupRow(
 ) {
     Row(
         Modifier.fillMaxWidth()
-            .padding(horizontal = Gutter - RowPad).clip(RoundedCornerShape(RowPad))
+            .rowBleed()
             .then(
                 when {
                     switchState != null && onClick != null ->
@@ -301,7 +298,7 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
         label = "choiceInk",
     )
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+        Modifier.fillMaxWidth().rowBleed()
             .background(bg)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -401,7 +398,6 @@ private fun LumusFieldBox(
     }
     val placeholderColor = when {
         lumus.dark -> lumus.ink2.copy(alpha = 0.78f)
-        nested -> lumus.ink2.copy(alpha = 0.88f)
         else -> lumus.ink2
     }
     val compact = singleLine && minLines <= 1
@@ -416,7 +412,7 @@ private fun LumusFieldBox(
                     else -> lumus.ink2
                 },
                 modifier = Modifier
-                    .padding(start = 2.dp, bottom = 6.dp)
+                    .padding(bottom = 6.dp)
                     .clickable(
                         enabled = enabled,
                         interactionSource = remember { MutableInteractionSource() },
@@ -455,7 +451,7 @@ private fun LumusFieldBox(
                 supportingText,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isError) colors.error else lumus.ink2,
-                modifier = Modifier.padding(start = 2.dp, top = 5.dp),
+                modifier = Modifier.padding(top = 5.dp),
             )
         }
     }
@@ -711,7 +707,7 @@ fun Banner(
 ) {
     val colors = MaterialTheme.colorScheme
     Group(Modifier.padding(vertical = 8.dp)) {
-        Row(Modifier.padding(start = Gutter, end = Gutter, top = 14.dp, bottom = if (action == null) 14.dp else 0.dp)) {
+        Row(Modifier.padding(top = 14.dp, bottom = if (action == null) 14.dp else 0.dp)) {
             Icon(
                 icon("alert"), null, Modifier.padding(top = 2.dp, end = 12.dp).size(18.dp),
                 tint = if (error) colors.error else colors.onSurfaceVariant,
@@ -720,7 +716,7 @@ fun Banner(
         }
         if (action != null) {
             androidx.compose.foundation.layout.FlowRow(
-                Modifier.padding(start = 34.dp, end = Gutter, bottom = 6.dp),
+                Modifier.padding(start = 30.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LButton(action, onAction, kind = Kind.Quiet)

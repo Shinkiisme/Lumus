@@ -35,17 +35,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Rows on the page itself, parted by hairlines: no card around them. */
+/** Rows on the page itself: no card around them, no lines between them. */
 @Composable
 fun <T> Flat(items: List<T>, row: @Composable (T) -> Unit) = Column {
-    items.forEachIndexed { i, item ->
-        if (i > 0) Hairline(Modifier.padding(horizontal = Edge))
-        Column(Modifier.flatInset()) { row(item) }
-    }
+    items.forEach { Column(Modifier.flatInset()) { row(it) } }
 }
 
 /** Brings a [GroupRow], made for cards, out to the page margin. */
-fun Modifier.flatInset(): Modifier = padding(horizontal = Edge - Gutter)
+fun Modifier.flatInset(): Modifier = padding(horizontal = Edge)
 
 /** A section's name on a flat page, with at most one way onward. */
 @Composable

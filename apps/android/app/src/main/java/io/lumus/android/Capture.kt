@@ -126,10 +126,10 @@ internal fun ImageInput(screen: Screen.Assistant) {
     }
     val enabled = pending == null && screen.input.value.isBlank()
     if (enabled) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LButton("Chọn ảnh", {
+        Pill("Chọn ảnh", {
             runCatching { picker.launch(arrayOf("image/jpeg", "image/png")) }.onFailure { error = true }
-        }, kind = Kind.Quiet)
-        LButton("Chụp ảnh", {
+        }, height = 44.dp)
+        Pill("Chụp ảnh", {
             runCatching {
                 val dir = File(context.cacheDir, "captures").apply { mkdirs() }
                 val file = File.createTempFile("scan", ".jpg", dir)
@@ -140,7 +140,7 @@ internal fun ImageInput(screen: Screen.Assistant) {
                 cameraPath = null
                 error = true
             }
-        }, kind = Kind.Quiet)
+        }, height = 44.dp)
     }
     when {
         error -> Text("Chưa đọc được ảnh. Hãy chọn PNG hoặc JPEG tối đa 10 MiB, hoặc dán chữ.")

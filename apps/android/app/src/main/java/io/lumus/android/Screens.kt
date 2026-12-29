@@ -231,7 +231,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         Screen.Setup -> "Hồ sơ học tập"
         Screen.Welcome, Screen.Connect -> ""
         is Screen.Reader, is Screen.Article, Screen.Notices, Screen.Settings, is Screen.Subject -> ""
-        Screen.Alerts -> "Cài đặt thông báo"
+        Screen.Alerts -> "Nhắc nhở và thông báo"
         Screen.Accounts -> "Dữ liệu trên máy"
         Screen.Week -> "Lịch"
         Screen.Exams -> "Lịch thi"
@@ -247,7 +247,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     Scaffold(
         topBar = {
             // The tabs and a task's page draw their own headers.
-            if (screen is Screen.Article || screen is Screen.Reader || screen == Screen.Settings || screen == Screen.Notices || screen is Screen.Subject) {
+            if (screen is Screen.Article || screen is Screen.Reader || screen == Screen.Settings || screen == Screen.Notices || screen is Screen.Subject || screen is GuideScreen) {
                 Row(Modifier.statusBarsPadding().page().padding(horizontal = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
                     HeaderAction("left", "Quay lại") { model.goBack() }
                     Spacer(Modifier.weight(1f).height(46.dp).domGap())

@@ -132,10 +132,8 @@ internal fun LazyListScope.googleCalendarSyncItems(
                 },
             )
             if (ui.googleBusy) {
-                Hairline(start = Gutter)
                 GroupRow("Đang đồng bộ…")
             } else if (g.email.isEmpty()) {
-                Hairline(start = Gutter)
                 GroupRow(
                     "Kết nối",
                     onClick = if (g.hasSelection) onAuthorize else null,
@@ -145,21 +143,17 @@ internal fun LazyListScope.googleCalendarSyncItems(
             } else {
                 if (g.hasSelection) {
                     for ((name, cmd) in g.options) {
-                        Hairline(start = Gutter)
                         GroupRow(name, onClick = { model.google(cmd) }, chevron = true)
                     }
-                    Hairline(start = Gutter)
                     GroupRow(
                         if (g.error.isNotEmpty() || ui.googleError.isNotEmpty()) "Kết nối lại" else "Làm mới danh sách lịch",
                         onClick = onAuthorize,
                     )
                 }
-                Hairline(start = Gutter)
                 GroupRow("Ngắt kết nối", "Giữ lịch trên Google và việc riêng trên máy.", onClick = { model.google("disconnect") })
             }
             val error = message.ifEmpty { ui.googleError }.ifEmpty { g.error }
             if (error.isNotEmpty()) {
-                Hairline(start = Gutter)
                 GroupRow(error, titleColor = MaterialTheme.colorScheme.error)
             }
         }
@@ -168,7 +162,6 @@ internal fun LazyListScope.googleCalendarSyncItems(
     item("gcal-kinds") {
         Group {
             choices.forEachIndexed { index, (title, selected, key) ->
-                if (index > 0) Hairline(start = Gutter)
                 GroupRow(
                     title,
                     onClick = if (ui.googleBusy) null else ({ model.google("kind:$key") }),

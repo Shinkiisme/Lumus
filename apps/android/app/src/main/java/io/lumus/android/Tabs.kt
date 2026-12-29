@@ -304,13 +304,12 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                         enter = expandSectionEnter(reduced),
                         exit = shrinkSectionExit(reduced),
                     ) {
-                        ExamEditor(e, model) { editing = null }
+                        Column(Modifier.padding(horizontal = Edge)) { ExamEditor(e, model) { editing = null } }
                     }
                 }
             }
             if (waiting.isNotEmpty()) {
                 item(key = "waiting-h") {
-                    Hairline(Modifier.padding(horizontal = Edge))
                     FlatHeading("Chưa xếp ca")
                 }
                 item(key = "waiting") {
@@ -338,7 +337,6 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             if (book.hidden.isNotEmpty()) {
                 item(key = "hidden-h") {
-                    Hairline(Modifier.padding(horizontal = Edge))
                     Box(Modifier.flatInset()) { GroupRow(
                         "Đã ẩn",
                         "${book.hidden.size} môn",
@@ -380,8 +378,8 @@ private fun ExpandMark(open: Boolean, label: String?) {
 fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
     if (e.fixed != null) {
         Column(Modifier.padding(vertical = 4.dp)) {
-            Muted(e.fixed!!, Modifier.padding(horizontal = Gutter, vertical = 8.dp))
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Muted(e.fixed!!, Modifier.padding(vertical = 8.dp))
+            Row(Modifier.padding(vertical = 4.dp)) {
                 LButton("Ẩn ${e.kind.lowercase()}", { model.chooseExam(e.key, "!"); onDone() }, kind = Kind.Quiet)
             }
         }
@@ -393,30 +391,29 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
     Column(Modifier.padding(vertical = 4.dp)) {
         for ((at, options) in e.options.groupBy { it.at }) {
             Text(
-                dueText(at), Modifier.padding(horizontal = Gutter, vertical = 8.dp),
+                dueText(at), Modifier.padding(vertical = 8.dp),
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
             )
             for (o in options) {
                 Row(
-                    Modifier.fillMaxWidth().clickable { model.chooseExam(e.key, o.value); onDone() }
-                        .heightIn(min = 48.dp).padding(horizontal = Gutter, vertical = 6.dp),
+                    Modifier.fillMaxWidth().rowBleed().clickable { model.chooseExam(e.key, o.value); onDone() }
+                        .heightIn(min = 48.dp).padding(horizontal = RowPad, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(o.details, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     if (o.first) Text("Tự khớp", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Icon(icon("right"), null, Modifier.padding(start = 8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Hairline(start = Gutter)
             }
         }
-        FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!e.separate) LButton("Thi riêng", { model.chooseExam(e.key, "@") }, kind = Kind.Quiet)
             LButton(if (e.mid) "Không thi giữa kỳ" else "Không thi cuối kỳ", { model.chooseExam(e.key, "!"); onDone() }, kind = Kind.Quiet)
             if (e.chosen) LButton(if (e.automatic) "Về ca tự khớp" else "Bỏ lựa chọn", { model.resetExam(e.key); onDone() }, kind = Kind.Quiet)
         }
         if (e.separate) {
             Row(
-                Modifier.padding(start = Gutter, end = Gutter, bottom = 12.dp),
+                Modifier.padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -436,7 +433,7 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
             if (invalid) {
                 Text(
                     "Nhập giờ và ngày hợp lệ, ví dụ 09:55 20/12/2026.",
-                    Modifier.padding(start = Gutter, end = Gutter, bottom = 12.dp),
+                    Modifier.padding(bottom = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

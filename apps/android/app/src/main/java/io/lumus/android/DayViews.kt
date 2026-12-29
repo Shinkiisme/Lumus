@@ -75,14 +75,6 @@ fun GutterRow(
     }
 }
 
-/** A hairline over the content column only, leaving the gutter clear. */
-@Composable
-fun ContentHairline() {
-    val scale = LocalDensity.current.fontScale
-    val start = if (scale >= 1.5f) Edge else Edge + 46.dp * scale.coerceAtLeast(1f) + GutterGap
-    Hairline(Modifier.padding(start = start, end = Edge))
-}
-
 @Composable
 fun GutterTime(text: String, color: androidx.compose.ui.graphics.Color) = Text(
     text,

@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +70,26 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
             Spacer(Modifier.weight(1f).height(46.dp).domGap())
             HeaderAction("clock", "Cài đặt nhắc hạn") { model.go(Screen.Alerts) }
         }
+        // On a low screen the buttons scroll with the text instead of holding half of it.
+        val low = LocalConfiguration.current.screenHeightDp < 480
+        @Composable fun actions(inset: Modifier) {
+            val submit = canSubmit(d.site, d.quiz)
+            val link = hasDirectLink(d.page) || sampleLab
+            if (submit || link) Column(
+                inset.padding(top = 8.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (submit) Pill(
+                    "Nộp bài",
+                    { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else model.openSubmit(d) },
+                    Modifier.fillMaxWidth(), primary = true,
+                )
+                if (link) Pill(
+                    if (d.site == CLASSROOM) "Mở trên Classroom" else "Mở trên Courses",
+                    { if (sampleLab) model.notify("Đây là bài mẫu.") else openLink(context, d.page) }, Modifier.fillMaxWidth(), primary = !submit,
+                )
+            }
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).page().padding(horizontal = Edge).padding(top = 14.dp, bottom = 16.dp)) {
             CourseBlock(course, BlockKind.Normal, 22.dp, Hatch(0.55f, 0.7f), Modifier.fillMaxWidth()) {
                 Column(Modifier.heightIn(min = 206.dp).padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 18.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -111,23 +132,9 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
             if (d.links.isNotEmpty()) Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (link in d.links) FileRow(link.name, Uri.parse(link.url).host) { openLink(context, link.url) }
             }
+            if (low) actions(Modifier)
         }
-        val submit = canSubmit(d.site, d.quiz)
-        val link = hasDirectLink(d.page) || sampleLab
-        if (submit || link) Column(
-            Modifier.page().padding(horizontal = Edge).padding(top = 8.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (submit) Pill(
-                "Nộp bài",
-                { if (model.sampling) model.notify("Đang xem dữ liệu mẫu, không nộp bài thật.") else model.openSubmit(d) },
-                Modifier.fillMaxWidth(), primary = true,
-            )
-            if (link) Pill(
-                if (d.site == CLASSROOM) "Mở trên Classroom" else "Mở trên Courses",
-                { if (sampleLab) model.notify("Đây là bài mẫu.") else openLink(context, d.page) }, Modifier.fillMaxWidth(), primary = !submit,
-            )
-        }
+        if (!low) actions(Modifier.page().padding(horizontal = Edge))
     }
 }
 

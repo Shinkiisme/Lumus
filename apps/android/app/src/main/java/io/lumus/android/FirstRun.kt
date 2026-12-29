@@ -112,8 +112,7 @@ fun WelcomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 FirstTitle("Hôm nay học gì?\nTối nay nộp gì?", 33f)
                 Text(if (faculty != null) "Bạn học chương trình nào?" else "Bạn học khoa nào?",
                     Modifier.padding(top = 22.dp, bottom = 2.dp), style = lumusStyle(18f, 1.4f, -.02f, FontWeight.SemiBold))
-                @Composable fun option(name: String, first: Boolean, select: () -> Unit) {
-                    if (!first) Hairline()
+                @Composable fun option(name: String, select: () -> Unit) {
                     Row(Modifier.fillMaxWidth().rowBleed().clickable(role = Role.Button, onClick = select).heightIn(min = 54.dp)
                         .padding(horizontal = RowPad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), style = lumusStyle(16.5f, 1.4f, -.015f, FontWeight.Medium))
@@ -121,15 +120,15 @@ fun WelcomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     }
                 }
                 if (faculty == null) {
-                    ui.faculties.forEachIndexed { index, f ->
-                        option(f.name, index == 0) {
+                    ui.faculties.forEach { f ->
+                        option(f.name) {
                             if (programsToAsk(f, ui.faculties).isEmpty()) model.saveChoice(f.key, null, programsOf(f).singleOrNull()?.key, firstRun = true)
                             else picked = f.key
                         }
                     }
                 } else {
-                    programsToAsk(faculty, ui.faculties).forEachIndexed { index, p ->
-                        option(p.name, index == 0) { model.saveChoice(faculty.key, null, p.key, firstRun = true) }
+                    programsToAsk(faculty, ui.faculties).forEach { p ->
+                        option(p.name) { model.saveChoice(faculty.key, null, p.key, firstRun = true) }
                     }
                 }
             }

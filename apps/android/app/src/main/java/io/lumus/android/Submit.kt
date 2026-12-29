@@ -508,7 +508,7 @@ private fun CoursesWebLoginDialog(siteKey: String, info: SubmitInfo, onDone: () 
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 if (blockedNav) {
-                    Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "Đã chặn chuyển hướng tới trang ngoài danh sách đăng nhập Courses được phép.",
                             color = MaterialTheme.colorScheme.error,
@@ -527,7 +527,7 @@ private fun CoursesWebLoginDialog(siteKey: String, info: SubmitInfo, onDone: () 
                     }
                 }
                 probeError?.let { msg ->
-                    Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(msg, color = MaterialTheme.colorScheme.error)
                         LButton(
                             "Thử kiểm tra lại",
@@ -538,7 +538,7 @@ private fun CoursesWebLoginDialog(siteKey: String, info: SubmitInfo, onDone: () 
                     }
                 }
                 if (wrongAccount) {
-                    Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "Phiên web đang đăng nhập tài khoản khác với tài khoản trong Lumus. Hãy đăng xuất và đăng nhập đúng tài khoản.",
                             color = MaterialTheme.colorScheme.error,
@@ -699,10 +699,9 @@ private fun ComposeStep(
     if (info.files.isNotEmpty() || picked.isNotEmpty()) {
         Group {
             info.files.forEachIndexed { i, name ->
-                if (i > 0) Hairline(start = Gutter)
                 val gone = name in removed
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Gutter, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -716,9 +715,8 @@ private fun ComposeStep(
                 }
             }
             picked.forEachIndexed { i, p ->
-                if (i > 0 || info.files.isNotEmpty()) Hairline(start = Gutter)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Gutter, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("${p.name} (mới)", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -753,15 +751,13 @@ private fun FitNhomPicker(
             FitNhomChoice.SOLO to "Em làm một mình",
             FitNhomChoice.GROUP to "Bài nhóm",
         ).forEachIndexed { idx, (choice, label) ->
-            if (idx > 0) Hairline(start = Gutter)
             val selected = kind == choice
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(RowPad))
-                    .selectable(selected = selected, enabled = !busy, role = Role.RadioButton) { onKind(choice) }
-                    .padding(horizontal = Gutter),
+                    .selectable(selected = selected, enabled = !busy, role = Role.RadioButton) { onKind(choice) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = selected, onClick = null, enabled = !busy)
@@ -776,9 +772,8 @@ private fun FitNhomPicker(
         } else {
             Group {
                 chosen.forEachIndexed { i, m ->
-                    if (i > 0) Hairline(start = Gutter)
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Gutter, end = 4.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(m.label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -825,7 +820,6 @@ private fun FitNhomPicker(
                     ) {
                         LazyColumn(Modifier.fillMaxWidth(), state) {
                             itemsIndexed(filtered, key = { _, m -> m.id.toLong() }) { i, m ->
-                                if (i > 0) Hairline(start = Gutter)
                                 Confirm(m.label, m.id in members, enabled = !busy) { onToggle(m.id) }
                             }
                         }
@@ -859,7 +853,7 @@ private fun ReviewStep(
         val normNew = if (s.fitnhomKind == FitNhomChoice.GROUP) s.fitnhomMembers.distinct().sorted() else emptyList()
         val changed = s.fitnhomKind != fit.selectedKind || normNew != fit.selectedMembers.distinct().sorted()
         Group {
-            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Thành viên nhóm", style = MaterialTheme.typography.labelLarge)
                 if (changed && fit.selectedKind != null) {
                     Text(
@@ -874,7 +868,7 @@ private fun ReviewStep(
     val kept = info.files.filter { it !in s.removed }
     if (kept.isNotEmpty() || s.added.isNotEmpty() || s.removed.isNotEmpty()) {
         Group {
-            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 kept.forEach { Text("Giữ: $it") }
                 s.added.forEachIndexed { i, p -> Text("Thêm: ${p.name}" + sizes.getOrNull(i)?.let { " (${mib(it.toLong())})" }.orEmpty()) }
                 s.removed.forEach { Text("Bỏ: $it", color = MaterialTheme.colorScheme.error) }
@@ -884,7 +878,7 @@ private fun ReviewStep(
     val oldText = info.text
     if (oldText != null && oldText != s.text || s.text.isNotEmpty()) {
         Group {
-            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (oldText != null && oldText != s.text) {
                     Text("Nội dung cũ (sẽ thay thế)", color = MaterialTheme.colorScheme.error)
                     Muted(oldText)

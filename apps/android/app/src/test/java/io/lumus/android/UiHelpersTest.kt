@@ -7,7 +7,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uniffi.lumus_core.DownloadedSubject
 import uniffi.lumus_core.FacultyInfo
 import uniffi.lumus_core.MajorInfo
 import uniffi.lumus_core.ProgramInfo
@@ -69,18 +68,11 @@ class UiHelpersTest {
     }
 
     @Test
-    fun formatBytesAndAccountsSummaryReflectDownloadedSubjects() {
+    fun formatBytesUsesBinaryUnits() {
         assertEquals("0 byte", formatBytes(0uL))
         assertEquals("512 byte", formatBytes(512uL))
         assertEquals("1.5 KiB", formatBytes(1536uL))
         assertEquals("2.5 MiB", formatBytes(2_621_440uL))
-
-        assertEquals("Đăng xuất và xoá dữ liệu trên máy", accountsSummary(emptyList()))
-        val rows = listOf(
-            DownloadedSubject("hcmus/1/10", "Hệ điều hành", "HCMUS", 1_048_576uL, "1.0 MiB"),
-            DownloadedSubject("fit/1/20", "Cơ sở dữ liệu", "FIT", 1_572_864uL, "1.5 MiB"),
-        )
-        assertEquals("2 môn đã tải · 2.5 MiB", accountsSummary(rows))
     }
 }
 
@@ -104,5 +96,21 @@ class NewsListTest {
     fun `inline numbered items get their own paragraph`() {
         org.junit.Assert.assertEquals("Gồm:\n\n1. Đơn.\n\n2) Bảng điểm", readableBody("Gồm: 1. Đơn. 2) Bảng điểm"))
         org.junit.Assert.assertEquals("a\n\nb", readableBody("a\n\n\nb"))
+    }
+}
+
+class PickAheadTest {
+    private val need = listOf("Enabled", "Exams", "DueExam")
+
+    @org.junit.Test
+    fun `picking an hour turns its type on and keeps the hour`() {
+        val (flags, hours) = pickAhead(listOf("Enabled"), listOf(24L), need, 24L)
+        org.junit.Assert.assertEquals(need, flags)
+        org.junit.Assert.assertEquals(listOf(24L), hours)
+    }
+
+    @org.junit.Test
+    fun `picking again removes it`() {
+        org.junit.Assert.assertEquals(emptyList<Long>(), pickAhead(need, listOf(24L), need, 24L).second)
     }
 }

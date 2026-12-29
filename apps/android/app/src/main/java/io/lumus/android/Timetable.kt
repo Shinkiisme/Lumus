@@ -309,7 +309,6 @@ private fun LazyListScope.dayAgendaItems(
 ) {
     val lessons = rows.mapNotNull { it.lesson }
     itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, event ->
-        if (i > 0 && event.lesson == null && rows[i - 1].lesson == null) ContentHairline()
         event.google?.let { ev -> EventRow(ev, if (ev.start.length == 10) "Cả ngày" else ev.start.substring(11, 16), model) }
         event.lesson?.let { LessonEntry(it, now, ui.twoCampuses, lessons, palette) { openLesson(event) } }
         event.deadline?.let { d ->
@@ -361,7 +360,7 @@ private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?
     ChoiceSheet(title, dismiss) {
         item("details") {
             Column(
-                Modifier.padding(horizontal = Gutter, vertical = 12.dp),
+                Modifier.padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val end = lesson?.end ?: (event.at + 3600)

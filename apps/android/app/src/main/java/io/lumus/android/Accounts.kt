@@ -25,23 +25,6 @@ internal fun formatBytes(bytes: ULong): String = when {
     else -> "$bytes byte"
 }
 
-internal fun accountsSummary(rows: List<DownloadedSubject>): String =
-    if (rows.isEmpty()) "Đăng xuất và xoá dữ liệu trên máy"
-    else "${rows.size} môn đã tải · ${formatBytes(rows.sumOf { it.bytes })}"
-
-@Composable
-fun AccountsEntryRow(model: LumusModel) {
-    var rows by remember { mutableStateOf<List<DownloadedSubject>>(emptyList()) }
-    LaunchedEffect(Unit) { rows = withContext(Dispatchers.IO) { downloadedSubjects() } }
-    GroupRow(
-        "Dữ liệu trên máy",
-        accountsSummary(rows),
-        onClick = { model.go(Screen.Accounts) },
-        leading = { Icon(icon("user"), null) },
-        chevron = true,
-    )
-}
-
 /** Settings → "Dữ liệu trên máy", matching the desktop's accounts page. */
 @Composable
 fun AccountsScreen(modifier: Modifier, model: LumusModel) {
@@ -86,7 +69,6 @@ fun AccountsScreen(modifier: Modifier, model: LumusModel) {
                 "Đăng xuất tất cả", "Giữ tài liệu, việc cá nhân và tin đã lưu.",
                 onClick = { ask = Ask.All }.takeUnless { busy }, leading = { Icon(icon("user"), null) }, chevron = true,
             )
-            Hairline(start = Gutter)
             GroupRow(
                 "Đăng xuất và xoá dữ liệu trên máy", "Xoá cả tài liệu, việc cá nhân và tin đã lưu. Giữ lại ứng dụng.",
                 onClick = { ask = Ask.Wipe }.takeUnless { busy }, leading = { Icon(icon("trash"), null, tint = MaterialTheme.colorScheme.error) },
@@ -94,6 +76,10 @@ fun AccountsScreen(modifier: Modifier, model: LumusModel) {
             )
         }
         error?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
+        GroupRow(
+            "Thử dữ liệu mẫu", "Dữ liệu giả, không đăng nhập",
+            onClick = model::startSample, leading = { Icon(icon("eye"), null) }, chevron = true,
+        )
     }
 
     val current = ask ?: return
