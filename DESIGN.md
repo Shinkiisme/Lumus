@@ -57,10 +57,10 @@ Use blue for actions, selected items and the time line. Courses carry their own 
 - Give the week its own wide window with one soft shadow. Show the Android week on phones. The capture can be opened at full size. Keep the other app screens available under the week.
 - In Một ngày cùng Đóm, drag the marker or use the arrow keys from 07:00 to 23:00. Use a native range control and allow vertical touch scrolling. Follow Hôm nay for the countdown, current class, changed room, last class, next morning and completed work. At 18:00 the section takes the app’s dark palette. Đóm closes its eyes at 22:00. These are sample times for the site.
 - Place the actual Tài liệu mới message beside the tall Android course. Preserve the filename, source labels and Mở môn học action at reading size. A separate forum excerpt offers Thêm hạn and Bỏ qua. Only the first choice adds a row to the example. Either choice can be undone.
-- Lumus đọc giúp bạn shows four real moments without a card grid: a changed room beside a lesson to confirm, a typed notice beside its Quét result, then the check before handing in across the page. Say once that this reading runs on the student’s own machine.
-- Tin trường sits on a soft grey band: the opened post and the reminder it becomes, the second one set lower.
+- Lumus đọc giúp bạn puts the sentence from the post above what it did: a changed room with Hoàn tác, a make-up lesson that waits for Thêm vào lịch, a typed notice beside its Quét result, and a live review panel where adding the missing PDF changes the check line. Say once that this reading runs on the student’s own machine.
+- Tin trường sits on a soft grey band as one live card: a short list beside the open post, where Nhắc tôi adds a reminder row.
 - Hỏi Lumus is one narrow column of answers the app really gave. The follow-up appears after the first news question. Without JavaScript all three answers are shown.
-- Let visitors start the film or jump to a chapter. Keep its 16:9 area reserved, with native playback controls and a Vietnamese caption track. Avoid autoplay. On phones the chapters sit below the film.
+- Let visitors start the film or jump to a chapter. Keep its 16:9 area reserved, with native playback controls and a Vietnamese caption track. Avoid autoplay. Chapter times have their own column so wrapped titles align. On phones the chapters sit below the film.
 - End with a short privacy explanation, questions, installation instructions and Đóm asleep on the same line. Put warnings beside the relevant download. A visitor on iPhone can go straight to the instructions for Google Calendar.
 
 ## Reading and maintenance
