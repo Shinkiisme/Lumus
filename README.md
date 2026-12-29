@@ -67,11 +67,19 @@ Trong **Google Classroom**, quyền đọc tài liệu và bài đăng là tuỳ
 
 Chọn **Nhắc tôi** trong một tin trường, kiểm tra ngày giờ rồi chọn **Thêm việc**. Với hạn đọc từ bài đăng trong thông báo, xem đoạn trích rồi chọn **Thêm hạn**. Lumus chỉ gợi ý. Bạn quyết định có lưu hay không.
 
+![Tin trường với bài đăng ký học phần đang mở và nút Nhắc tôi](docs/news.png)
+
 Trên máy tính, bấm **/**, nhập “Mai học gì?” rồi chọn **Hỏi Lumus**. Trên Android, mở **Cài đặt → Hỏi Lumus**. Dùng **Quét** để đọc ảnh hoặc văn bản trên máy. Luôn kiểm tra ngày giờ với tin gốc.
 
 | Hạn chờ bạn xác nhận | Hỏi phòng học ngày mai |
 | --- | --- |
 | ![Gợi ý hạn 21 giờ và hai lựa chọn Thêm hạn hoặc Bỏ qua](docs/suggestion.png) | ![Câu trả lời kèm giờ và phòng B11](docs/chat.png) |
+
+Trước khi nộp, **Kiểm tra bài nộp** so tên tệp bạn chọn với yêu cầu trong đề và nói chỗ còn thiếu. Bạn vẫn là người quyết định gửi.
+
+| Quét một thông báo | Kiểm tra trước khi nộp |
+| --- | --- |
+| ![Kết quả quét ghi việc cần làm lúc 11 giờ ngày 6 tháng 1](docs/scan-result.png) | ![Xem lại bài nộp, còn thiếu báo cáo PDF](docs/submit-check.png) |
 
 ## Quyền riêng tư và dữ liệu
 

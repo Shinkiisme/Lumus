@@ -42,7 +42,13 @@ Mở **Cài đặt → Hỏi Lumus**. Nhắn tiếp ngay trong ô nhập hoặc 
 
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 
-Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Bạn cũng có thể chia sẻ ảnh từ ứng dụng khác sang Lumus.
+Chọn **Quét** ở đầu cuộc trò chuyện, chọn ảnh, chụp ảnh hoặc dán văn bản. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Bạn cũng có thể chia sẻ ảnh từ ứng dụng khác sang Lumus.
+
+Trong **Tin trường**, mở bài rồi chạm **Nhắc tôi** để xem hạn đọc được trước khi lưu. Khi nộp bài, **Kiểm tra bài nộp** so tệp bạn chọn với yêu cầu trong đề.
+
+| Tin trường | Quét | Kiểm tra bài nộp |
+| --- | --- | --- |
+| ![Bài đăng ký học phần với nút Nhắc tôi](../../docs/android-news-open.png) | ![Kết quả quét có ngày và giờ](../../docs/android-scan-result.png) | ![Còn thiếu báo cáo PDF](../../docs/android-submit-check.png) |
 
 ## Google Classroom
 
