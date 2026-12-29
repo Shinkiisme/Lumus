@@ -372,7 +372,7 @@ struct App {
     search_open: bool,
     lesson_open: Option<String>,
     detail_menu: bool,
-    picked: Option<Option<(Site, u64)>>,
+    picked: Option<(Site, u64)>,
     filter_open: bool,
     change_open: Option<String>,
     group: Group,
@@ -2498,8 +2498,16 @@ impl App {
                 // Iced reports sizes in the previous viewport's logical units.
                 let width = size.width * self.display_scale;
                 let height = size.height * self.display_scale;
+                let before = self.display_scale;
                 self.display_scale = self.text_scale.fit(width, height);
                 crate::icons::set_scale(self.screen_scale * self.display_scale);
+                // Another resize already on its way is still in the old units: ask again once
+                // the new scale is in place.
+                let again = if self.display_scale == before {
+                    Task::none()
+                } else {
+                    window::latest().and_then(window::size).map(Msg::Resize)
+                };
                 let size = Size::new(width / self.display_scale, height / self.display_scale);
                 let width_changed = (size.width - self.width).abs() > 1.0;
                 self.reveal = None;
@@ -2510,7 +2518,7 @@ impl App {
                 if width_changed {
                     self.news.clear_layout_cache();
                 }
-                return Task::batch([self.check_page(), self.start_news()]);
+                return Task::batch([again, self.check_page(), self.start_news()]);
             }
             Msg::Scroll(cursor, above, remaining) => {
                 self.above = above.max(0.);
@@ -2710,7 +2718,7 @@ impl App {
             }
             Msg::Select(key) => {
                 self.detail_menu = false;
-                self.picked = Some(key);
+                self.picked = key;
                 return Task::batch([
                     self.check_page(),
                     widget::operation::snap_to("side", widget::operation::RelativeOffset::START),
@@ -2958,15 +2966,6 @@ impl App {
             }
             Msg::Escape if self.filter_open => {
                 self.filter_open = false;
-                return Task::none();
-            }
-            Msg::Escape
-                if self.query.is_empty()
-                    && !self.search_open
-                    && self.split()
-                    && self.selected_key().is_some() =>
-            {
-                self.picked = Some(None);
                 return Task::none();
             }
             Msg::Escape => {
@@ -3334,6 +3333,15 @@ impl App {
                 .spacing(8)
                 .into();
             }
+        }
+        // Selectable text is missing from a screenshot when the view was laid out after the last
+        // frame, so pictures use plain text.
+        #[cfg(debug_assertions)]
+        if self.shots.is_some() {
+            return text(self.copy.1.text().trim_end().to_owned())
+                .size(16)
+                .color(p.ink)
+                .into();
         }
         text_editor(&self.copy.1)
             .on_action(Msg::CopyText)

@@ -63,7 +63,7 @@
     </div>
     <div class="app" id="app" data-view="home">
       <div class="desk-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/win-today-dark.webp"><img src="/assets/app/win-today.webp" width="1920" height="1050" alt="Màn Hôm nay của Lumus: Kỹ năng mềm ở E202 còn 20 phút, Cơ sở dữ liệu ở C23, hai bài cần nộp hôm nay" fetchpriority="high"></picture></div>
-      <div class="phone-view"><img src="/assets/app/android-today.webp" width="1080" height="2424" alt="Màn Hôm nay của Lumus trên Android"></div>
+      <div class="phone-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp"><img src="/assets/app/android-today.webp" width="824" height="1849" alt="Màn Hôm nay của Lumus trên Android"></picture></div>
       <div class="spots" role="group" aria-label="Bấm để xem từng màn hình" hidden>
         <button type="button" class="tab" data-view="home" aria-pressed="true" aria-label="Hôm nay"></button>
         <button type="button" class="tab" data-view="deadline" aria-pressed="false" aria-label="Deadline"></button>
@@ -159,9 +159,9 @@
       <p><a class="button" href="https://github.com/Shinkiisme/Lumus/releases/download/android-v0.10.0/lumus-android-0.10.0-arm64-v8a.apk"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Tải cho Android</a></p>
     </div>
     <div class="phones">
-      <img loading="lazy" src="/assets/app/android-today.webp" width="1080" height="2424" alt="Hôm nay trên Android: Kỹ năng mềm ở E202 còn 20 phút">
-      <img loading="lazy" src="/assets/app/android-week.webp" width="1080" height="2424" alt="Lịch tuần trên Android với các buổi học trong ngày">
-      <img loading="lazy" src="/assets/app/android-deadline.webp" width="1080" height="2424" alt="Deadline trên Android, bài gần nhất nằm trên cùng">
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp"><img loading="lazy" src="/assets/app/android-today.webp" width="824" height="1849" alt="Hôm nay trên Android: Kỹ năng mềm ở E202 còn 20 phút"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-week-dark.webp"><img loading="lazy" src="/assets/app/android-week.webp" width="824" height="1849" alt="Lịch tuần trên Android với các buổi học trong ngày"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-deadline-dark.webp"><img loading="lazy" src="/assets/app/android-deadline.webp" width="824" height="1849" alt="Deadline trên Android, bài gần nhất nằm trên cùng"></picture>
     </div>
   </section>
 
@@ -262,21 +262,21 @@
       <details name="install">
         <summary>Lấy lịch học từ đâu?</summary>
         <div class="topic">
-          <p>Đăng nhập Courses để xem môn học và bài tập. Để lấy thời khoá biểu, trên máy tính mở <b>Cài đặt → Đồng bộ → Thêm nguồn → Portal HCMUS</b>. Trên Android, vào <b>Cài đặt → Khác → Portal</b>. Chọn học kỳ và đăng nhập trên trang của trường. Đầu học kỳ sau, lấy lại lịch mới.</p>
+          <p>Đăng nhập Courses để xem môn học và bài tập. Để lấy thời khoá biểu, trên máy tính mở <b>Cài đặt → Đồng bộ → Thêm nguồn → Portal HCMUS</b>. Trên Android, vào <b>Cài đặt → Google và Portal</b>. Chọn học kỳ và đăng nhập trên trang của trường. Đầu học kỳ sau, lấy lại lịch mới.</p>
           <p>Khi có tin nghỉ, đổi phòng hay học bù, mở buổi học để xem nguồn. Bạn có thể hoàn tác thay đổi đã áp dụng. Nếu thấy <b>Cần bạn xác nhận</b>, chọn <b>Thêm vào lịch</b> hoặc <b>Bỏ qua</b>.</p>
         </div>
       </details>
       <details name="install">
         <summary>Vì sao chưa bấm được Kết nối Google Calendar?</summary>
         <div class="topic">
-          <p>Mở <b>Cài đặt → Đồng bộ → Thêm nguồn → Google Calendar</b> trên máy tính hoặc <b>Cài đặt → Khác → Google Calendar</b> trên Android. Chọn ít nhất một mục trong Lịch học, Lịch thi, Hạn nộp và Việc riêng. Trên máy tính, mục đã chọn có nền xanh và dấu tích. Trên Android, chạm <b>Mục đồng bộ</b> để bật từng công tắc.</p>
+          <p>Mở <b>Cài đặt → Đồng bộ → Thêm nguồn → Google Calendar</b> trên máy tính hoặc <b>Cài đặt → Google và Portal → Google Calendar</b> trên Android. Chọn ít nhất một mục trong Lịch học, Lịch thi, Hạn nộp và Việc riêng. Trên máy tính, mục đã chọn có nền xanh và dấu tích. Trên Android, chạm <b>Mục đồng bộ</b> để bật từng công tắc.</p>
           <p>Bấm <b>Kết nối</b> và chọn cùng tài khoản Google, cùng lịch Lumus trên cả hai thiết bị. Bật <b>Việc riêng</b> để đồng bộ hai chiều với lịch Lumus. Bài Classroom không xuất sang Google Calendar.</p>
         </div>
       </details>
       <details name="install">
         <summary>Cập nhật có mất dữ liệu không?</summary>
         <div class="topic">
-          <p>Cài đè sẽ giữ dữ liệu và đăng nhập. Khi bánh răng có chấm xanh trên máy tính, mở <b>Cài đặt → Cập nhật</b> và chọn <b>Cập nhật</b>. Bạn vẫn có thể chọn <b>Kiểm tra ngay</b> nếu đã tắt kiểm tra tự động. Trên Android, chọn <b>Cài đặt → Cập nhật ngay</b> hoặc kiểm tra thủ công trong <b>Nâng cao</b>.</p>
+          <p>Cài đè sẽ giữ dữ liệu và đăng nhập. Khi bánh răng có chấm xanh trên máy tính, mở <b>Cài đặt → Cập nhật</b> và chọn <b>Cập nhật</b>. Bạn vẫn có thể chọn <b>Kiểm tra ngay</b> nếu đã tắt kiểm tra tự động. Trên Android, chọn <b>Cài đặt → Cập nhật ngay</b>. Muốn kiểm tra thủ công, chạm số phiên bản ở cuối trang <b>Cài đặt</b>.</p>
           <p>Trên Mac, hãy đặt <code>Lumus.app</code> trong <code>/Applications</code> hoặc <code>~/Applications</code> và bảo đảm bạn có quyền ghi vào thư mục đó. Không bấm <b>Gỡ Lumus</b> khi cập nhật.</p>
           <p>Nếu chỉ thấy <b>Mở trang tải</b>, bạn vẫn có thể cài đè thủ công. Trên Windows, chạy lại <code>Lumus-Setup.exe</code>. Trên macOS hoặc Linux không có Flatpak, chạy lại lệnh trong phần Tải Lumus. Nếu dùng Flatpak, cập nhật bằng trình quản lý phần mềm hoặc <a href="#os-linux">chuyển từ tệp cũ sang kho Lumus</a>. Trên Android, tải tệp APK mới rồi cài đè.</p>
         </div>

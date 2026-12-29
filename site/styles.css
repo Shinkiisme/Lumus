@@ -272,7 +272,8 @@ code{font-family:ui-monospace,monospace;font-size:.92em;overflow-wrap:anywhere}
   .caption{display:block;margin-top:24px;text-align:center}
   .caption .try{display:none}
   .phones{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-20px;padding:0 20px 24px;scrollbar-width:none}
-  .phones img{width:250px;flex:none;scroll-snap-align:center;border-radius:26px}
+  .phones picture{flex:none;scroll-snap-align:center}
+  .phones img{width:250px;border-radius:26px}
   .player{margin-inline:-20px}
   .player video{border-radius:0;border-inline:0}
   .player>button{left:20px;bottom:16px}

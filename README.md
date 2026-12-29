@@ -26,7 +26,7 @@ Xem [hướng dẫn cài trên máy tính](apps/desktop/README.md#cài-đặt) h
 Năm phút đầu, bạn có thể thử ngay với **Xem thử trước** hoặc kết nối tài khoản của mình.
 
 1. Chọn khoa và chương trình nếu được hỏi. Chọn **Đăng nhập Courses** hoặc **Để sau**. Khi cần thêm trang, mở **Cài đặt → Courses**. Lumus hỗ trợ [FIT](https://courses.fit.hcmus.edu.vn), [HCMUS](https://courses.hcmus.edu.vn) và [CTĐA](https://courses.ctda.hcmus.edu.vn).
-2. Lấy thời khoá biểu từ **Portal** mỗi học kỳ. Trên máy tính, vào **Cài đặt → Đồng bộ → Thêm nguồn**. Trên Android, kéo xuống mục **Khác** trong **Cài đặt**. Đăng nhập trên trang trường và tự giải CAPTCHA nếu có.
+2. Lấy thời khoá biểu từ **Portal** mỗi học kỳ. Trên máy tính, vào **Cài đặt → Đồng bộ → Thêm nguồn**. Trên Android, vào **Cài đặt → Google và Portal**. Đăng nhập trên trang trường và tự giải CAPTCHA nếu có.
 3. Mở **Hôm nay** để kiểm tra phòng và giờ học. Chọn **Bật nhắc** nếu muốn nhận thông báo trước hạn. Bạn có thể đổi mốc nhắc và giờ yên lặng trong **Cài đặt**.
 
 ## Từ giờ học đến giờ nộp bài
@@ -95,7 +95,7 @@ Xem [chính sách quyền riêng tư](https://lumus-app.vercel.app/privacy) và 
 
 **Dùng iPhone được không?** Chưa có ứng dụng iPhone. Trên máy tính, kết nối [Google Calendar](apps/desktop/README.md#google-calendar), bật nhóm cần xem rồi mở lịch Lumus trên iPhone bằng cùng tài khoản. Máy tính cần bật và có mạng để đồng bộ thay đổi. Bài Classroom không xuất sang Calendar.
 
-**Cập nhật thế nào?** Cài đè để giữ dữ liệu. Trên máy tính, mở **Cài đặt → Cập nhật**. Trên Android, chọn **Cập nhật ngay** khi có bản mới hoặc vào **Cài đặt → Nâng cao** để kiểm tra.
+**Cập nhật thế nào?** Cài đè để giữ dữ liệu. Trên máy tính, mở **Cài đặt → Cập nhật**. Trên Android, chọn **Cập nhật ngay** khi có bản mới hoặc chạm số phiên bản ở cuối trang **Cài đặt** để kiểm tra.
 
 **Muốn gỡ Lumus?** Xem cách [gỡ trên máy tính](apps/desktop/README.md#gỡ-cài-đặt) hoặc [xoá dữ liệu Android](apps/android/README.md#xoá-dữ-liệu). Bài đã gửi cho trường và lịch trên Google vẫn còn.
 

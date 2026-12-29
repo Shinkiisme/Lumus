@@ -45,6 +45,24 @@ pub(super) fn plan<'a>(items: impl Iterator<Item = &'a Item>, now: NaiveDateTime
     plan
 }
 
+// What fits on three lines broken between words: a longer name would push the room out of its block.
+fn three_lines(s: &str, per_line: usize) -> String {
+    let (mut lines, mut used, mut kept) = (1, 0, 0);
+    for word in s.split_inclusive(' ') {
+        let n = word.trim_end().chars().count();
+        if used > 0 && used + n > per_line {
+            lines += 1;
+            used = 0;
+        }
+        if lines > 3 {
+            return format!("{}…", s[..kept].trim_end());
+        }
+        used += word.chars().count();
+        kept += word.len();
+    }
+    s.to_owned()
+}
+
 // Cuts long text at a word and marks the cut.
 pub(super) fn shorten(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
@@ -302,7 +320,8 @@ impl App {
         let room_width = width - 2. * x + 6.;
         let top = column![
             sized(
-                shorten(&title, chars(room_width, 17.5) * 3),
+                // Bold type, and a column that wraps early: a little less than the estimate.
+                three_lines(&title, chars(room_width - 8., 17.5)),
                 17.5,
                 paint.text
             )
@@ -557,7 +576,8 @@ impl App {
                 .map(|e| container(e).padding(padding::top(16))),
         );
         if self.narrow() {
-            column![words, space().height(16), coming]
+            // Room for Đóm, who stands on the line and would cover the words.
+            column![words, space().height(44), coming]
                 .padding([0, 12])
                 .into()
         } else {
@@ -1497,6 +1517,16 @@ mod tests {
         let (words, progress) = countdown(start, end, at(14, 10));
         assert_eq!(words, "Còn 1 giờ 20 phút");
         assert!((progress - 70. / 150.).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_long_name_stops_after_three_lines() {
+        assert_eq!(three_lines("Kỹ năng mềm", 8), "Kỹ năng mềm");
+        assert_eq!(
+            three_lines("Nhập môn công nghệ phần mềm", 8),
+            "Nhập môn công nghệ…"
+        );
+        assert_eq!(three_lines("", 8), "");
     }
 
     #[test]

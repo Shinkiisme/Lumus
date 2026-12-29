@@ -114,7 +114,7 @@ function lumusWindow() {
   const status = document.querySelector(".caption [role=status]");
   const dom = app.querySelector(".dom"), eyes = dom.querySelector(".mat"), mouth = dom.querySelector(".mom");
   const tabs = [...spots.querySelectorAll(".tab")], tools = [...spots.querySelectorAll(".tool")], ticks = [...spots.querySelectorAll(".tick")];
-  const desk = app.querySelector(".desk-view picture"), hand = app.querySelector(".phone-view img");
+  const desk = app.querySelector(".desk-view picture"), hand = app.querySelector(".phone-view picture");
   let view = "home", busy = false, blink;
 
   function place() {
@@ -134,18 +134,18 @@ function lumusWindow() {
     dom.style.left = (onLine ? 37 : view === "news" || view === "subjects" ? 71.9 : 73.6) + "%";
     dom.style.top = onLine ? "calc(24.1% - 4.32cqw)" : "calc(5.2% - 2.35cqw)";
   }
-  function load(name) {
-    const {desk: file} = VIEWS[name];
-    return [`/assets/app/${file}-dark.webp`, `/assets/app/${file}.webp`];
+  const files = name => [`/assets/app/${name}-dark.webp`, `/assets/app/${name}.webp`];
+  function paint(picture, name) {
+    const [dark, light] = files(name);
+    picture.querySelector("source").srcset = dark;
+    picture.querySelector("img").src = light;
+    picture.querySelector("img").alt = "";
   }
   function show(name) {
     view = name;
     app.dataset.view = name;
-    const [dark, light] = load(name);
-    desk.querySelector("source").srcset = dark;
-    desk.querySelector("img").src = light;
-    desk.querySelector("img").alt = "";
-    if (VIEWS[name].phone) hand.src = `/assets/app/${VIEWS[name].phone}.webp`;
+    paint(desk, VIEWS[name].desk);
+    if (VIEWS[name].phone) paint(hand, VIEWS[name].phone);
     status.innerHTML = VIEWS[name].text;
     spots.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
     place();
@@ -154,7 +154,7 @@ function lumusWindow() {
     button.onclick = () => show(button.dataset.view);
     button.onpointerenter = () => {
       if (phone.matches) return;
-      new Image().src = load(button.dataset.view)[document.documentElement.dataset.theme === "dark" ? 0 : 1];
+      new Image().src = files(VIEWS[button.dataset.view].desk)[document.documentElement.dataset.theme === "dark" ? 0 : 1];
     };
   });
   phone.addEventListener("change", () => { if (!VIEWS[view].phone) show("home"); else place(); });

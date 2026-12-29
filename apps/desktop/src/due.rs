@@ -4,14 +4,13 @@ use super::*;
 use iced::widget::{column, row};
 
 // Which work the detail shows: what was picked while it is still listed, otherwise the
-// nearest one still ahead. `picked` is Some(None) after Esc.
+// nearest one still ahead.
 pub(super) fn chosen(
     keys: &[((Site, u64), bool)],
-    picked: Option<Option<(Site, u64)>>,
+    picked: Option<(Site, u64)>,
 ) -> Option<(Site, u64)> {
     match picked {
-        Some(None) => None,
-        Some(Some(key)) if keys.iter().any(|k| k.0 == key) => Some(key),
+        Some(key) if keys.iter().any(|k| k.0 == key) => Some(key),
         _ => keys
             .iter()
             .find(|k| k.1)
@@ -105,7 +104,7 @@ impl App {
         };
         let key = rows[next].key();
         let cursor = rows[next].cursor();
-        self.picked = Some(Some(key));
+        self.picked = Some(key);
         self.through = self.through.max(Some(cursor));
         Task::batch([
             self.check_page(),
@@ -181,17 +180,7 @@ impl App {
             .width(Fill)
             .height(Fill)
             .into(),
-            None => container(sized(
-                if rows.is_empty() {
-                    ""
-                } else {
-                    "Chọn một bài để xem chi tiết. Dùng phím mũi tên để đổi bài."
-                },
-                14.5,
-                p.muted,
-            ))
-            .center(Fill)
-            .into(),
+            None => space().width(Fill).into(),
         };
         let side = self.gutter();
         container(
@@ -774,15 +763,14 @@ mod tests {
         let key = |id| (SITES[0], id);
         let keys = [(key(1), false), (key(2), true), (key(3), true)];
         assert_eq!(chosen(&keys, None), Some(key(2)));
-        assert_eq!(chosen(&keys, Some(Some(key(3)))), Some(key(3)));
-        assert_eq!(chosen(&keys, Some(Some(key(9)))), Some(key(2)));
-        assert_eq!(chosen(&keys, Some(None)), None);
+        assert_eq!(chosen(&keys, Some(key(3))), Some(key(3)));
+        assert_eq!(chosen(&keys, Some(key(9))), Some(key(2)));
         assert_eq!(chosen(&[(key(1), false)], None), Some(key(1)));
         assert_eq!(chosen(&[], None), None);
     }
 
     #[test]
-    fn arrows_move_the_selection_and_escape_clears_it() {
+    fn arrows_move_the_selection_and_escape_keeps_it() {
         let (mut app, _) = App::new(true);
         app.width = 1000.;
         let _ = app.update(Msg::Section(ASSIGNMENTS));
@@ -792,8 +780,6 @@ mod tests {
         let _ = app.update(Msg::MoveSuggestion(-1));
         assert_eq!(app.selected_key(), Some(first));
         let _ = app.update(Msg::Escape);
-        assert_eq!(app.selected_key(), None);
-        let _ = app.update(Msg::MoveSuggestion(1));
         assert_eq!(app.selected_key(), Some(first));
         let _ = app.update(Msg::ChooseSuggestion);
         assert!(app.submission.is_some());
