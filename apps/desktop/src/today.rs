@@ -60,14 +60,21 @@ pub(super) fn shorten(s: &str, max: usize) -> String {
 
 // The words of the time marker before or during a class, and how far the wait (the last hour)
 // or the class has gone, 0 to 1.
-pub(super) fn countdown(start: NaiveDateTime, end: NaiveDateTime, now: NaiveDateTime) -> (String, f32) {
+pub(super) fn countdown(
+    start: NaiveDateTime,
+    end: NaiveDateTime,
+    now: NaiveDateTime,
+) -> (String, f32) {
     let minutes = |to: NaiveDateTime| ((to - now).num_seconds() + 59) / 60;
     let (left, progress) = if now < start {
         let left = minutes(start);
         (left, 1. - left as f32 / 60.)
     } else {
         let length = (end - start).num_seconds().max(1);
-        (minutes(end), (now - start).num_seconds() as f32 / length as f32)
+        (
+            minutes(end),
+            (now - start).num_seconds() as f32 / length as f32,
+        )
     };
     let words = match (left / 60, left % 60) {
         (0, m) => format!("Còn {m} phút"),
@@ -143,7 +150,7 @@ pub(super) fn heading<'a>(p: Colors, words: String, end: Option<El<'a>>) -> El<'
 // The round blue plus of a list of work.
 pub(super) fn add_button(p: Colors) -> El<'static> {
     let msg = Msg::Personal(personal::Action::New);
-    let face = button(container(icon("plus", 19, p.on_blue)).center(34))
+    let face = control(container(icon("plus", 19, p.on_blue)).center(34))
         .padding(0)
         .on_press(msg.clone())
         .style(move |_, status| button::Style {
@@ -174,7 +181,7 @@ fn suggestion<'a>(p: Colors, words: &'a str, action: &'static str, msg: Msg) -> 
 
 impl App {
     // Work of this student that is neither handed in nor marked done.
-    fn open_work(&self) -> impl Iterator<Item = &Item> {
+    pub(super) fn open_work(&self) -> impl Iterator<Item = &Item> {
         self.items
             .iter()
             .filter(|i| i.site == agenda::PERSONAL || self.uses(i.site))
@@ -202,10 +209,28 @@ impl App {
             })
     }
 
-    // Where a class is held and, when a change moved it, where it was.
-    fn room_of(&self, day: NaiveDate, b: &Block) -> (String, Option<String>) {
+    // Whether this term's lessons are spread over both campuses; only then does a block say
+    // which one.
+    fn two_campuses(&self) -> bool {
+        let today = self.now.date();
+        let mut seen = self
+            .portal
+            .classes
+            .iter()
+            .filter(|c| (c.from..=c.until).contains(&today))
+            .filter_map(|c| portal::campus(&c.room));
+        seen.next()
+            .is_some_and(|first| seen.any(|other| other != first))
+    }
+
+    // The room a class is held in, where it was before a change moved it, and its campus.
+    pub(super) fn room_of(
+        &self,
+        day: NaiveDate,
+        b: &Block,
+    ) -> (String, Option<String>, Option<&'static str>) {
         if b.kind == Kind::Exam {
-            return (self.exam_room(day, &b.title, b.start), None);
+            return (self.exam_room(day, &b.title, b.start), None, None);
         }
         let Some(l) = self
             .lessons_on(day)
@@ -214,18 +239,19 @@ impl App {
         else {
             return Default::default();
         };
-        let room = portal::place(l.room);
-        let was = (l.note == Some("Đổi phòng"))
-            .then(|| {
-                self.portal
-                    .classes
-                    .iter()
-                    .find(|c| c.code == l.code && c.on(day) && c.start == l.start)
-                    .map(|c| portal::place(&c.room))
-            })
-            .flatten()
+        let usual = self
+            .portal
+            .classes
+            .iter()
+            .find(|c| c.code == l.code && c.on(day) && c.start == l.start);
+        let room = portal::room_name(l.room).to_owned();
+        let was = usual
+            .filter(|_| l.note == Some("Đổi phòng"))
+            .map(|c| portal::room_name(&c.room).to_owned())
             .filter(|was| *was != room && !was.is_empty());
-        (room, was)
+        // A change names only the room; the campus stays that of the timetable.
+        let campus = portal::campus(l.room).or_else(|| usual.and_then(|c| portal::campus(&c.room)));
+        (room, was, campus)
     }
 
     // One tall block of the day: name and time at the top, the room large at the bottom.
@@ -259,23 +285,29 @@ impl App {
             Kind::Lesson => name.to_owned(),
         };
         let running = day == self.now.date() && self.now.time() >= b.start;
-        let time = if width < 132. || b.kind == Kind::Exam {
+        let (room, was, campus) = self.room_of(day, b);
+        let mut time = if width < 132. || b.kind == Kind::Exam {
             hm(b.start)
         } else if running {
             format!("Đang học, đến {}", hm(b.end))
         } else {
             format!("{} đến {}", hm(b.start), hm(b.end))
         };
+        if let Some(campus) = campus.filter(|_| width >= 132. && self.two_campuses()) {
+            time = format!("{time}, cơ sở {campus}");
+        }
         let room_width = width - 2. * x + 6.;
         let top = column![
-            sized(shorten(&title, chars(room_width, 17.5) * 3), 17.5, paint.text)
-                .font(BOLD)
-                .line_height(text::LineHeight::Relative(1.24)),
+            sized(
+                shorten(&title, chars(room_width, 17.5) * 3),
+                17.5,
+                paint.text
+            )
+            .font(BOLD)
+            .line_height(text::LineHeight::Relative(1.24)),
             space().height(2),
-            sized(time, 14.5, paint.text.scale_alpha(hatch::QUIET))
-                .wrapping(text::Wrapping::None),
+            sized(time, 14.5, paint.text.scale_alpha(hatch::QUIET)),
         ];
-        let (room, was) = self.room_of(day, b);
         let mut bottom = Column::new();
         if let Some(was) = was {
             bottom = bottom.push(sized(
@@ -322,9 +354,12 @@ impl App {
         if b.kind == Kind::Exam {
             about = hm(b.start);
         }
-        let (room, _) = self.room_of(day, b);
+        let (room, _, campus) = self.room_of(day, b);
         if !room.is_empty() {
             about = format!("{about}, phòng {room}");
+        }
+        if let Some(campus) = campus.filter(|_| self.two_campuses()) {
+            about = format!("{about}, {campus}");
         }
         let content = container(column![
             sized(shorten(&title, chars(width - 36., 16.5)), 16.5, paint.text)
@@ -365,7 +400,7 @@ impl App {
         msg: Msg,
     ) -> El<'static> {
         let p = if self.dark { DARK } else { LIGHT };
-        let press = button(content)
+        let press = control(content)
             .width(width)
             .height(height)
             .padding(0)
@@ -580,7 +615,7 @@ impl App {
         .spacing(8)
         .align_y(Center)
         .height(Fill);
-        button(content)
+        control(content)
             .width(Fill)
             .height(height)
             .padding(iced::Padding::new(0.).left(4).right(12))
@@ -599,10 +634,14 @@ impl App {
             .into()
     }
 
+    pub(super) fn circle_course(&self, i: &Item) -> Option<usize> {
+        (!i.course.is_empty() || i.site != agenda::PERSONAL)
+            .then(|| planner::subject_index(&self.palette(), &i.course))
+    }
+
     pub(super) fn circle(&self, p: Colors, i: &Item) -> El<'static> {
         let done = self.display_status(i) == Status::Submitted;
-        let course = (!i.course.is_empty() || i.site != agenda::PERSONAL)
-            .then(|| planner::subject_index(&self.palette(), &i.course));
+        let course = self.circle_course(i);
         let hint = if done {
             "Đã xong"
         } else if i.site == agenda::PERSONAL {
@@ -625,7 +664,10 @@ impl App {
         }
         let all = self.change_open.as_deref() == Some("*");
         let shown = if all { pending.len() } else { 1 };
-        let mut section = column![heading(p, "Cần bạn xác nhận".into(), None), space().height(8)];
+        let mut section = column![
+            heading(p, "Cần bạn xác nhận".into(), None),
+            space().height(8)
+        ];
         for &(n, a) in pending.iter().take(shown) {
             section = section.push(container(self.confirm_block(p, n, a, width)).padding([0, 12]));
             if self.change_open.as_deref() == Some(a.id.as_str()) {
@@ -650,13 +692,7 @@ impl App {
         Some(section.into())
     }
 
-    fn confirm_block<'a>(
-        &self,
-        p: Colors,
-        n: usize,
-        a: &'a adjust::Adjust,
-        width: f32,
-    ) -> El<'a> {
+    fn confirm_block<'a>(&self, p: Colors, n: usize, a: &'a adjust::Adjust, width: f32) -> El<'a> {
         let paint = self.course_paint(p, &a.name, hatch::Kind::Normal);
         let name = planner::short_name(&a.name);
         let (title, about) = if a.kind == adjust::Kind::Makeup {
@@ -672,7 +708,7 @@ impl App {
             if let (Some(start), Some(end)) = (a.start, a.end) {
                 about = format!("{about}, {} đến {}", hm(start), hm(end));
             }
-            let room = portal::room_words(&a.room);
+            let room = portal::room_words(portal::room_name(&a.room));
             if !room.is_empty() {
                 about = format!("{about}, {room}");
             }
@@ -689,7 +725,7 @@ impl App {
         ];
         // The words open the sentence they were read from.
         let open = self.change_open.as_deref() == Some(a.id.as_str());
-        let words = button(words)
+        let words = control(words)
             .padding(0)
             .on_press(Msg::ChangeOpen((!open).then(|| a.id.clone())))
             .style(move |_, _| button::Style {
@@ -697,21 +733,24 @@ impl App {
                 ..Default::default()
             });
         let pill = |name: &'static str, filled: bool, msg: Msg| {
-            button(container(sized(name, 15., if filled { p.on_blue } else { paint.text }).font(BOLD)).center_y(38))
-                .padding([0, if filled { 17 } else { 12 }])
-                .on_press(msg)
-                .style(move |_, status| {
-                    let over = matches!(status, button::Status::Hovered | button::Status::Pressed);
-                    button::Style {
-                        background: if filled {
-                            Some(mix(p.blue, p.ink, if over { 0.15 } else { 0. }).into())
-                        } else {
-                            over.then(|| paint.text.scale_alpha(0.08).into())
-                        },
-                        border: border::rounded(19),
-                        ..Default::default()
-                    }
-                })
+            control(
+                container(sized(name, 15., if filled { p.on_blue } else { paint.text }).font(BOLD))
+                    .center_y(38),
+            )
+            .padding([0, if filled { 17 } else { 12 }])
+            .on_press(msg)
+            .style(move |_, status| {
+                let over = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                button::Style {
+                    background: if filled {
+                        Some(mix(p.blue, p.ink, if over { 0.15 } else { 0. }).into())
+                    } else {
+                        over.then(|| paint.text.scale_alpha(0.08).into())
+                    },
+                    border: border::rounded(19),
+                    ..Default::default()
+                }
+            })
         };
         let mut actions = row![].spacing(8);
         if !a.missing_time() {
@@ -721,7 +760,11 @@ impl App {
                 Msg::Adjust(adjust::Action::Accept(n)),
             ));
         }
-        actions = actions.push(pill("Bỏ qua", false, Msg::Adjust(adjust::Action::Dismiss(n))));
+        actions = actions.push(pill(
+            "Bỏ qua",
+            false,
+            Msg::Adjust(adjust::Action::Dismiss(n)),
+        ));
         let content = container(column![words, space().height(12), actions])
             .padding([15, 18])
             .width(width);
@@ -750,7 +793,11 @@ impl App {
             let content = row![
                 self.circle(p, i),
                 sized(
-                    if late { "Quá hạn".into() } else { hm(i.due.time()) },
+                    if late {
+                        "Quá hạn".into()
+                    } else {
+                        hm(i.due.time())
+                    },
                     15.,
                     if late { p.danger } else { p.ink }
                 )
@@ -761,7 +808,7 @@ impl App {
             .spacing(8)
             .align_y(Center);
             lines.push(
-                button(content)
+                control(content)
                     .width(Fill)
                     .padding(iced::Padding::new(0.).left(4).right(12))
                     .on_press(Msg::Detail(i.key()))
@@ -790,12 +837,18 @@ impl App {
         let today = now.date();
         let width = (self.width - 2. * self.gutter()).min(BODY_MAX);
         // Before any source answered, nothing may claim there is nothing due.
-        let connected = self.preview || self.synced.is_some() || self.classroom.connected();
+        let connected = self.has_work_source();
         let timetable =
             self.preview || !self.portal.terms.is_empty() || !self.scheduled_exams(None).is_empty();
         let plan = plan(self.open_work(), now);
 
-        let mut page = column![self.title_row(p), space().height(16)].width(Fill);
+        let mut page = column![
+            self.title_row(p),
+            self.remind_prompt(p),
+            self.after_report(p),
+            space().height(16)
+        ]
+        .width(Fill);
         let pad = |e| container(e).padding([0, 12]);
         if let Some(editor) = self.google_editor(p) {
             page = page.push(pad(editor)).push(space().height(16));
@@ -856,7 +909,13 @@ impl App {
         {
             page = page.push(space().height(16)).push(pad(panel));
         }
-        page = page.push(space().height(28));
+        page = page.push(space().height(if self.narrow() {
+            24
+        } else if self.width >= 1300. {
+            32
+        } else {
+            28
+        }));
 
         // Columns: two from 900, a third from 1300; one below that.
         let count = if self.width >= 1300. {
@@ -908,7 +967,12 @@ impl App {
             p,
             second,
             next,
-            if ranh { "Cần nộp ngày mai" } else { "Ngày mai" }.into(),
+            if ranh {
+                "Cần nộp ngày mai"
+            } else {
+                "Ngày mai"
+            }
+            .into(),
             !ranh,
             each,
         );
@@ -965,6 +1029,12 @@ impl App {
             .into()
     }
 
+    fn has_work_source(&self) -> bool {
+        (self.preview && self.disconnected.is_empty())
+            || self.synced.is_some()
+            || self.classroom.connected()
+    }
+
     // A coming day: its classes as low blocks, then its work.
     fn later_day<'a>(
         &'a self,
@@ -997,7 +1067,12 @@ impl App {
             column = column.push(self.work_row(p, i, 64., false, Msg::Detail(i.key()), width));
         }
         if empty {
-            column = column.push(container(sized("Chưa có gì", 14.5, p.muted)).padding([0, 12]));
+            let status = if self.has_work_source() {
+                "Chưa có gì"
+            } else {
+                "Chưa có dữ liệu"
+            };
+            column = column.push(container(sized(status, 14.5, p.muted)).padding([0, 12]));
         }
         column
     }
@@ -1148,7 +1223,9 @@ impl App {
                 .padding([4, 0]),
             );
         }
-        block.into()
+        block
+            .push(self.reports.view(p, ResultInfo::change(a)))
+            .into()
     }
 
     pub(super) fn lesson_detail<'a>(
@@ -1157,7 +1234,17 @@ impl App {
         day: NaiveDate,
         l: &adjust::Lesson<'_>,
     ) -> El<'a> {
-        let room = portal::room_words(l.room);
+        let mut room = portal::room_words(portal::room_name(l.room));
+        let campus = portal::campus(l.room).or_else(|| {
+            self.portal
+                .classes
+                .iter()
+                .find(|c| c.code == l.code && c.start == l.start)
+                .and_then(|c| portal::campus(&c.room))
+        });
+        if let Some(campus) = campus.filter(|_| !room.is_empty()) {
+            room = format!("{room}, cơ sở {campus}");
+        }
         let about = [
             format!("{} đến {}", l.start.format("%H:%M"), l.end.format("%H:%M")),
             match l.note.unwrap_or("") {
@@ -1333,8 +1420,14 @@ mod tests {
                 .unwrap()
         };
         let (start, end) = (at(13, 0), at(15, 30));
-        assert_eq!(countdown(start, end, at(12, 40)), ("Còn 20 phút".into(), 1. - 20. / 60.));
-        assert_eq!(countdown(start, end, at(11, 55)), ("Còn 1 giờ 5 phút".into(), 0.));
+        assert_eq!(
+            countdown(start, end, at(12, 40)),
+            ("Còn 20 phút".into(), 1. - 20. / 60.)
+        );
+        assert_eq!(
+            countdown(start, end, at(11, 55)),
+            ("Còn 1 giờ 5 phút".into(), 0.)
+        );
         assert_eq!(countdown(start, end, at(12, 0)).0, "Còn 1 giờ");
         let (words, progress) = countdown(start, end, at(14, 10));
         assert_eq!(words, "Còn 1 giờ 20 phút");
@@ -1370,6 +1463,17 @@ mod tests {
         let left = to_come(list, day, day.and_hms_opt(13, 0, 0).unwrap());
         let names: Vec<_> = left.iter().map(|b| b.title.as_str()).collect();
         assert_eq!(names, ["12", "15"]);
+    }
+
+    #[test]
+    fn a_block_names_the_campus_only_when_the_term_uses_both() {
+        let (mut app, _) = App::new(true);
+        assert!(!app.two_campuses());
+        app.portal.classes[0].room = "cs1:I.41".into();
+        assert!(app.two_campuses());
+        assert_eq!(portal::room_name("cs2:F206"), "F206");
+        assert_eq!(portal::room_name("E202"), "E202");
+        assert_eq!(portal::campus("cs1:I.41"), Some("Nguyễn Văn Cừ"));
     }
 
     #[test]

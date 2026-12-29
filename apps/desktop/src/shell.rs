@@ -36,17 +36,10 @@ impl App {
                         .then(|| p.nang.scale_alpha(0.5).into())
                 },
                 text_color: p.ink,
-                border: border::rounded(18),
-                shadow: if on {
-                    iced::Shadow {
-                        color: Color::from_rgba8(20, 30, 60, 0.14 * p.ink.a),
-                        offset: iced::Vector::new(0., 2.),
-                        blur_radius: 8.,
-                    }
-                } else {
-                    Default::default()
-                },
-                snap: false,
+                border: border::rounded(18)
+                    .width(if on { 1. } else { 0. })
+                    .color(p.line),
+                ..Default::default()
             });
         let key = format!(
             "{}{}",
@@ -126,6 +119,27 @@ impl App {
             .any(|n| !self.read.contains(&notice_key(n)));
         let mut tools = row![].spacing(if slim { 2 } else { 6 });
         if live {
+            let controls = match (self.page, self.section) {
+                (Page::Agenda, SUBJECTS) if !self.subjects.selected() => Some((
+                    self.subjects.options,
+                    Msg::Subjects(subjects::Action::Options),
+                    "Chọn học kỳ và làm mới",
+                )),
+                (Page::Agenda, NEWS) => Some((
+                    self.news.filters,
+                    Msg::News(news::Action::Filters),
+                    "Lọc tin và làm mới",
+                )),
+                _ => None,
+            };
+            if let Some((on, msg, help)) = controls {
+                let filter = self.round(p, "filter", on, false, msg, help);
+                if slim {
+                    brand = row![filter]
+                } else {
+                    tools = tools.push(filter);
+                }
+            }
             tools = tools
                 .push(self.round(
                     p,
@@ -159,13 +173,14 @@ impl App {
         let side = self.gutter();
         // The pill sits in the middle of the window; a narrow one has no room for that and
         // centres it between the logo and the buttons.
+        let spot: El<'_> = Element::new(dom_view::Spot);
         let line = if self.width < 720. {
-            row![brand, space().width(Fill), pill, space().width(Fill), tools]
+            row![brand, space().width(Fill), pill, spot, tools]
         } else {
             row![
                 container(brand).width(Fill),
                 pill,
-                container(tools).align_right(Fill)
+                row![spot, tools].width(Fill).align_y(Center)
             ]
         };
         container(line.align_y(Center).height(44))

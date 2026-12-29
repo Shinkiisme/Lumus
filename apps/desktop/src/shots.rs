@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 pub(super) struct Run {
     dir: PathBuf,
+    scenes: Vec<&'static str>,
     scene: usize,
     ready: bool,
     pending: bool,
@@ -13,20 +14,34 @@ pub(super) struct Run {
     warmup: u8,
 }
 
-const SCENES: [&str; 43] = [
+const SCENES: &[&str] = &[
     "today",
     "today-dark",
-    "today-noon",
-    "today-noon-dark",
-    "today-crowded",
-    "today-empty",
+    "today-running",
+    "today-running-dark",
+    "today-early",
+    "today-early-dark",
+    "today-five",
+    "today-five-dark",
+    "today-free",
+    "today-free-dark",
+    "today-done",
+    "today-done-dark",
+    "today-change",
+    "today-change-dark",
     "today-nodata",
+    "today-eating",
     "home",
     "home-dark",
+    "home-more",
     "home-filter",
     "home-long",
     "home-empty",
     "home-nodata",
+    "detail",
+    "detail-dark",
+    "search",
+    "done",
     "news",
     "news-dark",
     "subjects",
@@ -35,13 +50,18 @@ const SCENES: [&str; 43] = [
     "inbox",
     "inbox-dark",
     "inbox-undo",
-    "done",
-    "detail",
     "chat",
+    "chat-report",
+    "chat-report-dark",
+    "deadline-report",
+    "deadline-report-dark",
     "settings",
     "settings-dark",
     "mcp",
     "welcome",
+    "welcome-dark",
+    "signin",
+    "signin-dark",
     "faculty",
     "guide",
     "guide-article",
@@ -60,9 +80,20 @@ const SCENES: [&str; 43] = [
 ];
 
 impl Run {
+    pub(super) fn eating(&self) -> bool {
+        self.scenes.get(self.scene) == Some(&"today-eating")
+    }
+
     pub(super) fn from_env(preview: bool) -> Option<Self> {
         let dir = std::env::var_os("LUMUS_SHOTS")?;
-        preview.then(|| Self {
+        let selected = std::env::var("LUMUS_SHOT_SCENES").unwrap_or_default();
+        let scenes: Vec<_> = SCENES
+            .iter()
+            .copied()
+            .filter(|name| selected.is_empty() || selected.split(',').any(|s| s == *name))
+            .collect();
+        (preview && !scenes.is_empty()).then(|| Self {
+            scenes,
             dir: dir.into(),
             scene: 0,
             ready: false,
@@ -79,7 +110,7 @@ impl App {
         let Some(run) = self.shots.as_mut() else {
             return Task::none();
         };
-        if run.scene == SCENES.len() || (run.pending && taken.is_none()) {
+        if run.scene == run.scenes.len() || (run.pending && taken.is_none()) {
             return Task::none();
         }
         if run.warmup > 0 {
@@ -87,7 +118,14 @@ impl App {
             return Task::none();
         }
         if let Some(shot) = taken {
-            let name = SCENES[run.scene];
+            // A busy renderer can deliver multiple timer ticks before drawing the new
+            // scene. Wait for a real composite before taking the picture we keep.
+            if !run.settled {
+                run.settled = true;
+                run.pending = false;
+                return Task::none();
+            }
+            let name = run.scenes[run.scene];
             let mut ppm =
                 format!("P6\n{} {}\n255\n", shot.size.width, shot.size.height).into_bytes();
             ppm.extend(
@@ -103,7 +141,7 @@ impl App {
             run.ready = false;
             run.settled = false;
             run.pending = false;
-            if run.scene == SCENES.len() {
+            if run.scene == run.scenes.len() {
                 return quit();
             }
             return Task::none();
@@ -120,24 +158,18 @@ impl App {
                 let _ = self.update(Msg::Frame(Instant::now()));
                 return Task::none();
             }
-            // The compositor can still be showing the previous frame when the animation ends.
-            if !run.settled {
-                run.settled = true;
-                let _ = self.update(Msg::Frame(Instant::now()));
-                return Task::none();
-            }
             run.pending = true;
             return window::latest()
                 .and_then(window::screenshot)
                 .map(|shot| Msg::Shot(Some(shot)));
         }
         run.ready = true;
-        let name = SCENES[run.scene];
+        let name = run.scenes[run.scene];
         self.scene(name)
     }
 
     // Every screen starts from the same fresh sample app, so none sees what another left.
-    fn scene(&mut self, name: &str) -> Task<Msg> {
+    pub(super) fn scene(&mut self, name: &str) -> Task<Msg> {
         let mut fresh = App::new(true).0;
         fresh.shots = self.shots.take();
         fresh.width = self.width;
@@ -155,21 +187,68 @@ impl App {
         self.calendar_week = !matches!(name, "calendar-month");
         self.calendar_date =
             self.now.date() + chrono::Days::new(if name.starts_with("calendar") { 1 } else { 0 });
+        // Today and Deadline show the week the design was drawn for, at the time each needs.
+        if matches!(name, "calendar" | "calendar-month" | "subjects" | "subject")
+            || name.starts_with("today")
+            || name.starts_with("home")
+            || name.starts_with("detail")
+        {
+            let (month, date, hour, minute) = match name {
+                "today-running" => (12, 28, 13, 50),
+                "today-early" => (12, 28, 7, 10),
+                "today-five" => (12, 28, 11, 40),
+                "today-free" => (1, 1, 12, 20),
+                _ if name.starts_with("today")
+                    || matches!(name, "calendar" | "calendar-month" | "subjects" | "subject") =>
+                {
+                    (12, 28, 12, 20)
+                }
+                _ => (12, 28, 13, 0),
+            };
+            self.design_week(month, date, hour, minute);
+        }
         let day = self.now.date();
-        let at = |h, m| day.and_hms_opt(h, m, 0).unwrap();
         let long = "Đồ án cuối kỳ: phân tích, thiết kế và cài đặt hệ thống quản lý thư viện trực tuyến nhiều chi nhánh";
         match name {
-            "today-noon" => self.now = at(10, 40),
-            "today-crowded" => {
-                self.now = at(10, 40);
-                let base = self.items[0].clone();
-                for n in 0..6u64 {
-                    let mut i = base.clone();
-                    i.id = 9000 + n;
-                    i.title = format!("Bài tập lớn số {}: {long}", n + 1);
-                    i.course = "Nhập môn công nghệ phần mềm và quản lý dự án".into();
-                    i.due = at(16 + n as u32, 0);
-                    self.items.push(i);
+            "today-five" | "today-early" => {
+                let base = self.portal.classes[0].clone();
+                let today = base.day;
+                self.portal.classes.retain(|c| c.day != today);
+                for (n, (name, room, from, to)) in [
+                    ("Phương pháp nghiên cứu khoa học", "C41", (7, 30), (9, 10)),
+                    ("Toán rời rạc", "B11", (9, 20), (11, 0)),
+                    ("Cơ sở dữ liệu", "C23", (12, 40), (14, 20)),
+                    ("Nhập môn công nghệ phần mềm", "E202", (14, 30), (16, 10)),
+                    ("Kỹ năng mềm", "F204", (16, 20), (18, 0)),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let time = |(h, m)| chrono::NaiveTime::from_hms_opt(h, m, 0).unwrap();
+                    let mut class = base.clone();
+                    class.code = format!("FIVE{n}");
+                    class.name = name.into();
+                    class.room = format!("cs2:{room}");
+                    class.start = time(from);
+                    class.end = time(to);
+                    self.portal.classes.push(class);
+                }
+            }
+            "today-change" => {
+                self.portal.classes[0].room = "cs2:E105".into();
+                self.changes = adjust::preview(&self.portal, self.now);
+                let makeup = &mut self.changes[1];
+                makeup.date = day + chrono::Days::new(1);
+                makeup.start = chrono::NaiveTime::from_hms_opt(13, 0, 0);
+                makeup.end = chrono::NaiveTime::from_hms_opt(15, 30, 0);
+                makeup.quote = "Lớp học bù ngày 29/12 ở phòng F104 từ 13:00 đến 15:30.".into();
+            }
+            "today-eating" => {
+                let _ = self.update(Msg::HandIn(self.items[0].key()));
+            }
+            "today-done" => {
+                for i in self.items.iter_mut().filter(|i| i.due.date() == day) {
+                    i.status = Status::Submitted;
                 }
             }
             // Three lessons at once and one long name, on the same morning.
@@ -185,18 +264,10 @@ impl App {
                     self.portal.classes.push(class);
                 }
             }
-            "home-long" => {
-                self.items[0].title = long.into();
-                self.items[0].description = "Cài đặt các thao tác thêm, xoá, tìm kiếm trên cây nhị phân. Nộp một tệp nén gồm mã nguồn và báo cáo.".into();
-                self.items[0].links = vec![(
-                    "Lab05-de-bai.pdf".into(),
-                    "https://courses.fit.hcmus.edu.vn/a.pdf".into(),
-                )];
-            }
-            "today-empty" | "home-empty" => self.clear_sample(),
+            "home-long" => self.items[0].title = long.into(),
+            "home-empty" => self.clear_sample(),
             "today-nodata" | "home-nodata" => {
                 self.clear_sample();
-                self.preview = false;
                 self.synced = None;
                 self.disconnected = SITES.to_vec();
             }
@@ -207,6 +278,9 @@ impl App {
         let mut send = |app: &mut App, msg: Msg| tasks.push(app.update(msg));
         match name {
             "done" => {
+                self.design_week(12, 28, 12, 20);
+                self.items.truncate(2);
+                send(self, Msg::Section(ASSIGNMENTS));
                 let task = self.items[0].completion_key();
                 send(self, Msg::Complete(task, true));
                 send(self, Msg::ShowDone);
@@ -225,20 +299,123 @@ impl App {
                 );
             }
             "exams-all" => send(self, Msg::ExamList(true)),
-            "home" | "home-long" | "home-empty" | "home-nodata" => {
-                send(self, Msg::Section(ASSIGNMENTS))
+            "home" | "home-long" | "home-empty" | "home-nodata" | "detail" => {
+                send(self, Msg::Section(ASSIGNMENTS));
+                if name == "detail" {
+                    send(self, Msg::Detail(key));
+                }
+            }
+            "home-more" => {
+                send(self, Msg::Section(ASSIGNMENTS));
+                send(self, Msg::DetailMenu);
+            }
+            "search" => {
+                send(self, Msg::Section(ASSIGNMENTS));
+                send(self, Msg::Focus);
+                send(self, Msg::Search("Lab".into()));
             }
             "home-filter" => {
                 send(self, Msg::Section(ASSIGNMENTS));
                 send(self, Msg::FilterMenu);
             }
-            "news" => send(self, Msg::Section(NEWS)),
-            "detail" => send(self, Msg::Detail(key)),
+            "news" => {
+                self.design_week(12, 28, 12, 40);
+                self.news = news::State::design_posts(self.now.date());
+                send(self, Msg::Section(NEWS));
+            }
+            "chat-report" => {
+                self.design_week(12, 28, 12, 20);
+                send(self, Msg::Section(TODAY));
+                self.chat_sample();
+            }
+            "deadline-report" => {
+                self.design_week(12, 28, 12, 40);
+                let n: Notice = (
+                    self.now.and_utc().timestamp(),
+                    "Diễn đàn".into(),
+                    "Lab 05: Cây tìm kiếm nhị phân\nLập trình nâng cao".into(),
+                    String::new(),
+                    "Nộp một tệp nén gồm mã nguồn và báo cáo.".into(),
+                );
+                let card = reminders::grouping::Card {
+                    members: vec![n.clone()],
+                    group: "lab05".into(),
+                    quote: "“Nộp bài trước 21:00 ngày 28/12/2026.”".into(),
+                    due: "21:00 28/12/2026".into(),
+                    actions: vec![
+                        ("confirm", String::new(), "Thêm hạn".into()),
+                        ("dismiss", String::new(), "Bỏ qua".into()),
+                    ],
+                    ..Default::default()
+                };
+                self.reports.open(ResultInfo::card(&n, &card, false));
+                send(self, Msg::Inbox);
+                self.notice_cards = vec![card];
+                self.notices = vec![n];
+                send(self, Msg::Read(0));
+            }
             "inbox-undo" => {
                 send(self, Msg::Inbox);
                 send(self, Msg::Forget(0));
             }
-            "inbox" => send(self, Msg::Inbox),
+            "inbox" => {
+                send(self, Msg::Inbox);
+                self.design_week(12, 28, 12, 40);
+                self.notices = [
+                    (
+                        0,
+                        12,
+                        30,
+                        "Sắp đến hạn",
+                        "Lab 05 còn hơn 8 giờ",
+                        "Nộp trước 21:00 hôm nay",
+                    ),
+                    (
+                        0,
+                        9,
+                        12,
+                        "Đổi phòng",
+                        "Kỹ năng mềm đổi phòng",
+                        "Học ở E202 thay cho E105",
+                    ),
+                    (
+                        0,
+                        8,
+                        40,
+                        "Học bù",
+                        "Học bù Cơ sở dữ liệu",
+                        "Thứ Ba, 12:40 ở F104",
+                    ),
+                    (
+                        1,
+                        16,
+                        20,
+                        "Bài mới",
+                        "Bài mới: Quản lý bộ nhớ ảo",
+                        "Hệ điều hành, nộp ngày 2 tháng 1",
+                    ),
+                    (1, 10, 5, "Điểm", "Có điểm Bài tập 3", "Cơ sở dữ liệu"),
+                ]
+                .into_iter()
+                .map(|(offset, h, m, kind, title, about)| {
+                    let at = (self.now.date() - chrono::Days::new(offset))
+                        .and_hms_opt(h, m, 0)
+                        .unwrap()
+                        .and_local_timezone(Local)
+                        .earliest()
+                        .unwrap()
+                        .timestamp();
+                    (
+                        at,
+                        kind.into(),
+                        format!("{title}\n{about}"),
+                        String::new(),
+                        about.into(),
+                    )
+                })
+                .collect();
+                self.read = self.notices.iter().skip(3).map(notice_key).collect();
+            }
             "faculty" => {
                 send(self, Msg::Settings);
                 send(self, Msg::Pick(Picker::Faculty));
@@ -268,9 +445,10 @@ impl App {
                 send(self, Msg::AiSettings(mcp_settings::Action::Details));
             }
             "welcome" => {
-                send(self, Msg::Guide(guide::Action::Replay));
-                send(self, Msg::Guide(guide::Action::Next));
+                self.studies = Studies::default();
+                self.first_run = welcome::Step::Faculty;
             }
+            "signin" => self.first_run = welcome::Step::Login,
             "guide" | "guide-article" | "guide-keys" => {
                 send(self, Msg::Guide(guide::Action::Help));
                 if name != "guide" {
@@ -295,7 +473,67 @@ impl App {
             flow.sample_text("Em gửi bài làm của nhóm em. Cảm ơn thầy cô.");
             tasks.push(self.update(Msg::Submit(submission_ui::Action::Review(false))));
         }
+        // A queued frame can arrive after a screenshot tick on a slow compositor.
+        self.enter = Animation::new(true);
+        self.arriving = Animation::new(true);
+        self.popup = Animation::new(self.popup.value());
         Task::batch(tasks)
+    }
+
+    // The sample week counted from Monday 28/12/2026, with the work and exam the design shows.
+    fn design_week(&mut self, month: u32, date: u32, hour: u32, minute: u32) {
+        let day = |m, d| {
+            let year = if m == 1 { 2027 } else { 2026 };
+            chrono::NaiveDate::from_ymd_opt(year, m, d).unwrap()
+        };
+        let monday = day(12, 28).and_hms_opt(12, 20, 0).unwrap();
+        self.portal = portal::Data::preview(monday);
+        // The room of the pictures; "today-change" puts the old one back and moves it.
+        self.portal.classes[0].room = "cs2:E202".into();
+        self.now = day(month, date).and_hms_opt(hour, minute, 0).unwrap();
+        self.calendar_date = self.now.date();
+        self.changes.clear();
+        self.exams = exams::State::sample(
+            "Cấu trúc dữ liệu",
+            day(12, 31).and_hms_opt(7, 30, 0).unwrap(),
+            "C32",
+        );
+        let base = self.items[0].clone();
+        self.items = [
+            ("Lab 05: Cây tìm kiếm nhị phân", "Lập trình nâng cao", (12, 28), (21, 0), "Cài đặt các thao tác thêm, xoá, tìm kiếm trên cây nhị phân. Nộp một tệp nén gồm mã nguồn và báo cáo."),
+            ("Truy vấn SQL nâng cao", "Cơ sở dữ liệu", (12, 28), (23, 59), "Viết mười câu truy vấn có nhóm, lồng nhau và hàm cửa sổ."),
+            ("Phân tích gói tin Wireshark", "Mạng máy tính", (12, 29), (17, 0), ""),
+            ("Cài đặt thuật toán A*", "Trí tuệ nhân tạo", (12, 29), (23, 59), ""),
+            ("Quản lý bộ nhớ ảo", "Hệ điều hành", (1, 2), (23, 59), ""),
+            ("Đồ án cuối kỳ", "Cơ sở dữ liệu", (1, 9), (23, 59), ""),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(n, (title, course, (m, d), (h, min), about))| {
+            let mut i = base.clone();
+            i.id = 100 + n as u64;
+            i.title = title.into();
+            i.course = course.into();
+            i.due = day(m, d).and_hms_opt(h, min, 0).unwrap();
+            i.status = Status::Open;
+            i.description = about.into();
+            i.page = "https://courses.fit.hcmus.edu.vn/mod/assign".into();
+            i.links = if n == 0 {
+                vec![(
+                    "Lab05-de-bai.pdf".into(),
+                    "https://courses.fit.hcmus.edu.vn/a.pdf".into(),
+                )]
+            } else {
+                vec![]
+            };
+            // Work whose day has passed was handed in.
+            if i.due < self.now {
+                i.status = Status::Submitted;
+            }
+            i
+        })
+        .collect();
+        self.advance_clock(self.now);
     }
 
     fn clear_sample(&mut self) {
@@ -309,4 +547,33 @@ impl App {
         self.notice_cards.clear();
         self.raw_notices.clear();
     }
+}
+
+#[test]
+fn design_scenes_keep_the_expected_classes_and_work() {
+    let (mut app, _) = App::new(true);
+    for (scene, count) in [
+        ("today", 2),
+        ("today-early", 5),
+        ("today-five", 3),
+        ("today-free", 0),
+    ] {
+        let _ = app.scene(scene);
+        let day = app.now.date();
+        assert_eq!(
+            app.blocks(day)
+                .iter()
+                .filter(|b| b.end > app.now.time())
+                .count(),
+            count,
+            "{scene}"
+        );
+    }
+    for scene in ["today-nodata", "home-nodata"] {
+        let _ = app.scene(scene);
+        assert!(app.preview && app.items.is_empty());
+    }
+    let _ = app.scene("home");
+    app.sync_copy();
+    assert_eq!(app.copy.1.text(), app.items[0].description.as_str());
 }

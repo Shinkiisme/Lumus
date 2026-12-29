@@ -534,6 +534,21 @@ pub(super) fn place(room: &str) -> String {
     };
     format!("{name} ({campus})")
 }
+// The campus a timetable room is on, in full.
+pub(super) fn campus(room: &str) -> Option<&'static str> {
+    match room.split_once(':')?.0.to_ascii_lowercase().as_str() {
+        "cs1" => Some("Nguyễn Văn Cừ"),
+        "cs2" => Some("Linh Trung"),
+        _ => None,
+    }
+}
+// The room without its campus prefix.
+pub(super) fn room_name(room: &str) -> &str {
+    match room.split_once(':') {
+        Some((_, name)) if campus(room).is_some() => name,
+        _ => room,
+    }
+}
 // A room as a sentence names it: "phòng E203".
 pub(super) fn room_words(room: &str) -> String {
     let name = place(room);

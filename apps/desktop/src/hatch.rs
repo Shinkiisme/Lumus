@@ -5,7 +5,7 @@ use iced::advanced::{Renderer as _, svg::Renderer as _, widget::Tree};
 use std::{cell::RefCell, collections::HashMap};
 
 // Paper and ink of the ten courses, by palette index.
-const COURSES: [(Color, Color); 10] = [
+pub(super) const COURSES: [(Color, Color); 10] = [
     (color!(0xcfeee0), color!(0x0a4535)),
     (color!(0xd3e6fb), color!(0x0c3a70)),
     (color!(0xfbe3b4), color!(0x5e3b00)),
@@ -157,7 +157,7 @@ fn net(w: f32, h: f32, s: Shape) -> String {
     path
 }
 
-fn hex(c: Color) -> String {
+pub(super) fn hex(c: Color) -> String {
     let [r, g, b, _] = c.into_rgba8();
     format!("#{r:02x}{g:02x}{b:02x}")
 }
@@ -169,7 +169,10 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
         static CACHE: RefCell<HashMap<Key, svg::Handle>> = RefCell::default();
     }
     let key = (
-        [w, h, p.hatch, p.ring, s.radius, s.dau, s.ngang, s.cach, s.day].map(f32::to_bits),
+        [
+            w, h, p.hatch, p.ring, s.radius, s.dau, s.ngang, s.cach, s.day,
+        ]
+        .map(f32::to_bits),
         [p.g1, p.g2, p.text].map(Color::into_rgba8),
     );
     CACHE.with_borrow_mut(|cache| {
@@ -214,6 +217,114 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
     })
 }
 
+// The decorative timetable uses the same inks and hatch as the live courses.
+pub(super) fn welcome_wall(dark: bool) -> svg::Handle {
+    static WALL: [LazyLock<svg::Handle>; 2] =
+        [LazyLock::new(|| wall(false)), LazyLock::new(|| wall(true))];
+    WALL[dark as usize].clone()
+}
+fn wall(dark: bool) -> svg::Handle {
+    use std::fmt::Write;
+    // The SVG renderer only knows system fonts. Shape the labels in the app font once.
+    use iced::advanced::graphics::text::{
+        self as graphics,
+        cosmic_text::{Buffer, Command, Metrics, Shaping, SwashCache},
+    };
+    let mut fonts = graphics::font_system()
+        .write()
+        .unwrap_or_else(|e| e.into_inner());
+    let fonts = fonts.raw();
+    let mut cache = SwashCache::new();
+    let mut outline = |label: &str, size: f32| {
+        let mut line = Buffer::new(fonts, Metrics::new(size, size * 1.3));
+        line.set_text(
+            fonts,
+            label,
+            &graphics::to_attributes(BOLD),
+            Shaping::Advanced,
+            None,
+        );
+        let mut d = String::new();
+        for run in line.layout_runs() {
+            for glyph in run.glyphs {
+                let key = glyph.physical((0., 0.), 1.).cache_key;
+                let Some(commands) = cache.get_outline_commands(fonts, key) else {
+                    continue;
+                };
+                let x = glyph.x + glyph.x_offset * size;
+                for command in commands {
+                    let _ = match command {
+                        Command::MoveTo(a) => write!(d, "M{:.2} {:.2}", x + a.x, -a.y),
+                        Command::LineTo(a) => write!(d, "L{:.2} {:.2}", x + a.x, -a.y),
+                        Command::QuadTo(a, b) => {
+                            write!(d, "Q{:.2} {:.2} {:.2} {:.2}", x + a.x, -a.y, x + b.x, -b.y)
+                        }
+                        Command::CurveTo(a, b, c) => write!(
+                            d,
+                            "C{:.2} {:.2} {:.2} {:.2} {:.2} {:.2}",
+                            x + a.x,
+                            -a.y,
+                            x + b.x,
+                            -b.y,
+                            x + c.x,
+                            -c.y
+                        ),
+                        Command::Close => write!(d, "Z"),
+                    };
+                }
+            }
+        }
+        d
+    };
+    let sample = [
+        (2, "Mạng máy tính", "B11"),
+        (0, "Kỹ năng mềm", "E202"),
+        (6, "Trí tuệ nhân tạo", "E301"),
+        (1, "Cơ sở dữ liệu", "C23"),
+        (4, "Lập trình nâng cao", "D104"),
+        (5, "Cấu trúc dữ liệu", "C32"),
+        (3, "Hệ điều hành", "C31"),
+        (7, "Toán rời rạc", "F204"),
+    ];
+    let mut svg = String::from(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="540" height="680"><g transform="translate(54 -20) rotate(-9)" >"#,
+    );
+    let mut j = 0;
+    for col in 0..3 {
+        let x = col * 208;
+        let mut y = -(col * 67 % 110);
+        for i in 0..6 {
+            let h = if [[1, 3], [0, 4], [2, 5]][col as usize % 3].contains(&i) {
+                102
+            } else {
+                150
+            };
+            let (index, title, room) = sample[j % 8];
+            let title = outline(title, 17.);
+            let room = outline(room, 26.);
+            let tone = paint(index, Kind::Normal, dark);
+            let ink = hex(tone.text);
+            let _ = write!(
+                svg,
+                r##"<g transform="translate({x} {y})"><linearGradient id="g{j}" x2="50%" y2="90%"><stop stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient><clipPath id="c{j}"><rect width="196" height="{h}" rx="18"/></clipPath><g clip-path="url(#c{j})"><rect width="196" height="{h}" fill="url(#g{j})"/><path d="{}" fill="{ink}" fill-opacity="{}"/></g><path transform="translate(15 29)" d="{title}" fill="{ink}"/><path transform="translate(15 {})" d="{room}" fill="{ink}"/></g>"##,
+                hex(tone.g1),
+                hex(tone.g2),
+                net(196., h as f32, shape(18., 0.5, 0.72)),
+                tone.hatch,
+                h - 15
+            );
+            j += 3;
+            y += h + 12;
+        }
+        j += 2;
+    }
+    let paper = hex(if dark { DARK.paper } else { LIGHT.paper });
+    let _ = write!(
+        svg,
+        r##"</g><linearGradient id="fade"><stop stop-color="{paper}"/><stop offset="1" stop-color="{paper}" stop-opacity="0"/></linearGradient><rect width="70" height="680" fill="url(#fade)"/></svg>"##
+    );
+    svg::Handle::from_memory(svg.into_bytes())
+}
 struct Cell {
     paint: Paint,
     shape: Shape,
@@ -246,24 +357,26 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
             return;
         }
         if let Some(color) = self.paint.shadow {
-            // The design's shadow is pulled in from the sides and falls below the block.
-            renderer.fill_quad(
-                iced::advanced::renderer::Quad {
-                    bounds: bounds.shrink(10.),
-                    border: border::rounded(self.shape.radius),
-                    shadow: iced::Shadow {
-                        color,
-                        offset: iced::Vector::new(0., 14.),
-                        blur_radius: 24.,
+            // Tiny Skia's blurred quad paints outside partial redraws and accumulates
+            // over the block. Nested translucent contours respect the damage clip.
+            for n in 0..16 {
+                let inset = n as f32 - 6.;
+                let mut shadow = bounds.expand(6.).shrink(n as f32);
+                shadow.y += 11.;
+                renderer.fill_quad(
+                    iced::advanced::renderer::Quad {
+                        bounds: shadow,
+                        border: border::rounded(self.shape.radius - inset),
+                        ..Default::default()
                     },
-                    ..Default::default()
-                },
-                self.paint.g2,
-            );
+                    color.scale_alpha((n as f32 + 1.) / 136.),
+                );
+            }
         }
         let Some(clip) = bounds.intersection(viewport) else {
             return;
         };
+        dom_view::perch(bounds, viewport, shell::BAR);
         // Under the pointer the paper darkens very slightly.
         let mut paint = self.paint;
         if cursor.is_over(clip) {
@@ -301,18 +414,7 @@ pub(super) fn tick(
     msg: Msg,
     hint: &'static str,
 ) -> El<'static> {
-    let dark = p.dark();
-    let (fill, edge) = match course {
-        Some(n) => {
-            let (paper, ink) = COURSES[n % COURSES.len()];
-            if dark {
-                (paint(n, Kind::Normal, true).g1, mix(ink, paper, 0.30))
-            } else {
-                (paint(n, Kind::Normal, false).g1, mix(paper, ink, 0.54))
-            }
-        }
-        None => (CLEAR, p.ink3),
-    };
+    let (fill, edge) = tick_colors(p, course);
     let alpha = p.ink.a;
     let target = button(space())
         .width(40)
@@ -324,12 +426,22 @@ pub(super) fn tick(
         circle_mark(p, fill, edge, done, alpha),
         circle_mark(p, fill, if done { edge } else { p.blue }, done, alpha),
     );
-    focusable(
-        p,
-        p.tip(stack![circle, target], hint),
-        msg,
-        20.,
-    )
+    focusable(p, p.tip(stack![circle, target], hint), msg, 20.)
+}
+
+pub(super) fn tick_colors(p: Colors, course: Option<usize>) -> (Color, Color) {
+    let dark = p.dark();
+    match course {
+        Some(n) => {
+            let (paper, ink) = COURSES[n % COURSES.len()];
+            if dark {
+                (paint(n, Kind::Normal, true).g1, mix(ink, paper, 0.30))
+            } else {
+                (paint(n, Kind::Normal, false).g1, mix(paper, ink, 0.54))
+            }
+        }
+        None => (CLEAR, p.ink3),
+    }
 }
 
 fn circle_mark(p: Colors, fill: Color, edge: Color, done: bool, alpha: f32) -> El<'static> {
@@ -339,20 +451,17 @@ fn circle_mark(p: Colors, fill: Color, edge: Color, done: bool, alpha: f32) -> E
         space().into()
     };
     let (fill, edge) = if done { (p.blue, p.blue) } else { (fill, edge) };
-    let mark = container(inner)
-        .center_x(24)
-        .center_y(24)
-        .style(move |_| {
-            panel(fill.scale_alpha(alpha), 12)
-                .border(border::rounded(12).width(2).color(edge.scale_alpha(alpha)))
-        });
+    let mark = container(inner).center_x(24).center_y(24).style(move |_| {
+        panel(fill.scale_alpha(alpha), 12)
+            .border(border::rounded(12).width(2).color(edge.scale_alpha(alpha)))
+    });
     container(mark).center(40).into()
 }
 
 // The one time marker: a dot, the words, and a line to the end of the block it belongs to.
 // `progress` (0 to 1) is how far the wait or the class has gone, for whoever stands on the
 // line.
-pub(super) fn marker(p: Colors, words: String, _progress: f32, width: f32) -> El<'static> {
+pub(super) fn marker(p: Colors, words: String, progress: f32, width: f32) -> El<'static> {
     let bar = |w: iced::Length, h: f32, r: u32| {
         container(space())
             .width(w)
@@ -364,13 +473,62 @@ pub(super) fn marker(p: Colors, words: String, _progress: f32, width: f32) -> El
         label(words, 17, p.blue)
             .font(BOLD)
             .wrapping(text::Wrapping::None),
-        container(bar(Fill, 2., 1)).padding(padding::left(4)),
+        container(Element::new(Marker {
+            progress,
+            color: p.blue
+        }))
+        .padding(padding::left(4)),
     ]
     .spacing(8)
     .align_y(Center)
     .width(width)
     .height(24)
     .into()
+}
+
+struct Marker {
+    progress: f32,
+    color: Color,
+}
+
+impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Marker {
+    fn size(&self) -> Size<iced::Length> {
+        Size::new(Fill, 2.into())
+    }
+    fn layout(
+        &mut self,
+        _: &mut Tree,
+        _: &iced::Renderer,
+        limits: &iced::advanced::layout::Limits,
+    ) -> iced::advanced::layout::Node {
+        iced::advanced::layout::Node::new(Size::new(limits.max().width, 2.))
+    }
+    fn draw(
+        &self,
+        _: &Tree,
+        renderer: &mut iced::Renderer,
+        _: &Theme,
+        _: &iced::advanced::renderer::Style,
+        layout: iced::advanced::Layout<'_>,
+        _: iced::mouse::Cursor,
+        viewport: &iced::Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let (bend, at) = dom_view::marker(bounds, viewport, shell::BAR, self.progress);
+        if bend.abs() < 0.1 || bounds.width < 1. {
+            renderer.fill_quad(
+                iced::advanced::renderer::Quad {
+                    bounds,
+                    border: border::rounded(1),
+                    ..Default::default()
+                },
+                self.color,
+            );
+            return;
+        }
+        // The stretched part must be painted over the adjacent course.
+        dom_view::bend(bounds, viewport, shell::BAR, self.color, bend, at);
+    }
 }
 
 // Buttons cannot take keyboard focus by themselves. This lets Tab stop on one, rings it, and
@@ -386,12 +544,23 @@ pub(super) fn focusable<'a>(
         ring: p.blue,
         msg,
         radius,
+        row_menu: false,
+    })
+}
+pub(super) fn row_menu(p: Colors, msg: Msg) -> El<'static> {
+    Element::new(Focus {
+        content: p.small_square("more", msg.clone()),
+        ring: p.blue,
+        msg,
+        radius: 15.,
+        row_menu: true,
     })
 }
 
 struct Focus<'a> {
     content: El<'a>,
     ring: Color,
+    row_menu: bool,
     msg: Msg,
     radius: f32,
 }
@@ -441,16 +610,11 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
         &mut self,
         tree: &mut Tree,
         layout: iced::advanced::Layout<'_>,
-        renderer: &iced::Renderer,
+        _: &iced::Renderer,
         operation: &mut dyn iced::advanced::widget::Operation,
     ) {
+        // A decorated button and its inner hit area are one tab stop.
         operation.focusable(None, layout.bounds(), tree.state.downcast_mut::<Focused>());
-        self.content.as_widget_mut().operate(
-            &mut tree.children[0],
-            layout,
-            renderer,
-            operation,
-        );
     }
     fn update(
         &mut self,
@@ -466,14 +630,18 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
         let state = tree.state.downcast_mut::<Focused>();
         match event {
             iced::Event::Mouse(iced::mouse::Event::ButtonPressed(_)) => state.0 = false,
-            iced::Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
-                if state.0
-                    && matches!(
-                        key.as_ref(),
-                        keyboard::Key::Named(
-                            keyboard::key::Named::Enter | keyboard::key::Named::Space
-                        )
-                    ) =>
+            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                repeat: false,
+                modifiers,
+                ..
+            }) if state.0
+                && modifiers.is_empty()
+                && !shell.is_event_captured()
+                && matches!(
+                    key.as_ref(),
+                    keyboard::Key::Named(keyboard::key::Named::Enter | keyboard::key::Named::Space)
+                ) =>
             {
                 shell.publish(self.msg.clone());
                 shell.capture_event();
@@ -502,6 +670,18 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
         cursor: iced::mouse::Cursor,
         viewport: &iced::Rectangle,
     ) {
+        if self.row_menu && !tree.state.downcast_ref::<Focused>().0 {
+            let b = layout.bounds();
+            let row = iced::Rectangle {
+                x: viewport.x,
+                y: b.y - 8.,
+                width: b.x + b.width - viewport.x,
+                height: 68.,
+            };
+            if !cursor.is_over(row) {
+                return;
+            }
+        }
         self.content.as_widget().draw(
             &tree.children[0],
             renderer,
@@ -512,17 +692,29 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
             viewport,
         );
         if tree.state.downcast_ref::<Focused>().0 {
-            let ring = self.ring;
+            let ring = if matches!(theme, Theme::Dark) {
+                DARK.blue
+            } else {
+                self.ring
+            };
             let radius = self.radius;
             renderer.with_layer(*viewport, |renderer| {
-                renderer.fill_quad(
-                    iced::advanced::renderer::Quad {
-                        bounds: layout.bounds(),
-                        border: border::rounded(radius).width(2).color(ring),
-                        ..Default::default()
-                    },
-                    CLEAR,
-                );
+                // Keep the outline visible on filled actions of the same blue.
+                let paper = if matches!(theme, Theme::Dark) {
+                    DARK.paper
+                } else {
+                    LIGHT.paper
+                };
+                for (outset, color) in [(1., paper), (3., ring)] {
+                    renderer.fill_quad(
+                        iced::advanced::renderer::Quad {
+                            bounds: layout.bounds().expand(outset),
+                            border: border::rounded(radius + outset).width(2).color(color),
+                            ..Default::default()
+                        },
+                        CLEAR,
+                    );
+                }
             });
         }
     }

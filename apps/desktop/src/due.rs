@@ -175,8 +175,7 @@ impl App {
         let detail: El<'a> = match self.items.iter().find(|i| Some(i.key()) == key) {
             Some(i) => vertical_scroll(
                 p,
-                container(self.due_detail(p, i))
-                    .padding(iced::Padding::ZERO.top(16.).bottom(32.)),
+                container(self.due_detail(p, i)).padding(iced::Padding::ZERO.top(16.).bottom(32.)),
             )
             .id("side")
             .width(Fill)
@@ -214,7 +213,7 @@ impl App {
         let rows = self.due_order();
         let q = p.entrance(stage(t, 0));
         let width = self.list_width();
-        let filter = button(container(icon("filter", 18, p.ink)).center(34))
+        let filter = control(container(icon("filter", 18, p.ink)).center(34))
             .padding(0)
             .on_press(Msg::FilterMenu)
             .style(move |_, _| button::Style {
@@ -248,7 +247,7 @@ impl App {
             ));
         }
         let mut tools = Some(tools.push(filter).push(add_button(q)).into());
-        let mut page = Column::new().width(Fill);
+        let mut page = Column::new().width(Fill).push(self.after_report(p));
         if !self.preview && (self.busy || self.classroom.busy()) {
             page = page.push(container(sized("Đang cập nhật", 14.5, p.muted)).padding([0, 12]));
         }
@@ -258,7 +257,6 @@ impl App {
                 .push(self.notice(p, "Không đọc được việc cá nhân đã lưu trên máy."));
         }
         let connect = rows.is_empty()
-            && !self.preview
             && self.synced.is_none()
             && !self.classroom.connected()
             && (self.error.is_none() || self.busy)
@@ -332,12 +330,11 @@ impl App {
                         match (day - self.now.date()).num_days() {
                             0 => "Hôm nay".to_owned(),
                             1 => "Ngày mai".to_owned(),
-                            _ if day.year() == self.now.year() => format!(
-                                "{}, {} tháng {}",
-                                weekday(day),
-                                day.day(),
-                                day.month()
-                            ),
+                            _ if day.year() == self.now.year()
+                                || (day - self.now.date()).num_days().abs() < 31 =>
+                            {
+                                format!("{}, {} tháng {}", weekday(day), day.day(), day.month())
+                            }
                             _ => day.format("%d/%m/%Y").to_string(),
                         }
                     };
@@ -500,9 +497,8 @@ impl App {
     fn due_head<'a>(&'a self, p: Colors, i: &'a Item) -> El<'a> {
         let course = (!i.course.is_empty()).then(|| planner::short_name(&i.course));
         // Work of no course has no block to wear.
-        let paint = (i.site != agenda::PERSONAL || course.is_some()).then(|| {
-            self.course_paint(p, &i.course, hatch::Kind::Normal)
-        });
+        let paint = (i.site != agenda::PERSONAL || course.is_some())
+            .then(|| self.course_paint(p, &i.course, hatch::Kind::Normal));
         let ink = paint.map_or(p.ink, |paint| paint.text);
         let name = course.unwrap_or(if i.site == agenda::PERSONAL {
             "Việc riêng"
@@ -524,7 +520,7 @@ impl App {
                     .font(BOLD)
                     .line_height(text::LineHeight::Relative(1.24))
             )
-            .max_width(360),
+            .max_width(284),
             space().height(Fill),
             due,
         ]
@@ -538,9 +534,7 @@ impl App {
         .height(190);
         match paint {
             Some(paint) => hatch::block(content, paint, hatch::shape(22., 0.5, 0.82)),
-            None => container(content)
-                .style(move |_| panel(p.soft, 22))
-                .into(),
+            None => container(content).style(move |_| panel(p.soft, 22)).into(),
         }
     }
 
@@ -565,22 +559,11 @@ impl App {
         if let Some(first) = about.chars().next() {
             about.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
         }
-        let mut body = column![self.due_head(p, i), space().height(20)];
+        let mut body = column![self.due_head(p, i), space().height(26)];
         if i.description.is_empty() {
             body = body.push(sized("Không có mô tả.", 15., p.muted));
         } else {
             body = body.push(self.copyable(p, &i.description));
-        }
-        body = body
-            .push(space().height(8))
-            .push(sized(about, 14.5, p.muted));
-        if i.assignment() {
-            body = body
-                .push(space().height(12))
-                .push(intelligence_ui::checklist(
-                    p,
-                    crate::intelligence::checklist(&self.insight.description(i), &[]),
-                ));
         }
         if !i.links.is_empty() {
             body = body.push(space().height(20));
@@ -601,7 +584,7 @@ impl App {
                 .align_y(Center);
                 body = body
                     .push(
-                        button(content)
+                        control(content)
                             .width(Fill)
                             .padding([14, 16])
                             .on_press(Msg::Open(url.clone()))
@@ -625,8 +608,23 @@ impl App {
                     .push(space().height(8));
             }
         }
-        body.push(space().height(26))
-            .push(self.work_actions(p, i))
+        body = body
+            .push(space().height(if i.links.is_empty() { 26 } else { 18 }))
+            .push(self.work_actions(p, i));
+        body = body
+            .push(space().height(8))
+            .push(sized(about, 14.5, p.muted));
+        if i.assignment() {
+            body = body
+                .push(space().height(12))
+                .push(intelligence_ui::checklist(
+                    p,
+                    &self.reports,
+                    i,
+                    crate::intelligence::checklist(&self.insight.description(i), &[]),
+                ));
+        }
+        body
     }
 
     // The one filled action of a piece of work, one quiet one beside it, and the rest behind ⋯.
@@ -680,7 +678,7 @@ impl App {
             ));
         }
         let pill = |name: &'static str, filled: bool, msg: Option<Msg>| {
-            button(
+            control(
                 container(
                     sized(name, 15.5, if filled { p.on_blue } else { p.ink })
                         .font(BOLD)
@@ -716,7 +714,7 @@ impl App {
         }
         let open = self.detail_menu;
         if !rest.is_empty() {
-            let more = button(container(icon("more", 20, p.ink)).center(46))
+            let more = control(container(icon("more", 20, p.ink)).center(46))
                 .padding(0)
                 .on_press(Msg::DetailMenu)
                 .style(move |_, _| button::Style {
@@ -758,8 +756,8 @@ pub(super) fn flat_row<'a>(
     content: impl Into<El<'a>>,
     msg: Msg,
     selected: bool,
-) -> widget::Button<'a, Msg> {
-    button(content)
+) -> Control<'a> {
+    control(content)
         .width(Fill)
         .on_press(msg)
         .style(move |_, status| button::Style {

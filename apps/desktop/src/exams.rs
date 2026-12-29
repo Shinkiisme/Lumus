@@ -1735,6 +1735,16 @@ impl State {
             ..Self::default()
         }
     }
+    // One exam of the student's own, for captures.
+    #[cfg(debug_assertions)]
+    pub(super) fn sample(name: &str, at: NaiveDateTime, room: &str) -> Self {
+        let mut state = Self::preview();
+        state.slots.truncate(1);
+        state.slots[0].name = name.into();
+        state.slots[0].rows[0].at = at;
+        state.slots[0].rows[0].place = room.into();
+        state
+    }
     pub(super) fn with_portal(data: &portal::Data) -> Self {
         Self {
             portal: data.exams.clone(),
@@ -2166,10 +2176,15 @@ impl App {
             .filtered(self.now, "", false)
             .into_iter()
             .find_map(|(slot, exam)| {
-                exam.filter(|r| {
-                    r.at.date() == day && r.at.time() == start && slot.name == name
-                })
-                .map(|r| r.place.clone())
+                exam.filter(|r| r.at.date() == day && r.at.time() == start && slot.name == name)
+                    .map(|r| {
+                        // "F102, cơ sở Linh Trung": only the room is wanted.
+                        r.place
+                            .split(", ")
+                            .find(|part| part.contains(|c: char| c.is_ascii_digit()))
+                            .unwrap_or_default()
+                            .to_owned()
+                    })
             })
             .unwrap_or_default()
     }
@@ -2497,7 +2512,7 @@ impl App {
                         } else {
                             p.next
                         };
-                        let btn = button(info)
+                        let btn = control(info)
                             .on_press(choose(slot.choice(r)))
                             .padding([8, 12])
                             .width(Fill)

@@ -27,41 +27,17 @@ impl Mark {
     }
 
     pub(super) fn view(self, p: Colors) -> El<'static> {
-        let dark = p.paper.r < 0.5;
-        let (width, height, radius, color) = match self {
-            Self::Personal => (
-                4,
-                8,
-                2,
-                if dark {
-                    color!(0x69dbbb)
-                } else {
-                    color!(0x04765f)
-                },
-            ),
-            Self::Deadline => {
-                let orange = if dark {
-                    color!(0xffbd78)
-                } else {
-                    color!(0xb45309)
-                };
-                return svg(svg::Handle::from_memory(
-                    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M4 0 8 4 4 8 0 4Z"/></svg>"#.as_slice()
-                )).width(8).height(8).opacity(p.ink.a)
-                    .style(move |_, _| svg::Style { color: Some(orange) }).into();
-            }
+        let color = if matches!(self, Self::Personal) {
+            p.muted
+        } else {
+            p.ink
         };
         container(space())
-            .width(width)
-            .height(height)
-            .style(move |_| {
-                panel(
-                    Color {
-                        a: p.ink.a,
-                        ..color
-                    },
-                    radius,
-                )
+            .width(9)
+            .height(9)
+            .style(move |_| container::Style {
+                border: border::rounded(5).width(1.5).color(color),
+                ..Default::default()
             })
             .into()
     }
@@ -121,34 +97,6 @@ fn lanes<'a>(blocks: &[&'a Block]) -> Vec<Vec<&'a Block>> {
     }
     lanes
 }
-// Ordered so the first ones differ most once mixed pale into the page.
-// The ink of each course on a light page and its paper on a dark one.
-const SUBJECT_LIGHT: [Color; 10] = [
-    color!(0x0a4535),
-    color!(0x0c3a70),
-    color!(0x5e3b00),
-    color!(0x6f2a0c),
-    color!(0x3b2580),
-    color!(0x2f4d0c),
-    color!(0x6d1440),
-    color!(0x07454f),
-    color!(0x5a1a66),
-    color!(0x4d350f),
-];
-const SUBJECT_DARK: [Color; 10] = [
-    color!(0xcfeee0),
-    color!(0xd3e6fb),
-    color!(0xfbe3b4),
-    color!(0xfbd8c4),
-    color!(0xe2dafa),
-    color!(0xdcefc4),
-    color!(0xfad5e2),
-    color!(0xc9ecf2),
-    color!(0xefcff3),
-    color!(0xe6d8bf),
-];
-
-// "Lập trình hướng đối tượng - CQ2024/21" reads as the course; the class code is noise here.
 pub(super) fn short_name(name: &str) -> &str {
     match name.rsplit_once(" - ") {
         Some((course, class))
@@ -159,13 +107,13 @@ pub(super) fn short_name(name: &str) -> &str {
         _ => name,
     }
 }
-fn subject_key(name: &str) -> String {
+pub(super) fn subject_key(name: &str) -> String {
     short_name(name).trim().to_lowercase()
 }
 fn subject_palette_keys(keys: BTreeSet<String>) -> BTreeMap<String, usize> {
     keys.into_iter()
         .enumerate()
-        .map(|(idx, key)| (key, idx % SUBJECT_LIGHT.len()))
+        .map(|(idx, key)| (key, idx % hatch::COURSES.len()))
         .collect()
 }
 #[cfg(test)]
@@ -197,16 +145,12 @@ pub(super) fn subject_index(palette: &BTreeMap<String, usize>, title: &str) -> u
         for b in key.as_bytes() {
             hash = (hash ^ u32::from(*b)).wrapping_mul(16777619);
         }
-        hash as usize % SUBJECT_LIGHT.len()
+        hash as usize % hatch::COURSES.len()
     })
 }
-pub(super) fn subject_accent(p: Colors, palette: &BTreeMap<String, usize>, title: &str) -> Color {
-    let colors = if p.dark() {
-        &SUBJECT_DARK
-    } else {
-        &SUBJECT_LIGHT
-    };
-    colors[subject_index(palette, title)]
+#[cfg(test)]
+fn subject_accent(p: Colors, palette: &BTreeMap<String, usize>, title: &str) -> Color {
+    hatch::paint(subject_index(palette, title), hatch::Kind::Normal, p.dark()).text
 }
 fn vn_base_upper(ch: char) -> char {
     match ch {
@@ -316,24 +260,14 @@ fn hours_of(t: NaiveTime) -> f32 {
 pub(super) fn week_title(start: NaiveDate) -> String {
     let end = start + Days::new(6);
     if start.month() == end.month() {
-        format!("{} – {} tháng {}", start.day(), end.day(), end.month())
-    } else if start.year() == end.year() {
+        format!("{} đến {} tháng {}", start.day(), end.day(), end.month())
+    } else {
         format!(
-            "{}/{} – {}/{}",
+            "{} tháng {} đến {} tháng {}",
             start.day(),
             start.month(),
             end.day(),
             end.month()
-        )
-    } else {
-        format!(
-            "{}/{}/{} – {}/{}/{}",
-            start.day(),
-            start.month(),
-            start.year(),
-            end.day(),
-            end.month(),
-            end.year()
         )
     }
 }
@@ -370,6 +304,27 @@ impl App {
             .map(subject_key)
             .filter(|k| !k.is_empty())
             .collect();
+        // Keep the sample colours stable when a scene omits a course.
+        if self.preview {
+            let mut palette = BTreeMap::new();
+            for name in [
+                "Kỹ năng mềm",
+                "Cơ sở dữ liệu",
+                "Mạng máy tính",
+                "Hệ điều hành",
+                "Lập trình nâng cao",
+                "Cấu trúc dữ liệu",
+                "Trí tuệ nhân tạo",
+                "Toán rời rạc",
+            ] {
+                palette.insert(subject_key(name), palette.len());
+            }
+            for key in keys {
+                let index = palette.len() % hatch::COURSES.len();
+                palette.entry(key).or_insert(index);
+            }
+            return palette;
+        }
         subject_palette_keys(keys)
     }
     pub(super) fn blocks(&self, day: NaiveDate) -> Vec<Block> {
@@ -443,23 +398,18 @@ impl App {
     ) -> El<'a> {
         let (from, to) = span;
         let height = (to - from) as f32 * hour;
-        let stack_h = height + 1.;
         let y = |t: NaiveTime| ((hours_of(t) - from as f32) * hour).clamp(0., height);
-        let mut lines = Column::new().width(Fill);
-        for _ in from..to {
-            lines = lines
-                .push(line(p.line.scale_alpha(0.9)))
-                .push(space().height(hour - 1.));
-        }
-        lines = lines.push(line(p.line.scale_alpha(0.9)));
-        let mut layers = widget::Stack::new().width(Fill).height(stack_h).push(lines);
-        let inner = (day_width - 6.).max(20.);
+        let mut layers = widget::Stack::new()
+            .width(Fill)
+            .height(height + 1.)
+            .push(space().width(Fill).height(Fill));
+        let inner = (day_width - 8.).max(20.);
         let place = |start: NaiveTime, end: NaiveTime, x: f32, body: &dyn Fn(f32) -> El<'a>| {
             let top = y(start);
             let h = (y(end) - top).max(22.).min((height - top).max(22.));
             column![
-                space().height(top),
-                row![space().width(3. + x), body(h - 1.)]
+                space().height(top + 1.),
+                row![space().width(4. + x), body(h - 2.)]
             ]
         };
         for group in clusters(blocks) {
@@ -476,24 +426,26 @@ impl App {
                 let end = group.iter().map(|b| b.end).max().unwrap_or(first.end);
                 let more = group.len() - 1;
                 layers = layers.push(place(first.start, end, w + 2., &|h| {
-                    button(container(label(format!("+{more}"), 12, p.blue).font(BOLD)).center(Fill))
-                        .padding(0)
-                        .width(w)
-                        .height(h)
-                        .on_press(Msg::CalOpen(Some(CalPick::Day(day))))
-                        .style(move |_, s| button::Style {
-                            background: Some(
-                                if matches!(s, button::Status::Hovered | button::Status::Pressed) {
-                                    p.tint
-                                } else {
-                                    p.hover
-                                }
-                                .into(),
-                            ),
-                            border: border::rounded(8),
-                            ..Default::default()
-                        })
-                        .into()
+                    control(
+                        container(label(format!("+{more}"), 12, p.blue).font(BOLD)).center(Fill),
+                    )
+                    .padding(0)
+                    .width(w)
+                    .height(h)
+                    .on_press(Msg::CalOpen(Some(CalPick::Day(day))))
+                    .style(move |_, s| button::Style {
+                        background: Some(
+                            if matches!(s, button::Status::Hovered | button::Status::Pressed) {
+                                p.tint
+                            } else {
+                                p.hover
+                            }
+                            .into(),
+                        ),
+                        border: border::rounded(8),
+                        ..Default::default()
+                    })
+                    .into()
                 }));
             } else {
                 for (k, lane) in lanes.iter().enumerate() {
@@ -507,11 +459,18 @@ impl App {
         }
         let now = self.now;
         if day == now.date() && (from as f32..to as f32).contains(&hours_of(now.time())) {
-            let mark = container(space())
-                .width(Fill)
-                .height(2)
-                .style(move |_| panel(p.blue, 1));
-            layers = layers.push(column![space().height((y(now.time()) - 1.).max(0.)), mark]);
+            let mark = row![
+                container(space())
+                    .width(10)
+                    .height(10)
+                    .style(move |_| panel(p.blue, 5)),
+                container(space())
+                    .width(Fill)
+                    .height(2)
+                    .style(move |_| panel(p.blue, 1))
+            ]
+            .align_y(Center);
+            layers = layers.push(column![space().height((y(now.time()) - 5.).max(0.)), mark]);
         }
         layers.into()
     }
@@ -525,28 +484,15 @@ impl App {
         height: f32,
         palette: &BTreeMap<String, usize>,
     ) -> El<'a> {
-        let tone = (b.kind == Kind::Lesson).then(|| {
-            hatch::paint(
-                subject_index(palette, &b.title),
-                hatch::Kind::Normal,
-                p.dark(),
-            )
-        });
-        let fill = match b.kind {
-            Kind::Lesson => CLEAR,
-            Kind::Off => p.hover,
-            Kind::Exam => mix(p.paper, p.danger, if p.dark() { 0.24 } else { 0.13 }),
+        let kind = if b.kind == Kind::Off || day.and_time(b.end) <= self.now {
+            hatch::Kind::Finished
+        } else if b.kind == Kind::Exam {
+            hatch::Kind::Exam
+        } else {
+            hatch::Kind::Normal
         };
-        let ink = match (b.kind, tone) {
-            (_, Some(tone)) => tone.text,
-            (Kind::Off, _) => p.muted,
-            _ => p.ink,
-        };
-        let soft = match tone {
-            Some(tone) => tone.text.scale_alpha(hatch::QUIET),
-            None if b.kind == Kind::Exam => p.danger,
-            None => p.muted,
-        };
+        let tone = hatch::paint(subject_index(palette, &b.title), kind, p.dark());
+        let ink = tone.text;
         let time = if b.kind == Kind::Exam {
             b.start.format("%H:%M").to_string()
         } else {
@@ -555,31 +501,46 @@ impl App {
         let name = short_name(&b.title);
         let prefix = match b.kind {
             Kind::Off => "Nghỉ: ",
-            Kind::Exam => "Thi: ",
+            Kind::Exam => "Thi ",
             Kind::Lesson => "",
         };
-        let pad = if width < 60. { 3. } else { 8. };
-        // A wide block has room for the whole name; a narrow one keeps the initials on one line.
-        let title = if width >= 112. && height >= 44. {
-            label(format!("{prefix}{}", today::shorten(name, 40)), 12, ink)
+        let pad = if width < 80. {
+            4.
+        } else if width < 112. {
+            7.
         } else {
-            let (words, size) = fit(&abbrev_name(name), width - 2. * pad);
+            12.
+        };
+        let vertical = if height > 80. {
+            9.
+        } else if height > 56. {
+            6.
+        } else {
+            2.
+        };
+        let full = width >= 102. && height >= 60.;
+        let title = if full {
+            sized(format!("{prefix}{}", today::shorten(name, 32)), 14.5, ink)
+        } else {
+            let (words, size) = fit(&format!("{prefix}{}", abbrev_name(name)), width - 2. * pad);
             label(words, size, ink).wrapping(text::Wrapping::None)
         };
-        let mut words = column![title.font(BOLD)].spacing(1);
-        if height >= 38. && width >= 76. {
-            let at = if width >= 104. {
-                time.clone()
-            } else {
-                b.start.format("%H:%M").to_string()
-            };
-            words = words.push(label(at, 11, soft).wrapping(text::Wrapping::None));
-        }
-        if height >= 60. && width >= 96. && !b.detail.is_empty() {
-            words = words.push(label(b.detail.clone(), 11, soft));
+        let mut words = column![
+            title
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.26))
+        ];
+        if height >= 40. && width >= 54. && b.kind != Kind::Off {
+            let room = self.room_of(day, b).0;
+            words = words.push(space().height(Fill)).push(
+                sized(room, if height > 72. { 17.5 } else { 14. }, ink)
+                    .font(BOLD)
+                    .line_height(text::LineHeight::Relative(1.2))
+                    .wrapping(text::Wrapping::None),
+            );
         }
         let card = container(words)
-            .padding([if height < 30. { 2. } else { 5. }, pad])
+            .padding(iced::Padding::new(vertical).left(pad).right(pad / 2.))
             .width(width)
             .height(height)
             .clip(true);
@@ -589,35 +550,35 @@ impl App {
             CalPick::Lesson(day, b.key.clone())
         };
         let open = self.cal_open.as_ref() == Some(&pick);
-        let off = b.kind == Kind::Off;
-        let exam = b.kind == Kind::Exam;
-        let press = button(card)
+        let msg = Msg::CalOpen(Some(pick));
+        let press = control(card)
             .padding(0)
-            .on_press(Msg::CalOpen(Some(pick)))
-            .style(move |_, s| {
-                let hovered = matches!(s, button::Status::Hovered | button::Status::Pressed);
-                button::Style {
-                    background: Some(
-                        if hovered && exam {
-                            mix(fill, p.danger, 0.1)
-                        } else if hovered && off {
-                            p.tint
-                        } else {
-                            fill
-                        }
-                        .into(),
-                    ),
-                    text_color: ink,
-                    border: border::rounded(8)
-                        .width(if open { 2 } else { 0 })
-                        .color(p.blue),
-                    ..Default::default()
-                }
+            .on_press(msg.clone())
+            .style(move |_, s| button::Style {
+                text_color: ink,
+                border: border::rounded(13).color(p.blue).width(
+                    if open || matches!(s, button::Status::Hovered | button::Status::Pressed) {
+                        2
+                    } else {
+                        0
+                    },
+                ),
+                ..Default::default()
             });
-        let body: El<'a> = match tone {
-            Some(tone) => hatch::block(press, tone, hatch::shape(8., 0.6, 0.66)),
-            None => press.into(),
-        };
+        let body = hatch::focusable(
+            p,
+            hatch::block(
+                press,
+                tone,
+                hatch::Shape {
+                    cach: 5.,
+                    day: 1.8,
+                    ..hatch::shape(13., 0.6, 0.66)
+                },
+            ),
+            msg,
+            13.,
+        );
         // Screenshots for the README must not catch a tooltip under the resting pointer.
         #[cfg(debug_assertions)]
         if self.shots.is_some() {
@@ -658,7 +619,7 @@ impl App {
             .collect();
         let month = first(self.calendar_date);
         let title = if week {
-            format!("Tuần {}", week_title(days[0]))
+            week_title(days[0])
         } else if month.year() == self.now.year() {
             format!("Tháng {}", month.month())
         } else {
@@ -678,9 +639,10 @@ impl App {
             0.
         };
         let room = self.width - 2. * self.gutter() - side;
-        let views = segmented(
+        let views = segmented_sized(
             p,
-            60,
+            74,
+            15,
             vec![
                 ("Tuần".into(), week, Msg::CalendarView(true)),
                 ("Tháng".into(), !week, Msg::CalendarView(false)),
@@ -689,7 +651,13 @@ impl App {
         let today_btn =
             away.then(|| p.text_action(label("Hôm nay", 14, p.blue), Msg::PlannerToday));
         let prev = p.tip(
-            p.small_square("left", Msg::Shift(-1)),
+            p.rounded_btn(
+                container(icon("left", 18, p.ink)).center(40),
+                Msg::Shift(-1),
+                p.hover,
+                20,
+            )
+            .padding(0),
             if week {
                 "Tuần trước"
             } else {
@@ -697,7 +665,13 @@ impl App {
             },
         );
         let next = p.tip(
-            p.small_square("right", Msg::Shift(1)),
+            p.rounded_btn(
+                container(icon("right", 18, p.ink)).center(40),
+                Msg::Shift(1),
+                p.hover,
+                20,
+            )
+            .padding(0),
             if week { "Tuần sau" } else { "Tháng sau" },
         );
         let pdf = (!self.preview && self.studies.is_fit_ctda()).then(|| {
@@ -733,13 +707,14 @@ impl App {
                 personal + days.iter().map(|&d| self.google_on(d).len()).sum::<usize>(),
             )
         });
-        let mut name =
-            column![label(title, if compact { 22 } else { 26 }, p.ink).font(BOLD)].spacing(2);
-        if let Some(summary) = summary.filter(|s| !s.is_empty()) {
-            name = name.push(label(summary, 13, p.muted));
-        }
-        let tools = row![today_btn, prev, next, pdf, add, views]
-            .spacing(6)
+        let name = container(
+            sized(title, if compact { 22. } else { 28. }, p.ink)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.24)),
+        )
+        .center_y(42);
+        let tools = row![today_btn, pdf, add, prev, next, space().width(6), views]
+            .spacing(8)
             .align_y(Center);
         // Title and controls share a line only where the longest title leaves them room.
         let header: El<'a> = if room < 700. {
@@ -755,7 +730,15 @@ impl App {
             p
         };
         // The week fills the window but leaves the next exams in sight; a month is as tall as it needs.
-        let grid_h = (self.height - self.book_top() - 300.).max(500.);
+        let grid_h = (self.height - 150.).max(500.)
+            + if week
+                && (items.iter().any(|i| days.contains(&i.due.date()))
+                    || days.iter().any(|d| !self.google_on(*d).is_empty()))
+            {
+                36.
+            } else {
+                0.
+            };
         // Iced cuts no text short, so deadline titles are shortened to about their column.
         let fits = (((room - 52.) / 7. - 30.) / 6.6).max(6.) as usize;
         let grid: El<'a> = if week {
@@ -765,7 +748,7 @@ impl App {
         } else {
             self.planner_month(q, &items, grid_h - 30., room < 620.)
         };
-        let mut page = column![header, space().height(12)].width(Fill);
+        let mut page = column![header, space().height(20)].width(Fill);
         if let Some(note) = self.term_notice(p) {
             page = page.push(note).push(space().height(12));
         }
@@ -788,6 +771,9 @@ impl App {
             .push(grid)
             .push(space().height(28))
             .push(self.next_exams(p.entrance(stage(t, 0))));
+        if let Some(summary) = summary.filter(|s| !s.is_empty()) {
+            page = page.push(label(summary, 14, p.muted));
+        }
         let main = scroll_with_fade(
             p.paper,
             20.,
@@ -840,10 +826,14 @@ impl App {
             };
             list = list.push(space().height(8)).push(label(words, 14, p.muted));
         }
-        for (n, (at, name, details, _)) in exams.into_iter().take(4).enumerate() {
-            if n > 0 {
-                list = list.push(line(p.line));
-            }
+        for (at, name, details, _) in exams.into_iter().take(4) {
+            let paint = self.course_paint(p, name, hatch::Kind::Exam);
+            let p = Colors {
+                ink: paint.text,
+                muted: paint.text.scale_alpha(0.88),
+                ..p
+            };
+            list = list.push(space().height(10));
             let when = column![
                 label(format!("{}/{}", at.day(), at.month()), 15, p.ink).font(BOLD),
                 label(at.format("%H:%M").to_string(), 13, p.muted)
@@ -856,15 +846,17 @@ impl App {
             .width(Fill);
             let left = label(exams::countdown(at.date(), today), 13, p.muted);
             let pick = CalPick::Exam(at.date(), name.to_owned(), at.time());
-            list = list.push(
+            list = list.push(hatch::block(
                 p.btn(
                     row![when, words, left].spacing(12).align_y(Center),
                     Msg::CalOpen(Some(pick)),
                     CLEAR,
                 )
-                .padding([10, 0])
+                .padding([12, 16])
                 .width(Fill),
-            );
+                paint,
+                hatch::shape(14., 0.6, 0.8),
+            ));
         }
         list.push(space().height(8))
             .push(p.text_action(label("Xem tất cả ca thi", 14, p.blue), Msg::ExamList(true)))
@@ -944,7 +936,7 @@ impl App {
                     };
                     let prefix = match b.kind {
                         Kind::Off => "Nghỉ: ",
-                        Kind::Exam => "Thi: ",
+                        Kind::Exam => "Thi ",
                         Kind::Lesson => "",
                     };
                     list = list.push(line_of(
@@ -971,97 +963,59 @@ impl App {
         compact: bool,
         fits: usize,
     ) -> El<'a> {
-        let gutter_w: f32 = if compact { 34. } else { 52. };
+        let gutter_w: f32 = if compact { 34. } else { 54. };
         let days = self.week_days();
-        let blocks: Vec<Vec<Block>> = days.iter().map(|&d| self.blocks(d)).collect();
+        let blocks: Vec<Vec<Block>> = days
+            .iter()
+            .map(|&d| {
+                let mut blocks = self.blocks(d);
+                // Only the start is known. Give the exam room to show its name in the week grid.
+                for b in &mut blocks {
+                    if b.kind == Kind::Exam {
+                        let end = d.and_time(b.start) + chrono::Duration::minutes(150);
+                        if end.date() == d {
+                            b.end = end.time();
+                        }
+                    }
+                }
+                blocks
+            })
+            .collect();
         let palette = self.palette();
         let span = span(&blocks);
-        let rule = move || {
-            container(space())
-                .width(1)
-                .height(Fill)
-                .style(move |_| panel(p.line, 0))
-        };
         let day_due: Vec<Vec<&Item>> = days.iter().map(|&d| Self::due_on(items, d)).collect();
         let day_google: Vec<Vec<_>> = days.iter().map(|&d| self.google_on(d)).collect();
         let has_lane =
             day_due.iter().any(|d| !d.is_empty()) || day_google.iter().any(|g| !g.is_empty());
-        let can_expand = (0..7).any(|n| day_due[n].len() + day_google[n].len() > 2);
         let mut head = Row::new().push(space().width(gutter_w));
-        let due_label: El<'static> = if can_expand {
-            let arrow = crate::icons::rotated_icon(
-                "right",
-                11,
-                p.muted,
-                if self.planner_due_expanded { -90. } else { 90. },
-            );
-            let btn = p
-                .btn(
-                    row![label("Hạn", 11, p.muted), arrow]
-                        .spacing(2)
-                        .align_y(Center),
-                    Msg::PlannerToggleDue,
-                    CLEAR,
-                )
-                .padding([2, 0]);
-            #[cfg(debug_assertions)]
-            let btn: El<'static> = if self.shots.is_some() {
-                btn.into()
-            } else {
-                p.tip(
-                    btn,
-                    if self.planner_due_expanded {
-                        "Thu gọn danh sách hạn"
-                    } else {
-                        "Mở rộng danh sách hạn"
-                    },
-                )
-            };
-            #[cfg(not(debug_assertions))]
-            let btn: El<'static> = p.tip(
-                btn,
-                if self.planner_due_expanded {
-                    "Thu gọn danh sách hạn"
-                } else {
-                    "Mở rộng danh sách hạn"
-                },
-            );
-            btn
-        } else {
-            label("Hạn", 11, p.muted).into()
-        };
-        let mut lane = Row::new().push(
-            container(due_label)
-                .width(gutter_w)
-                .padding(padding::top(4)),
-        );
+        let mut lane = Row::new().push(space().width(gutter_w));
         for (n, &day) in days.iter().enumerate() {
             let today = day == self.now.date();
-            let name = if compact { SHORT[n] } else { weekday(day) };
+            let name = SHORT[n];
             let pill = container(
                 label(
                     day.day().to_string(),
-                    if compact { 15 } else { 20 },
+                    17,
                     if today { p.paper } else { p.ink },
                 )
                 .font(BOLD),
             )
-            .center(if compact { 28 } else { 36 })
+            .center(34)
             .style(move |_| panel(if today { p.blue } else { CLEAR }, 18));
             let due = &day_due[n];
             let google = &day_google[n];
-            head = head.push(rule().height(52)).push(
+            head = head.push(
                 p.btn(
                     container(
-                        column![label(name, 12, if today { p.blue } else { p.muted }), pill]
-                            .spacing(2)
+                        column![label(name, 13, p.muted), pill]
+                            .spacing(1)
                             .align_x(Center),
                     )
                     .center_x(Fill),
                     Msg::PlannerDay(day),
                     CLEAR,
                 )
-                .padding([2, 0])
+                .padding(0)
                 .width(Fill),
             );
             let mut chips = Column::new().spacing(2).width(Fill).padding([0, 3]);
@@ -1072,86 +1026,52 @@ impl App {
                 for &i in due {
                     chips = chips.push(self.due_chip(p, i, compact, Some(fits)));
                 }
-            } else {
-                let total = google.len() + due.len();
-                let show_cap = if total > 2 { 1 } else { 2 };
-                let mut shown = 0usize;
-                for &e in google.iter().take(show_cap) {
-                    chips = chips.push(self.google_chip_compact(p, e));
-                    shown += 1;
-                }
-                for &i in due.iter().take(show_cap.saturating_sub(shown)) {
-                    chips = chips.push(self.due_chip(p, i, compact, Some(fits)));
-                    shown += 1;
-                }
-                let hidden_count = total.saturating_sub(shown);
-                if hidden_count > 0 {
-                    chips = chips.push(
-                        p.text_action(
-                            label(format!("+{hidden_count} việc"), 11, p.blue),
-                            Msg::PlannerToggleDue,
-                        )
-                        .padding([2, 6]),
-                    );
-                }
             }
-            lane = lane.push(rule().height(Fill)).push(chips);
+            lane = lane.push(chips);
         }
-        let lane_section = has_lane.then(|| {
-            let content = container(lane.height(iced::Length::Shrink)).padding([6, 0]);
-            if self.planner_due_expanded {
-                container(vertical_scroll(p, content).width(Fill)).max_height(180.)
-            } else {
-                container(content)
-            }
-        });
+        let lane_section = (has_lane && self.planner_due_expanded)
+            .then(|| container(vertical_scroll(p, lane).width(Fill)).max_height(180.));
         // The hours share whatever height is left, so the week fits without scrolling
         // until an hour would be too thin to read.
         let grid = widget::responsive(move |size| {
-            const PAD: f32 = 8.;
-            const END_LABEL: f32 = 15.;
             let (from, to) = span;
             let hours_count = (to - from) as f32;
-            let fit = ((size.height - 2. * PAD - END_LABEL) / hours_count).floor();
-            let hour = fit.max(26.);
-            let grid_h = hours_count * hour;
-            let total_h = grid_h + 2. * PAD + END_LABEL;
-            let mut gutter = Column::new().width(gutter_w);
-            for h in from..to {
-                gutter = gutter.push(
-                    container(label(
-                        if compact {
-                            format!("{h}")
-                        } else {
-                            format!("{h:02}:00")
-                        },
-                        11,
-                        p.muted,
-                    ))
-                    .height(hour),
-                );
+            let fit = (size.height - 22.) / (hours_count + 0.7);
+            let hour = fit.max(30.);
+            let total_h = hours_count * hour + 22.;
+            let starts: BTreeSet<_> = blocks.iter().flatten().map(|b| b.start).collect();
+            let mut lines = stack![space().height(total_h).width(Fill)];
+            let mut last = -20.;
+            for start in starts {
+                let y = (hours_of(start) - from as f32) * hour;
+                if y - last < 18. {
+                    continue;
+                }
+                last = y;
+                lines = lines.push(column![
+                    space().height(y),
+                    row![
+                        container(label(
+                            start.format("%H:%M").to_string(),
+                            if compact { 10 } else { 13 },
+                            p.muted
+                        ))
+                        .width(gutter_w)
+                        .center_y(20),
+                        line(p.line)
+                    ]
+                    .align_y(Center)
+                ]);
             }
-            gutter = gutter.push(
-                container(label(
-                    if compact {
-                        format!("{to}")
-                    } else {
-                        format!("{to:02}:00")
-                    },
-                    11,
-                    p.muted,
-                ))
-                .height(END_LABEL),
-            );
-            let mut grid = Row::new().width(Fill).push(gutter);
-            let day_width = ((size.width - gutter_w - 7.) / 7.).max(0.);
+            let mut grid = Row::new().width(Fill).push(space().width(gutter_w));
+            let day_width = ((size.width - gutter_w) / 7.).max(0.);
             for (n, &day) in days.iter().enumerate() {
-                grid = grid.push(rule().height(grid_h + 1.)).push(
+                grid = grid.push(
                     container(self.day_column(p, day, &blocks[n], span, hour, &palette, day_width))
                         .width(Fill),
                 );
             }
-            let grid = container(grid).padding([PAD, 0.]);
+            let grid = lines.push(column![space().height(10), grid]);
             if hour > fit {
                 let below = if self.planner_above == 0. && self.planner_below == 0. {
                     (total_h - size.height).max(0.)
@@ -1172,11 +1092,27 @@ impl App {
                 grid.into()
             }
         });
-        let mut col = column![head, line(p.line)];
+        let mut col = column![head];
         if let Some(lane) = lane_section {
-            col = col.push(lane).push(line(p.line));
+            col = col.push(lane);
         }
-        col.push(space().height(6)).push(grid).into()
+        // Keep deadlines and Google events reachable without taking space from the lessons.
+        if has_lane {
+            let toggle = p.text_action(
+                label(
+                    if self.planner_due_expanded {
+                        "Thu gọn"
+                    } else {
+                        "Hạn nộp và sự kiện"
+                    },
+                    14,
+                    p.blue,
+                ),
+                Msg::PlannerToggleDue,
+            );
+            return col.push(grid).push(toggle).into();
+        }
+        col.push(grid).into()
     }
     // A deadline as a line that opens the work. In the week there is room to wrap the title.
     // `fits` keeps it on one line of about that many characters; without it the title wraps.
@@ -1288,35 +1224,32 @@ impl App {
                     } else {
                         format!("{} {name}", at.format("%H:%M"))
                     };
-                    let exam_bg = mix(p.paper, p.danger, 0.15).scale_alpha(p.ink.a);
-                    lines.push(
-                        button(
-                            container(label(words, 11, p.ink).font(BOLD).wrapping(wrap))
+                    let paint = hatch::paint(
+                        subject_index(&palette, full),
+                        if at < self.now {
+                            hatch::Kind::Finished
+                        } else {
+                            hatch::Kind::Exam
+                        },
+                        p.dark(),
+                    );
+                    let msg = Msg::CalOpen(Some(CalPick::Exam(day, full.to_owned(), at.time())));
+                    let press = p
+                        .btn(
+                            container(label(words, 11, paint.text).font(BOLD).wrapping(wrap))
                                 .width(Fill)
                                 .clip(true),
+                            msg.clone(),
+                            CLEAR,
                         )
-                        .on_press(Msg::CalOpen(Some(CalPick::Exam(
-                            day,
-                            full.to_owned(),
-                            at.time(),
-                        ))))
                         .padding([2, 6])
-                        .width(Fill)
-                        .style(move |_, s| button::Style {
-                            background: Some(
-                                if matches!(s, button::Status::Hovered | button::Status::Pressed) {
-                                    mix(p.paper, p.danger, 0.24).scale_alpha(p.ink.a)
-                                } else {
-                                    exam_bg
-                                }
-                                .into(),
-                            ),
-                            border: border::rounded(4),
-                            text_color: p.ink,
-                            ..Default::default()
-                        })
-                        .into(),
-                    );
+                        .width(Fill);
+                    lines.push(hatch::focusable(
+                        p,
+                        hatch::block(press, paint, hatch::shape(6., 0.6, 0.66)),
+                        msg,
+                        6.,
+                    ));
                 }
                 let due = Self::due_on(items, day);
                 for e in self.google_on(day) {
@@ -1333,20 +1266,24 @@ impl App {
                 // In a wide cell each lesson is named, in the lesson wash, after what is due.
                 if !compact {
                     for l in &lessons {
-                        let accent = subject_accent(p, &palette, l.name);
-                        let tint = mix(
-                            p.paper.scale_alpha(p.ink.a),
-                            accent,
-                            if p.dark() { 0.22 } else { 0.16 },
+                        let paint = hatch::paint(
+                            subject_index(&palette, l.name),
+                            if day.and_time(l.end) < self.now {
+                                hatch::Kind::Finished
+                            } else {
+                                hatch::Kind::Normal
+                            },
+                            p.dark(),
                         );
                         let words = format!("{} {}", l.start.format("%H:%M"), short_name(l.name));
-                        lines.push(
-                            container(label(words, 11, p.ink).wrapping(wrap))
+                        lines.push(hatch::block(
+                            container(label(words, 11, paint.text).wrapping(wrap))
                                 .padding([2, 6])
                                 .width(Fill)
-                                .style(move |_| panel(tint, 4))
-                                .into(),
-                        );
+                                .clip(true),
+                            paint,
+                            hatch::shape(6., 0.6, 0.66),
+                        ));
                     }
                 }
                 let total = lines.len();
@@ -1373,7 +1310,7 @@ impl App {
                 // The day's ground sits under its contents and stretches to the week's height.
                 let faded = if inside { 1. } else { 0.55 };
                 ground = ground.push(
-                    button(space())
+                    control(space())
                         .width(Fill)
                         .height(Fill)
                         .padding(0)

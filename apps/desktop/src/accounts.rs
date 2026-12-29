@@ -193,6 +193,7 @@ fn purge_inner(choice: Choice) -> Result<()> {
             "major",
             "program",
             "alerts.json",
+            "first-run",
             "off",
             "sync-minutes",
         ] {

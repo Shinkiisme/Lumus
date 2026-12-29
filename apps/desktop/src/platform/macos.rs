@@ -433,6 +433,12 @@ pub fn prepare() {
     center.setDelegate(Some(ProtocolObject::from_ref(&*notices)));
     // The center keeps only a weak reference.
     std::mem::forget(notices);
+}
+
+pub fn ask_notifications() {
+    if NSBundle::mainBundle().bundleIdentifier().is_none() {
+        return;
+    }
     std::thread::spawn(move || {
         allowed(&UNUserNotificationCenter::currentNotificationCenter());
     });

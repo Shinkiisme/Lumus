@@ -180,23 +180,21 @@ Xem thêm [Đã xong](docs/android-done.png), [Thông báo](docs/android-inbox.p
 - **Cài đặt thông báo → Thay đổi lịch** cho phép theo dõi nghỉ học, học bù, đổi phòng, ca thi riêng và gia hạn việc tạo từ tin trường. Trên Hôm nay, chọn **Xem nguồn** để kiểm tra thông tin, **Áp dụng** hoặc **Bỏ qua** đề xuất. Có thể **Hoàn tác** khi lịch đã cập nhật. Nếu hạn đã được sửa bằng tay, Lumus giữ nguyên hạn đó khi hoàn tác.
 - Trong chi tiết deadline, chọn **Nộp bài** để nhập nội dung, chọn tệp, xem lại rồi **Lưu nháp** (khi bài cho phép) hoặc nộp chính thức, dùng cùng kiểm tra và xác nhận như bản desktop. Bài FIT `fitnhom` (chọn cá nhân/nhóm) và cam kết nộp bài cũng thao tác ngay trong app sau khi đăng nhập phiên web Courses trong cửa sổ WebView tích hợp (hoặc dùng lại phiên còn hiệu lực); biểu mẫu tuỳ biến chưa hỗ trợ vẫn mở bằng **Mở trên Courses**.
 - Mở **Cài đặt → Cập nhật** ở đầu trang để [kiểm tra phiên bản và cài bản mới](#cập-nhật-lumus).
-- **Góp ý và báo lỗi** (Cài đặt → Tuỳ chọn) gửi ghi chú, cách liên hệ tuỳ chọn, phiên bản và máy (bản Android, tên máy) tới nhà phát triển qua Google Forms. Chỉ gửi khi bạn bấm **Gửi**.
+- Trong **Cài đặt → Góp ý và báo lỗi**, bấm **Gửi** để gửi ghi chú, cách liên hệ tuỳ chọn, phiên bản và thông tin hệ thống qua Google Forms. Với kết quả chưa đúng, bạn có thể chọn lý do ngay dưới kết quả và xem lại trước khi gửi.
 - **Cài đặt → Tài khoản và dữ liệu** có **Đăng xuất tất cả** (giữ tài liệu, việc cá nhân và tin đã lưu) và **Đăng xuất và xoá dữ liệu trên máy**. Lệnh sau xoá phiên Courses và Google, tài liệu đã tải, PDF của trường, bộ nhớ đệm OCR, thông báo, việc cá nhân và thiết lập học tập, rồi đưa ứng dụng về màn hình thiết lập. Lịch trên Google và bài trên Courses vẫn còn. **Tài liệu đã tải** nằm trong trang này, liệt kê dung lượng theo môn với **Xoá tất cả** cạnh từng môn để không làm loãng phần Cài đặt chính.
 - Sau hai màn giới thiệu, **Bắt đầu thiết lập** mở hướng dẫn từng bước 12 bước theo đúng thứ tự trên màn hình: màn hình tối đi và Lumus lần lượt tô sáng 5 tab dưới cùng (**Hôm nay**, **Deadline**, **Môn học**, **Lịch thi**, **Tin trường**), nút **Hộp thông báo**, **Cài đặt**, rồi các mục **Hồ sơ học tập**, **Courses**, **Google Calendar**, **Portal & thời khoá biểu** và **Thông báo** trong Cài đặt. Mục nào không có trên màn hình được tự bỏ qua khỏi tổng số bước. **Thử dữ liệu mẫu** (ở màn giới thiệu và **Cài đặt → Trợ giúp**) hiện deadline, buổi học, ca thi, tin và môn mẫu cố định kèm thanh **Đang xem dữ liệu mẫu**; chế độ này không ghi dữ liệu, không dùng mạng, không nhắc, không đồng bộ Google Calendar và không nộp bài. **Thoát** quay về dữ liệu thật như cũ. **Cài đặt → Trợ giúp → Hướng dẫn từng bước** chạy lại hướng dẫn.
 - Lần đầu mở, hai màn giới thiệu hiện trước bước chọn khoa. **Cài đặt → Trợ giúp** có **Hướng dẫn sử dụng** (mỗi bài có nút mở đúng tab hoặc màn hình), **Quyền riêng tư và dữ liệu** và **Xem lại giới thiệu**.
 
 ## Bắt đầu
 
-Sau hai màn giới thiệu, bấm **Bắt đầu thiết lập**. Lumus sẽ tô sáng từng vùng cần thao tác. Bạn có thể **Thử dữ liệu mẫu** trước khi đăng nhập hoặc **Bỏ qua hướng dẫn**. Để làm lại, mở **Cài đặt → Hướng dẫn sử dụng → Hướng dẫn từng bước**. Nút **Xem lại giới thiệu** chỉ phát lại hai màn đầu.
+Trên máy tính, chọn **Xem thử trước** để xem lịch và deadline mẫu mà không cần đăng nhập. Trong **Cài đặt → Hướng dẫn sử dụng**, bạn có thể xem hướng dẫn từng bước.
 
-<p align="center"><img src="docs/welcome.png" width="720" alt="Màn giới thiệu với ví dụ thông tin học tập và nút Bắt đầu thiết lập"></p>
-
-1. **Chọn khoa.** Mở **Cài đặt** (bánh răng góc trên bên phải) và chọn khoa. Khoa Công nghệ Thông tin chọn thêm **chương trình học**.
-2. **Kết nối Courses.** Bấm **Kết nối** bên cạnh trang Courses bạn học. Trình duyệt mở trang đăng nhập của trường (hỗ trợ cả Google / Microsoft SSO). Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở** — trên máy tính Lumus tự quay lại phía trước, lọc các môn đang học và đồng bộ song song kèm trạng thái từng trang. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
+1. **Chọn khoa.** Chọn khoa ngay khi mở Lumus lần đầu. Khoa Công nghệ Thông tin chọn thêm **chương trình học**. Để đổi sau này, mở **Cài đặt → Khoa**.
+2. **Kết nối Courses.** Bấm **Đăng nhập Courses** hoặc chọn **Để sau** rồi kết nối trong **Cài đặt → Courses**. Trình duyệt mở trang đăng nhập của trường (hỗ trợ cả Google / Microsoft SSO). Đăng nhập xong, khi trình duyệt hỏi có mở Lumus không, chọn **Mở** — trên máy tính Lumus tự quay lại phía trước, lọc các môn đang học và đồng bộ song song kèm trạng thái từng trang. Bật hoặc tắt từng trang trong **Cài đặt → Đồng bộ**.
 3. **Lấy thời khoá biểu (tuỳ chọn).** Mỗi học kỳ, bấm **Lấy từ Portal** trong **Cài đặt → Đồng bộ** một lần rồi đăng nhập Portal HCMUS trong cửa sổ hiện ra. Cửa sổ tự ẩn khi xong. Bạn có thể bỏ qua bước này và vẫn xem lịch thi công khai. Với CTĐA khoa CNTT, kiểm tra học kỳ rồi bấm **Lấy lịch**. Lumus chọn sẵn kỳ theo ngày trên PDF của chương trình nếu có. Nếu thiếu PDF đúng kỳ, nhập ngày học theo thông báo của khoa. Phòng chưa khớp sẽ để trống.
 4. **Đồng bộ Google Calendar nếu muốn.** Chọn ít nhất một mục rồi bấm **Kết nối**, hoặc chọn **Để sau**.
-5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch thi** để xem ca thi và kế hoạch năm học.
-6. **Chọn cách nhắc.** Bấm biểu tượng chuông rồi **Tuỳ chỉnh** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
+5. **Thử các trang.** Bấm **Môn học** để tìm tài liệu. Chuyển sang **Lịch** để xem buổi học và ca thi.
+6. **Chọn cách nhắc.** Khi có deadline đầu tiên, chọn **Bật nhắc** hoặc **Để sau**. Mở **Cài đặt → Nhắc nhở** để chọn **Tối giản**, **Cân bằng** (mặc định) hoặc **Đầy đủ**. Bấm tên nguồn có mũi tên để chỉnh chi tiết. Lựa chọn được lưu tự động.
 
 Mọi khoa đều dùng HCMUS. Khoa Công nghệ Thông tin dùng thêm FIT cho Chính quy đại trà và Cử nhân tài năng, hoặc CTĐA cho các chương trình còn lại. Tra cứu từng tính năng trong **Cài đặt → Hướng dẫn sử dụng**.
 
@@ -228,7 +226,7 @@ Trong **Hôm nay** hoặc **Deadline**, chọn vòng tròn trước giờ trên 
 
 ### Thông báo
 
-Hai tin cùng tên có thể là **Nhắc hạn nộp** và **Diễn đàn**. Nhìn nhãn phía trên tiêu đề để biết loại tin và nguồn nếu có. Chấm xanh bên cạnh giờ nhận báo tin chưa đọc. Mở tin để đọc toàn bộ nội dung.
+Chấm xanh bên trái đánh dấu tin chưa đọc. Mở tin để xem nguồn và nội dung. Đưa chuột đến một dòng hoặc dùng **Tab** để thấy nút **⋯**. Bạn có thể ghim, xoá hoặc báo điều Lumus bỏ sót.
 
 | Tuỳ chỉnh thông báo | Thông báo gần đây |
 | --- | --- |
@@ -240,7 +238,9 @@ Lumus kiểm tra Courses khi máy đang bật và bạn đã đăng nhập (syst
 
 | Phím | Việc |
 |---|---|
-| **Ctrl+1 / 2 / 3 / 4 / 5** | Mở Hôm nay, Deadline, Môn học, Lịch thi, Tin trường |
+| **Ctrl+1 / 2 / 3 / 4 / 5** | Mở Hôm nay, Deadline, Lịch, Môn học, Tin trường |
+| **Tab / Shift+Tab** | Chuyển đến mục tiếp theo hoặc quay về mục trước |
+| **Enter / Space** | Kích hoạt nút đang có viền |
 | **Ctrl+,** | Mở Cài đặt |
 | **Ctrl+K / Ctrl+F / /** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
 | **Ctrl++ / Ctrl+- / Ctrl+0** | Phóng to, thu nhỏ hoặc đưa cỡ chữ về 100% |
@@ -302,7 +302,7 @@ Lumus dùng chung mốc học kỳ cho các chương trình Đề án ở mọi 
 | Muốn xem | Mở ở đâu | Khi nào có tệp |
 | --- | --- | --- |
 | Chương trình đào tạo | **Cài đặt → Chương trình đào tạo** | Chọn ngành và chương trình phù hợp. Kết nối Courses để ứng dụng xác định khoá nhập học. Trường cần có PDF khớp với lựa chọn đó. |
-| Kế hoạch giảng dạy | **Lịch thi → Kế hoạch năm học** ở cuối trang | Theo chương trình đại trà hoặc đề án, kể cả khi chưa biết ngành hoặc khoá. |
+| Kế hoạch giảng dạy | **Lịch → Kế hoạch năm học** ở cuối trang | Theo chương trình đại trà hoặc đề án, kể cả khi chưa biết ngành hoặc khoá. |
 | Thời khoá biểu (CTĐA) | **Cài đặt → Portal HCMUS → Mở TKB (PDF)** hoặc nút **TKB (PDF)** ở lịch lớn / Android | Dành cho Chương trình Đề án khoa CNTT, tải từ `ctda.hcmus.edu.vn`. |
 
 Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định trên máy. Nếu thấy **Mở PDF đã lưu**, bạn vẫn có thể xem bản cũ khi mất mạng. Khi đã có tệp, Lumus chờ 12 giờ sau lần kiểm tra thành công trước khi kiểm tra lại. App chỉ thay bản cũ sau khi tải và kiểm tra bản mới. Nếu chưa có tệp, kiểm tra mạng và bấm lại để thử tải. Nếu không mở được tệp đã lưu, hãy chọn trình đọc PDF mặc định trên máy.
@@ -358,7 +358,7 @@ Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trư�
 
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 
-- **Máy tính** — Bấm **Hỏi Lumus** ở góc dưới bên phải. Bạn có thể chuyển giữa các màn chính và Hộp thư mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới. Chọn **Quét** ngay trong khung chat và dùng mũi tên để quay lại.
+- **Máy tính** — Bấm **/**, nhập câu hỏi rồi chọn **Hỏi Lumus**. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới. Chọn **Quét** ngay trong khung chat và dùng mũi tên để quay lại.
 - **Android** — Trên thanh tiêu đề **Hôm nay**, chạm biểu tượng trợ lý. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề. Nút **Quét** nằm ở đầu cuộc trò chuyện.
 
 | Máy tính | Android |
@@ -425,11 +425,12 @@ Mở **Cài đặt → Quyền riêng tư và dữ liệu** để xem Lumus lưu
 - **Danh mục học vụ** tải độc lập với kiểm tra phiên bản. Mọi máy tải cùng một tệp công khai từ GitHub. Việc đối chiếu khoa, ngành, chương trình và khóa diễn ra trên thiết bị.
 - **Kế hoạch năm học** và **Chương trình đào tạo** tự tải PDF công khai từ trang trường hoặc Google Drive trong lúc đồng bộ. Ứng dụng mở tệp bằng trình đọc PDF mặc định và giữ bản cũ đến khi tải và kiểm tra xong bản mới.
 - **Góp ý và báo lỗi** chỉ gửi khi bạn bấm **Gửi**: nội dung bạn nhập, cách liên hệ nếu bạn điền, phiên bản ứng dụng và hệ điều hành. Dữ liệu đi tới nhà phát triển qua Google Forms. Đừng dán mật khẩu hay mã đăng nhập.
+- Khi thấy kết quả sai, chọn “Chưa đúng” hoặc “Lumus bỏ sót điều gì?” rồi chọn lý do. Chỉ khi bạn bấm Gửi, Lumus mới gửi báo cáo qua Google Forms cho nhà phát triển. Báo cáo gồm lý do, mục xảy ra lỗi, cách Lumus tạo kết quả, phiên bản ứng dụng, hệ điều hành và đường dẫn bài gốc nếu là tin công khai của trường hoặc khoa. Ghi chú chỉ gửi khi bạn điền. Nội dung kết quả chỉ gửi khi bạn chọn “Gửi kèm nội dung này”. Bạn có thể xem lại trước khi gửi.
 - **Portal HCMUS** chỉ mở khi bạn bấm **Lấy từ Portal**. Bạn đăng nhập trên trang chính thức trong cửa sổ `lumus-portal`. Lumus không thấy mật khẩu hay cookie: trang Portal tự đọc thời khoá biểu và lịch thi của học kỳ hiện tại (và kỳ kế tiếp nếu Portal đã có) rồi chuyển về, app lưu trong `portal.json`. Phiên đăng nhập nằm trong hồ sơ trình duyệt riêng `portal-webview`, bị xoá khi xoá dữ liệu hoặc gỡ ứng dụng. Trên macOS cửa sổ Portal không giữ gì sau khi đóng. Không tự đồng bộ hay giữ phiên. CTĐA khoa CNTT dùng `portal.ctdb.hcmus.edu.vn` và chỉ nhập lịch học của kỳ bạn chọn vào `portal-tcta.json` hoặc `portal-apcs.json`.
 - **Nhóm FIT** — Sau khi lưu nháp hoặc nộp thành công, Lumus nhớ lựa chọn cá nhân hoặc nhóm theo từng môn và tài khoản trên máy này. Nếu bài tiếp theo chưa có lựa chọn, bấm **Dùng nhóm gần nhất của môn này** hoặc **Dùng lại lựa chọn làm một mình**. Lumus chỉ điền những bạn còn trong danh sách lớp và báo số bạn bị thiếu. Bạn vẫn cần xem lại và xác nhận trước khi gửi. Tệp `fitnhom-groups.json` chứa mã và tên hiển thị của thành viên. Đăng xuất một trang sẽ xoá nhóm đã nhớ của trang đó.
 - **Phiên web Courses (nộp bài FIT / cam kết trực tiếp)** trên máy tính dùng hồ sơ WebView riêng theo từng trang tại `courses-webview/<site>`, tách khỏi `portal-webview` (trên macOS dùng chế độ ẩn danh, không lưu lên đĩa). `lumus-portal` xuất các cookie khớp máy chủ và đường dẫn cần thiết cho Lumus. Sau khi xác minh tài khoản với Courses, Lumus lưu phiên web dưới dạng mã hoá trong kho bảo mật của hệ điều hành, tách riêng với mã truy cập. Nếu kho không dùng được hoặc phiên quá lớn, Lumus chỉ giữ bản sao này trong RAM. Khi mở lại ứng dụng, bạn vào thẳng màn soạn nếu phiên đã lưu còn hiệu lực. Khi đồng bộ, Lumus thử gia hạn phiên bằng `core_session_touch` tối đa một lần mỗi 25 phút cho mỗi trang đang bật. Máy chủ vẫn có thể kết thúc phiên. Lumus yêu cầu đăng nhập khi thiếu phiên hợp lệ hoặc Courses từ chối phiên. Kết nối lại, đăng xuất, xoá dữ liệu hoặc gỡ ứng dụng sẽ xoá phiên. Trên Android, Portal và Courses dùng **chung** bộ lưu trữ `WebView`/`CookieManager` mặc định của hệ thống; Lumus đọc cookie theo đúng phạm vi máy chủ Courses, xác minh tài khoản trước khi đọc biểu mẫu, xoá cookie Courses của trang đó khi đăng xuất từng trang (báo nếu còn `MoodleSession`) và xoá toàn bộ cookie/dữ liệu WebView khi đăng xuất tất cả hoặc xoá dữ liệu.
 - **Google Calendar** là tuỳ chọn. Dữ liệu thuộc các nhóm bạn đang bật (**Lịch học**, **Lịch thi**, **Hạn nộp**, **Việc riêng**) đi trực tiếp đến Google. Lumus đọc danh sách lịch để tìm lịch do ứng dụng tạo. Máy lưu thông tin tài khoản, các lịch Lumus tìm được và sự kiện của lịch đã liên kết. Xem [quyền và cách ngắt kết nối](#đồng-bộ-google-calendar).
-- **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Không gửi tin hay lịch của bạn đi đâu.
+- **Đọc tin để cập nhật lịch** (nghỉ học, học bù, đổi phòng, lịch vấn đáp, gia hạn) chạy hoàn toàn trên máy với tin đã tải về, kết quả lưu trong `lesson-changes.json`. Nếu bạn báo lỗi, chỉ nội dung bạn chọn đính kèm mới được gửi cùng báo cáo.
 - **Khóa học** suy từ mã số sinh viên trong thông tin tài khoản mà Courses trả về khi đồng bộ. Ứng dụng chỉ lưu năm khóa (`intake.json`) để lọc tin, không lưu mã số.
 - **Tắt đồng bộ** vẫn giữ mã đăng nhập. Vào **Cài đặt → Tài khoản và dữ liệu** để đăng xuất hoặc xoá dữ liệu học tập mà vẫn giữ ứng dụng.
 

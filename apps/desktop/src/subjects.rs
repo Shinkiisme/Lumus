@@ -725,6 +725,7 @@ pub(crate) mod mobile;
 
 #[derive(Debug, Clone)]
 pub(super) enum Action {
+    Options,
     Reload,
     Loaded(u64, bool, Result<Catalog>),
     Term(Option<Term>),
@@ -772,6 +773,7 @@ fn msg(a: Action) -> Msg {
 
 #[derive(Default)]
 pub(super) struct State {
+    pub(super) options: bool,
     term: Option<Term>,
     data: Catalog,
     merges: merge::MergeStore,
@@ -1051,6 +1053,14 @@ impl App {
             return Task::none();
         }
         let sites = crate::synced_sites(&self.studies, &self.off);
+        let exams = if self.preview {
+            self.scheduled_exams(None)
+                .into_iter()
+                .map(|(_, name, _, _)| name.to_owned())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let state = &mut self.subjects;
         state.current = Some(self.studies.term(self.now.date()));
         state.term = state.current;
@@ -1076,6 +1086,23 @@ impl App {
                     },
                 })
                 .collect();
+            for name in exams {
+                if !state.data.subjects.iter().any(|s| s.course.name == name) {
+                    state.data.subjects.push(Subject {
+                        site: SITES[0],
+                        owner: Owner {
+                            id: 0,
+                            session: [0; 32],
+                        },
+                        course: Course {
+                            id: state.data.subjects.len() as u64,
+                            short: String::new(),
+                            name,
+                            term: state.term,
+                        },
+                    });
+                }
+            }
             return Task::none();
         }
         state.merges = merge::MergeStore::load();
@@ -1101,6 +1128,7 @@ impl App {
             _ => {}
         }
         match a {
+            Options => self.subjects.options = !self.subjects.options,
             Reload if !self.subjects.downloading() => {
                 let term = self.subjects.term;
                 self.subjects.reset();
@@ -1519,10 +1547,12 @@ impl State {
         p: Colors,
         group: &merge::SubjectGroup,
         all_groups: &[merge::SubjectGroup],
-        ended: &Ended,
-        preview: bool,
-        narrow: bool,
+        app: &App,
     ) -> Column<'static, Msg> {
+        let preview = app.preview;
+        let narrow = app.width < 760.;
+        let ended = &app.ended;
+        let paint = app.course_paint(p, &group.name, hatch::Kind::Normal);
         let merged = merge::merge_detail(
             group,
             &self.raw_details,
@@ -1548,7 +1578,7 @@ impl State {
                             if blocked { p.muted } else { p.blue },
                         ),
                         Msg::Open(src.url.clone()),
-                        if blocked { p.hover } else { p.tint },
+                        CLEAR,
                     )
                     .on_press_maybe((!blocked).then(|| Msg::Open(src.url.clone())));
                 if blocked {
@@ -1559,10 +1589,13 @@ impl State {
             })
             .collect();
         let mut head = row![
-            p.tip(p.square("left", msg(Back)), "Quay lại (Esc)"),
+            p.tip(
+                hatch::focusable(p, p.square("left", msg(Back)), msg(Back), 20.),
+                "Quay lại (Esc)"
+            ),
             column![
-                label(group.name.clone(), 22, p.ink).font(BOLD),
-                label(subtitle, 14, p.muted)
+                label(group.name.clone(), 26, paint.text).font(BOLD),
+                label(subtitle, 15, paint.text.scale_alpha(0.88))
             ]
             .spacing(4)
             .width(Fill),
@@ -1572,7 +1605,12 @@ impl State {
         if open_buttons.len() == 1 && !narrow {
             head = head.push(open_buttons.pop().unwrap());
         }
-        let mut body = column![head].width(Fill).max_width(960).spacing(14);
+        let header = hatch::block(
+            container(head).center_y(118).width(Fill).padding([16, 12]),
+            paint,
+            hatch::shape(20., 0.58, 0.78),
+        );
+        let mut body = column![header].width(Fill).max_width(960).spacing(16);
         if !open_buttons.is_empty() {
             body = body.push(
                 Row::with_children(open_buttons)
@@ -1976,7 +2014,7 @@ impl State {
                             .btn(
                                 label("Tải về", 14, if blocked { p.muted } else { p.blue }),
                                 msg(Download(i)),
-                                if blocked { p.hover } else { p.tint },
+                                CLEAR,
                             )
                             .on_press_maybe((!blocked).then_some(msg(Download(i))));
                         line = line.push(if preview {
@@ -2182,16 +2220,7 @@ impl App {
         };
         let p = p.fade(0.6 + 0.4 * t);
         if let Some(group) = detail {
-            return state
-                .course_view(
-                    p,
-                    group,
-                    &groups,
-                    &self.ended,
-                    self.preview,
-                    self.width < 760.,
-                )
-                .padding(slide);
+            return state.course_view(p, group, &groups, self).padding(slide);
         }
         let current = self.studies.term(self.now.date());
         let (year, hk) = state.term.unwrap_or(current);
@@ -2228,7 +2257,6 @@ impl App {
                 choose((year, n)),
             ));
         }
-        let small = self.width < 850.;
         let busy = state.loading || state.downloading();
         let reload = p
             .btn(
@@ -2242,37 +2270,22 @@ impl App {
                 CLEAR,
             )
             .on_press_maybe((!busy).then_some(msg(Reload)));
-        let header = container(
-            row![
-                label("Môn học", if small { 22 } else { 28 }, p.ink).font(BOLD),
-                gap(),
-                (state.term != Some(current))
-                    .then(|| p.text_action(label("Kỳ hiện tại", 14, p.blue), choose(current))),
-                reload
-            ]
-            .spacing(8)
-            .align_y(Center),
-        )
-        .center_y(48);
-        let mut body = column![
-            header,
-            row![
-                years,
-                segmented(p, 62, options),
-                groups
-                    .iter()
-                    .any(|g| g.term.is_none())
-                    .then(|| filter_button(p, "Chưa rõ kỳ".into(), no_term, msg(Term(None))))
-            ]
-            .spacing(12)
-            .align_y(Center)
-            .wrap()
-            .vertical_spacing(6)
+        let controls = row![
+            reload,
+            (state.term != Some(current))
+                .then(|| p.text_action(label("Kỳ hiện tại", 14, p.blue), choose(current))),
+            years,
+            segmented(p, 62, options),
+            groups
+                .iter()
+                .any(|g| g.term.is_none())
+                .then(|| filter_button(p, "Chưa rõ kỳ".into(), no_term, msg(Term(None))))
         ]
-        .width(Fill)
-        .max_width(1160)
-        .padding(slide)
-        .spacing(16);
+        .spacing(12)
+        .align_y(Center)
+        .wrap()
+        .vertical_spacing(6);
+        let mut body = Column::new().width(Fill).padding(slide.top(8)).spacing(16);
         for error in &state.data.errors {
             body = body.push(label(error.clone(), 14, p.danger))
         }
@@ -2290,6 +2303,33 @@ impl App {
         let reveal = self.transition(Change::SubjectList);
         let p = p.fade(0.6 + 0.4 * reveal);
         let mut rows = Vec::new();
+        let mut upcoming = std::collections::BTreeMap::new();
+        for offset in 0..14 {
+            let day = self.now.date() + chrono::Days::new(offset);
+            let mut blocks = self.blocks(day);
+            blocks.sort_by_key(|b| b.start);
+            for b in blocks {
+                if day.and_time(b.end) > self.now && b.kind != planner::Kind::Off {
+                    upcoming.entry(planner::subject_key(&b.title)).or_insert((
+                        day,
+                        b.start,
+                        b.kind == planner::Kind::Exam,
+                    ));
+                }
+            }
+        }
+        let columns = if self.width >= 900. {
+            4
+        } else if self.width >= 680. {
+            3
+        } else {
+            2
+        };
+        let w = ((self.width.min(BODY_MAX + 2. * self.gutter()) - 2. * self.gutter() + 20.)
+            / columns as f32)
+            .floor()
+            - 20.;
+        let h = if self.width >= 1300. { 184. } else { 160. };
         for g in &groups {
             if g.term != state.term {
                 continue;
@@ -2309,54 +2349,85 @@ impl App {
                 .iter()
                 .filter(|r| g.moodle.iter().any(|s| s.same(&r.subject)))
                 .count();
-            let work_count: usize = g.classroom.iter().map(|c| c.work.len()).sum();
             let end_keys = merge::group_end_keys(&g.moodle);
             let ended =
                 !end_keys.is_empty() && end_keys.iter().all(|(t, c)| self.ended.contains(t, c));
-            let subtitle = [g.list_code.as_str(), g.source_label.as_str()]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ");
-            let mut card = row![
-                icon(
-                    if g.moodle.is_empty() {
-                        "layers"
-                    } else {
-                        "book"
-                    },
-                    18,
-                    p.muted
-                ),
-                column![
-                    label(g.name.clone(), 15, p.ink).font(BOLD),
-                    label(subtitle, 13, p.muted)
-                ]
-                .width(Fill)
-                .spacing(4),
-                ended.then(|| {
-                    container(label("Đã kết thúc", 12, p.muted))
-                        .padding([2, 8])
-                        .style(move |_| p.surface(6))
-                }),
-            ]
-            .spacing(12)
-            .align_y(Center);
-            if count > 0 {
-                card = card.push(label(format!("{count} tệp trên máy"), 13, p.muted));
-            }
-            if work_count > 0 {
-                card = card.push(label(format!("{work_count} bài"), 13, p.muted));
-            }
-            card = card.push(icon("right", 16, p.muted));
-            rows.push(
-                p.settings_btn(card, msg(Select(g.id.clone())))
-                    .padding(row_padding(14., 16., reveal))
-                    .width(Fill)
-                    .into(),
+            let key = planner::subject_key(&g.name);
+            let next = upcoming
+                .get(&key)
+                .filter(|_| !ended && state.term == Some(current));
+            let work = self
+                .open_work()
+                .filter(|i| planner::subject_key(&i.course) == key)
+                .count();
+            let when = if ended {
+                "Đã kết thúc".into()
+            } else if let Some(&(day, time, _)) = next {
+                let day_name = match (day - self.now.date()).num_days() {
+                    0 => "Hôm nay",
+                    1 => "Ngày mai",
+                    _ => weekday(day),
+                };
+                format!("{day_name}, {}", time.format("%H:%M"))
+            } else {
+                g.list_code.clone()
+            };
+            let info = if next.is_some_and(|n| n.2) {
+                "Thi".into()
+            } else if work > 0 && !ended && state.term == Some(current) {
+                format!("{work} bài")
+            } else if count > 0 {
+                format!("{count} tệp trên máy")
+            } else {
+                String::new()
+            };
+            let paint = self.course_paint(
+                p,
+                &g.name,
+                if ended {
+                    hatch::Kind::Finished
+                } else {
+                    hatch::Kind::Normal
+                },
             );
+            let ink = paint.text;
+            let title = sized(planner::short_name(&g.name).to_owned(), 19., ink)
+                .font(BOLD)
+                .line_height(text::LineHeight::Relative(1.26));
+            let body = column![
+                container(title).height(50).clip(true),
+                space().height(Fill),
+                sized(info, 15., ink).font(BOLD),
+                sized(when, 15., ink.scale_alpha(0.88))
+            ]
+            .padding(iced::Padding::new(16.).left(20).right(14).top(17));
+            let open = msg(Select(g.id.clone()));
+            let press = button(body)
+                .width(w)
+                .height(h)
+                .padding(0)
+                .on_press(open.clone())
+                .style(move |_, s| button::Style {
+                    border: border::rounded(20).color(ink.scale_alpha(0.5)).width(
+                        if matches!(s, button::Status::Hovered | button::Status::Pressed) {
+                            2
+                        } else {
+                            0
+                        },
+                    ),
+                    ..Default::default()
+                });
+            let tile = hatch::focusable(
+                p,
+                hatch::block(press, paint, hatch::shape(20., 0.55, 0.64)),
+                open,
+                20.,
+            );
+            rows.push((next.map(|n| (n.0, n.1)), tile));
         }
+        rows.sort_by_key(|(at, _)| (at.is_none(), *at));
         if rows.is_empty() {
+            body = body.push(controls);
             if state.loading {
                 return body;
             }
@@ -2390,16 +2461,13 @@ impl App {
                 desc,
                 action.map(|(name, m)| row![p.btn(label(name, 14, p.blue), m, p.next)]),
             ))
-        } else if self.width >= 1060. && rows.len() >= 2 {
-            let mut grid = Column::new().spacing(12);
-            let mut cards = rows.into_iter().map(|item| p.settings_group(vec![item]));
-            while let Some(left) = cards.next() {
-                let right = cards.next().unwrap_or_else(|| space().width(Fill).into());
-                grid = grid.push(row![left, right].spacing(12));
-            }
-            body.push(grid)
         } else {
-            body.push(p.settings_group(rows))
+            let mut tiles = rows.into_iter().map(|(_, tile)| tile).peekable();
+            let mut grid = Column::new().spacing(20);
+            while tiles.peek().is_some() {
+                grid = grid.push(Row::with_children(tiles.by_ref().take(columns)).spacing(20));
+            }
+            body.push(state.options.then_some(controls)).push(grid)
         }
     }
 }

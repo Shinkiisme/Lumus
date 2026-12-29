@@ -114,6 +114,25 @@ struct ChatTurn {
     kind: String,
 }
 
+impl ChatTurn {
+    fn report(&self) -> ResultInfo {
+        let mut content = format!("{}\n{}", self.question, self.note);
+        for a in self
+            .answers
+            .iter()
+            .take(if self.expanded { usize::MAX } else { 3 })
+        {
+            content.push('\n');
+            content.push_str(&a.title);
+        }
+        ResultInfo::new(
+            Place::Chat,
+            format!("{}:{}", self.kind, self.question),
+            &self.kind,
+            content,
+        )
+    }
+}
 fn chat_end() -> Task<Msg> {
     widget::operation::snap_to("lumus-chat", widget::operation::RelativeOffset::END)
 }
@@ -227,18 +246,29 @@ fn pick_image(path: Option<PathBuf>) -> Result<Option<String>> {
     ocr_image(bytes).map(Some)
 }
 
-pub(super) fn checklist(p: Colors, lines: Vec<String>) -> Option<El<'static>> {
+pub(super) fn checklist(
+    p: Colors,
+    reports: &report::Reports,
+    item: &Item,
+    lines: Vec<String>,
+) -> Option<El<'static>> {
     if lines.is_empty() {
         return None;
     }
     let mut items = column![label("Kiểm tra bài nộp", 15, p.ink).font(BOLD)].spacing(6);
+    let info = ResultInfo::new(
+        Place::Submission,
+        format!("{}/{}", item.site.key, item.id),
+        "yêu cầu nộp bài",
+        lines.join("\n"),
+    );
     for s in lines {
         items = items.push(label(s, 14, p.ink));
     }
     Some(
         column![
             super::line(p.line),
-            items.padding([12, 0]),
+            items.push(reports.view(p, info)).padding([12, 0]),
             super::line(p.line)
         ]
         .width(Fill)
@@ -423,6 +453,10 @@ impl App {
                     && (self.preview || crate::decisions::vote(&turn.kind, correct))
                 {
                     turn.vote = Some(correct);
+                    if !correct {
+                        self.reports.open(turn.report());
+                        return chat_end();
+                    }
                 }
             }
             ExpandReply(index) => {
@@ -649,6 +683,21 @@ impl App {
                 return self.draft_insight(&s.finding, s.course);
             }
             Ignore(s) => {
+                if s.source.is_some() {
+                    self.reports.after = Some((
+                        self.page,
+                        self.section,
+                        ResultInfo::new(
+                            Place::Deadline,
+                            decision_key(&s),
+                            "đề xuất",
+                            format!(
+                                "{} {} {}\n{}",
+                                s.finding.title, s.finding.date, s.finding.time, s.finding.quote
+                            ),
+                        ),
+                    ));
+                }
                 if s.source.is_none() {
                     st.results.retain(|row| row.finding != s.finding);
                     st.linking = None;
@@ -1109,6 +1158,29 @@ impl App {
         rows
     }
 
+    #[cfg(debug_assertions)]
+    pub(super) fn chat_sample(&mut self) {
+        self.insight.mode = Mode::Ask;
+        self.insight.chat.push(ChatTurn {
+            linked: false,
+            pending: String::new(),
+            question: "Mai học gì?".into(),
+            note: "Ngày mai bạn có một buổi học.".into(),
+            answers: vec![Answer {
+                course: "Mạng máy tính".into(),
+                lesson_code: None,
+                exam_key: None,
+                event: None,
+                title: "Mạng máy tính, 07:30 đến 10:00, phòng B11".into(),
+                source: None,
+            }],
+            expanded: false,
+            vote: None,
+            kind: "lịch học".into(),
+        });
+        let _ = self.insight(Action::Vote(0, false));
+    }
+
     pub(super) fn chat_corner(&self, p: Colors) -> El<'_> {
         static SHADOW: LazyLock<image::Handle> = LazyLock::new(|| shadow_picture(398., 440.));
         // Match the right edge of the centered page, including the scroll gutter.
@@ -1125,6 +1197,7 @@ impl App {
     }
 
     pub(super) fn insight_panel(&self, p: Colors) -> Option<El<'_>> {
+        let p = Colors { next: p.paper, ..p };
         let st = &self.insight;
         let mut visible = st.active();
         let note = st
@@ -1172,9 +1245,9 @@ impl App {
                 );
                 let user = |question: &str| {
                     container(
-                        container(label(question.to_owned(), 14, p.blue))
+                        container(label(question.to_owned(), 14, p.ink))
                             .padding([8, 12])
-                            .style(move |_| panel(p.tint, 14)),
+                            .style(move |_| panel(p.soft, 14)),
                     )
                     .align_right(Fill)
                 };
@@ -1220,7 +1293,9 @@ impl App {
                                     msg(Action::Revise(i)),
                                 ));
                             }
-                            if let Some(correct) = turn.vote {
+                            if turn.vote == Some(false) || self.reports.visible(&turn.report()) {
+                                reply = reply.push(self.reports.view(p, turn.report()));
+                            } else if let Some(correct) = turn.vote {
                                 reply = reply.push(label(
                                     if correct {
                                         "Cảm ơn bạn!"
@@ -1237,9 +1312,14 @@ impl App {
                                             label("Đúng", 13, p.blue),
                                             msg(Action::Vote(i, true))
                                         ),
-                                        p.text_action(
-                                            label("Chưa đúng", 13, p.blue),
-                                            msg(Action::Vote(i, false))
+                                        hatch::focusable(
+                                            p,
+                                            p.text_action(
+                                                label("Chưa đúng", 13, p.muted),
+                                                msg(Action::Vote(i, false))
+                                            ),
+                                            msg(Action::Vote(i, false)),
+                                            8.
                                         ),
                                     ]
                                     .spacing(14),
@@ -1533,8 +1613,14 @@ impl App {
             } else {
                 format!("{}  {}  {}", what, day, f.time)
             };
+            let info = ResultInfo::new(
+                if scan { Place::Scan } else { Place::Deadline },
+                decision_key(s),
+                if scan { "quét" } else { "đề xuất" },
+                format!("{heading}\n{}\n{}", s.course, f.quote),
+            );
             let mut card = column![
-                label(heading, 13, p.blue).font(BOLD),
+                label(heading, 13, p.ink).font(BOLD),
                 label(f.quote.clone(), 14, p.ink)
             ]
             .spacing(5);
@@ -1607,7 +1693,7 @@ impl App {
             if !scan || count > 1 {
                 panel_content = panel_content.push(line(p.line));
             }
-            panel_content = panel_content.push(card);
+            panel_content = panel_content.push(card.push(self.reports.view(p, info)));
         }
         if !scan && count > 1 {
             panel_content = panel_content.push(p.text_action(

@@ -86,7 +86,7 @@ fn fields<'a>(
         ("entry.178295501", system),
     ]
 }
-fn submit(kind: Kind, text: &str, contact: &str) -> Result<()> {
+pub(super) fn submit(kind: Kind, text: &str, contact: &str) -> Result<()> {
     let text: String = text.chars().take(MAX_TEXT).collect();
     let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
     let response = client_with_timeout(Duration::from_secs(15))?
@@ -149,7 +149,7 @@ impl App {
             }
             Action::Send => {
                 let text = f.editor.text().trim().to_owned();
-                if text.is_empty() || f.phase == Phase::Sending || self.preview {
+                if text.is_empty() || f.phase == Phase::Sending || self.preview || cfg!(test) {
                     return Task::none();
                 }
                 if f.last.is_some_and(|at| at.elapsed() < PAUSE) {
