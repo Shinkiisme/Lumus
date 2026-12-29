@@ -125,7 +125,7 @@ class DomStage(seed: UInt, on: Boolean) {
             val line = lines.values.lastOrNull { (l, _) ->
                 l.width >= 66 && l.top >= maxOf(90f, (header?.bottom ?: 0f) + 24f) && l.top < floor
             }
-            val gap = header?.takeIf { it.width >= 56 && it.height >= 42 && it.bottom >= 64 && it.bottom < floor }
+            val gap = header?.takeIf { it.width >= 66 && it.height >= 42 && it.bottom >= 64 && it.bottom < floor }
             val home = when {
                 line != null -> line.let { (l, at) -> DomPoint((l.left + l.width * at).coerceIn(l.left + 30, l.right - 30), l.center.y) }
                 gap != null -> DomPoint(gap.center.x, gap.bottom)
