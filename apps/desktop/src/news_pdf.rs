@@ -1055,3 +1055,8 @@ pub(in crate::ui) fn curriculum_text(bytes: Vec<u8>) -> Option<String> {
         text
     }
 }
+
+#[cfg(all(test, not(lumus_mobile)))]
+pub(super) fn replay_hints(docs: serde_json::Value, now: NaiveDateTime) -> Vec<Hint> {
+    hints(serde_json::from_value(docs).unwrap(), now)
+}

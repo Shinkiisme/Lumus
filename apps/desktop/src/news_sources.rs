@@ -908,6 +908,10 @@ fn get_body_with_cache(
     accept: &str,
     use_cache: bool,
 ) -> Option<(u16, String)> {
+    #[cfg(all(test, not(lumus_mobile)))]
+    if let Some(hit) = evaluation::response(url, limit) {
+        return hit;
+    }
     let client = crate::client_with_timeout(Duration::from_secs(timeout_secs)).ok()?;
     let mut current = school_link(url)?;
     for hop in 0..=1 {
@@ -2474,3 +2478,7 @@ pub(super) fn fetch_batch(
     let known = load_known_posts();
     finish_batch(cursor, &specs, &known, true)
 }
+
+#[cfg(all(test, not(lumus_mobile)))]
+#[path = "notice_evaluation.rs"]
+mod evaluation;

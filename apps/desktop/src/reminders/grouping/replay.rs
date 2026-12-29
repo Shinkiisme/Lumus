@@ -234,3 +234,17 @@ fn linked_forum_first_waits_for_full_school_text() {
     assert_eq!(writes, 1);
     assert_eq!(index.groups.len(), 1);
 }
+
+#[cfg(not(lumus_mobile))]
+impl Index {
+    pub(crate) fn replay_post(
+        &mut self,
+        pending: &Pending,
+        prefs: &crate::alerts::Preferences,
+    ) -> usize {
+        let mut changed = BTreeSet::new();
+        let count = self.prepare_groups(pending, &mut changed).len();
+        self.apply_deadlines(&changed, prefs);
+        count
+    }
+}

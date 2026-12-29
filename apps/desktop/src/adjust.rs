@@ -1943,6 +1943,29 @@ mod tests {
     }
 }
 
+#[cfg(all(test, not(lumus_mobile)))]
+pub(super) fn replay_changes(
+    prefs: &crate::alerts::Preferences,
+    post: &news::Post,
+    classes: &[Class],
+    scanned: &mut std::collections::HashSet<String>,
+    changes: &mut Vec<Adjust>,
+) -> Vec<Adjust> {
+    let (mut fresh, edited) = discover(
+        prefs,
+        &[],
+        std::slice::from_ref(post),
+        classes,
+        [],
+        Local::now().naive_local(),
+        scanned,
+    );
+    reconcile(changes, &fresh, &edited);
+    retain_new(changes, &mut fresh);
+    changes.extend_from_slice(&fresh);
+    fresh
+}
+
 #[cfg(test)]
 mod intelligence_schedule {
     use super::*;
