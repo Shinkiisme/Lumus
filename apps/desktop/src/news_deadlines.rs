@@ -9,6 +9,71 @@ pub(in crate::ui) struct Hint {
     pub(in crate::ui) date: String,
     pub(in crate::ui) time: String,
     pub(in crate::ui) quote: String,
+    // What is handed in or paid, when the words say: two such on one day stay two.
+    pub(in crate::ui) object: Option<usize>,
+}
+
+// What a student does in a period, and what a period is when the student does nothing.
+// Accents are already removed.
+fn action() -> &'static Regex {
+    static RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:nop|gui|dang ky|dong (?:hoc phi|bhyt|bao hiem|le phi|tien)|hoc phi|thanh toan|khieu nai|phuc khao",
+            r"|phan hoi|thac mac|bo sung|cap nhat|xac nhan|khao sat|ung tuyen|nhan (?:ho so|cv|don)|tiep nhan",
+            r"|vong don|tuyen sinh|thuc hien)\b"
+        ))
+        .unwrap()
+    });
+    &RE
+}
+fn idle() -> &'static Regex {
+    static RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:thoi gian (?:hoc|thi|nghi|chuong trinh|thuc hien chuong trinh|to chuc|dien ra|hoat dong|phong van",
+            r"|lam viec|thuc tap|va dia diem)|sang loc|kiem tra|phong van|cong bo|(?:thoi gian|ngay) (?:co |thong bao )?ket qua",
+            r"|thi (?:giua|cuoi) ky|nghi (?:le|tet|he|thi)|lich truc|hoc (?:ly thuyet|thuc hanh)|chung ket|su dung",
+            r"|hoi thao|danh gia chuyen gia|du kien to chuc)\b"
+        ))
+        .unwrap()
+    });
+    &RE
+}
+// The nearer label wins: true for something to do, false for a period to sit through.
+fn says(lead: &str) -> Option<bool> {
+    let done = action().find_iter(lead).last().map(|m| m.end());
+    // "đăng ký phỏng vấn" is a registration, not an interview.
+    let idle = idle()
+        .find_iter(lead)
+        .filter(|m| {
+            !action()
+                .find_iter(&lead[..m.start()])
+                .last()
+                .is_some_and(|a| {
+                    let between = &lead[a.end()..m.start()];
+                    between.len() <= 12 && !between.contains(['.', ':', ';'])
+                })
+        })
+        .last()
+        .map(|m| m.end());
+    (done.is_some() || idle.is_some()).then(|| done > idle)
+}
+fn object(lead: &str) -> Option<usize> {
+    static RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:(don|phieu|ho so|cv)|(bao cao|ma nguon|san pham)|(de cuong)|(hoc phi|le phi)|(bhyt|bao hiem)",
+            r"|(tai khoan)|(khieu nai|thac mac|phuc khao|phan hoi)|(khao sat))\b"
+        ))
+        .unwrap()
+    });
+    let found = RE.captures_iter(lead).last()?;
+    (1..found.len()).find(|&i| found.get(i).is_some())
+}
+// The last `count` words.
+fn tail(text: &str, count: usize) -> &str {
+    text.trim_end()
+        .rmatch_indices(' ')
+        .nth(count - 1)
+        .map_or(text, |(i, _)| &text[i + 1..])
 }
 
 // Only suggest explicit dates near an end-of-period cue. Do not infer a year
@@ -20,7 +85,8 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
     });
     static CUE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"\b(?:han (?:chot|cuoi|nop|dang ky|dong|thanh toan|nhan|xac nhan|bo sung|gui|hoan tat|hoan thanh|lam thu tuc)",
+            r"\b(?:han (?:chot|cuoi|nop|dang ky|dong|thanh toan|nhan|xac nhan|bo sung|gui|hoan tat|hoan thanh|lam thu tuc|ung tuyen)",
+            r"|thoi gian (?:nop|dang ky|tiep nhan|nhan ho so|thanh toan|dong hoc phi|khieu nai|phuc khao|ung tuyen)",
             r"|thoi han|cham nhat|muon nhat|het han|ket thuc|den het|het ngay|den ngay|truoc ngay|nop truoc|han:|den \d|truoc \d|den $|truoc $)"
         )).unwrap()
     });
@@ -33,6 +99,38 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
     });
     static AFTER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^[ ,(]*(?:(?:luc|vao luc) )?(\d{1,2}) *(?:h|gio|g|:) *(\d{2})?\b").unwrap()
+    });
+    // "(sáng từ 8h00-11h30, chiều từ 13h30-17h00)" or "từ 08g00 đến 16g00": the end counts.
+    static HOURS: LazyLock<Regex> = LazyLock::new(|| {
+        let hour = r"\d{1,2} *(?:h|gio|g|:) *(?:\d{2})?";
+        let range = format!(
+            r"(?:(?:sang|chieu)\s*:?\s*)?(?:tu\s*)?{hour}\s*(?:-|–|—|den)\s*(\d{{1,2}}) *(?:h|gio|g|:) *(\d{{2}})?"
+        );
+        Regex::new(&format!(
+            r"^ *(?:, *)?\(? *(?:{range} *[,;]? *(?:va )?)+\)?"
+        ))
+        .unwrap()
+    });
+    // The end of a period, after where it starts: "17/9 – 01/10", "từ ngày 17 đến ngày 21/12".
+    static RANGE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?:\b\d{1,2}\s*[/.]\s*\d{1,2}(?:\s*[/.]\s*20\d\d)?|\btu (?:ngay )?\d{1,2}|\bnay|\bra thong bao)",
+            r"\s*(-|–|—|den|toi)\s*(?:het\s*)?(?:ngay\s*)?(?:\d{1,2} *(?:h|gio|g|:) *(?:\d{2})? *,? *(?:ngay\s*)?)?$"
+        ))
+        .unwrap()
+    });
+    // The date opens a period: its end follows.
+    static OPENS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"^\s*(?:-|–|—|den|toi)\s*(?:het\s*)?(?:ngay\s*)?(?:\d{1,2} *(?:h|gio|g|:) *(?:\d{2})? *,? *(?:ngay\s*)?)?",
+            r"\d{1,2}\s*[/.]\s*\d{1,2}\s*[/.]\s*20\d\d"
+        ))
+        .unwrap()
+    });
+    // An end written without its year takes the year of the start.
+    static SHORT_END: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^\s*(?:-|–|—|den)\s*(?:het\s*)?(?:ngay\s*)?(\d{1,2})/(\d{1,2})(?:[^\d/.-]|[.](?:\s|$)|$)")
+            .unwrap()
     });
     let mut hints = Vec::new();
     for source in [title, body] {
@@ -63,29 +161,82 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 .rsplit(". ")
                 .next()
                 .unwrap();
-            let Some(cue) = CUE.find_iter(before).last() else {
+            if OPENS.is_match(&text[m.end()..]) {
                 continue;
+            }
+            let range = RANGE.captures(&text[..m.start()]);
+            let dash = range
+                .as_ref()
+                .is_some_and(|r| matches!(&r[1], "-" | "–" | "—"));
+            // A label right after a period names it: "28/09 – 02/11: Nhận CV".
+            let after = text[m.end()..].trim_start_matches([' ', ':', ')', '-', '–', '.']);
+            let label = range.as_ref().and_then(|_| {
+                [(action(), true), (idle(), false)]
+                    .into_iter()
+                    .find_map(|(re, todo)| {
+                        let found = re.find(after)?;
+                        matches!(&after[..found.start()], "" | "vong ").then_some(todo)
+                    })
+            });
+            let cue = CUE.find_iter(before).last();
+            let start = range
+                .as_ref()
+                .map_or(m.start(), |r| r.get(0).unwrap().start());
+            let lead = tail(&text[..start], 25);
+            // A period without a cue counts only when the student has something to do in it.
+            if dash && label.or_else(|| says(lead)) != Some(true) {
+                continue;
+            }
+            let context = match cue {
+                _ if dash => &text[start..m.start()],
+                Some(cue) => &before[cue.start()..],
+                None => continue,
             };
-            let context = &before[cue.start()..];
             let words = |end: usize| text[..end].split_whitespace().count();
+            let short = SHORT_END.captures(&text[m.end()..]);
             if context.len() > 100
                 || context.contains("quyet dinh so ")
-                || (words(m.start() - context.len())..words(m.start())).any(from)
+                || range.is_none()
+                    && short.is_none()
+                    && (words(m.start() - context.len())..words(m.start())).any(from)
             {
                 continue;
             }
-            let Some(day) = NaiveDate::from_ymd_opt(
+            let Some(mut day) = NaiveDate::from_ymd_opt(
                 cap[3].parse().unwrap(),
                 cap[2].parse().unwrap(),
                 cap[1].parse().unwrap(),
             ) else {
                 continue;
             };
-            let mut expired = day < now.date();
-            let time = BEFORE
-                .captures(before)
-                .or_else(|| AFTER.captures(&text[m.end()..]));
             let mut end = m.end();
+            // The hour belongs to the date it stands beside: for a short end, never the start's.
+            let mut till = before;
+            if let Some(short) = short {
+                till = &text[..m.end() + short.get(1).unwrap().start()];
+                match NaiveDate::from_ymd_opt(
+                    day.year(),
+                    short[2].parse().unwrap(),
+                    short[1].parse().unwrap(),
+                ) {
+                    Some(last) if last >= day => {
+                        (day, end) = (last, end + short.get(2).unwrap().end())
+                    }
+                    // It runs into another year, which the words do not give.
+                    _ => continue,
+                }
+            }
+            let beside = end;
+            let mut expired = day < now.date();
+            let hours = HOURS.captures(&text[end..]);
+            if let Some(h) = &hours {
+                end += h.get(0).unwrap().end();
+            }
+            let time = hours.or_else(|| {
+                BEFORE
+                    .captures(till)
+                    .or_else(|| AFTER.captures(&text[beside..]))
+            });
             let time = if let Some(t) = time {
                 let hour = t[1].parse().unwrap();
                 let minute = t.get(2).map_or(0, |v| v.as_str().parse().unwrap());
@@ -103,7 +254,7 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 })
             } else if ["den het", "het ngay"]
                 .iter()
-                .any(|end| before.trim_end_matches([' ', ':']).ends_with(end))
+                .any(|end| till.trim_end_matches([' ', ':']).ends_with(end))
             {
                 expired = day.and_hms_opt(23, 59, 0).unwrap() <= now;
                 "23:59".into()
@@ -121,11 +272,12 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 .rposition(|s| s.ends_with(['.', '!', '?']))
                 .map_or(0, |i| i + 1);
             let context = &nearby[context_start..];
-            let start = if (start - context.len()..start).any(from) {
+            let start = if dash || (start - context.len()..start).any(from) {
                 start - context.len()
             } else {
                 start
             };
+            let stop = stop + label.map_or(0, |_| 4.min(tokens.len() - stop));
             let quote = tokens[start..stop].join(" ");
             merge(
                 &mut hints,
@@ -135,6 +287,7 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                     time,
                     quote,
                     source: None,
+                    object: object(lead),
                 },
             );
         }
@@ -146,7 +299,9 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
 // misreads the hour ("l1 giờ 30"), so keep the hour from one copy and the page from the other.
 pub(in crate::ui) fn merge(hints: &mut Vec<Hint>, h: Hint) {
     let same = |old: &&mut Hint| {
-        old.date == h.date && (old.time == h.time || old.time.is_empty() || h.time.is_empty())
+        old.date == h.date
+            && (old.time == h.time || old.time.is_empty() || h.time.is_empty())
+            && (old.object.is_none() || h.object.is_none() || old.object == h.object)
     };
     let Some(old) = hints.iter_mut().find(same) else {
         return hints.push(h);
@@ -259,4 +414,64 @@ fn midnight_weekdays_and_tu_van_keep_the_deadline() {
     }
     let midnight = exams::typed("23:59 23/12/2026").unwrap();
     assert!(deadlines("", "Hạn chót: 24h00 ngày 23/12/2026", midnight)[0].expired);
+}
+
+#[test]
+fn closing_periods_and_hand_in_times_are_deadlines() {
+    let now = exams::typed("14:00 15/08/2026").unwrap();
+    let read = |body: &str| {
+        deadlines("", body, now)
+            .into_iter()
+            .map(|h| format!("{} {}", h.time, h.date).trim().to_owned())
+            .collect::<Vec<_>>()
+    };
+    for (body, want) in [
+        (
+            "Thời gian nộp:\nngày 28/12/2026 (từ 7g30 đến 17g00).",
+            "17:00 28/12/2026",
+        ),
+        (
+            "Thời gian nộp đơn: 21/01/2027 (Sáng từ 8h00-11h30, Chiều từ 13h30-17h00)",
+            "17:00 21/01/2027",
+        ),
+        (
+            "Thời gian nộp: 29/9/2026, từ 08g00 đến 16g00",
+            "16:00 29/09/2026",
+        ),
+        (
+            "Thời gian tiếp nhận khiếu nại: từ 17/9/2026 – 01/10/2026",
+            "01/10/2026",
+        ),
+        ("Thời gian đăng ký: 22/09/2026 – 13/10/2026", "13/10/2026"),
+        ("Từ ngày 28/09 – 02/11/2026: Nhận CV", "02/11/2026"),
+        ("Vòng đơn (17/9/2026 – 10/10/2026)", "10/10/2026"),
+        (
+            "Thời gian đăng ký: từ ngày 17/9/2026 đến 01/10",
+            "01/10/2026",
+        ),
+        ("Hạn ứng tuyển:\nNgày 14/11/2026.", "14/11/2026"),
+        (
+            "Thời gian đăng ký bắt đầu từ 10g00 ngày 26/9/2026 đến hết ngày 30/9",
+            "23:59 30/09/2026",
+        ),
+    ] {
+        assert_eq!(read(body), [want], "{body}");
+    }
+    for body in [
+        "Nộp hồ sơ trực tuyến. 05/10 – 02/11/2026: Sàng lọc hồ sơ",
+        "Nộp hồ sơ trực tuyến. 09/12 – 14/12/2026: Vòng kiểm tra năng lực",
+        "Chương trình diễn ra 17/9/2026 – 01/10/2026",
+        "Đăng ký: 17/12/2026 – 05/01",
+        "Đăng ký: 22/04 – 13/05",
+    ] {
+        assert!(read(body).is_empty(), "{body}: {:?}", read(body));
+    }
+    assert_eq!(
+        read("Hạn nộp đơn: 25/11/2026. Hạn nộp báo cáo: 25/11/2026.").len(),
+        2
+    );
+    assert_eq!(
+        read("Hạn nộp đơn: 25/11/2026. Nhắc lại: hạn nộp đơn 25/11/2026.").len(),
+        1
+    );
 }

@@ -817,6 +817,7 @@ fn registration_rows(text: &str, now: NaiveDateTime, out: &mut Vec<Hint>) {
                     .take(150)
                     .collect(),
                 source: None,
+                object: None,
             });
         }
     }
