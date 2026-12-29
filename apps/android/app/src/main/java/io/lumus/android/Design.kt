@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,19 +81,26 @@ fun HeaderAction(iconName: String, label: String, dot: Boolean = false, tint: Co
     }
 }
 
+/** Thông báo and Cài đặt, provided to every home tab so they sit in the same place. */
+val LocalHomeActions = compositionLocalOf<@Composable () -> Unit> { {} }
+
 /** A tab's title, with its own actions and at most one line under it. */
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(start = Edge, end = 12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                val style = MaterialTheme.typography.headlineLarge
+                // Five actions on a narrow phone at large text: the title shrinks rather than wraps.
                 Text(
                     wide(title, -0.03f, 0.09f), Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge, color = lumus.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = style, color = lumus.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = style.fontSize),
                 )
                 Spacer(Modifier.weight(1f).height(46.dp).domGap())
             }
             actions()
+            LocalHomeActions.current()
         }
         if (subtitle != null) Text(subtitle, Modifier.offset(y = (-4).dp), style = MaterialTheme.typography.bodyLarge, color = lumus.ink2)
     }
@@ -191,8 +200,8 @@ fun WorkLine(
         )
     }
     Row(
-        modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
-            .padding(horizontal = Edge).heightIn(min = 66.dp).padding(vertical = 8.dp),
+        modifier.fillMaxWidth().rowGround().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+            .padding(horizontal = RowPad).heightIn(min = 66.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -254,7 +263,7 @@ fun Pill(
     val ink = bare ?: if (primary) lumus.onBlue else lumus.ink
     val fill = if (bare != null) Color.Transparent else if (primary) lumus.blue else lumus.soft
     Box(
-        modifier.alpha(if (enabled) 1f else .45f).heightIn(min = maxOf(height, 48.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier.alpha(if (enabled) 1f else .45f).heightIn(min = maxOf(height, 48.dp)).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(

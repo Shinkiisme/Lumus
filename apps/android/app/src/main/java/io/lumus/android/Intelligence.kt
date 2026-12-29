@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -33,6 +34,17 @@ internal fun referenceDay(value: String): String? = if (value.isBlank()) ""
 
 internal fun displayDate(value: String) =
     runCatching { LocalDate.parse(value).format(dayFormat) }.getOrDefault("")
+
+/** "11:00, 06/01/2027", as the desktop heads a scan result. */
+internal fun scanWhen(date: String, time: String): String {
+    val day = displayDate(date)
+    return when {
+        day.isEmpty() && time.isBlank() -> "Chưa rõ ngày"
+        day.isEmpty() -> "$time, chưa rõ ngày"
+        time.isBlank() -> day
+        else -> "$time, $day"
+    }
+}
 
 internal fun InsightRow.taskDraft(course: String): PersonalTask =
     blankTask("$time ${displayDate(date)}".trimStart()).copy(
@@ -156,8 +168,8 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
                 val report = Correction(AiPlace.DEADLINE, s.key(), "${row.title} ${row.date} ${row.time}\n${row.quote}", "đề xuất",
                     s.notice?.takeIf { it.kind == "Tin trường" }?.link.orEmpty())
                 Column(
-                    Modifier.fillMaxWidth().clickable { model.go(Screen.Task(row.taskDraft(s.course()), suggestion = report)) }
-                        .heightIn(min = 48.dp).padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().rowBleed().clickable { model.go(Screen.Task(row.taskDraft(s.course()), suggestion = report)) }
+                        .heightIn(min = 48.dp).padding(horizontal = RowPad, vertical = 6.dp),
                 ) {
                     Text(row.title)
                     Muted(listOf(displayDate(row.date), row.time, s.course()).filter { it.isNotBlank() }.joinToString(", "))
@@ -275,31 +287,36 @@ internal fun ScanReviewScreen(screen: Screen.ScanReview, ui: UiState, model: Lum
         Muted(if (date.isBlank()) "Chưa có ngày đăng" else "Đăng ngày ${displayDate(date)}")
         results.filter { it.kind != "requirement" }.forEach { row ->
             val saved = ui.personal.any { it.note == row.quote && it.title == row.title }
-            Group {
-                Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(when (row.kind) {
-                        "off" -> "Nghỉ học"
-                        "makeup" -> "Học bù"
-                        "online" -> "Học trực tuyến"
-                        "room" -> "Đổi phòng"
-                        else -> "Việc cần làm"
-                    }, style = MaterialTheme.typography.titleMedium)
-                    Text(row.quote)
-                    Muted(listOf(displayDate(row.date).ifEmpty { "Chưa rõ ngày" }, row.time.ifBlank { "Chưa rõ giờ" }).joinToString(" "))
-                    if (row.kind != "task") {
-                        ScheduleSuggestion(row, course, date, model, ui.sample)
-                    }
-                    if (saved) Muted("Đã lưu việc")
-                    else LButton("Xem và thêm việc", { model.go(Screen.Task(row.taskDraft(course))) }, kind = Kind.Tint)
-                }
+            ScanCard(when (row.kind) {
+                "off" -> "Nghỉ học"
+                "makeup" -> "Học bù"
+                "online" -> "Học trực tuyến"
+                "room" -> "Đổi phòng"
+                else -> "Việc cần làm"
+            }, row) {
+                if (row.kind != "task") ScheduleSuggestion(row, course, date, model, ui.sample)
+                if (saved) Muted("Đã lưu việc")
+                else LButton("Xem và thêm việc", { model.go(Screen.Task(row.taskDraft(course))) })
             }
         }
         for (row in results.filter { it.kind == "requirement" }) {
             RequirementLink(row, ui, model)
         }
-        InlineReport(Correction(AiPlace.SCAN, results.hashCode().toString(),
-            results.joinToString("\n") { "${it.title} ${it.date} ${it.time}\n${it.quote}" }))
-        LButton("Sửa nội dung quét", { model.goBack() }, kind = Kind.Quiet)
+        LButton("Sửa nội dung quét", { model.goBack() }, Modifier.rowBleed(TextPad), kind = Kind.Quiet)
+    }
+}
+
+/** One thing a scan found, in the desktop's order: what, when, the words, what to do, then the report. */
+@Composable
+private fun ScanCard(what: String, row: InsightRow, actions: @Composable ColumnScope.() -> Unit) {
+    Group {
+        Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Muted(what)
+            Text(scanWhen(row.date, row.time), style = lumusStyle(18f, 1.4f, -.014f, FontWeight.Bold))
+            Text(row.quote)
+            actions()
+            InlineReport(Correction(AiPlace.SCAN, "${row.hashCode()}", "${row.title} ${row.date} ${row.time}\n${row.quote}"), muted = true)
+        }
     }
 }
 
@@ -330,10 +347,7 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var linked by remember { mutableStateOf<Deadline?>(null) }
-    Group {
-        Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Yêu cầu nộp bài", style = MaterialTheme.typography.titleMedium)
-            Text(row.quote)
+    ScanCard("Yêu cầu nộp bài", row) {
             if (linked != null) Muted("Đã gắn vào ${linked?.title}")
             else if (!ui.sample) {
                 val choices = ui.agenda?.items.orEmpty().filterNot { !canSubmit(it.site, it.quiz) || it.status == DeadlineStatus.SUBMITTED }
@@ -350,7 +364,6 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
                     }, chevron = true)
                 }
             }
-        }
     }
 }
 
@@ -583,7 +596,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
         }
     }
     Column(modifier.page()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Edge), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Edge).rowBleed(TextPad), verticalAlignment = Alignment.CenterVertically) {
             LButton("Quét", { model.go(Screen.Assistant()) }, kind = Kind.Quiet, leading = icon("scan"))
             Spacer(Modifier.weight(1f))
             if (chat.turns.isNotEmpty() || question != null) {
@@ -654,7 +667,7 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
                 }, chevron = true)
             }
             if (rows.size > 3) LButton(if (expanded) "Thu gọn" else "Xem tất cả",
-                { expanded = !expanded }, kind = Kind.Quiet)
+                { expanded = !expanded }, Modifier.rowBleed(TextPad), kind = Kind.Quiet)
             if (turn != null && turn.pending.isEmpty()) {
                 fun rate(correct: Boolean) {
                     if (turn.voting || turn.vote != null) return
@@ -673,10 +686,10 @@ private fun ChatMessage(question: String, note: String, rows: List<Answer>, mode
                     false -> {
                         val content = (listOf(question, note) + rows.map { "${it.label} ${it.detail}" }).joinToString("\n")
                         InlineReport(Correction(AiPlace.CHAT, content, content, turn.kind), opened = true)
-                        if (revise != null) LButton("Sửa câu hỏi", revise, kind = Kind.Quiet)
+                        if (revise != null) LButton("Sửa câu hỏi", revise, Modifier.rowBleed(TextPad), kind = Kind.Quiet)
                         Muted("Bạn có thể sửa bằng cách nhắn “Ý mình là…”", small = true)
                     }
-                    null -> Row {
+                    null -> Row(Modifier.rowBleed(TextPad)) {
                         LButton("Đúng", { rate(true) }, enabled = !turn.voting, kind = Kind.Quiet)
                         LButton("Chưa đúng", { rate(false) }, enabled = !turn.voting, kind = Kind.Quiet)
                     }

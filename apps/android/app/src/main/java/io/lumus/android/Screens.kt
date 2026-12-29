@@ -231,7 +231,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         Screen.Setup -> "Hồ sơ học tập"
         Screen.Welcome, Screen.Connect -> ""
         is Screen.Reader, is Screen.Article, Screen.Notices, Screen.Settings, is Screen.Subject -> ""
-        Screen.Alerts -> "Cài đặt thông báo"
+        Screen.Alerts -> "Nhắc nhở và thông báo"
         Screen.Accounts -> "Dữ liệu trên máy"
         Screen.Week -> "Lịch"
         Screen.Exams -> "Lịch thi"
@@ -247,17 +247,15 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     Scaffold(
         topBar = {
             // The tabs and a task's page draw their own headers.
-            if (screen is Screen.Article || screen is Screen.Reader || screen == Screen.Settings || screen == Screen.Notices || screen is Screen.Subject) {
+            if (screen is Screen.Article || screen is Screen.Reader || screen == Screen.Settings || screen == Screen.Notices || screen is Screen.Subject || screen is GuideScreen) {
                 Row(Modifier.statusBarsPadding().page().padding(horizontal = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
                     HeaderAction("left", "Quay lại") { model.goBack() }
                     Spacer(Modifier.weight(1f).height(46.dp).domGap())
                     if (screen is Screen.Reader) OverflowMenu(noticeMenu(screen.notice, ui, model) { missed = true })
                     if (screen is Screen.Article) {
-                        val context = LocalContext.current
                         val post = ui.currentPost(screen.post)
                         HeaderAction("bookmark", if (post.saved) "Bỏ lưu" else "Lưu tin", tint = if (post.saved) lumus.blue else lumus.ink) { model.bookmark(post.link) }
                         OverflowMenu(postActions(post, model) { missed = true })
-                        HeaderAction("open", "Mở bài gốc") { if (!ui.sample) openLink(context, post.link) else model.notify("Tin mẫu không có bài gốc.") }
                     }
                 }
             } else if (screen != Screen.Home && screen !is Screen.Detail && screen != Screen.Welcome && screen != Screen.Connect) TopAppBar(
@@ -319,7 +317,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 Screen.Welcome -> WelcomeScreen(ui, Modifier.fillMaxSize().navigationBarsPadding(), model)
                 Screen.Connect -> ConnectScreen(ui, Modifier.fillMaxSize().navigationBarsPadding(), model)
                 Screen.Setup -> SetupScreen(ui.faculties, ui.studies, inner, model::saveChoice)
-                Screen.Home -> {
+                Screen.Home -> CompositionLocalProvider(LocalHomeActions provides { HomeActions(ui, model) }) {
                     AnimatedContent(
                         targetState = ui.tab,
                         modifier = inner,
@@ -344,7 +342,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                         }
                         when (activeTab) {
                             Tab.TODAY -> TodayTab(ui, page, model, todayList) { title, date ->
-                                ScreenHeader(title, date) { HomeActions(ui, model) }
+                                ScreenHeader(title, date)
                             }
                             Tab.DEADLINES -> DeadlinesTab(ui, page, model, dueList) { filter ->
                                 Column {
@@ -397,7 +395,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     }
 }
 
-/** Notices and settings, on Hôm nay only. */
+/** Notices and settings, on all five tabs. */
 @Composable
 private fun HomeActions(ui: UiState, model: LumusModel) {
     val hasUnread = ui.inbox.items.any { it !in ui.inbox.read && it !in ui.deleting }

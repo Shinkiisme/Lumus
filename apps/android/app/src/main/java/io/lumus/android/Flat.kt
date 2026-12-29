@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,17 +35,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Rows on the page itself, parted by hairlines: no card around them. */
+/** Rows on the page itself: no card around them, no lines between them. */
 @Composable
 fun <T> Flat(items: List<T>, row: @Composable (T) -> Unit) = Column {
-    items.forEachIndexed { i, item ->
-        if (i > 0) Hairline(Modifier.padding(horizontal = Edge))
-        Column(Modifier.flatInset()) { row(item) }
-    }
+    items.forEach { Column(Modifier.flatInset()) { row(it) } }
 }
 
 /** Brings a [GroupRow], made for cards, out to the page margin. */
-fun Modifier.flatInset(): Modifier = padding(horizontal = Edge - Gutter)
+fun Modifier.flatInset(): Modifier = padding(horizontal = Edge)
 
 /** A section's name on a flat page, with at most one way onward. */
 @Composable
@@ -60,9 +59,9 @@ fun FlatHeading(text: String, action: String? = null, onAction: () -> Unit = {})
 /** The filters that are on, each removable. */
 @Composable
 fun FilterChips(chips: List<String>, remove: (String) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - 8.dp)) {
         for (chip in chips) Row(
-            Modifier.clickable(role = Role.Button, onClickLabel = "Bỏ lọc") { remove(chip) }.heightIn(min = 48.dp),
+            Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Bỏ lọc") { remove(chip) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(chip, color = lumus.blue)
@@ -101,7 +100,7 @@ private fun ActionMenu(actions: List<MenuAction>, open: Boolean, dismiss: () -> 
 @Composable
 internal fun MenuRow(actions: List<MenuAction>, onClick: () -> Unit, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClickLabel = "Tuỳ chọn",
+    Box(Modifier.fillMaxWidth().rowGround().combinedClickable(onClick = onClick, onLongClickLabel = "Tuỳ chọn",
         onLongClick = { open = true }).semantics {
         customActions = actions.map { choice ->
             CustomAccessibilityAction(choice.label) { choice.run(); true }

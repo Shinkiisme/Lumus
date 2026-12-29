@@ -289,8 +289,8 @@ fun TodayTab(
                 item(key = "exam-line") {
                     val days = java.time.temporal.ChronoUnit.DAYS.between(today, dayOf(exam.at!!))
                     Row(
-                        Modifier.fillMaxWidth().clickable(onClickLabel = "Xem trong Lịch") { model.openWeek(dayOf(exam.at!!)) }
-                            .padding(horizontal = Edge).padding(top = 6.dp).heightIn(min = 48.dp),
+                        Modifier.fillMaxWidth().rowGround().clickable(onClickLabel = "Xem trong Lịch") { model.openWeek(dayOf(exam.at!!)) }
+                            .padding(horizontal = RowPad).padding(top = 6.dp).heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -423,8 +423,8 @@ internal fun BlockRow(course: Int, kind: BlockKind, name: String, details: Strin
 @Composable
 private fun PlainRow(time: String, title: String, source: String, onClick: (() -> Unit)?, tick: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
-            .padding(horizontal = Edge).padding(top = 10.dp).heightIn(min = 56.dp),
+        Modifier.fillMaxWidth().rowGround().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+            .padding(horizontal = RowPad).padding(top = 10.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -511,12 +511,12 @@ internal fun LessonEntry(l: LessonInfo, now: Long, twoCampuses: Boolean, lessons
         gutter = { GutterTime(clockText(l.start), if (l.off || ended) colors.onSurfaceVariant else colors.onSurface) },
     ) {
         if (ended) {
-            Box(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().rowBleed().clickable(onClick = open).padding(horizontal = RowPad).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                 Text(l.name, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else
         if (l.off) {
-            Column(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 56.dp).padding(vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().rowBleed().clickable(onClick = open).heightIn(min = 56.dp).padding(horizontal = RowPad, vertical = 8.dp)) {
                 Text(l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
                 Muted(joinDetails("Nghỉ", roomLine(l.room, twoCampuses)))
             }
@@ -558,7 +558,7 @@ internal fun DueEntry(d: Deadline, ui: UiState, model: LumusModel, now: Long, is
     )
     GutterRow(gutter = { GutterTime(clockText(d.due), color) }) {
         val left = if (isToday) todayRemaining(d, now) else ""
-        WorkRow(d.title, AnnotatedString(joinDetails(left, details)), { openDeadline(model, d) }, tick = { TaskTick(d, palette, model) })
+        WorkRow(d.title, AnnotatedString(listOf(left, details).filter(String::isNotBlank).joinToString(", ")), { openDeadline(model, d) }, tick = { TaskTick(d, palette, model) })
     }
 }
 
@@ -675,8 +675,8 @@ private fun LazyListScope.completed(
     item(key = "done") {
         Spacer(Modifier.height(10.dp))
         Row(
-            Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Thu gọn" else "Mở", onClick = toggle)
-                .heightIn(min = 48.dp).padding(horizontal = Edge),
+            Modifier.fillMaxWidth().rowGround().clickable(onClickLabel = if (open) "Thu gọn" else "Mở", onClick = toggle)
+                .heightIn(min = 48.dp).padding(horizontal = RowPad),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Đã xong ${finished.size + ended.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = lumus.ink2)

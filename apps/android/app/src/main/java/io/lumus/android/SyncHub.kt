@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.lazy.items
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,7 +30,7 @@ import com.google.android.gms.auth.api.identity.Identity
 
 enum class SyncSource { COURSES, CLASSROOM, GOOGLE_CALENDAR, PORTAL }
 
-enum class SyncSheetView { COURSES, CLASSROOM, CLASSROOM_CLASSES, GOOGLE_CALENDAR, PORTAL }
+enum class SyncSheetView { SOURCES, COURSES, CLASSROOM, CLASSROOM_CLASSES, GOOGLE_CALENDAR, PORTAL }
 
 data class SyncSourceSummary(
     val source: SyncSource,
@@ -83,10 +84,10 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
     val portalCtda = ui.portal?.ctda == true
     val portalSummary = when {
         ui.portalPhase != PortalPhase.Idle -> "Đang tải từ Portal…"
-        portal != null -> listOfNotNull(
-            portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
+        portal != null -> joinDetails(
+            portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK ").orEmpty(),
             "Đã lấy ngày ${dateText(portal.fetched)}",
-        ).joinToString(", ")
+        )
         portalCtda -> "Thời khoá biểu CTĐA (PDF)"
         else -> "Mỗi học kỳ lấy một lần"
     }
@@ -234,25 +235,19 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
         else -> "Chưa kết nối"
     }) { sheetView = SyncSheetView.COURSES }
     preferences()
-    Flat(summaries.filter { it.available && it.source != SyncSource.COURSES }) { s ->
-        GroupRow(
-            s.title,
-            s.summary,
-            onClick = { sheetView = s.source.toSheetView() },
-            leading = {
-                Icon(
-                    icon(s.icon), null,
-                    tint = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            titleColor = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            chevron = true,
-        )
-    }
+    val others = summaries.filter { it.available && it.source != SyncSource.COURSES }
+    val alert = others.any { it.alert }
+    val connected = others.count { it.connected }
+    Setting("layers", "Google và Portal", when {
+        alert -> "Cần xem lại"
+        connected == 0 -> "Chưa kết nối"
+        else -> "Đã kết nối $connected/${others.size}"
+    }, alert = alert) { sheetView = SyncSheetView.SOURCES }
 
     val activeView = sheetView
     if (activeView != null) {
         val title = when (activeView) {
+            SyncSheetView.SOURCES -> "Google và Portal"
             SyncSheetView.COURSES -> "Courses HCMUS"
             SyncSheetView.CLASSROOM -> "Google Classroom"
             SyncSheetView.CLASSROOM_CLASSES -> "Quản lý lớp"
@@ -260,19 +255,39 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
             SyncSheetView.PORTAL -> if (ui.portal?.ctda == true) "Portal CTĐA, CNTT" else "Portal HCMUS"
         }
         ChoiceSheet(title, { sheetView = null }) {
-            if (activeView == SyncSheetView.CLASSROOM_CLASSES) {
+            val back = when (activeView) {
+                SyncSheetView.CLASSROOM_CLASSES -> SyncSheetView.CLASSROOM to "Google Classroom"
+                SyncSheetView.CLASSROOM, SyncSheetView.GOOGLE_CALENDAR, SyncSheetView.PORTAL -> SyncSheetView.SOURCES to "Google và Portal"
+                else -> null
+            }
+            if (back != null) {
                 item("sync-back") {
                     GroupRow(
-                        "Google Classroom",
-                        onClick = { sheetView = SyncSheetView.CLASSROOM },
+                        back.second,
+                        onClick = { sheetView = back.first },
                         leading = { Icon(icon("left"), null, tint = MaterialTheme.colorScheme.primary) },
                         titleColor = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
             when (activeView) {
+                SyncSheetView.SOURCES -> items(others, key = { it.source.name }) { s ->
+                    GroupRow(
+                        s.title,
+                        s.summary,
+                        onClick = { sheetView = s.source.toSheetView() },
+                        leading = {
+                            Icon(
+                                icon(s.icon), null,
+                                tint = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        titleColor = if (s.alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        chevron = true,
+                    )
+                }
                 SyncSheetView.COURSES -> item("courses-list") {
-                    Muted(courses.summary, Modifier.padding(horizontal = Gutter))
+                    Muted(courses.summary)
                     GroupOf(ui.sites) { site ->
                         val connecting = site.key in ui.connectingSites
                         GroupRow(site.name, sub = siteStatusSubtitle(site.signedIn, site.enabled, connecting)) {
@@ -337,7 +352,6 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
                                     kind = Kind.Tint,
                                 )
                             }
-                            Hairline(start = Gutter)
                         }
                         GroupRow(
                             if (portal == null) "Thời khoá biểu" else "Xem thời khoá biểu",

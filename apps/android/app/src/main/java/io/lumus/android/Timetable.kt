@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
@@ -174,13 +175,12 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val reduced = LocalReducedMotion.current
     val unit = if (ui.month) "Tháng" else "Tuần"
     val title = "Tháng ${selected.monthValue}" + if (selected.year != today.year) ", ${selected.year}" else ""
-    val large = LocalDensity.current.fontScale > 1.25f
     @Composable fun rangeSwitch() {
         CappedFontScale(1.3f) {
             Row(Modifier.padding(end = 10.dp).background(lumus.soft, CircleShape).padding(4.dp)) {
                 listOf("Tuần", "Tháng").forEachIndexed { index, name ->
                     val active = (index == 1) == ui.month
-                    Box(Modifier.then(if (active) Modifier.background(lumus.nang, CircleShape) else Modifier)
+                    Box(Modifier.clip(CircleShape).then(if (active) Modifier.background(lumus.nang, CircleShape) else Modifier)
                         .selectable(active) { model.showCalendar(selected, index == 1) }
                         .heightIn(min = 32.dp).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
                         Text(name, style = lumusStyle(14.5f, 1.4f, -.012f, if (active) FontWeight.SemiBold else FontWeight.Medium))
@@ -193,8 +193,8 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         FadingList(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
             item("controls") {
                 if (ui.screen == Screen.Home) {
-                    ScreenHeader(title) { if (!large) rangeSwitch() }
-                    if (large) Box(Modifier.padding(start = Edge)) { rangeSwitch() }
+                    ScreenHeader(title)
+                    Box(Modifier.padding(start = Edge, top = 4.dp)) { rangeSwitch() }
                     Spacer(Modifier.height(18.dp))
                 }
                 if (ui.portal?.ctda == true) Box(Modifier.flatInset()) { GroupRow(
@@ -309,7 +309,6 @@ private fun LazyListScope.dayAgendaItems(
 ) {
     val lessons = rows.mapNotNull { it.lesson }
     itemsIndexed(rows, key = { i, _ -> keys[i] }) { i, event ->
-        if (i > 0 && event.lesson == null && rows[i - 1].lesson == null) ContentHairline()
         event.google?.let { ev -> EventRow(ev, if (ev.start.length == 10) "Cả ngày" else ev.start.substring(11, 16), model) }
         event.lesson?.let { LessonEntry(it, now, ui.twoCampuses, lessons, palette) { openLesson(event) } }
         event.deadline?.let { d ->
@@ -361,7 +360,7 @@ private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?
     ChoiceSheet(title, dismiss) {
         item("details") {
             Column(
-                Modifier.padding(horizontal = Gutter, vertical = 12.dp),
+                Modifier.padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val end = lesson?.end ?: (event.at + 3600)

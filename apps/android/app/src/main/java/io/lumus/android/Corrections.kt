@@ -105,7 +105,7 @@ internal val LocalSample = staticCompositionLocalOf { true }
 internal val LocalReportModel = staticCompositionLocalOf<LumusModel?> { null }
 
 @Composable
-internal fun InlineReport(item: Correction, modifier: Modifier = Modifier, label: String = "Chưa đúng", opened: Boolean = false) {
+internal fun InlineReport(item: Correction, modifier: Modifier = Modifier, label: String = "Chưa đúng", opened: Boolean = false, muted: Boolean = false) {
     val model = LocalReportModel.current ?: return
     val sample = LocalSample.current
     val key = remember(item.item, item.place, sample) { "$sample:${item.place}:${UUID.nameUUIDFromBytes(item.item.toByteArray())}" }
@@ -120,7 +120,7 @@ internal fun InlineReport(item: Correction, modifier: Modifier = Modifier, label
         if (draft.sent) {
             Muted("Đã gửi. Cảm ơn bạn!")
         } else if (!open) {
-            LButton(label, { open = true }, kind = Kind.Quiet)
+            LButton(label, { open = true }, Modifier.rowBleed(TextPad), kind = if (muted) Kind.Muted else Kind.Quiet)
         } else {
             val version = (LocalContext.current.applicationContext as LumusApp).updates.current
             Text(remember(item.place) { aiQuestion(item.place) })
@@ -133,8 +133,8 @@ internal fun InlineReport(item: Correction, modifier: Modifier = Modifier, label
             if (draft.code.isNotEmpty()) {
                 if (draft.code == "other") LumusTextField(draft.note, { draft.note = it.take(300) },
                     Modifier.fillMaxWidth(), label = "Điều chưa đúng", singleLine = true)
-                Row(Modifier.fillMaxWidth().toggleable(draft.attach, enabled = !draft.sending, role = Role.Checkbox) { draft.attach = it }
-                    .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().rowBleed().toggleable(draft.attach, enabled = !draft.sending, role = Role.Checkbox) { draft.attach = it }
+                    .heightIn(min = 48.dp).padding(horizontal = RowPad), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(draft.attach, null)
                     Text("Gửi kèm nội dung này", Modifier.padding(start = 10.dp))
                 }

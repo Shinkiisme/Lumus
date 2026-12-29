@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -82,6 +84,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 val Gutter = 16.dp
+
+/** How far a pressed row's round ground reaches past its text; the row pads by this after the click. */
+val RowPad = 12.dp
+
+/** For a full-width row of a page: `.rowGround().clickable {}.padding(horizontal = RowPad)` keeps its text at [Edge]. */
+fun Modifier.rowGround(): Modifier = padding(horizontal = Edge - RowPad).clip(RoundedCornerShape(RowPad))
+
+/** The same for a row already inside the page margin: it widens into the margin instead of moving its text. */
+fun Modifier.rowBleed(by: Dp = RowPad): Modifier = layout { measurable, constraints ->
+    val pad = by.roundToPx()
+    val placed = measurable.measure(constraints.offset(horizontal = 2 * pad))
+    layout(placed.width - 2 * pad, placed.height) { placed.place(-pad, 0) }
+}.clip(RoundedCornerShape(RowPad))
 
 fun pagePadding() = PaddingValues(start = Gutter, end = Gutter, top = 8.dp, bottom = 32.dp)
 
@@ -178,9 +193,9 @@ fun Hairline(modifier: Modifier = Modifier, start: Dp = 0.dp) =
 fun Summary(text: String) = Muted(text, Modifier.padding(bottom = 4.dp), small = true)
 
 @Composable
-fun SectionHeader(text: String, action: String? = null, onAction: () -> Unit = {}) {
+fun SectionHeader(text: String, action: String? = null, top: Dp = 20.dp, onAction: () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp).heightIn(min = 32.dp),
+        Modifier.fillMaxWidth().padding(top = top, bottom = 6.dp).heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -207,10 +222,7 @@ fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 /** A [Group] of one row per item, split by hairlines. */
 @Composable
 fun <T> GroupOf(items: List<T>, modifier: Modifier = Modifier, row: @Composable (T) -> Unit) = Group(modifier) {
-    items.forEachIndexed { i, item ->
-        if (i > 0) Hairline(start = Gutter)
-        row(item)
-    }
+    items.forEach { row(it) }
 }
 
 /** A line of a group: a title, an optional muted line, and whatever sits at its end. */
@@ -227,6 +239,7 @@ fun GroupRow(
 ) {
     Row(
         Modifier.fillMaxWidth()
+            .rowBleed()
             .then(
                 when {
                     switchState != null && onClick != null ->
@@ -236,7 +249,7 @@ fun GroupRow(
                 },
             )
             .heightIn(min = 56.dp)
-            .padding(start = Gutter, end = if (trailing != null) 8.dp else Gutter, top = 10.dp, bottom = 10.dp),
+            .padding(start = RowPad, end = if (trailing != null) 4.dp else RowPad, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
@@ -285,7 +298,7 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
         label = "choiceInk",
     )
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+        Modifier.fillMaxWidth().rowBleed()
             .background(bg)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -385,7 +398,6 @@ private fun LumusFieldBox(
     }
     val placeholderColor = when {
         lumus.dark -> lumus.ink2.copy(alpha = 0.78f)
-        nested -> lumus.ink2.copy(alpha = 0.88f)
         else -> lumus.ink2
     }
     val compact = singleLine && minLines <= 1
@@ -400,7 +412,7 @@ private fun LumusFieldBox(
                     else -> lumus.ink2
                 },
                 modifier = Modifier
-                    .padding(start = 2.dp, bottom = 6.dp)
+                    .padding(bottom = 6.dp)
                     .clickable(
                         enabled = enabled,
                         interactionSource = remember { MutableInteractionSource() },
@@ -439,7 +451,7 @@ private fun LumusFieldBox(
                 supportingText,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isError) colors.error else lumus.ink2,
-                modifier = Modifier.padding(start = 2.dp, top = 5.dp),
+                modifier = Modifier.padding(top = 5.dp),
             )
         }
     }
@@ -626,7 +638,10 @@ fun lumusFilterChipBorder(selected: Boolean): BorderStroke = FilterChipDefaults.
     selectedBorderWidth = 0.dp,
 )
 
-enum class Kind { Primary, Tint, Quiet, Danger }
+enum class Kind { Primary, Tint, Quiet, Muted, Danger }
+
+/** The side padding of a text button: `rowBleed(TextPad)` puts its words on the paragraph's edge. */
+val TextPad = 10.dp
 
 @Composable
 fun LButton(
@@ -648,6 +663,7 @@ fun LButton(
         Kind.Primary -> colors.onPrimary
         Kind.Danger -> colors.error
         Kind.Tint -> lumus.ink
+        Kind.Muted -> lumus.ink2
         else -> colors.primary
     }
     val interaction = remember { MutableInteractionSource() }
@@ -657,14 +673,18 @@ fun LButton(
         enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
-        contentPadding = PaddingValues(horizontal = if (primary) 16.dp else 10.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = if (primary) 16.dp else TextPad, vertical = 8.dp),
         interactionSource = interaction,
     ) {
         if (leading != null) {
             Icon(leading, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = if (primary) lumusStyle(16.5f, 1.4f, -.012f, FontWeight.SemiBold) else MaterialTheme.typography.labelLarge,
+        Text(text, style = when {
+            primary -> lumusStyle(16.5f, 1.4f, -.012f, FontWeight.SemiBold)
+            kind == Kind.Muted -> MaterialTheme.typography.bodySmall
+            else -> MaterialTheme.typography.labelLarge
+        },
             textAlign = TextAlign.Center)
     }
 }
@@ -695,7 +715,7 @@ fun Banner(
 ) {
     val colors = MaterialTheme.colorScheme
     Group(Modifier.padding(vertical = 8.dp)) {
-        Row(Modifier.padding(start = Gutter, end = Gutter, top = 14.dp, bottom = if (action == null) 14.dp else 0.dp)) {
+        Row(Modifier.padding(top = 14.dp, bottom = if (action == null) 14.dp else 0.dp)) {
             Icon(
                 icon("alert"), null, Modifier.padding(top = 2.dp, end = 12.dp).size(18.dp),
                 tint = if (error) colors.error else colors.onSurfaceVariant,
@@ -704,7 +724,7 @@ fun Banner(
         }
         if (action != null) {
             androidx.compose.foundation.layout.FlowRow(
-                Modifier.padding(start = 34.dp, end = Gutter, bottom = 6.dp),
+                Modifier.padding(start = 30.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LButton(action, onAction, kind = Kind.Quiet)

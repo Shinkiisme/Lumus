@@ -56,10 +56,10 @@ internal fun DownloadLink() {
 
 /** The one line at the top of Cài đặt while a new version is waiting; nothing otherwise. */
 @Composable
-fun UpdateNotice() {
+fun UpdateNotice(modifier: Modifier = Modifier) {
     val u = (LocalContext.current.applicationContext as LumusApp).updates
     val action = updateAction(u) ?: return
-    Column(Modifier.padding(horizontal = Edge, vertical = 8.dp)) {
+    Column(modifier.padding(vertical = 8.dp)) {
         Text(
             action.message, style = MaterialTheme.typography.titleMedium,
             color = if (action.error) MaterialTheme.colorScheme.error else lumus.ink,
@@ -75,12 +75,12 @@ fun UpdateNotice() {
     }
 }
 
-/** Under Nâng cao: check by hand, or stop the daily check. */
+/** In the version sheet: check by hand, or stop the daily check. */
 @Composable
 fun UpdateChecks() {
     val u = (LocalContext.current.applicationContext as LumusApp).updates
     val scope = rememberCoroutineScope()
-    Column(Modifier.flatInset()) {
+    Column {
         GroupRow(
             if (u.checking) "Đang kiểm tra…" else "Kiểm tra ngay",
             u.manual ?: "Bạn đang dùng ${u.current}",
@@ -101,7 +101,7 @@ fun UpdateChecks() {
 fun FeedbackRow(onFeedbackSent: () -> Unit = {}) {
     val u = (LocalContext.current.applicationContext as LumusApp).updates
     var feedback by remember { mutableStateOf(false) }
-    GroupRow("Góp ý và báo lỗi", "Gửi tới nhà phát triển", onClick = { feedback = true }, leading = { Icon(icon("message"), null) }, chevron = true)
+    Setting("message", "Góp ý và báo lỗi") { feedback = true }
     if (feedback) FeedbackDialog(u.current, onFeedbackSent) { feedback = false }
 }
 
