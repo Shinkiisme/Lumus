@@ -424,6 +424,8 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             Group(Modifier.padding(top = 12.dp)) {
                 Switched("Forum", "Diễn đàn môn học", heading = true)
+                Hairline()
+                Switched("Materials", "Tài liệu và liên kết mới", heading = true)
             }
         }
         Group(Modifier.padding(top = 12.dp)) {

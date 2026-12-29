@@ -30,7 +30,7 @@ internal val AlertMode.label get() = when (this) {
 
 internal val AlertMode.covers get() = when (this) {
     AlertMode.MINIMAL -> "Deadline và lịch thi, nhắc trước một ngày"
-    AlertMode.BALANCED -> "Thêm diễn đàn môn học, tin học vụ, học bổng, học phí"
+    AlertMode.BALANCED -> "Thêm diễn đàn, tài liệu môn học, tin học vụ, học bổng, học phí"
     AlertMode.FULL -> "Mọi loại tin, nhắc sớm và nhiều lần hơn"
 }
 

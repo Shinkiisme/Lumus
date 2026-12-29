@@ -33,6 +33,8 @@ pub enum Flag {
     Moves,
     MovesAuto, // Legacy settings only. Removed on load.
     ChangeAlert,
+    // New documents and links in a course.
+    Materials,
 }
 const CHANGES: [Flag; 4] = [Lessons, LessonsAuto, Moves, ChangeAlert];
 use Flag::*;
@@ -60,7 +62,8 @@ pub struct Preferences {
     pub keywords: String,
     pub start: u32,
     pub end: u32,
-    // 1 once the schedule-change switches exist, so older settings get them turned on.
+    // 1 once the schedule-change switches exist, 2 once the course documents one does, so older
+    // settings get them turned on.
     #[serde(default)]
     pub version: u8,
 }
@@ -73,7 +76,7 @@ impl Default for Preferences {
             keywords: String::new(),
             start: 23,
             end: 7,
-            version: 1,
+            version: 2,
         };
         p.flags.extend(CHANGES);
         p.preset(Mode::Balanced);
@@ -98,8 +101,15 @@ impl Preferences {
         self.task_hours = BTreeSet::from([24]);
         self.exam_hours = BTreeSet::from([2, 24]);
         if m != Mode::Minimal {
-            self.flags
-                .extend([Forum, News, Academic, Scholarship, Fees, Graduation]);
+            self.flags.extend([
+                Forum,
+                Materials,
+                News,
+                Academic,
+                Scholarship,
+                Fees,
+                Graduation,
+            ]);
         }
         if m == Mode::Full {
             self.flags
@@ -113,6 +123,13 @@ impl Preferences {
         if self.version < 1 {
             self.flags.extend(CHANGES);
             self.version = 1;
+        }
+        if self.version < 2 {
+            // Whoever follows the course forum also wants its new documents.
+            if self.has(Forum) {
+                self.flags.insert(Materials);
+            }
+            self.version = 2;
         }
         self
     }
@@ -222,6 +239,17 @@ mod tests {
         )
         .unwrap();
         assert!(old.upgraded().has(ChangeAlert));
+        // Course documents follow the forum switch once; turning them off afterwards stays.
+        let with = |flags: &str, version: u8| {
+            serde_json::from_str::<Preferences>(&format!(
+                r#"{{"flags":[{flags}],"task_hours":[],"exam_hours":[],"keywords":"","start":23,"end":7,"version":{version}}}"#
+            ))
+            .unwrap()
+            .upgraded()
+        };
+        assert!(with(r#""Forum""#, 1).has(Materials));
+        assert!(!with(r#""Enabled""#, 1).has(Materials));
+        assert!(!with(r#""Forum""#, 2).has(Materials));
         let mut legacy = serde_json::to_value(&p).unwrap();
         legacy["flags"]
             .as_array_mut()

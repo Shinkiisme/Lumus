@@ -274,7 +274,7 @@ impl App {
             (
                 Mode::Balanced,
                 "Cân bằng",
-                "Deadline, lịch thi, tin trường theo chủ đề và diễn đàn môn học.",
+                "Deadline, lịch thi, tin trường theo chủ đề và diễn đàn, tài liệu môn học.",
             ),
             (
                 Mode::Full,
@@ -322,6 +322,21 @@ impl App {
                         .spacing(12)
                         .align_y(Center),
                         Msg::Alerts(Toggle(Forum)),
+                    )
+                    .width(Fill)
+                    .padding([11, 14])
+                    .into(),
+                );
+                sources.push(
+                    p.settings_btn(
+                        row![
+                            icon("book", 16, p.muted),
+                            label("Tài liệu và liên kết mới", 16, p.ink).width(Fill),
+                            track_with(p, Materials)
+                        ]
+                        .spacing(12)
+                        .align_y(Center),
+                        Msg::Alerts(Toggle(Materials)),
                     )
                     .width(Fill)
                     .padding([11, 14])
