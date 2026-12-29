@@ -221,6 +221,65 @@ function tryPost() {
   skip.onclick = () => update("Đã bỏ qua.");
 }
 
+function tryReading() {
+  const room = document.querySelector(".room");
+  const undo = room.querySelector("button");
+  const changed = room.querySelector("em"), number = room.querySelector("b");
+  const note = room.querySelector("p"), words = note.textContent;
+  undo.hidden = false;
+  undo.onclick = () => {
+    const back = !changed.hidden;
+    changed.hidden = back;
+    number.textContent = back ? "E105" : "E202";
+    note.textContent = back ? "Đã hoàn tác, lịch trở lại E105." : words;
+    undo.textContent = back ? "Xem lại từ đầu" : "Hoàn tác";
+  };
+
+  const makeup = document.querySelector(".makeup");
+  const choices = makeup.querySelector(".decision");
+  const [add, skip] = choices.children;
+  const status = makeup.querySelector("[role=status]"), waiting = status.textContent;
+  choices.hidden = false;
+  function decide(text) {
+    status.textContent = text || waiting;
+    add.textContent = text ? "Hoàn tác" : "Thêm vào lịch";
+    skip.hidden = !!text;
+  }
+  add.onclick = () => decide(skip.hidden ? "" : "Đã thêm vào lịch.");
+  skip.onclick = () => { decide("Đã bỏ qua."); add.focus(); };
+
+  const review = document.querySelector(".review");
+  const file = review.querySelector(".files li + li");
+  const attach = review.querySelector(".add");
+  const verdict = review.querySelector(".verdict p");
+  const confirm = review.querySelector("input"), send = review.querySelector(".send");
+  attach.hidden = false;
+  attach.onclick = () => {
+    file.hidden = !file.hidden;
+    attach.textContent = file.hidden ? "Thêm BaoCao.pdf" : "Bỏ BaoCao.pdf";
+    verdict.textContent = verdict.textContent.replace(/^[^:]+/, file.hidden ? "Chưa thấy đủ định dạng" : "Đã thấy định dạng liên quan");
+    confirm.checked = false;
+    confirm.onchange();
+  };
+  confirm.onchange = () => {
+    send.disabled = !confirm.checked;
+    review.querySelector(".sent").textContent = "";
+  };
+  send.onclick = () => { review.querySelector(".sent").textContent = "Trang này chỉ để thử, không gửi bài đi đâu."; };
+}
+
+function tryNews() {
+  const article = document.querySelector(".reader article");
+  const remind = article.querySelector("button"), row = article.querySelector(".task");
+  const status = article.querySelector("[role=status]");
+  remind.hidden = false;
+  remind.onclick = () => {
+    row.hidden = !row.hidden;
+    remind.textContent = row.hidden ? "Nhắc tôi" : "Hoàn tác";
+    status.textContent = row.hidden ? "Đã bỏ lời nhắc." : "Đã thêm lời nhắc 17:00 ngày 04/01.";
+  };
+}
+
 // The follow-up only makes sense after the first news question.
 function tryAsk() {
   const chat = document.querySelector(".chat");
@@ -284,6 +343,8 @@ if (sample) {
   tryToday(sample);
   tryDay();
   tryPost();
+  tryReading();
+  tryNews();
   tryAsk();
   playFilm();
   document.querySelectorAll('a[href="#iphone"]').forEach(link => {

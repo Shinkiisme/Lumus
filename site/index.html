@@ -213,14 +213,21 @@
     <h2 id="h-read">Lumus đọc giúp bạn</h2>
     <p class="lead">Thầy cô nhắn đổi phòng, hẹn học bù hay gửi ảnh thông báo. Lumus đọc rồi báo cho bạn. Việc đọc này chạy ngay trên máy của bạn.</p>
     <div class="changes">
-      <figure>
-        <img loading="lazy" src="/assets/app/change-room.webp" width="1120" height="371" alt="Khối Kỹ năng mềm 12:40 đến 15:10, phòng E202, ghi đổi từ E105">
-        <figcaption>Tin đổi phòng rõ ràng thì lịch tự đổi theo. Mở buổi học để xem nguồn hoặc hoàn tác.</figcaption>
-      </figure>
-      <figure>
-        <img loading="lazy" src="/assets/app/change-confirm.webp" width="1120" height="409" alt="Cần bạn xác nhận: học bù Cơ sở dữ liệu thứ Ba, 13:00 đến 15:30, phòng F104, có nút Thêm vào lịch và Bỏ qua">
-        <figcaption>Chỗ nào cần bạn quyết thì Lumus hỏi trước.</figcaption>
-      </figure>
+      <div class="room">
+        <blockquote>“Buổi học hôm nay đổi phòng E202 do phòng cũ bảo trì máy chiếu.”</blockquote>
+        <div class="course mint"><strong>Kỹ năng mềm</strong>12:40 đến 15:10<em>đổi từ E105</em><b>E202</b></div>
+        <p>Tin đổi phòng rõ ràng thì lịch tự đổi theo.</p>
+        <button type="button" hidden>Hoàn tác</button>
+      </div>
+      <div class="makeup">
+        <blockquote>“Lớp học bù ngày 29/12 ở phòng F104 từ 13:00 đến 15:30.”</blockquote>
+        <div class="course sky"><strong>Học bù Cơ sở dữ liệu</strong>Thứ Ba, 13:00 đến 15:30<b>F104</b></div>
+        <p role="status">Cần bạn xác nhận. Lumus chưa thêm vào lịch.</p>
+        <div class="decision" hidden>
+          <button type="button" class="button">Thêm vào lịch</button>
+          <button type="button">Bỏ qua</button>
+        </div>
+      </div>
     </div>
     <div class="scan">
       <div>
@@ -232,9 +239,28 @@
       <img loading="lazy" src="/assets/app/scan-result.webp" width="960" height="596" alt="Kết quả quét: việc cần làm ngày 06/01/2027 lúc 11:00, có nút Thêm việc và Bỏ qua">
     </div>
     <div class="check">
-      <h3>Xem lại trước khi nộp</h3>
-      <p>Lumus so tệp bạn chọn với yêu cầu của bài. Ở đây đề cần cả báo cáo PDF mà mới có tệp mã nguồn. Bài chỉ được gửi khi bạn xác nhận.</p>
-      <a href="/assets/app/submit-full.webp"><img loading="lazy" src="/assets/app/submit-check.webp" width="1120" height="315" alt="Kiểm tra bài nộp: tệp Lab05.cpp, chưa thấy đủ định dạng mã nguồn C++ và báo cáo PDF"></a>
+      <div class="review">
+        <p>FIT, Lập trình nâng cao</p>
+        <h4>Lab 05: Cây tìm kiếm nhị phân</h4>
+        <p>Hạn nộp 21:00, 28/12/2026</p>
+        <ul class="files">
+          <li>Thêm: Lab05.cpp, 46 byte</li>
+          <li hidden>Thêm: BaoCao.pdf, 9.5 KiB</li>
+        </ul>
+        <button type="button" class="add" hidden>Thêm BaoCao.pdf</button>
+        <div class="verdict">
+          <strong>Kiểm tra bài nộp</strong>
+          <p role="status">Chưa thấy đủ định dạng: Nộp mã nguồn C++ và báo cáo PDF</p>
+        </div>
+        <label><input type="checkbox"> Tôi đã kiểm tra bài và nội dung sẽ gửi</label>
+        <button type="button" class="button send" disabled>Nộp bài</button>
+        <p class="sent" role="status"></p>
+      </div>
+      <div>
+        <h3>Xem lại trước khi nộp</h3>
+        <p>Lumus so tệp bạn chọn với yêu cầu của bài. Đề cần cả báo cáo PDF mà mới có tệp mã nguồn, thử thêm tệp còn thiếu.</p>
+        <p>Bài chỉ được gửi khi bạn xác nhận.</p>
+      </div>
     </div>
   </section>
 
@@ -242,9 +268,26 @@
     <div class="wrap">
       <h2 id="h-news">Tin trường của khoa bạn</h2>
       <p class="lead">Tin từ trường và khoa nằm chung một chỗ. Thấy ngày cần nhớ, chạm <b>Nhắc tôi</b> là thành một lời nhắc.</p>
-      <div class="pair">
-        <img loading="lazy" src="/assets/app/news-article.webp" width="1120" height="654" alt="Bài Đăng ký học phần học kỳ 2 trong Tin trường, hạn 17:00 ngày 4 tháng 1, có nút Nhắc tôi">
-        <img loading="lazy" src="/assets/app/news-remind.webp" width="1120" height="785" alt="Sau khi chạm Nhắc tôi, khung thêm việc đã điền sẵn hạn 04/01/2027 lúc 17:00">
+      <div class="reader">
+        <ul>
+          <li aria-current="true"><strong>Đăng ký học phần học kỳ 2</strong><small>Phòng Đào tạo, hôm nay</small></li>
+          <li><strong>Thời hạn đóng học phí học kỳ 1</strong><small>Trường ĐH Khoa học Tự nhiên, hôm nay</small></li>
+          <li><strong>Học bổng khuyến khích học tập học kỳ 1</strong><small>Công tác Sinh viên, hôm qua</small></li>
+          <li><strong>Thông báo thu học phí học kỳ 2</strong><small>Kế hoạch Tài chính, 26 tháng 12</small></li>
+        </ul>
+        <article>
+          <h3>Đăng ký học phần học kỳ 2</h3>
+          <small>Phòng Đào tạo, hôm nay</small>
+          <div class="due">
+            <time datetime="2027-01-04"><small>Tháng 1</small>4</time>
+            <p><strong>Hạn lúc 17:00</strong><small>còn 7 ngày</small></p>
+            <button type="button" class="button" hidden>Nhắc tôi</button>
+          </div>
+          <p>Đăng ký học phần trên Portal trước 17:00 ngày 04/01/2027.</p>
+          <p>Sinh viên kiểm tra điều kiện tiên quyết trước khi đăng ký.</p>
+          <p class="sr" role="status"></p>
+          <div class="task sky" hidden><span class="tick"></span><span>Đăng ký học phần học kỳ 2<small>Việc cá nhân</small></span><time>17:00<br>04/01</time></div>
+        </article>
       </div>
       <p class="examples"><a href="/assets/app/news.webp">Xem cả màn Tin trường</a></p>
     </div>
@@ -281,14 +324,14 @@
       <h2 id="h-film">Xem Lumus <br>chạy thật</h2>
       <nav class="chapters" aria-label="Chọn đoạn video" hidden>
         <!-- Chapter starts from film/chapters.json. -->
-        <button data-at="0">00:00 Đổi phòng học và xác nhận lịch học bù</button>
-        <button data-at="20.84">00:20 Xem tài liệu mới và thêm hạn từ bài đăng</button>
-        <button data-at="27.82">00:27 Đặt lời nhắc từ tin trường</button>
-        <button data-at="35.82">00:35 Quét thông báo từ ảnh</button>
-        <button data-at="43.82">00:43 Kiểm tra tệp và nộp bài trên Courses</button>
-        <button data-at="61.2">01:01 Xem lịch thi trong tuần</button>
-        <button data-at="68.13">01:08 Hỏi Lumus về lịch học và học phí</button>
-        <button data-at="80.94">01:20 Nhận thông báo nhắc hạn trên điện thoại</button>
+        <button data-at="0"><time>00:00</time><span>Đổi phòng học và xác nhận lịch học bù</span></button>
+        <button data-at="20.84"><time>00:20</time><span>Xem tài liệu mới và thêm hạn từ bài đăng</span></button>
+        <button data-at="27.82"><time>00:27</time><span>Đặt lời nhắc từ tin trường</span></button>
+        <button data-at="35.82"><time>00:35</time><span>Quét thông báo từ ảnh</span></button>
+        <button data-at="43.82"><time>00:43</time><span>Kiểm tra tệp và nộp bài trên Courses</span></button>
+        <button data-at="61.2"><time>01:01</time><span>Xem lịch thi trong tuần</span></button>
+        <button data-at="68.13"><time>01:08</time><span>Hỏi Lumus về lịch học và học phí</span></button>
+        <button data-at="80.94"><time>01:20</time><span>Nhận thông báo nhắc hạn trên điện thoại</span></button>
       </nav>
     </div>
     <div class="player">
