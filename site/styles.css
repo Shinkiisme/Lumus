@@ -301,6 +301,7 @@ details[open]>summary,summary:hover{color:var(--blue)}
 .button:disabled{background:var(--soft);color:var(--muted)}
 .scan>img{width:100%;border-radius:26px;box-shadow:0 14px 54px -18px #15234322}
 .news{background:#f4f6fa}
+.news .examples{margin-top:24px}
 .reader{display:grid;grid-template-columns:1fr 1.35fr;gap:24px;margin-top:40px;padding:20px;border-radius:22px;background:white;align-items:start}
 .reader ul,.files{list-style:none;margin:0;padding:0}
 .reader li{padding:12px 14px;border-radius:12px;line-height:1.4}
