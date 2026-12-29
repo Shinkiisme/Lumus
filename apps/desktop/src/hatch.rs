@@ -164,13 +164,16 @@ pub(super) fn hex(c: Color) -> String {
 
 fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
     // Everything the drawing depends on.
-    type Key = ([u32; 9], [[u8; 4]; 3]);
+    type Key = ([u32; 11], [[u8; 4]; 3]);
     thread_local! {
         static CACHE: RefCell<HashMap<Key, svg::Handle>> = RefCell::default();
     }
+    // Drawn at the exact size it takes on screen; otherwise the renderer rounds the height up
+    // and the bottom edge falls outside.
+    let (wide, tall) = (crate::icons::pixels(w), crate::icons::pixels(h));
     let key = (
         [
-            w, h, p.hatch, p.ring, s.radius, s.dau, s.ngang, s.cach, s.day,
+            w, h, wide, tall, p.hatch, p.ring, s.radius, s.dau, s.ngang, s.cach, s.day,
         ]
         .map(f32::to_bits),
         [p.g1, p.g2, p.text].map(Color::into_rgba8),
@@ -199,7 +202,7 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
                     String::new()
                 };
                 let svg = format!(
-                    r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="{}" y1="{}" x2="{}" y2="{}"><stop offset="0" stop-color="{}"/><stop offset="0.82" stop-color="{}"/></linearGradient><clipPath id="c"><rect width="{w}" height="{h}" rx="{r}"/></clipPath><g clip-path="url(#c)"><rect width="{w}" height="{h}" fill="url(#g)"/>{hatch}</g><rect x="0.5" y="0.5" width="{}" height="{}" rx="{}" fill="none" stroke="{text}" stroke-opacity="{}"/></svg>"##,
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{tall}" viewBox="0 0 {w} {h}" preserveAspectRatio="none"><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="{}" y1="{}" x2="{}" y2="{}"><stop offset="0" stop-color="{}"/><stop offset="0.82" stop-color="{}"/></linearGradient><clipPath id="c"><rect width="{w}" height="{h}" rx="{r}"/></clipPath><g clip-path="url(#c)"><rect width="{w}" height="{h}" fill="url(#g)"/>{hatch}</g><rect x="0.5" y="0.5" width="{}" height="{}" rx="{}" fill="none" stroke="{text}" stroke-opacity="{}"/></svg>"##,
                     cx - ux * half,
                     cy - uy * half,
                     cx + ux * half,
@@ -352,10 +355,12 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
         cursor: iced::mouse::Cursor,
         viewport: &iced::Rectangle,
     ) {
-        let bounds = layout.bounds();
+        let mut bounds = layout.bounds();
         if bounds.width < 1. || bounds.height < 1. {
             return;
         }
+        bounds.width = crate::icons::whole(bounds.width);
+        bounds.height = crate::icons::whole(bounds.height);
         if let Some(color) = self.paint.shadow {
             // Tiny Skia's blurred quad paints outside partial redraws and accumulates
             // over the block. Nested translucent contours respect the damage clip.
@@ -383,6 +388,8 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
             paint.g1 = mix(paint.g1, paint.text, 0.03);
             paint.g2 = mix(paint.g2, paint.text, 0.03);
         }
+        // A pixel to spare: the drawing lands on whole pixels, this block may not.
+        let clip = bounds.expand(1.).intersection(viewport).unwrap_or(clip);
         renderer.with_layer(clip, |renderer| {
             renderer.draw_svg(
                 iced::advanced::svg::Svg::new(picture(

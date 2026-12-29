@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
 };
 
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(super) enum Mode {
     #[default]
     Closed,

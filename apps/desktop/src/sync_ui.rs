@@ -205,7 +205,9 @@ impl App {
                 .or_else(|| self.classroom.updated())
                 .map(|t| self.updated(t))
         };
-        let mut head = row![label("Đồng bộ", 16, p.ink).font(BOLD), gap()].align_y(Center);
+        let mut head = row![label("Đồng bộ", 16, p.ink).font(BOLD), gap()]
+            .padding([0, 14])
+            .align_y(Center);
         if let Some(text) = status {
             head = head.push(label(text, 12, p.muted));
         }

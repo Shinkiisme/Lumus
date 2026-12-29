@@ -129,12 +129,9 @@ impl App {
     }
     pub(super) fn welcome_view(&self, p: Colors) -> El<'_> {
         let login = self.first_run == Step::Login;
-        let brand = row![
-            svg(LOGO.clone()).width(38).height(38),
-            label("Lumus", 21, p.ink).font(BOLD)
-        ]
-        .spacing(12)
-        .align_y(Center);
+        let brand = row![logo(38.), label("Lumus", 21, p.ink).font(BOLD)]
+            .spacing(12)
+            .align_y(Center);
         let title = if login {
             "Lấy lịch học và\ndeadline từ Courses"
         } else {
@@ -249,15 +246,18 @@ impl App {
                 ]
                 .height(if i == 0 { 50 } else { 49 })
                 .align_y(Center);
-                body = body.push(hatch::focusable(
+                body = body.push(Colors::outset(hatch::focusable(
                     p,
-                    p.settings_btn(row, m.clone()).width(Fill).padding(0),
+                    p.settings_btn(row, m.clone()).width(Fill).padding([0, 12]),
                     m,
-                    10.,
-                ));
+                    12.,
+                )));
             }
             body = body.push(space().height(10)).push(row![
-                quiet("Xem thử trước", Msg::Guide(guide::Action::Demo)),
+                quiet(
+                    "Xem thử trước",
+                    Msg::Guide(guide::Action::Go(guide::To::Demo))
+                ),
                 gap(),
                 (self.studies.faculty.is_some() || self.first_run == Step::More)
                     .then(|| quiet("Quay lại", Msg::Back))

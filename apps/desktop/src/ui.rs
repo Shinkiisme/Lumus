@@ -102,6 +102,10 @@ const SPIN_STEP: Duration = Duration::from_millis(100);
 static SPIN_EPOCH: LazyLock<Instant> = LazyLock::new(Instant::now);
 static LOGO: LazyLock<svg::Handle> =
     LazyLock::new(|| svg::Handle::from_memory(&include_bytes!("../assets/logo.svg")[..]));
+fn logo(side: f32) -> widget::Svg<'static> {
+    let side = crate::icons::whole(side);
+    svg(LOGO.clone()).width(side).height(side)
+}
 use std::sync::LazyLock;
 use std::{
     fs,
@@ -236,7 +240,8 @@ enum Msg {
     Close,
     Toggle,
     ToggleDom,
-    Snapshot(window::Screenshot),
+    // The old theme's picture, its size in logical pixels and its place on the graphics card.
+    Snapshot(image::Handle, Size, Option<iced_runtime::image::Allocation>),
     Frost(Overlay, Option<window::Screenshot>),
     Inbox,
     Open(String),
@@ -255,6 +260,7 @@ enum Msg {
     ShowDone,
     Tick,
     Opened(window::Id, Size),
+    ScreenScale(f32),
     Resize(Size),
     Frame(Instant),
     DismissSplash,
@@ -359,6 +365,8 @@ struct App {
     dark: bool,
     text_scale: TextScale,
     display_scale: f32,
+    // The screen's own scale; icons are drawn for this times `display_scale`.
+    screen_scale: f32,
     section: Section,
     search_open: bool,
     lesson_open: Option<String>,
@@ -807,6 +815,9 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                     iced::Event::Window(window::Event::CloseRequested | window::Event::Closed) => {
                         Some(Msg::Exit)
                     }
+                    iced::Event::Window(window::Event::Rescaled(scale)) => {
+                        Some(Msg::ScreenScale(scale))
+                    }
                     iced::Event::Window(window::Event::Resized(size)) => Some(Msg::Resize(size)),
                     iced::Event::Keyboard(keyboard::Event::KeyPressed {
                         key,
@@ -1161,6 +1172,7 @@ impl App {
             dark,
             text_scale,
             display_scale,
+            screen_scale: 1.,
             section,
             search_open: false,
             lesson_open: None,
@@ -1729,7 +1741,7 @@ impl App {
                 | Msg::Guide(_)
                 | Msg::Search(_)
                 | Msg::Frost(..)
-                | Msg::Snapshot(_)
+                | Msg::Snapshot(..)
                 | Msg::Reload => return Task::none(),
                 _ => {}
             }
@@ -2123,7 +2135,7 @@ impl App {
                 if !self.popup.value() && !self.popup.is_animating(at) {
                     self.clear_popup();
                 }
-                if self.reveal.as_mut().is_some_and(|r| !r.grow(at)) {
+                if self.reveal.as_mut().is_some_and(|r| !r.fade(at)) {
                     self.reveal = None;
                 }
                 if self.splash.as_mut().is_some_and(|s| !s.tick(at, self.dark)) {
@@ -2478,13 +2490,20 @@ impl App {
             }
             Msg::Opened(id, size) => {
                 let watch = window::run(id, platform::watch_input).discard();
-                return Task::batch([watch, self.update(Msg::Resize(size))]);
+                let scale = window::scale_factor(id).map(Msg::ScreenScale);
+                return Task::batch([watch, scale, self.update(Msg::Resize(size))]);
+            }
+            Msg::ScreenScale(scale) => {
+                self.screen_scale = scale;
+                crate::icons::set_scale(scale * self.display_scale);
+                return Task::none();
             }
             Msg::Resize(size) => {
                 // Iced reports sizes in the previous viewport's logical units.
                 let width = size.width * self.display_scale;
                 let height = size.height * self.display_scale;
                 self.display_scale = self.text_scale.fit(width, height);
+                crate::icons::set_scale(self.screen_scale * self.display_scale);
                 let size = Size::new(width / self.display_scale, height / self.display_scale);
                 let width_changed = (size.width - self.width).abs() > 1.0;
                 self.reveal = None;
@@ -2986,9 +3005,16 @@ impl App {
             }
             // The picture of the old theme is taken before anything changes.
             Msg::Toggle if self.reveal.is_none() && motion_allowed() => {
-                return window::latest()
-                    .and_then(window::screenshot)
-                    .map(Msg::Snapshot);
+                return window::latest().and_then(window::screenshot).then(|shot| {
+                    let size = Size::new(
+                        shot.size.width as f32 / shot.scale_factor,
+                        shot.size.height as f32 / shot.scale_factor,
+                    );
+                    let picture =
+                        image::Handle::from_rgba(shot.size.width, shot.size.height, shot.rgba);
+                    iced_runtime::image::allocate(picture.clone())
+                        .map(move |a| Msg::Snapshot(picture.clone(), size, a.ok()))
+                });
             }
             Msg::Toggle => {
                 self.reveal = None;
@@ -2997,15 +3023,14 @@ impl App {
             }
             Msg::TextScale(scale) => return self.set_text_scale(scale),
             Msg::Zoom(delta) => return self.set_text_scale(self.text_scale.step(delta)),
-            Msg::Snapshot(shot) => {
-                let button = (self.width / 2., self.height / 2.);
+            Msg::Snapshot(picture, size, memory) => {
                 self.switch_theme();
                 self.frame = Instant::now();
                 if self.reveal.take().is_none()
-                    && (shot.size.width as f32 / shot.scale_factor - self.width).abs() <= 1.
-                    && (shot.size.height as f32 / shot.scale_factor - self.height).abs() <= 1.
+                    && (size.width - self.width).abs() <= 1.
+                    && (size.height - self.height).abs() <= 1.
                 {
-                    self.reveal = Some(Reveal::new(shot, button, self.frame));
+                    self.reveal = Some(Reveal::new(picture, memory, self.frame));
                 }
                 return Task::none();
             }
@@ -4237,6 +4262,12 @@ impl Colors {
     fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
         self.rounded_btn(content, msg, CLEAR, 12)
     }
+    // Lets a row's hover shape reach 12 past its text while the text stays in line.
+    fn outset<'a>(content: impl Into<El<'a>>) -> El<'a> {
+        container(content)
+            .padding(padding::left(-12.).right(-12.))
+            .into()
+    }
     fn settings_group<'a>(self, rows: Vec<El<'a>>) -> El<'a> {
         Column::with_children(rows).width(Fill).into()
     }
@@ -4460,14 +4491,12 @@ impl App {
             return splash.view(p);
         }
         let base: El<'a> = if let Some(reveal) = &self.reveal {
-            let old = Column::with_children(reveal.strips.iter().map(|(strip, height)| {
-                image(strip.clone())
-                    .width(Fill)
-                    .height(*height)
-                    .content_fit(iced::ContentFit::Fill)
-                    .filter_method(image::FilterMethod::Linear)
-                    .into()
-            }));
+            let old = image(reveal.picture.clone())
+                .width(Fill)
+                .height(Fill)
+                .content_fit(iced::ContentFit::Fill)
+                .filter_method(image::FilterMethod::Nearest)
+                .opacity(reveal.left);
             stack![self.screen(), old].into()
         } else {
             self.screen()
@@ -5530,13 +5559,17 @@ impl App {
     fn settings(&self, p: Colors) -> Column<'_, Msg> {
         use crate::alerts::Flag;
         use sync_ui::{Action, Modal, Source};
-        let title = |name| container(label(name, 19, p.ink).font(BOLD)).center_y(32);
+        let title = |name| {
+            container(label(name, 19, p.ink).font(BOLD))
+                .center_y(32)
+                .padding([0, 14])
+        };
         let entry = |symbol, name, value: String, msg: Msg| {
             let content = row![
                 icon(symbol, 21, p.ink),
                 label(name, 16, p.ink).font(MEDIUM),
                 label(value, 15, p.muted).width(Fill).align_x(iced::Right),
-                icon("right", 17, p.muted)
+                icon("right", 18, p.muted)
             ]
             .spacing(14)
             .align_y(Center);
@@ -5544,7 +5577,7 @@ impl App {
                 p,
                 p.settings_btn(container(content).center_y(47), msg.clone())
                     .width(Fill)
-                    .padding(0),
+                    .padding([0, 14]),
                 msg,
                 12.,
             )
@@ -5662,7 +5695,7 @@ impl App {
             hatch::focusable(
                 p,
                 p.settings_btn(dom, Msg::ToggleDom)
-                    .padding([6, 0])
+                    .padding([6, 14])
                     .width(Fill),
                 Msg::ToggleDom,
                 12.
@@ -5674,6 +5707,7 @@ impl App {
                 p.tip(size, "Phím tắt Ctrl + / - / 0")
             ]
             .spacing(14)
+            .padding([0, 14])
             .height(48)
             .align_y(Center)
         ];
@@ -5728,12 +5762,14 @@ impl App {
                 "book",
                 "Xem thử với dữ liệu mẫu",
                 String::new(),
-                Msg::Guide(guide::Action::Demo)
+                Msg::Guide(guide::Action::Go(guide::To::Demo))
             ),
         ];
         let error = self.error.as_deref().map(|e| self.notice(p, e));
         let content = column![
-            container(label("Cài đặt", 28, p.ink).font(BOLD)).center_y(42),
+            container(label("Cài đặt", 28, p.ink).font(BOLD))
+                .center_y(42)
+                .padding([0, 14]),
             error,
             account,
             reminders,
@@ -5746,12 +5782,12 @@ impl App {
         ]
         .spacing(12)
         .width(Fill)
-        .max_width(560);
+        .max_width(588);
         column![content].width(Fill).align_x(Center)
     }
     // Who made the app, and the two things nobody opens often: the source and the uninstaller.
     fn about(&self, p: Colors) -> El<'static> {
-        let logo = svg(LOGO.clone()).width(32).height(32);
+        let logo = logo(32.);
         let name = column![
             row![
                 label("Lumus", 14, p.ink).font(BOLD),
@@ -5803,6 +5839,7 @@ impl App {
         .align_y(Center);
         let identity = row![logo, name].spacing(10).align_y(Center);
         row![identity, gap(), actions]
+            .padding([0, 14])
             .align_y(Center)
             .width(Fill)
             .into()
@@ -6239,11 +6276,12 @@ impl App {
                 let item = hatch::focusable(
                     p,
                     p.settings_btn(content, open.clone())
-                        .padding([12, 0])
+                        .padding([12, 12])
                         .width(Fill),
                     open,
                     12.,
                 );
+                let item = Colors::outset(item);
                 let menu = self.notice_menu.as_ref() == Some(&key);
                 let show = Msg::NoticeMenu((!menu).then(|| key.clone()));
                 let mut slot = column![
@@ -7685,16 +7723,17 @@ mod tests {
         app.width = 640.;
         app.height = 460.;
         let dark = app.dark;
-        let shot = window::Screenshot::new(vec![0; 640 * 460 * 4], Size::new(640, 460), 1.);
-        let _ = app.update(Msg::Snapshot(shot.clone()));
+        let picture = image::Handle::from_rgba(1, 1, vec![0; 4]);
+        let shot = || Msg::Snapshot(picture.clone(), Size::new(640., 460.), None);
+        let _ = app.update(shot());
         assert!(app.reveal.is_some());
         let _ = app.update(Msg::Toggle);
         assert!(app.reveal.is_none());
         assert_eq!(app.dark, dark);
-        let _ = app.update(Msg::Snapshot(shot.clone()));
+        let _ = app.update(shot());
         let _ = app.update(Msg::Resize(Size::new(900., 600.)));
         assert!(app.reveal.is_none());
-        let _ = app.update(Msg::Snapshot(shot));
+        let _ = app.update(shot());
         assert!(app.reveal.is_none());
         assert_eq!(app.dark, dark);
     }

@@ -4,7 +4,10 @@ use iced::{
 };
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicU32, Ordering::Relaxed},
+    },
 };
 
 pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
@@ -213,6 +216,29 @@ type Key = (&'static str, bool, i16);
 static CACHE: LazyLock<Mutex<HashMap<Key, svg::Handle>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+// Physical pixels per logical one, as f32 bits.
+static SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000);
+
+pub fn set_scale(scale: f32) {
+    SCALE.store(scale.to_bits(), Relaxed);
+}
+
+// The nearest side that fills whole physical pixels. The renderer copies a drawing without
+// smoothing, so a side of 21.25 pixels would lose a row and break thin strokes. The hair taken
+// off keeps rounding errors from asking for one more pixel.
+pub fn whole(side: f32) -> f32 {
+    fit(side, f32::from_bits(SCALE.load(Relaxed)))
+}
+
+// How many physical pixels a side covers.
+pub fn pixels(side: f32) -> f32 {
+    (side * f32::from_bits(SCALE.load(Relaxed))).round().max(1.)
+}
+
+fn fit(side: f32, scale: f32) -> f32 {
+    ((side * scale).round().max(1.) - 0.01) / scale
+}
+
 // Rotate inside the SVG so software rendering repaints the same bounds each frame.
 pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'static> {
     let (key, path) = spec(name);
@@ -234,10 +260,25 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
         .or_insert_with(|| build_handle(path, width, degrees))
         .clone();
     svg(handle)
-        .width(size)
-        .height(size)
+        .width(whole(size as f32))
+        .height(whole(size as f32))
         .opacity(color.a)
         .style(move |_, _| svg::Style {
             color: Some(Color { a: 1., ..color }),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_side_fills_whole_pixels_at_every_scale() {
+        for scale in [1., 1.1, 1.25, 1.5, 1.75, 2., 2.4] {
+            for side in 12..60 {
+                let pixels = super::fit(side as f32, scale) * scale;
+                let full = pixels.ceil();
+                assert!((full - pixels - 0.01).abs() < 0.001, "{side} at {scale}");
+                assert!((full - side as f32 * scale).abs() <= 0.51);
+            }
+        }
+    }
 }

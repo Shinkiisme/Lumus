@@ -538,7 +538,7 @@ impl App {
             "guide" | "guide-article" | "guide-keys" => {
                 send(self, Msg::Guide(guide::Action::Help));
                 if name != "guide" {
-                    let topic = if name == "guide-keys" { 10 } else { 1 };
+                    let topic = if name == "guide-keys" { 16 } else { 1 };
                     send(self, Msg::Guide(guide::Action::Topic(topic)));
                 }
             }

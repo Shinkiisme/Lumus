@@ -1076,7 +1076,7 @@ impl App {
             }
         };
         column![
-            label("Cập nhật", 16, p.ink).font(BOLD),
+            container(label("Cập nhật", 16, p.ink).font(BOLD)).padding([0, 14]),
             p.settings_group(vec![auto_el, check_el])
         ]
         .spacing(if short { 6 } else { 10 })

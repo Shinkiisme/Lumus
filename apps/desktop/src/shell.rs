@@ -86,9 +86,7 @@ impl App {
     pub(super) fn top_bar(&self, p: Colors) -> El<'_> {
         let slim = self.width < 820.;
         let live = self.preview || self.ready();
-        let mut brand = row![svg(LOGO.clone()).width(32).height(32)]
-            .spacing(11)
-            .align_y(Center);
+        let mut brand = row![logo(32.)].spacing(11).align_y(Center);
         if !slim {
             brand = brand.push(label("Lumus", 19, p.ink).font(BOLD));
         }
@@ -158,6 +156,12 @@ impl App {
                     "Thông báo",
                 ));
         }
+        let (symbol, hint) = if self.dark {
+            ("sun", "Đổi sang nền sáng")
+        } else {
+            ("moon", "Đổi sang nền tối")
+        };
+        tools = tools.push(self.round(p, symbol, false, false, Msg::Toggle, hint));
         tools = tools.push(self.round(
             p,
             "gear",

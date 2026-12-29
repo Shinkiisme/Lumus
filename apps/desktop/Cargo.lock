@@ -3103,6 +3103,7 @@ dependencies = [
  "getrandom 0.4.4",
  "gio 0.21.5",
  "iced",
+ "iced_runtime",
  "image",
  "libc",
  "md5",
