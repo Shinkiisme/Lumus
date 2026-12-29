@@ -36,6 +36,8 @@ data class ClassroomCourse(
 data class ClassroomData(
     val email: String = "", val at: Long = 0, val error: String = "",
     val classes: List<ClassroomCourse> = emptyList(),
+    // Materials or posts could not be read for lack of a permission.
+    val missing: Boolean = false,
 ) {
     val status = classes.asSequence().filter { it.follow }.flatMap { it.work }.associate { it.id to it.status }
 }
@@ -53,7 +55,7 @@ internal fun parseClassroom(json: String): ClassroomData {
                     ClassroomWork(w.getLong("id").toULong(), w.getString("title"), w.getString("status"),
                         w.getString("link"), if (w.isNull("due")) null else w.getLong("due"))
                 })
-        })
+        }, data.optBoolean("missing"))
 }
 
 internal fun hasDirectLink(link: String) =
@@ -87,11 +89,33 @@ internal fun hasClassroomScopes(scopes: List<String>) =
     SCOPE + "courses.readonly" in scopes &&
         (SCOPE + "coursework.me.readonly" in scopes || SCOPE + "student-submissions.me.readonly" in scopes)
 
-internal fun classroomRequest(email: String) = AuthorizationRequest.builder()
-    .setRequestedScopes(listOf(Scope("openid"), Scope("email"),
-        Scope(SCOPE + "courses.readonly"), Scope(SCOPE + "coursework.me.readonly")))
-    .apply { if (email.isNotBlank()) setAccount(Account(email, "com.google")) }
-    .build()
+// Optional: without them classes, coursework and reminders work as before.
+private val MATERIALS = SCOPE + "courseworkmaterials.readonly"
+private val ANNOUNCEMENTS = SCOPE + "announcements.readonly"
+
+internal fun classroomRequest(email: String, optional: List<String> = listOf(MATERIALS, ANNOUNCEMENTS)) =
+    AuthorizationRequest.builder()
+        .setRequestedScopes((listOf("openid", "email", SCOPE + "courses.readonly",
+            SCOPE + "coursework.me.readonly") + optional).map(::Scope))
+        // Keep what was granted to Calendar out of the Classroom token.
+        .setOptOutIncludingGrantedScopes(true)
+        .apply { if (email.isNotBlank()) setAccount(Account(email, "com.google")) }
+        .build()
+
+// A silent request naming a permission the student did not give returns no token, so ask with less.
+private val silentAttempts = listOf(
+    listOf(MATERIALS, ANNOUNCEMENTS), listOf(MATERIALS), listOf(ANNOUNCEMENTS), emptyList(),
+)
+
+// `authorize` gives the token and granted scopes, or null when Google could not be asked.
+// Returns the token to use, "" when the student has to connect again, null when not asked.
+internal fun silentClassroomToken(authorize: (List<String>) -> Pair<String?, List<String>>?): String? {
+    for (optional in silentAttempts) {
+        val (token, scopes) = authorize(optional) ?: return null
+        if (!token.isNullOrBlank() && hasClassroomScopes(scopes)) return token
+    }
+    return ""
+}
 
 internal fun shouldLaunchConsent(interactive: Boolean, hasResolution: Boolean) = interactive && hasResolution
 internal fun classroomDue(at: Long, now: Long, minutes: Int) =
@@ -105,13 +129,15 @@ internal fun syncClassroomAccount(context: Context, force: Boolean) {
     if (email.isBlank()) return
     if (!force && !classroomDue(data.getLong("at"), System.currentTimeMillis() / 1000,
             alertSettings().syncMinutes.toInt())) return
-    val grant = runCatching {
-        Tasks.await(Identity.getAuthorizationClient(context).authorize(classroomRequest(email)), 25, TimeUnit.SECONDS)
-    }.getOrNull()
-    val token = grant?.accessToken
-    if (token.isNullOrBlank() || !hasClassroomScopes(grant?.grantedScopes.orEmpty())) {
+    val client = Identity.getAuthorizationClient(context)
+    val token = silentClassroomToken { optional ->
+        runCatching {
+            Tasks.await(client.authorize(classroomRequest(email, optional)), 25, TimeUnit.SECONDS)
+        }.getOrNull()?.let { it.accessToken to it.grantedScopes.orEmpty() }
+    }
+    if (token.isNullOrEmpty()) {
         if (JSONObject(classroomData()).getString("email") == email) {
-            classroomFail(if (grant == null) PLAY_ERROR else RECONNECT)
+            classroomFail(if (token == null) PLAY_ERROR else RECONNECT)
         }
         return
     }
@@ -144,6 +170,11 @@ internal fun LazyListScope.classroomSyncItems(
                     onClick = onManageClasses,
                     chevron = true,
                 )
+                Hairline(start = Gutter)
+            }
+            if (connected && data.missing && !authorizing && !ui.classroomBusy) {
+                GroupRow("Chưa có quyền xem tài liệu và bài đăng của lớp.")
+                GroupRow("Cấp thêm quyền", onClick = onAuthorize)
                 Hairline(start = Gutter)
             }
             if (authorizing || ui.classroomBusy) {

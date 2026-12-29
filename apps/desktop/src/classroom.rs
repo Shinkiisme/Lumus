@@ -28,6 +28,29 @@ struct Class {
     created: Option<i64>,
     archived: bool,
     work: Vec<Work>,
+    // None until it was read: no permission, an archived class, or a cache from before.
+    #[serde(default)]
+    materials: Option<Vec<Post>>,
+    #[serde(default)]
+    announcements: Option<Vec<Post>>,
+    // The attachments of the assignments were read.
+    #[serde(default)]
+    attached: bool,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Post {
+    id: String,
+    title: String,
+    link: String,
+    updated: String,
+    files: Vec<Attachment>,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Attachment {
+    title: String,
+    url: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -38,6 +61,8 @@ struct Work {
     due: Option<i64>,
     state: String,
     link: String,
+    #[serde(default)]
+    files: Vec<Attachment>,
 }
 
 #[derive(Default, Copy, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -59,10 +84,14 @@ struct Snapshot {
     #[serde(default)]
     reopened: BTreeMap<u64, i64>,
     classes: Vec<Class>,
+    #[serde(default)]
+    missing: bool,
 }
 
 #[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct Data {
+    // Materials or announcements could not be read for lack of a permission.
+    pub missing: bool,
     pub email: String,
     pub at: i64,
     pub error: String,
@@ -80,7 +109,33 @@ pub(crate) struct ClassView {
     pub mode: String,
     pub follow: bool,
     pub work: Vec<WorkView>,
+    // The Google account, as a number for the names of files.
+    #[serde(skip)]
+    pub account: u64,
+    #[serde(skip)]
+    pub feed: Vec<Unit>,
 }
+/// One source of a class (materials, posts, assignment files), tracked like one Courses course.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Unit {
+    pub id: u64,
+    pub rows: Vec<Row>,
+}
+/// A row of the course screen.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Row {
+    pub key: String,
+    pub version: String,
+    pub name: String,
+    pub section: String,
+    pub url: String,
+    // What a post itself is called in a notice; empty for an attachment.
+    pub kind: &'static str,
+    // The post row that an attachment belongs to.
+    pub parent: Option<String>,
+}
+/// The name of a post row whose section already carries the title.
+pub(crate) const OPEN_POST: &str = "Xem bài đăng";
 #[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct WorkView {
     pub id: u64,
@@ -107,6 +162,82 @@ fn state(raw: &str) -> (Status, &'static str) {
         "RECLAIMED_BY_STUDENT" => (Status::Open, "Đã huỷ nộp"),
         "NEW" | "CREATED" => (Status::Open, "Chưa nộp"),
         _ => (Status::Unknown, "Chưa rõ trạng thái"),
+    }
+}
+
+impl Class {
+    fn units(&self, subject: &str) -> Vec<Unit> {
+        let unit = |source: &str, rows| Unit {
+            id: local_id(subject, &self.id, source),
+            rows,
+        };
+        let file = |owner: &str, title: &str, f: &Attachment, parent: Option<String>| Row {
+            key: format!("{owner}:{}", f.url),
+            version: f.url.clone(),
+            name: f.title.clone(),
+            section: title.into(),
+            url: f.url.clone(),
+            kind: "",
+            parent,
+        };
+        let posts = |posts: &[Post], kind: &'static str, unnamed: &str| {
+            let mut rows = Vec::new();
+            for p in posts {
+                let title = if p.title.is_empty() {
+                    unnamed
+                } else {
+                    &p.title
+                };
+                let key = format!("p:{}", p.id);
+                // Alone it is listed with the other posts; with files it heads them.
+                let (name, section) = if p.files.is_empty() {
+                    (title, kind)
+                } else {
+                    (OPEN_POST, title)
+                };
+                rows.push(Row {
+                    key: key.clone(),
+                    version: format!("{}:{}", p.id, p.updated),
+                    name: name.into(),
+                    section: section.into(),
+                    url: [&p.link, &self.link]
+                        .into_iter()
+                        .find(|l| !l.is_empty())
+                        .map_or("https://classroom.google.com/", String::as_str)
+                        .into(),
+                    kind,
+                    parent: None,
+                });
+                rows.extend(
+                    p.files
+                        .iter()
+                        .map(|f| file(&p.id, title, f, Some(key.clone()))),
+                );
+            }
+            rows
+        };
+        let mut units = Vec::new();
+        if let Some(rows) = &self.materials {
+            units.push(unit(
+                "materials",
+                posts(rows, "Tài liệu trên Classroom", "Tài liệu"),
+            ));
+        }
+        if let Some(rows) = &self.announcements {
+            units.push(unit(
+                "announcements",
+                posts(rows, "Bài đăng trên Classroom", "Bài đăng"),
+            ));
+        }
+        if self.attached {
+            let rows = self
+                .work
+                .iter()
+                .flat_map(|w| w.files.iter().map(|f| file(&w.id, &w.title, f, None)))
+                .collect();
+            units.push(unit("attachments", rows));
+        }
+        units
     }
 }
 
@@ -152,6 +283,7 @@ impl Snapshot {
             let mode = self.modes.get(&c.id).copied().unwrap_or_default();
             let choice = term::classify(&c, studies, now, mode);
             let foreign = term::foreign_term(&c, current);
+            let feed = c.units(&self.subject);
             let work = c
                 .work
                 .into_iter()
@@ -179,12 +311,15 @@ impl Snapshot {
                 .into(),
                 follow: choice.follow,
                 work,
+                account: account(&self.subject),
+                feed,
             });
         }
         Data {
             email: self.email,
             at: self.at,
             error: self.error,
+            missing: self.missing,
             classes,
         }
     }
@@ -222,6 +357,15 @@ impl Snapshot {
 
 pub(crate) fn guard() -> Result<std::fs::File> {
     Store::local().guard()
+}
+fn account(subject: &str) -> u64 {
+    local_id(subject, "", "")
+}
+/// The guard and the connected account, for a writer that must not outlive a disconnect.
+pub(crate) fn locked() -> Result<(std::fs::File, u64)> {
+    let store = Store::local();
+    let guard = store.guard()?;
+    Ok((guard, account(&store.load()?.subject)))
 }
 pub(crate) fn data() -> Result<Data> {
     let snapshot = Store::local().load()?;
@@ -312,8 +456,15 @@ fn run<T: AsRef<str>>(
         if !connect && subject != previous {
             return Err("Tài khoản Classroom đã thay đổi. Hãy kết nối lại.");
         }
-        let classes = api::fetch(&http, token)?;
-        store.publish(ticket, subject, email, classes, before_publish)
+        // What could not be read again stays, for the same account only.
+        let cached = store.load()?;
+        let kept = if cached.subject == subject {
+            cached.classes
+        } else {
+            Vec::new()
+        };
+        let read = api::fetch(&http, token, &kept)?;
+        store.publish(ticket, subject, email, read, before_publish)
     })();
     if let Err(e) = result
         && !connect
@@ -324,10 +475,19 @@ fn run<T: AsRef<str>>(
 }
 #[cfg(all(test, not(lumus_mobile)))]
 pub(crate) fn probe(token: &str) -> Result<usize> {
-    Ok(api::fetch(&crate::client()?, token)?
+    Ok(api::fetch(&crate::client()?, token, &[])?
+        .0
         .iter()
         .map(|c| c.work.len())
         .sum())
+}
+
+/// A cached snapshot as the screens get it, for tests and captures.
+#[cfg(any(test, all(debug_assertions, not(lumus_mobile))))]
+pub(crate) fn parsed(snapshot: serde_json::Value) -> Data {
+    serde_json::from_value::<Snapshot>(snapshot)
+        .unwrap()
+        .view(&Studies::default(), Local::now())
 }
 
 #[cfg(test)]

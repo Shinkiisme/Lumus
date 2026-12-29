@@ -76,7 +76,7 @@ impl Store {
         ticket: Ticket,
         subject: String,
         email: String,
-        classes: Vec<Class>,
+        (classes, missing): (Vec<Class>, bool),
         before_publish: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
         let _guard = self.check(ticket)?;
@@ -98,6 +98,7 @@ impl Store {
             at,
             reopened,
             error: String::new(),
+            missing,
             modes: if changed {
                 Default::default()
             } else {
@@ -168,10 +169,13 @@ mod tests {
                 ticket,
                 subject.into(),
                 "test@example.invalid".into(),
-                vec![Class {
-                    id: "9".into(),
-                    ..Class::default()
-                }],
+                (
+                    vec![Class {
+                        id: "9".into(),
+                        ..Class::default()
+                    }],
+                    false,
+                ),
                 || Ok(()),
             )
         };
@@ -193,7 +197,7 @@ mod tests {
                     store.begin(true)?.0,
                     "b".into(),
                     String::new(),
-                    vec![],
+                    (vec![], false),
                     || Err("cancelled")
                 )
                 .is_err()

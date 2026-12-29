@@ -1752,6 +1752,17 @@ pub(crate) fn clear_classroom() -> Result<()> {
     {
         return Err(STATE_ERROR);
     }
+    // What was new and what was seen, for whichever account.
+    for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if (name.starts_with("materials-classroom-")
+            || name.starts_with("materials-seen-classroom-"))
+            && fs::remove_file(entry.path()).is_err()
+        {
+            return Err(STATE_ERROR);
+        }
+    }
     for file in ["notices.json", "pinned.json"] {
         let path = dir.join(file);
         let mut rows = try_read_notices(&path)?;
@@ -1818,23 +1829,36 @@ fn classroom_pass(prefs: &Preferences, quiet: bool) -> Result<Pending> {
         .map_err(|_| STATE_ERROR)?
         .unwrap_or_default();
     let mut pending = Pending::default();
-    if history.is_empty() && batch.rows.is_empty() {
-        return Ok(pending);
+    if !history.is_empty() || !batch.rows.is_empty() {
+        let before = history.clone();
+        classroom_remind(
+            &mut batch,
+            &mut history,
+            &agenda::completed()?,
+            prefs,
+            quiet,
+            &mut pending,
+        )?;
+        if history != before {
+            pending.store(path, &history)?;
+        }
     }
-    let before = history.clone();
-    classroom_remind(
-        &mut batch,
-        &mut history,
-        &agenda::completed()?,
-        prefs,
-        quiet,
-        &mut pending,
-    )?;
+    // Trouble with materials must not stop deadline reminders.
+    match crate::classroom::data().and_then(|data| {
+        crate::ui::subjects::updates::classes(
+            &data_dir(),
+            &data.classes,
+            chrono::Utc::now().timestamp(),
+            prefs.has(Enabled) && prefs.has(Materials),
+            quiet,
+            &mut pending,
+        )
+    }) {
+        Ok(state) => pending.files.extend(state),
+        Err(e) => eprintln!("Classroom: {e}"),
+    }
     for n in pending.notices.iter_mut().chain(&mut pending.silent) {
         n.2.insert_str(0, "Classroom · ");
-    }
-    if history != before {
-        pending.store(path, &history)?;
     }
     Ok(pending)
 }

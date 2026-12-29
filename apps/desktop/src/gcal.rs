@@ -654,6 +654,8 @@ mod desktop {
         waiting: &AtomicBool,
         scopes: &str,
         (id, secret): (&str, &str),
+        // The account Google should offer first; empty to let the student choose.
+        hint: &str,
     ) -> Result<Value> {
         let listener = TcpListener::bind("127.0.0.1:0")
             .map_err(|_| "Không bắt đầu được đăng nhập Google. Thử lại.")?;
@@ -677,6 +679,9 @@ mod desktop {
             .append_pair("state", &expected)
             .append_pair("access_type", "offline")
             .append_pair("prompt", "consent");
+        if !hint.is_empty() {
+            url.query_pairs_mut().append_pair("login_hint", hint);
+        }
         platform::open_url(url.as_str())?;
         let code = wait_for_code(&listener, &expected, waiting)?;
         let value: Value = crate::client()?
@@ -702,6 +707,7 @@ mod desktop {
                 "{SCOPE} openid email https://www.googleapis.com/auth/calendar.calendarlist.readonly"
             ),
             credentials().ok_or(NOT_SET)?,
+            "",
         )?;
         // The consent screen lets the student untick the calendar permission.
         if !value["scope"]

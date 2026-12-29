@@ -997,6 +997,8 @@ pub(super) fn merge_detail(
     raw_contents: &[(Subject, Detail)],
     raw_contacts: &[(Subject, Detail)],
     local: &[Saved],
+    // What is new in the Classroom rows, by row key.
+    class_marks: &BTreeMap<String, bool>,
 ) -> MergedDetail {
     let multi_moodle = group.moodle.len() >= 2;
     let tag_for = |s: &Subject| -> String {
@@ -1105,7 +1107,23 @@ pub(super) fn merge_detail(
     }
 
     let mut links: Vec<GroupLink> = Vec::new();
-    let mut seen_links: BTreeSet<String> = BTreeSet::new();
+    // Where each address already is: it is listed once, and marked when any of its copies is new.
+    let mut seen_links: BTreeMap<String, usize> = BTreeMap::new();
+    let mut add_link = |links: &mut Vec<GroupLink>, link: GroupLink, unique: bool| {
+        if unique {
+            match seen_links.entry(normalize_link_url(&link.url)) {
+                std::collections::btree_map::Entry::Occupied(at) => {
+                    let kept = &mut links[*at.get()];
+                    kept.mark = kept.mark.or(link.mark);
+                    return;
+                }
+                std::collections::btree_map::Entry::Vacant(at) => {
+                    at.insert(links.len());
+                }
+            }
+        }
+        links.push(link);
+    };
     for s in &group.moodle {
         let tag = if multi_moodle {
             tag_for(s)
@@ -1114,18 +1132,40 @@ pub(super) fn merge_detail(
         };
         if let Some((_, d)) = raw_contents.iter().find(|(owner, _)| owner.same(s)) {
             for l in &d.links {
-                let norm_url = normalize_link_url(&l.url);
-                if seen_links.insert(norm_url) {
-                    let section = canonical_section(&l.section);
-                    links.push(GroupLink {
-                        section,
-                        name: l.name.clone(),
-                        url: l.url.clone(),
-                        source_tag: tag.clone(),
-                        mark: d.marks.get(&l.item).copied(),
-                    });
-                }
+                let link = GroupLink {
+                    section: canonical_section(&l.section),
+                    name: l.name.clone(),
+                    url: l.url.clone(),
+                    source_tag: tag.clone(),
+                    mark: d.marks.get(&l.item).copied(),
+                };
+                add_link(&mut links, link, true);
             }
+        }
+    }
+    for c in &group.classroom {
+        let tag = if group.classroom.len() > 1 {
+            c.name.as_str()
+        } else if !group.moodle.is_empty() {
+            "Classroom"
+        } else {
+            ""
+        };
+        for row in c.feed.iter().flat_map(|u| &u.rows) {
+            let link = GroupLink {
+                section: canonical_section(&row.section),
+                name: row.name.clone(),
+                url: row.url.clone(),
+                // A section that already says where it is from needs no tag.
+                source_tag: if tag == "Classroom" && row.section.ends_with(tag) {
+                    String::new()
+                } else {
+                    tag.into()
+                },
+                mark: class_marks.get(&row.key).copied(),
+            };
+            // A post is its own row, even where its address is missing.
+            add_link(&mut links, link, row.kind.is_empty());
         }
     }
     drop(canonical_section);
@@ -1233,6 +1273,7 @@ mod tests {
                 link: format!("https://classroom.google.com/c/{id}/a/10"),
                 due: None,
             }],
+            ..Default::default()
         }
     }
 
@@ -1555,7 +1596,13 @@ mod tests {
             doc: doc_th.clone(),
         }];
 
-        let merged = merge_detail(group, &raw_contents, &raw_contacts, &local);
+        let merged = merge_detail(
+            group,
+            &raw_contents,
+            &raw_contacts,
+            &local,
+            &Default::default(),
+        );
         assert_eq!(
             merged.teachers,
             vec![("Nguyễn An".into(), Some("an@hcmus.edu.vn".into()))]
@@ -1568,10 +1615,71 @@ mod tests {
         assert_eq!(merged.errors, vec!["[FIT TH] Mạng lỗi"]);
 
         // Deleting local copy on TH surfaces the sibling online copy cleanly.
-        let after_delete = merge_detail(group, &raw_contents, &raw_contacts, &[]);
+        let after_delete = merge_detail(
+            group,
+            &raw_contents,
+            &raw_contacts,
+            &[],
+            &Default::default(),
+        );
         assert_eq!(after_delete.docs.len(), 1);
         assert!(!after_delete.docs[0].is_local);
         assert!(after_delete.docs[0].subject.same(&lt));
         assert!(!after_delete.docs[0].doc.url.is_empty());
+    }
+
+    #[test]
+    fn a_link_on_courses_and_classroom_is_one_row_marked_when_either_is_new() {
+        let subject = make_subject(SITES[0], 1, "CSC1", "Lập trình", Some((2026, 1)));
+        let mut class = make_class("c", "Lập trình", "", true, false);
+        let row = |key: &str, url: &str, kind| crate::classroom::Row {
+            key: key.into(),
+            name: key.into(),
+            section: "Bài đăng".into(),
+            url: url.into(),
+            kind,
+            ..Default::default()
+        };
+        class.feed = vec![crate::classroom::Unit {
+            id: 5,
+            rows: vec![
+                row("slide", "https://drive.google.com/a?usp=drive_web", ""),
+                // Two posts whose address is missing stay two rows.
+                row("p:1", "https://classroom.google.com/", "Bài đăng"),
+                row("p:2", "https://classroom.google.com/", "Bài đăng"),
+            ],
+        }];
+        let group = SubjectGroup {
+            id: "g".into(),
+            term: None,
+            name: "Lập trình".into(),
+            list_code: String::new(),
+            source_label: String::new(),
+            moodle: vec![subject.clone()],
+            classroom: vec![class],
+            sources: vec![],
+            search_text: String::new(),
+        };
+        let detail = Detail {
+            links: vec![Link {
+                section: "Tuần 1".into(),
+                name: "Slide".into(),
+                url: "https://drive.google.com/a?usp=sharing".into(),
+                item: "1".into(),
+            }],
+            ..Detail::default()
+        };
+        let merged = merge_detail(
+            &group,
+            &[(subject, detail)],
+            &[],
+            &[],
+            &[("slide".to_owned(), false)].into(),
+        );
+        assert_eq!(merged.links.len(), 3);
+        assert_eq!(merged.links[0].name, "Slide");
+        assert_eq!(merged.links[0].mark, Some(false));
+        assert_eq!(merged.links[1].source_tag, "Classroom");
+        assert!(merged.links.iter().all(|l| l.name != "slide"));
     }
 }

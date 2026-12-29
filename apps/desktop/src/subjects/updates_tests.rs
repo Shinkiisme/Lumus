@@ -95,7 +95,7 @@ fn see(dir: &Dir, id: u64, data: &Value, now: i64) -> BTreeMap<String, bool> {
 }
 fn count(dir: &Dir, ids: &[u64]) -> usize {
     let members: Vec<_> = ids.iter().map(|id| subject(7, *id)).collect();
-    Unseen::load(&dir.0, &members).count(&members)
+    Unseen::load(&dir.0, &members, &[]).count(&members, &[])
 }
 
 #[test]
@@ -300,4 +300,129 @@ fn a_merged_group_counts_shared_items_once_and_another_account_starts_over() {
     assert_eq!(count(&dir, &[1, 2]), 3);
     let (pending, _) = pass(&dir, 8, T + 2 * HOUR, true, false, &[(1, Ok(lectures))]);
     assert!(told(&pending).is_empty());
+}
+
+// One Classroom class as the cache holds it; `None` for a list that was not read.
+fn classroom(mode: &str, materials: Option<Value>, posts: Option<Value>) -> Vec<ClassView> {
+    let mut class = json!({"id":"c","name":"Lập trình","section":"","created":null,
+        "link":"https://classroom.google.com/c/c","archived":false,"work":[]});
+    if let Some(rows) = materials {
+        class["materials"] = rows;
+    }
+    if let Some(rows) = posts {
+        class["announcements"] = rows;
+    }
+    crate::classroom::parsed(
+        json!({"subject":"student","email":"a@example.invalid","at":1,
+        "error":"","modes":{"c":mode},"classes":[class]}),
+    )
+    .classes
+}
+fn post(id: &str, title: &str, updated: &str, files: &[&str]) -> Value {
+    let files: Vec<_> = files
+        .iter()
+        .map(|f| json!({"title":f,"url":format!("https://drive.google.com/{f}")}))
+        .collect();
+    json!({"id":id,"title":title,"updated":updated,"files":files,
+        "link":format!("https://classroom.google.com/c/c/p/{id}")})
+}
+// The background pass over the cache.
+fn told_of(dir: &Dir, class: &[ClassView], quiet: bool) -> Vec<(String, String)> {
+    let mut pending = Pending::default();
+    if let Some((path, bytes)) = classes(&dir.0, class, T, true, quiet, &mut pending).unwrap() {
+        fs::write(path, bytes).unwrap();
+    }
+    let (popped, silent) = pending.queued();
+    popped
+        .iter()
+        .chain(silent)
+        .map(|n| (n.2.clone(), n.4.as_str().to_owned()))
+        .collect()
+}
+fn unseen(dir: &Dir, class: &[ClassView]) -> usize {
+    Unseen::load(&dir.0, &[], class).count(&[], class)
+}
+
+#[test]
+fn classroom_news_is_told_once() {
+    let dir = Dir::new("classroom");
+    let old = post("1", "Đề cương", "a", &["outline"]);
+    // A cache from before has no lists: nothing is remembered as read, so nothing is news.
+    assert!(told_of(&dir, &classroom("follow", None, None), false).is_empty());
+    let first = classroom("follow", Some(json!([old])), Some(json!([])));
+    assert!(told_of(&dir, &first, false).is_empty());
+    assert_eq!(unseen(&dir, &first), 0);
+
+    // A new post. Whoever fetched it, the next background pass tells it, once.
+    let news = post("2", "Tuần sau nghỉ", "a", &[]);
+    let second = classroom("follow", Some(json!([old])), Some(json!([news])));
+    let told = told_of(&dir, &second, false);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].0, "Tuần sau nghỉ\nLập trình");
+    assert!(told_of(&dir, &second, false).is_empty());
+
+    // A file added to a post changes its update time too: only the file is told.
+    let more = post("1", "Đề cương", "b", &["outline", "slide"]);
+    let third = classroom("follow", Some(json!([more])), Some(json!([news])));
+    let told = told_of(&dir, &third, false);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].0, "slide\nLập trình");
+    assert_eq!(unseen(&dir, &third), 2);
+
+    // Edited words: the post is told as updated, once.
+    let edited = post("2", "Tuần sau nghỉ học", "b", &[]);
+    let fourth = classroom("follow", Some(json!([more])), Some(json!([edited])));
+    let told = told_of(&dir, &fourth, false);
+    assert_eq!(told.len(), 1);
+    assert!(told[0].1.ends_with("Bài đăng trên Classroom, Đã cập nhật"));
+    assert!(told_of(&dir, &fourth, false).is_empty());
+}
+
+#[test]
+fn classroom_stays_silent_after_a_switch_and_after_what_the_student_saw() {
+    let dir = Dir::new("classroom-silent");
+    let one = post("1", "Một", "a", &[]);
+    let two = post("2", "Hai", "a", &[]);
+    let read = |mode: &str, posts: Value| classroom(mode, None, Some(posts));
+    assert!(told_of(&dir, &read("follow", json!([one])), false).is_empty());
+    // Seen on screen before the background got there.
+    let both = read("follow", json!([one, two]));
+    assert_eq!(open_classes(&dir.0, &both, T).len(), 1);
+    assert!(told_of(&dir, &both, false).is_empty());
+    assert!(open_classes(&dir.0, &both, T + 1).is_empty());
+
+    // Switched off and on again: what came meanwhile is not news.
+    let three = post("3", "Ba", "a", &[]);
+    assert!(told_of(&dir, &read("off", json!([one, two, three])), false).is_empty());
+    assert!(told_of(&dir, &read("follow", json!([one, two, three])), false).is_empty());
+    // The permission goes and comes back: the same.
+    let four = post("4", "Bốn", "a", &[]);
+    assert!(told_of(&dir, &classroom("follow", None, None), false).is_empty());
+    assert!(told_of(&dir, &read("follow", json!([one, two, three, four])), false).is_empty());
+
+    // Quiet hours record it without a popup.
+    let five = post("5", "Năm", "a", &[]);
+    let mut pending = Pending::default();
+    let now_there = read("follow", json!([one, two, three, four, five]));
+    classes(&dir.0, &now_there, T + 2, true, true, &mut pending).unwrap();
+    assert_eq!((pending.queued().0.len(), pending.queued().1.len()), (0, 1));
+}
+
+#[test]
+fn a_link_new_on_courses_and_classroom_counts_once() {
+    let dir = Dir::new("classroom-twice");
+    let link = "https://drive.google.com/same";
+    let before = course(&[]);
+    let after = course(&[url(10, &format!("{link}?usp=sharing"))]);
+    let class = |posts: Value| classroom("follow", None, Some(posts));
+    pass(&dir, 7, T, true, false, &[(1, Ok(before))]);
+    told_of(&dir, &class(json!([])), false);
+    pass(&dir, 7, T + HOUR, true, false, &[(1, Ok(after))]);
+    let posted = class(json!([post("1", "Bài đọc", "a", &["same"])]));
+    told_of(&dir, &posted, false);
+    let members = [subject(7, 1)];
+    let unseen = Unseen::load(&dir.0, &members, &posted);
+    assert_eq!(unseen.count(&members, &[]), 1);
+    assert_eq!(unseen.count(&[], &posted), 1);
+    assert_eq!(unseen.count(&members, &posted), 1);
 }

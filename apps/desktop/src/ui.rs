@@ -2528,7 +2528,7 @@ impl App {
                         self.set_notices(notices);
                         tasks.push(self.suggest_tasks());
                     }
-                    self.subjects.refresh_unseen();
+                    self.subjects.refresh_unseen(self.classroom.classes());
                     self.checked = reminders::last_check();
                     self.scan_changes();
                     if self.accounts.is_none() && self.uninstall.is_none() {
@@ -2768,6 +2768,7 @@ impl App {
                 let task = self.classroom.update(action);
                 if finished {
                     self.refresh_classroom_items();
+                    self.subjects.refresh_unseen(self.classroom.classes());
                     self.sync_subjects_after_classroom();
                     if was_connected
                         && !self.classroom.connected()
@@ -6673,9 +6674,17 @@ impl App {
             } else {
                 link
             },
+            kind == reminders::MATERIALS_NEW,
         )
     }
-    fn article<'a>(&self, p: Colors, header: El<'a>, body: El<'a>, link: &str) -> El<'a> {
+    fn article<'a>(
+        &self,
+        p: Colors,
+        header: El<'a>,
+        body: El<'a>,
+        link: &str,
+        materials: bool,
+    ) -> El<'a> {
         let short = self.height < 560.;
         let mut view = column![
             header,
@@ -6686,7 +6695,7 @@ impl App {
         .spacing(if short { 12 } else { 18 });
         // A notice can use the Classroom root to identify its source even if
         // Google returned no direct link for that assignment.
-        let link = if link == "https://classroom.google.com/" {
+        let link = if link == "https://classroom.google.com/" && !materials {
             ""
         } else {
             link
@@ -6695,9 +6704,9 @@ impl App {
             let open = Msg::Open(link.to_owned());
             let (name, msg) = if news::is_school_link(link) {
                 ("Mở trên trang trường", open)
-            } else if link.starts_with("https://classroom.google.com/") {
+            } else if link.starts_with("https://classroom.google.com/") && !materials {
                 ("Mở trên Classroom", open)
-            } else if link.contains("/course/view.php?id=") {
+            } else if materials || link.contains("/course/view.php?id=") {
                 // A notice about a whole course opens it here.
                 let course = subjects::Action::OpenCourse(link.to_owned());
                 ("Mở môn học", Msg::Subjects(course))

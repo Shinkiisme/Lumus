@@ -3,7 +3,8 @@ use super::*;
 use crate::{agenda::CLASSROOM, classroom as core};
 use chrono::DateTime;
 
-const SCOPES: &str = "openid email https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly";
+// The last two are optional: without them classes, coursework and reminders work as before.
+const SCOPES: &str = "openid email https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly https://www.googleapis.com/auth/classroom.announcements.readonly";
 const DENIED: &str = "Cần cho phép Lumus đọc lớp và bài tập của bạn trên Classroom.";
 const EXPIRED: &str = "Phiên Classroom hết hạn. Hãy kết nối lại.";
 const UNAVAILABLE: &str = "Bản Lumus này chưa được cấu hình đăng nhập Google.";
@@ -16,8 +17,8 @@ fn has_permissions(granted: &str) -> bool {
             || has("https://www.googleapis.com/auth/classroom.student-submissions.me.readonly"))
 }
 
-fn grant(waiting: &AtomicBool, client: (&str, &str)) -> Result<(String, String)> {
-    let value = desktop::authorize(waiting, SCOPES, client)?;
+fn grant(waiting: &AtomicBool, client: (&str, &str), email: &str) -> Result<(String, String)> {
+    let value = desktop::authorize(waiting, SCOPES, client, email)?;
     let granted = value["scope"]
         .as_str()
         .ok_or(match value["error"].as_str() {
@@ -38,7 +39,9 @@ fn grant(waiting: &AtomicBool, client: (&str, &str)) -> Result<(String, String)>
 }
 
 fn connect(waiting: &AtomicBool) -> Result<()> {
-    let (access, refresh) = grant(waiting, credentials().ok_or(UNAVAILABLE)?)?;
+    // Asking for one more permission starts from the account already connected.
+    let email = core::data().map(|d| d.email).unwrap_or_default();
+    let (access, refresh) = grant(waiting, credentials().ok_or(UNAVAILABLE)?, &email)?;
     // The web credential functions use only the OS vault, even on Linux with no
     // Secret Service. The site URL isolates the entry from Calendar and Courses.
     let mut saved = false;
@@ -118,6 +121,30 @@ pub(in crate::ui) struct Panel {
 impl Panel {
     pub(in crate::ui) fn classes(&self) -> &[core::ClassView] {
         &self.data.classes
+    }
+    /// An invented class with materials, for the captures.
+    #[cfg(debug_assertions)]
+    pub(in crate::ui) fn sample(&mut self, class: &str, missing: bool) {
+        let link = "https://classroom.google.com/c/sample";
+        let files = |names: &[&str]| -> Vec<_> {
+            names
+                .iter()
+                .map(|n| serde_json::json!({"title": n, "url": format!("https://example.edu/{n}")}))
+                .collect()
+        };
+        let post = |id: &str, title: &str, names: &[&str]| {
+            serde_json::json!({"id": id, "title": title, "updated": "1",
+                "link": format!("{link}/p/{id}"), "files": files(names)})
+        };
+        self.data = core::parsed(serde_json::json!({
+            "subject": "sample", "email": "sinhvien@example.edu", "at": Local::now().timestamp(),
+            "error": "", "modes": {"sample": "follow"},
+            "classes": [{"id": "sample", "name": class, "section": "", "created": null,
+                "link": link, "archived": false, "work": [],
+                "materials": [post("1", "Slide chương 1", &["Chuong-1.pdf", "Video bài giảng"])],
+                "announcements": [post("2", "Tuần sau lớp học ở phòng E102", &[])]}]
+        }));
+        self.data.missing = missing;
     }
     pub(in crate::ui) fn connected(&self) -> bool {
         !self.data.email.is_empty()
@@ -290,6 +317,16 @@ impl Panel {
             p.btn(label(text, 14, p.blue), msg(a), p.next)
                 .padding([7, 10])
         };
+        if self.connected() && self.data.missing && self.running.is_none() && !self.confirm {
+            body = body.push(label(
+                "Chưa có quyền xem tài liệu và bài đăng của lớp.",
+                13,
+                p.muted,
+            ));
+            if available() {
+                body = body.push(button("Cấp thêm quyền", Action::Connect));
+            }
+        }
         if let Some(waiting) = &self.running {
             body = body.push(if waiting.load(Ordering::Relaxed) {
                 row![
@@ -426,6 +463,9 @@ mod tests {
     fn classroom_accepts_google_returned_scope_but_requires_both_permissions() {
         assert_ne!(CLASSROOM.url, ACCOUNT.url);
         assert!(has_permissions(SCOPES));
+        // Connected before materials, or with a new box unticked.
+        let old: Vec<_> = SCOPES.split_whitespace().take(4).collect();
+        assert!(has_permissions(&old.join(" ")));
         assert!(has_permissions(
             &SCOPES.replace("coursework.me", "student-submissions.me")
         ));
@@ -523,7 +563,8 @@ mod tests {
         let config: Config =
             serde_json::from_reader(file.take(65536)).map_err(|_| "Tệp OAuth không hợp lệ.")?;
         let c = config.installed;
-        let (token, refresh) = grant(&AtomicBool::new(true), (&c.client_id, &c.client_secret))?;
+        let client = (c.client_id.as_str(), c.client_secret.as_str());
+        let (token, refresh) = grant(&AtomicBool::new(true), client, "")?;
         println!("First read: {} assignments", core::probe(&token)?);
         let second = renew(
             &crate::client()?,

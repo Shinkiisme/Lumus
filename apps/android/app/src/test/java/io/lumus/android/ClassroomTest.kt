@@ -31,6 +31,31 @@ class ClassroomTest {
         assertTrue(hasClassroomScopes(listOf(classes, prefix + "student-submissions.me.readonly")))
     }
 
+    @Test fun aDeclinedOptionalPermissionNeverStopsTheSilentSync() {
+        val prefix = "https://www.googleapis.com/auth/classroom."
+        val old = listOf(prefix + "courses.readonly", prefix + "coursework.me.readonly")
+        // What the student granted beyond the two required ones decides which request gives a token.
+        fun attempts(vararg granted: String): Pair<String?, Int> {
+            var asked = 0
+            val token = silentClassroomToken { optional ->
+                asked++
+                if (optional.all { it.removePrefix(prefix) in granted }) "token" to old + optional
+                else null to emptyList()
+            }
+            return token to asked
+        }
+        assertEquals("token" to 1, attempts("courseworkmaterials.readonly", "announcements.readonly"))
+        assertEquals("token" to 2, attempts("courseworkmaterials.readonly"))
+        assertEquals("token" to 3, attempts("announcements.readonly"))
+        assertEquals("token" to 4, attempts())
+        assertEquals("", silentClassroomToken { null to emptyList() })
+        var asked = 0
+        assertNull(silentClassroomToken { asked++; null })
+        assertEquals(1, asked)
+        assertFalse(parseClassroom("""{"email":"","at":0,"error":"","classes":[]}""").missing)
+        assertTrue(parseClassroom("""{"email":"","at":0,"error":"","classes":[],"missing":true}""").missing)
+    }
+
     @Test fun noDateStillAppearsInItsClassAndKeepsLongIdsExact() {
         val work = (1..4).joinToString { """{"id":9007199254740992$it,"title":"Lab $it","status":"Đã trả bài","link":"","due":null}""" }
         val data = parseClassroom("""{"email":"test@example.org","at":123,"error":"","classes":[

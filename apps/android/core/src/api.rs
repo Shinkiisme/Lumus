@@ -1060,7 +1060,15 @@ mod tests {
         for name in ["notices.json", "pinned.json"] {
             fs::write(dir.join(name), notes.to_string()).unwrap();
         }
+        let files = [
+            "materials-classroom-1.json",
+            "materials-seen-classroom-1.json",
+        ];
+        for name in files {
+            fs::write(dir.join(name), "{}").unwrap();
+        }
         classroom_disconnect().unwrap();
+        assert!(files.iter().all(|name| !dir.join(name).exists()));
         assert!(cached_deadlines().is_none());
         assert!(!completed_keys().unwrap().contains(&key));
         for name in ["notices.json", "pinned.json"] {

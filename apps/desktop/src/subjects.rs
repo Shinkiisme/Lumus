@@ -507,7 +507,7 @@ fn documents(site: Site, data: &Value) -> Result<Vec<Doc>> {
     }
     Ok(docs)
 }
-fn web_link(raw: &str) -> Option<Url> {
+pub(crate) fn web_link(raw: &str) -> Option<Url> {
     Url::parse(raw).ok().filter(|url| {
         matches!(url.scheme(), "http" | "https")
             && url.username().is_empty()
@@ -841,6 +841,8 @@ pub(super) struct State {
     raw_details: Vec<(Subject, Detail)>,
     raw_contacts: Vec<(Subject, Detail)>,
     #[cfg(not(lumus_mobile))]
+    class_marks: std::collections::BTreeMap<String, bool>,
+    #[cfg(not(lumus_mobile))]
     unseen: updates::Unseen,
     // A course to open as soon as the list is there.
     #[cfg(not(lumus_mobile))]
@@ -927,8 +929,8 @@ impl State {
         active
     }
     #[cfg(not(lumus_mobile))]
-    pub(super) fn refresh_unseen(&mut self) {
-        self.unseen = updates::Unseen::load(&platform::data_dir(), &self.data.subjects);
+    pub(super) fn refresh_unseen(&mut self, classes: &[crate::classroom::ClassView]) {
+        self.unseen = updates::Unseen::load(&platform::data_dir(), &self.data.subjects, classes);
     }
     pub(super) fn reset(&mut self) {
         *self = Self {
@@ -977,21 +979,21 @@ impl App {
             .subjects
             .current
             .unwrap_or_else(|| self.studies.term(self.now.date()));
-        let classes = if self.preview {
-            &[][..]
-        } else {
-            self.classroom.classes()
-        };
         merge::group_subjects(
             &self.subjects.data.subjects,
-            classes,
+            // Empty in the preview unless a capture fills it with invented classes.
+            self.classroom.classes(),
             current,
             &self.subjects.merges,
         )
     }
+    // The first course of a list, or the first one with a Classroom class.
     #[cfg(debug_assertions)]
-    pub(super) fn first_subject_id(&self) -> Option<String> {
-        self.subject_groups().into_iter().next().map(|g| g.id)
+    pub(super) fn first_subject_id(&self, classroom: bool) -> Option<String> {
+        self.subject_groups()
+            .into_iter()
+            .find(|g| !classroom || !g.classroom.is_empty())
+            .map(|g| g.id)
     }
     pub(super) fn sync_subjects_after_classroom(&mut self) {
         if self.preview {
@@ -1024,6 +1026,7 @@ impl App {
             g.moodle
                 .iter()
                 .any(|s| course_page(s.site, s.course.id) == link)
+                || g.classroom.iter().any(|c| c.link == link)
         });
         if let Some(group) = group {
             self.subjects.wanted = None;
@@ -1048,9 +1051,34 @@ impl App {
         state.copied_email = None;
         state.raw_details.clear();
         state.raw_contacts.clear();
+        state.class_marks.clear();
+        if !self.preview && !group.classroom.is_empty() {
+            // Disconnecting deletes these files: do not write one back behind it.
+            if let Ok((_guard, account)) = crate::classroom::locked() {
+                let classes: Vec<_> = group
+                    .classroom
+                    .iter()
+                    .filter(|c| c.account == account)
+                    .cloned()
+                    .collect();
+                let now = chrono::Utc::now().timestamp();
+                state.class_marks = updates::open_classes(&platform::data_dir(), &classes, now);
+            }
+            state.refresh_unseen(self.classroom.classes());
+        }
         if self.preview {
             state.loading = false;
             state.contacts_loading = false;
+            // The captures show one new attachment.
+            state.class_marks = group
+                .classroom
+                .iter()
+                .flat_map(|c| &c.feed)
+                .flat_map(|u| &u.rows)
+                .filter(|r| r.kind.is_empty())
+                .take(1)
+                .map(|r| (r.key.clone(), false))
+                .collect();
             if let Some(first) = group.moodle.first().cloned() {
                 state.raw_contacts.push((
                     first.clone(),
@@ -1249,7 +1277,7 @@ impl App {
                     Err(e) => state.message = Some(e.into()),
                 }
                 if !self.preview {
-                    state.refresh_unseen();
+                    state.refresh_unseen(self.classroom.classes());
                 }
                 if !online {
                     return self.ensure_subjects();
@@ -1421,7 +1449,7 @@ impl App {
                             d.marks = updates::open(&dir, s, &d.docs, &d.links, now);
                         }
                     }
-                    self.subjects.refresh_unseen();
+                    self.subjects.refresh_unseen(self.classroom.classes());
                 }
                 self.subjects.loading = false;
                 self.subjects.raw_details = rows;
@@ -1460,6 +1488,7 @@ impl App {
                     &self.subjects.raw_details,
                     &self.subjects.raw_contacts,
                     &self.subjects.data.local,
+                    &self.subjects.class_marks,
                 );
                 let Some(gdoc) = merged.docs.get(i) else {
                     return Task::none();
@@ -1671,6 +1700,7 @@ impl State {
             &self.raw_details,
             &self.raw_contacts,
             &self.data.local,
+            &self.class_marks,
         );
         let subtitle = [group.list_code.as_str(), group.source_label.as_str()]
             .into_iter()
@@ -2018,7 +2048,7 @@ impl State {
             }
         }
 
-        if !group.moodle.is_empty() {
+        if !group.moodle.is_empty() || !merged.links.is_empty() {
             body = body.push(label("Tài liệu môn học", 16, p.ink).font(BOLD));
             if self.loading {
                 body = body.push(label("Đang lấy tài liệu…", 14, p.muted));
@@ -2494,7 +2524,7 @@ impl App {
             } else if work > 0 && !ended && state.term == Some(current) {
                 info.push(format!("{work} bài"));
             }
-            let new = state.unseen.count(&g.moodle);
+            let new = state.unseen.count(&g.moodle, &g.classroom);
             if new > 0 && !ended {
                 info.push(format!("{new} mục mới"));
             }
@@ -2843,7 +2873,13 @@ mod tests {
         assert_eq!(app.section, SUBJECTS);
         assert_eq!(app.subjects.selected.as_ref(), Some(&group.id));
         // The sample course has one replaced file and one new link.
-        let merged = merge::merge_detail(&group, &app.subjects.raw_details, &[], &[]);
+        let merged = merge::merge_detail(
+            &group,
+            &app.subjects.raw_details,
+            &[],
+            &[],
+            &Default::default(),
+        );
         assert_eq!(merged.docs.len(), 2);
         assert_eq!(merged.links[0].mark, Some(false));
     }
@@ -2990,6 +3026,7 @@ mod tests {
                 link: String::new(),
                 due: None,
             }],
+            ..Default::default()
         };
         let groups = merge::group_subjects(&[], &[class], t1, &merge::MergeStore::default());
         assert_eq!(groups.len(), 1);

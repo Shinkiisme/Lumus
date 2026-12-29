@@ -1,7 +1,12 @@
 // New and replaced course documents and links. Two files per account, one writer each:
-// the background pass owns "materials", the app owns "materials-seen".
+// the background pass owns "materials", the app owns "materials-seen". A followed Classroom
+// class has both too, with each of its sources tracked like a course.
 use super::*;
-use crate::reminders::{self, Article, MATERIALS_NEW, Notice, Pending};
+use crate::{
+    agenda::CLASSROOM,
+    classroom::{ClassView, OPEN_POST, Unit},
+    reminders::{self, Article, MATERIALS_NEW, Notice, Pending},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 const INTERVAL: i64 = 30 * 60;
@@ -34,6 +39,39 @@ struct Item {
     name: String,
     section: String,
     url: String,
+    // The post an attachment belongs to.
+    parent: Option<String>,
+}
+
+fn class_items(unit: &Unit) -> Vec<Item> {
+    unit.rows
+        .iter()
+        .map(|r| {
+            let post = !r.kind.is_empty();
+            Item {
+                key: r.key.clone(),
+                version: r.version.clone(),
+                // Two posts stay two, whatever their address.
+                same: if post {
+                    r.key.clone()
+                } else {
+                    merge::normalize_link_url(&r.url)
+                },
+                name: if post && r.name == OPEN_POST {
+                    r.section.clone()
+                } else {
+                    r.name.clone()
+                },
+                section: if post {
+                    r.kind.into()
+                } else {
+                    r.section.clone()
+                },
+                url: r.url.clone(),
+                parent: r.parent.clone(),
+            }
+        })
+        .collect()
 }
 
 fn items(docs: &[Doc], links: &[Link]) -> Vec<Item> {
@@ -48,6 +86,7 @@ fn items(docs: &[Doc], links: &[Link]) -> Vec<Item> {
         url: d
             .url
             .replace("/webservice/pluginfile.php/", "/pluginfile.php/"),
+        parent: None,
     });
     let links = links.iter().map(|l| Item {
         key: l.item.clone(),
@@ -56,6 +95,7 @@ fn items(docs: &[Doc], links: &[Link]) -> Vec<Item> {
         name: line(&l.name),
         section: line(&l.section),
         url: l.url.clone(),
+        parent: None,
     });
     docs.chain(links).collect()
 }
@@ -109,6 +149,17 @@ fn record<'a>(
             news.push((item, old));
         }
     }
+    // A post edited only to add a file is told once: by the file.
+    let parents: BTreeSet<&str> = news
+        .iter()
+        .filter_map(|(i, _)| i.parent.as_deref())
+        .collect();
+    for key in &parents {
+        if let Some(entry) = course.get_mut(*key) {
+            entry.found = 0;
+        }
+    }
+    news.retain(|(i, _)| !parents.contains(i.key.as_str()));
     // Taken down before the student looked: nothing left to count. The entry stays.
     for (key, entry) in course {
         if !items.iter().any(|i| i.key == *key) {
@@ -118,7 +169,7 @@ fn record<'a>(
     news
 }
 
-fn notice(site: Site, id: u64, course: &str, news: &[(&Item, bool)], now: i64) -> Notice {
+fn notice(link: String, course: &str, news: &[(&Item, bool)], now: i64) -> Notice {
     let title = match news {
         [(one, _)] => one.name.clone(),
         _ => {
@@ -146,7 +197,7 @@ fn notice(site: Site, id: u64, course: &str, news: &[(&Item, bool)], now: i64) -
         now,
         MATERIALS_NEW.into(),
         format!("{title}\n{course}"),
-        format!("{}/course/view.php?id={id}", site.url),
+        link,
         Article::Courses { text, anchors },
     )
 }
@@ -196,12 +247,59 @@ pub(crate) fn check(
             };
             let news = record(&mut found, *id, &now_there, seen.get(id), now);
             if notify && !news.is_empty() {
-                pending.queue(notice(site, *id, name, &news, now), quiet);
+                let link = format!("{}/course/view.php?id={id}", site.url);
+                pending.queue(notice(link, name, &news, now), quiet);
             }
         }
     }
     let bytes = serde_json::to_vec(&found).map_err(|_| DISK)?;
     Ok(Some((path, bytes)))
+}
+
+/// The background pass over the followed Classroom classes, on what the last sync cached, so news
+/// a foreground sync fetched is told here all the same. Returns the state to save once the popup
+/// is out, or nothing when it did not change.
+pub(crate) fn classes(
+    dir: &Path,
+    classes: &[ClassView],
+    now: i64,
+    notify: bool,
+    quiet: bool,
+    pending: &mut Pending,
+) -> Result<Option<(PathBuf, Vec<u8>)>> {
+    let Some(account) = classes.first().map(|c| c.account) else {
+        return Ok(None);
+    };
+    let path = found_path(dir, CLASSROOM, account);
+    let mut found: Found = load(path.clone());
+    let seen: History = load(seen_path(dir, CLASSROOM, account));
+    let followed = || classes.iter().filter(|c| c.follow);
+    // A class switched off, or a list that is no longer allowed, starts over in silence.
+    let tracked: BTreeSet<u64> = followed().flat_map(|c| &c.feed).map(|u| u.id).collect();
+    found.courses.retain(|id, _| tracked.contains(id));
+    for class in followed() {
+        let units: Vec<_> = class.feed.iter().map(|u| (u.id, class_items(u))).collect();
+        let mut news = vec![];
+        for (id, items) in &units {
+            let seen = found
+                .courses
+                .contains_key(id)
+                .then(|| seen.get(id))
+                .flatten();
+            news.extend(record(&mut found, *id, items, seen, now));
+        }
+        if notify && !news.is_empty() {
+            // The class page says which class "Mở môn học" opens.
+            let link = if class.link.is_empty() {
+                "https://classroom.google.com/".into()
+            } else {
+                class.link.clone()
+            };
+            pending.queue(notice(link, &class.name, &news, now), quiet);
+        }
+    }
+    let bytes = serde_json::to_vec(&found).map_err(|_| DISK)?;
+    Ok((fs::read(&path).ok().as_ref() != Some(&bytes)).then_some((path, bytes)))
 }
 
 /// A course was opened and its contents arrived: which items to mark (true for a replaced one),
@@ -213,16 +311,41 @@ pub(super) fn open(
     links: &[Link],
     now: i64,
 ) -> BTreeMap<String, bool> {
-    let id = s.course.id;
-    let found: Found = load(found_path(dir, s.site, s.owner.id));
-    let path = seen_path(dir, s.site, s.owner.id);
+    mark(
+        dir,
+        s.site,
+        s.owner.id,
+        s.course.id,
+        &items(docs, links),
+        now,
+    )
+}
+
+/// The same for the Classroom classes of a course screen. The caller holds the Classroom lock.
+pub(crate) fn open_classes(dir: &Path, classes: &[ClassView], now: i64) -> BTreeMap<String, bool> {
+    classes
+        .iter()
+        .flat_map(|c| c.feed.iter().map(move |u| (c.account, u)))
+        .flat_map(|(account, u)| mark(dir, CLASSROOM, account, u.id, &class_items(u), now))
+        .collect()
+}
+
+fn mark(
+    dir: &Path,
+    site: Site,
+    account: u64,
+    id: u64,
+    items: &[Item],
+    now: i64,
+) -> BTreeMap<String, bool> {
+    let found: Found = load(found_path(dir, site, account));
+    let path = seen_path(dir, site, account);
     let mut history: History = load(path.clone());
     let found = found.courses.get(&id);
     let seen = history.get(&id);
     let known = found.is_some() || seen.is_some();
     let mut marks = BTreeMap::new();
-    let items = items(docs, links);
-    for item in &items {
+    for item in items {
         let mark = match seen.and_then(|s| s.items.get(&item.key)) {
             Some(version) => (*version != item.version).then_some(true),
             None => match found.and_then(|f| f.get(&item.key)) {
@@ -237,11 +360,18 @@ pub(super) fn open(
             marks.insert(item.key.clone(), updated);
         }
     }
+    for item in items {
+        if let Some(parent) = &item.parent
+            && marks.contains_key(&item.key)
+        {
+            marks.remove(parent);
+        }
+    }
     let course = history.entry(id).or_default();
     course.opened = now;
     course
         .items
-        .extend(items.into_iter().map(|i| (i.key, i.version)));
+        .extend(items.iter().map(|i| (i.key.clone(), i.version.clone())));
     let saved = fs::create_dir_all(dir)
         .map_err(|_| DISK)
         .and_then(|_| reminders::save(&path, &serde_json::to_vec(&history).map_err(|_| DISK)?));
@@ -255,8 +385,12 @@ pub(super) fn open(
 #[derive(Default)]
 pub(super) struct Unseen(BTreeMap<(&'static str, u64), BTreeSet<String>>);
 impl Unseen {
-    pub(super) fn load(dir: &Path, subjects: &[Subject]) -> Self {
-        let mut accounts: Vec<(Site, u64)> = vec![];
+    pub(super) fn load(dir: &Path, subjects: &[Subject], classes: &[ClassView]) -> Self {
+        let mut accounts: Vec<(Site, u64)> = classes
+            .first()
+            .map(|c| (CLASSROOM, c.account))
+            .into_iter()
+            .collect();
         for s in subjects {
             if !accounts.contains(&(s.site, s.owner.id)) {
                 accounts.push((s.site, s.owner.id));
@@ -293,10 +427,15 @@ impl Unseen {
         );
     }
     // A merged group counts an item held by two of its courses once.
-    pub(super) fn count(&self, members: &[Subject]) -> usize {
-        members
+    pub(super) fn count(&self, members: &[Subject], classes: &[ClassView]) -> usize {
+        let courses = members.iter().map(|s| (s.site.key, s.course.id));
+        let units = classes
             .iter()
-            .filter_map(|s| self.0.get(&(s.site.key, s.course.id)))
+            .flat_map(|c| &c.feed)
+            .map(|u| (CLASSROOM.key, u.id));
+        courses
+            .chain(units)
+            .filter_map(|key| self.0.get(&key))
             .flatten()
             .collect::<BTreeSet<_>>()
             .len()

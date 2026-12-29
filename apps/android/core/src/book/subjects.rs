@@ -8,6 +8,7 @@ struct OpenGroup {
     raw_contents: Vec<(Subject, Detail)>,
     raw_contacts: Vec<(Subject, Detail)>,
     merged: merge::MergedDetail,
+    class_marks: std::collections::BTreeMap<String, bool>,
 }
 
 #[derive(Default)]
@@ -135,18 +136,26 @@ fn recompute_groups(book: &mut Book) {
     );
 }
 
+fn load_unseen(book: &Book) -> updates::Unseen {
+    updates::Unseen::load(
+        &platform::data_dir(),
+        &book.data.subjects,
+        &book.classroom.classes,
+    )
+}
+
 // An ended course shows no count.
 fn new_items(unseen: &updates::Unseen, g: &merge::SubjectGroup, ended: &Ended) -> u32 {
     let keys = merge::group_end_keys(&g.moodle);
     if !keys.is_empty() && keys.iter().all(|(t, c)| ended.contains(t, c)) {
         0
     } else {
-        unseen.count(&g.moodle) as u32
+        unseen.count(&g.moodle, &g.classroom) as u32
     }
 }
 
 fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
-    let unseen = updates::Unseen::load(&platform::data_dir(), &book.data.subjects);
+    let unseen = load_unseen(book);
     SubjectList {
         subjects: book
             .groups
@@ -184,6 +193,8 @@ fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
                         .moodle
                         .iter()
                         .map(|s| course_page(s.site, s.course.id))
+                        .chain(g.classroom.iter().map(|c| c.link.clone()))
+                        .filter(|page| !page.is_empty())
                         .collect(),
                 }
             })
@@ -303,6 +314,7 @@ fn refresh_open(book: &mut Book) {
         &open.raw_contents,
         &open.raw_contacts,
         &book.data.local,
+        &open.class_marks,
     );
 }
 
@@ -348,7 +360,7 @@ pub fn subject_new_items() -> std::collections::HashMap<String, u32> {
     let Some(book) = slot.as_ref() else {
         return Default::default();
     };
-    let unseen = updates::Unseen::load(&platform::data_dir(), &book.data.subjects);
+    let unseen = load_unseen(book);
     book.groups
         .iter()
         .map(|g| (g.id.clone(), new_items(&unseen, g, &ended)))
@@ -400,16 +412,47 @@ pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
                 source: String::new(),
                 mark: if i == 0 { "Đã cập nhật" } else { "" }.into(),
             }],
-            links: (i == 0)
-                .then(|| LinkInfo {
-                    section: "Tuần 1".into(),
-                    name: "Video buổi học đầu".into(),
-                    url: "https://example.edu/video".into(),
-                    source: String::new(),
-                    mark: "Mới".into(),
-                })
-                .into_iter()
-                .collect(),
+            // The first course also has what a Classroom class gives it.
+            links: [
+                (
+                    "Tuần 1",
+                    "Video buổi học đầu",
+                    "https://example.edu/video",
+                    "",
+                    "Mới",
+                ),
+                (
+                    "Slide chương 1",
+                    "Xem bài đăng",
+                    "https://example.edu/post",
+                    "Classroom",
+                    "",
+                ),
+                (
+                    "Slide chương 1",
+                    "Chuong-1.pdf",
+                    "https://example.edu/slide",
+                    "Classroom",
+                    "Mới",
+                ),
+                (
+                    "Bài đăng trên Classroom",
+                    "Tuần sau học phòng E102",
+                    "https://example.edu/news",
+                    "Classroom",
+                    "",
+                ),
+            ]
+            .into_iter()
+            .filter(|_| i == 0)
+            .map(|(section, name, url, source, mark)| LinkInfo {
+                section: section.into(),
+                name: name.into(),
+                url: url.into(),
+                source: source.into(),
+                mark: mark.into(),
+            })
+            .collect(),
             teachers: vec![Teacher {
                 name: "Nguyễn An".into(),
                 email: None,
@@ -466,6 +509,19 @@ pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, Lum
             d.marks = updates::open(&dir, s, &d.docs, &d.links, now);
         }
     }
+    // Disconnecting deletes these files: do not write one back behind it.
+    let mut class_marks = Default::default();
+    if !group.classroom.is_empty()
+        && let Ok((_lock, account)) = crate::classroom::locked()
+    {
+        let classes: Vec<_> = group
+            .classroom
+            .iter()
+            .filter(|c| c.account == account)
+            .cloned()
+            .collect();
+        class_marks = updates::open_classes(&dir, &classes, now);
+    }
     let book = slot
         .as_mut()
         .ok_or("Không tìm thấy môn này. Hãy tải lại.")?;
@@ -475,12 +531,19 @@ pub fn subject_detail(subject: String) -> std::result::Result<SubjectDetail, Lum
         .find(|g| g.id == subject)
         .cloned()
         .ok_or("Môn học đã đổi.")?;
-    let merged = merge::merge_detail(&latest_group, &raw_contents, &[], &book.data.local);
+    let merged = merge::merge_detail(
+        &latest_group,
+        &raw_contents,
+        &[],
+        &book.data.local,
+        &class_marks,
+    );
     let open = OpenGroup {
         id: subject,
         raw_contents,
         raw_contacts: vec![],
         merged,
+        class_marks,
     };
     let out = build_detail(book, &latest_group, &open);
     book.open = Some(open);
@@ -542,6 +605,7 @@ pub fn subject_contacts(subject: String) -> std::result::Result<SubjectDetail, L
             &open.raw_contents,
             &open.raw_contacts,
             &book.data.local,
+            &open.class_marks,
         );
     }
     current_detail(book).ok_or_else(|| "Môn học đã đổi.".into())
@@ -760,6 +824,7 @@ mod tests {
                 link: String::new(),
                 due: None,
             }],
+            ..Default::default()
         };
         let mut book = Book {
             classroom: crate::classroom::Data {
@@ -844,7 +909,13 @@ mod tests {
                 },
             ),
         ];
-        let merged = merge::merge_detail(&group, &raw_contents, &[], &book.data.local);
+        let merged = merge::merge_detail(
+            &group,
+            &raw_contents,
+            &[],
+            &book.data.local,
+            &Default::default(),
+        );
         assert_eq!(merged.docs.len(), 1);
         assert!(merged.docs[0].is_local);
         assert!(merged.docs[0].subject.same(&th));
@@ -855,6 +926,7 @@ mod tests {
             raw_contents,
             raw_contacts: vec![],
             merged,
+            class_marks: Default::default(),
         });
         // Simulate deleting TH's local copy and refreshing the open merged group.
         book.data.local.clear();

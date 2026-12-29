@@ -47,6 +47,8 @@ const SCENES: &[&str] = &[
     "subjects",
     "subjects-dark",
     "subject",
+    "subject-classroom",
+    "classroom-missing",
     "inbox",
     "inbox-dark",
     "inbox-undo",
@@ -423,9 +425,24 @@ impl App {
             "subjects" => send(self, Msg::Section(SUBJECTS)),
             "subject" => {
                 send(self, Msg::Section(SUBJECTS));
-                if let Some(id) = self.first_subject_id() {
+                if let Some(id) = self.first_subject_id(false) {
                     send(self, Msg::Subjects(subjects::Action::Select(id)));
                 }
+            }
+            "subject-classroom" => {
+                let class = self.portal.classes[0].name.clone();
+                self.classroom.sample(&class, false);
+                send(self, Msg::Section(SUBJECTS));
+                if let Some(id) = self.first_subject_id(true) {
+                    send(self, Msg::Subjects(subjects::Action::Select(id)));
+                }
+            }
+            "classroom-missing" => {
+                let class = self.portal.classes[0].name.clone();
+                self.classroom.sample(&class, true);
+                send(self, Msg::Settings);
+                let source = sync_ui::Modal::Source(sync_ui::Source::Classroom);
+                send(self, Msg::SyncHub(sync_ui::Action::Open(source)));
             }
             "chat" => {
                 use intelligence_ui::{Action, Mode};
