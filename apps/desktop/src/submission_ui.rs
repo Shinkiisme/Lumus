@@ -109,6 +109,8 @@ pub(super) struct Flow {
     confirm_back: bool,
     retrying: bool,
     retry_origin: Option<(Site, u64, u64, Option<u64>, u64)>,
+    // Set while taking README pictures: no sample-only labels.
+    pub(super) capture: bool,
 }
 fn msg(action: Action) -> Msg {
     Msg::Submit(action)
@@ -410,6 +412,7 @@ impl App {
             confirm_back: false,
             retrying: false,
             retry_origin: None,
+            capture: false,
         };
         let suggest = flow.ticket.is_none();
         let load = if self.preview {
@@ -990,7 +993,7 @@ impl Flow {
             return gap().into();
         };
         let checking = matches!(self.phase, Phase::Checking);
-        let source = if preview {
+        let source = if preview && !self.capture {
             "Bản thử, không gửi gì lên Courses"
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
@@ -1241,7 +1244,7 @@ impl Flow {
             Checking => ("Đang kiểm tra", true),
             Done(..) => ("Kết quả", false),
         };
-        let source = if preview {
+        let source = if preview && !self.capture {
             "Bản thử, không gửi gì lên Courses"
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
@@ -1267,9 +1270,11 @@ impl Flow {
         .spacing(10)
         .align_y(Center)
         .height(42);
-        let site = if preview {
+        let site = if preview && !self.capture {
             "Dữ liệu mẫu".to_owned()
-        } else if let Some(s) = &self.snapshot {
+        } else if let Some(s) = &self.snapshot
+            && !self.capture
+        {
             format!("{}, tài khoản #{}", self.item.site.name, s.account)
         } else {
             self.item.site.name.to_owned()

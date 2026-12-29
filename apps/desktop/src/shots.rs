@@ -553,6 +553,9 @@ impl App {
                 }
                 send(self, Msg::Detail(key));
                 send(self, Msg::Submit(submission_ui::Action::Start(key)));
+                if let Some(flow) = self.submission.as_mut() {
+                    flow.capture = true;
+                }
             }
             _ => {}
         }

@@ -2198,8 +2198,10 @@ impl App {
         let state = &self.exams;
         let status = if state.loading {
             "Đang tải lịch thi…".into()
-        } else if self.preview {
+        } else if self.preview && self.shots.is_none() {
             "Dữ liệu mẫu".into()
+        } else if self.preview {
+            self.updated(self.now)
         } else if state.status.is_some() {
             "Chưa cập nhật được".into()
         } else {

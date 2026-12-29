@@ -817,7 +817,10 @@ impl State {
             }
         })
         .collect();
-        state.posts[0].source = "Đăng ký học phần trên Portal trước 17:00 ngày 04/01/2027.\nSinh viên kiểm tra điều kiện tiên quyết trước khi đăng ký.".into();
+        state.posts[0].source = format!(
+            "Đăng ký học phần trên Portal trước 17:00 ngày {}.\nSinh viên kiểm tra điều kiện tiên quyết trước khi đăng ký.",
+            (today + chrono::Days::new(7)).format("%d/%m/%Y")
+        );
         state.posts[0].complete = true;
         let title = "Thời hạn đóng học phí học kỳ 1";
         state.posts.insert(
@@ -2172,6 +2175,18 @@ pub(crate) fn alerts(
 #[cfg(all(test, not(lumus_mobile)))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_sample_post_never_expires() {
+        let today = NaiveDate::from_ymd_opt(2040, 6, 1).unwrap();
+        let post = &State::samples(today).posts[0];
+        let now = today.and_hms_opt(12, 0, 0).unwrap();
+        assert!(
+            personal::deadlines(&post.title, &post.source, now)
+                .iter()
+                .any(|h| !h.expired)
+        );
+    }
 
     const SAMPLE: &str = r#"<rss><channel><item>
         <title>FIT &amp; HCMUS</title>

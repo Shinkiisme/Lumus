@@ -589,7 +589,9 @@ internal fun UiState.currentPost(post: NewsPost) =
 // dated excerpts in the local cache. The source link always opens the whole post.
 private fun NewsPost.articleText(ui: UiState, hints: List<uniffi.lumus_core.DeadlineHint>): String = when {
     ui.captureAt != null && ui.sample && link == "preview-0" ->
-        "Đăng ký học phần trên Portal trước 17:00 ngày 04/01/2027.\n\nSinh viên kiểm tra điều kiện tiên quyết trước khi đăng ký."
+        "Đăng ký học phần trên Portal trước 17:00 ngày " +
+            dayOf(ui.captureAt).plusDays(7).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) +
+            ".\n\nSinh viên kiểm tra điều kiện tiên quyết trước khi đăng ký."
     ui.sample && link == "preview-0" -> "Sinh viên đăng ký trên Portal theo khung giờ của từng khoá. Kiểm tra học phí và điều kiện tiên quyết trước khi đăng ký.\n\nSau khi hết khung giờ, danh sách lớp được khoá để xếp phòng."
     ui.sample -> withoutRepeat(title, searchText).trim().removePrefix(topic).trim()
     else -> ui.inbox.items.firstOrNull { it.link == link && it.kind == "Tin trường" && it.content.isNotBlank() }
