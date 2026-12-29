@@ -104,8 +104,8 @@ fun WorkRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 56.dp),
+        modifier.fillMaxWidth().rowBleed().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = RowPad).heightIn(min = 56.dp),
     ) {
         Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(

@@ -83,10 +83,10 @@ internal fun syncSummaries(ui: UiState): List<SyncSourceSummary> {
     val portalCtda = ui.portal?.ctda == true
     val portalSummary = when {
         ui.portalPhase != PortalPhase.Idle -> "Đang tải từ Portal…"
-        portal != null -> listOfNotNull(
-            portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK "),
+        portal != null -> joinDetails(
+            portal.terms.takeIf { it.isNotEmpty() }?.joinToString(prefix = "HK ").orEmpty(),
             "Đã lấy ngày ${dateText(portal.fetched)}",
-        ).joinToString(", ")
+        )
         portalCtda -> "Thời khoá biểu CTĐA (PDF)"
         else -> "Mỗi học kỳ lấy một lần"
     }

@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,7 +48,7 @@ internal fun WeekTimetableGrid(
                 val kinds = rows.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
                 val label = if (date.dayOfWeek.value == 7) "CN" else "T${date.dayOfWeek.value + 1}"
                 Column(
-                    Modifier.weight(1f).selectable(on) { choose(date) },
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).selectable(on) { choose(date) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Muted(label, small = true)

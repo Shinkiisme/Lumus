@@ -121,9 +121,9 @@ private fun TermPicker(term: String, current: String, counts: Map<String, Int>, 
     val colors = MaterialTheme.colorScheme
     val canChoose = counts.size > 1
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().rowGround()
             .then(if (canChoose) Modifier.clickable(role = Role.Button) { open = true } else Modifier)
-            .heightIn(min = 48.dp).padding(horizontal = Edge),
+            .heightIn(min = 48.dp).padding(horizontal = RowPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -487,14 +487,14 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                 Flat(docs) { d ->
                     val busy = ui.downloading == (info.id to d.index)
                     Row(
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth().rowGround()
                             .clickable(enabled = ui.downloading == null) {
                                 val path = d.path
                                 if (path != null) openFile(context, path, model::notify)
                                 else model.download(d.index) { openFile(context, it, model::notify) }
                             }
                             .heightIn(min = 56.dp)
-                            .padding(start = Edge, end = if (d.path != null) 4.dp else Edge, top = 10.dp, bottom = 10.dp),
+                            .padding(start = RowPad, end = if (d.path != null) 0.dp else RowPad, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(icon(if (d.path == null) "download" else "file"), null, Modifier.padding(end = 12.dp), tint = MaterialTheme.colorScheme.primary)

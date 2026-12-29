@@ -83,3 +83,26 @@ class UiHelpersTest {
         assertEquals("2 môn đã tải · 2.5 MiB", accountsSummary(rows))
     }
 }
+
+class NewsListTest {
+    @org.junit.Test
+    fun `source comes from the address`() {
+        org.junit.Assert.assertEquals("Khoa CNTT", newsSource("https://www.fit.hcmus.edu.vn/a"))
+        org.junit.Assert.assertEquals("HCMUS", newsSource("https://hcmus.edu.vn/a"))
+        org.junit.Assert.assertEquals("", newsSource("preview-1"))
+    }
+
+    @org.junit.Test
+    fun `a deadline shows within two weeks only`() {
+        val today = java.time.LocalDate.of(2026, 12, 30)
+        org.junit.Assert.assertEquals(14L, listDays(today.plusDays(14), today))
+        org.junit.Assert.assertNull(listDays(today.plusDays(15), today))
+        org.junit.Assert.assertNull(listDays(today.minusDays(1), today))
+    }
+
+    @org.junit.Test
+    fun `inline numbered items get their own paragraph`() {
+        org.junit.Assert.assertEquals("Gồm:\n\n1. Đơn.\n\n2) Bảng điểm", readableBody("Gồm: 1. Đơn. 2) Bảng điểm"))
+        org.junit.Assert.assertEquals("a\n\nb", readableBody("a\n\n\nb"))
+    }
+}

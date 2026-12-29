@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +39,7 @@ fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
     val view = LocalView.current
     // The design's 88dp includes the gesture area, so the inset counts towards the bottom space.
     val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    CappedFontScale(1.3f) {
+    CappedFontScale(1.15f) {
         Column(Modifier.fillMaxWidth().background(lumus.sheet)) {
             Hairline()
             Row(
@@ -47,15 +49,17 @@ fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
             ) {
                 for (tab in Tab.entries) {
                     val active = tab == selected
+                    // The press shows on the pill only, not across the whole cell.
+                    val press = remember { MutableInteractionSource() }
                     Column(
-                        Modifier.weight(1f).selectable(active, role = Role.Tab, interactionSource = null, indication = ripple(bounded = false)) {
+                        Modifier.weight(1f).selectable(active, role = Role.Tab, interactionSource = press, indication = null) {
                             if (!active) performLightHaptic(view)
                             choose(tab)
                         },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
-                            Modifier.size(60.dp, 32.dp).clip(CircleShape).background(if (active) lumus.blues else Color.Transparent),
+                            Modifier.size(60.dp, 32.dp).clip(CircleShape).background(if (active) lumus.blues else Color.Transparent).indication(press, ripple()),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(tabIcon(tab, active), null, Modifier.size(23.dp), tint = if (active) lumus.blue else lumus.ink2)

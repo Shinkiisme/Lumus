@@ -48,8 +48,8 @@ internal fun alertModeOf(settings: AlertSettings): AlertMode? =
 @Composable
 internal fun Setting(iconName: String, title: String, value: String?, onClick: () -> Unit) {
     val stacked = LocalDensity.current.fontScale > 1.1f || (value?.length ?: 0) + title.length > 32
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 58.dp)
-        .padding(horizontal = Edge, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().rowGround().clickable(onClick = onClick).heightIn(min = 58.dp)
+        .padding(horizontal = RowPad, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon(iconName), null, Modifier.size(23.dp))
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 6.dp)) {
             Text(title, style = lumusStyle(16.5f, 1.4f, -.014f, FontWeight.Medium))
@@ -92,7 +92,8 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 !settings.flags.containsAll(listOf("Enabled", if (flag == "Task") "Deadline" else "Exams", "Due$flag")) || times.isNullOrEmpty() -> "Đang tắt"
                 else -> times.sorted().joinToString(", ") { "$it giờ" }
             }
-            Setting("bell", "Nhắc trước khi nộp", before("Task", settings?.taskHours)) { model.go(Screen.Alerts) }
+            Setting("bell", "Thông báo", alerts) { model.go(Screen.Alerts) }
+            Setting("today", "Nhắc trước khi nộp", before("Task", settings?.taskHours)) { model.go(Screen.Alerts) }
             Setting("today", "Nhắc trước giờ thi", before("Exam", settings?.examHours)) { model.go(Screen.Alerts) }
             val quiet = settings?.let {
                 if ("Quiet" in it.flags) "%02d:00 đến %02d:00".format(it.quietStart.toInt(), it.quietEnd.toInt()) else "Đang tắt"
@@ -111,7 +112,6 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Setting("eye", "Cỡ chữ", app.textScale.label) { scaleOpen = true }
             Spacer(Modifier.height(18.dp))
             SectionLine("Khác")
-            Setting("bell", "Thông báo", alerts) { model.go(Screen.Alerts) }
         }
         Rows(
             *listOfNotNull<@Composable () -> Unit>(

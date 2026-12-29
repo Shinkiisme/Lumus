@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
@@ -109,7 +111,7 @@ fun DeadlinesTab(
         item("group") {
             Hairline(Modifier.padding(vertical = 8.dp))
             Row(
-                Modifier.fillMaxWidth().toggleable(grouped, role = Role.Switch) { group(it) }
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).toggleable(grouped, role = Role.Switch) { group(it) }
                     .heightIn(min = 56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -131,10 +133,10 @@ fun DeadlinesTab(
             ui.correction?.let { item("correction") { AfterCorrection(it, model) } }
             val chips = filterChips(status, grouped, personal)
             if (chips.isNotEmpty()) item(key = "chips") {
-                FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - 8.dp)) {
                     for (chip in chips) Row(
-                        Modifier.clickable(onClickLabel = "Bỏ lọc") { if (chip == BY_COURSE) group(false) else pick(null) }
-                            .heightIn(min = 48.dp).padding(end = 16.dp),
+                        Modifier.clip(CircleShape).clickable(onClickLabel = "Bỏ lọc") { if (chip == BY_COURSE) group(false) else pick(null) }
+                            .heightIn(min = 48.dp).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

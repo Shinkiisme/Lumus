@@ -133,8 +133,8 @@ internal fun InlineReport(item: Correction, modifier: Modifier = Modifier, label
             if (draft.code.isNotEmpty()) {
                 if (draft.code == "other") LumusTextField(draft.note, { draft.note = it.take(300) },
                     Modifier.fillMaxWidth(), label = "Điều chưa đúng", singleLine = true)
-                Row(Modifier.fillMaxWidth().toggleable(draft.attach, enabled = !draft.sending, role = Role.Checkbox) { draft.attach = it }
-                    .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().rowBleed().toggleable(draft.attach, enabled = !draft.sending, role = Role.Checkbox) { draft.attach = it }
+                    .heightIn(min = 48.dp).padding(horizontal = RowPad), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(draft.attach, null)
                     Text("Gửi kèm nội dung này", Modifier.padding(start = 10.dp))
                 }

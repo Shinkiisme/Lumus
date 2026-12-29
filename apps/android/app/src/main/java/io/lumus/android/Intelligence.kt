@@ -156,8 +156,8 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
                 val report = Correction(AiPlace.DEADLINE, s.key(), "${row.title} ${row.date} ${row.time}\n${row.quote}", "đề xuất",
                     s.notice?.takeIf { it.kind == "Tin trường" }?.link.orEmpty())
                 Column(
-                    Modifier.fillMaxWidth().clickable { model.go(Screen.Task(row.taskDraft(s.course()), suggestion = report)) }
-                        .heightIn(min = 48.dp).padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().rowBleed().clickable { model.go(Screen.Task(row.taskDraft(s.course()), suggestion = report)) }
+                        .heightIn(min = 48.dp).padding(horizontal = RowPad, vertical = 6.dp),
                 ) {
                     Text(row.title)
                     Muted(listOf(displayDate(row.date), row.time, s.course()).filter { it.isNotBlank() }.joinToString(", "))

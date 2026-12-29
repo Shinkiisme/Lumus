@@ -440,6 +440,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     fun notify(text: String) = say(text)
 
     fun go(screen: Screen) {
+        // A quick second tap must not open the same page twice.
+        if (screen == state.value.screen) return
         back.addLast(state.value.screen)
         state.update { it.copy(screen = screen, navDepth = back.size, correction = null) }
         when (screen) {

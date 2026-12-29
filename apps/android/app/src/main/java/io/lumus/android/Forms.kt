@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -157,7 +159,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                 }
                 for (h in hints.filter { !it.expired || showExpired }) {
                     Group(
-                        Modifier.fillMaxWidth().clickable(enabled = !h.expired) {
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(RowPad)).clickable(enabled = !h.expired) {
                             touched = true
                             date = TextFieldValue(h.date.digits())
                             time = TextFieldValue(h.time.digits())
@@ -243,7 +245,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
             if (task.id != 0uL) {
                 Group {
                     Row(
-                        Modifier.fillMaxWidth().toggleable(task.done, role = Role.Checkbox) { task = task.copy(done = it) }
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(RowPad)).toggleable(task.done, role = Role.Checkbox) { task = task.copy(done = it) }
                             .heightIn(min = 56.dp).padding(horizontal = Gutter),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -305,8 +307,9 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     @Composable
     fun Switched(flag: String, title: String, sub: String? = null, heading: Boolean = false) {
         Row(
-            Modifier.fillMaxWidth().toggleable(has(flag), role = Role.Switch) { toggle(flag) }
-                .heightIn(min = 52.dp).padding(horizontal = Gutter, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Gutter - RowPad).clip(RoundedCornerShape(RowPad))
+                .toggleable(has(flag), role = Role.Switch) { toggle(flag) }
+                .heightIn(min = 52.dp).padding(horizontal = RowPad, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {

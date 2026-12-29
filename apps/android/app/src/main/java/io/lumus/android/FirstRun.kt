@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -113,8 +114,8 @@ fun WelcomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     Modifier.padding(top = 22.dp, bottom = 2.dp), style = lumusStyle(18f, 1.4f, -.02f, FontWeight.SemiBold))
                 @Composable fun option(name: String, first: Boolean, select: () -> Unit) {
                     if (!first) Hairline()
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = select).heightIn(min = 54.dp)
-                        .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().rowBleed().clickable(role = Role.Button, onClick = select).heightIn(min = 54.dp)
+                        .padding(horizontal = RowPad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), style = lumusStyle(16.5f, 1.4f, -.015f, FontWeight.Medium))
                         Icon(icon("right"), null, Modifier.size(19.dp), tint = lumus.ink3)
                     }
@@ -133,8 +134,8 @@ fun WelcomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 }
             }
         }
-        if (faculty == null) Text("Xem thử trước", Modifier.padding(horizontal = Edge).padding(bottom = 8.dp)
-            .clickable(role = Role.Button, onClick = model::startSample).heightIn(min = 48.dp).wrapContentHeight(),
+        if (faculty == null) Text("Xem thử trước", Modifier.rowGround().padding(bottom = 8.dp)
+            .clip(CircleShape).clickable(role = Role.Button, onClick = model::startSample).padding(horizontal = RowPad).heightIn(min = 48.dp).wrapContentHeight(),
             color = lumus.blue, style = lumusStyle(16f, 1.4f, -.01f, FontWeight.SemiBold))
     }
 }
@@ -215,13 +216,13 @@ fun ReminderOffer(ui: UiState, model: LumusModel, modifier: Modifier = Modifier)
 fun SampleBar(model: LumusModel) {
     Row(
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .page().padding(horizontal = Edge),
+            .page().padding(start = Edge, end = Edge - 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Đang xem dữ liệu mẫu", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = lumus.ink2)
         Text(
-            "Thoát", Modifier.clickable(role = Role.Button, onClick = model::exitSample)
-                .heightIn(min = 32.dp).wrapContentHeight().padding(start = 16.dp),
+            "Thoát", Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = model::exitSample)
+                .heightIn(min = 40.dp).wrapContentHeight().padding(horizontal = 10.dp),
             style = MaterialTheme.typography.titleSmall, color = lumus.blue,
         )
     }

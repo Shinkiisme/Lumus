@@ -67,7 +67,7 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
         Row(Modifier.page().padding(horizontal = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             HeaderAction("left", "Quay lại", size = 24.dp) { model.goBack() }
             Spacer(Modifier.weight(1f).height(46.dp).domGap())
-            HeaderAction("bell", "Cài đặt nhắc hạn") { model.go(Screen.Alerts) }
+            HeaderAction("clock", "Cài đặt nhắc hạn") { model.go(Screen.Alerts) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).page().padding(horizontal = Edge).padding(top = 14.dp, bottom = 16.dp)) {
             CourseBlock(course, BlockKind.Normal, 22.dp, Hatch(0.55f, 0.7f), Modifier.fillMaxWidth()) {

@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -757,6 +759,7 @@ private fun FitNhomPicker(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(RowPad))
                     .selectable(selected = selected, enabled = !busy, role = Role.RadioButton) { onKind(choice) }
                     .padding(horizontal = Gutter),
                 verticalAlignment = Alignment.CenterVertically,
@@ -910,7 +913,7 @@ private fun ReviewStep(
 @Composable
 private fun Confirm(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
+        Modifier.fillMaxWidth().rowBleed().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = RowPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked, null, enabled = enabled)

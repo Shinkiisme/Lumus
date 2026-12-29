@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -82,6 +84,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 val Gutter = 16.dp
+
+/** How far a pressed row's round ground reaches past its text; the row pads by this after the click. */
+val RowPad = 12.dp
+
+/** For a full-width row of a page: `.rowGround().clickable {}.padding(horizontal = RowPad)` keeps its text at [Edge]. */
+fun Modifier.rowGround(): Modifier = padding(horizontal = Edge - RowPad).clip(RoundedCornerShape(RowPad))
+
+/** The same for a row already inside the page margin: it widens into the margin instead of moving its text. */
+fun Modifier.rowBleed(): Modifier = layout { measurable, constraints ->
+    val pad = RowPad.roundToPx()
+    val placed = measurable.measure(constraints.offset(horizontal = 2 * pad))
+    layout(placed.width - 2 * pad, placed.height) { placed.place(-pad, 0) }
+}.clip(RoundedCornerShape(RowPad))
 
 fun pagePadding() = PaddingValues(start = Gutter, end = Gutter, top = 8.dp, bottom = 32.dp)
 
@@ -227,6 +242,7 @@ fun GroupRow(
 ) {
     Row(
         Modifier.fillMaxWidth()
+            .padding(horizontal = Gutter - RowPad).clip(RoundedCornerShape(RowPad))
             .then(
                 when {
                     switchState != null && onClick != null ->
@@ -236,7 +252,7 @@ fun GroupRow(
                 },
             )
             .heightIn(min = 56.dp)
-            .padding(start = Gutter, end = if (trailing != null) 8.dp else Gutter, top = 10.dp, bottom = 10.dp),
+            .padding(start = RowPad, end = if (trailing != null) 4.dp else RowPad, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
