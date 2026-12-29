@@ -1691,11 +1691,9 @@ impl Flow {
                     changes = changes.push(label(format!("{change}: {name}"), 14, color));
                 }
                 for (path, bytes) in self.draft.add.iter().zip(&review.sizes) {
-                    changes = changes.push(label(
-                        format!("Thêm: {}, {}", path.display(), size(*bytes)),
-                        14,
-                        p.ink,
-                    ));
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    changes =
+                        changes.push(label(format!("Thêm: {name}, {}", size(*bytes)), 14, p.ink));
                 }
                 if let Some(old) = &s.text
                     && *old != self.draft.text
