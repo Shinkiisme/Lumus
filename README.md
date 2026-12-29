@@ -149,30 +149,30 @@ Nếu chỉ thấy **Mở trang tải**, chọn bản phù hợp rồi cài đè
 
 Bản Android hiện phát hành tại [android-v0.9.1](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.9.1), dùng chung lõi Rust với bản máy tính. Ứng dụng nhớ tab chính gần nhất. Khi mở từ thông báo, Lumus ưu tiên nội dung của thông báo đó.
 
-Xem thêm [Đã xong](docs/android-done.png), [Thông báo](docs/android-inbox.png) và [Cài đặt](docs/android-settings.png).
+Xem thêm [Thông báo](docs/android-inbox.png) và [Cài đặt](docs/android-settings.png).
 
 <table>
   <tr>
     <td width="20%" valign="top"><img src="docs/android-today.png" alt="Trang Hôm nay trên Android (dữ liệu mẫu)"></td>
     <td width="20%" valign="top"><img src="docs/android-week.png" alt="Lịch tuần gọn trong một màn hình trên Android (dữ liệu mẫu)"></td>
     <td width="20%" valign="top"><img src="docs/android-deadline.png" alt="Trang Deadline trên Android (dữ liệu mẫu)"></td>
-    <td width="20%" valign="top"><img src="docs/android-exams.png" alt="Trang Lịch thi trên Android (dữ liệu mẫu)"></td>
+    <td width="20%" valign="top"><img src="docs/android-news.png" alt="Trang Tin trường trên Android (dữ liệu mẫu)"></td>
     <td width="20%" valign="top"><img src="docs/android-subjects.png" alt="Trang Môn học trên Android (dữ liệu mẫu)"></td>
   </tr>
   <tr>
     <td align="center">Hôm nay</td>
     <td align="center">Lịch tuần</td>
     <td align="center">Deadline</td>
-    <td align="center">Lịch thi</td>
+    <td align="center">Tin trường</td>
     <td align="center">Môn học</td>
   </tr>
 </table>
 
-- **Hôm nay → Lịch** hiển thị tuần theo giờ trong trọn một màn hình không cuộn (7 cột T2–CN, mỗi môn một màu riêng và tự rút gọn tên môn, chạm buổi học hoặc ô ngày để mở bảng chi tiết trong ngày) hoặc tháng. Portal chỉ cần để lấy thời khoá biểu và bổ sung ca thi cá nhân. Riêng CTĐA khoa CNTT lấy lịch học từ Portal CTĐA và vẫn có nút **TKB (PDF)**. Lịch thi công khai của trường (cùng lịch thi chi tiết trên CTĐA) xem được mà không cần Portal. Kết nối Courses để khớp lớp.
-- **Deadline, Môn học, Lịch thi và Tin trường** dùng danh sách có mờ dần hai đầu khi cuộn. Deadline có tìm kiếm không dấu, nhóm theo ngày hoặc môn và lọc theo trạng thái. **Tin trường** tải cuốn chiếu bài đầu tiên rồi nạp thêm khi cuộn gần cuối. Trong chi tiết môn, chọn **Đánh dấu đã kết thúc** để ẩn buổi học và học bù từ hôm nay khi khớp mã môn và học kỳ. **Mở lại môn** khôi phục các buổi này.
-- Mở **Kế hoạch năm học** từ Lịch thi, **Chương trình đào tạo** từ Môn học hoặc **TKB (PDF)** (với CTĐA) từ Cài đặt/Hôm nay/Lịch. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
+- **Lịch** có chế độ **Tuần** (chọn ngày ở hàng trên cùng để xem các buổi học theo giờ) và **Tháng** (chạm một ngày để xem buổi học, ca thi và hạn nộp). Portal chỉ cần để lấy thời khoá biểu và bổ sung ca thi cá nhân. Riêng CTĐA khoa CNTT lấy lịch học từ Portal CTĐA và vẫn có nút **TKB (PDF)**. Lịch thi công khai của trường (cùng lịch thi chi tiết trên CTĐA) xem được mà không cần Portal. Kết nối Courses để khớp lớp.
+- **Deadline** có tìm kiếm không dấu, nhóm theo ngày hoặc môn và lọc theo trạng thái. **Tin trường** tải cuốn chiếu bài đầu tiên rồi nạp thêm khi cuộn gần cuối. Trong chi tiết môn, chọn **Đánh dấu đã kết thúc** để ẩn buổi học và học bù từ hôm nay khi khớp mã môn và học kỳ. **Mở lại môn** khôi phục các buổi này.
+- Mở **Kế hoạch năm học** từ **Lịch → Xem tất cả ca thi**, **Chương trình đào tạo** từ Môn học hoặc **TKB (PDF)** (với CTĐA) từ Cài đặt/Hôm nay/Lịch. Sau lần tải thành công, PDF có thể mở từ bản lưu trên máy. Tài liệu môn học có thanh tiến độ khi tải.
 - **Hôm nay** luôn tách rõ **Hôm nay**, **Ngày mai** và **Sắp tới** (deadline và ca thi gần nhất trong `2–14` ngày; ngày trống hạn trong 7 ngày giữ tiêu đề **Làm trước cho tuần này**), đồng thời hiện lịch học ngày mai mỗi khi hôm nay hết tiết. Giao diện sáng đã tăng độ tương phản và tự co giãn gọn trên màn hình rộng / máy tính bảng.
-- **Đăng nhập Courses** đóng ngay màn hình đăng nhập khi nhận phiên, lưu tạm mã hoá bằng Android Keystore và hoàn tất xác thực + đồng bộ đầu tiên ở nền qua `WorkManager`. Trong **Cài đặt → Tuỳ chọn**, bạn có thể chỉnh **Cỡ chữ** 4 mức (`90% · 100% · 110% · 125%`) nhân theo cỡ chữ hệ thống.
+- **Đăng nhập Courses** đóng ngay màn hình đăng nhập khi nhận phiên, lưu tạm mã hoá bằng Android Keystore và hoàn tất xác thực + đồng bộ đầu tiên ở nền qua `WorkManager`. Trong **Cài đặt → Giao diện**, bạn có thể chỉnh **Cỡ chữ** 4 mức (`90% · 100% · 110% · 125%`) nhân theo cỡ chữ hệ thống.
 - Trong **Hôm nay** và **Deadline**, chạm vòng tròn dưới giờ để đánh dấu hoàn thành. Mở **Đã xong** rồi chạm mũi tên bên phải để hoàn tác. [Xem cách phân biệt bài tự đánh dấu với bài đã nộp](#đã-xong).
 - **Deadline** hiển thị số lượng theo trạng thái **Chưa nộp** (hoặc **Cần làm** khi có việc riêng), **Bản nháp**, **Đã xong** và **Cần kiểm tra**. Chạm lại bộ lọc để bỏ chọn.
 - Hạn từ 00:00 đến 04:59 có dòng chú thích thuộc đêm hôm trước, giống bản máy tính.
@@ -182,8 +182,9 @@ Xem thêm [Đã xong](docs/android-done.png), [Thông báo](docs/android-inbox.p
 - Mở **Cài đặt → Cập nhật** ở đầu trang để [kiểm tra phiên bản và cài bản mới](#cập-nhật-lumus).
 - Trong **Cài đặt → Góp ý và báo lỗi**, bấm **Gửi** để gửi ghi chú, cách liên hệ tuỳ chọn, phiên bản và thông tin hệ thống qua Google Forms. Với kết quả chưa đúng, bạn có thể chọn lý do ngay dưới kết quả và xem lại trước khi gửi.
 - **Cài đặt → Tài khoản và dữ liệu** có **Đăng xuất tất cả** (giữ tài liệu, việc cá nhân và tin đã lưu) và **Đăng xuất và xoá dữ liệu trên máy**. Lệnh sau xoá phiên Courses và Google, tài liệu đã tải, PDF của trường, bộ nhớ đệm OCR, thông báo, việc cá nhân và thiết lập học tập, rồi đưa ứng dụng về màn hình thiết lập. Lịch trên Google và bài trên Courses vẫn còn. **Tài liệu đã tải** nằm trong trang này, liệt kê dung lượng theo môn với **Xoá tất cả** cạnh từng môn để không làm loãng phần Cài đặt chính.
-- Sau hai màn giới thiệu, **Bắt đầu thiết lập** mở hướng dẫn từng bước 12 bước theo đúng thứ tự trên màn hình: màn hình tối đi và Lumus lần lượt tô sáng 5 tab dưới cùng (**Hôm nay**, **Deadline**, **Môn học**, **Lịch thi**, **Tin trường**), nút **Hộp thông báo**, **Cài đặt**, rồi các mục **Hồ sơ học tập**, **Courses**, **Google Calendar**, **Portal & thời khoá biểu** và **Thông báo** trong Cài đặt. Mục nào không có trên màn hình được tự bỏ qua khỏi tổng số bước. **Thử dữ liệu mẫu** (ở màn giới thiệu và **Cài đặt → Trợ giúp**) hiện deadline, buổi học, ca thi, tin và môn mẫu cố định kèm thanh **Đang xem dữ liệu mẫu**; chế độ này không ghi dữ liệu, không dùng mạng, không nhắc, không đồng bộ Google Calendar và không nộp bài. **Thoát** quay về dữ liệu thật như cũ. **Cài đặt → Trợ giúp → Hướng dẫn từng bước** chạy lại hướng dẫn.
-- Lần đầu mở, hai màn giới thiệu hiện trước bước chọn khoa. **Cài đặt → Trợ giúp** có **Hướng dẫn sử dụng** (mỗi bài có nút mở đúng tab hoặc màn hình), **Quyền riêng tư và dữ liệu** và **Xem lại giới thiệu**.
+- Lần đầu mở, bạn chọn khoa và chương trình rồi đăng nhập Courses. Bấm **Để sau** nếu chưa muốn đăng nhập. **Xem thử trước** (ở màn đầu tiên) và **Cài đặt → Thử dữ liệu mẫu** hiện deadline, buổi học, ca thi, tin và môn mẫu kèm dòng **Đang xem dữ liệu mẫu**. Chế độ này không ghi dữ liệu, không dùng mạng, không nhắc, không đồng bộ Google Calendar và không nộp bài. **Thoát** quay về dữ liệu thật như cũ.
+- **Cài đặt → Khác** có **Hướng dẫn sử dụng** (mỗi bài có nút mở đúng tab hoặc màn hình) và **Quyền riêng tư và dữ liệu**.
+- **Đóm** là chú đom đóm đứng trên vạch thời gian. Chạm để chọc, kéo để ném, giữ để đổi nền sáng tối. Tắt Đóm trong **Cài đặt → Giao diện**.
 
 ## Bắt đầu
 
@@ -309,9 +310,7 @@ Bấm vào mục tương ứng để mở PDF bằng ứng dụng mặc định 
 
 ## Đồng bộ Google Calendar
 
-| Máy tính | Android |
-| --- | --- |
-| ![Hai mục đã chọn có nền xanh và dấu tích](docs/settings.png) | <img src="docs/android-calendar.png" width="210" alt="Bảng chọn bốn mục đồng bộ trên Android"> |
+![Trang Cài đặt trên máy tính](docs/settings.png)
 
 1. Mở **Cài đặt → Google Calendar**. Chọn ít nhất một mục trước khi bấm **Kết nối**. Trên máy tính, bấm trực tiếp từng mục. Nền xanh và dấu tích cho biết mục đang bật. Trên Android, chạm **Mục đồng bộ**, bật các công tắc cần dùng rồi đóng bảng chọn. Chọn cùng tài khoản Google trên các thiết bị. Lumus xin xem danh sách lịch và quản lý lịch do ứng dụng tạo. Bản desktop cũ cần xác minh lại tài khoản.
 2. Trên máy đầu tiên, chọn lịch Lumus đã liên kết hoặc **Tạo lịch Lumus mới**. Trên máy thứ hai, chọn **Dùng** đúng lịch có sẵn. So sánh mã lịch nếu tên trùng. Nếu chưa thấy lịch, kết nối lại để tải danh sách. Đừng tạo thêm lịch nếu muốn dùng chung.
@@ -359,11 +358,11 @@ Nếu chưa xác minh được kết quả, mở Courses để kiểm tra trư�
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 
 - **Máy tính** — Bấm **/**, nhập câu hỏi rồi chọn **Hỏi Lumus**. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới. Chọn **Quét** ngay trong khung chat và dùng mũi tên để quay lại.
-- **Android** — Trên thanh tiêu đề **Hôm nay**, chạm biểu tượng trợ lý. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề. Nút **Quét** nằm ở đầu cuộc trò chuyện.
+- **Android**: mở **Cài đặt → Hỏi Lumus**. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề. Nút **Quét** nằm ở đầu cuộc trò chuyện.
 
 | Máy tính | Android |
 | --- | --- |
-| ![Hỏi lịch học ngày mai trong khung chat](docs/chat.png) | <img src="docs/android-chat.png" width="210" alt="Các câu hỏi gợi ý trên Android"> |
+| ![Hỏi lịch học ngày mai trong khung chat](docs/chat.png) | <img src="docs/android-chat.png" width="210" alt="Câu trả lời và các lý do báo sai trên Android"> |
 
 Nếu tên môn dễ nhầm, gửi mã môn hoặc chọn số thứ tự trong danh sách. Khi thiếu kết quả, kiểm tra nguồn đã đồng bộ và khoảng ngày. Dùng **Chưa đúng** để phản hồi hoặc nhắn “Ý mình là…” để sửa câu hỏi.
 

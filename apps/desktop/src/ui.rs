@@ -5591,10 +5591,10 @@ impl App {
             )
         ];
         let dom = row![
-            icon("sun", 21, p.ink),
+            icon("dom", 21, p.ink),
             column![
                 label("Đóm", 16, p.ink).font(MEDIUM),
-                label("Chú đom đóm đứng trên vạch thời gian", 14, p.muted)
+                label("Đứng trên vạch thời gian", 14, p.muted)
             ]
             .width(Fill),
             toggle(p, if self.dom.borrow().on() { 1. } else { 0. })

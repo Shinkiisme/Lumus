@@ -6,22 +6,22 @@
 
 Chọn khoa (khoa Công nghệ Thông tin chọn thêm chương trình học), rồi **Đăng nhập Courses** hoặc **Để sau**. **Xem thử với dữ liệu mẫu** ở màn hình đầu cho xem ứng dụng mà không đăng nhập. Khi đã có deadline, **Hôm nay** hỏi “Nhắc bạn trước hạn một ngày?”; hộp xin quyền thông báo của Android chỉ hiện sau khi bạn chạm **Bật nhắc**. Ngành được hỏi khi mở **Chương trình đào tạo** lần đầu.
 
-**Cài đặt** có ba nhóm: **Nguồn dữ liệu** (từng nguồn và trạng thái), **Của bạn** (Hồ sơ học tập, Thông báo, Giao diện, Cỡ chữ) và **Khác** (Dữ liệu trên máy, hướng dẫn, quyền riêng tư, góp ý, dữ liệu mẫu, Nâng cao).
+**Cài đặt** có bốn nhóm: **Tài khoản** (từng nguồn, trạng thái và khoa), **Nhắc nhở**, **Giao diện** (nền tối, Đóm, cỡ chữ) và **Khác** (Thông báo, Hỏi Lumus, hướng dẫn, quyền riêng tư, góp ý, dữ liệu mẫu, Nâng cao).
 
 ## Hôm nay, thông báo và cập nhật
 
-| Đã xong | Thông báo | Cài đặt |
-| --- | --- | --- |
-| ![Các mục đã hoàn thành theo ngày](../../docs/android-done.png) | ![Loại tin, tiêu đề và giờ nhận](../../docs/android-inbox.png) | ![Cài đặt và các mục đồng bộ](../../docs/android-settings.png) |
+| Thông báo | Cài đặt |
+| --- | --- |
+| ![Loại tin, tiêu đề và giờ nhận](../../docs/android-inbox.png) | ![Các nhóm trong Cài đặt](../../docs/android-settings.png) |
 
 - Năm mục ở thanh dưới cùng là **Hôm nay**, **Deadline**, **Lịch**, **Môn học** và **Tin trường**. Lịch thi nằm trong **Lịch → Xem tất cả ca thi**.
-- Chạm vòng tròn bên phải bài trong **Hôm nay** hoặc **Deadline** để đánh dấu hoàn thành trên máy. Trong **Đã xong**, chạm mũi tên để hoàn tác. Bài đã nộp trên Courses chỉ hiện trạng thái. [Phân biệt các trạng thái](../../README.md#đã-xong).
+- Chạm vòng tròn bên trái bài trong **Hôm nay** hoặc **Deadline** để đánh dấu hoàn thành trên máy. Trong **Đã xong**, chạm mũi tên để hoàn tác. Bài đã nộp trên Courses chỉ hiện trạng thái. [Phân biệt các trạng thái](../../README.md#đã-xong).
 - Chạm chuông để xem **Nhắc hạn nộp**, **Diễn đàn** và các loại tin khác. Chạm từng tin để đọc nội dung.
 - Chấm xanh trên bánh răng báo có bản mới. Khi có bản mới, **Cài đặt** hiện dòng **Cập nhật ngay** ở đầu trang. Muốn kiểm tra thủ công, mở **Cài đặt → Nâng cao**. [Cách cài bản mới](../../README.md#cập-nhật-lumus).
 
 ## Hỏi Lumus và Quét
 
-Trên thanh tiêu đề **Hôm nay**, chạm biểu tượng tìm kiếm. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề.
+Mở **Cài đặt → Hỏi Lumus**. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề.
 
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Hộp thư có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 
@@ -29,7 +29,7 @@ Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn b
 
 ## Google Classroom
 
-Sau khi chọn khoa và chương trình, mở **Cài đặt → Nguồn dữ liệu → Google Classroom**, kết nối tài khoản học viên và cấp quyền xem lớp cùng bài tập. Bạn có thể dùng Classroom độc lập với Courses và Google Calendar. Mỗi máy kết nối một tài khoản.
+Sau khi chọn khoa và chương trình, mở **Cài đặt → Tài khoản → Google Classroom**, kết nối tài khoản học viên và cấp quyền xem lớp cùng bài tập. Bạn có thể dùng Classroom độc lập với Courses và Google Calendar. Mỗi máy kết nối một tài khoản.
 
 - Trong **Quản lý lớp**, chọn **Tự động** để Lumus xét mã học kỳ, ngày tạo lớp, ngày đăng bài và hạn sắp tới. **Theo dõi** giữ lớp đang hoạt động qua các kỳ. **Tắt** ẩn lớp và dừng nhắc trên máy này. Các lớp lưu trữ trên Google không được nhắc. Lớp cũ ở chế độ tự động vẫn được kiểm tra để phát hiện bài mới.
 - Mở **Môn học** để xem cả bài chưa đặt hạn. Chọn bài để mở trên Classroom và nộp tại đó. Bài có hạn xuất hiện theo bộ lọc của **Hôm nay**, **Deadline** và lịch trong Lumus. Lumus không xuất bài Classroom sang Google Calendar.
@@ -42,11 +42,11 @@ Bật [Google Classroom API](https://console.cloud.google.com/apis/library/class
 
 Mở **Cài đặt → Google Calendar**. Chọn ít nhất một mục trước khi bấm **Kết nối**. Trên Android, chạm **Mục đồng bộ**, bật các công tắc cần dùng rồi đóng bảng chọn. Có bốn nhóm gồm **Lịch học**, **Lịch thi**, **Hạn nộp** và **Việc riêng**. Nếu **Kết nối** bị mờ, kiểm tra xem có mục nào đang bật. Chọn cùng tài khoản và lịch Lumus trên các thiết bị.
 
-| Hỏi Lumus | Mục đồng bộ | Tin trường |
-| --- | --- | --- |
-| ![Hỏi lịch học](../../docs/android-chat.png) | ![Bốn công tắc](../../docs/android-calendar.png) | ![Tin trường mẫu](../../docs/android-news.png) |
+| Hỏi Lumus | Tin trường |
+| --- | --- |
+| ![Hỏi lịch học](../../docs/android-chat.png) | ![Tin trường mẫu](../../docs/android-news.png) |
 
-Trong **Cài đặt → Hướng dẫn sử dụng**, có một bài ngắn cho mỗi mục ở thanh dưới cùng, kèm nguồn dữ liệu, thông báo và cách xử lý lỗi thường gặp. Xem thêm giao diện tối của [cuộc trò chuyện](../../docs/android-chat-dark.png) và [bảng chọn](../../docs/android-calendar-dark.png).
+Trong **Cài đặt → Hướng dẫn sử dụng**, có một bài ngắn cho mỗi mục ở thanh dưới cùng, kèm nguồn dữ liệu, thông báo và cách xử lý lỗi thường gặp. Xem thêm giao diện tối của [cuộc trò chuyện](../../docs/android-chat-dark.png).
 
 ## Bản phát hành tự động qua GitHub Actions
 
