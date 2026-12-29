@@ -150,7 +150,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
- "zbus 5.19.0",
+ "zbus 5.19.1",
 ]
 
 [[package]]
@@ -164,7 +164,7 @@ dependencies = [
  "getrandom 0.4.4",
  "serde",
  "tokio",
- "zbus 6.7.0",
+ "zbus 6.9.0",
 ]
 
 [[package]]
@@ -4065,7 +4065,7 @@ dependencies = [
  "sha2 0.11.3",
  "subtle",
  "tokio",
- "zbus 6.7.0",
+ "zbus 6.9.0",
  "zeroize",
  "zgvariant",
 ]
@@ -7322,9 +7322,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "5.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+checksum = "2da099b19fd41254aef284ef9072100ec53f8f456bad64bd819155c333253b0b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -7350,16 +7350,16 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winnow",
- "zbus_macros 5.19.0",
+ "zbus_macros 5.19.2",
  "zbus_names",
  "zvariant",
 ]
 
 [[package]]
 name = "zbus"
-version = "6.7.0"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2a8c461d636f331358562cc0c05910b6d63ab7303b60924a0700519c8897b12e"
+checksum = "e4adc72f1c326825fe21d3f56b348c70f0c300910f33154204b9b661f0803142"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -7374,20 +7374,21 @@ dependencies = [
  "tracing",
  "uds_windows",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winnow",
- "zbus_macros 6.7.0",
+ "zbus_macros 6.10.0",
  "zbus_utils",
  "zcheapstr",
  "zocket",
+ "zoter",
  "zruntime",
 ]
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "5.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
+checksum = "c7c03dd632319a517712c52b4839b3ea69b4fe702dc4d695886db808dc5307bd"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -7400,9 +7401,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "6.7.0"
+version = "6.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6bc57be3bd8340a795ebb65f39c3ba2af7d154fdebb1956b3f45df9343f1810"
+checksum = "f55c0c0c70a7ac72d0d9ce68feec806e52223157877989ec2ad2367500962b99"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7423,9 +7424,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_utils"
-version = "6.2.0"
+version = "6.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b180774785a9d3ae6695dbf0d0baac91eb4facef62f7be0007d3e3965d86fc6"
+checksum = "a7e8e49bed430910cae6500b5908ba2ed2cecdcf7a1a545a28cf0b7b31bc7434"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7622,6 +7623,17 @@ dependencies = [
  "crc32fast",
  "log",
  "simd-adler32",
+]
+
+[[package]]
+name = "zoter"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f443372a23cd604c033c0ada0ac496fab76f72d77bc994ab6a25b71a293bb71b"
+dependencies = [
+ "libc",
+ "tracing",
+ "zocket",
 ]
 
 [[package]]
