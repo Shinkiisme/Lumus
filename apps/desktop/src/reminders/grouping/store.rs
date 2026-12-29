@@ -134,10 +134,13 @@ impl Index {
                     && e.text_hash != g.version
                     && g.sent.contains(&Delivery::Changed(e.text_hash.clone()))
                     && e.revision <= old.revision);
-            if stale
-                || (e.text_hash == old.text_hash && e.due == old.due && old.complete == e.complete)
-            {
-                g.members.get_mut(&key).unwrap().aliases.extend(row.aliases);
+            if stale || (e.text_hash == old.text_hash && e.due == old.due) {
+                let kept = g.members.get_mut(&key).unwrap();
+                // The same text, now known to be whole, is not a new version of anything.
+                if !stale && e.complete {
+                    kept.evidence = row.evidence;
+                }
+                kept.aliases.extend(row.aliases);
                 return id.clone();
             }
             row.aliases.extend(prev.aliases.iter().cloned());
@@ -243,6 +246,29 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn learning_that_a_saved_notice_is_whole_reopens_nothing() {
+        let row = |complete| Member {
+            evidence: Evidence {
+                owner: "news".into(),
+                object: "https://hcmus.edu.vn/tin/".into(),
+                text_hash: "a".into(),
+                due: "17:00 05/01/2099".into(),
+                complete,
+                ..Default::default()
+            },
+            title: "Đăng ký".into(),
+            aliases: Default::default(),
+            proposal: Default::default(),
+        };
+        let mut index = Index::default();
+        let id = index.classify(row(false));
+        index.groups.get_mut(&id).unwrap().dismissed = true;
+        assert_eq!(index.classify(row(true)), id);
+        let group = &index.groups[&id];
+        assert!(group.dismissed && !group.conflict);
+        assert!(group.selected().unwrap().evidence.complete);
+    }
     #[test]
     fn delivery_key_keeps_windows() {
         let mut seen = BTreeSet::new();

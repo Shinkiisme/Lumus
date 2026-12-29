@@ -19,6 +19,12 @@ pub(crate) struct Evidence {
     pub complete: bool,
     pub correction: bool,
     pub cancelled: bool,
+    // Kept for whole school notices only, to know a repost: the title with every date, number,
+    // faculty and programme named, and the words used.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub marks: String,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub words: BTreeSet<u32>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Relation {
@@ -62,9 +68,57 @@ fn scope(text: &str) -> BTreeMap<String, String> {
     out
 }
 
+fn marks(title: &str, plain: &str) -> (String, BTreeSet<u32>) {
+    static DATE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b").unwrap());
+    let tokens: Vec<_> = plain
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut named: BTreeSet<String> = DATE.find_iter(plain).map(|d| d.as_str().into()).collect();
+    for (i, w) in tokens.iter().enumerate() {
+        // "25-26" beside "2025-2026" names no other year.
+        let short = w.len() == 2 && tokens.contains(&format!("20{w}").as_str());
+        if w.bytes().any(|b| b.is_ascii_digit()) && !short || matches!(*w, "i" | "ii" | "iii") {
+            named.insert(w.to_string());
+        } else {
+            let name = match *w {
+                "khoa" => 3,
+                "chuong" if tokens.get(i + 1) == Some(&"trinh") => 4,
+                _ => continue,
+            };
+            named.insert(tokens[i..tokens.len().min(i + name)].join(" "));
+        }
+    }
+    let words = tokens
+        .iter()
+        .map(|w| u32::from_str_radix(&hash(w)[..8], 16).unwrap_or_default())
+        .collect();
+    (hash(&format!("{}\n{named:?}", normalize(title))), words)
+}
+
+// The same notice published twice: the same words, or the same title, dates, numbers, faculties
+// and programmes with next to nothing else changed.
+fn repost(a: &Evidence, b: &Evidence) -> bool {
+    if a.owner != "news" || b.owner != "news" || a.object == b.object || a.due != b.due {
+        return false;
+    }
+    // A short text such as "see the attached list" says too little to tell two notices apart.
+    if !a.complete || !b.complete || a.words.len().min(b.words.len()) < 40 {
+        return false;
+    }
+    let shared = a.words.intersection(&b.words).count();
+    a.text_hash == b.text_hash
+        || a.marks == b.marks && shared * 100 >= (a.words.len() + b.words.len() - shared) * 95
+}
+
 fn relation(a: &Evidence, b: &Evidence) -> Relation {
     use Relation::*;
     let same = |x: &str, y: &str| !x.is_empty() && x == y;
+    // Before the scope check: one notice that lists two cohorts is still the same notice twice.
+    if repost(a, b) {
+        return Copy;
+    }
     if (!a.target.is_empty() && !b.target.is_empty() && a.target != b.target)
         || a.scope
             .iter()
@@ -88,13 +142,7 @@ fn relation(a: &Evidence, b: &Evidence) -> Relation {
     if !a.reference.is_empty() && !b.reference.is_empty() && a.reference != b.reference {
         return Separate;
     }
-    let exact = a.complete
-        && b.complete
-        && a.scope == b.scope
-        && !a.scope.is_empty()
-        && same(&a.action, &b.action)
-        && same(&a.text_hash, &b.text_hash);
-    if !linked && !exact {
+    if !linked {
         return if same(&a.action, &b.action) && a.scope == b.scope && !a.scope.is_empty() {
             Review
         } else if same(&a.due, &b.due) {
@@ -382,6 +430,9 @@ fn member(n: &Notice, details: &Details) -> Option<(Member, Delivery)> {
         .unwrap_or_default()
         .into();
         e.text_hash = hash(&plain.split_whitespace().collect::<Vec<_>>().join(" "));
+        if school && complete {
+            (e.marks, e.words) = marks(title, &plain);
+        }
         proposal_out = proposal(title, body, Local::now().naive_local());
         e.due = proposal_out.due.clone();
         if kind == super::FORUM_EDIT {
@@ -841,4 +892,53 @@ impl Index {
             changed.insert(self.classify(m));
         }
     }
+}
+
+#[test]
+fn a_repost_is_one_notice_and_a_near_twin_is_not() {
+    let filler: String = ('a'..='z')
+        .flat_map(|a| ('a'..='c').map(move |b| format!("tu{a}{b} ")))
+        .collect();
+    let notice = |object: &str, title: &str, text: &str| {
+        let plain = normalize(&format!("{title}\n{filler}{text}"));
+        let (marks, words) = marks(title, &plain);
+        Evidence {
+            owner: "news".into(),
+            object: object.into(),
+            scope: scope(&plain),
+            text_hash: hash(&plain),
+            complete: true,
+            marks,
+            words,
+            ..Default::default()
+        }
+    };
+    let title = "Kết quả điểm rèn luyện HK3 2025-2026";
+    let base = "Khóa K2024 và K2025 khiếu nại đến ngày 15/10/2026. Khoa Hóa học.";
+    let first = notice("a", title, base);
+    // The same words, though two cohorts are listed; then a few extra words on the other site.
+    assert_eq!(relation(&first, &notice("b", title, base)), Relation::Copy);
+    let added = format!("{base} HK3/25-26. Trân trọng.");
+    assert_eq!(
+        relation(&first, &notice("b", title, &added)),
+        Relation::Copy
+    );
+    for (other, text) in [
+        ("Kết quả điểm rèn luyện HK2 2025-2026", base.to_owned()),
+        (title, base.replace("15/10/2026", "20/10/2026")),
+        (title, base.replace("15/10/2026", "10/10/2026")),
+        (title, base.replace("K2025", "K2023")),
+        (title, base.replace("Khoa Hóa học", "Khoa Vật lý")),
+        (title, format!("{base} Chương trình Đề án.")),
+    ] {
+        assert_ne!(
+            relation(&first, &notice("b", other, &text)),
+            Relation::Copy,
+            "{other} {text}"
+        );
+    }
+    // An excerpt proves nothing.
+    let mut cut = notice("b", title, base);
+    cut.complete = false;
+    assert_ne!(relation(&first, &cut), Relation::Copy);
 }

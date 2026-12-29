@@ -1180,7 +1180,8 @@ pub(super) fn parse_wp_json_with_cursor(
         let rendered = item["content"]["rendered"].as_str().unwrap_or_default();
         let (files, body) = extract_article_parts(rendered);
         let source = clean_source(rendered);
-        posts.push(make_post(
+        let complete = whole(&source);
+        let mut post = make_post(
             origin,
             title,
             link,
@@ -1191,7 +1192,9 @@ pub(super) fn parse_wp_json_with_cursor(
             "",
             if rendered.is_empty() { 0 } else { now },
             force_jobs,
-        ));
+        );
+        post.complete = complete;
+        posts.push(post);
     }
     Ok((posts, oldest_ts, raw_len))
 }
@@ -1249,9 +1252,12 @@ pub(super) fn parse_ctsv_json_with_cursor(json_str: &str) -> Result<(Vec<Post>, 
         .collect();
         let source = clean_source(content_html);
         let cat = item["category"]["name"].as_str().unwrap_or_default();
-        posts.push(make_post(
+        let complete = whole(&source);
+        let mut post = make_post(
             "ctsv", title, link, date, body, source, files, cat, now, false,
-        ));
+        );
+        post.complete = complete;
+        posts.push(post);
     }
     Ok((posts, total_pages, raw_len))
 }
@@ -2012,6 +2018,15 @@ fn hydrate_from_cache(post: &mut Post, known: &[Post], now: i64) -> bool {
     false
 }
 
+// Nothing was cut off: not by our limit and not by the site's own "…".
+fn whole(source: &str) -> bool {
+    let end = source.trim_end_matches(']');
+    !source.is_empty()
+        && source.chars().count() < BODY_LIMIT
+        && !end.ends_with('…')
+        && !end.ends_with("...")
+}
+
 fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
     if hydrate_from_cache(post, known, now) {
         return;
@@ -2024,10 +2039,7 @@ fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
         if let Some((files, body, source)) = fetch_chem_detail(&post.link) {
             post.files = files;
             post.body = body;
-            post.complete = !source.is_empty()
-                && source.chars().count() < BODY_LIMIT
-                && !source.ends_with(['…'])
-                && !source.ends_with("...");
+            post.complete = whole(&source);
             post.source = source;
             post.fetched = now;
         }
@@ -2042,10 +2054,7 @@ fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
         if !body.is_empty() {
             post.files = files;
             post.body = body;
-            post.complete = !source.is_empty()
-                && source.chars().count() < BODY_LIMIT
-                && !source.ends_with(['…'])
-                && !source.ends_with("...");
+            post.complete = whole(&source);
             post.source = source;
             post.fetched = now;
         }
@@ -2482,3 +2491,19 @@ pub(super) fn fetch_batch(
 #[cfg(all(test, not(lumus_mobile)))]
 #[path = "notice_evaluation.rs"]
 mod evaluation;
+
+#[test]
+fn only_a_whole_feed_article_is_complete() {
+    let wp = |text: &str| {
+        let feed = serde_json::json!([{
+            "date": "2026-12-01T08:00:00",
+            "link": "https://hcmus.edu.vn/tin/",
+            "title": { "rendered": "Đăng ký học phần" },
+            "content": { "rendered": format!("<p>{text}</p>") },
+        }]);
+        parse_wp_json(&feed.to_string(), "hcmus", false).unwrap()[0].complete
+    };
+    assert!(wp("Hạn đăng ký ngày 05/12/2026."));
+    assert!(!wp("Hạn đăng ký […]") && !wp("Xem tiếp…") && !wp(""));
+    assert!(!wp(&"a ".repeat(BODY_LIMIT)));
+}
