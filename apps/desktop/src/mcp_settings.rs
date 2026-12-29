@@ -147,7 +147,7 @@ impl App {
         ]
         .spacing(16)
         .max_width(680);
-        if self.preview && self.shots.is_none() {
+        if self.sample_note() {
             page = page.push(label("Dữ liệu mẫu. Không mở kết nối thật.", 14, p.muted));
         }
         if let Some(e) = self.ai.error {

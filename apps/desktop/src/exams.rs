@@ -2198,7 +2198,7 @@ impl App {
         let state = &self.exams;
         let status = if state.loading {
             "Đang tải lịch thi…".into()
-        } else if self.preview && self.shots.is_none() {
+        } else if self.sample_note() {
             "Dữ liệu mẫu".into()
         } else if self.preview {
             self.updated(self.now)

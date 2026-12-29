@@ -883,7 +883,7 @@ impl App {
             row![
                 icon("bell", 15, p.muted),
                 label(
-                    if self.preview && self.shots.is_none() {
+                    if self.sample_note() {
                         "Dữ liệu mẫu. Không lưu khi thoát"
                     } else {
                         "Lưu trên máy này, dùng mốc nhắc của Deadline"

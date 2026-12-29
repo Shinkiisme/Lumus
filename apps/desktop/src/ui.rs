@@ -1066,6 +1066,15 @@ fn quit() -> Task<Msg> {
     iced::exit()
 }
 impl App {
+    // "Sample data" notes stay out of README pictures, which only debug builds can take.
+    fn sample_note(&self) -> bool {
+        #[cfg(debug_assertions)]
+        if self.shots.is_some() {
+            return false;
+        }
+        self.preview
+    }
+
     fn new(preview: bool) -> (Self, Task<Msg>) {
         if !preview {
             for site in SITES {
