@@ -32,7 +32,7 @@ fn idle() -> &'static Regex {
             r"\b(?:thoi gian (?:hoc|thi|nghi|chuong trinh|thuc hien chuong trinh|to chuc|dien ra|hoat dong|phong van",
             r"|lam viec|thuc tap|va dia diem)|sang loc|kiem tra|phong van|cong bo|(?:thoi gian|ngay) (?:co |thong bao )?ket qua",
             r"|thi (?:giua|cuoi) ky|nghi (?:le|tet|he|thi)|lich truc|hoc (?:ly thuyet|thuc hanh)|chung ket|su dung",
-            r"|hoi thao|danh gia chuyen gia|du kien to chuc)\b"
+            r"|danh gia chuyen gia|du kien to chuc)\b"
         ))
         .unwrap()
     });
@@ -56,6 +56,28 @@ fn says(lead: &str) -> Option<bool> {
         .last()
         .map(|m| m.end());
     (done.is_some() || idle.is_some()).then(|| done > idle)
+}
+// A date by which a lecturer, an office or a panel must act is not the student's.
+fn for_staff(lead: &str) -> bool {
+    static ACTS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:(?:gvhd|giang vien(?: huong dan)?|thay ?/ ?co|hoi dong) (?:se )?(?:xem xet va )?",
+            r"|(?:phong [a-z ]{1,30}|khoa|nha truong) se )(?:phan hoi|xac nhan|duyet|cham|xu ly|cong bo)\b",
+            r"|\bemail xac nhan[^.;]{0,20}cua (?:gvhd|giang vien)\b"
+        ))
+        .unwrap()
+    });
+    static STUDENT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\bsinh vien (?:phai |can )?(?:nop|dang ky|dong)\b").unwrap());
+    let sentence = lead.rsplit([';', '!', '?']).next().unwrap();
+    let sentence = sentence.rsplit(". ").next().unwrap();
+    ACTS.find_iter(sentence).last().is_some_and(|m| {
+        // "gửi GVHD xác nhận" is the student sending it there.
+        let sent = ["gui ", "cho ", "den ", "tai "]
+            .iter()
+            .any(|w| sentence[..m.start()].ends_with(w));
+        !sent && !STUDENT.is_match(&sentence[m.end()..])
+    })
 }
 fn object(lead: &str) -> Option<usize> {
     static RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -183,8 +205,40 @@ pub(in crate::ui) fn deadlines(title: &str, body: &str, now: NaiveDateTime) -> V
                 .as_ref()
                 .map_or(m.start(), |r| r.get(0).unwrap().start());
             let lead = tail(&text[..start], 25);
-            // A period without a cue counts only when the student has something to do in it.
-            if dash && label.or_else(|| says(lead)) != Some(true) {
+            // Both ends written as dates or hours, and no word that closes the period.
+            let plain = range.as_ref().is_some_and(|r| {
+                let whole = r.get(0).unwrap().as_str();
+                dash || !(whole.starts_with("nay")
+                    || whole.starts_with("ra thong bao")
+                    || whole.contains("het")
+                    || whole[r.get(1).unwrap().end() - r.get(0).unwrap().start()..]
+                        .contains(|c: char| c.is_ascii_digit()))
+            });
+            // "Hạn đăng ký phỏng vấn: ..." names the student's own step, whatever else it mentions.
+            let named = cue.is_some_and(|c| {
+                let words = &before[c.start()..];
+                [
+                    "han chot",
+                    "han cuoi",
+                    "han nop",
+                    "han dang ky",
+                    "han thanh toan",
+                    "han ung tuyen",
+                    "nop truoc",
+                    "thoi gian nop",
+                    "thoi gian dang ky",
+                ]
+                .iter()
+                .any(|name| words.starts_with(name))
+            });
+            let verdict = label.or_else(|| says(lead)).filter(|todo| *todo || !named);
+            // "Thời gian: từ A đến B" says when something runs; "hạn" or an action makes it due.
+            static DUE: LazyLock<Regex> =
+                LazyLock::new(|| Regex::new(r"\bhan\b|\bcham nhat\b").unwrap());
+            if verdict == Some(false)
+                || plain && verdict != Some(true) && (dash || !DUE.is_match(lead))
+                || for_staff(&text[..start])
+            {
                 continue;
             }
             let context = match cue {
@@ -474,4 +528,41 @@ fn closing_periods_and_hand_in_times_are_deadlines() {
         read("Hạn nộp đơn: 25/11/2026. Nhắc lại: hạn nộp đơn 25/11/2026.").len(),
         1
     );
+}
+
+#[test]
+fn teaching_events_results_cover_and_staff_dates_are_not_deadlines() {
+    let now = exams::typed("14:00 15/08/2026").unwrap();
+    let read = |body: &str| {
+        deadlines("", body, now)
+            .into_iter()
+            .map(|h| h.date)
+            .collect::<Vec<_>>()
+    };
+    for body in [
+        "Thời gian học: Bắt đầu từ ngày 14/09/2026, kết thúc 03/01/2027.",
+        "Thời gian thi giữa kỳ: từ 13/10/2026 đến 18/10/2026",
+        "Thời gian: từ 30/09/2026 đến 03/10/2026",
+        "Lịch trực cố vấn học tập kể từ ngày 18/09/2026 đến 05/10/2026.",
+        "Dự kiến tổ chức từ ngày 17/12/2026 đến ngày 20/12/2026",
+        "Chương trình phỏng vấn trực tiếp từ ngày 17/12/2026 đến ngày 21/12/2026",
+        "Thời hạn sử dụng BHYT từ 01/01/2027 đến 31/12/2027.",
+        "Kính nhờ Thầy/Cô xem xét và phản hồi trong thời gian từ ngày 28/12/2026 đến hết ngày 29/12/2026.",
+        "GVHD phản hồi email xác nhận báo cáo của sinh viên gửi: 28/12 - 29/12/2026",
+        "Cần có email xác nhận đồng ý của GVHD trước 17g00 ngày 26/9/2026.",
+        "Khoa sẽ công bố danh sách chậm nhất ngày 26/9/2026.",
+    ] {
+        assert!(read(body).is_empty(), "{body}: {:?}", read(body));
+    }
+    // The student's own step stays, beside any of those.
+    for body in [
+        "Thời gian học: 13 tuần. Hạn đăng ký: 26/09/2026.",
+        "Hạn đăng ký phỏng vấn: 26/09/2026",
+        "Đăng ký dự thi: từ ngày 15/09/2026 đến hết ngày 26/09/2026",
+        "Sinh viên gửi GVHD xác nhận trước ngày 26/9/2026",
+        "Thời hạn sử dụng BHYT: sinh viên đóng BHYT từ ngày 11/09/2026 đến ngày 26/09/2026.",
+        "Kính nhờ GVHD phản hồi. Sinh viên nộp trước ngày 26/9/2026.",
+    ] {
+        assert_eq!(read(body), ["26/09/2026"], "{body}");
+    }
 }
