@@ -94,70 +94,6 @@ pub fn ask_follow_up(text: String, now: String, facts: Vec<StudyFact>) -> Vec<u3
         .filter_map(|i| u32::try_from(i).ok())
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn colloquial_query_keeps_source_indices_and_dates() {
-        let q = "Mai có phải vác xác lên trường không?";
-        let today = "2026-12-21";
-        let facts = || {
-            [
-                ("Toán", "2026-12-23", "13:00"),
-                ("Cơ sở dữ liệu E207", "2026-12-22", "13:00"),
-                ("Toán", "2026-12-22", "08:00"),
-            ]
-            .into_iter()
-            .map(|(text, date, time)| StudyFact {
-                kind: "lesson".into(),
-                text: text.into(),
-                date: date.into(),
-                time: time.into(),
-            })
-            .collect()
-        };
-        assert_eq!(query_kind(q.into()), "lessons");
-        assert_eq!(ask_lumus(q.into(), today.into(), facts()), vec![2, 1]);
-        assert!(ask_lumus("Mai ngày 25/12/2026 học gì?".into(), today.into(), facts()).is_empty());
-        assert!(ask_lumus(q.into(), today.into(), vec![]).is_empty());
-    }
-
-    #[test]
-    fn nearest_follow_up_uses_local_time_and_keeps_ties() {
-        let rows = || {
-            ["14:00", "17:00", "12:00", "14:00"]
-                .map(|time| StudyFact {
-                    kind: "open".into(),
-                    text: "Bài tập".into(),
-                    date: "2026-12-21".into(),
-                    time: time.into(),
-                })
-                .into_iter()
-                .collect()
-        };
-        assert_eq!(
-            ask_follow_up(
-                "Cái nào gần nhất?".into(),
-                "2026-12-21T13:30".into(),
-                rows()
-            ),
-            vec![0, 3]
-        );
-        assert!(ask_follow_up("Cái nào gần nhất?".into(), "invalid".into(), rows()).is_empty());
-    }
-
-    #[test]
-    fn unknown_reference_is_not_today() {
-        assert!(
-            analyze_text("Mai học bù".into(), String::new())
-                .iter()
-                .all(|r| r.date.is_empty())
-        );
-        assert!(ask_lumus("mai thi gì".into(), "invalid".into(), vec![]).is_empty());
-    }
-}
-
 #[uniffi::export]
 pub fn dismiss_insight(key: String) -> bool {
     crate::decisions::dismiss(&key)
@@ -529,4 +465,67 @@ pub fn chat_source_label(kind: String) -> String {
 #[uniffi::export]
 pub fn chat_freshness(kind: String, age_minutes: i64) -> Option<String> {
     intelligence::dialogue::freshness(&kind, Some(age_minutes)).map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn colloquial_query_keeps_source_indices_and_dates() {
+        let q = "Mai có phải vác xác lên trường không?";
+        let today = "2026-12-21";
+        let facts = || {
+            [
+                ("Toán", "2026-12-23", "13:00"),
+                ("Cơ sở dữ liệu E207", "2026-12-22", "13:00"),
+                ("Toán", "2026-12-22", "08:00"),
+            ]
+            .into_iter()
+            .map(|(text, date, time)| StudyFact {
+                kind: "lesson".into(),
+                text: text.into(),
+                date: date.into(),
+                time: time.into(),
+            })
+            .collect()
+        };
+        assert_eq!(query_kind(q.into()), "lessons");
+        assert_eq!(ask_lumus(q.into(), today.into(), facts()), vec![2, 1]);
+        assert!(ask_lumus("Mai ngày 25/12/2026 học gì?".into(), today.into(), facts()).is_empty());
+        assert!(ask_lumus(q.into(), today.into(), vec![]).is_empty());
+    }
+
+    #[test]
+    fn nearest_follow_up_uses_local_time_and_keeps_ties() {
+        let rows = || {
+            ["14:00", "17:00", "12:00", "14:00"]
+                .map(|time| StudyFact {
+                    kind: "open".into(),
+                    text: "Bài tập".into(),
+                    date: "2026-12-21".into(),
+                    time: time.into(),
+                })
+                .into_iter()
+                .collect()
+        };
+        assert_eq!(
+            ask_follow_up(
+                "Cái nào gần nhất?".into(),
+                "2026-12-21T13:30".into(),
+                rows()
+            ),
+            vec![0, 3]
+        );
+        assert!(ask_follow_up("Cái nào gần nhất?".into(), "invalid".into(), rows()).is_empty());
+    }
+
+    #[test]
+    fn unknown_reference_is_not_today() {
+        assert!(
+            analyze_text("Mai học bù".into(), String::new())
+                .iter()
+                .all(|r| r.date.is_empty())
+        );
+        assert!(ask_lumus("mai thi gì".into(), "invalid".into(), vec![]).is_empty());
+    }
 }

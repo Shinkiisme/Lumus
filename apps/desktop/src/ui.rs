@@ -3290,7 +3290,7 @@ impl App {
                     .map(|(value, url)| {
                         let span = widget::span(value);
                         match url {
-                            Some(link) => span.color(p.blue).underline(true).link(link),
+                            Some(link) => span.color(p.blue).font(BOLD).link(link),
                             None => span.color(p.ink),
                         }
                     })

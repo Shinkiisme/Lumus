@@ -15,95 +15,6 @@ pub struct Request {
     pub reply: Sender<Value>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn gated_tools() {
-        let mut p = Permissions {
-            prepare: true,
-            ..Default::default()
-        };
-        assert!(!p.allows("prepare_submission"));
-        p.enabled = true;
-        assert!(p.allows("prepare_submission"));
-        assert!(!p.allows("get_assignment"));
-        assert!(!p.allows("submit"));
-        assert!(!p.allows("propose_schedule_change"));
-        p.schedule = true;
-        assert!(p.allows("list_schedule_notices") && p.allows("propose_schedule_change"));
-        // Settings saved before the schedule permission existed still load.
-        let old: Permissions =
-            serde_json::from_str(r#"{"enabled":true,"list":true,"details":false,"prepare":false}"#)
-                .unwrap();
-        assert!(!old.schedule);
-    }
-    #[test]
-    fn filter_links_and_bind_assignment_ids() {
-        assert_eq!(
-            clean("Đề https://example.invalid/?token=private"),
-            "Đề [liên kết đã ẩn]"
-        );
-        let [a, b, _] = crate::SITES;
-        assert_ne!(assignment_id(a, 1, 5), assignment_id(a, 2, 5));
-        assert_ne!(assignment_id(a, 1, 5), assignment_id(b, 1, 5));
-    }
-    #[test]
-    fn expired_or_cancelled_cannot_be_reused() {
-        let t = Ticket {
-            generation: epoch(),
-            site: crate::SITES[0],
-            account: 1,
-            session: "client".into(),
-            id: "request".into(),
-            expires: Instant::now(),
-            state: Arc::new(Mutex::new("pending".into())),
-            always_valid: false,
-        };
-        assert!(!t.valid());
-        assert_eq!(t.result()["status"], "expired");
-        t.finish("submitted");
-        assert_eq!(t.result()["status"], "expired");
-    }
-    #[test]
-    fn proposal_only_opens_review_and_returns_a_ticket() {
-        let mut server = Server::default();
-        let input = proposal(json!({"id":"a","text":"Đọc thử","files":["Lab.pdf"]})).unwrap();
-        let mut incoming = None;
-        let reply = server
-            .prepare(
-                (crate::SITES[0], 4),
-                10,
-                &input,
-                "client",
-                epoch(),
-                &mut |r| {
-                    incoming = Some(r);
-                    true
-                },
-            )
-            .unwrap();
-        assert_eq!(reply["status"], "pending");
-        let request = incoming.unwrap();
-        assert_eq!(request.files, ["Lab.pdf"]);
-        assert_eq!(request.text, "Đọc thử");
-        assert_eq!(request.ticket.account, 10);
-        assert!(reply.get("text").is_none());
-        request.ticket.finish("cancelled");
-        assert_eq!(server.last.unwrap().result()["status"], "cancelled");
-    }
-    #[test]
-    fn reject_path_and_auto_approval() {
-        for args in [
-            json!({"id":"a","files":["../b"]}),
-            json!({"id":"a","files":["C:\\a"]}),
-            json!({"id":"a","confirmed":true}),
-        ] {
-            assert!(proposal(args).is_err());
-        }
-    }
-}
-
 static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 fn epoch() -> u64 {
     EPOCH.load(std::sync::atomic::Ordering::SeqCst)
@@ -555,4 +466,93 @@ pub fn listen(mut send: impl FnMut(Incoming) -> bool) {
             .unwrap_or_else(|error| json!({"error":error}));
         let _ = req.reply.send(value);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn gated_tools() {
+        let mut p = Permissions {
+            prepare: true,
+            ..Default::default()
+        };
+        assert!(!p.allows("prepare_submission"));
+        p.enabled = true;
+        assert!(p.allows("prepare_submission"));
+        assert!(!p.allows("get_assignment"));
+        assert!(!p.allows("submit"));
+        assert!(!p.allows("propose_schedule_change"));
+        p.schedule = true;
+        assert!(p.allows("list_schedule_notices") && p.allows("propose_schedule_change"));
+        // Settings saved before the schedule permission existed still load.
+        let old: Permissions =
+            serde_json::from_str(r#"{"enabled":true,"list":true,"details":false,"prepare":false}"#)
+                .unwrap();
+        assert!(!old.schedule);
+    }
+    #[test]
+    fn filter_links_and_bind_assignment_ids() {
+        assert_eq!(
+            clean("Đề https://example.invalid/?token=private"),
+            "Đề [liên kết đã ẩn]"
+        );
+        let [a, b, _] = crate::SITES;
+        assert_ne!(assignment_id(a, 1, 5), assignment_id(a, 2, 5));
+        assert_ne!(assignment_id(a, 1, 5), assignment_id(b, 1, 5));
+    }
+    #[test]
+    fn expired_or_cancelled_cannot_be_reused() {
+        let t = Ticket {
+            generation: epoch(),
+            site: crate::SITES[0],
+            account: 1,
+            session: "client".into(),
+            id: "request".into(),
+            expires: Instant::now(),
+            state: Arc::new(Mutex::new("pending".into())),
+            always_valid: false,
+        };
+        assert!(!t.valid());
+        assert_eq!(t.result()["status"], "expired");
+        t.finish("submitted");
+        assert_eq!(t.result()["status"], "expired");
+    }
+    #[test]
+    fn proposal_only_opens_review_and_returns_a_ticket() {
+        let mut server = Server::default();
+        let input = proposal(json!({"id":"a","text":"Đọc thử","files":["Lab.pdf"]})).unwrap();
+        let mut incoming = None;
+        let reply = server
+            .prepare(
+                (crate::SITES[0], 4),
+                10,
+                &input,
+                "client",
+                epoch(),
+                &mut |r| {
+                    incoming = Some(r);
+                    true
+                },
+            )
+            .unwrap();
+        assert_eq!(reply["status"], "pending");
+        let request = incoming.unwrap();
+        assert_eq!(request.files, ["Lab.pdf"]);
+        assert_eq!(request.text, "Đọc thử");
+        assert_eq!(request.ticket.account, 10);
+        assert!(reply.get("text").is_none());
+        request.ticket.finish("cancelled");
+        assert_eq!(server.last.unwrap().result()["status"], "cancelled");
+    }
+    #[test]
+    fn reject_path_and_auto_approval() {
+        for args in [
+            json!({"id":"a","files":["../b"]}),
+            json!({"id":"a","files":["C:\\a"]}),
+            json!({"id":"a","confirmed":true}),
+        ] {
+            assert!(proposal(args).is_err());
+        }
+    }
 }

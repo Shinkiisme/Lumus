@@ -1,417 +1,4 @@
 use super::*;
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn empty_selection_blocks_google_requests() {
-        let mut state = State::default();
-        assert!(
-            !state.kinds.lessons
-                && !state.kinds.exams
-                && !state.kinds.deadlines
-                && !state.kinds.personal
-        );
-        assert_eq!(run(&mut state, "", &[], "sync"), Err(NO_SELECTION));
-    }
-    #[test]
-    fn upgrades() {
-        let s:State=serde_json::from_value(json!({"calendar":"old","subject_colors":{"A":2},"pushed":"","at":12,"tried":1,"events":4})).unwrap();
-        assert_eq!(s.calendar, "old");
-        assert_eq!(s.subject_colors["A"], 2);
-        assert_eq!(s.at, 12);
-        assert_eq!(s.kinds, SyncKinds::default());
-        assert!(s.book.account.is_empty());
-    }
-    #[test]
-    fn different_accounts() {
-        let mut b = Book {
-            account: "1".into(),
-            ..Default::default()
-        };
-        assert!(b.identify("2").is_err());
-        let row = |mark: &str, task| RowData {
-            mark: mark.into(),
-            task,
-            ..Default::default()
-        };
-        let mut b2 = Book::default();
-        for (id, r) in [
-            ("a", row("m", None)),
-            ("b", row("", None)),
-            ("c", row("m", None)),
-            ("d", row("m", Some(1))),
-        ] {
-            b2.base.insert(id.into(), r);
-        }
-        let remote = b2.base.clone();
-        let stale = b2.stale(&remote, |id| id == "c");
-        assert_eq!(stale.len(), 1);
-        assert!(stale[0].deleted);
-        b2.ignored.insert("a".into(), String::new());
-        assert_eq!(b2.stale(&remote, |_| false).len(), 1);
-        assert!(b.identify("").is_err());
-        let mut switched = Book {
-            account: "1".into(),
-            detached: true,
-            ..Default::default()
-        };
-        assert!(switched.identify("2").is_ok());
-        assert_eq!(switched.account, "2");
-        assert!(!switched.detached);
-    }
-    #[test]
-    fn upgrade_keeps_only_linked_calendar() {
-        let mut old = json!(State::default());
-        old["calendar"] = json!("one");
-        old["book"] = json!({"extra":true,"selected":["two"],"calendars":{"one":"Lumus","two":"Lumus"},
-            "rows":[{"calendar":"one","id":"same"},{"calendar":"two","id":"same"}]});
-        let mut s = decode(&serde_json::to_vec(&old).unwrap()).unwrap();
-        assert_eq!(s.book.rows.len(), 1);
-        assert_eq!(s.book.rows[0].calendar, "one");
-        assert!(!s.book.calendars.contains_key("two"));
-        assert!(edit(&mut s, r#"event:{"calendar":"two","id":"same"}"#).is_err());
-        assert!(s.book.pending.is_empty());
-        assert_eq!(options(&s).len(), 1);
-    }
-    #[test]
-    fn offline_create_reuses_id_after_restart() {
-        let mut s = State {
-            calendar: "a".into(),
-            ..Default::default()
-        };
-        let now = Local::now().date_naive();
-        let v = json!({"title":"Test","start":now,"end":now.succ_opt().unwrap()});
-        edit(&mut s, &format!("event:{v}")).unwrap();
-        let restored: State = serde_json::from_value(json!(&s)).unwrap();
-        let e = restored.book.pending.values().next().unwrap();
-        let mut response = e.body().unwrap();
-        response["etag"] = json!("accepted");
-        let received = parse(&response, "a").unwrap();
-        assert_eq!(received.id, e.id);
-        assert!(e.same(&received));
-    }
-    #[test]
-    fn recurring_instance_keeps_its_own_id_and_version() {
-        let e=parse(&json!({"id":"instance","recurringEventId":"series","etag":"v2","summary":"Shift","extendedProperties":{"private":{"courseflow":"legacy"}},"start":{"dateTime":"2025-01-01T01:00:00+07:00"},"end":{"dateTime":"2025-01-01T02:00:00+07:00"}}),"c").unwrap();
-        assert_eq!(e.mark, "legacy");
-        assert_ne!(e.id, e.series);
-        assert_eq!(
-            e.start.parse::<NaiveDateTime>().unwrap() + Span::hours(1),
-            e.end.parse::<NaiveDateTime>().unwrap()
-        );
-        let mut s = State::default();
-        s.book.pending.insert(
-            e.id.clone(),
-            RowData {
-                etag: "v1".into(),
-                ..e.clone()
-            },
-        );
-        s.book.conflicts.insert(e.id.clone(), e);
-        edit(&mut s, "local:instance").unwrap();
-        assert_eq!(s.book.pending["instance"].etag, "v2");
-    }
-    #[test]
-    fn leap_day() {
-        let e = parse(
-            &json!({"id":"a","etag":"x","start":{"date":"2024-02-29"},"end":{"date":"2024-03-02"}}),
-            "a",
-        )
-        .unwrap();
-        assert_eq!(e.days_from("2024-02-29".parse().unwrap()).len(), 2);
-    }
-    #[test]
-    fn toggling_sync_kinds_persists_and_invalidates_digest() {
-        let mut s = State {
-            pushed: "abc".into(),
-            ..Default::default()
-        };
-        assert_eq!(s.kinds, SyncKinds::default());
-        for (key, check) in [
-            (
-                "lessons",
-                &(|k: SyncKinds| k.lessons) as &dyn Fn(SyncKinds) -> bool,
-            ),
-            ("exams", &|k: SyncKinds| k.exams),
-            ("deadlines", &|k: SyncKinds| k.deadlines),
-            ("personal", &|k: SyncKinds| k.personal),
-        ] {
-            s.pushed = "abc".into();
-            assert!(edit(&mut s, &format!("kind:{key}")).unwrap());
-            assert!(check(s.kinds));
-            assert!(s.pushed.is_empty());
-        }
-        assert!(edit(&mut s, "kind:unknown").is_err());
-        let encoded = serde_json::to_vec(&s).unwrap();
-        let decoded: State = serde_json::from_slice(&encoded).unwrap();
-        assert_eq!(decoded.kinds, s.kinds);
-    }
-    #[test]
-    fn legacy_courseflow_and_lumus_calendars_are_detected() {
-        let cal = |role: &str, primary: bool, desc: &str| json!({"id": "c1", "accessRole": role, "primary": primary, "description": desc});
-        assert!(is_lumus_calendar(&cal("owner", false, DESCRIPTION)));
-        assert!(is_lumus_calendar(&cal(
-            "owner",
-            false,
-            "CourseFlow / Calendar v2"
-        )));
-        assert!(is_lumus_calendar(&cal(
-            "owner",
-            false,
-            "Lịch học, lịch thi và hạn nộp do Lumus tự cập nhật. Sửa ở đây sẽ bị ghi đè."
-        )));
-        assert!(is_lumus_calendar(&cal(
-            "owner",
-            false,
-            "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật. Sửa ở đây sẽ bị ghi đè."
-        )));
-        assert!(!is_lumus_calendar(&cal("owner", true, DESCRIPTION)));
-        assert!(!is_lumus_calendar(&cal("reader", false, DESCRIPTION)));
-        assert!(!is_lumus_calendar(&cal("owner", false, "Personal")));
-    }
-    #[test]
-    fn options_reuse_existing_targets_and_offer_dedup() {
-        let mut s = State::default();
-        assert_eq!(
-            options(&s),
-            vec![("Tạo lịch Lumus và đồng bộ".into(), "create".into())]
-        );
-
-        s.book.targets = vec!["a".into(), "b".into()];
-        s.book.calendars.insert("a".into(), "Lumus".into());
-        s.book.calendars.insert("b".into(), "CourseFlow".into());
-        let opts = options(&s);
-        assert_eq!(
-            opts,
-            vec![
-                ("Dùng và ghi đè Lumus".into(), "target:a".into()),
-                ("Dùng và ghi đè CourseFlow".into(), "target:b".into()),
-            ]
-        );
-        assert!(!opts.iter().any(|(_, cmd)| cmd == "create"));
-
-        s.calendar = "a".into();
-        let linked = options(&s);
-        assert_eq!(
-            linked,
-            vec![
-                ("Đồng bộ ngay với Lumus".into(), "sync".into()),
-                ("Xoá 1 lịch cũ trùng".into(), "dedup".into()),
-            ]
-        );
-    }
-    #[test]
-    fn reconcile_overwrite_helpers_update_managed_and_protect_manual_events() {
-        let row = |id: &str, etag: &str, mark: &str, task: Option<u64>, deleted: bool| RowData {
-            id: id.into(),
-            etag: etag.into(),
-            mark: mark.into(),
-            task,
-            deleted,
-            ..Default::default()
-        };
-        let managed = row("m1", "e-remote", "old-hash", None, false);
-        let manual = row("u1", "e-manual", "", None, false);
-        let task = row("t1", "e-task", "hash", Some(7), false);
-        let deleted = row("d1", "e-del", "hash", None, true);
-        let base = row("b1", "e-base", "hash", None, false);
-
-        assert_eq!(overwrite_etag(Some(&base), Some(&managed), false), "e-base");
-        assert_eq!(overwrite_etag(None, Some(&managed), false), "e-remote");
-        assert_eq!(overwrite_etag(None, Some(&manual), false), "");
-        assert_eq!(overwrite_etag(None, Some(&task), true), "");
-        assert_eq!(overwrite_etag(None, Some(&deleted), false), "");
-
-        let mut book = Book::default();
-        book.ignored.insert("ign".into(), "old".into());
-        let ignored = row("ign", "e-ign", "old", None, false);
-        let keep = row("keep", "e-keep", "hash", None, false);
-        let mut remote = BTreeMap::new();
-        for r in [managed.clone(), manual, task, deleted, ignored, keep] {
-            remote.insert(r.id.clone(), r);
-        }
-        let active = std::collections::HashSet::from(["keep"]);
-        // None of these are in this device's base, so none may be deleted.
-        let gone = removals(&book, &remote, &[], &active);
-        assert!(gone.is_empty(), "{gone:?}");
-    }
-    #[test]
-    fn a_device_deletes_only_what_it_synced_and_can_still_see() {
-        let at = NaiveDateTime::parse_from_str("2026-12-21 07:30", "%Y-%m-%d %H:%M").unwrap();
-        let event = |key: &str, title: &str, retired: bool| {
-            let mut e = Event::new(key, title.into(), 9, at, at + Span::hours(1));
-            e.retired = retired;
-            e
-        };
-        let written = [
-            event("l", "Hệ điều hành", false),
-            event("x", "Thi Hệ điều hành", false),
-            event("d", "Hạn nộp: Lab 1", false),
-        ];
-        let remote: BTreeMap<String, RowData> = written
-            .iter()
-            .map(|e| {
-                let mut body = e.body();
-                body["etag"] = json!("v");
-                (e.id.clone(), parse(&body, "c").unwrap())
-            })
-            .collect();
-        let synced = Book {
-            base: remote.clone(),
-            ..Default::default()
-        };
-        let gone = |book: &Book, events: &[Event]| {
-            let active = events
-                .iter()
-                .filter(|e| !e.retired)
-                .map(|e| e.id.as_str())
-                .collect();
-            let mut titles: Vec<_> = removals(book, &remote, events, &active)
-                .into_iter()
-                .map(|r| r.title)
-                .collect();
-            titles.sort();
-            titles
-        };
-        // Another device's events: no timetable here, or the kinds are switched off.
-        let off = [
-            event("l", "Hệ điều hành", true),
-            event("x", "Thi Hệ điều hành", true),
-            event("d", "Hạn nộp: Lab 1", true),
-        ];
-        assert!(gone(&Book::default(), &[]).is_empty());
-        assert!(gone(&Book::default(), &off).is_empty());
-        // Adopted events survive a source that is now empty.
-        assert!(gone(&synced, &[]).is_empty());
-        // Cancelled, submitted or switched off where it was synced.
-        assert_eq!(gone(&synced, &off).len(), 3);
-        // A lesson that moved leaves its old slot; the empty exam and deadline sources keep theirs.
-        assert_eq!(
-            gone(&synced, &[event("l2", "Hệ điều hành", false)]),
-            ["Hệ điều hành"]
-        );
-    }
-    #[test]
-    fn apply_discovered_calendars_preserves_kinds_and_recovers_deleted_calendar() {
-        let mut s = State {
-            calendar: "gone".into(),
-            pushed: "digest".into(),
-            at: 99,
-            kinds: SyncKinds {
-                lessons: false,
-                exams: true,
-                deadlines: false,
-                personal: true,
-            },
-            ..Default::default()
-        };
-        s.book.base.insert("x".into(), RowData::default());
-        s.book.rows.push(RowData::default());
-        s.book.conflicts.insert("c".into(), RowData::default());
-        let list = vec![
-            json!({"id": "cf1", "accessRole": "owner", "primary": false, "summary": "CourseFlow", "description": "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật."}),
-            json!({"id": "lu1", "accessRole": "owner", "primary": false, "summary": "Lumus", "description": DESCRIPTION}),
-            json!({"id": "pri", "accessRole": "owner", "primary": true, "summary": "Main", "description": DESCRIPTION}),
-        ];
-        let candidates = apply_discovered_calendars(&mut s, &list);
-        assert_eq!(
-            candidates,
-            vec![
-                ("lu1".into(), DESCRIPTION.into()),
-                (
-                    "cf1".into(),
-                    "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật.".into()
-                ),
-            ]
-        );
-        assert_eq!(s.book.targets, vec!["lu1", "cf1"]);
-        assert!(s.calendar.is_empty());
-        assert!(s.pushed.is_empty());
-        assert_eq!(s.at, 0);
-        assert!(s.book.base.is_empty() && s.book.rows.is_empty() && s.book.conflicts.is_empty());
-        assert!(!s.kinds.lessons && s.kinds.exams && !s.kinds.deadlines && s.kinds.personal);
-    }
-    #[test]
-    fn kinds_toggle_before_connect_keeps_disconnected() {
-        let mut s = State::default();
-        assert!(s.book.account.is_empty());
-        assert!(edit(&mut s, "kind:lessons").unwrap());
-        assert!(s.kinds.lessons);
-        assert!(edit(&mut s, "kind:lessons").unwrap());
-        assert_eq!(s.kinds, SyncKinds::default());
-        assert!(s.book.account.is_empty());
-        assert!(s.calendar.is_empty());
-        assert_eq!(s.at, 0);
-    }
-    #[test]
-    fn manual_lesson_overlap_skips_matching_manual_event_only() {
-        let at = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").unwrap();
-        let mut lesson = Event::new(
-            "lesson|HDH",
-            "Hệ điều hành - CQ2024/21".into(),
-            9,
-            at("2026-12-21T07:30:00"),
-            at("2026-12-21T10:50:00"),
-        );
-        lesson.lesson = true;
-        let manual = |id: &str, title: &str, start: &str, end: &str, mark: &str| RowData {
-            id: id.into(),
-            title: title.into(),
-            start: start.into(),
-            end: end.into(),
-            mark: mark.into(),
-            ..Default::default()
-        };
-        let mut remote = BTreeMap::new();
-        remote.insert(
-            "other".into(),
-            manual(
-                "other",
-                "Họp nhóm",
-                "2026-12-21T08:00:00",
-                "2026-12-21T09:00:00",
-                "",
-            ),
-        );
-        remote.insert(
-            "allday".into(),
-            manual("allday", "Hệ điều hành", "2026-12-21", "2026-12-22", ""),
-        );
-        remote.insert(
-            "tagged".into(),
-            manual(
-                "tagged",
-                "Hệ điều hành",
-                "2026-12-21T07:30:00",
-                "2026-12-21T10:50:00",
-                "lumus-hash",
-            ),
-        );
-        remote.insert(
-            "disjoint".into(),
-            manual(
-                "disjoint",
-                "Hệ điều hành",
-                "2026-12-21T13:30:00",
-                "2026-12-21T16:00:00",
-                "",
-            ),
-        );
-        assert!(!manual_lesson_overlap(&remote, &lesson));
-        remote.insert(
-            "user_class".into(),
-            manual(
-                "user_class",
-                "Thực hành Hệ điều hành",
-                "2026-12-21T08:00:00",
-                "2026-12-21T10:00:00",
-                "",
-            ),
-        );
-        assert!(manual_lesson_overlap(&remote, &lesson));
-    }
-}
-
 use remote::{Remote, enc};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1315,4 +902,417 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         }
     }
     failed.map_or(Ok(()), Err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn empty_selection_blocks_google_requests() {
+        let mut state = State::default();
+        assert!(
+            !state.kinds.lessons
+                && !state.kinds.exams
+                && !state.kinds.deadlines
+                && !state.kinds.personal
+        );
+        assert_eq!(run(&mut state, "", &[], "sync"), Err(NO_SELECTION));
+    }
+    #[test]
+    fn upgrades() {
+        let s:State=serde_json::from_value(json!({"calendar":"old","subject_colors":{"A":2},"pushed":"","at":12,"tried":1,"events":4})).unwrap();
+        assert_eq!(s.calendar, "old");
+        assert_eq!(s.subject_colors["A"], 2);
+        assert_eq!(s.at, 12);
+        assert_eq!(s.kinds, SyncKinds::default());
+        assert!(s.book.account.is_empty());
+    }
+    #[test]
+    fn different_accounts() {
+        let mut b = Book {
+            account: "1".into(),
+            ..Default::default()
+        };
+        assert!(b.identify("2").is_err());
+        let row = |mark: &str, task| RowData {
+            mark: mark.into(),
+            task,
+            ..Default::default()
+        };
+        let mut b2 = Book::default();
+        for (id, r) in [
+            ("a", row("m", None)),
+            ("b", row("", None)),
+            ("c", row("m", None)),
+            ("d", row("m", Some(1))),
+        ] {
+            b2.base.insert(id.into(), r);
+        }
+        let remote = b2.base.clone();
+        let stale = b2.stale(&remote, |id| id == "c");
+        assert_eq!(stale.len(), 1);
+        assert!(stale[0].deleted);
+        b2.ignored.insert("a".into(), String::new());
+        assert_eq!(b2.stale(&remote, |_| false).len(), 1);
+        assert!(b.identify("").is_err());
+        let mut switched = Book {
+            account: "1".into(),
+            detached: true,
+            ..Default::default()
+        };
+        assert!(switched.identify("2").is_ok());
+        assert_eq!(switched.account, "2");
+        assert!(!switched.detached);
+    }
+    #[test]
+    fn upgrade_keeps_only_linked_calendar() {
+        let mut old = json!(State::default());
+        old["calendar"] = json!("one");
+        old["book"] = json!({"extra":true,"selected":["two"],"calendars":{"one":"Lumus","two":"Lumus"},
+            "rows":[{"calendar":"one","id":"same"},{"calendar":"two","id":"same"}]});
+        let mut s = decode(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(s.book.rows.len(), 1);
+        assert_eq!(s.book.rows[0].calendar, "one");
+        assert!(!s.book.calendars.contains_key("two"));
+        assert!(edit(&mut s, r#"event:{"calendar":"two","id":"same"}"#).is_err());
+        assert!(s.book.pending.is_empty());
+        assert_eq!(options(&s).len(), 1);
+    }
+    #[test]
+    fn offline_create_reuses_id_after_restart() {
+        let mut s = State {
+            calendar: "a".into(),
+            ..Default::default()
+        };
+        let now = Local::now().date_naive();
+        let v = json!({"title":"Test","start":now,"end":now.succ_opt().unwrap()});
+        edit(&mut s, &format!("event:{v}")).unwrap();
+        let restored: State = serde_json::from_value(json!(&s)).unwrap();
+        let e = restored.book.pending.values().next().unwrap();
+        let mut response = e.body().unwrap();
+        response["etag"] = json!("accepted");
+        let received = parse(&response, "a").unwrap();
+        assert_eq!(received.id, e.id);
+        assert!(e.same(&received));
+    }
+    #[test]
+    fn recurring_instance_keeps_its_own_id_and_version() {
+        let e=parse(&json!({"id":"instance","recurringEventId":"series","etag":"v2","summary":"Shift","extendedProperties":{"private":{"courseflow":"legacy"}},"start":{"dateTime":"2025-01-01T01:00:00+07:00"},"end":{"dateTime":"2025-01-01T02:00:00+07:00"}}),"c").unwrap();
+        assert_eq!(e.mark, "legacy");
+        assert_ne!(e.id, e.series);
+        assert_eq!(
+            e.start.parse::<NaiveDateTime>().unwrap() + Span::hours(1),
+            e.end.parse::<NaiveDateTime>().unwrap()
+        );
+        let mut s = State::default();
+        s.book.pending.insert(
+            e.id.clone(),
+            RowData {
+                etag: "v1".into(),
+                ..e.clone()
+            },
+        );
+        s.book.conflicts.insert(e.id.clone(), e);
+        edit(&mut s, "local:instance").unwrap();
+        assert_eq!(s.book.pending["instance"].etag, "v2");
+    }
+    #[test]
+    fn leap_day() {
+        let e = parse(
+            &json!({"id":"a","etag":"x","start":{"date":"2024-02-29"},"end":{"date":"2024-03-02"}}),
+            "a",
+        )
+        .unwrap();
+        assert_eq!(e.days_from("2024-02-29".parse().unwrap()).len(), 2);
+    }
+    #[test]
+    fn toggling_sync_kinds_persists_and_invalidates_digest() {
+        let mut s = State {
+            pushed: "abc".into(),
+            ..Default::default()
+        };
+        assert_eq!(s.kinds, SyncKinds::default());
+        for (key, check) in [
+            (
+                "lessons",
+                &(|k: SyncKinds| k.lessons) as &dyn Fn(SyncKinds) -> bool,
+            ),
+            ("exams", &|k: SyncKinds| k.exams),
+            ("deadlines", &|k: SyncKinds| k.deadlines),
+            ("personal", &|k: SyncKinds| k.personal),
+        ] {
+            s.pushed = "abc".into();
+            assert!(edit(&mut s, &format!("kind:{key}")).unwrap());
+            assert!(check(s.kinds));
+            assert!(s.pushed.is_empty());
+        }
+        assert!(edit(&mut s, "kind:unknown").is_err());
+        let encoded = serde_json::to_vec(&s).unwrap();
+        let decoded: State = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(decoded.kinds, s.kinds);
+    }
+    #[test]
+    fn legacy_courseflow_and_lumus_calendars_are_detected() {
+        let cal = |role: &str, primary: bool, desc: &str| json!({"id": "c1", "accessRole": role, "primary": primary, "description": desc});
+        assert!(is_lumus_calendar(&cal("owner", false, DESCRIPTION)));
+        assert!(is_lumus_calendar(&cal(
+            "owner",
+            false,
+            "CourseFlow / Calendar v2"
+        )));
+        assert!(is_lumus_calendar(&cal(
+            "owner",
+            false,
+            "Lịch học, lịch thi và hạn nộp do Lumus tự cập nhật. Sửa ở đây sẽ bị ghi đè."
+        )));
+        assert!(is_lumus_calendar(&cal(
+            "owner",
+            false,
+            "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật. Sửa ở đây sẽ bị ghi đè."
+        )));
+        assert!(!is_lumus_calendar(&cal("owner", true, DESCRIPTION)));
+        assert!(!is_lumus_calendar(&cal("reader", false, DESCRIPTION)));
+        assert!(!is_lumus_calendar(&cal("owner", false, "Personal")));
+    }
+    #[test]
+    fn options_reuse_existing_targets_and_offer_dedup() {
+        let mut s = State::default();
+        assert_eq!(
+            options(&s),
+            vec![("Tạo lịch Lumus và đồng bộ".into(), "create".into())]
+        );
+
+        s.book.targets = vec!["a".into(), "b".into()];
+        s.book.calendars.insert("a".into(), "Lumus".into());
+        s.book.calendars.insert("b".into(), "CourseFlow".into());
+        let opts = options(&s);
+        assert_eq!(
+            opts,
+            vec![
+                ("Dùng và ghi đè Lumus".into(), "target:a".into()),
+                ("Dùng và ghi đè CourseFlow".into(), "target:b".into()),
+            ]
+        );
+        assert!(!opts.iter().any(|(_, cmd)| cmd == "create"));
+
+        s.calendar = "a".into();
+        let linked = options(&s);
+        assert_eq!(
+            linked,
+            vec![
+                ("Đồng bộ ngay với Lumus".into(), "sync".into()),
+                ("Xoá 1 lịch cũ trùng".into(), "dedup".into()),
+            ]
+        );
+    }
+    #[test]
+    fn reconcile_overwrite_helpers_update_managed_and_protect_manual_events() {
+        let row = |id: &str, etag: &str, mark: &str, task: Option<u64>, deleted: bool| RowData {
+            id: id.into(),
+            etag: etag.into(),
+            mark: mark.into(),
+            task,
+            deleted,
+            ..Default::default()
+        };
+        let managed = row("m1", "e-remote", "old-hash", None, false);
+        let manual = row("u1", "e-manual", "", None, false);
+        let task = row("t1", "e-task", "hash", Some(7), false);
+        let deleted = row("d1", "e-del", "hash", None, true);
+        let base = row("b1", "e-base", "hash", None, false);
+
+        assert_eq!(overwrite_etag(Some(&base), Some(&managed), false), "e-base");
+        assert_eq!(overwrite_etag(None, Some(&managed), false), "e-remote");
+        assert_eq!(overwrite_etag(None, Some(&manual), false), "");
+        assert_eq!(overwrite_etag(None, Some(&task), true), "");
+        assert_eq!(overwrite_etag(None, Some(&deleted), false), "");
+
+        let mut book = Book::default();
+        book.ignored.insert("ign".into(), "old".into());
+        let ignored = row("ign", "e-ign", "old", None, false);
+        let keep = row("keep", "e-keep", "hash", None, false);
+        let mut remote = BTreeMap::new();
+        for r in [managed.clone(), manual, task, deleted, ignored, keep] {
+            remote.insert(r.id.clone(), r);
+        }
+        let active = std::collections::HashSet::from(["keep"]);
+        // None of these are in this device's base, so none may be deleted.
+        let gone = removals(&book, &remote, &[], &active);
+        assert!(gone.is_empty(), "{gone:?}");
+    }
+    #[test]
+    fn a_device_deletes_only_what_it_synced_and_can_still_see() {
+        let at = NaiveDateTime::parse_from_str("2026-12-21 07:30", "%Y-%m-%d %H:%M").unwrap();
+        let event = |key: &str, title: &str, retired: bool| {
+            let mut e = Event::new(key, title.into(), 9, at, at + Span::hours(1));
+            e.retired = retired;
+            e
+        };
+        let written = [
+            event("l", "Hệ điều hành", false),
+            event("x", "Thi Hệ điều hành", false),
+            event("d", "Hạn nộp: Lab 1", false),
+        ];
+        let remote: BTreeMap<String, RowData> = written
+            .iter()
+            .map(|e| {
+                let mut body = e.body();
+                body["etag"] = json!("v");
+                (e.id.clone(), parse(&body, "c").unwrap())
+            })
+            .collect();
+        let synced = Book {
+            base: remote.clone(),
+            ..Default::default()
+        };
+        let gone = |book: &Book, events: &[Event]| {
+            let active = events
+                .iter()
+                .filter(|e| !e.retired)
+                .map(|e| e.id.as_str())
+                .collect();
+            let mut titles: Vec<_> = removals(book, &remote, events, &active)
+                .into_iter()
+                .map(|r| r.title)
+                .collect();
+            titles.sort();
+            titles
+        };
+        // Another device's events: no timetable here, or the kinds are switched off.
+        let off = [
+            event("l", "Hệ điều hành", true),
+            event("x", "Thi Hệ điều hành", true),
+            event("d", "Hạn nộp: Lab 1", true),
+        ];
+        assert!(gone(&Book::default(), &[]).is_empty());
+        assert!(gone(&Book::default(), &off).is_empty());
+        // Adopted events survive a source that is now empty.
+        assert!(gone(&synced, &[]).is_empty());
+        // Cancelled, submitted or switched off where it was synced.
+        assert_eq!(gone(&synced, &off).len(), 3);
+        // A lesson that moved leaves its old slot; the empty exam and deadline sources keep theirs.
+        assert_eq!(
+            gone(&synced, &[event("l2", "Hệ điều hành", false)]),
+            ["Hệ điều hành"]
+        );
+    }
+    #[test]
+    fn apply_discovered_calendars_preserves_kinds_and_recovers_deleted_calendar() {
+        let mut s = State {
+            calendar: "gone".into(),
+            pushed: "digest".into(),
+            at: 99,
+            kinds: SyncKinds {
+                lessons: false,
+                exams: true,
+                deadlines: false,
+                personal: true,
+            },
+            ..Default::default()
+        };
+        s.book.base.insert("x".into(), RowData::default());
+        s.book.rows.push(RowData::default());
+        s.book.conflicts.insert("c".into(), RowData::default());
+        let list = vec![
+            json!({"id": "cf1", "accessRole": "owner", "primary": false, "summary": "CourseFlow", "description": "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật."}),
+            json!({"id": "lu1", "accessRole": "owner", "primary": false, "summary": "Lumus", "description": DESCRIPTION}),
+            json!({"id": "pri", "accessRole": "owner", "primary": true, "summary": "Main", "description": DESCRIPTION}),
+        ];
+        let candidates = apply_discovered_calendars(&mut s, &list);
+        assert_eq!(
+            candidates,
+            vec![
+                ("lu1".into(), DESCRIPTION.into()),
+                (
+                    "cf1".into(),
+                    "Lịch học, lịch thi và hạn nộp do CourseFlow tự cập nhật.".into()
+                ),
+            ]
+        );
+        assert_eq!(s.book.targets, vec!["lu1", "cf1"]);
+        assert!(s.calendar.is_empty());
+        assert!(s.pushed.is_empty());
+        assert_eq!(s.at, 0);
+        assert!(s.book.base.is_empty() && s.book.rows.is_empty() && s.book.conflicts.is_empty());
+        assert!(!s.kinds.lessons && s.kinds.exams && !s.kinds.deadlines && s.kinds.personal);
+    }
+    #[test]
+    fn kinds_toggle_before_connect_keeps_disconnected() {
+        let mut s = State::default();
+        assert!(s.book.account.is_empty());
+        assert!(edit(&mut s, "kind:lessons").unwrap());
+        assert!(s.kinds.lessons);
+        assert!(edit(&mut s, "kind:lessons").unwrap());
+        assert_eq!(s.kinds, SyncKinds::default());
+        assert!(s.book.account.is_empty());
+        assert!(s.calendar.is_empty());
+        assert_eq!(s.at, 0);
+    }
+    #[test]
+    fn manual_lesson_overlap_skips_matching_manual_event_only() {
+        let at = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").unwrap();
+        let mut lesson = Event::new(
+            "lesson|HDH",
+            "Hệ điều hành - CQ2024/21".into(),
+            9,
+            at("2026-12-21T07:30:00"),
+            at("2026-12-21T10:50:00"),
+        );
+        lesson.lesson = true;
+        let manual = |id: &str, title: &str, start: &str, end: &str, mark: &str| RowData {
+            id: id.into(),
+            title: title.into(),
+            start: start.into(),
+            end: end.into(),
+            mark: mark.into(),
+            ..Default::default()
+        };
+        let mut remote = BTreeMap::new();
+        remote.insert(
+            "other".into(),
+            manual(
+                "other",
+                "Họp nhóm",
+                "2026-12-21T08:00:00",
+                "2026-12-21T09:00:00",
+                "",
+            ),
+        );
+        remote.insert(
+            "allday".into(),
+            manual("allday", "Hệ điều hành", "2026-12-21", "2026-12-22", ""),
+        );
+        remote.insert(
+            "tagged".into(),
+            manual(
+                "tagged",
+                "Hệ điều hành",
+                "2026-12-21T07:30:00",
+                "2026-12-21T10:50:00",
+                "lumus-hash",
+            ),
+        );
+        remote.insert(
+            "disjoint".into(),
+            manual(
+                "disjoint",
+                "Hệ điều hành",
+                "2026-12-21T13:30:00",
+                "2026-12-21T16:00:00",
+                "",
+            ),
+        );
+        assert!(!manual_lesson_overlap(&remote, &lesson));
+        remote.insert(
+            "user_class".into(),
+            manual(
+                "user_class",
+                "Thực hành Hệ điều hành",
+                "2026-12-21T08:00:00",
+                "2026-12-21T10:00:00",
+                "",
+            ),
+        );
+        assert!(manual_lesson_overlap(&remote, &lesson));
+    }
 }

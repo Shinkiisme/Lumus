@@ -6,7 +6,7 @@
 
 ![Hôm nay lúc 12 giờ 20. Còn 20 phút tới tiết Kỹ năng mềm ở E202, tối có hai bài cần nộp.](docs/today.png)
 
-*Dữ liệu mẫu. Ảnh và hướng dẫn mô tả mã nguồn trên nhánh này. Bản tải về có thể chưa có các thay đổi mới nhất.*
+*Ảnh chụp từ ứng dụng thật với dữ liệu mẫu.*
 
 ## Tải về
 
@@ -17,7 +17,7 @@
 | Linux x86_64 | [Flatpak](https://shinkiisme.github.io/Lumus/Lumus.flatpakref) hoặc [tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) |
 | Android 8.0 trở lên | [APK arm64](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.9.1/lumus-android-0.9.1-arm64-v8a.apk) cho đa số điện thoại, [bản x86_64](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.9.1) |
 
-Bản phát hành cho [máy tính](https://github.com/Shinkiisme/Lumus/releases/tag/v0.14.1) và [android-v0.9.1](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.9.1) có tệp `SHA256SUMS` để đối chiếu. Windows và macOS có thể cảnh báo về nhà phát hành. APK được cài trực tiếp ngoài Google Play. Nếu mã kiểm tra khác, đừng mở tệp.
+Bản phát hành cho [máy tính](https://github.com/Shinkiisme/Lumus/releases/latest) và [android-v0.9.1](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.9.1) có tệp `SHA256SUMS` để đối chiếu. Windows và macOS có thể cảnh báo về nhà phát hành. APK được cài trực tiếp ngoài Google Play. Nếu mã kiểm tra khác, đừng mở tệp.
 
 Xem [hướng dẫn cài trên máy tính](apps/desktop/README.md#cài-đặt) hoặc [cài trên Android](apps/android/README.md#cài-đặt) nếu máy hiện cảnh báo.
 

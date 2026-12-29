@@ -60,14 +60,16 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - Lời nhắc rơi vào giờ yên lặng được giữ lại và báo khi hết giờ yên lặng.
-            - Vẫn nhắc các hạn đã lưu khi không vào được Courses.
-            - Hỏi bạn chọn lớp khi sắp thi mà Lumus chưa biết lớp của bạn.
-            - Giữ lịch thi đã lưu khi trang của trường chỉ tải được một phần.
-            - Đọc đúng các hạn ghi "24h00", "17g00" hoặc "thứ Tư", và không áp dụng gia hạn của học kỳ hay khoá khác.
-            - Đồng bộ Google Calendar trên máy này không còn xoá sự kiện do máy khác tạo.
-            - Cảnh báo khi điện thoại đang chặn thông báo của Lumus, kèm nút mở cài đặt.
-            - Xoá dữ liệu trên máy giờ xoá cả danh sách bài đã đánh dấu xong và bản sao bài nộp.
+            - Giao diện mới, ít thứ phải chọn hơn: Hôm nay mở đầu bằng phòng, giờ học và bài sắp tới hạn. Mỗi môn có một màu nhạt riêng.
+            - Có Đóm, chú đom đóm trên vạch giờ. Chạm, giữ hoặc kéo để chơi. Tắt được trong Cài đặt → Giao diện.
+            - Báo khi môn học có tài liệu hoặc liên kết mới. Lần kiểm tra đầu tiên chỉ ghi nhận những gì đang có.
+            - Xem tài liệu và bài đăng của Google Classroom trong từng môn. Hai quyền đọc này là tuỳ chọn.
+            - Hạn đọc từ bài đăng chỉ là gợi ý, kèm đoạn trích. Lumus chỉ lưu khi bạn chọn Thêm hạn.
+            - Thay đổi lịch học chưa chắc chắn nằm ở mục Cần bạn xác nhận.
+            - Đọc đúng hơn khoảng thời gian, hạn đóng đăng ký và giờ nộp hồ sơ trong thông báo. Tin đăng lại chỉ hiện một lần.
+            - Báo chỗ Lumus hiểu sai ngay tại nơi nó hiện ra, với lý do chọn sẵn.
+            - Hoàn tác được khi lỡ xoá một thông báo.
+            - Hiển thị tốt hơn khi bạn đặt cỡ chữ lớn.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
