@@ -998,70 +998,50 @@ impl App {
     }
 
     pub(super) fn update_setting(&self, p: Colors) -> El<'static> {
-        let short = self.short_settings();
-        let row_pad = [self.settings_pad(), 14];
         let k = self.switch_progress(Change::UpdateAuto, self.update.on);
-        let auto = row![
-            icon("clock", 16, p.muted),
-            label("Tự kiểm tra bản mới", 14, p.ink),
-            gap(),
-            toggle(p, k)
-        ]
-        .spacing(8)
-        .align_y(Center);
-
-        let auto_btn = p
-            .settings_btn(auto, Msg::Update(Action::Toggle))
-            .on_press_maybe((!self.preview).then_some(Msg::Update(Action::Toggle)))
-            .padding(row_pad)
-            .width(Fill);
-        let auto_el = if self.preview {
-            p.tip(auto_btn, UNAVAILABLE)
-        } else {
-            auto_btn.into()
+        let height = self.setting_height();
+        // Sample data has nothing to update, so both lines are only there to be seen.
+        let press = |line, msg| {
+            if self.preview {
+                p.tip(line, UNAVAILABLE)
+            } else {
+                p.setting(line, msg)
+            }
         };
-        let check_el = if let Some(version) = self.update.version() {
+        let auto = press(
+            p.setting_line(
+                "clock",
+                "Tự kiểm tra bản mới",
+                (String::new(), p.muted),
+                Some(toggle(p, k)),
+                height,
+            ),
+            Msg::Update(Action::Toggle),
+        );
+        let check = if let Some(version) = self.update.version() {
             container(self.update_row(p, version))
-                .padding(row_pad)
-                .width(Fill)
+                .center_y(height)
+                .padding([0, 14])
                 .into()
         } else {
-            let (state, color) = match &self.update.manual {
-                Manual::Checking => ("Đang kiểm tra…".into(), p.muted),
-                Manual::Latest => (format!("Bạn đang dùng bản mới nhất ({CURRENT})"), p.muted),
-                Manual::Failed => ("Chưa kiểm tra được.".into(), p.danger),
-                _ => (String::new(), p.muted),
-            };
-            let enabled = !self.preview && self.update.manual != Manual::Checking;
             let failed = self.update.manual == Manual::Failed;
-            let check = p
-                .settings_btn(
-                    row![
-                        icon("refresh", 16, p.muted),
-                        label(
-                            if failed {
-                                "Thử lại"
-                            } else {
-                                "Kiểm tra ngay"
-                            },
-                            14,
-                            if enabled { p.ink } else { p.muted }
-                        ),
-                        gap(),
-                        label(state, 14, color)
-                    ]
-                    .spacing(8)
-                    .align_y(Center),
-                    Msg::Update(Action::Check),
-                )
-                .on_press_maybe(enabled.then_some(Msg::Update(Action::Check)))
-                .padding(row_pad)
-                .width(Fill);
-            if self.preview {
-                p.tip(check, UNAVAILABLE)
+            let state = match &self.update.manual {
+                Manual::Checking => ("Đang kiểm tra…".into(), p.muted),
+                Manual::Latest => (format!("{CURRENT}, mới nhất"), p.muted),
+                Manual::Failed => ("Chưa kiểm tra được".into(), p.danger),
+                _ => (CURRENT.to_string(), p.muted),
+            };
+            let name = if failed {
+                "Thử lại"
+            } else {
+                "Kiểm tra ngay"
+            };
+            let line = p.setting_line("refresh", name, state, None, height);
+            if self.update.manual == Manual::Checking {
+                line
             } else if failed {
                 row![
-                    check,
+                    press(line, Msg::Update(Action::Check)),
                     self.update_button(
                         p,
                         "Mở trang tải",
@@ -1072,14 +1052,17 @@ impl App {
                 .align_y(Center)
                 .into()
             } else {
-                check.into()
+                press(line, Msg::Update(Action::Check))
             }
         };
         column![
-            container(label("Cập nhật", 16, p.ink).font(BOLD)).padding([0, 14]),
-            p.settings_group(vec![auto_el, check_el])
+            self.settings_whole().then(|| {
+                container(label("Cập nhật", 19, p.ink).font(BOLD))
+                    .center_y(40)
+                    .padding([0, 14])
+            }),
+            p.settings_group(vec![auto, check])
         ]
-        .spacing(if short { 6 } else { 10 })
         .into()
     }
 }

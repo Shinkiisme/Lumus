@@ -811,9 +811,10 @@ pub(super) enum Action {
 use Action::*;
 pub(crate) fn size(n: u64) -> String {
     if n >= 1_048_576 {
-        format!("{:.1} MiB", n as f64 / 1_048_576.)
+        let text = format!("{:.1}", n as f64 / 1_048_576.).replace('.', ",");
+        format!("{} MB", text.trim_end_matches(",0"))
     } else if n >= 1024 {
-        format!("{:.1} KiB", n as f64 / 1024.)
+        format!("{:.0} KB", n as f64 / 1024.)
     } else {
         format!("{n} byte")
     }
@@ -1698,6 +1699,7 @@ impl State {
     ) -> Column<'static, Msg> {
         let preview = app.preview;
         let narrow = app.width < 760.;
+        let wide = app.width >= 1000.;
         let ended = &app.ended;
         let paint = app.course_paint(p, &group.name, hatch::Kind::Normal);
         let merged = merge::merge_detail(
@@ -1711,7 +1713,7 @@ impl State {
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
-            .join(" · ");
+            .join(", ");
         let mut open_buttons: Vec<El<'static>> = group
             .sources
             .iter()
@@ -1722,8 +1724,8 @@ impl State {
                     .btn(
                         label(
                             src.label.clone(),
-                            14,
-                            if blocked { p.muted } else { p.blue },
+                            15,
+                            if blocked { p.muted } else { paint.text },
                         ),
                         Msg::Open(src.url.clone()),
                         CLEAR,
@@ -1758,7 +1760,7 @@ impl State {
             paint,
             hatch::shape(20., 0.58, 0.78),
         );
-        let mut body = column![header].width(Fill).max_width(960).spacing(16);
+        let mut body = column![header].width(Fill).spacing(16);
         if !open_buttons.is_empty() {
             body = body.push(
                 Row::with_children(open_buttons)
@@ -1768,6 +1770,8 @@ impl State {
             );
         }
 
+        // Rarely needed, so it comes after what the page is opened for.
+        let mut manage = Column::new().width(Fill).spacing(16);
         let candidates: Vec<&merge::SubjectGroup> = if preview {
             vec![]
         } else {
@@ -1792,7 +1796,7 @@ impl State {
             } else {
                 "Gỡ các buổi học từ hôm nay khỏi thời khoá biểu và Google Calendar nếu đã kết nối? Lịch thi, hạn nộp và tài liệu vẫn được giữ."
             };
-            body = body.push(
+            manage = manage.push(
                 container(
                     column![
                         label(question, 14, p.ink),
@@ -1814,23 +1818,20 @@ impl State {
             if can_end {
                 actions = actions
                     .push(done.then(|| {
-                        container(label("Đã kết thúc", 12, p.muted))
+                        container(label("Đã kết thúc", 14, p.muted))
                             .padding([3, 8])
                             .style(move |_| p.surface(6))
                     }))
-                    .push(
-                        p.btn(label(action, 14, p.blue), msg(AskEnd(true)), CLEAR)
-                            .padding(if done { [4, 8] } else { [4, 0] }),
-                    );
+                    .push(p.btn(label(action, 14, p.ink), msg(AskEnd(true)), p.soft));
             }
             if !candidates.is_empty() {
                 actions = actions.push(p.btn(
-                    label("Gộp với môn khác", 14, p.blue),
+                    label("Gộp với môn khác", 14, p.ink),
                     msg(MergePicker(!self.merge_picker)),
-                    p.hover,
+                    p.soft,
                 ));
             }
-            body = body.push(actions.wrap().vertical_spacing(6));
+            manage = manage.push(actions.wrap().vertical_spacing(6));
         }
 
         if self.merge_picker && !candidates.is_empty() {
@@ -1841,13 +1842,13 @@ impl State {
                         .into_iter()
                         .filter(|s| !s.is_empty())
                         .collect::<Vec<_>>()
-                        .join(" · ");
+                        .join(", ");
                     row![
-                        column![label(c.name.clone(), 14, p.ink), label(info, 12, p.muted)]
+                        column![label(c.name.clone(), 16, p.ink), label(info, 14, p.muted)]
                             .spacing(2)
                             .width(Fill),
                         p.btn(
-                            label("Gộp", 13, p.blue).font(BOLD),
+                            label("Gộp", 14, p.blue).font(BOLD),
                             msg(MergeWith(c.id.clone())),
                             p.tint
                         )
@@ -1859,13 +1860,13 @@ impl State {
                     .into()
                 })
                 .collect();
-            body = body.push(
+            manage = manage.push(
                 container(
                     column![
                         row![
                             label("Chọn môn cùng kỳ để gộp", 14, p.ink).font(BOLD),
                             gap(),
-                            p.text_action(label("Huỷ", 13, p.muted), msg(MergePicker(false)))
+                            p.text_action(label("Huỷ", 14, p.muted), msg(MergePicker(false)))
                         ]
                         .align_y(Center),
                         p.settings_group(rows)
@@ -1876,37 +1877,6 @@ impl State {
                 .padding(12)
                 .style(move |_| p.surface(12)),
             );
-        }
-
-        if group.sources.len() >= 2 {
-            let rows: Vec<El<'static>> = group
-                .sources
-                .iter()
-                .map(|src| {
-                    row![
-                        icon(if src.classroom { "layers" } else { "book" }, 16, p.muted),
-                        column![
-                            label(src.tag.clone(), 14, p.ink),
-                            label(src.detail.clone(), 12, p.muted)
-                        ]
-                        .spacing(2)
-                        .width(Fill),
-                        (!preview).then(|| {
-                            p.text_action(
-                                label("Tách", 13, p.danger),
-                                msg(SplitSource(src.key.clone())),
-                            )
-                        })
-                    ]
-                    .spacing(8)
-                    .align_y(Center)
-                    .padding([8, 12])
-                    .into()
-                })
-                .collect();
-            body = body
-                .push(label("Nguồn trong môn", 16, p.ink).font(BOLD))
-                .push(p.settings_group(rows));
         }
 
         if let Some(e) = &self.message {
@@ -1920,10 +1890,43 @@ impl State {
             body = body.push(label(e.clone(), 14, p.danger))
         }
 
+        // Who teaches stands beside the materials, once the window has the room.
+        let mut side = Column::new().width(Fill).spacing(16);
+        if group.sources.len() >= 2 {
+            let rows: Vec<El<'static>> = group
+                .sources
+                .iter()
+                .map(|src| {
+                    row![
+                        icon(if src.classroom { "layers" } else { "book" }, 16, p.muted),
+                        column![
+                            label(src.tag.clone(), 16, p.ink),
+                            label(src.detail.clone(), 14, p.muted)
+                        ]
+                        .spacing(2)
+                        .width(Fill),
+                        (!preview).then(|| {
+                            p.text_action(
+                                label("Tách", 14, p.danger),
+                                msg(SplitSource(src.key.clone())),
+                            )
+                        })
+                    ]
+                    .spacing(8)
+                    .align_y(Center)
+                    .padding([8, 12])
+                    .into()
+                })
+                .collect();
+            side = side
+                .push(label("Nguồn trong môn", 18, p.ink).font(BOLD))
+                .push(p.settings_group(rows));
+        }
+
         if !group.moodle.is_empty() {
-            body = body.push(label("Giảng viên", 16, p.ink).font(BOLD));
+            side = side.push(label("Giảng viên", 18, p.ink).font(BOLD));
             if merged.teachers.is_empty() {
-                body = body.push(label(
+                side = side.push(label(
                     if self.contacts_loading {
                         "Đang lấy thông tin giảng viên…"
                     } else {
@@ -1933,7 +1936,7 @@ impl State {
                     p.muted,
                 ));
             } else {
-                body = body.push(
+                side = side.push(
                     p.settings_group(
                         merged
                             .teachers
@@ -1966,11 +1969,11 @@ impl State {
                                     .align_y(Center)
                                     .spacing(4)
                                 });
-                                if narrow {
+                                if narrow || wide {
                                     let mut col = column![
                                         row![
                                             icon("user", 16, p.muted),
-                                            label(name.clone(), 14, p.ink)
+                                            label(name.clone(), 16, p.ink)
                                         ]
                                         .align_y(Center)
                                         .spacing(8)
@@ -1978,7 +1981,7 @@ impl State {
                                     .spacing(4);
                                     col = col.push(
                                         container(contact.map_or_else(
-                                            || label("Chưa có email", 13, p.muted).into(),
+                                            || label("Chưa có email", 14, p.muted).into(),
                                             El::from,
                                         ))
                                         .padding(padding::left(24)),
@@ -1987,14 +1990,14 @@ impl State {
                                 } else {
                                     let mut line = row![
                                         icon("user", 16, p.muted),
-                                        label(name.clone(), 14, p.ink).width(Fill)
+                                        label(name.clone(), 16, p.ink).width(Fill)
                                     ]
                                     .align_y(Center)
                                     .spacing(8);
                                     if let Some(contact) = contact {
                                         line = line.push(contact);
                                     } else {
-                                        line = line.push(label("Chưa có email", 13, p.muted));
+                                        line = line.push(label("Chưa có email", 14, p.muted));
                                     }
                                     line.padding(12).into()
                                 }
@@ -2005,10 +2008,11 @@ impl State {
             }
         }
 
+        let mut main = Column::new().width(Fill).spacing(16);
         if !group.classroom.is_empty() {
-            body = body.push(label("Bài tập Classroom", 16, p.ink).font(BOLD));
+            main = main.push(label("Bài tập Classroom", 18, p.ink).font(BOLD));
             if merged.classroom_work.is_empty() {
-                body = body.push(label("Chưa có bài tập trên Classroom.", 14, p.muted));
+                main = main.push(label("Chưa có bài tập trên Classroom.", 14, p.muted));
             } else {
                 let rows: Vec<El<'static>> = merged
                     .classroom_work
@@ -2029,8 +2033,8 @@ impl State {
                             meta.push(item.source.clone());
                         }
                         let content = column![
-                            label(item.work.title.clone(), 14, p.ink),
-                            label(meta.join(" · "), 13, p.muted)
+                            label(item.work.title.clone(), 16, p.ink),
+                            label(meta.join(", "), 14, p.muted)
                         ]
                         .width(Fill)
                         .spacing(3);
@@ -2049,16 +2053,16 @@ impl State {
                         }
                     })
                     .collect();
-                body = body.push(p.settings_group(rows));
+                main = main.push(p.settings_group(rows));
             }
         }
 
         if !group.moodle.is_empty() || !merged.links.is_empty() {
-            body = body.push(label("Tài liệu môn học", 16, p.ink).font(BOLD));
+            main = main.push(label("Tài liệu môn học", 18, p.ink).font(BOLD));
             if self.loading {
-                body = body.push(label("Đang lấy tài liệu…", 14, p.muted));
+                main = main.push(label("Đang lấy tài liệu…", 14, p.muted));
             } else if merged.docs.is_empty() && merged.links.is_empty() {
-                body = body.push(label(
+                main = main.push(label(
                     "Môn này chưa có tài liệu hay liên kết. Mở trên Courses để xem nội dung khác.",
                     14,
                     p.muted,
@@ -2072,6 +2076,21 @@ impl State {
                     .collect::<Vec<_>>()
                     .join(", ")
             };
+            // The whole row opens or downloads what it names.
+            let press = |line: El<'static>, act: Option<Msg>| -> El<'static> {
+                let row = p
+                    .settings_btn(line, msg(Back))
+                    .width(Fill)
+                    .padding([10, 14]);
+                match act {
+                    Some(act) => hatch::focusable(p, row.on_press(act.clone()), act, 12.),
+                    None if preview => p.tip(
+                        row.on_press_maybe(None),
+                        "Không khả dụng ở chế độ xem trước",
+                    ),
+                    None => row.on_press_maybe(None).into(),
+                }
+            };
             // Each row says whether it is old, so that new ones can go first.
             let link_rows = |section: &String| -> Vec<(bool, El<'static>)> {
                 merged
@@ -2079,27 +2098,17 @@ impl State {
                     .iter()
                     .filter(|l| l.section == *section)
                     .map(|link| {
-                        let open_btn = p
-                            .text_action(
-                                label("Mở", 14, if preview { p.muted } else { p.blue }),
-                                Msg::Open(link.url.clone()),
-                            )
-                            .on_press_maybe((!preview).then(|| Msg::Open(link.url.clone())));
-                        let open_el: El<'static> = if preview {
-                            p.tip(open_btn, "Không khả dụng ở chế độ xem trước")
-                        } else {
-                            open_btn.into()
-                        };
                         let meta = words(&[updates::label(link.mark), &link.source_tag]);
-                        let content = column![label(link.name.clone(), 14, p.ink)]
-                            .push((!meta.is_empty()).then(|| label(meta, 12, p.muted)))
+                        let content = column![label(link.name.clone(), 16, p.ink)]
+                            .push((!meta.is_empty()).then(|| label(meta, 14, p.muted)))
                             .spacing(2)
                             .width(Fill);
-                        let line = row![icon("open", 17, p.muted), content, open_el]
+                        let open = label("Mở", 14, if preview { p.muted } else { p.blue });
+                        let line = row![icon("open", 17, p.muted), content, open]
                             .align_y(Center)
-                            .spacing(8)
-                            .padding([10, 14]);
-                        (link.mark.is_none(), line.into())
+                            .spacing(8);
+                        let act = (!preview).then(|| Msg::Open(link.url.clone()));
+                        (link.mark.is_none(), press(line.into(), act))
                     })
                     .collect()
             };
@@ -2116,16 +2125,17 @@ impl State {
                     ]);
                     let mut line = row![
                         icon("file", 17, p.muted),
-                        column![label(doc.name.clone(), 14, p.ink), label(meta, 12, p.muted)]
+                        column![label(doc.name.clone(), 16, p.ink), label(meta, 14, p.muted)]
                             .spacing(3)
                             .width(Fill)
                     ]
                     .align_y(Center)
                     .spacing(8);
+                    let mut act = None;
                     if let Some(index) = self.local(s, doc) {
                         if self.confirm != Some((index, false)) {
-                            line =
-                                line.push(p.text_action(label("Mở", 14, p.blue), msg(Open(index))));
+                            line = line.push(label("Mở", 14, p.blue));
+                            act = Some(msg(Open(index)));
                         }
                         line = line.push(self.remove_button(p, index, false));
                     } else if let Some((current, n)) = &self.transfer
@@ -2137,48 +2147,32 @@ impl State {
                             14,
                             p.blue,
                         ));
-                    } else if doc.bytes > LIMIT {
-                        let over: El<'static> = if doc.url.is_empty() {
-                            label("Tải trên Courses", 13, p.muted).into()
-                        } else if preview {
-                            p.tip(
-                                label("Tải trên Courses", 13, p.muted),
-                                "Không khả dụng ở chế độ xem trước",
-                            )
-                        } else {
-                            p.text_action(
-                                label("Tải trên Courses", 13, p.blue),
-                                Msg::Open(
-                                    doc.url
-                                        .replace("/webservice/pluginfile.php/", "/pluginfile.php/"),
-                                ),
-                            )
-                            .into()
-                        };
-                        line = line.push(over);
                     } else {
-                        let blocked = self.downloading() || preview;
-                        let dl = p
-                            .btn(
-                                label("Tải về", 14, if blocked { p.muted } else { p.blue }),
-                                msg(Download(i)),
-                                CLEAR,
-                            )
-                            .on_press_maybe((!blocked).then_some(msg(Download(i))));
-                        line = line.push(if preview {
-                            p.tip(dl, "Không khả dụng ở chế độ xem trước")
-                        } else if self.downloading() {
-                            p.tip(dl, "Đang tải tệp khác…")
-                        } else {
-                            dl.into()
-                        });
+                        let large = doc.bytes > LIMIT;
+                        if large && !doc.url.is_empty() && !preview {
+                            act = Some(Msg::Open(
+                                doc.url
+                                    .replace("/webservice/pluginfile.php/", "/pluginfile.php/"),
+                            ));
+                        } else if !large && !preview && !self.downloading() {
+                            act = Some(msg(Download(i)));
+                        }
+                        line = line.push(label(
+                            if large {
+                                "Tải trên Courses"
+                            } else {
+                                "Tải về"
+                            },
+                            14,
+                            if act.is_some() { p.blue } else { p.muted },
+                        ));
                     }
-                    rows.push((gdoc.mark.is_none(), line.padding([10, 14]).into()));
+                    rows.push((gdoc.mark.is_none(), press(line.into(), act)));
                     i += 1;
                 }
                 rows.extend(link_rows(&chunk[0].section));
                 rows.sort_by_key(|(old, _)| *old);
-                body = body
+                main = main
                     .push(label(chunk[0].section.clone(), 14, p.muted).font(BOLD))
                     .push(p.settings_group(rows.into_iter().map(|(_, row)| row).collect()));
             }
@@ -2192,14 +2186,26 @@ impl State {
                 }
             }
             for section in leftover {
-                body = body
+                main = main
                     .push(label(section.clone(), 14, p.muted).font(BOLD))
                     .push(p.settings_group(
                         link_rows(section).into_iter().map(|(_, row)| row).collect(),
                     ));
             }
         }
-        body
+        if group.sources.len() < 2 && group.moodle.is_empty() {
+            body.push(main).push(manage)
+        } else if wide {
+            body.push(
+                row![
+                    main.width(iced::Length::FillPortion(2)),
+                    side.push(manage).width(iced::Length::FillPortion(1))
+                ]
+                .spacing(48),
+            )
+        } else {
+            body.push(main).push(side).push(manage)
+        }
     }
 }
 #[cfg(not(lumus_mobile))]
@@ -2564,13 +2570,7 @@ impl App {
                 .padding(0)
                 .on_press(open.clone())
                 .style(move |_, s| button::Style {
-                    border: border::rounded(20).color(ink.scale_alpha(0.5)).width(
-                        if matches!(s, button::Status::Hovered | button::Status::Pressed) {
-                            2
-                        } else {
-                            0
-                        },
-                    ),
+                    border: paint.edge(p, 20., false, s),
                     ..Default::default()
                 });
             let tile = hatch::focusable(

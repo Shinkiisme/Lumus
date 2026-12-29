@@ -225,13 +225,16 @@ impl App {
             .width(Fill)
             .padding([8, 12])
         };
-        let mut view = column![self.guided(p, 0, self.inbox_header(p))]
-            .spacing(12)
-            .width(Fill)
-            .max_width(680);
-        if let Some(e) = settings.error {
-            view = view.push(self.notice(p, e));
-        }
+        // What to be told about sits beside how to be told, once the window has the room.
+        let wide = self.width >= 1000.;
+        let page = column![
+            self.guided(p, 0, self.inbox_header(p)),
+            settings.error.map(|e| self.notice(p, e))
+        ]
+        .spacing(12)
+        .width(Fill)
+        .max_width(if wide { BODY_MAX } else { 680. });
+        let mut view = Column::new().spacing(12).width(Fill);
         let status = if self.sample_note() {
             "Xem trước"
         } else if settings.error.is_none() {
@@ -255,13 +258,16 @@ impl App {
             .width(Fill);
         let mut controls = vec![master.into()];
         if !prefs.has(Enabled) {
-            return view
+            return page
                 .push(self.guided(p, 6, p.settings_group(controls)))
-                .push(label(
-                    "Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu.",
-                    14,
-                    p.muted,
-                ));
+                .push(
+                    container(label(
+                        "Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu.",
+                        14,
+                        p.muted,
+                    ))
+                    .padding([0, 14]),
+                );
         }
         let mut modes = Vec::new();
         let mut description = "Bạn đang dùng các lựa chọn riêng.";
@@ -297,9 +303,13 @@ impl App {
             .padding([12, 14])
             .into(),
         );
-        view = view
-            .push(self.guided(p, 6, p.settings_group(controls)))
-            .push(label("Nguồn thông báo", 14, p.muted).font(BOLD));
+        view = view.push(self.guided(p, 6, p.settings_group(controls)));
+        let mut told = column![
+            container(label("Nguồn thông báo", 16, p.ink).font(BOLD))
+                .center_y(44)
+                .padding([0, 14])
+        ]
+        .width(Fill);
         let mut sources = Vec::new();
         for (i, (group, name, symbol)) in [
             (Deadline, "Deadline", "hourglass"),
@@ -342,7 +352,7 @@ impl App {
                     .padding([11, 14])
                     .into(),
                 );
-                view = view.push(self.guided(p, 0, p.settings_group(std::mem::take(&mut sources))));
+                told = told.push(self.guided(p, 0, p.settings_group(std::mem::take(&mut sources))));
             }
             let open = settings.folds[i].interpolate(0., 1., self.frame);
             let on = prefs.has(group);
@@ -578,12 +588,21 @@ impl App {
                 card = card.push(block);
             }
             if group == Quiet {
-                view = view.push(self.guided(p, 0, p.settings_group(vec![card.into()])));
+                let quiet = self.guided(p, 0, p.settings_group(vec![card.into()]));
+                if wide {
+                    view = view.push(quiet);
+                } else {
+                    told = told.push(space().height(12)).push(quiet);
+                }
             } else {
                 sources.push(card.into());
             }
         }
-        view
+        if wide {
+            page.push(row![view, told].spacing(48))
+        } else {
+            page.push(view).push(told)
+        }
     }
 }
 

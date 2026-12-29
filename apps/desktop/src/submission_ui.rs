@@ -947,7 +947,7 @@ pub(super) fn primary(
             )
             .into(),
         ),
-        border: border::rounded(8),
+        border: border::rounded(18),
         ..Default::default()
     })
 }
@@ -973,7 +973,7 @@ pub(super) fn when(
             .padding([10, 16])
             .style(move |_, _| button::Style {
                 background: Some(p.sky.into()),
-                border: border::rounded(8),
+                border: border::rounded(18),
                 ..Default::default()
             })
     }
@@ -1249,7 +1249,7 @@ impl Flow {
         } else if self.ticket.is_some() {
             "Đề xuất từ trợ lý AI"
         } else {
-            "Lumus"
+            ""
         };
         let back = (!locked).then(|| {
             p.tip(
@@ -1593,9 +1593,8 @@ impl Flow {
                     }
                     content = content.push(
                         container(files)
-                            .padding(if compact { 12 } else { 16 })
                             .width(Fill)
-                            .style(move |_| p.surface(12)),
+                            .padding([if compact { 4 } else { 8 }, 0]),
                     );
                 }
                 if s.allow_text {
@@ -1866,9 +1865,12 @@ impl Flow {
         let body = column![
             topbar,
             line(p.line),
-            vertical_scroll(p, container(content).padding(padding::right(16)))
-                .id("submission")
-                .height(Fill),
+            vertical_scroll(
+                p,
+                container(content).padding(padding::top(if compact { 4 } else { 12 }))
+            )
+            .id("submission")
+            .height(Fill),
             self.error.map(|e| label(e, 14, p.danger)),
             line(p.line),
             foot.height(42)

@@ -127,6 +127,10 @@ impl App {
         if run.scene == run.scenes.len() || (run.pending && taken.is_none()) {
             return Task::none();
         }
+        // The website draws its own Đóm on top of these pictures.
+        if std::env::var_os("LUMUS_SHOT_PLAIN").is_some() {
+            self.dom = std::cell::RefCell::new(crate::dom::Dom::new(1, false));
+        }
         if run.warmup > 0 {
             run.warmup -= 1;
             return Task::none();
@@ -469,7 +473,11 @@ impl App {
                         at,
                         kind.into(),
                         format!("{title}\n{about}"),
-                        String::new(),
+                        if kind == reminders::MATERIALS_NEW {
+                            "https://courses.fit.hcmus.edu.vn/course/view.php?id=1".into()
+                        } else {
+                            String::new()
+                        },
                         about.into(),
                     )
                 })

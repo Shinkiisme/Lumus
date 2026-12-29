@@ -124,9 +124,9 @@ impl App {
         let about = "MCP cho phép trợ lý AI trên máy tính, như Claude Desktop, Cursor hay VS Code, hỏi Lumus về việc học của bạn. Ví dụ bạn gõ “Tuần này mình còn bài nào chưa nộp?”, trợ lý đọc danh sách từ Lumus rồi trả lời.";
         let notice = "Chỉ bật khi bạn dùng trợ lý AI. Mọi ứng dụng chạy trên tài khoản máy tính này đều dùng được những quyền bạn bật, và trợ lý có thể gửi dữ liệu đó tới máy chủ của hãng AI.";
         let state_copy = if a.enabled {
-            "Đang bật — trợ lý AI có thể hỏi dữ liệu theo các quyền bạn chọn khi Lumus đang mở."
+            "Đang bật. Trợ lý AI có thể hỏi dữ liệu theo các quyền bạn chọn khi Lumus đang mở."
         } else {
-            "Đang tắt — trợ lý AI không thể truy cập dữ liệu của Lumus."
+            "Đang tắt. Trợ lý AI không thể truy cập dữ liệu của Lumus."
         };
         let mut page = column![
             header,

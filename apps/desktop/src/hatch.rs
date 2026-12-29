@@ -40,6 +40,25 @@ pub(super) struct Paint {
     shadow: Option<Color>,
 }
 
+impl Paint {
+    // The edge of a block that can be pressed: its own ink under the mouse, blue while open.
+    pub(super) fn edge(
+        &self,
+        p: Colors,
+        radius: f32,
+        open: bool,
+        status: button::Status,
+    ) -> iced::Border {
+        let (color, width) = match status {
+            _ if open => (p.blue, 2.),
+            button::Status::Pressed => (self.text, 2.),
+            button::Status::Hovered => (self.text.scale_alpha(0.5), 2.),
+            _ => (CLEAR, 0.),
+        };
+        border::rounded(radius).color(color).width(width)
+    }
+}
+
 pub(super) fn paint(course: usize, kind: Kind, dark: bool) -> Paint {
     let (paper, ink) = COURSES[course % COURSES.len()];
     let (mut g1, mut g2, mut text) = if dark {

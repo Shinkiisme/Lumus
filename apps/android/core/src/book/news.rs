@@ -466,7 +466,7 @@ pub(crate) fn post_source(link: &str) -> Option<(String, String)> {
         .iter()
         .chain(&state.saved)
         .find(|p| p.link == link)
-        .map(|p| (p.title.clone(), p.source.clone()))
+        .map(|p| (p.title.clone(), p.text()))
 }
 
 #[cfg(test)]

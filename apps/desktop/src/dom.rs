@@ -6,6 +6,11 @@ use std::collections::VecDeque;
 /// Side of the drawing on screen. The shapes use a box of 120 units with the feet at (60, 112).
 pub const SIZE: f32 = 58.;
 const UNIT: f32 = SIZE / 120.;
+// How far in from the edge it looks. A narrow window has a slim margin, and what is written
+// beside it must stay readable.
+fn rim(width: f32) -> f32 {
+    if width < 760. { -10. } else { 2. }
+}
 const GRAVITY: f32 = 2300.;
 // Its nose, above the feet: what a finger grabs and where food goes in.
 const NOSE: f32 = 22.;
@@ -288,8 +293,9 @@ impl Dom {
         // A peeking firefly has no perch to follow when the window resizes.
         if self.mode == Mode::Hide && self.size != size {
             if self.hide_x > self.size.0 / 2. {
-                self.x += size.0 - self.size.0;
-                self.hide_x += size.0 - self.size.0;
+                let by = size.0 - rim(size.0) - (self.size.0 - rim(self.size.0));
+                self.x += by;
+                self.hide_x += by;
             }
             self.y = (self.y * size.1 / self.size.1.max(1.)).clamp(0., size.1.max(0.));
         }
@@ -766,7 +772,8 @@ impl Dom {
     }
     fn peek(&mut self) {
         let side = if self.hide_x < 0. { -1. } else { 1. };
-        self.hide_x = if side < 0. { 2. } else { self.size.0 - 2. };
+        let rim = rim(self.size.0);
+        self.hide_x = if side < 0. { rim } else { self.size.0 - rim };
         self.angle.1 = side * -26.;
         self.face(Eyes::Open, Mouth::Flat);
         if self.still {
@@ -1823,7 +1830,8 @@ mod tests {
         run(&mut d, &mut now, 3.);
         for size in [(640., 460.), (880., 700.)] {
             d.scene(now, 2, size, None, None, Mood::Day, vec![]);
-            assert_eq!((d.x, d.hide_x), (size.0 - 2., size.0 - 2.));
+            let edge = size.0 - rim(size.0);
+            assert_eq!((d.x, d.hide_x), (edge, edge));
             assert!((d.y - size.1 * 0.62).abs() < 0.01);
         }
     }

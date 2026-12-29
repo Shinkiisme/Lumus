@@ -20,6 +20,11 @@ const SAVED_LIMIT: usize = 30;
 const NEWS_PAGE_SIZE: usize = 20;
 const AUTO_FILL_MAX_BATCHES: u32 = 5;
 const LIST_WIDTH: f32 = 1000.;
+#[cfg(not(lumus_mobile))]
+const SOON_DAYS: i64 = 14;
+// A long article opens with about this many characters.
+#[cfg(not(lumus_mobile))]
+const OPENING: usize = 900;
 const NETWORK: &str = "Không tải được tin trường. Kiểm tra mạng rồi thử lại.";
 const INVALID: &str = "Không đọc được tin trường lúc này. Thử lại sau.";
 const TOPICS: [&str; 6] = [
@@ -231,6 +236,8 @@ fn pack(posts: &[Post]) -> Vec<u8> {
                 p.source.as_str(),
                 p.origin.as_str(),
                 if p.complete { "1" } else { "0" },
+                // The text keeps its lines.
+                "1",
             ]
             .map(str::to_owned)
         })
@@ -264,7 +271,12 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
                 files: row.get(5).cloned().unwrap_or_default(),
                 complete: row.get(9).is_some_and(|v| v == "1"),
                 source: row.get(7).cloned().unwrap_or_default(),
-                fetched: row.get(6).and_then(|s| s.parse().ok()).unwrap_or(0),
+                // Text saved before lines were kept is read again at the next refresh.
+                fetched: row
+                    .get(6)
+                    .filter(|_| row.get(10).is_some())
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0),
                 title: title.clone(),
                 link,
                 origin,
@@ -468,9 +480,34 @@ pub(super) fn detect_with_status(sites: Vec<Site>) -> Result<(Option<i32>, bool)
 }
 
 impl Post {
+    // The article as one run of words, for everything that reads dates and changes from it.
+    pub(crate) fn text(&self) -> String {
+        self.source.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    // The next deadline the post names: its day, what it is, and how long is left.
+    #[cfg(not(lumus_mobile))]
+    fn event(&self, now: NaiveDateTime) -> Option<(NaiveDate, String, String)> {
+        let hint = personal::deadlines(&self.title, &self.text(), now)
+            .into_iter()
+            .find(|h| !h.expired)?;
+        let date = NaiveDate::parse_from_str(&hint.date, "%d/%m/%Y").ok()?;
+        let name = if hint.time.is_empty() {
+            "Hạn chót".into()
+        } else {
+            format!("Hạn lúc {}", hint.time)
+        };
+        let when = match (date - now.date()).num_days() {
+            0 => "hôm nay".into(),
+            1 => "ngày mai".into(),
+            days => format!("còn {days} ngày"),
+        };
+        Some((date, name, when))
+    }
+
     fn evidence(&self) -> (String, bool, i64) {
         (
-            self.source.clone(),
+            self.text(),
             self.complete,
             self.date
                 .and_hms_opt(0, 0, 0)
@@ -481,8 +518,8 @@ impl Post {
     }
 
     // What the lesson-change reader needs: title, original text, link and the day it was posted.
-    pub(super) fn change_source(&self) -> (&str, &str, &str, NaiveDate) {
-        (&self.title, &self.source, &self.link, self.date)
+    pub(super) fn change_source(&self) -> (&str, String, &str, NaiveDate) {
+        (&self.title, self.text(), &self.link, self.date)
     }
     pub(crate) fn chat_text(&self) -> String {
         // The combined tuition/scholarship label cannot establish which topic a post covers.
@@ -520,6 +557,7 @@ impl Post {
                 .count(),
         )
     }
+    #[cfg(lumus_mobile)]
     fn reason(&self, studies: &Studies, year: Option<i32>) -> Option<String> {
         if let Some(y) = year {
             if cohorts(&self.files).contains(&format!("khoa {y}")) {
@@ -538,6 +576,44 @@ impl Post {
     pub(super) fn hidden(&self, studies: &Studies, year: Option<i32>) -> Option<&'static str> {
         filter::hidden(self, studies, year)
     }
+}
+
+// An article line with its label in bold ("Thời gian: …") and its addresses as links.
+#[cfg(not(lumus_mobile))]
+fn spans(line: &str, p: Colors) -> Vec<widget::text::Span<'_, String>> {
+    let label = line
+        .char_indices()
+        .find(|(_, c)| *c == ':')
+        .filter(|(i, _)| {
+            line[..*i].chars().count() <= 40
+                && line[..*i]
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_uppercase() || c.is_numeric())
+                && line[i + 1..].chars().next().is_none_or(char::is_whitespace)
+        })
+        .map_or(0, |(i, _)| i + 1);
+    let (head, mut rest) = line.split_at(label);
+    let mut out = Vec::new();
+    if !head.is_empty() {
+        out.push(widget::span(head).color(p.ink).font(BOLD));
+    }
+    while let Some(at) = rest
+        .find("https://")
+        .into_iter()
+        .chain(rest.find("http://"))
+        .min()
+    {
+        let end = rest[at..]
+            .find(|c: char| c.is_whitespace())
+            .map_or(rest.len(), |n| at + n);
+        let link = rest[at..end].trim_end_matches(['.', ',', ';', ')', '"', '”']);
+        out.push(widget::span(&rest[..at]).color(p.ink));
+        out.push(widget::span(link).color(p.blue).link(link.to_owned()));
+        rest = &rest[at + link.len()..];
+    }
+    out.push(widget::span(rest).color(p.ink));
+    out
 }
 
 // Year 4 starts each September; that covers graduating early at 3.5 years.
@@ -579,6 +655,8 @@ pub(super) enum Action {
     Read(Option<String>),
     #[cfg(not(lumus_mobile))]
     Menu,
+    #[cfg(not(lumus_mobile))]
+    Whole,
     #[cfg(not(lumus_mobile))]
     Filters,
     Refresh,
@@ -634,12 +712,14 @@ const DEFAULT_HEADER_H: f32 = 160.0;
 #[derive(Clone)]
 struct CachedMeta {
     hidden: Option<&'static str>,
-    reason: Option<String>,
+    // How long is left, once a deadline is close enough to plan for.
+    soon: Option<String>,
 }
 
 #[cfg(not(lumus_mobile))]
 #[derive(Default)]
 struct NewsMetaCache {
+    day: NaiveDate,
     saved_only: bool,
     studies: Studies,
     year: Option<i32>,
@@ -734,6 +814,8 @@ pub(super) struct State {
     pub(super) selection: Option<String>,
     #[cfg(not(lumus_mobile))]
     pub(super) menu: bool,
+    // The whole of a long article is shown.
+    whole: bool,
     #[cfg(not(lumus_mobile))]
     pub(super) filters: bool,
     pub(super) posts: Vec<Post>,
@@ -923,6 +1005,7 @@ impl State {
         posts: &[Post],
         saved_only: bool,
         studies: &Studies,
+        now: NaiveDateTime,
     ) -> std::cell::Ref<'_, [CachedMeta]> {
         let first_link = posts.first().map_or("", |p| p.link.as_str());
         let last_link = posts.last().map_or("", |p| p.link.as_str());
@@ -930,6 +1013,7 @@ impl State {
         {
             let cache = self.meta_cache.borrow();
             if cache.saved_only == saved_only
+                && cache.day == now.date()
                 && cache.studies == *studies
                 && cache.year == self.year
                 && cache.posts_rev == self.posts_rev
@@ -946,11 +1030,15 @@ impl State {
             .iter()
             .map(|post| CachedMeta {
                 hidden: post.hidden(studies, self.year),
-                reason: post.reason(studies, self.year),
+                soon: post
+                    .event(now)
+                    .filter(|(day, ..)| (*day - now.date()).num_days() <= SOON_DAYS)
+                    .map(|(_, _, when)| when),
             })
             .collect();
         {
             let mut cache = self.meta_cache.borrow_mut();
+            cache.day = now.date();
             cache.saved_only = saved_only;
             cache.studies = *studies;
             cache.year = self.year;
@@ -1081,7 +1169,7 @@ impl App {
                     .find(|p| p.link == link)
                 {
                     let title = post.title.clone();
-                    let hints = personal::deadlines(&title, &post.source, self.now);
+                    let hints = personal::deadlines(&title, &post.text(), self.now);
                     let url = if self.preview { String::new() } else { link };
                     return self.remind_news(title, url, hints);
                 }
@@ -1090,6 +1178,7 @@ impl App {
             Action::Read(link) => {
                 state.selection = link;
                 state.menu = false;
+                state.whole = false;
                 return widget::operation::scroll_to(
                     if self.width >= 900. {
                         "school-reader"
@@ -1101,6 +1190,10 @@ impl App {
             }
             Action::Menu => {
                 state.menu = !state.menu;
+                return Task::none();
+            }
+            Action::Whole => {
+                state.whole = true;
                 return Task::none();
             }
             Action::Filters => {
@@ -1454,7 +1547,7 @@ impl App {
         } else {
             &state.posts
         };
-        let meta = state.ensure_meta(source_posts, state.saved_only, &self.studies);
+        let meta = state.ensure_meta(source_posts, state.saved_only, &self.studies, self.now);
         let mut rows: Vec<_> = source_posts
             .iter()
             .enumerate()
@@ -1479,7 +1572,7 @@ impl App {
         rows.truncate(shown);
         let posts = rows
             .into_iter()
-            .map(|(idx, post, why)| (post, why, meta[idx].reason.clone()))
+            .map(|(idx, post, why)| (post, why, meta[idx].soon.clone()))
             .collect();
         NewsPage {
             posts,
@@ -1515,23 +1608,6 @@ impl App {
         format!("{origin}, {date}")
     }
 
-    fn post_event(&self, post: &Post) -> Option<(NaiveDate, String, String)> {
-        let hint = personal::deadlines(&post.title, &post.source, self.now)
-            .into_iter()
-            .find(|h| !h.expired)?;
-        let date = NaiveDate::parse_from_str(&hint.date, "%d/%m/%Y").ok()?;
-        let name = if hint.time.is_empty() {
-            "Hạn chót".into()
-        } else {
-            format!("Hạn lúc {}", hint.time)
-        };
-        let when = match (date - self.now.date()).num_days() {
-            0 => "hôm nay".into(),
-            1 => "ngày mai".into(),
-            days => format!("còn {days} ngày"),
-        };
-        Some((date, name, when))
-    }
     pub(super) fn school_reader(&self, p: Colors) -> El<'_> {
         let state = &self.news;
         let page = self.news_rows();
@@ -1553,10 +1629,18 @@ impl App {
         let menu = Msg::News(Action::Menu);
         body = body
             .push(row![
-                sized(&post.title, 28., p.ink)
-                    .font(BOLD)
-                    .width(Fill)
-                    .line_height(text::LineHeight::Relative(1.24)),
+                sized(
+                    &post.title,
+                    match post.title.chars().count() {
+                        ..=60 => 28.,
+                        61..=110 => 24.,
+                        _ => 21.,
+                    },
+                    p.ink
+                )
+                .font(BOLD)
+                .width(Fill)
+                .line_height(text::LineHeight::Relative(1.24)),
                 hatch::focusable(p, p.small_square("more", menu.clone()), menu, 15.)
             ])
             .push(space().height(6))
@@ -1565,7 +1649,7 @@ impl App {
             Place::Missed,
             &post.link,
             "tin trường",
-            format!("{}\n{}", post.title, post.source),
+            format!("{}\n{}", post.title, post.text()),
         )
         .public(&post.link);
         if state.menu {
@@ -1591,7 +1675,7 @@ impl App {
         if state.menu || self.reports.visible(&missed) {
             body = body.push(self.reports.view(p, missed));
         }
-        if let Some((date, name, when)) = self.post_event(post) {
+        if let Some((date, name, when)) = post.event(self.now) {
             let day = container(
                 column![
                     label(format!("Tháng {}", date.month()), 12, p.blue),
@@ -1628,10 +1712,37 @@ impl App {
             );
         }
         body = body.push(space().height(12));
-        for para in post.source.lines().filter(|line| !line.trim().is_empty()) {
+        // Articles often open by repeating their title.
+        let lines = post
+            .source
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .skip_while(|line| post.words.contains(&words(line)));
+        let mut read = 0;
+        let mut rest = 0;
+        for line in lines {
+            if read > OPENING && !state.whole {
+                rest += 1;
+                continue;
+            }
+            read += line.chars().count();
+            let item = line.starts_with('\t');
+            let text = widget::rich_text(spans(line.trim(), p))
+                .size(16)
+                .width(Fill)
+                .line_height(text::LineHeight::Relative(1.6))
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .on_link_click(Msg::Open);
             body = body
-                .push(space().height(12))
-                .push(sized(para, 16.5, p.ink).line_height(text::LineHeight::Relative(1.7)));
+                .push(space().height(if item { 5 } else { 11 }))
+                .push(row![item.then(|| sized("•", 16., p.muted).width(18)), text].width(Fill));
+        }
+        if rest > 0 {
+            let all = Msg::News(Action::Whole);
+            body = body.push(space().height(12)).push(
+                row![p.text_action(label("Đọc tiếp", 15, p.blue).font(BOLD), all)]
+                    .padding(padding::left(-10.)),
+            );
         }
         let open = Msg::Open(post.link.clone());
         let button = p
@@ -1903,8 +2014,7 @@ impl App {
             );
             let mut rendered_rows: Vec<El<'_>> =
                 Vec::with_capacity(win.end.saturating_sub(win.start));
-            for (i, (post, reason, cached_reason)) in
-                posts.iter().enumerate().take(win.end).skip(win.start)
+            for (i, (post, reason, soon)) in posts.iter().enumerate().take(win.end).skip(win.start)
             {
                 let alpha = self.row_alpha(t, i);
                 let p = colors.fade(alpha);
@@ -1917,30 +2027,32 @@ impl App {
                         .or(featured)
                         .unwrap_or_default()
                         == i;
-                let date = self.post_meta(post);
-                let description = reason
-                    .map(String::from)
-                    .or_else(|| cached_reason.clone().filter(|why| !date.contains(why)));
+                let width = if selected {
+                    self.width * 0.42
+                } else {
+                    self.width
+                };
                 let mut content = column![
+                    // Two lines at most; the reader has the whole title.
                     sized(
-                        &post.title,
+                        today::shorten(&post.title, (width / 4.6) as usize),
                         16.,
                         if reason.is_some() { p.muted } else { p.ink }
                     )
                     .font(BOLD)
                     .line_height(text::LineHeight::Relative(1.32)),
                     row![
-                        sized(date, 14.5, p.muted).width(Fill),
-                        self.post_event(post)
-                            .map(|(_, _, when)| sized(when, 14.5, p.blue).font(BOLD))
+                        sized(self.post_meta(post), 14.5, p.muted).width(Fill),
+                        match (reason, soon) {
+                            (Some(why), _) => Some(sized(*why, 14.5, p.muted)),
+                            (_, Some(when)) => Some(sized(when.clone(), 14.5, p.blue).font(BOLD)),
+                            _ => None,
+                        }
                     ]
                     .spacing(5)
                 ]
                 .spacing(2)
                 .width(Fill);
-                if let Some(why) = description {
-                    content = content.push(label(why, 13, p.muted));
-                }
                 if state.failed_link.as_ref() == Some(&post.link) {
                     content = content.push(label(
                         "Không mở được trình duyệt. Bấm Mở bài gốc để thử lại.",
@@ -2127,7 +2239,7 @@ pub(crate) fn alerts(
                 post.date <= today
                     && post.complete
                     && seen.contains(&post.link)
-                    && index.changed_news(&post.link, &post.title, &post.source)
+                    && index.changed_news(&post.link, &post.title, &post.text())
             }));
         }
         let year = if !new.is_empty()
@@ -2182,9 +2294,51 @@ mod tests {
         let post = &State::samples(today).posts[0];
         let now = today.and_hms_opt(12, 0, 0).unwrap();
         assert!(
-            personal::deadlines(&post.title, &post.source, now)
+            personal::deadlines(&post.title, &post.text(), now)
                 .iter()
                 .any(|h| !h.expired)
+        );
+    }
+
+    #[test]
+    fn article_lines_are_kept_and_read_as_before() {
+        let html = r#"<article><div><div>Nội dung như sau:</div><div><br></div>
+            <div><b>1. Thời gian:</b> 05/7/2027 –
+            13/8/2027</div><ul><li><p>Miễn phí</p></li><li>Có <b>chứng nhận</b></li></ul>
+            Hạn chót<br/>25/12/2026</div></article>"#;
+        let post = |source: String| Post {
+            source,
+            ..State::samples(NaiveDate::from_ymd_opt(2026, 12, 20).unwrap()).posts[0].clone()
+        };
+        let post = post(sources::clean_source(html));
+        assert_eq!(
+            post.source,
+            "Nội dung như sau:\n1. Thời gian: 05/7/2027 – 13/8/2027\n\tMiễn phí\n\tCó chứng nhận\nHạn chót\n25/12/2026"
+        );
+        // What the date and change readers get is the plain run of words they always got.
+        let flat = plain(content(html));
+        assert_eq!(
+            post.text(),
+            flat.split_whitespace().collect::<Vec<_>>().join(" ")
+        );
+
+        let p = LIGHT;
+        let texts = |line| {
+            spans(line, p)
+                .iter()
+                .map(|s| (s.text.to_string(), s.link.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(texts("Đối tượng: khoá 2025")[0].0, "Đối tượng:");
+        assert_eq!(texts("từ 7:30 đến 9:00").len(), 1);
+        let url = "https://bit.ly/a";
+        assert_eq!(
+            texts("Xem https://bit.ly/a."),
+            [
+                ("Xem ".into(), None),
+                (url.into(), Some(url.into())),
+                (".".into(), None)
+            ]
         );
     }
 
@@ -2567,7 +2721,7 @@ mod tests {
         assert!(posts.iter().any(|p| p.body.len() > 200));
         assert!(posts.iter().any(|p| !p.source.is_empty()));
         for post in &posts {
-            for hint in personal::deadlines(&post.title, &post.source, Local::now().naive_local()) {
+            for hint in personal::deadlines(&post.title, &post.text(), Local::now().naive_local()) {
                 println!("{} {} · {}", hint.date, hint.time, hint.quote);
             }
         }
@@ -3806,13 +3960,12 @@ mod tests {
         assert_eq!(app.news.header_h, 188.0);
 
         app.news.all = true;
-        // Meta cache matches direct Post::hidden() and Post::reason(), and invalidates on studies/year change.
+        // Meta cache matches direct Post::hidden(), and invalidates on studies/year change.
         let rows = app.news_rows();
         assert_eq!(rows.posts.len(), app.news.posts.len());
         assert_eq!(rows.posts[0].1, Some("Khóa khác"));
-        for &(post, why, ref cached_reason) in &rows.posts {
+        for &(post, why, _) in &rows.posts {
             assert_eq!(why, post.hidden(&app.studies, app.news.year));
-            assert_eq!(*cached_reason, post.reason(&app.studies, app.news.year));
         }
 
         app.studies.program = Some(ENGLISH);
@@ -3821,9 +3974,8 @@ mod tests {
         assert_eq!(updated.posts.len(), app.news.posts.len());
         assert_eq!(updated.posts[0].1, None);
         assert_eq!(updated.posts[1].1, Some("Chương trình khác"));
-        for &(post, why, ref cached_reason) in &updated.posts {
+        for &(post, why, _) in &updated.posts {
             assert_eq!(why, post.hidden(&app.studies, app.news.year));
-            assert_eq!(*cached_reason, post.reason(&app.studies, app.news.year));
         }
 
         // Width resize clears layout cache, and reset_scroll() zeroes scroll_y.

@@ -72,7 +72,7 @@ fn replay_public_posts() {
             let wanted = wanted(&post, &prefs, &studies, Some(year));
             let mut log = json!({"id":row["id"],"pass":pass,"subscribed":subscribed,"wanted":wanted,"complete":post.complete,"length":post.source.chars().count()});
             if pass == 1 {
-                let mut hints = personal::deadlines(&post.title, &post.source, now.naive_local());
+                let mut hints = personal::deadlines(&post.title, &post.text(), now.naive_local());
                 if hints.is_empty() {
                     hints = pdf::replay_hints(row["docs"].clone(), now.naive_local());
                 }
@@ -117,7 +117,8 @@ fn replay_public_posts() {
             if pass == 1 {
                 if let Some(id) = row["prior"].as_u64() {
                     let old: &Post = &previous[&id];
-                    let pair = [old.change_source(), post.change_source()];
+                    let read = [old.change_source(), post.change_source()];
+                    let pair = read.each_ref().map(|p| (p.0, &*p.1, p.2, p.3));
                     log["manual_probe"] = json!(adjust::due_change(
                         (
                             id,

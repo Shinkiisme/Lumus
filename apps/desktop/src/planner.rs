@@ -556,13 +556,7 @@ impl App {
             .on_press(msg.clone())
             .style(move |_, s| button::Style {
                 text_color: ink,
-                border: border::rounded(13).color(p.blue).width(
-                    if open || matches!(s, button::Status::Hovered | button::Status::Pressed) {
-                        2
-                    } else {
-                        0
-                    },
-                ),
+                border: tone.edge(p, 13., open, s),
                 ..Default::default()
             });
         let body = hatch::focusable(
@@ -584,6 +578,10 @@ impl App {
         if self.shots.is_some() {
             return body;
         }
+        // Said already on a block with room for its name.
+        if full {
+            return body;
+        }
         let about = [time, b.detail.clone()]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -595,7 +593,7 @@ impl App {
         ])
         .padding([6, 10])
         .max_width(260)
-        .style(move |_| p.surface(8));
+        .style(move |_| panel(p.bar, 8).border(border::rounded(8).color(p.line).width(1)));
         widget::tooltip(body, caption, widget::tooltip::Position::Top)
             .gap(4)
             .into()
@@ -634,7 +632,7 @@ impl App {
         let side = if compact {
             0.
         } else if inspector.is_some() {
-            300.
+            340.
         } else {
             0.
         };
@@ -729,7 +727,7 @@ impl App {
         } else {
             p
         };
-        // The week fills the window but leaves the next exams in sight; a month is as tall as it needs.
+        // The week fills the window but leaves the next exams in sight; a month fits it whole.
         let grid_h = (self.height - 150.).max(500.)
             + if week
                 && (items.iter().any(|i| days.contains(&i.due.date()))
@@ -746,7 +744,7 @@ impl App {
                 .height(grid_h)
                 .into()
         } else {
-            self.planner_month(q, &items, grid_h - 30., room < 620.)
+            self.planner_month(q, &items, grid_h - 30., room < 620., fits)
         };
         let mut page = column![header, space().height(20)].width(Fill);
         if let Some(note) = self.term_notice(p) {
@@ -807,7 +805,7 @@ impl App {
                     .width(1)
                     .height(Fill)
                     .style(move |_| panel(p.line, 0)),
-                panel_view.width(300)
+                panel_view.width(340)
             ]
             .into()
         }
@@ -1024,7 +1022,7 @@ impl App {
                     chips = chips.push(self.google_chip_compact(p, e));
                 }
                 for &i in due {
-                    chips = chips.push(self.due_chip(p, i, compact, Some(fits)));
+                    chips = chips.push(self.due_chip(p, i, compact, fits));
                 }
             }
             lane = lane.push(chips);
@@ -1116,8 +1114,7 @@ impl App {
     }
     // A deadline as a line that opens the work. In the week there is room to wrap the title.
     // `fits` keeps it on one line of about that many characters; without it the title wraps.
-    fn due_chip<'a>(&self, p: Colors, i: &'a Item, compact: bool, fits: Option<usize>) -> El<'a> {
-        let wrap = fits.is_none();
+    fn due_chip<'a>(&self, p: Colors, i: &'a Item, compact: bool, fits: usize) -> El<'a> {
         let done = i.status == Status::Submitted;
         let mark: El = if done {
             icon("tick", 11, p.muted).into()
@@ -1125,58 +1122,44 @@ impl App {
             Mark::due(i).view(p)
         };
         let full = format!("{} {}", i.due.format("%H:%M"), i.title);
-        let words = if compact {
-            i.title.clone()
-        } else {
-            full.clone()
-        };
-        let words = match fits {
-            Some(fits) => today::shorten(&words, fits),
-            None => words,
-        };
-        let words = label(words, 12, if done { p.muted } else { p.ink }).wrapping(if wrap {
-            text::Wrapping::Word
-        } else {
-            text::Wrapping::None
-        });
-        let mark = container(mark).center_y(16);
+        let words = today::shorten(if compact { &i.title } else { &full }, fits);
+        let words =
+            label(words, 12, if done { p.muted } else { p.ink }).wrapping(text::Wrapping::None);
         let btn = p
             .btn(
-                container(row![mark, words].spacing(5).align_y(if wrap {
-                    iced::Alignment::Start
-                } else {
-                    Center
-                }))
+                container(
+                    row![container(mark).center_y(16), words]
+                        .spacing(5)
+                        .align_y(Center),
+                )
                 .clip(true),
                 Msg::CalOpen(Some(CalPick::Due(i.key()))),
                 CLEAR,
             )
             .padding([3, 4])
             .width(Fill);
-        if !wrap {
-            #[cfg(debug_assertions)]
-            if self.shots.is_some() {
-                return btn.into();
-            }
-            p.tip(btn, full)
-        } else {
-            btn.into()
+        #[cfg(debug_assertions)]
+        if self.shots.is_some() {
+            return btn.into();
         }
+        p.tip(btn, full)
     }
-    fn planner_month<'a>(&self, p: Colors, items: &[&'a Item], room: f32, compact: bool) -> El<'a> {
+    fn planner_month<'a>(
+        &self,
+        p: Colors,
+        items: &[&'a Item],
+        room: f32,
+        compact: bool,
+        fits: usize,
+    ) -> El<'a> {
         let m = first(self.calendar_date);
         let start = m - Days::new(m.weekday().num_days_from_monday() as u64);
         let next = m.checked_add_months(Months::new(1)).unwrap_or(m);
         let weeks = ((next - start).num_days() + 6) / 7;
         let palette = self.palette();
         let cell = (room / weeks as f32 - 1.).max(if compact { 64. } else { 84. });
-        // Wide cells wrap and grow; narrow ones keep one line each and count the rest.
-        let lines_fit = (((cell - 30.) / 19.).floor() as usize).max(1);
-        let wrap = if compact {
-            text::Wrapping::None
-        } else {
-            text::Wrapping::WordOrGlyph
-        };
+        // One line each, and a count of the rest, so that the whole month stays in sight.
+        let lines_fit = (((cell - 34.) / 21.).floor() as usize).max(1);
         let mut names = Row::new();
         for (n, short) in SHORT.iter().enumerate() {
             let name = if compact {
@@ -1222,7 +1205,7 @@ impl App {
                     let words = if compact {
                         name.to_owned()
                     } else {
-                        format!("{} {name}", at.format("%H:%M"))
+                        today::shorten(&format!("{} Thi {name}", at.format("%H:%M")), fits + 1)
                     };
                     let paint = hatch::paint(
                         subject_index(&palette, full),
@@ -1236,9 +1219,13 @@ impl App {
                     let msg = Msg::CalOpen(Some(CalPick::Exam(day, full.to_owned(), at.time())));
                     let press = p
                         .btn(
-                            container(label(words, 11, paint.text).font(BOLD).wrapping(wrap))
-                                .width(Fill)
-                                .clip(true),
+                            container(
+                                label(words, 12, paint.text)
+                                    .font(BOLD)
+                                    .wrapping(text::Wrapping::None),
+                            )
+                            .width(Fill)
+                            .clip(true),
                             msg.clone(),
                             CLEAR,
                         )
@@ -1256,7 +1243,7 @@ impl App {
                     lines.push(self.google_chip(p, e));
                 }
                 for i in &due {
-                    lines.push(self.due_chip(p, i, compact, compact.then_some(9)));
+                    lines.push(self.due_chip(p, i, compact, if compact { 9 } else { fits }));
                 }
                 let lessons: Vec<_> = self
                     .lessons_on(day)
@@ -1276,8 +1263,9 @@ impl App {
                             p.dark(),
                         );
                         let words = format!("{} {}", l.start.format("%H:%M"), short_name(l.name));
+                        let words = today::shorten(&words, fits + 2);
                         lines.push(hatch::block(
-                            container(label(words, 11, paint.text).wrapping(wrap))
+                            container(label(words, 12, paint.text).wrapping(text::Wrapping::None))
                                 .padding([2, 6])
                                 .width(Fill)
                                 .clip(true),
@@ -1287,7 +1275,7 @@ impl App {
                     }
                 }
                 let total = lines.len();
-                let shown = if compact && total > lines_fit {
+                let shown = if total > lines_fit {
                     lines_fit - 1
                 } else {
                     total
@@ -1296,10 +1284,12 @@ impl App {
                     entries = entries.push(l);
                 }
                 if total > shown {
-                    entries = entries.push(label(format!("+{} nữa", total - shown), 11, p.blue));
+                    entries = entries.push(
+                        container(label(format!("+{} nữa", total - shown), 12, p.blue).font(BOLD))
+                            .padding([1, 6]),
+                    );
                 }
                 let top = number;
-                // At least the cell's share of the height; a full day makes its week taller.
                 row_ = row_.push(
                     row![
                         space().height(cell),

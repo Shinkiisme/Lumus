@@ -423,7 +423,9 @@ impl App {
         let menu = container(self.filter_menu(p))
             .padding(6)
             .width(WIDTH)
-            .style(move |_| panel(p.paper, 8).border(border::rounded(8).width(1).color(p.line)));
+            .style(move |_| {
+                panel(p.bar, 14).border(border::rounded(14).width(1).color(p.rule.scale_alpha(0.5)))
+            });
         Some(
             stack![
                 outside,
@@ -614,16 +616,6 @@ impl App {
         body = body
             .push(space().height(8))
             .push(sized(about, 14.5, p.muted));
-        if i.assignment() {
-            body = body
-                .push(space().height(12))
-                .push(intelligence_ui::checklist(
-                    p,
-                    &self.reports,
-                    i,
-                    crate::intelligence::checklist(&self.insight.description(i), &[]),
-                ));
-        }
         body
     }
 

@@ -68,11 +68,11 @@ impl App {
         let courses_summary = if let Some(site) = self.connecting {
             format!("Đang chờ đăng nhập {}…", site.name)
         } else if expired_any {
-            "Phiên hết hạn — cần đăng nhập lại".into()
+            "Phiên hết hạn, cần đăng nhập lại".into()
         } else if self.error.is_some() {
             "Chưa đồng bộ được".into()
         } else if self.preview {
-            "FIT, HCMUS · Dữ liệu mẫu".into()
+            "FIT, HCMUS, Dữ liệu mẫu".into()
         } else if courses_connected {
             let names = signed_in_sites
                 .iter()
@@ -112,7 +112,7 @@ impl App {
         } else if gcal_alert {
             "Cần kiểm tra lại".into()
         } else if self.preview {
-            "42 sự kiện · Dữ liệu mẫu".into()
+            "42 sự kiện, Dữ liệu mẫu".into()
         } else if let Some(s) = &self.google {
             format!("Đã đồng bộ {} sự kiện", s.events)
         } else {
@@ -193,8 +193,6 @@ impl App {
     }
 
     pub(super) fn sync_card(&self, p: Colors) -> El<'static> {
-        let short = self.short_settings();
-        let row_pad = [self.settings_pad().min(12), 14];
         let summaries = self.sync_summaries();
         let status = if self.preview {
             Some("Dữ liệu mẫu, 18:30".into())
@@ -205,104 +203,53 @@ impl App {
                 .or_else(|| self.classroom.updated())
                 .map(|t| self.updated(t))
         };
-        let mut head = row![label("Đồng bộ", 16, p.ink).font(BOLD), gap()]
-            .padding([0, 14])
-            .align_y(Center);
-        if let Some(text) = status {
-            head = head.push(label(text, 12, p.muted));
-        }
-
+        let height = self.setting_height();
+        let head = row![
+            self.settings_whole()
+                .then(|| label("Đồng bộ", 19, p.ink).font(BOLD)),
+            gap(),
+            status.map(|text| label(text, 14, p.muted))
+        ]
+        .padding([0, 14])
+        .height(40)
+        .align_y(Center);
         let mut rows: Vec<El<'static>> = summaries
             .iter()
             .filter(|s| s.visible_in_card)
             .map(|s| {
-                let dot_color = if s.alert { p.danger } else { p.blue };
-                let dot = container(space())
-                    .width(7)
-                    .height(7)
-                    .style(move |_| panel(dot_color, 4));
-                p.settings_btn(
-                    row![
-                        icon(s.icon, 16, if s.alert { p.danger } else { p.muted }),
-                        column![
-                            label(s.title, 14, p.ink),
-                            label(
-                                s.summary.clone(),
-                                12,
-                                if s.alert { p.danger } else { p.muted }
-                            )
-                        ]
-                        .spacing(2)
-                        .width(Fill),
-                        dot,
-                        icon("right", 16, p.muted),
-                    ]
-                    .spacing(10)
-                    .align_y(Center),
+                let color = if s.alert { p.danger } else { p.muted };
+                let arrow = icon("right", 18, p.muted).into();
+                p.setting(
+                    p.setting_line(
+                        s.icon,
+                        s.title,
+                        (s.summary.clone(), color),
+                        Some(arrow),
+                        height,
+                    ),
                     Msg::SyncHub(Action::Open(Modal::Source(s.source))),
                 )
-                .padding(row_pad)
-                .width(Fill)
-                .into()
             })
             .collect();
-
-        if rows.is_empty() {
-            rows.push(
-                container(label(
-                    "Chưa kết nối nguồn nào. Bấm “Thêm nguồn” để bắt đầu.",
-                    13,
-                    p.muted,
-                ))
-                .padding([12, 14])
-                .width(Fill)
-                .into(),
-            );
-        }
-
         if self.preview || self.ready() {
-            let unconnected = summaries
-                .iter()
-                .filter(|s| s.available && !s.connected)
-                .count();
-            let add_label = if unconnected > 0 {
-                format!("Thêm nguồn ({unconnected})")
+            let hint = if rows.is_empty() {
+                "Chưa kết nối nguồn nào"
             } else {
-                "Thêm nguồn".into()
+                ""
             };
-            rows.push(
-                container(
-                    row![
-                        label(
-                            format!("Tự làm mới mỗi {} phút", self.sync_minutes),
-                            12,
-                            p.muted,
-                        ),
-                        gap(),
-                        p.btn(
-                            row![
-                                icon("plus", 14, p.blue),
-                                label(add_label, 13, p.blue).font(BOLD)
-                            ]
-                            .spacing(6)
-                            .align_y(Center),
-                            Msg::SyncHub(Action::Open(Modal::Catalog)),
-                            p.tint,
-                        )
-                        .padding([6, 10]),
-                    ]
-                    .spacing(8)
-                    .align_y(Center),
-                )
-                .padding([row_pad[0].min(10), 14])
-                .width(Fill)
-                .into(),
-            );
+            let arrow = icon("right", 18, p.muted).into();
+            rows.push(p.setting(
+                p.setting_line(
+                    "plus",
+                    "Thêm nguồn",
+                    (hint.into(), p.muted),
+                    Some(arrow),
+                    height,
+                ),
+                Msg::SyncHub(Action::Open(Modal::Catalog)),
+            ));
         }
-
-        column![head, p.settings_group(rows)]
-            .spacing(if short { 6 } else { 10 })
-            .into()
+        column![head, p.settings_group(rows)].into()
     }
 
     pub(super) fn sync_modal_view(&self, p: Colors, modal: Modal) -> El<'_> {

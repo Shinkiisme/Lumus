@@ -241,7 +241,7 @@ fn pick_image(path: Option<PathBuf>) -> Result<Option<String>> {
         .and_then(|f| f.take(LIMIT + 1).read_to_end(&mut bytes))
         .map_err(|_| "Không đọc được tệp.")?;
     if bytes.len() as u64 > LIMIT {
-        return Err("Chọn ảnh tối đa 10 MiB.");
+        return Err("Chọn ảnh tối đa 10 MB.");
     }
     ocr_image(bytes).map(Some)
 }
@@ -1084,7 +1084,7 @@ impl App {
         for day in first.iter_days().take(count as usize) {
             for l in self.lessons_on(day).into_iter().filter(|l| !l.off) {
                 let title = format!(
-                    "{} · {} · {} – {}",
+                    "{} · {} · {} đến {}",
                     l.name,
                     portal::place(l.room),
                     l.start.format("%H:%M"),
@@ -1408,7 +1408,7 @@ impl App {
                     )
                 {
                     panel_content = panel_content.push(label(
-                        format!("Courses · {}", self.updated(at)),
+                        format!("Courses, {}", self.updated(at)),
                         12,
                         p.muted,
                     ));
@@ -1614,7 +1614,7 @@ impl App {
                 .map(|d| d.format("%d/%m/%Y").to_string())
                 .unwrap_or_default();
             let heading = if scan && day.is_empty() {
-                format!("{what}  ·  Chưa rõ ngày  {}", f.time)
+                format!("{what}, chưa rõ ngày  {}", f.time)
             } else {
                 format!("{}  {}  {}", what, day, f.time)
             };
@@ -1660,7 +1660,7 @@ impl App {
                         found = true;
                         card = card.push(p.text_action(
                             label(
-                                format!("{} · {} · {}", item.title, item.course, item.site.name),
+                                format!("{}, {}, {}", item.title, item.course, item.site.name),
                                 14,
                                 p.ink,
                             ),
@@ -1811,7 +1811,7 @@ fn planned_answer(
                     a.title
                 )
             }
-            a.title = format!("{date} {time}   {}", a.title);
+            a.title = format!("{date} {time}   {}", a.title.replace(" · ", ", "));
             if requirements && !ambiguous {
                 let lines = intelligence::checklist(&f.text, &[]);
                 if lines.is_empty() {

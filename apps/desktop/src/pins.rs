@@ -76,7 +76,7 @@ impl App {
             }
             Action::Recent(n) => self.notices.get(n).cloned(),
             Action::Unpin(n) => self.pins.list.get(n).cloned(),
-            Action::Reading => self.reading.clone(),
+            Action::Reading => self.open_notice().cloned(),
         };
         if let Some(notice) = notice {
             self.toggle_pin(notice)
@@ -170,5 +170,5 @@ fn pinned_only_link_opens() {
     app.pins.list[0].3 = "https://www.fit.hcmus.edu.vn/news/123".into();
     let link = platform::notice_id(&app.pins.list[0]);
     app.show(&link);
-    assert_eq!(app.reading.as_ref(), Some(&app.pins.list[0]));
+    assert_eq!(app.open_notice(), Some(&app.pins.list[0]));
 }

@@ -161,7 +161,10 @@ impl App {
         } else {
             ("moon", "Đổi sang nền tối")
         };
-        tools = tools.push(self.round(p, symbol, false, false, Msg::Toggle, hint));
+        // The narrowest window has no room for it; Settings keeps the switch.
+        if self.width >= 760. {
+            tools = tools.push(self.round(p, symbol, false, false, Msg::Toggle, hint));
+        }
         tools = tools.push(self.round(
             p,
             "gear",
@@ -305,16 +308,9 @@ impl App {
             );
             layer = layer.push(list);
         }
-        let panel_of = container(layer)
-            .padding(8)
-            .style(move |_| container::Style {
-                shadow: iced::Shadow {
-                    color: Color::BLACK.scale_alpha(if p.dark() { 0.45 } else { 0.14 }),
-                    offset: iced::Vector::new(0., 8.),
-                    blur_radius: 24.,
-                },
-                ..panel(p.paper, 18).border(border::rounded(18).width(1).color(p.line))
-            });
+        let panel_of = container(layer).padding(8).style(move |_| {
+            panel(p.bar, 18).border(border::rounded(18).width(1).color(p.rule.scale_alpha(0.5)))
+        });
         let place = container(opaque(panel_of))
             .padding(padding::top(BAR - 12.))
             .center_x(Fill);

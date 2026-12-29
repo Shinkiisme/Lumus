@@ -155,7 +155,7 @@ const HELP: [Article; 18] = [
     Article {
         title: "Kết nối Courses",
         icon: "refresh",
-        body: "1. Mở Cài đặt → Courses và bấm Kết nối ở trang bạn học.\n\n2. Đăng nhập trong trình duyệt rồi cho phép mở lại Lumus.\n\n3. Quay lại Lumus. Bài tập và môn học sẽ tự hiện.\n\nKhi hết phiên, bấm Đăng nhập lại. Tắt một trang nếu bạn không muốn thấy bài và lời nhắc từ trang đó.",
+        body: "1. Mở Cài đặt → Đồng bộ → Courses HCMUS và bấm Kết nối ở trang bạn học.\n\n2. Đăng nhập trong trình duyệt rồi cho phép mở lại Lumus.\n\n3. Quay lại Lumus. Bài tập và môn học sẽ tự hiện.\n\nKhi hết phiên, bấm Đăng nhập lại. Tắt một trang nếu bạn không muốn thấy bài và lời nhắc từ trang đó.",
         action: "Mở Courses",
         to: To::Source(Source::Courses),
     },
@@ -239,7 +239,7 @@ const HELP: [Article; 18] = [
     Article {
         title: "Nhắc hạn và thông báo",
         icon: "bell",
-        body: "1. Mở Cài đặt → Tuỳ chỉnh thông báo.\n\n2. Chọn một chế độ. Mở từng nhóm nếu muốn đổi mốc nhắc.\n\n3. Đặt Giờ yên lặng nếu không muốn bị báo ban đêm.\n\nTrong Thông báo, nút ⋯ ở mỗi dòng có Ghim và Xoá. Xoá nhầm thì bấm Hoàn tác.",
+        body: "1. Mở Cài đặt → Nhắc trước khi nộp.\n\n2. Chọn một chế độ. Mở từng nhóm nếu muốn đổi mốc nhắc.\n\n3. Đặt Giờ yên lặng nếu không muốn bị báo ban đêm.\n\nTrong Thông báo, nút ⋯ ở mỗi dòng có Ghim và Xoá. Xoá nhầm thì bấm Hoàn tác.",
         action: "Mở Tuỳ chỉnh",
         to: To::Alerts,
     },
@@ -842,9 +842,7 @@ impl App {
                 topics = topics.push(actions);
             }
         }
-        let progress = self
-            .transition(Change::Article)
-            .min(glide(short_progress(t)));
+        let progress = self.transition(Change::Article).min(glide(t));
         let c = p.fade(0.35 + 0.65 * progress);
         let mut panes = row![].spacing(24).height(Fill);
         if split || active.is_none() {

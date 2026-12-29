@@ -184,6 +184,7 @@ enum Msg {
     Program(Program),
     Back,
     Settings,
+    SettingsTab(usize),
     Uninstall,
     Pick(Picker),
     ConfirmUninstall,
@@ -463,6 +464,9 @@ struct App {
     under: Page,
     frost: Option<image::Handle>,
     reading: Option<Notice>,
+    // The notice shown beside the list on a wide window; the first one until something is chosen.
+    chosen: Option<Notice>,
+    settings_tab: usize,
     // The open article's text, in a read-only editor so it can be selected and copied.
     copy: (String, text_editor::Content),
     // Entrance transitions of the main column and the detail dialog.
@@ -506,14 +510,6 @@ impl TextScale {
             Self::Normal => "normal",
             Self::Large => "large",
             Self::ExtraLarge => "xlarge",
-        }
-    }
-    fn label(self) -> &'static str {
-        match self {
-            Self::Small => "Nhỏ",
-            Self::Normal => "Mặc định",
-            Self::Large => "Lớn",
-            Self::ExtraLarge => "Rất lớn",
         }
     }
     fn percent(self) -> &'static str {
@@ -881,13 +877,8 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
 }
 
 const FADE: u64 = 220;
-const ROW_DELAY: u64 = 55;
-const ROW_DURATION: u64 = 260;
-const ENTER: u64 = 100 + 8 * ROW_DELAY + ROW_DURATION;
-
-fn short_progress(t: f32) -> f32 {
-    (t * ENTER as f32 / 330.).min(1.)
-}
+const ROW_DELAY: u64 = 20;
+const ENTER: u64 = 330;
 
 // Shift content within its existing padding so the list never changes height.
 fn row_padding(vertical: f32, horizontal: f32, alpha: f32) -> iced::Padding {
@@ -1049,10 +1040,9 @@ fn stage(t: f32, delay: u64) -> f32 {
     1. - 0.32 * (1. - x).powi(3)
 }
 
+// Rows can be read from the first frame, so a slow computer never shows an empty list.
 fn row_stage(t: f32, index: usize) -> f32 {
-    let delay = 100 + index.min(8) as u64 * ROW_DELAY;
-    let x = ((t * ENTER as f32 - delay as f32) / ROW_DURATION as f32).clamp(0., 1.);
-    1. - (1. - x).powi(3)
+    stage(t, index.min(4) as u64 * ROW_DELAY)
 }
 
 async fn background<T: Send + 'static>(
@@ -1285,6 +1275,8 @@ impl App {
             page: Page::Agenda,
             under: Page::Agenda,
             frost: None,
+            chosen: None,
+            settings_tab: 0,
             reading: None,
             copy: (String::new(), text_editor::Content::new()),
             dom: std::cell::RefCell::new(crate::dom::Dom::new(1, read("dom").trim() != "off")),
@@ -1403,7 +1395,7 @@ impl App {
         self.change = Some(change);
     }
     fn page_offset(&self) -> f32 {
-        let remaining = 1. - short_progress(self.enter.interpolate(0., 1., self.frame));
+        let remaining = 1. - self.enter.interpolate(0., 1., self.frame);
         (18. * remaining.powi(3)).round()
     }
     fn transition(&self, change: Change) -> f32 {
@@ -1454,7 +1446,7 @@ impl App {
         self.pins.show = false;
         self.source = "Tất cả";
         self.detail = None;
-        self.reading = self
+        let found = self
             .notices
             .iter()
             .chain(self.pins.list())
@@ -1466,9 +1458,13 @@ impl App {
                         .any(|item| platform::notice_id(item) == link)
             })
             .cloned();
-        if let Some(n) = &self.reading {
+        if let Some(n) = &found {
             self.notice_due = self.card(n).map(|c| c.due.clone()).unwrap_or_default();
             self.mark_read(self.members(n).iter().map(notice_key).collect());
+        }
+        match found {
+            Some(n) if self.beside() => self.choose(n),
+            found => self.reading = found,
         }
     }
     fn mark_read(&mut self, keys: Vec<String>) {
@@ -2040,7 +2036,7 @@ impl App {
                 match reminders::grouping::act(&id, &version, action, &member, &self.notice_due) {
                     Ok(()) => {
                         if matches!(action, "split" | "undo" | "dismiss")
-                            && let Some(n) = &self.reading
+                            && let Some(n) = self.open_notice()
                             && let Some(c) = self.card(n)
                         {
                             self.reports.after = Some((
@@ -3060,8 +3056,15 @@ impl App {
                 }
                 return Task::none();
             }
+            Msg::SettingsTab(tab) => self.settings_tab = tab,
             Msg::Settings => {
                 self.suggestion = None;
+                // The dot on the gear stands for a new version.
+                self.settings_tab = if self.update.version().is_some() {
+                    4
+                } else {
+                    0
+                };
                 self.search_open = false;
                 self.sync_modal = None;
                 self.reset_scroll_fades();
@@ -3282,7 +3285,7 @@ impl App {
         let shown = self
             .detail
             .or_else(|| self.split().then(|| self.selected_key()).flatten());
-        if let Some((.., content)) = &self.reading {
+        if let Some((.., content)) = self.open_notice() {
             if content.is_empty() {
                 "Không có nội dung."
             } else {
@@ -3348,6 +3351,30 @@ impl App {
             })
             .into()
     }
+    // Notifications show the open one beside the list, like Tin trường.
+    fn beside(&self) -> bool {
+        self.page == Page::Inbox && !self.alerts.editing && self.width >= 900.
+    }
+    fn inbox_list(&self) -> &[Notice] {
+        if self.pins.show {
+            self.pins.list()
+        } else {
+            &self.notices
+        }
+    }
+    fn in_source(&self, n: &Notice) -> bool {
+        self.pins.show
+            || self.source == "Tất cả"
+            || self.members(n).iter().any(|m| source(m) == self.source)
+    }
+    fn open_notice(&self) -> Option<&Notice> {
+        if !self.beside() {
+            return self.reading.as_ref();
+        }
+        let mut shown = self.inbox_list().iter().filter(|n| self.in_source(n));
+        let first = shown.clone().next();
+        shown.find(|n| Some(*n) == self.chosen.as_ref()).or(first)
+    }
     fn overlaid(&self) -> bool {
         self.detail.is_some() || self.reading.is_some() || self.sync_modal.is_some()
     }
@@ -3361,11 +3388,29 @@ impl App {
         self.reading = None;
         self.detail = None;
     }
+    // Opens a notice beside the list, in whichever list still has it.
+    fn choose(&mut self, notice: Notice) {
+        if !self.inbox_list().contains(&notice) {
+            self.pins.show = self.pins.list().contains(&notice);
+        }
+        if !self.in_source(&notice) {
+            self.source = "Tất cả";
+        }
+        self.chosen = Some(notice);
+    }
     fn capture(&mut self, overlay: Overlay) -> Task<Msg> {
         self.reveal = None;
         if let Overlay::Reader(n) = &overlay {
             self.notice_due = self.card(n).map(|c| c.due.clone()).unwrap_or_default();
             self.mark_read(self.members(n).iter().map(notice_key).collect());
+            if self.beside() {
+                self.choose(n.clone());
+                self.notice_menu = None;
+                return widget::operation::snap_to(
+                    "notice",
+                    widget::operation::RelativeOffset::START,
+                );
+            }
         }
         if self.preview {
             return self.update(Msg::Frost(overlay, None));
@@ -3590,7 +3635,7 @@ fn notice_summary(p: Colors, kind: &str, body: &str) -> Column<'static, Msg> {
         sized(title.to_owned(), 16.5, p.ink)
             .font(BOLD)
             .line_height(text::LineHeight::Relative(1.35)),
-        sized(subtitle.to_owned(), 14.5, p.muted)
+        sized(subtitle.replace(" · ", ", "), 14.5, p.muted)
     ]
     .width(Fill)
 }
@@ -3717,6 +3762,14 @@ fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> Control<'static
     )
     .padding([6, 8])
 }
+const SETTINGS_TABS: [&str; 6] = [
+    "Học tập",
+    "Đồng bộ",
+    "Nhắc nhở",
+    "Giao diện",
+    "Cập nhật",
+    "Khác",
+];
 // Choices in one pill, the chosen one raised. Each segment has the same width, so choosing moves
 // nothing.
 fn segmented(p: Colors, width: u32, choices: Vec<(String, bool, Msg)>) -> El<'static> {
@@ -3981,7 +4034,9 @@ impl Colors {
         self
     }
     fn btn<'a>(self, content: impl Into<El<'a>>, msg: Msg, bg: Color) -> Control<'a> {
-        self.rounded_btn(content, msg, bg, 8)
+        let filled = bg.a > 0.;
+        self.rounded_btn(content, msg, bg, 18)
+            .padding([8, if filled { 16 } else { 12 }])
     }
     fn danger_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
         let idle = mix(self.paper, self.danger, 0.12).scale_alpha(self.ink.a);
@@ -4179,14 +4234,20 @@ impl Colors {
         radius: u32,
     ) -> Control<'a> {
         let press_k = if self.dark() { 0.18 } else { 0.10 };
+        // A filled button keeps its own colour, or its words would lose their contrast.
+        let (over, down) = if bg.a > 0. {
+            (mix(bg, self.ink, 0.07), mix(bg, self.ink, 0.15))
+        } else {
+            (self.hover, mix(self.hover, self.blue, press_k))
+        };
         control(content)
             .on_press(msg)
             .padding([8, 12])
             .style(move |_, s| button::Style {
                 background: Some(
                     match s {
-                        button::Status::Pressed => mix(self.hover, self.blue, press_k),
-                        button::Status::Hovered => self.hover,
+                        button::Status::Pressed => down,
+                        button::Status::Hovered => over,
                         _ => bg,
                     }
                     .into(),
@@ -4261,6 +4322,37 @@ impl Colors {
     }
     fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
         self.rounded_btn(content, msg, CLEAR, 12)
+    }
+    // One line of Settings: what it is, how it is set, then an arrow or a switch.
+    fn setting_line(
+        self,
+        symbol: &'static str,
+        name: &str,
+        value: (String, Color),
+        tail: Option<El<'static>>,
+        height: f32,
+    ) -> El<'static> {
+        container(
+            row![
+                icon(symbol, 21, self.ink),
+                label(name.to_owned(), 16, self.ink).font(MEDIUM),
+                label(value.0, 15, value.1).width(Fill).align_x(iced::Right),
+                tail
+            ]
+            .spacing(14)
+            .align_y(Center),
+        )
+        .center_y(height)
+        .padding([0, 14])
+        .into()
+    }
+    fn setting(self, line: El<'static>, msg: Msg) -> El<'static> {
+        hatch::focusable(
+            self,
+            self.settings_btn(line, msg.clone()).width(Fill).padding(0),
+            msg,
+            12.,
+        )
     }
     // Lets a row's hover shape reach 12 past its text while the text stays in line.
     fn outset<'a>(content: impl Into<El<'a>>) -> El<'a> {
@@ -4596,16 +4688,19 @@ impl App {
         let book = if let Some(state) = &self.uninstall {
             column![self.uninstall_dialog(faded, state)].max_width(520)
         } else if let Some(picker) = self.picker {
-            self.picker_list(faded, picker).max_width(640)
+            self.picker_list(faded, picker).max_width(1000)
         } else if settings {
             self.settings(faded)
         } else if self.page == Page::Inbox {
             if self.alerts.editing {
                 self.alert_settings(faded)
             } else {
-                column![self.recent(p, t).max_width(580)]
-                    .width(Fill)
-                    .align_x(Center)
+                column![
+                    self.recent(p, t)
+                        .max_width(if self.beside() { BODY_MAX } else { 580. })
+                ]
+                .width(Fill)
+                .align_x(Center)
             }
         } else if choosing {
             column![self.questions(p, t).max_width(760)]
@@ -4625,7 +4720,6 @@ impl App {
                 self.exam_list(p, t)
             ]
             .width(Fill)
-            .max_width(960)
         } else {
             self.due_list(p, t)
         };
@@ -4706,6 +4800,21 @@ impl App {
                 container(self.school_reader(p)).padding(iced::Padding::new(0.).top(24).bottom(48)),
             )
             .id("school-reader")
+            .width(Fill)
+            .height(Fill);
+            container(row![left, side].spacing(50).width(width + 14.))
+                .center_x(Fill)
+                .padding(padding::right(14))
+                .into()
+        } else if let Some(notice) = self.open_notice().filter(|_| self.beside() && plain) {
+            let width = (self.width - 2. * self.gutter()).min(BODY_MAX);
+            // The rows' hover shape needs the space the list's own scroller would cut off.
+            let left = container(left_col).width((width * 0.42).round() + 28.);
+            let side = vertical_scroll(
+                p,
+                container(self.reader(p, notice)).padding(padding::top(14).bottom(48)),
+            )
+            .id("notice")
             .width(Fill)
             .height(Fill);
             container(row![left, side].spacing(50).width(width + 14.))
@@ -5479,21 +5588,11 @@ impl App {
         }
     }
     fn study_rows(&self, c: Colors) -> Vec<El<'static>> {
-        let pad = [self.settings_pad(), 14];
-        let fixed_row = |name: &'static str, value: &'static str| -> El<'static> {
-            container(
-                row![
-                    label(name, 14, c.ink),
-                    label(value, 14, c.muted).width(Fill).align_x(iced::Right),
-                ]
-                .spacing(10)
-                .align_y(Center),
-            )
-            .padding(pad)
-            .width(Fill)
-            .into()
+        let height = self.setting_height();
+        let fixed_row = |symbol, name: &'static str, value: &'static str| -> El<'static> {
+            c.setting_line(symbol, name, (value.into(), c.muted), None, height)
         };
-        let choice = |name: &'static str, value: &'static str, picker| {
+        let choice = |symbol, name: &'static str, value: &'static str, picker| {
             let required = self.guide.step == 1
                 && !self.ready()
                 && picker
@@ -5503,20 +5602,15 @@ impl App {
                         Picker::Program
                     };
             let accent = if required { c.blue } else { c.muted };
-            let content = row![
-                label(name, 14, c.ink),
-                label(value, 14, accent).width(Fill).align_x(iced::Right),
-                icon("right", 16, accent)
-            ]
-            .spacing(10)
-            .align_y(Center);
-            c.settings_btn(content, Msg::Pick(picker))
-                .padding(pad)
-                .width(Fill)
-                .into()
+            let arrow = icon("right", 18, accent).into();
+            c.setting(
+                c.setting_line(symbol, name, (value.into(), accent), Some(arrow), height),
+                Msg::Pick(picker),
+            )
         };
         let faculty = self.studies.faculty;
         let mut choices = vec![choice(
+            "cap",
             "Khoa",
             faculty.map_or("Chọn khoa", |f| f.name),
             Picker::Faculty,
@@ -5524,6 +5618,7 @@ impl App {
         if let Some(f) = faculty {
             if f.majors.len() <= 1 {
                 choices.push(fixed_row(
+                    "circles",
                     "Ngành",
                     self.studies
                         .major
@@ -5532,6 +5627,7 @@ impl App {
                 ));
             } else {
                 choices.push(choice(
+                    "circles",
                     "Ngành",
                     self.studies.major.map_or(NO_MAJOR, |m| m.0),
                     Picker::Major,
@@ -5540,6 +5636,7 @@ impl App {
             let programs = f.available_programs(self.studies.major);
             if programs.len() <= 1 {
                 choices.push(fixed_row(
+                    "book",
                     "Chương trình",
                     self.studies
                         .program
@@ -5548,6 +5645,7 @@ impl App {
                 ));
             } else {
                 choices.push(choice(
+                    "book",
                     "Chương trình",
                     self.studies.program.map_or("Chọn chương trình", |p| p.name),
                     Picker::Program,
@@ -5556,30 +5654,43 @@ impl App {
         }
         choices
     }
+    // Settings never needs scrolling: every group at once where the window has the room,
+    // otherwise one group at a time.
+    fn settings_whole(&self) -> bool {
+        self.guide.step == 0 && self.width >= 1000. && self.height >= 700.
+    }
+    fn setting_height(&self) -> f32 {
+        if self.settings_whole() {
+            // The taller column is at most ten rows; the rest of the page takes about 390.
+            ((self.height - 390.) / 10.).clamp(34., 46.)
+        } else {
+            ((self.height - 290.) / 5.).clamp(36., 47.)
+        }
+    }
     fn settings(&self, p: Colors) -> Column<'_, Msg> {
         use crate::alerts::Flag;
-        use sync_ui::{Action, Modal, Source};
+        let height = self.setting_height();
+        let whole = self.settings_whole();
+        // One group at a time is named by its tab.
         let title = |name| {
-            container(label(name, 19, p.ink).font(BOLD))
-                .center_y(32)
-                .padding([0, 14])
+            whole.then(|| {
+                container(label(name, 19, p.ink).font(BOLD))
+                    .center_y(40)
+                    .padding([0, 14])
+            })
         };
         let entry = |symbol, name, value: String, msg: Msg| {
-            let content = row![
-                icon(symbol, 21, p.ink),
-                label(name, 16, p.ink).font(MEDIUM),
-                label(value, 15, p.muted).width(Fill).align_x(iced::Right),
-                icon("right", 18, p.muted)
-            ]
-            .spacing(14)
-            .align_y(Center);
-            hatch::focusable(
-                p,
-                p.settings_btn(container(content).center_y(47), msg.clone())
-                    .width(Fill)
-                    .padding([0, 14]),
+            let arrow = icon("right", 18, p.muted).into();
+            p.setting(
+                p.setting_line(symbol, name, (value, p.muted), Some(arrow), height),
                 msg,
-                12.,
+            )
+        };
+        let switch = |symbol, name, on: bool, msg: Msg| {
+            let track = toggle(p, if on { 1. } else { 0. });
+            p.setting(
+                p.setting_line(symbol, name, (String::new(), p.muted), Some(track), height),
+                msg,
             )
         };
         let prefs = &self.alerts.prefs;
@@ -5600,30 +5711,16 @@ impl App {
                     .join(", ")
             }
         };
-        let connected = self
-            .sync_summaries()
-            .iter()
-            .any(|s| s.source == Source::Courses && s.connected);
-        let account = column![
-            title("Tài khoản"),
-            entry(
-                "user",
-                "Courses",
-                if connected {
-                    "Đã kết nối"
-                } else {
-                    "Chưa kết nối"
-                }
-                .into(),
-                Msg::SyncHub(Action::Open(Modal::Source(Source::Courses)))
-            ),
-            entry(
-                "cap",
-                "Khoa",
-                self.studies.faculty.map_or("Chọn khoa", |f| f.name).into(),
-                Msg::Pick(Picker::Faculty)
-            )
-        ];
+        let mut choices = self.study_rows(p);
+        if self.studies.faculty.is_some() && self.guide.step != 1 {
+            choices.push(entry(
+                "file",
+                "Chương trình đào tạo",
+                self.school_status(school::Kind::Curriculum).into(),
+                school::Kind::Curriculum.open(),
+            ));
+        }
+        let studies = self.guided(p, 1, column![title("Học tập"), p.settings_group(choices)]);
         let reminders = column![
             title("Nhắc nhở"),
             entry(
@@ -5633,7 +5730,7 @@ impl App {
                 alert.clone()
             ),
             entry(
-                "today",
+                "exam",
                 "Nhắc trước giờ thi",
                 timing(Flag::DueExam, &prefs.exam_hours),
                 alert.clone()
@@ -5646,20 +5743,9 @@ impl App {
                 } else {
                     "Đang tắt".into()
                 },
-                alert.clone()
+                alert
             )
         ];
-        let dom = row![
-            icon("dom", 21, p.ink),
-            column![
-                label("Đóm", 16, p.ink).font(MEDIUM),
-                label("Đứng trên vạch thời gian", 14, p.muted)
-            ]
-            .width(Fill),
-            toggle(p, if self.dom.borrow().on() { 1. } else { 0. })
-        ]
-        .spacing(14)
-        .align_y(Center);
         let size = segmented_sized(
             p,
             48,
@@ -5669,121 +5755,112 @@ impl App {
                 .map(|s| (s.percent().into(), self.text_scale == s, Msg::TextScale(s)))
                 .collect(),
         );
-        let mut typography = column![label("Cỡ chữ", 16, p.ink).font(MEDIUM)];
-        if self.display_scale < self.text_scale.factor() {
-            typography = typography.push(label(
-                format!("Đang dùng {:.0}%", self.display_scale * 100.),
-                13,
-                p.muted,
-            ));
+        // A small window cannot fit the chosen size; say what it uses instead.
+        let fitted = if self.display_scale < self.text_scale.factor() {
+            format!("Đang dùng {:.0}%", self.display_scale * 100.)
         } else {
-            typography = typography.push(label(self.text_scale.label(), 13, p.muted));
-        }
+            String::new()
+        };
         let look = column![
             title("Giao diện"),
-            entry(
-                "moon",
-                "Nền tối",
-                if self.dark {
-                    "Đang bật"
-                } else {
-                    "Đang tắt"
-                }
-                .into(),
-                Msg::Toggle
-            ),
-            hatch::focusable(
-                p,
-                p.settings_btn(dom, Msg::ToggleDom)
-                    .padding([6, 14])
-                    .width(Fill),
-                Msg::ToggleDom,
-                12.
-            ),
-            row![
-                icon("eye", 21, p.ink),
-                typography,
-                gap(),
-                p.tip(size, "Phím tắt Ctrl + / - / 0")
-            ]
-            .spacing(14)
-            .padding([0, 14])
-            .height(48)
-            .align_y(Center)
+            switch("moon", "Nền tối", self.dark, Msg::Toggle),
+            switch("dom", "Đóm", self.dom.borrow().on(), Msg::ToggleDom),
+            p.setting_line(
+                "type",
+                "Cỡ chữ",
+                (fitted, p.muted),
+                Some(p.tip(size, "Phím tắt Ctrl + / - / 0")),
+                height
+            )
         ];
-        let mut choices = self.study_rows(p);
-        if self.studies.faculty.is_some() && self.guide.step != 1 {
-            choices.push(entry(
-                "file",
-                "Chương trình đào tạo",
-                self.school_status(school::Kind::Curriculum).into(),
-                school::Kind::Curriculum.open(),
-            ));
-        }
-        let studies = self.guided(
-            p,
-            1,
-            column![title("Thông tin học tập"), p.settings_group(choices)],
-        );
-        let more = column![
-            title("Khác"),
-            entry("bell", "Tuỳ chỉnh thông báo", String::new(), alert),
-            entry(
+        let other = [
+            (
                 "user",
                 "Tài khoản và dữ liệu",
-                String::new(),
-                Msg::Accounts(accounts::Action::Open)
+                Msg::Accounts(accounts::Action::Open),
             ),
-            entry(
-                "shield",
-                "Quyền riêng tư và dữ liệu",
-                String::new(),
-                Msg::Guide(guide::Action::Privacy)
-            ),
-            entry(
+            (
                 "plug",
                 "Kết nối AI (MCP)",
-                String::new(),
-                Msg::AiSettings(mcp_settings::Action::Open)
+                Msg::AiSettings(mcp_settings::Action::Open),
             ),
-            entry(
+            ("help", "Hướng dẫn sử dụng", Msg::Guide(guide::Action::Help)),
+            (
                 "forum",
                 "Góp ý và báo lỗi",
-                String::new(),
-                Msg::Feedback(feedback::Action::Open)
+                Msg::Feedback(feedback::Action::Open),
             ),
-            entry(
-                "help",
-                "Hướng dẫn sử dụng",
-                String::new(),
-                Msg::Guide(guide::Action::Help)
-            ),
-            entry(
-                "book",
-                "Xem thử với dữ liệu mẫu",
-                String::new(),
-                Msg::Guide(guide::Action::Go(guide::To::Demo))
+            (
+                "shield",
+                "Quyền riêng tư",
+                Msg::Guide(guide::Action::Privacy),
             ),
         ];
         let error = self.error.as_deref().map(|e| self.notice(p, e));
-        let content = column![
-            container(label("Cài đặt", 28, p.ink).font(BOLD))
-                .center_y(42)
-                .padding([0, 14]),
+        let head = container(label("Cài đặt", 28, p.ink).font(BOLD))
+            .center_y(42)
+            .padding([0, 14]);
+        let (sync, update) = (self.sync_card(p), self.update_setting(p));
+        if whole {
+            let left = column![studies, sync].spacing(12).width(Fill);
+            let right = column![reminders, look, update].spacing(12).width(Fill);
+            let more = other.into_iter().map(|(symbol, name, msg)| {
+                let line = row![icon(symbol, 18, p.ink), label(name, 15, p.ink).font(MEDIUM)]
+                    .spacing(9)
+                    .align_y(Center);
+                hatch::focusable(
+                    p,
+                    p.settings_btn(line, msg.clone()).padding([9, 14]),
+                    msg,
+                    12.,
+                )
+            });
+            let page = column![
+                head,
+                error,
+                row![left, right].spacing(48),
+                Row::with_children(more).spacing(12),
+                self.about(p)
+            ]
+            .spacing(12)
+            .width(Fill);
+            return column![container(page).padding(padding::left(-14.).right(-14.))].width(Fill);
+        }
+        let open = if self.guide.step == 1 {
+            0
+        } else {
+            self.settings_tab
+        };
+        let tabs =
+            Row::with_children(SETTINGS_TABS.into_iter().enumerate().map(|(i, name)| {
+                filter_button(p, name.into(), i == open, Msg::SettingsTab(i)).into()
+            }))
+            .spacing(4)
+            .padding([0, 6]);
+        let group: El<'_> = match open {
+            0 => studies,
+            1 => sync,
+            2 => reminders.into(),
+            3 => look.into(),
+            4 => update,
+            _ => p.settings_group(
+                other
+                    .into_iter()
+                    .map(|(symbol, name, msg)| entry(symbol, name, String::new(), msg))
+                    .collect(),
+            ),
+        };
+        let page = column![
+            head,
+            tabs.wrap().vertical_spacing(4),
             error,
-            account,
-            reminders,
-            look,
-            studies,
-            self.sync_card(p),
-            self.update_setting(p),
-            more,
-            self.about(p)
+            group,
+            (open == SETTINGS_TABS.len() - 1).then(|| self.about(p))
         ]
-        .spacing(12)
+        .spacing(10)
         .width(Fill)
-        .max_width(588);
-        column![content].width(Fill).align_x(Center)
+        .max_width(700);
+        column![page].width(Fill).align_x(Center)
     }
     // Who made the app, and the two things nobody opens often: the source and the uninstaller.
     fn about(&self, p: Colors) -> El<'static> {
@@ -5917,7 +5994,11 @@ impl App {
         .align_y(Center)
         .spacing(8);
         let grid = widget::Grid::with_children(cards)
-            .columns(if self.width < 700. { 1 } else { 2 })
+            .columns(match self.width {
+                ..700. => 1,
+                700. ..1000. => 2,
+                _ => 3,
+            })
             .spacing(8)
             .height(iced::Length::Shrink);
         column![head, grid].spacing(12)
@@ -6045,11 +6126,7 @@ impl App {
         let p = colors.entrance(stage(t, 0));
 
         let pinned = self.pins.show;
-        let list = if pinned {
-            self.pins.list()
-        } else {
-            &self.notices
-        };
+        let list = self.inbox_list();
         let options = self.notice_menu.as_deref() == Some("filters");
         let mark_all = (!pinned
             && list.iter().any(|n| {
@@ -6064,7 +6141,7 @@ impl App {
             )
         });
         let title = row![
-            space().width(22),
+            space().width(14),
             label(if pinned { "Đã ghim" } else { "Thông báo" }, 28, p.ink)
                 .font(BOLD)
                 .width(Fill),
@@ -6224,13 +6301,7 @@ impl App {
                     index += 1;
                     continue;
                 }
-                if !self.pins.show
-                    && self.source != "Tất cả"
-                    && !self
-                        .members(notice)
-                        .iter()
-                        .any(|m| source(m) == self.source)
-                {
+                if !self.in_source(notice) {
                     index += 1;
                     continue;
                 }
@@ -6256,7 +6327,7 @@ impl App {
                         });
                     }
                     if !info.is_empty() {
-                        entry = entry.push(label(info.join(" · "), 13, p.blue));
+                        entry = entry.push(label(info.join(", "), 13, p.blue));
                     }
                 }
                 let pinned = self.members(notice).iter().any(|m| self.pins.has(m));
@@ -6268,20 +6339,21 @@ impl App {
                     .style(move |_| panel(if unread { p.blue } else { CLEAR }, 4));
                 let content = row![
                     container(dot).padding(padding::top(8)),
+                    space().width(3),
                     entry,
+                    space().width(20),
                     sized(time, 14.5, p.muted)
-                ]
-                .spacing(14);
+                ];
                 let open = read(index);
+                let here = self.beside() && self.open_notice() == Some(notice);
                 let item = hatch::focusable(
                     p,
-                    p.settings_btn(content, open.clone())
-                        .padding([12, 12])
+                    p.rounded_btn(content, open.clone(), if here { p.soft } else { CLEAR }, 12)
+                        .padding(iced::Padding::from([12, 12]).left(3))
                         .width(Fill),
                     open,
                     12.,
                 );
-                let item = Colors::outset(item);
                 let menu = self.notice_menu.as_ref() == Some(&key);
                 let show = Msg::NoticeMenu((!menu).then(|| key.clone()));
                 let mut slot = column![
@@ -6317,7 +6389,8 @@ impl App {
             }
             page = page
                 .push(space().height(18))
-                .push(container(label(name, 18, p.ink).font(BOLD)).padding(padding::left(22)))
+                .push(container(label(name, 18, p.ink).font(BOLD)).padding(padding::left(14)))
+                .push(space().height(4))
                 .push(Column::with_children(rows));
         }
         page
@@ -6526,46 +6599,54 @@ impl App {
         self.calendar_date
             - chrono::Days::new(self.calendar_date.weekday().num_days_from_monday() as u64)
     }
+    // In a dialog, or beside the list when the window has room.
     fn reader<'a>(&'a self, p: Colors, notice: &'a Notice) -> El<'a> {
+        let beside = self.beside();
         let (_, kind, body, link, article) = notice;
         let pinned = self.members(notice).iter().any(|m| self.pins.has(m));
         let body = reminders::tidy(body);
         let (title, source) = body.split_once('\n').unwrap_or((&body, ""));
         let menu = self.notice_menu.as_deref() == Some("reader");
         let more = Msg::NoticeMenu((!menu).then(|| "reader".into()));
-        let header = p.heading(
-            column![
-                row![
-                    label(title.to_owned(), 22, p.ink).font(BOLD).width(Fill),
-                    hatch::focusable(p, p.small_square("more", more.clone()), more, 15.)
-                ],
-                row![
-                    icon("bell", 16, p.muted),
-                    label(kind, 14, p.muted),
-                    p.text_action(
-                        row![
-                            icon("pin", 14, if pinned { p.blue } else { p.muted }),
-                            label(
-                                if pinned { "Bỏ ghim" } else { "Ghim" },
-                                14,
-                                if pinned { p.blue } else { p.muted }
-                            )
-                        ]
-                        .spacing(6)
-                        .align_y(Center),
-                        Msg::Pins(pins::Action::Reading)
-                    )
-                ]
-                .spacing(8)
-                .align_y(Center)
+        let header = column![
+            row![
+                label(title.to_owned(), if beside { 28 } else { 22 }, p.ink)
+                    .font(BOLD)
+                    .width(Fill),
+                hatch::focusable(p, p.small_square("more", more.clone()), more, 15.)
+            ],
+            row![
+                icon("bell", 16, p.muted),
+                label(kind, 14, p.muted),
+                p.text_action(
+                    row![
+                        icon("pin", 14, if pinned { p.blue } else { p.muted }),
+                        label(
+                            if pinned { "Bỏ ghim" } else { "Ghim" },
+                            14,
+                            if pinned { p.blue } else { p.muted }
+                        )
+                    ]
+                    .spacing(6)
+                    .align_y(Center),
+                    Msg::Pins(pins::Action::Reading)
+                )
             ]
-            .spacing(8),
-        );
+            .spacing(8)
+            .align_y(Center)
+        ]
+        .spacing(8);
+        let header = if beside {
+            header.into()
+        } else {
+            p.heading(header)
+        };
         let mut content = Column::new().spacing(12);
         if let Some(message) = self.pins.error.as_deref() {
             content = content.push(self.pin_error_banner(p, message));
         }
-        if !source.is_empty() {
+        let written = article.trim();
+        if !source.is_empty() && source.trim() != written {
             content = content.push(label(source.to_owned(), 14, p.muted));
         }
         if let Some(card) = self.card(notice) {
@@ -6696,12 +6777,11 @@ impl App {
                 content = content.push(self.reports.view(p, ResultInfo::card(notice, card, true)));
             }
         }
-        let body_text = if article.is_empty() {
-            label("Không có nội dung.", 14, p.muted).into()
-        } else {
-            self.copyable(p, article)
-        };
-        content = content.push(body_text);
+        if !article.is_empty() {
+            content = content.push(self.copyable(p, article));
+        } else if source.is_empty() {
+            content = content.push(label("Không có nội dung.", 14, p.muted));
+        }
         let missed = ResultInfo::new(
             Place::Missed,
             notice_key(notice),
@@ -6733,13 +6813,18 @@ impl App {
         materials: bool,
     ) -> El<'a> {
         let short = self.height < 560.;
-        let mut view = column![
-            header,
-            line(p.line),
-            container(vertical_scroll(p, body).width(Fill))
-                .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
-        ]
-        .spacing(if short { 12 } else { 18 });
+        let beside = self.beside();
+        let mut view = if beside {
+            column![header, body].spacing(20)
+        } else {
+            column![
+                header,
+                line(p.line),
+                container(vertical_scroll(p, body).width(Fill))
+                    .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
+            ]
+            .spacing(if short { 12 } else { 18 })
+        };
         // A notice can use the Classroom root to identify its source even if
         // Google returned no direct link for that assignment.
         let link = if link == "https://classroom.google.com/" && !materials {
@@ -6760,7 +6845,19 @@ impl App {
             } else {
                 ("Mở trên Courses", open)
             };
-            view = view.push(row![gap(), submission_ui::primary(p, name, msg)]);
+            let button = p
+                .rounded_btn(
+                    label(name, 15, p.on_blue).font(BOLD),
+                    msg.clone(),
+                    p.blue,
+                    21,
+                )
+                .padding([10, 18]);
+            let button = hatch::focusable(p, button, msg, 21.);
+            view = view.push(row![(!beside).then(gap), button]);
+        }
+        if beside {
+            return view.width(Fill).into();
         }
         container(view)
             .width(Fill)
@@ -7196,7 +7293,7 @@ mod tests {
             app.copy.1.text(),
             "Yêu cầu\n\n• Độ dài: 2 trang A4.\n• Định dạng: PDF."
         );
-        assert_eq!(app.reading.as_ref().unwrap().4.as_str(), old);
+        assert_eq!(app.open_notice().unwrap().4.as_str(), old);
     }
 
     #[test]
@@ -7678,9 +7775,7 @@ mod tests {
     }
     #[test]
     fn entrance_stages() {
-        assert_eq!(row_stage(0., usize::MAX), 0.);
-        assert_eq!(row_stage(0.1, 0), 0.);
-        assert_eq!(row_stage(0.3, 5), 0.);
+        assert!(row_stage(0., usize::MAX) > 0.6);
         assert!(row_stage(0.3, 0) > row_stage(0.3, 5));
         assert_eq!(row_stage(1., usize::MAX), 1.);
     }

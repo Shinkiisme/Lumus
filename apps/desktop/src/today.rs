@@ -88,6 +88,9 @@ pub(super) fn countdown(
 const GAP: f32 = 12.;
 
 // Where the second of two columns starts and how wide a column is.
+// How wide the details of a pressed lesson may get, so its close button stays by the name.
+const DETAIL: f32 = 520.;
+
 fn two_columns(window: f32, width: f32) -> (f32, f32) {
     let gap = if window >= 1060. { 72. } else { 48. };
     let column = ((width - gap) / 2.).floor();
@@ -400,14 +403,16 @@ impl App {
         msg: Msg,
     ) -> El<'static> {
         let p = if self.dark { DARK } else { LIGHT };
+        let open = matches!(&msg, Msg::LessonOpen(key) if *key == self.lesson_open);
         let press = control(content)
             .width(width)
             .height(height)
             .padding(0)
             .clip(true)
             .on_press(msg.clone())
-            .style(move |_, _| button::Style {
+            .style(move |_, s| button::Style {
                 text_color: paint.text,
+                border: paint.edge(p, shape.radius, open, s),
                 ..Default::default()
             });
         hatch::focusable(p, hatch::block(press, paint, shape), msg, shape.radius)
@@ -500,6 +505,12 @@ impl App {
                 space().height(10),
                 pad(line.into()),
             ]
+            .push(blocks.iter().enumerate().find_map(|(n, b)| {
+                let left: f32 = sizes[..n].iter().map(|w| w + GAP).sum();
+                let left = left.min((width - DETAIL).max(0.));
+                let detail = self.opened_lesson(p, today, b)?;
+                Some(container(detail).padding(padding::left(12. + left).top(16)))
+            }))
             .into();
         }
         let had = !self.lessons_on(today).is_empty() || !self.exams_on(today).is_empty();
@@ -540,7 +551,11 @@ impl App {
             hatch::marker(p, label, 0., column_width),
             space().height(10),
             self.tall_block(p, day, &b, true, column_width),
-        ];
+        ]
+        .push(
+            self.opened_lesson(p, day, &b)
+                .map(|e| container(e).padding(padding::top(16))),
+        );
         if self.narrow() {
             column![words, space().height(16), coming]
                 .padding([0, 12])
@@ -850,7 +865,8 @@ impl App {
             self.title_row(p),
             self.remind_prompt(p),
             self.after_report(p),
-            space().height(16)
+            // Room for Đóm to stand on the line without covering the date.
+            space().height(26)
         ]
         .width(Fill);
         let pad = |e| container(e).padding([0, 12]);
@@ -866,6 +882,13 @@ impl App {
         }
         if !connected {
             page = page.push(pad(self.no_data(p))).push(space().height(24));
+            let after = |n| today + chrono::Days::new(n);
+            // Three empty columns would only say the same thing again.
+            if self.open_work().next().is_none()
+                && (0..3).all(|n| self.day_blocks(after(n)).is_empty())
+            {
+                return page;
+            }
         } else if timetable {
             page = page.push(self.day_strip(p, width));
         } else {
@@ -883,21 +906,6 @@ impl App {
             page = page
                 .push(space().height(8))
                 .push(Column::with_children(lines).spacing(2));
-        }
-        // The lesson picked among the blocks: its details and what can be done with it.
-        if let Some(key) = self.lesson_open.as_deref() {
-            let found = (0..=14)
-                .map(|n| today + chrono::Days::new(n))
-                .find_map(|day| {
-                    let l = self
-                        .lessons_on(day)
-                        .into_iter()
-                        .find(|l| lesson_key(day, l) == key)?;
-                    Some((day, l))
-                });
-            if let Some((day, l)) = found {
-                page = page.push(pad(self.lesson_detail(p, day, &l)));
-            }
         }
         // At most one suggestion, the most pressing first.
         if connected
@@ -1058,6 +1066,11 @@ impl App {
                 empty = false;
                 column = column
                     .push(container(self.low_block(p, day, b, width)).padding([0, 12]))
+                    .push(self.opened_lesson(p, day, b).map(|e| {
+                        container(e)
+                            .width(width + 12.)
+                            .padding(iced::Padding::new(12.).left(30))
+                    }))
                     .push(space().height(6));
             }
         }
@@ -1104,7 +1117,7 @@ impl App {
         if count == 0 {
             return left;
         }
-        left = left.push(self.done_toggle(colors, count));
+        left = left.push(Colors::outset(self.done_toggle(colors, count)));
         if !self.show_done {
             return left;
         }
@@ -1132,7 +1145,7 @@ impl App {
             if !self.preview && !self.classroom.connected() && !SITES.iter().any(|s| self.uses(*s))
             {
                 (
-                    "Bạn đã tắt đồng bộ Courses. Bật lại trong Cài đặt để xem deadline.",
+                    "Bạn đã tắt đồng bộ Courses",
                     Some(submission_ui::primary(p, "Mở Cài đặt", Msg::Settings).into()),
                 )
             } else if self.busy {
@@ -1144,7 +1157,7 @@ impl App {
                 .into();
             } else {
                 (
-                    "Chưa có dữ liệu. Đăng nhập Courses để xem deadline của bạn.",
+                    "Đăng nhập Courses để xem deadline của bạn",
                     Some(
                         Row::with_children(self.sign_in_buttons(p))
                             .spacing(8)
@@ -1153,7 +1166,7 @@ impl App {
                     ),
                 )
             };
-        column![label(words, 15, p.ink)]
+        column![label(words, 22, p.ink).font(BOLD)]
             .extend(action)
             .spacing(16)
             .into()
@@ -1262,6 +1275,16 @@ impl App {
             .into()
     }
 
+    // Shown right under the block that was pressed.
+    fn opened_lesson(&self, p: Colors, day: NaiveDate, b: &Block) -> Option<El<'_>> {
+        if b.kind == Kind::Exam || self.lesson_open.as_deref() != Some(b.key.as_str()) {
+            return None;
+        }
+        let lessons = self.lessons_on(day);
+        let l = lessons.iter().find(|l| lesson_key(day, l) == b.key)?;
+        Some(self.lesson_detail(p, day, l))
+    }
+
     pub(super) fn lesson_detail<'a>(
         &'a self,
         p: Colors,
@@ -1279,15 +1302,16 @@ impl App {
         if let Some(campus) = campus.filter(|_| !room.is_empty()) {
             room = format!("{room}, cơ sở {campus}");
         }
+        // It starts its own line here.
+        room = room.replacen("phòng", "Phòng", 1);
+        let time = format!("{} đến {}", l.start.format("%H:%M"), l.end.format("%H:%M"));
         let about = [
-            format!("{} đến {}", l.start.format("%H:%M"), l.end.format("%H:%M")),
             match l.note.unwrap_or("") {
-                "Đổi phòng" => "Đã đổi phòng".to_owned(),
-                note => note.to_owned(),
+                "Đổi phòng" => "Đã đổi phòng",
+                note => note,
             },
-            room,
-            lesson_kind(l.kind).to_owned(),
-            l.group.to_owned(),
+            lesson_kind(l.kind),
+            l.group,
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -1295,21 +1319,28 @@ impl App {
         .join(", ");
         let mut block = column![
             row![
-                label(l.name.to_owned(), 15, p.ink).font(BOLD).width(Fill),
+                label(l.name.to_owned(), 20, p.ink).font(BOLD).width(Fill),
                 p.tip(p.small_square("close", Msg::LessonOpen(None)), "Đóng")
             ]
             .align_y(Center),
-            label(about, 14, p.muted)
+            label(time, 16, p.ink).font(MEDIUM),
+            (!room.is_empty()).then(|| label(room, 16, p.ink)),
+            (!about.is_empty()).then(|| label(about, 15, p.muted))
         ]
-        .spacing(2);
+        .spacing(4)
+        .max_width(DETAIL);
         if !l.off {
-            block = block.push(
-                p.text_action(
-                    label("Đánh dấu đã kết thúc", 14, p.blue),
-                    Msg::Complete(lesson_key(day, l), true),
-                )
-                .padding([6, 0]),
-            );
+            let done = Msg::Complete(lesson_key(day, l), true);
+            block = block.push(space().height(6)).push(hatch::focusable(
+                p,
+                p.btn(
+                    label("Đánh dấu đã kết thúc", 15, p.ink).font(MEDIUM),
+                    done.clone(),
+                    p.soft,
+                ),
+                done,
+                18.,
+            ));
         }
         for (n, a) in self.changes_to_show() {
             if a.on_lesson(day, l) {

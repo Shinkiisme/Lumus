@@ -1421,7 +1421,12 @@ fn parse_fit_html(html: &str, spec: SourceSpec, fallback: NaiveDate) -> Vec<(Pos
         if title.trim().is_empty() {
             continue;
         }
-        let date = DATE.captures(block).and_then(|c| parse_dmy_date(&c[1]));
+        // The excerpt may name other days, such as when a programme starts.
+        let stamp = block.split_once("post-date").map_or(block, |(_, s)| s);
+        let date = DATE
+            .captures(stamp)
+            .and_then(|c| parse_dmy_date(&c[1]))
+            .filter(|d| *d <= fallback);
         let raw_exc = EXCERPT
             .captures(block)
             .map_or_else(String::new, |c| plain(&c[1]));
@@ -1679,14 +1684,38 @@ pub(super) fn extract_article_parts(html: &str) -> (String, String) {
     (files, body)
 }
 
-fn clean_source(html: &str) -> String {
-    plain(extract_content(html))
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(BODY_LIMIT)
-        .collect()
+// Keeps the article's own lines. A list item starts with a tab, so `Post::text` still
+// reads the same words the parsers always got.
+pub(super) fn clean_source(html: &str) -> String {
+    static BREAK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)<br\s*/?>|</?(?:p|div|ul|ol|table|tr|h[1-6]|blockquote|section)\b[^>]*>|</li>",
+        )
+        .unwrap()
+    });
+    static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<li\b[^>]*>").unwrap());
+    let html = ITEM.replace_all(extract_content(html), "\u{1}\u{2}");
+    let text = plain(&BREAK.replace_all(&html, "\u{1}"));
+    let mut out = String::new();
+    let mut item = false;
+    for line in text.split('\u{1}') {
+        item |= line.starts_with('\u{2}');
+        let words: Vec<_> = line
+            .split(|c: char| c.is_whitespace() || c == '\u{2}')
+            .filter(|w| !w.is_empty())
+            .collect();
+        if words.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        if std::mem::take(&mut item) {
+            out.push('\t');
+        }
+        out.push_str(&words.join(" "));
+    }
+    out.chars().take(BODY_LIMIT).collect()
 }
 
 const BATCH_TARGET: usize = 20;
@@ -2044,7 +2073,10 @@ fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
     } else if let Some((_, html)) =
         get_body(&post.link, 8, 1_500_000, "*/*").filter(|(c, _)| *c == 200)
     {
-        if !date_known && let Some(d) = extract_date_from_html(&html) {
+        if !date_known
+            && let Some(d) =
+                extract_date_from_html(&html).filter(|d| *d <= Local::now().date_naive())
+        {
             post.date = d;
         }
         let (files, body) = extract_article_parts(&html);

@@ -1104,6 +1104,7 @@ fn discover<'a>(
     let lessons = prefs.has(Lessons);
     let moves = lessons && prefs.has(Moves);
     let lessons_auto = prefs.has(LessonsAuto);
+    let read: Vec<_> = news.iter().map(|p| p.change_source()).collect();
     let mut sources = vec![];
     // While reading is off, nothing is marked read, so turning it on reads what came meanwhile.
     if lessons {
@@ -1127,8 +1128,7 @@ fn discover<'a>(
                 .map_or(now.date(), |t| t.with_timezone(&Local).date_naive());
             sources.push((title, content.as_str(), Some(course), link.as_str(), day));
         }
-        for post in news {
-            let (title, text, link, day) = post.change_source();
+        for &(title, ref text, link, day) in &read {
             if !scanned.contains(link) {
                 sources.push((title, text, None, link, day));
             }
@@ -1157,7 +1157,7 @@ fn discover<'a>(
     }
     scanned.extend(seen);
     if moves {
-        let posts: Vec<Post> = news.iter().map(|p| p.change_source()).collect();
+        let posts: Vec<Post> = read.iter().map(|p| (p.0, &*p.1, p.2, p.3)).collect();
         for t in tasks {
             if let Some(a) = due_change(t, &posts, now) {
                 fresh.push(a);
