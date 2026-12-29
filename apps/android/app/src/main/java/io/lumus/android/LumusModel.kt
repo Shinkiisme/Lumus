@@ -136,7 +136,7 @@ sealed interface Screen {
     data object Exams : Screen
     data class Detail(val item: Deadline) : Screen
     data class Login(val site: SiteInfo, val request: LoginRequest) : Screen
-    data class Task(val task: PersonalTask, val reminder: NewsReminder? = null) : Screen
+    data class Task(val task: PersonalTask, val reminder: NewsReminder? = null, val suggestion: Correction? = null) : Screen
     data class Subject(val info: SubjectInfo) : Screen
 }
 
@@ -260,6 +260,8 @@ data class UiState(
     val captureAt: Long? = null,
     val captureLive: Boolean = false,
     val correction: Correction? = null,
+    // Keep the original quote and report identity out of synced personal notes.
+    val taskSuggestions: Map<ULong, Correction> = emptyMap(),
     val navDepth: Int = 0,
     val bootReady: Boolean = false,
     val incoming: Screen.Assistant? = null,
@@ -1743,8 +1745,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.value.personal.firstOrNull { it.id == id }?.let { go(Screen.Task(it)) }
     }
 
-    suspend fun saveTask(task: PersonalTask): Boolean = if (blocked()) false else try {
-        io { personalSave(task) }
+    suspend fun saveTask(task: PersonalTask, suggestion: Correction?): Boolean = if (blocked()) false else try {
+        val gen = sessionGen
+        val id = io { personalSave(task) }
+        if (gen == sessionGen && suggestion != null) {
+            state.update { it.copy(taskSuggestions = it.taskSuggestions + (id to suggestion)) }
+        }
         loadPersonal()
         syncChanges()
         goBack()
@@ -1759,6 +1765,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         try {
             val report = state.value.personal.firstOrNull { it.id == id }?.correction(state.value)
             io { personalDelete(id) }
+            state.update { it.copy(taskSuggestions = it.taskSuggestions - id) }
             loadPersonal()
             syncChanges()
             goBack()

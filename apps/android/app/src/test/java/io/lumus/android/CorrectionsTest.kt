@@ -6,6 +6,19 @@ import org.junit.Test
 import uniffi.lumus_core.AiPlace
 
 class CorrectionsTest {
+    @Test fun savedSuggestionKeepsItsOriginalReportWithoutCopyingFileText() {
+        val draft = blankTask().copy(title = "Lab")
+        val hint = uniffi.lumus_core.DeadlineHint("31/12/2026", "16:00", "file text", false, "doc.pdf", null)
+        val report = hint.correction(draft)
+        assertFalse(report.content.contains("file text"))
+        assertTrue(hint.copy(source = null).correction(draft).content.contains("file text"))
+        assertEquals(report, draft.correction(UiState(screen = Screen.Task(draft, suggestion = report))))
+        val saved = draft.copy(id = 42uL, title = "Edited")
+        val ui = UiState(taskSuggestions = mapOf(saved.id to report))
+        assertEquals(report, saved.correction(ui))
+        assertNull(saved.copy(id = 43uL).correction(ui))
+    }
+
     @Test fun onlyPublicNewsCanSupplyTheLink() {
         val news = "https://www.fit.hcmus.edu.vn/tin/123"
         assertEquals(news, publicPost(news))

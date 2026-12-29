@@ -17,6 +17,7 @@ import java.util.UUID
 import kotlinx.coroutines.launch
 import uniffi.lumus_core.AiPlace
 import uniffi.lumus_core.ChangeInfo
+import uniffi.lumus_core.DeadlineHint
 import uniffi.lumus_core.NoticeGroup
 import uniffi.lumus_core.PersonalTask
 import uniffi.lumus_core.aiQuestion
@@ -53,7 +54,15 @@ internal fun NoticeGroup.correction(grouped: Boolean = false) = Correction(
     head.link.takeIf { head.kind == "Tin trường" }.orEmpty(),
 )
 
+internal fun DeadlineHint.correction(task: PersonalTask): Correction {
+    // Attachment text stays on this device.
+    val excerpt = quote.takeIf { source == null && sourceLink == null }.orEmpty()
+    return Correction(AiPlace.DEADLINE, "${task.source}:$date:$time", "${task.title}\n$date $time\n$excerpt", "đề xuất", task.source)
+}
+
 internal fun PersonalTask.correction(ui: UiState): Correction? {
+    if (id == 0uL) return (ui.screen as? Screen.Task)?.takeIf { it.task == this }?.suggestion
+    ui.taskSuggestions[id]?.let { return it }
     if (source.isBlank()) return null
     return ui.inbox.groups.values.firstOrNull { group ->
         group.quote.isNotBlank() && (group.head.link == source || group.sources.any { it.url == source })

@@ -153,8 +153,10 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
             }
             for (s in hints.take(if (expanded) hints.size else 1)) {
                 val row = s.row
+                val report = Correction(AiPlace.DEADLINE, s.key(), "${row.title} ${row.date} ${row.time}\n${row.quote}", "đề xuất",
+                    s.notice?.takeIf { it.kind == "Tin trường" }?.link.orEmpty())
                 Column(
-                    Modifier.fillMaxWidth().clickable { model.go(Screen.Task(row.taskDraft(s.course()))) }
+                    Modifier.fillMaxWidth().clickable { model.go(Screen.Task(row.taskDraft(s.course()), suggestion = report)) }
                         .heightIn(min = 48.dp).padding(vertical = 6.dp),
                 ) {
                     Text(row.title)
@@ -162,8 +164,6 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
                     s.assignment?.let { Muted("Hạn trên Courses: ${dueText(it.due)}") }
                     if (row.quote.isNotBlank()) Muted(row.quote, maxLines = 3)
                 }
-                val report = Correction(AiPlace.DEADLINE, s.key(), "${row.title} ${row.date} ${row.time}\n${row.quote}", "đề xuất",
-                    s.notice?.takeIf { it.kind == "Tin trường" }?.link.orEmpty())
                 InlineReport(report)
                 Row {
                     LButton("Xem nguồn", {

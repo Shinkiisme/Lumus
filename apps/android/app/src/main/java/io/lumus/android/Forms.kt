@@ -172,10 +172,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                                 color = if (h.expired) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             )
                             Muted(h.quote)
-                            // Attachment text stays on this device.
-                            val quote = h.quote.takeIf { h.source == null && h.sourceLink == null }.orEmpty()
-                            InlineReport(Correction(uniffi.lumus_core.AiPlace.DEADLINE, "${start.source}:${h.date}:${h.time}",
-                                "${start.title}\n${h.date} ${h.time}\n$quote", "đề xuất", start.source))
+                            InlineReport(h.correction(start))
                             h.source?.let { name ->
                                 val link = h.sourceLink
                                 if (link == null) Muted(name, small = true)
@@ -275,7 +272,10 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                     saving = true
                     scope.launch {
                         val due = maskDate("", time.text, false) + " " + maskDate("", date.text, true)
-                        if (!model.saveTask(task.copy(due = due))) saving = false
+                        val suggestion = if (reminder == null) start.correction(ui) else hints.firstOrNull {
+                            !it.expired && it.date.digits() == date.text && it.time.digits() == time.text
+                        }?.correction(start)
+                        if (!model.saveTask(task.copy(due = due), suggestion)) saving = false
                     }
                 }
             },
