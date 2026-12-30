@@ -86,19 +86,87 @@ internal fun validateTask(title: String, dateDigits: String, timeDigits: String)
     )
 }
 
+/** Stands where a digit was deleted, so the ones after it keep their places. */
+private const val BLANK = '_'
+
 // Keep separators out of the editable buffer so backspace always removes one digit.
 internal fun String.digits() = filter { it in '0'..'9' }
 
-internal fun TextFieldValue.digitsOnly(limit: Int): TextFieldValue {
-    val raw = text.digits().take(limit)
-    if (raw == text) return this
-    fun position(i: Int) = text.take(i).digits().length.coerceAtMost(limit)
-    return TextFieldValue(raw, TextRange(position(selection.start), position(selection.end)))
+private fun String.slots() = filter { it in '0'..'9' || it == BLANK }
+
+/** The edit from this field to [new] with every digit in its own place: typing replaces, deleting leaves a gap. */
+internal fun TextFieldValue.overtype(new: TextFieldValue, limit: Int): TextFieldValue {
+    if (new.text == text) return new
+    val caret = new.selection.end
+    val tail = new.text.length - caret
+    val end = text.length - tail
+    if (end < 0 || text.substring(end) != new.text.substring(caret)) {
+        return new.text.digits().take(limit).let { TextFieldValue(it, TextRange(it.length)) }
+    }
+    val start = text.commonPrefixWith(new.text).length.coerceAtMost(minOf(caret, end))
+    val typed = new.text.substring(start, caret)
+    val digits = typed.digits()
+    if (typed.isNotEmpty() && digits.isEmpty()) return this
+    val slots = StringBuilder(text)
+    for (i in start until end) slots[i] = BLANK
+    var at = start
+    for (digit in digits) {
+        if (at == limit) break
+        if (at == slots.length) slots.append(digit) else slots[at] = digit
+        at++
+    }
+    val raw = slots.trimEnd(BLANK).toString()
+    return TextFieldValue(raw, TextRange(at.coerceAtMost(raw.length)))
+}
+
+/** A date or time field. [value] holds only the digits (and gaps); [format] lays them out. */
+@Composable
+internal fun DigitField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    limit: Int,
+    format: (String) -> String,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    supportingText: String? = null,
+    isError: Boolean = false,
+    nested: Boolean = false,
+    imeAction: ImeAction = ImeAction.Default,
+) {
+    val raw = value.slots()
+    var field by remember { mutableStateOf(TextFieldValue(raw, TextRange(raw.length))) }
+    if (field.text != raw) field = TextFieldValue(raw, TextRange(raw.length))
+    LumusTextField(
+        field,
+        {
+            val next = field.overtype(it, limit)
+            val changed = next.text != field.text
+            field = next
+            if (changed) onValueChange(next.text)
+        },
+        modifier,
+        label = label,
+        placeholder = placeholder,
+        supportingText = supportingText,
+        isError = isError,
+        nested = nested,
+        singleLine = true,
+        visualTransformation = remember { dateMask(format) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+    )
+}
+
+internal fun dateText(digits: String) = maskDate(digits, true)
+internal fun timeText(digits: String) = maskDate(digits, false)
+/** dd/mm/yyyy hh:mm; the hour may be left out. */
+internal fun dateTimeText(digits: String) = digits.slots().let {
+    if (it.length <= 8) dateText(it) else dateText(it.take(8)) + " " + timeText(it.drop(8))
 }
 
 internal fun dateMask(format: (String) -> String) = VisualTransformation { raw ->
     val display = format(raw.text)
-    val positions = display.indices.filter { display[it] in '0'..'9' }
+    val positions = display.indices.filter { display[it] in '0'..'9' || display[it] == BLANK }
     TransformedText(AnnotatedString(display), object : OffsetMapping {
         override fun originalToTransformed(offset: Int) = positions.getOrNull(offset) ?: display.length
         override fun transformedToOriginal(offset: Int) = positions.count { it < offset }
@@ -112,8 +180,8 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
     val scope = rememberCoroutineScope()
     var task by remember(start) { mutableStateOf(start) }
     // The deadline is typed as a date and a time, kept apart until saving like the desktop's form.
-    var time by remember(start) { mutableStateOf(TextFieldValue(start.due.substringBefore(' ', "").takeIf { ':' in it }.orEmpty().digits())) }
-    var date by remember(start) { mutableStateOf(TextFieldValue(start.due.substringAfter(' ').takeIf { '/' in it }.orEmpty().digits())) }
+    var time by remember(start) { mutableStateOf(start.due.substringBefore(' ', "").takeIf { ':' in it }.orEmpty().digits()) }
+    var date by remember(start) { mutableStateOf(start.due.substringAfter(' ').takeIf { '/' in it }.orEmpty().digits()) }
     var confirmDelete by remember(start) { mutableStateOf(false) }
     var saving by remember(start) { mutableStateOf(false) }
     var touched by remember(start) { mutableStateOf(false) }
@@ -126,8 +194,8 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
     LaunchedEffect(scan?.hints) {
         val only = scan?.hints?.filter { !it.expired }?.singleOrNull()
         if (only != null && !touched) {
-            date = TextFieldValue(only.date.digits())
-            time = TextFieldValue(only.time.digits())
+            date = only.date.digits()
+            time = only.time.digits()
             dateError = null
             timeError = null
         }
@@ -162,8 +230,8 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                     Group(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(RowPad)).clickable(enabled = !h.expired) {
                             touched = true
-                            date = TextFieldValue(h.date.digits())
-                            time = TextFieldValue(h.time.digits())
+                            date = h.date.digits()
+                            time = h.time.digits()
                             dateError = null
                             timeError = null
                         },
@@ -206,29 +274,27 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LumusTextField(
+                DigitField(
                     date,
-                    { touched = true; date = it.digitsOnly(8); dateError = null },
+                    { touched = true; date = it; dateError = null },
+                    8, ::dateText,
                     Modifier.weight(3f),
-                    visualTransformation = remember { dateMask { maskDate("", it, true) } },
                     label = "Ngày",
                     placeholder = "dd/mm/yyyy",
                     isError = dateError != null,
                     supportingText = dateError,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    singleLine = true,
+                    imeAction = ImeAction.Next,
                 )
-                LumusTextField(
+                DigitField(
                     time,
-                    { touched = true; time = it.digitsOnly(4); timeError = null },
+                    { touched = true; time = it; timeError = null },
+                    4, ::timeText,
                     Modifier.weight(2f),
-                    visualTransformation = remember { dateMask { maskDate("", it, false) } },
                     label = "Giờ",
                     placeholder = "hh:mm",
                     isError = timeError != null,
                     supportingText = timeError,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    singleLine = true,
+                    imeAction = ImeAction.Next,
                 )
             }
             LumusTextField(
@@ -266,22 +332,22 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
         LButton(
             "Lưu",
             {
-                val check = validateTask(task.title, date.text, time.text)
+                val check = validateTask(task.title, date, time)
                 titleError = check.titleError
                 dateError = check.dateError
                 timeError = check.timeError
                 if (check.valid && !saving) {
                     saving = true
                     scope.launch {
-                        val due = maskDate("", time.text, false) + " " + maskDate("", date.text, true)
+                        val due = timeText(time) + " " + dateText(date)
                         val suggestion = if (reminder == null) start.correction(ui) else hints.firstOrNull {
-                            !it.expired && it.date.digits() == date.text && it.time.digits() == time.text
+                            !it.expired && it.date.digits() == date && it.time.digits() == time
                         }?.correction(start)
                         if (!model.saveTask(task.copy(due = due), suggestion)) saving = false
                     }
                 }
             },
-            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             enabled = !saving,
         )
     }

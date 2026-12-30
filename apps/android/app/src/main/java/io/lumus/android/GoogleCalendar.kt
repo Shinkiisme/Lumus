@@ -234,8 +234,8 @@ fun GoogleEditor(model: LumusModel, date: LocalDate, event: GoogleEvent?, close:
             ) {
                 if (deleting) Text(title) else {
                     LumusTextField(title, { title = it; error = false }, Modifier.fillMaxWidth(), label = "Tên sự kiện", placeholder = "Nhập tên sự kiện", singleLine = true, nested = true)
-                    LumusTextField(start, { start = it; error = false }, Modifier.fillMaxWidth(), label = "Bắt đầu", placeholder = "dd/mm/yyyy hh:mm", singleLine = true, nested = true)
-                    LumusTextField(end, { end = it; error = false }, Modifier.fillMaxWidth(), label = "Kết thúc", placeholder = "dd/mm/yyyy hh:mm", singleLine = true, nested = true)
+                    DigitField(start, { start = dateTimeText(it); error = false }, 12, ::dateTimeText, Modifier.fillMaxWidth(), label = "Bắt đầu", placeholder = "dd/mm/yyyy hh:mm", nested = true)
+                    DigitField(end, { end = dateTimeText(it); error = false }, 12, ::dateTimeText, Modifier.fillMaxWidth(), label = "Kết thúc", placeholder = "dd/mm/yyyy hh:mm", nested = true)
                     Muted("dd/mm/yyyy hh:mm. Bỏ giờ cho sự kiện cả ngày, ngày kết thúc không tính.")
                     LumusTextField(location, { location = it; error = false }, Modifier.fillMaxWidth(), label = "Địa điểm", placeholder = "Không bắt buộc", singleLine = true, nested = true)
                     if (error) Text("Kiểm tra tên và thời gian từ hôm qua đến 35 ngày tới.", color = MaterialTheme.colorScheme.error)

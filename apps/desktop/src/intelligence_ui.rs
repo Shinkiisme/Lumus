@@ -606,8 +606,7 @@ impl App {
             }
             Date(s) => {
                 st.invalidate();
-                st.date = exams::mask_digits(&st.date, &s, 8, &[(2, '/'), (4, '/')]);
-                return exams::after_mask("scan-date", &s, &st.date);
+                st.date = exams::lay_out(&s, exams::DATE);
             }
             Pick(path) => {
                 if !self.scanning_image() {
@@ -1488,12 +1487,16 @@ impl App {
                         ))
                         .push(
                             row![
-                                text_input("Ngày đăng dd/mm/yyyy", &st.date)
-                                    .id("scan-date")
-                                    .size(14)
-                                    .padding([9, 12])
-                                    .style(p.nested_input_style(false))
-                                    .on_input(|s| msg(Action::Date(s))),
+                                date_input(
+                                    text_input("Ngày đăng dd/mm/yyyy", &st.date)
+                                        .id("scan-date")
+                                        .size(14)
+                                        .padding([9, 12])
+                                        .style(p.nested_input_style(false)),
+                                    &st.date,
+                                    exams::DATE,
+                                    |s| msg(Action::Date(s)),
+                                ),
                                 p.btn(label("Phân tích", 14, p.paper), msg(Action::Scan), p.blue)
                                     .on_press_maybe(
                                         (!empty && st.pending.is_none())

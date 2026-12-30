@@ -61,14 +61,19 @@ impl App {
         let d = self.google_draft.as_ref()?;
         let invalid = d.error.is_some();
         let input = |n: usize, title: &'static str, hint: &'static str| {
+            let input = text_input(hint, &d.fields[n])
+                .on_submit(Msg::Google(Action::Save))
+                .size(14)
+                .padding([9, 12])
+                .style(p.nested_input_style(invalid));
+            let on_input = move |v| Msg::Google(Action::Field(n, v));
             column![
                 label(title, 12, p.muted).font(BOLD),
-                text_input(hint, &d.fields[n])
-                    .on_input(move |v| Msg::Google(Action::Field(n, v)))
-                    .on_submit(Msg::Google(Action::Save))
-                    .size(14)
-                    .padding([9, 12])
-                    .style(p.nested_input_style(invalid))
+                if matches!(n, 1 | 2) {
+                    date_input(input, &d.fields[n], exams::DATE_TIME, on_input)
+                } else {
+                    input.on_input(on_input).into()
+                }
             ]
             .spacing(4)
             .width(Fill)

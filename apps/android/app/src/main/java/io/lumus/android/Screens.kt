@@ -89,10 +89,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.foundation.text.KeyboardOptions
-import uniffi.lumus_core.maskDate
+import uniffi.lumus_core.examMask
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -643,15 +640,15 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                         if (group.due.isNotEmpty() && ':' !in group.due) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val time = due.substringBefore(' ', "")
                             val date = due.substringAfter(' ')
-                            var hour by remember(group.version) { mutableStateOf(TextFieldValue()) }
-                            LumusTextField(
-                                hour, { hour = it.digitsOnly(4); due = maskDate("", hour.text, false) + " " + date },
-                                Modifier.weight(2f), label = "Giờ", placeholder = "hh:mm", singleLine = true,
-                                visualTransformation = remember { dateMask { maskDate("", it, false) } },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            DigitField(
+                                time, { due = timeText(it) + " " + date }, 4, ::timeText,
+                                Modifier.weight(2f), label = "Giờ", placeholder = "hh:mm",
                             )
-                            LumusTextField(date, { due = "$time $it" }, Modifier.weight(3f), label = "Ngày", placeholder = "dd/mm/yyyy", singleLine = true)
-                        } else LumusTextField(due, { due = it }, Modifier.fillMaxWidth(), label = "Hạn mới", placeholder = "hh:mm dd/mm/yyyy", singleLine = true)
+                            DigitField(
+                                date, { due = "$time " + dateText(it) }, 8, ::dateText,
+                                Modifier.weight(3f), label = "Ngày", placeholder = "dd/mm/yyyy",
+                            )
+                        } else DigitField(due, { due = examMask(it) }, 12, ::examMask, Modifier.fillMaxWidth(), label = "Hạn mới", placeholder = "hh:mm dd/mm/yyyy")
                     }
                     LButton(choice.label.replace(" · ", ", "), { model.decideNotice(group, choice, due) }, Modifier.fillMaxWidth(), kind = if (i == 0) Kind.Primary else Kind.Tint)
                 }

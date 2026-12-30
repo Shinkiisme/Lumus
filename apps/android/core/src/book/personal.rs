@@ -213,12 +213,8 @@ pub fn news_scan_progress() -> String {
 
 /// Lays typed digits out as dd/mm/yyyy (`date`) or hh:mm.
 #[uniffi::export]
-pub fn mask_date(old: String, new: String, date: bool) -> String {
-    if date {
-        exams::mask_digits(&old, &new, 8, &[(2, '/'), (4, '/')])
-    } else {
-        exams::mask_digits(&old, &new, 4, &[(2, ':')])
-    }
+pub fn mask_date(digits: String, date: bool) -> String {
+    exams::lay_out(&digits, if date { exams::DATE } else { exams::TIME })
 }
 
 #[test]

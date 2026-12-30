@@ -35,9 +35,9 @@ class AgendaTest {
     }
 
     @Test
-    fun caretFollowsInsertedSeparatorsAndMiddleEdits() {
+    fun caretFollowsInsertedSeparators() {
         val formatted = "09:55 20/12/2026"
-        val paste = TextFieldValue(formatted, TextRange(16)).digitsOnly(12)
+        val paste = TextFieldValue().overtype(TextFieldValue(formatted, TextRange(16)), 12)
         assertEquals(TextFieldValue("095520122026", TextRange(12)), paste)
         val offsets = dateMask { formatted }.filter(AnnotatedString(paste.text)).offsetMapping
         for ((digit, pos) in listOf(0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 14, 15, 16).withIndex()) {
@@ -45,7 +45,31 @@ class AgendaTest {
             assertEquals(digit, offsets.transformedToOriginal(pos))
         }
         assertEquals(4, dateMask { "09:55 " }.filter(AnnotatedString("0955")).offsetMapping.transformedToOriginal(6))
-        assertEquals(TextRange(4), TextFieldValue(formatted, TextRange(6)).digitsOnly(12).selection)
+        assertEquals(3, dateMask { "3_/12" }.filter(AnnotatedString("3_12")).offsetMapping.originalToTransformed(2))
+    }
+
+    @Test
+    fun aDigitIsReplacedInPlace() {
+        fun edit(old: String, new: String, caret: Int) =
+            TextFieldValue(old).overtype(TextFieldValue(new, TextRange(caret)), 8).let { it.text to it.selection.end }
+        val day = "30122026"
+        // Typing right after the 3 replaces the 0; the rest stays.
+        assertEquals("31122026" to 2, edit(day, "310122026", 2))
+        // Equal digits: the caret decides which one is meant.
+        assertEquals("11122026" to 3, edit("11022026", "111022026", 3))
+        // Backspace leaves a gap that the next digit fills.
+        assertEquals("3_122026" to 1, edit(day, "3122026", 1))
+        assertEquals("31122026" to 2, edit("3_122026", "31_122026", 2))
+        // A selection is cleared or typed over without moving the rest.
+        assertEquals("30__2026" to 2, edit(day, "302026", 2))
+        assertEquals("300_2026" to 3, edit(day, "3002026", 3))
+        assertEquals("" to 0, edit(day, "", 0))
+        assertEquals("5" to 1, edit(day, "5", 1))
+        assertEquals("3012202" to 7, edit(day, "3012202", 7))
+        // Full, or not a digit: nothing changes.
+        assertEquals(day to 8, edit(day, "301220267", 9))
+        assertEquals(day, edit(day, "3-0122026", 2).first)
+        assertFalse(validateTask("Việc", "3_122026", "0930").valid)
     }
 
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")

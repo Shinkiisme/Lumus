@@ -1228,14 +1228,17 @@ impl App {
         } else {
             String::new()
         };
-        text_input("hh:mm", &value)
-            .on_input(move |v| Msg::ChangeTime(id.clone(), v))
-            .on_submit(Msg::Adjust(adjust::Action::Accept(n)))
-            .padding(8)
-            .size(14)
-            .width(72)
-            .style(p.input_style(false))
-            .into()
+        date_input(
+            text_input("hh:mm", &value)
+                .on_submit(Msg::Adjust(adjust::Action::Accept(n)))
+                .padding(8)
+                .size(14)
+                .width(72)
+                .style(p.input_style(false)),
+            &value,
+            exams::TIME,
+            move |v| Msg::ChangeTime(id.clone(), v),
+        )
     }
 
     fn change_actions(&self, p: Colors, n: usize, a: &adjust::Adjust) -> El<'static> {

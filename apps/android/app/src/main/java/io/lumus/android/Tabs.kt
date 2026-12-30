@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import uniffi.lumus_core.LessonInfo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -62,8 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -386,7 +383,7 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
         return
     }
     val scope = rememberCoroutineScope()
-    var typed by remember(e.key) { mutableStateOf(TextFieldValue(e.typed.digits())) }
+    var typed by remember(e.key) { mutableStateOf(e.typed.digits()) }
     var invalid by remember(e.key) { mutableStateOf(false) }
     Column(Modifier.padding(vertical = 4.dp)) {
         for ((at, options) in e.options.groupBy { it.at }) {
@@ -417,18 +414,17 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LumusTextField(
+                DigitField(
                     value = typed,
-                    onValueChange = { typed = it.digitsOnly(12); invalid = false },
-                    visualTransformation = remember { dateMask { examMask("", it) } },
+                    onValueChange = { typed = it; invalid = false },
+                    limit = 12,
+                    format = ::examMask,
                     placeholder = "hh:mm dd/mm/yyyy",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
                     isError = invalid,
                     nested = true,
                     modifier = Modifier.weight(1f),
                 )
-                LButton("Lưu", { scope.launch { if (model.setExamTime(e.key, examMask("", typed.text))) onDone() else invalid = true } })
+                LButton("Lưu", { scope.launch { if (model.setExamTime(e.key, examMask(typed))) onDone() else invalid = true } })
             }
             if (invalid) {
                 Text(

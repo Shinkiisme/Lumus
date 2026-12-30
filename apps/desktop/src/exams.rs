@@ -1109,64 +1109,31 @@ pub(super) fn typed(input: &str) -> Option<NaiveDateTime> {
     let at = NaiveDateTime::parse_from_str(input, TYPED).ok()?;
     (at.format(TYPED).to_string() == input).then_some(at)
 }
-// Keeps only the digits and lays them out as hh:mm dd/mm/yyyy, adding each separator as soon
-// as its group is full. Backspacing over a separator also drops the digit before it.
-pub(super) fn mask(old: &str, new: &str) -> String {
-    mask_digits(old, new, 12, &[(2, ':'), (4, ' '), (6, '/'), (8, '/')])
-}
-pub(super) fn mask_digits(
-    old: &str,
-    new: &str,
-    limit: usize,
-    separators: &[(usize, char)],
-) -> String {
-    let mut digits: Vec<char> = new
+// How many digits a date field holds, and the separator that follows each full group.
+pub(super) type Layout = (usize, &'static [(usize, char)]);
+pub(super) const TIME: Layout = (4, &[(2, ':')]);
+pub(super) const DATE: Layout = (8, &[(2, '/'), (4, '/')]);
+pub(super) const TIME_DATE: Layout = (12, &[(2, ':'), (4, ' '), (6, '/'), (8, '/')]);
+#[cfg(not(lumus_mobile))]
+pub(super) const DATE_TIME: Layout = (12, &[(2, '/'), (4, '/'), (8, ' '), (10, ':')]);
+// Stands where a digit was deleted, so the ones after it keep their places.
+pub(super) const BLANK: char = '_';
+
+// Keeps the digits and blanks and adds each separator as soon as its group is full.
+pub(super) fn lay_out(input: &str, (limit, separators): Layout) -> String {
+    let slots: String = input
         .chars()
-        .filter(char::is_ascii_digit)
+        .filter(|c| c.is_ascii_digit() || *c == BLANK)
         .take(limit)
         .collect();
-    if new.len() < old.len() && digits.len() == old.chars().filter(char::is_ascii_digit).count() {
-        let prefix_chars = old
-            .chars()
-            .zip(new.chars())
-            .take_while(|(a, b)| a == b)
-            .count();
-        let removed_sep = old
-            .chars()
-            .nth(prefix_chars)
-            .is_some_and(|c| !c.is_ascii_digit());
-        let single_sep_deleted = removed_sep
-            && old
-                .chars()
-                .take(prefix_chars)
-                .chain(old.chars().skip(prefix_chars + 1))
-                .eq(new.chars());
-        let drop_at = old
-            .chars()
-            .take(prefix_chars)
-            .filter(|c| c.is_ascii_digit())
-            .count();
-        if single_sep_deleted && drop_at > 0 && drop_at <= digits.len() {
-            digits.remove(drop_at - 1);
-        }
-    }
     let mut out = String::new();
-    for (i, digit) in digits.iter().enumerate() {
-        out.push(*digit);
+    for (i, slot) in slots.trim_end_matches(BLANK).chars().enumerate() {
+        out.push(slot);
         if let Some((_, sep)) = separators.iter().find(|(pos, _)| *pos == i + 1) {
             out.push(*sep);
         }
     }
     out
-}
-#[cfg(not(lumus_mobile))]
-// Iced advances by the typed digit only. Skip separators inserted by the mask.
-pub(super) fn after_mask(id: &'static str, input: &str, formatted: &str) -> Task<Msg> {
-    if formatted.len() > input.len() {
-        widget::operation::move_cursor_to(id, formatted.len())
-    } else {
-        Task::none()
-    }
 }
 fn manual(input: &str) -> Option<NaiveDateTime> {
     let at = NaiveDateTime::parse_from_str(input, FORMAT).ok()?;
@@ -2067,9 +2034,8 @@ impl App {
                 }
             }
             Action::Input(input) => {
-                state.input = mask(&state.input, &input);
+                state.input = lay_out(&input, TIME_DATE);
                 state.invalid = None;
-                return after_mask("exam-date", &input, &state.input);
             }
             Action::Save => {
                 if let Some(at) = typed(&state.input) {
@@ -2580,13 +2546,17 @@ impl App {
                     if separate {
                         card = card.push(
                             row![
-                                text_input("hh:mm dd/mm/yyyy", &state.input)
-                                    .id("exam-date")
-                                    .size(14)
-                                    .padding([9, 12])
-                                    .style(p.nested_input_style(state.invalid.is_some()))
-                                    .on_input(|s| Msg::Exam(Action::Input(s)))
-                                    .on_submit(Msg::Exam(Action::Save)),
+                                date_input(
+                                    text_input("hh:mm dd/mm/yyyy", &state.input)
+                                        .id("exam-date")
+                                        .size(14)
+                                        .padding([9, 12])
+                                        .style(p.nested_input_style(state.invalid.is_some()))
+                                        .on_submit(Msg::Exam(Action::Save)),
+                                    &state.input,
+                                    TIME_DATE,
+                                    |s| Msg::Exam(Action::Input(s)),
+                                ),
                                 submission_ui::primary(p, "Lưu", Msg::Exam(Action::Save))
                             ]
                             .spacing(8)
@@ -3726,40 +3696,17 @@ mod tests {
         assert_eq!(extract(&cells, true)[0].1.place, "I41, LT");
     }
     #[test]
-    fn typing_a_private_time_adds_the_separators_itself() {
-        let typed = |old: &str, new: &str| mask(old, new);
-        assert_eq!(typed("", "0"), "0");
-        assert_eq!(typed("0", "03"), "03:");
-        assert_eq!(typed("03:", "03:0"), "03:0");
-        assert_eq!(typed("03:0", "03:05"), "03:05 ");
-        assert_eq!(typed("03:05 ", "03:05 12"), "03:05 12/");
-        assert_eq!(typed("03:05 12/", "03:05 12/03"), "03:05 12/03/");
-        assert_eq!(typed("", "030512032027"), "03:05 12/03/2027");
-        assert_eq!(
-            typed("03:05 12/03/2027", "03:05 12/03/20271"),
-            "03:05 12/03/2027"
-        );
-        // Backspace over a separator removes the digit in front of it too.
-        assert_eq!(typed("03:", "03"), "0");
-        assert_eq!(typed("03:05 ", "03:05"), "03:0");
-        assert_eq!(typed("03:05", "03:0"), "03:0");
-        assert_eq!(
-            typed("03:05 12/03/2027", "03:05 12/03/202"),
-            "03:05 12/03/202"
-        );
-        // Backspacing a separator mid-string drops the digit right before it, not the trailing year.
-        assert_eq!(
-            typed("03:05 12/03/2027", "03:05 1203/2027"),
-            "03:05 10/32/027"
-        );
-        // Replacing an entire existing timestamp with 12 pasted digits preserves all 12 digits.
-        assert_eq!(
-            typed("23:59 17/12/2026", "090001012020"),
-            "09:00 01/01/2020"
-        );
-        assert_eq!(typed("", "ab 7!"), "7");
-        assert_eq!(typed("", "07:30 14/12/2026").len(), 16);
+    fn a_private_time_is_laid_out_with_its_separators() {
+        let typed = |s: &str| lay_out(s, TIME_DATE);
+        assert_eq!(typed("0"), "0");
+        assert_eq!(typed("03"), "03:");
+        assert_eq!(typed("030512032027"), "03:05 12/03/2027");
+        assert_eq!(typed("03:05 12/03/20271"), "03:05 12/03/2027");
+        assert_eq!(typed("03:05 _2/03/2027"), "03:05 _2/03/2027");
+        assert_eq!(typed("03:05 1_/__/____"), "03:05 1");
+        assert_eq!(typed("ab 7!"), "7");
         assert!(super::typed("07:30 14/12/2026").is_some());
+        assert!(super::typed("07:30 1_/12/2026").is_none());
         assert!(super::typed("14/12/2026 07:30").is_none());
     }
     #[test]

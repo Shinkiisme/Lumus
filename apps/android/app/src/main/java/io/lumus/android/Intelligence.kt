@@ -224,11 +224,11 @@ internal fun IntelligenceScreen(screen: Screen.Assistant, ui: UiState, model: Lu
         if (text.length >= 16000) Muted("Chỉ đọc 16.000 ký tự đầu.")
         val date = referenceDay(posted)
         if (text.isNotBlank() || posted.isNotBlank() || course.isNotBlank()) {
-            LumusTextField(
+            DigitField(
                 posted,
-                { requested = false; posted = it.take(10) },
+                { requested = false; posted = dateText(it) },
+                8, ::dateText,
                 Modifier.fillMaxWidth(),
-                singleLine = true,
                 isError = date == null,
                 label = "Ngày đăng",
                 placeholder = "dd/mm/yyyy",

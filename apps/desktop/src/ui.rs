@@ -16,6 +16,9 @@ macro_rules! cmd {
 mod accounts;
 #[path = "adjust.rs"]
 mod adjust;
+#[path = "date_input.rs"]
+mod date_input;
+use date_input::date_input;
 #[path = "dom_view.rs"]
 mod dom_view;
 #[path = "due.rs"]
@@ -2021,12 +2024,7 @@ impl App {
             }
             Msg::NoticeDue(value) => self.notice_due = value,
             Msg::ChangeTime(id, value) => {
-                let old = if self.change_time.0 == id {
-                    self.change_time.1.as_str()
-                } else {
-                    ""
-                };
-                let value = exams::mask_digits(old, &value, 4, &[(2, ':')]);
+                let value = exams::lay_out(&value, exams::TIME);
                 self.change_time = (id, value);
             }
             Msg::NoticeDecision(id, version, action, member) => {
@@ -6736,27 +6734,29 @@ impl App {
                         let (time, date) = (time.to_owned(), date.to_owned());
                         let (kept_time, kept_date) = (time.clone(), date.clone());
                         row![
-                            text_input("hh:mm", &time)
-                                .on_input(move |t| {
-                                    let t = exams::mask_digits(&kept_time, &t, 4, &[(2, ':')]);
-                                    Msg::NoticeDue(format!("{t} {kept_date}"))
-                                })
-                                .padding(8)
-                                .size(14)
-                                .width(72),
-                            text_input("dd/mm/yyyy", &date)
-                                .on_input(move |d| Msg::NoticeDue(format!("{time} {d}")))
-                                .padding(8)
-                                .size(14),
+                            date_input(
+                                text_input("hh:mm", &time).padding(8).size(14).width(72),
+                                &time,
+                                exams::TIME,
+                                move |t| Msg::NoticeDue(format!("{t} {kept_date}")),
+                            ),
+                            date_input(
+                                text_input("dd/mm/yyyy", &date).padding(8).size(14),
+                                &date,
+                                exams::DATE,
+                                move |d| Msg::NoticeDue(format!("{kept_time} {d}")),
+                            ),
                         ]
                         .spacing(8)
                     } else {
-                        row![
+                        row![date_input(
                             text_input("hh:mm dd/mm/yyyy", &self.notice_due)
-                                .on_input(Msg::NoticeDue)
                                 .padding(8)
-                                .size(14)
-                        ]
+                                .size(14),
+                            &self.notice_due,
+                            exams::TIME_DATE,
+                            Msg::NoticeDue,
+                        )]
                     };
                     content = content.push(
                         row![

@@ -486,12 +486,12 @@ impl App {
             n.touched |= matches!(a, Date(_) | Time(_) | Select(_));
             match &a {
                 Date(s) => {
-                    n.date = exams::mask_digits(&n.date, s, 8, &[(2, '/'), (4, '/')]);
-                    return exams::after_mask("news-date", s, &n.date);
+                    n.date = exams::lay_out(s, exams::DATE);
+                    return Task::none();
                 }
                 Time(s) => {
-                    n.time = exams::mask_digits(&n.time, s, 4, &[(2, ':')]);
-                    return exams::after_mask("news-time", s, &n.time);
+                    n.time = exams::lay_out(s, exams::TIME);
+                    return Task::none();
                 }
                 Details => n.details = !n.details,
                 Select(i) => {
@@ -524,10 +524,7 @@ impl App {
             Title(s) => e.title = s,
             Course(s) => e.course = s,
             Note(s) => e.note = s,
-            Due(s) => {
-                e.due = exams::mask(&e.due, &s);
-                return exams::after_mask("personal-date", &s, &e.due);
-            }
+            Due(s) => e.due = exams::lay_out(&s, exams::TIME_DATE),
             Done => e.done = !e.done,
             Delete if !form.deleting => form.deleting = true,
             Delete | Save => {
@@ -622,16 +619,21 @@ impl App {
                      hint: &'static str,
                      value: &'a str,
                      invalid: bool,
+                     layout: Option<exams::Layout>,
                      action: fn(String) -> Action| {
+            let input = text_input(hint, value)
+                .id(id)
+                .size(15)
+                .padding([10, 12])
+                .on_submit(msg(Save))
+                .style(p.input_style(invalid));
+            let on_input = move |s| msg(action(s));
             column![
                 label(name, 14, p.ink).font(BOLD),
-                text_input(hint, value)
-                    .id(id)
-                    .size(15)
-                    .padding([10, 12])
-                    .on_input(move |s| msg(action(s)))
-                    .on_submit(msg(Save))
-                    .style(p.input_style(invalid))
+                match layout {
+                    Some(layout) => date_input(input, value, layout, on_input),
+                    None => input.on_input(on_input).into(),
+                }
             ]
             .spacing(6)
             .width(Fill)
@@ -669,6 +671,7 @@ impl App {
             "Ví dụ: Nộp báo cáo nhóm",
             &e.title,
             form.invalid_title,
+            None,
             Title,
         );
         let course = field(
@@ -677,6 +680,7 @@ impl App {
             "Không bắt buộc",
             &e.course,
             false,
+            None,
             Course,
         );
         let note = field(
@@ -685,6 +689,7 @@ impl App {
             "Không bắt buộc",
             &e.note,
             false,
+            None,
             Note,
         );
         let fields = if let Some(n) = &form.news {
@@ -776,6 +781,7 @@ impl App {
                         "dd/mm/yyyy",
                         &n.date,
                         form.invalid_due && n.date.is_empty(),
+                        Some(exams::DATE),
                         Date
                     ),
                     field(
@@ -784,6 +790,7 @@ impl App {
                         "hh:mm",
                         &n.time,
                         form.invalid_due && !n.date.is_empty(),
+                        Some(exams::TIME),
                         Time
                     )
                 ]
@@ -845,6 +852,7 @@ impl App {
                         "hh:mm dd/mm/yyyy",
                         &e.due,
                         form.invalid_due,
+                        Some(exams::TIME_DATE),
                         Due
                     )
                 ]

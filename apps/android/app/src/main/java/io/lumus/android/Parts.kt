@@ -378,7 +378,6 @@ private fun LumusFieldBox(
     minLines: Int,
     maxLines: Int,
     nested: Boolean,
-    requester: FocusRequester,
     modifier: Modifier,
     field: @Composable () -> Unit,
 ) {
@@ -411,15 +410,10 @@ private fun LumusFieldBox(
                     !enabled -> lumus.ink2
                     else -> lumus.ink2
                 },
-                modifier = Modifier
-                    .padding(bottom = 6.dp)
-                    .clickable(
-                        enabled = enabled,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { requester.requestFocus() },
+                modifier = Modifier.padding(bottom = 6.dp),
             )
         }
+        // No click handler here: it would swallow the tap that places the caret in the text.
         Box(
             Modifier
                 .fillMaxWidth()
@@ -427,11 +421,6 @@ private fun LumusFieldBox(
                 .clip(shape)
                 .background(fill)
                 .border(1.dp, borderColor, shape)
-                .clickable(
-                    enabled = enabled,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { requester.requestFocus() }
                 .padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 13.dp),
             contentAlignment = if (compact) Alignment.CenterStart else Alignment.TopStart,
         ) {
@@ -476,13 +465,12 @@ fun LumusTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val colors = MaterialTheme.colorScheme
-    val requester = remember { FocusRequester() }
     val resolvedMin = if (singleLine) 1 else minLines
     val resolvedMax = if (singleLine) 1 else maxLines
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.focusRequester(requester),
+        modifier = modifier,
         enabled = enabled,
         singleLine = singleLine,
         minLines = resolvedMin,
@@ -506,7 +494,6 @@ fun LumusTextField(
                 minLines = resolvedMin,
                 maxLines = resolvedMax,
                 nested = nested,
-                requester = requester,
                 modifier = Modifier.fillMaxWidth(),
                 field = field,
             )
@@ -533,13 +520,12 @@ fun LumusTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val colors = MaterialTheme.colorScheme
-    val requester = remember { FocusRequester() }
     val resolvedMin = if (singleLine) 1 else minLines
     val resolvedMax = if (singleLine) 1 else maxLines
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.focusRequester(requester),
+        modifier = modifier,
         enabled = enabled,
         singleLine = singleLine,
         minLines = resolvedMin,
@@ -563,7 +549,6 @@ fun LumusTextField(
                 minLines = resolvedMin,
                 maxLines = resolvedMax,
                 nested = nested,
-                requester = requester,
                 modifier = Modifier.fillMaxWidth(),
                 field = field,
             )

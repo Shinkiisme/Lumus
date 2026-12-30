@@ -321,8 +321,8 @@ pub fn exam_restore(key: String) -> std::result::Result<(), LumusError> {
 
 /// Lays typed digits out as hh:mm dd/mm/yyyy.
 #[uniffi::export]
-pub fn exam_mask(old: String, new: String) -> String {
-    mask(&old, &new)
+pub fn exam_mask(digits: String) -> String {
+    lay_out(&digits, TIME_DATE)
 }
 
 #[cfg(test)]
