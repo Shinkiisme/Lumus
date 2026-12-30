@@ -637,16 +637,16 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                 group.actions.forEachIndexed { i, choice ->
                     if (choice.action == "edit") {
                         // A notice naming only a day: the date is filled in, the hour is the student's.
-                        if (group.due.isNotEmpty() && ':' !in group.due) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (group.due.isNotEmpty() && ':' !in group.due) DateTimeRow { part ->
                             val time = due.substringBefore(' ', "")
                             val date = due.substringAfter(' ')
                             DigitField(
                                 time, { due = timeText(it) + " " + date }, 4, ::timeText,
-                                Modifier.weight(2f), label = "Giờ", placeholder = "hh:mm",
+                                part(2f), label = "Giờ", placeholder = "hh:mm",
                             )
                             DigitField(
                                 date, { due = "$time " + dateText(it) }, 8, ::dateText,
-                                Modifier.weight(3f), label = "Ngày", placeholder = "dd/mm/yyyy",
+                                part(3f), label = "Ngày", placeholder = "dd/mm/yyyy",
                             )
                         } else DigitField(due, { due = examMask(it) }, 12, ::examMask, Modifier.fillMaxWidth(), label = "Hạn mới", placeholder = "hh:mm dd/mm/yyyy")
                     }

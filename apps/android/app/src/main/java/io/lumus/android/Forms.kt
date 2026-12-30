@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -157,6 +159,14 @@ internal fun DigitField(
     )
 }
 
+/** A date and a time side by side, or one above the other when large text would cut the year off. */
+@Composable
+internal fun DateTimeRow(content: @Composable (part: (Float) -> Modifier) -> Unit) {
+    val room = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale
+    if (room < 200) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { content { Modifier.fillMaxWidth() } }
+    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content { Modifier.weight(it) } }
+}
+
 internal fun dateText(digits: String) = maskDate(digits, true)
 internal fun timeText(digits: String) = maskDate(digits, false)
 /** dd/mm/yyyy hh:mm; the hour may be left out. */
@@ -273,12 +283,12 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DateTimeRow { part ->
                 DigitField(
                     date,
                     { touched = true; date = it; dateError = null },
                     8, ::dateText,
-                    Modifier.weight(3f),
+                    part(3f),
                     label = "Ngày",
                     placeholder = "dd/mm/yyyy",
                     isError = dateError != null,
@@ -289,7 +299,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                     time,
                     { touched = true; time = it; timeError = null },
                     4, ::timeText,
-                    Modifier.weight(2f),
+                    part(2f),
                     label = "Giờ",
                     placeholder = "hh:mm",
                     isError = timeError != null,
