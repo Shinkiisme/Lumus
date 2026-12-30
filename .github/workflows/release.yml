@@ -96,14 +96,9 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - Cài đặt gọn trong một màn hình, không còn phải cuộn.
-            - Nút đổi nền sáng tối nằm ngay cạnh nút Cài đặt. Đổi nền không còn giật.
-            - Tin trường gọn hơn và dùng hết bề rộng cửa sổ: danh sách chỉ còn điều cần đọc, bài mở ngay bên cạnh.
-            - Danh sách hiện ngay khi chuyển trang.
-            - Kết quả quét ghi rõ việc cần làm, ngày giờ và câu gốc.
-            - Hướng dẫn trong ứng dụng được viết lại theo giao diện hiện tại.
-            - Tên môn dài không còn che mất phòng học. Thu nhỏ cửa sổ không còn để lại khoảng trống bên phải.
-            - Biểu tượng sắc nét ở mọi mức phóng của màn hình.
+            - Sửa được từng chữ số trong ô ngày giờ: gõ là thay đúng số đó, xoá thì các số khác đứng yên.
+            - Thêm việc từ trang Deadline để trống ngày cho bạn nhập, không còn tự điền hôm nay.
+            - Ô ngày và ô giờ của việc cá nhân được tách riêng.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 

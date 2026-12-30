@@ -168,9 +168,9 @@ pub(super) fn heading<'a>(p: Colors, words: String, end: Option<El<'a>>) -> El<'
     container(line).padding([0, 12]).into()
 }
 
-// The round blue plus of a list of work.
-pub(super) fn add_button(p: Colors) -> El<'static> {
-    let msg = Msg::Personal(personal::Action::New);
+// The round blue plus of a list of work; `today` starts the new task on today's date.
+pub(super) fn add_button(p: Colors, today: bool) -> El<'static> {
+    let msg = Msg::Personal(personal::Action::New(today));
     let face = control(container(icon("plus", 19, p.on_blue)).center(34))
         .padding(0)
         .on_press(msg.clone())
@@ -967,7 +967,7 @@ impl App {
         let each = ((width - gap * (count - 1) as f32) / count as f32).floor();
 
         let mut first = column![
-            heading(p, "Cần nộp hôm nay".into(), Some(add_button(p))),
+            heading(p, "Cần nộp hôm nay".into(), Some(add_button(p, true))),
             space().height(6)
         ]
         .width(each + 24.);

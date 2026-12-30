@@ -235,7 +235,7 @@ impl App {
                 Msg::Search(String::new()),
             ));
         }
-        let mut tools = Some(tools.push(filter).push(add_button(q)).into());
+        let mut tools = Some(tools.push(filter).push(add_button(q, false)).into());
         let mut page = Column::new().width(Fill).push(self.after_report(p));
         if !self.preview && (self.busy || self.classroom.busy()) {
             page = page.push(container(sized("Đang cập nhật", 14.5, p.muted)).padding([0, 12]));

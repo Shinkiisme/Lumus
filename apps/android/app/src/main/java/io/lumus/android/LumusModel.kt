@@ -1827,10 +1827,11 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         go(data)
     }
 
-    fun newTask() {
+    /** Most work is due at the end of a day; outside the list of [today] the day is left to the student. */
+    fun newTask(today: Boolean = false) {
         if (blocked()) return
-        val due = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        go(Screen.Task(blankTask("23:59 $due")))
+        val day = if (today) java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) else ""
+        go(Screen.Task(blankTask("23:59 $day")))
     }
 
     fun editTask(id: ULong) {

@@ -60,13 +60,10 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - Nút Thông báo và Cài đặt có ở cả năm mục, không chỉ Hôm nay.
-            - Cài đặt gọn trong một màn hình. Trang Nhắc nhở và thông báo cũng vậy.
-            - Phản hồi khi chạm vừa với từng dòng. Thanh mục bên dưới không còn vòng tròn lớn.
-            - Tin trường gọn hơn: tiêu đề, nguồn, ngày và hạn nếu sắp đến. Bài dài thu gọn sau nút Đọc hết.
-            - Mở môn học là thấy tài liệu trước.
-            - Kết quả quét ghi rõ việc cần làm, ngày giờ và câu gốc.
-            - Màn hình thấp và cỡ chữ lớn hiển thị đủ nội dung hơn. Chữ phụ ở nền sáng dễ đọc hơn.
+            - Chạm vào đâu trong ô nhập thì con trỏ đứng đúng chỗ đó, không còn nhảy về cuối.
+            - Sửa được từng chữ số trong ô ngày giờ: gõ là thay đúng số đó, xoá thì các số khác đứng yên.
+            - Thêm việc từ mục Deadline để trống ngày cho bạn nhập, không còn tự điền hôm nay.
+            - Khi cỡ chữ lớn, ô ngày hiện đủ năm.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 

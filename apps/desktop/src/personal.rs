@@ -97,11 +97,10 @@ impl Editor {
 #[derive(Clone, Debug)]
 pub(super) enum Action {
     Pdf(Weak<()>, pdf::Update),
-    New,
+    New(bool),
     Edit(u64),
     Title(String),
     Course(String),
-    Due(String),
     Date(String),
     Time(String),
     Select(usize),
@@ -232,6 +231,11 @@ impl Entry {
 #[cfg(not(lumus_mobile))]
 fn msg(a: Action) -> Msg {
     Msg::Personal(a)
+}
+/// The time and the date of a deadline being typed; either may still be missing.
+#[cfg(not(lumus_mobile))]
+fn halves(due: &str) -> (&str, &str) {
+    due.split_once(' ').unwrap_or((due, ""))
 }
 #[cfg(not(lumus_mobile))]
 impl App {
@@ -398,13 +402,13 @@ impl App {
     pub(super) fn personal_action(&mut self, a: Action) -> Task<Msg> {
         use Action::*;
         match a {
-            New => {
-                let due = self
+            New(today) => {
+                let day = self
                     .day
-                    .unwrap_or(self.now.date())
-                    .max(self.now.date())
-                    .format("23:59 %d/%m/%Y")
-                    .to_string();
+                    .or(today.then_some(self.now.date()))
+                    .map(|d| d.max(self.now.date()).format("%d/%m/%Y").to_string());
+                // Most work is due at the end of a day; which day is the student's to say.
+                let due = format!("23:59 {}", day.unwrap_or_default());
                 let entry = Entry {
                     due,
                     ..Entry::default()
@@ -524,7 +528,14 @@ impl App {
             Title(s) => e.title = s,
             Course(s) => e.course = s,
             Note(s) => e.note = s,
-            Due(s) => e.due = exams::lay_out(&s, exams::TIME_DATE),
+            Date(s) => {
+                let (time, _) = halves(&e.due);
+                e.due = format!("{time} {}", exams::lay_out(&s, exams::DATE));
+            }
+            Time(s) => {
+                let (_, date) = halves(&e.due);
+                e.due = format!("{} {date}", exams::lay_out(&s, exams::TIME));
+            }
             Done => e.done = !e.done,
             Delete if !form.deleting => form.deleting = true,
             Delete | Save => {
@@ -541,7 +552,11 @@ impl App {
                         return Task::none();
                     }
                     if exams::typed(&e.due).is_none() {
-                        form.error = Some("Nhập hạn theo dạng hh:mm dd/mm/yyyy.");
+                        form.error = Some(if halves(&e.due).1.is_empty() {
+                            "Nhập ngày đến hạn."
+                        } else {
+                            "Ngày hoặc giờ chưa hợp lệ. Nhập dd/mm/yyyy và hh:mm."
+                        });
                         form.invalid_due = true;
                         return Task::none();
                     }
@@ -842,21 +857,33 @@ impl App {
             }
             fields
         } else {
+            let (time, date) = halves(&e.due);
             column![
                 title,
                 row![
                     course,
-                    field(
+                    container(field(
                         "personal-date",
-                        "Hạn (hh:mm dd/mm/yyyy)",
-                        "hh:mm dd/mm/yyyy",
-                        &e.due,
+                        "Ngày đến hạn",
+                        "dd/mm/yyyy",
+                        date,
                         form.invalid_due,
-                        Some(exams::TIME_DATE),
-                        Due
-                    )
+                        Some(exams::DATE),
+                        Date
+                    ))
+                    .width(130),
+                    container(field(
+                        "personal-time",
+                        "Giờ",
+                        "hh:mm",
+                        time,
+                        form.invalid_due && !date.is_empty(),
+                        Some(exams::TIME),
+                        Time
+                    ))
+                    .width(80)
                 ]
-                .spacing(16),
+                .spacing(12),
                 note
             ]
             .spacing(14)
@@ -1099,9 +1126,10 @@ fn tasks_from_news_keep_their_post_and_can_be_moved() {
 fn overdue_personal_task_can_be_saved_and_keeps_past_due() {
     use Action::*;
     let mut app = App::new(true).0;
-    let _ = app.personal_action(New);
+    let _ = app.personal_action(New(true));
     let _ = app.personal_action(Title("Ôn tập cũ".into()));
-    let _ = app.personal_action(Due("090001012020".into()));
+    let _ = app.personal_action(Time("0900".into()));
+    let _ = app.personal_action(Date("01012020".into()));
     let _ = app.personal_action(Save);
     assert!(app.editor.is_none());
     assert_eq!(app.personal.len(), 1);
@@ -1117,12 +1145,24 @@ fn preview_personal_items_survive_reload_and_never_become_assignments() {
     let run = |a: &mut App, v| {
         let _ = a.update(msg(v));
     };
-    run(&mut app, New);
+    run(&mut app, New(true));
+    assert_eq!(
+        app.editor.as_ref().unwrap().entry.due,
+        app.now.format("23:59 %d/%m/%Y").to_string()
+    );
+    run(&mut app, Cancel);
+    // Outside today's list the day is left to the student, and is asked for on save.
+    run(&mut app, New(false));
+    assert_eq!(app.editor.as_ref().unwrap().entry.due, "23:59 ");
     run(&mut app, Title("Lab".into()));
-    run(&mut app, Due("12".into()));
+    run(&mut app, Save);
+    let form = app.editor.as_ref().unwrap();
+    assert_eq!(form.error, Some("Nhập ngày đến hạn."));
+    run(&mut app, Date("12".into()));
     run(&mut app, Save);
     assert!(app.personal.is_empty());
-    run(&mut app, Due("194514122026".into()));
+    run(&mut app, Date("14122026".into()));
+    run(&mut app, Time("1945".into()));
     run(&mut app, Save);
     app.personal_items();
     let item = app.items.iter().find(|i| i.site == PERSONAL).unwrap();

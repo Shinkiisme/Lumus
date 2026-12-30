@@ -299,7 +299,7 @@ fun TodayTab(
             if (ui.hasDeadlineSource || all.isNotEmpty()) {
                 item(key = "due") {
                     Column(Modifier.padding(top = 6.dp)) {
-                        SectionLine("Cần nộp hôm nay") { RoundPlus { model.newTask() } }
+                        SectionLine("Cần nộp hôm nay") { RoundPlus { model.newTask(today = true) } }
                         Spacer(Modifier.height(2.dp))
                     }
                 }

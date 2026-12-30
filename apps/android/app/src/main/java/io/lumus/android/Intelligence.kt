@@ -270,7 +270,7 @@ internal fun IntelligenceScreen(screen: Screen.Assistant, ui: UiState, model: Lu
                 if (empty) Muted("Chưa nhận diện được việc. Bạn có thể sửa nội dung hoặc thêm thủ công.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LButton("Phân tích", { requested = true }, kind = Kind.Tint, leading = icon("scan"))
-                    if (empty) LButton("Thêm việc", model::newTask, kind = Kind.Quiet)
+                    if (empty) LButton("Thêm việc", { model.newTask() }, kind = Kind.Quiet)
                 }
             }
         }
