@@ -93,6 +93,58 @@ python bench.py "$BINARY" "$OUT/pack" "$RUN/dev-c" "$OUT/dev.json" --lowercase
 python diversify.py "$RUN/human/training.jsonl" "$OUT/variants.txt" --seed 17
 ```
 
+## Learned ranking of calendar previews
+
+The frozen ranker **did not reach 90%**. The recommended decision is to leave both apps unchanged. On the two new calendars it gave 112 correct requests out of 200 and 41 incorrect change proposals. The previous compact reader gave 110 correct and 38 incorrect proposals. With all available previews, even a perfect selection would have reached only 154/200. To exceed 90%, at least 27 of the 46 missing answers would have to be generated, even with perfect ranking.
+
+### Study design
+
+Three independent training calendars contain 500 written requests with expected effects (200, 150 and 150). Earlier experiments used training-only program annotations with generated calendars, pairwise regression, word context statistics and boosted trees. Those were development comparisons. The final listwise ranker used the 500 directly annotated requests. The inputs to the ranker are relative E5 scores, agreement on calendar effects, alignment of names and numbers, plan structure and properties of the preview. There are no sentence lookup tables, raw course names or calendar IDs in the ranker weights.
+
+For each training request, the loss maximizes the sum of probabilities of all correct plans, with extra weight on incorrect edits in the denominator. Only groups with both correct and incorrect alternatives can distinguish plans, yielding 343 informative training groups for the selected model. All requests count at evaluation. The fit is deterministic on CPU. No encoder weights were updated.
+
+We selected the two-pack ranker with 16 readings per encoder, risk factor 9 and L2 penalty 10 on the two development calendars. It tied the 8-reading version on strict accuracy and proposed one fewer wrong change. Each pack is an INT8 export of the same multilingual E5 architecture. The primary pack is the previous three-checkpoint average. The second is epoch 3 of the contrastive training run. Together they occupy 50,105,259 bytes plus the small JSON ranker and inference runtime.
+
+The held-out authors wrote separate new schedules D and E with 100 cases each. We froze the model selection, hashes, policies and input files before scoring. The development and held-out answers never enter feature extraction, training or prediction. An audit found no exact text duplicates after case, accent and punctuation normalization between D/E and the saved training snapshots, development sets and prior evaluations. This cannot rule out shared phrasing or overlap with transient augmentation. All results concern synthetic written requests. The earlier A/B/C sets are secondary repeat evaluations.
+
+### Results
+
+| Method | Dev correct /200 | D + E correct /200 | Wrong changes / proposals on D + E |
+|---|---:|---:|---:|
+| Previous single pack and simple policy | 170 | 110 | 38 / 104 |
+| Single pack, learned ranker, width 8 | 171 | 112 | 40 / 109 |
+| Two packs, learned ranker, width 8 | 177 | 112 | 40 / 109 |
+| Two packs, equal vote by normalized effect mass, width 16 | 169 | 113 | 34 / 104 |
+| **Preselected two-pack ranker, width 16** | **177** | **112** | **41 / 110** |
+
+The primary result comprised 58/100 on D and 54/100 on E. It corrected 8 requests and regressed on 6, with no clear evidence of a general improvement. Four of 30 no-action requests still produced changes. The single pack at width 8 contained at least one correct answer on 142/200 requests. Increasing width to 16 raised that to 151. Adding the second pack raised it to 154. Median times for the single and dual (width 16) rankers were about 11–12 ms and 28–30 ms respectively on this host with the optimized Rust test harness. This excludes startup and UI. On the older three calendars strict accuracy went from 202/300 to 215/300 and wrong proposals from 38/162 to 32/163. The older results should not substitute for new blind evaluation.
+
+| D + E | Correct | Correct preview available | Total |
+|---|---:|---:|---:|
+| Individual changes | 31 | 36 | 40 |
+| Group changes | 19 | 29 | 40 |
+| Exceptions | 10 | 13 | 16 |
+| Multi-step | 8 | 12 | 30 |
+| Lookups | 14 | 16 | 24 |
+| Clarifications | 7 | 20 | 20 |
+| No action | 23 | 28 | 30 |
+
+There were 42 selection errors and 46 requests where no proposal was correct. Multi-step requests account for 18 missing answers. A future study should evaluate clause decomposition and reference resolution on new calendars. Clarifications are a separate ranking problem because all 20 had a correct preview available. No model was retuned on these results.
+
+### Replay
+
+The local run folder is `/mnt/data/lenh-thu/agent/v8/rank10`. The primary checkpoint is `dual16.json`. The selection manifest and aggregate held-out results are in `frozen/`. In addition to the existing inference environment, training used SciPy 1.18.1. From the experiment directory, set RUN to that run folder, BINARY to a Rust test executable, and OUT to a fresh directory. Each training folder must contain calendar.jsonl and train.jsonl. Each evaluation folder uses calendar.jsonl and test.jsonl. The runner checks pack order, asset hashes and beam width before evaluating. It writes aggregate counts only.
+
+```sh
+python -m unittest test_ranker test_bench test_diversify
+python rank_experiment.py "$BINARY" "$OUT/model.json" \
+  --packs "$RUN/../mean3/pack-1" "$RUN/../contrast/pack-3" \
+  --train "$RUN/grounded" "$RUN/ground2" "$RUN/ground3" --width 16 --risk 9 --penalty 10
+python rank_experiment.py "$BINARY" "$OUT/dev.json" \
+  --packs "$RUN/../mean3/pack-1" "$RUN/../contrast/pack-3" \
+  --evaluate "$RUN/../dev-c" --checkpoint "$OUT/model.json" --width 16
+```
+
 ## Next decision
 
 Start with read-only lookups and editable previews for single changes in an internal trial. Show the resolved object, old and new values and a confirmation button. Ask for the missing field when interpretations conflict. Keep deletes, recurring changes and multi-step edits out of the trial. Check the original object again before saving. Collect opt-in correction categories and evaluate on new calendars, similar titles, negation, missing fields and real speech transcripts before expanding scope. Track wrong proposals alongside coverage, clarify rate and exact effect accuracy.
