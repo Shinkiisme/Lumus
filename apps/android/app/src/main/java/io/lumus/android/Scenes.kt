@@ -43,6 +43,9 @@ internal fun sampleChat(chat: LumusChat, scene: String) {
             changes = listOf(CardChange("Ngày", "", "Thứ Sáu, 08/01")),
             choices = listOf("Thứ Năm 07/01", "Thứ Năm 14/01"),
         ), sentence)
-        else -> chat.settle("Đã đổi Cơ sở dữ liệu", sentence)
+        else -> {
+            chat.settle("Đã đổi Cơ sở dữ liệu", sentence)
+            chat.turns.last().saved = 0 // so the line offers Hoàn tác, as after a real yes
+        }
     }
 }
