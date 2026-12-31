@@ -1302,6 +1302,9 @@ impl App {
         static SHADOW: LazyLock<image::Handle> = LazyLock::new(|| shadow_picture(398., 440.));
         // Match the right edge of the centered page, including the scroll gutter.
         let right = (f32::from(self.pad()) - 4.).max((self.width - BODY_MAX) / 2.) + 12.;
+        // What was opened in the calendar stays in sight beside the chat.
+        let beside = self.calendar_shown() && !self.narrow() && self.inspector(p).is_some();
+        let right = right + if beside { 340. } else { 0. };
         let panel = self.insight_panel(p).expect("open chat has a panel");
         let layer = container(soft_shadow(
             opaque(panel),

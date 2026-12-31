@@ -419,8 +419,12 @@ impl Book {
                 let id = first?;
                 view.about = about(id)?;
                 let (old, new) = (self.form(id)?, self.filled(card, id)?);
+                view.done = format!("Đã đổi {}", view.about);
                 view.changes = self.changes(&old, &new);
                 view.warning = self.warning(&new);
+                if old.day == new.day {
+                    view.about += &lesson_day(&old);
+                }
                 if view.changes.is_empty() {
                     view.question = "Đổi sang lúc nào?";
                 } else {
@@ -433,7 +437,6 @@ impl Book {
                         to: "Từ buổi này trở đi".into(),
                     });
                 }
-                view.done = format!("Đã đổi {}", view.about);
                 view.form = Some(new);
             }
             Act::CancelLesson => {
@@ -532,7 +535,7 @@ impl Book {
             }
             Act::RemindBefore => {
                 view.about = match first {
-                    Some(id) => about(id)?,
+                    Some(id) => about(id)? + &lesson_day(&self.form(id)?),
                     None => "Mọi hạn nộp và lịch thi".into(),
                 };
                 match card.minutes {
@@ -665,6 +668,15 @@ impl Book {
     }
 }
 
+// Which lesson of a course is meant, when no row of the card says it.
+fn lesson_day(f: &Form) -> String {
+    match f.day {
+        Some(day) if f.kind == Kind::Lesson => {
+            format!(", {} {}", weekday(day), day.format("%d/%m"))
+        }
+        _ => String::new(),
+    }
+}
 pub(super) fn capital(name: &str) -> String {
     let mut rest = name.chars();
     let first = rest.next().into_iter().flat_map(char::to_uppercase);

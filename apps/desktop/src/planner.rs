@@ -862,7 +862,7 @@ impl App {
             .into()
     }
     // What was opened in the grid; nothing when it is no longer there.
-    fn inspector<'a>(&'a self, p: Colors) -> Option<Column<'a, Msg>> {
+    pub(super) fn inspector<'a>(&'a self, p: Colors) -> Option<Column<'a, Msg>> {
         let close = || p.tip(p.small_square("close", Msg::CalOpen(None)), "Đóng (Esc)");
         let dated = |day: NaiveDate| format!("{}, {}/{}", weekday(day), day.day(), day.month());
         let top =
