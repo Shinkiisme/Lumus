@@ -939,7 +939,10 @@ impl Adjust {
         let place = portal::room_words(&self.room);
         match self.kind {
             Kind::Off => format!("Nghỉ {day}"),
-            Kind::Look => "Lịch có thể thay đổi, bạn mở thông báo để xem".into(),
+            Kind::Look if self.label.is_empty() => {
+                "Lịch học có thể thay đổi, bạn mở thông báo để xem".into()
+            }
+            Kind::Look => "Lịch thi có thể thay đổi, bạn mở thông báo để xem".into(),
             Kind::Makeup | Kind::Exam => {
                 let mut s = match self.kind {
                     Kind::Exam => format!("{} {day}", self.label),

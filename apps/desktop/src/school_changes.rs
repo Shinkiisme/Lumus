@@ -27,7 +27,7 @@ macro_rules! rx {
 
 rx!(
     OFF,
-    r"\bxnghi (?:hoc|le|tet|bu|day|giang|ngay|cac ngay|buoi|giua|he|het|tu|bsang|bchieu|btoi|thu|chu nhat)\b|\b(?:duoc|tam|cho|se|thoi gian|lich) xnghi\b|\bkhong (?:to chuc|bo tri) (?:day|hoc|giang day|lop)|\btam (?:ngung|dung|hoan) (?:viec )?(?:to chuc )?(?:day|hoc|giang day|cac lop|thuc hanh|thuc tap)"
+    r"\bxnghi (?:hoc|le|tet|bu|day|giang|ngay|cac ngay|buoi|giua|he|den|het|tu|bsang|bchieu|btoi|thu|chu nhat)\b|\b(?:duoc|tam|cho|se|thoi gian|lich) xnghi\b|\bkhong (?:to chuc|bo tri) (?:day|hoc|giang day|lop)|\btam (?:ngung|dung|hoan) (?:viec )?(?:to chuc )?(?:day|hoc|giang day|cac lop|thuc hanh|thuc tap)"
 );
 // A day off that is asked for, counted or only possible is not one.
 rx!(
@@ -48,7 +48,7 @@ rx!(
 );
 rx!(
     TO_ONLINE,
-    r"\b(?:chuyen|trien khai|to chuc|thuc hien|ap dung|bat dau|se|duoc|hoc truc tuyen tu|hoc online tu)\b"
+    r"\b(?:chuyen|trien khai|to chuc|thuc hien|ap dung|bat dau|se|duoc|viec (?:day|hoc|giang day)|hoc (?:tap )?(?:truc tuyen|online) (?:tu|trong|den))\b"
 );
 rx!(
     ROOM_CHANGE,
@@ -57,6 +57,10 @@ rx!(
 rx!(
     EXAM,
     r"\b(?:phong|lich|ca|ngay|gio|thoi gian|buoi|ky|dot) thi\b|\bthi (?:cuoi|giua|ket thuc|lai|hoc ky|hk)\b|\bxnghi thi\b"
+);
+rx!(
+    EXAM_MOVES,
+    r"\b(?:thay doi|doi|dieu chinh|chuyen|hoan|huy|tam dung|tam ngung)\b.{0,25}\b(?:(?:lich|phong|ca|buoi|ngay|gio|thoi gian|ke hoach|hoat dong)(?: to chuc)? thi|thi (?:cuoi|giua|hoc ky|ket thuc))\b|\b(?:lich|phong|ca|buoi|ngay|thoi gian) thi\b.{0,25}\b(?:thay doi|duoc doi|se doi|doi sang|dieu chinh|hoan lai|tam hoan)\b"
 );
 rx!(
     SHIFT,
@@ -74,7 +78,7 @@ rx!(
 );
 rx!(
     PARTIAL,
-    r"\bmot so\b|\bdanh sach\b|\bcac (?:hoc phan|mon) (?:tam|hoan|doi|xnghi|dieu chinh)\b|\b(?:cac|nhung) (?:lop|hoc phan|mon|mon hoc|lop hoc phan)(?: hoc phan| hoc)? (?:sau|duoi day|ben duoi|trong|co ten|theo|duoc liet ke)\b|\btheo (?:file|tep|link|danh sach|bang)\b|\b(?:thay|co|giang vien|gv|gvlt|ths|ts|pgs)\b[^.]{0,60}\bxnghi\b"
+    r"\bmot so (?:nhom |ca |buoi )?(?:lop|mon|hoc phan|nhom|buoi|ca|phong|sinh vien|khoa|tiet|chuyen de)\b|\bdanh sach\b|\bcac (?:hoc phan|mon) (?:tam|hoan|doi|xnghi|dieu chinh)\b|\b(?:cac|nhung) (?:lop|hoc phan|mon|mon hoc|lop hoc phan)(?: hoc phan| hoc)? (?:sau|duoi day|ben duoi|trong|co ten|theo|duoc liet ke)\b|\btheo (?:file|tep|link|danh sach|bang)\b|\b(?:xthay|xco|giang vien|gv|gvlt|ths|ts|pgs)\b[^.]{0,60}\bxnghi\b"
 );
 rx!(CODE, r"\b[A-Z]{3}\d{5}\b");
 rx!(
@@ -104,13 +108,13 @@ rx!(
 );
 rx!(
     AUDIENCE,
-    r"^(?:doi voi|danh cho|ap dung (?:cho|doi voi)|(?:cac )?chuong trinh|sinh vien (?:khoa|chuong trinh|thuoc|nam)|khoa (?:tuyen )?20\d\d)"
+    r"^(?:x?doi voi|danh cho|ap dung (?:cho|x?doi voi)|(?:cac )?chuong trinh|sinh vien (?:khoa|chuong trinh|thuoc|nam|dai hoc|he)|(?:tu |rieng )?khoa (?:tuyen )?(?:20)?\d\d\b)"
 );
 
 // Lowercase without accents, with the few words that would then read as another one kept apart,
 // lunar days and the numbers of official papers left out, and every day written as dd/mm/yyyy.
 fn plain(raw: &str) -> String {
-    let mut s = raw.nfc().collect::<String>().to_lowercase();
+    let mut s = format!(" {} ", raw.nfc().collect::<String>().to_lowercase());
     for (word, safe) in [
         ("nghỉ", "xnghi"),
         ("sáng", "bsang"),
@@ -119,6 +123,17 @@ fn plain(raw: &str) -> String {
         ("nếu", "bneu"),
         ("thì", "bthi"),
         ("thị", "bthi"),
+        ("thí", "bthi"),
+        ("dõi", "xdoi"),
+        ("đối", "xdoi"),
+        ("đội", "xdoi"),
+        ("đời", "xdoi"),
+        ("đòi", "xdoi"),
+        ("đôi", "xdoi"),
+        ("chuyên", "xchuyen"),
+        ("hoàn", "xhoan"),
+        ("thầy", "xthay"),
+        (" cô ", " xco "),
         ("–", "-"),
         ("—", "-"),
         ("→", " sang "),
@@ -185,6 +200,8 @@ enum Days {
     On(Vec<NaiveDate>),
     // From that day on, with no end given.
     From(NaiveDate),
+    // Already so, and up to that day.
+    Until(NaiveDate),
 }
 fn days(text: &str, posted: NaiveDate) -> Days {
     const FILL: &str = r"(?:[\s,()]|thu \w+|chu nhat|bsang|bchieu|btoi|het|ngay|tuan|nam \d{4}|\d{1,2}(?:[hg]\d{0,2}|:\d\d)|luc|khi|cuoi|dau)*";
@@ -192,9 +209,12 @@ fn days(text: &str, posted: NaiveDate) -> Days {
         LazyLock::new(|| regex(&format!(r"^{FILL}(?:-|\bden\b|\btoi\b){FILL}$")));
     static SINCE: LazyLock<Regex> =
         LazyLock::new(|| regex(&format!(r"\b(?:tu|bat dau|ap dung){FILL}$")));
+    static UNTIL: LazyLock<Regex> =
+        LazyLock::new(|| regex(&format!(r"\b(?:den|toi) (?:het|cuoi)\b{FILL}$")));
     rx!(WEEK, r"\btuan(?: le)?(?: tu)?(?: ngay)? ?$");
+    rx!(LENGTH, r"\b(\d{1,2}) tuan\b");
     let found = dated(text, posted);
-    let (mut list, mut since) = (vec![], None);
+    let (mut list, mut since, mut until) = (vec![], None, None);
     let mut i = 0;
     while let Some(&(start, end, day)) = found.get(i) {
         i += 1;
@@ -209,15 +229,25 @@ fn days(text: &str, posted: NaiveDate) -> Days {
             list.extend(first.iter_days().take_while(|d| *d <= last));
         } else if SINCE.is_match(&text[..start]) {
             since = since.or(Some(first));
+        } else if UNTIL.is_match(&text[..start]) {
+            until = until.or(Some(day));
         } else if week {
             list.extend(monday.iter_days().take(7));
         } else {
             list.push(day);
         }
     }
-    match (list.is_empty(), since) {
-        (false, _) => Days::On(list),
-        (_, Some(day)) => Days::From(day),
+    // "bắt đầu từ 21/02, trong 04 tuần"
+    let weeks = LENGTH
+        .captures(text)
+        .and_then(|c| c[1].parse::<usize>().ok());
+    match (list.is_empty(), since, until) {
+        (false, ..) => Days::On(list),
+        (_, Some(day), _) => match weeks.filter(|w| (1..=16).contains(w)) {
+            Some(w) => Days::On(day.iter_days().take(7 * w).collect()),
+            None => Days::From(day),
+        },
+        (_, _, Some(day)) => Days::Until(day),
         _ => Days::Unsaid,
     }
 }
@@ -311,7 +341,7 @@ impl Slot {
 fn lesson_kind(text: &str) -> Option<&'static str> {
     let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
     match (
-        has(&["thuc hanh", "thuc tap", "thi nghiem"]),
+        has(&["thuc hanh", "thuc tap", "bthi nghiem"]),
         has(&["ly thuyet", "bai tap", "seminar"]),
     ) {
         (true, false) => Some("TH"),
@@ -463,7 +493,14 @@ fn about<'a>(raw: &str, text: &str, known: &[Known<'a>]) -> Option<About<'a>> {
             About::Mine(mine)
         });
     }
-    PARTIAL.is_match(text).then_some(About::Others)
+    partial(text).then_some(About::Others)
+}
+
+// Only some courses, which this text does not spell out; "trừ một số lớp" still means the rest.
+fn partial(text: &str) -> bool {
+    PARTIAL
+        .find_iter(text)
+        .any(|m| !text[..m.start()].trim_end().ends_with("tru"))
 }
 
 fn new_room(raw: &str) -> Option<String> {
@@ -502,9 +539,15 @@ fn new_room(raw: &str) -> Option<String> {
 
 fn sentences(title: &str, body: &str) -> Vec<(bool, String)> {
     let mut out: Vec<(bool, String)> = vec![];
+    rx!(REASON, r"^(?:Vì|Do) [^.;]*? nên ");
     for line in body.split('\n') {
         let mut first = true;
         let mut open = false;
+        // What follows such a word is said of someone else, or of another day.
+        let mut line = REASON.replace(line.trim(), "").into_owned();
+        for word in [", như vậy ", ", do đó ", ", vì vậy ", ", riêng "] {
+            line = line.replace(word, &format!("; {} ", word.trim_matches([',', ' '])));
+        }
         for part in line.split(';').flat_map(|l| l.split(". ")) {
             let part = part.trim();
             if part.is_empty() {
@@ -529,24 +572,37 @@ fn sentences(title: &str, body: &str) -> Vec<(bool, String)> {
 // One heading level: whether it is for the student, and the lessons it is about.
 type Section = (bool, Option<&'static str>);
 
-fn goes_online(text: &str) -> bool {
+// The part of a sentence that says lessons go online, with the days it gives for that.
+fn goes_online(text: &str) -> Option<&str> {
     rx!(ONLINE_WORD, r"\b(?:truc tuyen|online)\b");
-    rx!(ON_CAMPUS, r"\b(?:truc tiep|tap trung|tai truong|tro lai)\b");
+    rx!(
+        ON_CAMPUS,
+        r"\b(?:truc tiep|tap trung|tai truong|tro lai|giang duong)\b"
+    );
     rx!(
         NOT,
-        r"\b(?:co the|hop|tap huan|hoi thao|tam ngung|tam dung|tam hoan|dang ky|khi hoc)\b"
+        r"\b(?:co the|hop|tap huan|hoi thao|tam ngung|tam dung|tam hoan|dang ky|nhap hoc|khi hoc|thi|nop)\b"
     );
+    if !ONLINE.is_match(text) || !TO_ONLINE.is_match(text) || NOT.is_match(text) {
+        return None;
+    }
     // "từ trực tiếp sang trực tuyến" goes online, "từ trực tuyến sang tập trung" comes back.
     let after = ["sang", "thanh", "qua"]
         .iter()
         .filter_map(|w| text.rfind(&format!(" {w} ")))
-        .max()
-        .map_or(text, |at| &text[at..]);
-    ONLINE.is_match(text)
-        && TO_ONLINE.is_match(text)
-        && ONLINE_WORD.is_match(after)
-        && !ON_CAMPUS.is_match(after)
-        && !NOT.is_match(text)
+        .max();
+    if let Some(at) = after {
+        let to = &text[at..];
+        return (ONLINE_WORD.is_match(to) && !ON_CAMPUS.is_match(to)).then_some(text);
+    }
+    let online = ONLINE_WORD.find(text)?;
+    match ON_CAMPUS.find(text) {
+        None => Some(text),
+        // "học trực tuyến từ …, học trực tiếp từ …" and the other way round.
+        Some(m) if m.start() > online.start() => Some(&text[..m.start()]),
+        Some(m) => Some(&text[m.end()..]),
+    }
+    .filter(|part| part.contains(|c: char| c.is_ascii_digit()) || part.len() == text.len())
 }
 
 // A new room and the lessons it is for, until the day is known: a later sentence may give it.
@@ -571,6 +627,10 @@ struct Reader<'a> {
     understood: bool,
     // Something about the student's lessons was said that could not be read in full.
     unclear: bool,
+    // The same said of some courses, without telling which.
+    partial: bool,
+    // The same about their exams.
+    exams: bool,
 }
 impl<'a> Reader<'a> {
     fn add(&mut self, kind: Kind, c: &Class, date: NaiveDate, raw: &str) -> &mut Adjust {
@@ -605,6 +665,25 @@ impl<'a> Reader<'a> {
             }
         }
     }
+    // Every lesson online, or only those of one kind when the notice narrows it down.
+    fn online(&mut self, mut said: Vec<Room>) {
+        let when = said
+            .iter()
+            .map(|o| o.when.clone())
+            .find(|d| *d != Days::Unsaid);
+        if said.iter().any(|o| o.slot.kind.is_some()) {
+            said.retain(|o| o.slot.kind.is_some());
+        }
+        for o in said {
+            let day = [Some(o.when.clone()), when.clone()]
+                .into_iter()
+                .flatten()
+                .find(|d| *d != Days::Unsaid);
+            if let Some(day) = day {
+                self.place(&o.name, &o.classes, &o.slot, &day, &o.raw);
+            }
+        }
+    }
     // The student's lessons on those days.
     fn each<'c>(
         days: &[NaiveDate],
@@ -630,8 +709,19 @@ impl<'a> Reader<'a> {
         self.understood = true;
         let same =
             |c: &Class| portal::room_name(&c.room).eq_ignore_ascii_case(portal::room_name(room));
-        if let Days::On(days) = when {
-            for (c, day) in Self::each(days, classes, slot) {
+        let listed = match when {
+            Days::On(days) => Some(days.clone()),
+            Days::Until(last) => Some(
+                self.posted
+                    .iter_days()
+                    .take_while(|d| d <= last)
+                    .take(120)
+                    .collect(),
+            ),
+            _ => None,
+        };
+        if let Some(days) = listed {
+            for (c, day) in Self::each(&days, classes, slot) {
                 if !same(c) {
                     self.add(Kind::Room, c, day, raw).room = room.into();
                 }
@@ -652,10 +742,9 @@ impl<'a> Reader<'a> {
     }
     // "từ chiều thứ Hai (tiết 6–8) sang sáng thứ Sáu (tiết 1–3)", "buổi 14/9 dời sang 16/9".
     fn shift(&mut self, raw: &str, text: &str, classes: &[&Class]) -> bool {
-        let Some(split) = SHIFT.find(text) else {
-            return false;
-        };
-        let (left, right) = text.split_at(split.end());
+        // A list of new hours has no old ones.
+        let split = SHIFT.find(text).map_or(0, |m| m.end());
+        let (left, right) = text.split_at(split);
         let (from, to) = (Slot::read(left), Slot::read(right));
         let day = |s: &str| match days(s, self.posted) {
             Days::On(d) if d.len() == 1 => Some(d[0]),
@@ -687,7 +776,9 @@ impl<'a> Reader<'a> {
             let hours = to.hours(if room.is_empty() { &c.room } else { &room });
             let hours = match hours {
                 Some(h) => h,
-                None if to.part.is_none_or(|p| p == part_of(c.start)) => (c.start, c.end),
+                None if to.periods.is_none() && to.part.is_none_or(|p| p == part_of(c.start)) => {
+                    (c.start, c.end)
+                }
                 None => {
                     self.unclear = true;
                     continue;
@@ -736,11 +827,33 @@ impl<'a> Reader<'a> {
             .filter(|e| classes.iter().any(|c| c.code == e.code))
             .filter(|e| e.at.date() >= self.me.today && mid.is_none_or(|m| m == e.mid))
             .collect();
+        let after = SHIFT.find(text).map_or(text, |m| &text[m.end()..]);
+        if own.is_empty()
+            && let (Days::On(d), Some(start)) = (
+                days(after, self.posted),
+                Slot::read(after)
+                    .clock
+                    .map(|c| c.0)
+                    .or_else(|| clock(after)),
+            )
+            && let ([day], Some(c)) = (&d[..], classes.first())
+        {
+            // Not in the official list yet: the notice itself says when it is.
+            let (link, code, day) = (self.link, c.code.clone(), *day);
+            let a = self.add(Kind::Exam, c, day, raw);
+            a.id = format!("{MARK}{link}|{code}|Exam|{day}|{start}");
+            a.scope = None;
+            a.start = Some(start);
+            a.room = new_room(raw).unwrap_or_default();
+            a.mid = mid == Some(true);
+            a.label = if a.mid { "Thi giữa kỳ" } else { "Thi" }.into();
+            self.understood = true;
+            return;
+        }
         let [e] = own[..] else {
-            self.unclear |= !own.is_empty();
+            self.exams = true;
             return;
         };
-        let after = SHIFT.find(text).map_or(text, |m| &text[m.end()..]);
         let day = match days(after, self.posted) {
             Days::On(d) if d.len() == 1 => d[0],
             _ => e.at.date(),
@@ -754,9 +867,10 @@ impl<'a> Reader<'a> {
         if day.and_time(start) == e.at
             && portal::room_name(&room).eq_ignore_ascii_case(portal::room_name(&e.room))
         {
-            self.unclear = true;
+            self.exams = true;
             return;
         }
+        self.understood = true;
         let class = classes.iter().find(|c| c.code == e.code).unwrap();
         let (term, at, mid, code) = (&e.term, e.at, e.mid, class.code.clone());
         let before = format!("{term}|{at}");
@@ -789,10 +903,11 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         r"xnghi|phong|lich|thoi khoa bieu|truc tuyen|online|\bbu\b|tam (?:ngung|dung|hoan)|khong to chuc"
     );
     let title_text = plain(title);
-    // The staff's meeting calendar carries days off copied by hand, some of them wrong.
+    // The staff's meeting calendar carries days off copied by hand, some of them wrong; new
+    // students have no timetable yet.
     rx!(
         OFFICE,
-        r"phong hop|lich cong tac|lich tuan|tuyen dung|moi (?:bao|chao) gia"
+        r"phong hop|lich cong tac|lich tuan|tuyen dung|moi (?:bao|chao) gia|trung tuyen|xet tuyen|admission"
     );
     if me.classes.is_empty()
         || (me.today - posted).num_days() > 200
@@ -814,8 +929,22 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         intro: Days::Unsaid,
         understood: false,
         unclear: false,
+        partial: false,
+        exams: false,
     };
-    let fits = |words: &str| post.surely_for(Some(words), me.studies, me.year);
+    // Other levels than the regular degree have their own timetables.
+    rx!(
+        OTHER_LEVEL,
+        r"\b(?:lien thong(?: dai hoc)?|sau dai hoc|van bang (?:2|hai|thu hai)(?: dai hoc)?|vua lam vua hoc|dao tao tu xa|cao dang|hoc vien|nghien cuu sinh)\b"
+    );
+    let fits = |words: &str| {
+        let text = plain(words);
+        let only_others = AUDIENCE
+            .is_match(text.trim_start_matches(|c: char| !c.is_alphanumeric()))
+            && OTHER_LEVEL.is_match(&text)
+            && !OTHER_LEVEL.replace_all(&text, "").contains("dai hoc");
+        !only_others && post.surely_for(Some(words), me.studies, me.year)
+    };
     let whole = about(title, &title_text, &known).unwrap_or(About::Everyone);
     let mut subject = whole.clone();
     let mut named = false;
@@ -823,16 +952,23 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
     let mut roman = false;
     // "Sinh viên được nghỉ các ngày sau:" makes the lines of days below it days off.
     let mut listing = false;
+    // The same for "Điều chỉnh lịch học:" and the courses below it.
+    let mut shifting = false;
+    let mut online: Vec<Room> = vec![];
     // The notice names courses, but none of the student's.
     let mut foreign = false;
 
     let all_sentences = sentences(title, body);
     let last = all_sentences.len() - 1;
     let mut over = false;
-    for (i, (first, raw)) in all_sentences.into_iter().enumerate() {
+    let mut joined = 0;
+    for (i, (first, raw)) in all_sentences.iter().enumerate() {
         // The title repeats the text in short, so it only counts when the text says nothing.
         if i == last {
             r.flush();
+            if online.iter().any(|o| o.when != Days::Unsaid) {
+                r.online(std::mem::take(&mut online));
+            }
             if r.understood || (foreign && !named) {
                 break;
             }
@@ -841,6 +977,25 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         } else if over {
             continue;
         }
+        if joined > 0 {
+            joined -= 1;
+            continue;
+        }
+        let (first, mut raw) = (*first, raw.clone());
+        // "Phòng thi môn … thay đổi như sau:", then a line each for the day, the hour and the room.
+        if i < last && raw.trim_end().ends_with(':') && EXAM.is_match(&plain(&raw)) {
+            for (_, next) in all_sentences[i + 1..last].iter().take(4) {
+                rx!(
+                    FACT,
+                    r"^\W*(?:ngay|gio|ca|phong|thoi gian|dia diem)(?: thi)? ?:"
+                );
+                if !FACT.is_match(&plain(next)) {
+                    break;
+                }
+                raw = format!("{raw} {next}");
+                joined += 1;
+            }
+        }
         let raw = raw.as_str();
         let text = &*plain(raw);
         if text.starts_with("noi nhan") {
@@ -848,20 +1003,29 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
             continue;
         }
         let marker = first.then(|| MARKER.captures(raw)).flatten();
+        let bullet = first && raw.starts_with(['-', '–', '•', '*']);
+        let plain_head = text.trim_start_matches(|c: char| !c.is_alphanumeric());
         let level = match &marker {
             Some(c) if c.get(1).is_some() => Some(0),
             Some(c) if c.get(2).is_some() => Some(1),
             Some(_) => Some(2),
-            None if first && AUDIENCE.is_match(text) => Some(if roman { 3 } else { 0 }),
+            None if bullet => Some(3),
+            None if first && AUDIENCE.is_match(plain_head) => Some(if roman { 3 } else { 0 }),
             None => None,
         };
         if let Some(level) = level.filter(|_| i < last) {
             roman |= marker.is_some_and(|c| c.get(1).is_some());
             let head = raw.split_once(':').map_or(raw, |(h, _)| h);
-            sections[level] = (fits(head), lesson_kind(&plain(head)));
+            let heads = !bullet || AUDIENCE.is_match(plain_head);
+            sections[level] = (
+                !heads || fits(head),
+                lesson_kind(&plain(head)).filter(|_| heads),
+            );
             sections[level + 1..].fill((true, None));
-            r.flush();
-            subject = whole.clone();
+            if heads {
+                r.flush();
+                subject = whole.clone();
+            }
             listing &= level > 0;
         }
         if let Some(next) = about(raw, text, &known).filter(|_| i < last) {
@@ -869,7 +1033,7 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
                 r.flush();
             }
             named |= matches!(next, About::Mine(_));
-            foreign |= next == About::Others && !PARTIAL.is_match(text);
+            foreign |= next == About::Others && !partial(text);
             subject = next;
         }
         let off = OFF.find(text).filter(|_| !NOT_OFF.is_match(text));
@@ -895,18 +1059,26 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         } else if !listed && (when != Days::Unsaid || text.len() > 60) {
             listing = false;
         }
+        if text.trim_end().ends_with(':') {
+            shifting = ABOUT_CHANGE.is_match(text) && !is_exam;
+        }
         if text.contains('?') || dismissed(text) {
             continue;
         }
         if subject == About::Others
-            && PARTIAL.is_match(text)
+            && partial(text)
             && (off.is_some() || ABOUT_CHANGE.is_match(text))
         {
-            r.unclear |= fits(raw);
+            r.partial |= fits(raw);
             continue;
         }
         if off.is_some() || listed {
-            if is_exam && text.contains("xnghi thi") {
+            // Days off for the national exam are days off; "nghỉ thi" is a missed exam.
+            rx!(MISSED, r"\bxnghi thi\b(?: (?:thpt|tot nghiep|tuyen sinh))?");
+            if MISSED
+                .find(text)
+                .is_some_and(|m| m.as_str().ends_with(" thi"))
+            {
                 continue;
             }
             let at = off.map_or(0, |m| m.start());
@@ -919,8 +1091,8 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
             let to = others.iter().copied().filter(|o| *o > at).min();
             let said = &text[from..to.unwrap_or(text.len())];
             let classes = match &subject {
-                About::Everyone if PARTIAL.is_match(text) => {
-                    r.unclear = true;
+                About::Everyone if partial(text) => {
+                    r.partial = true;
                     continue;
                 }
                 About::Everyone => all.clone(),
@@ -947,16 +1119,29 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
                         r.swap(*old, new, &classes, &part, raw);
                     }
                 }
-                Days::From(_) => r.unclear = true,
+                Days::Until(last) if (last - posted).num_days() <= 40 => {
+                    r.understood = true;
+                    let days: Vec<_> = posted.iter_days().take_while(|d| *d <= last).collect();
+                    for (c, day) in Reader::each(&days, &classes, &slot) {
+                        r.add(Kind::Off, c, day, raw);
+                    }
+                }
+                Days::From(_) | Days::Until(_) => r.unclear = true,
                 Days::Unsaid => {}
             }
         } else if is_exam {
             match &subject {
                 About::Mine(c) if fits(raw) => {
                     let c = c.clone();
-                    if ROOM_CHANGE.is_match(text) || SHIFT.is_match(text) {
+                    if ROOM_CHANGE.is_match(text)
+                        || SHIFT.is_match(text)
+                        || EXAM_MOVES.is_match(text)
+                    {
                         r.exam(raw, text, &c);
                     }
+                }
+                About::Everyone if EXAM_MOVES.is_match(text) && !ELSEWHERE.is_match(text) => {
+                    r.exams |= fits(raw);
                 }
                 _ => {}
             }
@@ -965,7 +1150,9 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
             if (shifts || MAKEUP.is_match(text) || ROOM_CHANGE.is_match(text)) && !fits(raw) {
                 continue;
             }
-            if shifts && r.shift(raw, text, &classes) {
+            let given = Slot::read(text);
+            let listed = shifting && given.weekdays.len() == 1 && given.periods.is_some();
+            if (shifts || listed) && r.shift(raw, text, &classes) {
                 continue;
             }
             if let (true, Days::On(days)) = (MAKEUP.is_match(text), &when) {
@@ -984,12 +1171,12 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
                 }
                 continue;
             }
-            if goes_online(text) {
+            if let Some(part) = goes_online(text) {
                 r.rooms.push(Room {
                     name: ONLINE_ROOM.into(),
                     classes,
                     slot,
-                    when,
+                    when: days(part, posted),
                     raw: raw.into(),
                 });
             } else if ROOM_CHANGE.is_match(text)
@@ -1008,8 +1195,13 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
                 r.unclear = true;
             }
         } else if subject == About::Everyone {
-            if goes_online(text) && fits(raw) {
-                r.rooms.push(Room {
+            if let Some(part) = goes_online(text).filter(|_| fits(raw)) {
+                // Kept to the end: "các học phần lý thuyết" may come after a sentence for all.
+                let when = [days(part, posted), r.block.clone(), r.intro.clone()]
+                    .into_iter()
+                    .find(|d| *d != Days::Unsaid)
+                    .unwrap_or(Days::Unsaid);
+                online.push(Room {
                     name: ONLINE_ROOM.into(),
                     classes: all.clone(),
                     slot,
@@ -1022,10 +1214,13 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         }
     }
     r.flush();
+    r.online(online);
 
     // The same lesson said twice, in the title and again in the text.
     let mut seen = BTreeSet::new();
-    let (mut found, unclear, understood) = (r.found, r.unclear, r.understood);
+    // A list that names its courses, none of them the student's, leaves nothing to look up.
+    let unclear = r.unclear || (r.partial && !foreign);
+    let (mut found, understood, r_exams) = (r.found, r.understood, r.exams);
     found.retain(|a| seen.insert(a.id.clone()));
     let today = me.today;
     let moved: Vec<_> = found
@@ -1037,13 +1232,16 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         a.last(me.classes) >= today
             && !(a.kind == Kind::Off && moved.contains(&(a.code.clone(), a.date, a.scope.clone())))
     });
-    if found.is_empty()
+    // Lessons that were read need no reminder; exams that moved without a new time do.
+    let exam_title = EXAM.is_match(&title_text);
+    let lessons_left = found.is_empty()
         && (unclear || !understood)
         && ABOUT_CHANGE.is_match(&title_text)
+        && (whole != About::Others || partial(&title_text))
+        && (unclear || named || !foreign);
+    if (lessons_left || r_exams)
         && !ELSEWHERE.is_match(&title_text)
         && (0..=FRESH).contains(&(today - posted).num_days())
-        && (whole != About::Others || PARTIAL.is_match(&title_text))
-        && (unclear || named || !foreign)
     {
         found.push(Adjust {
             id: format!("{MARK}{link}|xem"),
@@ -1063,7 +1261,7 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
             auto: false,
             task: 0,
             before: String::new(),
-            label: String::new(),
+            label: if r_exams || exam_title { "thi" } else { "" }.into(),
             mid: false,
             to: None,
         });
@@ -1090,7 +1288,11 @@ impl Reader<'_> {
 
 // What the changes of one notice share, empty for every other change.
 pub(crate) fn notice(a: &Adjust) -> &str {
-    if a.id.starts_with(MARK) { &a.link } else { "" }
+    if a.id.starts_with(MARK) && a.kind != Kind::Look {
+        &a.link
+    } else {
+        ""
+    }
 }
 
 // The first change of each card: the changes of one notice share one, any other has its own.
@@ -1110,7 +1312,15 @@ pub(crate) fn card(of: &[&Adjust]) -> (String, Vec<String>) {
         return Default::default();
     };
     if first.kind == Kind::Look {
-        return ("Có thông báo về lịch học".into(), vec![first.name.clone()]);
+        let about = if first.label.is_empty() {
+            "học"
+        } else {
+            "thi"
+        };
+        return (
+            format!("Có thông báo về lịch {about}"),
+            vec![first.name.clone()],
+        );
     }
     let all = |test: &dyn Fn(&Adjust) -> bool| of.iter().all(|a| test(a));
     let online = |a: &Adjust| a.kind == Kind::Room && a.room == ONLINE_ROOM;

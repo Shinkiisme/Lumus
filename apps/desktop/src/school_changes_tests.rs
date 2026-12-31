@@ -5,7 +5,8 @@ fn day(s: &str) -> NaiveDate {
     s.parse().unwrap()
 }
 fn class(code: &str, name: &str, group: &str, kind: &str, at: (u32, u32, u32), on: &str) -> Class {
-    let (start, end) = portal::hours("cs2:E101", at.1, at.2).unwrap();
+    let (start, end) = portal::hours("cs2:E101", at.1, at.2)
+        .unwrap_or_else(|| panic!("no periods {} to {}", at.1, at.2));
     Class {
         term: "26-27/1".into(),
         code: code.into(),
@@ -287,7 +288,7 @@ fn a_lesson_moves_to_another_day_or_goes_online() {
         of(&format!(
             "{name}: chuyển lịch lý thuyết từ chiều Thứ Hai sang sáng Thứ Sáu."
         )),
-        ["Lịch có thể thay đổi, bạn mở thông báo để xem"]
+        ["Lịch học có thể thay đổi, bạn mở thông báo để xem"]
     );
     assert_eq!(
         of("Từ ngày 14/9/2026 Trường điều chỉnh hình thức giảng dạy như sau:
@@ -301,7 +302,7 @@ fn a_lesson_moves_to_another_day_or_goes_online() {
     // Back on campus is not online.
     assert_eq!(
         of("Các lớp chuyển từ học trực tuyến sang học tập trung từ ngày 14/9/2026."),
-        ["Lịch có thể thay đổi, bạn mở thông báo để xem"]
+        ["Lịch học có thể thay đổi, bạn mở thông báo để xem"]
     );
 }
 
@@ -319,11 +320,57 @@ fn an_exam_keeps_what_the_notice_does_not_change() {
         of("Ca thi cuối kỳ học phần Tôpô chuyển sang phòng E401."),
         ["MTH10417 Thi cuối kỳ 12/01, 07:30, phòng E401"]
     );
+    // One line for each fact.
+    assert_eq!(
+        of("Phòng thi môn Tôpô thay đổi như sau:
+        Ngày thi: 12/01/2027 (Thứ 3); Ca thi: 13g30
+        Phòng thi: B11A chuyển lên thi tại phòng C22"),
+        ["MTH10417 Thi cuối kỳ 12/01, 13:30, phòng C22"]
+    );
+    // The whole period moves: only the official list knows each sitting.
+    let look = ["Lịch thi có thể thay đổi, bạn mở thông báo để xem"];
+    assert_eq!(
+        of("Thời gian thi HK1 được điều chỉnh từ ngày 18/01 – 23/01/2027."),
+        look
+    );
+}
+
+#[test]
+fn words_that_only_look_alike_change_nothing() {
+    let of = |title: &str, text: &str| {
+        let post = ("hcmus", title, text, "2026-09-12");
+        changes(post, "chuan", &week("2026-09-12"))
+    };
+    for text in [
+        "Trường chuyển đổi số, nâng cấp phòng thí nghiệm.",
+        "Sinh viên theo dõi lịch thi trên website.",
+        "Bạn là đội trưởng, buổi thi cuối cùng rất hay.",
+    ] {
+        assert!(of("Tin của Trường", text).is_empty(), "{text}");
+    }
+    // "một số điều" is not some of the courses, "có" is not a teacher.
+    let off = ["MTH10417 Nghỉ 14/09", "CSC00004 Nghỉ 14/09"];
+    let mut found = of(
+        "Kế hoạch học tập",
+        "Khoa có nhận được thông báo nghỉ lễ và lưu ý một số điều như sau:
+        – Nghỉ lễ: 14/9/2026",
+    );
+    found.reverse();
+    assert_eq!(found, off);
+    // The part for another level is not the student's.
+    assert!(
+        of(
+            "Kế hoạch học tập",
+            "Đối với sinh viên chương trình liên thông đại học:
+            – Nghỉ lễ: 14/9/2026"
+        )
+        .is_empty()
+    );
 }
 
 #[test]
 fn a_notice_without_details_only_asks_to_be_read() {
-    let look = ["Lịch có thể thay đổi, bạn mở thông báo để xem"];
+    let look = ["Lịch học có thể thay đổi, bạn mở thông báo để xem"];
     let of = |title: &str, text: &str, classes: &[Class]| {
         changes(("hcmus", title, text, "2026-09-12"), "chuan", classes)
     };
@@ -419,12 +466,12 @@ fn score_notices() {
                 on,
             ));
         }
-        let run = |classes: &[Class], program: &str| {
+        let run = |classes: &[Class], exams: &[portal::Exam], program: &str| {
             let mut found = read(
                 &post,
                 &Student {
                     classes,
-                    exams: &[],
+                    exams,
                     studies: &student(get("source"), program),
                     year: Some(posted.year() - 2),
                     today: posted,
@@ -434,7 +481,7 @@ fn score_notices() {
             found
         };
         for program in ["chuan", "clc"] {
-            let found = run(&classes, program);
+            let found = run(&classes, &[], program);
             let expected = &label[program];
             let mut want = BTreeSet::new();
             let kinds = |v: &serde_json::Value| -> Vec<&str> {
@@ -524,7 +571,8 @@ fn score_notices() {
                 .unwrap_or(0);
             let periods = |k: &str| {
                 let p = v[k].as_array()?;
-                Some((p[0].as_u64()? as u32, p[1].as_u64()? as u32))
+                let p = (p[0].as_u64()? as u32, p[1].as_u64()? as u32);
+                portal::hours("cs2:E101", p.0, p.1).map(|_| p)
             };
             let (a, b) = periods("from_periods").unwrap_or((1, 3));
             let code = Some(text("code"))
@@ -539,7 +587,23 @@ fn score_notices() {
             let mut own = classes.clone();
             own.push(class(&code, &text("name"), &group, &kind, (at, a, b), on));
             for program in ["chuan", "clc"] {
-                let found = run(&own, program);
+                // The official sitting is the day before, unless the notice only moves the room.
+                let to = v["to_date"].as_str().map(day);
+                let exams: Vec<_> = (text("what") == "exam")
+                    .then(|| portal::Exam {
+                        code: code.clone(),
+                        name: text("name"),
+                        at: to
+                            .map(|d| d - chrono::Days::new(1))
+                            .or(date)
+                            .unwrap_or(posted + chrono::Days::new(3))
+                            .and_hms_opt(13, 30, 0)
+                            .unwrap(),
+                        ..exam()
+                    })
+                    .into_iter()
+                    .collect();
+                let found = run(&own, &exams, program);
                 let said: Vec<_> = found
                     .iter()
                     .filter(|a| a.code == code || a.kind == Kind::Look)
