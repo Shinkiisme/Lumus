@@ -1452,7 +1452,15 @@ impl App {
                     panel_content = panel_content.push(
                         scroll_with_fade(p.next, 24., messages.width(Fill))
                             .id("lumus-chat")
-                            .height((self.height - 276.).clamp(120., 350.)),
+                            .height((self.height - 276.).clamp(
+                                120.,
+                                // A card with its buttons is taller than an answer.
+                                if st.chat.iter().any(|t| t.card.is_some()) {
+                                    440.
+                                } else {
+                                    350.
+                                },
+                            )),
                     );
                 } else {
                     let prompt = |symbol, words: String, send: Action| {

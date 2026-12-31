@@ -647,7 +647,7 @@ impl App {
                     container(body).padding(padding::right(4))
                 ))
                 .max_height((self.height - room).max(180.)),
-                footer
+                container(footer).padding(padding::right(4))
             ]
             .spacing(14),
         )
