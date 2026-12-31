@@ -12,6 +12,8 @@ permissions:
 jobs:
   desktop:
     runs-on: windows-latest
+    env:
+      LUMUS_TEST_ORT_DIR: ${{ github.workspace }}/apps/desktop/target/release
     defaults:
       run:
         working-directory: apps/desktop
@@ -20,6 +22,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
+      - run: python ../../scripts/command/runtime.py --host --out target/release
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable build --release --locked
@@ -49,6 +52,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { choco install innosetup -y --no-progress }
           }
           & $compiler windows\lumus.iss
+      - run: python ../../scripts/command/check_package.py win32 target/release
       - name: Smoke test
         env:
           LUMUS_TEST_RUNNER: ${{ runner.environment }}

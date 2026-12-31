@@ -143,6 +143,8 @@ modules:
     build-commands:
       - cargo --offline fetch --manifest-path Cargo.toml --locked
       - cargo --offline build --release --locked
+      - install -Dm755 ort-runtime/lib/libonnxruntime.so.1.32.0 /app/lib/libonnxruntime.so
+      - install -Dm644 assets/onnx/ONNX-NOTICES.txt -t /app/share/licenses/lumus
       - install -Dm755 target/release/lumus target/release/lumus-portal -t /app/bin
       - install -Dm644 flatpak/io.github.Shinkiisme.Lumus.desktop -t /app/share/applications
       - install -Dm644 flatpak/io.github.Shinkiisme.Lumus.metainfo.xml -t /app/share/metainfo
@@ -152,4 +154,8 @@ modules:
         path: ..
         skip:
           - target
+      - type: archive
+        url: https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz
+        sha256: bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503
+        dest: ort-runtime
       - cargo-sources.json

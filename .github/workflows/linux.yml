@@ -13,6 +13,8 @@ jobs:
   desktop:
     # Built on the oldest supported glibc (2.35), so the binary also runs on Debian 12 and newer.
     runs-on: ubuntu-22.04
+    env:
+      LUMUS_TEST_ORT_DIR: ${{ github.workspace }}/apps/desktop/target/release
     defaults:
       run:
         working-directory: apps/desktop
@@ -24,6 +26,7 @@ jobs:
           sudo apt-get install -y pkg-config libglib2.0-dev libwebkit2gtk-4.1-dev
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
+      - run: python3 ../../scripts/command/runtime.py --host --out target/release
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - name: Check desktop dependencies for known vulnerabilities
@@ -51,10 +54,11 @@ jobs:
           sh systemd/smoke.sh ./target/release/lumus
           pkg=target/pkg/Lumus-Linux-x86_64
           mkdir -p $pkg/assets
-          cp target/release/lumus target/release/lumus-portal ../../install.sh ../../LICENSE ../../NOTICE $pkg/
+          cp target/release/lumus target/release/lumus-portal target/release/libonnxruntime.so assets/onnx/ONNX-NOTICES.txt ../../install.sh ../../LICENSE ../../NOTICE $pkg/
           cp assets/logo.svg $pkg/assets/
           mkdir -p $pkg/systemd
           cp systemd/*.timer systemd/*.service $pkg/systemd/
+          python3 ../../scripts/command/check_package.py linux "$pkg"
           tar -czf target/Lumus-Linux-x86_64.tar.gz -C target/pkg Lumus-Linux-x86_64
       - uses: actions/upload-artifact@v7
         with:

@@ -50,6 +50,12 @@ jobs:
           manifest-path: apps/desktop/flatpak/io.github.Shinkiisme.Lumus.yml
           cache-key: flatpak-builder-${{ github.sha }}
           upload-artifact: false
+      - name: Check the bundled command reader
+        run: |
+          flatpak build-import-bundle verify-repo Lumus-Linux.flatpak
+          ref=$(ostree --repo=verify-repo refs | grep '^app/io.github.Shinkiisme.Lumus/')
+          ostree --repo=verify-repo checkout --user-mode "$ref" verify-files
+          python3 scripts/command/check_package.py flatpak verify-files/files
       - uses: actions/upload-artifact@v7
         with:
           name: Lumus-Linux-flatpak

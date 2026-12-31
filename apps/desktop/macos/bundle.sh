@@ -21,11 +21,14 @@ cp "$bin/lumus-portal" "$app/Contents/MacOS/lumus-portal"
 cp "$bin/lumus-login" "$helper/Contents/MacOS/lumus-login"
 cp assets/logo.icns "$app/Contents/Resources/logo.icns"
 cp assets/logo.icns "$helper/Contents/Resources/logo.icns"
-cp ../../LICENSE ../../NOTICE "$app/Contents/Resources/"
+mkdir -p "$app/Contents/Frameworks"
+cp "$bin/libonnxruntime.dylib" "$app/Contents/Frameworks/"
+cp ../../LICENSE ../../NOTICE assets/onnx/ONNX-NOTICES.txt "$app/Contents/Resources/"
 
 # Ad-hoc signatures, inside out: Apple silicon does not run unsigned code, and the outer
 # signature seals what is inside it.
 sign() { codesign --force --sign - --timestamp=none "$@"; }
+sign "$app/Contents/Frameworks/libonnxruntime.dylib"
 sign "$helper"
 sign "$app/Contents/MacOS/lumus-portal"
 sign "$app"

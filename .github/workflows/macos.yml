@@ -14,6 +14,7 @@ jobs:
     # Apple silicon only, the build is arm64.
     runs-on: macos-latest
     env:
+      LUMUS_TEST_ORT_DIR: ${{ github.workspace }}/apps/desktop/target/release
       MACOSX_DEPLOYMENT_TARGET: '12.0'
     defaults:
       run:
@@ -22,6 +23,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
+      - run: python3 ../../scripts/command/runtime.py --host --out target/release
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable build --release --locked
@@ -31,6 +33,7 @@ jobs:
           LUMUS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Build app and disk image
         run: ./macos/bundle.sh
+      - run: python3 ../../scripts/command/check_package.py darwin target/macos/Lumus.app
       - name: Test DMG installation and rollback in a temporary directory
         run: cargo +stable test --locked --bin lumus macos_dmg_replacement -- --ignored
       - name: Smoke test

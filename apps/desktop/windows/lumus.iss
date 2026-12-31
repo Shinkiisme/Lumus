@@ -25,6 +25,8 @@ WizardStyle=modern
 ConfirmUninstall=Gỡ %1 và xoá toàn bộ dữ liệu, tài liệu và đăng nhập đã lưu trên máy này? Bài trên Courses và lịch trên Google vẫn được giữ.
 
 [Files]
+Source: "..\assets\onnx\ONNX-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
 #include "..\target\pdf-tools.iss"
 Source: "..\..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion

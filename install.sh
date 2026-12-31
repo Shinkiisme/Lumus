@@ -31,7 +31,7 @@ if [ -f lumus ]; then
 else
     cd apps/desktop
     built=
-    tools="cargo cc pkg-config"
+    tools="cargo cc pkg-config python3"
     libs="gio-2.0 webkit2gtk-4.1"
 fi
 
@@ -57,6 +57,7 @@ if [ -z "$built" ]; then
     # Built here for this machine, so let the software renderer use everything its CPU has.
     RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=native" cargo build --release --locked
     built=${CARGO_TARGET_DIR:-target}/release/lumus
+    python3 ../../scripts/command/runtime.py --host --out "$(dirname "$built")"
 else
     libs=$(ldd "$built" 2>/dev/null | awk '$2 == "=>" && $3 == "not" {print $1}' | tr '\n' ' ')
     if [ -n "$libs" ]; then
@@ -83,6 +84,13 @@ else
 fi
 bin=$HOME/.local/bin/lumus
 
+if [ -n "$tools" ]; then
+    notices=assets/onnx/ONNX-NOTICES.txt
+else
+    notices=ONNX-NOTICES.txt
+fi
+install -Dm644 "$notices" "$data/licenses/lumus/ONNX-NOTICES.txt"
+install -Dm755 "$(dirname "$built")/libonnxruntime.so" "$(dirname "$bin")/libonnxruntime.so"
 install -Dm755 "$built" "$bin"
 # The Portal window is its own program, so Lumus still starts without WebKitGTK.
 install -Dm755 "$(dirname "$built")/lumus-portal" "$(dirname "$bin")/lumus-portal"

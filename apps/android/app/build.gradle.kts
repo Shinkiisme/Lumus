@@ -24,6 +24,7 @@ android {
 
     defaultConfig {
         applicationId = "io.lumus.android"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 36
         versionCode = 25
@@ -63,7 +64,9 @@ android {
     }
     sourceSets {
         getByName("main") {
+            assets.directories.add(rootProject.file("../desktop/assets/onnx").path)
             kotlin.directories.add(layout.buildDirectory.dir("generated/rust/kotlin").get().asFile.path)
+            jniLibs.directories.add(layout.buildDirectory.dir("generated/ort/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/rust/jniLibs").get().asFile.path)
         }
     }
@@ -84,7 +87,7 @@ androidComponents.onVariants { variant ->
 
 // The Rust core in ../core reuses the desktop sources, so rebuild when either changes.
 val core = rootProject.file("core")
-val coreInputs = files(core.resolve("src"), core.resolve("Cargo.toml"), core.resolve("Cargo.lock"), rootProject.file("../desktop/src"),
+val coreInputs = files(core.resolve("build.rs"), core.resolve("src"), core.resolve("Cargo.toml"), core.resolve("Cargo.lock"), rootProject.file("../desktop/src"),
     rootProject.file("../desktop/vendor/tinyasr"))
 val ndkDir = androidComponents.sdkComponents.ndkDirectory
 
@@ -111,7 +114,14 @@ val bindRustCore = tasks.register<Exec>("bindRustCore") {
         "sh", out.get().asFile.path,
     )
 }
-tasks.named("preBuild") { dependsOn(buildRustCore, bindRustCore) }
+val stageCommandRuntime = tasks.register<Exec>("stageCommandRuntime") {
+    val script = rootProject.file("../../scripts/command/runtime.py")
+    val out = layout.buildDirectory.dir("generated/ort/jniLibs")
+    inputs.files(script, rootProject.file("../desktop/onnx-runtime.lock.json"))
+    outputs.dir(out)
+    commandLine("python3", script.absolutePath, "--target", "android", "--out", out.get().asFile.path)
+}
+tasks.named("preBuild") { dependsOn(buildRustCore, bindRustCore, stageCommandRuntime) }
 
 dependencies {
     val compose = platform("androidx.compose:compose-bom:2026.12.00")
@@ -131,6 +141,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
