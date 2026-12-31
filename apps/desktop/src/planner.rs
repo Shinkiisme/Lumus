@@ -898,6 +898,15 @@ impl App {
                         )
                         .font(BOLD),
                         label(details, 14, p.muted),
+                        self.exam_id(at, name).map(|id| {
+                            let edited = (self.exams.listed(self.now).iter())
+                                .any(|e| format!("x:{}", e.key) == id && e.school.is_some());
+                            column![
+                                edited.then(|| label("Bạn đã sửa", 14, p.muted)),
+                                self.edit_button(p, "Sửa", id)
+                            ]
+                            .spacing(6)
+                        }),
                         space().height(8),
                         p.text_action(
                             label("Mở trong danh sách ca thi", 14, p.blue),

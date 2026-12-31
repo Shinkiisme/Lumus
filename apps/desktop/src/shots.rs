@@ -93,6 +93,27 @@ const SCENES: &[&str] = &[
     "calendar-open",
     "calendar-clash",
     "exams-all",
+    "edit-lesson",
+    "edit-lesson-dark",
+    "edit-exam",
+    "edit-exam-dark",
+    "edit-deadline",
+    "edit-deadline-dark",
+    "command-card",
+    "command-card-dark",
+    "command-ask",
+    "command-ask-dark",
+    "command-done",
+    "command-done-dark",
+    "ask-empty",
+    "ask-empty-dark",
+    "edit-open",
+    "edit-open-dark",
+    "edit-detail",
+    "edit-detail-dark",
+    "edit-exams",
+    "edit-toast",
+    "edit-toast-dark",
 ];
 
 impl Run {
@@ -548,7 +569,7 @@ impl App {
             "guide" | "guide-article" | "guide-keys" => {
                 send(self, Msg::Guide(guide::Action::Help));
                 if name != "guide" {
-                    let topic = if name == "guide-keys" { 16 } else { 1 };
+                    let topic = if name == "guide-keys" { 18 } else { 1 };
                     send(self, Msg::Guide(guide::Action::Topic(topic)));
                 }
             }
@@ -565,6 +586,70 @@ impl App {
                 send(self, Msg::Submit(submission_ui::Action::Start(key)));
                 if let Some(flow) = self.submission.as_mut() {
                     flow.capture = true;
+                }
+            }
+            "edit-lesson" | "edit-open" | "edit-toast" => {
+                send(self, Msg::Section(EXAMS));
+                let day = self.now.date() + chrono::Days::new(1);
+                let lesson = (self.lessons_on(day).first())
+                    .map(|l| (today::lesson_key(day, l), format!("l:{}", l.id)));
+                if let Some((key, id)) = lesson {
+                    if name == "edit-open" {
+                        let pick = planner::CalPick::Lesson(day, key);
+                        send(self, Msg::CalOpen(Some(pick)));
+                    } else {
+                        send(self, Msg::Edit(edit_ui::Action::Open(id)));
+                    }
+                }
+                if name == "edit-toast" {
+                    let typed = edit_ui::Action::Type(edit_ui::Field::Start, "13:00".into());
+                    send(self, Msg::Edit(typed));
+                    send(self, Msg::Edit(edit_ui::Action::Save));
+                }
+            }
+            "edit-exam" => {
+                send(self, Msg::Section(EXAMS));
+                if let Some(e) = self.exams.listed(self.now).into_iter().next() {
+                    send(
+                        self,
+                        Msg::Edit(edit_ui::Action::Open(format!("x:{}", e.key))),
+                    );
+                }
+            }
+            "edit-exams" => {
+                send(self, Msg::Section(EXAMS));
+                send(self, Msg::ExamList(true));
+                if let Some(e) = self.exams.listed(self.now).into_iter().next() {
+                    send(self, Msg::Exam(exams::Action::Edit(e.key)));
+                }
+            }
+            "edit-deadline" | "edit-detail" => {
+                send(self, Msg::Section(ASSIGNMENTS));
+                let id = self.items[0].completion_key();
+                send(self, Msg::Edit(edit_ui::Action::Open(id)));
+                if name == "edit-detail" {
+                    let day = self.now.date() + chrono::Days::new(2);
+                    send(self, Msg::Edit(edit_ui::Action::Day(day)));
+                    send(self, Msg::Edit(edit_ui::Action::Save));
+                    send(self, Msg::Edit(edit_ui::Action::Dismiss));
+                    send(self, Msg::Detail(key));
+                }
+            }
+            "ask-empty" | "command-card" | "command-ask" | "command-done" => {
+                use intelligence_ui::{Action, Mode};
+                send(self, Msg::Insight(Action::Mode(Mode::Ask)));
+                if name != "ask-empty" {
+                    // The sample week always has a lesson to move.
+                    let example = self.examples().swap_remove(0).2;
+                    let words = match name {
+                        "command-ask" => "dời buổi học sang thứ sáu".into(),
+                        "command-card" => format!("{example} 1 giờ chiều"),
+                        _ => example,
+                    };
+                    send(self, Msg::Insight(Action::Send(words)));
+                    if name == "command-done" {
+                        send(self, Msg::Insight(Action::Agree));
+                    }
                 }
             }
             _ => {}
@@ -597,7 +682,7 @@ impl App {
     }
 
     // The sample week counted from Monday 28/12/2026, with the work and exam the design shows.
-    fn design_week(&mut self, month: u32, date: u32, hour: u32, minute: u32) {
+    pub(super) fn design_week(&mut self, month: u32, date: u32, hour: u32, minute: u32) {
         let day = |m, d| {
             let year = if m == 1 { 2027 } else { 2026 };
             chrono::NaiveDate::from_ymd_opt(year, m, d).unwrap()

@@ -51,6 +51,8 @@ pub(super) struct State {
     // What the chat field held before; speech goes after it.
     draft: String,
     stop: Arc<AtomicBool>,
+    // The student stopped the recording in Hỏi Lumus, so what was said is sent.
+    send: bool,
 }
 
 impl State {
@@ -109,6 +111,7 @@ impl App {
         match action {
             Action::Press(field) if self.voice.listening(field) => {
                 // The words heard so far come back as the result.
+                self.voice.send = field == Field::Ask;
                 self.voice.stop.store(true, Relaxed);
             }
             Action::Press(field) => {
@@ -155,8 +158,12 @@ impl App {
                 Event::Level(level) => self.voice.level = level,
                 Event::Heard(text) => return self.voice_text(text),
                 Event::Done(Ok(text)) => {
+                    let send = std::mem::take(&mut self.voice.send) && !text.trim().is_empty();
                     let task = self.voice_text(text);
                     self.voice.cancel();
+                    if send {
+                        return task.chain(self.insight(intelligence_ui::Action::Ask));
+                    }
                     // Ready for Enter, or for a correction.
                     let field = match self.voice.field {
                         Field::Search => "search",
@@ -181,6 +188,7 @@ impl App {
         names.sort();
         names.dedup();
         names.truncate(40);
+        self.voice.send = false;
         let (task, tell) = self.voice.begin(Phase::Listening);
         let stop = self.voice.stop.clone();
         std::thread::spawn(move || {
@@ -337,6 +345,16 @@ mod tests {
         let _ = app.update(say(Event::Heard("học".into())));
         let _ = app.update(say(Event::Done(Ok("học phòng nào?".into()))));
         assert_eq!(app.insight.typed(), "Mai học phòng nào?");
+    }
+
+    #[test]
+    fn stopping_the_recording_sends_the_sentence() {
+        let (mut app, _) = App::new(true);
+        let _ = app.insight(intelligence_ui::Action::Toggle);
+        let say = hears(&mut app, Field::Ask);
+        let _ = app.update(Msg::Voice(Action::Press(Field::Ask)));
+        let _ = app.update(say(Event::Done(Ok("Mai học phòng nào?".into()))));
+        assert_eq!(app.insight.typed(), "");
     }
 
     #[test]

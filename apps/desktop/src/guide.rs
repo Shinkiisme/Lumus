@@ -144,7 +144,7 @@ const PRIVACY: [Article; 4] = [
     },
 ];
 const SPLIT: f32 = 900.;
-const HELP: [Article; 18] = [
+const HELP: [Article; 20] = [
     Article {
         title: "Chọn khoa",
         icon: "cap",
@@ -188,6 +188,13 @@ const HELP: [Article; 18] = [
         to: To::Tab(EXAMS),
     },
     Article {
+        title: "Sửa lịch và hạn",
+        icon: "draft",
+        body: "1. Bấm vào một buổi học, ca thi hoặc bài, rồi bấm Sửa. Với bài trên Courses, nút là Đặt mốc của bạn.\n\n2. Đổi ngày, giờ, phòng hoặc Nhắc tôi trước, rồi bấm Lưu. Buổi học lặp lại hỏi bạn sửa Chỉ buổi này hay Từ buổi này trở đi.\n\n3. Sửa nhầm thì bấm Hoàn tác. Muốn trở lại như cũ thì bấm Về giờ của trường.\n\nSửa ở đây chỉ đổi trên máy của bạn, trường không biết. Hạn thật vẫn giữ nguyên, Lumus nộp bài theo hạn đó.",
+        action: "Mở Lịch",
+        to: To::Tab(EXAMS),
+    },
+    Article {
         title: "Khi lịch học thay đổi",
         icon: "alert",
         body: "Khi bài đăng báo nghỉ, học bù hay đổi phòng, Hôm nay sẽ hiện thay đổi đó. Bấm vào buổi học để đọc tin gốc.\n\nNếu Lumus đổi sai, bấm Hoàn tác.\n\nTin chưa chắc chắn nằm ở Cần bạn xác nhận. Chọn Thêm vào lịch hoặc Bỏ qua.\n\nHạn tìm thấy trong bài đăng chỉ là gợi ý. Mở thông báo, đọc đoạn trích rồi bấm Thêm hạn nếu đúng.",
@@ -211,7 +218,14 @@ const HELP: [Article; 18] = [
     Article {
         title: "Hỏi Lumus",
         icon: "assistant",
-        body: "1. Bấm nút Hỏi ở góc trên bên phải.\n\n2. Gõ, hoặc bấm micro rồi nói. Thử “Mai học gì?”.\n\n3. Hỏi tiếp ngay trong khung, ví dụ “Còn tuần trước?”. Bấm Chat mới để bắt đầu lại.\n\nLần đầu dùng micro cần tải bộ nghe 37 MB. Giọng nói được xử lý trên máy.\n\nLumus chỉ tìm trong dữ liệu đã lưu. Nếu lịch vừa đổi, hãy làm mới trước khi hỏi.\n\nThấy sai thì bấm Chưa đúng và chọn lý do. Báo cáo chỉ được gửi khi bạn bấm Gửi.",
+        body: "1. Bấm nút Hỏi ở góc trên bên phải.\n\n2. Gõ, hoặc bấm micro rồi nói và bấm lại để gửi. Thử “Mai học gì?”.\n\n3. Hỏi tiếp ngay trong khung, ví dụ “Còn tuần trước?”. Bấm Chat mới để bắt đầu lại.\n\nLần đầu dùng micro cần tải bộ nghe 37 MB. Giọng nói được xử lý trên máy.\n\nLumus chỉ tìm trong dữ liệu đã lưu. Nếu lịch vừa đổi, hãy làm mới trước khi hỏi.\n\nThấy sai thì bấm Chưa đúng và chọn lý do. Báo cáo chỉ được gửi khi bạn bấm Gửi.",
+        action: "Hỏi Lumus",
+        to: To::Chat(Mode::Ask),
+    },
+    Article {
+        title: "Nhờ Lumus làm giúp",
+        icon: "assistant",
+        body: "1. Bấm Ctrl+K (trên Mac là ⌘K), rồi gõ hoặc nói điều bạn muốn, ví dụ “dời Toán rời rạc sang thứ sáu 1 giờ chiều”.\n\n2. Lumus luôn hỏi trước khi đổi. Xem thẻ rồi bấm Đồng ý, Sửa hoặc Thôi.\n\n3. Nói thêm để đổi thẻ, ví dụ “à 3 giờ cơ”.\n\nLumus cũng mở màn hình, đổi nền tối và tìm tin giúp bạn ngay. Lumus không nhắn giảng viên, không nộp bài và không đăng ký học phần thay bạn.",
         action: "Hỏi Lumus",
         to: To::Chat(Mode::Ask),
     },
@@ -285,8 +299,8 @@ const KEYS: [(&str, &[&str]); 17] = [
     ("Tin trường", &[CMD, "5"]),
     ("Cài đặt", &[CMD, ","]),
     ("Tìm kiếm nhanh", &["/"]),
-    ("Mở ô tìm kiếm", &[CMD, "K"]),
-    ("Mở ô tìm kiếm (khác)", &[CMD, "F"]),
+    ("Mở ô tìm kiếm", &[CMD, "F"]),
+    ("Mở hoặc đóng Hỏi Lumus", &[CMD, "K"]),
     ("Phóng to giao diện", &[CMD, "+"]),
     ("Thu nhỏ giao diện", &[CMD, "-"]),
     ("Cỡ chữ mặc định (100%)", &[CMD, "0"]),
@@ -797,10 +811,10 @@ impl App {
                 &HELP,
                 &[
                     ("Bắt đầu", 0..3),
-                    ("Mỗi ngày", 3..9),
-                    ("Hỏi và quét", 9..11),
-                    ("Kết nối và dữ liệu", 11..16),
-                    ("Trợ giúp", 16..HELP.len()),
+                    ("Mỗi ngày", 3..10),
+                    ("Hỏi và quét", 10..13),
+                    ("Kết nối và dữ liệu", 13..18),
+                    ("Trợ giúp", 18..HELP.len()),
                 ],
             )
         };

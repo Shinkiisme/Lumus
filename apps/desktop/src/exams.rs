@@ -2473,6 +2473,12 @@ impl App {
                     subtitle.push_str(", ");
                     subtitle.push_str(&r.place);
                 }
+                if slot
+                    .edited(state.choices.get(key).map(String::as_str))
+                    .is_some()
+                {
+                    subtitle.push_str(", bạn đã sửa");
+                }
                 list = list.push(self.timeline_row(
                     p,
                     TimelineRow {
@@ -2576,6 +2582,11 @@ impl App {
                     };
                     card = card.push(label(from_note, 14, p.muted)).push(
                         row![
+                            current.as_ref().map(|_| self.edit_button(
+                                p,
+                                "Sửa",
+                                format!("x:{key}")
+                            )),
                             p.btn(
                                 label(format!("Ẩn {}", slot.kind().to_lowercase()), 14, p.muted),
                                 choose("!".into()),
@@ -2653,6 +2664,9 @@ impl App {
                         card = card.push(btn);
                     }
                     let editor_actions = row![
+                        current
+                            .as_ref()
+                            .map(|_| self.edit_button(p, "Sửa", format!("x:{key}"))),
                         (!separate).then(|| p.btn(
                             label("Thi riêng", 14, p.blue),
                             choose("@".into()),
