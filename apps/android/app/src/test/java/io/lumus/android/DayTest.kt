@@ -117,6 +117,7 @@ class DayTest {
             changeCard("A\nHọc bù 29/12, 13:00 đến 15:30, phòng F104", today),
         )
         assertEquals("Nghỉ A" to "Thứ Hai, 4 tháng 1", changeCard("A\nNghỉ 04/01", today))
+        assertEquals("Đổi phòng A" to "Từ Thứ Hai, 4 tháng 1, phòng E202", changeCard("A\nĐổi phòng từ 04/01, phòng E202", today))
         assertEquals("Đổi phòng A" to "Thứ Hai, 28 tháng 12, phòng E202", changeCard("A\nĐổi phòng ngày 28/12 → E202", today))
         assertEquals("A" to "Hạn mới 17:00 23/12", changeCard("A\nHạn mới 17:00 23/12", today))
     }

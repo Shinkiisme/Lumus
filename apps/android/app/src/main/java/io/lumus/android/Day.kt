@@ -103,7 +103,8 @@ fun changeCard(summary: String, today: LocalDate, twoCampuses: Boolean = false):
         else -> "$from đến $to"
     }
     val line = listOfNotNull(
-        weekday(date) + if (time == null) ", ${date.dayOfMonth} tháng ${date.monthValue}" else "",
+        // "Đổi phòng từ 08/01" is that lesson of every week.
+        (if (verb.endsWith(" từ")) "Từ " else "") + weekday(date) + if (time == null) ", ${date.dayOfMonth} tháng ${date.monthValue}" else "",
         time,
         roomLine(place, twoCampuses),
     ).joinToString(", ")
