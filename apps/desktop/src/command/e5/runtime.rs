@@ -104,6 +104,9 @@ impl Reader {
                 .map_err(|_| ReadError::Unavailable)?
                 .with_config_entry("session.intra_op.allow_spinning", "0")
                 .map_err(|_| ReadError::Unavailable)?
+                // Its rounding differs on some ARM chips, so scores would not match the measured ones.
+                .with_config_entry("mlas.disable_kleidiai", "1")
+                .map_err(|_| ReadError::Unavailable)?
                 .commit_from_memory(models[i])
                 .map_err(|_| ReadError::Invalid)
         })?;

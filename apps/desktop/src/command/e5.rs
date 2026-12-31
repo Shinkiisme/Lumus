@@ -30,7 +30,13 @@ pub(super) enum ReadError {
 type ReadResult<T> = Result<T, ReadError>;
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
 fn with_reader<T>(f: impl FnOnce(&mut Reader) -> ReadResult<T>) -> ReadResult<T> {
-    let mut slot = READER.lock().map_err(|_| ReadError::Unavailable)?;
+    let mut slot = READER.lock().unwrap_or_else(|broken| {
+        // A panic halfway through a sentence must not end the reader until the app restarts.
+        READER.clear_poison();
+        let mut slot = broken.into_inner();
+        *slot = None;
+        slot
+    });
     if slot.is_none() {
         *slot = Some(Reader::load()?);
     }
