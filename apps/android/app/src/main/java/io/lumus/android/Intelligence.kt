@@ -580,6 +580,10 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
     fun send(text: String) {
         if (chat.send(text)) draft = ""
     }
+    // The first question loads the models; do it while the person is still typing.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { studyChatTurn("Mai học gì?", "", "", emptyList(), "", "", true, emptyList(), emptyMap(), emptyMap()) }
+    }
     LaunchedEffect(chat, question) {
         if (question == null) return@LaunchedEffect
         val previous = chat.previous(reselectChat(question))

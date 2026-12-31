@@ -252,14 +252,15 @@ private fun DrawScope.words(f: DomFrame, stage: DomStage, measurer: TextMeasurer
     val text = measurer.measure(says, bubbleStyle.copy(color = if (stage.dark) Color(0xFFFFE9A6) else Color(0xFF4A3600)))
     val (w, h) = text.size.width / density + 24 to text.size.height / density + 9
     val b = stage.engine.bubble(w, h)
+    val below = b.y > f.y
     val round = CornerRadius(14.dp.toPx())
     val sharp = CornerRadius(4.dp.toPx())
     val paper = Path().apply {
         addRoundRect(
             RoundRect(
                 Rect(Offset(b.x * density, b.y * density), androidx.compose.ui.geometry.Size(w * density, h * density)),
-                topLeft = round, topRight = round,
-                bottomRight = if (b.onLeft) sharp else round, bottomLeft = if (b.onLeft) round else sharp,
+                topLeft = if (below) sharp else round, topRight = round,
+                bottomRight = if (b.onLeft) sharp else round, bottomLeft = if (b.onLeft || below) round else sharp,
             ),
         )
     }

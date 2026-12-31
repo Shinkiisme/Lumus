@@ -193,7 +193,7 @@ fun TodayTab(
         onRefresh = { model.refresh(); model.loadExams(false) },
         modifier = modifier,
     ) {
-        LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = AskRoom)) {
             item(key = "header") { header(weekday(today), "${today.dayOfMonth} tháng ${today.monthValue}") }
             ui.correction?.let { item("correction") { AfterCorrection(it, model) } }
             item(key = "suggestion") { Suggestion(ui, model, signInShownBelow = noSource) }

@@ -83,6 +83,30 @@ impl App {
         hatch::focusable(p, p.tip(mark, hint), msg, 20.)
     }
 
+    // Opens and hides the chat; a bar with room says so.
+    fn ask_button(&self, p: Colors) -> El<'static> {
+        let msg = Msg::Insight(intelligence_ui::Action::Toggle);
+        let on = self.insight.active() && self.chat_available();
+        if self.width < 1180. {
+            return self.round(p, "assistant", on, false, msg, "Hỏi Lumus");
+        }
+        let face = p
+            .rounded_btn(
+                row![
+                    icon("assistant", 20, p.blue),
+                    sized("Hỏi", 14.5, p.blue).font(BOLD)
+                ]
+                .spacing(6)
+                .height(36)
+                .align_y(Center),
+                msg.clone(),
+                if on { p.soft } else { p.tint },
+                18,
+            )
+            .padding(padding::left(11).right(14));
+        hatch::focusable(p, p.tip(face, "Hỏi Lumus"), msg, 18.)
+    }
+
     pub(super) fn top_bar(&self, p: Colors) -> El<'_> {
         let slim = self.width < 820.;
         let live = self.preview || self.ready();
@@ -115,7 +139,7 @@ impl App {
             .notices
             .iter()
             .any(|n| !self.read.contains(&notice_key(n)));
-        let mut tools = row![].spacing(if slim { 2 } else { 6 });
+        let mut tools = row![].spacing(if slim { 2 } else { 6 }).align_y(Center);
         if live {
             let controls = match (self.page, self.section) {
                 (Page::Agenda, SUBJECTS) if !self.subjects.selected() => Some((
@@ -139,6 +163,7 @@ impl App {
                 }
             }
             tools = tools
+                .push(self.ask_button(p))
                 .push(self.round(
                     p,
                     "search",

@@ -98,7 +98,6 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         Setting("eye", "Cỡ chữ", app.textScale.label) { scaleOpen = true }
         Setting("dom", "Đóm", switch = app.dom) { app.showDom(!app.dom) }
         Spacer(Modifier.height(12.dp))
-        Setting("assistant", "Hỏi Lumus") { model.go(Screen.Assistant(ask = true)) }
         Setting("book", "Hướng dẫn sử dụng") { model.go(GuideScreen.Topics) }
         if (!ui.sample) FeedbackRow { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - RowPad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

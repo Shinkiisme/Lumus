@@ -482,7 +482,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel, search: @Composa
         }
     }
     PullToRefreshBox(isRefreshing = ui.newsLoading && book != null, onRefresh = { model.loadNews(true) }, modifier = modifier) {
-        FadingList(Modifier.fillMaxSize().page(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+        FadingList(Modifier.fillMaxSize().page(), state = listState, contentPadding = PaddingValues(bottom = AskRoom)) {
             item(key = "search") {
                 var topicsOpen by remember { mutableStateOf(false) }
                 Column(Modifier.padding(bottom = 6.dp)) {

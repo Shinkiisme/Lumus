@@ -28,7 +28,7 @@ Keep the course colour across the calendar, a subject tile and a task heading. T
 
 ## A day on a phone
 
-The five labelled tabs are Hôm nay, Deadline, Lịch, Môn học and Tin trường. The bell and gear close the header of all five, after the page's own actions. A title shrinks before it wraps. Lịch puts Tuần and Tháng under the title. On a low screen the tab labels sit beside their icons. Search, filters and add actions belong to the relevant page. A detail view has a way back.
+The five labelled tabs are Hôm nay, Deadline, Lịch, Môn học and Tin trường. The bell and gear close the header of all five, after the page's own actions. Hỏi Lumus floats over the lower right of all five; it leaves while a list is read downwards, and every list ends with room for it. A title shrinks before it wraps. Lịch puts Tuần and Tháng under the title. On a low screen the tab labels sit beside their icons. Search, filters and add actions belong to the relevant page. A detail view has a way back.
 
 - [Hôm nay](../../docs/android-today.png) puts the next room and time first. Later classes are compact. After the last class, show the next available lesson. Keep a missing timetable distinct from a free day. The next exam, any change awaiting confirmation, work due today, tomorrow and finished items follow as applicable.
 - Đóm stands on the time line, reacts to touch and eats a tick. Holding and releasing changes theme. Pull the line down to refresh. Keep the marker usable with Đóm off. Respect reduced motion.
@@ -40,7 +40,7 @@ The five labelled tabs are Hôm nay, Deadline, Lịch, Môn học and Tin trư�
 
 ## Setup and settings
 
-First run offers Xem thử trước, then faculty, programme when needed and Courses sign-in or Để sau. Bật nhắc requests notification permission. Settings fits one screen at the default text size and has no section headings: Courses, Khoa, Google và Portal (a sheet with Classroom, Calendar and Portal), Nhắc nhở và thông báo (one page that also fits one screen: on or off, hours before a deadline and an exam, quiet hours, mode, then Tuỳ chỉnh with each type and the refresh interval), Nền tối, Cỡ chữ, Đóm, Hỏi Lumus, Hướng dẫn and Góp ý, then a footer with privacy, device data and the version (update checks). Some actions are unavailable during sample mode.
+First run offers Xem thử trước, then faculty, programme when needed and Courses sign-in or Để sau. Bật nhắc requests notification permission. Settings fits one screen at the default text size and has no section headings: Courses, Khoa, Google và Portal (a sheet with Classroom, Calendar and Portal), Nhắc nhở và thông báo (one page that also fits one screen: on or off, hours before a deadline and an exam, quiet hours, mode, then Tuỳ chỉnh with each type and the refresh interval), Nền tối, Cỡ chữ, Đóm, Hướng dẫn and Góp ý, then a footer with privacy, device data and the version (update checks). Some actions are unavailable during sample mode.
 
 Lists have no lines between rows. Row text sits on the same left edge as the page title. A subject page lists materials, then teachers, then other actions, and ends with a quiet Đánh dấu đã kết thúc pill.
 

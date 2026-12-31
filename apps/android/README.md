@@ -14,7 +14,7 @@ Khi có bản mới, mở **Cài đặt → Cập nhật ngay**. Lumus tải đ�
 
 Chọn khoa (khoa Công nghệ Thông tin chọn thêm chương trình học), rồi **Đăng nhập Courses** hoặc **Để sau**. **Xem thử trước** ở màn hình đầu cho xem ứng dụng mà không đăng nhập. Khi đã có deadline, **Hôm nay** hỏi “Nhắc bạn trước hạn một ngày?” Hộp xin quyền thông báo của Android chỉ hiện sau khi bạn chạm **Bật nhắc**. Ngành được hỏi khi mở **Chương trình đào tạo** lần đầu.
 
-**Cài đặt** nằm gọn trong một màn hình: **Courses**, **Khoa**, **Google và Portal**, **Nhắc nhở và thông báo**, **Nền tối**, **Cỡ chữ**, **Đóm**, **Hỏi Lumus**, **Hướng dẫn sử dụng**, **Góp ý và báo lỗi**. Cuối trang có **Quyền riêng tư**, **Dữ liệu trên máy** (kèm **Thử dữ liệu mẫu**) và số phiên bản. Chuông và bánh răng có ở cả năm mục.
+**Cài đặt** nằm gọn trong một màn hình: **Courses**, **Khoa**, **Google và Portal**, **Nhắc nhở và thông báo**, **Nền tối**, **Cỡ chữ**, **Đóm**, **Hướng dẫn sử dụng**, **Góp ý và báo lỗi**. Cuối trang có **Quyền riêng tư**, **Dữ liệu trên máy** (kèm **Thử dữ liệu mẫu**) và số phiên bản. Chuông và bánh răng có ở cả năm mục.
 
 ## Hôm nay, thông báo và cập nhật
 
@@ -38,7 +38,7 @@ Chọn khoa (khoa Công nghệ Thông tin chọn thêm chương trình học), r
 
 ## Hỏi Lumus và Quét
 
-Mở **Cài đặt → Hỏi Lumus**. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề.
+Ở năm mục chính, chạm biểu tượng **Hỏi Lumus** phía dưới bên phải. Nút ẩn khi bạn cuộn xuống và hiện lại khi cuộn lên. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề.
 
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 

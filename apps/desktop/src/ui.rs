@@ -2977,6 +2977,7 @@ impl App {
                 return Task::batch([clear, widget::operation::focus("unfocused")]);
             }
             Msg::Focus => {
+                intelligence_ui::warm_up();
                 self.search_open = true;
                 let focus = widget::operation::focus("search");
                 return if self.page == Page::Settings {
@@ -4623,6 +4624,7 @@ impl App {
             && self.picker.is_none()
             && self.uninstall.is_none()
             && self.suggestion.is_none()
+            && !self.search_open
             && self.editor.is_none()
             && self.google_draft.is_none()
             && self.accounts.is_none()

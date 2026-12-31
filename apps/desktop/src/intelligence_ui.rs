@@ -137,6 +137,13 @@ impl ChatTurn {
 fn flush<'a>(content: impl Into<El<'a>>) -> El<'a> {
     container(content).padding(padding::left(-10.)).into()
 }
+// The first question loads the models, which must not hold up the window.
+pub(super) fn warm_up() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(|| chat::plan("Mai học gì?", "", &[], "", ""));
+    });
+}
 fn chat_end() -> Task<Msg> {
     widget::operation::snap_to("lumus-chat", widget::operation::RelativeOffset::END)
 }
@@ -150,6 +157,7 @@ pub(super) enum Action {
     Curriculum(crate::Studies, Option<i32>, Vec<(String, String)>),
     Course(String),
     FromSearch,
+    Toggle,
     Link(Box<Finding>),
     Attach((Site, u64)),
     Schedule(Box<Finding>),
@@ -309,7 +317,7 @@ impl App {
         if self.insight.mode == Mode::Scan {
             self.insight(Action::Mode(Mode::Ask))
         } else {
-            self.close_insight()
+            self.insight(Action::Mode(Mode::Minimized))
         }
     }
     pub(super) fn scanning_image(&self) -> bool {
@@ -353,20 +361,24 @@ impl App {
                 }
             }
             Mode(mode) => {
-                if mode == self::Mode::Closed {
-                    return self.close_insight();
-                }
                 if mode == self::Mode::Minimized {
+                    // Asking keeps its conversation behind the bar's button; a scan is dropped.
+                    if st.mode == self::Mode::Scan {
+                        st.invalidate();
+                    }
                     st.mode = mode;
                     return Task::none();
                 }
-                if mode == self::Mode::Ask && st.mode == self::Mode::Minimized {
+                if mode == self::Mode::Ask
+                    && matches!(st.mode, self::Mode::Ask | self::Mode::Minimized)
+                {
                     st.mode = mode;
                     return Task::batch([widget::operation::focus("ask-lumus"), chat_end()]);
                 }
                 st.invalidate();
                 st.mode = mode;
                 if mode == self::Mode::Ask {
+                    warm_up();
                     let profile = self.studies;
                     let year = self.news.year;
                     let load = if self.preview {
@@ -380,13 +392,36 @@ impl App {
                     return Task::batch([widget::operation::focus("ask-lumus"), chat_end(), load]);
                 }
             }
-            FromSearch => {
-                let q = self.query.clone();
+            Toggle => {
+                let hidden = !self.insight.active();
+                if !hidden && self.chat_available() {
+                    return self.insight(Mode(self::Mode::Minimized));
+                }
                 self.suggestion = None;
+                self.search_open = false;
+                self.alerts.editing = false;
+                let back = if self.page == Page::Settings {
+                    self.update(Msg::Settings)
+                } else {
+                    Task::none()
+                };
+                let open = if hidden {
+                    self.insight(Mode(self::Mode::Ask))
+                } else {
+                    Task::none()
+                };
+                return Task::batch([back, open]);
+            }
+            FromSearch => {
+                // The search panel lies over the chat, and its text would keep filtering the page.
+                let q = self.query.clone();
+                let clear = self.update(Msg::Search(String::new()));
+                self.search_open = false;
+                // A question from the search bar has nothing to do with the last conversation.
+                let _ = self.insight(NewQuestion);
                 let focus = self.insight(Mode(self::Mode::Ask));
-                self.insight.scope.clear();
                 self.insight.question = q;
-                return Task::batch([focus, self.insight(Ask)]);
+                return Task::batch([clear, focus, self.insight(Ask)]);
             }
             Course(value) => {
                 st.course = value.chars().take(150).collect();
@@ -1214,7 +1249,7 @@ impl App {
         let mut panel_content = Column::new().spacing(8);
         let close = || {
             p.tip(
-                p.small_square("close", msg(Action::Mode(Mode::Closed))),
+                p.small_square("close", msg(Action::Mode(Mode::Minimized))),
                 "Đóng",
             )
         };
@@ -1228,9 +1263,12 @@ impl App {
                             .style(move |_| panel(p.blue, 11)),
                         label("Hỏi Lumus", 16, p.ink).font(BOLD),
                         gap(),
-                        started
-                            .then(|| p
-                                .tip(p.small_square("plus", msg(Action::NewQuestion)), "Chat mới")),
+                        started.then(|| p.text_action(
+                            row![icon("plus", 16, p.blue), label("Chat mới", 14, p.blue)]
+                                .align_y(Center)
+                                .spacing(5),
+                            msg(Action::NewQuestion)
+                        )),
                         p.text_action(
                             row![icon("scan", 16, p.blue), label("Quét", 14, p.blue)]
                                 .align_y(Center)
@@ -1241,10 +1279,6 @@ impl App {
                             st.sending
                                 .is_none()
                                 .then_some(msg(Action::Mode(Mode::Scan)))
-                        ),
-                        p.tip(
-                            p.small_square("minus", msg(Action::Mode(Mode::Minimized))),
-                            "Thu gọn"
                         ),
                         close()
                     ]
@@ -1528,8 +1562,7 @@ impl App {
                     .max_height((self.height - 200.).clamp(140., 390.)),
                 );
             }
-            Mode::Minimized => return None,
-            Mode::Closed => {}
+            Mode::Minimized | Mode::Closed => {}
         }
         if st.mode != Mode::Scan
             && let Some(note) = note
@@ -1537,7 +1570,7 @@ impl App {
             visible = true;
             panel_content = panel_content.push(label(note, 14, p.muted));
         }
-        if st.mode == Mode::Closed
+        if !st.active()
             && let Some(rows) = self.insight_rows(p, false)
         {
             visible = true;
@@ -1892,7 +1925,7 @@ mod tests {
         for mode in [Mode::Ask, Mode::Scan] {
             let _ = app.insight(Action::Mode(mode));
             assert!(app.insight_panel(DARK).is_some());
-            let _ = app.insight(Action::Mode(Mode::Closed));
+            let _ = app.close_insight();
             assert!(app.insight_panel(LIGHT).is_none());
         }
     }
@@ -1911,8 +1944,47 @@ mod tests {
         let _ = app.insight(Action::Mode(Mode::Ask));
         assert_eq!(app.insight.chat[0].note, "Phòng A");
         assert_eq!(app.insight.question, "Còn tuần sau?");
-        let _ = app.insight(Action::Mode(Mode::Closed));
+        let _ = app.close_insight();
         assert!(app.insight.chat.is_empty() && app.insight.question.is_empty());
+    }
+
+    #[test]
+    fn a_question_from_search_shows_a_fresh_chat() {
+        let (mut app, _) = App::new(true);
+        let _ = app.insight(Action::Mode(Mode::Ask));
+        let _ = app.insight(Action::Prompt("Mai học phòng nào?"));
+        let _ = app.insight(Action::Answers(
+            app.insight.request,
+            Ok(("Phòng A".into(), vec![])),
+        ));
+        let _ = app.update(Msg::Escape);
+        assert!(!app.insight.active() && app.insight.chat.len() == 1);
+        let _ = app.update(Msg::Focus);
+        let _ = app.update(Msg::Search("Tuần sau thi môn gì?".into()));
+        let _ = app.update(Msg::SearchSubmit);
+        // The search panel is gone, so nothing covers the chat or filters the page.
+        assert!(app.chat_available() && app.insight.active());
+        assert!(app.query.is_empty() && app.insight.chat.is_empty());
+        assert_eq!(app.insight.sending.as_deref(), Some("Tuần sau thi môn gì?"));
+    }
+
+    #[test]
+    fn the_bar_button_opens_hides_and_reopens_the_chat() {
+        let (mut app, _) = App::new(true);
+        let toggle = || msg(Action::Toggle);
+        let _ = app.update(toggle());
+        assert!(app.chat_available() && app.insight.active());
+        let _ = app.insight(Action::Prompt("Mai học phòng nào?"));
+        let _ = app.update(toggle());
+        assert!(!app.insight.active() && app.insight.sending.is_some());
+        // From Settings, or with the search panel over it, the button brings the chat back.
+        let _ = app.update(Msg::Settings);
+        let _ = app.update(toggle());
+        assert!(app.page != Page::Settings && app.chat_available() && app.insight.active());
+        let _ = app.update(Msg::Focus);
+        assert!(!app.chat_available());
+        let _ = app.update(toggle());
+        assert!(app.chat_available() && app.insight.active() && app.insight.sending.is_some());
     }
 
     #[test]

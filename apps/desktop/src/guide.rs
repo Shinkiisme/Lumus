@@ -211,7 +211,7 @@ const HELP: [Article; 18] = [
     Article {
         title: "Hỏi Lumus",
         icon: "assistant",
-        body: "1. Bấm phím /, gõ câu hỏi rồi chọn Hỏi Lumus.\n\n2. Thử “Mai học gì?” hoặc “Có tin học phí tuần này?”.\n\n3. Hỏi tiếp ngay trong khung, ví dụ “Còn tuần trước?”. Bấm dấu + để bắt đầu lại.\n\nLumus chỉ tìm trong dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới trước khi hỏi.\n\nThấy sai thì bấm Chưa đúng và chọn lý do. Báo cáo chỉ được gửi khi bạn bấm Gửi.",
+        body: "1. Bấm nút Hỏi ở góc trên bên phải. Cửa sổ hẹp chỉ hiện biểu tượng.\n\n2. Thử “Mai học gì?” hoặc “Có tin học phí tuần này?”.\n\n3. Hỏi tiếp ngay trong khung, ví dụ “Còn tuần trước?”. Bấm Chat mới để bắt đầu lại, dấu × chỉ ẩn khung.\n\nLumus chỉ tìm trong dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới trước khi hỏi.\n\nThấy sai thì bấm Chưa đúng và chọn lý do. Báo cáo chỉ được gửi khi bạn bấm Gửi.",
         action: "Hỏi Lumus",
         to: To::Chat(Mode::Ask),
     },
@@ -1289,7 +1289,7 @@ mod tests {
                 To::Chat(mode) => {
                     assert!(app.chat_available());
                     assert_eq!(app.scanning_image(), mode == Mode::Scan);
-                    let _ = app.insight(intelligence_ui::Action::Mode(Mode::Closed));
+                    let _ = app.close_insight();
                 }
                 To::Alerts => {
                     assert_eq!(app.page, Page::Inbox);

@@ -12,7 +12,7 @@ Sinh viên HCMUS dùng Lumus trên Windows, macOS và Linux để biết buổi 
 
 **Môn học** gom các nguồn của một môn. Tệp Courses có thể tải để xem ngoại tuyến. Tài liệu, bài đăng và tệp đính kèm Classroom mở trong trình duyệt. Kiểm tra tài liệu và liên kết khoảng 30 phút một lần khi tác vụ nền chạy. Lần đầu chỉ ghi nhận. Các lượt sau báo **Tài liệu mới** theo môn.
 
-**Tin trường** lọc theo hồ sơ học tập. **Nhắc tôi** cho xem hạn gợi ý và nguồn. Bấm **/**, nhập câu hỏi rồi chọn **Hỏi Lumus** để tra dữ liệu đã lưu. Chọn **Quét** để đọc ảnh hoặc văn bản. Khung hỏi giữ cuộc trò chuyện khi đổi trang chính và ẩn trong Cài đặt.
+**Tin trường** lọc theo hồ sơ học tập. **Nhắc tôi** cho xem hạn gợi ý và nguồn. Bấm nút **Hỏi** trên thanh trên cùng để tra dữ liệu đã lưu. Chọn **Quét** để đọc ảnh hoặc văn bản. Khung hỏi giữ cuộc trò chuyện khi đổi trang chính và ẩn trong Cài đặt.
 
 ## Kết nối và dữ liệu
 

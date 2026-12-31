@@ -470,7 +470,9 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
             let (w, h) = (size.width + 24., size.height + 9.);
             let (x, y, left) = dom.bubble(w, h);
             let mut corners = border::radius(14.);
-            if left {
+            if y > pose.y {
+                corners = corners.top_left(4.);
+            } else if left {
                 corners = corners.bottom_right(4.);
             } else {
                 corners = corners.bottom_left(4.);

@@ -126,7 +126,7 @@ fun DeadlinesTab(
         DueLine(d, ui, model, palette, now, modifier, time, course = !grouped)
 
     PullToRefreshBox(isRefreshing = ui.loading || ui.classroomBusy, onRefresh = { model.refresh() }, modifier = modifier) {
-        LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = AskRoom)) {
             item(key = "header") {
                 header { HeaderAction("filter", "Lọc", dot = status != null || grouped) { filtering = true } }
             }

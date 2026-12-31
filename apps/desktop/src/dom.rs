@@ -1317,6 +1317,11 @@ impl Dom {
     }
     /// Top left corner of a speech bubble of this size, and whether it hangs on the left side.
     pub fn bubble(&self, width: f32, height: f32) -> (f32, f32, bool) {
+        // On the bar at the top it hangs below the feet: the buttons are right beside it.
+        if self.y < 72. {
+            let x = (self.x - 10.).clamp(8., (self.size.0 - width - 8.).max(8.));
+            return (x, self.y + 10., false);
+        }
         let reach = 34. * self.grow.0;
         let right = self.x + reach;
         let left = right + width > self.size.0 - 8.;
@@ -1834,6 +1839,15 @@ mod tests {
             assert_eq!((d.x, d.hide_x), (edge, edge));
             assert!((d.y - size.1 * 0.62).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn words_hang_below_it_on_the_top_bar() {
+        let (mut d, _) = ready(Mood::Day);
+        (d.x, d.y) = (400., 62.);
+        assert!(d.bubble(50., 30.).1 > d.y);
+        d.y = 300.;
+        assert!(d.bubble(50., 30.).1 < d.y);
     }
 
     #[test]

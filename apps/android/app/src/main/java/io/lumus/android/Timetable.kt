@@ -190,7 +190,7 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         }
     }
     Column(modifier.page()) {
-        FadingList(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+        FadingList(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = AskRoom)) {
             item("controls") {
                 if (ui.screen == Screen.Home) {
                     ScreenHeader(title)

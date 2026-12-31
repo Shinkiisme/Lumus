@@ -1,6 +1,10 @@
 package io.lumus.android
 
 import android.Manifest
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.derivedStateOf
@@ -241,7 +245,24 @@ private fun AppContent(ui: UiState, model: LumusModel) {
     val keyboardOpen = WindowInsets.isImeVisible
     val todayList = rememberLazyListState()
     val dueList = rememberLazyListState()
+    // The button leaves while the page is read downwards and returns on the way up.
+    var askShown by remember(screen, ui.tab) { mutableStateOf(true) }
+    val askScroll = remember(screen, ui.tab) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (kotlin.math.abs(consumed.y) > 1f) askShown = consumed.y > 0
+                return Offset.Zero
+            }
+        }
+    }
     Scaffold(
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = screen == Screen.Home && !keyboardOpen && askShown,
+                enter = fadeIn(tween(fadeDuration(Motion.FastMs, reduced))),
+                exit = fadeOut(tween(fadeDuration(120, reduced))),
+            ) { Box(Modifier.padding(end = Edge - 16.dp)) { AskButton { model.go(Screen.Assistant(ask = true)) } } }
+        },
         topBar = {
             // The tabs and a task's page draw their own headers.
             if (screen is Screen.Article || screen is Screen.Reader || screen == Screen.Settings || screen == Screen.Notices || screen is Screen.Subject || screen is GuideScreen) {
@@ -317,7 +338,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                 Screen.Home -> CompositionLocalProvider(LocalHomeActions provides { HomeActions(ui, model) }) {
                     AnimatedContent(
                         targetState = ui.tab,
-                        modifier = inner,
+                        modifier = inner.nestedScroll(askScroll),
                         transitionSpec = { directionalSlideTransition(tabDirection(initialState, targetState), reduced, 0.06f, 180) },
                         label = "homeTab",
                     ) { activeTab ->

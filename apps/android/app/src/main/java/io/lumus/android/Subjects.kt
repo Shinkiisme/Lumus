@@ -211,7 +211,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
         model.loadSubjects(true)
         model.refreshClassroom()
     }, modifier = modifier) {
-        FadingList(Modifier.fillMaxSize().page(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        FadingList(Modifier.fillMaxSize().page(), contentPadding = PaddingValues(bottom = AskRoom)) {
             // Keep the first key stable while the cached catalog is loading.
             item(key = "terms") {
                 header()

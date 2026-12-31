@@ -277,7 +277,7 @@ Nếu máy không có WebKitGTK 4.1 (Linux) / WebView2 (Windows), bạn đóng c
 
 ## Hỏi Lumus và Quét
 
-Bấm **/**, nhập câu hỏi rồi chọn **Hỏi Lumus**. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. Nút **+** bắt đầu cuộc trò chuyện mới.
+Bấm nút **Hỏi** ở góc trên bên phải (cửa sổ hẹp chỉ hiện biểu tượng), hoặc bấm **/**, nhập câu hỏi rồi nhấn Enter. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. **Chat mới** xoá cuộc trò chuyện để bắt đầu lại. Dấu × chỉ ẩn khung. Câu hỏi từ ô tìm luôn mở cuộc trò chuyện mới.
 
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 

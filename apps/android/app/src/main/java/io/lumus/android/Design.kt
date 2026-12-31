@@ -39,6 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -83,6 +87,23 @@ fun HeaderAction(iconName: String, label: String, dot: Boolean = false, tint: Co
 
 /** Thông báo and Cài đặt, provided to every home tab so they sit in the same place. */
 val LocalHomeActions = compositionLocalOf<@Composable () -> Unit> { {} }
+
+/** Room at the end of a tab's list, so its last row can clear the Hỏi Lumus button. */
+internal val AskRoom = 88.dp
+
+/** Hỏi Lumus, floating over the end of every home tab. */
+@Composable
+internal fun AskButton(onClick: () -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Box(
+        Modifier
+            .dropShadow(CircleShape, Shadow(radius = 18.dp, spread = (-4).dp, color = Color.Black.copy(alpha = if (dark) 0.6f else 0.2f), offset = DpOffset(0.dp, 6.dp)))
+            .clip(CircleShape).background(lumus.nang).border(1.dp, lumus.line, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .size(52.dp).semantics { contentDescription = "Hỏi Lumus" },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon("assistant"), null, Modifier.size(28.dp), tint = lumus.blue) }
+}
 
 /** A tab's title, with its own actions and at most one line under it. */
 @Composable
