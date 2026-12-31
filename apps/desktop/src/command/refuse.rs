@@ -43,18 +43,16 @@ fn refusal(w: &[String], i: usize, end: usize, later: bool) -> Option<usize> {
     let strong = is(at(i), "đừng khỏi")
         || is(at(i), "chưa") && !soft
         || at(i) == "khoan" && later && (is(at(i + 1), VERBS) || is(at(i + 1), "hãy vội"));
-    let start = if strong || soft {
-        i + 1
-    } else if is(at(i), "không ko k hông hong hổng hok hk hem kg chẳng") {
-        i + 1
-    } else if is(at(i), "đâu") && is(at(i + 1), "có cần phải")
+    let refuses = strong
+        || soft
+        || is(at(i), "không ko k hông hong hổng hok hk hem kg chẳng")
+        || is(at(i), "đâu") && is(at(i + 1), "có cần phải")
         || is(at(i), "ai") && is(at(i + 1), "bảo nói kêu cho biểu")
-        || is(at(i), "có") && is(at(end - 1), "đâu") && !is(at(end.max(2) - 2), "ở đánh")
-    {
-        i + 1
-    } else {
+        || is(at(i), "có") && is(at(end - 1), "đâu") && !is(at(end.max(2) - 2), "ở đánh");
+    if !refuses {
         return None;
-    };
+    }
+    let start = i + 1;
     // "Đừng quên", "đừng để trễ", "đúng rồi" typed without marks.
     if at(i) == "dung" && is(at(i + 1), "rồi r vậy không k hen đó thế") {
         return None;

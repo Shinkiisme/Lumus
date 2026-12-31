@@ -1485,7 +1485,7 @@ impl App {
                         .padding([8, 12])
                     };
                     let mut welcome =
-                        column![label("Bạn muốn xem gì?", 19, p.ink).font(BOLD)].spacing(4);
+                        column![label("Bạn cần gì?", 19, p.ink).font(BOLD)].spacing(4);
                     // A short window keeps two of the questions, so nothing has to scroll.
                     let questions = [
                         ("hourglass", "Tuần này còn deadline nào?"),

@@ -422,26 +422,10 @@ impl App {
         if let Some(error) = error {
             all = all.push(label(error, 14, p.danger));
         }
-        // Readings that would be said the same are offered once, and not the one on the card.
-        let own = [view.title, &view.about]
-            .into_iter()
-            .chain([&*(view.changes.iter())
-                .map(|c| c.to.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")])
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let offered: Vec<(usize, &str)> = (view.choices.iter().enumerate())
-            .map(|(i, (words, _))| (i, words.as_str()))
-            .filter(|(i, words)| {
-                *words != own && view.choices[..*i].iter().all(|(w, _)| w != words)
-            })
-            .collect();
         let choices = || {
-            offered.iter().map(|&(i, words)| {
+            view.choices.iter().enumerate().map(|(i, (words, _))| {
                 El::from(p.btn(
-                    label(words.to_owned(), 14, p.ink),
+                    label(words.as_str(), 14, p.ink),
                     msg(Action::Choose(i)),
                     p.soft,
                 ))
@@ -450,7 +434,7 @@ impl App {
         let mut buttons = Row::new().spacing(8).align_y(Center);
         if !view.question.is_empty() {
             all = all.push(label(view.question, 15, p.ink).font(BOLD));
-            if !offered.is_empty() {
+            if !view.choices.is_empty() {
                 all = all.push(Row::with_children(choices()).spacing(6).wrap());
             }
         } else if !view.edits.is_empty() {
@@ -471,7 +455,7 @@ impl App {
                 .padding([10, 12]),
         );
         all = all.push(buttons);
-        if view.question.is_empty() && !offered.is_empty() {
+        if view.question.is_empty() && !view.choices.is_empty() {
             all = all
                 .push(label("Hay là", 13, p.muted))
                 .push(Row::with_children(choices()).spacing(6).wrap());

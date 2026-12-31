@@ -580,13 +580,29 @@ impl Book {
             }
             _ => return None,
         }
+        // A whole term of lessons is one line after the first four.
+        if view.changes.len() > 6 {
+            let rest = view.changes.split_off(4);
+            let last = rest.last().map(|c| c.to.clone()).unwrap_or_default();
+            view.changes.push(Change {
+                label: format!("và {} mục nữa", rest.len()),
+                from: String::new(),
+                to: format!("đến {last}"),
+            });
+        }
         if card.p < 0.6 && view.choices.is_empty() {
-            let own = self.sentence(card);
+            let own = self.parts(card);
             for other in others {
                 // Different readings can come to the same change.
-                let Some(words) = self.sentence(other).filter(|s| own.as_ref() != Some(s)) else {
+                let Some(parts) = self.parts(other).filter(|p| own.as_ref() != Some(p)) else {
                     continue;
                 };
+                // Only what the card does not say already.
+                let words: Vec<_> = (parts.iter().enumerate())
+                    .filter(|(i, s)| !s.is_empty() && own.as_ref().is_none_or(|o| o[*i] != **s))
+                    .map(|(_, s)| s.as_str())
+                    .collect();
+                let words = words.join(", ");
                 if view.choices.len() < 2 && view.choices.iter().all(|c| c.0 != words) {
                     view.choices.push((words, other.clone()))
                 }
@@ -594,19 +610,17 @@ impl Book {
         }
         Some(view)
     }
-    // A reading in one line, for choosing between readings.
-    fn sentence(&self, card: &Card) -> Option<String> {
+    // What a reading does, to what, from when and to when.
+    fn parts(&self, card: &Card) -> Option<[String; 4]> {
         let mut sure = card.clone();
         sure.p = 1.;
         let view = self.preview(&sure, &[])?;
-        let change: Vec<String> = view.changes.into_iter().map(|c| c.to).collect();
-        Some(
-            [view.title.to_owned(), view.about, change.join(", ")]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(", "),
-        )
+        let side = |of: fn(&Change) -> &String| {
+            let list: Vec<&str> = view.changes.iter().map(|c| of(c).as_str()).collect();
+            list.join(", ")
+        };
+        let (from, to) = (side(|c| &c.from), side(|c| &c.to));
+        Some([view.title.to_owned(), view.about, from, to])
     }
     // Up to four things the student may mean, the ones already guessed first, then the nearest.
     fn answers(&self, card: &Card, others: &[Card]) -> Vec<(String, Card)> {

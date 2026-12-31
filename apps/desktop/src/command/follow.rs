@@ -443,7 +443,7 @@ fn overlay(f: &[String], spoken: &[String], card: &Card, world: &World) -> Optio
 
 // Without "nha", "đi", "cơ" at the end.
 fn bare(f: &str) -> String {
-    f.trim_end_matches(|c: char| c == ' ')
+    f.trim_end_matches(' ')
         .trim_end_matches(" co")
         .split(' ')
         .rev()

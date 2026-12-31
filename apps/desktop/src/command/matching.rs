@@ -279,7 +279,7 @@ pub(super) fn courses<'a>(words: &[String], world: &World<'a>) -> Vec<Course<'a>
     hits
 }
 
-fn number(w: &String) -> bool {
+fn number(w: &str) -> bool {
     w.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -304,7 +304,7 @@ pub(super) fn items<'a>(words: &[String], world: &World<'a>) -> (HashMap<&'a str
             let mut w: Vec<_> = tokens(&x.name).0.iter().map(|s| digits(&flat(s))).collect();
             // "Lab số 2" is "lab 2".
             let spare: Vec<_> = (0..w.len())
-                .map(|i| w[i] == "so" && w.get(i + 1).is_some_and(number))
+                .map(|i| w[i] == "so" && w.get(i + 1).is_some_and(|w| number(w)))
                 .collect();
             let mut spare = spare.into_iter();
             w.retain(|_| spare.next() != Some(true));

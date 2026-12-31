@@ -373,7 +373,7 @@ fn an_unsure_card_offers_the_other_reading() {
     let Answer::Look(view) = talk.hear(Reply::Cards(vec![readings]), &b) else {
         panic!("no card")
     };
-    assert_eq!(view.choices[0].0, "Đánh dấu đã xong, Bài tập 3");
+    assert_eq!(view.choices[0].0, "Bài tập 3");
     let Answer::Look(view) = talk.pick(0, &b) else {
         panic!("no card")
     };
@@ -387,6 +387,11 @@ fn one_request_about_several_things_lists_them_all() {
     c.targets.push(id(&b, Kind::Deadline));
     let view = b.preview(&c, &[]).unwrap();
     assert_eq!((view.about.as_str(), view.changes.len()), ("2 việc", 2));
+    // A long list is cut on the card, never in what is saved.
+    c.targets = vec![id(&b, Kind::Task); 9];
+    let view = b.preview(&c, &[]).unwrap();
+    assert_eq!((view.changes.len(), view.edits.len()), (5, 9));
+    assert_eq!(view.changes[4].label, "và 5 mục nữa");
     let mut c = card(Act::SetDue, &c.targets[0]);
     c.targets.push(id(&b, Kind::Deadline));
     c.date = Some(day("2027-01-08"));

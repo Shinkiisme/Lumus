@@ -498,7 +498,15 @@ impl App {
         });
         let line = due_line(i, self.now);
         let (when, left) = line.split_once(", ").unwrap_or((&line, ""));
-        let mut due = vec![widget::span(when.to_owned()).font(BOLD)];
+        let when = match i.real {
+            Some(_) => format!("Mốc của bạn: {when}"),
+            None => when.to_owned(),
+        };
+        let real = i.real.map(|real| {
+            let words = format!("Hạn thật: {}", real.format("%H:%M %d/%m"));
+            sized(words, 15.5, ink)
+        });
+        let mut due = vec![widget::span(when).font(BOLD)];
         if !left.is_empty() {
             due.push(widget::span(format!(", {left}")));
         }
@@ -514,6 +522,7 @@ impl App {
             .max_width(284),
             space().height(Fill),
             due,
+            real,
         ]
         .padding(iced::Padding {
             top: 22.,
@@ -607,13 +616,6 @@ impl App {
             .push(sized(about, 14.5, p.muted));
         if i.site != agenda::PERSONAL {
             let key = i.completion_key();
-            if let Some(real) = i.real {
-                body = body.push(sized(
-                    format!("Hạn thật {}", real.format("%H:%M %d/%m")),
-                    14.5,
-                    p.muted,
-                ));
-            }
             if i.status != Status::Submitted {
                 let words = if self.marks.get(&key).is_some_and(|m| m.due.is_some()) {
                     "Sửa mốc của bạn"

@@ -596,7 +596,7 @@ fn shared(
     let missing = |name: &&&str| **name != key && (act != ChangeExam || **name != "course");
     let said_once: Vec<_> = once.iter().filter(missing).copied().collect();
     let rest = if says(0..k, &said_once) {
-        (j..n).rev().find(|&i| field(i) != "").map(|i| i + 1)
+        (j..n).rev().find(|&i| !field(i).is_empty()).map(|i| i + 1)
     } else {
         after(key)
     };
@@ -613,7 +613,7 @@ fn shared(
     let right = (0..k).filter(|&i| lent(i)).chain(j..n);
     let pick = |at: &mut dyn Iterator<Item = usize>| at.map(|i| words[i].clone()).collect();
     Some((
-        Some(act).filter(|_| p > 0.5),
+        (p > 0.5).then_some(act),
         [pick(&mut { left }), pick(&mut { right })],
     ))
 }

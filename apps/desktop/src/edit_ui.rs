@@ -389,7 +389,11 @@ impl App {
             Kind::Task if f.id.is_empty() => "Thêm việc".to_owned(),
             _ => f.name.clone(),
         };
-        let mut head = column![label(title, 20, p.ink).font(BOLD)].spacing(2);
+        let mut head = column![
+            // On the middle line of the close button.
+            container(label(title, 20, p.ink).font(BOLD)).padding(padding::top(7))
+        ]
+        .spacing(2);
         match f.kind {
             Kind::Deadline => {
                 head = head.push(muted(if f.about.is_empty() {
@@ -560,7 +564,12 @@ impl App {
             ));
         }
         if !f.id.is_empty() {
-            let words = |m: Option<u32>| m.map_or_else(|| "Không nhắc".to_owned(), length);
+            // Deadlines and exams keep the reminders from Cài đặt, this one comes on top.
+            let (ask, none) = match f.kind {
+                Kind::Lesson => ("Nhắc tôi trước", "Không nhắc"),
+                _ => ("Nhắc thêm trước", "Không"),
+            };
+            let words = |m: Option<u32>| m.map_or_else(|| none.to_owned(), length);
             let pill = p.btn(
                 row![
                     label(words(s.before), 14, p.ink).font(BOLD),
@@ -571,8 +580,7 @@ impl App {
                 msg(Action::Menu),
                 p.soft,
             );
-            body = body
-                .push(row![label("Nhắc tôi trước", 15, p.ink).width(Fill), pill].align_y(Center));
+            body = body.push(row![label(ask, 15, p.ink).width(Fill), pill].align_y(Center));
             if s.menu {
                 let mut choices = vec![None, Some(30), Some(60), Some(180), Some(1440)];
                 if !choices.contains(&f.before) {
