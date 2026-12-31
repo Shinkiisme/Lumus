@@ -1966,8 +1966,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             "chat" -> go(Screen.Assistant(ask = true).apply { chat.send("Mai học gì?") })
             "edit-lesson", "edit-exam", "edit-deadline" -> state.update { it.copy(editing = Editing(sampleForm(scene, data))) }
             "command-card", "command-ask", "command-done" -> go(Screen.Assistant(ask = true).apply { sampleChat(chat, scene) })
-            "guide-chat" -> go(GuideScreen.Article(9))
-            "guide-google" -> go(GuideScreen.Article(5))
+            "guide-chat" -> go(GuideScreen.Article(10))
+            "guide-google" -> go(GuideScreen.Article(6))
         }
     }
 

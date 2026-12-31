@@ -96,9 +96,12 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - Sửa được từng chữ số trong ô ngày giờ: gõ là thay đúng số đó, xoá thì các số khác đứng yên.
-            - Thêm việc từ trang Deadline để trống ngày cho bạn nhập, không còn tự điền hôm nay.
-            - Ô ngày và ô giờ của việc cá nhân được tách riêng.
+            - Nhờ Lumus đổi lịch bằng một câu: bấm Ctrl+K rồi gõ hoặc nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Lumus đưa ra thẻ để bạn đồng ý, sửa hoặc thôi, lưu rồi vẫn hoàn tác được. Chạy cả khi mất mạng.
+            - Nói thay vì gõ trong ô tìm kiếm và Hỏi Lumus. Giọng nói được xử lý trên máy.
+            - Sửa buổi học, ca thi và mốc deadline của riêng bạn. Hạn thật vẫn giữ nguyên.
+            - Thông báo chung của trường về nghỉ học, đổi phòng, dời buổi, đổi lịch thi được gộp vào một thẻ, lịch chỉ đổi khi bạn đồng ý.
+            - Buổi đã nghỉ được ẩn khỏi lịch, có nút để hiện lại.
+            - Bản cài nặng hơn trước (Linux khoảng 77 MB) vì có sẵn bộ đọc câu lệnh.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 

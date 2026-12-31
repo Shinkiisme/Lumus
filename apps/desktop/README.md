@@ -51,7 +51,7 @@ Vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Lumus xoá ứng dụn
 
 ### Bộ đọc lệnh ngoại tuyến
 
-Gói Linux x86_64 thử nghiệm nặng khoảng 77 MB khi nén và 134 MB sau giải nén. Trình cài Linux lưu thư viện riêng tại `~/.local/lib/lumus/libonnxruntime.so`. Xem [kết quả đo hiệu năng và độ đúng](../../docs/command-reader.md).
+Gói Linux x86_64 nặng khoảng 77 MB khi nén và 134 MB sau giải nén. Trình cài Linux lưu thư viện riêng tại `~/.local/lib/lumus/libonnxruntime.so`. Xem [kết quả đo hiệu năng và độ đúng](../../docs/command-reader.md).
 
 Hai mô hình INT8 và từ vựng dùng chung nằm trong `src/command/e5/data`. Cargo kiểm tra SHA-256 khi dựng. Với bản tự biên dịch, dùng Python 3 để lấy thư viện CPU theo `onnx-runtime.lock.json` trên máy dựng. Chạy trong `apps/desktop` trước khi kiểm thử hoặc đóng gói. Trên Windows dùng `python` và đặt biến môi trường bằng PowerShell.
 
@@ -121,7 +121,7 @@ Bỏ `LUMUS_SHOT_SCENES` để chụp mọi cảnh. Với `subject-classroom`, d
 
 | Cửa sổ | Ảnh cần kiểm tra |
 | --- | --- |
-| 1120 × 740 | `guide.ppm` hiện mục lục và bài đọc cạnh nhau. Kiểm tra cả 12 chủ đề. Dùng `home.ppm` cho `home-light.png`. Kiểm tra cả `chat.ppm`, `settings-dark.ppm`, `done.ppm`, `settings.ppm` và `inbox.ppm` trước khi xuất ảnh. |
+| 1120 × 740 | `guide.ppm` hiện mục lục và bài đọc cạnh nhau. Kiểm tra mọi chủ đề. Dùng `home.ppm` cho `home-light.png`. Kiểm tra cả `chat.ppm`, `settings-dark.ppm`, `done.ppm`, `settings.ppm` và `inbox.ppm` trước khi xuất ảnh. |
 | 640 × 460 | Dùng `guide.ppm` cho `guide-compact.png`. Kiểm tra thanh cuộn và tiêu đề trong `guide-article.ppm` và `guide-article-dark.ppm`. Kiểm tra hàng cuối của `guide-keys.ppm`. |
 
 [Mục lục](../../docs/guide.png), [cửa sổ hẹp](../../docs/guide-compact.png) và [bài hướng dẫn](../../docs/guide-article.png) giữ cả vùng cuộn.
@@ -193,7 +193,8 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 | **Tab / Shift+Tab** | Chuyển đến mục tiếp theo hoặc quay về mục trước |
 | **Enter / Space** | Kích hoạt nút đang có viền |
 | **Ctrl+,** | Mở Cài đặt |
-| **Ctrl+K / Ctrl+F / /** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
+| **Ctrl+K** | Mở hoặc đóng Hỏi Lumus |
+| **Ctrl+F / /** | Tìm theo tên bài hoặc môn, gõ không dấu cũng được |
 | **Ctrl++ / Ctrl+- / Ctrl+0** | Phóng to, thu nhỏ hoặc đưa cỡ chữ về 100% |
 | **Esc** | Quay lại từ bài hướng dẫn, đóng hộp thoại, Cài đặt hoặc xoá tìm kiếm |
 | **Ctrl+O** | Chọn tệp khi nộp bài |
@@ -294,11 +295,15 @@ Nếu máy không có WebKitGTK 4.1 (Linux) / WebView2 (Windows), bạn đóng c
 
 ## Hỏi Lumus và Quét
 
-Bấm nút **Hỏi** ở góc trên bên phải (cửa sổ hẹp chỉ hiện biểu tượng), hoặc bấm **/**, nhập câu hỏi rồi nhấn Enter. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. **Chat mới** xoá cuộc trò chuyện để bắt đầu lại. Dấu × chỉ ẩn khung. Câu hỏi từ ô tìm luôn mở cuộc trò chuyện mới.
+Bấm biểu tượng Đóm ở góc trên bên phải hoặc **Ctrl+K**. Bạn cũng có thể nhập câu hỏi trong ô tìm kiếm rồi chọn **Hỏi Lumus**. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. **Chat mới** xoá cuộc trò chuyện để bắt đầu lại. Dấu × chỉ ẩn khung. Câu hỏi từ ô tìm luôn mở cuộc trò chuyện mới.
 
-**Hỏi bằng giọng nói:** bấm nút micro trong ô tìm kiếm hoặc ô chat rồi nói. Lumus tự dừng khi bạn nói xong và điền chữ vào ô. Trong chat, xem lại câu rồi mới bấm Gửi. Lần đầu, Lumus hỏi trước khi tải bộ nghe tiếng Việt (37 MB, từ Hugging Face). Micro chỉ mở khi nút đang bật, âm thanh được xử lý trên máy và không được lưu hay gửi đi. Phòng ồn hoặc câu có nhiều tên riêng, từ tiếng Anh dễ bị nghe sai.
+**Hỏi bằng giọng nói:** bấm nút micro trong ô tìm kiếm hoặc ô chat rồi nói. Lumus tự dừng khi bạn ngừng nói và điền chữ vào ô để bạn xem lại. Trong chat, bấm micro lần nữa khi nói xong để gửi luôn. Lần đầu, Lumus hỏi trước khi tải bộ nghe tiếng Việt (37 MB, từ Hugging Face). Micro chỉ mở khi nút đang bật, âm thanh được xử lý trên máy và không được lưu hay gửi đi. Phòng ồn hoặc câu có nhiều tên riêng, từ tiếng Anh dễ bị nghe sai.
 
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
+
+**Nhờ Lumus đổi lịch:** nhập “dời Toán rời rạc sang thứ sáu 1 giờ chiều”, “thêm việc mua sách tối mai 8h” hoặc “nghỉ buổi học chiều nay”. Lumus đưa ra [một thẻ](../../docs/command-card.png) với **Đồng ý**, **Sửa** và **Thôi**. Nhắn tiếp để chỉnh thẻ. Khi có nhiều cách hiểu, Lumus đưa ra tối đa ba lựa chọn, bấm vào một lựa chọn đủ rõ là lưu ngay. Mỗi lần lưu đều có **Hoàn tác**. Nếu lịch vừa đồng bộ và nội dung đã đổi, Lumus đề nghị xem lại thẻ. Phần này chạy khi không có mạng. Xem [cách hoạt động và số đo](../../docs/command-reader.md).
+
+**Sửa bằng tay:** mở một buổi học, ca thi hoặc bài rồi chọn **Sửa** ([ảnh](../../docs/edit-lesson.png)). Buổi học lặp lại hỏi bạn sửa **Chỉ buổi này** hay **Từ buổi này trở đi**. Với bài trên Courses, chọn **Đặt mốc của bạn**, hạn thật vẫn giữ nguyên và việc nộp bài theo hạn thật. **Về giờ của trường** bỏ phần đã sửa. Thay đổi chỉ lưu trên máy này.
 
 Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Dùng mũi tên để trở về hội thoại. Trợ lý hoạt động độc lập với MCP.
 

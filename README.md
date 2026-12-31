@@ -8,14 +8,6 @@
 
 *Ảnh chụp từ ứng dụng thật với dữ liệu mẫu.*
 
-## Lệnh ngoại tuyến trong bản đang phát triển
-
-Trên desktop và Android, **Hỏi Lumus** dùng bộ đọc E5 có sẵn trong bản cài. Bạn có thể nhập “thêm việc mua sách tối mai 8h” khi không có mạng. Đọc kỹ tên việc, ngày và giờ trước khi đồng ý. Khi có nhiều cách hiểu, Lumus đưa ra tối đa ba lựa chọn. Trên desktop, bấm vào một cách có thể lưu ngay nếu thẻ mô tả đủ một thay đổi và không có cảnh báo. Chọn bằng số hoặc dùng Android thì cần xác nhận thêm.
-
-Mỗi lần lưu đều có **Hoàn tác**. Nếu lịch vừa đồng bộ và nội dung đã đổi, hãy xem lại thẻ. Khi bộ đọc gặp lỗi, Lumus giữ nguyên lịch và vẫn cho phép sửa thủ công. Chức năng này chưa có trong bản phát hành ở dưới.
-
-Khi mô phỏng xác nhận trên 620 câu tổng hợp, cách đầu đúng 64,0% và có ít nhất một cách đúng ở 66,5% số câu. Phép đo này bỏ qua chữ hoa và dấu ở tên việc mới. Xem [cách chấm, dung lượng và RAM](docs/command-reader.md).
-
 ## Tải về
 
 | Máy của bạn | Bản cài |
@@ -43,15 +35,31 @@ Năm phút đầu, bạn có thể thử ngay với **Xem thử trước** hoặ
 
 **Đóm** là chú đom đóm trên vạch giờ. Chạm thử, giữ rồi thả để đổi nền sáng tối, hoặc kéo vạch xuống để làm mới. Bạn có thể tắt Đóm ở **Cài đặt → Chung**.
 
-Khi lớp đổi phòng, mở buổi học để xem tin gốc. Có thay đổi được áp dụng ngay và có thể **Hoàn tác**. Nếu thấy **Cần bạn xác nhận**, chọn **Thêm vào lịch** hoặc **Bỏ qua**.
-
-Trên bản đang phát triển, Lumus còn đọc thông báo chung của trường và khoa: nghỉ học, đổi phòng, dời buổi, học bù, học trực tuyến và đổi lịch thi. Mỗi thông báo là một thẻ liệt kê các buổi của bạn bị ảnh hưởng. Lịch chỉ đổi sau khi bạn đồng ý. Khi chi tiết chỉ có trong tệp đính kèm, thẻ nhắc bạn mở thông báo. Xem [cách đọc và kết quả đo](docs/school-notices.md).
+Khi thầy cô báo đổi phòng trên diễn đàn, mở buổi học để xem tin gốc. Có thay đổi được áp dụng ngay và có thể **Hoàn tác**. Nếu thấy **Cần bạn xác nhận**, chọn **Thêm vào lịch** hoặc **Bỏ qua**.
 
 ![Kỹ năng mềm đổi từ E105 sang E202. Buổi học bù đang chờ xác nhận.](docs/today-change.png)
+
+Thông báo chung của trường và khoa về nghỉ học, đổi phòng, dời buổi, học trực tuyến hay đổi lịch thi được gộp vào một thẻ, ghi rõ các buổi của bạn bị ảnh hưởng. Lịch chỉ đổi sau khi bạn đồng ý. Khi chi tiết chỉ có trong tệp đính kèm, thẻ nhắc bạn mở thông báo. Xem [cách đọc và kết quả đo](docs/school-notices.md).
+
+![Một thông báo nghỉ của trường gộp ba buổi học vào một thẻ chờ xác nhận](docs/school-notice.png)
+
+Buổi đã nghỉ được ẩn. Trong **Lịch**, chọn **Hiện buổi nghỉ** để xem lại.
 
 Mở **Lịch** để xem theo tuần hoặc tháng. Chọn **Xem tất cả ca thi** để đối chiếu với lịch gốc và chọn lớp nếu Lumus chưa khớp được ca.
 
 ![Lịch tuần với ca thi Cấu trúc dữ liệu vào sáng thứ Năm ở C32](docs/planner.png)
+
+### Sửa lịch, gõ hoặc nói để nhờ Lumus
+
+Mở một buổi học, ca thi hoặc bài rồi chọn **Sửa** để đổi ngày, giờ, phòng, cho nghỉ một buổi hoặc đặt lời nhắc. Với bài trên Courses, bạn đặt mốc của riêng mình, hạn thật vẫn hiện bên cạnh. Chỗ đã sửa có chữ **Bạn đã sửa**. Việc sửa chỉ đổi lịch trên máy bạn, trường không biết.
+
+Hoặc mở **Hỏi Lumus** (**Ctrl+K** trên máy tính) rồi gõ hay nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Lumus đưa ra một thẻ để bạn chọn **Đồng ý**, **Sửa** hoặc **Thôi**. Muốn chỉnh thì nhắn tiếp “à 3 giờ cơ”. Lưu rồi vẫn **Hoàn tác** được. Phần này chạy ngay trên máy, không cần mạng.
+
+| Nhờ bằng một câu | Tự sửa bằng tay |
+| --- | --- |
+| ![Thẻ dời Kỹ năng mềm sang thứ Sáu 13 giờ, có nút Đồng ý, Sửa và Thôi](docs/command-card.png) | ![Khung sửa buổi học với ngày, giờ, phòng và lời nhắc](docs/edit-lesson.png) |
+
+Câu ngắn, mỗi câu một việc thì dễ đúng hơn. Với câu dài gồm nhiều việc, Lumus còn hiểu sai khá nhiều (khoảng 64% đúng trong [lần đo](docs/command-reader.md)), nên hãy đọc thẻ trước khi đồng ý. Lumus không nhắn giảng viên, không nộp bài và không đăng ký học phần thay bạn.
 
 ### Deadline và nộp bài
 
@@ -79,7 +87,7 @@ Chọn **Nhắc tôi** trong một tin trường, kiểm tra ngày giờ rồi c
 
 ![Tin trường với bài đăng ký học phần đang mở và nút Nhắc tôi](docs/news.png)
 
-Bấm nút **Hỏi** ở góc trên bên phải trên máy tính, hoặc biểu tượng Hỏi Lumus ở góc dưới bên phải trên Android, rồi hỏi “Mai học gì?”. Bấm nút micro để nói thay vì gõ, giọng nói được xử lý ngay trên máy. Dùng **Quét** để đọc ảnh hoặc văn bản trên máy. Luôn kiểm tra ngày giờ với tin gốc.
+Bấm biểu tượng Đóm ở góc trên bên phải trên máy tính, hoặc góc dưới bên phải trên Android, rồi hỏi “Mai học gì?”. Bấm nút micro để nói thay vì gõ. Lần đầu cần tải bộ nghe 37 MB, sau đó giọng nói được xử lý ngay trên máy. Dùng **Quét** để đọc ảnh hoặc văn bản trên máy. Luôn kiểm tra ngày giờ với tin gốc.
 
 | Hạn chờ bạn xác nhận | Hỏi phòng học ngày mai |
 | --- | --- |
@@ -93,7 +101,7 @@ Trước khi nộp, **Kiểm tra bài nộp** so tên tệp bạn chọn với y
 
 ## Quyền riêng tư và dữ liệu
 
-Lumus kết nối trực tiếp với trường. Không có máy chủ Lumus, quảng cáo hay theo dõi hành vi. Dữ liệu học tập và phiên đăng nhập được lưu trên thiết bị. Ứng dụng hỏi GitHub về bản mới và danh mục học vụ.
+Lumus kết nối trực tiếp với trường. Không có máy chủ Lumus, quảng cáo hay theo dõi hành vi. Dữ liệu học tập và phiên đăng nhập được lưu trên thiết bị. Giọng nói không được lưu hay gửi đi. Ứng dụng hỏi GitHub về bản mới và danh mục học vụ, và tải bộ nghe tiếng Việt từ Hugging Face nếu bạn dùng micro.
 
 Bạn chọn có kết nối Google hay không. Google Calendar chỉ đồng bộ các nhóm được bật trong lịch Lumus. Góp ý gửi qua Google Forms khi bạn bấm **Gửi**. [Kết nối AI qua MCP](apps/desktop/README.md#kết-nối-ai-mcp) trên máy tính mặc định tắt. Nếu bạn bật, nhà cung cấp trợ lý có thể xử lý dữ liệu bạn cấp quyền.
 
@@ -104,6 +112,8 @@ Xem [chính sách quyền riêng tư](https://lumus-app.vercel.app/privacy) và 
 **Không thấy bài hoặc chưa được nhắc?** Kiểm tra đúng trang Courses, bỏ bộ lọc và làm mới. Kiểm tra quyền thông báo, mốc nhắc và giờ yên lặng. Máy tắt hoặc hạn chế chạy nền có thể làm nhắc việc bị trễ.
 
 **Dùng iPhone được không?** Chưa có ứng dụng iPhone. Trên máy tính, kết nối [Google Calendar](apps/desktop/README.md#google-calendar), bật nhóm cần xem rồi mở lịch Lumus trên iPhone bằng cùng tài khoản. Máy tính cần bật và có mạng để đồng bộ thay đổi. Bài Classroom không xuất sang Calendar.
+
+**Sao bản cài nặng hơn trước?** Bộ đọc câu lệnh nằm sẵn trong bản cài để chạy khi không có mạng. Bản Linux nặng khoảng 77 MB, bản Android khoảng 118 MB.
 
 **Cập nhật thế nào?** Cài đè để giữ dữ liệu. Trên máy tính, mở **Cài đặt → Cập nhật**. Trên Android, chọn **Cập nhật ngay** khi có bản mới hoặc chạm số phiên bản ở cuối trang **Cài đặt** để kiểm tra.
 

@@ -1,6 +1,6 @@
 # Lệnh ngoại tuyến trên desktop và Android
 
-Đợt kiểm tra ngày 01/01/2027 trên nhánh `feature/edit-and-commands`. Đây là bản phát triển. Bản cài có sẵn hai mô hình INT8 của bộ đọc E5 và ONNX Runtime CPU 1.32.0. Chín tệp dữ liệu chiếm 50.425.241 byte trước khi nén. Lõi Rust chỉ nạp bộ đọc khi cần, sau đó dùng lại trong cùng tiến trình. Khi có lỗi, người dùng có thể thử lại hoặc sửa lịch bằng tay. Ba tệp trọng số của bộ cũ vẫn còn trong kho để đối chiếu và kiểm tra đóng gói.
+Đợt kiểm tra ngày 01/01/2027 trên nhánh `feature/edit-and-commands`. Bản cài có sẵn hai mô hình INT8 của bộ đọc E5 và ONNX Runtime CPU 1.32.0. Chín tệp dữ liệu chiếm 50.425.241 byte trước khi nén. Lõi Rust chỉ nạp bộ đọc khi cần, sau đó dùng lại trong cùng tiến trình. Khi có lỗi, người dùng có thể thử lại hoặc sửa lịch bằng tay. Ba tệp trọng số của bộ cũ vẫn còn trong kho để đối chiếu và kiểm tra đóng gói.
 
 ## Khi xác nhận lệnh
 

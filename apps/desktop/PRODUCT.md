@@ -8,11 +8,11 @@ Sinh viên HCMUS dùng Lumus trên Windows, macOS và Linux để biết buổi 
 
 **Deadline** phân biệt bài chưa nộp, bản nháp, bài đã nộp và bài cần kiểm tra. Dấu tự đánh trên máy có thể hoàn tác. Nộp bài lên Courses cần xem lại và xác nhận. Bài Classroom mở trên Classroom.
 
-**Lịch** có tuần, tháng và danh sách ca thi. Thông báo rõ ràng về lịch học có thể được áp dụng khi bật tuỳ chọn tương ứng. Giữ nguồn để kiểm tra và cho phép hoàn tác. Hạn trong bài đăng chỉ được thêm hoặc dời sau khi người dùng xác nhận.
+**Lịch** có tuần, tháng và danh sách ca thi. Thay đổi rõ ràng từ diễn đàn môn học có thể được áp dụng khi bật tuỳ chọn tương ứng. Thông báo chung của trường gộp vào một thẻ và luôn chờ xác nhận. Buổi học, ca thi và mốc deadline sửa được bằng tay trên máy. Giữ nguồn để kiểm tra và cho phép hoàn tác. Hạn trong bài đăng chỉ được thêm hoặc dời sau khi người dùng xác nhận.
 
 **Môn học** gom các nguồn của một môn. Tệp Courses có thể tải để xem ngoại tuyến. Tài liệu, bài đăng và tệp đính kèm Classroom mở trong trình duyệt. Kiểm tra tài liệu và liên kết khoảng 30 phút một lần khi tác vụ nền chạy. Lần đầu chỉ ghi nhận. Các lượt sau báo **Tài liệu mới** theo môn.
 
-**Tin trường** lọc theo hồ sơ học tập. **Nhắc tôi** cho xem hạn gợi ý và nguồn. Bấm nút **Hỏi** trên thanh trên cùng để tra dữ liệu đã lưu. Chọn **Quét** để đọc ảnh hoặc văn bản. Khung hỏi giữ cuộc trò chuyện khi đổi trang chính và ẩn trong Cài đặt.
+**Tin trường** lọc theo hồ sơ học tập. **Nhắc tôi** cho xem hạn gợi ý và nguồn. Bấm biểu tượng Đóm trên thanh trên cùng hoặc **Ctrl+K** để tra dữ liệu đã lưu, hoặc nhờ Lumus đổi lịch bằng một câu gõ hay nói. Thay đổi chỉ được lưu sau khi người dùng chọn và luôn hoàn tác được. Chọn **Quét** để đọc ảnh hoặc văn bản. Khung hỏi giữ cuộc trò chuyện khi đổi trang chính và ẩn trong Cài đặt.
 
 ## Kết nối và dữ liệu
 
