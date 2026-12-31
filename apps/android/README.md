@@ -80,16 +80,24 @@ Xem hướng dẫn [Hỏi Lumus và Quét](../../docs/android-guide-chat.png) v�
 
 Trong **Cài đặt → Dữ liệu trên máy**, **Đăng xuất tất cả** giữ lại tài liệu, việc cá nhân và tin đã lưu. **Đăng xuất và xoá dữ liệu trên máy** xoá cả các mục này, PDF trường, nội dung đã nhận dạng, thông báo và thiết lập. Gỡ ứng dụng trong cài đặt Android cũng xoá dữ liệu riêng và dừng nhắc. Bài trên Courses và lịch trên Google vẫn còn.
 
+## Lệnh khi không có mạng
+
+Bản phát triển đóng gói E5 cùng thư viện CPU trong mỗi APK. **Hỏi Lumus** nạp bộ đọc khi cần. Chọn một cách hiểu để xem chi tiết trước khi bấm **Đồng ý**. Mỗi thẻ cần xác nhận riêng. Nếu lịch thay đổi trong lúc đang xem, hãy tạo lại đề xuất. Khi không đọc được lệnh, bạn vẫn có thể mở lịch và chỉnh bằng tay. Chế độ **Xem thử trước** chỉ minh hoạ giao diện và chặn thao tác sửa lịch.
+
 ## Dựng và kiểm tra
 
 Từ `apps/android`, dùng JDK 21, Android SDK 37.1, Build Tools 36.0.0, NDK 30.0.16248370, Rust stable và `cargo-ndk`. Đặt `ANDROID_HOME` trỏ đến SDK. Xem [cấu hình CI](../../.github/workflows/android.yml).
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
+python3 ../../scripts/command/runtime.py --host --out core/target/ort
+export LUMUS_TEST_ORT_DIR="$PWD/core/target/ort"
 (cd core && cargo fmt --check && cargo test --locked)
 (cd core && cargo clippy --locked --all-targets -- -D warnings)
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
+
+Gradle dùng Python 3 để lấy AAR đã khoá mã băm trên máy dựng và chỉ trích thư viện cho hai ABI được hỗ trợ. Để thử lệnh qua UniFFI, dùng máy ảo riêng đã bật chế độ máy bay và chạy `./gradlew :app:connectedDebugAndroidTest`. Bài kiểm tra tạo thẻ và huỷ, giữ nguyên lịch.
 
 Gradle tạo thư viện cho cả hai kiến trúc và mã Kotlin của UniFFI. Bản debug nằm trong `app/build/outputs/apk/debug/`. Để chụp ảnh trên trình giả lập riêng, đặt ngày 28/12/2026 và múi giờ Việt Nam trước khi chọn **Xem thử trước**. Khi đang xem dữ liệu mẫu, có thể chọn cảnh bằng `adb shell am start -n io.lumus.android/.MainActivity --activity-single-top --es capture today`, rồi `adb exec-out screencap -p > today.png`. Các cảnh khác nằm trong `prepareCapture` của [LumusModel.kt](app/src/main/java/io/lumus/android/LumusModel.kt).
 

@@ -49,6 +49,19 @@ Vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Lumus xoá ứng dụn
 
 ## Dựng từ mã nguồn
 
+### Bộ đọc lệnh ngoại tuyến
+
+Hai mô hình INT8 và từ vựng dùng chung nằm trong `src/command/e5/data`. Cargo kiểm tra SHA-256 khi dựng. Với bản tự biên dịch, dùng Python 3 để lấy thư viện CPU theo `onnx-runtime.lock.json` trên máy dựng. Chạy trong `apps/desktop` trước khi kiểm thử hoặc đóng gói. Trên Windows dùng `python` và đặt biến môi trường bằng PowerShell.
+
+```sh
+python3 ../../scripts/command/runtime.py --host --out target/release
+export LUMUS_TEST_ORT_DIR="$PWD/target/release"
+# Dành cho cargo run ở chế độ debug
+python3 ../../scripts/command/runtime.py --host --out target/debug
+```
+
+Có thể thêm `--archive /path/to/archive` để dùng gói đã tải sẵn. Nếu dùng `CARGO_TARGET_DIR`, thay đường dẫn đầu ra tương ứng. Trình cài Linux và quy trình đóng gói tự chuẩn bị thư viện. Khi chạy, Lumus chỉ nạp bộ đọc lúc cần và xử lý ngay trên máy. Gõ một câu quá dài hoặc có bước chưa được hỗ trợ có thể cần tách thành nhiều câu. Không có bộ đọc nhỏ dự phòng.
+
 ### Linux
 
 Cần thêm Rust stable, GIO và WebKitGTK 4.1 (gói phát triển) để dựng cả cửa sổ Portal.

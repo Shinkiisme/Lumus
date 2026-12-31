@@ -8,6 +8,12 @@
 
 *Ảnh chụp từ ứng dụng thật với dữ liệu mẫu.*
 
+## Lệnh ngoại tuyến trong bản đang phát triển
+
+Trên desktop và Android, **Hỏi Lumus** dùng bộ đọc E5 có sẵn trong bản cài. Bạn có thể nhập “thêm việc mua sách tối mai 8h” khi không có mạng. Đọc kỹ tên việc, ngày và giờ trước khi đồng ý. Khi có nhiều cách hiểu, Lumus đưa ra tối đa ba lựa chọn. Trên desktop, bấm vào một cách có thể lưu ngay nếu thẻ mô tả đủ một thay đổi và không có cảnh báo. Chọn bằng số hoặc dùng Android thì cần xác nhận thêm.
+
+Mỗi lần lưu đều có **Hoàn tác**. Nếu lịch vừa đồng bộ và nội dung đã đổi, hãy xem lại thẻ. Khi bộ đọc gặp lỗi, Lumus giữ nguyên lịch và vẫn cho phép sửa thủ công. Chức năng này chưa có trong bản phát hành ở dưới.
+
 ## Tải về
 
 | Máy của bạn | Bản cài |
