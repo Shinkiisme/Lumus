@@ -24,3 +24,7 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "abort"
+
+# Added for Lumus: the copied source is not edited, so its unused parts stay quiet here.
+[lints.rust]
+dead_code = "allow"

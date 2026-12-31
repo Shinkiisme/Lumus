@@ -122,9 +122,9 @@ fn transcribe(
         for event in session.push(&chunk) {
             take(event, &mut said, &mut open);
         }
-        let text = format!("{said}{open}");
+        let text = format!("{said} {open}").trim().to_owned();
         if text != shown {
-            heard(text.trim());
+            heard(&text);
             shown = text;
         }
         let seconds = samples / RATE as usize;
@@ -159,12 +159,8 @@ fn take(event: Event, said: &mut String, open: &mut String) {
         }
         Event::Partial { open: near, tail } => {
             open.clear();
-            for words in [near, tail] {
-                if !words.is_empty() && !said.is_empty() && open.is_empty() {
-                    open.push(' ');
-                }
-                add(open, words);
-            }
+            add(open, near);
+            add(open, tail);
         }
         Event::Replace(words) => {
             said.clear();
@@ -197,7 +193,7 @@ mod tests {
         let (mut said, mut open) = Default::default();
         let mut go = |e| {
             take(e, &mut said, &mut open);
-            format!("{said}{open}")
+            format!("{said} {open}").trim().to_owned()
         };
         let part = |a: &[&str], b: &[&str]| Event::Partial {
             open: a.iter().map(|w| word(w)).collect(),
@@ -226,8 +222,10 @@ mod tests {
             .unwrap_or_default();
         for file in String::from_utf8(read("list")).unwrap().lines() {
             let mut pcm: Vec<f32> = read(file)
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect();
             let spoken = pcm.len();
             // A quiet room after the sentence.
