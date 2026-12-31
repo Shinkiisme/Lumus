@@ -4657,17 +4657,16 @@ impl App {
             let p = if self.dark { DARK } else { LIGHT };
             return splash.view(p);
         }
-        let base: El<'a> = if let Some(reveal) = &self.reveal {
-            let old = image(reveal.picture.clone())
+        let old = self.reveal.as_ref().map(|reveal| {
+            image(reveal.picture.clone())
                 .width(Fill)
                 .height(Fill)
                 .content_fit(iced::ContentFit::Fill)
                 .filter_method(image::FilterMethod::Nearest)
-                .opacity(reveal.left);
-            stack![self.screen(), old].into()
-        } else {
-            self.screen()
-        };
+                .opacity(reveal.left)
+        });
+        // Always a stack: another shape would take the caret out of the field being typed in.
+        let base: El<'a> = stack![self.screen()].push(old).into();
         if let Some(splash) = &self.splash {
             let p = if self.dark { DARK } else { LIGHT };
             return stack![base, splash.view(p)].into();
