@@ -2,6 +2,7 @@ package io.lumus.android
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -131,10 +132,9 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
     ) {
         Column(Modifier.fillMaxWidth().page().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
             // The fields scroll on a small screen; Lưu stays above the keyboard.
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            val scroll = rememberScrollState()
+            ScrollFadeBox(scroll, Modifier.weight(1f, fill = false), MaterialTheme.colorScheme.surface) {
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column {
                     Text(if (kind == EditKind.DEADLINE) "Mốc của bạn" else start.name.ifBlank { "Thêm việc" },
                         style = MaterialTheme.typography.titleLarge)
@@ -156,19 +156,21 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                     label = "Tên việc", singleLine = true, nested = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
-                Row(
-                    dim.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(lumus.soft)
-                        .clickable(enabled = !off, onClickLabel = "Chọn ngày", role = Role.Button, onClick = ::pickDay)
-                        .heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Muted("Ngày", small = true)
+                // The same label, box and height as the app's text fields around it.
+                Column(dim) {
+                    Text("Ngày", Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = lumus.ink2)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(lumus.soft)
+                            .border(1.dp, lumus.line.copy(alpha = if (lumus.dark) .7f else .55f), RoundedCornerShape(14.dp))
+                            .clickable(enabled = !off, onClickLabel = "Chọn ngày", role = Role.Button, onClick = ::pickDay)
+                            .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         val date = runCatching { LocalDate.parse(form.day) }.getOrNull()
                         Text(date?.let { "${weekday(it)}, ${displayDate(form.day)}" } ?: "Chọn ngày",
-                            style = lumusStyle(16.5f, 1.4f, -.01f, androidx.compose.ui.text.font.FontWeight.Medium))
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Icon(icon("today"), null, Modifier.size(20.dp), tint = lumus.ink2)
                     }
-                    Icon(icon("today"), null, Modifier.size(20.dp), tint = lumus.ink2)
                 }
                 fun typeStart(digits: String) {
                     from = digits
@@ -227,6 +229,7 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                 }
                 if (warning.isNotEmpty()) WarningLine(warning)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
             }
             Pill("Lưu", { save { current } }, Modifier.fillMaxWidth().padding(top = 12.dp), primary = true, height = 54.dp, enabled = !saving)
             if (school != null && !start.moved) Pill(

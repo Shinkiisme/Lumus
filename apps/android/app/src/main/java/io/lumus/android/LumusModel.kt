@@ -1896,7 +1896,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             classes = listOf(ClassroomCourse("sample", "Lập trình nâng cao", "", "", "follow", true, emptyList())),
         ) else ClassroomData()
         state.update { ui ->
-            if (!ui.sample) ui else ui.copy(news = news, submit = null, inbox = inbox, captureLive = scene == "live", captureAt = start + minutes * 60,
+            if (!ui.sample) ui else ui.copy(news = news, editing = null, submit = null, inbox = inbox, captureLive = scene == "live", captureAt = start + minutes * 60,
                 lessonsAhead = ahead, changes = changes, classroom = classroom, agenda = data.deadlines.copy(items = deadlines),
                 exams = data.exams.copy(rows = listOf(exam)).takeUnless { scene in listOf("change", "free") })
         }

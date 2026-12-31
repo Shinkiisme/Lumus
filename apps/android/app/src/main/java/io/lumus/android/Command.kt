@@ -162,9 +162,9 @@ internal fun CommandCardView(card: CommandCard, palette: Map<String, Int>, chat:
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val agree = card.ready && card.question.isEmpty()
-            if (agree) Pill("Đồng ý", { model.agreeCard(chat) }, Modifier.weight(1f), primary = true, height = 50.dp)
-            if (card.form != null) Pill("Sửa", { model.editCard(chat) }, height = 50.dp)
-            Pill("Thôi", { model.dismissCard(chat) }, height = 50.dp, bare = lumus.ink2)
+            if (agree) Pill("Đồng ý", { model.agreeCard(chat) }, Modifier.weight(1f), primary = true, height = 48.dp)
+            if (card.form != null) Pill("Sửa", { model.editCard(chat) }, height = 48.dp)
+            Pill("Thôi", { model.dismissCard(chat) }, height = 48.dp, bare = lumus.ink2)
         }
         if (card.question.isEmpty() && card.choices.isNotEmpty()) {
             Muted("Hay là")
