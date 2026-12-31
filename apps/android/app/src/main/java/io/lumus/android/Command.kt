@@ -128,7 +128,7 @@ private fun Changes(card: CommandCard) {
                 } else Column {
                     before()
                     Row {
-                        arrow()
+                        if (change.from.isNotEmpty()) arrow() // only a label above: nothing to point from
                         NewValue(change.to, new, Modifier.weight(1f))
                     }
                 }

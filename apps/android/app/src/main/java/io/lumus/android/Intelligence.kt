@@ -1,5 +1,10 @@
 package io.lumus.android
 
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
@@ -685,6 +690,13 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             state.animateScrollToItem(if (question != null) chat.turns.size else chat.turns.lastIndex.coerceAtLeast(0), Int.MAX_VALUE / 2)
         }
     }
+    // The card grows as it changes and the keyboard shrinks the room; keep its buttons in sight.
+    LaunchedEffect(state, chat) {
+        snapshotFlow {
+            val l = state.layoutInfo
+            l.visibleItemsInfo.lastOrNull { it.index == l.totalItemsCount - 1 }?.let { l.viewportSize.height to it.size }
+        }.filterNotNull().distinctUntilChanged().collect { if (chat.open != null) state.scrollBy(100_000f) }
+    }
     BackHandler(enabled = card != null) { model.dismissCard(chat) }
     Column(modifier.page()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Edge).rowBleed(TextPad), verticalAlignment = Alignment.CenterVertically) {
@@ -699,11 +711,14 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             if (chat.turns.isEmpty() && question == null) item {
                 Text("Bạn muốn xem lịch học, lịch thi hay deadline?", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(12.dp))
-                if (!ui.sample) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
+                // A short phone has room for the student's own requests and two questions, not all of it.
+                val short = LocalConfiguration.current.screenHeightDp < 700
+                if (!ui.sample && !short) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
                 val own = if (ui.sample) emptyList() else
                     commandExamples(ui.lessonsAhead, allDeadlines(ui, now()), ui.completed, now())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (example in own + listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?", "Tìm mọi nơi học bổng")) {
+                    val asks = listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?", "Tìm mọi nơi học bổng")
+                    for (example in own + asks.take(if (short) 2 else asks.size)) {
                         LButton(example, { type(example) }, kind = Kind.Tint)
                     }
                 }

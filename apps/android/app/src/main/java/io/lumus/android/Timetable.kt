@@ -372,10 +372,10 @@ private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?
                     if (exam.mine) Text(MINE)
                 } else if (lesson != null) {
                     if (lesson.off) Text("Nghỉ", fontWeight = FontWeight.SemiBold)
-                    val lines = listOf(lessonRoom(lesson.room), lesson.kind, lesson.group, lesson.note, if (lesson.mine) MINE else "")
+                    val lines = listOf(lessonRoom(lesson.room), lesson.kind, lesson.group, lesson.note)
                         .filter(String::isNotBlank)
                     for (line in lines) Text(line)
-                    if (lesson.details.isNotBlank()) Muted(scheduleText(lesson.details, true))
+                    if (lesson.details.isNotBlank() && !lesson.mine) Muted(scheduleText(lesson.details, true))
                 }
                 LButton("Sửa", { dismiss(); edit(lesson?.id ?: "x:${exam?.key}") }, Modifier.fillMaxWidth(), kind = Kind.Tint)
                 if (action != null) LButton(action, open, Modifier.fillMaxWidth(), kind = Kind.Quiet)

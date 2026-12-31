@@ -636,7 +636,7 @@ private fun LessonSheet(
                 Muted(
                     joinDetails(
                         lessonRoom(l.room),
-                        l.kind.ifEmpty { null }, l.group.ifEmpty { null }, l.note.ifEmpty { null }, MINE.takeIf { l.mine },
+                        l.kind.ifEmpty { null }, l.group.ifEmpty { null }, l.note.ifEmpty { null },
                     ).ifEmpty { l.details },
                 )
                 if (change != null) {
