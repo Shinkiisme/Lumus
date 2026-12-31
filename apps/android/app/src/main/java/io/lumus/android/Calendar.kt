@@ -38,14 +38,15 @@ fun visibleDays(day: LocalDate, month: Boolean): List<LocalDate> {
 fun eventsByDay(items: List<CalendarItem>, zone: ZoneId): Map<LocalDate, List<CalendarItem>> =
     items.sortedBy { it.at }.groupBy { Instant.ofEpochSecond(it.at).atZone(zone).toLocalDate() }
 
-fun calendarEvents(ui: UiState): Map<LocalDate, List<CalendarItem>> {
+/** What each day holds. Cancelled classes are left out unless asked for. */
+fun calendarEvents(ui: UiState, showOff: Boolean = false): Map<LocalDate, List<CalendarItem>> {
     val items = buildList {
         val today = LocalDate.now()
         for (event in ui.google.events) for (offset in -1L..35L) {
             val date = today.plusDays(offset)
             if (googleOn(event.start,event.end,date)) add(event.item(date))
         }
-        for (day in ui.week) for (l in day.lessons) add(CalendarItem(l.start, CalendarKind.Class, l.name, lesson = l))
+        for (day in ui.week) for (l in day.lessons) if (!l.off || showOff) add(CalendarItem(l.start, CalendarKind.Class, l.name, lesson = l))
         for (e in ui.exams?.rows.orEmpty()) e.at?.let { add(CalendarItem(it, CalendarKind.Exam, e.key, exam = e)) }
         for (item in ui.agenda?.items.orEmpty() + ui.personal.mapNotNull(::asDeadline)) {
             val d = if (item.completionKey() in ui.completed) item.copy(status = DeadlineStatus.SUBMITTED) else item

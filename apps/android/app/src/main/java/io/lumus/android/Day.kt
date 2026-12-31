@@ -28,7 +28,6 @@ data class DayBlock(val lesson: LessonInfo?, val exam: ExamRow?) {
     val start: Long get() = lesson?.start ?: exam!!.at!!
     // An exam has no known end; two hours later it no longer counts as coming.
     val end: Long get() = lesson?.end ?: (exam!!.at!! + 2 * 3600)
-    val off: Boolean get() = lesson?.off == true
 }
 
 /** Classes and exams that have not ended, in start order. */

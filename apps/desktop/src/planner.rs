@@ -331,6 +331,7 @@ impl App {
         let mut list: Vec<Block> = self
             .lessons_on(day)
             .into_iter()
+            .filter(|l| !l.off || self.show_off)
             .map(|l| {
                 let room = portal::room_words(l.room);
                 let note = match l.note.filter(|_| !l.off).unwrap_or("") {
@@ -711,9 +712,27 @@ impl App {
                 .line_height(text::LineHeight::Relative(1.24)),
         )
         .center_y(42);
-        let tools = row![today_btn, pdf, add, prev, next, space().width(6), views]
-            .spacing(8)
-            .align_y(Center);
+        let off = days.iter().flat_map(|&d| self.lessons_on(d));
+        let off = off.filter(|l| l.off && week).count();
+        let hidden = (off > 0).then(|| {
+            let words = if self.show_off { "Ẩn" } else { "Hiện" };
+            p.text_action(
+                label(format!("{words} {off} buổi nghỉ"), 14, p.blue),
+                Msg::ShowOff(!self.show_off),
+            )
+        });
+        let tools = row![
+            hidden,
+            today_btn,
+            pdf,
+            add,
+            prev,
+            next,
+            space().width(6),
+            views
+        ]
+        .spacing(8)
+        .align_y(Center);
         // Title and controls share a line only where the longest title leaves them room.
         let header: El<'a> = if room < 700. {
             column![name, tools.wrap().vertical_spacing(6)]

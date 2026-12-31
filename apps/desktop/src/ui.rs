@@ -210,6 +210,7 @@ enum Msg {
     Shift(i32),
     // The calendar by the week (true) or the month.
     CalendarView(bool),
+    ShowOff(bool),
     // What is open beside the calendar, and the full exam list in its place.
     CalOpen(Option<planner::CalPick>),
     ExamList(bool),
@@ -405,6 +406,8 @@ struct App {
     exam_list_open: bool,
     forgotten: Option<Forgotten>,
     planner_due_expanded: bool,
+    // Cancelled lessons are hidden; Lịch can bring them back until the page changes.
+    show_off: bool,
     planner_above: f32,
     planner_below: f32,
     day: Option<NaiveDate>,
@@ -1247,6 +1250,7 @@ impl App {
             exam_list_open: false,
             forgotten: None,
             planner_due_expanded: false,
+            show_off: false,
             planner_above: 0.,
             planner_below: 0.,
             day: None,
@@ -3263,8 +3267,13 @@ impl App {
                 }
                 return self.update(Msg::Section(section));
             }
+            Msg::ShowOff(on) => {
+                self.show_off = on;
+                return Task::none();
+            }
             Msg::Section(section) => {
                 self.page = Page::Agenda;
+                self.show_off = false;
                 self.suggestion = None;
                 self.reset_scroll_fades();
                 if section != self.section {

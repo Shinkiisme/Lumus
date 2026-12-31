@@ -88,18 +88,19 @@ fun TodayTab(
     val all = remember(ui.agenda, ui.personal, ui.completed, now) { allDeadlines(ui, now) }
     val exams = remember(ui.exams) { ui.exams?.rows.orEmpty().filter { it.at != null } }
     fun examsOn(d: LocalDate) = exams.filter { dayOf(it.at!!) == d }
-    fun allLessons(d: LocalDate) = ui.lessonsAhead.firstOrNull { it.date == d.toString() }?.lessons.orEmpty()
+    // Cancelled classes are not shown; what cancelled them can still be undone below.
+    fun allLessons(d: LocalDate) = ui.lessonsAhead.firstOrNull { it.date == d.toString() }?.lessons.orEmpty().filter { !it.off }
     // A lesson the student ticked off moves to Đã xong.
     fun lessonsOn(d: LocalDate) = allLessons(d).filter { it.completionKey() !in ui.completed }
     val week = remember(ui.lessonsAhead) { ui.lessonsAhead.flatMap { it.lessons } }
 
     val palette = rememberPalette(ui)
     val blocks = blocksToCome(lessonsOn(today), examsOn(today), now)
-    val lead = blocks.firstOrNull { !it.off }
+    val lead = blocks.firstOrNull()
     // With nothing left today, the first class of the next day that has one takes its place.
     val next = if (lead != null) null else {
         val days = (ui.lessonsAhead.map { LocalDate.parse(it.date) } + exams.map { dayOf(it.at!!) }).filter { it > today }.sorted().distinct()
-        days.firstNotNullOfOrNull { d -> blocksToCome(lessonsOn(d), examsOn(d), now).firstOrNull { !it.off } }
+        days.firstNotNullOfOrNull { d -> blocksToCome(lessonsOn(d), examsOn(d), now).firstOrNull() }
     }
     val timetable = (ui.portal?.fetched ?: 0L) > 0L
     val campusShown = ui.twoCampuses
@@ -178,12 +179,11 @@ fun TodayTab(
         }
         val time = "${clockText(lesson.start)} đến ${clockText(lesson.end)}"
         val note = when {
-            lesson.off -> "nghỉ"
             lesson.note == "Đổi phòng" -> "đã đổi phòng"
             else -> lesson.note.ifEmpty { null }
         }
         BlockRow(
-            subjectIndex(palette, lesson.name), if (lesson.off) BlockKind.Finished else BlockKind.Normal, lesson.name,
+            subjectIndex(palette, lesson.name), BlockKind.Normal, lesson.name,
             joinDetails(time, roomLine(lesson.room, campusShown), note),
         ) { openLesson = lesson.completionKey() }
     }
@@ -216,7 +216,7 @@ fun TodayTab(
 
             if (lead == null && timetable && !loading) item(key = "no-class") {
                 Column(Modifier.padding(horizontal = Edge)) {
-                    val had = allLessons(today).any { !it.off } || examsOn(today).isNotEmpty()
+                    val had = allLessons(today).isNotEmpty() || examsOn(today).isNotEmpty()
                     Text(
                         wide(if (had) "Hôm nay hết tiết rồi" else "Hôm nay không có tiết", -0.028f, 0.09f),
                         Modifier.semantics { heading() }, style = lumusStyle(22f, 1.45f, -0.028f, FontWeight.SemiBold),

@@ -2472,7 +2472,7 @@ impl App {
             let mut blocks = self.blocks(day);
             blocks.sort_by_key(|b| b.start);
             for b in blocks {
-                if day.and_time(b.end) > self.now && b.kind != planner::Kind::Off {
+                if day.and_time(b.end) > self.now {
                     upcoming.entry(planner::subject_key(&b.title)).or_insert((
                         day,
                         b.start,

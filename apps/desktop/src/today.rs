@@ -224,7 +224,6 @@ impl App {
             .map(|n| self.now.date() + chrono::Days::new(n))
             .find_map(|day| {
                 let mut blocks = self.day_blocks(day);
-                blocks.retain(|b| b.kind != Kind::Off);
                 blocks.sort_by_key(|b| b.start);
                 blocks.into_iter().next().map(|b| (day, b))
             })
@@ -294,16 +293,14 @@ impl App {
         };
         let kind = match b.kind {
             Kind::Exam => hatch::Kind::Exam,
-            Kind::Off => hatch::Kind::Finished,
-            Kind::Lesson if next => hatch::Kind::Next,
-            Kind::Lesson => hatch::Kind::Normal,
+            _ if next => hatch::Kind::Next,
+            _ => hatch::Kind::Normal,
         };
         let paint = self.course_paint(p, &b.title, kind);
         let name = planner::short_name(&b.title);
         let title = match b.kind {
             Kind::Exam => format!("Thi {name}"),
-            Kind::Off => format!("Nghỉ: {name}"),
-            Kind::Lesson => name.to_owned(),
+            _ => name.to_owned(),
         };
         let running = day == self.now.date() && self.now.time() >= b.start;
         let (room, was, campus) = self.room_of(day, b);
@@ -362,15 +359,13 @@ impl App {
     fn low_block(&self, p: Colors, day: NaiveDate, b: &Block, width: f32) -> El<'static> {
         let kind = match b.kind {
             Kind::Exam => hatch::Kind::Exam,
-            Kind::Off => hatch::Kind::Finished,
-            Kind::Lesson => hatch::Kind::Normal,
+            _ => hatch::Kind::Normal,
         };
         let paint = self.course_paint(p, &b.title, kind);
         let name = planner::short_name(&b.title);
         let title = match b.kind {
             Kind::Exam => format!("Thi {name}"),
-            Kind::Off => format!("Nghỉ: {name}"),
-            Kind::Lesson => name.to_owned(),
+            _ => name.to_owned(),
         };
         let mut about = format!("{} đến {}", hm(b.start), hm(b.end));
         if b.kind == Kind::Exam {
@@ -506,21 +501,14 @@ impl App {
         let pad = |e: El<'static>| -> El<'static> { container(e).padding([0, 12]).into() };
         if !blocks.is_empty() {
             let sizes = widths(blocks.len(), self.width, width);
-            // A cancelled class is not waited for.
-            let at = blocks.iter().position(|b| b.kind != Kind::Off).unwrap_or(0);
-            let b = &blocks[at];
+            let b = &blocks[0];
             let (words, progress) = countdown(today.and_time(b.start), today.and_time(b.end), now);
             let mut line = Row::new().spacing(GAP);
             for (n, (b, &w)) in blocks.iter().zip(&sizes).enumerate() {
-                line = line.push(self.tall_block(p, today, b, n == at, w));
+                line = line.push(self.tall_block(p, today, b, n == 0, w));
             }
-            let before: f32 = sizes[..at].iter().map(|w| w + GAP).sum();
             return column![
-                pad(row![
-                    space().width(before),
-                    hatch::marker(p, words, progress, sizes[at])
-                ]
-                .into()),
+                pad(hatch::marker(p, words, progress, sizes[0])),
                 space().height(10),
                 pad(line.into()),
             ]
@@ -532,7 +520,7 @@ impl App {
             }))
             .into();
         }
-        let had = !self.lessons_on(today).is_empty() || !self.exams_on(today).is_empty();
+        let had = self.lessons_on(today).iter().any(|l| !l.off) || !self.exams_on(today).is_empty();
         let headline = if had {
             "Hôm nay hết tiết rồi"
         } else {
@@ -860,7 +848,7 @@ impl App {
             .changes_to_show()
             .into_iter()
             .filter(|(_, a)| a.state != adjust::State::Pending)
-            .filter(|(_, a)| !lessons.iter().any(|l| a.on_lesson(today, l)))
+            .filter(|(_, a)| !lessons.iter().any(|l| !l.off && a.on_lesson(today, l)))
             .collect();
         let mut lines: Vec<El<'_>> = adjust::school_news::leads(&applied)
             .into_iter()

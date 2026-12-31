@@ -545,6 +545,7 @@ impl App {
         let lessons: Vec<_> = self
             .lessons_on(day)
             .into_iter()
+            .filter(|l| !l.off)
             .map(|l| (day.and_time(l.start), day.and_time(l.end)))
             .collect();
         let page = match self.page {

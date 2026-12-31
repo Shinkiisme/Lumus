@@ -31,5 +31,8 @@ class CalendarTest {
             markers(listOf(exam, lesson, due, lesson)))
         assertEquals(listOf(CalendarKind.Due), markers(listOf(off, due)))
         assertTrue(markers(listOf(off)).isEmpty())
+        val ui = UiState(week = listOf(uniffi.lumus_core.LessonDay("2027-01-04", listOf(off.lesson!!))))
+        assertTrue(calendarEvents(ui).values.flatten().isEmpty())
+        assertEquals(1, calendarEvents(ui, showOff = true).values.flatten().size)
     }
 }

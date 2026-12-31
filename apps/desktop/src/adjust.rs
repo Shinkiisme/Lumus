@@ -1958,6 +1958,16 @@ mod tests {
         app.scan_changes();
         assert_eq!(app.changes[1].state, State::Applied);
         assert!(app.lessons_on(monday).iter().any(|l| l.off));
+        // A cancelled lesson leaves the pages until Lịch is asked to show it.
+        let off = |app: &App| {
+            let blocks = app.blocks(monday);
+            blocks.iter().any(|b| b.kind == planner::Kind::Off)
+        };
+        assert!(!off(&app));
+        let _ = app.update(Msg::ShowOff(true));
+        assert!(off(&app));
+        let _ = app.update(Msg::Section(TODAY));
+        assert!(!off(&app));
     }
     #[test]
     fn rooms_and_periods_are_not_read_as_days() {

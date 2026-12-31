@@ -34,6 +34,8 @@ const SCENES: &[&str] = &[
     "today-notice-open",
     "today-notice-done",
     "today-notice-look",
+    "calendar-off",
+    "calendar-off-shown",
     "today-nodata",
     "today-eating",
     "today-night-dark",
@@ -292,7 +294,8 @@ impl App {
                 makeup.quote = "Lớp học bù ngày 29/12 ở phòng F104 từ 13:00 đến 15:30.".into();
             }
             // Read from the text by the same code as real news.
-            "today-notice" | "today-notice-open" | "today-notice-done" | "today-notice-look" => {
+            "today-notice" | "today-notice-open" | "today-notice-done" | "today-notice-look"
+            | "calendar-off" | "calendar-off-shown" => {
                 let (title, text) = if name.ends_with("look") {
                     ("Thông báo điều chỉnh lịch học một số học phần", "")
                 } else {
@@ -310,8 +313,12 @@ impl App {
                 if name.ends_with("open") {
                     self.change_open = self.changes.first().map(|a| a.id.clone());
                 }
-                if name.ends_with("done") {
+                if name.ends_with("done") || name.starts_with("calendar") {
                     let _ = self.update(Msg::Adjust(adjust::Action::Accept(0)));
+                }
+                if name.starts_with("calendar") {
+                    let _ = self.update(Msg::Section(EXAMS));
+                    let _ = self.update(Msg::ShowOff(name.ends_with("shown")));
                 }
             }
             "today-eating" => {

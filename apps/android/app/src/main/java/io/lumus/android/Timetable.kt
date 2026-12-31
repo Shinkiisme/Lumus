@@ -114,7 +114,12 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val today = LocalDate.now()
     val days = remember(selected, ui.month) { visibleDays(selected, ui.month) }
     val palette = rememberPalette(ui)
-    val events = remember(ui.week, ui.agenda, ui.personal, ui.completed, ui.exams, ui.google, today) { calendarEvents(ui) }
+    var showOff by remember { mutableStateOf(false) }
+    val events = remember(ui.week, ui.agenda, ui.personal, ui.completed, ui.exams, ui.google, today, showOff) { calendarEvents(ui, showOff) }
+    val offCount = remember(ui.week, days) {
+        val shown = days.mapTo(HashSet()) { it.toString() }
+        ui.week.filter { it.date in shown }.sumOf { d -> d.lessons.count { it.off } }
+    }
     val rows = events[selected].orEmpty()
     val keys = remember(rows) {
         uniqueKeys(rows.map { "${it.kind}-${it.key}-${it.at}-${it.lesson?.details.orEmpty()}" })
@@ -189,14 +194,21 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
         }
     }
+    @Composable fun offSwitch() {
+        if (offCount > 0) TextButton({ showOff = !showOff }) { Text("${if (showOff) "Ẩn" else "Hiện"} $offCount buổi nghỉ", maxLines = 1) }
+    }
     Column(modifier.page()) {
         FadingList(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = AskRoom)) {
             item("controls") {
                 if (ui.screen == Screen.Home) {
                     ScreenHeader(title)
-                    Box(Modifier.padding(start = Edge, top = 4.dp)) { rangeSwitch() }
-                    Spacer(Modifier.height(18.dp))
-                }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Edge, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        rangeSwitch()
+                        Spacer(Modifier.weight(1f))
+                        offSwitch()
+                    }
+                    Spacer(Modifier.height(14.dp))
+                } else Box(Modifier.padding(start = 10.dp)) { offSwitch() }
                 if (ui.portal?.ctda == true) Box(Modifier.flatInset()) { GroupRow(
                     "Thời khoá biểu CTĐA của khoa CNTT",
                     if (ui.pdfLoading) "Đang tải…" else "Mở TKB (PDF)",
