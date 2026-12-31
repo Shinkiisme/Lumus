@@ -64,6 +64,8 @@ pub(crate) enum Act {
     SetDue,
     MarkDone,
     MarkUndone,
+    // Only the student's own tasks can go.
+    Delete,
     AddTask,
     RemindBefore,
     QuietHours,
@@ -97,13 +99,15 @@ pub(crate) struct Card {
     pub date: Option<NaiveDate>,
     pub time: Option<NaiveTime>,
     pub until: Option<NaiveTime>,
+    // Minutes later than each of several things is now; earlier below zero.
+    pub shift: Option<i64>,
     pub room: Option<String>,
     // From that lesson on, rather than that lesson only.
     pub lasting: bool,
     // The title of a new task, the document or the news topic.
     pub text: Option<String>,
     pub course: Option<String>,
-    // How long before to remind.
+    // How long before to remind; of a new task too.
     pub minutes: Option<u32>,
     pub blank: Option<Blank>,
     // 0 to 1, over all readings of the request.
@@ -142,6 +146,8 @@ mod rank;
 mod read;
 #[path = "command/refuse.rs"]
 mod refuse;
+#[path = "command/several.rs"]
+mod several;
 #[cfg(test)]
 #[path = "command/tests.rs"]
 mod tests;
@@ -156,6 +162,7 @@ impl Act {
             "set_due" => SetDue,
             "mark_done" => MarkDone,
             "mark_undone" => MarkUndone,
+            "delete" => Delete,
             "add_task" => AddTask,
             "remind_before" => RemindBefore,
             "quiet_hours" => QuietHours,
@@ -186,6 +193,7 @@ impl Act {
             Act::MoveLesson | Act::CancelLesson => &[Kind::Lesson],
             Act::ChangeExam => &[Kind::Exam],
             Act::OpenSubmit => &[Kind::Deadline],
+            Act::Delete => &[Kind::Task],
             Act::SetDue | Act::MarkDone | Act::MarkUndone => &[Kind::Deadline, Kind::Task],
             _ => &[],
         };
@@ -201,6 +209,7 @@ impl Card {
             date: None,
             time: None,
             until: None,
+            shift: None,
             room: None,
             lasting: false,
             text: None,
@@ -213,11 +222,16 @@ impl Card {
     fn change_missing(&self) -> Option<Blank> {
         match self.act {
             Act::MoveLesson | Act::ChangeExam
-                if self.date.is_none() && self.time.is_none() && self.room.is_none() =>
+                if self.date.is_none()
+                    && self.time.is_none()
+                    && self.room.is_none()
+                    && self.shift.is_none() =>
             {
                 Some(Blank::Change)
             }
-            Act::SetDue if self.date.is_none() && self.time.is_none() => Some(Blank::Date),
+            Act::SetDue if self.date.is_none() && self.time.is_none() && self.shift.is_none() => {
+                Some(Blank::Date)
+            }
             Act::QuietHours if self.time.is_none() => Some(Blank::Time),
             Act::RemindBefore if self.minutes.is_none() => Some(Blank::Time),
             _ => None,
@@ -437,10 +451,33 @@ fn one(
         }
         model::rescale(&mut scores);
     }
+    let asked = model::silent(model::top(&scores).0) && (question(&text) || either.is_match(&text));
+    let look = [
+        "open_submit",
+        "get_files",
+        "find_news",
+        "quiet_hours",
+        "add_task",
+    ];
+    let (label, p) = model::top(&scores);
+    if !asked
+        && !(look.contains(&label) && p > 0.6)
+        && let Some(card) = several::several(words, stops, world, tags)
+    {
+        return vec![card];
+    }
     if model::silent(model::top(&scores).0) {
         return vec![];
     }
-    let cards = rank::rank(words, stops, world, tags, scores);
+    own(words, &mut scores);
+    let mut cards = rank::rank(words, stops, world, tags, scores);
+    // "Thêm việc đi chợ tối mai 8h nhắc trước 1 tiếng": of that task.
+    if let Some(m) = re!(r"\bnhac (?:\w+ ){0,2}truoc\b").find(&text) {
+        let before = read::duration(&text[m.start()..], false).and_then(|m| u32::try_from(m).ok());
+        for card in cards.iter_mut().filter(|c| c.act == Act::AddTask) {
+            card.minutes = card.minutes.or(before)
+        }
+    }
     // "Tối nay giặt đồ": a day and something to do, but nothing on the calendar is meant.
     if cards.first().is_some_and(guess) && !(0..words.len()).any(|i| refuse::verb(&words[i])) {
         let plain = |i: &usize| {
@@ -465,6 +502,52 @@ fn one(
         }
     }
     cards
+}
+
+// The model learned "dời" and "huỷ" of lessons and exams. They are said of the student's own tasks
+// just as well: what the words name decides which, so both get their chance in the ranking.
+fn own(words: &[String], scores: &mut model::Scores) {
+    let p = |labels: &[&str]| -> f64 {
+        let these = scores.iter().filter(|x| labels.contains(&x.0));
+        these.map(|x| x.1).sum()
+    };
+    let changed = p(&["move_lesson", "change_exam", "set_due"]);
+    let off = p(&["cancel_lesson"]);
+    let gone = p(&["cancel_lesson", "mark_done", "mark_undone", "undo"]);
+    let drops = |w: &String| refuse::is(w, "xoá xóa huỷ hủy bỏ dẹp gỡ");
+    let drop = words.iter().any(drops);
+    // "Xoá việc đi chợ" adds nothing, though "đi chợ" sounds like something to do.
+    let adds = |w: &String| refuse::is(w, "thêm tạo ghi note nhớ lên");
+    let plain = |w: &String| refuse::is(w, "xoá xóa huỷ hủy gỡ");
+    let mut added = 0.;
+    if words.iter().take(3).any(plain) && !words.iter().any(adds) {
+        for (label, p) in scores.iter_mut() {
+            match Act::from_label(label) {
+                Some(Act::AddTask) => {
+                    added = *p;
+                    *p *= 0.1
+                }
+                Some(Act::Open(_) | Act::Theme(_)) => *p *= 0.02,
+                _ => {}
+            }
+        }
+    }
+    let delete = if drop {
+        0.9 * (gone + added)
+    } else {
+        0.3 * off
+    };
+    scores.push(("delete", delete));
+    let done = |w: &String| refuse::is(w, "xong rồi tick tích check gạch nộp dấu hoàn");
+    let moves = |w: &String| refuse::is(w, "dời đổi chuyển hoãn kéo") || w == "đẩy" || w == "lùi";
+    let other = (drop || words.iter().any(moves)) && !words.iter().any(done);
+    for (label, p) in scores {
+        match *label {
+            "set_due" => *p = p.max(0.6 * changed),
+            "mark_done" | "mark_undone" if other => *p *= 0.15,
+            _ => {}
+        }
+    }
 }
 
 // The first course said before `end`.
@@ -661,12 +744,58 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
             return Reply::Cards(both.into());
         }
     }
-    let split = single.then(|| {
-        (model::split(&f, &tags.labels, &stops)
-            .filter(|&k| apart(&words, &f, &tags.labels, &stops, k)))
-        .or_else(|| then(&words, &f, world, &tags.labels, &stops))
-    });
-    if let Some(k) = split.flatten() {
+    let split = single.then(|| meet(&words, &f, &stops, world, &tags));
+    if let Some(cards) = split
+        .flatten()
+        .and_then(|k| chain(&words, &f, &stops, world, &tags, k, 0))
+    {
+        return Reply::Cards(cards);
+    }
+    let cards = one(&words, &f, &stops, world, &tags, None);
+    if cards.is_empty() {
+        Reply::Nothing
+    } else {
+        Reply::Cards(vec![cards])
+    }
+}
+
+// Where a second request begins.
+fn meet(
+    words: &[String],
+    f: &[String],
+    stops: &[usize],
+    world: &World,
+    tags: &model::Tags,
+) -> Option<usize> {
+    (model::split(f, &tags.labels, stops).filter(|&k| apart(words, f, &tags.labels, stops, k)))
+        .or_else(|| then(words, f, world, &tags.labels, stops))
+}
+
+// Requests one after another, met at `k`. Each side may hold more of them. None when it turns out
+// to be one request said in two parts.
+fn chain(
+    words: &[String],
+    f: &[String],
+    stops: &[usize],
+    world: &World,
+    tags: &model::Tags,
+    k: usize,
+    depth: usize,
+) -> Option<Vec<Vec<Card>>> {
+    let inside = |r: std::ops::Range<usize>| -> Option<Vec<Vec<Card>>> {
+        let (words, f) = (&words[r.clone()], &f[r.clone()]);
+        let stops: Vec<_> = (stops.iter())
+            .filter(|s| r.contains(s) && **s > r.start)
+            .map(|s| s - r.start)
+            .collect();
+        if depth > 2 || words.len() < 5 {
+            return None;
+        }
+        let tags = model::tag(words, f, world);
+        let k = meet(words, f, &stops, world, &tags)?;
+        chain(words, f, &stops, world, &tags, k, depth + 1)
+    };
+    {
         let part = |r: std::ops::Range<usize>, stops: &[usize], first| {
             // "Thi giữa kỳ Lý qua 8h, còn cuối kỳ đổi phòng": the course is said once.
             let which = re!(r"\b(?:giua|cuoi) (?:ky|ki)\b|\b[gc]k\b");
@@ -676,7 +805,7 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
                 .filter(|_| course(&tags.labels[r.clone()], r.len()).is_none());
             if let Some(c) = course {
                 let join = |w: &[String]| [&w[c.clone()], &w[r.clone()]].concat();
-                let (w, f) = (join(&words), join(&f));
+                let (w, f) = (join(words), join(f));
                 let tags = model::tag(&w, &f, world);
                 return (one(&w, &f, &[], world, &tags, first), true);
             }
@@ -702,7 +831,8 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
                 named,
             )
         };
-        let (left, _) = part(0..k, &stops, None);
+        let mut before = inside(0..k).unwrap_or_else(|| vec![part(0..k, stops, None).0]);
+        let left = before.pop()?;
         if let Some(first) = left.first() {
             let mut j = k;
             while words.len() - j > 2 && model::join(&f[j]) {
@@ -714,6 +844,11 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
                 .flatten();
             j += instead.map_or(0, |i| i + 1);
             let (mut right, named) = part(j..words.len(), &[], Some(first.act));
+            let mut after = inside(j..words.len()).unwrap_or_default();
+            if !after.is_empty() {
+                right = after.remove(0)
+            }
+            let all = |both: Vec<Vec<Card>>| Some([before.clone(), both, after.clone()].concat());
             // A weak guess at another screen is only the rest of the first request.
             let again = |c: &Card| !named && c.act.about(first, world);
             right.retain(|c| {
@@ -734,6 +869,33 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
                         _ => None,
                     }
                 }
+                // "Lớp mai nghỉ, thêm đi khám giờ đó luôn": when that thing was.
+                if second.act == Act::AddTask
+                    && let Some(x) = (first.targets.first())
+                        .and_then(|id| world.things.iter().find(|x| x.id == *id))
+                {
+                    let rest = f[j..].join(" ");
+                    let hour = re!(r"\b(?:gio|luc|khung gio) (?:do|ay)\b|\bcung gio\b");
+                    let same_day = re!(r"\b(?:hom|ngay|bua) (?:do|ay)\b");
+                    let hour = hour.is_match(&rest);
+                    if hour && second.time.is_none() {
+                        second.time = first.time.or(x.start)
+                    }
+                    // What only points back is no part of the title.
+                    if let Some(t) = &mut second.text {
+                        let (words, n) = (read::tokens(t).0, read::tokens(&flat(t)).0);
+                        let back = re!(r"^(?:cung|hom|ngay|bua|gio|luc) (?:gio|ngay|do|ay)$");
+                        if n.len() > 3
+                            && words.len() == n.len()
+                            && back.is_match(&n[n.len() - 2..].join(" "))
+                        {
+                            *t = words[..n.len() - 2].join(" ")
+                        }
+                    }
+                    if (hour || same_day.is_match(&rest)) && second.date.is_none() {
+                        second.date = Some(first.date.unwrap_or(x.date))
+                    }
+                }
                 // "Làm xong lab 3 rồi, mở chỗ nộp": it is done once it is handed in.
                 if first.act == Act::MarkDone
                     && second.act == Act::OpenSubmit
@@ -744,7 +906,34 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
                     second.targets = first.targets.clone();
                     second.blank = None;
                     second.p = first.p;
-                    return Reply::Cards(vec![right]);
+                    return all(vec![right]);
+                }
+                // "Thêm họp nhóm 8h tối, nhắc trước 1 tiếng": of the task that is not there yet.
+                if first.act == Act::AddTask
+                    && second.act == Act::RemindBefore
+                    && second.minutes.is_some()
+                    && !named
+                {
+                    let mut left = left.clone();
+                    for card in &mut left {
+                        card.minutes = second.minutes
+                    }
+                    return all(vec![left]);
+                }
+                // "Dời buổi ôn với Khoa sang chủ nhật và nhắc mình trước đó nửa tiếng".
+                if second.act == Act::RemindBefore
+                    && second.targets.is_empty()
+                    && second.minutes.is_some()
+                    && !first.targets.is_empty()
+                    && course(&tags.labels[j..], words.len() - j).is_none()
+                    && !re!(r"^(?:\w+ ){0,3}(?:bai|buoi|lop|mon|ca|thi|viec|cai) ")
+                        .is_match(&f[j..].join(" "))
+                {
+                    second.targets = first.targets.clone();
+                    second.blank = second.change_missing();
+                    second.p = first.p;
+                    right.truncate(1);
+                    return all(vec![left, right]);
                 }
                 let same = |a, b| a == b || matches!((a, b), (Act::MarkDone, Act::MarkUndone));
                 if named || !same(first.act, second.act) {
@@ -755,18 +944,13 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
                         second.p = first.p;
                         right.truncate(1);
                     }
-                    return Reply::Cards(vec![left, right]);
+                    return all(vec![left, right]);
                 }
                 // The same thing said again, so it is one request with a correction.
             }
         }
     }
-    let cards = one(&words, &f, &stops, world, &tags, None);
-    if cards.is_empty() {
-        Reply::Nothing
-    } else {
-        Reply::Cards(vec![cards])
-    }
+    None
 }
 
 pub(crate) fn refine(text: &str, card: &Card, world: &World) -> Reply {

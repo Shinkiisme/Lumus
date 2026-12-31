@@ -49,6 +49,7 @@ fn value(c: &Card) -> Value {
         SetDue => ("set_due", None),
         MarkDone => ("mark_done", Some("done".into())),
         MarkUndone => ("mark_done", Some("undone".into())),
+        Delete => ("delete", None),
         AddTask => ("add_task", None),
         RemindBefore => (
             "remind_before",
@@ -1302,4 +1303,80 @@ fn two_requests() {
     ] {
         assert_eq!(read(text), want, "{text}");
     }
+}
+
+// Room codes with a dash, the student's own tasks, and many things or requests in one sentence.
+#[test]
+fn own_tasks_and_many_things() {
+    let task = |id: &str, name: &str, date: &str| Thing {
+        name: name.into(),
+        kind: Kind::Task,
+        ..lesson(id, "", date)
+    };
+    let things = [
+        lesson("toan", "Toán cao cấp", "2027-01-01"),
+        lesson("ly", "Vật lý đại cương", "2027-01-01"),
+        lesson("hoa", "Hoá hữu cơ", "2027-01-01"),
+        lesson("ly2", "Vật lý đại cương", "2027-01-08"),
+        task("cho", "Đi chợ", "2027-01-02"),
+        task("rang", "Khám răng", "2027-01-03"),
+    ];
+    let w = world(&things);
+    let read = |text: &str| -> Vec<Card> {
+        (cards(understand(text, &w)).into_iter())
+            .map(|mut c| c.remove(0))
+            .collect()
+    };
+    let one = |text: &str| {
+        let mut list = read(text);
+        assert_eq!(list.len(), 1, "{text}");
+        list.remove(0)
+    };
+    let c = one("đổi phòng toán ngày mai qua B1-305");
+    assert_eq!(c.room.as_deref(), Some("B1-305"));
+    let all = cards(understand("doi phong toan mai qua B1-305", &w)).concat();
+    assert!(all.iter().all(|c| c.act != Act::SetDue || c.room.is_none()));
+    for text in [
+        "xoá việc đi chợ",
+        "huỷ cái khám răng đi",
+        "bỏ việc đi chợ giúp mình",
+    ] {
+        assert_eq!(one(text).act, Act::Delete, "{text}");
+    }
+    assert_eq!(one("đi chợ xong rồi").act, Act::MarkDone);
+    // Nothing like it is there: never a new task or another screen.
+    for text in ["xoá việc đi siêu thị", "huỷ việc mua ghế"] {
+        assert!(
+            read(text)
+                .iter()
+                .all(|c| c.act == Act::Delete && c.blank.is_some()),
+            "{text}"
+        );
+    }
+    let c = one("them viec di sieu thi toi mai 8h nhac truoc 1 tieng");
+    assert_eq!(
+        (c.act, c.text.as_deref(), c.minutes),
+        (Act::AddTask, Some("di sieu thi"), Some(60))
+    );
+    let c = one("mai nghỉ hết các lớp trừ lý");
+    assert_eq!(
+        (c.act, c.targets),
+        (Act::CancelLesson, vec!["toan".into(), "hoa".into()])
+    );
+    // Leaving out something that is not there is not understood.
+    assert!(
+        read("mai nghỉ hết các lớp trừ xyz")
+            .iter()
+            .all(|c| c.p < 0.8 || c.targets.len() < 3)
+    );
+    let acts: Vec<_> = (read("mai nghỉ toán, xoá việc đi chợ rồi nhắc khám răng trước 1 tiếng")
+        .iter())
+    .map(|c| (c.act, c.targets.join(" ")))
+    .collect();
+    let want = [
+        (Act::CancelLesson, "toan"),
+        (Act::Delete, "cho"),
+        (Act::RemindBefore, "rang"),
+    ];
+    assert_eq!(acts, want.map(|(a, t)| (a, t.to_owned())));
 }

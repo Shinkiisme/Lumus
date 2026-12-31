@@ -114,8 +114,8 @@
 {"calendar": false, "cards": [{"new_date": "2027-01-09", "p": 0.99, "targets": ["D:7"], "tool": "set_due"}], "open": null, "text": "muc tieu xong tieu luan la thu 7 tuan sau"}
 {"calendar": false, "cards": [{"new_date": "2027-01-04", "p": 1.0, "targets": [], "title": "mua pin", "tool": "add_task"}], "open": null, "text": "nhắc mình mua pin thứ hai"}
 {"calendar": false, "cards": [{"new_date": "2026-12-31", "new_time": "20:00", "p": 0.92, "targets": [], "tool": "add_task"}], "open": null, "text": "8h tối nay gọi cho má"}
-{"calendar": false, "cards": [{"new_date": "2027-01-01", "p": 1.0, "targets": [], "title": "mang đồng phục", "tool": "add_task"}], "open": null, "text": "note lại mai mang đồng phục thể dục"}
-{"calendar": false, "cards": [{"new_date": "2027-01-06", "new_time": "07:00", "p": 1.0, "targets": [], "title": "in slide", "tool": "add_task"}], "open": null, "text": "tạo việc in slide oop trước 7h sáng thứ tư"}
+{"calendar": false, "cards": [{"new_date": "2027-01-01", "p": 1.0, "targets": [], "title": "mang đồng phục thể dục", "tool": "add_task"}], "open": null, "text": "note lại mai mang đồng phục thể dục"}
+{"calendar": false, "cards": [{"new_date": "2027-01-06", "new_time": "07:00", "p": 1.0, "targets": [], "title": "in slide oop", "tool": "add_task"}], "open": null, "text": "tạo việc in slide oop trước 7h sáng thứ tư"}
 {"calendar": false, "cards": [{"new_date": "2027-01-08", "new_time": "16:00", "p": 1.0, "targets": [], "title": "di phong van clb", "tool": "add_task"}], "open": null, "text": "chieu thu 6 tuan sau 4h di phong van clb"}
 {"calendar": false, "cards": [{"p": 1.0, "targets": [], "title": "ôn chương tích phân", "tool": "add_task"}], "open": null, "text": "thêm việc ôn chương tích phân"}
 {"calendar": false, "cards": [{"p": 1.0, "targets": [], "tool": "open_screen", "value": "exams"}], "open": null, "text": "cho xem lịch thi cái"}

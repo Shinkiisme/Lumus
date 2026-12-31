@@ -15,7 +15,7 @@ const EITHER: &str = "đi luôn lun nha nhé nhá giùm dùm giúp vậy rồi r
 fn own(act: Act) -> &'static str {
     match act {
         Act::MoveLesson | Act::ChangeExam | Act::SetDue => "dời đổi chuyển sửa đặt",
-        Act::CancelLesson => "huỷ hủy bỏ nghỉ xoá xóa",
+        Act::CancelLesson | Act::Delete => "huỷ hủy bỏ nghỉ xoá xóa",
         Act::MarkDone => "tick tích đánh dấu xong",
         Act::MarkUndone => "bỏ tick tích đánh dấu xong",
         Act::RemindBefore => "nhắc báo",
@@ -244,7 +244,7 @@ fn overlay(f: &[String], spoken: &[String], card: &Card, world: &World) -> Optio
     let lessons = matches!(c.act, MoveLesson | CancelLesson | ChangeExam);
     let work = matches!(
         c.act,
-        SetDue | MarkDone | MarkUndone | OpenSubmit | RemindBefore
+        SetDue | MarkDone | MarkUndone | OpenSubmit | RemindBefore | Delete
     );
     let days = read::days(&rest, world.now.date());
     let course = matching::courses(f, world)
@@ -329,14 +329,20 @@ fn overlay(f: &[String], spoken: &[String], card: &Card, world: &World) -> Optio
     } else if work {
         let scores = matching::items(f, world).0;
         let of = |x: &Thing| scores.get(x.id.as_str()).copied().unwrap_or_default();
-        let fits =
-            |x: &&Thing| x.kind == Kind::Deadline || x.kind == Kind::Task && c.act != OpenSubmit;
+        let fits = |x: &&Thing| match x.kind {
+            Kind::Deadline => c.act != Delete,
+            Kind::Task => c.act != OpenSubmit,
+            _ => false,
+        };
         let best = world
             .things
             .iter()
             .filter(fits)
             .max_by(|a, b| of(a).total_cmp(&of(b)));
         let hit = best.filter(|x| of(x) > 0.3).or_else(|| {
+            if c.act == Delete {
+                return None;
+            }
             let name = course.as_ref()?.name;
             (world.things.iter()).find(|x| x.kind == Kind::Deadline && x.course == name && !x.done)
         });
@@ -387,7 +393,7 @@ fn overlay(f: &[String], spoken: &[String], card: &Card, world: &World) -> Optio
         }
     }
     if matches!(c.act, MoveLesson | ChangeExam) {
-        let bare = re!(r"\bphong ([a-z]*\d+[a-z]?)\b").captures(&rest);
+        let bare = re!(r"\bphong ([a-z]*\d+(?:-\d+)?[a-z]?)\b").captures(&rest);
         let bare = bare
             .and_then(|m| m.get(1))
             .map(|m| (m.range(), m.as_str().to_owned()));

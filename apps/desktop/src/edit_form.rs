@@ -230,6 +230,7 @@ impl Book {
                 title: f.name.trim().into(),
                 course: f.about.trim().into(),
                 due: at,
+                before: f.before,
             }]);
         }
         let old = self.form(&f.id).ok_or(GONE)?;
@@ -363,6 +364,12 @@ impl Book {
     // A form with what the card says filled in.
     fn filled(&self, card: &Card, id: &str) -> Option<Form> {
         let mut f = self.form(id)?;
+        // Each of several things from where it is now.
+        if let (Some(shift), Some(day), Some(start)) = (card.shift, f.day, f.start) {
+            let at = day.and_time(start) + chrono::Duration::try_minutes(shift)?;
+            f.end = f.end.map(|end| ends(at.time(), (start, end)));
+            (f.day, f.start) = (Some(at.date()), Some(at.time()));
+        }
         if let Some(day) = card.date {
             f.day = Some(day);
         }
@@ -512,6 +519,27 @@ impl Book {
                 };
                 view.done = format!("Đã báo nghỉ {}", view.about);
             }
+            Act::Delete => {
+                for id in &card.targets {
+                    let f = self.form(id)?;
+                    view.changes.push(Change {
+                        label: if card.targets.len() > 1 {
+                            f.name
+                        } else {
+                            "Hạn".into()
+                        },
+                        from: String::new(),
+                        to: format!("{}, {}", hm(f.start?), day_words(f.day?, self.now)),
+                    });
+                    view.edits.push(Edit::Delete { key: id.clone() });
+                }
+                view.about = if card.targets.len() == 1 {
+                    about(first?)?
+                } else {
+                    many(card)
+                };
+                view.done = format!("Đã xoá {}", view.about);
+            }
             Act::MarkDone | Act::MarkUndone => {
                 let done = card.act == Act::MarkDone;
                 view.about = about(first?)?;
@@ -548,6 +576,7 @@ impl Book {
                     start: card.time.or(card
                         .date
                         .and_then(|_| NaiveTime::from_hms_opt(LAST_MINUTE.0, LAST_MINUTE.1, 0))),
+                    before: card.minutes,
                     ..Form::task()
                 };
                 view.about = form.name.clone();
@@ -556,6 +585,13 @@ impl Book {
                         label: "Hạn".into(),
                         from: String::new(),
                         to: format!("{}, {}", hm(start), day_words(day, self.now)),
+                    });
+                }
+                if let Some(minutes) = form.before {
+                    view.changes.push(Change {
+                        label: "Nhắc".into(),
+                        from: String::new(),
+                        to: format!("Trước {}", length(minutes)),
                     });
                 }
                 if form.name.trim().is_empty() {
@@ -580,6 +616,7 @@ impl Book {
             }
             Act::RemindBefore => {
                 view.about = match first {
+                    Some(_) if card.targets.len() > 1 => many(card),
                     Some(id) => about(id)? + &lesson_day(&self.form(id)?),
                     None => "Mọi hạn nộp và lịch thi".into(),
                 };
@@ -590,10 +627,30 @@ impl Book {
                             from: String::new(),
                             to: format!("Trước {}", length(minutes)),
                         });
-                        view.edits.push(Edit::Remind {
-                            key: first.map(str::to_owned),
-                            minutes: Some(minutes),
-                        });
+                        if card.targets.is_empty() {
+                            view.edits.push(Edit::Remind {
+                                key: None,
+                                minutes: Some(minutes),
+                            });
+                        }
+                        for id in &card.targets {
+                            if card.targets.len() > 1 {
+                                let f = self.form(id)?;
+                                view.changes.push(Change {
+                                    label: f.name,
+                                    from: String::new(),
+                                    to: format!(
+                                        "{}, {}",
+                                        hm(f.start?),
+                                        day_words(f.day?, self.now)
+                                    ),
+                                });
+                            }
+                            view.edits.push(Edit::Remind {
+                                key: Some(id.clone()),
+                                minutes: Some(minutes),
+                            });
+                        }
                         view.done = format!("Lumus sẽ nhắc trước {}", length(minutes));
                     }
                     None => {
@@ -628,8 +685,13 @@ impl Book {
             }
             _ => return None,
         }
-        // A whole term of lessons is one line after the first four.
-        if view.changes.len() > 6 {
+        // A whole term of one course is one line after the first four. Different things are all
+        // listed, so a wrong one is seen before agreeing.
+        if view.changes.len() > 6
+            && view.changes[1..]
+                .iter()
+                .all(|c| c.label == view.changes[1].label)
+        {
             let rest = view.changes.split_off(4);
             let last = rest.last().map(|c| c.to.clone()).unwrap_or_default();
             view.changes.push(Change {
@@ -710,6 +772,7 @@ impl Book {
             Act::OpenSubmit => t.kind == Kind::Deadline && !t.done,
             Act::MarkUndone => matches!(t.kind, Kind::Deadline | Kind::Task) && t.done,
             Act::RemindBefore => !t.done,
+            Act::Delete => t.kind == Kind::Task,
             _ => matches!(t.kind, Kind::Deadline | Kind::Task) && !t.done,
         };
         let mut things: Vec<Thing> = self.things().into_iter().filter(|t| fits(t)).collect();
@@ -755,6 +818,7 @@ fn many(card: &Card) -> String {
     let what = match card.act {
         Act::MoveLesson | Act::CancelLesson => "buổi học",
         Act::ChangeExam => "ca thi",
+        Act::RemindBefore => "mục",
         _ => "việc",
     };
     format!("{} {what}", card.targets.len())
@@ -777,6 +841,7 @@ fn title(card: &Card) -> &'static str {
             "Đổi hạn"
         }
         Act::SetDue => "Đặt mốc của bạn",
+        Act::Delete => "Xoá việc",
         Act::MarkDone => "Đánh dấu đã xong",
         Act::MarkUndone => "Bỏ dấu đã xong",
         Act::AddTask => "Thêm việc",

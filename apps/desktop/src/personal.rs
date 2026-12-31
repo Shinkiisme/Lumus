@@ -1364,6 +1364,15 @@ fn removal(id: u64) -> std::path::PathBuf {
         .join("removed-tasks")
         .join(id.to_string())
 }
+pub(super) fn set_removed(id: u64, gone: bool) -> Result<()> {
+    if gone {
+        mark_removed(id)
+    } else if removed(id)? {
+        fs::remove_file(removal(id)).map_err(|_| ERROR)
+    } else {
+        Ok(())
+    }
+}
 fn mark_removed(id: u64) -> Result<()> {
     let file = removal(id);
     fs::create_dir_all(file.parent().unwrap()).map_err(|_| ERROR)?;

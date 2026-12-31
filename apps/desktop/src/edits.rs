@@ -56,6 +56,12 @@ pub(crate) enum Edit {
         title: String,
         course: String,
         due: NaiveDateTime,
+        // Minutes before, to be reminded of it.
+        before: Option<u32>,
+    },
+    // An own task.
+    Delete {
+        key: String,
     },
     // One thing, or every deadline and exam.
     Remind {
@@ -207,6 +213,10 @@ impl Book {
             crate::agenda::set_completed(key, !was)?;
         }
         if !undo.tasks.is_empty() {
+            // A synced calendar must not bring a deleted task back, unless it was undone.
+            for id in undo.tasks.keys() {
+                personal::set_removed(*id, self.tasks.iter().all(|e| e.id() != *id))?;
+            }
             personal::save(&self.tasks)?;
         }
         if undo.prefs.is_some() {
@@ -268,14 +278,34 @@ impl Book {
                 }
                 Ok(())
             }
-            Edit::Add { title, course, due } => {
+            Edit::Add {
+                title,
+                course,
+                due,
+                before,
+            } => {
                 if title.trim().is_empty() {
                     return Err("Nhập tên việc.");
                 }
                 if *due <= self.now {
                     return Err("Hạn của việc phải ở trong tương lai.");
                 }
-                self.tasks.push(Entry::new(title, course, *due));
+                let entry = Entry::new(title, course, *due);
+                let key = format!("d:personal:{}", entry.id());
+                self.tasks.push(entry);
+                match before {
+                    Some(_) => self.one(&Edit::Remind {
+                        key: Some(key),
+                        minutes: *before,
+                    }),
+                    None => Ok(()),
+                }
+            }
+            Edit::Delete { key } => {
+                let id = personal_id(key).ok_or(GONE)?;
+                self.task(id)?;
+                self.tasks.retain(|e| e.id() != id);
+                self.marks.remove(key);
                 Ok(())
             }
             Edit::Remind {

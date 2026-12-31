@@ -217,6 +217,11 @@ pub(super) fn rank<'a>(
     }
     let item = |x: &Thing| im.get(x.id.as_str()).copied().unwrap_or_default();
     let max_item = im.values().copied().fold(0., f64::max);
+    // A task of the student's own is named, and no course: no lesson or exam is meant.
+    let errand = (world.things.iter())
+        .filter(|x| x.kind == Kind::Task)
+        .map(&item)
+        .fold(0., f64::max);
     // Already handed in or already off: another one is meant, unless this one is named.
     let past = |x: &Thing| match item(x) {
         v if v > 0.2 && v == max_item => 0.5,
@@ -268,7 +273,38 @@ pub(super) fn rank<'a>(
             let time =
                 times.iter().any(|x| x.0.contains(&i)) || days.iter().any(|x| x.0.contains(&i));
             time || re!(r"^(?:luc|vao|file|bat|dau)$").is_match(&f[i])
+                || re!(r"^(?:sang|trua|chieu|toi|dem|hom|bua)$").is_match(&f[i])
+                    && days.iter().any(|x| x.0.start == i + 1)
         };
+        // "Them viec di cho": what follows "việc" is the name, also when no word of it is known.
+        if label == "title" && at.is_empty() {
+            let named = |i: &usize| {
+                matches!(f[i - 2].as_str(), "them" | "tao" | "ghi" | "note") && f[i - 1] == "viec"
+            };
+            at.extend((2..f.len()).find(named).filter(|&i| !spare(i)))
+        }
+        // "Mua thức ăn cho Mực": the rest of the name, up to a comma, a time or another request.
+        while label == "title"
+            && let Some(&last) = at.last()
+            && let Some(next) = words.get(last + 1)
+        {
+            let i = last + 1;
+            let whom = |w: &String| super::refuse::is(w, "mình tôi tui em t nhé nha bạn");
+            let end = stops.contains(&i)
+                || !matches!(tags.labels[i], "O" | "I-title" | "B-course" | "I-course")
+                || spare(i)
+                || super::refuse::verb(next) && next != "làm"
+                || super::refuse::is(next, super::refuse::PARTICLES)
+                || super::refuse::is(
+                    next,
+                    "rồi và còn với xong hạn trước sau giùm giúp dùm hộ sáng trưa chiều tối đêm hôm ngày thứ",
+                )
+                || next == "cho" && words.get(i + 1).is_none_or(|w| whom(w) && !spare(i + 1));
+            if end {
+                break;
+            }
+            at.push(i)
+        }
         while at.len() > 1 && spare(at[at.len() - 1]) {
             at.pop();
         }
@@ -445,6 +481,7 @@ pub(super) fn rank<'a>(
                 for &x in &pool {
                     let fits = match act {
                         OpenSubmit => x.kind == Kind::Deadline,
+                        Delete => x.kind == Kind::Task,
                         SetDue | MarkDone | MarkUndone => {
                             matches!(x.kind, Kind::Deadline | Kind::Task)
                         }
@@ -456,10 +493,12 @@ pub(super) fn rank<'a>(
                     }
                     let o = open(x);
                     let mut s = base + if o { 2.5 } else { 0. };
-                    if x.done != (act == MarkUndone) && !o {
+                    if x.done != (act == MarkUndone) && !o && act != Delete {
                         s -= past(x)
                     }
-                    if matches!(act, OpenSubmit | SetDue | MarkDone | MarkUndone) {
+                    // The student's own tasks have a day and an hour to be told apart by, as lessons do.
+                    let own = x.kind == Kind::Task && matches!(act, SetDue | Delete);
+                    if matches!(act, OpenSubmit | SetDue | MarkDone | MarkUndone) && !own {
                         let mut c = card.clone();
                         s += 4.5 * (item(x) * 1.35).min(1.) + 0.6 * cfit(x);
                         if item(x) < 0.2 && !o && best < 0.12 {
@@ -492,11 +531,24 @@ pub(super) fn rank<'a>(
                         add(c, s, Some(x));
                         continue;
                     }
-                    s += cfit(x);
-                    if !o && best < 0.12 && days.is_empty() {
+                    if own {
+                        s += 4.5 * (item(x) * 1.35).min(1.) + 0.6 * cfit(x);
+                        if item(x) < 0.2 && !o {
+                            s -= 2.
+                        }
+                    } else {
+                        s += cfit(x);
+                        if best < 0.12 && errand >= 0.45 && !o {
+                            s -= 5. * errand
+                        }
+                    }
+                    if !own && !o && best < 0.12 && days.is_empty() {
                         s -= if world.open.is_some() { 4. } else { 2. }
                     }
-                    let count = seen.entry(&x.course).or_insert(0.);
+                    // Of things with the same name, the next one is likeliest.
+                    let count = seen
+                        .entry(if own { &x.name } else { &x.course })
+                        .or_insert(0.);
                     let mut rank = *count;
                     *count += 1.;
                     if act == ChangeExam {
@@ -505,7 +557,8 @@ pub(super) fn rank<'a>(
                             s += if kind_match(x) { 3. } else { -3. }
                         }
                     }
-                    let dates = if act == CancelLesson {
+                    let gone = matches!(act, CancelLesson | Delete);
+                    let dates = if gone {
                         std::slice::from_ref(&all)
                     } else {
                         &dr
@@ -514,13 +567,13 @@ pub(super) fn rank<'a>(
                         let mut b = s + d.score + fit_date(x, &d.old, pt);
                         if d.old.is_empty() && !o {
                             b -= 0.45
-                                * if best >= 0.12 {
+                                * if best >= 0.12 || own {
                                     rank
                                 } else {
                                     (x.date - today).num_days() as f64 * 0.4
                                 }
                         }
-                        if act == CancelLesson {
+                        if gone {
                             // A time that is not this lesson's own speaks for a new time.
                             for t in times.iter().filter(|t| Some(t.1) != x.start) {
                                 let within = x.end.is_some_and(|e| x.start <= Some(t.1) && t.1 < e);
@@ -581,7 +634,7 @@ pub(super) fn rank<'a>(
                 Some(Blank::Target)
             } else if let Some(blank) = c.card.change_missing() {
                 Some(blank)
-            } else if matches!(act, MarkDone | MarkUndone | SetDue | OpenSubmit)
+            } else if matches!(act, MarkDone | MarkUndone | SetDue | Delete | OpenSubmit)
                 && item(x) < 0.2
                 && best < 0.12
                 && !open(x)
@@ -651,9 +704,14 @@ fn changed(
     let mut c = Card::new(act);
     c.time = t.new.copied();
     c.date = d.new.and_then(|v| specific(v));
-    c.room = r.new.map(|r| read::room(r));
     c.lasting = lasting;
     let mut q = t.score + r.score;
+    // A task has no room, so one that is said means a lesson or an exam.
+    if act != Act::SetDue {
+        c.room = r.new.map(|r| read::room(r))
+    } else if r.new.is_some() || !r.old.is_empty() {
+        q -= 4.
+    }
     for &&v in &t.old {
         q += if Some(v) == x.start { 1.2 } else { -1.5 }
     }

@@ -352,7 +352,7 @@ impl App {
             None => {
                 let id = match view.edits.first()? {
                     Edit::LessonOff { id, .. } => format!("l:{id}"),
-                    Edit::Done { key, .. } => key.clone(),
+                    Edit::Done { key, .. } | Edit::Delete { key } => key.clone(),
                     Edit::Remind { key: Some(key), .. } => key.clone(),
                     _ => return None,
                 };

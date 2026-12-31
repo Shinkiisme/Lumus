@@ -34,7 +34,18 @@ pub(super) fn tokens(text: &str) -> (Vec<String>, Vec<usize>) {
         {
             i += 1
         }
-        let raw: String = chars[start..i].iter().collect();
+        let mut raw: String = chars[start..i].iter().collect();
+        // "B2-305", "TV-102": the building and the number are one room. "T2-15" is a Monday.
+        if chars.get(i) == Some(&'-') && re!(r"^(?:[a-su-z]\d?|[a-z]{2,3}\d?)$").is_match(&raw) {
+            let end = (i + 1..chars.len())
+                .find(|&k| !word(chars[k]))
+                .unwrap_or(chars.len());
+            let number: String = chars[i + 1..end].iter().collect();
+            if re!(r"^\d{2,4}[a-e]?$").is_match(&number) {
+                raw = format!("{raw}-{number}");
+                i = end
+            }
+        }
         if let Some(m) = re!(r"^(\d{1,3})(p|ph|phut|phút|t|tieng|tiếng|r)$").captures(&raw) {
             let unit = match &m[2] {
                 "r" => "rưỡi",
@@ -104,10 +115,11 @@ fn spell(words: &mut Vec<String>, stops: &mut [usize]) {
             ("ca", "k"),
             ("đê", "d"),
             ("y", "i"),
+            ("pê", "p"),
         ];
         let name =
             (named.iter().find(|x| x.0 == words[i])).map_or(words[i].clone(), |x| x.1.to_owned());
-        let letter = matches!(name.as_bytes(), [b'a'..=b'k']);
+        let letter = matches!(name.as_bytes(), [b'a'..=b'k' | b'p']);
         let mut code = String::new();
         let mut j = i + 1;
         while letter && let Some(w) = words.get(j) {
@@ -142,7 +154,7 @@ fn spell(words: &mut Vec<String>, stops: &mut [usize]) {
     }
 }
 
-pub(super) const ROOM: &str = r"\b(?:(?:hoi truong|giang duong|phong may|phong thi nghiem|ptn)(?: (?:[a-z]\b|\d{1,3}))?|san [a-e]\b|(?:gd|nv|cs|[a-k])\.? ?\d{1,3}[a-z]?(?:\.\d+)?|online|truc tuyen|zoom|meet|teams)\b";
+pub(super) const ROOM: &str = r"\b(?:(?:hoi truong|giang duong|phong may|phong thi nghiem|ptn)(?: (?:[a-z]\b|\d{1,3}))?|san [a-e]\b|(?:[a-su-z]|[a-z]{2,3})\d?-\d{2,4}[a-e]?|[a-z]{2,3}\d{3}[a-e]?|[l-z]\d{3}[a-e]?|(?:gd|nv|cs|[a-k])\.? ?\d{1,3}[a-z]?(?:\.\d+)?|online|truc tuyen|zoom|meet|teams)\b";
 // "e204" is written "E204", and "hoi truong c" "Hội trường C".
 pub(super) fn room(said: &str) -> String {
     let words: Vec<_> = flat(said).split(' ').map(str::to_owned).collect();

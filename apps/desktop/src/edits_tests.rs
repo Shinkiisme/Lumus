@@ -83,6 +83,7 @@ fn card(act: Act, target: &str) -> Card {
         time: None,
         until: None,
         room: None,
+        shift: None,
         lasting: false,
         text: None,
         course: None,
@@ -131,6 +132,7 @@ fn every_edit_is_undone_exactly() {
             title: "In bài".into(),
             course: String::new(),
             due: at("2027-01-08 09:00"),
+            before: Some(60),
         },
         Edit::Remind {
             key: Some(lesson),
@@ -537,4 +539,69 @@ fn a_sentence_becomes_a_card_a_short_reply_changes_it_and_yes_saves_it() {
         );
         talk.close();
     }
+}
+
+#[test]
+fn a_task_is_deleted_in_words_and_undo_brings_it_back() {
+    let mut b = book();
+    let before = b.clone();
+    let own = id(&b, Kind::Task);
+    b.apply(&[Edit::Remind {
+        key: Some(own.clone()),
+        minutes: Some(60),
+    }])
+    .unwrap();
+    let reminded = b.clone();
+    let view = b.preview(&card(Act::Delete, &own), &[]).unwrap();
+    assert_eq!((view.title, view.about.as_str()), ("Xoá việc", "Mua sách"));
+    let undo = b.apply(&view.edits).unwrap();
+    assert!(b.tasks.is_empty() && b.marks.is_empty());
+    assert!(b.apply(&view.edits).is_err());
+    b.undo(&undo);
+    assert_eq!(b.since(&reminded), Undo::default());
+    // Course work is not the student's to delete.
+    let work = id(&before, Kind::Deadline);
+    assert!(b.apply(&[Edit::Delete { key: work }]).is_err());
+}
+
+#[test]
+fn one_card_moves_reminds_and_adds() {
+    let mut b = book();
+    let (own, work) = (id(&b, Kind::Task), id(&b, Kind::Deadline));
+    let times = |b: &Book| -> Vec<_> {
+        let of = |id: &String| b.form(id).map(|f| (f.day.unwrap(), f.start.unwrap()));
+        [&own, &work].into_iter().filter_map(of).collect()
+    };
+    let mut c = card(Act::SetDue, &own);
+    c.targets.push(work.clone());
+    c.shift = Some(-13 * 60);
+    let view = b.preview(&c, &[]).unwrap();
+    b.apply(&view.edits).unwrap();
+    // Each from its own time, over midnight too.
+    let want = [
+        (day("2027-01-08"), hour(23, 0)),
+        (day("2027-01-10"), hour(10, 59)),
+    ];
+    assert_eq!(times(&b), want);
+
+    let mut c = card(Act::RemindBefore, &own);
+    c.targets.push(work.clone());
+    c.minutes = Some(60);
+    let view = b.preview(&c, &[]).unwrap();
+    assert_eq!((view.about.as_str(), view.changes.len()), ("2 mục", 3));
+    b.apply(&view.edits).unwrap();
+    assert_eq!(b.form(&work).unwrap().before, Some(60));
+
+    let mut c = card(Act::AddTask, "");
+    c.targets.clear();
+    c.text = Some("họp nhóm".into());
+    (c.date, c.time, c.minutes) = (Some(day("2027-01-08")), Some(hour(20, 0)), Some(30));
+    let view = b.preview(&c, &[]).unwrap();
+    b.apply(&view.edits).unwrap();
+    let new = b
+        .things()
+        .into_iter()
+        .find(|t| t.name == "Họp nhóm")
+        .unwrap();
+    assert_eq!(b.form(&new.id).unwrap().before, Some(30));
 }
