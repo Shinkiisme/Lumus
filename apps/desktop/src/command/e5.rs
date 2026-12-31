@@ -34,3 +34,21 @@ fn with_reader<T>(f: impl FnOnce(&mut Reader) -> ReadResult<T>) -> ReadResult<T>
     }
     f(slot.as_mut().ok_or(ReadError::Unavailable)?)
 }
+
+#[test]
+fn room_spans() {
+    let text = "đổi pho\u{300}ng mạng qua B1-305";
+    let span = spans(text);
+    assert_eq!(
+        &text[span[span.len() - 3].start..span.last().unwrap().end],
+        "B1-305"
+    );
+    assert_eq!(source_field(text, 0..text.len()).unwrap(), text);
+}
+type Beam = Vec<(f64, String)>;
+#[path = "e5/decode.rs"]
+mod decode;
+#[path = "e5/input.rs"]
+mod input;
+#[cfg(test)]
+use input::{source_field, spans};

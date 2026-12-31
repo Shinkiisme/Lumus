@@ -1,0 +1,984 @@
+[
+  {
+    "text": "đổi phòng mạng mai qua B1-305",
+    "ids": [
+      0,
+      1311,
+      972,
+      1872,
+      216,
+      661,
+      352,
+      217,
+      20,
+      3984,
+      2
+    ],
+    "marks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "starts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      9
+    ],
+    "beams": [
+      [
+        [
+          -0.009987790197982349,
+          "set lesson | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -7.204402461766648,
+          "set lesson onward | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -7.314927537054672,
+          "set lesson | course: mạng | when: mai | room: B1- | room: 305"
+        ],
+        [
+          -7.3559302874514,
+          "set lesson | course: mạng | when: mai | room: B1 | room: -305"
+        ],
+        [
+          -7.372663830292794,
+          "set lesson all | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -7.506789166540756,
+          "set lesson | when: mai | room: B1-305"
+        ],
+        [
+          -7.532551437001089,
+          "set lesson | course: mạng ; set lesson | when: mai | room: B1-305"
+        ],
+        [
+          -7.961295086950912,
+          "set lesson | course: mạng | room: B1-305"
+        ],
+        [
+          -8.266174061342525,
+          "set lesson it | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.051461178869857,
+          "set | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.226127583593978,
+          "set lesson | course: phòng | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.27422042569603,
+          "set lesson | label: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.343532521338119,
+          "set lesson | when: đổi | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.408454854101791,
+          "set lesson | course: mạng | part: mai | room: B1-305"
+        ],
+        [
+          -9.42573891720292,
+          "set lesson | course: mạng | when: mai ; set lesson it | room: B1-305"
+        ],
+        [
+          -9.50011153897728,
+          "set lesson | when: mạng | when: mai | room: B1-305"
+        ]
+      ],
+      [
+        [
+          -0.01343002213442901,
+          "set lesson | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -5.681428957928887,
+          "set lesson onward | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -7.131507777108794,
+          "set lesson | course: mạng | when: mai | room: B1 | room: -305"
+        ],
+        [
+          -7.141678475565726,
+          "set lesson all | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -7.515802647620987,
+          "set lesson | course: mạng ; set lesson | when: mai | room: B1-305"
+        ],
+        [
+          -7.790965937509185,
+          "set lesson | when: mai | room: B1-305"
+        ],
+        [
+          -8.058277246187657,
+          "set lesson it | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -8.274103545083648,
+          "set lesson | label: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -8.317463301553374,
+          "set lesson | course: mạng | when: mai | room: B1- | room: 305"
+        ],
+        [
+          -8.415419958963042,
+          "set lesson | course: mạng | room: B1-305"
+        ],
+        [
+          -8.554783247842437,
+          "set lesson | when: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -8.737775229348784,
+          "set | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -8.911209486856109,
+          "set lesson | course: phòng | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.046228789224273,
+          "set lesson | when: đổi | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.04876371601523,
+          "set lesson ; set lesson | course: mạng | when: mai | room: B1-305"
+        ],
+        [
+          -9.055709265603667,
+          "set lesson | room: mạng | when: mai | room: B1-305"
+        ]
+      ]
+    ]
+  },
+  {
+    "text": "xoá việc đi chợ",
+    "ids": [
+      0,
+      1454,
+      305,
+      651,
+      613,
+      3435,
+      2
+    ],
+    "marks": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "starts": [
+      1,
+      3,
+      4,
+      5
+    ],
+    "beams": [
+      [
+        [
+          -0.024049484727697745,
+          "delete task | item: đi chợ"
+        ],
+        [
+          -5.339774811265784,
+          "delete task | item: việc | item: đi chợ"
+        ],
+        [
+          -5.89982100724967,
+          "delete task | item: đi | item: chợ"
+        ],
+        [
+          -5.957277977464514,
+          "delete task | item: đi"
+        ],
+        [
+          -6.591110432145911,
+          "delete task | n: việc | item: đi chợ"
+        ],
+        [
+          -7.0702501329689085,
+          "delete task finished | item: đi chợ"
+        ],
+        [
+          -7.631797915299217,
+          "delete task all | item: đi chợ"
+        ],
+        [
+          -8.069923779445475,
+          "delete task ; delete task | item: đi chợ"
+        ],
+        [
+          -8.40749808549674,
+          "delete task | item: xoá | item: đi chợ"
+        ],
+        [
+          -8.63180228471549,
+          "delete task | item: đi | old: chợ"
+        ],
+        [
+          -8.810870850084143,
+          "delete task | item: đi | when: chợ"
+        ],
+        [
+          -8.891607277812113,
+          "delete task nohour | item: đi chợ"
+        ],
+        [
+          -8.974730217454749,
+          "delete task | title: việc | item: đi chợ"
+        ],
+        [
+          -9.010305854404223,
+          "delete task | item: đi ; delete task | item: chợ"
+        ],
+        [
+          -9.24496718644889,
+          "delete task | when: việc | item: đi chợ"
+        ],
+        [
+          -9.360697808825194,
+          "delete task it ; delete task | item: đi chợ"
+        ]
+      ],
+      [
+        [
+          -0.03892590032933185,
+          "delete task | item: đi chợ"
+        ],
+        [
+          -4.700345291961412,
+          "delete task | item: việc | item: đi chợ"
+        ],
+        [
+          -5.511668457854967,
+          "delete task | n: việc | item: đi chợ"
+        ],
+        [
+          -6.19399811254857,
+          "delete task | item: đi"
+        ],
+        [
+          -6.217919125426988,
+          "delete task | item: đi | item: chợ"
+        ],
+        [
+          -7.634783704388383,
+          "delete task all | item: đi chợ"
+        ],
+        [
+          -8.02784706579564,
+          "delete task | item: đi | old: chợ"
+        ],
+        [
+          -8.09947849737523,
+          "delete task | item: đi | when: chợ"
+        ],
+        [
+          -8.12922041534489,
+          "delete task finished | item: đi chợ"
+        ],
+        [
+          -8.173314347137193,
+          "delete task | item: xoá | item: đi chợ"
+        ],
+        [
+          -8.344413146250801,
+          "delete task ; delete task | item: đi chợ"
+        ],
+        [
+          -8.369264855254869,
+          "delete task | title: việc | item: đi chợ"
+        ],
+        [
+          -8.472136750091295,
+          "delete task | when: việc | item: đi chợ"
+        ],
+        [
+          -8.592057678486299,
+          "delete task nohour | item: đi chợ"
+        ],
+        [
+          -8.902951670558195,
+          "delete task it ; delete task | item: đi chợ"
+        ],
+        [
+          -8.981843247283678,
+          "delete task | title: xoá | item: đi chợ"
+        ]
+      ]
+    ]
+  },
+  {
+    "text": "mai mua sách rồi nhắc trước 30 phút",
+    "ids": [
+      0,
+      216,
+      1077,
+      1363,
+      977,
+      3428,
+      884,
+      245,
+      2522,
+      2
+    ],
+    "marks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "starts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "beams": [
+      [
+        [
+          -0.9708135682009811,
+          "remind task | item: mua sách | before: 30 phút"
+        ],
+        [
+          -1.7303598481082076,
+          "remind task | day: mai | item: mua sách | before: 30 phút"
+        ],
+        [
+          -2.9185156645147683,
+          "done task | item: mua sách ; remind it | before: 30 phút"
+        ],
+        [
+          -3.333815080103147,
+          "done task | item: mua sách ; remind task it | before: 30 phút"
+        ],
+        [
+          -3.4144790726565475,
+          "remind | item: mua sách | before: 30 phút"
+        ],
+        [
+          -4.124008637842405,
+          "done task | day: mai | item: mua sách ; remind it | before: 30 phút"
+        ],
+        [
+          -4.174025352563774,
+          "remind | day: mai | item: mua sách | before: 30 phút"
+        ],
+        [
+          -4.328794873770391,
+          "remind task it | item: mua sách | before: 30 phút"
+        ],
+        [
+          -4.468165214624321,
+          "remind task | item: mua | before: 30 phút"
+        ],
+        [
+          -4.5393080534307835,
+          "done task | day: mai | item: mua sách ; remind task it | before: 30 phút"
+        ],
+        [
+          -4.695198352899467,
+          "remind task | when: mai | item: mua sách | before: 30 phút"
+        ],
+        [
+          -5.088341153677618,
+          "remind task it | day: mai | item: mua sách | before: 30 phút"
+        ],
+        [
+          -5.2277114945315475,
+          "remind task | day: mai | item: mua | before: 30 phút"
+        ],
+        [
+          -5.556738670434868,
+          "remind task | item: mua | item: sách | before: 30 phút"
+        ],
+        [
+          -6.145047481622612,
+          "remind deadline | item: mua sách | before: 30 phút"
+        ],
+        [
+          -6.316284950342094,
+          "remind task | day: mai | item: mua | item: sách | before: 30 phút"
+        ]
+      ],
+      [
+        [
+          -0.7908383270815982,
+          "remind task | item: mua sách | before: 30 phút"
+        ],
+        [
+          -2.963323678644098,
+          "remind task | item: mua | before: 30 phút"
+        ],
+        [
+          -3.2767978718594684,
+          "remind task it | item: mua sách | before: 30 phút"
+        ],
+        [
+          -3.6288707503044106,
+          "done task | item: mua sách ; remind task it | before: 30 phút"
+        ],
+        [
+          -3.645844545038141,
+          "remind task | before: 30 phút"
+        ],
+        [
+          -4.11652054869766,
+          "done task | item: mua sách ; remind it | before: 30 phút"
+        ],
+        [
+          -4.3550949951724185,
+          "remind task | item: mua | item: sách | before: 30 phút"
+        ],
+        [
+          -4.635449494989313,
+          "remind task | day: mai | item: mua sách | before: 30 phút"
+        ],
+        [
+          -5.0376158615664615,
+          "remind task | item: sách | before: 30 phút"
+        ],
+        [
+          -5.103668775232233,
+          "remind | item: mua sách | before: 30 phút"
+        ],
+        [
+          -5.449283223421968,
+          "remind task it | item: mua | before: 30 phút"
+        ],
+        [
+          -5.801356101866911,
+          "done task | item: mua ; remind task it | before: 30 phút"
+        ],
+        [
+          -5.8651657959536685,
+          "remind task | when: mai | item: mua sách | before: 30 phút"
+        ],
+        [
+          -6.131804089816011,
+          "remind task it | before: 30 phút"
+        ],
+        [
+          -6.28900590026016,
+          "done task | item: mua ; remind it | before: 30 phút"
+        ],
+        [
+          -6.318454528685758,
+          "done task | item: mua sách ; remind exam it | before: 30 phút"
+        ]
+      ]
+    ]
+  },
+  {
+    "text": "mai nghỉ toán rồi đổi phòng sinh sang A3",
+    "ids": [
+      0,
+      216,
+      2647,
+      1758,
+      977,
+      1311,
+      972,
+      755,
+      953,
+      10,
+      200,
+      2
+    ],
+    "marks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "starts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "beams": [
+      [
+        [
+          -1.6369130907029494,
+          "off lesson | when: mai | course: toán ; show lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -1.9417556708978232,
+          "off lesson | when: mai | course: toán ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -2.196236401555,
+          "off lesson | when: mai | course: toán ; count lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -2.247591763493477,
+          "off lesson | when: mai | course: toán ; done lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -3.1922085580796584,
+          "off lesson | when: mai | course: toán ; open-calendar lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -3.681752770897804,
+          "off lesson | when: mai | course: toán ; show lesson ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -3.685638412392933,
+          "set lesson | when: mai | course: toán | course: sinh | room: A3"
+        ],
+        [
+          -3.822917014119087,
+          "off lesson | when: mai | course: toán ; show it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.0089304742783884,
+          "off lesson | when: mai | course: toán ; off lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.2410760817498545,
+          "off lesson | when: mai | course: toán ; count lesson ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.292431443688331,
+          "off lesson | when: mai | course: toán ; done lesson ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.3822403249711375,
+          "off lesson | when: mai | course: toán ; count it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.433595686909614,
+          "off lesson | when: mai | course: toán ; done it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.603907376286445,
+          "off lesson | when: mai | course: toán ; free lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.769457608220039,
+          "off lesson | course: toán ; show lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.835929184910713,
+          "off lesson | when: mai | course: toán ; open-today lesson it ; set lesson | course: sinh | room: A3"
+        ]
+      ],
+      [
+        [
+          -0.9186420211110331,
+          "off lesson | when: mai | course: toán ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -1.1120443954578256,
+          "off lesson | when: mai | course: toán ; open-calendar lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -2.8706357715588524,
+          "set lesson | when: mai | course: toán | course: sinh | room: A3"
+        ],
+        [
+          -3.177592815410218,
+          "off lesson | when: mai | course: toán ; off lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -4.854145027092478,
+          "off lesson | when: mai | course: toán ; set lesson | room: A3"
+        ],
+        [
+          -4.980000556956849,
+          "off lesson | when: mai | course: toán ; count lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -5.007898868571839,
+          "off lesson | when: mai | course: toán ; cannot lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -5.03322559739264,
+          "off lesson | when: mai | course: toán ; on lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -5.047547401439271,
+          "off lesson | when: mai | course: toán ; open-calendar lesson it ; set lesson | room: A3"
+        ],
+        [
+          -5.349061550151429,
+          "off lesson | when: mai | course: toán ; show lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -5.506304801951966,
+          "off lesson | when: mai | course: toán ; done lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -5.619892097404978,
+          "off lesson | course: toán ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -5.813294471751771,
+          "off lesson | course: toán ; open-calendar lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -5.8771267547717905,
+          "off lesson | when: mai | course: toán ; theme-dark lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -6.077718318950257,
+          "off lesson | when: mai | course: toán ; open-settings lesson it ; set lesson | course: sinh | room: A3"
+        ],
+        [
+          -6.084362252010784,
+          "off lesson | when: mai | course: toán ; set lesson it | course: sinh | room: A3"
+        ]
+      ]
+    ]
+  },
+  {
+    "text": "mở cài đặt",
+    "ids": [
+      0,
+      1837,
+      3934,
+      1602,
+      2
+    ],
+    "marks": [
+      0,
+      0,
+      0
+    ],
+    "starts": [
+      1,
+      2,
+      3
+    ],
+    "beams": [
+      [
+        [
+          -0.08688320135070171,
+          "open-settings"
+        ],
+        [
+          -2.5373191452522406,
+          "open-settings it"
+        ],
+        [
+          -7.8949481389422544,
+          "open-settings task"
+        ],
+        [
+          -8.653738631953729,
+          "theme-light"
+        ],
+        [
+          -8.669100900442118,
+          "open-settings late"
+        ],
+        [
+          -8.794597275725891,
+          "open-settings ; open-settings"
+        ],
+        [
+          -8.840155257930292,
+          "open-settings | item: cài"
+        ],
+        [
+          -9.101173476184613,
+          "open-settings finished"
+        ],
+        [
+          -9.305523528804315,
+          "open-settings | course: cài"
+        ],
+        [
+          -9.336035384883417,
+          "open-settings | course: mở"
+        ],
+        [
+          -9.37284912084533,
+          "open-settings | item: mở"
+        ],
+        [
+          -9.39034236883117,
+          "open-news"
+        ],
+        [
+          -9.525560035457147,
+          "open-settings | course: đặt"
+        ],
+        [
+          -9.728698386897577,
+          "open-settings | before: đặt"
+        ],
+        [
+          -9.762858047236932,
+          "open-settings | day: cài"
+        ],
+        [
+          -9.914628638972772,
+          "open-settings | item: đặt"
+        ]
+      ],
+      [
+        [
+          -0.24152985939406335,
+          "open-settings"
+        ],
+        [
+          -1.5791775358619589,
+          "open-settings it"
+        ],
+        [
+          -7.120188630908956,
+          "open-settings task"
+        ],
+        [
+          -7.821979917377462,
+          "open-settings | item: cài"
+        ],
+        [
+          -7.971635125194439,
+          "open-settings late"
+        ],
+        [
+          -8.445119298786153,
+          "theme-light"
+        ],
+        [
+          -8.457836307376851,
+          "open-settings task it"
+        ],
+        [
+          -8.574941076129903,
+          "open-settings | course: cài"
+        ],
+        [
+          -8.609780229419698,
+          "open-settings | before: đặt"
+        ],
+        [
+          -8.932481206745138,
+          "open-settings | day: cài"
+        ],
+        [
+          -8.961512483448018,
+          "open-settings | course: đặt"
+        ],
+        [
+          -9.067385114521016,
+          "open-settings | doc: cài"
+        ],
+        [
+          -9.13773099312209,
+          "open-settings | item: mở"
+        ],
+        [
+          -9.159627593845357,
+          "open-settings it | item: cài"
+        ],
+        [
+          -9.161756433338155,
+          "open-settings | day: đặt"
+        ],
+        [
+          -9.209632791370382,
+          "open-settings | time: đặt"
+        ]
+      ]
+    ]
+  },
+  {
+    "text": "đừng xoá bài này",
+    "ids": [
+      0,
+      2743,
+      1454,
+      305,
+      1205,
+      499,
+      2
+    ],
+    "marks": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "starts": [
+      1,
+      2,
+      4,
+      5
+    ],
+    "beams": [
+      [
+        [
+          -0.45738685165804327,
+          "none"
+        ],
+        [
+          -1.2488421205179066,
+          "none | item: bài"
+        ],
+        [
+          -4.041630149234948,
+          "none | old: bài"
+        ],
+        [
+          -4.5890096429483265,
+          "none | when: bài"
+        ],
+        [
+          -5.081047892917809,
+          "none | course: bài"
+        ],
+        [
+          -5.341688037265953,
+          "none | shift: bài"
+        ],
+        [
+          -6.1631182435647816,
+          "none | doc: bài"
+        ],
+        [
+          -6.33464610611361,
+          "none | day: bài"
+        ],
+        [
+          -6.34306085144442,
+          "none | room: bài"
+        ],
+        [
+          -6.494713664402184,
+          "none | item: bài này"
+        ],
+        [
+          -6.517378688205895,
+          "none | course: này"
+        ],
+        [
+          -6.79368341003817,
+          "none | when: này"
+        ],
+        [
+          -7.308833957065758,
+          "none | item: bài | course: này"
+        ],
+        [
+          -7.341313720096764,
+          "none | shift: này"
+        ],
+        [
+          -7.5851386788980335,
+          "none | item: bài | when: này"
+        ],
+        [
+          -7.745219111789879,
+          "none | item: này"
+        ]
+      ],
+      [
+        [
+          -0.15567983128191543,
+          "none"
+        ],
+        [
+          -2.2666531894362123,
+          "none | item: bài"
+        ],
+        [
+          -4.53566754795672,
+          "none | old: bài"
+        ],
+        [
+          -5.829077372328058,
+          "none | when: bài"
+        ],
+        [
+          -5.8441754672682436,
+          "none | course: bài"
+        ],
+        [
+          -6.7334433887159975,
+          "none | course: này"
+        ],
+        [
+          -6.904260763899103,
+          "none | shift: bài"
+        ],
+        [
+          -7.07170267822282,
+          "none it"
+        ],
+        [
+          -7.327740320936456,
+          "none | room: bài"
+        ],
+        [
+          -7.340318808332697,
+          "none | when: này"
+        ],
+        [
+          -7.396907934919611,
+          "none | old: này"
+        ],
+        [
+          -7.441080221906915,
+          "none | doc: bài"
+        ],
+        [
+          -7.596394667402521,
+          "none | shift: này"
+        ],
+        [
+          -7.786533961073175,
+          "none | item: bài này"
+        ],
+        [
+          -7.84793151356341,
+          "none | item: này"
+        ],
+        [
+          -7.878454813734308,
+          "none | room: này"
+        ]
+      ]
+    ]
+  }
+]

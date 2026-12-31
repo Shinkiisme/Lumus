@@ -138,6 +138,8 @@ macro_rules! re {
 mod follow;
 #[path = "command/e5.rs"]
 mod e5;
+#[path = "command/plan.rs"]
+mod plan;
 #[path = "command/matching.rs"]
 mod matching;
 #[path = "command/model.rs"]
