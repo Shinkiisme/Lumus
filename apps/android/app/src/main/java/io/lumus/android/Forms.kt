@@ -495,7 +495,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Group(Modifier.padding(top = 12.dp)) {
                 Switched("Lessons", "Thay đổi lịch", heading = true)
                 if (has("Lessons")) {
-                    Switched("LessonsAuto", "Tự áp dụng lịch học và lịch thi rõ ràng")
+                    Switched("LessonsAuto", "Tự áp dụng khi diễn đàn môn báo rõ")
                     Switched("Moves", "Đề xuất dời hạn từ tin trường")
                 }
             }

@@ -11,6 +11,17 @@ pub struct ChangeInfo {
     pub applied: bool,
     pub missing_time: bool,
     pub due: String,
+    /// The school notice this change shares with others, answered together; empty for one alone.
+    #[uniffi(default = "")]
+    pub notice: String,
+    /// What the whole card says, and one line for each day or lesson of it.
+    #[uniffi(default = "")]
+    pub title: String,
+    #[uniffi(default = [])]
+    pub lines: Vec<String>,
+    /// The notice gives no detail, so it can only be opened.
+    #[uniffi(default = false)]
+    pub only_read: bool,
 }
 
 #[derive(Clone, Copy, uniffi::Enum)]
@@ -72,7 +83,7 @@ fn update(
 ) -> Result<Vec<ChangeInfo>> {
     let _guard = lock()?;
     let prefs = crate::alerts::Preferences::load()?;
-    let classes = portal::strict_load()?.classes;
+    let portal::Data { classes, exams, .. } = portal::strict_load()?;
     let mut entries = personal::load()?;
     let now = Local::now().naive_local();
     let old = strict_load()?;
@@ -82,7 +93,22 @@ fn update(
     };
     next.changes.retain(|a| a.last(&classes) >= now.date());
     if let Some((id, action, due)) = action {
-        let a = next.changes.iter_mut().find(|a| a.id == id).ok_or(STALE)?;
+        let at = next.changes.iter().position(|a| a.id == id).ok_or(STALE)?;
+        let notice = school_news::notice(&next.changes[at]).to_owned();
+        let a = &mut next.changes[at];
+        if !notice.is_empty() {
+            let (from, to) = match action {
+                ChangeAction::Accept => (State::Pending, Some(State::Applied)),
+                ChangeAction::Dismiss => (State::Pending, Some(State::Dismissed)),
+                ChangeAction::Undo => (State::Applied, Some(State::Dismissed)),
+                ChangeAction::Acknowledge => (State::Applied, None),
+            };
+            if a.state != from {
+                return Err(STALE);
+            }
+            school_news::answer(&mut next.changes, &classes, &notice, from, to)?;
+            return finish(next, &old, &mut entries);
+        }
         match (action, a.state) {
             (ChangeAction::Accept, State::Pending) => {
                 if a.kind == Kind::Due && a.missing_time() {
@@ -127,7 +153,13 @@ fn update(
             &prefs,
             notices,
             &news::mobile::change_posts(),
-            &classes,
+            &school_news::Student {
+                classes: &classes,
+                exams: &exams,
+                studies: &crate::Studies::saved(),
+                year: news::mobile::year().or_else(news::saved_intake),
+                today: now.date(),
+            },
             entries.iter().filter_map(personal::mobile::linked),
             now,
             &mut Default::default(),
@@ -137,15 +169,23 @@ fn update(
         retain_new(&next.changes, &mut fresh);
         next.changes.extend(fresh);
     }
+    finish(next, &old, &mut entries)
+}
+
+fn finish(
+    next: Update,
+    old: &[Adjust],
+    entries: &mut Vec<personal::Entry>,
+) -> Result<Vec<ChangeInfo>> {
     if next.changes != old {
         fs::create_dir_all(platform::data_dir()).map_err(|_| ERROR)?;
         if !next.moves.is_empty() {
             write(&journal(), &next)?;
         }
-        next.finish(&mut entries)?;
+        next.finish(entries)?;
         exams::mobile::forget();
     }
-    Ok(next
+    let shown: Vec<&Adjust> = next
         .changes
         .iter()
         .filter(|a| {
@@ -165,18 +205,29 @@ fn update(
                             }
                     })
         })
-        .map(|a| ChangeInfo {
-            id: a.id.clone(),
-            summary: format!("{}\n{}", a.name, a.summary()),
-            quote: a.quote.clone(),
-            link: a.link.clone(),
-            applied: a.state == State::Applied,
-            missing_time: a.missing_time(),
-            due: if a.kind == Kind::Due {
-                a.due()
-            } else {
-                String::new()
-            },
+        .collect();
+    Ok(shown
+        .iter()
+        .map(|a| {
+            let whole: Vec<&Adjust> = shown.iter().copied().filter(|b| a.same_card(b)).collect();
+            let (title, lines) = school_news::card(&whole);
+            ChangeInfo {
+                id: a.id.clone(),
+                summary: format!("{}\n{}", a.name, a.summary()),
+                quote: a.quote.clone(),
+                link: a.link.clone(),
+                applied: a.state == State::Applied,
+                missing_time: a.missing_time(),
+                due: if a.kind == Kind::Due {
+                    a.due()
+                } else {
+                    String::new()
+                },
+                notice: school_news::notice(a).to_owned(),
+                title,
+                lines,
+                only_read: a.kind == Kind::Look,
+            }
         })
         .collect())
 }

@@ -531,7 +531,7 @@ impl App {
                             .push(option_with(
                                 sub,
                                 LessonsAuto,
-                                "Tự cập nhật lịch học khi thông báo rõ ràng",
+                                "Tự cập nhật lịch học khi diễn đàn môn báo rõ",
                             ))
                             .push(option_with(sub, Moves, "Đề xuất dời hạn từ tin trường"))
                             .push(option_with(

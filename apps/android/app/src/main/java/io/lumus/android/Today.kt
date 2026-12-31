@@ -120,7 +120,7 @@ fun TodayTab(
         }.toMap()
     }
     val onScreen = (blocks + tomorrowBlocks + listOfNotNull(next)).mapNotNull { it.lesson?.completionKey()?.let(attached::get) }
-    val waiting = ui.changes - onScreen.toSet()
+    val waiting = changeCards(ui.changes - onScreen.toSet())
 
     val finished = all.filter { it.status == DeadlineStatus.SUBMITTED }
     val ended = week.filter { it.completionKey() in ui.completed }
@@ -271,7 +271,11 @@ fun TodayTab(
                     SectionLine("Cần bạn xác nhận")
                     Spacer(Modifier.height(6.dp))
                     for (change in if (showChanges) waiting else waiting.take(1)) {
-                        ChangeBlock(change, today, palette, campusShown, ui.applying, model) { openChange = change.id }
+                        val names = ui.changes.filter { it.notice == change.notice }.map { it.summary.substringBefore('\n') }.distinct()
+                        // A notice about several courses has no colour of its own.
+                        val several = change.onlyRead || change.notice.isNotEmpty() && names.size > 1
+                        val course = if (several) null else subjectIndex(palette, change.summary.substringBefore('\n'))
+                        ChangeBlock(change, today, course, campusShown, ui.applying, model) { openChange = change.id }
                         Spacer(Modifier.height(6.dp))
                     }
                     if (waiting.size > 1) TextButton({ showChanges = !showChanges }, Modifier.padding(start = 10.dp)) {
@@ -444,10 +448,10 @@ private fun eventAction(event: GoogleEvent, model: LumusModel): (() -> Unit)? {
 /** A change waiting for the student, on a block of its course; pressing it shows the original words. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ChangeBlock(change: ChangeInfo, today: LocalDate, palette: Map<String, Int>, twoCampuses: Boolean, applying: Boolean, model: LumusModel, open: () -> Unit) {
-    val (title, line) = changeCard(change.summary, today, twoCampuses)
+private fun ChangeBlock(change: ChangeInfo, today: LocalDate, course: Int?, twoCampuses: Boolean, applying: Boolean, model: LumusModel, open: () -> Unit) {
+    val (title, line) = if (change.isNotice) change.title to cardLines(change.lines) else changeCard(change.summary, today, twoCampuses)
     CourseBlock(
-        subjectIndex(palette, change.summary.substringBefore('\n')), BlockKind.Normal, 16.dp, Hatch(0.62f, 0.9f),
+        course, BlockKind.Normal, 16.dp, Hatch(0.62f, 0.9f),
         Modifier.padding(horizontal = Edge).fillMaxWidth(), open,
     ) {
         Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 12.dp)) {
@@ -458,8 +462,12 @@ private fun ChangeBlock(change: ChangeInfo, today: LocalDate, palette: Map<Strin
             if (needsHour) HourField(change, hour) { hour = it }
             else if (change.missingTime && !change.applied) Text("Thiếu giờ cụ thể, xem bài gốc", style = MaterialTheme.typography.bodySmall)
             val ink = LocalContentColor.current
+            val context = LocalContext.current
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (change.applied) {
+                if (change.onlyRead) {
+                    Pill("Mở thông báo", { openLink(context, change.link) }, primary = true, height = 40.dp)
+                    Pill("Đã xem", { model.syncChanges(change, ChangeAction.DISMISS) }, height = 40.dp, bare = ink, enabled = !applying)
+                } else if (change.applied) {
                     Pill("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, primary = true, height = 40.dp, enabled = !applying)
                     Pill("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, height = 40.dp, bare = ink, enabled = !applying)
                 } else {
@@ -474,10 +482,11 @@ private fun ChangeBlock(change: ChangeInfo, today: LocalDate, palette: Map<Strin
 /** The original sentence behind a change, its source and its choices. */
 @Composable
 private fun ChangeSheet(change: ChangeInfo, applying: Boolean, model: LumusModel, dismiss: () -> Unit) {
-    ChoiceSheet(change.summary.substringBefore('\n'), dismiss) {
+    ChoiceSheet(if (change.isNotice) change.title else change.summary.substringBefore('\n'), dismiss) {
         item("change") {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(scheduleText(change.summary.substringAfter('\n'), true), fontWeight = FontWeight.SemiBold)
+                if (change.isNotice) for (line in change.lines) Text(line)
+                else Text(scheduleText(change.summary.substringAfter('\n'), true), fontWeight = FontWeight.SemiBold)
                 if (change.quote.isNotBlank()) Muted(change.quote)
                 ChangeButtons(change, applying, model)
             }
@@ -498,7 +507,7 @@ internal fun LessonEntry(l: LessonInfo, now: Long, twoCampuses: Boolean, lessons
     val change = listOfNotNull(
         when (l.note) {
             "Đổi phòng" -> "Đã đổi phòng"
-            "Học bù" -> "Học bù"
+            "Học bù", "Đổi lịch" -> l.note
             else -> null
         },
         MINE.takeIf { l.mine },
@@ -606,7 +615,9 @@ private fun ChangeButtons(change: ChangeInfo, applying: Boolean, model: LumusMod
     var hour by remember(change.id) { mutableStateOf("") }
     if (needsHour) HourField(change, hour) { hour = it }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (change.applied) {
+        if (change.onlyRead) {
+            LButton("Đã xem", { model.syncChanges(change, ChangeAction.DISMISS) }, kind = Kind.Tint, enabled = !applying)
+        } else if (change.applied) {
             LButton("Đã hiểu", { model.syncChanges(change, ChangeAction.ACKNOWLEDGE) }, kind = Kind.Tint, enabled = !applying)
             LButton("Hoàn tác", { model.syncChanges(change, ChangeAction.UNDO) }, kind = Kind.Quiet, enabled = !applying)
         } else {

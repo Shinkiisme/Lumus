@@ -80,7 +80,7 @@ fun dayWords(date: LocalDate, today: LocalDate): String = when (date) {
     else -> "${weekday(date).replaceFirstChar(Char::lowercaseChar)}, ${date.dayOfMonth} tháng ${date.monthValue}"
 }
 
-private val changed = Regex("""^(\D+?) (\d{1,2})/(\d{1,2})(?:, (\d{2}:\d{2})(?:–(\d{2}:\d{2}))?)?(?:(?:,| →) (.+))?$""")
+private val changed = Regex("""^(\D+?) (\d{1,2})/(\d{1,2})(?:, (\d{2}:\d{2})(?:(?:–| đến )(\d{2}:\d{2}))?)?(?:(?:,| →) (.+))?$""")
 
 /**
  * The title and second line of a change waiting for a decision, read from what the core writes:
@@ -176,10 +176,22 @@ fun changeFor(lesson: LessonInfo, date: LocalDate, changes: List<ChangeInfo>): C
             lesson.note == "Học bù" -> what.startsWith("Học bù $day")
             lesson.note == "Đổi phòng" -> (what.startsWith("Đổi phòng") || what.startsWith("Học trực tuyến")) &&
                 ("ngày $day" in what || "từ " in what)
+            lesson.note == "Đổi lịch" -> what.startsWith("Buổi ") || what.startsWith("Các buổi từ ")
             else -> false
         }
     }
 }
+
+/** One card for each school notice, whatever number of classes it changes; any other change has its own. */
+fun changeCards(changes: List<ChangeInfo>): List<ChangeInfo> =
+    changes.distinctBy { if (it.notice.isEmpty()) it.id else "${it.notice} ${it.applied}" }
+
+/** The lines a card shows before it is opened. */
+fun cardLines(lines: List<String>, shown: Int = 4): String =
+    if (lines.size <= shown + 1) lines.joinToString("\n")
+    else (lines.take(shown) + "và ${lines.size - shown} mục nữa").joinToString("\n")
+
+internal val ChangeInfo.isNotice: Boolean get() = onlyRead || lines.size > 1
 
 const val NO_DATA = "Chưa có dữ liệu. Đăng nhập Courses để xem deadline của bạn."
 

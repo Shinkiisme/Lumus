@@ -75,6 +75,26 @@ fn article_words(html: &str) -> (String, String) {
     sources::extract_article_parts(html)
 }
 
+// A post as it is once its page was read.
+#[cfg(all(test, not(lumus_mobile)))]
+pub(super) fn sample_post(origin: &str, title: &str, html: &str, link: &str, date: &str) -> Post {
+    let (files, body) = sources::extract_article_parts(html);
+    Post {
+        title: title.into(),
+        link: link.into(),
+        date: date.parse().unwrap(),
+        topic: topic(&words(title)),
+        words: words(title),
+        tags: words(title),
+        body,
+        source: sources::clean_source(html),
+        complete: true,
+        files,
+        fetched: 1,
+        origin: origin.into(),
+    }
+}
+
 // "K2024", "K.2024" and "Khoa-2024" in a file name read like "khoa 2024" in a title.
 fn cohorts(files: &str) -> String {
     let mut out = Vec::new();
@@ -520,6 +540,66 @@ impl Post {
     // What the lesson-change reader needs: title, original text, link and the day it was posted.
     pub(super) fn change_source(&self) -> (&str, String, &str, NaiveDate) {
         (&self.title, self.text(), &self.link, self.date)
+    }
+    // The same with the article's own lines, for the reader of general notices.
+    pub(super) fn lines(&self) -> (&str, &str, &str, NaiveDate) {
+        (&self.title, &self.source, &self.link, self.date)
+    }
+    // Whether the post, or one sentence of it, is for this student whatever they left unsaid
+    // about their faculty, programme and intake.
+    pub(super) fn surely_for(
+        &self,
+        sentence: Option<&str>,
+        studies: &Studies,
+        year: Option<i32>,
+    ) -> bool {
+        let part;
+        let post = match sentence {
+            Some(s) => {
+                part = Post {
+                    words: words(s),
+                    title: s.to_owned(),
+                    body: String::new(),
+                    files: String::new(),
+                    source: String::new(),
+                    ..self.clone()
+                };
+                &part
+            }
+            None => self,
+        };
+        // Another faculty's own page.
+        if crate::FACULTIES
+            .iter()
+            .any(|f| f.key == self.origin && studies.faculty.is_none_or(|mine| mine.key != f.key))
+        {
+            return false;
+        }
+        let faculties: Vec<_> = match studies.faculty {
+            None => crate::FACULTIES.iter().copied().map(Some).collect(),
+            mine => vec![mine],
+        };
+        let programs: Vec<_> = match studies.program {
+            None => crate::PROGRAMS.iter().copied().map(Some).collect(),
+            mine => vec![mine],
+        };
+        let now = self.date.year();
+        let years: Vec<_> = match year {
+            None => (now - 4..=now).map(Some).collect(),
+            mine => vec![mine],
+        };
+        faculties.iter().all(|&faculty| {
+            programs.iter().all(|&program| {
+                let studies = Studies {
+                    faculty,
+                    program,
+                    major: studies.major,
+                };
+                years
+                    .iter()
+                    .all(|&year| post.hidden(&studies, year).is_none())
+            })
+        })
     }
     pub(crate) fn chat_text(&self) -> String {
         // The combined tuition/scholarship label cannot establish which topic a post covers.

@@ -1815,6 +1815,21 @@ impl State {
             }
         }
         for (label, e) in &self.forum {
+            // A notice moved this sitting; once the official list says otherwise, that wins.
+            if let Some((term, at)) = e.term.split_once('|') {
+                let key = format!("{}-{}-{}", portal::Exam::term_key(term), e.code, e.mid);
+                if let Some(exam) = self
+                    .slots
+                    .iter_mut()
+                    .find(|s| s.key == key)
+                    .and_then(|s| s.portal.as_mut())
+                    .filter(|p| p.at.to_string() == at)
+                {
+                    exam.at = e.at;
+                    exam.place = e.room.clone();
+                }
+                continue;
+            }
             let day = e.at.date();
             // The school's or the Portal's listing of the same exam is already here.
             let known = self.slots.iter().any(|s| {

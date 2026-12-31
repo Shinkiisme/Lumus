@@ -51,7 +51,7 @@ impl Adjust {
             && self.code == c.code
             && self.scope.as_ref().is_some_and(|s| s.matches(c))
     }
-    fn own(kind: Kind, id: String, c: &Class, date: NaiveDate) -> Self {
+    pub(super) fn own(kind: Kind, id: String, c: &Class, date: NaiveDate) -> Self {
         Self {
             id,
             code: c.code.clone(),
@@ -77,6 +77,29 @@ impl Adjust {
     }
 }
 
+// A move the student just agreed to takes the place of the earlier ones of the same lessons.
+pub(super) fn give_way(changes: &mut Vec<Adjust>, at: usize) {
+    let new = changes[at].clone();
+    if new.kind != Kind::Move {
+        return;
+    }
+    changes.retain_mut(|a| {
+        let same = a.id != new.id
+            && a.kind == Kind::Move
+            && a.state == State::Applied
+            && a.code == new.code
+            && a.scope == new.scope
+            && if new.lasting {
+                a.date >= new.date
+            } else {
+                !a.lasting && a.date == new.date
+            };
+        if same && !a.mine() {
+            a.state = State::Dismissed;
+        }
+        !(same && a.mine())
+    });
+}
 // The student's word on one lesson, else on every lesson from some day on.
 pub(super) fn edit_of<'a>(changes: &'a [Adjust], c: &Class, day: NaiveDate) -> Option<&'a Adjust> {
     let edits = || changes.iter().filter(|a| a.moves(c));
@@ -146,13 +169,18 @@ pub(crate) fn edit(changes: &mut Vec<Adjust>, classes: &[Class], e: &LessonEdit)
     if e.lasting && shift.num_days().abs() > 6 {
         return Err("Khi đổi các buổi sau nữa, chọn một ngày cách không quá một tuần.");
     }
-    changes.retain(|a| {
-        !a.moves(c)
+    changes.retain_mut(|a| {
+        let stays = !a.moves(c)
             || if e.lasting {
                 a.date < day
             } else {
                 a.lasting || a.date != day
-            }
+            };
+        // A notice that was dropped here would come back as a new one.
+        if !stays && !a.mine() {
+            a.state = State::Dismissed;
+        }
+        stays || !a.mine()
     });
     let stands = match edit_of(changes, c, day) {
         Some(a) => {

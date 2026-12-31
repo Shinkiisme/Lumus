@@ -112,9 +112,27 @@ class DayTest {
             "Học bù Cơ sở dữ liệu" to "Thứ Ba, 13:00 đến 15:30, phòng F104",
             changeCard("Cơ sở dữ liệu\nHọc bù 29/12, 13:00–15:30, F104", today),
         )
+        assertEquals(
+            "Học bù A" to "Thứ Ba, 13:00 đến 15:30, phòng F104",
+            changeCard("A\nHọc bù 29/12, 13:00 đến 15:30, phòng F104", today),
+        )
         assertEquals("Nghỉ A" to "Thứ Hai, 4 tháng 1", changeCard("A\nNghỉ 04/01", today))
         assertEquals("Đổi phòng A" to "Thứ Hai, 28 tháng 12, phòng E202", changeCard("A\nĐổi phòng ngày 28/12 → E202", today))
         assertEquals("A" to "Hạn mới 17:00 23/12", changeCard("A\nHạn mới 17:00 23/12", today))
+    }
+
+    @Test
+    fun aSchoolNoticeIsOneCardHoweverManyClassesItChanges() {
+        fun off(name: String, notice: String, applied: Boolean = false) =
+            ChangeInfo("$name $notice $applied", "$name\nNghỉ 01/01", "", notice, applied, false, "", notice, "Nghỉ 2 buổi", listOf("A", "B"), false)
+        val single = ChangeInfo("x", "A\nNghỉ 04/01", "", "", false, false, "")
+        val cards = changeCards(listOf(off("A", "n1"), single, off("B", "n1"), off("A", "n1", true), off("A", "n2")))
+        assertEquals(listOf("A n1 false", "x", "A n1 true", "A n2 false"), cards.map { it.id })
+        assertEquals("1\n2\n3\n4\nvà 2 mục nữa", cardLines((1..6).map(Int::toString)))
+        assertEquals("1\n2\n3\n4\n5", cardLines((1..5).map(Int::toString)))
+        val moved = lesson("A", at(28, 13), at(28, 15), note = "Đổi lịch")
+        val move = ChangeInfo("m", "A\nCác buổi từ 28/12 chuyển sang thứ hai, 13:00 đến 15:00", "", "n", true, false, "")
+        assertEquals(move, changeFor(moved, today, listOf(move)))
     }
 
     @Test

@@ -689,11 +689,12 @@ impl App {
 
     // Changes waiting for an answer: the first as a block, the rest behind one button.
     fn confirm_section(&self, p: Colors, width: f32) -> Option<El<'_>> {
-        let pending: Vec<_> = self
+        let waiting: Vec<_> = self
             .changes_to_show()
             .into_iter()
             .filter(|(_, a)| a.state == adjust::State::Pending)
             .collect();
+        let pending = adjust::school_news::leads(&waiting);
         if pending.is_empty() {
             return None;
         }
@@ -704,7 +705,13 @@ impl App {
             space().height(8)
         ];
         for &(n, a) in pending.iter().take(shown) {
-            section = section.push(container(self.confirm_block(p, n, a, width)).padding([0, 12]));
+            let whole: Vec<_> = waiting
+                .iter()
+                .map(|w| w.1)
+                .filter(|b| a.same_card(b))
+                .collect();
+            section = section
+                .push(container(self.confirm_block(p, n, a, &whole, width)).padding([0, 12]));
             if self.change_open.as_deref() == Some(a.id.as_str()) {
                 section = section.push(container(self.change_source(p, a)).padding([4, 12]));
             }
@@ -727,10 +734,33 @@ impl App {
         Some(section.into())
     }
 
-    fn confirm_block<'a>(&self, p: Colors, n: usize, a: &'a adjust::Adjust, width: f32) -> El<'a> {
-        let paint = self.course_paint(p, &a.name, hatch::Kind::Normal);
+    fn confirm_block<'a>(
+        &self,
+        p: Colors,
+        n: usize,
+        a: &'a adjust::Adjust,
+        whole: &[&adjust::Adjust],
+        width: f32,
+    ) -> El<'a> {
+        let look = a.kind == adjust::Kind::Look;
+        // A notice about several courses has no colour of its own.
+        let several = look || whole.iter().any(|b| b.name != a.name);
+        let mut paint = self.course_paint(p, &a.name, hatch::Kind::Normal);
+        if several {
+            paint.text = p.ink;
+        }
         let name = planner::short_name(&a.name);
-        let (title, about) = if a.kind == adjust::Kind::Makeup {
+        let (title, about) = if look || whole.len() > 1 {
+            const SHOWN: usize = 4;
+            let (title, mut lines) = adjust::school_news::card(whole);
+            // Opening the card lists the rest.
+            if lines.len() > SHOWN + 1 && self.change_open.as_deref() != Some(a.id.as_str()) {
+                let rest = lines.len() - SHOWN;
+                lines.truncate(SHOWN);
+                lines.push(format!("và {rest} mục nữa"));
+            }
+            (title, lines.join("\n"))
+        } else if a.kind == adjust::Kind::Makeup {
             let mut about = format!(
                 "{}, {} tháng {}",
                 weekday(a.date),
@@ -792,7 +822,9 @@ impl App {
         if needs_time {
             actions = actions.push(self.change_time_input(p, n, a));
         }
-        if !a.missing_time() || needs_time {
+        if look {
+            actions = actions.push(pill("Mở thông báo", true, Msg::Open(a.link.clone())));
+        } else if !a.missing_time() || needs_time {
             actions = actions.push(pill(
                 "Thêm vào lịch",
                 true,
@@ -800,13 +832,22 @@ impl App {
             ));
         }
         actions = actions.push(pill(
-            "Bỏ qua",
+            if look { "Đã xem" } else { "Bỏ qua" },
             false,
             Msg::Adjust(adjust::Action::Dismiss(n)),
         ));
         let content = container(column![words, space().height(12), actions])
             .padding([15, 18])
             .width(width);
+        if several {
+            return content
+                .style(move |_| container::Style {
+                    background: Some(p.soft.into()),
+                    border: border::rounded(16),
+                    ..Default::default()
+                })
+                .into();
+        }
         hatch::block(content, paint, hatch::shape(16., 0.6, 0.95))
     }
 
@@ -815,12 +856,22 @@ impl App {
     fn day_lines(&self, p: Colors) -> Vec<El<'_>> {
         let today = self.now.date();
         let lessons = self.lessons_on(today);
-        let mut lines: Vec<El<'_>> = self
+        let applied: Vec<_> = self
             .changes_to_show()
             .into_iter()
             .filter(|(_, a)| a.state != adjust::State::Pending)
             .filter(|(_, a)| !lessons.iter().any(|l| a.on_lesson(today, l)))
-            .map(|(n, a)| self.change_row(p, n, a))
+            .collect();
+        let mut lines: Vec<El<'_>> = adjust::school_news::leads(&applied)
+            .into_iter()
+            .map(|(n, a)| {
+                let whole: Vec<_> = applied
+                    .iter()
+                    .map(|w| w.1)
+                    .filter(|b| a.same_card(b))
+                    .collect();
+                self.change_row(p, n, a, &whole)
+            })
             .collect();
         let mut own: Vec<&Item> = self
             .open_work()
@@ -1191,27 +1242,36 @@ impl App {
 
     // A change read from a school notice on one line; opening it shows the sentence it came
     // from.
-    fn change_row<'a>(&self, p: Colors, n: usize, a: &'a adjust::Adjust) -> El<'a> {
+    fn change_row<'a>(
+        &self,
+        p: Colors,
+        n: usize,
+        a: &'a adjust::Adjust,
+        whole: &[&adjust::Adjust],
+    ) -> El<'a> {
         let open = self.change_open.as_deref() == Some(a.id.as_str());
         let mut words = a.summary();
         if let Some(first) = words.chars().next() {
             words.replace_range(..first.len_utf8(), &first.to_lowercase().to_string());
         }
+        words = format!("{} {words}", a.name);
+        let mut each = vec![];
+        if whole.len() > 1 {
+            (words, each) = adjust::school_news::card(whole);
+        }
         let toggle = (!open).then(|| a.id.clone());
         let head = row![
-            due::flat_row(
-                p,
-                label(format!("{} {words}", a.name), 14, p.ink),
-                Msg::ChangeOpen(toggle),
-                false,
-            )
-            .padding([8, 0]),
+            due::flat_row(p, label(words, 14, p.ink), Msg::ChangeOpen(toggle), false,)
+                .padding([8, 0]),
             self.change_actions(p, n, a),
         ]
         .spacing(8)
         .align_y(Center);
         let mut block = column![head];
         if open {
+            for line in each {
+                block = block.push(label(line, 14, p.ink));
+            }
             block = block.push(self.change_source(p, a)).push(space().height(8));
         }
         block.into()

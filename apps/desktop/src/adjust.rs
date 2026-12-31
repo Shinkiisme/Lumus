@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 
 #[path = "lesson_edits.rs"]
 pub(super) mod edits;
+#[path = "school_changes.rs"]
+pub(super) mod school_news;
 use edits::{defer_to_mine, edit_of, flag_lost, lesson_id, school_room};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,8 +21,10 @@ pub(super) enum Kind {
     Due,
     // An exam, oral exam or seminar a lecturer set in the course forum, at `start` on `date`.
     Exam,
-    // A lesson the student moved themselves: on `date` before, now at `start` on `to`.
+    // A lesson moved by the student or by a school notice: on `date` before, now at `start` on `to`.
     Move,
+    // A school notice about the student's lessons that gives no detail, only to be read.
+    Look,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum State {
@@ -273,27 +277,18 @@ fn detect(source: &Source, classes: &[Class]) -> Vec<Adjust> {
 fn detect_notice(source: &Source, classes: &[Class], trusted_date: bool) -> Vec<Adjust> {
     let codes: BTreeSet<&str> = classes.iter().map(|c| c.code.as_str()).collect();
     let text = format!("{}\n{}", source.title, source.text);
-    let in_post: Vec<&str> = match source.course {
-        // A forum post belongs to the Courses course it was posted in.
-        Some(course) => {
-            let course = normalize(course);
-            codes
-                .iter()
-                .copied()
-                .filter(|code| {
-                    course.contains(&code.to_lowercase())
-                        || classes
-                            .iter()
-                            .any(|c| c.code == *code && course.contains(&normalize(&c.name)))
-                })
-                .collect()
-        }
-        None => codes
-            .iter()
-            .copied()
-            .filter(|code| text.contains(code))
-            .collect(),
-    };
+    // A forum post belongs to the Courses course it was posted in. General news of the school has
+    // its own reader, in `school_news`.
+    let course = normalize(source.course.unwrap_or_default());
+    let in_post: Vec<&str> = codes
+        .into_iter()
+        .filter(|code| {
+            course.contains(&code.to_lowercase())
+                || classes
+                    .iter()
+                    .any(|c| c.code == *code && course.contains(&normalize(&c.name)))
+        })
+        .collect();
     if in_post.is_empty() {
         return vec![];
     }
@@ -341,7 +336,7 @@ fn detect_notice(source: &Source, classes: &[Class], trusted_date: bool) -> Vec<
             }
         }
         marks.sort_by_key(|m| m.0);
-        // School news names its courses; a sentence naming one narrows the post down to it.
+        // A sentence naming a course narrows the post down to it.
         let named: Vec<&str> = in_post
             .iter()
             .copied()
@@ -381,13 +376,8 @@ fn detect_notice(source: &Source, classes: &[Class], trusted_date: bool) -> Vec<
             for &code in targets {
                 let own: Vec<&Class> = classes.iter().filter(|c| c.code == code).collect();
                 let class = own[0];
-                // School news covers many classes of a course; it must name the student's own.
-                let group_ok = source.course.is_some()
-                    || own
-                        .iter()
-                        .any(|c| !c.group.is_empty() && sentence.contains(c.group.as_str()));
-                let sure = targets.len() == 1 && group_ok && !inferred;
-                if inferred && (!group_ok || targets.len() != 1) {
+                let sure = targets.len() == 1 && !inferred;
+                if inferred && targets.len() != 1 {
                     continue;
                 }
                 let mut add =
@@ -464,7 +454,7 @@ fn detect_notice(source: &Source, classes: &[Class], trusted_date: bool) -> Vec<
                             };
                         add(day, lasting, None, new_room, ok);
                     }
-                    Kind::Due | Kind::Exam | Kind::Move => {}
+                    Kind::Due | Kind::Exam | Kind::Move | Kind::Look => {}
                 }
             }
         }
@@ -834,7 +824,8 @@ pub(super) fn lessons<'a>(
                     if a.room.is_empty() { given } else { &a.room },
                 )
             });
-            let mine = (from, c.start, c.end, given) != (day, start, end, room);
+            let edited = (from, c.start, c.end, given) != (day, start, end, room);
+            let mine = edited && edit.is_some_and(Adjust::mine);
             list.push(Lesson {
                 id: lesson_id(c, from),
                 code: &c.code,
@@ -849,6 +840,8 @@ pub(super) fn lessons<'a>(
                     Some("Nghỉ")
                 } else if mine {
                     Some("Bạn đã sửa")
+                } else if edited {
+                    Some("Đổi lịch")
                 } else {
                     moved.map(|_| "Đổi phòng")
                 },
@@ -893,7 +886,35 @@ impl Adjust {
                 Kind::Off => l.off && self.date == day,
                 Kind::Room => self.date == day || (self.lasting && self.date <= day),
                 Kind::Makeup => self.date == day && self.start == Some(l.start),
-                Kind::Due | Kind::Exam | Kind::Move => false,
+                Kind::Move => {
+                    l.note == Some("Đổi lịch")
+                        && self.scope.as_ref().is_some_and(|s| s.kind == l.kind)
+                        && (self.lasting || self.to.unwrap_or(self.date) == day)
+                }
+                Kind::Due | Kind::Exam | Kind::Look => false,
+            }
+    }
+    // Whether the student answers both at once.
+    pub(super) fn same_card(&self, b: &Adjust) -> bool {
+        self.id == b.id
+            || (!school_news::notice(self).is_empty()
+                && school_news::notice(self) == school_news::notice(b)
+                && (self.state == State::Pending) == (b.state == State::Pending))
+    }
+    // Whether both say the same thing, wherever they were read.
+    fn repeats(&self, b: &Adjust) -> bool {
+        self.kind == b.kind
+            && self.code == b.code
+            && match self.kind {
+                Kind::Look => normalize(&self.name) == normalize(&b.name),
+                kind => {
+                    self.date == b.date
+                        && (self.scope.is_none() || b.scope.is_none() || self.scope == b.scope)
+                        && (kind == Kind::Off
+                            || (self.to == b.to
+                                && self.start == b.start
+                                && self.room.eq_ignore_ascii_case(&b.room)))
+                }
             }
     }
     fn still_matches(&self, classes: &[Class]) -> bool {
@@ -918,6 +939,7 @@ impl Adjust {
         let place = portal::room_words(&self.room);
         match self.kind {
             Kind::Off => format!("Nghỉ {day}"),
+            Kind::Look => "Lịch có thể thay đổi, bạn mở thông báo để xem".into(),
             Kind::Makeup | Kind::Exam => {
                 let mut s = match self.kind {
                     Kind::Exam => format!("{} {day}", self.label),
@@ -942,14 +964,17 @@ impl Adjust {
                 s
             }
             Kind::Move => {
-                let to = self.to.unwrap_or(self.date).format("%d/%m");
                 let mut s = if self.lasting {
                     format!("Các buổi từ {day}")
                 } else {
                     format!("Buổi {day}")
                 };
-                if self.to.is_some() {
-                    s.push_str(&format!(" chuyển sang {to}"));
+                match self.to {
+                    Some(to) if self.lasting => {
+                        s.push_str(&format!(" chuyển sang {}", weekday(to).to_lowercase()))
+                    }
+                    Some(to) => s.push_str(&format!(" chuyển sang {}", to.format("%d/%m"))),
+                    None => {}
                 }
                 if let (Some(start), Some(end)) = (self.start, self.end) {
                     s.push_str(&format!(
@@ -1005,7 +1030,9 @@ impl Adjust {
     }
     // The last day this change still matters.
     fn last(&self, classes: &[Class]) -> NaiveDate {
-        if self.lasting {
+        if self.kind == Kind::Look {
+            self.date + chrono::Days::new(school_news::FRESH as u64)
+        } else if self.lasting {
             classes
                 .iter()
                 .filter(|c| c.code == self.code)
@@ -1027,7 +1054,8 @@ pub(super) fn forum_exams(changes: &[Adjust], classes: &[Class]) -> Vec<(String,
             Some((
                 a.label.clone(),
                 portal::Exam {
-                    term: String::new(),
+                    // The official sitting this one replaces, if any.
+                    term: a.before.clone(),
                     code: a.code.clone(),
                     name: a.name.clone(),
                     class: classes
@@ -1163,6 +1191,16 @@ pub(super) fn can_move(current: &str, expected: &str) -> bool {
 fn retain_new(existing: &[Adjust], fresh: &mut Vec<Adjust>) {
     let mut ids: BTreeSet<String> = existing.iter().map(|a| a.id.clone()).collect();
     fresh.retain(|a| ids.insert(a.id.clone()));
+    // The faculty repeats what the school said, or the forum said it first.
+    let mut kept: Vec<Adjust> = vec![];
+    fresh.retain(|a| {
+        let again = !school_news::notice(a).is_empty()
+            && existing.iter().chain(&kept).any(|b| a.repeats(b));
+        if !again {
+            kept.push(a.clone());
+        }
+        !again
+    });
     defer_to_mine(existing, fresh);
 }
 
@@ -1170,12 +1208,13 @@ fn discover<'a>(
     prefs: &crate::alerts::Preferences,
     notices: &[reminders::Notice],
     news: &[news::Post],
-    classes: &[Class],
+    me: &school_news::Student,
     tasks: impl IntoIterator<Item = (u64, &'a str, &'a str, &'a str, &'a str)>,
     now: NaiveDateTime,
     scanned: &mut std::collections::HashSet<String>,
 ) -> (Vec<Adjust>, BTreeSet<String>) {
     use crate::alerts::Flag::*;
+    let classes = me.classes;
     let mut edited = BTreeSet::new();
 
     // The group switch turns off both readers.
@@ -1206,11 +1245,6 @@ fn discover<'a>(
                 .map_or(now.date(), |t| t.with_timezone(&Local).date_naive());
             sources.push((title, content.as_str(), Some(course), link.as_str(), day));
         }
-        for &(title, ref text, link, day) in &read {
-            if !scanned.contains(link) {
-                sources.push((title, text, None, link, day));
-            }
-        }
     }
     let mut fresh = vec![];
     let mut seen = vec![];
@@ -1234,6 +1268,27 @@ fn discover<'a>(
         }
     }
     scanned.extend(seen);
+    if lessons {
+        for (post, &(title, ref text, link, day)) in news.iter().zip(&read) {
+            // The text may only arrive after the title.
+            if !scanned.insert(format!("{link}|{}", text.len())) {
+                continue;
+            }
+            fresh.extend(school_news::read(post, me));
+            for c in classes {
+                if text.contains(&c.code) || title.contains(&c.code) {
+                    let source = Source {
+                        title,
+                        text,
+                        course: None,
+                        link,
+                        day,
+                    };
+                    fresh.extend(exams(&source, c).into_iter().filter(|a| a.date >= me.today));
+                }
+            }
+        }
+    }
     if moves {
         let posts: Vec<Post> = read.iter().map(|p| (p.0, &*p.1, p.2, p.3)).collect();
         for t in tasks {
@@ -1248,6 +1303,14 @@ fn discover<'a>(
 // Supersede the old automatic reading of a revised post. Keep manual decisions.
 fn reconcile(changes: &mut Vec<Adjust>, fresh: &[Adjust], edited: &BTreeSet<String>) -> bool {
     let count = changes.len();
+    // The text came after the title: what it says takes the place of "open it".
+    changes.retain(|a| {
+        a.kind != Kind::Look
+            || a.state != State::Pending
+            || !fresh
+                .iter()
+                .any(|b| b.link == a.link && b.kind != Kind::Look)
+    });
     changes.retain(|a| {
         !edited.contains(&a.link)
             || a.kind == Kind::Due
@@ -1286,7 +1349,13 @@ impl App {
                 &self.raw_notices
             },
             &self.news.posts,
-            &self.portal.classes,
+            &school_news::Student {
+                classes: &self.portal.classes,
+                exams: &self.portal.exams,
+                studies: &self.studies,
+                year: self.news.year.or_else(news::saved_intake),
+                today: self.now.date(),
+            },
             tasks,
             self.now,
             &mut scanned,
@@ -1323,6 +1392,9 @@ impl App {
             .filter(|a| !(a.kind == Kind::Exam && a.state == State::Applied))
             .collect();
         let Some(first) = fresh.first() else { return };
+        // One notice is one change here, however many lessons it is about.
+        let shown: Vec<_> = fresh.iter().copied().enumerate().collect();
+        let count = school_news::leads(&shown).len();
         if self.preview
             || !prefs.has(Enabled)
             || !prefs.has(ChangeAlert)
@@ -1335,9 +1407,19 @@ impl App {
         } else {
             "Lịch đã được cập nhật"
         };
-        let mut body = format!("{}: {}", first.name, first.summary());
-        if fresh.len() > 1 {
-            body.push_str(&format!(" và {} thay đổi khác", fresh.len() - 1));
+        let whole: Vec<&Adjust> = fresh
+            .iter()
+            .copied()
+            .filter(|a| first.same_card(a))
+            .collect();
+        let mut body = if whole.len() > 1 || first.kind == Kind::Look {
+            let (title, lines) = school_news::card(&whole);
+            format!("{title}. {}", lines[0])
+        } else {
+            format!("{}: {}", first.name, first.summary())
+        };
+        if count > 1 {
+            body.push_str(&format!(" và {} thay đổi khác", count - 1));
         }
         std::thread::spawn(move || {
             if let Err(e) = platform::notify(title, &body, "") {
@@ -1350,6 +1432,29 @@ impl App {
         let Some(a) = self.changes.get(i) else {
             return Task::none();
         };
+        let notice = school_news::notice(a).to_owned();
+        if !notice.is_empty() {
+            if matches!(action, Action::Dismiss(_)) {
+                self.reports.after = Some((self.page, self.section, ResultInfo::change(a)));
+            }
+            let (from, to) = match action {
+                Action::Accept(_) => (State::Pending, Some(State::Applied)),
+                Action::Dismiss(_) => (a.state, Some(State::Dismissed)),
+                Action::Acknowledge(_) => (State::Applied, None),
+            };
+            if let Err(e) =
+                school_news::answer(&mut self.changes, &self.portal.classes, &notice, from, to)
+            {
+                self.error = Some(e.into());
+                return Task::none();
+            }
+            if !self.preview {
+                save(&self.changes);
+                self.save_error |= SAVE_FAILED.swap(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            self.show_forum_exams();
+            return Task::none();
+        }
         if matches!(action, Action::Acknowledge(_)) {
             self.changes[i].auto = false;
             self.changes[i].offer_undo = false;
@@ -1689,36 +1794,6 @@ mod tests {
         );
     }
     #[test]
-    fn school_news_must_name_the_students_own_class() {
-        let news = |text: &'static str| Source {
-            title: "Thông báo thay đổi phòng học (các môn MTH00051, GEO00002)",
-            text,
-            course: None,
-            link: "https://hcmus.edu.vn/doi-phong",
-            day: day(12, 14),
-        };
-        let other = detect(
-            &news("Môn MTH00051 lớp 24_3 chuyển sang phòng F301 từ ngày 21/12."),
-            &sample(),
-        );
-        assert_eq!(other[0].state, State::Pending);
-        let own = detect(
-            &news("Môn MTH00051 lớp 24TNT1TN chuyển sang phòng F301 từ ngày 21/12."),
-            &sample(),
-        );
-        assert_eq!(
-            (own[0].room.as_str(), own[0].state),
-            ("F301", State::Applied)
-        );
-        assert!(detect(&news("Lịch học không đổi."), &sample()).is_empty());
-        // Courses the student does not take are ignored.
-        let unknown = Source {
-            title: "Đổi phòng GEO00002",
-            ..news("Chuyển sang phòng F301.")
-        };
-        assert!(detect(&unknown, &[]).is_empty());
-    }
-    #[test]
     fn one_sentence_can_cancel_and_make_up() {
         let list = detect(
             &forum(
@@ -2052,7 +2127,13 @@ pub(super) fn replay_changes(
         prefs,
         &[],
         std::slice::from_ref(post),
-        classes,
+        &school_news::Student {
+            classes,
+            exams: &[],
+            studies: &crate::Studies::saved(),
+            year: news::saved_intake(),
+            today: Local::now().date_naive(),
+        },
         [],
         Local::now().naive_local(),
         scanned,
