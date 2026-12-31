@@ -32,21 +32,12 @@
       "value": "Thống kê toán học"
     }
   ],
-  "tu 12/1 tro di cap nhat phong hoc he quan tri csdl thanh I61": [
-    {
-      "new_room": "I61",
-      "scope": "once",
-      "targets": [
-        "L:hqt:2027-01-12",
-        "L:hqt:2027-01-19"
-      ],
-      "tool": "move_lesson"
-    }
-  ],
   "buoi nay cho qua ngay 15 thang 1 hen": [],
   "lab 4 cho t cái dl riêng 6h chiều t7 nha": [
     {
       "missing": "target",
+      "new_date": "2027-01-02",
+      "new_time": "18:00",
       "targets": [],
       "tool": "set_due"
     }
@@ -54,6 +45,7 @@
   "Ủa vậy là thi hệ quản trị cơ sở dữ liệu buổi chiều rồi, đổi giùm mình qua một giờ chiều đi.": [
     {
       "missing": "target",
+      "new_time": "13:00",
       "scope": "once",
       "targets": [],
       "tool": "change_exam"
@@ -127,40 +119,17 @@
     {
       "missing": "target",
       "targets": [],
-      "tool": "remind_before"
+      "tool": "remind_before",
+      "value": "30m"
     }
   ],
   "thầy hoá nhắn t3 tuần sau học online": [],
-  "từ giờ xstk vô lúc 8 rưỡi sáng": [
-    {
-      "new_time": "08:30",
-      "scope": "once",
-      "targets": [
-        "L:xstk:2027-01-06",
-        "L:xstk:2027-01-13",
-        "L:xstk:2027-01-20"
-      ],
-      "tool": "move_lesson"
-    }
-  ],
   "à ờ cái môn xác suất á, thứ tư này chuyển lên tám giờ sáng giùm mình": [
     {
       "new_time": "08:00",
       "scope": "once",
       "targets": [
         "L:xstk:2027-01-06"
-      ],
-      "tool": "move_lesson"
-    }
-  ],
-  "mấy tuần tới hoá đại cương học ở F205 luôn": [
-    {
-      "new_room": "F205",
-      "scope": "once",
-      "targets": [
-        "L:hoa:2027-01-05",
-        "L:hoa:2027-01-12",
-        "L:hoa:2027-01-19"
       ],
       "tool": "move_lesson"
     }
@@ -200,6 +169,7 @@
   "nhắc mình mua pin thứ hai": [
     {
       "missing": "target",
+      "new_date": "2027-01-04",
       "targets": [],
       "tool": "remind_before"
     }

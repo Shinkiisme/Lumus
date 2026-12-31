@@ -249,7 +249,7 @@ impl App {
         // clash to look at first.
         let clear = matches!(&reply, Reply::Look(v) if !v.edits.is_empty() && v.warning.is_empty());
         let task = self.heard(reply, None);
-        if unsure && clear && !self.insight.talk.has_more() {
+        if unsure && clear && self.insight.talk.single_change() {
             return Task::batch([task, self.agree(None)]);
         }
         Task::batch([task, chat_end()])

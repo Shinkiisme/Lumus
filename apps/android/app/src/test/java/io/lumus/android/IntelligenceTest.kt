@@ -9,7 +9,7 @@ class IntelligenceTest {
     @Test fun dictationKeepsTheDraftAndLimitsCourseHints() {
         assertEquals("Mai học gì?", voiceDraft("Mai ", "học gì?"))
         assertEquals("Học gì?", voiceDraft("", "Học gì?"))
-        assertEquals(300, voiceDraft("a".repeat(299), "học gì?").length)
+        assertTrue(voiceDraft("a".repeat(299), "học gì?").endsWith("học gì?"))
         val names = List(45) { "Môn $it" }
         assertEquals(names.take(40), UiState(todaySubjects = listOf(" ", names.first()) + names).voiceNames())
     }

@@ -215,7 +215,7 @@ fn numerals(words: Vec<String>) -> Vec<String> {
 }
 
 // A length of time, all of it: "1 ngày 2 tiếng", "tiếng rưỡi", "1h30", "48h", "nửa buổi" is none.
-fn amount(text: &str) -> Option<i64> {
+pub(super) fn amount(text: &str) -> Option<i64> {
     let s = said(text);
     if let Ok(n) = s.f.parse() {
         return Some(n);
@@ -1740,7 +1740,7 @@ fn select(
 }
 
 // "Tối mai ... 9h" is nine in the evening.
-fn clock(text: &str, around: Option<&str>) -> Option<NaiveTime> {
+pub(super) fn clock(text: &str, around: Option<&str>) -> Option<NaiveTime> {
     let said_time = said(text);
     let t = read::clocks(&said_time.clock).last()?.1;
     if period(text).is_some() {
@@ -1756,7 +1756,7 @@ fn clock(text: &str, around: Option<&str>) -> Option<NaiveTime> {
 }
 
 // A room of this student's own calendar, a code, or the words as they are.
-fn place(text: &str, world: &World) -> String {
+pub(super) fn place(text: &str, world: &World) -> String {
     let mut spoken = re!(r"\bso (\d)")
         .replace_all(&flat(&said(text).raw.join(" ")), "$1")
         .into_owned();

@@ -99,6 +99,10 @@ impl Book {
 impl Talk {
     // Reads a sentence. `open` is the thing on screen.
     pub(crate) fn say(&mut self, text: &str, book: &Book, open: Option<&str>) -> Answer {
+        if text.chars().nth(300).is_some() {
+            self.idle();
+            return Answer::Problem("Câu hơi dài. Bạn tách thành vài câu ngắn hơn nhé.");
+        }
         if self.stale(book) {
             self.idle();
             return Answer::Problem(GONE);
@@ -226,6 +230,14 @@ impl Talk {
         }
         if let Some(readings) = self.open.first() {
             let card = &readings[0];
+            if card.act == Act::RemindBefore
+                && card.targets.is_empty()
+                && card.blank.is_none()
+                && card.minutes.is_some_and(|m| global_hours(m).is_err())
+            {
+                self.idle();
+                return Answer::Problem(WHOLE_HOURS);
+            }
             if let Some(view) = book.preview(card, &readings[1..]) {
                 return Answer::Look(Box::new(view));
             }
@@ -251,8 +263,9 @@ impl Talk {
             .collect();
         self.show(book)
     }
-    pub(crate) fn has_more(&self) -> bool {
-        self.open.len() > 1
+    pub(crate) fn single_change(&self) -> bool {
+        matches!(self.open.as_slice(), [group] if matches!(group.as_slice(),
+            [card] if card.targets.len() == 1 && !card.lasting))
     }
     #[cfg(test)]
     pub(super) fn pending_minutes(&self) -> Option<u32> {

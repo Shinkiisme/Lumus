@@ -1,14 +1,16 @@
 #[cfg(test)]
 #[test]
 fn both_required() {
-    assert!(
-        pair(|i| if i == 1 {
+    for failed in 0..2 {
+        assert_eq!(
+            pair(|i| if i == failed {
+                Err(ReadError::Unavailable)
+            } else {
+                Ok(i)
+            }),
             Err(ReadError::Unavailable)
-        } else {
-            Ok(i)
-        })
-        .is_err()
-    );
+        );
+    }
     assert_eq!(pair(Ok).unwrap(), [0, 1]);
 }
 

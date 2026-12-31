@@ -1,4 +1,8 @@
-use super::super::{Act, Blank, Card, Kind, Reply, Way, World, flat, matching, plan::Step, read};
+use super::super::{
+    Act, Blank, Card, Kind, Reply, Way, World, flat, matching,
+    plan::{self, Step},
+    read,
+};
 use super::{
     ReadError, ReadResult,
     ranking::{self, Reading},
@@ -155,6 +159,20 @@ fn clarify(step: &Step, what: &str, world: &World) -> ReadResult<Card> {
         _ => return Err(ReadError::Unsupported),
     };
     let mut c = Card::new(act);
+    // The planner emits a single question. Carry the other slots through the
+    // user's reply instead of constructing a blank edit with default values.
+    if let Some(time) = field(step, "time") {
+        c.time = plan::clock(time, field(step, "part").or(field(step, "day")));
+    }
+    if let Some(day) = field(step, "day") {
+        c.date = read::days(&flat(day), world.now.date())
+            .first()
+            .and_then(|(_, days)| days.first().copied());
+    }
+    c.room = field(step, "room").map(|v| plan::place(v, world));
+    c.minutes = field(step, "before")
+        .and_then(plan::amount)
+        .and_then(|n| u32::try_from(n).ok());
     if act == Act::AddTask {
         c.text = Some(field(step, "title").ok_or(ReadError::Unsupported)?.into());
     } else if what != "target" {
@@ -236,6 +254,35 @@ fn to_way(r: &Reading, world: &World, text: &str) -> ReadResult<Way> {
                 cards.push(c)
             }
         }
+    }
+    if r.steps
+        .iter()
+        .any(|s| s.flags.iter().any(|f| f == "onward"))
+    {
+        // A finite expansion of the visible calendar would stop after 35 days.
+        // The editor can persist one recurring lesson series, starting at its first occurrence.
+        let [card] = cards.as_mut_slice() else {
+            return Err(ReadError::Unsupported);
+        };
+        if r.steps.len() != 1 || card.act != Act::MoveLesson || card.blank.is_some() {
+            return Err(ReadError::Unsupported);
+        }
+        let mut occurrences = world.things.iter().filter(|t| card.targets.contains(&t.id));
+        let first = occurrences
+            .clone()
+            .min_by_key(|t| (t.date, t.start))
+            .ok_or(ReadError::Invalid)?;
+        let same_series = |t: &super::super::Thing| {
+            t.course == first.course
+                && t.start == first.start
+                && t.id.rsplit_once('|').map(|(key, _)| key)
+                    == first.id.rsplit_once('|').map(|(key, _)| key)
+        };
+        if !occurrences.all(same_series) {
+            return Err(ReadError::Unsupported);
+        }
+        card.targets = vec![first.id.clone()];
+        card.lasting = true;
     }
     if cards.is_empty() {
         return Err(ReadError::Unsupported);

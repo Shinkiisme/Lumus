@@ -123,6 +123,17 @@ static LAST: Mutex<Option<Undo>> = Mutex::new(None);
 fn hold<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
+pub(crate) fn account_changed() {
+    command_forget();
+    *hold(&LAST) = None;
+}
+
+// Account changes and writes take the locks in the same order. Inference
+// runs outside this guard and must revalidate its epoch before publishing.
+fn session() -> MutexGuard<'static, ()> {
+    hold(&crate::account::LOGIN_LOCK)
+}
+
 fn now() -> NaiveDateTime {
     Local::now().naive_local()
 }
@@ -217,6 +228,7 @@ pub fn edit_school(form: EditForm) -> EditForm {
 /// Saves a form. False when nothing was changed.
 #[uniffi::export]
 pub fn edit_save(form: EditForm) -> Outcome<bool> {
+    let _session = session();
     let book = Book::read(now())?;
     let edits = book.save_form(&typed(&book, &form)?)?;
     if !edits.is_empty() {
@@ -227,6 +239,10 @@ pub fn edit_save(form: EditForm) -> Outcome<bool> {
 /// Takes back the last edit. False when there is none.
 #[uniffi::export]
 pub fn edit_undo() -> Outcome<bool> {
+    let _session = session();
+    undo_last()
+}
+fn undo_last() -> Outcome<bool> {
     let Some(undo) = hold(&LAST).take() else {
         return Ok(false);
     };
@@ -261,7 +277,7 @@ fn answer(talk: &mut Talk, book: &Book, answer: Answer) -> Outcome<CommandAnswer
             Go::Files { course, text } => CommandAnswer::Files { course, text },
             Go::News(text) => CommandAnswer::News { text },
             Go::Undo => CommandAnswer::Saved {
-                text: if edit_undo()? {
+                text: if undo_last()? {
                     "Đã hoàn tác"
                 } else {
                     "Chưa có gì để hoàn tác"
@@ -313,11 +329,14 @@ fn agree(talk: &mut Talk, book: &Book) -> Outcome<CommandAnswer> {
 #[uniffi::export]
 pub fn command_say(text: String, open: String) -> Outcome<CommandAnswer> {
     use std::sync::atomic::Ordering::SeqCst;
+    let guard = session();
     let epoch = crate::account::epoch();
     let turn = TURN.fetch_add(1, SeqCst).wrapping_add(1);
     let book = Book::read(now())?;
     let mut pending = hold(&TALK).clone().unwrap_or_default();
+    drop(guard);
     let heard = pending.say(&text, &book, Some(open.as_str()).filter(|o| !o.is_empty()));
+    let _session = session();
     let mut talk = hold(&TALK);
     if TURN.load(SeqCst) != turn || epoch != crate::account::epoch() {
         return Err(GONE.into());
@@ -327,6 +346,7 @@ pub fn command_say(text: String, open: String) -> Outcome<CommandAnswer> {
 }
 #[uniffi::export]
 pub fn command_pick(choice: u32) -> Outcome<CommandAnswer> {
+    let _session = session();
     let book = Book::read(now())?;
     let mut talk = hold(&TALK);
     let talk = talk.get_or_insert_default();
@@ -335,17 +355,26 @@ pub fn command_pick(choice: u32) -> Outcome<CommandAnswer> {
 }
 #[uniffi::export]
 pub fn command_agree() -> Outcome<CommandAnswer> {
+    let _session = session();
     let book = Book::read(now())?;
     agree(hold(&TALK).get_or_insert_default(), &book)
 }
 /// Saves the open card as the student changed it by hand.
 #[uniffi::export]
 pub fn command_save(form: EditForm) -> Outcome<CommandAnswer> {
+    let _session = session();
     let name = form.name.clone();
     let mut guard = hold(&TALK);
     let talk = guard.get_or_insert_default();
     let before = talk.before.as_ref().ok_or(GONE)?;
     let undo = change(|book| {
+        // A form from a superseded card cannot edit a different target.
+        let Answer::Look(preview) = talk.clone().show(book) else {
+            return Err(GONE);
+        };
+        if preview.form.as_ref().is_none_or(|f| f.id != form.id) {
+            return Err(GONE);
+        }
         let edits = book.save_form(&typed(book, &form)?)?;
         book.apply_checked(before, &edits)
     })?;
@@ -358,6 +387,7 @@ pub fn command_save(form: EditForm) -> Outcome<CommandAnswer> {
 /// The next request of the same sentence, if any.
 #[uniffi::export]
 pub fn command_next() -> Outcome<CommandAnswer> {
+    let _session = session();
     let book = Book::read(now())?;
     let mut talk = hold(&TALK);
     let talk = talk.get_or_insert_default();
@@ -439,6 +469,14 @@ pub(crate) fn verify_edits() {
     assert!(edit_save(task).unwrap());
     let tasks = personal::load().unwrap();
     assert!(tasks.iter().any(|t| t.item().unwrap().title == "In bài"));
-    edit_undo().unwrap();
+    // Deleting a task stores its content in undo. A new account must never restore it.
+    let key = tasks
+        .iter()
+        .find_map(|t| t.item().filter(|i| i.title == "In bài"))
+        .unwrap()
+        .completion_key();
+    save(&[Edit::Delete { key }]).unwrap();
+    crate::account::bump_epoch();
+    assert!(!edit_undo().unwrap());
     assert_eq!(personal::load().unwrap().len(), tasks.len() - 1);
 }

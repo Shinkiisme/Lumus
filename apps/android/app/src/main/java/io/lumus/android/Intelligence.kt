@@ -625,7 +625,7 @@ internal class LumusChat {
 
     fun send(text: String): Boolean {
         if (sending != null || text.isBlank()) return false
-        sending = text.trim().take(300)
+        sending = text.trim()
         return true
     }
 
@@ -645,7 +645,7 @@ internal class LumusChat {
 }
 
 internal fun voiceDraft(prefix: String, text: String) =
-    (if (prefix.isBlank()) text else "${prefix.trimEnd()} $text").take(300)
+    (if (prefix.isBlank()) text else "${prefix.trimEnd()} $text")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -743,7 +743,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             Muted("Courses, ${dueText(it)}", Modifier.padding(horizontal = Edge), small = true)
         }
         ChatBar(
-            draft, { voice?.cancel(); draft = it.take(300) },
+            draft, { voice?.cancel(); draft = it },
             placeholder = when {
                 voice?.listening == true -> "Đang nghe…"
                 // With large type the example would take a second line and push the card up.

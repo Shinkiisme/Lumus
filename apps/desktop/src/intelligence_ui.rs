@@ -547,7 +547,7 @@ impl App {
             }
             Question(q) => {
                 // Typing the next message must not cancel a reply in flight.
-                st.question = q.chars().take(300).collect();
+                st.question = q;
             }
             Revise(index) => {
                 if st.question.is_empty()

@@ -382,7 +382,10 @@ impl Book {
         if let Some(room) = &card.room {
             f.room = room.clone();
         }
-        f.lasting = card.lasting && f.repeats;
+        if card.lasting && !f.repeats {
+            return None;
+        }
+        f.lasting = card.lasting;
         Some(f)
     }
 
@@ -773,6 +776,8 @@ impl Book {
             };
             let changes: Vec<_> = (view.changes.iter())
                 .map(|c| match c.from.as_str() {
+                    "" if card.targets.len() > 1 => format!("{} {}", c.label, c.to),
+                    from if card.targets.len() > 1 => format!("{} {from} sang {}", c.label, c.to),
                     "" => c.to.clone(),
                     from => format!("{from} sang {}", c.to),
                 })

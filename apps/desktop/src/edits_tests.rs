@@ -644,3 +644,54 @@ fn synced_change_invalidates_preview() {
     b.items.clear();
     assert!(!before.matches(&b));
 }
+
+#[test]
+fn syncing_personal_completion_blocks_pending_delete() {
+    let mut b = book();
+    let key = id(&b, Kind::Task);
+    let before = Baseline::capture(&b, std::slice::from_ref(&key));
+    let delete = b.preview(&card(Act::Delete, &key), &[]).unwrap();
+    b.apply(&[Edit::Done { key, done: true }]).unwrap();
+    assert!(b.apply_checked(&before, &delete.edits).is_err());
+    assert_eq!(b.tasks.len(), 1);
+}
+
+#[test]
+fn partial_add_keeps_time_and_global_reminders_are_not_rounded() {
+    let b = book();
+    let mut t = Talk::default();
+    let Answer::Look(view) = t.say("thêm việc mua sách lúc 8h", &b, None) else {
+        panic!()
+    };
+    assert!(!view.question.is_empty());
+    let Answer::Look(selected) = t.pick(1, &b) else {
+        panic!()
+    };
+    assert_eq!(selected.form.unwrap().start, Some(hour(8, 0)));
+    t.idle();
+    assert!(matches!(
+        t.say("nhắc mọi deadline trước 30 phút", &b, None),
+        Answer::Problem(_)
+    ));
+    assert!(matches!(
+        t.say(
+            &format!("{} thôi đừng", "xoá việc mua sách ".repeat(20)),
+            &b,
+            None
+        ),
+        Answer::Problem(_)
+    ));
+}
+
+#[test]
+fn recurring_room_change_continues_beyond_visible_calendar() {
+    let mut b = book();
+    let mut t = Talk::default();
+    let Answer::Look(view) = t.say("từ giờ đổi phòng Quang học sang B1-305", &b, None)
+    else {
+        panic!()
+    };
+    assert!(view.form.as_ref().unwrap().lasting);
+    b.apply(&view.edits).unwrap();
+    assert_eq!(b.lessons(day("2027-02-18"))[0].room, "B1-305");
+}

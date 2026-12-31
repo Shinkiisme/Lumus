@@ -13,6 +13,15 @@ pub(super) use lesson_edits::LessonEdit;
 
 // Lessons further ahead than this are not offered.
 const DAYS: usize = 35;
+const WHOLE_HOURS: &str = "Nhắc chung cần số giờ tròn từ 1 giờ đến 7 ngày.";
+fn global_hours(minutes: u32) -> Result<i64> {
+    if minutes.is_multiple_of(60) && (60..=10080).contains(&minutes) {
+        Ok(i64::from(minutes / 60))
+    } else {
+        Err(WHOLE_HOURS)
+    }
+}
+
 const GONE: &str = "Mục này vừa thay đổi. Hãy mở lại rồi thử lần nữa.";
 
 // What was actually displayed. Revalidate after taking the write lock.
@@ -23,11 +32,27 @@ pub(crate) struct Baseline {
 }
 
 impl Baseline {
+    fn done(book: &Book, id: &str) -> bool {
+        if let Some(key) = personal_id(id) {
+            return book
+                .tasks
+                .iter()
+                .find(|t| t.id() == key)
+                .and_then(Entry::item)
+                .is_some_and(|t| t.status == Status::Submitted);
+        }
+        book.completed.contains(id)
+            || book
+                .items
+                .iter()
+                .any(|item| item.completion_key() == id && item.status == Status::Submitted)
+    }
+
     fn capture(book: &Book, ids: &[String]) -> Self {
         Self {
             rows: ids
                 .iter()
-                .map(|id| (id.clone(), book.form(id), book.completed.contains(id)))
+                .map(|id| (id.clone(), book.form(id), Self::done(book, id)))
                 .collect(),
             prefs: ids.is_empty().then(|| book.prefs.clone()),
         }
@@ -35,7 +60,7 @@ impl Baseline {
     pub(crate) fn matches(&self, book: &Book) -> bool {
         self.prefs.as_ref().is_none_or(|p| p == &book.prefs)
             && self.rows.iter().all(|(id, old, done)| {
-                old.is_some() && book.form(id) == *old && book.completed.contains(id) == *done
+                old.is_some() && book.form(id) == *old && Self::done(book, id) == *done
             })
     }
 }
@@ -350,10 +375,7 @@ impl Book {
                 Ok(())
             }
             Edit::Remind { key: None, minutes } => {
-                let hours = minutes.map(|m| i64::from(m.div_ceil(60)));
-                let hours = hours
-                    .filter(|h| (1..=168).contains(h))
-                    .ok_or("Lumus nhắc được từ 1 giờ đến 7 ngày trước.")?;
+                let hours = global_hours(minutes.ok_or(WHOLE_HOURS)?)?;
                 self.prefs.task_hours.insert(hours);
                 self.prefs.exam_hours.insert(hours);
                 self.prefs.flags.extend([

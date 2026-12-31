@@ -91,6 +91,8 @@ pub(crate) fn epoch() -> u64 {
 }
 
 pub(crate) fn bump_epoch() -> u64 {
+    // All account transitions hold LOGIN_LOCK, as do command commits.
+    crate::ui::edits::mobile::account_changed();
     ACCOUNT_EPOCH.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1
 }
 
