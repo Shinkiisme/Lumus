@@ -1,0 +1,44 @@
+{"id": "L:vtp:2026-12-31", "kind": "lesson", "course": "Vi tích phân 1", "date": "2026-12-31", "start": "09:30", "end": "11:30", "room": "E204"}
+{"id": "L:khdl:2026-12-31", "kind": "lesson", "course": "Nhập môn khoa học dữ liệu", "date": "2026-12-31", "start": "13:30", "end": "17:00", "room": "I53"}
+{"id": "L:xla:2027-01-01", "kind": "lesson", "course": "Xử lý ảnh số", "date": "2027-01-01", "start": "07:30", "end": "11:00", "room": "I44"}
+{"id": "L:sth:2027-01-01", "kind": "lesson", "course": "Sinh thái học", "date": "2027-01-01", "start": "13:30", "end": "15:30", "room": "D105"}
+{"id": "L:ktt:2027-01-02", "kind": "lesson", "course": "Kỹ năng thuyết trình", "date": "2027-01-02", "start": "08:00", "end": "10:30", "room": "B21"}
+{"id": "L:qh:2027-01-04", "kind": "lesson", "course": "Quang học", "date": "2027-01-04", "start": "07:30", "end": "10:00", "room": "F102"}
+{"id": "L:vtp:2027-01-04", "kind": "lesson", "course": "Vi tích phân 1", "date": "2027-01-04", "start": "13:30", "end": "16:00", "room": "E204"}
+{"id": "L:hqt:2027-01-05", "kind": "lesson", "course": "Hệ quản trị cơ sở dữ liệu", "date": "2027-01-05", "start": "09:30", "end": "12:00", "room": "I42"}
+{"id": "L:tkt:2027-01-06", "kind": "lesson", "course": "Thống kê toán học", "date": "2027-01-06", "start": "07:30", "end": "10:10", "room": "C33"}
+{"id": "L:vtp:2027-01-07", "kind": "lesson", "course": "Vi tích phân 1", "date": "2027-01-07", "start": "09:30", "end": "11:30", "room": "E204"}
+{"id": "L:khdl:2027-01-07", "kind": "lesson", "course": "Nhập môn khoa học dữ liệu", "date": "2027-01-07", "start": "13:30", "end": "17:00", "room": "I53"}
+{"id": "L:xla:2027-01-08", "kind": "lesson", "course": "Xử lý ảnh số", "date": "2027-01-08", "start": "07:30", "end": "11:00", "room": "I44"}
+{"id": "L:sth:2027-01-08", "kind": "lesson", "course": "Sinh thái học", "date": "2027-01-08", "start": "13:30", "end": "15:30", "room": "D105"}
+{"id": "L:ktt:2027-01-09", "kind": "lesson", "course": "Kỹ năng thuyết trình", "date": "2027-01-09", "start": "08:00", "end": "10:30", "room": "B21"}
+{"id": "L:qh:2027-01-11", "kind": "lesson", "course": "Quang học", "date": "2027-01-11", "start": "07:30", "end": "10:00", "room": "F102"}
+{"id": "L:vtp:2027-01-11", "kind": "lesson", "course": "Vi tích phân 1", "date": "2027-01-11", "start": "13:30", "end": "16:00", "room": "E204"}
+{"id": "L:hqt:2027-01-12", "kind": "lesson", "course": "Hệ quản trị cơ sở dữ liệu", "date": "2027-01-12", "start": "09:30", "end": "12:00", "room": "I42"}
+{"id": "L:tkt:2027-01-13", "kind": "lesson", "course": "Thống kê toán học", "date": "2027-01-13", "start": "07:30", "end": "10:10", "room": "C33"}
+{"id": "L:vtp:2027-01-14", "kind": "lesson", "course": "Vi tích phân 1", "date": "2027-01-14", "start": "09:30", "end": "11:30", "room": "E204"}
+{"id": "L:khdl:2027-01-14", "kind": "lesson", "course": "Nhập môn khoa học dữ liệu", "date": "2027-01-14", "start": "13:30", "end": "17:00", "room": "I53"}
+{"id": "L:xla:2027-01-15", "kind": "lesson", "course": "Xử lý ảnh số", "date": "2027-01-15", "start": "07:30", "end": "11:00", "room": "I44"}
+{"id": "L:sth:2027-01-15", "kind": "lesson", "course": "Sinh thái học", "date": "2027-01-15", "start": "13:30", "end": "15:30", "room": "D105"}
+{"id": "L:ktt:2027-01-16", "kind": "lesson", "course": "Kỹ năng thuyết trình", "date": "2027-01-16", "start": "08:00", "end": "10:30", "room": "B21"}
+{"id": "L:qh:2027-01-18", "kind": "lesson", "course": "Quang học", "date": "2027-01-18", "start": "07:30", "end": "10:00", "room": "F102"}
+{"id": "L:vtp:2027-01-18", "kind": "lesson", "course": "Vi tích phân 1", "date": "2027-01-18", "start": "13:30", "end": "16:00", "room": "E204"}
+{"id": "L:hqt:2027-01-19", "kind": "lesson", "course": "Hệ quản trị cơ sở dữ liệu", "date": "2027-01-19", "start": "09:30", "end": "12:00", "room": "I42"}
+{"id": "L:tkt:2027-01-20", "kind": "lesson", "course": "Thống kê toán học", "date": "2027-01-20", "start": "07:30", "end": "10:10", "room": "C33"}
+{"id": "X:qh:gk", "kind": "exam", "course": "Quang học", "name": "giữa kỳ", "date": "2027-01-12", "start": "07:30", "room": "F102"}
+{"id": "X:qh:ck", "kind": "exam", "course": "Quang học", "name": "cuối kỳ", "date": "2027-01-26", "start": "09:30", "room": "F301"}
+{"id": "X:vtp:ck", "kind": "exam", "course": "Vi tích phân 1", "name": "cuối kỳ", "date": "2027-01-28", "start": "13:30", "room": "E403"}
+{"id": "X:hqt:ck", "kind": "exam", "course": "Hệ quản trị cơ sở dữ liệu", "name": "cuối kỳ", "date": "2027-01-22", "start": "07:30", "room": "I61"}
+{"id": "X:tkt:ck", "kind": "exam", "course": "Thống kê toán học", "name": "cuối kỳ", "date": "2027-02-02", "start": "09:30", "room": "C41"}
+{"id": "X:xla:ck", "kind": "exam", "course": "Xử lý ảnh số", "name": "vấn đáp", "date": "2027-01-20", "start": "13:30", "room": "I44"}
+{"id": "D:1", "kind": "deadline", "title": "Lab 03 giao thoa", "course": "Quang học", "date": "2027-01-04", "start": "23:59"}
+{"id": "D:2", "kind": "deadline", "title": "Bài tập tích phân từng phần", "course": "Vi tích phân 1", "date": "2027-01-05", "start": "23:59"}
+{"id": "D:3", "kind": "deadline", "title": "Đồ án quản lý bệnh viện", "course": "Hệ quản trị cơ sở dữ liệu", "date": "2027-01-17", "start": "23:59"}
+{"id": "D:4", "kind": "deadline", "title": "Lab 04 stored procedure", "course": "Hệ quản trị cơ sở dữ liệu", "date": "2027-01-03", "start": "22:00"}
+{"id": "D:5", "kind": "deadline", "title": "Báo cáo khảo sát rừng ngập mặn", "course": "Sinh thái học", "date": "2027-01-08", "start": "17:00"}
+{"id": "D:6", "kind": "deadline", "title": "Bài lọc nhiễu ảnh", "course": "Xử lý ảnh số", "date": "2027-01-06", "start": "23:59"}
+{"id": "D:7", "kind": "deadline", "title": "Quiz kiểm định giả thuyết", "course": "Thống kê toán học", "date": "2027-01-02", "start": "20:00"}
+{"id": "D:8", "kind": "deadline", "title": "Notebook phân cụm khách hàng", "course": "Nhập môn khoa học dữ liệu", "date": "2027-01-11", "start": "23:59"}
+{"id": "T:1", "kind": "task", "title": "Mua vé xe về quê", "date": "2027-01-03", "start": null}
+{"id": "T:2", "kind": "task", "title": "Nộp đơn xin học bổng", "date": "2027-01-06", "start": "17:00"}
+{"id": "T:3", "kind": "task", "title": "Trực thư viện", "date": "2027-01-09", "start": "13:00"}

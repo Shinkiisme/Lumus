@@ -15,6 +15,9 @@ mod alerts;
 #[path = "../../../desktop/src/classroom.rs"]
 mod classroom;
 #[allow(dead_code)]
+#[path = "../../../desktop/src/command.rs"]
+mod command;
+#[allow(dead_code)]
 #[path = "../../../desktop/src/dom.rs"]
 mod dom;
 mod dom_api;
@@ -43,9 +46,6 @@ use shared::*;
 mod account;
 mod classroom_api;
 pub use classroom_api::*;
-#[allow(dead_code)]
-#[path = "../../../desktop/src/command.rs"]
-mod command;
 #[path = "../../../desktop/src/decisions.rs"]
 mod decisions;
 #[path = "../../../desktop/src/intelligence.rs"]

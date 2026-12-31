@@ -183,7 +183,7 @@ fn semantic_bins(index: &Lexicon, words: &[&str], bins: &mut Vec<usize>) {
     }
 }
 
-fn features(normalized: &str, version: u16) -> Vec<usize> {
+pub(crate) fn features(normalized: &str, version: u16) -> Vec<usize> {
     let mut bins = Vec::new();
     let words: Vec<_> = normalized
         .split(|c: char| !c.is_alphanumeric())

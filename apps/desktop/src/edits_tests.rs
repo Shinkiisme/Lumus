@@ -400,3 +400,43 @@ fn one_request_about_several_things_lists_them_all() {
         .collect();
     assert_eq!(due, [day("2027-01-08"); 2]);
 }
+
+// The whole way from a sentence to the calendar, with the reader Lumus ships.
+#[test]
+fn a_sentence_becomes_a_card_a_short_reply_changes_it_and_yes_saves_it() {
+    let mut b = book();
+    let mut talk = Talk::default();
+    let say = |talk: &mut Talk, b: &Book, text: &str| match talk.say(text, b, None) {
+        Answer::Look(view) => view,
+        other => panic!("{text}: {other:?}"),
+    };
+    let view = say(&mut talk, &b, "dời quang học qua thứ sáu 1h chiều");
+    assert_eq!(view.title, "Dời buổi học");
+    assert_eq!(view.changes[0].to, "Ngày mai, 08/01");
+    assert_eq!(view.changes[1].to, "13:00 đến 15:30");
+    let view = say(&mut talk, &b, "à 3 giờ cơ");
+    assert_eq!(view.changes[1].to, "15:00 đến 17:30");
+    assert_eq!(talk.say("ừ", &b, None), Answer::Agreed);
+    b.apply(&view.edits).unwrap();
+    talk.close();
+    let moved = &b.things()[0];
+    assert_eq!(
+        (moved.date, moved.start),
+        (day("2027-01-08"), Some(hour(15, 0)))
+    );
+    // Questions stay with Hỏi Lumus, and an open screen needs no card.
+    assert_eq!(talk.say("mai học phòng nào?", &b, None), Answer::Question);
+    assert_eq!(
+        talk.say("mở lịch thi", &b, None),
+        Answer::Go(Go::Open(Place::Exams))
+    );
+    for text in ["nhắc mình trước bài tập 3 3 tiếng", "xong bài tập 3 rồi"] {
+        let view = say(&mut talk, &b, text);
+        assert_eq!(
+            (view.about.as_str(), view.edits.len()),
+            ("Bài tập 3", 1),
+            "{text}"
+        );
+        talk.close();
+    }
+}

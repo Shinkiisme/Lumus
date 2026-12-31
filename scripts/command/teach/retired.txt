@@ -1,0 +1,525 @@
+add_task	thêm việc đọc chương tcp cho mạng máy tính vào chủ nhật này
+change_exam	phòng thi hệ điều hàng thứ hai tới chuyển qua e4
+none	xóa vĩnh viễn tài khoản của tôi
+question	mai hđh off thật hả m
+add_task	lát nữa năm giờ bốn mươi lăm chiều nay ấy báo mình ghé phòng đào tạo một tiếng với
+move_lesson	ky nang mem thu hai toi hoc luc 9h30 sang sua dung hom do
+set_due	tám giờ tối nay ấy lấy giờ đó làm hạn của riêng mình cho bài truy vấn sql nâng cao bên cơ sở dữ liệu để mình làm xong sớm
+question	ngó coi ctdl t7 này đổi qua a1 chưa với
+move_lesson	đổi giờ học riêng hôm nay sang 15h giúp mình
+none	à ngày mai mình bận mất rồi bạn gọi cho cô dạy kỹ năng mềm xin phép cho mình vắng một buổi được không ?
+change_exam	phòng thi mạng máy tính thứ bảy này đổi thành a402
+cancel_lesson	đánh dấu nghỉ riêng tiết kỹ năng mềm thứ bảy này
+move_lesson	ai chốt học 10h sáng từ t6 tuần sau về sau chỉnh lịch với
+none	thứ bảy này mình định chạy xe về quê ấy bạn xem thời tiết ở huế hôm đó có tiện đi đường không ?
+move_lesson	chi ngay 6 thang 1 thoi nhe toan roi rac doi phong thanh c209
+cancel_lesson	t7 này khỏi đi học ltnc r bỏ đúng buổi đó đi
+question	tra giup minh phong hoc he dieu hanh ngay mai la phong nao
+change_exam	bài thi toán rời rạc thứ năm tuần sau chuyển sang hôm sao ở a6
+cancel_lesson	mmt nay off một bữa nha
+move_lesson	cap nhat lich he dieu hanh bat dau tu mai cu 7 gio sang la vao hoc
+question	ừm vụ chuyển phòng kỹ năng mềm qua d năm từ thứ hai tới là áp dụng luôn cho các tuần sau hay chỉ một lần thôi ?
+add_task	them viec mua giay thi vao hom nay
+question	báo cáo nhóm có đến hạng nộp ngày mai không ?
+none	đăng ký hộ mình lớp đó luôn nha
+add_task	sáng mai 8 giờ rưỡi mình cần gọi cho trưởng nhóm ghi lại nhé
+move_lesson	từ thứ ba tuần sau trở đi thì ừm lớp kỹ năng mềm sẽ bắt đầu lúc ba giờ rưỡi chiều bạn sửa giúp mình với
+cancel_lesson	hủy buổi học mạng máy tính ngày mai vì thầy bận hộp khoa đột xuất
+change_exam	hom 6 thang 1 lap trinh nang cao thi luc 7h sang o a2 thay cho ca cu
+move_lesson	ừ lịch trí tuệ nhân tạo đổi hẳn rồi từ hôm nay cứ bảy giờ tối mới học lưu lại dùm mình
+none	viết hộ mình phần kết luận cho báo cáo nhóm
+add_task	mai luc 9h bao minh doc lai code mon lap trinh nang cao nhe
+none	nay nóng quá bật điều hòa ký túc xá lên coi
+move_lesson	có mỗi buổi toán rời rạc chủ nhật này là đổi thôi cho qua bốn giờ bốn mươi lăm chiều hôm sau đi bạn
+add_task	sang ngay kia co viec cai linux cho he dieu hanh ghi giup voi
+add_task	quăng cái ôn deadlock hđh vô to do tối nay 8 rưỡi đi
+move_lesson	từ thứ hai tuần sau lớp mạng máy tính học ở phòng b203 nhé
+move_lesson	cập nhật giờ học cấu trúc dữ liệu thành 13 giờ kể từ ngày 5/1
+none	nhắn thầy hệ điều hành hôm nay em đến trẻ
+cancel_lesson	chiều nay có một lớp nghỉ đánh dấu nghỉ buổi đó giúp mình
+set_due	lay 18h hom nay lam moc phai xong lab 05 cua rieng minh
+none	diem danh ho minh tiet he dieu hanh hom nay
+move_lesson	dời riêng kèo học ctdl mai qua t4 tới 2h chiều nha
+add_task	ừm cho mình thêm vào thứ hai tuần tới một việc là làm lại bài quy nạp của toán rời rạc
+change_exam	phòng thi cấu trúc dữ liệu đổi thành b8 rồi nhé
+add_task	đưa phần tóm tắt về bộ nhớ ảo môn hệ điều hành vào danh sách việc ngày 4/1
+cancel_lesson	lop tri tue nhan tao chieu nay duoc nghi dot xuat
+move_lesson	một buổi thôi thứ hai tới cơ sở dữ liệu đổi giờ học sang một rưỡi chiều cập nhặt nhé
+change_exam	bài thi hệ điều hành hôm nay chuyển sang 8 giờ sáng mai tại b201
+cancel_lesson	cái lớp cấu trúc dữ liệu của mình kết thúc sớm ừm từ thứ tư tuần sau bỏ hết các buổi còn lại nhé
+add_task	mình muốn thêm việc mới bên mạng máy tính
+none	xoa tai khoan nay khoi he thong di
+move_lesson	nay hđh học trễ tí sửa thành 6h tối cho bữa nay thôi
+move_lesson	p302 là phòng mới của ltnc từ t3 tuần sau luôn á update dùm
+question	à nghe nói lớp cấu trúc dữ liệu hôm nay nghỉ bạn xem giúp mình có đúng thế không để mình còn biết đường đi ?
+cancel_lesson	thứ bảy này nghỉ một tiết chí tuệ nhân tạo nhé
+question	cái mình vừa nói đã nằm trong danh sách việc xong chưa ?
+none	nộp lab 05 lên cổng học tập giúp tôi
+move_lesson	set csdl từ t2 tới trở đi học 8h sáng đi
+question	bạn kiểm tra lại cho mình với chủ nhật này thi trí tuệ nhân tạo vẫn là tám giờ sáng đấy chứ ?
+none	nhắn giảng viên mạng máy tính xin cho mình nghỉ hôm nay
+cancel_lesson	từ t2 tuần sau trr nghỉ luôn tới hết kỳ á
+question	coi hộ mình lab 05 đã đánh giấu hoàn tất chưa
+add_task	bạn đặt giúp mình cái nhắc lúc chín giờ tối thứ sáu tuần sau nhé để mình xem lại mô hình osi môn mạng máy tính ấy
+move_lesson	buổi kỹ năng mềm chiều nay rời sang sáng mai chỉ buổi này
+change_exam	bạn dời giúp mình bài thi cơ sở dữ liệu thứ ba tuần sau ừ sang mười giờ sáng thứ năm cùng tuần nha
+move_lesson	toán rời rạt chuyển hẳn qua d301 kể từ thứ bảy này
+none	mình vừa làm xong báo cáo nhóm ừm bạn tải bản cuối lên hệ thống của trường rồi bấm nộp luôn giúp mình nhé
+cancel_lesson	cô cho nghỉ csdl chiều nay rồi bro
+none	gui mail xin thay doi ngay thi co so du lieu cho ca lop
+cancel_lesson	gạch giùm t ca ai t3 tới thầy bận đột xuất
+question	thứ hai tới mạng máy tính đã đổi giờ thì sang chín giờ sáng chưa ?
+set_due	ai có bài cài a* á set hạn cá nhân cn này cho đỡ sát nút
+question	han rieng cua phan tich goi tin la ngay kia dung khong
+add_task	toi chu nhat nay bay ruoi nhac toi gui ban nhap
+none	gửi tin xin nghỉ hôm nay cho thầy môn ấy nhé
+question	thứ hai tới môn kia chuyển sang học online rồi phải không ?
+add_task	11h30 nay nhớ réo tui trả sách thư viện nhen
+set_due	tu dat han som cho phan tich goi tin mon mang may tinh vao thu hai toi
+add_task	ai còn phần đọc slide heuristic cho vô list hnay với
+cancel_lesson	mạng máy tính nghỉ từ thứ ba tới chưa biết nghỉ một hôm hay nghỉ luôn
+set_due	cai dat thuat toan a* mon tri tue nhan tao thi cho minh han rieng thu bay nay
+question	kiểm tra xem toán rời rạc hôm nay có được nghĩ không
+none	hủy đăng ký môn ltnc hộ tui cái
+add_task	21h30 nhắc mình với nha
+move_lesson	bạn chỉnh cho mình phòng học môn hệ điều hành với từ thứ hai tới là qua b mười hai học luôn đấy
+add_task	minh muon them viec ve so do er cho co so du lieu vao 8 gio sang thu nam
+none	xóa tài khoảng của mình luôn đi
+add_task	note dùm tui vụ code cây avl bên ctdl t7 này
+none	lam giup toi lab 05 roi nop luon nhe
+add_task	để mình nghĩ xem hôm mùng sáu tháng một thì thêm cho mình việc đọc bài về tìm kiếm mù bên trí tuệ nhân tạo nhé
+question	t2 tới thi trr mấy h ấy nhỉ
+none	ừ thì học cả ngày cũng hơi đuối rồi bạn kể mình nghe một chuyện vui được không ?
+question	lab 05 tiếng tick done chưa ta
+set_due	muon xong truoc lop nen dat han ca nhan cho bao cao nhom la ngay mai
+change_exam	chuyển bài thi chiều nay sang chủ nhật này giúp mình
+set_due	mình muốn tự chốt báo cáo nhóm trước hạn chung lấy 17 giờ ngày kia làm mốc
+change_exam	sửa giùm giờ thi csdl nay chốt 5h chiều
+add_task	chín giờ sáng thứ hai tới nhặt mình ra tiệm phô tô in giáo trình
+question	xác nhận giúp mình chiều nay cơ sở dữ liệu có nghỉ không ?
+change_exam	đẩy lịch ktra trr t3 tới qua t4 cùng tuần hộ t
+move_lesson	riêng buổi cơ sở dữ liệu hôm nay chuyển sang 15 giờ 30
+question	cái bài truy vấn sql nâng cao ấy mình nhớ là phải nộp ngày mai bạn xem có đúng không ?
+change_exam	rời lịch thi lập trình nâng cao thứ bảy này sang thứ ba tuần sau
+add_task	à chiều nay ấy tầm một giờ thì nhắc mình vẽ lại cây nhị phân của môn cấu trúc dữ liệu với nhé
+none	ngày mai ở đà nẵng có mưa không ?
+question	hôm nay lớp đó được nghỉ à ?
+change_exam	cap nhat phong thi he dieu hanh ngay mai thanh d103
+question	co phai lich thi lap trinh nang cao doi tu thu hai toi sang thu ba cung tuan khong
+change_exam	thi knm cn này dời sang t6 tuần sau 3h chiều r nha
+set_due	đặt hạn riêng cho truy vấn sql nâng cao môn cơ sở dữ liệu vào thứ hai tới để mình xong trước hạn của thầy
+none	gửi bài phân tích gói tin vào group mmt dùm mình nha
+add_task	à còn một chuyện nữa ghi hộ mình vào ngày mai là phải chia vai cho buổi diễn môn kỹ năng mềm
+move_lesson	từ thứ ba tuần sau trở đi hệ điều hành vào họp lúc chín giờ sáng sửa lịch hộ mình nhé
+question	cho mình biết báo cáo nhóm đang được đánh dấu xong hay chưa
+cancel_lesson	huy tat ca cac buoi mang may tinh ke tu ngay 4 thang 1
+move_lesson	sáng thứ bảy này lập trình nâng cao đổi sang 9 giờ ở a105 chỉ lần này thôi
+set_due	chốt dl sớm cho báo cáo nhóm vào t3 tuần sau dùm tui
+move_lesson	buổi trí tuệ nhân tạo chiều nay sẽ học bù lúc 7 giờ 30 sáng ngày kia
+add_task	len lich nhac lam bai chia mang con mon mang may tinh 18h thu hai toi
+move_lesson	thứ bảy này ấy à riêng hôm đó cho lớp cấu trúc dữ liệu bắt đầu lúc mười giờ mười lăm sáng nhé
+set_due	lấy ngày mai làm hạn nội bộ cho bài phân tích gói tin môn mạng máy tính
+add_task	cái môn cơ sở dữ liệu ấy mình cần ôn chuẩn hóa bạn ghi việc đó cho hai giờ rưỡi chiều thứ bảy này được không ?
+move_lesson	ca mmt t7 này đẩy qua cn cùng tuần giúp t đúng ca đó nha
+change_exam	sửa giờ thi trí tuệ nhân tạo ngày 8 tháng 1 thành 13 giờ 30
+add_task	cho việc tập nói trước gương môn kỹ năng mầm vào danh sách chủ nhật này
+question	xem giúp mình bài đó đã có hạn riêng chưa
+cancel_lesson	thu nam tuan sau khong hoc he dieu hanh chi hom do thoi
+move_lesson	à cái buổi lập trình nâng cao của hôm nay ấy chuyển giúp mình sang thứ hai tuần sau một buổi đó thôi nha
+add_task	đặt lời nhắc giải bài đồ thị toán rời rạt lúc tám giờ tối thứ bảy này
+question	thi cơ sở dữ liệu hôm ấy ở phòng nào nhỉ ?
+none	alo còn thức ko tám xíu
+move_lesson	riêng hôm nay chuyển lớp màn máy tính sang phòng a101
+add_task	t2 tới 7h nhắc t cày sql môn csdl nha
+set_due	cho lab 05 hạn giêng ngày kia để mình kịp soát lỗi trước khi nộp
+move_lesson	mình nói lại cho rõ nhé buổi mạng máy tính thứ năm tuần sau dời qua tám giờ sáng thứ sáu cùng tuần chỉ buổi đó
+add_task	mình định tám giờ sáng chủ nhật này ngồi chạy thử mô phỏng lập lịch cho hệ điều hành nhắc mình lúc đó nha
+move_lesson	tu thu bay nay tro di doi lop co so du lieu qua phong e102
+add_task	bốn giờ chiều nay báo mình ôn tiến trình môn hệ điều hàng
+move_lesson	knm nay qua d2 học nha mỗi bữa nay thui
+add_task	mình sợ mai ngủ dậy quên mất mười giờ sáng nhớ báo mình đi lấy thẻ sinh viên nha
+add_task	ngày kia dành cho việc giải đề toán rời rạc thêm vào kế hoạch giúp mình
+set_due	mai 4h chiều là deadline tự đặt của t cho sql nâng cao bên csdl nha
+move_lesson	đổi phòng cho đúng tiết toán rời rạc thứ năm tuần sau thành c401
+none	nộp bài đó lên hệ thống trường giúp mình đi
+add_task	bài tập đếm trr để mai làm add vô list nha
+none	đăng ký lớp trí tuệ nhân táo cho mình với
+change_exam	mình mới xem lại thông báo hóa ra thứ hai tới thi kỹ năng mềm chuyển qua phòng b ba trăm linh năm rồi sửa lại nhé
+add_task	tạo lời nhắc lúc 3 giờ chiều nay với
+move_lesson	dời buổi hệ điều hành ngày mai sang ngày 4 tháng 1 các buổi khác giữ nguyên
+set_due	bạn cho mình cái mốc sớm hơn được không kiểu như hạn tự đặt cho báo cáo nhóm là mười một giờ rưỡi trưa thứ hai tới ấy
+add_task	mai mình cần cài hàng đợi cho cấu trúc dữ liều ghi vô nhé
+none	xin cô csdl gia hạn bài sql nâng cao giùm t đi
+cancel_lesson	cho mình bỏ một buổi thôi nhé là buổi kỹ năng mềm thứ sáu tuần sau hôm đó cô đi công tác
+add_task	ghi việc sửa lỗi con trỏ môn lập trình nâng cao vào lịch ngày 6 tháng 1 lúc 16 giờ
+cancel_lesson	hôm nay lớp hệ điều hành được nghỉ một buổi
+add_task	cn này phải quay clip knm á tạo task hộ cái
+change_exam	cái bài giữa kỳ cấu trúc dữ liệu đáng lẽ thi chiều nay ấy giờ đổi sang ngày kia rồi cập nhật cho mình với
+set_due	thứ hai tới làm hạn riêng cho bài ấy giúp mình với
+none	dự báo thời tiếc ngày mai ở hà nội thế nào ?
+add_task	dat nhac nho 15 gio chieu nay xem video tri tue nhan tao
+none	nộp bài truy vấn sql nâng cao lên cổng môn cơ sở giữ liệu
+question	bao minh biet ky nang mem hom nay co bi huy khong
+move_lesson	thứ hai tới chuyển lớp trí tuệ nhân tạo qua c3 chưa rõ có đổi luôn các tuần sau không
+change_exam	à cái lịch thi toán rời rạc hôm thứ bảy này ấy bạn chỉnh giờ bắt đầu thành hai giờ rưỡi chiều giúp mình
+cancel_lesson	bỏ các buổi học cơ sở dữ liệu từ thứ hai tới trở đi
+set_due	à mình muốn chừa thời gian kiểm tra lại bạn đặt hạn riêng cho lab không năm vào chủ nhật này nhé
+question	lịch thi trí tuệ nhân tạo đã đổi từ ngày 5 sang ngày 7 tháng 1 chưa ?
+move_lesson	chuyen rieng buoi mang may tinh hom nay sang mai
+cancel_lesson	giảng viên vừa hủy buổi cấu trúc dữ liệu ngày mai
+change_exam	sửa giờ thi kỹ năng mềm thứ hai tới với mình chưa có giờ mới
+none	đăng ký học phần trí tuệ nhân tạo cho học kỳ tới
+question	cho mình biết thứ bảy này hệ điều hành học ở đau
+move_lesson	buoi tri tue nhan tao chu nhat nay hoc bu vao thu ba toi o b7
+question	hạn nộp lab 05 có phải thứ hai tới không ?
+move_lesson	có một buổi cơ sở dữ liệu cần chuyển qua b201 nhé
+set_due	lab 05 cho t cái dl riêng 9h tối nay sớm hơn lớp nha
+add_task	tap thuyet trinh mon ky nang mem la viec can them cho ngay 5 thang 1
+change_exam	mai ltnc đổi ca thi thành 9h30 nha
+none	đặt xe đến chỗ kia giúp mình
+set_due	bài phân tích gói tin của mạng máy tính còn lâu mới phải nộp nhưng mà mình muốn đặt hạn cá nhân vào thứ ba tới cơ
+set_due	đặt hạn sớm cho phân tích gói tin nhé ngày thì mình chưa chọn
+add_task	bảy giờ tối thứ ba tới cho mình một mục cần làm bên trí tuệ nhân tạo
+cancel_lesson	từ thứ hai tới ngừng hết các buổi cấu trúc giữ liệu
+add_task	mai nhớ nhắc mình làm cái đó nha
+change_exam	lich thi mang may tinh thu nam tuan sau doi sang thu bay cung tuan
+move_lesson	cô vừa báo là ngày mai cơ sở dữ liệu học ở phòng a hai trăm linh bốn đổi giúp mình riêng ngày mai nhé
+add_task	lưu kèo làm quiz mmt t3 tuần sau cho t
+cancel_lesson	bạn ghi hộ mình là chủ nhật này ấy buổi học cơ sở dữ liệu bị hủy vì phòng đang sửa
+move_lesson	dời đúng buổi lập trình nâng câu ngày mai sang chủ nhật này
+question	kiểm tra xem lớp mạng máy tính thứ bảy này còn học ở b204 không
+cancel_lesson	hủy một buổi toán rời rạc đi chưa nhớ hôm nào
+move_lesson	de gio hoc cau truc du lieu thanh 14h30 cho rieng chieu nay
+change_exam	mai trí tuệ nhân tạo đổi giờ thì sang bốn giờ chiều
+cancel_lesson	lớp hệ điều hành chiều nay được nghĩ bỏ buổi đó đi
+change_exam	chuyen bai thi tri tue nhan tao chu nhat nay qua ngay hom sau
+cancel_lesson	mai là mùng một tháng một cô bảo cả lớp lập trình nâng cao nghỉ đúng hôm đó thôi nha
+change_exam	c5 mới là phòng thi ctdl t2 tới á fix lại với
+move_lesson	ngày mai lớp hệ điều hành đổi giờ chỉ buổi đó giờ mới chưa rõ
+add_task	đặt lời nhắc sao lưu đồ án lúc 22 giờ đêm giao thừa dương lịch
+add_task	chiều thứ năm này lúc 14 giờ nhắc mình ôn phép nối của môn cơ sở dữ liệu
+none	bạn vào cổng sinh viên xem thử nếu còn chỗ thì đăng ký luôn lớp cấu trúc dữ liệu cho mình với
+add_task	thêm việc ôn khóa ngoại môn cơ sở giữ liệu cho hôm nay
+set_due	ba giờ chiều nay là hạn mình tự đặc cho báo cáo nhóm lưu lại nhé
+question	mình không nhớ có bấm nhầm không bạn nói mình nghe xem cái mục cài đặt thuật toán a sao đã hiện là hoàn thành chưa ?
+cancel_lesson	bo tiet ky nang mem ngay mai giup minh
+change_exam	dời kỳ thi cơ sở dữ liệu ngày 4/1 sang ngày 7/1
+cancel_lesson	à thầy vừa nhắn trong nhóm ấy chiều nay môn toán rời rạc được nghỉ bạn bỏ buổi đó giúp mình
+set_due	đặt hạng cá nhân cho cài đặt thuật toán a sao môn trí tuệ nhân tạo vào ngày mai
+change_exam	để mình đọc lại nhé ngày tám tháng một giờ thi mạng máy tính đổi thành bảy giờ bốn mươi lăm sáng
+move_lesson	mỗi hôm nay trr nhảy sang a3 lúc 4h chiều nhe
+add_task	tạo cho tôi một việc mới tên là chuẩn bị bài giới thiệu bản thân môn kỹ năng mềm
+question	hom nay con bao nhieu viec chua xong
+add_task	mai trưa đúng 12h ping mình in tài liệu phát
+none	dat phong a203 de nhom minh on toan roi rac thu hai toi
+question	check hộ t csdl nay dời qua 3h chiều r đúng k
+question	tra dùm mình giờ thi vật ní đại cương một với
+move_lesson	dời buổi học xác xuất thống kê qua thứ sáu tuần sau
+question	nhắc lại cho mình nghe hôm nào họp câu lạc bộ guitar với mình nhớ mang máng là thứ năm
+add_task	tối nay nhớ nhắc mình gọi về nhà
+none	đăng ký thêm môn triết học kỳ tới cho mình nhé
+change_exam	ca thi này sửa thành 10h
+set_due	hạn riêng 7/1 nha
+add_task	thêm việc gia hạn vé xe tháng vào sáng mai
+mark_undone	bỏ chọn đã xong ở đồ án quản lý thư viện đi mình tích nhằm
+move_lesson	thứ bảy tuần sau giáo dục thể chắc hai tập lúc ba rưỡi chiều
+open_deadlines	mở mục hạn nộp bày lên nha
+cancel_lesson	thứ tư tới mình được nghỉ buổi sáng à không nghỉ luôn cả ngày đó bạn
+move_lesson	chuyển buổi tiếng anh 3 thứ sáu tuần sau sang 10 giờ rưỡi sáng hôm sau
+set_due	đặt hạn riêng phải xong bài chương bốn giải thích hai lúc bảy giờ tối thứ bảy
+mark_done	tick xong cái bài oop cho mình với
+mark_done	hop cau lac bo guitar xong roi nha
+set_due	lay 10h sang thu hai lam han rieng cho bao cao ly
+add_task	sáng t2 note lại vụ in đề cương gt2 dùm mình
+add_task	chủ nhật này mình cần đi chợ lúc 8 giờ sáng tạo lời nhắc nhé
+add_task	5h ping t ra trạm xe buýt nha
+move_lesson	tu 20/1 ve sau lop lap trinh huong doi tuong chuyen han qua i63
+theme_light	chuyển giao diện sang chế độ sáng
+set_due	tiểu luận kinh tế chính trị hạn trưa đúng không vậy cho mình cái mốc riêng tám giờ sáng ngay hôm đó đi
+cancel_lesson	ngày 8 tháng 1 lớp tiếng anh 3 được nghỉ
+move_lesson	riêng ngày 9/1 thể chất 2 tập ở sân b
+move_lesson	cho tiết giải tích 2 sáng thứ hai bắt đầu sớm hơn nửa tiếng
+move_lesson	hôm mười chín mình học hóa lúc tám giờ à chín giờ sáng mới đúng bên f202 nha
+question	doc giup minh so phong thi tieng anh 3
+move_lesson	từ nay gdtc2 cứ sân c mà triển nha
+none	mở nhạc lofi học bài coi bồ
+add_task	7h30 sang 10/1 nho keu minh di hien mau
+cancel_lesson	xstk bữa t4 cô báo nghỉ trên group á
+move_lesson	av3 15/1 chốt b09 lúc 13h45 update với
+add_task	book giùm cái hẹn chạy slide nhóm t4 lúc 7 rưỡi tối
+move_lesson	ca oop 13/1 học sớm 30 phút nghen
+none	mai thủ đức có mưa k để t còn đem áo
+none	dang ky thi lai giai tich 2 dot cuoi ky nay giup minh
+cancel_lesson	mai nghỉ nha
+add_task	add task lấy đồ ship 12h trưa nay coi
+mark_done	đánh dấu xong vụ họp câu lạc bộ ghi tà nha
+mark_done	mình làm xong bài tập chương 4 giải tích 2 rồi
+none	xóa hẳn tài khoản và dữ liệu của mình đi
+change_exam	cái môn xác suất á giữa kỳ thi bên c40 bạn sửa đúng đợt giữa kỳ thôi nghen
+cancel_lesson	kinh te chinh tri thu bay tuan sau duoc nghi mot bua
+cancel_lesson	chiều thứ bảy khỏi học
+set_due	để dl nội bộ tiểu luận ktct 3h chiều 10/1 đi
+change_exam	mình thi vật lý 1 ở f205 cập nhật lại phòng thi nhé
+none	tám chút đi
+cancel_lesson	mai lop tieng anh 3 nghi le roi nha
+add_task	một giờ chiều nay nhắc ghé căng tin mua nước sối nha
+add_task	ghi lai viec gia han the thu vien sang mot
+question	lý 1 t3 học f203 đúng k bây
+none	à cái tài khoản mình đang dùng đây nè mình muốn xóa vĩnh viễn luôn làm giúp mình đi
+question	thu hai giai tich 2 ket thuc may gio vay
+none	bạn chuyển khoản đóng tiền ký túc xá giùm mình luôn đi mình ngại mở app ngân hàng quá
+change_exam	giải thích hai thi cuối kỳ bên e405 đổi giúp mình
+cancel_lesson	cái lớp lý một ngày mười chín ấy thầy đi công tác nên cho tụi mình nghỉ buổi đó rồi
+mark_done	phần tiểu luận nhóm môn kinh tế chính trị á tụi mình nộp từ tối qua rồi đánh dấu đã nộp nha
+question	doi gio hoc xstk roi hay van 9h30 thu tu
+question	chiều nay giải tích 2 có đổi phòng không ?
+question	lab 06 tick done chưa ta
+cancel_lesson	thầy cho nghỉ giải tích 2 chiều nay rồi
+cancel_lesson	tu 11 den het 17 thang 1 nghi hoc nguyen tuan
+add_task	à chiều nay tan học á khoảng ba giờ rưỡi nhắc mình ghé tiệm photo lấy tài liệu nha
+move_lesson	kéo buổi gt2 hôm 11/1 lên cn 10/1 giùm tui
+theme_dark	đổi sang chế độ tối cho đỡ mỏi mắc
+move_lesson	thầy nói từ tuần tới là cứ ba giờ chiều mới học hướng đối tượng ừ mấy tuần sau cũng vậy luôn
+set_due	bài oop cho mình tự đặt hạn hôm mốt nha
+move_lesson	mai 1h mới vô lớp av3 chỉnh dùm t
+none	quăng file tiểu luận ktct vô gr lớp giùm cái
+add_task	t7 tuần sau 20h có kèo đá banh ở thủ đức lưu vô nha
+set_due	bài ước lượng xstk tui muốn chốt sớm lấy 9h tối t3 làm deadline cá nhân
+question	hôm thứ bảy tuần sau á thể dục hai vẫn tập ở sân cũ hay chuyển qua sân khác rồi bạn ?
+mark_done	việc 4h chiều 5/1 làm rồi
+add_task	mai ngủ dậy chắc mình quên mất thêm giùm mình việc giặt áo đồng phục vào buổi sáng nha
+set_due	set hạn riêng portfolio av3 ngày 6/1 cho chắc ăn
+mark_done	bài tập ước lượn làm xong rồi tích giùm mình
+open_news	vô mục tin tức trường coi có gì hot k
+mark_undone	ờ cái bài writing portfolio mình mới viết nháp thôi bạn chuyển lại thành chưa hoàn thành giùm mình đi
+question	thứ năm tuần sao có nghỉ giải tích hai không ?
+change_exam	à xác suất thống kê cuối kỳ thi tám giờ rưỡi sáng nha hồi nãy mình nhìn lộn qua ca chiều
+none	nộp hộ bài này
+open_exams	hien man hinh lich thi di
+mark_undone	lab ke thua minh bam nham tra ve chua xong
+change_exam	mon tieng anh 3 thi o b21 thay vi b12
+set_due	mình muốn tự chốt đồ án thư viện vào ngày 12/1
+cancel_lesson	oop tuần tới thầy bận off nha
+add_task	tao viec nop don xin hoc bong thu hai luc 1h
+move_lesson	kể từ buổi tới hóa đại cương học cố định ở f105 nhé
+set_due	mình tính làm xong bài lab kế thừa vào chiều chủ nhật à thứ bảy này luôn đi đặt hạn cho mình lúc bốn giờ
+move_lesson	dời lớp vật lý đại cương 1 ngày 12 sang ngày 14 tháng 1 giữ nguyên giờ
+move_lesson	học luôn ở f103 từ buổi này
+move_lesson	đổi chỗ học lập trình hướng đối tượng hôm mười ba sang phồng i65
+mark_done	portfolio av3 nộp lên moodle r á check xong nhé
+none	mai mình không đi học anh văn được bạn gọi cho lớp trưởng báo mình vắng một bữa giùm được không ?
+add_task	cho mình lời nhắc soạn tập vỡ tối chủ nhật
+mark_undone	bỏ dấu hoàn thành ở báo cáo thí nghiệm 3 giúp mình
+question	t đặt nhắc đóng tiền ktx lúc 4h chiều 5/1 hả
+add_task	bạn thêm cho mình một việc vào thứ tư ừ để bảy giờ sáng đi mang laptop theo
+open_calendar	mình muốn xem nguyên cái lịch luôn á bạn mở qua trang lịch cho mình đi
+open_calendar	mở lịch học cho mình xem
+question	t7 này học mấy ca z
+change_exam	doi ngay thi ly dai cuong 1 thanh 28 thang 1
+change_exam	thi xstk đổi phòng c39 nha
+mark_done	lab 06 oop done r nha
+set_due	portfolio tieng anh 3 dat han ca nhan luc 18h cung ngay nop
+question	kiểm tra xem lớp tiếng anh 3 ngày mai có được nghỉ lễ không
+cancel_lesson	bữa mười sáu tháng một á bên trường lấy sân tổ chức hội thao nên khỏi học thể chất hai ghi nghỉ giùm mình
+question	coi giùm t oop t4 vô học mấy h với
+question	bạn xem lại giúp mình với cái tiểu luận nhóm ấy hạn là trưa hay tối ngày mười hai vậy ?
+question	check hộ còn những dl oop nào nha
+move_lesson	à phòng học vật lý một sáng thứ ba á mình nghe nhầm cho mình sửa lại là f204 nha
+none	gui mail kem bai writing portfolio cho co di
+change_exam	cho mình đổi ca thi lý một từ chín rưỡi sáng qua một giờ chiều ngày thì vẫn vậy
+change_exam	dời ngày thi tiếng ăn ba sang hai mươi ba tháng một
+question	mai học mấy giờ ?
+mark_done	bài hạn chủ nhật xong nha
+move_lesson	ktct tuần sau đổi qua 9h sáng r á
+add_task	toi nay tam 9 gio bao minh sao luu code
+add_task	nay 6h nhắc đổ xăng
+add_task	đặt lịch gặp cô hướng dẫn lúc 2 giờ thứ sáu tuần sau
+set_due	cái bài tập ước lượng ấy bạn để thứ hai tới là ngày mình phải làm xong nha mình còn gửi bạn dò nữa
+add_task	mình có hẹn tập văn nghệ lúc sáu giờ chiều mai à nhầm chiều mốt bạn lưu lại giùm mình
+change_exam	lịch mới của môn hướng đối tượng là thi mùng ba tháng hai lúc ba giờ chiều cập nhật cho mình với
+none	nộp hộ mình báo cáo thí nghiệp ba lên trang của trường
+cancel_lesson	buổi này nghỉ rồi
+move_lesson	cập nhật giờ vào học môn xác suất thống kê thứ tư thành 10 giờ 15
+mark_undone	bỏ tick mục này
+add_task	nhắc đóng quỹ lớp lúc 6h t3 nha k là quên
+change_exam	chốt ca thi gt2 9h phòng e402 nha bà
+move_lesson	đẩy ca hóa đc 12/1 qua sáng 14/1 lúc 7h30 dc k
+move_lesson	lùi ca này 30 phút
+none	đăng kí tín chỉ môn pháp luộc đại cương cho mình
+add_task	sáu rưỡi sáng thứ hai nhắc mình đem thẻ sinh diên
+none	nộp bài tập chương 4 lên hệ thống trường giúp mình
+change_exam	đổi ngày thi này qua 28/1
+change_exam	cho minh cap nhat phong thi cuoi ky xac suat thanh c34
+set_due	cho minh tu hen lam xong bai chuong 4 vao toi mai
+theme_dark	ờ giờ mình đang ở trong phòng tắt đèn rồi bạn chỉnh cái giao diện qua màu tối giùm mình nha
+cancel_lesson	kinh tế chính chị ngày mười sáu tháng một nghỉ một buổi
+add_task	mai thêm mua bút
+none	ờ cái đồ án thư viện nhóm mình làm xong rồi đó bạn nén nguyên cái thư mục lại để mình gửi đi nha
+add_task	hen minh 4h mai ra ben xe mien dong moi
+move_lesson	cái mình muốn đổi là phòng học xác suất ngày mười ba chứ không phải phòng thi đâu nghen đổi qua c45
+change_exam	ck oop thi i60 nha k còn i62
+move_lesson	ủa khoan anh văn ba thứ sáu tuần sau học bù vào thứ năm cùng tuần đó chuyển qua giùm mình với
+move_lesson	doi ngay hoc hoa dai cuong tu thu ba qua thu nam tuan sau
+mark_done	bài chương bốn ấy mình vừa giải xong nốt câu cuối rồi tính là hoàn tất luôn nghen
+move_lesson	the chat 2 thu bay doi sang 4 gio chieu chu nhat nhe
+move_lesson	sáng thứ hai giải thích hai chuyển phòng qua e401
+move_lesson	gt2 t5 tuần sau qua e205 học á
+none	mở nhạt không lời nghe cho dễ tập trung
+mark_undone	tien ky tuc xa van chua dong bo danh dau hoan tat
+mark_done	nhóm mình nộp đồ án quản lý thư viện rồi cho vào mục đã hoàn thành
+move_lesson	oop lùi 30 phút nha thầy kẹt xe
+open_today	ờ bạn quay lại trang hôm nay giùm mình với mình coi tiếp mấy việc còn lại
+add_task	trưa thứ ba tới mình phải qua phòng công tác sinh viên bạn cứ đặt nhắc lúc mười hai giờ cho mình đi
+question	thi gt2 dời qua 26/1 thiệt hả hay tụi nó troll
+cancel_lesson	gạch tiết này đi
+cancel_lesson	t3 tuần sau nghỉ sạch từ sáng tới chiều nha
+add_task	t7 11h thêm kèo ăn trưa với team oop
+move_lesson	cái buổi giải tích hai ngày mười bốn tháng một ấy thầy bảo lùi một tiếng bạn nhớ sửa giùm mình
+cancel_lesson	hủy buổi học hóa học đại cường thứ ba này
+none	bat bai nhac nao de ngu ti di
+cancel_lesson	không có tiết vật lý đại cương 1 vào sáng thứ ba nữa
+set_due	lab 6 cho t tự dí dl 5h chiều cn nha
+set_due	tieu luan nhom dat muc tieu xong ngay 11 thang 1
+move_lesson	dời buổi này sang 15/1
+none	huy dang ky hoc phan tieng anh 3 tren cong sinh vien
+set_due	đặt hạn riêng cho bài chương 4 là 20 giờ thứ bảy này
+change_exam	sửa giờ thi cuối kỳ giải tích 2 thành 8 giờ sáng
+move_lesson	lý đc 1 bữa t3 bắt đầu trễ hơn 1 tiếng nhe
+move_lesson	chuyển giùm mình môn kinh tế chính trị sáng thứ bảy qua thứ hai đi để hai giờ chiều nha sáng mình học toán rồi
+change_exam	thi 1/2 qua i70
+move_lesson	ngay 16 thang 1 sua giang duong mon kinh te chinh tri thanh gd4
+add_task	16h30 hôm nay nhắc mình trả sách thư viện
+move_lesson	từ thứ bảy này trở đi kinh tế chính trị bắt đầu lúc 8 giờ sáng
+none	nhắn cô kinh tế chính chị xin phép cho mình nghỉ sáng thứ bảy
+move_lesson	sáng mốt 8h45 mới học
+move_lesson	mai qua b15 học
+change_exam	hình như mình ghi sai ngày thi giải tích hai rồi sửa từ hai mươi lăm qua hai mươi sáu tháng một giúp mình nha
+mark_done	cái này xong rồi
+change_exam	dời kỳ thi tiếng anh 3 sang 13h30 ngày 22 tháng 1
+none	up lab 06 lên lms dùm t lẹ với
+set_due	báo cáo thí nghiệp ba lấy chủ nhật làm hạn cá nhân nhé
+cancel_lesson	t2 nghỉ gt2 nghen t5 vẫn học
+set_due	giữ ngày nộp báo cáo thí nghiệm 3 đặt mốc cá nhân lúc 12 giờ trưa hôm đó
+cancel_lesson	hủy dùm tui buổi hóa đc 12/1 với
+move_lesson	bữa 20/1 học xstk ở c21 nha chứ k phải c42
+none	mình tính chạy xe từ quận mười qua làng đại học chiều nay á bạn coi thời tiết bên đó giùm mình với
+cancel_lesson	cô cho nghỉ xác suất thống kê sáng thứ tư ngày hai mươi tháng một vì bận hợp
+mark_done	đã mua máy tính bỏ túi đánh dấu xong nhé
+none	nhắn thầy vật lý 1 cho mình xin nghỉ buổi thứ ba
+add_task	còn vụ đặt báo thức cho chuyến xe ngày mai nữa nhắc mình làm chuyện đó lúc mười giờ tối nay nghen
+question	thử coi nếu mình dời buổi hóa thứ ba qua ba giờ thì có trùng việc gì không mình hỏi trước thôi nha
+change_exam	bài thi giữa kỳ xác suất thống kê chuyển sang ngày 14/1
+move_lesson	xep lich hoc xac suat thong ke luc 8h sang tu nay ve sau
+set_due	bài hạn 4/1 tự chốt mai 22h
+add_task	ghi lịch đi khám răng mười giờ sáng thứ sáu tuần sao
+question	bai chuong 4 nop toi chu nhat con kip khong
+add_task	mai 9h sáng hú tui săn vé xe tết với
+theme_light	cho nen sang lai nhu cu voi
+open_courses	bật list môn học lên giùm tui
+mark_done	danh dau da lam xong bao cao ly so 3
+open_settings	cho minh vao phan cai dat
+add_task	thu nam tuan sau luc 16h30 cho minh lich day kem
+question	thi ở đâu vậy ?
+cancel_lesson	bỏ cả hai buổi học thứ bảy này khỏi lịch giúp mình
+cancel_lesson	gạch ca gdtc2 t7 này đi sân đóng cửa r
+add_task	cho vụ dọn phòng ktx vô list cn này đi
+move_lesson	hóa đại cường thứ ba học lúc hai giờ chiều nha
+question	cho mình biết xác suất thống kê có những đợt thi nào
+set_due	đồ án quản lý thư viện á thay vì để sát nút quá thì cho mình hạn riêng lúc mười một giờ trưa ngày mười bốn tháng một nha
+add_task	chủ nhật mình tính ngồi ôn từ vựng cho vào lịch lúc hai giờ à hai giờ rưỡi chiều thì tiện hơn
+none	nhắn cô oop xin cho tui qua nhóm bạn an học bữa t4 nha
+change_exam	giờ thi giữa kì xác xuất là mười một giờ trưa nha
+question	bài ước lượng xác xuất phải nộp ngày nào vậy ?
+cancel_lesson	bo tiet lap trinh huong doi tuong ngay 20/1 giup minh
+add_task	thêm việc mua dây đàn ghi ta lúc bảy giờ tối mài
+move_lesson	de giai tich 2 hom nay hoc luc 3 gio di
+change_exam	đưa giờ thi av3 về 2h đi
+mark_done	tiền ktx đóng xong xuôi tick dùm t
+open_today	về hôm nay
+change_exam	sang 7h30 thi lap trinh huong doi tuong sua lai lich thi nhe
+mark_undone	ui bài ước lượng còn câu cuối bỏ tick đi
+theme_dark	bật dark mode đi chói mắt quá bồ
+move_lesson	tiet tieng anh 3 ngay mai day len som hon 30 phút
+cancel_lesson	à mình mới coi lại thông báo chỉ nghỉ giải tích hai hôm thứ năm tuần sau thôi nha
+move_lesson	bữa thể dục ngày mười sáu tháng một á cho mình sửa giờ tập sớm hơn nửa tiếng so với lịch cũ
+open_deadlines	đưa mình đến danh sách hạn nộp bài
+add_task	ghi vào lịch thứ hai lúc 11 giờ rưỡi trưa việc lấy thẻ sinh viên
+move_lesson	sửa tkb lý 1 ngày 19/1 xíu phòng f301 mới đúng
+none	chán học ghê kể t nghe chuyện gì vui vui đi
+question	ủa mình nghe nói xác suất đổi giờ thi bạn coi giùm cuối kỳ còn thi lúc một rưỡi chiều không vậy ?
+change_exam	lịch thi cuối kì xs đổi qua 30/1 rưỡi nè
+mark_undone	khoan cái máy tính bỏ túi mình mới hỏi giá chứ chưa mua gỡ dấu tích đó ra với
+mark_done	chốt sổ tiểu luận ktct tụi tui làm xong hết r
+change_exam	10h mới thi gk xstk á chỉnh lại giùm
+question	nếu để chiều thứ ba mới nộp báo cáo thí nghiệm 3 thì mấy giờ hết hạn ?
+move_lesson	chiều nay lớp giải tích 2 học bên e302 sửa phòng giúp mình
+move_lesson	chiều nay gt2 dời sang 3h nha
+move_lesson	thầy hoá nhắn t3 tuần sau học online
+move_lesson	từ giờ xstk vô lúc 8 rưỡi sáng
+move_lesson	buổi oop tới học bù qua thứ bảy 9 giờ
+move_lesson	ta3 mai lùi nửa tiếng
+move_lesson	lý t3 đổi phòng qua f301
+move_lesson	lop kinh te chinh tri doi xuong hoi truong 1 roi
+move_lesson	à ờ cái môn xác suất á thứ tư này chuyển lên tám giờ sáng giùm mình
+move_lesson	đổi giúp tui qua 10h
+move_lesson	giải tích hai thứ hai học trễ hơn một tiếng
+move_lesson	mấy tuần tới hoá đại cương học ở f205 luôn
+move_lesson	bữa oop thầy kêu dời sang sáng thứ sáu tuần sau 7 rưỡi
+move_lesson	the duc thu 7 nay hoc luc 3 ruoi chieu
+move_lesson	phòng của tiếng anh mai là b14 chứ hông phải b12
+cancel_lesson	mai nghỉ nha
+cancel_lesson	thứ 7 này off hết
+cancel_lesson	cô anh văn bệnh nên mai khỏi học
+cancel_lesson	huy buoi ly t3 giup minh
+cancel_lesson	oop tuần sau thầy cho nghỉ
+cancel_lesson	chiều nay được nghỉ rồi yeah
+cancel_lesson	buổi này nghỉ
+cancel_lesson	giải tích thứ hai tuần sau không có học nha lumus
+cancel_lesson	môn kinh tế chín trị thứ bảy này nghỉ
+change_exam	thi oop dời qua 3/2
+change_exam	giữa kì xstk đổi sang 1h30 chiều
+change_exam	phong thi tieng anh la b21
+change_exam	cuối kỳ lý chuyển sang chín giờ sáng ngày hai mươi tám nha
+change_exam	thi xác suất đổi phòng qua c41
+change_exam	sửa lại là 8h phòng e405
+change_exam	kiểm tra giữa kỳ xác suất dời lại một ngày
+change_exam	ngày thi giải tích bị dời xuống 26 tháng 1 rồi
+mark_done	xong lab 6 rồi nè
+mark_done	nộp báo cáo thí nghiệm rồi nha tick đi
+mark_done	xong rồi
+mark_undone	bo dau xong bai uoc luong di chua lam xong dau
+mark_done	đóng tiền ktx rồi
+mark_done	tiểu luận ktct xong xuôi
+mark_done	mua máy tính xong rồi gạch đi
+mark_done	gt2 chương 4 done
+set_due	mình muốn xong đồ án thư viện trước chủ nhật tuần sau
+set_due	tự hẹn làm xong writing portfolio vào mùng 6
+set_due	đặt mốc bài ước lượng 9h tối mai
+set_due	cho cái này xong trước tối chủ nhật đi
+set_due	muc tieu xong tieu luan la thu 7 tuan sau
+add_task	nhắc mình mua pin thứ hai
+add_task	8h tối nay gọi cho má
+add_task	note lại mai mang đồng phục thể dục
+add_task	tạo việc in slide oop trước 7h sáng thứ tư
+add_task	ê đừng để tui quên trả sách thư viện mùng 8 nha
+add_task	chieu thu 6 tuan sau 4h di phong van clb
+add_task	thêm việc ôn chương tích phân
+open_exams	cho xem lịch thi cái
+open_settings	vô cài đặt
+theme_dark	tối quá à nhầm sáng quá bật nền đen đi
+question	mai có học không ta
+question	gt2 có dời qua 3h không
+question	thi lý phòng nào dợ
+question	xong lab 6 chưa nhỉ
+question	thứ bảy off hết hả
+question	bao giờ nộp tiểu luận
+question	còn mấy buổi oop nữa
+none	nộp lab 6 giùm tui đi
+none	nhắn thầy lý xin nghỉ mai
+none	huỷ học phần thể dục luôn
+none	xin cô dời hạn tiểu luận giúp mình
+none	giải bài ước lượng cho mình với
+none	ước gì mai được nghỉ
+none	nay mệt ghê
+none	trời mai có mưa hông
+none	gt2 khó quá chắc rớt

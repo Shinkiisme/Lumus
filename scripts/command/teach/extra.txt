@@ -1,0 +1,34 @@
+open_today	về trang hôm nay
+open_today	mở màn hình hôm nay cho mình
+open_today	quay lại trang chính
+open_today	qua tab hôm nay đi
+open_deadlines	mở trang deadline
+open_deadlines	cho xem danh sách bài tập
+open_deadlines	vô mục hạn nộp giùm
+open_deadlines	chuyển qua tab deadline nha
+open_calendar	mở lịch tuần
+open_calendar	cho mình xem lịch
+open_calendar	bật cái thời khoá biểu lên
+open_calendar	vào phần lịch học đi
+open_exams	mở lịch thi
+open_exams	cho xem trang lịch thi cái
+open_exams	đưa mình tới mục thi cử
+open_exams	vô phần lịch thi
+open_courses	mở danh sách môn học
+open_courses	qua trang môn học nha
+open_courses	cho coi mấy môn đang học
+open_courses	vào mục môn
+open_news	mở tin trường
+open_news	vô phần thông báo của trường
+open_news	cho mình đọc tin tức trường
+open_news	qua tab tin trường coi
+open_settings	mở cài đặt
+open_settings	vào phần thiết lập
+open_settings	cho mình vô cài đặt với
+open_settings	đi tới mục tuỳ chỉnh ứng dụng
+theme_dark	bật nền tối
+theme_dark	chuyển sang giao diện tối đi, chói quá
+theme_dark	dark mode on
+theme_light	bật nền sáng
+theme_light	tắt nền tối giùm
+theme_light	về giao diện sáng lại đi

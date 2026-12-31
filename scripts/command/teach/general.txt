@@ -1,0 +1,550 @@
+question	hai thứ tư tính từ hôm nay trở lại là ngày nào
+question	múi giờ g m t
+question	tuần nào trong năm mùa hè bắt đầu
+question	tôi đã làm gì trong khoảng thời gian giữa ba và bốn giờ chiều hôm nay
+question	báo thức tiếp theo của tôi là gì
+question	tôi muốn biết chi tiết lịch trình tiếp theo của tôi
+question	ngày mai tôi gặp danh lúc mấy giờ
+question	ngày thứ mấy trong tuần là ngày mười bốn tháng mười một
+question	bây giờ là mấy giờ
+question	xem lại đặt báo thức
+question	cuộc họp doanh nhân được tổ chức vào ngày và giờ nào ở thành phố vinh nghệ an
+question	tôi đã đi bộ bao xa sáng nay
+question	cuộc hẹn kế tiếp khi nào
+question	tôi đã lên kế hoạch gì hôm nay
+question	cuộc họp tài chính của tôi vào thứ sáu lúc mấy giờ
+question	có sự kiện nào trong lịch của tôi tuần này không
+question	lịch của tôi trông như thế nào cho tuần sau
+question	bạn có thể cho tôi biết ngày gì không
+question	cuộc họp của tôi là với ai
+question	lịch trình ngày bảy tháng bảy là gì
+question	hôm nay tôi có cuộc họp không
+question	buổi chơi ở trường của vũ là ngày nào
+question	các việc tôi cần làm trong tuần tới
+question	báo thức của tôi đặt lúc mấy giờ
+question	google cho tôi biết những báo thức nào được đặt cho tôi
+question	bạn có thể nói về hôm nay cho tôi không
+question	giờ ở sài gòn
+question	mấy giờ ở múi giờ phía đông
+question	hà nội hiện là mấy giờ
+question	lễ hội chó quảng đông vào lúc nào
+question	bây giờ là mấy giờ ở múi giờ miền trung
+question	có bao nhiêu ngày trong tháng này
+question	những thông báo của tôi là gì
+question	tôi có bất kì cuộc hẹn nào ngày mai không
+question	vui lòng cho tôi biết ngày mấy hôm nay
+question	cho tôi biết khi nào là cuộc họp tài chính của tôi
+question	sinh nhật của hoa vào ngày một tháng ba phải không
+question	những sự kiện diễn ra giữa tám giờ sáng và năm giờ chiều hôm nay
+question	mô tả các sự kiện
+question	mấy giờ báo thức đánh thức tôi dậy
+question	tôi có những gì đang cần phải xử lý
+question	những lời nhắc nào tôi có hôm nay
+question	tôi có bất kỳ cuộc họp nào vào buổi sáng ngày mai không
+question	những lời nhắc nào tôi đang có gần đây
+question	tôi có cuộc họp nào đã lên lịch trình sẵn vào ngày hôm nay không
+question	lịch trình vào thứ hai tới là gì
+question	tôi có kế hoạch cho ngày thứ sáu không
+question	ai là khách mời chính của sự kiện
+question	việc tiếp theo cần làm là gì
+question	năm nay halloween có vào thứ sáu không
+question	có thể cho tôi xem danh sách cuộc hẹn của tôi không
+question	liệt kê tất cả các báo thức
+question	khi nào đến sinh nhật của minh
+question	làm ơn có thể cho tôi biết hiện là mấy giờ rồi không
+question	các cuộc hẹn của tôi vào lúc mười hai giờ trưa đến bốn giờ chiều là gì
+question	ai đang đến bữa tiệc
+question	có gì trong lịch của tôi
+question	tôi cần biết các sự kiện đã được lên lịch cho cuối tuần
+question	kế hoạch của hôm nay là gì
+question	là buổi đi chơi tối thứ sáu của con gái tôi phải không
+question	có lời nhắc nào là khẩn cấp nhất không
+question	vui lòng cho tôi biết giờ hiện tại ở luân đôn
+question	lịch mùng ba tháng bảy
+question	cuộc hẹn kế tiếp của tôi là gì
+question	thời gian hiện tại ở boston
+question	lịch trình của tôi hôm nay thế nào
+question	báo thức tiếp theo của tôi là gì
+question	có báo thức nào sau năm giờ sáng không
+question	cho tôi biết thời gian hiện tại là bao nhiêu
+question	cho tôi biết giờ tại sài gòn
+question	tôi muốn giờ chính xác ở hà nội ngay bây giờ
+question	những sự kiện của tôi
+question	bạn có thể cho tôi biết ngày của hôm nay là ngày nào không
+question	tôi có quên cái gì không
+question	ngày mai tôi gặp làm việc với ai
+question	cho tôi biết ngày hiện tại hôm nay
+question	tôi có những báo thức nào
+question	các sự kiện nào tôi có cho ngày mai
+question	những báo thức nào đang được đặt bây giờ
+question	thời gian
+question	đặt lịch trình các sự kiện thêm nhiều thông tin
+question	có gì diễn ra giữa ba và bốn giờ chiều hôm nay
+question	vui lòng cho tôi biết các báo thức sắp tới
+question	lịch của tôi có trống vào thứ năm không
+question	nói cho tôi biết thời gian ngay bây giờ
+question	tôi muộn như thế nào
+question	hiển thị tất cả các báo thức đã lên lịch
+question	giờ miền núi hiện tại là mấy giờ
+question	khi nào thì tháng tiếp theo có ba mươi mốt ngày
+question	tình hình báo thức cho ngày mai là gì
+question	có việc gì vào buổi chiều ngày mười bốn mà tôi có thể đi cùng cặp song sinh hai tuổi
+question	cho tôi biết các sự kiện tiếp theo
+question	thời gian hiện tại ở bờ biển tây là mấy giờ
+question	giờ hiện tại ở hà nội là bao nhiêu
+question	ngày nào trong tuần là mùng bốn tháng hai năm một nghìn chín trăm bảy mươi hai
+question	hiện là mấy giờ
+question	hôm nay có phải là ngày giấy tờ của tôi đến hạn
+question	thời gian ở hà nội ngay bây giờ
+question	olly cho tôi biết về các sự kiện
+question	những lời nhắc tiếp theo là gì
+question	mấy giờ ở hà nội
+question	hôm nay là ngày mấy
+question	mô tả các sự kiện đã lên lịch trình
+question	giờ phương đông hiện tại là bao nhiêu
+question	hôm nay là thứ hai đúng không
+question	tôi có rảnh vào năm giờ chiều chủ nhật không
+question	các cuộc họp tuần đầu tiên của tháng ba
+question	báo thức ngày mai đặt lúc mấy giờ
+question	sự kiện sẽ kéo dài trong bao lâu
+question	bạn có thể nói cho tôi hôm nay là ngày nào không
+question	cho tôi biết tất cả lời nhắc chưa hoàn thành
+question	tôi có bất kỳ lời nhắc nào đang chờ xử lý không
+question	bây giờ là mấy giờ ở hoa kỳ
+question	sự kiện đã lên lịch tiếp theo vào lúc mấy giờ
+question	cho tôi giờ hà nội
+question	thời gian ở hà nội là mấy giờ
+question	hiển thị cho tôi các sự kiện trong tương lai
+question	có bao nhiêu báo thức tôi cài đặt
+question	ngày cuối cùng của tháng là thứ mấy
+question	lịch trình cuộc họp là gì
+question	cho tôi biết những gì đang xảy ra trong tuần này
+question	mấy giờ tôi xuống dự tiệc của hoa
+question	đọc các sự kiện sắp tới
+question	hôm nay là ngày gì
+question	tôi có bất kì nhắc nhở nào không
+question	tốt
+question	tuần này có những sự kiện gì
+question	tôi có bất cứ điều gì được lên lịch vào ngày mai từ trưa đến ba giờ chiều không
+question	xác nhận thời gian báo thức
+question	có báo thức lúc bốn giờ sáng không
+question	thứ sáu mấy giờ tôi gặp nha sĩ của tôi
+question	những báo thức của tôi
+question	mở các báo thức tôi đã cài
+question	thời gian ở hà nội là mấy giờ
+question	hôm nay có phải là ngày mùng sáu tháng ba
+question	hôm nay tôi có cuộc họp phải không
+question	tôi có thể biết về báo thức tôi đã cài không
+question	tôi có lớp học vào thứ hai không
+question	hôm nay là ngày bao nhiêu
+question	những sự kiện nào có trong lịch của tôi
+question	hey mấy giờ ở đống đa hà nội
+question	lịch trình hôm nay
+question	bây giờ là mấy giờ
+question	sáng mai tôi có sự kiện nào trong lịch từ mười đến mười một giờ không
+question	giờ hiện tại ở hà nội là mấy giờ
+question	cho tôi biết các báo thức tôi đã đặt
+question	bạn có thể nói cho tôi biết sự kiện được lên lịch tiếp theo là gì không
+question	lịch của tôi rảnh vào bốn giờ chiều hôm nay phải không
+question	hôm nay là ngày gì
+question	hiện tại là mấy giờ
+none	thay đổi các đèn phòng media từ màu tím sang màu lục
+none	xác định và mô tả một tia tử ngoại
+none	nó là đực hay cái
+none	tắt các đèn phòng ngủ ngay bây giờ
+none	nói to lên đi
+none	hiện địa chỉ liên hệ của huy
+none	âm lượng cao hơn nhẹ nhàng hơn
+none	tìm đài rock gần nhất
+none	giảm loa xuống
+none	dừng phát
+none	thời tiết một tuần tới thế nào
+none	ly bật bài hát từ danh sách phát của tôi tên là giai điệu hay
+none	có thể cho tôi biết thời tiết ở vũng tàu mai không
+none	tim và đọc cho tôi những sự kiện thế giới xảy ra hôm nay
+none	tôi đã ăn gà cho bữa trưa và nó rất ngon
+none	mở tất cả bài hát pop mới nhất
+none	lưu trữ danh bạ của tôi
+none	vui lòng gửi thư điện tử tới hùng với một lời nhắc
+none	tạo một tweet mới
+none	những bộ phim nào đang chiếu gần tôi olly
+none	sông nào dài nhất ở việt nam
+none	này vũ tôi đã gặp vợ tương lai của mình hôm nay vui lòng sắp xếp một cuộc hẹn vào thứ sáu tới
+none	tôi sẽ cần áo khoác phải không
+none	tôi cần định nghĩa của máy giặt l g mới
+none	trại tế bần là gì
+none	các email hiện tại
+none	có thể tìm một vài bản nhạc phúc âm
+none	đâu là câu truyện cười hay nhất hôm nay
+none	cho tôi tỷ giá hối đoái giữa u s d và việt nam đồng
+none	những thay đổi mới nhất xảy ra ngày hôm nay ở nước mỹ là gì
+none	phát danh sách phát hip hop
+none	soạn một thư điện tử đến tiến
+none	hãy làm tất cả việc nhà của tôi để tôi có thể chợp mắt
+none	bạn có thể bật bài hát thịnh hành của hồ ngọc hà được không
+none	có email mới nào không
+none	hiện tại ai đang hát vậy
+none	tôi có đô la trong tháng tôi có thể chi tiêu bao nhiêu mỗi ngày trong tháng này
+none	phát podcast của ngày hôm nay từ v o v giao thông
+none	tôi muốn người máy dắt con chó của tôi ra ngoài để đi vệ sinh
+none	có lễ hội nào vào cuối tuần này không
+none	liệu có cơn mưa nào tuần này không
+none	tìm bản đồ
+none	làm ơi phát nhạc rap
+none	thay đổi màu thành xanh lá
+none	có buổi hòa nhạc nào cuối tuần này ở hà nội không
+none	tôi muốn nhảy theo giai điệu của raghu dixit
+none	tắt đèn
+none	hóa đơn tiền nước của chúng tôi quá cao
+none	lọc tất cả bài hát buồn của mỹ tâm và lưu hoặc tạo danh sách các bài hát buồn của mỹ tâm
+none	biển đen có thật không
+none	áp dụng tìm kiếm và kiểm tra
+none	olly vui lòng tweet một lời phàn nàn về một cửa hàng tôi ghé thăm
+none	phát mỹ tâm người hãy quên em đi
+none	mức âm lượng
+none	tôi không thích nó
+none	phát tập kế tiếp của v o v
+none	phát nhạc mà tôi đã thích
+none	chiến tranh thế giới thứ hai bắt đầu khi nào
+none	nhà hàng mê xi cô gần nhất ở hội an ở đâu
+none	nhạc yêu thích
+none	câu đố
+none	tôi có nhận được bất kỳ thư điện tử nào không
+none	thời tiết buổi trưa hôm nay thế nào
+none	khả năng sấm chớp ở cần thơ hôm nay thế nào
+none	olly tôi có thể dùng đường nâu thay vì đường trắng trong bánh quy bơ đậu phộng được không
+none	cho tôi xem tỷ giá hối đoái giữa czk và đô la
+none	viết mười chữ trên instagram
+none	v t c
+none	cho tôi xem bản đồ giao thông từ vinh đến huế
+none	mỹ tâm đến từ đâu
+none	có gì trong những tin tức mới nhất về nóng lên toàn cầu
+none	phát mật mã davinci
+none	nhận báo cáo tin tức mới nhất về vụ bắt cóc ở hà nội
+none	làm ơn tắt các đèn ở phòng ngủ
+none	kilômét tối đa để có thể giao hàng
+none	mấy giờ chuyến tàu đi từ san diego đến bắc hwood
+none	tai nghe thực tế ảo là gì
+none	ngày của tôi thật căng thẳng
+none	tôi có được giao hàng từ dominoes
+none	mở bài hát trong danh sách nhạc quê hương
+none	gửi email trả lời cảm ơn bạn rất nhiều đến nam a còng gmail chấm com
+none	bạn có thể thay đổi chế độ của đèn không
+none	số người cuối cùng mà tôi nhận thư điện tử là ai
+none	podcast tập tiếp theo
+none	bạn có biết diễn viên surya
+none	gửi một tweet đến walmart
+none	bài hát này ai hát
+none	tôi nên đi xem phim nào
+none	bạn nấu thịt heo ở nhiệt độ bao nhiêu
+none	gửi email đến trung a còng aol com và thêm vào một liên hệ mới
+none	vui lòng cho tôi biết có email nào trong vòng một giờ trước
+none	b t s
+none	có thể cung cấp thông liên lạc được chỉ định cho người này không
+none	cho tôi xem các cửa hàng
+none	định nghĩa về cái chết
+none	có gì diễn ra hôm qua từ ba giờ chiều đến bốn giờ chiều
+none	kiểm tra tình trạng cho đơn đặt hàng của tôi
+none	email nào đã gửi từ địa chỉ liên hệ này đọc
+none	làm ơn mở ứng dụng audible và tiếp tục phát nhạc
+none	tỷ giá giữa việt nam đồng và đô la mỹ
+none	biến động trên thế giới dạo gần đây là gì
+none	tắt nguồn ổ cắm wemo
+none	xn chào bạn khỏe không
+none	tôi muốn định nghĩa chính xác về trường học
+none	tin tức hôm nay
+none	đổi tiêu chuyển núi tới thái bình dương
+none	xác định astronomy
+none	làm sáng đèn tại bảy mươi phần trăm
+none	pha cà phê của tôi
+none	âm lượng quá lớn vui lòng mở lại âm lượng thấp hơn
+none	cho biết xem thời tiết ở đà nẵng
+none	có gì để chơi ở đây không
+none	có bao nhiêu calo trong một quả cam
+none	cho tôi xem thời tiết của năm ngày trước
+none	giao thông bây giờ thế nào
+none	một đô la bằng bao nhiêu euro
+none	nhạc jazz có thể là sự lựa chọn cho tôi
+none	phát tập podcast tiếp theo
+none	các đèn này quá sáng vui lòng giảm ánh sáng
+none	trời đã được dự báo sẽ mưa trong hai ngày tới phải không
+none	một đô la bằng bao nhiêu euros
+none	tôi muốn cà phê máy
+none	từ nhà tôi đến orlando bao xa
+none	soạn thư điện tử cho hùng
+none	tôi muốn nghe đài tiếng nói việt nam
+none	số điện thoại nhà của tiến là gì
+none	mở hai tòa tháp và phát
+none	mở danh sách phát tiệc của tôi
+none	phát danh sách phát của ban nhạc postal service
+none	tweet với bbb rằng burger king quá đắt
+none	mở đài phát thanh dành cho nhạc quê hương
+none	cổ phiếu của hòa phát đang như thế nào
+none	taylor swift là ai
+none	làm ơn bật các đèn trong phòng này
+none	có bất kỳ tin tức nào từ oanh không
+none	những bài tweet mới nhất từ thời báo mới là gì
+none	tắt ổ cắm wemo
+none	trò chơi cuộc đua kỳ thú tiếp theo khi nào
+none	làm ơn phát danh sách phát nhạc pop của tôi
+none	mô tả
+none	email nào được gửi lúc ba giờ rưỡi chiều
+none	tôi muốn nghe tóc tiên
+none	email gia đình về chi tiết buổi tiệc
+none	tra cứu công thức và hướng dẫn làm món này
+none	định nghĩa internet
+none	phát tiếp tam quốc diễn nghĩa
+none	tỷ giá hối đoái của yan với đô la
+none	olly email tiên cho cô ấy biết chúng tôi đang trên đường đến
+none	định nghĩa dao động
+none	làm cách nào để đi đến cửa hàng tạp hóa
+none	vui lòng cho tôi thông báo khi có kết quả bầu cử
+none	quà gì tốt cho bạn gái
+none	kể truyện cười
+none	tìm khoảng cách ngắn nhất cho vị trí cần đến
+none	kể cho tôi nghe về sân vận động thể thao
+none	cho tôi biết tin tức về công nghệ từ kênh mười bốn
+none	hiển thị các sự kiện gần chỗ tôi
+none	này vui lòng phản hồi thư điện tử cuối cùng của huy
+none	olly tôi có nhận được email nào từ nam không
+none	bật loa
+none	tôi cần một truyện cười vui nhộn để kể cho mai
+none	chuyện cười yêu thích của bạn là gì
+none	bao nhiêu cm tạo nên một foot
+none	hôm nay là một ngày khó khăn
+none	pategonia ở đâu
+none	olly thời tiết như thế nào
+none	nói cho tôi biết về bài hát này
+none	merriam webster định nghĩa ultra như thế nào
+none	làm ơn pha cho tôi một ly cà phê sữa
+none	chơi trò chơi super mario brothers với tôi
+none	chuyển múi giờ thành g m t
+none	vui lòng kiểm tra email từ mẹ
+none	mở danh sách phát nhạc đồng quê của tôi
+none	có phải ở vũng tàu đang mưa
+none	số đo của cục rubik là gì
+none	gửi thư điện tử đến thư điện tử công việc của mai
+none	tìm những email với chủ đề bao gồm giờ làm việc
+none	cho tôi biết những tin tức chính trị mới nhất
+none	tôi có nhận được gì mới từ giám đốc không
+none	tôi cần phải mặc áo ấm hôm nay không
+none	kiểm tra thời tiết của thành phố trong danh sách bắt đầu với một
+none	gọi một taxi đến cho tôi tối nay lúc năm giờ
+none	này khởi động robot hút bụi
+none	kiểm tra hộp thư đến
+none	nhiệt độ bây giờ
+none	tôi đã nhận được bao nhiêu email từ hôm qua
+none	olly tìm cách đến bar
+none	tweet phàn nàn đến
+none	cách làm món khoai tây nghiền
+none	trong hai giờ qua tôi có nhận được email mới nào không
+none	viết một tweet khiếu nại
+none	tăng âm lượng
+none	pizza hut có bán mang về không
+none	tìm kiếm uber
+none	bài hát nào là bài hát chủ đề cho mỹ tâm
+none	piramid là gì
+none	tôi muốn bắt đầu sách nói mới này
+none	đặt sườn cho bữa tối
+none	tôi không muốn mang dù sẽ có mưa vào ngày hôm nay phải không
+none	ok google tôi cần nghe tiếng từ loa của tôi
+none	nói với nam tôi sẽ đến trễ qua thư điện tử
+none	cuộc đời bạn đã thay đổi nhờ tôi như thế nào
+none	bạn có thể vui long gửi tiến câu trả lời này
+none	bạn có thể đề xuất một số sự kiện dành cho thú cưng trong thành phố của chúng ta không
+none	vui lòng bật lại tiếng cài đặt
+none	ngày mai trời có gió không
+none	phát một podcast về các video yoga gần nhất
+none	bắt đầu một email mới gửi đến
+none	cho tôi biết thời gian ở g m t cộng năm
+none	phát bài tìm lại của bức tường
+none	adele có dự định tổ chức tour diễn không
+none	có gì mới ở facebook
+none	loại nhạc yêu thích của tôi vào lúc này là gì
+none	chỉ tôi vài quán cà phê gần trung tâm hà nội
+none	chuyển tiếp email
+none	thời tiết tuần này như thế nào
+none	bạn có thể tìm kiếm và thêm email cũ của hùng vào danh bạ lần nữa được không
+none	bộ phim khoa học viễn tưởng mới là gì
+none	phát lại nhạc jazz
+none	phát tiếp tam quốc diễn nghĩa trên audible
+none	danh sách các cửa hàng gần tôi
+none	đánh giá tốt nhất về nhà hàng ở đà nẵng
+none	thời gian tàu hỏa tới nơi có lâu không
+none	bất kỳ sự kiện miễn phí nào ở hải phòng trong hôm nay
+none	mỹ tâm đã đóng những phim nào
+none	tôi có nhận được email nào tuần này không
+none	phát bài hát mới của mỹ tâm
+none	kiểm tra email hôm nay
+none	mọi chuyện ngày hôm nay thế nào
+none	từ nhà đến đây đi bộ mất bao nhiêu bước
+none	phát bông hồng thủy tinh của bức tường
+none	xin chào tôi có bất kì thư điện tử mới nào không
+none	phát nhạc rock cổ điển
+none	tôi cần một cái gì đó vui để làm cuối tuần này bạn có thể cho tôi ý kiến không
+none	tôi cần cà phê
+none	các sự kiện địa phương
+none	liên hệ với bộ phận dịch vụ khách hàng shopee khi có khiếu nại qua tweet
+none	mất thời gian bao lâu để lái xe đến buổi biểu diễn tết quê hương ngày mai
+none	làm ơn mở liên minh huyền thoại tôi muốn chơi với bạn
+none	tìm và đặt một suất phở bát đặc biệt ở phở mười lý quốc sư
+none	phát danh sách động lực của tôi
+none	mở danh sách phát nhạc rock của tôi
+none	giá một cổ phiếu trong vingroup là bao nhiêu
+none	hugh jackman bao nhiêu tuổi
+none	tôi đang có tâm trạng xấu hãy kể cho tôi nghe một câu chuyện cười
+none	giờ nào là thuận tiện nhất để bắt một chuyến tàu đến hà nội vào thứ bảy
+none	trường học
+none	bật ổ chuyển đổi thông minh của tôi
+none	taxi ngay bây giờ
+none	đăng một khiếu nại cho dịch vụ khách hàng shopee
+none	mười ba cộng mười bốn bằng mấy
+none	mở nhạc cổ điển
+none	tôi có nhận được bất kỳ thư điện tử nào từ vũ không
+none	tôi có bao nhiêu thông báo trên facebook
+none	bạn có thể chuyển sang tập tiếp theo được không
+none	gửi một tweet cho f p t rằng dịch vụ của họ rất tệ tại vị trí phố chợ của họ
+none	phát bài hát tiếp theo trên tệp
+none	tôi cần phải chú tâm hơn vũ ơi tôi không thể tập trung vào một công việc gì
+none	tờ thông tin này cung cấp những cân nhắc về cách thiết lập cơ sở kinh doanh chế biến thực phẩm của bạn
+none	ở hà nội mức độ giao thông cao
+none	bật đèn nhà bếp
+none	đổi đèn trong nhà sang màu xanh lam
+none	mở đài phát thanh
+none	hãy đọc email cuối cùng cho tôi
+none	hôm nay muốn nghe rock mạnh
+none	google thủ tướng nào cuối cùng là người không nuôi chó
+none	phát album mỹ tâm tôi từng nghe ít nhất
+none	mở đèn tới mức tối đa
+none	ngày mai trời sẽ nắng phải không
+none	cuối tuần này có sự kiện nào ở hội an
+none	cách bạn làm bánh mì ngon olly
+none	núi châu đốc ở đâu
+none	định nghĩa cái chăn
+none	đặt cho tôi chiếc taxi đến trung tâm thương mại
+none	mở game này
+none	những thư điện tử nào đến từ mẹ
+none	cho tôi chỉ đường đến phở biên gần nhất
+none	tôi sử dụng formidable trong một câu
+none	olly tập kế tiếp của podcast làm ơn
+none	tôi không muốn có âm thanh
+none	cộng với y là gì
+none	bạn có thể cho tôi biết các nhà hàng sushi mắc ở vũng tàu
+none	martin luther king junior được sinh ra ở đâu
+none	email mới
+none	bỏ qua bài hát
+none	mở tam quốc diễn nghĩa trên audible
+none	bạn có thể giải thích cho tôi những vấn đề xảy ra khi trung quốc trở nên mạnh hơn việt nam được không
+none	xin vui lòng cập nhật trạng thái của tôi trên facebook với buổi tối tốt lành
+none	gửi email với tiêu đề kiểm tra và không nội dung
+none	giảm đèn trong nhà
+none	cho tôi tin tức từ kênh mười bốn
+none	olly bao nhiêu vé tại suối tiên
+none	sông gần nhất ở đâu
+none	thời tiết tại hà nội như thế nào
+none	hey ngoài trời quá nóng nhiệt độ chiều nay là bao nhiêu
+none	tôi thích nhạc điện tử
+none	này google tôi có thể bắt chuyến tàu hỏa gần nhất lúc mấy giờ
+none	cho tôi biết thời tiết ở đà lạt thế nào
+none	mở cho tôi một video hài hước trên youtube
+none	thời tiết hiện tại như thế nào
+none	nói cho tôi về lisa ann
+none	tắt ổ cắm nồi cơm điện
+none	đặt một vé tàu hỏa đến thái lan tối nay
+none	cho tôi một trạm radio mà phát âm nhạc cổ điển
+none	ý nghĩa từ ultra
+none	chỉ cho tôi biết thời gian tàu hỏa đến california
+none	điều gì đang diễn ra ngay bây giờ trên twitter
+none	có công việc mới nào liên quan đến bằng cấp của tôi không
+none	tôi cần thông tin về tất cả các sự kiện ở khu vực này sẽ được tổ chức vào cuối tuần này
+none	chuyện gì đang xảy ra với đề xuất ngân sách của trump
+none	trả lời vâng đến email này
+none	phát nhạc rock
+none	làm ơn thay đổi màu cảu các đèn tôi sẽ nói với bạn khi nào dừng lại
+none	đặt đơn cho một pepperoni pizza tại papa johns
+none	mua vé xe lửa
+none	đi đến sirius và phát kênh hip hop
+none	khởi động máy hút bụi
+none	cho tôi mô tả về phần mềm điện thoại thông minh
+none	làm thế nào tôi có thể ngủ đông như một con gấu
+none	tôi muốn nghe thời sự trên v o v giao thông
+none	mất bao lâu để đi đến bên bờ phía tây
+none	tin tức mới nhất về cải cách liên quan sức khỏe là gì
+none	phát tất cả chương trình liên quan đến nhạc rock trên đài
+none	phát kênh radio lần trước
+none	bật ổ cắm
+none	đường gần nhất để về nhà
+none	tôi muốn nếu nó sẽ thông minh và thông minh theo cách nó sẽ quen thuộc với tôi và nhận ra cách tôi thích thì kết quả sẽ như thế nào
+none	phát tất cả các bài hát từ danh sách phát yêu thích
+none	vui lòng đăng ký kênh của tôi để cập nhật về những tin tức nóng hồi
+none	làm ơn thêm âm lượng
+none	phát nhạc ưa thích
+none	cổ phiếu của starbucks tăng hay giảm so với quý trước
+none	đăng lên facebook
+none	công thức làm mì ý
+none	cho tôi các đèn màu đỏ
+none	đặt lịch taxi từ nhà đến sân bay lúc tám giờ sáng
+none	cho tôi biết tên của bài hát đang phát ngay bây giờ
+none	mất bao lâu để đi từ hà nội đến vinh bằng tàu hỏa
+none	cực nam ở đâu
+none	tỷ giá hối đoái chứng khoán
+none	làm ơn cho tôi biết sẽ có tuyết rơi vào tuần này
+none	tôi cần biết ngọn núi cao nhất trên thế giới
+none	người này có gửi bất kỳ thư điện tử nào không
+none	bố đã gửi bất kỳ thư điện tử gần đây không
+none	vui lòng tim kiếm các sự kiện địa phương
+none	thay đổi các đèn thành màu xanh lá
+none	tên những người đã gửi thư điện tử cho tôi hôm nay
+none	gửi email đến của giám sát của tôi
+none	đâu là điểm nghỉ mát tốt nhất ở nha trang
+none	tìm nơi khiếu nại của khách hàng và sử dụng các tùy chọn
+none	dự báo thời tiếc của tuần này
+none	những vùng đất falklands ở nam mỹ có phải không
+none	will ferrel kiếm được bao nhiêu tiền cho bộ phim cuối của anh ấy
+none	gửi một tweet đến điện lực hà nội
+none	tôi có thể tìm bài hát này ở đâu
+none	đặt cho tôi một vài cái chipotle
+none	gửi một đánh giá kém cho cái này f p t
+none	tôi cần bạn nói lại những gì trước đó nhưng nói to hơn
+none	ai đang hát vậy
+none	tôi đã nhận được bao nhiêu email từ chỗ nào hôm nay
+none	olly pha cà phê lúc bảy giờ sáng
+none	tỉ giá hối đoái của đô la mỹ và đồng euro là bao nhiêu
+none	tweet khiếu nại về hóa đơn tiền điện nhiều hơn trong tháng này
+none	cho tôi xem một vài tin tức từ b b c
+none	tôi muốn nghe cuốn sách được viết bởi mẹ của tay bắn súng tại mỹ
+none	bài hát này ở c d nào vậy
+none	này tàu hỏa số bốn rời trạm vào lúc nào
+none	dự báo ngày mười bảy độ đầu tiên là khi nào
+none	tình trạng thời tiết
+none	tắt âm đi đến khi tôi cho phép
+none	sẽ mất bao lâu để pizza của tôi đến đây
+none	người nổi tiếng độc thân hay đã kết hôn
+none	vui lòng cho tôi biết khi có bản cập nhật về câu chuyện tai nạn máy bay
+none	các chuyến tàu có lịch trình lúc mười giờ
+none	tôi có bất kỳ thư điện tử mới nào không
+none	im miệng
+none	bạn có thể tạo một thư điện tử cho tôi không
+none	làm ơn chuyển kênh rađiô xm của tôi sang cnn
+none	trời sẽ nắng chói chang vào cuối tuần này ở devon phải không
+none	gửi email đến chú tôi về tình hình trời tiết hiện tại
+none	dừng nó
+none	chuyển thành đèn màu xanh dương lúc ba giờ chiều
+none	tin tức mới nhất từ trump là gì
+none	nói cho tôi địa chỉ nhà của linh
+none	thời tiết ở long an sẽ như thế nào vào ngày mùng chín tháng hai năm hai không mười bảy
+none	hiện tại trời nóng như thế nào ở ninh bình
+none	tôi muốn cà phê sữa làm ơn
+none	olly làm cho tôi một cốc cà phê
+none	hẹn tôi một chiếc taxi sau cuộc họp thứ năm của tôi
+none	làm cho đài của tôi bật lên
+none	chuyện gì xảy ra hôm qua với samurai jack
+none	cho tôi biết ai sẽ giành chiến thắng trong cuộc bầu cử tổng thống tiếp theo
+none	tôi cần bật dịch vụ định vị bạn có thể kiểm tra không
+none	phổ biến trên reddit
+none	olly những tiêu đề gần đây nhất trên báo nhân dân là gì
+none	tôi muốn nhạc
+none	olly huy đã gửi thư điện tử đến tôi chưa
+none	tôi đã đi đến tiệm tạp hóa hôm nay
+none	tăng âm lương đến năm mươi
+none	tôi ăn bữa sáng lúc tám giờ
