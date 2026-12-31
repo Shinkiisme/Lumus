@@ -29,6 +29,8 @@ const GONE: &str = "Mục này vừa thay đổi. Hãy mở lại rồi thử l�
 pub(crate) struct Baseline {
     rows: Vec<(String, Option<Form>, bool)>,
     prefs: Option<Preferences>,
+    // A recurring edit can replace later exceptions even beyond the displayed 35 days.
+    schedule: Option<(Vec<portal::Class>, Vec<Adjust>, subjects::Ended)>,
 }
 
 impl Baseline {
@@ -48,17 +50,30 @@ impl Baseline {
                 .any(|item| item.completion_key() == id && item.status == Status::Submitted)
     }
 
-    fn capture(book: &Book, ids: &[String]) -> Self {
+    fn capture(book: &Book, ids: &[String], lasting: bool) -> Self {
         Self {
             rows: ids
                 .iter()
                 .map(|id| (id.clone(), book.form(id), Self::done(book, id)))
                 .collect(),
             prefs: ids.is_empty().then(|| book.prefs.clone()),
+            schedule: lasting.then(|| {
+                (
+                    book.classes.clone(),
+                    book.changes.clone(),
+                    book.ended.clone(),
+                )
+            }),
         }
     }
     pub(crate) fn matches(&self, book: &Book) -> bool {
         self.prefs.as_ref().is_none_or(|p| p == &book.prefs)
+            && self
+                .schedule
+                .as_ref()
+                .is_none_or(|(classes, changes, ended)| {
+                    classes == &book.classes && changes == &book.changes && ended == &book.ended
+                })
             && self.rows.iter().all(|(id, old, done)| {
                 old.is_some() && book.form(id) == *old && Self::done(book, id) == *done
             })

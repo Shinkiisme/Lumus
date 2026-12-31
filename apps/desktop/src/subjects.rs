@@ -49,7 +49,7 @@ impl Course {
     }
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Ended(Vec<(String, String, NaiveDate)>);
 impl Ended {
     pub(super) fn load() -> Result<Self> {

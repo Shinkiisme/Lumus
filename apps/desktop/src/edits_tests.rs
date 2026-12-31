@@ -631,7 +631,7 @@ fn alternatives_keep_their_own_tail() {
 fn synced_change_invalidates_preview() {
     let mut b = book();
     let key = id(&b, Kind::Deadline);
-    let before = Baseline::capture(&b, std::slice::from_ref(&key));
+    let before = Baseline::capture(&b, std::slice::from_ref(&key), false);
     assert!(before.matches(&b));
     b.items[0].due = at("2027-01-11 12:00");
     assert!(!before.matches(&b));
@@ -649,7 +649,7 @@ fn synced_change_invalidates_preview() {
 fn syncing_personal_completion_blocks_pending_delete() {
     let mut b = book();
     let key = id(&b, Kind::Task);
-    let before = Baseline::capture(&b, std::slice::from_ref(&key));
+    let before = Baseline::capture(&b, std::slice::from_ref(&key), false);
     let delete = b.preview(&card(Act::Delete, &key), &[]).unwrap();
     b.apply(&[Edit::Done { key, done: true }]).unwrap();
     assert!(b.apply_checked(&before, &delete.edits).is_err());
@@ -694,4 +694,24 @@ fn recurring_room_change_continues_beyond_visible_calendar() {
     assert!(view.form.as_ref().unwrap().lasting);
     b.apply(&view.edits).unwrap();
     assert_eq!(b.lessons(day("2027-02-18"))[0].room, "B1-305");
+}
+
+#[test]
+fn recurring_confirmation_preserves_later_changes() {
+    let mut b = book();
+    let mut t = Talk::default();
+    let mut change = card(Act::MoveLesson, &id(&b, Kind::Lesson));
+    change.lasting = true;
+    change.room = Some("B1-305".into());
+    let Answer::Look(view) = t.hear(Reply::Cards(vec![vec![change]]), &b) else {
+        panic!()
+    };
+    let before = t.before.as_ref().unwrap();
+    let next = day("2027-01-14");
+    let mut later = lesson_edits::original(&b.changes, &b.classes, &b.lessons(next)[0].id).unwrap();
+    later.room = "E202".into();
+    b.apply(&[Edit::Lesson(later)]).unwrap();
+    assert!(b.apply_checked(before, &view.edits).is_err());
+    assert_eq!(b.lessons(next)[0].room, "E202");
+    assert_eq!(b.lessons(day("2027-01-07"))[0].room, "F102");
 }

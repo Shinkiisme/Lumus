@@ -207,17 +207,17 @@ impl Talk {
             return Answer::Problem(GONE);
         }
         if self.before.is_none() && (!self.open.is_empty() || !self.alternatives.is_empty()) {
-            let mut ids: Vec<_> = self
+            let cards = self
                 .open
                 .first()
                 .into_iter()
                 .flatten()
-                .chain(self.alternatives.iter().flat_map(|w| w.cards.iter()))
-                .flat_map(|c| c.targets.iter().cloned())
-                .collect();
+                .chain(self.alternatives.iter().flat_map(|w| w.cards.iter()));
+            let lasting = cards.clone().any(|c| c.lasting);
+            let mut ids: Vec<_> = cards.flat_map(|c| c.targets.iter().cloned()).collect();
             ids.sort();
             ids.dedup();
-            self.before = Some(Baseline::capture(book, &ids));
+            self.before = Some(Baseline::capture(book, &ids, lasting));
         }
         if !self.alternatives.is_empty() {
             return match book.alternatives(&self.alternatives) {
