@@ -50,14 +50,15 @@ impl Baseline {
                 .any(|item| item.completion_key() == id && item.status == Status::Submitted)
     }
 
-    fn capture(book: &Book, ids: &[String], lasting: bool) -> Self {
+    fn capture(book: &Book, ids: &[String]) -> Self {
         Self {
             rows: ids
                 .iter()
                 .map(|id| (id.clone(), book.form(id), Self::done(book, id)))
                 .collect(),
             prefs: ids.is_empty().then(|| book.prefs.clone()),
-            schedule: lasting.then(|| {
+            // A one-off lesson can become recurring in the form after this snapshot.
+            schedule: ids.iter().any(|id| id.starts_with("l:")).then(|| {
                 (
                     book.classes.clone(),
                     book.changes.clone(),

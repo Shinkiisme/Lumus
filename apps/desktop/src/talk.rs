@@ -66,7 +66,12 @@ impl Book {
             .collect();
         courses.sort();
         courses.dedup();
-        let nicknames = crate::decisions::nicknames();
+        // Synthetic calendars must not depend on a real profile or Android host startup.
+        let nicknames = if cfg!(test) {
+            Vec::new()
+        } else {
+            crate::decisions::nicknames()
+        };
         read(&World {
             now: self.now,
             things: &things,
@@ -207,17 +212,17 @@ impl Talk {
             return Answer::Problem(GONE);
         }
         if self.before.is_none() && (!self.open.is_empty() || !self.alternatives.is_empty()) {
-            let cards = self
+            let mut ids: Vec<_> = self
                 .open
                 .first()
                 .into_iter()
                 .flatten()
-                .chain(self.alternatives.iter().flat_map(|w| w.cards.iter()));
-            let lasting = cards.clone().any(|c| c.lasting);
-            let mut ids: Vec<_> = cards.flat_map(|c| c.targets.iter().cloned()).collect();
+                .chain(self.alternatives.iter().flat_map(|w| w.cards.iter()))
+                .flat_map(|c| c.targets.iter().cloned())
+                .collect();
             ids.sort();
             ids.dedup();
-            self.before = Some(Baseline::capture(book, &ids, lasting));
+            self.before = Some(Baseline::capture(book, &ids));
         }
         if !self.alternatives.is_empty() {
             return match book.alternatives(&self.alternatives) {
