@@ -64,6 +64,10 @@ impl Decisions {
             .collect()
     }
 }
+// What the student calls their courses: (the name they use, the course).
+pub(crate) fn nicknames() -> Vec<(String, String)> {
+    load().map(|d| d.nicknames).unwrap_or_default()
+}
 #[cfg(lumus_mobile)]
 pub(crate) fn dismissed(key: &str) -> bool {
     load().is_ok_and(|d| d.dismissed(key))

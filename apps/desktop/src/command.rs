@@ -120,3 +120,10 @@ pub(crate) enum Reply {
     Dismiss,
     Change(Card),
 }
+// Stand-ins until the sentence reader lands.
+pub(crate) fn understand(_: &str, _: &World) -> Reply {
+    Reply::Nothing
+}
+pub(crate) fn refine(_: &str, _: &Card, _: &World) -> Reply {
+    Reply::Nothing
+}

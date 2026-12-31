@@ -178,6 +178,8 @@ fn purge_inner(choice: Choice) -> Result<()> {
             "lesson-proposals.json",
             "vie.traineddata",
             "completed.json",
+            "marks.json",
+            "mark-alerts.json",
         ] {
             clear(data.join(name))?;
         }

@@ -6,6 +6,10 @@ use portal::Class;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+#[path = "lesson_edits.rs"]
+pub(super) mod edits;
+use edits::{defer_to_mine, edit_of, flag_lost, lesson_id, school_room};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Kind {
     Off,
@@ -15,6 +19,8 @@ pub(super) enum Kind {
     Due,
     // An exam, oral exam or seminar a lecturer set in the course forum, at `start` on `date`.
     Exam,
+    // A lesson the student moved themselves: on `date` before, now at `start` on `to`.
+    Move,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum State {
@@ -54,6 +60,9 @@ pub(super) struct Adjust {
     pub label: String,
     #[serde(default)]
     pub mid: bool,
+    // For a lesson the student moved to another day: that day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<NaiveDate>,
 }
 // The text of one notice, and the course it was posted in when it came from a Courses forum.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +126,14 @@ pub(super) fn load() -> Vec<Adjust> {
 }
 pub(super) fn strict_load() -> Result<Vec<Adjust>> {
     Ok(super::read_optional(path())?.unwrap_or_default())
+}
+pub(super) fn try_save(list: &[Adjust]) -> Result<()> {
+    const ERROR: &str = "Không lưu được thay đổi lịch.";
+    // A file that cannot be read must never be overwritten.
+    strict_load()?;
+    fs::create_dir_all(platform::data_dir()).map_err(|_| ERROR)?;
+    let bytes = serde_json::to_vec(list).map_err(|_| ERROR)?;
+    reminders::save(&path(), &bytes).map_err(|_| ERROR)
 }
 pub(super) fn save(list: &[Adjust]) {
     if let Ok(bytes) = serde_json::to_vec(list)
@@ -412,6 +429,7 @@ fn detect_notice(source: &Source, classes: &[Class], trusted_date: bool) -> Vec<
                             before: String::new(),
                             label: String::new(),
                             mid: false,
+                            to: None,
                         });
                     };
                 match kind {
@@ -446,7 +464,7 @@ fn detect_notice(source: &Source, classes: &[Class], trusted_date: bool) -> Vec<
                             };
                         add(day, lasting, None, new_room, ok);
                     }
-                    Kind::Due | Kind::Exam => {}
+                    Kind::Due | Kind::Exam | Kind::Move => {}
                 }
             }
         }
@@ -571,6 +589,7 @@ fn exams(source: &Source, class: &Class) -> Vec<Adjust> {
                 before: String::new(),
                 label: (*name).into(),
                 mid: word.contains("giua ky"),
+                to: None,
             });
         }
     }
@@ -749,6 +768,7 @@ pub(super) fn due_change(
                 before: due.to_owned(),
                 label: String::new(),
                 mid: false,
+                to: None,
             },
         ));
     }
@@ -757,6 +777,8 @@ pub(super) fn due_change(
 
 // One lesson as it now stands, after the changes that apply.
 pub(super) struct Lesson<'a> {
+    // What an edit names it by, wherever it was moved to.
+    pub id: String,
     pub code: &'a str,
     pub name: &'a str,
     pub group: &'a str,
@@ -766,6 +788,8 @@ pub(super) struct Lesson<'a> {
     pub end: NaiveTime,
     pub off: bool,
     pub note: Option<&'static str>,
+    // The student changed it themselves.
+    pub mine: bool,
 }
 pub(super) fn lessons<'a>(
     classes: &'a [Class],
@@ -778,33 +802,60 @@ pub(super) fn lessons<'a>(
             .iter()
             .filter(move |a| a.state == State::Applied && a.kind == kind)
     };
-    let mut list: Vec<Lesson> = classes
-        .iter()
-        .filter(|c| c.on(day) && !ended.hidden(&c.term, &c.code, day))
-        .map(|c| {
-            let matches =
-                |a: &Adjust| a.code == c.code && a.scope.as_ref().is_none_or(|s| s.matches(c));
-            let off = applied(Kind::Off).any(|a| matches(a) && a.date == day);
-            let moved = applied(Kind::Room)
-                .filter(|a| matches(a) && (a.date == day || (a.lasting && a.date <= day)))
-                .max_by_key(|a| a.date);
-            Lesson {
+    let mut list: Vec<Lesson> = vec![];
+    for c in classes {
+        // A lesson the student moved can land here from another day.
+        let mut days = vec![day];
+        days.extend(
+            changes
+                .iter()
+                .filter(|a| a.moves(c))
+                .map(|a| day - a.shift()),
+        );
+        days.sort_unstable();
+        days.dedup();
+        for from in days {
+            if !c.on(from) || ended.hidden(&c.term, &c.code, day) {
+                continue;
+            }
+            let edit = edit_of(changes, c, from);
+            if edit.map_or(from, |a| from + a.shift()) != day {
+                continue;
+            }
+            let off = applied(Kind::Off).any(|a| {
+                a.code == c.code && a.date == from && a.scope.as_ref().is_none_or(|s| s.matches(c))
+            });
+            let moved = school_room(changes, c, from);
+            let given = moved.unwrap_or(&c.room);
+            let (start, end, room) = edit.map_or((c.start, c.end, given), |a| {
+                (
+                    a.start.unwrap_or(c.start),
+                    a.end.unwrap_or(c.end),
+                    if a.room.is_empty() { given } else { &a.room },
+                )
+            });
+            let mine = (from, c.start, c.end, given) != (day, start, end, room);
+            list.push(Lesson {
+                id: lesson_id(c, from),
                 code: &c.code,
                 name: &c.name,
                 group: &c.group,
                 kind: &c.kind,
-                room: moved.map_or(&c.room, |a| &a.room),
-                start: c.start,
-                end: c.end,
+                room,
+                start,
+                end,
                 off,
                 note: if off {
                     Some("Nghỉ")
+                } else if mine {
+                    Some("Bạn đã sửa")
                 } else {
                     moved.map(|_| "Đổi phòng")
                 },
-            }
-        })
-        .collect();
+                mine,
+            });
+        }
+    }
     for a in applied(Kind::Makeup).filter(|a| a.date == day) {
         let term = classes
             .iter()
@@ -817,6 +868,7 @@ pub(super) fn lessons<'a>(
             continue;
         };
         list.push(Lesson {
+            id: a.id.clone(),
             code: &a.code,
             name: &a.name,
             group: "",
@@ -826,6 +878,7 @@ pub(super) fn lessons<'a>(
             end,
             off: false,
             note: Some("Học bù"),
+            mine: a.mine(),
         });
     }
     list.sort_by_key(|l| l.start);
@@ -840,7 +893,7 @@ impl Adjust {
                 Kind::Off => l.off && self.date == day,
                 Kind::Room => self.date == day || (self.lasting && self.date <= day),
                 Kind::Makeup => self.date == day && self.start == Some(l.start),
-                Kind::Due | Kind::Exam => false,
+                Kind::Due | Kind::Exam | Kind::Move => false,
             }
     }
     fn still_matches(&self, classes: &[Class]) -> bool {
@@ -882,6 +935,28 @@ impl Adjust {
                     } else {
                         s.push_str(&format!(", {}", start.format("%H:%M")));
                     }
+                }
+                if !place.is_empty() {
+                    s.push_str(&format!(", {place}"));
+                }
+                s
+            }
+            Kind::Move => {
+                let to = self.to.unwrap_or(self.date).format("%d/%m");
+                let mut s = if self.lasting {
+                    format!("Các buổi từ {day}")
+                } else {
+                    format!("Buổi {day}")
+                };
+                if self.to.is_some() {
+                    s.push_str(&format!(" chuyển sang {to}"));
+                }
+                if let (Some(start), Some(end)) = (self.start, self.end) {
+                    s.push_str(&format!(
+                        ", {} đến {}",
+                        start.format("%H:%M"),
+                        end.format("%H:%M")
+                    ));
                 }
                 if !place.is_empty() {
                     s.push_str(&format!(", {place}"));
@@ -938,7 +1013,7 @@ impl Adjust {
                 .max()
                 .unwrap_or(self.date)
         } else {
-            self.date
+            self.to.unwrap_or(self.date).max(self.date)
         }
     }
 }
@@ -993,6 +1068,7 @@ pub(super) fn preview(data: &portal::Data, now: NaiveDateTime) -> Vec<Adjust> {
         before: String::new(),
         label: String::new(),
         mid: false,
+        to: None,
     };
     if let Some(c) = data.classes.iter().find(|c| c.on(today)) {
         list.push(sample(
@@ -1071,6 +1147,7 @@ fn take_proposals(classes: &[Class]) -> Vec<Adjust> {
                     String::new()
                 },
                 mid: false,
+                to: None,
             })
         })
         .collect()
@@ -1086,6 +1163,7 @@ pub(super) fn can_move(current: &str, expected: &str) -> bool {
 fn retain_new(existing: &[Adjust], fresh: &mut Vec<Adjust>) {
     let mut ids: BTreeSet<String> = existing.iter().map(|a| a.id.clone()).collect();
     fresh.retain(|a| ids.insert(a.id.clone()));
+    defer_to_mine(existing, fresh);
 }
 
 fn discover<'a>(
@@ -1216,6 +1294,7 @@ impl App {
         fresh.extend(found);
         self.scanned = scanned;
         let mut changed = reconcile(&mut self.changes, &fresh, &edited);
+        changed |= flag_lost(&mut self.changes, &self.portal.classes);
         retain_new(&self.changes, &mut fresh);
         changed |= !fresh.is_empty();
         self.alert_changes(&fresh);

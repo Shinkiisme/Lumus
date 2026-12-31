@@ -107,6 +107,7 @@ pub fn items() -> Vec<Item> {
             course: COURSES[c].into(),
             title: title.into(),
             status,
+            real: None,
             due: NaiveDate::from_ymd_opt(2026, 12, day)
                 .unwrap()
                 .and_hms_opt(hour, min, 0)

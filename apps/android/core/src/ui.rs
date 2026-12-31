@@ -19,6 +19,8 @@ use std::{
 
 #[path = "../../../desktop/src/adjust.rs"]
 pub(crate) mod adjust;
+#[path = "../../../desktop/src/edits.rs"]
+pub(crate) mod edits;
 #[path = "../../../desktop/src/exams.rs"]
 pub(crate) mod exams;
 #[path = "../../../desktop/src/news.rs"]

@@ -15,6 +15,12 @@ pub struct LessonInfo {
     pub start: i64,
     pub end: i64,
     pub off: bool,
+    /// For `edit_form`; empty for a sample.
+    #[uniffi(default = "")]
+    pub id: String,
+    /// The student changed this lesson.
+    #[uniffi(default = false)]
+    pub mine: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -198,6 +204,8 @@ fn lesson_days(
                         start: unix(day.and_time(l.start)),
                         end: unix(day.and_time(l.end)),
                         off: l.off,
+                        id: format!("l:{}", l.id),
+                        mine: l.mine,
                     }
                 })
                 .collect(),

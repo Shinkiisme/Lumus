@@ -43,6 +43,9 @@ use shared::*;
 mod account;
 mod classroom_api;
 pub use classroom_api::*;
+#[allow(dead_code)]
+#[path = "../../../desktop/src/command.rs"]
+mod command;
 #[path = "../../../desktop/src/decisions.rs"]
 mod decisions;
 #[path = "../../../desktop/src/intelligence.rs"]

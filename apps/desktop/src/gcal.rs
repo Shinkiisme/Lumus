@@ -274,7 +274,8 @@ fn wanted(
             events.push(e);
         }
     }
-    let courses = read_courses()?;
+    let mut courses = read_courses()?;
+    agenda::aim(&mut courses, &agenda::marks()?, now);
     for (i, mine) in courses
         .into_iter()
         .filter(|i| sites.contains(&i.site))
@@ -307,6 +308,12 @@ fn wanted(
             e.done = i.status == Status::Submitted;
         }
         let mut lines = vec![];
+        if let Some(real) = i.real {
+            lines.push(format!(
+                "Mốc của bạn. Hạn thật: {}",
+                real.format("%H:%M %d/%m/%Y")
+            ));
+        }
         if !i.course.is_empty() {
             lines.push(i.course.clone());
         }

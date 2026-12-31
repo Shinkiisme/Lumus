@@ -30,6 +30,8 @@ pub struct Item {
     pub title: String,
     pub course: String,
     pub due: NaiveDateTime,
+    // The course's own deadline, while `due` is the student's mark.
+    pub real: Option<NaiveDateTime>,
     pub status: Status,
     pub description: reminders::Article,
     pub page: String,
@@ -102,7 +104,7 @@ pub fn pack(synced: NaiveDateTime, items: &[Item]) -> Vec<u8> {
                 i.id,
                 i.title.clone(),
                 i.course.clone(),
-                i.due.and_utc().timestamp(),
+                i.real.unwrap_or(i.due).and_utc().timestamp(),
                 i.status as u8,
                 i.description.clone(),
                 i.page.clone(),
@@ -128,6 +130,7 @@ pub fn unpack(bytes: &[u8]) -> Option<(NaiveDateTime, Vec<Item>)> {
                     title,
                     course,
                     due: time(due)?,
+                    real: None,
                     description,
                     page,
                     links,
@@ -366,6 +369,7 @@ pub(crate) fn parse(site: Site, data: &Value) -> Result<Vec<Item>> {
                         .or(course["shortname"].as_str())
                         .ok_or(crate::UNREADABLE)?,
                 ),
+                real: None,
                 due,
                 status: if (a["teamsubmission"] == 0 || a["teamsubmission"] == 1)
                     && a["nosubmissions"] == 0
@@ -466,6 +470,7 @@ pub fn add_quizzes(items: &mut Vec<Item>, site: Site, list: &Value, data: &Value
             title: format!("Quiz: {}", reminders::html_text(title)),
             course: reminders::html_text(course),
             due: due.with_timezone(&Local).naive_local(),
+            real: None,
             status: Status::Pending,
             description: intro.prepend(description.join("\n")),
             page,
@@ -571,6 +576,54 @@ pub(crate) type Completed = std::collections::BTreeSet<String>;
 impl Item {
     pub(crate) fn completion_key(&self) -> String {
         format!("d:{}:{}", self.site.key, self.id)
+    }
+}
+
+// What the student set for one thing themselves. Keys are completion keys, "x:" and an exam's key,
+// or "l:" and a lesson's id.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct Mark {
+    // When they want course work done, and the course's deadline at that time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<NaiveDateTime>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<NaiveDateTime>,
+    // Remind this many minutes before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<u32>,
+}
+pub(crate) type Marks = std::collections::BTreeMap<String, Mark>;
+
+pub(crate) fn marks() -> Result<Marks> {
+    let error = "Không đọc được các mốc của bạn.";
+    match std::fs::read(crate::platform::data_dir().join("marks.json")) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| error),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Marks::new()),
+        Err(_) => Err(error),
+    }
+}
+pub(crate) fn save_marks(marks: &Marks) -> Result<()> {
+    let error = "Không lưu được mốc của bạn.";
+    let dir = crate::platform::data_dir();
+    // A file that cannot be read must never be overwritten.
+    crate::agenda::marks()?;
+    std::fs::create_dir_all(&dir).map_err(|_| error)?;
+    let bytes = serde_json::to_vec(marks).map_err(|_| error)?;
+    reminders::save(&dir.join("marks.json"), &bytes).map_err(|_| error)
+}
+// Shows the student's marks as the deadlines. A mark that passed gives way to a later real one.
+pub(crate) fn aim(items: &mut [Item], marks: &Marks, now: NaiveDateTime) {
+    for i in items.iter_mut().filter(|i| i.site != PERSONAL) {
+        let real = i.real.take().unwrap_or(i.due);
+        i.due = real;
+        if let Some(due) = marks.get(&i.completion_key()).and_then(|m| m.due)
+            && due != real
+            && (due > now || real <= now)
+        {
+            i.due = due;
+            i.real = Some(real);
+        }
     }
 }
 

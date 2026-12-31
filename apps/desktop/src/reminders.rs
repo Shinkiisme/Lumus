@@ -1313,6 +1313,9 @@ fn run_with(force: bool) -> Result<()> {
     if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
         eprintln!("{e}");
     }
+    if let Err(e) = crate::ui::edits::alerts(&prefs, quiet, &mut pending) {
+        eprintln!("{e}");
+    }
     for n in &pending.notices[offset..] {
         if let Some(idx) = &mut groups {
             idx.personal_reminder(n);
@@ -1430,6 +1433,10 @@ fn courses_are_asked_once_per_chosen_interval() {
 }
 
 impl Pending {
+    #[cfg(test)]
+    pub(crate) fn count(&self) -> usize {
+        self.notices.len()
+    }
     #[cfg(test)]
     pub(crate) fn counts(&self) -> (usize, usize) {
         (self.notices.len(), self.silent.len())
@@ -2236,6 +2243,7 @@ mod tests {
             title: "Lab".into(),
             course: "OS".into(),
             due,
+            real: None,
             description: "".into(),
             page: "".into(),
             links: Default::default(),

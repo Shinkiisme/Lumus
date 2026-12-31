@@ -56,7 +56,7 @@ use agenda::PERSONAL;
 #[cfg(not(lumus_mobile))]
 use iced::widget::column;
 
-#[derive(Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     inferred: Option<Inferred>,
@@ -120,6 +120,8 @@ pub(super) enum Action {
 #[path = "../../android/core/src/book/personal.rs"]
 pub(crate) mod mobile;
 
+// How a deadline is written: hh:mm dd/mm/yyyy.
+const DUE: &str = "%H:%M %d/%m/%Y";
 fn path() -> std::path::PathBuf {
     platform::data_dir().join("personal.json")
 }
@@ -192,8 +194,33 @@ pub(super) fn load() -> Result<Vec<Entry>> {
         Err(_) => Err(ERROR),
     }
 }
+// The caller holds the lock and read the list just before.
+pub(super) fn save(entries: &[Entry]) -> Result<()> {
+    fs::create_dir_all(platform::data_dir()).map_err(|_| ERROR)?;
+    let bytes = serde_json::to_vec(entries).map_err(|_| ERROR)?;
+    reminders::save(&path(), &bytes).map_err(|_| ERROR)
+}
 impl Entry {
-    fn item(&self) -> Option<Item> {
+    pub(super) fn id(&self) -> u64 {
+        self.id
+    }
+    pub(super) fn new(title: &str, course: &str, due: chrono::NaiveDateTime) -> Self {
+        Self {
+            id: Local::now().timestamp_micros() as u64,
+            title: title.trim().into(),
+            course: course.trim().into(),
+            due: due.format(DUE).to_string(),
+            ..Self::default()
+        }
+    }
+    pub(super) fn set_due(&mut self, due: chrono::NaiveDateTime) {
+        self.due = due.format(DUE).to_string();
+        self.edited();
+    }
+    pub(super) fn set_done(&mut self, done: bool) {
+        self.done = done;
+    }
+    pub(super) fn item(&self) -> Option<Item> {
         let page = if !self.source.is_empty() {
             self.source.clone()
         } else {
@@ -216,6 +243,7 @@ impl Entry {
             title: self.title.clone(),
             course: self.course.clone(),
             due: exams::typed(&self.due)?,
+            real: None,
             status: if self.done {
                 Status::Submitted
             } else {

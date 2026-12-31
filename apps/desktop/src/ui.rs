@@ -23,6 +23,8 @@ use date_input::date_input;
 mod dom_view;
 #[path = "due.rs"]
 mod due;
+#[path = "edits.rs"]
+pub(crate) mod edits;
 #[path = "exams.rs"]
 pub(crate) mod exams;
 #[path = "report.rs"]
@@ -460,6 +462,8 @@ struct App {
     source: &'static str,
     filter: Option<Status>,
     completed: agenda::Completed,
+    // The deadlines and reminders the student set themselves, already shown in `items`.
+    marks: agenda::Marks,
     show_done: bool,
     personal: Vec<personal::Entry>,
     personal_mtime: Option<std::time::SystemTime>,
@@ -1265,6 +1269,11 @@ impl App {
             alerts: notification_settings::Panel::new(preview),
             filter: None,
             completed: completed.unwrap_or_default(),
+            marks: if preview {
+                Default::default()
+            } else {
+                agenda::marks().unwrap_or_default()
+            },
             show_done: false,
             source: "Tất cả",
             read: serde_json::from_str(&read("read.json")).unwrap_or_default(),
@@ -3451,7 +3460,9 @@ impl App {
             self.calendar_date = now.date();
         }
         self.now = now;
+        agenda::aim(&mut self.items, &self.marks, now);
         self.items.retain(|i| today::keep(i, now));
+        self.items.sort_by_key(Item::cursor);
         if self
             .detail
             .is_some_and(|id| !self.items.iter().any(|i| i.key() == id))

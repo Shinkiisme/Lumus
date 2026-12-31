@@ -439,6 +439,9 @@ pub struct Deadline {
     pub links: Vec<Link>,
     #[uniffi(default = None)]
     pub anchors: Option<String>,
+    /// The course's own deadline, when `due` is the student's mark.
+    #[uniffi(default = None)]
+    pub real: Option<i64>,
 }
 #[derive(uniffi::Record)]
 pub struct SiteFailure {
@@ -473,6 +476,7 @@ pub(crate) fn deadline(i: Item) -> Deadline {
         team: i.team,
         quiz,
         due: unix(i.due),
+        real: i.real.map(unix),
         status: i.status.into(),
         title: i.title,
         course: i.course,
@@ -676,7 +680,7 @@ pub fn deadlines() -> Result<Deadlines> {
         let _ = fs::create_dir_all(&dir);
         let _ = crate::reminders::save(&cache_path(), &agenda::pack(now, &items));
     }
-    crate::classroom::merge(&mut items);
+    project(&mut items);
     Ok(Deadlines {
         synced: unix(now),
         items: visible(items),
@@ -686,7 +690,14 @@ pub fn deadlines() -> Result<Deadlines> {
     })
 }
 
-// Only project Classroom rows on read. The Moodle cache also feeds Google Calendar.
+// Only project Classroom rows and the student's marks on read. The Moodle cache also feeds
+// Google Calendar.
+fn project(items: &mut Vec<Item>) {
+    crate::classroom::merge(items);
+    let marks = agenda::marks().unwrap_or_default();
+    agenda::aim(items, &marks, Local::now().naive_local());
+    items.sort_by_key(Item::cursor);
+}
 fn cached_items() -> Option<(i64, Vec<Item>)> {
     let cached = fs::read(cache_path()).ok().and_then(|b| agenda::unpack(&b));
     let (synced, mut items) = match cached {
@@ -699,7 +710,7 @@ fn cached_items() -> Option<(i64, Vec<Item>)> {
             (data.at, vec![])
         }
     };
-    crate::classroom::merge(&mut items);
+    project(&mut items);
     Some((synced, items))
 }
 
@@ -1270,6 +1281,7 @@ mod tests {
             title: "Lab".into(),
             course: "CS".into(),
             due: due_dt,
+            real: None,
             status: Status::Open,
             description: "".into(),
             links: vec![],
@@ -1385,6 +1397,7 @@ mod tests {
             title: "Test".into(),
             course: "Test".into(),
             due: Local::now().naive_local() - chrono::Duration::days(2),
+            real: None,
             status: Status::Pending,
             description: "".into(),
             links: vec![],
@@ -1418,6 +1431,7 @@ mod tests {
             title: format!("B{id}"),
             course: "Môn".into(),
             due: NaiveDateTime::parse_from_str("2026-12-16 23:59", "%Y-%m-%d %H:%M").unwrap(),
+            real: None,
             status,
             description: "".into(),
             links: vec![],
@@ -1430,6 +1444,7 @@ mod tests {
         assert_eq!(kept.into_iter().map(|d| d.id).collect::<Vec<_>>(), vec![1]);
         crate::ui::adjust::mobile::verify_recovery();
         crate::ui::adjust::mobile::verify_moves_need_accept();
+        crate::ui::edits::mobile::verify_edits();
         // Use the isolated profile initialized above, including the real mobile file paths.
         let mut prefs = crate::settings::alert_settings().unwrap();
         prefs.keywords = "seminar".into();

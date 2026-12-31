@@ -31,6 +31,15 @@ pub struct ExamRow {
     pub options: Vec<ExamOption>,
     pub typed: String,
     pub fixed: Option<String>,
+    /// The school's time and room when the student set their own, and whether those changed since.
+    #[uniffi(default = false)]
+    pub mine: bool,
+    #[uniffi(default = None)]
+    pub school_at: Option<i64>,
+    #[uniffi(default = "")]
+    pub school_place: String,
+    #[uniffi(default = false)]
+    pub moved: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -108,8 +117,11 @@ fn row(state: &State, slot: &Slot, exam: Option<Exam>, now: NaiveDateTime) -> Ex
             .collect()
     };
     let manual_at = choice
-        .and_then(|c| manual(c.trim_start_matches('!').strip_prefix('@')?))
+        .and_then(|c| typed_choice(c.trim_start_matches('!')))
         .map(|at| at.format(TYPED).to_string());
+    let edited = slot.edited(choice.map(|c| c.trim_start_matches('!')));
+    let mine = edited.is_some();
+    let (school, moved) = edited.unwrap_or_default();
     ExamRow {
         key: slot.key.clone(),
         name: slot.name.clone(),
@@ -124,6 +136,10 @@ fn row(state: &State, slot: &Slot, exam: Option<Exam>, now: NaiveDateTime) -> Ex
         options,
         typed: manual_at.unwrap_or_default(),
         fixed,
+        mine,
+        school_at: school.as_ref().map(|s| unix(s.at)),
+        school_place: school.map(|s| s.place).unwrap_or_default(),
+        moved,
     }
 }
 
@@ -300,7 +316,16 @@ pub fn exam_time(key: String, input: String) -> std::result::Result<bool, LumusE
 /// Forgets the student's pick, back to the class matched on its own.
 #[uniffi::export]
 pub fn exam_reset(key: String) -> std::result::Result<(), LumusError> {
-    change(&key.clone(), |choices| choices.remove(&key).is_some())
+    change(&key.clone(), |choices| {
+        // An own time over the school's goes back to the pick made before it.
+        let Some(old) = choices.remove(&key) else {
+            return false;
+        };
+        if let Some(prior) = own(&old).and_then(|own| own.prior) {
+            choices.insert(key, prior.to_owned());
+        }
+        true
+    })
 }
 
 /// Shows a hidden exam again with the pick it had.

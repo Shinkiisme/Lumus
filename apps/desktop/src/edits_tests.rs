@@ -1,0 +1,402 @@
+use super::form::Change;
+use super::*;
+use crate::command::{Place, Reply};
+
+fn at(text: &str) -> NaiveDateTime {
+    NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap()
+}
+fn day(text: &str) -> NaiveDate {
+    text.parse().unwrap()
+}
+fn hour(h: u32, m: u32) -> NaiveTime {
+    NaiveTime::from_hms_opt(h, m, 0).unwrap()
+}
+const WORK: &str = "d:courses:7";
+const EXAM: &str = "forum-MTH-202701200730";
+
+// Thursday 7 January 2027, 8:00: a lesson at 9:30, an exam on the 20th, work due on the 10th.
+fn book() -> Book {
+    let class = portal::Class {
+        term: "26-27/1".into(),
+        code: "PHY".into(),
+        name: "Quang học".into(),
+        group: "24_1".into(),
+        kind: "LT".into(),
+        room: "F102".into(),
+        day: 3,
+        start: hour(9, 30),
+        end: hour(12, 0),
+        from: day("2027-01-04"),
+        until: day("2027-02-28"),
+    };
+    let exam = portal::Exam {
+        term: "26-27/1".into(),
+        code: "MTH".into(),
+        name: "Giải tích".into(),
+        class: "24_1".into(),
+        mid: true,
+        at: at("2027-01-20 07:30"),
+        room: "F203".into(),
+        place: String::new(),
+    };
+    let mut exams = exams::State::default();
+    exams.forum = vec![("Vấn đáp".into(), exam)];
+    exams.merge_portal();
+    let item = Item {
+        team: false,
+        site: crate::SITES[0],
+        id: 7,
+        title: "Bài tập 3".into(),
+        course: "Quang học".into(),
+        due: at("2027-01-10 23:59"),
+        real: None,
+        status: Status::Open,
+        description: String::new().into(),
+        page: String::new(),
+        links: vec![],
+    };
+    Book {
+        now: at("2027-01-07 08:00"),
+        classes: vec![class],
+        ended: Default::default(),
+        changes: vec![],
+        exams,
+        marks: Marks::new(),
+        completed: Completed::new(),
+        tasks: vec![Entry::new("Mua sách", "", at("2027-01-09 12:00"))],
+        items: vec![item],
+        prefs: Preferences::default(),
+    }
+}
+fn id(book: &Book, kind: Kind) -> String {
+    book.things()
+        .into_iter()
+        .find(|t| t.kind == kind)
+        .unwrap()
+        .id
+}
+fn card(act: Act, target: &str) -> Card {
+    Card {
+        act,
+        targets: vec![target.into()],
+        date: None,
+        time: None,
+        until: None,
+        room: None,
+        lasting: false,
+        text: None,
+        course: None,
+        minutes: None,
+        blank: None,
+        p: 1.,
+    }
+}
+
+#[test]
+fn every_edit_is_undone_exactly() {
+    let before = book();
+    let lesson = id(&before, Kind::Lesson);
+    let (own, work) = (id(&before, Kind::Task), id(&before, Kind::Deadline));
+    let edits = [
+        Edit::Lesson(LessonEdit {
+            id: lesson.trim_start_matches("l:").into(),
+            day: day("2027-01-08"),
+            start: hour(13, 0),
+            end: hour(15, 30),
+            room: "E1".into(),
+            lasting: false,
+        }),
+        Edit::Exam {
+            key: EXAM.into(),
+            at: at("2027-01-21 09:00"),
+            room: "F203".into(),
+        },
+        Edit::Due {
+            key: work.clone(),
+            due: Some(at("2027-01-09 20:00")),
+        },
+        Edit::Due {
+            key: own.clone(),
+            due: Some(at("2027-01-08 20:00")),
+        },
+        Edit::Done {
+            key: own,
+            done: true,
+        },
+        Edit::Done {
+            key: work.clone(),
+            done: true,
+        },
+        Edit::Add {
+            title: "In bài".into(),
+            course: String::new(),
+            due: at("2027-01-08 09:00"),
+        },
+        Edit::Remind {
+            key: Some(lesson),
+            minutes: Some(30),
+        },
+        Edit::Quiet(Some((22, 6))),
+    ];
+    let mut after = before.clone();
+    let undo = after.apply(&edits).unwrap();
+    assert_eq!(after.items[0].due, at("2027-01-09 20:00"));
+    assert_eq!(after.items[0].real, Some(at("2027-01-10 23:59")));
+    assert_eq!(after.tasks.len(), 2);
+    assert!(after.completed.contains(&work));
+    assert_eq!(after.exams.listed(after.now)[0].at, at("2027-01-21 09:00"));
+    after.undo(&undo);
+    // Nothing is left to save: every part is what it was.
+    assert_eq!(after.since(&before), Undo::default());
+    assert_eq!(after.things(), before.things());
+}
+
+#[test]
+fn one_wrong_edit_changes_nothing() {
+    let mut b = book();
+    let work = id(&b, Kind::Deadline);
+    let edits = [
+        Edit::Done {
+            key: work.clone(),
+            done: true,
+        },
+        Edit::Due {
+            key: work,
+            due: Some(at("2027-01-07 07:00")),
+        },
+    ];
+    assert!(b.apply(&edits).is_err());
+    assert!(b.completed.is_empty());
+}
+
+#[test]
+fn the_real_deadline_stays_next_to_the_students_mark() {
+    let mut b = book();
+    let work = id(&b, Kind::Deadline);
+    let mut f = b.form(&work).unwrap();
+    assert_eq!(f.school, None);
+    (f.day, f.start) = (Some(day("2027-01-09")), Some(hour(20, 0)));
+    assert_eq!(b.warning(&f), "");
+    let edits = b.save_form(&f).unwrap();
+    b.apply(&edits).unwrap();
+    let f = b.form(&work).unwrap();
+    assert_eq!(f.start, Some(hour(20, 0)));
+    assert_eq!(
+        f.school.as_ref().map(|s| (s.0, s.1)),
+        Some((day("2027-01-10"), hour(23, 59)))
+    );
+    // The lecturer moves the deadline: the mark stays and says so.
+    b.items[0].real = Some(at("2027-01-12 23:59"));
+    assert!(b.form(&work).unwrap().moved);
+    // Past the real deadline is allowed, but not without a word.
+    let mut late = f.clone();
+    late.day = Some(day("2027-01-13"));
+    assert!(b.warning(&late).starts_with("Trễ hơn hạn thật"));
+    // Going back to the real one forgets the mark.
+    let edits = b
+        .save_form(&b.school_form(&b.form(&work).unwrap()))
+        .unwrap();
+    b.apply(&edits).unwrap();
+    assert!(b.marks.is_empty());
+    assert_eq!(
+        (b.items[0].due, b.items[0].real),
+        (at("2027-01-12 23:59"), None)
+    );
+}
+
+#[test]
+fn an_exam_edited_by_the_student_notices_the_school_moving_it() {
+    let mut b = book();
+    let key = format!("x:{EXAM}");
+    let mut f = b.form(&key).unwrap();
+    f.start = Some(hour(9, 0));
+    let edits = b.save_form(&f).unwrap();
+    b.apply(&edits).unwrap();
+    let f = b.form(&key).unwrap();
+    assert!(!f.moved);
+    assert_eq!((f.start, f.room.as_str()), (Some(hour(9, 0)), "F203"));
+    assert_eq!(f.school.as_ref().map(|s| s.1), Some(hour(7, 30)));
+    b.exams.forum[0].1.room = "F301".into();
+    b.exams.merge_portal();
+    let f = b.form(&key).unwrap();
+    assert!(f.moved);
+    // Saving it as it is means "keep mine", and the notice goes away.
+    let edits = b.save_form(&f).unwrap();
+    b.apply(&edits).unwrap();
+    assert!(!b.form(&key).unwrap().moved);
+    let edits = b.save_form(&b.school_form(&b.form(&key).unwrap())).unwrap();
+    b.apply(&edits).unwrap();
+    let f = b.form(&key).unwrap();
+    assert_eq!(
+        (f.start, f.room.as_str(), f.school),
+        (Some(hour(7, 30)), "F301", None)
+    );
+}
+
+#[test]
+fn saving_an_untouched_form_does_nothing() {
+    let b = book();
+    for t in b.things() {
+        let f = b.form(&t.id).unwrap();
+        assert_eq!(b.save_form(&f), Ok(vec![]), "{}", t.name);
+    }
+}
+
+#[test]
+fn a_card_shows_what_changes_and_keeps_the_length_of_a_lesson() {
+    let b = book();
+    let lesson = id(&b, Kind::Lesson);
+    let mut c = card(Act::MoveLesson, &lesson);
+    c.time = Some(hour(13, 0));
+    let view = b.preview(&c, &[]).unwrap();
+    assert_eq!(view.title, "Đổi giờ học");
+    assert_eq!(
+        view.changes,
+        [Change {
+            label: "Giờ".into(),
+            from: "09:30 đến 12:00".into(),
+            to: "13:00 đến 15:30".into(),
+        }]
+    );
+    assert_eq!(view.edits.len(), 1);
+    assert_eq!(view.done, "Đã đổi Quang học");
+    // "Dời buổi đó" without a time asks, and cannot be agreed to yet.
+    let view = b.preview(&card(Act::MoveLesson, &lesson), &[]).unwrap();
+    assert_eq!((view.question, view.edits.len()), ("Đổi sang lúc nào?", 0));
+    // On top of the exam.
+    c.date = Some(day("2027-01-20"));
+    c.time = Some(hour(7, 0));
+    assert_eq!(
+        b.preview(&c, &[]).unwrap().warning,
+        "Trùng giờ thi Giải tích"
+    );
+}
+
+#[test]
+fn a_blank_card_offers_answers_that_fill_it() {
+    let b = book();
+    let mut c = card(Act::MarkDone, "");
+    c.targets.clear();
+    c.blank = Some(Blank::Target);
+    let view = b.preview(&c, &[]).unwrap();
+    assert_eq!(view.question, "Việc nào?");
+    assert_eq!(view.choices.len(), 2);
+    let next = b.preview(&view.choices[0].1, &[]).unwrap();
+    assert_eq!((next.question, next.edits.len()), ("", 1));
+    let mut c = card(Act::RemindBefore, WORK);
+    c.targets = vec![id(&b, Kind::Deadline)];
+    let view = b.preview(&c, &[]).unwrap();
+    assert_eq!(view.question, "Nhắc trước bao lâu?");
+    assert_eq!(view.choices[0].0, "30 phút");
+    assert!(b.preview(&card(Act::Open(Place::Today), ""), &[]).is_none());
+}
+
+#[test]
+fn a_new_task_is_due_at_the_end_of_its_day() {
+    let mut b = book();
+    let mut c = card(Act::AddTask, "");
+    c.targets.clear();
+    c.text = Some("In báo cáo".into());
+    let view = b.preview(&c, &[]).unwrap();
+    assert_eq!((view.question, view.edits.len()), ("Hạn lúc nào?", 0));
+    let view = b.preview(&view.choices[1].1, &[]).unwrap();
+    b.apply(&view.edits).unwrap();
+    let t = b
+        .things()
+        .into_iter()
+        .find(|t| t.name == "In báo cáo")
+        .unwrap();
+    assert_eq!((t.date, t.start), (day("2027-01-08"), Some(hour(23, 59))));
+}
+
+#[test]
+fn reminders_asked_for_one_thing_come_once() {
+    let mut b = book();
+    let lesson = id(&b, Kind::Lesson);
+    b.apply(&[Edit::Remind {
+        key: Some(lesson.clone()),
+        minutes: Some(30),
+    }])
+    .unwrap();
+    let p = Preferences::default();
+    let mut sent = Default::default();
+    let mut count = |b: &Book| {
+        let mut pending = reminders::Pending::default();
+        alerts::remind(b, &mut sent, &p, false, &mut pending);
+        pending.count()
+    };
+    assert_eq!(count(&b), 0);
+    b.now = at("2027-01-07 09:05");
+    assert_eq!(count(&b), 1);
+    assert_eq!(count(&b), 0);
+    // Moved to the afternoon: it is a new time, so it is said again.
+    b.now = at("2027-01-07 12:40");
+    let mut f = b.form(&lesson).unwrap();
+    (f.start, f.end) = (Some(hour(13, 0)), Some(hour(15, 30)));
+    let edits = b.save_form(&f).unwrap();
+    b.apply(&edits).unwrap();
+    assert_eq!(count(&b), 1);
+}
+
+#[test]
+fn a_sentence_with_two_requests_is_looked_at_one_by_one() {
+    let mut b = book();
+    let (work, own) = (id(&b, Kind::Deadline), id(&b, Kind::Task));
+    let mut talk = Talk::default();
+    let two = Reply::Cards(vec![
+        vec![card(Act::MarkDone, &own)],
+        vec![card(Act::Open(Place::News), "")],
+        vec![card(Act::MarkDone, &work)],
+    ]);
+    let Answer::Look(first) = talk.hear(two, &b) else {
+        panic!("no card")
+    };
+    assert_eq!(first.about, "Mua sách");
+    assert_eq!(talk.hear(Reply::Accept, &b), Answer::Agreed);
+    b.apply(&first.edits).unwrap();
+    talk.close();
+    assert_eq!(talk.show(&b), Answer::Go(Go::Open(Place::News)));
+    assert!(matches!(talk.show(&b), Answer::Look(v) if v.about == "Bài tập 3"));
+    assert_eq!(talk.hear(Reply::Dismiss, &b), Answer::Closed);
+    assert_eq!(talk.hear(Reply::Nothing, &b), Answer::Question);
+}
+
+#[test]
+fn an_unsure_card_offers_the_other_reading() {
+    let b = book();
+    let mut readings = vec![
+        card(Act::MarkDone, &id(&b, Kind::Task)),
+        card(Act::MarkDone, &id(&b, Kind::Deadline)),
+    ];
+    (readings[0].p, readings[1].p) = (0.5, 0.4);
+    let mut talk = Talk::default();
+    let Answer::Look(view) = talk.hear(Reply::Cards(vec![readings]), &b) else {
+        panic!("no card")
+    };
+    assert_eq!(view.choices[0].0, "Đánh dấu đã xong, Bài tập 3");
+    let Answer::Look(view) = talk.pick(0, &b) else {
+        panic!("no card")
+    };
+    assert_eq!((view.about.as_str(), view.choices.len()), ("Bài tập 3", 0));
+}
+
+#[test]
+fn one_request_about_several_things_lists_them_all() {
+    let mut b = book();
+    let mut c = card(Act::MarkDone, &id(&b, Kind::Task));
+    c.targets.push(id(&b, Kind::Deadline));
+    let view = b.preview(&c, &[]).unwrap();
+    assert_eq!((view.about.as_str(), view.changes.len()), ("2 việc", 2));
+    let mut c = card(Act::SetDue, &c.targets[0]);
+    c.targets.push(id(&b, Kind::Deadline));
+    c.date = Some(day("2027-01-08"));
+    let view = b.preview(&c, &[]).unwrap();
+    b.apply(&view.edits).unwrap();
+    let due: Vec<_> = b
+        .things()
+        .into_iter()
+        .filter(|t| t.kind != Kind::Lesson && t.kind != Kind::Exam)
+        .map(|t| t.date)
+        .collect();
+    assert_eq!(due, [day("2027-01-08"); 2]);
+}

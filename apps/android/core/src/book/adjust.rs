@@ -133,6 +133,7 @@ fn update(
             &mut Default::default(),
         );
         reconcile(&mut next.changes, &fresh, &edited);
+        flag_lost(&mut next.changes, &classes);
         retain_new(&next.changes, &mut fresh);
         next.changes.extend(fresh);
     }

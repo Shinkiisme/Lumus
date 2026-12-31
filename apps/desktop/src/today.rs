@@ -1412,6 +1412,7 @@ mod tests {
             title: format!("Bài {id}"),
             course: "Môn".into(),
             due: NaiveDateTime::parse_from_str(due, "%Y-%m-%d %H:%M").unwrap(),
+            real: None,
             status,
             description: String::new().into(),
             page: String::new(),
@@ -1435,6 +1436,8 @@ mod tests {
     fn completing_one_lesson_does_not_hide_another_session() {
         let day = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
         let mut l = adjust::Lesson {
+            id: String::new(),
+            mine: false,
             code: "MTH10001",
             name: "Toán",
             group: "A",

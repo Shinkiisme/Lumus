@@ -1140,6 +1140,35 @@ fn manual(input: &str) -> Option<NaiveDateTime> {
     (at.format(FORMAT).to_string() == input).then_some(at)
 }
 
+// A time the student set over the school's: "=", their time and room (empty when it is the
+// school's), the school's time and room at that moment, and the choice they had made before.
+struct Own<'a> {
+    at: NaiveDateTime,
+    room: &'a str,
+    was: Option<(NaiveDateTime, &'a str)>,
+    prior: Option<&'a str>,
+}
+fn own(choice: &str) -> Option<Own<'_>> {
+    let mut parts = choice.strip_prefix('=')?.splitn(5, '|');
+    let at = manual(parts.next()?)?;
+    let room = parts.next()?;
+    let was = manual(parts.next()?);
+    let place = parts.next()?;
+    Some(Own {
+        at,
+        room,
+        was: was.map(|at| (at, place)),
+        prior: parts.next().filter(|p| !p.is_empty()),
+    })
+}
+// A choice that holds a time of the student's own.
+fn typed_choice(choice: &str) -> Option<NaiveDateTime> {
+    match own(choice) {
+        Some(own) => Some(own.at),
+        None => manual(choice.strip_prefix('@')?),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MatchKind {
     Explicit,
@@ -1284,7 +1313,45 @@ impl Slot {
             row.class.clone()
         }
     }
+    // The school's exam behind an edited one, and whether it changed since the edit.
+    fn edited(&self, choice: Option<&str>) -> Option<(Option<Exam>, bool)> {
+        let own = own(choice?)?;
+        let school = self.selected(own.prior);
+        let moved = school
+            .as_ref()
+            .zip(own.was)
+            .is_some_and(|(s, (at, place))| s.at != at || s.place.replace('|', " ") != place);
+        Some((school, moved))
+    }
+    // An edited time that has passed gives way to a later one of the school.
+    fn at(&self, choice: Option<&str>, now: NaiveDateTime) -> Option<Exam> {
+        let exam = self.selected(choice);
+        if exam.as_ref().is_some_and(|e| e.at < now)
+            && let Some((Some(school), _)) = self.edited(choice)
+            && school.at >= now
+        {
+            return Some(school);
+        }
+        exam
+    }
     fn selected(&self, choice: Option<&str>) -> Option<Exam> {
+        if let Some(own) = choice.and_then(own) {
+            let school = self.selected(own.prior);
+            let (class, teacher, place) = school.map_or_else(
+                || ("Thi riêng".to_owned(), String::new(), String::new()),
+                |e| (e.class, e.teacher, e.place),
+            );
+            return Some(Exam {
+                at: own.at,
+                class,
+                teacher,
+                place: if own.room.is_empty() {
+                    place
+                } else {
+                    own.room.into()
+                },
+            });
+        }
         if let Some(exam) = &self.portal {
             return Some(exam.clone());
         }
@@ -1351,7 +1418,7 @@ fn queue_save(write: impl FnOnce() + Send + 'static) {
 }
 // User choices are term-specific. Only an explicit edit may change them.
 // Commit before acknowledging the edit, even if the app exits immediately.
-fn save_choice(key: &str, value: Option<&str>) -> Result<Choices> {
+pub(super) fn save_choice(key: &str, value: Option<&str>) -> Result<Choices> {
     const ERROR: &str = "Không lưu được lựa chọn lịch thi.";
     let stopped = STOPPED.lock().unwrap_or_else(|e| e.into_inner());
     if *stopped {
@@ -1806,7 +1873,7 @@ impl State {
             if prior.is_some() != hidden {
                 continue;
             }
-            let exam = slot.selected(prior.or(choice).filter(|s| !s.is_empty()));
+            let exam = slot.at(prior.or(choice).filter(|s| !s.is_empty()), now);
             if exam.as_ref().is_none_or(|r| r.at >= now) && slot.matches(query, exam.as_ref(), now)
             {
                 list.push((slot, exam))
@@ -1823,11 +1890,11 @@ impl State {
                 .get(&slot.key)
                 .map(|s| s.strip_prefix('!').unwrap_or(s));
             let expired = slot.rows.iter().any(|r| r.at < now);
-            if !expired && !choice.is_some_and(|s| s.starts_with('@')) {
+            if !expired && !choice.is_some_and(|s| s.starts_with(['@', '='])) {
                 return true;
             }
             // Resolve before removing rows so a finished exam cannot reappear as unassigned.
-            let selected = slot.selected(choice.filter(|s| !s.is_empty()));
+            let selected = slot.at(choice.filter(|s| !s.is_empty()), now);
             if selected.as_ref().is_some_and(|r| r.at < now) {
                 changed = true;
                 return false;
@@ -1844,6 +1911,90 @@ impl State {
             true
         });
         changed
+    }
+    // The choice to save for a time and room of the student's own; None goes back to the school's.
+    pub(super) fn own_choice(
+        &self,
+        key: &str,
+        at: NaiveDateTime,
+        room: &str,
+    ) -> Result<Option<String>> {
+        let slot = self
+            .slots
+            .iter()
+            .find(|s| s.key == key)
+            .ok_or("Không tìm thấy ca thi này. Hãy tải lại lịch thi.")?;
+        let choice = self.choices.get(key).map(|s| s.trim_start_matches('!'));
+        let prior = match choice.and_then(own) {
+            Some(own) => own.prior,
+            None => choice.filter(|c| !c.is_empty() && !c.starts_with('@')),
+        };
+        let school = slot.selected(prior);
+        let room: String = room.trim().replace('|', " ").chars().take(60).collect();
+        if school
+            .as_ref()
+            .is_some_and(|s| s.at == at && s.place == room)
+        {
+            return Ok(prior.map(str::to_owned));
+        }
+        let (was, place) = school.map_or_else(Default::default, |s| {
+            (s.at.format(FORMAT).to_string(), s.place.replace('|', " "))
+        });
+        Ok(Some(format!(
+            "={}|{}|{was}|{place}|{}",
+            at.format(FORMAT),
+            if room == place { "" } else { &room },
+            prior.unwrap_or_default()
+        )))
+    }
+    // The choice that goes back to the school's time.
+    pub(super) fn school_choice(&self, key: &str) -> Option<String> {
+        own(self.choices.get(key)?)?.prior.map(str::to_owned)
+    }
+    pub(super) fn choice(&self, key: &str) -> Option<&String> {
+        self.choices.get(key)
+    }
+    pub(super) fn choices(&self) -> &Choices {
+        &self.choices
+    }
+    pub(super) fn choices_mut(&mut self) -> &mut Choices {
+        &mut self.choices
+    }
+    pub(super) fn choose(&mut self, key: &str, choice: Option<String>) {
+        match choice {
+            Some(choice) => self.choices.insert(key.into(), choice),
+            None => self.choices.remove(key),
+        };
+    }
+    // The exams and choices alone, without what is on screen.
+    pub(super) fn copy(&self) -> Self {
+        Self {
+            slots: self.slots.clone(),
+            choices: self.choices.clone(),
+            portal: self.portal.clone(),
+            forum: self.forum.clone(),
+            ..Self::default()
+        }
+    }
+    // The exams the student sits, soonest first.
+    pub(super) fn listed(&self, now: NaiveDateTime) -> Vec<Listed> {
+        self.filtered(now, "", false)
+            .into_iter()
+            .filter_map(|(slot, exam)| {
+                let exam = exam?;
+                let edited = slot.edited(self.choices.get(&slot.key).map(String::as_str));
+                let (school, moved) = edited.unwrap_or_default();
+                Some(Listed {
+                    key: slot.key.clone(),
+                    name: slot.name.clone(),
+                    kind: slot.kind().into(),
+                    at: exam.at,
+                    place: exam.place,
+                    school: school.map(|s| (s.at, s.place)),
+                    moved,
+                })
+            })
+            .collect()
     }
     pub(super) fn due(&self) -> bool {
         !self.loading
@@ -2023,7 +2174,7 @@ impl App {
                 state.input = state
                     .choices
                     .get(&key)
-                    .and_then(|c| manual(c.strip_prefix('@')?))
+                    .and_then(|c| typed_choice(c))
                     .map(|at| at.format(TYPED).to_string())
                     .unwrap_or_default();
                 state.invalid = None;
@@ -2057,7 +2208,7 @@ impl App {
                     state.input = state
                         .choices
                         .get(&key)
-                        .and_then(|c| manual(c.strip_prefix('@')?))
+                        .and_then(|c| typed_choice(c))
                         .map(|at| at.format(TYPED).to_string())
                         .unwrap_or_default();
                     state.invalid = None;
@@ -2087,7 +2238,8 @@ impl App {
             }
             Action::Reset(key) => {
                 state.editing.clear();
-                state.edit_choice(key, None, self.preview);
+                let value = state.school_choice(&key);
+                state.edit_choice(key, value, self.preview);
             }
             Action::Restore(key) => {
                 let Some(prior) = state.choices.get(&key).and_then(|s| s.strip_prefix('!')) else {
@@ -2691,6 +2843,33 @@ fn exam_events(
         asked: previous.map(|h| h.asked.clone()).unwrap_or_default(),
     };
     for (slot, exam) in state.filtered(now, "", false) {
+        if let Some((Some(school), true)) =
+            slot.edited(state.choices.get(&slot.key).map(String::as_str))
+            && p.has(ChangedExam)
+            && history
+                .asked
+                .insert(format!("moved|{}|{}|{}", slot.key, school.at, school.place))
+        {
+            pending.queue(
+                (
+                    Local::now().timestamp(),
+                    "Lịch thi thay đổi".into(),
+                    format!(
+                        "{} · Trường đổi thành {}{}",
+                        slot.name,
+                        school.at.format("%H:%M, %d/%m/%Y"),
+                        if school.place.is_empty() {
+                            String::new()
+                        } else {
+                            format!(", {}", school.place)
+                        }
+                    ),
+                    format!("{}#{}", slot.page().unwrap_or(SOURCE), slot.key),
+                    "Bạn đã tự sửa ca thi này nên Lumus vẫn giữ giờ của bạn. Mở Lịch thi để giữ hoặc dùng giờ của trường.".into(),
+                ),
+                quiet,
+            );
+        }
         let prior = previous.and_then(|h| h.exams.get(&slot.key));
         let edited =
             previous.and_then(|h| h.choices.get(&slot.key)) != state.choices.get(&slot.key);
@@ -2880,6 +3059,35 @@ pub(crate) fn alerts(
     Ok(())
 }
 
+// One exam as the student has it.
+pub(super) struct Listed {
+    pub key: String,
+    pub name: String,
+    pub kind: String,
+    pub at: NaiveDateTime,
+    pub place: String,
+    // The school's time and room when the student set their own, and whether those changed since.
+    pub school: Option<(NaiveDateTime, String)>,
+    pub moved: bool,
+}
+pub(super) fn saved(
+    studies: &Studies,
+    sites: &[Site],
+    portal: &portal::Data,
+    changes: &[super::adjust::Adjust],
+) -> Result<State> {
+    let (choices, slots, _) = checked_cache(Some(profile(studies, sites)))?;
+    let mut state = State {
+        slots,
+        choices,
+        forum: super::adjust::forum_exams(changes, &portal.classes),
+        portal: portal.exams.clone(),
+        ..State::default()
+    };
+    state.merge_portal();
+    Ok(state)
+}
+
 // The exams the student sits, as the Exam list shows them, from the saved files only:
 // key, time, subject, then kind and class, then the room.
 type Scheduled = (String, NaiveDateTime, String, String, String);
@@ -2890,16 +3098,7 @@ pub(super) fn scheduled(
     portal: &portal::Data,
     changes: &[super::adjust::Adjust],
 ) -> Result<Vec<Scheduled>> {
-    let (choices, slots, _) = checked_cache(Some(profile(studies, sites)))?;
-    let mut state = State {
-        slots,
-        choices,
-        forum: super::adjust::forum_exams(changes, &portal.classes),
-        portal: portal.exams.clone(),
-        ..State::default()
-    };
-    state.merge_portal();
-    Ok(state
+    Ok(saved(studies, sites, portal, changes)?
         .filtered(now, "", false)
         .into_iter()
         .filter_map(|(slot, exam)| {

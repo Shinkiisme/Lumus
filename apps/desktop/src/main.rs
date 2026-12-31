@@ -4,6 +4,8 @@ mod agenda;
 mod ai_feedback;
 mod alerts;
 mod classroom;
+#[allow(dead_code)]
+mod command;
 mod decisions;
 mod dom;
 mod icons;

@@ -340,6 +340,7 @@ impl Snapshot {
                     title: w.title.clone(),
                     course: c.name.clone(),
                     due: due.with_timezone(&Local).naive_local(),
+                    real: None,
                     status: state(&w.state).0,
                     description: Article::Plain(String::new()),
                     page: if w.link.is_empty() {
@@ -402,6 +403,9 @@ pub(crate) fn reminder_items() -> Result<ReminderItems> {
         offline: !snapshot.error.is_empty(),
         reopened: snapshot.reopened,
     })
+}
+pub(crate) fn rows() -> Vec<Item> {
+    reminder_items().map(|b| b.rows).unwrap_or_default()
 }
 #[cfg(lumus_mobile)]
 pub(crate) fn merge(items_list: &mut Vec<Item>) {

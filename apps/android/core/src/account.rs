@@ -216,6 +216,8 @@ fn wipe_local(data: &Path, config: &Path) -> Result<(), LumusError> {
         "lesson-proposals.json",
         "pending-adjust.json",
         "completed.json",
+        "marks.json",
+        "mark-alerts.json",
     ] {
         remove_file(&data.join(f))?;
     }

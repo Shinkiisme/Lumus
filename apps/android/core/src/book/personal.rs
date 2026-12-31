@@ -250,7 +250,7 @@ pub fn next_reminder_at(now: i64) -> Option<i64> {
                     .into_iter()
                     .filter(|i| !matches!(i.status, crate::api::DeadlineStatus::Submitted))
                     .filter(|i| !completed.contains(&format!("d:{}:{}", i.site, i.id)))
-                    .map(|i| i.due)
+                    .map(|i| i.real.unwrap_or(i.due))
                     .collect()
             })
             .unwrap_or_default();
@@ -291,6 +291,7 @@ pub fn next_reminder_at(now: i64) -> Option<i64> {
         next_mark(now, &tasks, &p.task_hours, &exams, &p.exam_hours),
         held_wake(now, &tasks, &p.task_hours, quiet_until),
         held_wake(now, &exams, &p.exam_hours, quiet_until),
+        super::super::edits::next(&p).map(crate::api::unix),
     ]
     .into_iter()
     .flatten()
