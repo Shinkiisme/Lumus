@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import sys
 
+from unsigned import convert
+
 
 def checked(data, expected):
     if hashlib.sha256(data).hexdigest() != expected:
@@ -28,7 +30,7 @@ def pack(source: Path, out: Path):
             data = read(folder + shared)
             if files.setdefault(shared, data) != data:
                 raise ValueError(shared)
-        files[name + ".onnx"] = read(folder + "int8.onnx")
+        files[name + ".onnx"] = convert(read(folder + "int8.onnx"))
         index, blob = {}, bytearray()
         with np.load(io.BytesIO(read(folder + "weights.npz")), allow_pickle=False) as arrays:
             for key in sorted(arrays.files):
