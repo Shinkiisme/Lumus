@@ -45,6 +45,8 @@ Năm phút đầu, bạn có thể thử ngay với **Xem thử trước** hoặ
 
 Khi lớp đổi phòng, mở buổi học để xem tin gốc. Có thay đổi được áp dụng ngay và có thể **Hoàn tác**. Nếu thấy **Cần bạn xác nhận**, chọn **Thêm vào lịch** hoặc **Bỏ qua**.
 
+Trên bản đang phát triển, Lumus còn đọc thông báo chung của trường và khoa: nghỉ học, đổi phòng, dời buổi, học bù, học trực tuyến và đổi lịch thi. Mỗi thông báo là một thẻ liệt kê các buổi của bạn bị ảnh hưởng. Lịch chỉ đổi sau khi bạn đồng ý. Khi chi tiết chỉ có trong tệp đính kèm, thẻ nhắc bạn mở thông báo. Xem [cách đọc và kết quả đo](docs/school-notices.md).
+
 ![Kỹ năng mềm đổi từ E105 sang E202. Buổi học bù đang chờ xác nhận.](docs/today-change.png)
 
 Mở **Lịch** để xem theo tuần hoặc tháng. Chọn **Xem tất cả ca thi** để đối chiếu với lịch gốc và chọn lớp nếu Lumus chưa khớp được ca.
