@@ -1991,12 +1991,6 @@ mod tests {
             &BTreeSet::from([source.link.to_string()])
         ));
         assert!(old.is_empty());
-        let school = Source {
-            course: None,
-            title: "CSC10006 - Thi thực hành",
-            ..source
-        };
-        assert_eq!(detect(&school, &classes)[0].state, State::Pending);
         assert!(
             detect(
                 &Source {

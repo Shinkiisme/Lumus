@@ -175,7 +175,7 @@ fn update(
 fn finish(
     next: Update,
     old: &[Adjust],
-    entries: &mut Vec<personal::Entry>,
+    entries: &mut [personal::Entry],
 ) -> Result<Vec<ChangeInfo>> {
     if next.changes != old {
         fs::create_dir_all(platform::data_dir()).map_err(|_| ERROR)?;

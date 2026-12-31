@@ -568,7 +568,7 @@ fn parse_cohort_years(text: &str, allow_short_k: bool) -> CohortSpec {
             .captures_iter(&combined)
             .filter_map(|c| c[1].parse::<i32>().ok())
             .map(|y| if y >= 100 { y } else { 2000 + y })
-            .filter(|y| (2018..=2029).contains(y))
+            .filter(|y| (2010..=2029).contains(y))
             .collect();
         if raw_years.is_empty() {
             continue;
@@ -576,7 +576,7 @@ fn parse_cohort_years(text: &str, allow_short_k: bool) -> CohortSpec {
         spec.has_any = true;
         if dir.contains("truoc") {
             let max_y = *raw_years.iter().max().unwrap();
-            spec.allowed.extend(2018..=max_y);
+            spec.allowed.extend(2010..=max_y);
         } else if !dir.is_empty() || matches!(pre, "ke tu" | "tu") {
             let min_y = *raw_years.iter().min().unwrap();
             spec.allowed.extend(min_y..=2029);

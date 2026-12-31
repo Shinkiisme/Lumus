@@ -56,7 +56,7 @@ rx!(
 );
 rx!(
     EXAM,
-    r"\b(?:phong|lich|ca|ngay|gio|thoi gian|buoi|ky|dot) thi\b|\bthi (?:cuoi|giua|ket thuc|lai|hoc ky|hk)\b|\bxnghi thi\b"
+    r"\b(?:phong|lich|ca|ngay|gio|thoi gian|buoi|ky|dot) thi\b|\bthi (?:cuoi|giua|ket thuc|lai|hoc ky|hk|thuc hanh|ly thuyet|van dap)\b|\bxnghi thi\b"
 );
 rx!(
     EXAM_MOVES,
@@ -69,7 +69,7 @@ rx!(
 // Titles that say the timetable changes, for notices whose details cannot be read.
 rx!(
     ABOUT_CHANGE,
-    r"\b(?:doi|dieu chinh|chuyen|hoan|huy|bo sung)\b.{0,30}\b(?:thoi khoa bieu|tkb|(?:lich|phong|buoi|ca|gio) (?:hoc|thi|thuc hanh|ly thuyet|giang day|day))\b|\b(?:phong|lich) (?:hoc|thi) moi\b|\bxnghi hoc\b|\b(?:hoc|day) bu\b|\b(?:chuyen|trien khai|to chuc|thuc hien)\b.{0,50}\b(?:truc tuyen|online)\b"
+    r"\b(?:doi|dieu chinh|chuyen|hoan|huy|bo sung)\b.{0,30}\b(?:thoi khoa bieu|tkb|(?:gio|thoi gian) (?:cua |cac )*tiet|(?:lich|phong|buoi|ca|gio) (?:hoc|thi|thuc hanh|ly thuyet|giang day|day))\b|\b(?:phong|lich) (?:hoc|thi) moi\b|\bxnghi hoc\b|\b(?:hoc|day) bu\b|\b(?:chuyen|trien khai|to chuc|thuc hien)\b.{0,50}\b(?:truc tuyen|online)\b"
 );
 // Exams and courses that are not part of the student's timetable.
 rx!(
@@ -271,8 +271,11 @@ fn part_of(start: NaiveTime) -> usize {
 }
 impl Slot {
     fn read(text: &str) -> Self {
+        rx!(ITS_DATE, r"^[ ,(]*(?:ngay )?\d{1,2}/\d");
         let weekdays = WEEKDAY
             .captures_iter(text)
+            // "thứ 2 (16/03)" is one day, not every Monday.
+            .filter(|c| !ITS_DATE.is_match(&text[c.get(0).unwrap().end()..]))
             .filter(|c| {
                 // "lần thứ hai", "năm thứ ba" and "tuần thứ 5" are not days.
                 !["lan ", "nam ", "tuan ", "ky ", "dot "]
@@ -892,6 +895,32 @@ impl<'a> Reader<'a> {
     }
 }
 
+// "sinh viên năm 3 và 4", said to students of another year.
+fn other_year(text: &str, intake: Option<i32>, posted: NaiveDate) -> bool {
+    rx!(
+        YEARS,
+        r"\b(?:sinh vien|sv|hoc phan|lop)\b[^.\d]{0,30}\bnam (?:thu )?([1-6])((?: ?(?:,|-|&|va|hoac|den) ?(?:nam )?(?:thu )?[1-6]\b)*)(?: (tro len|tro di|tro xuong))?(?:[^\w/.]|$)"
+    );
+    let first = posted.year() - i32::from(posted.month() < 8);
+    YEARS.captures_iter(text).any(|c| {
+        let Some(intake) = intake else { return true };
+        let mine = first - intake + 1;
+        let said: Vec<i32> = c[1]
+            .chars()
+            .chain(c[2].chars())
+            .filter_map(|c| c.to_digit(10))
+            .map(|d| d as i32)
+            .collect();
+        match c.get(3).map(|m| m.as_str()) {
+            Some("tro xuong") => mine > said[0],
+            Some(_) => mine < said[0],
+            None if c[2].contains("den") || c[2].contains('-') => {
+                !(said[0]..=said[said.len() - 1]).contains(&mine)
+            }
+            None => !said.contains(&mine),
+        }
+    })
+}
 fn first_lesson(c: &Class, from: NaiveDate) -> Option<NaiveDate> {
     from.max(c.from).iter_days().take(7).find(|d| c.on(*d))
 }
@@ -900,7 +929,7 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
     let (title, body, link, posted) = post.lines();
     rx!(
         WORTH,
-        r"xnghi|phong|lich|thoi khoa bieu|truc tuyen|online|\bbu\b|tam (?:ngung|dung|hoan)|khong to chuc"
+        r"xnghi|phong|lich|\bthi\b|thoi khoa bieu|truc tuyen|online|\bbu\b|tiet hoc|tam (?:ngung|dung|hoan)|khong to chuc"
     );
     let title_text = plain(title);
     // The staff's meeting calendar carries days off copied by hand, some of them wrong; new
@@ -913,6 +942,7 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         || (me.today - posted).num_days() > 200
         || OFFICE.is_match(&title_text)
         || !(WORTH.is_match(&title_text) || WORTH.is_match(&plain(body)))
+        || other_year(&title_text, me.year, posted)
         || !post.surely_for(None, me.studies, me.year)
     {
         return vec![];
@@ -943,7 +973,9 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
             .is_match(text.trim_start_matches(|c: char| !c.is_alphanumeric()))
             && OTHER_LEVEL.is_match(&text)
             && !OTHER_LEVEL.replace_all(&text, "").contains("dai hoc");
-        !only_others && post.surely_for(Some(words), me.studies, me.year)
+        !only_others
+            && !other_year(&text, me.year, posted)
+            && post.surely_for(Some(words), me.studies, me.year)
     };
     let whole = about(title, &title_text, &known).unwrap_or(About::Everyone);
     let mut subject = whole.clone();
@@ -1133,7 +1165,17 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
             match &subject {
                 About::Mine(c) if fits(raw) => {
                     let c = c.clone();
-                    if ROOM_CHANGE.is_match(text)
+                    // A sitting the official list does not have yet.
+                    rx!(
+                        PAPERWORK,
+                        r"\b(?:dang ky|nop|han|phuc khao|ket qua|diem|huy)\b"
+                    );
+                    let new = matches!(&when, Days::On(d) if d.len() == 1)
+                        && clock(text).is_some()
+                        && !PAPERWORK.is_match(text)
+                        && !me.exams.iter().any(|e| c.iter().any(|c| c.code == e.code));
+                    if new
+                        || ROOM_CHANGE.is_match(text)
                         || SHIFT.is_match(text)
                         || EXAM_MOVES.is_match(text)
                     {
@@ -1197,7 +1239,12 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
         } else if subject == About::Everyone {
             if let Some(part) = goes_online(text).filter(|_| fits(raw)) {
                 // Kept to the end: "các học phần lý thuyết" may come after a sentence for all.
-                let when = [days(part, posted), r.block.clone(), r.intro.clone()]
+                // "Thứ 2 (16/03) bắt đầu học trực tuyến" goes on after that day.
+                let when = match days(part, posted) {
+                    Days::On(d) if d.len() == 1 && part.contains("bat dau") => Days::From(d[0]),
+                    said => said,
+                };
+                let when = [when, r.block.clone(), r.intro.clone()]
                     .into_iter()
                     .find(|d| *d != Days::Unsaid)
                     .unwrap_or(Days::Unsaid);
@@ -1236,7 +1283,7 @@ pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
     let exam_title = EXAM.is_match(&title_text);
     let lessons_left = found.is_empty()
         && (unclear || !understood)
-        && ABOUT_CHANGE.is_match(&title_text)
+        && (ABOUT_CHANGE.is_match(&title_text) || (unclear && OFF.is_match(&title_text)))
         && (whole != About::Others || partial(&title_text))
         && (unclear || named || !foreign);
     if (lessons_left || r_exams)

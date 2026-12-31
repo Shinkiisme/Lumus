@@ -299,6 +299,10 @@ fn a_lesson_moves_to_another_day_or_goes_online() {
             "PHY00002 Học trực tuyến từ 18/09"
         ]
     );
+    assert_eq!(
+        of("Ngày mai, thứ 2 (14/09) Trường sẽ bắt đầu triển khai học trực tuyến ở các lớp.").len(),
+        4
+    );
     // Back on campus is not online.
     assert_eq!(
         of("Các lớp chuyển từ học trực tuyến sang học tập trung từ ngày 14/9/2026."),
@@ -327,6 +331,15 @@ fn an_exam_keeps_what_the_notice_does_not_change() {
         Phòng thi: B11A chuyển lên thi tại phòng C22"),
         ["MTH10417 Thi cuối kỳ 12/01, 13:30, phòng C22"]
     );
+    // A sitting that is not in the official list, unless it is only paperwork.
+    let of_new = |text: &str| {
+        let post = ("toan", "Thông báo", text, "2026-12-20");
+        changes(post, "chuan", &week("2026-12-20"))
+    };
+    let new = "Sinh viên thi thực hành học phần CSC00004 ngày 28/12 lúc 8h.";
+    assert_eq!(of_new(new), ["CSC00004 Thi 28/12, 08:00"]);
+    assert!(of_new(&new.replace("thi thực hành", "đăng ký thi lại")).is_empty());
+    assert!(of_new(&new.replace("CSC00004", "MTH10417")).is_empty());
     // The whole period moves: only the official list knows each sitting.
     let look = ["Lịch thi có thể thay đổi, bạn mở thông báo để xem"];
     assert_eq!(
@@ -357,6 +370,25 @@ fn words_that_only_look_alike_change_nothing() {
     );
     found.reverse();
     assert_eq!(found, off);
+    // Nor what is said to another year: this student is in the third.
+    let years = |who: &str| {
+        of(
+            "Kế hoạch học tập",
+            &format!("Sinh viên {who} nghỉ học ngày 14/9/2026."),
+        )
+        .len()
+    };
+    assert_eq!(
+        [
+            "năm 3 và 4",
+            "năm thứ 2 trở lên",
+            "năm 1",
+            "năm 1 và 2",
+            "năm 4"
+        ]
+        .map(years),
+        [2, 2, 0, 0, 0]
+    );
     // The part for another level is not the student's.
     assert!(
         of(
@@ -380,6 +412,14 @@ fn a_notice_without_details_only_asks_to_be_read() {
     let classes = week("2026-09-12");
     assert_eq!(of(title, list, &classes), look);
     assert_eq!(of(title, "", &classes), look);
+    for title in [
+        "Quy định mới v/v thay đổi giờ của tiết học",
+        "Thông báo thời gian nghỉ Tết",
+    ] {
+        let tet = "Sinh viên được nghỉ Tết trễ nhất từ ngày 20/09/2026.";
+        let text = if title.contains("Tết") { tet } else { "" };
+        assert_eq!(of(title, text, &classes), look);
+    }
     let listed = "Danh sách lớp nghỉ học tuần 14/9/2026";
     assert_eq!(of(listed, "", &classes), look);
     // Not when none of the named courses is the student's.
