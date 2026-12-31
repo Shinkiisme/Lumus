@@ -451,7 +451,10 @@ fn a_sentence_becomes_a_card_a_short_reply_changes_it_and_yes_saves_it() {
     );
     // Right after agreeing, a short reply still changes the same lesson, once.
     let view = say(&mut talk, &b, "à 4 giờ cơ");
-    assert_eq!((view.about.as_str(), view.changes.len()), ("Quang học", 1));
+    assert_eq!(
+        (view.about.as_str(), view.changes.len()),
+        ("Quang học, Thứ Sáu 08/01", 1)
+    );
     assert_eq!(view.changes[0].to, "16:00 đến 18:30");
     talk.close();
     assert_eq!(talk.say("à 5 giờ cơ", &b, None), Answer::Question);
@@ -462,6 +465,16 @@ fn a_sentence_becomes_a_card_a_short_reply_changes_it_and_yes_saves_it() {
     let view = say(&mut talk, &b, "à 9h cơ");
     assert_eq!((view.title, view.about.as_str()), ("Đổi hạn", "Mua sách"));
     talk.close();
+    // "Buổi này" is the lesson on screen, also when it is over, and the card says its day.
+    let morning = std::mem::replace(&mut b.now, at("2027-01-14 20:00"));
+    let over = format!("l:{}", b.lessons(day("2027-01-14"))[0].id);
+    let Answer::Look(view) = talk.say("đổi phòng buổi này sang E203", &b, Some(&over))
+    else {
+        panic!("no card")
+    };
+    assert_eq!(view.about, "Quang học, Thứ Năm 14/01");
+    talk.close();
+    b.now = morning;
     // Questions stay with Hỏi Lumus, and an open screen needs no card.
     assert_eq!(talk.say("mai học phòng nào?", &b, None), Answer::Question);
     assert_eq!(

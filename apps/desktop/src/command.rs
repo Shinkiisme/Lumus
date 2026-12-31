@@ -227,6 +227,7 @@ impl Card {
 
 fn available(x: &Thing, world: &World) -> bool {
     x.kind != Kind::Lesson
+        || world.open == Some(&x.id)
         || x.date > world.now.date()
         || (x.date == world.now.date() && x.end.is_none_or(|t| t > world.now.time()))
 }

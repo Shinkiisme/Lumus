@@ -262,7 +262,15 @@ impl App {
                 let task = if self.dark == dark {
                     Task::none()
                 } else {
-                    self.update(Msg::Toggle)
+                    // The fade starts from a picture of the window, so the chat has to be redrawn
+                    // with this answer first; its words were missing from the picture.
+                    worker(
+                        || {
+                            std::thread::sleep(std::time::Duration::from_millis(60));
+                            Ok(())
+                        },
+                        |_| Msg::Toggle,
+                    )
                 };
                 (line.into(), task)
             }

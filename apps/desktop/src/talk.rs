@@ -38,7 +38,25 @@ pub(crate) enum Answer {
 impl Book {
     // Reads a sentence with what is on this calendar. `open` is the thing on screen.
     pub(crate) fn world<T>(&self, open: Option<&str>, read: impl FnOnce(&World) -> T) -> T {
-        let things = self.things();
+        let mut things = self.things();
+        // The lesson on screen may be over already, or weeks ahead.
+        if let Some(id) = open.filter(|id| things.iter().all(|t| t.id != **id))
+            && let Some(f) = self.form(id).filter(|f| f.kind == Kind::Lesson)
+            && let Some(date) = f.day
+        {
+            things.push(Thing {
+                id: id.into(),
+                kind: Kind::Lesson,
+                course: f.name.clone(),
+                name: f.name,
+                label: String::new(),
+                date,
+                start: f.start,
+                end: f.end,
+                room: f.room,
+                done: f.off,
+            });
+        }
         let mut courses: Vec<String> = (self.classes.iter().map(|c| c.name.clone()))
             .chain(things.iter().map(|t| t.course.clone()))
             .filter(|c| !c.is_empty())
