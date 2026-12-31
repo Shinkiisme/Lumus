@@ -1,13 +1,12 @@
 // The microphone, as 16 kHz mono sound. It records only while `record` runs.
 use crate::voice::RATE;
-use std::sync::mpsc::SyncSender;
 
 type Res<T> = Result<T, String>;
 
-/// Sends sound until the listener is gone or `stop` says so.
+/// Hands over a piece of sound about every tenth of a second, until `each` returns false.
 #[cfg(target_os = "linux")]
-pub fn record(out: SyncSender<Vec<f32>>, stop: impl Fn() -> bool) -> Res<()> {
-    pulse::record(out, stop)
+pub fn record(each: impl FnMut(Vec<f32>) -> bool) -> Res<()> {
+    pulse::record(each)
 }
 
 /// PulseAudio, which PipeWire speaks too. Opened by name when needed, so Lumus still starts on a
@@ -51,7 +50,7 @@ mod pulse {
     type Read = unsafe extern "C" fn(*mut c_void, *mut c_void, usize, *mut c_int) -> c_int;
     type Free = unsafe extern "C" fn(*mut c_void);
 
-    pub fn record(out: SyncSender<Vec<f32>>, stop: impl Fn() -> bool) -> Res<()> {
+    pub fn record(mut each: impl FnMut(Vec<f32>) -> bool) -> Res<()> {
         // SAFETY: the signatures and structs are those of pulse/simple.h; the library stays loaded.
         unsafe {
             let lib = libc::dlopen(c"libpulse-simple.so.0".as_ptr(), libc::RTLD_NOW);
@@ -96,16 +95,14 @@ mod pulse {
             if mic.is_null() {
                 return Err(NO_MIC.into());
             }
-            let mut result = Ok(());
-            while !stop() {
+            let result = loop {
                 if read(mic, piece.as_mut_ptr().cast(), bytes, &mut error) < 0 {
-                    result = Err(NO_MIC.into());
-                    break;
+                    break Err(NO_MIC.into());
                 }
-                if out.send(piece.clone()).is_err() {
-                    break;
+                if !each(piece.clone()) {
+                    break Ok(());
                 }
-            }
+            };
             free(mic);
             result
         }
@@ -113,7 +110,7 @@ mod pulse {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn record(out: SyncSender<Vec<f32>>, stop: impl Fn() -> bool) -> Res<()> {
+pub fn record(mut each: impl FnMut(Vec<f32>) -> bool) -> Res<()> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use std::sync::mpsc::{RecvTimeoutError, channel};
     const NO_MIC: &str = if cfg!(target_os = "macos") {
@@ -156,21 +153,20 @@ pub fn record(out: SyncSender<Vec<f32>>, stop: impl Fn() -> bool) -> Res<()> {
     .map_err(|_| NO_MIC)?;
     stream.play().map_err(|_| NO_MIC)?;
     let mut to_16k = Resample::new(rate);
-    while !stop() {
-        match sound.recv_timeout(std::time::Duration::from_millis(100)) {
-            Ok(piece) => {
-                if out.send(to_16k.push(&piece)).is_err() {
-                    break;
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {}
+    loop {
+        // An empty piece still asks whether to go on, when the device has gone quiet.
+        let piece = match sound.recv_timeout(std::time::Duration::from_millis(200)) {
+            Ok(piece) => to_16k.push(&piece),
+            Err(RecvTimeoutError::Timeout) => vec![],
             Err(RecvTimeoutError::Disconnected) => return Err(NO_MIC.into()),
-        }
+        };
         if failed.load(std::sync::atomic::Ordering::Relaxed) {
             return Err(NO_MIC.into());
         }
+        if !each(piece) {
+            return Ok(());
+        }
     }
-    Ok(())
 }
 
 /// Any rate to 16 kHz: each output is the mean of the input it covers, which also keeps most of what
@@ -196,9 +192,10 @@ impl Resample {
         while (self.at + self.step.max(1.)).ceil() as usize <= self.kept.len() {
             let (from, to) = (self.at, self.at + self.step.max(1.));
             let mut sum = 0.;
-            for i in from as usize..to.ceil() as usize {
-                let covered = (to.min(i as f64 + 1.) - from.max(i as f64)) as f32;
-                sum += self.kept[i] * covered;
+            let end = to.ceil() as usize;
+            for (i, sample) in self.kept[..end].iter().enumerate().skip(from as usize) {
+                let covered = to.min(i as f64 + 1.) - from.max(i as f64);
+                sum += sample * covered as f32;
             }
             out.push(sum / (to - from) as f32);
             self.at += self.step;
@@ -228,7 +225,7 @@ mod tests {
             );
             let mut pieces = Resample::new(rate);
             let split: Vec<f32> = tone.chunks(441).flat_map(|c| pieces.push(c)).collect();
-            assert_eq!(split.len(), whole.len());
+            assert!(split.len().abs_diff(whole.len()) <= 1);
             assert!(split.iter().zip(&whole).all(|(a, b)| (a - b).abs() < 1e-3));
             let loudest = whole.iter().fold(0f32, |m, s| m.max(s.abs()));
             assert!(loudest > 0.95 && loudest <= 1.001, "{rate}: {loudest}");

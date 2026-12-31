@@ -202,7 +202,7 @@ impl App {
         let rows = self.due_order();
         let q = p.entrance(stage(t, 0));
         let width = self.list_width();
-        let filter = control(container(icon("filter", 18, p.ink)).center(34))
+        let filter = control(centered_icon("filter", 18, p.ink, 34.))
             .padding(0)
             .on_press(Msg::FilterMenu)
             .style(move |_, _| button::Style {
@@ -695,7 +695,7 @@ impl App {
         }
         let open = self.detail_menu;
         if !rest.is_empty() {
-            let more = control(container(icon("more", 20, p.ink)).center(46))
+            let more = control(centered_icon("more", 20, p.ink, 46.))
                 .padding(0)
                 .on_press(Msg::DetailMenu)
                 .style(move |_, _| button::Style {

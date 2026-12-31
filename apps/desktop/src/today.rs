@@ -171,7 +171,7 @@ pub(super) fn heading<'a>(p: Colors, words: String, end: Option<El<'a>>) -> El<'
 // The round blue plus of a list of work; `today` starts the new task on today's date.
 pub(super) fn add_button(p: Colors, today: bool) -> El<'static> {
     let msg = Msg::Personal(personal::Action::New(today));
-    let face = control(container(icon("plus", 19, p.on_blue)).center(34))
+    let face = control(centered_icon("plus", 19, p.on_blue, 34.))
         .padding(0)
         .on_press(msg.clone())
         .style(move |_, status| button::Style {
@@ -1047,10 +1047,7 @@ impl App {
             };
             format!("Bài gần nhất là {} {day}", hm(i.due.time()))
         });
-        let mark = container(icon("tick", 15, p.on_blue))
-            .center_x(24)
-            .center_y(24)
-            .style(move |_| panel(p.blue, 12));
+        let mark = centered_icon("tick", 15, p.on_blue, 24.).style(move |_| panel(p.blue, 12));
         let words = column![sized("Bạn đã nộp hết", 16.5, p.ink).font(BOLD)]
             .extend(when.map(|w| sized(w, 14.5, p.muted).into()));
         row![container(mark).center_x(40), words]

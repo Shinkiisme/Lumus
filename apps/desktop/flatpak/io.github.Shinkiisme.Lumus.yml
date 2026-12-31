@@ -16,6 +16,8 @@ finish-args:
   - --device=dri
   # Courses, the school sites and Google Calendar, which Lumus reads over HTTPS.
   - --share=network
+  # The microphone, opened only while the button to speak is on.
+  - --socket=pulseaudio
   # Reminder popups are sent straight to the notification daemon so a click can open Lumus.
   - --talk-name=org.freedesktop.Notifications
   # The sign-in waits under this name, the one the tar.gz build uses too, so the token from the

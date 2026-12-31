@@ -10,7 +10,7 @@ use std::{
     },
 };
 
-pub fn icon(name: &str, size: u32, color: Color) -> Svg<'static> {
+pub fn icon<'a>(name: &str, size: u32, color: Color) -> Svg<'a> {
     rotated_icon(name, size, color, 0.)
 }
 
@@ -93,6 +93,10 @@ fn spec(name: &str) -> (&'static str, &'static str) {
         "search" => (
             "search",
             "M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
+        ),
+        "mic" => (
+            "mic",
+            "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6",
         ),
         "sun" => (
             "sun",
@@ -230,7 +234,36 @@ pub fn set_scale(scale: f32) {
 // smoothing, so a side of 21.25 pixels would lose a row and break thin strokes. The hair taken
 // off keeps rounding errors from asking for one more pixel.
 pub fn whole(side: f32) -> f32 {
-    fit(side, f32::from_bits(SCALE.load(Relaxed)))
+    let scale = f32::from_bits(SCALE.load(Relaxed));
+    if *CPU {
+        // This one cuts sizes down to whole pixels instead, so a hair is added.
+        return pixels(side) * 1.000_001 / scale;
+    }
+    fit(side, scale)
+}
+
+static CPU: LazyLock<bool> =
+    LazyLock::new(|| std::env::var_os("ICED_BACKEND").is_some_and(|v| v == "tiny-skia"));
+
+// An icon in the exact middle of a square: an odd number of pixels left over would push it to one
+// side, so the icon grows by one.
+pub fn centered_icon<'a, M: 'a>(
+    name: &str,
+    size: u32,
+    color: Color,
+    side: f32,
+) -> iced::widget::Container<'a, M> {
+    let scale = f32::from_bits(SCALE.load(Relaxed));
+    let drawn = whole((even_gap(pixels(size as f32), pixels(side)) + 0.001) / scale);
+    // Drawing on the CPU cuts positions down too; half a pixel more makes that rounding.
+    let nudge = if *CPU { 1. / scale } else { 0. };
+    iced::widget::container(icon(name, size, color).width(drawn).height(drawn))
+        .center(side)
+        .padding(iced::Padding::ZERO.top(nudge).left(nudge))
+}
+
+fn even_gap(icon: f32, side: f32) -> f32 {
+    icon + (side - icon) % 2.
 }
 
 // How many physical pixels a side covers.
@@ -243,7 +276,7 @@ fn fit(side: f32, scale: f32) -> f32 {
 }
 
 // Rotate inside the SVG so software rendering repaints the same bounds each frame.
-pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'static> {
+pub fn rotated_icon<'a>(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'a> {
     let (key, path) = spec(name);
     // Short diagonals look ragged at 1.8 on a scaled screen, and small icons thin out below 1px.
     let small = size <= 14;
@@ -273,6 +306,12 @@ pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'s
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_centered_icon_leaves_the_same_room_on_both_sides() {
+        for (icon, side) in [(19., 36.), (18., 34.), (24., 45.), (20., 40.)] {
+            assert_eq!((side - super::even_gap(icon, side)) % 2., 0.);
+        }
+    }
     #[test]
     fn a_side_fills_whole_pixels_at_every_scale() {
         for scale in [1., 1.1, 1.25, 1.5, 1.75, 2., 2.4] {

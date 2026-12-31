@@ -650,7 +650,7 @@ impl App {
             away.then(|| p.text_action(label("Hôm nay", 14, p.blue), Msg::PlannerToday));
         let prev = p.tip(
             p.rounded_btn(
-                container(icon("left", 18, p.ink)).center(40),
+                centered_icon("left", 18, p.ink, 40.),
                 Msg::Shift(-1),
                 p.hover,
                 20,
@@ -664,7 +664,7 @@ impl App {
         );
         let next = p.tip(
             p.rounded_btn(
-                container(icon("right", 18, p.ink)).center(40),
+                centered_icon("right", 18, p.ink, 40.),
                 Msg::Shift(1),
                 p.hover,
                 20,

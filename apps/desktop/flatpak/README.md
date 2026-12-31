@@ -26,6 +26,7 @@ Cập nhật bằng trình quản lý phần mềm hoặc `flatpak update --user
 | `--socket=wayland`, `--socket=fallback-x11` | Cửa sổ; X11 chỉ khi không có Wayland. |
 | `--share=ipc` | Bộ nhớ chung cho X11 và cửa sổ WebKit. |
 | `--device=dri` | Vẽ bằng GPU (Vulkan/GL) cho cửa sổ và Portal. |
+| `--socket=pulseaudio` | Micro khi bạn bấm nút nói. |
 | `--share=network` | Gọi Courses, trang trường, Google Calendar. |
 | `--talk-name=org.freedesktop.Notifications` | Popup nhắc hạn gửi thẳng tới daemon thông báo để bấm vào mở được Lumus (portal Notification chưa đủ cho việc này). |
 | `--own-name=io.lumus.Login` | Lần đăng nhập đang chờ giữ tên D-Bus này, trùng tên bản tar.gz dùng. Nhờ vậy mã đăng nhập từ trình duyệt tới đúng Lumus đang chờ dù máy cài cả hai bản. |

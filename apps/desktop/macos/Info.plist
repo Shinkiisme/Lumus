@@ -32,6 +32,8 @@
 	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lumus nghe câu bạn nói để điền vào ô tìm kiếm hoặc Hỏi Lumus. Giọng nói được xử lý ngay trên máy.</string>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

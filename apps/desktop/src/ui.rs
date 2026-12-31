@@ -75,13 +75,15 @@ mod sync_ui;
 mod today;
 #[path = "update.rs"]
 mod update;
+#[path = "voice_ui.rs"]
+mod voice_ui;
 #[path = "welcome.rs"]
 mod welcome;
 use crate::{
     FACULTIES, Faculty, INVALID_TOKEN, Major, PROGRAMS, Program, Result, SAVE_FAILED, SITES, Site,
     Studies,
     agenda::{self, Cursor, Item, Status, night_note, normalize, weekday},
-    icons::icon,
+    icons::{centered_icon, icon},
     platform::{self, motion_allowed},
     preview, read_optional,
     reminders::{self, Notice},
@@ -144,6 +146,7 @@ enum Overlay {
 #[derive(Clone, Debug)]
 enum Msg {
     Insight(intelligence_ui::Action),
+    Voice(voice_ui::Action),
     Google(gcal::Action),
     Classroom(gcal::classroom::Action),
     SyncHub(sync_ui::Action),
@@ -352,6 +355,7 @@ struct App {
     dom: std::cell::RefCell<crate::dom::Dom>,
     food: (Color, Color),
     insight: intelligence_ui::State,
+    voice: voice_ui::State,
     submission: Option<submission_ui::Flow>,
     first_run: welcome::Step,
     guide: guide::Guide,
@@ -1160,6 +1164,7 @@ impl App {
             feedback: feedback::State::default(),
             ai: mcp_settings::Settings::default(),
             insight: Default::default(),
+            voice: Default::default(),
             submission: None,
             preview,
             dark,
@@ -1606,6 +1611,9 @@ impl App {
         Task::batch([reload, self.check_page()])
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if self.guard_voice(&msg) {
+            return Task::none();
+        }
         if let Msg::Report(key, action @ report::Action::Done(_)) = msg {
             return self.report_action(key, action);
         }
@@ -1937,6 +1945,7 @@ impl App {
                 return open;
             }
             Msg::Insight(a) => return self.insight(a),
+            Msg::Voice(a) => return self.voice_action(a),
             Msg::Submit(submission_ui::Action::Drop(path))
                 if self.submission.is_none() && self.scanning_image() =>
             {

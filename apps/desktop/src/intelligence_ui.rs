@@ -48,6 +48,12 @@ pub(super) struct State {
     ignored: Vec<String>,
 }
 impl State {
+    pub(super) fn typed(&self) -> &str {
+        &self.question
+    }
+    pub(super) fn asking(&self) -> bool {
+        self.mode == Mode::Ask
+    }
     pub(super) fn active(&self) -> bool {
         matches!(self.mode, Mode::Scan | Mode::Ask)
     }
@@ -180,6 +186,16 @@ pub(super) enum Action {
     Answers(u64, Result<(String, Vec<Answer>)>),
     Draft(Box<Suggestion>),
     Ignore(Box<Suggestion>),
+}
+impl Action {
+    /// Changes or sends what is in the chat field.
+    pub(super) fn edits(&self) -> bool {
+        use Action::*;
+        matches!(
+            self,
+            Question(_) | Ask | Prompt(_) | NewQuestion | Revise(_) | FromSearch
+        )
+    }
 }
 impl std::fmt::Debug for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1258,8 +1274,7 @@ impl App {
                 let started = !st.chat.is_empty() || st.sending.is_some();
                 panel_content = panel_content.push(
                     row![
-                        container(icon("assistant", 19, p.paper))
-                            .center(32)
+                        centered_icon("assistant", 19, p.paper, 32.)
                             .style(move |_| panel(p.blue, 11)),
                         label("Hỏi Lumus", 16, p.ink).font(BOLD),
                         gap(),
@@ -1409,15 +1424,24 @@ impl App {
                     panel_content = panel_content.push(container(welcome).padding([10, 0]));
                 }
                 let send = !st.question.trim().is_empty() && st.sending.is_none();
+                let hint = if self.voice.listening(voice_ui::Field::Ask) {
+                    "Đang nghe…"
+                } else {
+                    "Nhắn cho Lumus…"
+                };
+                if let Some(note) = self.voice_note(p, voice_ui::Field::Ask) {
+                    panel_content = panel_content.push(note);
+                }
                 panel_content = panel_content.push(
                     row![
-                        text_input("Nhắn cho Lumus…", &st.question)
+                        text_input(hint, &st.question)
                             .id("ask-lumus")
                             .on_input(|q| msg(Action::Question(q)))
                             .on_submit(msg(Action::Ask))
                             .size(15)
                             .padding([9, 12])
                             .style(p.nested_input_style(false)),
+                        self.mic_button(p, voice_ui::Field::Ask, 36.),
                         p.btn(
                             label("Gửi", 14, if send { p.blue } else { p.muted }),
                             msg(Action::Ask),

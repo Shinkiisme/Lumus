@@ -2386,7 +2386,7 @@ impl App {
         let year_btn = |name, hint, target| {
             p.tip(
                 p.btn(
-                    container(icon(name, 20, if no_term { p.muted } else { p.ink })).center(40),
+                    centered_icon(name, 20, if no_term { p.muted } else { p.ink }, 40.),
                     target,
                     CLEAR,
                 )

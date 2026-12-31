@@ -69,7 +69,7 @@ Chọn **Nhắc tôi** trong một tin trường, kiểm tra ngày giờ rồi c
 
 ![Tin trường với bài đăng ký học phần đang mở và nút Nhắc tôi](docs/news.png)
 
-Bấm nút **Hỏi** ở góc trên bên phải trên máy tính, hoặc biểu tượng Hỏi Lumus ở góc dưới bên phải trên Android, rồi hỏi “Mai học gì?”. Dùng **Quét** để đọc ảnh hoặc văn bản trên máy. Luôn kiểm tra ngày giờ với tin gốc.
+Bấm nút **Hỏi** ở góc trên bên phải trên máy tính, hoặc biểu tượng Hỏi Lumus ở góc dưới bên phải trên Android, rồi hỏi “Mai học gì?”. Bấm nút micro để nói thay vì gõ, giọng nói được xử lý ngay trên máy. Dùng **Quét** để đọc ảnh hoặc văn bản trên máy. Luôn kiểm tra ngày giờ với tin gốc.
 
 | Hạn chờ bạn xác nhận | Hỏi phòng học ngày mai |
 | --- | --- |

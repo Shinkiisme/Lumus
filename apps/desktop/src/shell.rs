@@ -62,7 +62,7 @@ impl App {
         msg: Msg,
         hint: &'static str,
     ) -> El<'static> {
-        let face = button(container(icon(symbol, 20, p.ink)).center(40))
+        let face = button(centered_icon(symbol, 20, p.ink, 40.))
             .padding(0)
             .on_press(msg.clone())
             .style(move |_, status| button::Style {
@@ -229,15 +229,21 @@ impl App {
 
     // The text field that searches the page and asks Lumus.
     pub(super) fn search_field(&self, p: Colors) -> El<'_> {
-        let has_query = !self.query.is_empty();
-        let input = text_input("Tìm hoặc hỏi", &self.query)
+        let listening = self.voice.listening(voice_ui::Field::Search);
+        let has_query = !self.query.is_empty() && !listening;
+        let hint = if listening {
+            "Đang nghe…"
+        } else {
+            "Tìm hoặc hỏi"
+        };
+        let input = text_input(hint, &self.query)
             .on_input(Msg::Search)
             .on_submit(Msg::SearchSubmit)
             .id("search")
             .size(14)
             .padding(iced::Padding {
                 top: 8.,
-                right: 28.,
+                right: 38.,
                 bottom: 8.,
                 left: 32.,
             })
@@ -253,9 +259,7 @@ impl App {
                 "Xoá tìm kiếm (Esc)",
             )
         } else {
-            container(label("/", 13, p.muted))
-                .padding(padding::right(6))
-                .into()
+            self.mic_button(p, voice_ui::Field::Search, 28.)
         };
         stack![
             input,
@@ -280,6 +284,9 @@ impl App {
         let lists = matches!(self.section, TODAY | ASSIGNMENTS) && self.page == Page::Agenda;
         let width = MENU.min(self.width - 2. * self.gutter());
         let mut layer = column![self.search_field(p)].spacing(4).width(width);
+        if let Some(note) = self.voice_note(p, voice_ui::Field::Search) {
+            layer = layer.push(note);
+        }
         if let Some(index) = self.suggestion {
             let rows = if lists { self.suggestions() } else { vec![] };
             let selected = index.min(rows.len());

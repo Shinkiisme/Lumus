@@ -32,7 +32,7 @@ Lumus chạy trực tiếp trên thiết bị của sinh viên, đăng nhập Co
 - Hạn tìm thấy trong thông báo, bài đăng hoặc PDF chỉ là gợi ý cho tới khi sinh viên xác nhận. Lịch học có thể tự cập nhật theo tuỳ chọn, có nguồn và thao tác hoàn tác.
 - Khi tác vụ nền chạy, tài liệu và liên kết được kiểm tra khoảng 30 phút một lần. Lần đầu chỉ ghi nhận. Từ lần sau, thông báo Tài liệu mới đưa đến môn, nơi các mục Mới hoặc Đã cập nhật đứng đầu từng phần.
 
-- **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán. Có thể lọc theo ngày đăng, hỏi tiếp và chọn kết quả theo số.
+- **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán. Có thể lọc theo ngày đăng, hỏi tiếp và chọn kết quả theo số. Có thể nói thay vì gõ ở ô tìm kiếm và ô chat, giọng nói được nhận dạng tại thiết bị sau khi người dùng đồng ý tải bộ nghe (37 MB).
 
 - Hỏi Lumus, Quét ảnh và văn bản, gợi ý việc từ thông báo, đề xuất đổi lịch và kiểm tra yêu cầu bài nộp có sẵn trên Desktop và Android. Lõi Rust nhúng gói mô hình Edge AI (~5,48 MiB) kiểm tra bằng SHA-256, mặc định bật và tự lùi về quy tắc nếu gặp lỗi. Ảnh do người dùng chọn được nhận dạng tại thiết bị. Không có dữ liệu câu hỏi hay ảnh nào rời khỏi máy, và các thao tác này độc lập với MCP.
 

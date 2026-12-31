@@ -279,6 +279,8 @@ Nếu máy không có WebKitGTK 4.1 (Linux) / WebView2 (Windows), bạn đóng c
 
 Bấm nút **Hỏi** ở góc trên bên phải (cửa sổ hẹp chỉ hiện biểu tượng), hoặc bấm **/**, nhập câu hỏi rồi nhấn Enter. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. **Chat mới** xoá cuộc trò chuyện để bắt đầu lại. Dấu × chỉ ẩn khung. Câu hỏi từ ô tìm luôn mở cuộc trò chuyện mới.
 
+**Hỏi bằng giọng nói:** bấm nút micro trong ô tìm kiếm hoặc ô chat rồi nói. Lumus tự dừng khi bạn nói xong và điền chữ vào ô. Trong chat, xem lại câu rồi mới bấm Gửi. Lần đầu, Lumus hỏi trước khi tải bộ nghe tiếng Việt (37 MB, từ Hugging Face). Micro chỉ mở khi nút đang bật, âm thanh được xử lý trên máy và không được lưu hay gửi đi. Phòng ồn hoặc câu có nhiều tên riêng, từ tiếng Anh dễ bị nghe sai.
+
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 
 Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Dùng mũi tên để trở về hội thoại. Trợ lý hoạt động độc lập với MCP.

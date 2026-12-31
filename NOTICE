@@ -13,3 +13,12 @@ Geist Font (apps/desktop/assets/Geist-Regular.ttf, Geist-SemiBold.ttf, site/asse
 Copyright 2026 The Geist Project Authors
 SIL Open Font License, Version 1.1 (apps/desktop/assets/OFL.txt)
 https://github.com/vercel/geist-font
+
+TinyASR speech recognition (apps/desktop/vendor/tinyasr) and its Vietnamese model, downloaded on request
+Copyright dkaraush and Telegram, Apache License 2.0
+https://github.com/dkaraush/tinyasr
+The model was trained mainly on YODAS v3 (ESPnet, CC BY 3.0): https://huggingface.co/datasets/espnet/yodas3
+
+Silero VAD, downloaded with the model above
+MIT License
+https://github.com/snakers4/silero-vad
