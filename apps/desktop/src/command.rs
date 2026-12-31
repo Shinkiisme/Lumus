@@ -1,5 +1,6 @@
 // What a student can ask Lumus to do in words. This module only reads a sentence and prepares
 // cards. It changes nothing, reads no files and knows no screens, so both apps share it.
+use crate::agenda::normalize as flat;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -119,4 +120,207 @@ pub(crate) enum Reply {
     Accept,
     Dismiss,
     Change(Card),
+}
+
+macro_rules! re {
+    ($pattern:expr) => {{
+        static RE: std::sync::LazyLock<regex_lite::Regex> =
+            std::sync::LazyLock::new(|| regex_lite::Regex::new(&$pattern).unwrap());
+        &*RE
+    }};
+}
+
+#[path = "command/follow.rs"]
+mod follow;
+#[path = "command/matching.rs"]
+mod matching;
+#[path = "command/model.rs"]
+mod model;
+#[path = "command/rank.rs"]
+mod rank;
+#[path = "command/read.rs"]
+mod read;
+#[cfg(test)]
+#[path = "command/tests.rs"]
+mod tests;
+
+impl Act {
+    fn from_label(s: &str) -> Option<Self> {
+        use Act::*;
+        Some(match s {
+            "move_lesson" => MoveLesson,
+            "cancel_lesson" => CancelLesson,
+            "change_exam" => ChangeExam,
+            "set_due" => SetDue,
+            "mark_done" => MarkDone,
+            "mark_undone" => MarkUndone,
+            "add_task" => AddTask,
+            "remind_before" => RemindBefore,
+            "quiet_hours" => QuietHours,
+            "open_submit" => OpenSubmit,
+            "get_files" => GetFiles,
+            "find_news" => FindNews,
+            "undo" => Undo,
+            "open_today" => Open(Place::Today),
+            "open_calendar" => Open(Place::Calendar),
+            "open_deadlines" => Open(Place::Deadlines),
+            "open_exams" => Open(Place::Exams),
+            "open_news" => Open(Place::News),
+            "open_courses" => Open(Place::Courses),
+            "open_settings" => Open(Place::Settings),
+            "theme_dark" => Theme(true),
+            "theme_light" => Theme(false),
+            _ => return None,
+        })
+    }
+}
+
+impl Card {
+    fn new(act: Act) -> Self {
+        Self {
+            act,
+            targets: vec![],
+            date: None,
+            time: None,
+            until: None,
+            room: None,
+            lasting: false,
+            text: None,
+            course: None,
+            minutes: None,
+            blank: None,
+            p: 0.,
+        }
+    }
+    fn change_missing(&self) -> Option<Blank> {
+        match self.act {
+            Act::MoveLesson | Act::ChangeExam
+                if self.date.is_none() && self.time.is_none() && self.room.is_none() =>
+            {
+                Some(Blank::Change)
+            }
+            Act::SetDue if self.date.is_none() && self.time.is_none() => Some(Blank::Date),
+            Act::QuietHours if self.time.is_none() => Some(Blank::Time),
+            Act::RemindBefore if self.minutes.is_none() => Some(Blank::Time),
+            _ => None,
+        }
+    }
+}
+
+fn available(x: &Thing, world: &World) -> bool {
+    x.kind != Kind::Lesson
+        || x.date > world.now.date()
+        || (x.date == world.now.date() && x.end.is_none_or(|t| t > world.now.time()))
+}
+
+fn question(f: &str) -> bool {
+    let end = re!(
+        r"\b(may gio|khi nao|luc nao|bao gio|the nao|tai sao|sao|la gi|hay la|hay van|phai khong|dung khong|chua|chua ta|vay ta|khong ta)(?: (?:v|vay|ta|nhi|a|ha|z|the|ban|lumus))?$"
+    );
+    f.contains('?') || end.is_match(f)
+}
+
+fn one(
+    words: &[String],
+    f: &[String],
+    stops: &[usize],
+    world: &World,
+    tags: &model::Tags,
+    first: Option<Act>,
+) -> Vec<Card> {
+    let mut scores = model::classify(f, &tags.labels);
+    let (label, p) = model::top(&scores);
+    if (model::silent(label) || p < 0.6)
+        && let Some(a) = first
+        && !matches!(a, Act::Open(_) | Act::Theme(_))
+        && scores.iter().any(|x| Act::from_label(x.0) == Some(a))
+    {
+        for (name, p) in &mut scores {
+            *p = 0.35 * *p
+                + if Act::from_label(name) == Some(a) {
+                    0.65
+                } else {
+                    0.
+                }
+        }
+    }
+    let text = f.join(" ");
+    let top = model::top(&scores).0;
+    let mut boost = |label: &str, factor: f64| {
+        if let Some((_, p)) = scores.iter_mut().find(|x| x.0 == label) {
+            *p *= factor;
+            model::rescale(&mut scores);
+        }
+    };
+    let negation = re!(
+        r"\b(dung|khong co chuyen|chang co|thoi khoi|khoi can|khoi phai|khong can|k can|ko can|khoi (?:dat|doi|nhac|mo|tai|luu|bat|tat|them|chuyen|hen))\b"
+    );
+    let exception = re!(
+        r"\bdung (?:de|quen|co quen)|\bma\b|\bchi\b|chu khong phai|moi dung|dung (?:roi|hen|r)\b"
+    );
+    if negation.is_match(&text)
+        && !exception.is_match(&text)
+        && !matches!(top, "mark_undone" | "cancel_lesson")
+        && (top != "quiet_hours" || re!("dung (?:cai|dat|bat)").is_match(&text))
+    {
+        boost("none", 150.);
+    }
+    let polite = re!(
+        r"\b(giup|gium|ho|voi|nha|nhe|di|dum)\b(?: \?)?$|\b(giup|gium|dum|cho) (?:minh|toi|tui|t|em|m)\b"
+    );
+    if question(&text) && !polite.is_match(&text) {
+        boost("question", 12.);
+    }
+    if model::silent(model::top(&scores).0) {
+        return vec![];
+    }
+    rank::rank(words, f, stops, world, tags, scores)
+}
+
+pub(crate) fn understand(text: &str, world: &World) -> Reply {
+    let (words, stops) = read::tokens(text);
+    if words.is_empty() {
+        return Reply::Nothing;
+    }
+    let f: Vec<_> = words.iter().map(|w| flat(w)).collect();
+    let tags = model::tag(&words, &f, world);
+    if !re!(r"\b(nham|lon|xin loi|moi dung)\b").is_match(&f.join(" "))
+        && let Some(k) = model::split(&f, &tags.labels, &stops)
+    {
+        let left = one(
+            &words[..k],
+            &f[..k],
+            &stops,
+            world,
+            &model::tag(&words[..k], &f[..k], world),
+            None,
+        );
+        if let Some(first) = left.first() {
+            let mut j = k;
+            while words.len() - j > 2 && model::join(&f[j]) {
+                j += 1
+            }
+            let right = one(
+                &words[j..],
+                &f[j..],
+                &[],
+                world,
+                &model::tag(&words[j..], &f[j..], world),
+                Some(first.act),
+            );
+            if !right.is_empty() {
+                return Reply::Cards(vec![left, right]);
+            }
+        }
+    }
+    let cards = one(&words, &f, &stops, world, &tags, None);
+    if cards.is_empty() {
+        Reply::Nothing
+    } else {
+        Reply::Cards(vec![cards])
+    }
+}
+
+pub(crate) fn refine(text: &str, card: &Card, world: &World) -> Reply {
+    follow::refine(text, card, world)
 }

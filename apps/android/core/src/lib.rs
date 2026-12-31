@@ -15,6 +15,9 @@ mod alerts;
 #[path = "../../../desktop/src/classroom.rs"]
 mod classroom;
 #[allow(dead_code)]
+#[path = "../../../desktop/src/command.rs"]
+mod command;
+#[allow(dead_code)]
 #[path = "../../../desktop/src/dom.rs"]
 mod dom;
 mod dom_api;

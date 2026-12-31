@@ -1,0 +1,43 @@
+{"id": "L:gt2:2026-12-31", "kind": "lesson", "course": "Giải tích 2", "date": "2026-12-31", "start": "13:30", "end": "15:10", "room": "E301"}
+{"id": "L:ta3:2027-01-01", "kind": "lesson", "course": "Tiếng Anh 3", "date": "2027-01-01", "start": "12:40", "end": "15:00", "room": "B12"}
+{"id": "L:ktct:2027-01-02", "kind": "lesson", "course": "Kinh tế chính trị", "date": "2027-01-02", "start": "07:30", "end": "10:00", "room": "GĐ2"}
+{"id": "L:td2:2027-01-02", "kind": "lesson", "course": "Giáo dục thể chất 2", "date": "2027-01-02", "start": "14:00", "end": "16:00", "room": "Sân A"}
+{"id": "L:gt2:2027-01-04", "kind": "lesson", "course": "Giải tích 2", "date": "2027-01-04", "start": "07:30", "end": "10:10", "room": "E301"}
+{"id": "L:vl1:2027-01-05", "kind": "lesson", "course": "Vật lý đại cương 1", "date": "2027-01-05", "start": "07:30", "end": "11:00", "room": "F203"}
+{"id": "L:hoa:2027-01-05", "kind": "lesson", "course": "Hoá học đại cương", "date": "2027-01-05", "start": "13:30", "end": "16:00", "room": "F102"}
+{"id": "L:xstk:2027-01-06", "kind": "lesson", "course": "Xác suất thống kê", "date": "2027-01-06", "start": "09:30", "end": "12:00", "room": "C42"}
+{"id": "L:oop:2027-01-06", "kind": "lesson", "course": "Lập trình hướng đối tượng", "date": "2027-01-06", "start": "13:30", "end": "17:00", "room": "I61"}
+{"id": "L:gt2:2027-01-07", "kind": "lesson", "course": "Giải tích 2", "date": "2027-01-07", "start": "13:30", "end": "15:10", "room": "E301"}
+{"id": "L:ta3:2027-01-08", "kind": "lesson", "course": "Tiếng Anh 3", "date": "2027-01-08", "start": "12:40", "end": "15:00", "room": "B12"}
+{"id": "L:ktct:2027-01-09", "kind": "lesson", "course": "Kinh tế chính trị", "date": "2027-01-09", "start": "07:30", "end": "10:00", "room": "GĐ2"}
+{"id": "L:td2:2027-01-09", "kind": "lesson", "course": "Giáo dục thể chất 2", "date": "2027-01-09", "start": "14:00", "end": "16:00", "room": "Sân A"}
+{"id": "L:gt2:2027-01-11", "kind": "lesson", "course": "Giải tích 2", "date": "2027-01-11", "start": "07:30", "end": "10:10", "room": "E301"}
+{"id": "L:vl1:2027-01-12", "kind": "lesson", "course": "Vật lý đại cương 1", "date": "2027-01-12", "start": "07:30", "end": "11:00", "room": "F203"}
+{"id": "L:hoa:2027-01-12", "kind": "lesson", "course": "Hoá học đại cương", "date": "2027-01-12", "start": "13:30", "end": "16:00", "room": "F102"}
+{"id": "L:xstk:2027-01-13", "kind": "lesson", "course": "Xác suất thống kê", "date": "2027-01-13", "start": "09:30", "end": "12:00", "room": "C42"}
+{"id": "L:oop:2027-01-13", "kind": "lesson", "course": "Lập trình hướng đối tượng", "date": "2027-01-13", "start": "13:30", "end": "17:00", "room": "I61"}
+{"id": "L:gt2:2027-01-14", "kind": "lesson", "course": "Giải tích 2", "date": "2027-01-14", "start": "13:30", "end": "15:10", "room": "E301"}
+{"id": "L:ta3:2027-01-15", "kind": "lesson", "course": "Tiếng Anh 3", "date": "2027-01-15", "start": "12:40", "end": "15:00", "room": "B12"}
+{"id": "L:ktct:2027-01-16", "kind": "lesson", "course": "Kinh tế chính trị", "date": "2027-01-16", "start": "07:30", "end": "10:00", "room": "GĐ2"}
+{"id": "L:td2:2027-01-16", "kind": "lesson", "course": "Giáo dục thể chất 2", "date": "2027-01-16", "start": "14:00", "end": "16:00", "room": "Sân A"}
+{"id": "L:gt2:2027-01-18", "kind": "lesson", "course": "Giải tích 2", "date": "2027-01-18", "start": "07:30", "end": "10:10", "room": "E301"}
+{"id": "L:vl1:2027-01-19", "kind": "lesson", "course": "Vật lý đại cương 1", "date": "2027-01-19", "start": "07:30", "end": "11:00", "room": "F203"}
+{"id": "L:hoa:2027-01-19", "kind": "lesson", "course": "Hoá học đại cương", "date": "2027-01-19", "start": "13:30", "end": "16:00", "room": "F102"}
+{"id": "L:xstk:2027-01-20", "kind": "lesson", "course": "Xác suất thống kê", "date": "2027-01-20", "start": "09:30", "end": "12:00", "room": "C42"}
+{"id": "L:oop:2027-01-20", "kind": "lesson", "course": "Lập trình hướng đối tượng", "date": "2027-01-20", "start": "13:30", "end": "17:00", "room": "I61"}
+{"id": "X:gt2:ck", "kind": "exam", "course": "Giải tích 2", "name": "cuối kỳ", "date": "2027-01-25", "start": "07:30", "room": "E404"}
+{"id": "X:vl1:ck", "kind": "exam", "course": "Vật lý đại cương 1", "name": "cuối kỳ", "date": "2027-01-27", "start": "09:30", "room": "F201"}
+{"id": "X:xstk:gk", "kind": "exam", "course": "Xác suất thống kê", "name": "giữa kỳ", "date": "2027-01-13", "start": "09:30", "room": "C42"}
+{"id": "X:xstk:ck", "kind": "exam", "course": "Xác suất thống kê", "name": "cuối kỳ", "date": "2027-01-29", "start": "13:30", "room": "C33"}
+{"id": "X:ta3:ck", "kind": "exam", "course": "Tiếng Anh 3", "name": "cuối kỳ", "date": "2027-01-21", "start": "15:00", "room": "B12"}
+{"id": "X:oop:ck", "kind": "exam", "course": "Lập trình hướng đối tượng", "name": "cuối kỳ", "date": "2027-02-01", "start": "13:30", "room": "I62"}
+{"id": "D:1", "kind": "deadline", "title": "Bài tập chương 4", "course": "Giải tích 2", "date": "2027-01-03", "start": "23:59"}
+{"id": "D:2", "kind": "deadline", "title": "Báo cáo thí nghiệm 3", "course": "Vật lý đại cương 1", "date": "2027-01-05", "start": "17:00"}
+{"id": "D:3", "kind": "deadline", "title": "Bài tập ước lượng", "course": "Xác suất thống kê", "date": "2027-01-06", "start": "23:59"}
+{"id": "D:4", "kind": "deadline", "title": "Writing portfolio", "course": "Tiếng Anh 3", "date": "2027-01-08", "start": "23:59"}
+{"id": "D:5", "kind": "deadline", "title": "Đồ án quản lý thư viện", "course": "Lập trình hướng đối tượng", "date": "2027-01-15", "start": "23:59"}
+{"id": "D:6", "kind": "deadline", "title": "Lab 06 kế thừa", "course": "Lập trình hướng đối tượng", "date": "2027-01-04", "start": "23:59"}
+{"id": "D:7", "kind": "deadline", "title": "Tiểu luận nhóm", "course": "Kinh tế chính trị", "date": "2027-01-12", "start": "12:00"}
+{"id": "T:1", "kind": "task", "title": "Mua máy tính bỏ túi", "date": "2027-01-02", "start": null}
+{"id": "T:2", "kind": "task", "title": "Đóng tiền ký túc xá", "date": "2027-01-05", "start": "16:00"}
+{"id": "T:3", "kind": "task", "title": "Họp câu lạc bộ guitar", "date": "2027-01-07", "start": "18:30"}

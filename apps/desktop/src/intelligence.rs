@@ -28,7 +28,7 @@ pub(crate) mod dialogue;
 #[path = "intelligence/faculty.rs"]
 mod faculty;
 #[path = "intelligence/hybrid.rs"]
-mod hybrid;
+pub(crate) mod hybrid;
 #[path = "intelligence/runtime.rs"]
 mod runtime;
 #[cfg(all(test, not(lumus_mobile)))]
