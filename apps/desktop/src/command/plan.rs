@@ -1538,10 +1538,12 @@ fn select(
         && has_period
         && (items.is_some() || names.is_some())
         && let Some(day) = step.get("when")
-        && let bare = re!(r"(?i)\b(?:sáng|trưa|chiều|tối|sang|trua|chieu|toi)\b")
+        && let bare = re!(r"(?i)\b(?:sáng|trưa|chiều|tối|đêm|khuya|sang|trua|chieu|toi|dem)\b")
             .replace_all(day, " ")
             .trim()
             .to_owned()
+        // Only ever with fewer words, or this would never end.
+        && bare.len() < day.len()
         && span(&bare, None, world).is_some()
     {
         let mut there = step.clone();
@@ -3695,6 +3697,17 @@ mod tests {
             on_calendar("set lesson | course: sử | when: 18/3 | day: thứ sáu"),
             [json!({"id":"s2","date":"2027-03-19"})]
         );
+    }
+
+    #[test]
+    fn a_night_without_the_named_thing_still_ends() {
+        for night in ["đêm 18/3", "dem 18/3", "khuya 18/3"] {
+            assert_eq!(
+                on_calendar(&format!("show task | item: họp clb | when: {night}")),
+                [json!({"show": []})],
+                "{night}"
+            );
+        }
     }
 
     #[test]
