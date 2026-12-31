@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -741,7 +742,8 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             draft, { voice?.cancel(); draft = it.take(300) },
             placeholder = when {
                 voice?.listening == true -> "Đang nghe…"
-                card != null -> "Nói thêm, ví dụ “à 3 giờ cơ”"
+                // With large type the example would take a second line and push the card up.
+                card != null -> if (LocalDensity.current.fontScale > 1.15f) "Nói thêm…" else "Nói thêm, ví dụ “à 3 giờ cơ”"
                 else -> "Nhắn cho Lumus…"
             },
             voice = voice,
