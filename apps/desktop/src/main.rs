@@ -10,6 +10,7 @@ mod icons;
 mod intelligence;
 mod login;
 mod mcp;
+mod mic;
 #[cfg_attr(windows, path = "platform/windows.rs")]
 #[cfg_attr(target_os = "linux", path = "platform/linux.rs")]
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
@@ -21,6 +22,7 @@ mod search;
 mod shared;
 mod submission;
 mod ui;
+mod voice;
 
 use serde_json::{Value, json};
 use shared::*;
