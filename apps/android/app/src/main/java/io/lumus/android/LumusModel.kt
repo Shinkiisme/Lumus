@@ -141,6 +141,7 @@ sealed interface Screen {
         val analyze = androidx.compose.runtime.mutableStateOf(!ask && initial.isNotBlank())
         // Start listening once this screen is showing, for the "Nói với Lumus" shortcut.
         val listen = androidx.compose.runtime.mutableStateOf(false)
+        internal var captureListening = false
     }
     class ScanReview(val rows: List<uniffi.lumus_core.InsightRow>, val course: String, val posted: String) : Screen
     data object Setup : Screen
@@ -1892,7 +1893,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             }
             Inbox(messages, read = messages.takeLast(2).toSet())
         }
-        val changes = if (scene == "change") listOf(
+        val changes = if (scene == "notice") sampleNotice() else if (scene == "change") listOf(
             ChangeInfo("capture-room", "Kỹ năng mềm\nĐổi phòng ngày ${today.format(day)} → E202 (LT)", "Lớp chuyển sang phòng E202.", "", true, false, ""),
             ChangeInfo("capture-makeup", "Cơ sở dữ liệu\nHọc bù ${today.plusDays(1).format(day)}, 13:00–15:30, F104 (LT)", "Học bù chiều mai tại F104.", "", false, false, ""),
         ) else emptyList()
@@ -1930,6 +1931,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         when (scene) {
             "calendar", "week" -> state.update { it.copy(tab = Tab.CALENDAR, week = ahead, selectedDay = today, month = scene == "calendar") }
             "inbox", "night", "deadline" -> go(Screen.Notices)
+            "materials" -> go(Screen.Reader(inbox.items.first()))
+            "detail" -> go(Screen.Detail(items.first()))
+            "listening" -> go(Screen.Assistant(ask = true).apply { captureListening = true })
             "subject" -> openSubject(data.subjects.subjects.first())
             "settings", "classroom" -> go(Screen.Settings)
             "exams" -> go(Screen.Exams)
