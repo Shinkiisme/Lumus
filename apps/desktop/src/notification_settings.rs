@@ -25,6 +25,37 @@ pub(super) struct Panel {
     transitions: std::collections::BTreeMap<Flag, Animation<bool>>,
     error: Option<&'static str>,
 }
+const MODES: [(Mode, &str, &str); 3] = [
+    (
+        Mode::Minimal,
+        "Tối giản",
+        "Chỉ nhận thông báo về deadline và lịch thi.",
+    ),
+    (
+        Mode::Balanced,
+        "Cân bằng",
+        "Deadline, lịch thi, tin trường theo chủ đề và diễn đàn, tài liệu môn học.",
+    ),
+    (
+        Mode::Full,
+        "Đầy đủ",
+        "Tất cả chủ đề tin trường, diễn đàn và nhiều mốc nhắc hạn hơn.",
+    ),
+];
+fn in_mode(prefs: &Preferences, mode: Mode) -> bool {
+    let mut sample = prefs.clone();
+    sample.preset(mode);
+    sample == *prefs
+}
+// What Settings says about all of this in one word.
+pub(super) fn mode_name(prefs: &Preferences) -> &'static str {
+    if !prefs.has(Flag::Enabled) {
+        return "Đang tắt";
+    }
+    let mode = MODES.into_iter().find(|m| in_mode(prefs, m.0));
+    mode.map_or("Tuỳ chỉnh", |m| m.1)
+}
+
 impl Panel {
     pub(super) fn new(preview: bool) -> Self {
         let prefs = if preview {
@@ -271,26 +302,8 @@ impl App {
         }
         let mut modes = Vec::new();
         let mut description = "Bạn đang dùng các lựa chọn riêng.";
-        for (mode, name, hint) in [
-            (
-                Mode::Minimal,
-                "Tối giản",
-                "Chỉ nhận thông báo về deadline và lịch thi.",
-            ),
-            (
-                Mode::Balanced,
-                "Cân bằng",
-                "Deadline, lịch thi, tin trường theo chủ đề và diễn đàn, tài liệu môn học.",
-            ),
-            (
-                Mode::Full,
-                "Đầy đủ",
-                "Tất cả chủ đề tin trường, diễn đàn và nhiều mốc nhắc hạn hơn.",
-            ),
-        ] {
-            let mut sample = prefs.clone();
-            sample.preset(mode);
-            let active = sample == *prefs;
+        for (mode, name, hint) in MODES {
+            let active = in_mode(prefs, mode);
             if active {
                 description = hint;
             }

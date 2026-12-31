@@ -33,7 +33,7 @@ Năm phút đầu, bạn có thể thử ngay với **Xem thử trước** hoặ
 
 ### Hôm nay và Lịch
 
-**Đóm** là chú đom đóm trên vạch giờ. Chạm thử, giữ rồi thả để đổi nền sáng tối, hoặc kéo vạch xuống để làm mới. Bạn có thể tắt Đóm ở **Cài đặt → Giao diện**.
+**Đóm** là chú đom đóm trên vạch giờ. Chạm thử, giữ rồi thả để đổi nền sáng tối, hoặc kéo vạch xuống để làm mới. Bạn có thể tắt Đóm ở **Cài đặt → Chung**.
 
 Khi lớp đổi phòng, mở buổi học để xem tin gốc. Có thay đổi được áp dụng ngay và có thể **Hoàn tác**. Nếu thấy **Cần bạn xác nhận**, chọn **Thêm vào lịch** hoặc **Bỏ qua**.
 

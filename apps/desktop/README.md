@@ -113,7 +113,7 @@ Lần đầu mở, chọn khoa và chương trình học nếu được hỏi. B
 
 [Xem màn hình đầu](../../docs/welcome.png) và [cách chọn lại khoa](../../docs/faculty.png).
 
-Mở **Cài đặt → Hướng dẫn sử dụng** để xem từng chủ đề hoặc chạy lại hướng dẫn. Dùng **Tab** và **Shift+Tab** để chuyển giữa các mục. Bấm **Enter** hoặc **Space** để chọn nút có viền. Kéo vạch thời gian xuống để làm mới. Giữ Đóm rồi thả để đổi nền sáng hoặc tối. Bạn có thể tắt Đóm trong **Cài đặt → Giao diện**.
+Mở **Cài đặt → Hướng dẫn sử dụng** để xem từng chủ đề hoặc chạy lại hướng dẫn. Dùng **Tab** và **Shift+Tab** để chuyển giữa các mục. Bấm **Enter** hoặc **Space** để chọn nút có viền. Kéo vạch thời gian xuống để làm mới. Giữ Đóm rồi thả để đổi nền sáng hoặc tối. Bạn có thể tắt Đóm trong **Cài đặt → Chung**.
 
 Từ 900 px chiều rộng, **Hướng dẫn sử dụng** và **Quyền riêng tư và dữ liệu** chia thành mục lục và bài đọc. Cuộn riêng từng phần. Khi đổi chủ đề, bài mới bắt đầu từ đầu trang. Dưới 900 px, mở từng bài rồi bấm **Esc** hoặc nút quay lại để về mục lục. Thanh tiêu đề luôn nằm trên vùng cuộn.
 
@@ -131,7 +131,7 @@ Mọi khoa đều dùng [HCMUS](https://courses.hcmus.edu.vn). Khoa Công nghệ
 
 Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và cho phép mở lại Lumus. Bạn có thể kết nối thêm trang trong **Cài đặt → Đồng bộ → Courses HCMUS**. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
 
-- **Hôm nay** cho biết buổi sắp tới hoặc đang học, phòng, giờ, ca thi gần nhất, việc còn phải nộp và lịch ngày mai. Hết tiết thì xem buổi học kế tiếp. Kéo vạch thời gian xuống để làm mới. Chọc Đóm hoặc giữ rồi thả để đổi [nền tối](../../docs/today-dark.png). Tắt Đóm ở **Cài đặt → Giao diện**.
+- **Hôm nay** cho biết buổi sắp tới hoặc đang học, phòng, giờ, ca thi gần nhất, việc còn phải nộp và lịch ngày mai. Hết tiết thì xem buổi học kế tiếp. Kéo vạch thời gian xuống để làm mới. Chọc Đóm hoặc giữ rồi thả để đổi [nền tối](../../docs/today-dark.png). Tắt Đóm ở **Cài đặt → Chung**.
 - **Đã xong** hiển thị số mục đã hoàn thành. Bấm vòng tròn cạnh tên trong **Hôm nay** hoặc **Deadline** để ẩn bài hoặc việc riêng. Bấm **Hoàn tác** để bỏ dấu. Dấu này chỉ lưu trên máy. Bài có nhãn **Đã nộp trên Courses** do Courses xác nhận và không thể hoàn tác trong Lumus. [Xem ảnh](../../docs/done.png)
 - **Deadline** xếp bài theo ngày. Mở bộ lọc để chọn trạng thái hoặc bật **Nhóm theo môn**. Mở **Đã xong** để xem lại các mục đã hoàn thành.
 - **Lịch thi**. Bạn có thể xem lịch thi công khai trên trang Khảo thí HCMUS (và file lịch thi chi tiết `.xlsx` kèm phòng thi, mã môn chương trình tiên tiến trên `ctda.hcmus.edu.vn` nếu học Chương trình Đề án CNTT) mà không cần đăng nhập. Khi bạn kết nối Courses, Lumus đối chiếu môn và lớp của bạn với lịch trường để tìm ca thi. Portal HCMUS là tuỳ chọn: khi bạn lấy thời khoá biểu, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố trên Portal. Mở **Lịch → Xem tất cả ca thi** để kiểm tra. Môn chưa khớp lớp nằm ở mục **Chưa xếp ca** với ba lựa chọn: **Chọn ca thi**, **Thi riêng** (nhập `hh:mm dd/mm/yyyy` (app tự thêm `:`, dấu cách và `/`)) hoặc **Không thi**. **Xem lịch thi gốc** mở thông báo của đợt thi hoặc trang Khảo thí/CTĐA nếu chưa có ca khớp. **Kế hoạch năm học** mở PDF trên máy của chương trình đại trà hoặc đề án. Khi đồng bộ, ứng dụng kiểm tra bản mới của các PDF và chỉ thay bản cũ khi tải thành công. Luôn đối chiếu với [thông báo của trường](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky) và [CTĐA](https://www.ctda.hcmus.edu.vn/vi/).
@@ -155,7 +155,7 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 - Khi thấy kết quả sai, chọn “Chưa đúng” hoặc “Lumus bỏ sót điều gì?” rồi chọn lý do. Chỉ khi bạn bấm Gửi, Lumus mới gửi báo cáo qua Google Forms cho nhà phát triển. Báo cáo gồm lý do, mục xảy ra lỗi, cách Lumus tạo kết quả, phiên bản ứng dụng, hệ điều hành và đường dẫn bài gốc nếu là tin công khai của trường hoặc khoa. Ghi chú chỉ gửi khi bạn điền. Nội dung kết quả chỉ gửi khi bạn chọn “Gửi kèm nội dung này”. Bạn có thể xem lại trước khi gửi.
 - Nhấn `/` để tìm theo tên bài hoặc môn, có thể gõ không dấu. Nhấn `Esc` để đóng hộp thoại, Cài đặt hoặc xoá tìm kiếm.
 - Hạn từ 00:00 đến 04:59 được chú thích thuộc đêm hôm trước, trong danh sách, hộp chi tiết và thông báo nhắc hạn.
-- Ứng dụng mặc định dùng giao diện sáng. **Cài đặt → Giao diện → Nền tối** lưu lựa chọn vào thư mục cấu hình người dùng tại `lumus/theme`.
+- Ứng dụng mặc định dùng giao diện sáng. **Cài đặt → Chung → Nền tối** lưu lựa chọn vào thư mục cấu hình người dùng tại `lumus/theme`.
 
 Ứng dụng lấy dữ liệu khi mở hoặc khi chọn **Làm mới**. Hạn nộp dùng giờ địa phương và trường `duedate` của bài, chưa tính gia hạn riêng. Bài không có hạn hoặc không nhận bài nộp không vào danh sách hạn, nhưng vẫn có thể được thông báo khi mới đăng. Moodle trả danh sách bài trong một lần gọi. Lumus phân trang trên máy theo hạn nộp, mã bài và trang Courses. Ứng dụng chỉ kiểm tra trạng thái cho các bài đã nạp trong Deadline. Ứng dụng kiểm tra bài nhóm theo kết quả chung của nhóm. Nếu chưa xác minh được, ứng dụng vẫn nhắc theo mốc đã chọn và đánh dấu **Cần kiểm tra**. Khi có cảnh báo, hãy đối chiếu trực tiếp trên Courses.
 
@@ -208,7 +208,7 @@ Bấm tên tài liệu để mở bằng trình đọc PDF mặc định. **Mở
 
 ## Tuỳ chỉnh thông báo
 
-Bấm chuông **Thông báo** rồi mở **Tuỳ chỉnh**. Ba dòng trong **Cài đặt → Nhắc nhở** cũng dẫn tới đây. Bấm tên nhóm có mũi tên để xem chi tiết. Dùng công tắc bên phải để bật hoặc tắt từng nguồn. Tắt **Nhận thông báo** vẫn giữ các lựa chọn trước đó. Lựa chọn tự lưu trong `alerts.json` ở thư mục cấu hình. Chế độ xem trước không ghi thay đổi.
+Bấm chuông **Thông báo** rồi mở **Tuỳ chỉnh**. Dòng **Nhắc nhở và thông báo** trong **Cài đặt → Chung** cũng dẫn tới đây. Bấm tên nhóm có mũi tên để xem chi tiết. Dùng công tắc bên phải để bật hoặc tắt từng nguồn. Tắt **Nhận thông báo** vẫn giữ các lựa chọn trước đó. Lựa chọn tự lưu trong `alerts.json` ở thư mục cấu hình. Chế độ xem trước không ghi thay đổi.
 
 [Xem màn hình thông báo](../../docs/notifications.png) và [danh sách tin](../../docs/inbox.png). **Tài liệu và liên kết mới** dùng chung cho Courses và các lớp Classroom đang theo dõi.
 

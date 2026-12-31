@@ -169,7 +169,7 @@ const HELP: [Article; 20] = [
     Article {
         title: "Hôm nay",
         icon: "clock",
-        body: "Khối lớn là buổi học tới, có giờ và phòng. Bên dưới là bài cần nộp hôm nay. Bấm vào để xem chi tiết.\n\nBấm vòng tròn cạnh một bài để đánh dấu đã xong và ngừng nhắc. Dấu này chỉ nằm trên máy, không nộp bài lên Courses. Mở Đã xong để hoàn tác.\n\nĐóm đứng trên vạch giờ. Kéo vạch xuống rồi thả để làm mới. Đổi nền sáng hoặc tối bằng nút mặt trăng cạnh nút Cài đặt, hoặc giữ Đóm rồi thả. Bạn có thể tắt Đóm trong Cài đặt → Giao diện.",
+        body: "Khối lớn là buổi học tới, có giờ và phòng. Bên dưới là bài cần nộp hôm nay. Bấm vào để xem chi tiết.\n\nBấm vòng tròn cạnh một bài để đánh dấu đã xong và ngừng nhắc. Dấu này chỉ nằm trên máy, không nộp bài lên Courses. Mở Đã xong để hoàn tác.\n\nĐóm đứng trên vạch giờ. Kéo vạch xuống rồi thả để làm mới. Đổi nền sáng hoặc tối bằng nút mặt trăng cạnh nút Cài đặt, hoặc giữ Đóm rồi thả. Bạn có thể tắt Đóm trong Cài đặt → Chung.",
         action: "Mở Hôm nay",
         to: To::Tab(TODAY),
     },
@@ -253,7 +253,7 @@ const HELP: [Article; 20] = [
     Article {
         title: "Nhắc hạn và thông báo",
         icon: "bell",
-        body: "1. Mở Cài đặt → Nhắc trước khi nộp.\n\n2. Chọn một chế độ. Mở từng nhóm nếu muốn đổi mốc nhắc.\n\n3. Đặt Giờ yên lặng nếu không muốn bị báo ban đêm.\n\nTrong Thông báo, nút ⋯ ở mỗi dòng có Ghim và Xoá. Xoá nhầm thì bấm Hoàn tác.",
+        body: "1. Mở Cài đặt → Nhắc nhở và thông báo.\n\n2. Chọn một chế độ. Mở từng nhóm nếu muốn đổi mốc nhắc.\n\n3. Đặt Giờ yên lặng nếu không muốn bị báo ban đêm.\n\nTrong Thông báo, nút ⋯ ở mỗi dòng có Ghim và Xoá. Xoá nhầm thì bấm Hoàn tác.",
         action: "Mở Tuỳ chỉnh",
         to: To::Alerts,
     },
@@ -281,7 +281,7 @@ const HELP: [Article; 20] = [
     Article {
         title: "Câu hỏi thường gặp",
         icon: "help",
-        body: "Thiếu bài tập? Kiểm tra trang Courses đang bật, bỏ bộ lọc rồi bấm Làm mới.\n\nKhông thấy lời nhắc? Kiểm tra quyền thông báo của máy, công tắc Nhận thông báo và Giờ yên lặng.\n\nChưa thấy ca thi? Chọn đúng lớp, xem mục Đã ẩn và đối chiếu lịch gốc.\n\nThiếu môn? Kiểm tra học kỳ đang chọn, thử Chưa rõ kỳ rồi bấm Làm mới.\n\nChữ quá nhỏ? Đổi cỡ chữ trong Cài đặt → Giao diện.",
+        body: "Thiếu bài tập? Kiểm tra trang Courses đang bật, bỏ bộ lọc rồi bấm Làm mới.\n\nKhông thấy lời nhắc? Kiểm tra quyền thông báo của máy, công tắc Nhận thông báo và Giờ yên lặng.\n\nChưa thấy ca thi? Chọn đúng lớp, xem mục Đã ẩn và đối chiếu lịch gốc.\n\nThiếu môn? Kiểm tra học kỳ đang chọn, thử Chưa rõ kỳ rồi bấm Làm mới.\n\nChữ quá nhỏ? Đổi cỡ chữ trong Cài đặt → Chung.",
         action: "Mở Cài đặt",
         to: To::Settings,
     },

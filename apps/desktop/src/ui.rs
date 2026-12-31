@@ -3124,7 +3124,7 @@ impl App {
                 self.suggestion = None;
                 // The dot on the gear stands for a new version.
                 self.settings_tab = if self.update.version().is_some() {
-                    4
+                    3
                 } else {
                     0
                 };
@@ -3836,14 +3836,7 @@ fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> Control<'static
     )
     .padding([6, 8])
 }
-const SETTINGS_TABS: [&str; 6] = [
-    "Học tập",
-    "Đồng bộ",
-    "Nhắc nhở",
-    "Giao diện",
-    "Cập nhật",
-    "Khác",
-];
+const SETTINGS_TABS: [&str; 5] = ["Học tập", "Đồng bộ", "Chung", "Cập nhật", "Khác"];
 // Choices in one pill, the chosen one raised. Each segment has the same width, so choosing moves
 // nothing.
 fn segmented(p: Colors, width: u32, choices: Vec<(String, bool, Msg)>) -> El<'static> {
@@ -5789,7 +5782,6 @@ impl App {
         }
     }
     fn settings(&self, p: Colors) -> Column<'_, Msg> {
-        use crate::alerts::Flag;
         let height = self.setting_height();
         let whole = self.settings_whole();
         // One group at a time is named by its tab.
@@ -5814,24 +5806,6 @@ impl App {
                 msg,
             )
         };
-        let prefs = &self.alerts.prefs;
-        let alert = Msg::Alerts(notification_settings::Action::Tab(true));
-        let timing = |flag, set: &std::collections::BTreeSet<i64>| {
-            if !prefs.has(Flag::Enabled) || !prefs.has(flag) {
-                "Đang tắt".into()
-            } else {
-                set.iter()
-                    .map(|h| {
-                        if h % 24 == 0 {
-                            format!("{} ngày", h / 24)
-                        } else {
-                            format!("{h} giờ")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            }
-        };
         let mut choices = self.study_rows(p);
         if self.studies.faculty.is_some() && self.guide.step != 1 {
             choices.push(entry(
@@ -5842,31 +5816,6 @@ impl App {
             ));
         }
         let studies = self.guided(p, 1, column![title("Học tập"), p.settings_group(choices)]);
-        let reminders = column![
-            title("Nhắc nhở"),
-            entry(
-                "bell",
-                "Nhắc trước khi nộp",
-                timing(Flag::DueTask, &prefs.task_hours),
-                alert.clone()
-            ),
-            entry(
-                "exam",
-                "Nhắc trước giờ thi",
-                timing(Flag::DueExam, &prefs.exam_hours),
-                alert.clone()
-            ),
-            entry(
-                "clock",
-                "Giờ yên lặng",
-                if prefs.has(Flag::Quiet) {
-                    format!("{:02}:00 đến {:02}:00", prefs.start, prefs.end)
-                } else {
-                    "Đang tắt".into()
-                },
-                alert
-            )
-        ];
         let size = segmented_sized(
             p,
             48,
@@ -5882,8 +5831,14 @@ impl App {
         } else {
             String::new()
         };
-        let look = column![
-            title("Giao diện"),
+        let general = column![
+            title("Chung"),
+            entry(
+                "bell",
+                "Nhắc nhở và thông báo",
+                notification_settings::mode_name(&self.alerts.prefs).into(),
+                Msg::Alerts(notification_settings::Action::Tab(true))
+            ),
             switch("moon", "Nền tối", self.dark, Msg::Toggle),
             switch("dom", "Đóm", self.dom.borrow().on(), Msg::ToggleDom),
             p.setting_line(
@@ -5924,7 +5879,7 @@ impl App {
         let (sync, update) = (self.sync_card(p), self.update_setting(p));
         if whole {
             let left = column![studies, sync].spacing(12).width(Fill);
-            let right = column![reminders, look, update].spacing(12).width(Fill);
+            let right = column![general, update].spacing(12).width(Fill);
             let more = other.into_iter().map(|(symbol, name, msg)| {
                 let line = row![icon(symbol, 18, p.ink), label(name, 15, p.ink).font(MEDIUM)]
                     .spacing(9)
@@ -5961,9 +5916,8 @@ impl App {
         let group: El<'_> = match open {
             0 => studies,
             1 => sync,
-            2 => reminders.into(),
-            3 => look.into(),
-            4 => update,
+            2 => general.into(),
+            3 => update,
             _ => p.settings_group(
                 other
                     .into_iter()

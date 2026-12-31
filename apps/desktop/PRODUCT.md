@@ -4,7 +4,7 @@ Sinh viên HCMUS dùng Lumus trên Windows, macOS và Linux để biết buổi 
 
 ## Một ngày đi học
 
-**Hôm nay** đặt giờ và phòng lên trước. Đóm đứng trên vạch giờ, phản ứng khi bạn bấm hoặc kéo và ăn dấu tích khi bạn đánh dấu xong. Kéo vạch xuống để làm mới. Giữ Đóm rồi thả để đổi nền hoặc tắt Đóm trong **Cài đặt → Giao diện**. Có bốn mức cỡ chữ từ 90% đến 125%.
+**Hôm nay** đặt giờ và phòng lên trước. Đóm đứng trên vạch giờ, phản ứng khi bạn bấm hoặc kéo và ăn dấu tích khi bạn đánh dấu xong. Kéo vạch xuống để làm mới. Giữ Đóm rồi thả để đổi nền hoặc tắt Đóm trong **Cài đặt → Chung**. Có bốn mức cỡ chữ từ 90% đến 125%.
 
 **Deadline** phân biệt bài chưa nộp, bản nháp, bài đã nộp và bài cần kiểm tra. Dấu tự đánh trên máy có thể hoàn tác. Nộp bài lên Courses cần xem lại và xác nhận. Bài Classroom mở trên Classroom.
 
