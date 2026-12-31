@@ -370,7 +370,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                                 "${list.firstOrNull { it.key == f.site }?.name ?: f.site}: ${f.message}"
                             }
                             val display = mergeDeadlines(
-                                state.value.agenda?.items.orEmpty(),
+                                state.value.agenda,
                                 loaded,
                                 event.startedStatusSeq,
                                 app.loginSync.submittedSnapshot(),
@@ -658,7 +658,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 "${list.firstOrNull { it.key == f.site }?.name ?: f.site}: ${f.message}"
             }
             val display = mergeDeadlines(
-                state.value.agenda?.items.orEmpty(),
+                state.value.agenda,
                 loaded,
                 startedStatus,
                 app.loginSync.submittedSnapshot(),

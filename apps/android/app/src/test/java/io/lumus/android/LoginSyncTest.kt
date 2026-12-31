@@ -10,6 +10,7 @@ import org.junit.Test
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.Deadlines
+import uniffi.lumus_core.SiteFailure
 
 class LoginSyncTest {
     private class MemoryPendingStore(
@@ -267,12 +268,28 @@ class LoginSyncTest {
         tracker.noteStatusCommit("fit", 42uL, DeadlineStatus.SUBMITTED)
 
         val loaded = Deadlines(0L, listOf(d), emptyList(), false, 1uL)
-        val merged = mergeDeadlines(emptyList(), loaded, started, tracker.submittedSnapshot())
+        val merged = mergeDeadlines(null, loaded, started, tracker.submittedSnapshot())
         assertEquals(DeadlineStatus.SUBMITTED, merged.items.single().status)
 
         // An older commit before startedStatusSeq does not override fresh server state.
         val after = tracker.currentStatusSeq()
-        val fresh = mergeDeadlines(emptyList(), loaded, after, tracker.submittedSnapshot())
+        val fresh = mergeDeadlines(null, loaded, after, tracker.submittedSnapshot())
         assertEquals(DeadlineStatus.OPEN, fresh.items.single().status)
+    }
+
+    @Test
+    fun aSiteThatCannotBeReadKeepsItsDeadlines() {
+        fun item(site: String, id: ULong, due: Long) =
+            Deadline(site, id, false, false, "Lab $id", "CS", due, DeadlineStatus.OPEN, "", "", emptyList(), null)
+        val shown = Deadlines(100L, listOf(item("fit", 1uL, 3000L), item("hcmus", 2uL, 1000L)), emptyList(), false, 1uL)
+        val offline = Deadlines(200L, emptyList(), listOf(SiteFailure("fit", "x"), SiteFailure("hcmus", "x")), false, 1uL)
+        val kept = mergeDeadlines(shown, offline, 0L, emptyMap())
+        assertEquals(setOf(1uL, 2uL), kept.items.map { it.id }.toSet())
+        assertEquals(100L, kept.synced)
+
+        // A site that answered replaces its own list, even with nothing.
+        val half = offline.copy(failures = listOf(SiteFailure("fit", "x")))
+        assertEquals(listOf(1uL), mergeDeadlines(shown, half, 0L, emptyMap()).items.map { it.id })
+        assertEquals(200L, mergeDeadlines(shown, offline.copy(failures = emptyList()), 0L, emptyMap()).synced)
     }
 }

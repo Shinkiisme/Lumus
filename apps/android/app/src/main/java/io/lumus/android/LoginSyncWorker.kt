@@ -216,14 +216,18 @@ internal class PendingLoginStore(context: Context) : PendingStore {
 
 internal data class SubmittedStatus(val seq: Long, val status: DeadlineStatus)
 
+/** A site that could not be read keeps what it already showed, and the time it was last read. */
 internal fun mergeDeadlines(
-    previous: List<Deadline>,
+    previous: Deadlines?,
     loaded: Deadlines,
     startedStatusSeq: Long,
     submitted: Map<Pair<String, ULong>, SubmittedStatus>,
 ): Deadlines {
-    val prevByKey = previous.associateBy { it.site to it.id }
+    val before = previous?.items.orEmpty()
+    val prevByKey = before.associateBy { it.site to it.id }
+    val failed = loaded.failures.map { it.site }.toSet()
     return loaded.copy(
+        synced = if (failed.isEmpty() || previous == null) loaded.synced else previous.synced,
         items = loaded.items.map { item ->
             val key = item.site to item.id
             val commit = submitted[key]
@@ -233,7 +237,7 @@ internal fun mergeDeadlines(
                 item.status == DeadlineStatus.PENDING && old?.due == item.due -> item.copy(status = old.status)
                 else -> item
             }
-        },
+        }.plus(before.filter { it.site in failed }).sortedBy { it.due },
     )
 }
 
