@@ -132,7 +132,7 @@ impl<'a> Names<'a> {
     }
 }
 
-fn key(effects: &[Value]) -> Vec<String> {
+pub(super) fn key(effects: &[Value]) -> Vec<String> {
     let mut v: Vec<_> = effects
         .iter()
         .cloned()

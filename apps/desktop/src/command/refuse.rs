@@ -17,7 +17,7 @@ const LOUD: &str = "nhắc báo kêu phiền gửi reo rung";
 const TICKS: &str = "đánh tick tích check gạch";
 const NOT_YET: &str = "dời đổi chuyển huỷ hủy nghỉ hoãn off";
 // Words that can stand between the refusal and its verb.
-const BETWEEN: &str = "có mà cần phải nên được cho ai chuyện lo tự động ý bảo nói kêu biểu giúp muốn hề bị làm vội hãy bấm nhấn ấn";
+const BETWEEN: &str = "có mà tính định cần phải nên được cho ai chuyện lo tự động ý bảo nói kêu biểu giúp muốn hề bị làm vội hãy bấm nhấn ấn";
 pub(super) const PARTICLES: &str =
     "nha nhé nhe đi đâu nữa ạ á a nghen hen luôn mà vậy đó gì hết cả lumus ơi";
 
@@ -54,6 +54,9 @@ fn refusal(w: &[String], i: usize, end: usize, later: bool) -> Option<usize> {
     }
     let start = i + 1;
     // "Đừng quên", "đừng để trễ", "đúng rồi" typed without marks.
+    if at(i) == "dung" && i > 0 && matches!(w[i - 1].as_str(), "moi" | "la" | "cho") {
+        return None;
+    }
     if at(i) == "dung" && is(at(i + 1), "rồi r vậy không k hen đó thế") {
         return None;
     }
@@ -150,6 +153,13 @@ pub(super) fn listen(mut words: Vec<String>, mut stops: Vec<usize>, world: &Worl
     let same = re!(r"\b(?:y nguyen|van (?:y )?nhu cu|van giu nguyen|khong doi gi)\b");
     if same.is_match(&f) && !words.iter().any(|w| is(w, "dời đổi chuyển sửa nhắc")) {
         return Said::Refused;
+    }
+    // "Không phải lớp OOP bị huỷ đâu".
+    if words.len() > 3 && is(&words[0], "không ko k hông") && is(&words[1], "phải") {
+        let clause = stops.first().copied().unwrap_or(words.len());
+        if clause > 3 && is(&words[clause - 1], "đâu") && !acts(&words[clause..]) {
+            return Said::Refused;
+        }
     }
     let mut i = 0;
     while i < words.len() {

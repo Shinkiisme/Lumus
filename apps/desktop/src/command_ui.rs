@@ -8,6 +8,8 @@ fn current_turn(sent: (u64, u64), active: (u64, u64)) -> bool {
     sent == active
 }
 const DROPPED: &str = "Thôi, mình không đổi gì.";
+// Other requests of the same sentence come next.
+const SKIPPED: &str = "Mình bỏ qua việc này.";
 const AGAIN: &str = "Bạn nói lại giúp mình nhé, thêm tên môn hoặc ngày là mình hiểu hơn.";
 
 #[derive(Clone)]
@@ -187,7 +189,7 @@ impl App {
         if saved {
             self.insight.talk.agreed();
         } else {
-            self.insight.talk.idle();
+            self.insight.talk.close();
         }
         let book = self.book();
         let next = self.insight.talk.show(&book);
@@ -237,7 +239,13 @@ impl App {
         let Some(view) = self.card_view_open() else {
             return Task::none();
         };
-        let line = if view.unsure() { AGAIN } else { DROPPED };
+        let line = if view.unsure() {
+            AGAIN
+        } else if self.insight.talk.more() {
+            SKIPPED
+        } else {
+            DROPPED
+        };
         self.put_card(None, State::Line(line.into()));
         self.next_card(false)
     }

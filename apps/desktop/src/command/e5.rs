@@ -59,7 +59,11 @@ use input::{source_field, spans};
 mod cards;
 #[path = "e5/ranking.rs"]
 mod ranking;
+#[path = "e5/settle.rs"]
+mod settle;
 pub(super) use cards::understand;
+#[cfg(test)]
+pub(super) use settle::only_asks;
 
 #[cfg(test)]
 pub(super) fn top_effects(text: &str, world: &World) -> Vec<Vec<serde_json::Value>> {

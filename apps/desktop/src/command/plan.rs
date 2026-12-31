@@ -20,7 +20,7 @@ pub(crate) struct Step {
 }
 
 impl Step {
-    fn is(&self, flag: &str) -> bool {
+    pub(super) fn is(&self, flag: &str) -> bool {
         self.flags.iter().any(|f| f == flag)
     }
     fn get(&self, key: &str) -> Option<&str> {

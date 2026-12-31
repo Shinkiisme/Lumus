@@ -1688,7 +1688,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         val turn = chat.open ?: return
         turn.card = null
         turn.line = DISMISSED
-        cardAction(chat) { commandDismiss() }
+        // The other requests of the same sentence are still asked for.
+        cardAction(chat) { commandDismiss().also { if (it !is CommandAnswer.Closed) turn.line = SKIPPED } }
     }
 
     internal fun editCard(chat: LumusChat) {

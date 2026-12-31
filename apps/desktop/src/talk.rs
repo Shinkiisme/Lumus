@@ -133,6 +133,11 @@ impl Talk {
         {
             return self.pick(n, book);
         }
+        // "Thôi bỏ hết" is about all of them.
+        if self.more() && crate::command::drops_all(text) {
+            self.idle();
+            return Answer::Closed;
+        }
         let card = self.open.first().map(|readings| &readings[0]);
         let last = self.last.take().and_then(|card| book.saved(card));
         // "Nhắc trước 2 tiếng" right after saving is about what was saved.
@@ -192,7 +197,8 @@ impl Talk {
                 }
             }
             Reply::Accept => return Answer::Agreed,
-            Reply::Dismiss => self.idle(),
+            // Only the card on screen; the other requests of the sentence are still asked for.
+            Reply::Dismiss => self.close(),
             Reply::Change(card) => {
                 self.before = None;
                 self.open.truncate(1);
@@ -299,6 +305,10 @@ impl Talk {
         }
         self.show(book)
     }
+    // Whether other requests wait behind the one on screen.
+    pub(crate) fn more(&self) -> bool {
+        self.open.len() > 1
+    }
     // Done with the card on screen without saving it.
     pub(crate) fn close(&mut self) {
         self.before = None;
@@ -308,7 +318,6 @@ impl Talk {
         }
     }
     // Nothing is on screen any more.
-    #[allow(dead_code)] // Used by the Android core.
     pub(crate) fn idle(&mut self) {
         self.before = None;
         self.alternatives.clear();

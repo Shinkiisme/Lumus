@@ -394,11 +394,18 @@ pub fn command_next() -> Outcome<CommandAnswer> {
     let next = talk.show(&book);
     answer(talk, &book, next)
 }
-/// Drops the whole pending request, including dependent steps.
+/// Drops the card on screen. Gives the next request of the same sentence, if any.
 #[uniffi::export]
 pub fn command_dismiss() -> Outcome<CommandAnswer> {
-    command_idle();
-    Ok(CommandAnswer::Closed)
+    let _session = session();
+    let book = Book::read(now())?;
+    let mut talk = hold(&TALK);
+    // An answer still being read is about the card that is gone.
+    TURN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let talk = talk.get_or_insert_default();
+    talk.close();
+    let next = talk.show(&book);
+    answer(talk, &book, next)
 }
 /// Drops what still waits, when no card is on screen. What was agreed to last can still be changed.
 #[uniffi::export]

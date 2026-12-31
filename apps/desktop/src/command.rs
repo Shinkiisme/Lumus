@@ -313,14 +313,36 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
             hush = true;
             text
         }
-        refuse::Said::Words(words, _) if words != original => {
-            clean = words.join(" ");
+        refuse::Said::Words(words, stops) if words != original => {
+            clean = (words.iter().enumerate())
+                .map(|(i, w)| {
+                    format!(
+                        "{w}{}",
+                        if i > 0 && stops.contains(&(i + 1)) {
+                            ","
+                        } else {
+                            ""
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
             &clean
         }
         _ => text,
     };
     let f = flat(request);
-    if outside(&original, &f) || question(&f) {
+    // "Dời giúp mình được không?" asks for it to be done.
+    let said = flat(&original.join(" "));
+    let polite = re!(
+        r"\b(?:duoc|dc|dk) (?:khong|ko|k|kh|hong|hok|hem|hk|chu)(?: (?:v|vay|z|nhi|a|ta|ban|lumus|nha|nhe|oi|\?))*$"
+    )
+    .is_match(&said)
+        && (refuse::acts(&original)
+            || re!(r"\b(?:giup|gium|dum|ho|nho|phien)\b|^(?:(?:ban|oi|lumus) )*(?:bo|de|xep|kiem|dua|cho)\b|\bxin xem\b")
+                .is_match(&said));
+    let asked = question(&f) && !polite;
+    if outside(&original, &f) || asked {
         return Reply::Nothing;
     }
     if world.open.is_none() && re!(r"^(?:a|y|nham) [0-9]").is_match(&f) && !refuse::acts(&original)
@@ -328,6 +350,14 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
         return Reply::Nothing;
     }
     e5::understand(request, world, hush)
+}
+
+// "Thôi bỏ hết", with several requests waiting.
+pub(crate) fn drops_all(text: &str) -> bool {
+    re!(
+        r"^(?:(?:a|ma|khoan) )*(?:thoi|bo|huy|khoi|dep)(?: \w+){0,3} (?:het|tat ca|ca (?:hai|ba|2|3))(?: (?:di|nha|nhe|luon|a|may cai (?:do|nay)))*$"
+    )
+    .is_match(&flat(&read::tokens(text).0.join(" ")))
 }
 
 pub(crate) fn refine(text: &str, card: &Card, world: &World) -> Reply {

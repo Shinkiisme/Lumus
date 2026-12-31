@@ -6,6 +6,7 @@ use super::super::{
 use super::{
     ReadError, ReadResult,
     ranking::{self, Reading},
+    settle::{self, Said},
 };
 use serde_json::Value;
 
@@ -21,7 +22,7 @@ fn basic(step: &Step, world: &World, text: &str) -> Option<Card> {
     match act {
         Act::QuietHours => {
             let (_, f) = read::settle(&read::tokens(text).0);
-            let times = read::clocks(&f.join(" "));
+            let times = Said::new(text).last(&read::clocks(&f.join(" ")));
             let joined = f.join(" ");
             let detail = |(range, t): &(std::ops::Range<usize>, chrono::NaiveTime)| {
                 (*t, &joined[range.clone()])
@@ -83,7 +84,7 @@ fn change_act(kind: Kind) -> Act {
     }
 }
 
-fn effect(v: &Value, world: &World) -> ReadResult<Vec<Card>> {
+pub(super) fn effect(v: &Value, world: &World) -> ReadResult<Vec<Card>> {
     if let Some(new) = v.get("new") {
         let mut c = Card::new(Act::AddTask);
         c.text = Some(new["title"].as_str().ok_or(ReadError::Invalid)?.into());
@@ -317,14 +318,40 @@ pub(in super::super) fn understand(text: &str, world: &World, hush: bool) -> Rep
         }
         return Reply::Nothing;
     }
+    let said = Said::new(text);
+    let mut readings = settle::settle(&said, world, readings);
+    // These have no details to compare, so what is said last is read on its own.
+    let place = |r: &Reading| matches!(&r.steps[..], [s] if s.op.starts_with("open-") && s.op != "open-submit" || s.op.starts_with("theme"));
+    if place(&readings[0])
+        && let Some(Ok(again)) = said.rest().map(|rest| ranking::read(&rest, world))
+        && again.first().is_some_and(place)
+    {
+        readings = again
+    }
     let best = &readings[0];
     // Undo bypasses ordinary previews. It must be explicitly requested on its own.
+    // "Hoàn tác được không?" may only ask whether there is such a thing.
+    if best.steps.iter().any(|s| s.op == "undo")
+        && re!(r"\b(?:duoc|dc|dk) (?:khong|ko|k|kh|hong|hok|hem|hk|chu)\b").is_match(&flat(text))
+        && !re!(r"\b(?:giup|gium|dum|ho|cho (?:minh|em|tui|toi|t))\b").is_match(&flat(text))
+    {
+        return Reply::Nothing;
+    }
     if best.steps.iter().any(|s| s.op == "undo")
         && (best.steps.len() != 1
             || !re!(r"\b(?:undo|hoan tac|tra (?:lai|ve) nhu cu|quay lai nhu cu|khoi phuc)\b")
                 .is_match(&flat(text)))
     {
         return Reply::Problem("Bạn muốn hoàn tác thay đổi vừa rồi? Hãy nhập “hoàn tác”.");
+    }
+    let changes = |s: &Step| {
+        matches!(
+            s.op.as_str(),
+            "set" | "off" | "on" | "done" | "undone" | "delete" | "remind" | "quiet-hours"
+        )
+    };
+    if best.steps.iter().any(changes) && settle::only_asks(text) {
+        return Reply::Nothing;
     }
     if let Some(reply) = explicit(text, world, best) {
         return reply;
@@ -413,12 +440,6 @@ fn explicit(text: &str, w: &World, best: &Reading) -> Option<Reply> {
         let act = match request.as_str() {
             "xong roi" | "da xong" | "da nop" | "nop roi" if task => Some(Act::MarkDone),
             "chua xong" | "chua nop" if task => Some(Act::MarkUndone),
-            _ if step.op == "open-submit"
-                && t.kind == Kind::Deadline
-                && request.ends_with("bai nay") =>
-            {
-                Some(Act::OpenSubmit)
-            }
             _ => None,
         };
         if let Some(act) = act {
@@ -426,30 +447,11 @@ fn explicit(text: &str, w: &World, best: &Reading) -> Option<Reply> {
             c.targets.push(t.id.clone());
             return one(c);
         }
-        if step.op == "set"
-            && re!(r"\b(?:buoi|tiet|ca|ca thi|bai|viec) nay\b").is_match(&request)
-            && step.kind.is_none_or(|kind| kind == t.kind)
-            && field(step, "course").is_none()
-            && !step.flags.iter().any(|f| f == "all")
-        {
-            let mut edit = step.clone();
-            if !edit.flags.iter().any(|f| f == "it") {
-                edit.flags.push("it".into());
-            }
-            let effects = super::super::plan::run(&[edit], w);
-            if let [v] = effects.as_slice()
-                && v["id"] == t.id
-                && let Ok(cards) = effect(v, w)
-                && cards.len() == 1
-            {
-                return one(cards[0].clone());
-            }
-            return Some(Reply::Problem("Bạn nói rõ thay đổi cho mục đang xem nhé."));
-        }
     }
     // An explicit undo of completion is meaningful even when the local completion
     // flag has not caught up. Only resolve a unique named item, never a whole group.
-    let undone = re!(r"\b(?:chua (?:lam|nop|xong)|bo (?:tick|danh dau))\b").is_match(&request);
+    let undone = !re!(r"\b(?:da xong|xong roi|nop roi)\b").is_match(&request)
+        && re!(r"\b(?:chua (?:lam|nop|xong)|bo (?:tick|danh dau))\b").is_match(&request);
     let remind = step.op == "remind" && request.contains("truoc ");
     if (undone && matches!(step.op.as_str(), "undone" | "done" | "none" | "cannot") || remind)
         && !step.flags.iter().any(|f| f == "all")

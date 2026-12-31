@@ -29,6 +29,7 @@ import uniffi.lumus_core.LessonDay
 
 internal const val SAMPLE_NOTE = "Đang xem dữ liệu mẫu, thao tác này không có tác dụng."
 internal const val DISMISSED = "Thôi, mình không đổi gì."
+internal const val SKIPPED = "Mình bỏ qua việc này."
 
 private val commandStart = Regex("""^(lumus |oi |hay |giup (minh|toi) )*(doi|chuyen|nghi|nhac|them|huy|xoa|bo|danh dau|hoan tac|mo|bat|tat|nop)\b""")
 

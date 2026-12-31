@@ -32,7 +32,6 @@
       "value": "Thống kê toán học"
     }
   ],
-  "buoi nay cho qua ngay 15 thang 1 hen": [],
   "lab 4 cho t cái dl riêng 6h chiều t7 nha": [
     {
       "missing": "target",
@@ -51,22 +50,7 @@
       "tool": "change_exam"
     }
   ],
-  "Đánh dấu mua vé xe xong cho mình, à khoan, mình mới giữ chỗ thôi, để lại chưa xong đi.": [
-    {
-      "missing": "target",
-      "targets": [],
-      "tool": "mark_done",
-      "value": "undone"
-    }
-  ],
   "Ghi lịch tập đàn tối nay lúc 19h45, xin lỗi, tối mai mới đúng.": [
-    {
-      "new_date": "2026-12-31",
-      "new_time": "19:45",
-      "targets": [],
-      "title": "tập đàn",
-      "tool": "add_task"
-    },
     {
       "new_date": "2027-01-01",
       "new_time": "19:45",
@@ -115,14 +99,6 @@
       "tool": "add_task"
     }
   ],
-  "nhắc trước 30p là tính từ giờ bắt đầu hay giờ kết thúc ca học v": [
-    {
-      "missing": "target",
-      "targets": [],
-      "tool": "remind_before",
-      "value": "30m"
-    }
-  ],
   "thầy hoá nhắn t3 tuần sau học online": [],
   "à ờ cái môn xác suất á, thứ tư này chuyển lên tám giờ sáng giùm mình": [
     {
@@ -135,13 +111,6 @@
     }
   ],
   "chiều nay được nghỉ rồi yeah": [],
-  "buổi này nghỉ": [
-    {
-      "missing": "target",
-      "targets": [],
-      "tool": "cancel_lesson"
-    }
-  ],
   "xong lab 6 rồi nè": [
     {
       "missing": "target",
@@ -198,26 +167,6 @@
       "targets": [],
       "title": "ôn chương tích phân",
       "tool": "add_task"
-    }
-  ],
-  "gt2 có dời qua 3h không": [
-    {
-      "new_time": "15:00",
-      "scope": "once",
-      "targets": [
-        "L:gt2:2026-12-31"
-      ],
-      "tool": "move_lesson"
-    }
-  ],
-  "thứ bảy off hết hả": [
-    {
-      "targets": [
-        "L:ktct:2027-01-02",
-        "L:td2:2027-01-02"
-      ],
-      "tool": "cancel_lesson",
-      "value": "all"
     }
   ]
 }

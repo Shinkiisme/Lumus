@@ -7,6 +7,8 @@
 - Lumus xếp hạng theo kết quả cuối của cả câu. Nếu điểm đầu từ 0,8 trở lên thì đưa ra một cách. Nếu thấp hơn, Lumus có thể thêm tối đa hai cách khác nhau có điểm từ 0,05. Điểm này dùng để quyết định khi nào cần hỏi lại.
 - Trên desktop, bấm trực tiếp một lựa chọn có thể lưu ngay nếu nội dung hiển thị đầy đủ cho một mục, không có cảnh báo và không còn bước sau. Gõ số hoặc chọn trên Android thì vẫn cần xác nhận. Mỗi lần lưu có thể hoàn tác.
 - Khi lưu, lõi kiểm tra lại các mục liên quan sau khi lấy khoá ghi. Với buổi học, Lumus so cả thời khoá biểu, điều chỉnh và thông tin kết thúc môn. Điều này bảo vệ cả trường hợp chuyển từ một buổi sang cả chuỗi trong lúc sửa thẻ. Nếu môn khác vừa đổi, đôi khi người dùng cũng phải tạo lại đề xuất.
+- Sau khi mô hình đọc, `e5/settle.rs` đối chiếu lại với câu và màn hình. "Buổi này", "bài này" là mục đang mở (chỉ trên desktop, vì Android chưa gửi mục đang mở). Khi người dùng tự sửa lời, chỉ phần nói sau cùng được giữ. Câu chỉ hỏi về một thay đổi thì không tạo thẻ, còn "dời giúp mình được không?" là lời nhờ.
+- "Thôi" chỉ bỏ thẻ đang hiện. Các yêu cầu còn lại trong câu vẫn được hỏi tiếp. "Thôi bỏ hết" bỏ tất cả.
 - Câu dài hơn 300 ký tự phải tách nhỏ. Một số yêu cầu gồm cả tra cứu và chỉnh lịch cần nhập riêng. Mốc nhắc chung chỉ nhận số giờ tròn từ 1 đến 168.
 
 ## Cách đo độ đúng
@@ -29,10 +31,23 @@ Khi mô phỏng xác nhận, 159/620 câu (25,6%) cần làm rõ hoặc chọn c
 
 Lịch mẫu thiếu một số trường của ứng dụng. Mỗi buổi được dựng thành một lớp một ngày riêng, nên không suy ra chuỗi lặp. Hạn thiếu giờ được gán 23h59. Bài của môn học đã xong được coi là đã nộp trên hệ thống trường, nên không thể bỏ trạng thái này bằng cách gỡ dấu hoàn thành cục bộ. Những giả định này có thể làm lệch kết quả. Vì vậy chỉ có thể so sánh gần đúng giữa phép đo thẻ và mô phỏng xác nhận.
 
+### Câu ngắn hằng ngày
+
+Bước đối chiếu với câu và màn hình được thêm sau các phép đo trên. Hai bộ câu mới do một công cụ độc lập viết, mỗi bộ được chấm lần đầu khi mã đã chốt. Bản cũ là `3f976b9`.
+
+| Loại câu | Bộ một, cũ | Bộ một, mới | Bộ hai, cũ | Bộ hai, mới |
+| --- | ---: | ---: | ---: | ---: |
+| Lệnh | 29/80 | 48/80 | 58/110 | 81/110 |
+| Trong đó, về mục đang mở | 16/46 | 35/46 | 25/46 | 37/46 |
+| Tự sửa lời trong câu | 12/40 | 22/40 | 19/45 | 25/45 |
+| Câu hỏi, không tạo thẻ | 35/40 | 39/40 | 37/45 | 41/45 |
+
+Sau bộ một, mã được sửa thêm về lời nhờ lịch sự và cách tự sửa rồi mới chấm bộ hai. Sau bộ hai còn một lượt sửa nhỏ, chưa có bộ câu mới để đo. Hai bộ này cố ý chọn các kiểu câu khó cho bộ đọc nên không đại diện cho mọi câu của sinh viên. Trên 620 câu dài, mã cuối đúng 433 câu ở bước tạo thẻ (trước là 435) và 395 câu khi mô phỏng xác nhận (trước là 397).
+
 ### Đối chiếu khi phát triển
 
 - Trên 200 câu phát triển, kết quả đứng đầu của Rust và bản tham chiếu Python trùng 200 lần. Danh sách ba cách theo thứ tự trùng 192 lần. Trên sáu câu đối chiếu chi tiết, điểm 192 phương án của hai mô hình khớp trong sai số 0,001.
-- Trong 139 đầu ra lưu từ bộ đọc nhỏ, 109 đầu ra trùng, 30 đầu ra khác được lưu riêng trong [reader-differences.json](../apps/desktop/src/command/fixtures/reader-differences.json). Bộ kiểm thử giữ cả 139 câu gốc và kiểm tra từng sai khác. Các đầu ra cũ là mốc so sánh hành vi, không đủ để kết luận 30 thay đổi đều đúng hoặc đều sai.
+- Trong 139 đầu ra lưu từ bộ đọc nhỏ, 115 đầu ra trùng, 24 đầu ra khác được lưu riêng trong [reader-differences.json](../apps/desktop/src/command/fixtures/reader-differences.json). Bộ kiểm thử giữ cả 139 câu gốc và kiểm tra từng sai khác. Các đầu ra cũ là mốc so sánh hành vi, không đủ để kết luận 24 thay đổi đều đúng hoặc đều sai.
 
 ### Cách chạy lại
 

@@ -726,3 +726,31 @@ fn recurring_confirmation_preserves_later_changes() {
 
 #[path = "compare_book.rs"]
 mod comparison;
+
+#[test]
+fn refusing_one_request_keeps_the_others() {
+    let mut b = book();
+    let (work, own) = (id(&b, Kind::Deadline), id(&b, Kind::Task));
+    let three = || {
+        Reply::Cards(vec![
+            vec![card(Act::MarkDone, &own)],
+            vec![card(Act::Delete, &own)],
+            vec![card(Act::MarkDone, &work)],
+        ])
+    };
+    let mut talk = Talk::default();
+    assert!(matches!(talk.hear(three(), &b), Answer::Look(_)) && talk.more());
+    assert!(matches!(talk.say("thôi", &b, None), Answer::Look(v) if v.done.contains("xoá")));
+    talk.close();
+    let Answer::Look(last) = talk.show(&b) else {
+        panic!("the last request is gone")
+    };
+    assert!(last.about == "Bài tập 3" && !talk.more());
+    b.apply(&last.edits).unwrap();
+    assert_eq!(talk.hear(Reply::Dismiss, &b), Answer::Closed);
+
+    let mut talk = Talk::default();
+    talk.hear(three(), &b);
+    assert_eq!(talk.say("thôi bỏ hết đi", &b, None), Answer::Closed);
+    assert_eq!(talk.show(&b), Answer::Closed);
+}

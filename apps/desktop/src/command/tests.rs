@@ -1460,3 +1460,149 @@ fn compare_e5() {
         );
     }
 }
+
+fn first(text: &str, w: &World) -> Vec<Value> {
+    cards(understand(text, w))
+        .iter()
+        .map(|c| value(&c[0]))
+        .collect()
+}
+
+#[test]
+fn this_one_is_what_is_on_screen() {
+    let mut things = vec![
+        lesson("l:a|1", "Giải tích số", "2026-12-31"),
+        lesson("l:a|2", "Giải tích số", "2027-01-07"),
+        lesson("l:b|1", "Mạng máy tính", "2027-01-04"),
+    ];
+    let work = |id: &str, name: &str| Thing {
+        kind: Kind::Deadline,
+        name: name.into(),
+        ..lesson(id, "Mạng máy tính", "2027-01-05")
+    };
+    things.push(work("d:1", "Báo cáo Wireshark"));
+    things.push(work("d:2", "Lab 5"));
+    let mut w = world(&things);
+    w.now = "2026-12-31T07:00:00".parse().unwrap();
+    w.open = Some("l:a|2");
+    for (text, tool) in [
+        ("huỷ buổi này", "cancel_lesson"),
+        ("huy buoi nay", "cancel_lesson"),
+        ("cho buổi này nghỉ", "cancel_lesson"),
+        ("xoá buổi này đi", "cancel_lesson"),
+        ("đổi buổi này sang phòng E301", "move_lesson"),
+        ("doi buoi nay sang phong e301", "move_lesson"),
+        ("doi buoi nay sang 9h", "move_lesson"),
+    ] {
+        let got = first(text, &w);
+        assert!(
+            got.len() == 1 && got[0]["tool"] == tool && got[0]["targets"] == json!(["l:a|2"]),
+            "{text}: {got:?}"
+        );
+    }
+    // Naming something else is about that, whatever is open.
+    let got = first("huỷ buổi mạng máy tính", &w);
+    assert_eq!(got[0]["targets"], json!(["l:b|1"]));
+    // "Bài này" is not a lesson.
+    let got = first("đánh dấu xong bài này", &w);
+    assert!(
+        got.iter().all(|c| c["targets"] != json!(["l:a|2"])),
+        "{got:?}"
+    );
+    w.open = Some("d:2");
+    for (text, tool) in [
+        ("cái này hoàn thành rồi", "mark_done"),
+        ("bỏ dấu xong của bài này", "mark_done"),
+        ("bo dau hoan thanh cua bai nay", "mark_done"),
+        ("mở chỗ nộp cái này", "open_submit"),
+    ] {
+        let got = first(text, &w);
+        assert!(
+            got.len() == 1 && got[0]["tool"] == tool && got[0]["targets"] == json!(["d:2"]),
+            "{text}: {got:?}"
+        );
+    }
+}
+
+#[test]
+fn only_what_is_said_last_counts() {
+    let things = [
+        lesson("l:a", "Giải tích số", "2027-01-04"),
+        lesson("l:b", "Mạng máy tính", "2027-01-05"),
+    ];
+    let w = world(&things);
+    for text in [
+        "huỷ buổi giải tích số, à nhầm, huỷ buổi mạng máy tính",
+        "huy lop giai tich so, nham, mang may tinh",
+    ] {
+        let got = first(text, &w);
+        assert!(
+            got.len() == 1 && got[0]["targets"] == json!(["l:b"]),
+            "{text}: {got:?}"
+        );
+    }
+    let got = first("nhắc trước buổi mạng máy tính 1 tiếng, à thôi 2 tiếng", &w);
+    assert!(got.len() == 1 && got[0]["value"] == "2h", "{got:?}");
+    let got = first(
+        "dời lớp mạng máy tính lên 13h, mình nhớ sai rồi, 14h mới đúng",
+        &w,
+    );
+    assert!(got.len() == 1 && got[0]["new_time"] == "14:00", "{got:?}");
+    // Two requests stay two.
+    assert_eq!(
+        first("huỷ buổi giải tích số và buổi mạng máy tính", &w).len(),
+        2
+    );
+}
+
+#[test]
+fn a_polite_question_is_a_request() {
+    let things = [lesson("l:b", "Mạng máy tính", "2027-01-05")];
+    let w = world(&things);
+    for text in [
+        "dời lớp mạng máy tính qua 14h giúp mình được không?",
+        "bạn dời lớp mạng máy tính sang 14h được chứ?",
+        "doi lop mang may tinh qua 14h dc k",
+    ] {
+        let got = first(text, &w);
+        assert!(
+            got.len() == 1 && got[0]["new_time"] == "14:00",
+            "{text}: {got:?}"
+        );
+    }
+    // There is no card before an undo.
+    for text in [
+        "hoàn tác được không?",
+        "lớp mạng máy tính dời qua 14h rồi hả?",
+    ] {
+        assert_eq!(understand(text, &w), Reply::Nothing, "{text}");
+    }
+}
+
+#[test]
+fn asking_about_a_change_is_not_asking_for_it() {
+    use super::e5::only_asks;
+    for text in [
+        "lớp mạng có dời sang E405 không nhỉ",
+        "lop dai so tuan sau co doi sang thu 5 khong",
+        "thứ bảy off hết hả",
+        "nếu mình nghỉ buổi hôm nay thì còn được nghỉ mấy buổi nữa",
+        "cho mình hỏi lớp mạng đổi phòng nào vậy",
+        "bài này qua hạn rồi thì còn mở trang nộp được không?",
+        "lich thi mang doi qua chieu roi ha",
+    ] {
+        assert!(only_asks(text), "{text}");
+    }
+    for text in [
+        "dời lớp mạng qua 3h được không",
+        "có thể huỷ giúp mình buổi mai không",
+        "doi lop mang qua 3h dc k",
+        "dời Toán qua 3h, có trùng lịch không",
+        "nhắc mình hỏi thầy có nghỉ không",
+        "cô dời lớp mạng qua thứ năm",
+        "đổi buổi mạng qua phòng nào cũng được, E301 đi",
+        "nếu mai nghỉ thì nhắc mình trước 1 tiếng nhé",
+    ] {
+        assert!(!only_asks(text), "{text}");
+    }
+}
