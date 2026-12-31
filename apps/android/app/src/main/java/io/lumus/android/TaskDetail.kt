@@ -105,20 +105,26 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
                             style = MaterialTheme.typography.headlineSmall, maxLines = 4, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    val (due, stands) = dueLine(d, now)
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(due) }
-                            append(", $stands")
-                        },
-                        Modifier.padding(top = 16.dp), style = lumusStyle(17f, 1.45f, -0.018f),
-                    )
+                    Column {
+                        val (due, stands) = dueLine(d, now)
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                                    if (d.real != null) append("Mốc của bạn: ")
+                                    append(due)
+                                }
+                                append(", $stands")
+                            },
+                            Modifier.padding(top = 16.dp), style = lumusStyle(17f, 1.45f, -0.018f),
+                        )
+                        // Inside the block: under the buttons the real deadline was easy to miss.
+                        d.real?.let { Text("Hạn thật: ${clockText(it)} ${shortDate(dayOf(it))}", style = lumusStyle(15.5f, 1.45f, -0.01f)) }
+                    }
                 }
             }
             val notes = listOfNotNull(
                 statusLine(d, LocalClassroom.current).takeIf { d.status != DeadlineStatus.OPEN || d.site == CLASSROOM || d.quiz },
                 nightNote(d.due),
-                d.real?.let { "Hạn thật ${clockText(it)} ${shortDate(dayOf(it))}" },
             )
             for (note in notes) Text(note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = lumus.ink2)
             val description = remember(d, sampleLab) {

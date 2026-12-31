@@ -56,8 +56,9 @@ internal fun movedEnd(start: String, end: String, to: String): String {
 
 private val reminders = listOf(null, 30u, 60u, 180u, 1440u)
 
-internal fun reminderLabel(minutes: UInt?): String {
-    val m = minutes?.toInt() ?: return "Không nhắc"
+// Only a lesson is silent without one: the rest keep the usual reminders from Cài đặt.
+internal fun reminderLabel(minutes: UInt?, lesson: Boolean): String {
+    val m = minutes?.toInt() ?: return if (lesson) "Không nhắc" else "Không"
     return when {
         m % 1440 == 0 -> "${m / 1440} ngày"
         m % 60 == 0 -> "${m / 60} giờ"
@@ -199,7 +200,7 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                     { if (!off) form = form.copy(lasting = it == 1) }, dim,
                 )
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Nhắc tôi trước", Modifier.weight(1f))
+                    Text(if (form.kind == EditKind.LESSON) "Nhắc tôi trước" else "Nhắc thêm trước", Modifier.weight(1f))
                     var open by remember { mutableStateOf(false) }
                     Box {
                         Row(
@@ -207,13 +208,13 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                                 .heightIn(min = 48.dp).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(reminderLabel(form.before), style = MaterialTheme.typography.labelLarge)
+                            Text(reminderLabel(form.before, form.kind == EditKind.LESSON), style = MaterialTheme.typography.labelLarge)
                             Spacer(Modifier.width(6.dp))
                             Icon(icon("down"), null, Modifier.size(16.dp))
                         }
                         DropdownMenu(open, { open = false }, containerColor = MaterialTheme.colorScheme.surface) {
                             for (minutes in (reminders + start.before).distinct()) DropdownMenuItem(
-                                { Text(reminderLabel(minutes)) },
+                                { Text(reminderLabel(minutes, form.kind == EditKind.LESSON)) },
                                 { form = form.copy(before = minutes); open = false },
                             )
                         }

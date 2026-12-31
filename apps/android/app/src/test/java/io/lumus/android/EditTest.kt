@@ -30,11 +30,12 @@ class EditTest {
     }
 
     @Test fun remindersReadInTheLargestUnit() {
-        assertEquals("Không nhắc", reminderLabel(null))
-        assertEquals("30 phút", reminderLabel(30u))
-        assertEquals("3 giờ", reminderLabel(180u))
-        assertEquals("1 giờ 30 phút", reminderLabel(90u))
-        assertEquals("1 ngày", reminderLabel(1440u))
+        assertEquals("Không nhắc", reminderLabel(null, lesson = true))
+        assertEquals("Không", reminderLabel(null, lesson = false))
+        assertEquals("30 phút", reminderLabel(30u, lesson = true))
+        assertEquals("3 giờ", reminderLabel(180u, lesson = true))
+        assertEquals("1 giờ 30 phút", reminderLabel(90u, lesson = true))
+        assertEquals("1 ngày", reminderLabel(1440u, lesson = true))
     }
 
     @Test fun aMarkedDeadlineNamesBothTimes() {
