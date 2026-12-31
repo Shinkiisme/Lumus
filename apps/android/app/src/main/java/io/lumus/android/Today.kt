@@ -653,6 +653,7 @@ private fun LessonSheet(
                         Modifier.fillMaxWidth(), kind = Kind.Tint,
                     )
                 }
+                LButton("Nhắn Lumus về buổi này", { dismiss(); model.go(Screen.Assistant(ask = true, about = aboutOf(l))) }, Modifier.fillMaxWidth(), kind = Kind.Quiet)
                 LButton("Xem trong Lịch", { dismiss(); model.openWeek(date) }, Modifier.fillMaxWidth(), kind = Kind.Quiet)
             }
         }

@@ -1493,6 +1493,9 @@ fn this_one_is_what_is_on_screen() {
         ("đổi buổi này sang phòng E301", "move_lesson"),
         ("doi buoi nay sang phong e301", "move_lesson"),
         ("doi buoi nay sang 9h", "move_lesson"),
+        // The two the Android chat offers for a lesson.
+        ("Cho buổi này nghỉ", "cancel_lesson"),
+        ("Dời buổi này sang thứ sáu", "move_lesson"),
     ] {
         let got = first(text, &w);
         assert!(
@@ -1509,12 +1512,32 @@ fn this_one_is_what_is_on_screen() {
         got.iter().all(|c| c["targets"] != json!(["l:a|2"])),
         "{got:?}"
     );
+    let exam = [
+        Thing {
+            kind: Kind::Exam,
+            ..lesson("x:1", "Giải tích số", "2027-01-12")
+        },
+        Thing {
+            kind: Kind::Exam,
+            ..lesson("x:2", "Mạng máy tính", "2027-01-14")
+        },
+    ];
+    let mut e = world(&exam);
+    e.open = Some("x:2");
+    let got = first("Nhắc mình trước ca thi này 2 giờ", &e);
+    assert!(
+        got.len() == 1 && got[0]["tool"] == "remind_before" && got[0]["targets"] == json!(["x:2"]),
+        "{got:?}"
+    );
     w.open = Some("d:2");
     for (text, tool) in [
         ("cái này hoàn thành rồi", "mark_done"),
         ("bỏ dấu xong của bài này", "mark_done"),
         ("bo dau hoan thanh cua bai nay", "mark_done"),
         ("mở chỗ nộp cái này", "open_submit"),
+        // The two the Android chat offers for a deadline.
+        ("Nhắc mình trước bài này 3 giờ", "remind_before"),
+        ("Đánh dấu xong bài này", "mark_done"),
     ] {
         let got = first(text, &w);
         assert!(

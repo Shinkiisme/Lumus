@@ -25,7 +25,9 @@ import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.Deadlines
 import uniffi.lumus_core.EditKind
+import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.LessonDay
+import uniffi.lumus_core.LessonInfo
 
 internal const val SAMPLE_NOTE = "Đang xem dữ liệu mẫu, thao tác này không có tác dụng."
 internal const val DISMISSED = "Thôi, mình không đổi gì."
@@ -52,6 +54,23 @@ internal fun Deadlines.retimed(fresh: Deadlines?): Deadlines {
     return copy(items = items.map { d -> times[d.completionKey()]?.let { d.copy(due = it.due, real = it.real) } ?: d }
         .sortedBy { it.due })
 }
+
+/** One thing of the calendar, named as in the core. */
+data class About(val id: String, val name: String, val examples: List<String>)
+
+internal fun aboutOf(l: LessonInfo) = About(l.id, "buổi ${shortCourseName(l.name)}, ${day(dayOf(l.start))}",
+    listOf("Cho buổi này nghỉ", "Dời buổi này sang thứ sáu"))
+
+internal fun aboutOf(e: ExamRow) = About("x:${e.key}", listOfNotNull("ca thi ${shortCourseName(e.name)}", e.at?.let { day(dayOf(it)) }).joinToString(", "),
+    listOf("Nhắc mình trước ca thi này 2 giờ"))
+
+internal fun aboutOf(d: Deadline) = About(d.completionKey(), d.title,
+    listOf("Nhắc mình trước bài này 3 giờ", "Đánh dấu xong bài này"))
+
+/** The same thing where it stands now, after a card moved it. */
+internal fun About.current(ui: UiState): About =
+    ui.lessonsAhead.firstNotNullOfOrNull { day -> day.lessons.find { it.id == id } }?.let(::aboutOf)
+        ?: ui.exams?.rows?.find { "x:${it.key}" == id }?.let(::aboutOf) ?: this
 
 /** Two requests made from the student's own calendar, for the empty chat. */
 internal fun commandExamples(days: List<LessonDay>, deadlines: List<Deadline>, done: Set<String>, now: Long): List<String> = listOfNotNull(

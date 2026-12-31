@@ -68,6 +68,7 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
         Row(Modifier.page().padding(horizontal = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             HeaderAction("left", "Quay lại", size = 24.dp) { model.goBack() }
             Spacer(Modifier.weight(1f).height(46.dp).domGap())
+            HeaderAction("assistant", "Hỏi Lumus về bài này") { model.go(Screen.Assistant(ask = true, about = aboutOf(d))) }
             HeaderAction("clock", "Cài đặt nhắc hạn") { model.go(Screen.Alerts) }
         }
         // On a low screen the buttons scroll with the text instead of holding half of it.

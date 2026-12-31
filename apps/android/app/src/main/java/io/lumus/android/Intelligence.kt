@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -675,7 +676,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
         if (question == null) return@LaunchedEffect
         val previous = chat.previous(reselectChat(question))
         val pending = chat.turns.lastOrNull { !it.command }?.pending.orEmpty()
-        model.converse(chat, question) {
+        model.converse(chat, question, screen.about) {
             runCatching { answerRows(question, ui, LocalDate.now(), previous, pending) }
                 .getOrElse { ChatTurn(question, "Chưa đọc được dữ liệu. Hãy thử lại.", emptyList()) }
         }
@@ -718,12 +719,12 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
                 Spacer(Modifier.height(12.dp))
                 // A short phone has room for the student's own requests and two questions, not all of it.
                 val short = LocalConfiguration.current.screenHeightDp < 700
-                if (!ui.sample && !short) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
-                val own = if (ui.sample) emptyList() else
+                if (!ui.sample && !short && screen.about == null) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
+                val own = if (ui.sample) emptyList() else screen.about?.examples ?:
                     commandExamples(ui.lessonsAhead, allDeadlines(ui, now()), ui.completed, now())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val asks = listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?", "Tìm mọi nơi học bổng")
-                    for (example in own + asks.take(if (short) 2 else asks.size)) {
+                    for (example in own + asks.take(if (screen.about != null && !ui.sample) 0 else if (short) 2 else asks.size)) {
                         LButton(example, { type(example) }, kind = Kind.Tint)
                     }
                 }
@@ -741,6 +742,10 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             chat.turns.lastOrNull()?.kind in listOf("open", "draft", "submitted", "group", "requirements",
                 "status", "content", "countdown") }?.let {
             Muted("Courses, ${dueText(it)}", Modifier.padding(horizontal = Edge), small = true)
+        }
+        screen.about?.current(ui)?.let {
+            Text("Đang mở: ${it.name}", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyMedium,
+                color = lumus.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         ChatBar(
             draft, { voice?.cancel(); draft = it },

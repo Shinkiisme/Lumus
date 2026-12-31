@@ -7,7 +7,7 @@
 - Lumus xếp hạng theo kết quả cuối của cả câu. Nếu điểm đầu từ 0,8 trở lên thì đưa ra một cách. Nếu thấp hơn, Lumus có thể thêm tối đa hai cách khác nhau có điểm từ 0,05. Điểm này dùng để quyết định khi nào cần hỏi lại.
 - Trên desktop, bấm trực tiếp một lựa chọn có thể lưu ngay nếu nội dung hiển thị đầy đủ cho một mục, không có cảnh báo và không còn bước sau. Gõ số hoặc chọn trên Android thì vẫn cần xác nhận. Mỗi lần lưu có thể hoàn tác.
 - Khi lưu, lõi kiểm tra lại các mục liên quan sau khi lấy khoá ghi. Với buổi học, Lumus so cả thời khoá biểu, điều chỉnh và thông tin kết thúc môn. Điều này bảo vệ cả trường hợp chuyển từ một buổi sang cả chuỗi trong lúc sửa thẻ. Nếu môn khác vừa đổi, đôi khi người dùng cũng phải tạo lại đề xuất.
-- Sau khi mô hình đọc, `e5/settle.rs` đối chiếu lại với câu và màn hình. "Buổi này", "bài này" là mục đang mở (chỉ trên desktop, vì Android chưa gửi mục đang mở). Khi người dùng tự sửa lời, chỉ phần nói sau cùng được giữ. Câu chỉ hỏi về một thay đổi thì không tạo thẻ, còn "dời giúp mình được không?" là lời nhờ.
+- Sau khi mô hình đọc, `e5/settle.rs` đối chiếu lại với câu và màn hình. "Buổi này", "bài này" là mục đang mở. Trên Android, đó là buổi học, ca thi hoặc bài nộp mà người dùng bấm vào Hỏi Lumus từ trang chi tiết; khung chat ghi "Đang mở: …" và theo mục đó khi nó được dời. Khi người dùng tự sửa lời, chỉ phần nói sau cùng được giữ. Câu chỉ hỏi về một thay đổi thì không tạo thẻ, còn "dời giúp mình được không?" là lời nhờ.
 - "Thôi" chỉ bỏ thẻ đang hiện. Các yêu cầu còn lại trong câu vẫn được hỏi tiếp. "Thôi bỏ hết" bỏ tất cả.
 - Câu dài hơn 300 ký tự phải tách nhỏ. Một số yêu cầu gồm cả tra cứu và chỉnh lịch cần nhập riêng. Mốc nhắc chung chỉ nhận số giờ tròn từ 1 đến 168.
 

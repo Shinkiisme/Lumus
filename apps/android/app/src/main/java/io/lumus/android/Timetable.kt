@@ -138,7 +138,7 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     detail?.let { event ->
         // A class tapped in the month's day list has nowhere further to go.
         val action = if (event.exam != null) "Đổi ca thi" else if (ui.month) null else "Xem lịch ngày"
-        BlockSheet(event, { detail = null }, action, { model.openEdit(it) }) {
+        BlockSheet(event, { detail = null }, action, { model.openEdit(it) }, { model.go(Screen.Assistant(ask = true, about = it)) }) {
             detail = null
             val targetDay = dayOf(event.at)
             model.showCalendar(targetDay)
@@ -353,7 +353,7 @@ private fun DaySheet(
 
 /** Everything known about one block of the grid. */
 @Composable
-private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?, edit: (String) -> Unit, open: () -> Unit) {
+private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?, edit: (String) -> Unit, ask: (About) -> Unit, open: () -> Unit) {
     val lesson = event.lesson
     val exam = event.exam
     val title = lesson?.name ?: exam?.name ?: return
@@ -378,6 +378,10 @@ private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?
                     if (lesson.details.isNotBlank() && !lesson.mine) Muted(scheduleText(lesson.details, true))
                 }
                 LButton("Sửa", { dismiss(); edit(lesson?.id ?: "x:${exam?.key}") }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                (lesson?.let(::aboutOf) ?: exam?.let(::aboutOf))?.let { about ->
+                    LButton(if (lesson != null) "Nhắn Lumus về buổi này" else "Nhắn Lumus về ca thi này", { dismiss(); ask(about) },
+                        Modifier.fillMaxWidth(), kind = Kind.Quiet)
+                }
                 if (action != null) LButton(action, open, Modifier.fillMaxWidth(), kind = Kind.Quiet)
             }
         }

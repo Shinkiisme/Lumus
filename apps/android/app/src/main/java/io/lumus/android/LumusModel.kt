@@ -131,7 +131,8 @@ import uniffi.lumus_core.statuses
 import uniffi.lumus_core.studies
 
 sealed interface Screen {
-    class Assistant(val ask: Boolean = false, initial: String = "", image: Uri? = null) : Screen {
+    /** [about] is what Hỏi Lumus was opened from, for "buổi này" and "bài này". */
+    class Assistant(val ask: Boolean = false, initial: String = "", image: Uri? = null, val about: About? = null) : Screen {
         val input = androidx.compose.runtime.mutableStateOf(initial)
         internal val chat = LumusChat()
         val posted = androidx.compose.runtime.mutableStateOf("")
@@ -1630,7 +1631,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     // Asking Lumus to do something
 
-    internal fun converse(chat: LumusChat, question: String, answer: () -> ChatTurn) {
+    internal fun converse(chat: LumusChat, question: String, about: About?, answer: () -> ChatTurn) {
         // The screen may start this late, when the sentence already has its answer.
         if (chat.busy || chat.sending != question) return
         val session = sessionGen
@@ -1647,7 +1648,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 val heard = io {
                     // Nothing on screen waits, so nothing in the core should either; what was agreed to stays.
                     if (idle) commandIdle()
-                    commandSay(question, "")
+                    commandSay(question, about?.id.orEmpty())
                 }
                 if (!current()) return@launch
                 if (heard is CommandAnswer.Question) {
@@ -1792,7 +1793,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         state.update { it.copy(shortcut = null) }
         if (state.value.studies?.ready != true) return
         closeEdit()
-        val screen = state.value.screen.let { if (it is Screen.Assistant && it.ask) it else Screen.Assistant(ask = true) }
+        val screen = state.value.screen.let { if (it is Screen.Assistant && it.ask) it else Screen.Assistant(ask = true, about = (it as? Screen.Detail)?.item?.let(::aboutOf)) }
         screen.listen.value = action == MainActivity.ACTION_SAY
         go(screen)
     }

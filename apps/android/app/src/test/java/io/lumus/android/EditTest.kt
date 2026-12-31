@@ -9,6 +9,7 @@ import uniffi.lumus_core.CommandCard
 import uniffi.lumus_core.Deadline
 import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.Deadlines
+import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.LessonDay
 import uniffi.lumus_core.LessonInfo
 
@@ -68,6 +69,19 @@ class EditTest {
             listOf(deadline(1, 500, DeadlineStatus.SUBMITTED), deadline(2, 600), deadline(3, 700)), emptySet(), 100)
         assertEquals(listOf("Dời Quang học sang thứ sáu", "Nhắc mình trước Lab 2 3 giờ"), examples)
         assertTrue(commandExamples(emptyList(), emptyList(), emptySet(), 0).isEmpty())
+    }
+
+    @Test fun theChatNamesWhatItWasOpenedFromAsTheCoreDoes() {
+        val lesson = LessonInfo("B", "Quang học - 24_1", "", "", "", "", "", 200, 300, false, id = "l:B|1")
+        assertEquals("l:B|1", aboutOf(lesson).id)
+        assertEquals("buổi Quang học, ${day(dayOf(200))}", aboutOf(lesson).name)
+        val moved = UiState(lessonsAhead = listOf(LessonDay("", listOf(lesson.copy(start = 900000)))))
+        assertEquals(aboutOf(lesson.copy(start = 900000)), aboutOf(lesson).current(moved))
+        assertEquals(aboutOf(lesson), aboutOf(lesson).current(UiState()))
+        val exam = ExamRow("k", "Quang học", "", null, "", "", false, false, false, false, emptyList(), "", null)
+        assertEquals("x:k", aboutOf(exam).id)
+        assertEquals("ca thi Quang học", aboutOf(exam).name)
+        assertEquals("d:fit:2", aboutOf(deadline(2, 600)).id)
     }
 
     @Test fun talkBackReadsTheCardAsOneSentence() {
