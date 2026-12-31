@@ -78,12 +78,19 @@ private suspend fun record(names: List<String>, listening: () -> Boolean, onPart
 
 private enum class VoicePhase { Idle, Confirm, Downloading, Listening, Finishing, Error, DownloadError, Settings }
 
-internal class VoiceInput(val listening: Boolean, private val stop: () -> Unit, val button: @Composable () -> Unit) {
+internal class VoiceInput(val listening: Boolean, private val stop: () -> Unit, val toggle: () -> Unit) {
     fun cancel() = stop()
+
+    val button: @Composable () -> Unit = {
+        IconButton(onClick = toggle) {
+            if (listening) StopIcon()
+            else Icon(icon("mic"), "Nhập bằng giọng nói", Modifier.size(22.dp), tint = lumus.blue)
+        }
+    }
 }
 
 @Composable
-internal fun rememberVoice(ui: UiState, active: Boolean, onText: (String) -> Unit): VoiceInput? {
+internal fun rememberVoice(ui: UiState, active: Boolean, onDone: (String) -> Unit = {}, onText: (String) -> Unit): VoiceInput? {
     val context = LocalContext.current
     val activity = LocalActivity.current
     if (!active || !remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) }) return null
@@ -126,6 +133,7 @@ internal fun rememberVoice(ui: UiState, active: Boolean, onText: (String) -> Uni
                 }
                 onText(text)
                 phase = VoicePhase.Idle
+                if (text.isNotBlank()) onDone(text)
             } catch (e: Exception) {
                 ensureActive()
                 error = if (e is LumusException) e.message.orEmpty() else MIC_ERROR
@@ -182,12 +190,7 @@ internal fun rememberVoice(ui: UiState, active: Boolean, onText: (String) -> Uni
         )
     }
     val listening = phase == VoicePhase.Listening
-    return VoiceInput(listening, ::cancel) {
-        IconButton(onClick = { if (listening) phase = VoicePhase.Finishing else request() }) {
-            if (listening) StopIcon()
-            else Icon(icon("mic"), "Nhập bằng giọng nói", Modifier.size(22.dp), tint = lumus.blue)
-        }
-    }
+    return VoiceInput(listening, ::cancel) { if (listening) phase = VoicePhase.Finishing else request() }
 }
 
 @Composable

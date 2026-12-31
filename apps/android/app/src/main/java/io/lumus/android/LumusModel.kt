@@ -7,6 +7,8 @@ import uniffi.lumus_core.changeAction
 import uniffi.lumus_core.subjectSetEnded
 import uniffi.lumus_core.schoolPdf
 import uniffi.lumus_core.schoolTimetablePdf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.net.Uri
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.viewModelScope
@@ -98,6 +100,20 @@ import uniffi.lumus_core.notices
 import uniffi.lumus_core.personalDelete
 import uniffi.lumus_core.personalDone
 import uniffi.lumus_core.completedKeys
+import uniffi.lumus_core.CommandAnswer
+import uniffi.lumus_core.CommandPlace
+import uniffi.lumus_core.EditForm
+import uniffi.lumus_core.commandAgree
+import uniffi.lumus_core.commandDismiss
+import uniffi.lumus_core.commandForget
+import uniffi.lumus_core.commandNext
+import uniffi.lumus_core.commandPick
+import uniffi.lumus_core.commandSave
+import uniffi.lumus_core.commandSay
+import uniffi.lumus_core.editForm
+import uniffi.lumus_core.editSave
+import uniffi.lumus_core.editUndo
+import kotlinx.coroutines.async
 import uniffi.lumus_core.setCompleted
 import uniffi.lumus_core.personalSave
 import uniffi.lumus_core.personalTasks
@@ -121,6 +137,8 @@ sealed interface Screen {
         val course = androidx.compose.runtime.mutableStateOf("")
         val imagePending = androidx.compose.runtime.mutableStateOf(image)
         val analyze = androidx.compose.runtime.mutableStateOf(!ask && initial.isNotBlank())
+        // Start listening once this screen is showing, for the "Nói với Lumus" shortcut.
+        val listen = androidx.compose.runtime.mutableStateOf(false)
     }
     class ScanReview(val rows: List<uniffi.lumus_core.InsightRow>, val course: String, val posted: String) : Screen
     data object Setup : Screen
@@ -267,6 +285,9 @@ data class UiState(
     val bootReady: Boolean = false,
     val incoming: Screen.Assistant? = null,
     val submit: SubmitSession? = null,
+    val editing: Editing? = null,
+    // What a launcher shortcut asked for, held until setup is known.
+    val shortcut: String? = null,
 ) {
     val canGoBack: Boolean get() = navDepth > 0
 }
@@ -1537,13 +1558,232 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    // Editing by hand
+
+    /** Counts saved edits: only the latest one in the chat can be taken back. */
+    internal var edits by androidx.compose.runtime.mutableStateOf(0)
+        private set
+
+    fun openEdit(id: String) = viewModelScope.launch {
+        if (blocked()) return@launch
+        val form = io { editForm(id) }
+        if (form == null) say("Mục này không còn trong dữ liệu.")
+        else state.update { it.copy(editing = Editing(form)) }
+    }
+
+    fun closeEdit() = state.update { it.copy(editing = null) }
+
+    /** Saves the open form; returns the core's words when it cannot. */
+    internal suspend fun saveEdit(form: EditForm): String? {
+        val chat = state.value.editing?.chat
+        // The sheet leaves the composition when it closes, so the work lives in the model.
+        return viewModelScope.async {
+            try {
+                if (chat != null) {
+                    val answer = io { commandSave(form) }
+                    closeEdit()
+                    take(chat, answer, null)
+                } else {
+                    val changed = io { editSave(form) }
+                    closeEdit()
+                    if (changed) {
+                        val mine = ++edits
+                        afterEdit()
+                        // A later save owns the only undo there is.
+                        offerUndo(Undo("Đã lưu", { if (mine == edits) undoEdit() }))
+                    }
+                }
+                null
+            } catch (e: LumusException) {
+                e.message ?: "Chưa lưu được."
+            }
+        }.await()
+    }
+
+    internal fun undoEdit(turn: ChatTurn? = null) = viewModelScope.launch {
+        if (blocked()) return@launch
+        try {
+            val undone = io { editUndo() }
+            turn?.line = if (undone) "Đã hoàn tác" else "Chưa có gì để hoàn tác"
+            turn?.saved = null
+            if (undone) {
+                edits++
+                afterEdit()
+            }
+        } catch (e: LumusException) {
+            fail(e)
+        }
+    }
+
+    /** Shows the new times everywhere, aims the next alarm and lets Google Calendar follow. */
+    private suspend fun afterEdit() {
+        val gen = sessionGen
+        loadPersonal()
+        loadLessons()
+        state.value.selectedDay?.let { showCalendar(it, force = true) }
+        val (book, cached) = io { runCatching { exams(false) }.getOrNull() to cachedDeadlines() }
+        if (gen != sessionGen || sampling) return
+        state.update { s -> s.copy(exams = book ?: s.exams, agenda = s.agenda?.retimed(cached)) }
+        syncChanges()
+    }
+
+    // Asking Lumus to do something
+
+    internal fun converse(chat: LumusChat, question: String, answer: () -> ChatTurn) {
+        if (chat.busy) return
+        chat.busy = true
+        viewModelScope.launch {
+            try {
+                if (sampling) {
+                    chat.reply(if (looksLikeCommand(question)) ChatTurn(question, SAMPLE_NOTE, emptyList()) else io { answer() })
+                    return@launch
+                }
+                val idle = chat.open == null
+                val heard = io {
+                    // Nothing on screen waits, so nothing in the core should either.
+                    if (idle) commandForget()
+                    commandSay(question, "")
+                }
+                if (heard is CommandAnswer.Question) chat.reply(io { answer() }) else take(chat, heard, question)
+            } catch (e: LumusException) {
+                chat.reply(ChatTurn(question, e.message ?: "Chưa đọc được dữ liệu. Hãy thử lại.", emptyList()))
+            } finally {
+                chat.busy = false
+            }
+        }
+    }
+
+    private fun cardAction(chat: LumusChat, call: () -> CommandAnswer) {
+        if (chat.busy || blocked()) return
+        chat.busy = true
+        viewModelScope.launch {
+            try {
+                take(chat, io { call() }, null)
+            } catch (e: LumusException) {
+                say(e.message ?: "Chưa làm được. Hãy thử lại.")
+            } finally {
+                chat.busy = false
+            }
+        }
+    }
+
+    internal fun agreeCard(chat: LumusChat) = cardAction(chat) { commandAgree() }
+    internal fun pickCard(chat: LumusChat, choice: Int) = cardAction(chat) { commandPick(choice.toUInt()) }
+
+    internal fun dismissCard(chat: LumusChat) {
+        if (chat.busy) return
+        val turn = chat.open ?: return
+        turn.card = null
+        turn.line = DISMISSED
+        cardAction(chat) { commandDismiss() }
+    }
+
+    internal fun editCard(chat: LumusChat) {
+        val form = chat.open?.card?.form ?: return
+        if (!blocked()) state.update { it.copy(editing = Editing(form, chat)) }
+    }
+
+    internal fun forgetChat(chat: LumusChat) {
+        chat.reset()
+        viewModelScope.launch { io { commandForget() } }
+    }
+
+    /** Draws what the core answered, then asks for the next request of the same sentence. */
+    private suspend fun take(chat: LumusChat, answer: CommandAnswer, sentence: String?) {
+        // A new line under the sentence, for what happens without a card.
+        fun line(text: String) = chat.add(ChatTurn(sentence.orEmpty(), "", emptyList()).also { it.line = text }, sentence)
+        suspend fun next() = take(chat, io { commandNext() }, null)
+        when (answer) {
+            is CommandAnswer.Look -> chat.show(answer.card, sentence)
+            is CommandAnswer.Saved -> {
+                val undo = answer.text == "Đã hoàn tác" || answer.text == "Chưa có gì để hoàn tác"
+                // Taking back an earlier save leaves the open card alone.
+                val turn = if (undo) line(answer.text) else chat.settle(answer.text, sentence)
+                edits++
+                if (!undo) turn.saved = edits
+                afterEdit()
+                next()
+            }
+            CommandAnswer.Closed -> if (chat.open != null) chat.settle(DISMISSED, sentence) else if (sentence != null) line(DISMISSED)
+            CommandAnswer.Question -> Unit
+            is CommandAnswer.Open -> {
+                line("Đã mở ${placeName(answer.place)}.")
+                openPlace(answer.place)
+                next()
+            }
+            is CommandAnswer.Dark -> {
+                app.selectTheme(if (answer.dark) ThemeMode.Dark else ThemeMode.Light)
+                line(if (answer.dark) "Đã chuyển sang nền tối." else "Đã chuyển sang nền sáng.")
+                next()
+            }
+            is CommandAnswer.Submit -> {
+                val item = state.value.agenda?.items?.firstOrNull { it.completionKey() == answer.key }
+                if (item == null) line("Không tìm thấy bài này trong danh sách.")
+                else {
+                    line("Đã mở bài ${item.title}. Bạn tự xem lại và nộp nhé.")
+                    go(Screen.Detail(item))
+                    openSubmit(item)
+                }
+                next()
+            }
+            is CommandAnswer.Files -> {
+                line("Đã mở tài liệu môn ${answer.course}.")
+                val list = state.value.subjects ?: io { runCatching { subjects(false) }.getOrNull() }
+                val subject = list?.subjects?.firstOrNull { !it.ended && subjectKey(it.name) == subjectKey(answer.course) }
+                if (subject != null) openSubject(subject)
+                else {
+                    openTab(Tab.SUBJECTS)
+                    search(answer.course)
+                }
+                next()
+            }
+            is CommandAnswer.News -> {
+                line(if (answer.text.isBlank()) "Đã mở Tin trường." else "Đã tìm “${answer.text}” trong Tin trường.")
+                openTab(Tab.NEWS)
+                if (answer.text.isNotBlank()) search(answer.text)
+                next()
+            }
+        }
+    }
+
+    // A tab opened from the chat keeps the chat behind it, for the back button.
+    private fun openTab(tab: Tab) {
+        go(Screen.Home)
+        selectTab(tab)
+    }
+
+    private fun openPlace(place: CommandPlace) = when (place) {
+        CommandPlace.TODAY -> openTab(Tab.TODAY)
+        CommandPlace.CALENDAR -> openWeek()
+        CommandPlace.DEADLINES -> openTab(Tab.DEADLINES)
+        CommandPlace.EXAMS -> openExams()
+        CommandPlace.NEWS -> openTab(Tab.NEWS)
+        CommandPlace.COURSES -> openTab(Tab.SUBJECTS)
+        CommandPlace.SETTINGS -> go(Screen.Settings)
+    }
+
+    // Launcher shortcuts
+
+    fun shortcut(action: String) = state.update { it.copy(shortcut = action) }
+
+    /** Runs once the app knows whether setup is done; before that it only opens the app. */
+    fun runShortcut() {
+        val action = state.value.shortcut ?: return
+        state.update { it.copy(shortcut = null) }
+        if (state.value.studies?.ready != true) return
+        closeEdit()
+        val screen = state.value.screen.let { if (it is Screen.Assistant && it.ask) it else Screen.Assistant(ask = true) }
+        screen.listen.value = action == MainActivity.ACTION_SAY
+        go(screen)
+    }
+
     // Sample data
 
     val sampling get() = state.value.sample
 
     /** True, with a note, while the sample data is shown: nothing is saved, sent or fetched then. */
     private fun blocked(): Boolean {
-        if (sampling) say("Đang xem dữ liệu mẫu, thao tác này không có tác dụng.")
+        if (sampling) say(SAMPLE_NOTE)
         return sampling
     }
 
@@ -1703,6 +1943,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 reviewSubmit(false)
             }
             "chat" -> go(Screen.Assistant(ask = true).apply { chat.send("Mai học gì?") })
+            "edit-lesson", "edit-exam", "edit-deadline" -> state.update { it.copy(editing = Editing(sampleForm(scene, data))) }
+            "command-card", "command-ask", "command-done" -> go(Screen.Assistant(ask = true).apply { sampleChat(chat, scene) })
             "guide-chat" -> go(GuideScreen.Article(9))
             "guide-google" -> go(GuideScreen.Article(5))
         }

@@ -75,7 +75,8 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
         @Composable fun actions(inset: Modifier) {
             val submit = canSubmit(d.site, d.quiz)
             val link = hasDirectLink(d.page) || sampleLab
-            if (submit || link) Column(
+            val mine = d.site != PERSONAL
+            if (submit || link || mine) Column(
                 inset.padding(top = 8.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -87,6 +88,10 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
                 if (link) Pill(
                     if (d.site == CLASSROOM) "Mở trên Classroom" else "Mở trên Courses",
                     { if (sampleLab) model.notify("Đây là bài mẫu.") else openLink(context, d.page) }, Modifier.fillMaxWidth(), primary = !submit,
+                )
+                if (mine) LButton(
+                    if (d.real == null) "Đặt mốc của bạn" else "Sửa mốc của bạn",
+                    { model.openEdit(d.completionKey()) }, Modifier.fillMaxWidth(), kind = Kind.Muted,
                 )
             }
         }
@@ -113,6 +118,7 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
             val notes = listOfNotNull(
                 statusLine(d, LocalClassroom.current).takeIf { d.status != DeadlineStatus.OPEN || d.site == CLASSROOM || d.quiz },
                 nightNote(d.due),
+                d.real?.let { "Hạn thật ${clockText(it)} ${shortDate(dayOf(it))}" },
             )
             for (note in notes) Text(note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = lumus.ink2)
             val description = remember(d, sampleLab) {

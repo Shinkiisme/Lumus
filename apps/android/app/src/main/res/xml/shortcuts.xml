@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="ask"
+        android:icon="@drawable/ic_shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_ask">
+        <intent
+            android:action="io.lumus.android.ASK"
+            android:targetPackage="io.lumus.android"
+            android:targetClass="io.lumus.android.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="say"
+        android:icon="@drawable/ic_shortcut_say"
+        android:shortcutShortLabel="@string/shortcut_say">
+        <intent
+            android:action="io.lumus.android.SAY"
+            android:targetPackage="io.lumus.android"
+            android:targetClass="io.lumus.android.MainActivity" />
+    </shortcut>
+</shortcuts>

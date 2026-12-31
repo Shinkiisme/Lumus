@@ -370,6 +370,11 @@ private fun ExpandMark(open: Boolean, label: String?) {
     }
 }
 
+@Composable
+private fun EditExam(e: ExamRow, model: LumusModel) {
+    if (e.at != null) LButton("Sửa", { model.openEdit("x:${e.key}") }, kind = Kind.Tint)
+}
+
 /** The ways to settle an exam's time: a listed session, a time of its own, or no exam. */
 @Composable
 fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
@@ -377,6 +382,7 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
         Column(Modifier.padding(vertical = 4.dp)) {
             Muted(e.fixed!!, Modifier.padding(vertical = 8.dp))
             Row(Modifier.padding(vertical = 4.dp)) {
+                EditExam(e, model)
                 LButton("Ẩn ${e.kind.lowercase()}", { model.chooseExam(e.key, "!"); onDone() }, kind = Kind.Quiet)
             }
         }
@@ -404,6 +410,7 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
             }
         }
         FlowRow(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            EditExam(e, model)
             if (!e.separate) LButton("Thi riêng", { model.chooseExam(e.key, "@") }, kind = Kind.Quiet)
             LButton(if (e.mid) "Không thi giữa kỳ" else "Không thi cuối kỳ", { model.chooseExam(e.key, "!"); onDone() }, kind = Kind.Quiet)
             if (e.chosen) LButton(if (e.automatic) "Về ca tự khớp" else "Bỏ lựa chọn", { model.resetExam(e.key); onDone() }, kind = Kind.Quiet)

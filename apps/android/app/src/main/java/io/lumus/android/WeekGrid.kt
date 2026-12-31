@@ -109,7 +109,7 @@ internal fun WeekTimetableGrid(
                 else -> title
             }
             val until = lesson?.let { "đến ${clockText(it.end)}" }.orEmpty()
-            val details = listOfNotNull(until.ifBlank { null }, campus?.takeIf { twoCampuses }, lesson?.note?.ifBlank { null }).joinToString(", ")
+            val details = listOfNotNull(until.ifBlank { null }, campus?.takeIf { twoCampuses }, lesson?.note?.ifBlank { null }, MINE.takeIf { lesson?.mine == true }).joinToString(", ")
             CourseBlock(subjectIndex(palette, title), kind, 16.dp, if (narrow) Hatch(.6f, .66f) else Hatch(.47f, .74f),
                 place, { open(event) }) {
                 // Too short for two lines: the name first, the room after it.

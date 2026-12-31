@@ -135,6 +135,7 @@ internal fun DigitField(
     isError: Boolean = false,
     nested: Boolean = false,
     imeAction: ImeAction = ImeAction.Default,
+    enabled: Boolean = true,
 ) {
     val raw = value.slots()
     var field by remember { mutableStateOf(TextFieldValue(raw, TextRange(raw.length))) }
@@ -153,6 +154,7 @@ internal fun DigitField(
         supportingText = supportingText,
         isError = isError,
         nested = nested,
+        enabled = enabled,
         singleLine = true,
         visualTransformation = remember { dateMask(format) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),

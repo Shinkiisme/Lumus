@@ -41,20 +41,22 @@ data class LumusTokens(
     val onBlue: Color,
     val blues: Color,
     val warn: Color,
+    // Worth a look, but nothing is wrong.
+    val amber: Color,
 )
 
 private val porcelain = LumusTokens(
     dark = false,
     sheet = Color.White, soft = Color(0xFFF1F3F7), nang = Color.White, line = Color(0xFFE8EBF0),
     ink = Color(0xFF121926), ink2 = Color(0xFF5A6372), ink3 = Color(0xFF8C95A3),
-    blue = Color(0xFF164FDA), onBlue = Color.White, blues = Color(0xFFE9EFFF), warn = Color(0xFFB42328),
+    blue = Color(0xFF164FDA), onBlue = Color.White, blues = Color(0xFFE9EFFF), warn = Color(0xFFB42328), amber = Color(0xFF8A5200),
 )
 
 private val midnight = LumusTokens(
     dark = true,
     sheet = Color(0xFF0F1218), soft = Color(0xFF1C212B), nang = Color(0xFF2B3240), line = Color(0xFF262C38),
     ink = Color(0xFFF0F3F8), ink2 = Color(0xFFA7B0BF), ink3 = Color(0xFF7A8392),
-    blue = Color(0xFF9DB8FF), onBlue = Color(0xFF0B1838), blues = Color(0xFF1D2948), warn = Color(0xFFFF9D92),
+    blue = Color(0xFF9DB8FF), onBlue = Color(0xFF0B1838), blues = Color(0xFF1D2948), warn = Color(0xFFFF9D92), amber = Color(0xFFF0C070),
 )
 
 /** The ten course colours, as paper and ink, in palette order. */

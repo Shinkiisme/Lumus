@@ -495,11 +495,14 @@ internal fun roomText(room: String): String = when {
 @Composable
 internal fun LessonEntry(l: LessonInfo, now: Long, twoCampuses: Boolean, lessons: List<LessonInfo>, palette: Map<String, Int>, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val change = when {
-        l.note == "Đổi phòng" -> "Đã đổi phòng"
-        l.note == "Học bù" -> "Học bù"
-        else -> ""
-    }
+    val change = listOfNotNull(
+        when (l.note) {
+            "Đổi phòng" -> "Đã đổi phòng"
+            "Học bù" -> "Học bù"
+            else -> null
+        },
+        MINE.takeIf { l.mine },
+    ).joinToString(", ")
     val extra = l.kind
     val ended = lessonEnded(l, now)
     GutterRow(
@@ -562,7 +565,7 @@ internal fun DueEntry(d: Deadline, ui: UiState, model: LumusModel, now: Long, is
 internal fun ExamEntry(e: ExamRow, time: String, palette: Map<String, Int>, twoCampuses: Boolean, past: Boolean = false, open: () -> Unit) {
     Box(Modifier.padding(horizontal = Edge, vertical = 4.dp)) {
         BlockRow(subjectIndex(palette, e.name), if (past) BlockKind.Finished else BlockKind.Exam, "Thi ${e.name}",
-            listOf(time, examDetails(e, twoCampuses)).filter(String::isNotBlank).joinToString(", "), open)
+            listOf(time, examDetails(e, twoCampuses), if (e.mine) MINE else "").filter(String::isNotBlank).joinToString(", "), open)
     }
 }
 
@@ -633,7 +636,7 @@ private fun LessonSheet(
                 Muted(
                     joinDetails(
                         lessonRoom(l.room),
-                        l.kind.ifEmpty { null }, l.group.ifEmpty { null }, l.note.ifEmpty { null },
+                        l.kind.ifEmpty { null }, l.group.ifEmpty { null }, l.note.ifEmpty { null }, MINE.takeIf { l.mine },
                     ).ifEmpty { l.details },
                 )
                 if (change != null) {
@@ -642,6 +645,7 @@ private fun LessonSheet(
                     if (change.quote.isNotBlank()) Muted(change.quote)
                     ChangeButtons(change, applying, model)
                 }
+                LButton("Sửa", { dismiss(); model.openEdit(l.id) }, Modifier.fillMaxWidth(), kind = Kind.Tint)
                 if (!l.off) {
                     LButton(
                         if (now >= l.end) "Đánh dấu đã kết thúc" else "Đánh dấu đã kết thúc sớm",

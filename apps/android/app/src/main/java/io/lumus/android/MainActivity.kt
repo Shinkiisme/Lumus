@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A recreated activity already handled the notification that started it.
         if (savedInstanceState == null) handle(intent)
-        val launchedFromLink = intent?.getStringExtra(EXTRA_LINK) != null
+        val launchedFromLink = intent?.getStringExtra(EXTRA_LINK) != null || intent?.action in shortcuts
         setContent {
             val app = application as LumusApp
             val dark = app.themeMode.isDark(isSystemInDarkTheme())
@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
             if (input != null) model.receiveShare(input)
             return
         }
+        intent.action?.takeIf { it in shortcuts }?.let { model.shortcut(it) }
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             intent.getStringExtra(EXTRA_CAPTURE)?.let { model.prepareCapture(it) }
         }
@@ -66,5 +67,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LINK = "io.lumus.android.LINK"
         private const val EXTRA_CAPTURE = "capture"
+        // Also written in res/xml/shortcuts.xml.
+        const val ACTION_ASK = "io.lumus.android.ASK"
+        const val ACTION_SAY = "io.lumus.android.SAY"
+        private val shortcuts = listOf(ACTION_ASK, ACTION_SAY)
     }
 }

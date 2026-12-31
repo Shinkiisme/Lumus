@@ -13,7 +13,7 @@ class AheadTest {
     private val today = LocalDate.of(2026, 12, 10)
     private fun at(day: Int, hour: Int = 9) = LocalDateTime.of(2026, 12, day, hour, 0).atZone(zone).toEpochSecond()
     private fun item(id: Long, due: Long, status: DeadlineStatus = DeadlineStatus.OPEN, site: String = "fit") =
-        Deadline(site, id.toULong(), false, false, "Bài $id", "Môn", due, status, "", "", emptyList())
+        Deadline(site, id.toULong(), false, false, "Bài $id", "Môn", due, status, "", "", emptyList(), null)
 
     @Test
     fun manualCompletionKeepsOriginalStatusAndOtherSites() {

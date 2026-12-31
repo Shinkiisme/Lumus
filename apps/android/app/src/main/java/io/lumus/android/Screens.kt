@@ -164,6 +164,7 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
                     onRefresh = { model.refresh(); model.loadExams(false) },
                 ) { AppContent(ui, model) }
                 ui.submit?.let { SubmitSheet(it, model, ui.sample) }
+                ui.editing?.let { EditSheet(it, model) }
             }
             if (ui.portalPhase == PortalPhase.Login || ui.portalPhase == PortalPhase.Reading) {
                 PortalScreen(model, ui.portalPhase == PortalPhase.Reading)
@@ -212,6 +213,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
         if (ui.incoming != null && ui.bootReady && ui.screen == Screen.Home &&
             ui.submit == null && ui.portalPhase == PortalPhase.Idle) model.openIncoming()
     }
+    LaunchedEffect(ui.shortcut, ui.bootReady) { if (ui.bootReady) model.runShortcut() }
     val screen = ui.screen
     if (screen is Screen.Login) {
         LoginScreen(screen.site, screen.request, onBack = { model.goBack() }) { uri ->

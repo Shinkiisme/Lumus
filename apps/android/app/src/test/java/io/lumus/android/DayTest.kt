@@ -22,7 +22,7 @@ class DayTest {
         LocalDateTime.of(2026, 12, day, hour, minute).atZone(zone).toEpochSecond()
 
     private fun item(id: Int, due: Long, status: DeadlineStatus = DeadlineStatus.OPEN, site: String = "hcmus") =
-        Deadline(site, id.toULong(), false, false, "T$id", "C", due, status, "", "", emptyList())
+        Deadline(site, id.toULong(), false, false, "T$id", "C", due, status, "", "", emptyList(), null)
 
     private fun lesson(name: String, start: Long, end: Long, off: Boolean = false, note: String = "") =
         LessonInfo("C", name, "", "", "", "E1", note, start, end, off)
