@@ -134,8 +134,12 @@ impl App {
         Task::none()
     }
     // What `Talk` has after the card on screen is done with.
-    fn next_card(&mut self) -> Task<Msg> {
-        self.insight.talk.close();
+    fn next_card(&mut self, saved: bool) -> Task<Msg> {
+        if saved {
+            self.insight.talk.agreed();
+        } else {
+            self.insight.talk.close();
+        }
         let book = self.book();
         let next = self.insight.talk.show(&book);
         if next == Reply::Closed {
@@ -154,12 +158,12 @@ impl App {
         };
         if view.edits.is_empty() {
             self.put_card(said, State::Line(DROPPED.into()));
-            return self.next_card();
+            return self.next_card(false);
         }
         match self.apply_tracked(&view.edits) {
             Ok(serial) => {
                 self.put_card(said, State::Done(view.done, serial));
-                self.next_card()
+                self.next_card(true)
             }
             Err(e) => {
                 self.put_card(said, State::Open(Box::new(view), Some(e)));
@@ -173,7 +177,7 @@ impl App {
             return Task::none();
         }
         self.put_card(None, State::Line(DROPPED.into()));
-        self.next_card()
+        self.next_card(false)
     }
     pub(super) fn choose_card(&mut self, choice: usize) -> Task<Msg> {
         let book = self.book();
@@ -205,7 +209,7 @@ impl App {
             None => State::Line(DROPPED.into()),
         };
         self.put_card(None, state);
-        self.next_card()
+        self.next_card(serial.is_some())
     }
     pub(super) fn undo_card(&mut self) -> Task<Msg> {
         let serial = self.undo.as_ref().map(|u| u.0);

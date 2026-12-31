@@ -7,6 +7,8 @@ use crate::command::{Place, Reply, World};
 pub(crate) struct Talk {
     // The requests still to look at, the one on screen first, each with its readings.
     open: Vec<Vec<Card>>,
+    // What was agreed to last, so "à 3 giờ cơ" right after it still changes that.
+    last: Option<Card>,
 }
 
 // Things that change nothing on the calendar, so they are done without a card.
@@ -54,14 +56,40 @@ impl Book {
     }
 }
 
+impl Book {
+    // A saved request, as one that can be changed: a task that was added is now one to move.
+    fn saved(&self, mut card: Card) -> Option<Card> {
+        if card.act == Act::AddTask {
+            let name = form::capital(card.text.as_deref()?);
+            let mut tasks = self.things().into_iter();
+            let task = tasks.find(|t| t.kind == Kind::Task && t.name == name)?;
+            card = Card {
+                act: Act::SetDue,
+                targets: vec![task.id],
+                text: None,
+                ..card
+            };
+        }
+        let there = |id: &String| self.form(id).is_some();
+        card.targets.iter().all(there).then_some(card)
+    }
+}
+
 impl Talk {
     // Reads a sentence. `open` is the thing on screen.
     pub(crate) fn say(&mut self, text: &str, book: &Book, open: Option<&str>) -> Answer {
         let card = self.open.first().map(|readings| &readings[0]);
-        let reply = book.world(open, |world| match card {
+        let last = self.last.take().and_then(|card| book.saved(card));
+        let reply = book.world(open, |world| match (card, last) {
             // Also sees when it is a new request, not about the card on screen.
-            Some(card) => crate::command::refine(text, card, world),
-            None => crate::command::understand(text, world),
+            (Some(card), _) => crate::command::refine(text, card, world),
+            (None, Some(last)) if text.split_whitespace().count() < 9 => {
+                match crate::command::refine(text, &last, world) {
+                    Reply::Change(card) => Reply::Cards(vec![vec![card]]),
+                    _ => crate::command::understand(text, world),
+                }
+            }
+            _ => crate::command::understand(text, world),
         });
         self.hear(reply, book)
     }
@@ -110,11 +138,21 @@ impl Talk {
         }
         self.show(book)
     }
-    // Done with the card on screen: agreed to, or dropped.
+    // Done with the card on screen without saving it.
     pub(crate) fn close(&mut self) {
         if !self.open.is_empty() {
             self.open.remove(0);
         }
+    }
+    // Nothing is on screen any more.
+    #[allow(dead_code)] // Used by the Android core.
+    pub(crate) fn idle(&mut self) {
+        self.open.clear();
+    }
+    // The card on screen was saved.
+    pub(crate) fn agreed(&mut self) {
+        self.last = self.open.first().map(|readings| readings[0].clone());
+        self.close();
     }
 }
 

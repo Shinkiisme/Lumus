@@ -160,7 +160,7 @@ impl ChatTurn {
     }
 }
 // A text button's padding is only for its hover shape; its words stay in line with the rest.
-fn flush<'a>(content: impl Into<El<'a>>) -> El<'a> {
+pub(super) fn flush<'a>(content: impl Into<El<'a>>) -> El<'a> {
     container(content).padding(padding::left(-10.)).into()
 }
 // The first question loads the models, which must not hold up the window.

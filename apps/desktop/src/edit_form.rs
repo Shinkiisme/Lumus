@@ -602,7 +602,16 @@ impl Book {
                     .filter(|(i, s)| !s.is_empty() && own.as_ref().is_none_or(|o| o[*i] != **s))
                     .map(|(_, s)| s.as_str())
                     .collect();
-                let words = words.join(", ");
+                let mut words = words.join(", ");
+                // Another lesson of the same course is named by its day, which is no new day.
+                let same = own.as_ref().is_some_and(|o| o[1] == parts[1]);
+                let moved = own.as_ref().is_some_and(|o| o[2] != parts[2]);
+                if same && (other.act == Act::CancelLesson || other.act == Act::MoveLesson && moved)
+                {
+                    let (first, rest) =
+                        words.split_at(words.chars().next().map_or(0, char::len_utf8));
+                    words = format!("Buổi {}{rest}", first.to_lowercase());
+                }
                 if view.choices.len() < 2 && view.choices.iter().all(|c| c.0 != words) {
                     view.choices.push((words, other.clone()))
                 }
@@ -656,7 +665,7 @@ impl Book {
     }
 }
 
-fn capital(name: &str) -> String {
+pub(super) fn capital(name: &str) -> String {
     let mut rest = name.chars();
     let first = rest.next().into_iter().flat_map(char::to_uppercase);
     first.chain(rest.as_str().chars()).collect()

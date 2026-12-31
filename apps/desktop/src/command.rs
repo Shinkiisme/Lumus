@@ -416,6 +416,10 @@ fn one(
     if re!(r"\bnhac (?:\w+ )?truoc\b").is_match(&text) {
         boost("remind_before", 10.);
     }
+    // "À 3 giờ cơ" alone asks for no reminder.
+    if !re!(r"\b(?:nhac|bao|truoc|keu|goi|reo|rung|hen|alarm|remind|chuong)\b").is_match(&text) {
+        boost("remind_before", 0.02);
+    }
     // "Đổi phòng thi Lý" begins with what to do, so it is no question unless it looks like one.
     let (label, p) = model::top(&scores);
     if model::silent(label)
