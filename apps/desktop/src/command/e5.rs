@@ -52,3 +52,6 @@ mod decode;
 mod input;
 #[cfg(test)]
 use input::{source_field, spans};
+
+#[path = "e5/ranking.rs"]
+mod ranking;
