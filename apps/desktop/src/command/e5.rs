@@ -30,17 +30,20 @@ pub(super) enum ReadError {
 type ReadResult<T> = Result<T, ReadError>;
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
 fn with_reader<T>(f: impl FnOnce(&mut Reader) -> ReadResult<T>) -> ReadResult<T> {
-    let mut slot = READER.lock().unwrap_or_else(|broken| {
-        // A panic halfway through a sentence must not end the reader until the app restarts.
-        READER.clear_poison();
-        let mut slot = broken.into_inner();
-        *slot = None;
-        slot
-    });
+    // Reading changes nothing in the reader, so it stays good after a panic. It cannot be
+    // loaded again either: the runtime starts once per process.
+    let mut slot = READER.lock().unwrap_or_else(|broken| broken.into_inner());
     if slot.is_none() {
         *slot = Some(Reader::load()?);
     }
     f(slot.as_mut().ok_or(ReadError::Unavailable)?)
+}
+
+#[test]
+fn a_panic_does_not_end_the_reader() {
+    let broken = std::panic::catch_unwind(|| with_reader(|_| -> ReadResult<()> { panic!("test") }));
+    assert!(broken.is_err());
+    assert_eq!(with_reader(|r| Ok(r.labels.ops.is_empty())), Ok(false));
 }
 
 #[test]
