@@ -1101,6 +1101,8 @@ fn remove_files(
         config.join("autostart/io.lumus.Reminders.desktop"),
         home.join(".local/bin/lumus"),
         home.join(".local/bin/lumus-portal"),
+        home.join(".local/lib/lumus/libonnxruntime.so"),
+        data.join("licenses/lumus/ONNX-NOTICES.txt"),
         home.join(".local/bin/courseflow-portal"),
         data.join("applications/io.lumus.Desktop.desktop"),
         data.join("applications/io.lumus.Login.desktop"),
@@ -1800,6 +1802,8 @@ mod tests {
         let files = [
             home.join(".local/bin/lumus"),
             home.join(".local/bin/lumus-portal"),
+            home.join(".local/lib/lumus/libonnxruntime.so"),
+            data.join("licenses/lumus/ONNX-NOTICES.txt"),
             home.join(".local/bin/courseflow-portal"),
             config.join("systemd/user/timers.target.wants/courseflow-reminders.timer"),
             config.join("systemd/user/timers.target.wants/lumus-reminders.timer"),
@@ -1830,6 +1834,7 @@ mod tests {
         }
         let neighbours = [
             home.join(".local/bin/other"),
+            home.join(".local/bin/libonnxruntime.so"),
             config.join("systemd/user/other.timer"),
             data.join("applications/other.desktop"),
             runtime.join("other.sock"),

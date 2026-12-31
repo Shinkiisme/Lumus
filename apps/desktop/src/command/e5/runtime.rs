@@ -20,6 +20,17 @@ fn runtime_path() -> ReadResult<PathBuf> {
         if cfg!(target_os = "linux") && dir == std::path::Path::new("/app/bin") {
             dir = "/app/lib".into();
         }
+        // The per-user installer owns a private library, never a generic file in PATH.
+        #[cfg(target_os = "linux")]
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
+            && home.is_absolute()
+            // Resolve the directory only. A portable build may be linked here,
+            // and Linux appends " (deleted)" to a running binary after an update.
+            && home.join(".local/bin").canonicalize().as_ref().ok() == Some(&dir)
+            && matches!(exe.file_name().and_then(|s| s.to_str()), Some("lumus" | "lumus (deleted)"))
+        {
+            dir = home.join(".local/lib/lumus");
+        }
         if cfg!(target_os = "macos") && dir.ends_with("Contents/MacOS") {
             dir = dir.with_file_name("Frameworks");
         }

@@ -90,7 +90,7 @@ else
     notices=ONNX-NOTICES.txt
 fi
 install -Dm644 "$notices" "$data/licenses/lumus/ONNX-NOTICES.txt"
-install -Dm755 "$(dirname "$built")/libonnxruntime.so" "$(dirname "$bin")/libonnxruntime.so"
+install -Dm755 "$(dirname "$built")/libonnxruntime.so" "$HOME/.local/lib/lumus/libonnxruntime.so"
 install -Dm755 "$built" "$bin"
 # The Portal window is its own program, so Lumus still starts without WebKitGTK.
 install -Dm755 "$(dirname "$built")/lumus-portal" "$(dirname "$bin")/lumus-portal"
