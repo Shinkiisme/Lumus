@@ -82,6 +82,12 @@ Các số đo dùng MB thập phân cho tệp và MiB cho RAM. Đo trên máy Li
 
 Dung lượng cài Linux gồm chương trình, công cụ Portal, thư viện, thông báo giấy phép, biểu tượng, mục menu và tác vụ nhắc nền. Thư mục giải nén là 133.520.267 byte. Riêng tệp thực thi chính là 96.928.800 byte và thư viện là 34.824.680 byte. Bản dựng cục bộ cần glibc 2.44. Quy trình phát hành Linux trên Ubuntu 22.04 kiểm tra giới hạn glibc 2.35 riêng.
 
+### Kết quả trên các loại bộ xử lý
+
+Trọng số được lưu ở dạng uint8 bằng `scripts/command/unsigned.py`. Bản int8 đầu tiên bị tràn số trên bộ xử lý x86 không có VNNI, khiến Lumus đọc sai một số câu, ví dụ “chuyển nền sáng” thành nền tối. Sau khi đổi, kết quả trên Haswell giả lập trùng từng bit với máy có VNNI. Mỗi lượt chạy mô hình với câu 40 mảnh từ tăng từ khoảng 5,5 lên 9 ms.
+
+ARM64 không bị tràn số nhưng làm tròn số thực hơi khác. Trên máy macOS của GitHub, 1 trong 139 câu của bộ đối chiếu cho kết quả khác x86. Độ chính xác trên bộ câu khó chưa được đo riêng cho ARM64.
+
 ## Phạm vi kiểm chứng
 
 - Linux đã chạy với mạng bị cô lập, cài thử hai lần trong thư mục tạm với dịch vụ hệ thống giả lập. Tệp trùng tên của ứng dụng khác được giữ nguyên. Mở bản di động qua liên kết tượng trưng vẫn nạp đúng thư viện. Tác vụ nhắc hạn chạy với hồ sơ trống không nạp ONNX Runtime. Đã thử xác nhận, hoàn tác và khôi phục sau khi thiếu thư viện trên bản thử trước khi rà soát.
