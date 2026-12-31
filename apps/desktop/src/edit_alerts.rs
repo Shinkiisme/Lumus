@@ -118,6 +118,7 @@ pub(super) fn remind(
 }
 
 // The next moment one of these reminders is due, in local time.
+#[cfg(lumus_mobile)]
 pub(crate) fn next(p: &Preferences) -> Option<NaiveDateTime> {
     if !p.has(Flag::Enabled) || crate::agenda::marks().ok()?.is_empty() {
         return None;
