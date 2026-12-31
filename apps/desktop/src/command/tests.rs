@@ -810,6 +810,38 @@ fn follow_up() {
 }
 
 #[test]
+fn scrambled_input_never_panics() {
+    let things = calendar(include_str!("fixtures/calendar.jsonl"));
+    let w = world(&things);
+    let parts: Vec<&str> = "dời|nghỉ|đổi|nhắc|xong|thêm|lab 05|cơ sở dữ liệu|csdl|thi|buổi|này|kia|đó|và|rồi|à|ừ|đừng|không|\
+        sang|qua|từ|đến|trước|sau|thứ|thứ 2|thứ 8|t7|cn|tuần sau nữa|mai|mốt|tháng|ngày|đầu|cuối|30/2|31/12/9999|0/0|-1/-1|\
+        1/1/0001|7h|25h|24:00|0h|7h60|12h rưỡi|kém 15|3 tiếng|99999999999 ngày|0 phút|phòng|E204|e.2.0.4|phòng 7h|sáng|tối|đêm|\
+        ,|.|?|!|/|:|-|\"|🎓|👩‍🎓|\u{0301}|\u{200d}|\u{a0}|e\u{0323}\u{0302}|Đ|İ|ß|ﬁ|日本|\t|\n|１２|٣|½"
+        .split('|')
+        .map(|p| p.trim_matches(' '))
+        .collect();
+    let mut seed = 7u64;
+    let mut next = |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % n
+    };
+    for _ in 0..400 {
+        let mut s = String::new();
+        for _ in 0..=next(9) {
+            s += parts[next(parts.len())];
+            s += ["", " ", " ", " "][next(4)];
+        }
+        let mut found = vec![Card::new(Act::MoveLesson)];
+        found.extend(cards(understand(&s, &w)).into_iter().flatten());
+        for c in &found {
+            refine(&s, c, &w);
+        }
+    }
+}
+
+#[test]
 fn empty_and_unusual_input() {
     let w = world(&[]);
     for s in [
