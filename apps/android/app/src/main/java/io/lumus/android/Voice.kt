@@ -14,12 +14,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -193,10 +193,11 @@ internal fun rememberVoice(ui: UiState, active: Boolean, onText: (String) -> Uni
 @Composable
 private fun StopIcon() {
     val colors = MaterialTheme.colorScheme
-    val size = if (LocalReducedMotion.current) 36f else
-        rememberInfiniteTransition().animateFloat(34f, 39f, infiniteRepeatable(tween(850), RepeatMode.Reverse)).value
-    Box(Modifier.size(size.dp).background(colors.primary, CircleShape).semantics { contentDescription = "Dừng nghe" },
-        contentAlignment = Alignment.Center) {
-        Box(Modifier.size(13.dp).background(colors.onPrimary, RoundedCornerShape(3.dp)))
+    // Only the drawn circle breathes; a changing layout size would make the square tremble.
+    val radius = if (LocalReducedMotion.current) remember { mutableFloatStateOf(18f) } else
+        rememberInfiniteTransition().animateFloat(17f, 19.5f, infiniteRepeatable(tween(850), RepeatMode.Reverse))
+    Box(Modifier.size(40.dp).drawBehind { drawCircle(colors.primary, radius.value.dp.toPx()) }
+        .semantics { contentDescription = "Dừng nghe" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(12.dp).background(colors.onPrimary, RoundedCornerShape(3.dp)))
     }
 }

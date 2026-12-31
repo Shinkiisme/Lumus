@@ -80,7 +80,9 @@ impl App {
             });
             mark = mark.push(container(dot).align_right(40).padding([7, 7]));
         }
-        hatch::focusable(p, p.tip(mark, hint), msg, 20.)
+        // What the button opens sits right below; a caption would cover it.
+        let shown = if on { mark.into() } else { p.tip(mark, hint) };
+        hatch::focusable(p, shown, msg, 20.)
     }
 
     // Opens and hides the chat; a bar with room says so.
