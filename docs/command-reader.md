@@ -1,0 +1,74 @@
+# Lệnh ngoại tuyến trên desktop và Android
+
+Đợt kiểm tra ngày 01/01/2027 trên nhánh `feature/edit-and-commands`. Đây là bản phát triển. Bản cài có sẵn hai mô hình INT8 của bộ đọc E5 và ONNX Runtime CPU 1.32.0. Chín tệp dữ liệu chiếm 50.425.241 byte trước khi nén. Lõi Rust chỉ nạp bộ đọc khi cần, sau đó dùng lại trong cùng tiến trình. Khi có lỗi, người dùng có thể thử lại hoặc sửa lịch bằng tay. Ba tệp trọng số của bộ cũ vẫn còn trong kho để đối chiếu và kiểm tra đóng gói.
+
+## Khi xác nhận lệnh
+
+- Lumus xếp hạng theo kết quả cuối của cả câu. Nếu điểm đầu từ 0,8 trở lên thì đưa ra một cách. Nếu thấp hơn, Lumus có thể thêm tối đa hai cách khác nhau có điểm từ 0,05. Điểm này dùng để quyết định khi nào cần hỏi lại.
+- Trên desktop, bấm trực tiếp một lựa chọn có thể lưu ngay nếu nội dung hiển thị đầy đủ cho một mục, không có cảnh báo và không còn bước sau. Gõ số hoặc chọn trên Android thì vẫn cần xác nhận. Mỗi lần lưu có thể hoàn tác.
+- Khi lưu, lõi kiểm tra lại các mục liên quan sau khi lấy khoá ghi. Với buổi học, Lumus so cả thời khoá biểu, điều chỉnh và thông tin kết thúc môn. Điều này bảo vệ cả trường hợp chuyển từ một buổi sang cả chuỗi trong lúc sửa thẻ. Nếu môn khác vừa đổi, đôi khi người dùng cũng phải tạo lại đề xuất.
+- Câu dài hơn 300 ký tự phải tách nhỏ. Một số yêu cầu gồm cả tra cứu và chỉnh lịch cần nhập riêng. Mốc nhắc chung chỉ nhận số giờ tròn từ 1 đến 168.
+
+## Cách đo độ đúng
+
+Dùng lại năm lịch tổng hợp `t06`–`t10` của `teach14`, đặt thời điểm tại 14h20 ngày 10/03/2027. Trong 750 câu, 620 câu thuộc phạm vi so sánh cũ sau khi loại các yêu cầu chỉ xem lịch, tìm giờ trống hoặc tìm buổi học theo bộ lọc. Mỗi câu tính một lần, phải đúng cả yêu cầu. Đây là dữ liệu đã dùng để đánh giá trước đây. Chưa đo trên câu do sinh viên gửi. Không dùng đáp án để chọn ngưỡng, dạy lại hoặc sửa dự đoán.
+
+| Bước đo | Đúng cách đầu | Có cách đúng trong tối đa ba cách |
+| --- | ---: | ---: |
+| Xếp hạng trước khi lọc, so khớp chặt | 441/620 (71,1%) | 486/620 (78,4%) |
+| Thẻ do bộ đọc tạo, so khớp chặt | 396/620 (63,9%) | 407/620 (65,6%) |
+| Thẻ do bộ đọc tạo, bỏ qua hoa thường và dấu ở tên việc mới | 435/620 (70,2%) | 449/620 (72,4%) |
+| Mô phỏng xác nhận trên bản sao lịch, so khớp chặt | 390/620 (62,9%) | 404/620 (65,2%) |
+| Mô phỏng xác nhận, bỏ qua hoa thường và dấu ở tên việc mới | **397/620 (64,0%)** | **412/620 (66,5%)** |
+
+Khi mô phỏng xác nhận, 159/620 câu (25,6%) cần làm rõ hoặc chọn cách hiểu. Trong đó, 73 câu có nhiều phương án. Có 32 câu bị chặn ngay khi xử lý. Với cách chấm bỏ qua hoa thường và dấu ở tên việc mới, 123/460 đề xuất đầu làm thay đổi lịch (26,7%) cho kết quả sai hoặc thiếu bước. Tỷ lệ này giả định đồng ý với mọi thẻ trong phương án đầu. Người dùng thật có thể từ chối hoặc sửa thẻ.
+
+**Bước xếp hạng** lấy tối đa ba kết quả khác nhau. **Bước tạo thẻ** dùng `command::understand` sau khi lọc theo điểm và khả năng biểu diễn lệnh. Hai phép đo ở mã `32d3e26` dùng chung mã đọc Rust trong một trình thử tối ưu hoá. 156/620 câu cần làm rõ hoặc chọn cách hiểu, trong đó 72 câu có nhiều cách. Trong 466 đề xuất đầu có thay đổi, 100 đề xuất sai theo cách chấm bỏ qua dấu ở tên việc mới. Các đề xuất này chưa ghi vào lịch.
+
+**Mô phỏng xác nhận** dùng `Talk`, `Book::preview` và `Book::apply_checked` ở mã `e902160`. Mỗi lựa chọn được thử riêng trên bản sao lịch, lần lượt đồng ý với các thẻ rồi so thay đổi cuối. Không ghi xuống đĩa. Phép đo này đi qua quy tắc của ứng dụng nhưng không mô phỏng việc người dùng chỉnh lại thẻ hoặc trả lời câu hỏi tiếp theo.
+
+Lịch mẫu thiếu một số trường của ứng dụng. Mỗi buổi được dựng thành một lớp một ngày riêng, nên không suy ra chuỗi lặp. Hạn thiếu giờ được gán 23h59. Bài của môn học đã xong được coi là đã nộp trên hệ thống trường, nên không thể bỏ trạng thái này bằng cách gỡ dấu hoàn thành cục bộ. Những giả định này có thể làm lệch kết quả. Vì vậy chỉ có thể so sánh gần đúng giữa phép đo thẻ và mô phỏng xác nhận.
+
+### Đối chiếu khi phát triển
+
+- Trên 200 câu phát triển, kết quả đứng đầu của Rust và bản tham chiếu Python trùng 200 lần. Danh sách ba cách theo thứ tự trùng 192 lần. Trên sáu câu đối chiếu chi tiết, điểm 192 phương án của hai mô hình khớp trong sai số 0,001.
+- Trong 139 đầu ra lưu từ bộ đọc nhỏ, 109 đầu ra trùng, 30 đầu ra khác được lưu riêng trong [reader-differences.json](../apps/desktop/src/command/fixtures/reader-differences.json). Bộ kiểm thử giữ cả 139 câu gốc và kiểm tra từng sai khác. Các đầu ra cũ là mốc so sánh hành vi, không đủ để kết luận 30 thay đổi đều đúng hoặc đều sai.
+
+### Cách chạy lại
+
+Dữ liệu tổng hợp nằm ngoài kho mã. Mỗi thư mục lịch cần có `calendar.jsonl` và `test.jsonl`. Từ gốc kho trên Linux, dùng Python 3.10 trở lên và đặt `DATASET` trỏ đến thư mục chứa `t01`–`t10`. Chọn thư mục kết quả mới cho mỗi lần chạy. Chỉ lịch, câu và thời điểm được chuyển cho Rust. Python đọc đáp án để tính điểm. Không dùng seed ngẫu nhiên.
+
+```sh
+python3 scripts/command/runtime.py --host --out apps/android/core/target/ort
+export LUMUS_TEST_ORT_DIR="$PWD/apps/android/core/target/ort"
+binary=$(cargo test --locked --manifest-path apps/android/core/Cargo.toml --lib --no-run --message-format=json |
+  python3 -c 'import json,sys; print(next(r["executable"] for r in map(json.loads,sys.stdin) if r.get("executable") and r["target"]["name"] == "lumus_core"))')
+out=$(mktemp -d)
+python3 scripts/command/compare_e5.py --binary "$binary" --dataset "$DATASET" --split eval --out "$out/reader"
+python3 scripts/command/compare_e5.py --binary "$binary" --dataset "$DATASET" --split eval --book --out "$out/book"
+```
+
+Dùng `--split dev` cho `t01`–`t05`. Hai tệp `config.json` và `metrics.json` ghi lại cấu hình, mã băm đầu vào và số liệu. Không so thời gian của bản kiểm thử debug với bản tối ưu hoá.
+
+## Dung lượng và tốc độ
+
+Các số đo dùng MB thập phân cho tệp và MiB cho RAM. Đo trên máy Linux x86_64, Intel Core i7-13620H, trong lúc máy còn chạy tác vụ biên dịch.
+
+- Bộ đọc Rust tối ưu hoá mất 329 ms cho câu đầu. Sau 5 câu làm nóng, trung vị là 57 ms và phân vị 95 là 353 ms trên 200 câu phát triển. Chỉ tính thời gian gọi bộ đọc, chưa gồm dựng giao diện.
+- Bản Linux 0.16.1 đang dùng làm mốc có tệp thực thi 40.589.360 byte. Bản sao chạy ở chế độ mẫu dùng khoảng 29 MiB RSS khi mở cửa sổ. Ctrl+K ở bản này mở tìm kiếm, nên không có số đo tương đương cho lệnh đầu.
+- Với bản Linux mới, RSS ở cửa sổ mẫu là 46 MiB. Khi mở Hỏi Lumus, RSS là 54 MiB và chưa nạp ONNX Runtime. Sau lệnh đầu tiên, RSS là 215 MiB. Mỗi số là một lần đo với Xvfb. Thay đổi từ 0.16.1 còn bao gồm các tính năng khác trên nhánh phát triển.
+- Máy ảo Android 36 x86_64 ở chế độ máy bay mất 476 ms để tạo thẻ đầu tiên qua UniFFI. PSS tăng từ 120 lên 279 MiB. Đây là một lượt chạy bản debug, chưa đo trên điện thoại. PSS phân bổ bộ nhớ dùng chung giữa các tiến trình, nên không so trực tiếp với RSS.
+
+| Gói thử nghiệm | Dung lượng tải | Sau cài đặt |
+| --- | ---: | ---: |
+| Linux x86_64, tar.gz | 76.922.477 byte | 133.499.551 byte |
+| Android ARM64, APK chưa ký | 117.960.630 byte | Chưa đo |
+| Android x86_64, APK chưa ký | 129.498.878 byte | Chưa đo |
+
+Dung lượng cài Linux gồm chương trình, công cụ Portal, thư viện, thông báo giấy phép, biểu tượng, mục menu và tác vụ nhắc nền. Thư mục giải nén là 133.520.267 byte. Riêng tệp thực thi chính là 96.928.800 byte và thư viện là 34.824.680 byte. Bản dựng cục bộ cần glibc 2.44. Quy trình phát hành Linux trên Ubuntu 22.04 kiểm tra giới hạn glibc 2.35 riêng.
+
+## Phạm vi kiểm chứng
+
+- Linux đã chạy với mạng bị cô lập, cài thử hai lần trong thư mục tạm với dịch vụ hệ thống giả lập. Tệp trùng tên của ứng dụng khác được giữ nguyên. Mở bản di động qua liên kết tượng trưng vẫn nạp đúng thư viện. Tác vụ nhắc hạn chạy với hồ sơ trống không nạp ONNX Runtime. Đã thử xác nhận, hoàn tác và khôi phục sau khi thiếu thư viện trên bản thử trước khi rà soát.
+- Hai APK có đủ dữ liệu mới và thư viện đúng kiến trúc. Bài kiểm thử máy ảo qua UniFFI đã tạo thẻ, huỷ và kiểm tra không còn đề xuất. Chưa kiểm thử giao diện trên điện thoại ARM64 thật.
+- Đã kiểm tra bố cục Flatpak bằng gói tối giản, cùng tệp thư viện Windows và macOS. Chưa dựng và chạy trọn bộ trên Windows, macOS hoặc với SDK Flatpak. Chưa thử đồng bộ trực tiếp với tài khoản thật.

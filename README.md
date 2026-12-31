@@ -14,6 +14,8 @@ Trên desktop và Android, **Hỏi Lumus** dùng bộ đọc E5 có sẵn trong 
 
 Mỗi lần lưu đều có **Hoàn tác**. Nếu lịch vừa đồng bộ và nội dung đã đổi, hãy xem lại thẻ. Khi bộ đọc gặp lỗi, Lumus giữ nguyên lịch và vẫn cho phép sửa thủ công. Chức năng này chưa có trong bản phát hành ở dưới.
 
+Khi mô phỏng xác nhận trên 620 câu tổng hợp, cách đầu đúng 64,0% và có ít nhất một cách đúng ở 66,5% số câu. Phép đo này bỏ qua chữ hoa và dấu ở tên việc mới. Xem [cách chấm, dung lượng và RAM](docs/command-reader.md).
+
 ## Tải về
 
 | Máy của bạn | Bản cài |

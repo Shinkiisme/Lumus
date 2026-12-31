@@ -51,6 +51,8 @@ Vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Lumus xoá ứng dụn
 
 ### Bộ đọc lệnh ngoại tuyến
 
+Gói Linux x86_64 thử nghiệm nặng khoảng 77 MB khi nén và 134 MB sau giải nén. Trình cài Linux lưu thư viện riêng tại `~/.local/lib/lumus/libonnxruntime.so`. Xem [kết quả đo hiệu năng và độ đúng](../../docs/command-reader.md).
+
 Hai mô hình INT8 và từ vựng dùng chung nằm trong `src/command/e5/data`. Cargo kiểm tra SHA-256 khi dựng. Với bản tự biên dịch, dùng Python 3 để lấy thư viện CPU theo `onnx-runtime.lock.json` trên máy dựng. Chạy trong `apps/desktop` trước khi kiểm thử hoặc đóng gói. Trên Windows dùng `python` và đặt biến môi trường bằng PowerShell.
 
 ```sh

@@ -82,6 +82,8 @@ Trong **Cài đặt → Dữ liệu trên máy**, **Đăng xuất tất cả** g
 
 ## Lệnh khi không có mạng
 
+Hai APK thử nghiệm chưa ký nặng khoảng 118 MB cho ARM64 và 129,5 MB cho x86_64. Xem [số đo và giới hạn kiểm thử](../../docs/command-reader.md).
+
 Bản phát triển đóng gói E5 cùng thư viện CPU trong mỗi APK. **Hỏi Lumus** nạp bộ đọc khi cần. Chọn một cách hiểu để xem chi tiết trước khi bấm **Đồng ý**. Mỗi thẻ cần xác nhận riêng. Nếu lịch thay đổi trong lúc đang xem, hãy tạo lại đề xuất. Khi không đọc được lệnh, bạn vẫn có thể mở lịch và chỉnh bằng tay. Chế độ **Xem thử trước** chỉ minh hoạ giao diện và chặn thao tác sửa lịch.
 
 ## Dựng và kiểm tra
