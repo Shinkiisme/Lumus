@@ -254,7 +254,7 @@ The frozen policy reached **167/200 (83.5%, 95% interval 78–88%)** on two seal
 
 ### What changed
 
-1. The Rust planner covers more of the language: several tasks in one request, days and hours carried over from the previous step, weekdays counted from a day just mentioned, practice rooms, whole kinds as exclusions, the last class of each course and old values that narrow a change. The rules use the calendar and general Vietnamese time expressions. None names a test request or a test object. When given hand-written steps, the planner reproduced 199/200 expected effects on H and I before this round's data was added, so reading is now the main limit.
+1. The Rust planner covers more of the language: several tasks in one request, days and hours carried over from the previous step, weekdays counted from a day just mentioned, practice rooms, whole kinds as exclusions, the last class of each course and old values that narrow a change. The rules use the calendar and general Vietnamese time expressions. None names a test request or a test object. Given the 126 annotated training programs from the previous section, it now reproduces 118 instead of 85. Those requests guided its rules, so this is not a measure of generalization. Separately, a large general model that saw only the requests and calendars of H and I scored 199/200, so the strict metric itself does not prevent 90%.
 2. The readers learned 1,350 new requests on nine calendars, N to V. Each calendar had its own writer, and the requests are longer and more casual than A to K. Their steps were marked by hand.
 3. The linear ranker was fitted on 2,250 requests, each read by encoders that had not learned that sentence (penalty 3, risk 1.5).
 
@@ -276,7 +276,7 @@ The frozen policy reached **167/200 (83.5%, 95% interval 78–88%)** on two seal
 | Clarifications | 15 | 20 |
 | No action | 29 | 30 |
 
-Of 33 errors, 14 had a correct plan elsewhere in the list and 19 did not. Seven of those 19 were multi-step requests.
+Of 33 errors, 14 had a correct plan elsewhere in the list and 19 did not. Seven of those 19 were multi-step requests. In seven errors only the wording of a new title differed, such as “Đi cắt tóc” instead of “Cắt tóc”.
 
 Requests like N to V are harder. On 900 of them (Q to V), readers that had not seen those sets and a ranker cross-validated by set reached 635 (70.6%), against 463 (51.4%) for the previous policy. Planner rules were adjusted after these sets were first read, but on T, U and V the first look gave 315/450 (70.0%). Adding 450 such requests to training gained about three points there.
 
