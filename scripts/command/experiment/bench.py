@@ -57,14 +57,29 @@ def same(x, y, strict):
     return x == y
 
 
+def merged(effects):
+    """Two changes of one thing are the same calendar as one change with both."""
+    out, own = [], {}
+    for x in effects:
+        if "id" not in x:
+            out.append(x)
+        elif x["id"] in own:
+            own[x["id"]].update(x)
+        else:
+            own[x["id"]] = dict(x)
+            out.append(own[x["id"]])
+    return out
+
+
 def right(effects, row, strict=False):
+    effects = merged(effects)
     if row["ask"]:
         return (
             effects == [{"ask": row["ask"]}]
             if strict
             else any("ask" in x for x in effects)
         )
-    for expected in row["ok"]:
+    for expected in map(merged, row["ok"]):
         if len(effects) != len(expected):
             continue
         left = list(expected)

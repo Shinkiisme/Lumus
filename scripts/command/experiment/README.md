@@ -248,6 +248,46 @@ python rank_experiment.py "$BINARY" "$OUT/metrics.json" \
   --questions "$RUN/questions/extra.json"
 ```
 
+## Richer execution and realistic requests
+
+The frozen policy reached **167/200 (83.5%, 95% interval 78–88%)** on two sealed calendars J and K. The previous step ranker reached 128/200 (64%) on the same requests. The new policy corrected 41 of its results and lost two. A complete correct plan was among the first three choices for 180/200 requests and anywhere in the list for 181/200. The target of more than 90% on the first choice was not reached.
+
+### What changed
+
+1. The Rust planner covers more of the language: several tasks in one request, days and hours carried over from the previous step, weekdays counted from a day just mentioned, practice rooms, whole kinds as exclusions, the last class of each course and old values that narrow a change. The rules use the calendar and general Vietnamese time expressions. None names a test request or a test object. When given hand-written steps, the planner reproduced 199/200 expected effects on H and I before this round's data was added, so reading is now the main limit.
+2. The readers learned 1,350 new requests on nine calendars, N to V. Each calendar had its own writer, and the requests are longer and more casual than A to K. Their steps were marked by hand.
+3. The linear ranker was fitted on 2,250 requests, each read by encoders that had not learned that sentence (penalty 3, risk 1.5).
+
+### Results
+
+| Sealed set | Previous | New | Wrong proposals / changes, previous | New | First three choices |
+|---|---:|---:|---:|---:|---:|
+| J | 71 | 83 | 18 / 58 | 11 / 62 | 91 |
+| K | 57 | 84 | 17 / 49 | 10 / 63 | 89 |
+| **Total /200** | **128** | **167** | **35 / 107** | **21 / 125** | **180** |
+
+| J + K group | Correct | Total |
+|---|---:|---:|
+| Individual changes | 34 | 40 |
+| Group changes | 35 | 40 |
+| Exceptions | 12 | 16 |
+| Multi-step | 21 | 30 |
+| Lookups | 21 | 24 |
+| Clarifications | 15 | 20 |
+| No action | 29 | 30 |
+
+Of 33 errors, 14 had a correct plan elsewhere in the list and 19 did not. Seven of those 19 were multi-step requests.
+
+Requests like N to V are harder. On 900 of them (Q to V), readers that had not seen those sets and a ranker cross-validated by set reached 635 (70.6%), against 463 (51.4%) for the previous policy. Planner rules were adjusted after these sets were first read, but on T, U and V the first look gave 315/450 (70.0%). Adding 450 such requests to training gained about three points there.
+
+Everything was hashed before J and K were opened, and they were scored once. One normalized J request also appears in the training texts. Both policies answered it correctly. The strict metric now merges several changes to one object before comparing. This changes no result on J or K. All calendars are synthetic, each has one writer, and the expected answers had no second reader. J and K are now used up.
+
+Larger E5-base encoders, four readers instead of two, averaged encoders and a pairwise ranker gave no gain on development data and were dropped.
+
+### Reproduction
+
+The run folder is `/mnt/data/lenh-thu/agent/v8/exec13`. `final.sh` trains and exports the readers, `fitfinal.py` fits the ranker, `choose_new.py` and `choose_old.py` produce the plans and `score.py` scores them. `sealed/` holds the hashes, dumps and results.
+
 ## Next decision
 
 Start with read-only lookups and editable previews for single changes in an internal trial. Show the resolved object, old and new values and a confirmation button. Ask for the missing field when interpretations conflict. Keep deletes, recurring changes and multi-step edits out of the trial. Check the original object again before saving. Collect opt-in correction categories and evaluate on new calendars, similar titles, negation, missing fields and real speech transcripts before expanding scope. Track wrong proposals alongside coverage, clarify rate and exact effect accuracy.

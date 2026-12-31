@@ -27,6 +27,13 @@ class PreviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure([], [expected])
 
+    def test_two_changes_of_one_thing_equal_one_change_with_both(self):
+        apart = [{"id": "a", "date": "2027-03-12"}, {"id": "a", "remind": 60}]
+        both = [{"id": "a", "date": "2027-03-12", "remind": 60}]
+        self.assertTrue(right(both, {"ask": None, "ok": [apart]}, True))
+        self.assertTrue(right(apart, {"ask": None, "ok": [both]}, True))
+        self.assertFalse(right(apart[:1], {"ask": None, "ok": [both]}, True))
+
     def test_scope_penalty_needs_close_scores_and_cannot_promote_a_write(self):
         once = [{"id": "a", "time": "08:00"}]
         weekly = [*once, {"id": "b", "time": "08:00"}]

@@ -176,12 +176,8 @@ def fields_for(words, tags):
         j = i + 1
         while j < b and tags[j] == "I-" + key:
             j += 1
-        if key != "old":
-            fs += (
-                " | "
-                + key
-                + ": "
-                + words[i].string[words[i].start() : words[j - 1].end()]
-            )
+        fs += (
+            " | " + key + ": " + words[i].string[words[i].start() : words[j - 1].end()]
+        )
         i = j
     return fs
