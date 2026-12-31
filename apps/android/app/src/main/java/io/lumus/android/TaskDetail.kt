@@ -75,7 +75,8 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
         @Composable fun actions(inset: Modifier) {
             val submit = canSubmit(d.site, d.quiz)
             val link = hasDirectLink(d.page) || sampleLab
-            if (submit || link) Column(
+            val mine = d.site != PERSONAL
+            if (submit || link || mine) Column(
                 inset.padding(top = 8.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -87,6 +88,10 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
                 if (link) Pill(
                     if (d.site == CLASSROOM) "Mở trên Classroom" else "Mở trên Courses",
                     { if (sampleLab) model.notify("Đây là bài mẫu.") else openLink(context, d.page) }, Modifier.fillMaxWidth(), primary = !submit,
+                )
+                if (mine) LButton(
+                    if (d.real == null) "Đặt mốc của bạn" else "Sửa mốc của bạn",
+                    { model.openEdit(d.completionKey()) }, Modifier.fillMaxWidth(), kind = Kind.Muted,
                 )
             }
         }
@@ -100,14 +105,21 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
                             style = MaterialTheme.typography.headlineSmall, maxLines = 4, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    val (due, stands) = dueLine(d, now)
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(due) }
-                            append(", $stands")
-                        },
-                        Modifier.padding(top = 16.dp), style = lumusStyle(17f, 1.45f, -0.018f),
-                    )
+                    Column {
+                        val (due, stands) = dueLine(d, now)
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                                    if (d.real != null) append("Mốc của bạn: ")
+                                    append(due)
+                                }
+                                append(", $stands")
+                            },
+                            Modifier.padding(top = 16.dp), style = lumusStyle(17f, 1.45f, -0.018f),
+                        )
+                        // Inside the block: under the buttons the real deadline was easy to miss.
+                        d.real?.let { Text("Hạn thật: ${clockText(it)} ${shortDate(dayOf(it))}", style = lumusStyle(15.5f, 1.45f, -0.01f)) }
+                    }
                 }
             }
             val notes = listOfNotNull(

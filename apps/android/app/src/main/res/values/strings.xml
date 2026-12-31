@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Lumus</string>
     <string name="channel_reminders">Nhắc hạn nộp bài</string>
+    <string name="shortcut_ask">Hỏi Lumus</string>
+    <string name="shortcut_say">Nói với Lumus</string>
 </resources>

@@ -19,7 +19,7 @@ class FlatScreensTest {
     @Test fun monthCellSaysExamThenOpenWorkThenDot() {
         fun due(status: DeadlineStatus) = CalendarItem(
             0, CalendarKind.Due, "d",
-            deadline = Deadline("fit", 1uL, false, false, "Bài", "Môn", 0, status, "", "", emptyList()),
+            deadline = Deadline("fit", 1uL, false, false, "Bài", "Môn", 0, status, "", "", emptyList(), null),
         )
         val open = due(DeadlineStatus.OPEN)
         assertEquals("Thi", calendarNote(listOf(open, CalendarItem(0, CalendarKind.Exam, "e", exam = exam("e", 0)))))

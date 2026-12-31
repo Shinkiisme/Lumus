@@ -109,7 +109,7 @@ fun asDeadline(t: PersonalTask): Deadline? = parseDue(t.due)?.let { due ->
     Deadline(
         site = PERSONAL, id = t.id, team = false, quiz = false, title = t.title, course = t.course,
         due = due, status = if (t.done) DeadlineStatus.SUBMITTED else DeadlineStatus.OPEN,
-        description = t.note, page = "", links = emptyList(),
+        description = t.note, page = "", links = emptyList(), real = null,
     )
 }
 

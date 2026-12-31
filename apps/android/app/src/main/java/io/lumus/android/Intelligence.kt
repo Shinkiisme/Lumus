@@ -1,5 +1,11 @@
 package io.lumus.android
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
@@ -18,6 +24,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import uniffi.lumus_core.CommandCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,8 +151,9 @@ private fun findSuggestions(ui: UiState): List<Suggestion> {
         .filter { canSubmit(it.site, it.quiz) && it.status != DeadlineStatus.SUBMITTED && it.completionKey() !in ui.completed }
         .take(40).flatMap { d ->
             analyzeText(d.description.take(16000), "").filter { row ->
-                row.date.isNotEmpty() && (row.date != dayOf(d.due).toString() ||
-                    row.time.isNotEmpty() && row.time != clockText(d.due))
+                val due = d.real ?: d.due
+                row.date.isNotEmpty() && (row.date != dayOf(due).toString() ||
+                    row.time.isNotEmpty() && row.time != clockText(due))
             }.map { Suggestion(it, assignment = d) }
         }
     return (fromInbox + fromItems).filter { s ->
@@ -173,7 +191,7 @@ internal fun IntelligenceToday(ui: UiState, model: LumusModel) {
                 ) {
                     Text(row.title)
                     Muted(listOf(displayDate(row.date), row.time, s.course()).filter { it.isNotBlank() }.joinToString(", "))
-                    s.assignment?.let { Muted("Hạn trên Courses: ${dueText(it.due)}") }
+                    s.assignment?.let { Muted("Hạn trên Courses: ${dueText(it.real ?: it.due)}") }
                     if (row.quote.isNotBlank()) Muted(row.quote, maxLines = 3)
                 }
                 InlineReport(report)
@@ -367,6 +385,9 @@ private fun RequirementLink(row: InsightRow, ui: UiState, model: LumusModel) {
     }
 }
 
+/** A marked deadline is named with both its times. */
+internal fun bothDue(d: Deadline) = d.real?.let { "Mốc của bạn ${dueText(d.due)}, hạn thật ${dueText(it)}" } ?: dueText(d.due)
+
 internal data class Answer(val fact: StudyFact, val label: String, val detail: String,
     val deadline: Deadline? = null, val link: String? = null, val examKey: String? = null, val lessonCode: String = "", val notice: NoticeInfo? = null) {
     val course get() = deadline?.course ?: if (fact.kind == "lesson" || fact.kind == "exam") label else ""
@@ -460,7 +481,7 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
             val title = (if (d.hasGroupMarker()) "Bài nhóm · " else "") + "${d.title} · ${d.course}"
             val description = if (kind == "requirements" && !ui.sample && canSubmit(d.site, d.quiz))
                 (attachedRequirements(d.site, d.id) + d.description).joinToString("\n") else d.description
-            val detail = dueText(d.due) + "  " + (if (state == "done") "Đã đánh dấu xong" else statusNote(d) ?: statusText(d.status))
+            val detail = bothDue(d) + "  " + (if (state == "done") "Đã đánh dấu xong" else statusNote(d) ?: statusText(d.status))
             val record = if (state == "done" && d.site == PERSONAL) "personal_done" else state
             val fact = StudyFact(record, "$title\n${description.take(16000)}", dayOf(d.due).toString(), clockText(d.due))
             add(Answer(fact, title, detail, deadline = d))
@@ -536,6 +557,14 @@ internal class ChatTurn(val question: String, val note: String, val rows: List<A
     val kind: String = "", val course: String = "", val query: String = question, val linked: Boolean = false) {
     var vote by mutableStateOf<Boolean?>(null)
     var voting by mutableStateOf(false)
+
+    // A request to Lumus: what was said after it, its open card, then one quiet line.
+    val said = mutableStateListOf<String>()
+    var card by mutableStateOf<CommandCard?>(null)
+    var line by mutableStateOf<String?>(null)
+    // Set while this turn's save is the one "Hoàn tác" takes back.
+    var saved by mutableStateOf<Int?>(null)
+    val command get() = card != null || line != null
 }
 
 internal class LumusChat {
@@ -543,8 +572,48 @@ internal class LumusChat {
     var sending by mutableStateOf<String?>(null)
         private set
 
+    // One card or core request at a time.
+    var busy by mutableStateOf(false)
+    val open: ChatTurn? get() = turns.lastOrNull { it.card != null }
+
+    /** Adds a turn; [sentence] is the request it answers, if one is waiting. */
+    fun add(turn: ChatTurn, sentence: String?): ChatTurn {
+        if (sentence != null) {
+            if (sentence != sending) return turn
+            sending = null
+        }
+        if (turns.size >= 20) turns.removeAt(0)
+        turns.add(turn)
+        return turn
+    }
+
+    // The card turn moves below whatever was said last, and changes in place.
+    private fun current(sentence: String?, change: (ChatTurn) -> Unit): ChatTurn {
+        val turn = open ?: return add(ChatTurn(sentence.orEmpty(), "", emptyList()).also(change), sentence)
+        if (sentence != null) {
+            if (sentence != sending) return turn
+            turn.said.add(sentence)
+            sending = null
+        }
+        change(turn)
+        if (turns.last() !== turn) {
+            turns.remove(turn)
+            turns.add(turn)
+        }
+        return turn
+    }
+
+    fun show(card: CommandCard, sentence: String?) {
+        current(sentence) { it.card = card }
+    }
+
+    fun settle(line: String, sentence: String?) = current(sentence) {
+        it.card = null
+        it.line = line
+    }
+
     fun previous(numbered: Boolean): ChatTurn? {
-        val answered = turns.asReversed().asSequence().filter { it.pending.isEmpty() }
+        val answered = turns.asReversed().asSequence().filter { it.pending.isEmpty() && !it.command }
         if (numbered) {
             val anchor = answered.firstOrNull { !it.linked || it.rows.size != 1 }
             if (anchor != null && anchor.rows.size > 1) return anchor
@@ -574,47 +643,68 @@ internal class LumusChat {
 internal fun voiceDraft(prefix: String, text: String) =
     (if (prefix.isBlank()) text else "${prefix.trimEnd()} $text").take(300)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusModel, modifier: Modifier) {
     val chat = screen.chat
     var draft by screen.input
     val prefix = draft
-    val voice = rememberVoice(ui, ui.screen == screen) { text ->
+    fun send(text: String) {
+        if (chat.send(text)) draft = ""
+    }
+    val voice = rememberVoice(ui, ui.screen == screen, onDone = { send(voiceDraft(prefix, it)) }) { text ->
         draft = voiceDraft(prefix, text)
     }
-    val question = chat.sending
-    val state = rememberLazyListState()
-    fun send(text: String) {
-        if (chat.send(text)) {
-            voice?.cancel()
-            draft = ""
-        }
+    fun type(text: String) {
+        voice?.cancel()
+        send(text)
     }
+    val question = chat.sending
+    val card = chat.open?.card
+    val state = rememberLazyListState()
+    val palette = rememberPalette(ui)
     // The first question loads the models; do it while the person is still typing.
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { studyChatTurn("Mai học gì?", "", "", emptyList(), "", "", true, emptyList(), emptyMap(), emptyMap()) }
     }
-    LaunchedEffect(chat, question) {
+    LaunchedEffect(chat, question, chat.busy) {
         if (question == null) return@LaunchedEffect
         val previous = chat.previous(reselectChat(question))
-        val pending = chat.turns.lastOrNull()?.pending.orEmpty()
-        val turn = withContext(Dispatchers.IO) {
+        val pending = chat.turns.lastOrNull { !it.command }?.pending.orEmpty()
+        model.converse(chat, question) {
             runCatching { answerRows(question, ui, LocalDate.now(), previous, pending) }
                 .getOrElse { ChatTurn(question, "Chưa đọc được dữ liệu. Hãy thử lại.", emptyList()) }
         }
-        chat.reply(turn)
     }
-    LaunchedEffect(chat.turns.lastOrNull(), question) {
-        if (question != null || chat.turns.isNotEmpty()) {
-            state.scrollToItem(if (question != null) chat.turns.size else chat.turns.lastIndex.coerceAtLeast(0))
+    // The shortcut may only listen once this screen is in front.
+    val owner = LocalLifecycleOwner.current
+    val listen = screen.listen.value
+    LaunchedEffect(listen, voice == null) {
+        if (!listen || voice == null) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            screen.listen.value = false
+            if (!voice.listening) voice.toggle()
         }
     }
+    LaunchedEffect(chat.turns.lastOrNull(), question, card, chat.turns.lastOrNull()?.line) {
+        if (question != null || chat.turns.isNotEmpty()) {
+            state.animateScrollToItem(if (question != null) chat.turns.size else chat.turns.lastIndex.coerceAtLeast(0), Int.MAX_VALUE / 2)
+        }
+    }
+    // The card grows as it changes and the keyboard shrinks the room; keep its buttons in sight.
+    LaunchedEffect(state, chat) {
+        snapshotFlow {
+            val l = state.layoutInfo
+            l.visibleItemsInfo.lastOrNull { it.index == l.totalItemsCount - 1 }?.let { l.viewportSize.height to it.size }
+        }.filterNotNull().distinctUntilChanged().collect { if (chat.open != null) state.scrollBy(100_000f) }
+    }
+    BackHandler(enabled = card != null) { model.dismissCard(chat) }
     Column(modifier.page()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Edge).rowBleed(TextPad), verticalAlignment = Alignment.CenterVertically) {
             LButton("Quét", { model.go(Screen.Assistant()) }, kind = Kind.Quiet, leading = icon("scan"))
             Spacer(Modifier.weight(1f))
             if (chat.turns.isNotEmpty() || question != null) {
-                LButton("Chat mới", { voice?.cancel(); chat.reset(); draft = "" }, kind = Kind.Quiet)
+                LButton("Chat mới", { voice?.cancel(); model.forgetChat(chat); draft = "" }, kind = Kind.Quiet)
             }
         }
         if (ui.incoming != null) LButton("Mở nội dung vừa chia sẻ", model::openIncoming, kind = Kind.Tint)
@@ -622,15 +712,22 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             if (chat.turns.isEmpty() && question == null) item {
                 Text("Bạn muốn xem lịch học, lịch thi hay deadline?", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(12.dp))
-                if (!ui.sample) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
-                for (example in listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?", "Tìm mọi nơi học bổng")) {
-                    LButton(example, { send(example) }, kind = Kind.Tint)
-                    Spacer(Modifier.height(6.dp))
+                // A short phone has room for the student's own requests and two questions, not all of it.
+                val short = LocalConfiguration.current.screenHeightDp < 700
+                if (!ui.sample && !short) Muted("Khi đã chọn môn, nhắn “Gọi môn này là…” để đặt biệt danh.", small = true)
+                val own = if (ui.sample) emptyList() else
+                    commandExamples(ui.lessonsAhead, allDeadlines(ui, now()), ui.completed, now())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val asks = listOf("Tuần này còn deadline nào?", "Mai học phòng nào?", "Tuần sau thi môn gì?", "Bài nào đang nháp?", "Có tin học bổng nào?", "Tìm mọi nơi học bổng")
+                    for (example in own + asks.take(if (short) 2 else asks.size)) {
+                        LButton(example, { type(example) }, kind = Kind.Tint)
+                    }
                 }
             }
             chat.turns.forEach { turn ->
                 item { key(turn) {
-                    ChatMessage(turn.question, turn.note, turn.rows, model, turn, ui.sample,
+                    if (turn.command) CommandTurn(turn, palette, chat, model)
+                    else ChatMessage(turn.question, turn.note, turn.rows, model, turn, ui.sample,
                         revise = if (draft.isEmpty() && question == null) ({ voice?.cancel(); draft = turn.question }) else null)
                 } }
             }
@@ -641,14 +738,78 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
                 "status", "content", "countdown") }?.let {
             Muted("Courses, ${dueText(it)}", Modifier.padding(horizontal = Edge), small = true)
         }
-        Row(Modifier.padding(horizontal = Edge, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LumusTextField(draft, { voice?.cancel(); draft = it.take(300) }, Modifier.weight(1f),
-                placeholder = if (voice?.listening == true) "Đang nghe…" else "Nhắn cho Lumus…",
-                singleLine = true, trailing = voice?.button,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
-                keyboardActions = KeyboardActions(onSend = { send(draft) }))
-            LButton("Gửi", { send(draft) }, enabled = draft.isNotBlank() && question == null)
+        ChatBar(
+            draft, { voice?.cancel(); draft = it.take(300) },
+            placeholder = when {
+                voice?.listening == true -> "Đang nghe…"
+                // With large type the example would take a second line and push the card up.
+                card != null -> if (LocalDensity.current.fontScale > 1.15f) "Nói thêm…" else "Nói thêm, ví dụ “à 3 giờ cơ”"
+                else -> "Nhắn cho Lumus…"
+            },
+            voice = voice,
+            send = {
+                if (draft.isNotBlank()) type(draft)
+                else if (card?.ready == true && card.question.isEmpty()) model.agreeCard(chat)
+            },
+        )
+    }
+}
+
+/** The field with a round button the thumb reaches: the microphone, or send once something is typed. */
+@Composable
+private fun ChatBar(draft: String, edit: (String) -> Unit, placeholder: String, voice: VoiceInput?, send: () -> Unit) {
+    Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BasicTextField(
+            draft, edit, Modifier.weight(1f),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = lumus.ink),
+            cursorBrush = SolidColor(lumus.blue),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onSend = { send() }),
+            decorationBox = { field ->
+                Box(Modifier.background(lumus.soft, CircleShape).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    if (draft.isEmpty()) Text(placeholder, color = lumus.ink2, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    field()
+                }
+            },
+        )
+        val listening = voice?.listening == true
+        val typed = draft.isNotBlank() && !listening || voice == null
+        val label = if (typed) "Gửi" else if (listening) "Dừng nghe" else "Nói với Lumus"
+        Box(
+            Modifier.size(56.dp).clip(CircleShape).background(lumus.blue)
+                .clickable(role = Role.Button, onClickLabel = label) { if (typed) send() else voice?.toggle?.invoke() }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (listening) Box(Modifier.size(16.dp).background(lumus.onBlue, RoundedCornerShape(4.dp)))
+            else Icon(icon(if (typed) "send" else "mic"), null, Modifier.size(25.dp), tint = lumus.onBlue)
+        }
+    }
+}
+
+@Composable
+private fun Bubble(text: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth().padding(start = 28.dp), contentAlignment = Alignment.CenterEnd) {
+        Text(text, Modifier.background(colors.primaryContainer, MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp),
+            color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun CommandTurn(turn: ChatTurn, palette: Map<String, Int>, chat: LumusChat, model: LumusModel) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (turn.question.isNotEmpty()) Bubble(turn.question)
+        for (more in turn.said) Bubble(more)
+        turn.card?.let { CommandCardView(it, palette, chat, model) }
+        if (turn.card == null) turn.line?.let { line ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(line, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+                if (turn.saved == model.edits) LButton("Hoàn tác", { model.undoEdit(turn) }, kind = Kind.Quiet)
+            }
         }
     }
 }
@@ -657,13 +818,10 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
 private fun ChatMessage(question: String, note: String, rows: List<Answer>, model: LumusModel,
     turn: ChatTurn? = null, sample: Boolean = false, revise: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(question, Modifier.align(Alignment.End).padding(start = 28.dp)
-            .background(colors.primaryContainer, MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp),
-            color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+        Bubble(question)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(note, style = MaterialTheme.typography.bodyMedium)
             if (rows.isNotEmpty()) GroupOf((if (expanded) rows else rows.take(3)).withIndex().toList()) { (i, row) ->

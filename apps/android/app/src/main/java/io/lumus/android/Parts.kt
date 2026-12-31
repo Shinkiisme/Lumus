@@ -358,7 +358,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                     style = if (on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
                     color = textColor,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

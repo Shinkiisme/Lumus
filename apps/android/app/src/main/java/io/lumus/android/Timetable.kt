@@ -138,7 +138,7 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     detail?.let { event ->
         // A class tapped in the month's day list has nowhere further to go.
         val action = if (event.exam != null) "Đổi ca thi" else if (ui.month) null else "Xem lịch ngày"
-        BlockSheet(event, { detail = null }, action) {
+        BlockSheet(event, { detail = null }, action, { model.openEdit(it) }) {
             detail = null
             val targetDay = dayOf(event.at)
             model.showCalendar(targetDay)
@@ -353,7 +353,7 @@ private fun DaySheet(
 
 /** Everything known about one block of the grid. */
 @Composable
-private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?, open: () -> Unit) {
+private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?, edit: (String) -> Unit, open: () -> Unit) {
     val lesson = event.lesson
     val exam = event.exam
     val title = lesson?.name ?: exam?.name ?: return
@@ -369,14 +369,16 @@ private fun BlockSheet(event: CalendarItem, dismiss: () -> Unit, action: String?
                     Text("Ca thi", color = lumus.ink, fontWeight = FontWeight.SemiBold)
                     Muted("Giờ kết thúc dự kiến", small = true)
                     if (examDetails(exam).isNotEmpty()) Text(examDetails(exam))
+                    if (exam.mine) Text(MINE)
                 } else if (lesson != null) {
                     if (lesson.off) Text("Nghỉ", fontWeight = FontWeight.SemiBold)
                     val lines = listOf(lessonRoom(lesson.room), lesson.kind, lesson.group, lesson.note)
                         .filter(String::isNotBlank)
                     for (line in lines) Text(line)
-                    if (lesson.details.isNotBlank()) Muted(scheduleText(lesson.details, true))
+                    if (lesson.details.isNotBlank() && !lesson.mine) Muted(scheduleText(lesson.details, true))
                 }
-                if (action != null) LButton(action, open, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                LButton("Sửa", { dismiss(); edit(lesson?.id ?: "x:${exam?.key}") }, Modifier.fillMaxWidth(), kind = Kind.Tint)
+                if (action != null) LButton(action, open, Modifier.fillMaxWidth(), kind = Kind.Quiet)
             }
         }
     }

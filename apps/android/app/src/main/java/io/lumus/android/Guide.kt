@@ -72,7 +72,17 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Hỏi Lumus và Quét",
-        "Ở năm mục chính, chạm biểu tượng Hỏi Lumus phía dưới bên phải và thử hỏi “Mai học gì?”. Chạm micro để đọc câu hỏi, rồi kiểm tra chữ trước khi bấm Gửi. Sau khi tải bộ nghe tiếng Việt một lần, Lumus chép lời ngay trên máy. Chạm Chat mới để đổi chủ đề. Lumus tra lịch và dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới rồi hỏi lại.\n\nChạm Quét để dán thông báo, chọn ảnh hoặc chụp ảnh. Kiểm tra môn học, ngày đăng và giờ trong kết quả. Chỉ lưu việc khi bạn đã đối chiếu với bài gốc.",
+        "Ở năm mục chính, chạm biểu tượng Hỏi Lumus phía dưới bên phải và thử hỏi “Mai học gì?”. Chạm micro rồi nói, nói xong câu được gửi ngay. Sau khi tải bộ nghe tiếng Việt một lần, Lumus chép lời ngay trên máy. Chạm Chat mới để đổi chủ đề. Lumus tra lịch và dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới rồi hỏi lại.\n\nChạm Quét để dán thông báo, chọn ảnh hoặc chụp ảnh. Kiểm tra môn học, ngày đăng và giờ trong kết quả. Chỉ lưu việc khi bạn đã đối chiếu với bài gốc.",
+        "Hỏi Lumus", { it.go(Screen.Assistant(ask = true)) },
+    ),
+    Topic(
+        "Sửa lịch",
+        "Chạm một buổi học, ca thi hoặc deadline rồi chạm Sửa để đổi ngày, giờ, phòng, cho nghỉ một buổi hoặc đặt lời nhắc. Với deadline của môn, bạn đặt mốc của riêng mình. Hạn thật vẫn giữ nguyên và việc nộp bài vẫn theo hạn đó.\n\nChỗ bạn đã sửa có chữ Bạn đã sửa. Về giờ của trường đưa lại giờ ban đầu. Vừa lưu xong, bạn có thể chạm Hoàn tác. Việc sửa chỉ đổi lịch trong Lumus, không đổi lịch của trường.",
+        "Mở Lịch", tab(Tab.CALENDAR),
+    ),
+    Topic(
+        "Nhờ Lumus làm giúp",
+        "Trong Hỏi Lumus, nhắn hoặc nói như “Dời Cơ sở dữ liệu sang thứ sáu 1 giờ chiều”. Lumus luôn hỏi trước khi đổi: xem thẻ rồi chạm Đồng ý, Sửa hoặc Thôi. Muốn chỉnh thêm, cứ nói tiếp, ví dụ “à 3 giờ cơ”.\n\nNhấn giữ biểu tượng Lumus ngoài màn hình chính để mở thẳng Hỏi Lumus hoặc nói ngay.\n\nLumus không nhắn giảng viên, không nộp bài và không đăng ký môn học thay bạn.",
         "Hỏi Lumus", { it.go(Screen.Assistant(ask = true)) },
     ),
 )

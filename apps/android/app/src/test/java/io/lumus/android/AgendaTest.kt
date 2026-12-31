@@ -75,7 +75,7 @@ class AgendaTest {
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
     private fun at(day: Int, hour: Int) = LocalDateTime.of(2026, 12, day, hour, 0).atZone(zone).toEpochSecond()
     private fun item(id: Long, due: Long, status: DeadlineStatus = DeadlineStatus.OPEN, site: String = "fit") =
-        Deadline(site, id.toULong(), false, false, "Bài $id", "Môn", due, status, "", "https://x/$id", emptyList())
+        Deadline(site, id.toULong(), false, false, "Bài $id", "Môn", due, status, "", "https://x/$id", emptyList(), null)
 
     @Test
     fun portalCanAskForLoginAgainAndIgnoresLateMessages() {
