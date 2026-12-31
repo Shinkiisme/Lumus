@@ -870,7 +870,10 @@ impl App {
                     .map(|w| w.1)
                     .filter(|b| a.same_card(b))
                     .collect();
-                self.change_row(p, n, a, &whole)
+                // In line with the text around it: the last button brings 8 of its own.
+                container(self.change_row(p, n, a, &whole))
+                    .padding(padding::left(12.).right(4.))
+                    .into()
             })
             .collect();
         let mut own: Vec<&Item> = self

@@ -76,7 +76,7 @@ fn article_words(html: &str) -> (String, String) {
 }
 
 // A post as it is once its page was read.
-#[cfg(all(test, not(lumus_mobile)))]
+#[cfg(all(any(test, debug_assertions), not(lumus_mobile)))]
 pub(super) fn sample_post(origin: &str, title: &str, html: &str, link: &str, date: &str) -> Post {
     let (files, body) = sources::extract_article_parts(html);
     Post {

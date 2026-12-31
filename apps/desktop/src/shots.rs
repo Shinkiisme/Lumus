@@ -29,6 +29,11 @@ const SCENES: &[&str] = &[
     "today-done-dark",
     "today-change",
     "today-change-dark",
+    "today-notice",
+    "today-notice-dark",
+    "today-notice-open",
+    "today-notice-done",
+    "today-notice-look",
     "today-nodata",
     "today-eating",
     "today-night-dark",
@@ -285,6 +290,29 @@ impl App {
                 makeup.start = chrono::NaiveTime::from_hms_opt(13, 0, 0);
                 makeup.end = chrono::NaiveTime::from_hms_opt(15, 30, 0);
                 makeup.quote = "Lớp học bù ngày 29/12 ở phòng F104 từ 13:00 đến 15:30.".into();
+            }
+            // Read from the text by the same code as real news.
+            "today-notice" | "today-notice-open" | "today-notice-done" | "today-notice-look" => {
+                let (title, text) = if name.ends_with("look") {
+                    ("Thông báo điều chỉnh lịch học một số học phần", "")
+                } else {
+                    (
+                        "Thông báo nghỉ Tết Dương lịch năm 2027",
+                        "<p>Sinh viên được nghỉ học từ ngày 30/12/2026 đến hết ngày 03/01/2027.</p>",
+                    )
+                };
+                let html = format!("<div class=\"entry-content\">{text}</div>");
+                let link = "https://hcmus.edu.vn/tin";
+                self.news.posts =
+                    vec![news::sample_post("hcmus", title, &html, link, "2026-12-27")];
+                self.scanned.clear();
+                self.scan_changes();
+                if name.ends_with("open") {
+                    self.change_open = self.changes.first().map(|a| a.id.clone());
+                }
+                if name.ends_with("done") {
+                    let _ = self.update(Msg::Adjust(adjust::Action::Accept(0)));
+                }
             }
             "today-eating" => {
                 let _ = self.update(Msg::HandIn(self.items[0].key()));
