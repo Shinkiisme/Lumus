@@ -1,6 +1,10 @@
 use iced::{
-    Color,
-    widget::{Svg, svg},
+    Color, Element, Length, Point, Rectangle, Size,
+    advanced::{
+        Layout, Widget, layout, mouse, renderer,
+        svg::{Handle, Renderer as _, Svg},
+        widget::Tree,
+    },
 };
 use std::{
     collections::HashMap,
@@ -10,7 +14,7 @@ use std::{
     },
 };
 
-pub fn icon<'a>(name: &str, size: u32, color: Color) -> Svg<'a> {
+pub fn icon(name: &str, size: u32, color: Color) -> Drawing {
     rotated_icon(name, size, color, 0.)
 }
 
@@ -211,17 +215,16 @@ fn spec(name: &str) -> (&'static str, &'static str) {
     }
 }
 
-fn build_handle(path: &str, width: f32, degrees: f32) -> svg::Handle {
+fn build_handle(path: &str, width: f32, degrees: f32) -> Handle {
     let xml = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate({degrees} 12 12)" d="{path}"/></svg>"#
     );
-    svg::Handle::from_memory(xml.into_bytes())
+    Handle::from_memory(xml.into_bytes())
 }
 
 // Icon name, thin stroke for small sizes, whole degrees of rotation.
 type Key = (&'static str, bool, i16);
-static CACHE: LazyLock<Mutex<HashMap<Key, svg::Handle>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static CACHE: LazyLock<Mutex<HashMap<Key, Handle>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 // Physical pixels per logical one, as f32 bits.
 static SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000);
@@ -230,20 +233,77 @@ pub fn set_scale(scale: f32) {
     SCALE.store(scale.to_bits(), Relaxed);
 }
 
-// The nearest side that fills whole physical pixels. The renderer copies a drawing without
-// smoothing, so a side of 21.25 pixels would lose a row and break thin strokes. The hair taken
-// off keeps rounding errors from asking for one more pixel.
-pub fn whole(side: f32) -> f32 {
-    let scale = f32::from_bits(SCALE.load(Relaxed));
-    if *CPU {
-        // This one cuts sizes down to whole pixels instead, so a hair is added.
-        return pixels(side) * 1.000_001 / scale;
-    }
-    fit(side, scale)
+// Where a drawing goes so that it covers whole physical pixels: the nearest ones, and half a pixel
+// goes up, like the backgrounds iced draws. The renderer copies pictures without smoothing and
+// rounds both edges on its own, so one that starts on half a pixel (18 at 125% is 22.5) or is
+// 21.25 wide would lose a row or a column, and thin strokes break there.
+pub fn on_pixels(bounds: Rectangle) -> Rectangle {
+    land(bounds, f32::from_bits(SCALE.load(Relaxed)), *CPU)
+}
+
+fn land(bounds: Rectangle, scale: f32, cpu: bool) -> Rectangle {
+    // The graphics card rounds, and a size a hair too big asks for one more pixel. The start is
+    // further off than the size is short, so a page scrolled by half a pixel rounds both edges
+    // the same way. Drawing on the CPU cuts positions and sizes down instead.
+    let (start, side) = if cpu { (0.5, 0.01) } else { (0.02, -0.01) };
+    let at = |v: f32| ((v * scale + 0.501).floor() + start) / scale;
+    let long = |v: f32| ((v * scale).round().max(1.) + side) / scale;
+    Rectangle::new(
+        Point::new(at(bounds.x), at(bounds.y)),
+        Size::new(long(bounds.width), long(bounds.height)),
+    )
 }
 
 static CPU: LazyLock<bool> =
     LazyLock::new(|| std::env::var_os("ICED_BACKEND").is_some_and(|v| v == "tiny-skia"));
+
+// A square drawing that always lands on whole pixels.
+pub struct Drawing {
+    handle: Handle,
+    side: f32,
+    color: Option<Color>,
+}
+
+pub fn drawing(handle: Handle, side: f32, color: Option<Color>) -> Drawing {
+    Drawing {
+        handle,
+        side,
+        color,
+    }
+}
+
+impl<M, Theme> Widget<M, Theme, iced::Renderer> for Drawing {
+    fn size(&self) -> Size<Length> {
+        Size::new(self.side.into(), self.side.into())
+    }
+    fn layout(&mut self, _: &mut Tree, _: &iced::Renderer, _: &layout::Limits) -> layout::Node {
+        layout::Node::new(Size::new(self.side, self.side))
+    }
+    fn draw(
+        &self,
+        _: &Tree,
+        renderer: &mut iced::Renderer,
+        _: &Theme,
+        _: &renderer::Style,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+        _: &Rectangle,
+    ) {
+        let bounds = on_pixels(layout.bounds());
+        let mut svg = Svg::new(self.handle.clone());
+        if let Some(color) = self.color {
+            svg = svg.color(Color { a: 1., ..color }).opacity(color.a);
+        }
+        // A pixel to spare: the layer around it already cuts what must not show.
+        renderer.draw_svg(svg, bounds, bounds.expand(1.));
+    }
+}
+
+impl<'a, M: 'a, Theme: 'a> From<Drawing> for Element<'a, M, Theme, iced::Renderer> {
+    fn from(drawing: Drawing) -> Self {
+        Element::new(drawing)
+    }
+}
 
 // An icon in the exact middle of a square: an odd number of pixels left over would push it to one
 // side, so the icon grows by one.
@@ -254,12 +314,9 @@ pub fn centered_icon<'a, M: 'a>(
     side: f32,
 ) -> iced::widget::Container<'a, M> {
     let scale = f32::from_bits(SCALE.load(Relaxed));
-    let drawn = whole((even_gap(pixels(size as f32), pixels(side)) + 0.001) / scale);
-    // Drawing on the CPU cuts positions down too; half a pixel more makes that rounding.
-    let nudge = if *CPU { 1. / scale } else { 0. };
-    iced::widget::container(icon(name, size, color).width(drawn).height(drawn))
-        .center(side)
-        .padding(iced::Padding::ZERO.top(nudge).left(nudge))
+    let mut drawn = icon(name, size, color);
+    drawn.side = even_gap(pixels(drawn.side), pixels(side)) / scale;
+    iced::widget::container(drawn).center(side)
 }
 
 fn even_gap(icon: f32, side: f32) -> f32 {
@@ -271,12 +328,8 @@ pub fn pixels(side: f32) -> f32 {
     (side * f32::from_bits(SCALE.load(Relaxed))).round().max(1.)
 }
 
-fn fit(side: f32, scale: f32) -> f32 {
-    ((side * scale).round().max(1.) - 0.01) / scale
-}
-
 // Rotate inside the SVG so software rendering repaints the same bounds each frame.
-pub fn rotated_icon<'a>(name: &str, size: u32, color: Color, degrees: f32) -> Svg<'a> {
+pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Drawing {
     let (key, path) = spec(name);
     // Short diagonals look ragged at 1.8 on a scaled screen, and small icons thin out below 1px.
     let small = size <= 14;
@@ -295,13 +348,7 @@ pub fn rotated_icon<'a>(name: &str, size: u32, color: Color, degrees: f32) -> Sv
         .entry((key, small, degrees as i16))
         .or_insert_with(|| build_handle(path, width, degrees))
         .clone();
-    svg(handle)
-        .width(whole(size as f32))
-        .height(whole(size as f32))
-        .opacity(color.a)
-        .style(move |_, _| svg::Style {
-            color: Some(Color { a: 1., ..color }),
-        })
+    drawing(handle, size as f32, Some(color))
 }
 
 #[cfg(test)]
@@ -312,14 +359,31 @@ mod tests {
             assert_eq!((side - super::even_gap(icon, side)) % 2., 0.);
         }
     }
+    // How the graphics card places a picture: both edges to the nearest pixel, ties to even.
     #[test]
-    fn a_side_fills_whole_pixels_at_every_scale() {
-        for scale in [1., 1.1, 1.25, 1.5, 1.75, 2., 2.4] {
-            for side in 12..60 {
-                let pixels = super::fit(side as f32, scale) * scale;
-                let full = pixels.ceil();
-                assert!((full - pixels - 0.01).abs() < 0.001, "{side} at {scale}");
-                assert!((full - side as f32 * scale).abs() <= 0.51);
+    fn a_drawing_keeps_every_row_at_every_scale_and_place() {
+        use iced::{Point, Rectangle, Size};
+        for scale in [
+            1., 1.1, 1.15, 1.25, 1.35, 1.4375, 1.5, 1.6, 1.75, 2., 2.25, 2.4, 3.,
+        ] {
+            for side in 11..60 {
+                let full = (side as f32 * scale).round();
+                for step in 0..400 {
+                    let at = step as f32 * 0.5;
+                    let square =
+                        Rectangle::new(Point::new(at, at), Size::new(1., 1.) * side as f32);
+                    let b = super::land(square, scale, false);
+                    assert_eq!((b.width * scale).ceil(), full, "{side} at {scale}");
+                    for scrolled in [0., 1., 2., 37., 60.] {
+                        let from = (b.y - scrolled) * scale;
+                        let rows =
+                            (from + b.height * scale).round_ties_even() - from.round_ties_even();
+                        assert_eq!(rows, full, "{side} at {at} - {scrolled}, {scale}");
+                    }
+                    let b = super::land(square, scale, true);
+                    assert_eq!((b.height * scale).floor(), full);
+                    assert_eq!((b.y * scale).floor(), (at * scale + 0.501).floor());
+                }
             }
         }
     }

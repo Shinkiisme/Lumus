@@ -308,8 +308,10 @@ fn wall(dark: bool) -> svg::Handle {
         (3, "Hệ điều hành", "C31"),
         (7, "Toán rời rạc", "F204"),
     ];
-    let mut svg = String::from(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="540" height="680"><g transform="translate(54 -20) rotate(-9)" >"#,
+    // On paper of its own: the graphics card darkens half-transparent edges of coloured drawings.
+    let paper = hex(if dark { DARK.paper } else { LIGHT.paper });
+    let mut svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="540" height="680"><rect width="540" height="680" fill="{paper}"/><g transform="translate(54 -20) rotate(-9)" >"#,
     );
     let mut j = 0;
     for col in 0..3 {
@@ -340,7 +342,6 @@ fn wall(dark: bool) -> svg::Handle {
         }
         j += 2;
     }
-    let paper = hex(if dark { DARK.paper } else { LIGHT.paper });
     let _ = write!(
         svg,
         r##"</g><linearGradient id="fade"><stop stop-color="{paper}"/><stop offset="1" stop-color="{paper}" stop-opacity="0"/></linearGradient><rect width="70" height="680" fill="url(#fade)"/></svg>"##
@@ -374,12 +375,11 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
         cursor: iced::mouse::Cursor,
         viewport: &iced::Rectangle,
     ) {
-        let mut bounds = layout.bounds();
+        let bounds = layout.bounds();
         if bounds.width < 1. || bounds.height < 1. {
             return;
         }
-        bounds.width = crate::icons::whole(bounds.width);
-        bounds.height = crate::icons::whole(bounds.height);
+        let bounds = crate::icons::on_pixels(bounds);
         if let Some(color) = self.paint.shadow {
             // Tiny Skia's blurred quad paints outside partial redraws and accumulates
             // over the block. Nested translucent contours respect the damage clip.

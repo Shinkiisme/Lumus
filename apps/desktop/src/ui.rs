@@ -111,9 +111,8 @@ const SPIN_STEP: Duration = Duration::from_millis(100);
 static SPIN_EPOCH: LazyLock<Instant> = LazyLock::new(Instant::now);
 static LOGO: LazyLock<svg::Handle> =
     LazyLock::new(|| svg::Handle::from_memory(&include_bytes!("../assets/logo.svg")[..]));
-fn logo(side: f32) -> widget::Svg<'static> {
-    let side = crate::icons::whole(side);
-    svg(LOGO.clone()).width(side).height(side)
+fn logo(side: f32) -> crate::icons::Drawing {
+    crate::icons::drawing(LOGO.clone(), side, None)
 }
 use std::sync::LazyLock;
 use std::{
@@ -5314,7 +5313,7 @@ impl App {
     fn spinning(&self) -> bool {
         !self.preview && (self.busy || self.connecting.is_some() || self.portal_busy)
     }
-    fn spinner(&self, size: u32, color: Color) -> widget::Svg<'static> {
+    fn spinner(&self, size: u32, color: Color) -> crate::icons::Drawing {
         let step = self
             .frame
             .saturating_duration_since(*SPIN_EPOCH)

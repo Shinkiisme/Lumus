@@ -431,7 +431,8 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
             );
         }
         let (x, y) = (pose.x - SIDE / 2., pose.y - SIDE * 0.75);
-        let bounds = Rectangle::new(Point::new(x.floor(), y.floor()), Size::new(SIDE, SIDE));
+        let bounds =
+            crate::icons::on_pixels(Rectangle::new(Point::new(x, y), Size::new(SIDE, SIDE)));
         let state = tree.state.downcast_ref::<State>();
         let mut picture = state.picture.borrow_mut();
         if !matches!(&*picture, Some((p, dark, _)) if *p == pose && *dark == self.dark) {
