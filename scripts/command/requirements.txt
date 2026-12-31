@@ -1,0 +1,2 @@
+scikit-learn==1.10.0
+sklearn-crfsuite==0.5.0

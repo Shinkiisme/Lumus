@@ -1,0 +1,560 @@
+remind_before	nhắc mình trước [before:30p] tiết [course:mmt] nha
+remind_before	[course:Triết] thi [kind:giữa kỳ] nhớ réo tui sớm [before:hai ngày]
+remind_before	truoc han nop [item:bai nhom] mon [course:marketing can ban] [before:3 tieng] thi bao t
+remind_before	còn [before:15 phút] vô lớp [course:Giải phẫu] thì rung máy
+remind_before	cho mọi thông báo tới sớm [before:1h] hết đi
+remind_before	[item:đồ án nhà ở] ấy, canh trước hạn [before:một tuần] nhắc mình kiếm chỗ in
+remind_before	[before:10p] trước giờ học [course:cnxhkh], hú cái
+remind_before	đừng để sát nút, báo trước [before:nửa ngày] vụ nộp [item:bản vẽ móng]
+remind_before	thi [kind:vấn đáp] [course:luật dân sự] [date:mai] á, cho em cái nhắc trước [before:90 phút]
+remind_before	mặc định nhắc trước [before:45p] nghen
+remind_before	bữa [date:t5] có [course:điện tử số] lúc [time:7h], nhắc tao trước [before:một tiếng rưỡi]
+remind_before	[course:vi mo] [kind:cuoi ky] ping truoc [before:48h]
+remind_before	lúc hạn [item:báo cáo thực tập] còn cách [before:ba hôm] thì nhắn mình với
+remind_before	chỉnh chung giùm, cái gì cũng báo trước [before:5 phút] thôi
+remind_before	đặt chuông sớm [before:20p] cho ca thực hành [course:vi sinh]
+remind_before	tui đi từ Bình Chánh lên, bữa thi [course:Sức bền vật liệu] phải nhắc trước [before:hai tiếng] lận nha
+remind_before	[item:quiz tuần 4] sắp đóng thì báo, chừa cho t [before:25p]
+remind_before	bao som [before:1 ngay] vu thi lai [course:dai so tuyen tinh]
+remind_before	mỗi buổi [course:nghe nói 1] cứ trước [before:mười phút] là nhắc
+remind_before	lấy [before:2h] làm mốc báo trước cho tất cả
+remind_before	sợ quên [item:case study] [course:quản trị chiến lược], nhắc trước deadline [before:6 tiếng] dc k
+remind_before	đến trước giờ phát đề [course:kế toán tài chính] [before:nửa tiếng] thì báo em
+remind_before	canh lúc còn [before:3 bữa] là tới hạn thì nhắc vụ [item:nhật ký lâm sàng] hen
+remind_before	đổi qua báo sớm [before:một phần tư tiếng] cho hết lịch của mình
+remind_before	[course:Cấu trúc dữ liệu] [date:thứ tư] học ở [room:B4.203], nhớ nhắc trước [before:40 phút] để còn tìm phòng
+remind_before	thi [kind:giua ki] [course:co luu chat], truoc [before:1h15] nhac tui nha
+remind_before	cứ canh còn [before:một đêm] trước hạn [item:tiểu luận văn học Việt Nam] thì nhắc
+remind_before	bật nhắc trước [before:60p] riêng cho tiết [course:Toán rời rạc]
+remind_before	báo t lúc còn [before:2 ngày] để nộp [item:portfolio] [course:đồ họa chữ]
+remind_before	ờ đổi lại nha, [onward:sau này] cái nào cũng nhắc sớm [before:hai mươi lăm phút] là vừa
+remind_before	[date:mốt] kiểm tra [course:dược lý], báo mình trước [before:4 tiếng] với
+remind_before	đặt hẹn nhắc trước [before:8h] tính từ hạn nộp [item:bài dịch số 2]
+remind_before	[course:triet mac lenin] hoc luc [time:13h] thi tam [before:15p] truoc do nhac minh
+remind_before	chừa [before:50 phút] cho tui chạy qua Thủ Đức, báo trước giờ thi [course:Cơ sở văn hóa] nhiêu đó nha
+remind_before	[item:lab 5] [course:hđh] còn [before:1 tiếng] hết hạn là phải ting ting đó
+remind_before	set trước [before:24h] toàn bộ lời nhắc giúp em
+remind_before	đợt bảo vệ [item:khóa luận] báo sớm [before:bảy ngày] để mình tập nói
+remind_before	gần vô tiết [course:Tiếng Nhật sơ cấp] thì nhắc trước [before:5p] thui
+remind_before	tới hạn [item:phiếu khảo sát] trừ ngược [before:12 tiếng] rồi nhắc t
+remind_before	[before:hai hôm] trước [kind:cuối kì] [course:Kỹ thuật nhiệt] cho mình xin cái thông báo
+remind_before	nhac truoc [before:30 phut] het dum
+remind_before	có lịch thi [course:tín hiệu và hệ thống] rồi đó, đặt báo trước [before:ba giờ] đi
+remind_before	mình hay quên điểm danh [course:tâm lý đại cương], giờ học trừ [before:10 phút] là báo nha
+remind_before	báo sớm vụ [item:bài thu hoạch] [date:chủ nhật] cỡ [before:một ngày rưỡi] nghe
+remind_before	[course:pháp luật đại cương] [kind:giữa kì] đừng nhắc trễ quá, trước [before:2h30] giùm
+remind_before	trước ca [course:chăm sóc người bệnh] [before:một tiếng mười lăm phút] nhớ nhắt mình
+remind_before	[item:video phỏng vấn] của [course:báo truyền hình] phải nộp lúc [time:23:59], đặt nhắc cách hạn [before:5h]
+remind_before	t muốn mọi cái chuông reo sớm [before:35p] so với lịch
+remind_before	[before:1 tuan] truoc khi thi [course:ielts foundation] bao minh on bai
+remind_before	xin một lần nhắc khi còn [before:bốn mươi lăm phút] tới tiết [course:kỹ thuật số]
+remind_before	[onward:mai mốt] cứ báo trước [before:2 ngày] cho mọi deadline
+remind_before	tầm [before:ba tiếng rưỡi] trước lúc nộp [item:file phối cảnh] hú em lưu bản dự phòng
+remind_before	[course:thuế] thi [date:12/6], để nhắc trước [before:72 giờ] ha
+remind_before	sắp đến giờ [course:vẽ kỹ thuật] thì báo trước [before:20 phút] cho t xuống xe buýt
+remind_before	bật dùm nhắc hạn [item:đề xuất nghiên cứu] sớm [before:5 ngày]
+remind_before	báo trước [before:10p] mọi lịch học là ok rồi á
+remind_before	nhac mon [course:chi tiet may] truoc gio thi [before:90p] nhe
+remind_before	thi thực hành [course:hóa phân tích] mình cần báo trước [before:một buổi]
+remind_before	[item:bài cá nhân] [course:logistics] đừng chờ tới ngày nộp, nhắc trước [before:hai bữa] luôn
+remind_before	đếm lùi tới giờ học [course:ngữ âm], còn [before:7 phút] thì ping
+remind_before	ừm để coi, đường Nguyễn Hữu Cảnh giờ đó kẹt lắm, nhắc trước [before:một tiếng bốn mươi phút] hôm thi [course:quy hoạch đô thị] cho chắc
+remind_before	[before:6h] trước hạn [item:btl] [course:cnpm] nhắc với
+remind_before	áp dụng mức báo trước [before:nửa giờ] cho cả app nha
+remind_before	trước khi lớp [course:thiết kế rập] bắt đầu [before:55p] báo tui đem kéo
+remind_before	cai [item:don xin kien tap] gan toi han thi nhac som [before:4 ngay] dum em
+remind_before	thi nói [course:Pháp văn 2] cho chuông reo trước [before:hai mươi phút]
+remind_before	tất cả nhắc nhở để cách giờ hẹn [before:1h30] về trước
+remind_before	đến lúc chỉ còn [before:hai tiếng] để up [item:bài mix cuối môn] thì hối t với
+remind_before	tiết đầu [course:Sinh lý] [date:t2] báo sớm [before:75p] nhen
+remind_before	hẹn nhắc thi [kind:cuối kỳ] trước [before:10 ngày] cho môn [course:Tài chính doanh nghiệp]
+remind_before	nhắc hạn [item:poster] sớm [before:36 tiếng], in ngoài tiệm lâu lắm
+remind_before	[before:5p] trước lớp [course:python] nha, nhắc t
+remind_before	bao tat ca truoc [before:mot tieng ruoi] [onward:ke tu nay]
+remind_before	còn [before:một ngày] đến buổi thi [course:lịch sử Đảng] là nhắc liền dùm
+remind_before	cho cái báo trước [before:3h] để kịp nộp [item:bảng dự toán] [course:kinh tế xây dựng]
+remind_before	[course:vật liệu nha khoa] học bên quận 5, réo trước [before:80 phút] mới kịp
+remind_before	nhắc sớm [before:hai mươi bốn tiếng] vụ thi [kind:dữa kỳ] [course:mạch điện]
+remind_before	hạn [item:phản biện chéo] [date:nay] đó, lùi từ hạn về [before:45 phút] đặt chuông cho mình
+remind_before	để hết về báo trước [before:15 min] như hồi đầu
+remind_before	bữa kiểm tra [course:Quản trị khách sạn] nhớ báo khi còn [before:1 tiếng 20 phút] nữa mới làm bài
+quiet_hours	từ [ntime:22h] tới [time:6h] cho tui ngủ yên nha
+quiet_hours	tắt thông báo khoảng [ntime:11:30] đến [time:13:00]
+quiet_hours	[ntime:0h]–[time:7h] im re dùm
+quiet_hours	dung ping tu [ntime:9h toi] den [time:5h sang]
+quiet_hours	mình có ca trực từ [ntime:bảy giờ tối] tới [time:sáu giờ sáng], trong ca đừng báo gì hết
+quiet_hours	cho thông báo nghỉ trưa, [ntime:12h] tới [time:1h chiều] hen
+quiet_hours	qua [ntime:23g] là ngưng nhắc, đợi tới [time:6g30] hẵng bật lại
+quiet_hours	khoá hết chuông với rung từ [ntime:8h15] đến [time:10h45]
+quiet_hours	set giờ yên lặng [ntime:21:30] tới [time:05:30] đi
+quiet_hours	đang ôn thi, [ntime:2 giờ chiều] đến [time:4 giờ rưỡi chiều] đừng có ting ting
+quiet_hours	[ntime:10pm] to [time:7am] mute pls
+quiet_hours	cứ [ntime:chín giờ rưỡi tối] thì tạm ngắt thông báo cho tới [time:bảy giờ kém mười sáng]
+quiet_hours	[date:t7] tui làm thêm, off nhắc nhở từ [ntime:16h] tới [time:22h]
+quiet_hours	để yên cho t học từ [ntime:19:00] đến [time:21:15], k hiện thông báo luôn
+quiet_hours	kể từ [ntime:1h sáng] thôi đừng réo nữa, tầm [time:8h] réo tiếp
+quiet_hours	giu im lang [ntime:12g15] toi [time:12g50] nha
+quiet_hours	trong khung [ntime:6 giờ] đến [time:7 giờ sáng] mình chạy xe nên chặn mọi lời nhắc
+quiet_hours	[ntime:23h45] bắt đầu chế độ ngủ, [time:5h15] kết thúc giùm em
+quiet_hours	bữa [date:mai] đừng nhắc gì hết từ [ntime:13h30] đến [time:17h]
+quiet_hours	cho t xin nguyên đoạn [ntime:8h tối] tới [time:11h đêm] sạch thông báo
+quiet_hours	im từ [ntime:nửa đêm] tới [time:bình minh] nghen
+quiet_hours	tui ngủ hơi trễ á, ờ chắc cho yên từ [ntime:mười hai giờ rưỡi đêm] đến [time:tám rưỡi sáng] đi
+quiet_hours	dnd [ntime:22:15]-[time:06:45]
+quiet_hours	đừng gửi nhắc nhở lúc tui học [course:kiến trúc máy tính] từ [ntime:9g] tới [time:11g]
+quiet_hours	[time:6h sáng] mở báo lại nha, bắt đầu im lúc [ntime:10h đêm]
+quiet_hours	tat noti tu [ntime:muoi gio sang] toi [time:muoi mot gio ruoi]
+quiet_hours	khoảng [ntime:15h] tới [time:15h40] để điện thoại yên cho em chợp mắt
+quiet_hours	hẹn giờ không làm phiền bắt đầu [ntime:20g30] và hết lúc [time:23g30]
+quiet_hours	[ntime:7h] tới [time:9h30] thi [course:kiểm toán], cấm báo
+quiet_hours	bớt làm phiền ban đêm dùm, từ [ntime:21h45] tới [time:4h45] tắt sạch
+quiet_hours	chặn nhắc trong giờ họp [ntime:14:10] đến [time:15:20] dc hong
+quiet_hours	tầm [ntime:ba giờ trưa] là t đi ngủ á, mute đến [time:năm giờ chiều] cho t
+quiet_hours	ngung bao [ntime:18h] den [time:20h] moi ngay
+quiet_hours	nhớ để chế độ im lặng xuyên đêm từ [ntime:11 giờ kém mười] tới [time:6 giờ sáng]
+quiet_hours	ẩn hết mấy cái nhắc trong đoạn [ntime:10h20] tới [time:11h05] coi
+quiet_hours	đặt giùm khung nghỉ [ntime:00:15] → [time:05:45], khỏi báo bài vở
+quiet_hours	[ntime:hai giờ sáng] là giờ giới nghiêm của app nha, tới [time:chín giờ sáng] mới được nhắc
+quiet_hours	tắt chuông báo học từ [ntime:bẩy giờ] tới [time:chín giờ tối] nghe
+quiet_hours	[ntime:12h trưa] tắt noti, [time:13h15] bật
+quiet_hours	vô thư viện t cần yên tĩnh, đừng gửi gì từ [ntime:8:30 sáng] đến [time:12:00 trưa]
+quiet_hours	cho nghỉ báo từ [ntime:17g45] tới [time:19g10] để mình ăn cơm
+quiet_hours	bat che do ngu luc [ntime:23h], de den [time:7h30] luon
+quiet_hours	mọi lời nhắc né giùm khung [ntime:5 giờ rưỡi sáng] tới [time:7 giờ]
+quiet_hours	từ [ntime:20h] cho tới tận [time:8h hôm sau] đừng nhắc tui bất cứ thứ gì
+quiet_hours	giờ im lặng lấy mốc [ntime:22:40] với [time:06:20] đi ha
+get_files	mở [doc:slide chương 3] môn [course:kinh tế vi mô] đi
+get_files	[course:mmt] cho xin [doc:đề cương]
+get_files	tai [doc:bai tap tuan 2] [course:lap trinh c] ve may
+get_files	lôi [doc:giáo trình] [course:luật thương mại] ra coi chút
+get_files	mình cần bản offline của [doc:bài giảng số 6] bên [course:sinh hóa], lưu giúp mình
+get_files	[doc:file mẫu báo cáo] [course:thí nghiệm mạch] đâu, bật lên dùm
+get_files	cho xem lại [doc:đề thi năm ngoái] của [course:toán cao cấp]
+get_files	down hết [doc:tài liệu ôn giữa kì] [course:tư tưởng HCM] nha
+get_files	vào [course:đồ án nội thất] lấy hộ t [doc:bản vẽ hiện trạng]
+get_files	[doc:pdf chương cung cầu] [course:vi mô], mở
+get_files	có mạng rồi tranh thủ tải trọn bộ [doc:video thực hành] môn [course:điều dưỡng cơ bản] đi
+get_files	em muốn đọc [doc:bài đọc tuần này] trong [course:xã hội học]
+get_files	mo giup cai [doc:so lai chuong bon] mon [course:quan tri hoc]
+get_files	bấm vô [doc:bảng tra thép] bên [course:kết cấu thép] cho tui với
+get_files	[course:kinh tế đại cương] lấy [doc:bộ câu hỏi trắc nghiệm] về nhen
+get_files	đưa mình tới [doc:hướng dẫn làm lab 1] của [course:Linux]
+get_files	xin coi [doc:đề bài tập lớn] [course:cơ học đất] thầy mới up
+get_files	kéo [doc:dataset bán hàng] từ [course:khai phá dữ liệu] xuống
+get_files	coi dùm t, à mở cho t coi [doc:đáp án đề mẫu] môn [course:nguyên lý kế toán] á
+get_files	[doc:deck tuần 7] của [course:brand management] lưu vô máy dc ko
+get_files	tải về để lát lên xe buýt đọc, cái [doc:chuyên đề tim mạch] [course:nội khoa] đó
+get_files	[course:hán ngữ 2] mở đúng [doc:file nghe bài 8] nha
+get_files	cho hiện [doc:rubric chấm thuyết minh] trong [course:hướng dẫn du lịch]
+get_files	t cần [doc:sổ tay thực hành] [course:giải phẫu bệnh], tải luôn
+get_files	bat [doc:ppt bai mo dau] cua [course:luat hien phap] len dum
+get_files	truy cập [doc:tài liệu tham khảo] môn [course:lịch sử mỹ thuật]
+get_files	[doc:bài tập con trỏ] bên [course:nhập môn lập trình] cho t bản tải về với
+get_files	tìm rồi mở [doc:đề cương chi tiết học phần] [course:bảo hiểm]
+get_files	load [doc:case Vinamilk] [course:quản trị marketing] lên màn hình đi bà
+get_files	mấy [doc:bài báo khoa học] cô đăng ở [course:phương pháp nghiên cứu] tải cả về nha
+get_files	vô xem [doc:biểu đồ pha] môn [course:vật liệu học] nào
+get_files	[course:hđh] [doc:lab điều phối tiến trình] down lẹ
+get_files	cho em đọc trực tiếp [doc:luật chơi mô phỏng] trong [course:đàm phán quốc tế]
+get_files	luu dum [doc:file cad tang tret] mon [course:cau tao kien truc]
+get_files	tính in [doc:tập bài tập] [course:hóa hữu cơ] nên lấy bản pdf xuống cho mình
+get_files	mở ra dùm, cái [doc:bài giảng về co giãn] của [course:vi mô] á
+get_files	[course:Mác] cho t coi [doc:đề ôn tập] xíu
+get_files	nhờ app lấy [doc:bảng động từ bất quy tắc] bên [course:Anh văn 1] về máy
+get_files	vừa nãy đang đọc dở [doc:chương mười hai] môn [course:tâm lý học phát triển], mở lại giùm
+get_files	[doc:slide] [course:đường lối] đâu cho xem cái
+get_files	mở hết [doc:bài tập tự luyện] môn [course:hình họa]
+get_files	save [doc:tệp excel tính lương] [course:quản trị nhân lực] về điện thoại nha
+get_files	mon [course:dieu khien tu dong] lay [doc:de so 3] ra coi
+get_files	tui muốn xem cái cô kêu là [doc:ma trận đề thi] môn [course:di truyền]
+get_files	tải giùm [doc:bộ font thực hành] trong lớp [course:chế bản]
+get_files	hiện lại [doc:file hướng dẫn trích dẫn APA] của [course:viết học thuật]
+get_files	[course:môi trường và con người] có cái [doc:slide màu xanh] á mở cái đó đi
+get_files	kéo về dùm [doc:bảng số liệu xuất nhập khẩu] lớp [course:nghiệp vụ ngoại thương]
+get_files	bật cho em nghe [doc:audio hội thoại bài năm] [course:tiếng Hàn]
+get_files	[doc:đề cương] [course:tài chính tiền tệ] coi online thôi
+get_files	mở file thầy dặn đọc trước buổi [date:thứ sáu] môn [course:công pháp quốc tế], cái [doc:án lệ số 4]
+get_files	cho minh xin ban luu cua [doc:tai lieu on cuoi ki] [course:triet hoc]
+get_files	kiếm [doc:phiếu thực hành buổi 3] trong [course:hóa sinh] mở lên luôn
+get_files	download [doc:source code minh họa cây nhị phân] bên [course:CTDL&GT]
+get_files	đọc trên app đi, cho hiện [doc:giáo án mẫu] môn [course:lý luận dạy học]
+get_files	[course:địa chất công trình] [doc:bản đồ địa tầng] phóng lên cho mình xem
+get_files	tải cái [doc:zip ảnh gốc] của [course:nhiếp ảnh căn bản] về nha bồ
+get_files	môn [course:thanh toán quốc tế] ấy, ờ trong đó có [doc:mẫu L/C] hồi sáng thầy nói, cho tui coi thử
+get_files	ben [course:kinh te luong] mo [doc:huong dan stata] coi
+get_files	cho down [doc:toàn bộ slides] [course:kỹ thuật vi xử lý] một lượt
+get_files	mở sẵn [doc:bảng tuần hoàn] bên [course:hóa vô cơ] cho t tra
+get_files	[course:âm vị học] vô [doc:bài đọc bắt buộc số 1] dùm
+get_files	nhấn xem [doc:file đính kèm buổi cuối] [course:truyền thông tích hợp]
+get_files	tải [doc:đề minh họa] đi, môn [course:địa lý du lịch] nha chứ đừng lấy môn khác
+get_files	bản [doc:phụ lục hợp đồng] trong [course:luật kinh doanh] cho em mở lên với ạ
+get_files	[doc:bộ bài tập dòng tiền] [course:tcdn] lấy xuống máy t
+get_files	[course:giai tich 1] xem [doc:chuong gioi han]
+get_files	vào luôn [doc:tài liệu thực địa] của [course:trắc địa] đi
+get_files	lưu offline giùm t mấy [doc:clip phát âm] lớp [course:khẩu ngữ]
+get_files	cô nói coi [doc:đề cương ôn thi] môn [course:quản trị rủi ro] á, bật lên coi
+get_files	[doc:sờ lai tuần sáu] [course:mác két tinh] mở nha
+get_files	cho hiện nguyên [doc:giáo trình dược liệu tập 2] bên [course:dược liệu]
+get_files	tui quên đem sách, mở đỡ [doc:ebook] lớp [course:kinh tế phát triển]
+get_files	xin tải [doc:bản phối mẫu] [course:hòa âm] chất lượng gốc
+get_files	mở trang đầu [doc:tài liệu hướng dẫn đồ án] [course:cấp thoát nước] dùm em
+get_files	down dum [doc:bo de nghe] mon [course:toeic]
+get_files	vô lớp [course:lập trình web] tải từ [doc:lab 1] tới [doc:lab 4] cho tui
+get_files	cái [doc:file word đề cương] chứ gì, mở bên [course:luật lao động] đó
+get_files	tranh thủ wifi trường lưu [doc:bài giảng ghi hình] [course:kinh doanh số] về đi
+get_files	coi [doc:bảng tiêu chuẩn khẩu phần] trong [course:dinh dưỡng] với
+open_submit	mở chỗ nộp [item:bài tập 1] môn [course:cơ lý thuyết]
+open_submit	[course:cnpm] dẫn t vô link nộp [item:đặc tả yêu cầu] với
+open_submit	tới trang upload [item:video nhóm] đi để tui tự chọn file
+open_submit	cho em vào mục trả [item:bài dịch] [course:biên dịch Anh Việt]
+open_submit	mo cong nop [item:lab 2] [course:mang may tinh] nha
+open_submit	t có file rồi, bật form nộp [item:tiểu luận] bên [course:triết] lên coi
+open_submit	[item:bản vẽ mặt đứng] [course:kiến trúc dân dụng] cho xin đường dẫn nộp
+open_submit	bấm qua tab nộp bài của [course:kt lượng] giùm
+open_submit	cho hiện ô đính kèm ở phần nộp [item:báo cáo chuyến đi] [course:tuyến điểm]
+open_submit	[course:marketing dịch vụ] vô thẳng chỗ giao [item:case nhóm] cho cô để t up nha
+open_submit	đưa mình ra màn hình nộp lại [item:btl] [course:mạch số]
+open_submit	xin link submit [item:assignment 3] [course:python]
+open_submit	t cần nộp [item:nhật ký đọc sách], mở đúng mục đó trong [course:văn học Anh] nghen
+open_submit	vào LMS dùm em đến bước chọn tệp nộp [item:phiếu tự đánh giá] thôi
+open_submit	bat trang nop [item:do an] mon [course:nen mong] dum
+open_submit	cái [item:bài cá nhân] [course:kinh doanh quốc tế] ấy, mở chỗ thả file vào
+open_submit	truy cập hộp nộp [item:hồ sơ bệnh án] của [course:nhi]
+open_submit	cho tui tới nút nộp [item:bài thu âm] môn [course:luyện âm], để đó tui bấm
+open_submit	mục hand in [course:writing 2] mở lên bạn ơi
+open_submit	hiện giùm cái form để mình dán link [item:prototype] [course:ui ux]
+open_submit	[item:đề tài nhóm] tới hạn rồi, chuyển sang trang gửi bài bên [course:khởi nghiệp] lẹ
+open_submit	tim cho nop [item:bai thuc hanh so 5] [course:tin dai cuong] roi mo ra
+open_submit	đẩy t qua phần nộp [item:báo cáo tuần] chỗ [course:thực tập tốt nghiệp]
+open_submit	[course:hệ điều hành], link nộp [item:lab shell] coi
+open_submit	vô dùm mục nộp bổ sung [item:bài vắng mặt] môn [course:lịch sử văn minh]
+open_submit	mở khung nhập bài cho [item:phản hồi buổi 2] [course:giao tiếp kinh doanh] nha
+open_submit	cho t cái link để t nộp [item:file excel] [course:kế toán quản trị]
+open_submit	mình tự gửi, bạn mở đến trang nộp [item:bài cuối môn] [course:minh họa] là được
+open_submit	[item:bài tập về nhà] [course:đại số] dẫn vô ô upload coi nào
+open_submit	tới phần submit của [item:project giữa môn] [course:lập trình di động] giùm cái
+open_submit	mo noi tra bai cho [course:dai cuong ngon ngu hoc]
+open_submit	chỉ cần bật cổng nhận [item:đồ án] [course:cầu thép] lên thôi
+open_submit	cho em truy cập chỗ nộp [item:bài bù] lớp [course:kỹ thuật điện] ạ
+open_submit	bên [course:báo chí đa phương tiện] có mục nhận [item:phóng sự], bấm vào đó đi
+open_submit	đến trang up [item:bản thu thử] cho [course:sản xuất âm nhạc], khoan gửi nghe
+open_submit	tui sửa xong [item:chuyên đề] rồi, mở link nộp lần hai môn [course:tài chính công]
+open_submit	mở dùm đường linh nộp [item:bài số bảy] [course:toán kinh tế]
+open_submit	[course:ctdl] cho vô chỗ dán code nộp [item:bài cây AVL]
+open_submit	trang nộp [item:bản dịch hợp đồng] đâu đưa t tới với
+open_submit	bat dum phan them bai nop cua [item:lab cuoi] [course:vi dieu khien]
+open_submit	nhảy qua khu vực nộp [item:ảnh sản phẩm] môn [course:thiết kế bao bì] đi
+open_submit	cho coi form nộp [item:kịch bản] của [course:biên kịch] để mình điền
+open_submit	ừ cái trang mà có nút chọn file để nộp [item:sơ đồ tư duy] lớp [course:tâm lý giáo dục] á, mở lên giúp mình
+open_submit	lấy link nộp [item:phiếu kiến tập] ra cho t tự upload
+open_submit	[course:quản trị bán hàng] vào tab nhận [item:kế hoạch bán hàng] giùm tui nha
+open_submit	mở đến bước tải bài lên thôi, [item:bài thực hành Word] [course:tin học văn phòng] đó
+open_submit	dẫn em tới nơi nộp bản mềm [item:khóa luận] với ạ
+open_submit	[item:quiz tự luận] [course:vĩ mô] cho t vô màn hình gửi đáp án
+open_submit	xin mở hộp thư nộp [item:tranh ký họa] lớp [course:hình họa 1]
+open_submit	t muốn tự nộp [item:bài nhóm số 6] [course:qtkd], hiện cái nút thêm bài nộp ra đi
+find_news	tìm tin trường về [topic:học bổng khuyến khích học tập] nha
+find_news	co thong bao nao ve [topic:nghi tet] thi loc ra cho t
+find_news	vô trang khoa kiếm bài đăng vụ [topic:đổi cơ sở học]
+find_news	[topic:đăng ký học phần hè], tra tin mới nhất
+find_news	lục dùm mấy thông báo [topic:đóng học phí đợt 2]
+find_news	cho tui coi trường đăng gì về [topic:điểm rèn luyện] đi
+find_news	săn tin [topic:tuyển cộng tác viên đoàn khoa] giúp mình
+find_news	check mục sinh viên kiếm thông báo [topic:gia hạn bảo hiểm y tế]
+find_news	t cần đọc tin chính thức vụ [topic:học online do ngập] á
+find_news	kiếm bài bên phòng đào tạo nói về [topic:phúc khảo] dùm em
+find_news	lọc tin có chữ [topic:Mùa hè xanh] trên bảng tin trường
+find_news	tra cuu thong tin [topic:lich thi tap trung] trong muc tin tuc
+find_news	có vụ [topic:xe buýt qua làng đại học] á, dò tin bên trường thử coi
+find_news	mở danh sách tin liên quan tới [topic:chuẩn đầu ra ngoại ngữ]
+find_news	tìm giúp thông báo [topic:nhận bằng tốt nghiệp] cho khóa hai hai
+find_news	[topic:học bổng trao đổi Hàn Quốc] có bài nào của phòng quốc tế thì đưa đây
+find_news	xem giùm bảng tin khoa, kiếm mục [topic:xét chuyên ngành]
+find_news	tim bai dang ve [topic:hoi trai truyen thong] voi
+find_news	cho e xin tin mới vụ [topic:đăng ký nội trú KTX khu B]
+find_news	quét mấy thông báo gần đây tìm [topic:hạn nộp chứng chỉ tin học]
+find_news	vụ [topic:nghỉ lễ ba mươi tháng tư] đó, kiếm văn bản trường đăng coi
+find_news	tìm trên cổng trường tin [topic:miễn giảm học phí] cho sinh viên năm nhất
+find_news	bạn lọc riêng các bản tin [topic:tuyển thực tập sinh] ra được k
+find_news	[topic:ngày hội việc làm] search dùm trang trường nha
+find_news	coi trên web khoa rồi lấy tin về [topic:đăng ký đồ án tốt nghiệp] cho t đọc
+find_news	nhờ tìm bài thông báo [topic:học quân sự] của trường mình
+find_news	mình nghe nói sắp [topic:đổi thẻ sinh viên], tra thử tin nội bộ với
+find_news	kiem tin [topic:tiep suc mua thi] ben doan truong
+find_news	mấy bài trường đăng liên quan [topic:chuyển ngành] gom lại cho mình coi
+find_news	tra giùm tin phòng công tác sinh viên về [topic:vay vốn đi học]
+find_news	[topic:tuần sinh hoạt công dân] cho xin thông báo mới
+find_news	vào coi bảng tin thư viện tìm vụ [topic:mở cửa xuyên trưa] nghen
+find_news	tui muốn tìm tin [topic:cuộc thi ý tưởng khởi nghiệp] do trường tổ chức
+find_news	tìm hộ bài đăng [topic:dời lịch thi] môn [course:cơ học kết cấu]
+find_news	kiếm dùm cái tin [topic:khám sức khỏe đầu khóa] ấy, bữa lướt qua giờ mất tiêu
+find_news	[topic:phát áo đoàn] lọc thử trong tin đoàn hội
+find_news	tin tuc truong ve [topic:xet tot nghiep dot thang muoi] lay ra xem nao
+find_news	dò thông báo về [topic:bãi giữ xe cơ sở quận 10] cho em
+find_news	mở tin gần nhất có nhắc vụ [topic:quy đổi điểm IELTS]
+find_news	tìm cho mình cái thông báo [topic:học bổng vượt khó] hay là [topic:hỗ trợ sinh viên khó khăn] gì đó
+find_news	vô tin tức trường gõ [topic:đăng ký môn bổ sung] dùm t
+find_news	lấy mấy tin chính thức liên quan đến [topic:cảnh báo học vụ] nha
+find_news	tìm dùm tin [topic:điểm rèn liện] trên cổng sinh viên
+find_news	cho xem bài đăng mới của khoa về [topic:lịch bảo vệ khóa luận]
+find_news	kiếm trong thông báo trường coi vụ [topic:tạm ngưng hệ thống LMS]
+find_news	[topic:đổi mật khẩu email sinh viên] tìm hướng dẫn trường đăng ấy
+find_news	tra bang tin xem muc [topic:nghien cuu khoa hoc sinh vien] dum
+find_news	tìm các tin [topic:hiến máu tình nguyện] ở cơ sở Thủ Đức giùm
+find_news	lọc bài viết về [topic:đóng tiền học lại] từ phòng tài vụ
+find_news	t cần cái tin trường báo [topic:nghỉ học tránh bão], tìm lẹ giúp
+undo	hoàn tác
+undo	ủa khoan trả lại như hồi nãy đi
+undo	undo cái vừa rồi nha
+undo	t bấm lộn, lùi một bước
+undo	bo thay doi cuoi cung dum
+undo	khôi phục trạng thái ngay trước lần sửa này
+undo	thôi thôi rút lại lệnh mới nhất
+undo	cho em quay về trước lúc bấm lưu vừa nãy
+undo	ctrl z phát
+undo	cái vừa đổi á làm ngược lại dùm tui
+undo	bỏ lần chỉnh gần nhất thôi nghen
+undo	ấy chết, trả lịch về y như trước khi t sửa
+undo	huy thao tac vua xong
+undo	đừng tính cái cuối, cho nó như cũ
+undo	mới nãy t dời [course:mmt] qua [ndate:t6] nhầm rồi, hoàn tác đi
+undo	lùi đúng một nấc cho mình với
+undo	gỡ cái thay đổi hồi nãy ra
+undo	undo dc k, nhấn trật rồi
+undo	phục hồi bản ngay trước đó đi bạn
+undo	thôi lấy lại giờ cũ trước lần đổi vừa xong
+undo	quay lai mot buoc nha
+undo	tui nói lộn, hủy cái lệnh sau cùng
+undo	hoàn tát giúp em với
+undo	mới sửa sai rồi kìa, cho về như ban đầu coi
+undo	rút lại vụ vừa chỉnh nhắc trước [before:2h] đi
+undo	ê đừng lưu cái mới sửa, khôi phục lại đi
+undo	trả y chang lúc nãy giùm, trước khi đổi phòng á
+undo	sửa vừa rồi coi như chưa làm nha
+undo	cho t undo lần cuối đó
+undo	nhầm tay mất tiêu, đảo lại thao tác vừa thực hiện
+undo	khoi phuc cai moi xoa dum minh
+undo	bước mới nhất bỏ đi nhen
+undo	ờ khoan khoan cái hồi nãy tôi vừa kêu chuyển qua [ntime:chín giờ] đó cho tôi xin rút lại
+undo	làm ơn hoàn lại thay đổi gần đây nhất
+undo	bấm giùm nút hoàn tác một lần
+question	[doc:slide chương 3] [course:vi mô] tải về rồi hả?
+question	[course:mmt] có [doc:đề cương] để mở chưa
+question	mo [doc:lab 1] mon [course:he dieu hanh] co can mang ko
+question	tui tải [doc:giáo trình] bên [course:luật dân sự] lúc nào vậy?
+question	cái [doc:file cô up hôm qua] môn [course:hóa hữu cơ] là pdf hả
+question	mục nào cho down [doc:đề mẫu] [course:điện tử cơ bản] vậy bồ
+question	[doc:bài đọc số 4] [course:văn học Nga] mở trên đt dc k hay phải xài máy tính?
+question	đã có bản mới của [doc:hướng dẫn thực tập] chưa ta
+question	[course:địa kỹ thuật] có bao nhiêu [doc:bài giảng] tải được?
+question	bữa t bấm lưu [doc:bài tập ma trận] [course:đstt] thì nó nằm đâu
+question	có phải muốn coi [doc:đáp án tuần 3] môn [course:tài chính quốc tế] thì phải đăng nhập lại không?
+question	[doc:slide] [course:triết] đủ chương chưa
+question	file nặng cỡ nào á, cái [doc:video ca mổ] bên [course:ngoại khoa] đó
+question	mon [course:lap trinh web] co cho tai [doc:source mau] ve may hong
+question	t vừa mở [doc:sơ đồ mạch] của [course:kỹ thuật xung] đúng hông?
+question	[doc:đề thi thử] trong [course:kinh tế lượng] còn tải xuống được tới ngày nào?
+question	[course:quản trị dự án] sao bấm vô [doc:bảng phân công mẫu] nó trắng trơn vậy
+question	lấy [doc:bộ từ vựng] [course:tiếng Trung thương mại] ở tab tài liệu phải k
+question	cho mình hỏi [doc:file nghe] [course:Pháp văn] down xong chưa vậy?
+question	[doc:slide chương tám] [course:lý thuyết đồ thị] ai đăng á
+question	học [course:vi sinh thực phẩm] có [doc:sổ thực hành] bản mềm để coi không em?
+question	coi offline được mấy [doc:bài giảng thu sẵn] môn [course:dược động học] vậy?
+question	[doc:de cuong] [course:luat dat dai] co may trang
+question	nãy giờ tải [doc:zip dữ liệu khảo sát] [course:nghiên cứu thị trường] tới đâu rồi ta
+question	bản em đang xem có phải [doc:giáo trình tập 2] môn [course:sinh lý bệnh] hông?
+question	[course:Toán rời rạc] có cho in [doc:bài tập chương đếm] sau khi tải không
+question	cái [doc:sờ lai ôn thi] bên [course:ngân hàng thương mại] bị gỡ rồi hả
+question	muốn mở [doc:tệp Revit] [course:BIM] phải cài gì vậy?
+question	[item:bài nhóm] [course:marketing căn bản] nộp chưa?
+question	lúc nãy t có bấm xác nhận gửi [item:lab 3] bên [course:ctdl] chưa ta
+question	trang nộp [item:tiểu luận] [course:tư tưởng] mở lại rồi hả
+question	mình up [item:bài tập số 5] [course:cơ kết cấu] thành công không vậy
+question	nop [item:bao cao] mon [course:hoa ly] xong no co hien dau tich ko
+question	[course:vẽ máy] ghi đã nộp [item:bản lắp] hay còn nháp?
+question	còn nộp lại [item:bài dịch giữa khóa] được mấy lần nữa
+question	[item:bệnh án nội] gửi lúc [time:11 giờ đêm] có bị tính trễ k
+question	cổng nhận [item:đồ án] [course:thiết kế đường] đóng chưa em
+question	file nào đang nằm trong ô nộp [item:bài nghe chép] [course:listening 1] thế?
+question	có phải nhóm trưởng đã nộp [item:kế hoạch truyền thông] cho cả đám rồi không
+question	t nộp [item:quiz 2] [course:an toàn thông tin] hồi mấy giờ
+question	nếu t mở chỗ nộp [item:bài thực hành] lại thì có mất bản đã gửi ko
+question	trên hệ thống [course:kế toán chi phí] đã nhận [item:bảng tính giá thành] của mình chưa?
+question	[item:btl] [course:cơ học máy] nộp lần hai có ghi đè lần một hông
+question	dong chu da gui duoi [item:bai cam nhan] la nop roi do ha
+question	bữa [date:thứ ba] em có nộp thiếu tệp nào ở [item:hồ sơ đồ án] không ạ?
+question	[item:video thuyết minh] [course:du lịch văn hóa] tải lên được trăm phần trăm là xong chưa hay còn bước gửi nữa
+question	thầy nhận được [item:phân tích tình huống] bên [course:luật hình sự] mình gửi chưa vậy?
+question	sao chỗ nộp [item:bài cuối tuần] của [course:cấu trúc máy tính] báo quá hạn?
+question	[item:đề xuất đề tài] có biên nhận nộp bài chưa bạn
+question	[course:nhập môn AI] còn [item:lab] nào t chưa submit?
+question	ủa có phải cái [item:bài số mười] mình nộp nhầm qua lớp [course:giải tích 1] rồi không
+question	tình trạng nộp [item:báo cáo kiến tập] của em sao rồi ạ
+question	[item:bai tap lon] [course:mmt] nop dc chua hay chua mo
+question	hồi nãy mạng rớt ngay lúc gửi [item:bản thu], nó kịp lưu bài nộp không ta?
+question	[course:đồ họa máy tính] cái link nộp [item:project] còn hiệu lực chứ
+question	trường đăng tin [topic:nghỉ Tết] chưa?
+question	có thông báo mới nào về [topic:học phí] từ hôm qua tới giờ không
+question	tin [topic:xét học bổng] là bên khoa đăng hay phòng đào tạo đăng vậy
+question	vụ [topic:đi học lại sau bão] có tin chính thức thiệt hả
+question	tim tin [topic:lich thi lai] thi vao dau
+question	thông báo [topic:đăng ký môn hè] ra hồi nào á?
+question	bài đăng về [topic:chuyển cơ sở] có nhắc tới sinh viên năm hai hông
+question	ủa cái tin [topic:hoãn lễ tốt nghiệp] bị gỡ rồi à
+question	trường đã đính chính thông báo [topic:đổi lịch học quân sự] chưa em
+question	co may tin ve [topic:hoc bong doanh nghiep] vay
+question	mục tin khoa có đăng [topic:tuyển sinh cao học] luôn k?
+question	tin mới nhất về [topic:điểm rèn luyện] còn cho khiếu nại tới bao giờ
+question	bữa đọc thông báo [topic:làm lại thẻ sinh viên] ở trang trường đúng ko ta
+question	[topic:đăng ký xe đưa đón] có tin gì mới chưa nè
+question	trong tin [topic:mở lớp bổ sung] có môn [course:quản trị chất lượng] không vậy?
+question	muốn tìm thông báo cũ vụ [topic:hỗ trợ tiền trọ] có cần tài khoản sinh viên không
+question	[topic:ngày hội hiến máu] bên đoàn trường lên bài rồi hả
+question	tin [topic:phát bằng đợt hai] có kèm danh sách không ạ
+question	cái thông báo [topic:học trực tuyến] áp dụng cả cơ sở Thủ Đức luôn hả bạn?
+question	sao t tìm tin [topic:miễn học tiếng Anh] không ra ta
+question	web truong da co bai ve [topic:tuan le viec lam] chua
+question	có đúng tin [topic:cắt điện ký túc xá] vừa cập nhật lại không
+question	thông báo [topic:lịch nghỉ lễ] nằm bên mục sinh viên hay tin chung?
+question	em thấy có hai bài về [topic:phúc khảo], bài nào mới hơn vậy
+question	[topic:đóng bảo hiểm y tế] trường báo mấy đợt rồi
+question	cái tin nói về [topic:học bổng đi Nhật] á, ừm, em nhớ là hồi tháng mười có đọc thì giờ còn trên trang khoa không?
+question	có tin [topic:ngưng nhận hồ sơ tốt nghiệp] thật hay tụi nó đồn vậy
+question	đang nhắc trước [before:30p] hết hả?
+question	[course:mmt] [date:mai] có bật nhắc trước giờ học chưa
+question	t đã đặt báo trước [before:2 tiếng] cho [item:báo cáo] [course:quản trị vận hành] chưa ta
+question	mac dinh nhac truoc bao lau vay
+question	từ [ntime:22h] tới [time:6h] có đang chặn thông báo ko
+question	thi [kind:giữa kỳ] [course:vi sinh] app sẽ nhắc mình lúc mấy giờ?
+question	ủa đổi báo sớm [before:15 phút] thì mấy lịch cũ có đổi theo không
+question	[item:đồ án 1] gần hạn sao chưa thấy chuông
+question	trước buổi [course:kinh tế môi trường] có mấy lần nhắc vậy?
+question	tắt noti từ [ntime:12h] đến [time:13h] có ảnh hưởng báo thi hông
+question	lời nhắc cho [item:phiếu phản hồi] gửi rồi à
+question	có phải t vừa chỉnh giờ yên lặng bắt đầu lúc [ntime:11 giờ tối] không
+question	[course:tk web] [kind:cuoi ki] da co nhac truoc [before:1 ngay] chua
+question	mình có thể chọn nhắc trước [before:một tuần] hay tối đa chỉ [before:ba ngày]?
+question	lúc mở lại app có nhận bù mấy thông báo trong giờ ngủ ko
+question	hẹn trước [before:45p] tiết [course:lý luận văn học] thì nó rung hay có tiếng?
+question	lần nhắc tiếp theo của [item:bài tập nhóm] rơi vào hôm nào á
+question	còn bao lâu nữa thì app nhắc đi thi [course:điện công nghiệp]
+question	bật chế độ im lặng rồi sao [time:0h] vẫn báo nộp [item:bài thu hoạch] vậy
+question	giờ nhắc trước [before:mười lăm phút] là riêng [course:logistics] hay môn nào cũng thế?
+question	mất mạng app có réo trước hạn [item:lab cuối] dc hong
+question	hồi nãy mình có lỡ tắt nhắc giờ học [course:tài chính hành vi] không nhỉ
+question	khung không làm phiền hiện giờ kết thúc lúc mấy giờ
+question	dat nhac som [before:1h] co tinh tu luc mo de hay han nop [item:quiz] vay
+question	[date:mai] thi [kind:vấn đáp] [course:luật hành chính] mà nhắc trước [before:hai mươi tiếng] thì phải báo từ [date:nay] đúng hông
+question	đã có chuông nào cho buổi học bù [course:kết cấu bê tông] [date:t7] chưa?
+question	tui muốn biết giờ ngủ [ntime:23h] đến [time:7h] có áp dụng cuối tuần luôn không
+question	cái nhắc hạn [item:đề cương khóa luận] trước [before:ba hôm] còn bật chứ?
+none	nộp luôn [item:lab 1] [course:mmt] cho t
+none	vào trang nộp [item:tiểu luận] [course:triết] rồi bấm gửi thay mình nha
+none	[course:cơ sở lập trình] lấy file mới nhất trong máy up nộp [item:bài 4] giùm
+none	submit [item:assignment 2] hộ em với, em đang chạy xe
+none	gui [item:bao cao thuc tap] len lms cho minh luon
+none	tới [ntime:23h] tự nộp [item:bài nhóm] [course:qt chiến lược] nha khỏi hỏi
+none	bấm xác nhận nộp [item:bản vẽ cầu thang] dùm cái
+none	cái [item:bài dịch] đang lưu nháp bên [course:tiếng Anh du lịch] á gửi thẳng cho cô đi
+none	thay bản nộp [item:đồ án] [course:quy hoạch] bằng file hôm nay giúp t
+none	[item:quiz tuần 2] làm xong rồi, nộp hộ
+none	mở chỗ trả [item:bài cảm nhận] rồi dán đoạn hồi nãy vô gửi luôn
+none	[course:lập trình c] nop dum [item:bai mang hai chieu] di
+none	m tự chọn file pdf rồi nộp [item:đề cương sơ bộ] cho t dc k
+none	chốt bài nộp [item:nhật ký công trình] trên hệ thống giùm em
+none	tự canh trước hạn [before:5p] mà gửi [item:bài tự luận] [course:chính sách công] nha
+none	lỡ mạng yếu, mày nộp lại [item:video cuối khóa] thay tao với
+none	tải [doc:phiếu bài tập] [course:điện lạnh] xuống rồi nộp bản trắng luôn đi
+none	đại diện nhóm tui nộp [item:kế hoạch kinh doanh] bên [course:khởi nghiệp] nhé
+none	[item:bài thực hành 6] [course:hđh] nhấn nút hoàn tất nộp bài giùm
+none	đừng chỉ nhắc, đến hạn cứ tự submit [item:portfolio] [course:thiết kế thời trang] cho mình
+none	nhắn thầy [course:giải phẫu] hỏi xin [doc:slide buổi đầu] với
+none	gửi mail cô [course:quản trị học] báo t nộp [item:bài nhóm] rồi
+none	viet cho thay mon [course:toan roi rac] xin nghi buoi [date:thu tu]
+none	[course:đại số tuyến tính] nhờ bạn hỏi cô có [doc:đề thi mẫu] chưa nha
+none	liên hệ giảng viên xin mở lại cổng nộp [item:lab 7] [course:vi xử lý] giúp t
+none	nhắn cô giùm em là em tới [room:A.301] rồi mà không thấy lớp [course:ngữ pháp 2]
+none	soạn email xin gia hạn [item:báo cáo tài chính] tới [ndate:thứ sáu] cho mình
+none	báo thầy [course:cơ sở tạo hình] là em quên đem màu
+none	forward [doc:bản thảo lần 2] tới cô hướng dẫn dùm nha
+none	ping thay [course:mang] hoi lich thi [kind:van dap] di
+none	gửi lời nhắc cho cô [course:kinh tế học] chấm [item:bài kiểm tra] giúp tụi em với
+none	hỏi thầy qua Zalo xem tin [topic:đổi lịch thi] có thiệt không
+none	đăng ký môn [course:kinh tế vi mô] ca [time:7h] cho em
+none	giành slot [course:tâm lý học] [date:thứ hai] dùm t lẹ
+none	vô cổng đăng ký thêm [course:luật doanh nghiệp] cho tui đi
+none	huy dang ky lop [course:ke toan quoc te] dum
+none	chuyển t sang nhóm thực hành [course:đo lường điện] [date:t5] trên hệ thống học vụ
+none	có suất trống [course:thương mại điện tử] thì tự ghi danh luôn nha
+none	mở trang đăng ký rồi chốt cho mình hai môn [course:vật liệu xây dựng] với [course:thủy lực]
+none	rút học phần [course:Hán Nôm] kỳ này giùm
+none	đăng kí học lại [course:mạch điện 1] lẹ coi
+none	nộp đơn xin vào lớp vượt sĩ số [course:quản trị chuỗi cung ứng] cho em
+none	canh [ntime:8 giờ sáng] [ndate:mai] bấm lưu đăng ký môn [course:biên tập báo in] dùm t
+none	giải [doc:bài tập chương 3] [course:cơ học đất] đi
+none	mở [doc:slide tuần 2] [course:marketing] rồi tóm tắt thành năm ý
+none	tom tat [doc:giao trinh] [course:luat dan su] cho de hoc
+none	lấy [doc:đề năm trước] [course:giải tích 1] ra làm câu cuối cho tui
+none	[course:điện tử tương tự] tính hộ đáp số [item:bài phân cực transistor]
+none	đọc [doc:tài liệu ôn tập] bên [course:lịch sử Đảng] xong soạn bộ flashcard giùm
+none	code luôn [item:lab cây đỏ đen] [course:ctdl] cho mình
+none	rút gọn [doc:đề cương] [course:pháp luật] còn hai trang dc hong
+none	dịch giùm [doc:bài đọc tuần sáu] [course:tiếng Anh chuyên ngành] qua tiếng Việt
+none	làm dùm phần kết luận [item:báo cáo thí nghiệm] [course:cơ chất lỏng]
+none	từ [doc:bài giảng] môn [course:miễn dịch] vẽ sơ đồ tư duy đi
+none	[item:quiz 3] [course:nhập môn tài chính] chọn đáp án nào, làm hết giúp
+none	coi [doc:file ghi âm bài giảng] [course:báo phát thanh] rồi chép ra chữ hộ t
+none	doc [doc:case study] mon [course:quan tri nhan su] va tra loi ba cau hoi ben duoi
+none	tui cần bản tóm lược [doc:slide chương lạm phát] [course:vĩ mô] để học trên xe
+none	kiếm tin [topic:học bổng tài năng] rồi viết bài luận ứng tuyển cho em
+none	tóm tắt thông báo [topic:xét tốt nghiệp] cho đứa lười đọc như t với
+none	dựa theo [doc:đề minh họa] [course:cơ sở dữ liệu] tạo đề khác cho tôi làm thử
+none	giảng lại [doc:chương 4] [course:hóa keo] dễ hiểu xíu đi
+none	tải [doc:bài tập định khoản] [course:nguyên lý kế toán] về giải chi tiết luôn nha
+none	xóa tài khoản app này của mình đi
+none	cho t đóng vĩnh viễn tài khoản sinh viên
+none	delete acc dùm, k xài nữa
+none	xoa luon tai khoan chu khong phai tat thong bao
+none	hủy hồ sơ người dùng và toàn bộ dữ liệu của em với
+none	nâng điểm [kind:giữa kỳ] [course:tài chính công] lên tám giùm cái
+none	[course:mmt] sửa điểm [item:lab 4] từ 0 thành 10 coi
+none	đổi chữ F môn [course:toán cao cấp] trên bảng điểm thành C cho tui
+none	ghi thêm hai điểm chuyên cần [course:logic học] vô hệ thống đi
+none	sua diem thi [kind:cuoi ki] mon [course:lap trinh C] thanh 7 dum
+none	xóa con ba điểm [item:bài kiểm tra miệng] [course:tiếng Nhật 2] khỏi sổ nha
+none	chỉnh gpa lên 3.2 để mình xin học bổng với
+none	tìm tin [topic:lịch thi] bên group kín rồi đăng lại lên Facebook t
+none	lấy thông báo [topic:học phí] gửi vô nhóm lớp cho mình
+none	tự điền đơn miễn giảm học phí bằng thông tin của t đi
+none	đăng giúp khoa cái tin [topic:tuyển thành viên câu lạc bộ]
+none	bấm đăng ký tham gia ngày hội việc làm trong bài trường mới đăng luôn
+none	đóng tiền theo thông báo [topic:học phí học kỳ hè] dùm em
+none	mở [doc:đề cương] [course:triết] rồi in ba bản ở tiệm trước cổng trường
+none	chia sẻ [doc:slide chương 5] [course:quản trị thương hiệu] qua mess cho Phúc
+none	xóa [doc:bài giảng cũ] khỏi lớp [course:toán ứng dụng] luôn nha
+none	gộp mấy [doc:file bài tập] [course:kiến trúc cảnh quan] thành một pdf dùm
+none	nén [item:video thực hành] [course:nghiệp vụ lễ tân] xuống dưới 20 MB để t nộp
+none	đổi tên [doc:file hướng dẫn] [course:vẽ kỹ thuật] theo mã sinh viên t
+none	đọc to [doc:giáo trình] [course:tâm bệnh học] cho mình nghe trước khi ngủ
+none	từ [ntime:22h] tới [time:6h] chặn cuộc gọi của số lạ dùm
+none	trước giờ thi [course:kiểm toán] [before:1h] gọi điện cho mẹ nhắc đem thẻ sinh viên
+none	goi cho lop truong hoi [item:bai nhom] nop chua
+none	bấm số phòng đào tạo cho t hỏi vụ [topic:bảo lưu]
+none	gọi video cho nhóm làm [item:đồ án] [course:công nghệ phần mềm] đi
+none	hết tiết [course:địa chính] gọi xe cho em về ký túc xá
+none	[date:mai] đi thi [course:quản lý kho] trời có mưa ở Thủ Đức ko?
+none	xem dự báo thời tiết quận 3 lúc [time:5 giờ chiều] [date:nay] coi
+none	bao nhiet do sai gon [date:ngay mai] voi
+none	trước khi đi học [course:viễn thông] [before:30p] kiểm tra thời tiết rồi gửi dự báo cho t
+none	mở nhạc lofi để tui làm [item:bài tập lớn] [course:kỹ thuật lập trình]
+none	cho nghe playlist ôn thi tới [ntime:11h đêm] rồi tắt
+none	từ [ntime:8h] tới [time:10h] mở tiếng mưa cho dễ tập trung
+none	bat nhac jazz tren spotify cho t nghe thu
+none	hát ru tui ngủ xíu đi lát còn học [course:thanh nhạc]
+none	nay t rớt [course:cơ kỹ thuật] rồi an ủi t coi
+none	kể chuyện ma ký túc xá nghe chơi
+none	m nghĩ t có nên bỏ [course:kinh tế quốc tế] để đi làm không
+none	ê rảnh tám với tui chút đi
+none	người ta seen tin nhắn hỏi [item:bài tập nhóm] của t rồi im là sao ta
+none	đố bạn trường nào ở Sài Gòn có căn tin ngon nhất
+none	chúc mình may mắn trước buổi thi [kind:vấn đáp] [course:nhi khoa] coi nào
