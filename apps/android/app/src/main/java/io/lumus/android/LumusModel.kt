@@ -106,6 +106,7 @@ import uniffi.lumus_core.EditForm
 import uniffi.lumus_core.commandAgree
 import uniffi.lumus_core.commandDismiss
 import uniffi.lumus_core.commandForget
+import uniffi.lumus_core.commandIdle
 import uniffi.lumus_core.commandNext
 import uniffi.lumus_core.commandPick
 import uniffi.lumus_core.commandSave
@@ -1640,8 +1641,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 }
                 val idle = chat.open == null
                 val heard = io {
-                    // Nothing on screen waits, so nothing in the core should either.
-                    if (idle) commandForget()
+                    // Nothing on screen waits, so nothing in the core should either; what was agreed to stays.
+                    if (idle) commandIdle()
                     commandSay(question, "")
                 }
                 if (heard is CommandAnswer.Question) chat.reply(io { answer() }) else take(chat, heard, question)
