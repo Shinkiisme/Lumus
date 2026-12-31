@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 import scipy.sparse as sps
 import sklearn_crfsuite
-from sklearn.linear_model import LogisticRegression
 from sklearn.feature_extraction import DictVectorizer
+from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parent
 TEACH = ROOT / "teach"
@@ -78,7 +78,7 @@ def num(s):
 PER = r"sang|trua|chieu|toi|dem|khuya"
 
 
-def clocks(f, kind="lesson"):
+def clocks(f):
     "every clock time in the flat text: (start, end, HH:MM)"
     o = []
     for m in re.finditer(
@@ -94,14 +94,17 @@ def clocks(f, kind="lesson"):
             continue
         p = m[10] or m[1]
         if (
-            p in ("chieu", "toi", "dem", "khuya")
-            and h < 12
-            and not (p in ("dem", "khuya") and h < 4)
+            (
+                p in ("chieu", "toi", "dem", "khuya")
+                and h < 12
+                and not (p in ("dem", "khuya") and h < 4)
+            )
+            or p == "trua"
+            and h < 4
+            or not p
+            and 1 <= h <= 6
+            and not (m[6] and len(m[2]) == 2)
         ):
-            h += 12
-        elif p == "trua" and h < 4:
-            h += 12
-        elif not p and 1 <= h <= 6 and not (m[6] and len(m[2]) == 2):
             h += 12
         t = h * 60 + mi - (num(k) if k else 0)
         o.append((m.start(), m.end(), f"{t // 60 % 24:02}:{t % 60:02}"))
@@ -121,7 +124,7 @@ def days(f):
     o = []
     add = lambda m, d: o.append((m.start(), m.end(), [x.isoformat() for x in d]))
     for m in re.finditer(
-        rf"\b(?:thu (hai|ba|tu|nam|sau|bay|[2-7])|t([2-7])|(chu nhat|cn|chu nhut))\b(?: (tuan sau nua|tuan sau|tuan toi|tuan toi|tuan nay|toi|nay|sau))?",
+        r"\b(?:thu (hai|ba|tu|nam|sau|bay|[2-7])|t([2-7])|(chu nhat|cn|chu nhut))\b(?: (tuan sau nua|tuan sau|tuan toi|tuan nay|toi|nay|sau))?",
         f,
     ):
         w = (
@@ -486,7 +489,6 @@ JOIN = {
     "dong",
     "sau",
     "luon",
-    "them",
     "kem",
     "tien",
     "a",
@@ -551,10 +553,10 @@ def read_rows(fs):
     one = []
     two = []
     for f in fs:
-        for l in f.read_text(encoding="utf8").splitlines():
-            if "\t" not in l:
+        for line in f.read_text(encoding="utf8").splitlines():
+            if "\t" not in line:
                 continue
-            k, x = l.split("\t", 1)
+            k, x = line.split("\t", 1)
             if "+" in k and "||" in x:
                 a, b = x.split("||", 1)
                 ka, kb = k.split("+", 1)
@@ -603,7 +605,7 @@ def read_rows(fs):
                         )
                     )
             else:
-                kk, W, T = parse(l)
+                kk, W, T = parse(line)
                 one.append((kk, W, T))
                 W2, c = commas(re.sub(r"\[\w+:([^\]]*)\]", r"\1", x))
                 if W2 == W:
@@ -645,7 +647,7 @@ def train(files, seed, output):
     write(
         output,
         "intent.bin",
-        dict(rows=list(zip(head.k, head.s, head.b)), mask=SHOW),
+        {"rows": list(zip(head.k, head.s, head.b)), "mask": SHOW},
         head.W.tobytes(),
     )
     tags = tg.classes_
@@ -653,16 +655,16 @@ def train(files, seed, output):
     for (feature, tag), v in tg.state_features_.items():
         states.setdefault(feature, []).append((tags.index(tag), v))
     trans = [[tg.transition_features_.get((a, b), 0) for b in tags] for a in tags]
-    write(output, "tagger.bin", dict(tags=tags, states=states, trans=trans))
+    write(output, "tagger.bin", {"tags": tags, "states": states, "trans": trans})
     write(
         output,
         "split.bin",
-        dict(
-            start=sorted(split.start),
-            join=sorted(JOIN),
-            bias=split.m.intercept_[0],
-            weights=dict(zip(split.v.feature_names_, split.m.coef_[0])),
-        ),
+        {
+            "start": sorted(split.start),
+            "join": sorted(JOIN),
+            "bias": split.m.intercept_[0],
+            "weights": dict(zip(split.v.feature_names_, split.m.coef_[0])),
+        },
     )
 
 
