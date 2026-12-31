@@ -31,8 +31,12 @@ fn roles<'a, T>(
             new: None,
         };
         for (i, (r, v)) in values.iter().take(n).enumerate() {
-            let (a, b) = if !r.is_empty() && rejected[r.start] {
+            let refused = |r: &Range<usize>| !r.is_empty() && rejected[r.start];
+            let (a, b) = if refused(r) {
                 (0.97, 0.03)
+            } else if values.get(i + 1).is_some_and(|x| refused(&x.0)) {
+                // "I62 chứ không phải I61"
+                (0.1, 0.9)
             } else {
                 (tags.prob(r, &[old]), tags.prob(r, &[new]))
             };
@@ -53,11 +57,17 @@ fn roles<'a, T>(
 }
 
 fn correct<T>(values: &mut Vec<Mention<T>>, tags: &Tags, fix: usize) {
-    if values.iter().any(|(r, _)| !r.is_empty() && r.start >= fix) {
+    let after = |r: &Range<usize>| !r.is_empty() && r.start >= fix;
+    // "Bỏ buổi thứ bảy này, à lộn, thứ bảy tuần sau" says the old day again.
+    let old = |r: &Range<usize>| tags.prob(r, &["date", "time", "room"]) > 0.75;
+    let again = values.iter().any(|(r, _)| after(r) && old(r))
+        && values.iter().filter(|(r, _)| after(r)).count() * 2 >= values.len();
+    if values.iter().any(|(r, _)| after(r)) {
         values.retain(|(r, _)| {
             !r.is_empty()
                 && (r.start >= fix
-                    || tags.prob(r, &["date", "time", "room"]) > 0.75
+                    || !again
+                        && tags.prob(r, &["date", "time", "room"]) > 0.75
                         && tags.prob(r, &["ndate", "ntime", "nroom"]) < 0.2)
         })
     }
@@ -106,7 +116,6 @@ fn fit_date(x: &Thing, days: &[&Vec<NaiveDate>], part: Option<&str>) -> f64 {
 
 pub(super) fn rank<'a>(
     words: &[String],
-    flat_words: &[String],
     stops: &[usize],
     world: &World<'a>,
     tags: &Tags,
@@ -118,27 +127,52 @@ pub(super) fn rank<'a>(
         fix,
         words: f,
         text,
+        spoken,
         rejected,
         days,
         times,
         rooms,
-    } = mentions(words, flat_words, stops, today, tags);
+    } = mentions(words, stops, today, tags);
     let dr = roles(&days, tags, &rejected, "date", "ndate");
     let tr = roles(&times, tags, &rejected, "time", "ntime");
     let rr = roles(&rooms, tags, &rejected, "room", "nroom");
+    let late = |r: &Range<usize>| fix.is_some_and(|i| !r.is_empty() && r.start >= i);
+    let redone = days.iter().any(|x| late(&x.0));
     let all = Role {
-        old: days.iter().map(|x| &x.1).collect(),
+        old: days
+            .iter()
+            .filter(|x| !redone || late(&x.0))
+            .map(|x| &x.1)
+            .collect(),
         new: None,
         score: 0.,
     };
-    let shift = tags.spans("shift").last().and_then(|r| {
-        read::duration(
-            &f[r.start.saturating_sub(2)..(r.end + 3).min(f.len())].join(" "),
-            true,
-        )
-        .or_else(|| read::duration(&f[r].join(" "), true))
-    });
-    let courses = matching::courses(&f, world);
+    let shift = if re!(r"\b(?:qua|sang|den|xuong|toi) (?:hom|ngay) sau\b").is_match(&text) {
+        Some(1440)
+    } else {
+        tags.spans("shift").last().and_then(|r| {
+            let near = f[r.start.saturating_sub(2)..(r.end + 3).min(f.len())].join(" ");
+            read::duration(&near, true).or_else(|| read::duration(&f[r].join(" "), true))
+        })
+    };
+    let mut courses = matching::courses(&f, world);
+    // A course inside the title of the work that is named says nothing more.
+    let named = matching::items(&f, world).0;
+    let of = |x: &&Thing| named.get(x.id.as_str()).copied().unwrap_or_default();
+    if let Some(x) = (world.things.iter())
+        .max_by(|a, b| of(a).total_cmp(&of(b)))
+        .filter(|x| of(x) > 0.4)
+    {
+        let title = read::tokens(&flat(&x.name)).0;
+        let sure = of(&x) >= 0.8;
+        courses.retain(|c| {
+            !(sure || c.score < 0.85) || !f[c.span.clone()].iter().all(|w| title.contains(w))
+        });
+    }
+    // "Huỷ Lý, à nhầm, huỷ Hoá".
+    if let Some(i) = fix.filter(|&i| courses.iter().any(|c| c.span.start >= i && c.score > 0.5)) {
+        courses.retain(|c| c.span.start >= i)
+    }
     let unknown = tags
         .spans("course")
         .any(|r| !courses.iter().any(|c| overlaps(&r, &c.span)));
@@ -151,6 +185,15 @@ pub(super) fn rank<'a>(
         };
         let v = cm.entry(c.name).or_insert(0.0_f64);
         *v = v.max(q);
+    }
+    // "Đổi lịch thi otomat": a word from the homework says the course too.
+    if !unknown
+        && cm.values().all(|&v| v < 0.12)
+        && let Some(x) = (world.things.iter())
+            .filter(|x| !x.course.is_empty() && of(x) >= 0.6)
+            .max_by(|a, b| of(a).total_cmp(&of(b)))
+    {
+        cm.insert(x.course.as_str(), 0.6);
     }
     let best = cm.values().copied().fold(0., f64::max);
     let course = |x: &Thing| cm.get(x.course.as_str()).copied().unwrap_or(0.);
@@ -174,19 +217,30 @@ pub(super) fn rank<'a>(
     }
     let item = |x: &Thing| im.get(x.id.as_str()).copied().unwrap_or_default();
     let max_item = im.values().copied().fold(0., f64::max);
-    let kind = if re!(r"\bgiua (?:ky|ki)|\bgk\b|giua hoc (?:ky|ki)").is_match(&text) {
+    // Already handed in or already off: another one is meant, unless this one is named.
+    let past = |x: &Thing| match item(x) {
+        v if v > 0.2 && v == max_item => 0.5,
+        _ => 1.5,
+    };
+    let said = re!(r"\b(?:khong|k|ko|hong|hok) phai (?:la |thi )?(?:gk|ck|giua|cuoi|van dap)\b")
+        .replace_all(&text, "");
+    let kind = if re!(r"\bgiua (?:ky|ki)|\bgk\b|giua hoc (?:ky|ki)").is_match(&said) {
         Some('g')
-    } else if re!(r"\bcuoi (?:ky|ki)|\bck\b").is_match(&text) {
+    } else if re!(r"\bcuoi (?:ky|ki)|\bck\b").is_match(&said) {
         Some('c')
+    } else if re!(r"\bvan dap\b").is_match(&said) {
+        Some('v')
     } else {
         None
     };
     let kind_match = |x: &Thing| kind.is_some_and(|k| flat(&x.label).starts_with(k));
     let onward = re!(
-        r"\btu gio|\btu nay|\btu (?:buoi|tuan|hom) |co dinh|(?:may|cac|nhung) (?:tuan|buoi) (?:toi|sau)|ve sau|tro di|luon luon|moi tuan|hang tuan|ca (?:hoc )?(?:ky|ki)\b"
+        r"\btu gio|\btu nay|\btu (?:buoi|tuan|hom) |co dinh|(?:may|cac|nhung) (?:tuan|buoi) (?:toi|sau)|ve sau|tro di|luon luon|moi tuan|hang tuan|cac tuan|(?:doi|chuyen|nghi) han|ca (?:hoc )?(?:ky|ki)\b"
     );
     let lasting = tags.spans("onward").next().is_some()
         || onward.is_match(&text.replace("ky thi", "").replace("ki thi", ""));
+    let once = re!(r"\bchi (?:mot |rieng |dung )?(?:buoi|tuan|lan|hom|bua)\b");
+    let lasting = lasting && !fix.is_some_and(|i| once.is_match(&f[i..].join(" ")));
     let whole = re!(r"\b(het|ca ngay|tat ca|toan bo|ca hai|ca lop|sach)\b").is_match(&text);
     let period = re!(
         r"\b(sang|trua|chieu|toi) (?:nay|mai|thu|t\d|cn|chu nhat|mot)\b|(?:nay|mai|bua|buoi|tiet) (sang|chieu|toi)\b"
@@ -196,9 +250,32 @@ pub(super) fn rank<'a>(
         .and_then(|m| m.get(1).or(m.get(2)))
         .map(|m| m.as_str());
     let title = |label: &str| {
-        let s = tags
+        let again = |r: &Range<usize>| fix.is_some_and(|i| r.start >= i);
+        let late = tags.spans(label).any(|r| again(&r));
+        let mut at: Vec<_> = tags
             .spans(label)
-            .map(|r| words[r].join(" "))
+            .filter(|r| !late || again(r))
+            .flatten()
+            .collect();
+        // "Cần file bảng phân phối, tìm trong Thống kê": a new clause with its own verb.
+        if let Some(n) =
+            (1..at.len()).find(|&n| stops.contains(&at[n]) && super::refuse::verb(&words[at[n]]))
+        {
+            at.truncate(n)
+        }
+        // "Trả sách 4h thứ bảy": the time is not part of the name.
+        let spare = |i: usize| {
+            let time =
+                times.iter().any(|x| x.0.contains(&i)) || days.iter().any(|x| x.0.contains(&i));
+            time || re!(r"^(?:luc|vao|file|bat|dau)$").is_match(&f[i])
+        };
+        while at.len() > 1 && spare(at[at.len() - 1]) {
+            at.pop();
+        }
+        while at.len() > 1 && spare(at[0]) {
+            at.remove(0);
+        }
+        let s = (at.iter().map(|&i| words[i].as_str()))
             .collect::<Vec<_>>()
             .join(" ");
         (!s.is_empty()).then_some(s)
@@ -235,20 +312,38 @@ pub(super) fn rank<'a>(
             Open(_) | Theme(_) | Undo => {}
             AddTask => {
                 card.date = all.old.last().and_then(|d| specific(d));
-                card.time = times.last().map(|x| x.1);
+                card.time = times.last().map(|(r, t)| {
+                    // "Sáng mai chạy bộ lúc 6h15": the morning is said with the day.
+                    let said = f[r.clone()].join(" ");
+                    let guessed = t.hour() > 12 && !said.contains(&t.hour().to_string());
+                    let named = re!(r"\b(sang|trua|chieu|toi|dem)\b").is_match(&said);
+                    match pt {
+                        Some("sang") if guessed && !named => *t - Duration::hours(12),
+                        Some("toi") if !named && (7..12).contains(&t.hour()) => {
+                            *t + Duration::hours(12)
+                        }
+                        _ => *t,
+                    }
+                });
                 card.text = title("title");
             }
             QuietHours => {
-                let lo: Vec<_> = times
-                    .iter()
+                let lo: Vec<_> = (times.iter())
                     .filter(|(r, _)| tags.prob(r, &["time"]) > tags.prob(r, &["ntime"]))
                     .map(|x| x.1)
                     .collect();
-                let hi = times.iter().find(|x| !lo.contains(&x.1));
-                card.time = hi.or(times.first()).map(|x| x.1);
-                card.until = hi
-                    .and_then(|_| lo.last().copied())
-                    .or_else(|| times.get(1).map(|x| x.1));
+                let said = |(r, t): &(Range<usize>, NaiveTime)| (*t, f[r.clone()].join(" "));
+                let hi = times.iter().find(|x| !lo.contains(&x.1)).or(times.first());
+                let end = times.iter().rfind(|x| {
+                    hi.is_some_and(|h| h.1 != x.1) && (lo.contains(&x.1) || times.len() == 2)
+                });
+                if let Some((t, words)) = hi.map(said) {
+                    let end = end.map(said);
+                    let (from, until) =
+                        read::night((t, &words), end.as_ref().map(|(t, w)| (*t, w.as_str())));
+                    card.time = Some(from);
+                    card.until = until;
+                }
                 card.blank = card.change_missing();
             }
             GetFiles | FindNews => {
@@ -258,28 +353,56 @@ pub(super) fn rank<'a>(
                         .iter()
                         .find(|&(_, v)| *v == best && best >= 0.12)
                         .map(|(&c, _)| c.to_owned());
+                    let of = |x: &&Thing| open(x) || max_item >= 0.3 && item(x) == max_item;
+                    if card.course.is_none() {
+                        card.course = (world.things.iter())
+                            .filter(|x| !x.course.is_empty())
+                            .find(of)
+                            .map(|x| x.course.clone())
+                    }
                     if card.course.is_none() {
                         card.blank = Some(Blank::Target)
                     }
                 }
             }
             RemindBefore => {
-                card.minutes = tags
-                    .spans("before")
-                    .find_map(|r| read::duration(&f[r].join(" "), false))
-                    .or_else(|| read::duration(&text, false))
+                let mut before: Vec<_> = tags.spans("before").collect();
+                if let Some(fix) = fix.filter(|&i| before.last().is_some_and(|r| r.start >= i)) {
+                    before.retain(|r| r.start >= fix)
+                }
+                // "Trước 20p, í 2 tiếng"
+                let again = fix.and_then(|i| read::duration(&f[i..].join(" "), false));
+                card.minutes = again
+                    .or_else(|| {
+                        before.into_iter().find_map(|mut r| {
+                            // The tagger may start inside "bốn mươi lăm phút".
+                            while r.start > 0 && read::number(&f[r.start - 1]) {
+                                r.start -= 1
+                            }
+                            read::duration(&f[r].join(" "), false)
+                        })
+                    })
+                    .or_else(|| read::duration(&spoken, false))
                     .and_then(|v| v.try_into().ok());
                 card.blank = card.change_missing();
-                if best >= 0.12 || max_item >= 0.35 || world.open.is_some() {
+                if best >= 0.12 || max_item >= 0.35 || world.open.is_some() || kind.is_some() {
                     let mut targets: Vec<_> = world.things.iter().collect();
                     targets.sort_by_key(|x| x.date);
                     let mut scored = vec![];
-                    for (i, x) in targets.into_iter().enumerate() {
+                    // "Thì" is not "thi".
+                    let exam = re!(r"\b(kiem tra|van dap)\b").is_match(&text)
+                        || words.iter().any(|w| w == "thi");
+                    // Of the same course, the next one is likeliest.
+                    let mut seen = HashMap::new();
+                    for x in targets {
                         if !available(x, world) {
                             continue;
                         }
+                        let count = seen.entry((&x.course, x.kind)).or_insert(0);
+                        let i = *count;
+                        *count += 1;
                         let bonus = match x.kind {
-                            Kind::Exam if re!(r"\b(thi|kiem tra|van dap)\b").is_match(&text) => 3.,
+                            Kind::Exam if exam => 3.,
                             Kind::Lesson
                                 if re!(r"\b(tiet|buoi|ca hoc|gio hoc|vao hoc|di hoc)\b")
                                     .is_match(&text) =>
@@ -299,7 +422,9 @@ pub(super) fn rank<'a>(
                             + bonus
                             + if kind_match(x) { 3. } else { 0. }
                             + 0.5 * fit_date(x, &all.old, pt)
-                            - 0.05 * i as f64;
+                            - if x.done { past(x) } else { 0. }
+                            - 0.15 * f64::from(i)
+                            - 0.004 * (x.date - today).num_days() as f64;
                         scored.push((q, x))
                     }
                     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -313,8 +438,10 @@ pub(super) fn rank<'a>(
                 let mut seen = HashMap::new();
                 for &x in &pool {
                     let fits = match act {
-                        OpenSubmit | SetDue => x.kind == Kind::Deadline,
-                        MarkDone | MarkUndone => matches!(x.kind, Kind::Deadline | Kind::Task),
+                        OpenSubmit => x.kind == Kind::Deadline,
+                        SetDue | MarkDone | MarkUndone => {
+                            matches!(x.kind, Kind::Deadline | Kind::Task)
+                        }
                         ChangeExam => x.kind == Kind::Exam,
                         _ => x.kind == Kind::Lesson,
                     };
@@ -323,6 +450,9 @@ pub(super) fn rank<'a>(
                     }
                     let o = open(x);
                     let mut s = base + if o { 2.5 } else { 0. };
+                    if x.done != (act == MarkUndone) && !o {
+                        s -= past(x)
+                    }
                     if matches!(act, OpenSubmit | SetDue | MarkDone | MarkUndone) {
                         let mut c = card.clone();
                         s += 4.5 * (item(x) * 1.35).min(1.) + 0.6 * cfit(x);
@@ -341,10 +471,13 @@ pub(super) fn rank<'a>(
                                 c.date = Duration::try_days(m.div_euclid(1440))
                                     .and_then(|d| x.date.checked_add_signed(d))
                             }
+                            if c.date == Some(x.date) && c.time.is_some() {
+                                c.date = None
+                            }
                             if c.date.is_none() && c.time.is_none() {
                                 s -= 2.5
                             }
-                            if c.date.is_some_and(|d| d > x.date) {
+                            if x.kind == Kind::Deadline && c.date.is_some_and(|d| d > x.date) {
                                 s -= 1.5
                             }
                         } else if act != OpenSubmit && x.date < today {
@@ -382,6 +515,11 @@ pub(super) fn rank<'a>(
                                 }
                         }
                         if act == CancelLesson {
+                            // A time that is not this lesson's own speaks for a new time.
+                            for t in times.iter().filter(|t| Some(t.1) != x.start) {
+                                let within = x.end.is_some_and(|e| x.start <= Some(t.1) && t.1 < e);
+                                b -= if within { 0.3 } else { 1.8 }
+                            }
                             add(card.clone(), b, Some(x));
                             continue;
                         }
@@ -416,15 +554,24 @@ pub(super) fn rank<'a>(
         let act = c.card.act;
         let m = maxima.iter().find(|(a, _)| *a == group(act)).unwrap().1;
         c.score = c.base + (c.score - c.base - m) + 0.7 * (m - 1.).min(0.);
-        if whole
-            && act == CancelLesson
-            && all.old.iter().any(|v| v.contains(&x.date))
-            && (best < 0.12 || course(x) >= best - 0.12)
-        {
+        let same = best >= 0.12 && course(x) >= best - 0.12;
+        let from = all.old.first().and_then(|d| d.first());
+        // "Từ tuần sau nghỉ hẳn": every lesson of that course from then on.
+        let on = lasting && same && from.is_none_or(|d| x.date >= *d);
+        let day = whole && all.old.iter().any(|v| v.contains(&x.date)) && (best < 0.12 || same);
+        if act == CancelLesson && (on || day && !lasting) {
             cancelled.push((c.score, x.id.clone()))
         }
         if c.card.blank.is_none() {
-            c.card.blank = if vague && !(act == ChangeExam && kind.is_some()) {
+            let sole = world
+                .things
+                .iter()
+                .filter(|x| available(x, world) && kind_match(x))
+                .count()
+                == 1;
+            c.card.blank = if vague
+                && !(kind.is_some() && (act == ChangeExam || act == RemindBefore && sole))
+            {
                 Some(Blank::Target)
             } else if let Some(blank) = c.card.change_missing() {
                 Some(blank)
@@ -498,11 +645,11 @@ fn changed(
     let mut c = Card::new(act);
     c.time = t.new.copied();
     c.date = d.new.and_then(|v| specific(v));
-    c.room = r.new.cloned();
+    c.room = r.new.map(|r| read::room(r));
     c.lasting = lasting;
     let mut q = t.score + r.score;
     for &&v in &t.old {
-        q += if Some(v) == x.start { 1.2 } else { -0.72 }
+        q += if Some(v) == x.start { 1.2 } else { -1.5 }
     }
     for v in &r.old {
         q += if v.replace(' ', "").contains(&flat(&x.room).replace(' ', "")) {
@@ -541,53 +688,18 @@ struct Mentions {
     fix: Option<usize>,
     words: Vec<String>,
     text: String,
+    // The same for reading times.
+    spoken: String,
     rejected: Vec<bool>,
     days: Vec<Mention<Vec<NaiveDate>>>,
     times: Vec<Mention<NaiveTime>>,
     rooms: Vec<Mention<String>>,
 }
 
-fn mentions(
-    words: &[String],
-    flat_words: &[String],
-    stops: &[usize],
-    today: NaiveDate,
-    tags: &Tags,
-) -> Mentions {
-    let fix = (1..words.len()).find(|&i| {
-        matches!(words[i].as_str(), "nhầm" | "lộn" | "nham" | "lon")
-            || matches!(
-                (words[i - 1].as_str(), words[i].as_str()),
-                ("xin", "lỗi" | "loi") | ("à", "không") | ("a", "khong") | ("ý", "là")
-            )
-    });
-    let marked = words != flat_words;
-    let mut f = flat_words.to_vec();
-    // Unaccented “sang” can be a destination marker even in an accented sentence.
-    for (i, w) in words.iter().enumerate() {
-        if w == "sang"
-            && (marked
-                || flat_words.get(i + 1).is_some_and(|s| {
-                    s.starts_with(|c: char| c.is_ascii_digit())
-                        || matches!(
-                            s.as_str(),
-                            "mot"
-                                | "hai"
-                                | "ba"
-                                | "bon"
-                                | "nam"
-                                | "sau"
-                                | "bay"
-                                | "tam"
-                                | "chin"
-                                | "muoi"
-                        )
-                }))
-        {
-            f[i] = "qua".into()
-        }
-    }
-    let mut text = String::new();
+fn mentions(words: &[String], stops: &[usize], today: NaiveDate, tags: &Tags) -> Mentions {
+    let fix = read::again(words, stops);
+    let (f, clock) = read::settle(words);
+    let (mut text, mut spoken) = (String::new(), String::new());
     let mut pos = vec![];
     let mut rejected = vec![];
     for (i, w) in f.iter().enumerate() {
@@ -599,6 +711,14 @@ fn mentions(
         }
         pos.push(text.len());
         text.push_str(w);
+        spoken.push_str(if stops.contains(&i) {
+            " , "
+        } else if i > 0 {
+            " "
+        } else {
+            ""
+        });
+        spoken.push_str(&clock[i]);
         let excluded = re!(
             r"(?:khong phai|k phai|ko phai|hong phai|thay vi|thay cho|khong con|k con|chu khong|chu)(?: la| o| luc| phong| ngay| hoc| thi)?$"
         );
@@ -612,20 +732,21 @@ fn mentions(
         .map(|(r, v)| (tokens(r), v))
         .collect();
     let mut times = vec![];
-    for (r, v) in read::clocks(&text) {
+    for (r, v) in read::clocks(&spoken) {
         let unit = re!(r"gio|\dh|\d ?h\b|\dg|:|ruoi").is_match(&text[r.clone()]);
         let ix = tokens(r);
         if !unit && days.iter().any(|(d, _)| overlaps(&ix, d)) {
             continue;
         }
         let p = tags.prob(&ix, &["time", "ntime"]);
-        if (unit && p > 0.05) || p > 0.4 {
+        let long = tags.prob(&ix, &["before", "shift"]) > 0.3;
+        if (unit && (p > 0.05 || !long)) || p > 0.4 {
             times.push((ix, v))
         }
     }
-    let mut rooms: Vec<_> = re!(read::ROOM)
-        .find_iter(&text)
-        .map(|m| (tokens(m.range()), m.as_str().to_string()))
+    let mut rooms: Vec<_> = read::rooms(&text)
+        .into_iter()
+        .map(|(r, v)| (tokens(r), v))
         .collect();
     for r in tags.spans("room").chain(tags.spans("nroom")) {
         if !rooms.iter().any(|(ix, _)| overlaps(ix, &r)) {
@@ -634,7 +755,25 @@ fn mentions(
     }
     if let Some(i) = fix {
         correct(&mut days, tags, i);
-        correct(&mut times, tags, i);
+        // "Từ 10 giờ tới 6 giờ, à 6 rưỡi" changes the nearer one.
+        let far = |a: NaiveTime, b: NaiveTime| {
+            (a - b)
+                .num_minutes()
+                .abs()
+                .min(1440 - (a - b).num_minutes().abs())
+        };
+        match &times[..] {
+            [a, b, c]
+                if b.0.end <= i
+                    && c.0.start >= i
+                    && b.0.start == a.0.end + 1
+                    && matches!(f[a.0.end].as_str(), "toi" | "den" | "qua") =>
+            {
+                let gone = usize::from(far(b.1, c.1) <= far(a.1, c.1));
+                times.remove(gone);
+            }
+            _ => correct(&mut times, tags, i),
+        }
         correct(&mut rooms, tags, i);
     }
 
@@ -642,6 +781,7 @@ fn mentions(
         fix,
         words: f,
         text,
+        spoken,
         rejected,
         days,
         times,

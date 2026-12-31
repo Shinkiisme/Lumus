@@ -494,7 +494,7 @@ impl Book {
             }
             Act::AddTask => {
                 let form = Form {
-                    name: card.text.clone().unwrap_or_default(),
+                    name: capital(card.text.as_deref().unwrap_or_default()),
                     about: card.course.clone().unwrap_or_default(),
                     day: card.date,
                     start: card.time.or(card
@@ -581,12 +581,16 @@ impl Book {
             _ => return None,
         }
         if card.p < 0.6 && view.choices.is_empty() {
-            view.choices = others
-                .iter()
-                .filter(|o| *o != card)
-                .filter_map(|o| Some((self.sentence(o)?, o.clone())))
-                .take(2)
-                .collect();
+            let own = self.sentence(card);
+            for other in others {
+                // Different readings can come to the same change.
+                let Some(words) = self.sentence(other).filter(|s| own.as_ref() != Some(s)) else {
+                    continue;
+                };
+                if view.choices.len() < 2 && view.choices.iter().all(|c| c.0 != words) {
+                    view.choices.push((words, other.clone()))
+                }
+            }
         }
         Some(view)
     }
@@ -636,6 +640,12 @@ impl Book {
             })
             .collect()
     }
+}
+
+fn capital(name: &str) -> String {
+    let mut rest = name.chars();
+    let first = rest.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(rest.as_str().chars()).collect()
 }
 
 fn many(card: &Card) -> String {

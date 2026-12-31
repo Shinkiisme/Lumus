@@ -1011,7 +1011,9 @@ impl Flow {
         .height(42);
         let due = chrono::DateTime::from_timestamp(s.due, 0)
             .filter(|_| s.due > 0)
-            .map_or(self.item.real_due(), |at| at.with_timezone(&Local).naive_local());
+            .map_or(self.item.real_due(), |at| {
+                at.with_timezone(&Local).naive_local()
+            });
         let (symbol, state) = s.status.label();
         let minutes = (due - now).num_minutes();
         let left = match minutes {
