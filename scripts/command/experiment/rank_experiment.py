@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from bench import measure, prefer_simple, right
+from clauses import ClauseReader
 from compact import WORD, Reader
 from ranker import choose, effect_key, features
 
@@ -20,7 +21,7 @@ def read_lines(path):
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def observe(binary, readers, split, training, now, width):
+def preview_stream(binary, readers, split, training, now, width):
     path = split / "calendar.jsonl"
     calendar = read_lines(path)
     rows = read_lines(split / ("train.jsonl" if training else "test.jsonl"))
@@ -50,12 +51,18 @@ def observe(binary, readers, split, training, now, width):
             beams = [reader.read(text, marks, width) for reader in readers]
             plans = list(dict.fromkeys(p for b in beams for _, p in b))
             previews = dict(zip(plans, query({"plans": plans}), strict=True))
-            readings = list(features(text, calendar, beams, previews))
-            yield readings, previews, row, beams, start
+            yield calendar, previews, row, beams, start
         proc.stdin.close()
         proc.stdout.read()
         if proc.wait():
             raise RuntimeError("Rust preview failed")
+
+
+def observe(binary, readers, split, training, now, width):
+    stream = preview_stream(binary, readers, split, training, now, width)
+    for calendar, previews, row, beams, start in stream:
+        readings = list(features(row["text"], calendar, beams, previews))
+        yield readings, previews, row, beams, start
 
 
 def evaluate(weights, stream):
@@ -136,19 +143,40 @@ def main():
     p.add_argument("--width", choices=[8, 16], type=int, default=8)
     p.add_argument("--risk", type=float, default=1)
     p.add_argument("--penalty", type=float, default=10)
+    p.add_argument(
+        "--clause-weights",
+        nargs="+",
+        type=float,
+        help="Local context fraction per pack. Use -1 for the original decoder.",
+    )
     args = p.parse_args()
+    weights = (
+        args.clause_weights
+        if args.clause_weights is not None
+        else [-1.0] * len(args.packs)
+    )
+    if len(weights) != len(args.packs) or any(
+        w != -1 and not 0 <= w <= 1 for w in weights
+    ):
+        p.error("Supply one weight per pack, each in [0,1] or -1")
     if args.output.exists():
         raise FileExistsError(args.output)
     if bool(args.evaluate) != bool(args.checkpoint):
         p.error("--evaluate requires --checkpoint; training creates a new checkpoint")
     assets = ("int8.onnx", "tokenizer.json", "weights.npz", "labels.json")
     packs = [{k: digest(path / k) for k in assets} for path in args.packs]
-    readers = [Reader(path, lowercase=True) for path in args.packs]
+    readers = [
+        Reader(path, lowercase=True)
+        if w == -1
+        else ClauseReader(path, lowercase=True, local_weight=w)
+        for path, w in zip(args.packs, weights, strict=True)
+    ]
     result = {
         "command": sys.argv,
         "output": str(args.output.resolve()),
         "seed": None,
         "packs": packs,
+        "clause_weights": weights,
         "binary": digest(args.binary),
         "inputs": {
             str(f): digest(f)
@@ -175,6 +203,8 @@ def main():
         print("Training groups", result["groups"])
     else:
         checkpoint = json.loads(args.checkpoint.read_text())
+        if checkpoint.get("clause_weights", [-1.0] * len(packs)) != weights:
+            raise ValueError("Clause decoder changed")
         if checkpoint["width"] != args.width or checkpoint["packs"] != packs:
             raise ValueError("Beam width, pack contents or order changed")
         result["checkpoint"] = digest(args.checkpoint)

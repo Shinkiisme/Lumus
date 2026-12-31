@@ -145,6 +145,56 @@ python rank_experiment.py "$BINARY" "$OUT/dev.json" \
   --evaluate "$RUN/../dev-c" --checkpoint "$OUT/model.json" --width 16
 ```
 
+## Contextual clause decomposition
+
+The preselected policy reached **128/200 (64%)** on two new synthetic calendars F and G. It resolved 10/30 multi-step requests. The previous ranker reached 126/200 and 8/30 on those same calendars. The gain is small and a control using the new encoder without local re-reading matched the primary score. The results do not establish a benefit from re-reading alone.
+
+### Protocol
+
+Three bounded continuations of multilingual E5-small started from the same averaged checkpoint. Each used seed 37, batch 32, two epochs, a 180-second cap, 2,000 generated examples per epoch and encoder learning rate 0.000012. The control used 10,494 source rows. The second run also trained on the individual spans aligned to steps in multi-step examples. The third added 280 independently annotated requests, including corrections and withdrawals. Each run exported epoch 2. Only development scores informed selection.
+
+The specialist uses learned split scores to consider up to four boundary hypotheses within four log-score units of the best. For up to three clauses it blends 45% local and 55% whole-message representations and restarts span decoding in each clause. The original offsets preserve names and spacing. Rust tracks the last referenced objects separately from a proposed time window. A request referring to an exam after study planning needs a unique exam anchor. A reference with conflicting constraints on a newly created task asks for clarification.
+
+Two rankers use 16 readings per encoder, a shared contrastive encoder and the same 500 annotated training requests as before. Risk stays at 9. The whole-message ranker uses penalty 10 and the specialist uses 3. The primary policy takes the specialist's complete plan for multi-step predictions unless the whole-message plan contains a refusal or no action. Otherwise it keeps the whole-message plan. This policy never reads a test group, a list of conjunctions or a vocabulary of test objects.
+
+The selected policy, code, assets, binaries and evaluation files were hashed before scoring. The initial duplicate check stopped before scoring due to a historical directory path. The corrected manifest retained all previous hashes. F and G each contain 100 requests on separate calendars. No normalized text matched the saved training snapshots, development sets, earlier evaluations or another case in this pair. This check cannot exclude shared phrasing or transient augmentation.
+
+| Frozen method | F | G | Chains /30 | Wrong changes / proposals |
+|---|---:|---:|---:|---:|
+| Previous two-pack ranker | 64 | 62 | 8 | 33 / 108 |
+| Whole-message ranker with revised Rust | 64 | 62 | 8 | 33 / 108 |
+| Expanded encoder, ordinary decoding and refitted ranker | 65 | 63 | 10 | 33 / 110 |
+| Specialist with local re-reading | 66 | 62 | 10 | 32 / 109 |
+| **Preselected routing policy** | **65** | **63** | **10** | **32 / 109** |
+
+Compared with whole-message previews, routing changed six results, correcting two and losing no previously correct result. It proposed a change on one no-action request. On development data the previous ranker scored 177/200 and 26/30 chains, and routing scored 178/200 and 28/30. Historical replay on A–E went from 327/500 to 332/500. Both full host test executables matched the optimized harness on aggregate development metrics for dev-c.
+
+A post-score audit counted the availability of correct effects across all three readers. This uses answers only to diagnose coverage. It cannot choose a plan at inference time.
+
+| F + G | Correct | Complete option available | Total |
+|---|---:|---:|---:|
+| Individual changes | 32 | 37 | 40 |
+| Group changes | 27 | 30 | 40 |
+| Exceptions | 8 | 11 | 16 |
+| Multi-step | 10 | 14 | 30 |
+| Lookups | 15 | 19 | 24 |
+| Clarifications | 10 | 17 | 20 |
+| No action | 26 | 29 | 30 |
+| Total | 128 | 157 | 200 |
+
+Of 72 errors, 29 had a correct alternative. Of the other 43, 12 contained every expected effect somewhere in the alternatives and 31 lacked at least one. For chains the same breakdown is 4, 4 and 12. Isolated effects can conflict and cannot safely be combined without checking the complete plan. Even perfect selection among current previews falls 24 requests short of the 181 needed to exceed 90%. A useful next experiment would supervise object selection and references for each clause before scoring the complete plan, with new independent calendars for evaluation.
+
+### Replay
+
+Set RUN to `/mnt/data/lenh-thu/agent/v8/clauses11`, SPLIT to a calendar directory, BINARY to the Rust test executable and OUT to a fresh directory. The run folder contains training commands and metrics in `control`, `segmented` and `expanded`. The scoring manifest and aggregate results are under `scored`, with development comparisons in `verified` and historical replay under `repeat`.
+
+```sh
+python -m unittest discover
+python compare_clauses.py "$BINARY" "$OUT/metrics.json" --split "$SPLIT" \
+  --packs "$RUN/../mean3/pack-1" "$RUN/../contrast/pack-3" "$RUN/expanded/pack-2" \
+  --models "$RUN/baseline/model.json" "$RUN/decomposed/model.json"
+```
+
 ## Next decision
 
 Start with read-only lookups and editable previews for single changes in an internal trial. Show the resolved object, old and new values and a confirmation button. Ask for the missing field when interpretations conflict. Keep deletes, recurring changes and multi-step edits out of the trial. Check the original object again before saving. Collect opt-in correction categories and evaluate on new calendars, similar titles, negation, missing fields and real speech transcripts before expanding scope. Track wrong proposals alongside coverage, clarify rate and exact effect accuracy.

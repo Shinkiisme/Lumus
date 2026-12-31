@@ -98,11 +98,17 @@ class Reader:
         words = list(WORD.finditer(text))
         if not words or len(words) > 126 or " | " in text or " ; " in text:
             return [(0.0, "none")]
+        w = self.encode(words, marks)
+        if w is None:
+            return [(0.0, "none")]
+        return self.decode(words, marks, w, k)
+
+    def encode(self, words, marks):
         # Keep original offsets for copied titles, abbreviations and room names.
         tokens = [m[0].lower() if self.lowercase else m[0] for m in words]
         pieces = self.tok.encode(tokens, is_pretokenized=True)
         if len(pieces.ids) > 128 or len(marks) != len(words):
-            return [(0.0, "none")]
+            return None
         starts = {}
         codes = []
         for i, j in enumerate(pieces.word_ids):
@@ -110,10 +116,13 @@ class Reader:
                 starts.setdefault(j, i)
             codes.append(0 if j is None else marks[j] + 1)
         if len(starts) != len(words):
-            return [(0.0, "none")]
+            return None
         x = self.w["tokens"][pieces.ids] * self.w["scale"][pieces.ids]
         x += self.w["mark.weight"][codes] * (np.linalg.norm(x, axis=1).mean() / 20)
         w = self.net.run(None, {"x": x[None]})[0][0, list(starts.values())]
+        return w
+
+    def decode(self, words, marks, w, k):
         paths = list(self.paths(log_probs(self.project(w, "tag")), k))
         cuts = [(0.0, [0])]
         for i, (no, yes) in enumerate(log_probs(self.project(w, "cut"))[1:], 1):
@@ -129,27 +138,33 @@ class Reader:
             for sl, tags in paths:
                 fields = []
                 for a, b in spans:
-                    fs = ""
-                    i = a
-                    while i < b:
-                        if tags[i] == "O":
-                            i += 1
-                            continue
-                        key = tags[i][2:]
-                        j = i + 1
-                        while j < b and tags[j] == "I-" + key:
-                            j += 1
-                        if key != "old":
-                            fs += (
-                                " | "
-                                + key
-                                + ": "
-                                + text[words[i].start() : words[j - 1].end()]
-                            )
-                        i = j
-                    fields.append(fs)
+                    fields.append(fields_for(words[a:b], tags[a:b]))
                 for sh, h in heads:
                     plan = " ; ".join(a + b for a, b in zip(h, fields))
                     score = sc + sl + sh
                     results[plan] = max(score, results.get(plan, -np.inf))
         return heapq.nlargest(k, ((s, p) for p, s in results.items()))
+
+
+def fields_for(words, tags):
+    """Copy source text using offsets into the original message."""
+    a, b = 0, len(words)
+    fs = ""
+    i = a
+    while i < b:
+        if tags[i] == "O":
+            i += 1
+            continue
+        key = tags[i][2:]
+        j = i + 1
+        while j < b and tags[j] == "I-" + key:
+            j += 1
+        if key != "old":
+            fs += (
+                " | "
+                + key
+                + ": "
+                + words[i].string[words[i].start() : words[j - 1].end()]
+            )
+        i = j
+    return fs

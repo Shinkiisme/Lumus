@@ -166,6 +166,10 @@ fn month_end(d: NaiveDate) -> NaiveDate {
     next.with_day(1).unwrap_or(next) - Duration::days(1)
 }
 
+fn mentions_exam(f: &str) -> bool {
+    re!(r"\b(?:thi|giua k[yi]|cuoi k[yi]|kiem tra)\b").is_match(f)
+}
+
 fn span(text: &str, exam: Option<NaiveDate>, world: &World) -> Option<Span> {
     let s = said(text);
     let f = s.f.as_str();
@@ -173,8 +177,9 @@ fn span(text: &str, exam: Option<NaiveDate>, world: &World) -> Option<Span> {
     let day = |n| today + Duration::days(n);
     let monday = day(-i64::from(today.weekday().num_days_from_monday()));
     let far = day(150);
-    let named = re!(r"\b(?:thi|giua k[yi]|cuoi k[yi]|kiem tra)\b").is_match(f);
-    if named && let Some(exam) = exam {
+    if mentions_exam(f)
+        && let Some(exam) = exam
+    {
         return Some(if re!(r"\b(?:sau|xong|qua)\b").is_match(f) {
             Span::between(exam + Duration::days(1), exam + Duration::days(14))
         } else {
@@ -512,6 +517,8 @@ fn labelled(text: &str, x: &Thing) -> bool {
 enum Last {
     Things(Vec<usize>),
     New(Vec<usize>),
+    // A time window is not itself a task. Only its explicit exam anchor can be targeted.
+    Window(Option<usize>),
 }
 
 // "Tiếng rưỡi" is an hour and a half.
@@ -739,6 +746,8 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
     if step.is("it") {
         let before = match last {
             Last::Things(v) if !v.is_empty() => v.clone(),
+            Last::Window(Some(i)) if step.kind == Some(Kind::Exam) => vec![*i],
+            Last::Window(_) | Last::New(_) => return Err("target"),
             _ => (world.open.iter())
                 .filter_map(|id| world.things.iter().position(|x| x.id == *id))
                 .collect(),
@@ -965,6 +974,7 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                                 .unwrap_or(x.date)
                         })
                         .collect(),
+                    Last::Window(_) => return vec![json!({"ask":"day"})],
                     Last::New(indices) => indices
                         .iter()
                         .filter_map(|&i| effects[i]["new"]["date"].as_str()?.parse().ok())
@@ -1054,6 +1064,16 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                 if step.is("it")
                     && let Last::New(news) = &last
                 {
+                    // Do not silently drop a type, target or exclusion on a reference.
+                    if step.kind.is_some_and(|kind| kind != Kind::Task)
+                        || step.said.iter().any(|(key, _)| key != "before")
+                        || step
+                            .flags
+                            .iter()
+                            .any(|f| !matches!(f.as_str(), "it" | "all"))
+                    {
+                        return ask("target");
+                    }
                     for &i in news {
                         match (step.op.as_str(), minutes) {
                             ("remind", Some(m)) => effects[i]["new"]["remind"] = json!(m),
@@ -1247,10 +1267,29 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                     .and_then(|s| count(&said(s).f))
                     .unwrap_or(1);
                 let (from, to) = window();
+                last = Last::Window(names.as_deref().and_then(|courses| {
+                    let [course] = courses else { return None };
+                    // A user-specified window can coincidentally end before an exam.
+                    if step
+                        .get("when")
+                        .is_some_and(|text| !mentions_exam(&said(text).f))
+                    {
+                        return None;
+                    }
+                    let mut anchors = world.things.iter().enumerate().filter(|(_, x)| {
+                        x.kind == Kind::Exam
+                            && x.course == *course
+                            && x.date.pred_opt() == Some(to)
+                            && step.get("label").is_none_or(|l| labelled(l, x))
+                    });
+                    let (index, _) = anchors.next()?;
+                    anchors.next().is_none().then_some(index)
+                }));
                 effects.push(json!({"sessions": {"title": title, "count": n, "minutes": length, "from": from.to_string(), "to": to.to_string(), "part": time_of_day}}));
             }
             "free" => {
                 let (from, to) = window();
+                last = Last::Window(None);
                 effects.push(json!({"free": {"from": from.to_string(), "to": to.to_string(), "part": time_of_day, "minutes": length}}));
             }
             "show" | "count" => {
@@ -1341,6 +1380,54 @@ mod tests {
             try_plan("add | title: Đi chợ | day: mai ; remind it | before: 1 giờ"),
             vec![json!({"new":{"title":"Đi chợ","date":"2027-03-11","time":null,"remind":60}})]
         );
+    }
+
+    #[test]
+    fn an_intervening_window_cannot_reuse_a_stale_target() {
+        for text in [
+            "show task ; free | when: mai ; delete it",
+            "show task ; plan | title: Ôn tập ; remind it | before: 30 phút",
+            "add | title: Đi chợ | day: mai ; remind exam it | before: 1 giờ",
+            "add | title: Đi chợ | day: mai ; remind it | xitem: Đi chợ | before: 1 giờ",
+        ] {
+            assert_eq!(try_plan(text), vec![json!({"ask":"target"})], "{text}");
+        }
+    }
+
+    #[test]
+    fn exam_reference_after_study_requires_a_unique_anchor() {
+        let exam = Thing {
+            id: "e".into(),
+            kind: Kind::Exam,
+            course: "Địa lý".into(),
+            name: "Địa lý".into(),
+            date: "2027-03-18".parse().unwrap(),
+            label: "Giữa kỳ".into(),
+            start: "12:30".parse().ok(),
+            end: None,
+            room: String::new(),
+            done: false,
+        };
+        let check = |things: &[Thing]| {
+            run(
+                &parse("plan | course: Địa lý | times: 2 buổi ; remind exam it | before: 30 phút"),
+                &World {
+                    now: "2027-03-10T14:20:00".parse().unwrap(),
+                    things,
+                    courses: &["Địa lý".to_owned()],
+                    nicknames: &[],
+                    open: None,
+                },
+            )
+        };
+        let result = check(std::slice::from_ref(&exam));
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[1], json!({"id":"e","remind":30}));
+        let second = Thing {
+            id: "f".into(),
+            ..exam.clone()
+        };
+        assert_eq!(check(&[exam, second]), vec![json!({"ask":"target"})]);
     }
 
     #[test]
