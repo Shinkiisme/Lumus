@@ -97,11 +97,12 @@ function expression(group, state) {
 // Every position is a share of the picture: 1280 by 700 on a computer, 1080 by 2424 on a phone.
 const VIEWS = {
   home: {desk: "win-today", phone: "android-today", text: "<b>Hôm nay.</b> Buổi kế tiếp ở phòng nào, còn bao lâu, và những bài phải nộp."},
-  deadline: {desk: "win-deadline", phone: "android-deadline", text: "<b>Deadline.</b> Bài từ Courses và Classroom xếp theo ngày, nộp được ngay trong Lumus."},
+  deadline: {desk: "win-deadline", phone: "android-deadline", text: "<b>Deadline.</b> Bài từ Courses và Classroom xếp theo ngày. Bạn nộp bài Courses ngay trong Lumus."},
   calendar: {desk: "win-calendar", phone: "android-week", text: "<b>Lịch.</b> Cả tuần học, lịch thi và buổi học bù trên cùng một trang."},
   subjects: {desk: "win-subjects", phone: "android-subjects", text: "<b>Môn học.</b> Tài liệu, bài tập và buổi học kế tiếp của từng môn."},
   news: {desk: "win-news", phone: "android-news", text: "<b>Tin trường.</b> Tin của trường và khoa bạn. Bài nào có hạn thì bấm Nhắc tôi."},
-  chat: {desk: "win-chat", text: "<b>Hỏi Lumus.</b> Gõ một câu bình thường, câu trả lời lấy từ dữ liệu trên máy bạn."},
+  search: {desk: "win-search", text: "<b>Tìm kiếm.</b> Nhập tên bài để tìm trong danh sách deadline."},
+  chat: {desk: "win-chat", phone: "android-chat", text: "<b>Hỏi Lumus.</b> Gõ hoặc nói để hỏi lịch, dời buổi học hay đặt lời nhắc."},
   inbox: {desk: "win-inbox", text: "<b>Thông báo.</b> Tài liệu mới, đổi phòng, điểm và những hạn sắp tới."},
   settings: {desk: "win-settings", text: "<b>Cài đặt.</b> Tất cả nằm trong một màn hình. Không thích Đóm thì tắt ở đây."},
 };
@@ -113,9 +114,10 @@ function lumusWindow() {
   const app = document.getElementById("app"), spots = app.querySelector(".spots");
   const status = document.querySelector(".caption [role=status]");
   const dom = app.querySelector(".dom"), eyes = dom.querySelector(".mat"), mouth = dom.querySelector(".mom");
-  const tabs = [...spots.querySelectorAll(".tab")], tools = [...spots.querySelectorAll(".tool")], ticks = [...spots.querySelectorAll(".tick")];
+  const tabs = [...spots.querySelectorAll(".tab")], tools = [...spots.querySelectorAll(".tool:not(.ask)")], ticks = [...spots.querySelectorAll(".tick")];
   const desk = app.querySelector(".desk-view picture"), hand = app.querySelector(".phone-view picture");
-  let view = "home", busy = false, blink;
+  const close = spots.querySelector(".close-chat");
+  let view = "home", previous = "home", busy = false, blink;
 
   function place() {
     tabs.forEach((tab, i) => {
@@ -123,7 +125,10 @@ function lumusWindow() {
       tab.style.left = left + "%";
       tab.style.width = width + "%";
     });
-    tools.forEach((tool, i) => { tool.style.left = TOOLS[i] - 1.775 + "%"; });
+    tools.forEach((tool, i) => {
+      tool.style.left = TOOLS[i] - 1.775 + "%";
+    });
+    close.hidden = view !== "chat";
     ticks.forEach((tick, i) => {
       tick.style.left = TICKS[i][0] - 1.3 + "%";
       tick.style.top = `calc(${TICKS[i][1]}% - 1.3cqw)`;
@@ -131,32 +136,40 @@ function lumusWindow() {
     // The phone pictures already have Đóm in them, and the Settings picture has Đóm switched off.
     dom.hidden = phone.matches || view === "settings";
     const onLine = view === "home" || view === "chat";
-    dom.style.left = (onLine ? 37 : view === "news" || view === "subjects" ? 71.9 : 73.6) + "%";
+    dom.style.left = (onLine ? 37 : view === "news" || view === "subjects" ? 69.9 : 72.8) + "%";
     dom.style.top = onLine ? "calc(24.1% - 4.32cqw)" : "calc(5.2% - 2.35cqw)";
   }
-  const files = name => [`/assets/app/${name}-dark.webp?v=16`, `/assets/app/${name}.webp?v=16`];
+  const files = name => [`/assets/app/${name}-dark.webp?v=17`, `/assets/app/${name}.webp?v=17`];
   function paint(picture, name) {
     const [dark, light] = files(name);
     picture.querySelector("source").srcset = dark;
     picture.querySelector("img").src = light;
-    picture.querySelector("img").alt = "";
+    picture.querySelector("img").alt = status.textContent;
   }
   function show(name) {
     view = name;
     app.dataset.view = name;
+    status.innerHTML = VIEWS[name].text;
     paint(desk, VIEWS[name].desk);
     if (VIEWS[name].phone) paint(hand, VIEWS[name].phone);
-    status.innerHTML = VIEWS[name].text;
     spots.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
     place();
   }
   spots.querySelectorAll("[data-view]").forEach(button => {
-    button.onclick = () => show(button.dataset.view);
+    button.onclick = () => {
+      if (view !== "chat") previous = view;
+      show(button.dataset.view);
+      if (view === "chat" && phone.matches) close.focus({preventScroll: true});
+    };
     button.onpointerenter = () => {
       if (phone.matches) return;
       new Image().src = files(VIEWS[button.dataset.view].desk)[document.documentElement.dataset.theme === "dark" ? 0 : 1];
     };
   });
+  close.onclick = () => {
+    show(phone.matches && !VIEWS[previous].phone ? "home" : previous);
+    spots.querySelector(".ask").focus({preventScroll: true});
+  };
   phone.addEventListener("change", () => { if (!VIEWS[view].phone) show("home"); else place(); });
   spots.hidden = false;
   document.querySelector(".caption .try").hidden = false;
@@ -219,6 +232,52 @@ function lumusWindow() {
   });
 }
 
+function requestDemo() {
+  const example = document.querySelector(".example");
+  const [agree, edit, cancel] = example.querySelectorAll("button");
+  const status = example.querySelector("[role=status]"), field = example.querySelector("input");
+  const hours = example.querySelector("[data-hours]"), label = field.parentElement;
+  const card = example.querySelector(".hatched");
+  const initial = hours.textContent;
+  example.querySelector(".choose").hidden = false;
+  function reset(message) {
+    field.value = field.defaultValue;
+    hours.textContent = initial;
+    label.hidden = true;
+    card.hidden = edit.hidden = cancel.hidden = false;
+    agree.textContent = "Đồng ý";
+    agree.onclick = confirmChange;
+    status.textContent = message;
+    agree.focus({preventScroll: true});
+  }
+  function confirmChange() {
+    if (!label.hidden && !field.reportValidity()) return;
+    status.textContent = "Đã đổi Kỹ năng mềm sang thứ Sáu, " + hours.textContent + ".";
+    label.hidden = card.hidden = edit.hidden = cancel.hidden = true;
+    agree.textContent = "Hoàn tác";
+    agree.onclick = () => reset("Đã hoàn tác. Buổi học trở về 12:40 hôm nay.");
+  }
+  agree.onclick = confirmChange;
+  edit.onclick = () => {
+    label.hidden = false;
+    edit.hidden = true;
+    field.focus();
+    status.textContent = "Chọn giờ mới rồi bấm Đồng ý để đổi lịch mẫu.";
+  };
+  field.oninput = () => {
+    if (!field.validity.valid) return;
+    const end = new Date(field.valueAsNumber + 150 * 60000).toISOString().slice(11, 16);
+    hours.textContent = field.value + " đến " + end;
+  };
+  cancel.onclick = () => {
+    label.hidden = card.hidden = edit.hidden = cancel.hidden = true;
+    agree.textContent = "Thử lại";
+    agree.onclick = () => reset("Chưa đổi lịch.");
+    status.textContent = "Đã bỏ qua. Buổi học vẫn bắt đầu lúc 12:40 hôm nay.";
+    agree.focus({preventScroll: true});
+  };
+}
+
 function messages() {
   const said = [...document.querySelectorAll(".said")];
   const open = chosen => said.forEach(button => {
@@ -231,7 +290,10 @@ function messages() {
     does.id = "ket-qua-" + i;
     button.disabled = false;
     button.setAttribute("aria-controls", does.id);
-    button.onclick = () => open(button);
+    button.onclick = () => {
+      open(button);
+      button.scrollIntoView({block: "nearest"});
+    };
 
     const status = does.querySelector("[role=status]"), choose = does.querySelector(".choose");
     const [first, skip] = choose.children, label = first.textContent;
@@ -331,6 +393,7 @@ if (document.getElementById("app")) {
   chooseDownload();
   hatchBlocks();
   lumusWindow();
+  requestDemo();
   messages();
   fileCheck();
   film();

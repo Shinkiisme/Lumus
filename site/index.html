@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lumus cho sinh viên HCMUS | Lịch học, deadline và lịch thi</title>
-<meta name="description" content="Xem phòng học, hạn nộp bài, lịch thi và tài liệu từ Courses, Portal và Google Classroom. Lumus miễn phí cho sinh viên HCMUS trên Windows, macOS, Linux và Android.">
+<title>Lumus cho sinh viên HCMUS | Xem và sửa lịch học, nhắc hạn nộp bài</title>
+<meta name="description" content="Xem lịch học, lịch thi và deadline. Gõ hoặc nói để dời buổi học, đặt lời nhắc rồi xem lại trước khi lưu. Lumus miễn phí cho sinh viên HCMUS trên Windows, macOS, Linux và Android.">
 <link rel="canonical" href="https://lumus-app.vercel.app/">
-<meta property="og:title" content="Lumus cho sinh viên HCMUS">
-<meta property="og:description" content="Hôm nay học phòng nào, tối nay nộp gì? Xem lịch học và hạn nộp ngay trên máy của bạn.">
-<meta property="og:image" content="https://lumus-app.vercel.app/assets/app/share.png?v=16">
+<meta property="og:title" content="Lumus cho sinh viên HCMUS | Lịch học và hạn nộp bài">
+<meta property="og:description" content="Hôm nay học phòng nào, tối nay nộp gì? Hỏi Lumus, xem lịch và đặt lời nhắc ngay trên máy bạn.">
+<meta property="og:image" content="https://lumus-app.vercel.app/assets/app/share.png?v=17">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lumus-app.vercel.app/">
@@ -18,10 +18,10 @@
 <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/LumusSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/LumusSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/app/win-today.webp?v=16" as="image" type="image/webp" media="(min-width: 681px) and (prefers-color-scheme: light)">
-<link rel="stylesheet" href="/styles.css">
+<link rel="preload" href="/assets/app/win-today.webp?v=17" as="image" type="image/webp" media="(min-width: 681px) and (prefers-color-scheme: light)">
+<link rel="stylesheet" href="/styles.css?v=17">
 <script>document.documentElement.className = "js";</script>
-<script src="/app.js" defer></script>
+<script src="/app.js?v=17" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -40,7 +40,7 @@
   <div class="wrap">
     <a class="brand" href="/" aria-label="Lumus, trang chủ"><img src="/assets/logo.svg" width="36" height="36" alt="">Lumus</a>
     <nav aria-label="Trang chính">
-      <a href="#doc-giup">Tính năng</a>
+      <a href="#doi-lich">Tính năng</a>
       <a href="#dien-thoai">Android</a>
       <a href="#demo">Video</a>
       <a href="#hoi-dap">Hỏi đáp</a>
@@ -62,20 +62,22 @@
       </div>
     </div>
     <div class="app" id="app" data-view="home">
-      <div class="desk-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/win-today-dark.webp?v=16"><img src="/assets/app/win-today.webp?v=16" width="1920" height="1050" alt="Màn Hôm nay của Lumus: Kỹ năng mềm ở E202 còn 20 phút, Cơ sở dữ liệu ở C23, hai bài cần nộp hôm nay" fetchpriority="high"></picture></div>
-      <div class="phone-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp?v=16"><img src="/assets/app/android-today.webp?v=16" width="824" height="1849" alt="Màn Hôm nay của Lumus trên Android"></picture></div>
+      <div class="desk-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/win-today-dark.webp?v=17"><img src="/assets/app/win-today.webp?v=17" width="1920" height="1050" alt="Hôm nay có Kỹ năng mềm ở E202, Cơ sở dữ liệu ở C23 và hai bài cần nộp. Bấm Hỏi để xem câu trả lời của Lumus." fetchpriority="high"></picture></div>
+      <div class="phone-view"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp?v=17"><img src="/assets/app/android-today.webp?v=17" width="824" height="1849" alt="Hôm nay trên Android với hai buổi học, hai hạn nộp và nút Hỏi phía trên thanh chuyển trang"></picture></div>
       <div class="spots" role="group" aria-label="Bấm để xem từng màn hình" hidden>
         <button type="button" class="tab" data-view="home" aria-pressed="true" aria-label="Hôm nay"></button>
         <button type="button" class="tab" data-view="deadline" aria-pressed="false" aria-label="Deadline"></button>
         <button type="button" class="tab" data-view="calendar" aria-pressed="false" aria-label="Lịch"></button>
         <button type="button" class="tab" data-view="subjects" aria-pressed="false" aria-label="Môn học"></button>
         <button type="button" class="tab" data-view="news" aria-pressed="false" aria-label="Tin trường"></button>
-        <button type="button" class="tool" data-view="chat" aria-pressed="false" aria-label="Tìm và Hỏi Lumus"></button>
+        <button type="button" class="tool ask" data-view="chat" aria-pressed="false" aria-label="Hỏi Lumus"></button>
+        <button type="button" class="tool" data-view="search" aria-pressed="false" aria-label="Tìm bài Lab"></button>
         <button type="button" class="tool" data-view="inbox" aria-pressed="false" aria-label="Thông báo"></button>
         <button type="button" class="tool" data-theme-switch aria-label="Đổi nền sáng, tối"></button>
         <button type="button" class="tool" data-view="settings" aria-pressed="false" aria-label="Cài đặt"></button>
         <button type="button" class="tick" aria-pressed="false" aria-label="Đánh dấu xong Lab 05: Cây tìm kiếm nhị phân"></button>
         <button type="button" class="tick" aria-pressed="false" aria-label="Đánh dấu xong Truy vấn SQL nâng cao"></button>
+        <button type="button" class="close-chat" aria-label="Đóng Hỏi Lumus" hidden></button>
       </div>
       <button type="button" class="dom" aria-label="Chọc Đóm" hidden><svg aria-hidden="true" viewBox="0 0 120 120">
 <g id="body-dom"><circle class="hao" cx="60" cy="90" r="66" fill="url(#ha1)"/><g fill="#dbe6ff" stroke="#9fbaf6" stroke-width="2.4"><g class="c1"><ellipse cx="13" cy="62" rx="14" ry="8.5" transform="rotate(24 13 62)"/></g><g class="c2"><ellipse cx="107" cy="62" rx="14" ry="8.5" transform="rotate(-24 107 62)"/></g></g>
@@ -86,15 +88,55 @@
 <g class="mom"><g data-m="phang"><g id="flat-mouth"><path d="M55 72h10" fill="none" stroke="#1b2238" stroke-width="3.2" stroke-linecap="round"/></g></g><g data-m="o"><ellipse cx="60" cy="74" rx="4.6" ry="5.6" fill="#1b2238"/></g><g data-m="ha"><ellipse cx="60" cy="77" rx="17" ry="16" fill="#4a1622"/><ellipse cx="60" cy="87" rx="10" ry="6" fill="#ff8f9d"/></g><g data-m="lo"><path d="M50 74q3.3 -5 6.6 0t6.6 0t6.6 0" fill="none" stroke="#1b2238" stroke-width="3" stroke-linecap="round"/></g></g>
 <ellipse class="bat" cx="60" cy="66" rx="56" ry="56" fill="transparent"/></svg></button>
     </div>
-    <p class="caption"><span role="status"><b>Hôm nay.</b> Buổi kế tiếp ở phòng nào, còn bao lâu, và những bài phải nộp.</span><span class="try" hidden>Bấm thử trong cửa sổ</span></p>
+    <p class="caption"><span>Dữ liệu mẫu. <span role="status"><b>Hôm nay.</b> Buổi kế tiếp ở phòng nào, còn bao lâu, và những bài phải nộp.</span></span><span class="try" hidden>Bấm thử trong cửa sổ</span></p>
+  </section>
+
+  <section class="wrap request" id="doi-lich" aria-labelledby="h-request">
+    <div class="head">
+      <h2 id="h-request">Nhờ Lumus dời buổi học</h2>
+      <p class="lead">Bấm <b>Hỏi</b>, rồi gõ hoặc nói một câu. Xem lại ngày và giờ trên thẻ. Lịch chỉ đổi khi bạn đồng ý.</p>
+    </div>
+    <div class="example" role="group" aria-label="Thử dời buổi học trong lịch mẫu">
+      <p class="sentence">dời Kỹ năng mềm sang thứ sáu 1 giờ chiều</p>
+      <div class="hatched mint">
+        <span>Dời buổi học</span>
+        <h3>Kỹ năng mềm</h3>
+        <div class="times">
+          <span>Hôm nay, 28/12<br>12:40 đến 15:10</span>
+          <span aria-hidden="true">→</span>
+          <b>Thứ Sáu, 01/01<br><span data-hours>13:00 đến 15:30</span></b>
+        </div>
+      </div>
+      <label hidden>Giờ bắt đầu <input type="time" value="13:00" max="21:29" required></label>
+      <div class="choose" hidden>
+        <button type="button" class="button">Đồng ý</button>
+        <button type="button" class="button quiet">Sửa</button>
+        <button type="button" class="plain">Thôi</button>
+      </div>
+      <p role="status">Bạn có thể sửa giờ trước khi đồng ý hoặc hoàn tác sau khi lưu.</p>
+    </div>
+    <div class="manual">
+      <h3>Tự sửa lịch, đặt mốc riêng</h3>
+      <p>Chọn <b>Sửa</b> để đổi giờ, phòng hoặc lời nhắc cho buổi học hay ca thi. Chỉ lịch của bạn thay đổi.</p>
+      <p>Với Lab 05, bạn có thể đặt mốc sớm hơn để kịp xem lại bài. Courses vẫn chốt theo hạn thật.</p>
+      <div class="marks"><span>Mốc của bạn <b>20:00</b></span><span>Hạn thật <b>21:00</b></span></div>
+    </div>
   </section>
 
   <section class="wrap" id="hoc-bu" aria-labelledby="h-tell">
     <div class="head">
-      <h2 id="h-tell">Thầy cô nhắn, lịch đổi theo</h2>
-      <p class="lead">Lumus đọc bài đăng ngay trên máy bạn. Đổi phòng thì sửa lịch luôn và cho hoàn tác. Học bù hay hạn mới thì hỏi bạn trước.</p>
+      <h2 id="h-tell">Khi trường báo đổi lịch</h2>
+      <p class="lead">Lumus gom các buổi nghỉ trong cùng thông báo vào một thẻ. Bạn xem lại rồi thêm vào lịch hoặc bỏ qua.</p>
     </div>
     <div class="tell">
+      <article id="nghi-hoc">
+        <button type="button" class="said" disabled><small>Thông báo của trường</small><q>Sinh viên được nghỉ học từ ngày 30/12/2026 đến hết ngày 03/01/2027.</q></button>
+        <div class="does waiting" data-done="Đã ẩn 3 buổi nghỉ trong Lịch." data-undone="Cần bạn xác nhận. Lịch vẫn giữ nguyên." data-skip="Đã bỏ qua.">
+          <div class="hatched neutral"><strong>Nghỉ 3 buổi</strong><span>Thứ Tư, 30 tháng 12<br>Hệ điều hành, Lập trình nâng cao</span><span>Thứ Bảy, 2 tháng 1<br>Trí tuệ nhân tạo</span></div>
+          <p role="status">Cần bạn xác nhận. Lịch vẫn giữ nguyên.</p>
+          <div class="choose" hidden><button type="button" class="button">Thêm vào lịch</button><button type="button" class="plain">Bỏ qua</button></div>
+        </div>
+      </article>
       <article>
         <button type="button" class="said" disabled><small>Kỹ năng mềm</small><q>Buổi học hôm nay đổi phòng E202 do phòng cũ bảo trì máy chiếu.</q></button>
         <div class="does" data-done="Lịch đã đổi sang E202." data-undone="Đã hoàn tác, lịch trở lại E105.">
@@ -111,27 +153,19 @@
           <div class="choose" hidden><button type="button" class="button">Thêm vào lịch</button><button type="button" class="plain">Bỏ qua</button></div>
         </div>
       </article>
-      <article id="nhac-han">
-        <button type="button" class="said" disabled><small>Diễn đàn Cơ sở dữ liệu</small><q>Đăng ký nhóm trước 17:00 ngày 30/12/2026.</q></button>
-        <div class="does waiting" data-done="Đã thêm vào Deadline. Lumus sẽ nhắc trước hạn." data-undone="Lumus thấy một hạn nộp. Bạn xem lại rồi mới lưu." data-skip="Đã bỏ qua.">
-          <div class="hatched lilac"><strong>Đăng ký nhóm thực hành</strong><span>Thứ Tư, 30 tháng 12</span><b style="margin-top:auto">17:00</b></div>
-          <p role="status">Lumus thấy một hạn nộp. Bạn xem lại rồi mới lưu.</p>
-          <div class="choose" hidden><button type="button" class="button">Thêm hạn</button><button type="button" class="plain">Bỏ qua</button></div>
-        </div>
-      </article>
     </div>
   </section>
 
   <section class="wrap" id="doc-giup" aria-labelledby="h-help">
-    <div class="head"><h2 id="h-help">Việc vặt để Lumus lo</h2></div>
+    <div class="head"><h2 id="h-help">Tìm tin, quét ảnh và kiểm tra bài</h2></div>
     <ul class="helpers">
       <li id="hoi-lumus">
-        <div class="stage hatched mint"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/chat-dark.webp"><img src="/assets/app/chat.webp" width="792" height="945" alt="Hỏi Lumus: tuần này và tuần trước có tin học phí nào, mỗi câu trả lời kèm tin tìm thấy" loading="lazy"></picture></div>
-        <h3>Hỏi một câu là ra</h3>
-        <p>Mai học phòng nào, tuần sau thi môn gì, có tin học phí không. Lumus tìm trong lịch, bài tập và tin đã tải về.</p>
+        <div class="stage hatched mint"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/chat-dark.webp?v=17"><img src="/assets/app/chat.webp?v=17" width="792" height="945" alt="Hai câu trả lời của Lumus kèm tin học phí tuần này và tuần trước" loading="lazy"></picture></div>
+        <h3>Hỏi tiếp ngay trong khung chat</h3>
+        <p>Lumus tìm câu trả lời trong lịch, bài tập và tin đã tải về.</p>
       </li>
       <li id="quet">
-        <div class="stage middle hatched gold"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/scan-dark.webp"><img src="/assets/app/scan.webp" width="792" height="504" alt="Kết quả quét: nộp phiếu chọn đề tài Cơ sở dữ liệu lúc 11:00 ngày 06/01/2027, có nút Thêm việc" loading="lazy"></picture></div>
+        <div class="stage middle hatched gold"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/scan-dark.webp?v=17"><img src="/assets/app/scan.webp?v=17" width="792" height="504" alt="Kết quả quét: nộp phiếu chọn đề tài Cơ sở dữ liệu lúc 11:00 ngày 06/01/2027, có nút Thêm việc" loading="lazy"></picture></div>
         <h3>Ảnh thông báo thành việc cần làm</h3>
         <p>Thả ảnh chụp hoặc dán chữ vào. Lumus tìm ra ngày giờ, bạn xem lại rồi lưu.</p>
       </li>
@@ -146,7 +180,7 @@
             <p role="status"><b>Đã thấy định dạng liên quan</b>Đề cần mã nguồn C++ và báo cáo PDF.</p>
           </div>
         </div>
-        <h3>Không nộp thiếu tệp</h3>
+        <h3>Kiểm tra tệp trước khi nộp</h3>
         <p>Lumus so tệp bạn chọn với yêu cầu của bài trên Courses. Bài chỉ được gửi khi bạn xác nhận.</p>
       </li>
     </ul>
@@ -155,21 +189,21 @@
   <section class="wrap pocket" id="dien-thoai" aria-labelledby="h-phone">
     <div>
       <h2 id="h-phone">Mang theo trong túi</h2>
-      <p class="lead">Bản Android có đủ lịch, deadline, môn học và tin trường, nhắc hạn cả khi bạn không mở app.</p>
+      <p class="lead">Xem lịch tuần, sửa buổi học và nhận lời nhắc cả khi bạn không mở Lumus.</p>
       <p><a class="button" href="https://github.com/Shinkiisme/Lumus/releases/download/android-v0.11.1/lumus-android-0.11.1-arm64-v8a.apk"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Tải cho Android</a></p>
     </div>
     <div class="phones">
-      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-today-dark.webp?v=16"><img loading="lazy" src="/assets/app/android-today.webp?v=16" width="824" height="1849" alt="Hôm nay trên Android: Kỹ năng mềm ở E202 còn 20 phút"></picture>
-      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-week-dark.webp?v=16"><img loading="lazy" src="/assets/app/android-week.webp?v=16" width="824" height="1849" alt="Lịch tuần trên Android với các buổi học trong ngày"></picture>
-      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-deadline-dark.webp?v=16"><img loading="lazy" src="/assets/app/android-deadline.webp?v=16" width="824" height="1849" alt="Deadline trên Android, bài gần nhất nằm trên cùng"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-edit-dark.webp?v=17"><img loading="lazy" src="/assets/app/android-edit.webp?v=17" width="824" height="1849" alt="Sửa giờ, phòng và lời nhắc cho buổi Mạng máy tính trên Android"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-week-dark.webp?v=17"><img loading="lazy" src="/assets/app/android-week.webp?v=17" width="824" height="1849" alt="Lịch tuần trên Android với các buổi học trong ngày"></picture>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="/assets/app/android-deadline-dark.webp?v=17"><img loading="lazy" src="/assets/app/android-deadline.webp?v=17" width="824" height="1849" alt="Deadline trên Android, bài gần nhất nằm trên cùng"></picture>
     </div>
   </section>
 
   <section class="wrap data" id="du-lieu" aria-labelledby="h-data">
     <h2 id="h-data">Dữ liệu ở trên máy bạn</h2>
     <div>
-      <p>Lumus không có máy chủ riêng, không quảng cáo và không theo dõi bạn. Lịch, bài tập và tài liệu được tải thẳng từ Courses và Portal về thiết bị.</p>
-      <p>Google Calendar và Classroom chỉ được kết nối khi bạn chọn. <a href="/privacy">Xem khi nào dữ liệu rời thiết bị</a></p>
+      <p>Lumus tải dữ liệu trực tiếp từ Courses và Portal. Bạn chọn có kết nối Google Calendar và Classroom hay không. Lumus không có máy chủ riêng, không quảng cáo và không theo dõi bạn.</p>
+      <p>Khi bạn đồng ý, Lumus tải bộ nhận dạng giọng nói 37 MB từ Hugging Face một lần. Giọng nói được xử lý trên thiết bị. <a href="/privacy">Xem khi nào dữ liệu rời thiết bị</a></p>
     </div>
   </section>
 
@@ -177,9 +211,9 @@
     <h2 id="h-film">Lumus trong một phút</h2>
     <div class="player">
       <button type="button" class="button" hidden>Phát video</button>
-      <video controls playsinline preload="none" width="1920" height="1080" aria-labelledby="h-film" poster="/assets/app/demo.webp?v=16" src="/assets/lumus.mp4?v=16">
-        <track kind="captions" src="/assets/lumus.vi.vtt?v=16" srclang="vi" label="Tiếng Việt">
-        <a href="/assets/lumus.mp4?v=16">Tải video</a>
+      <video controls playsinline preload="none" width="1920" height="1080" aria-labelledby="h-film" poster="/assets/app/demo.webp?v=17" src="/assets/lumus.mp4?v=17">
+        <track kind="captions" src="/assets/lumus.vi.vtt?v=17" srclang="vi" label="Tiếng Việt">
+        <a href="/assets/lumus.mp4?v=17">Tải video</a>
       </video>
     </div>
     <nav class="chapters" aria-label="Chọn đoạn video" hidden>
@@ -224,7 +258,7 @@
         </li>
         <li id="os-linux-cmd" data-name="Linux">
           <svg class="icon" aria-hidden="true"><use href="#i-linux"/></svg>
-          <div><h3>Linux</h3><p>x86_64, không cần Flatpak, <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.16.1">v0.16.1</a></p></div>
+          <div><h3>Linux</h3><p>x86_64, khoảng 77 MB, <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.16.1">v0.16.1</a></p></div>
           <a class="button quiet" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz" aria-label="Tải Lumus cho Linux"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Tải</a>
           <details><summary>Cách cài</summary><div class="guide" id="guide-os-linux-cmd">
             <p>Trên Ubuntu 22.04+, Debian 12+ hoặc Arch, giải nén tệp tar.gz rồi chạy <code>./install.sh</code> trong thư mục vừa giải nén. Bạn cũng có thể dán lệnh sau vào Terminal để cài vào thư mục cá nhân, không cần <code>sudo</code>.</p>
@@ -244,7 +278,7 @@
         </li>
         <li id="os-android" data-name="Android">
           <svg class="icon" aria-hidden="true"><use href="#i-android"/></svg>
-          <div><h3>Android</h3><p>Android 8.0 trở lên, APK arm64, <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.11.1">v0.11.1</a></p></div>
+          <div><h3>Android</h3><p>Android 8.0 trở lên, APK arm64, <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.11.1">v0.11.1</a>, khoảng 118 MB</p></div>
           <a class="button quiet" href="https://github.com/Shinkiisme/Lumus/releases/download/android-v0.11.1/lumus-android-0.11.1-arm64-v8a.apk" aria-label="Tải Lumus cho Android"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Tải</a>
           <details><summary>Cách cài</summary><div class="guide" id="guide-os-android">
             <p>Cần Android 8.0 trở lên. Đây là tệp APK cài trực tiếp, chưa có trên Google Play. Hầu hết điện thoại dùng bản <code>arm64-v8a</code>. Nếu máy dùng chip x86_64, hãy xem <a href="https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.11.1">bản x86_64 trên GitHub</a>. Lần đầu cài, nếu Android hỏi quyền cài ứng dụng từ trình duyệt, hãy chọn Cho phép.</p>
@@ -261,10 +295,24 @@
     </div>
     <div class="faq">
       <details name="install">
+        <summary>Hỏi Lumus làm được gì khi không có mạng?</summary>
+        <div class="topic">
+          <p>Bấm <b>Hỏi</b> hoặc biểu tượng Đóm, nhấn Ctrl+K trên máy tính hoặc ⌘K trên Mac. Bạn có thể hỏi lịch đã lưu, dời buổi học hoặc đặt lời nhắc. Muốn nói thay vì gõ, hãy tải bộ nghe khi có mạng lần đầu.</p>
+          <p>Nếu câu có nhiều cách hiểu, Lumus đưa ra tối đa ba lựa chọn. Bạn có thể nhắn tiếp để sửa thẻ. Lumus không nhắn giảng viên, nộp bài hay đăng ký học phần theo câu lệnh.</p>
+        </div>
+      </details>
+      <details name="install" id="nhac-han">
+        <summary>Sửa lịch có làm thay đổi dữ liệu của trường?</summary>
+        <div class="topic">
+          <p>Không. Mục có nhãn <b>Bạn đã sửa</b> chỉ đổi trên lịch của bạn. Chọn <b>Về giờ của trường</b> để khôi phục. Hạn tìm thấy trong bài đăng là gợi ý, bạn xem lại rồi mới thêm.</p>
+          <p>Với tin nghỉ của trường, chỉ khi bạn chọn <b>Thêm vào lịch</b> thì các buổi nghỉ mới ẩn đi. Trong <b>Lịch</b>, chọn <b>Hiện 3 buổi nghỉ</b> nếu muốn xem lại cả ba buổi trong ví dụ.</p>
+        </div>
+      </details>
+      <details name="install">
         <summary>Lấy lịch học từ đâu?</summary>
         <div class="topic">
           <p>Đăng nhập Courses để xem môn học và bài tập. Để lấy thời khoá biểu, trên máy tính mở <b>Cài đặt → Đồng bộ → Thêm nguồn → Portal HCMUS</b>. Trên Android, vào <b>Cài đặt → Google và Portal</b>. Chọn học kỳ và đăng nhập trên trang của trường. Đầu học kỳ sau, lấy lại lịch mới.</p>
-          <p>Khi có tin nghỉ, đổi phòng hay học bù, mở buổi học để xem nguồn. Bạn có thể hoàn tác thay đổi đã áp dụng. Nếu thấy <b>Cần bạn xác nhận</b>, chọn <b>Thêm vào lịch</b> hoặc <b>Bỏ qua</b>.</p>
+          <p>Lumus có thể cập nhật phòng theo bài đăng của lớp. Mở buổi học để xem nguồn và hoàn tác. Buổi học bù cần bạn xác nhận.</p>
         </div>
       </details>
       <details name="install">
@@ -279,7 +327,8 @@
         <div class="topic">
           <p>Cài đè sẽ giữ dữ liệu và đăng nhập. Khi bánh răng có chấm xanh trên máy tính, mở <b>Cài đặt → Cập nhật</b> và chọn <b>Cập nhật</b>. Bạn vẫn có thể chọn <b>Kiểm tra ngay</b> nếu đã tắt kiểm tra tự động. Trên Android, chọn <b>Cài đặt → Cập nhật ngay</b>. Muốn kiểm tra thủ công, chạm số phiên bản ở cuối trang <b>Cài đặt</b>.</p>
           <p>Trên Mac, hãy đặt <code>Lumus.app</code> trong <code>/Applications</code> hoặc <code>~/Applications</code> và bảo đảm bạn có quyền ghi vào thư mục đó. Không bấm <b>Gỡ Lumus</b> khi cập nhật.</p>
-          <p>Nếu chỉ thấy <b>Mở trang tải</b>, bạn vẫn có thể cài đè thủ công. Trên Windows, chạy lại <code>Lumus-Setup.exe</code>. Trên macOS hoặc Linux không có Flatpak, chạy lại lệnh trong phần Tải Lumus. Nếu dùng Flatpak, cập nhật bằng trình quản lý phần mềm hoặc <a href="#os-linux">chuyển từ tệp cũ sang kho Lumus</a>. Trên Android, tải tệp APK mới rồi cài đè.</p>
+          <p>Trên Android, bản 0.11.1 trở về trước chỉ nhận tệp dưới 50 MB nên sẽ báo tệp cập nhật quá lớn. Bấm <b>Mở trang tải</b>, tải APK rồi cài đè lên bản cũ để giữ dữ liệu.</p>
+          <p>Trên Windows, chạy lại <code>Lumus-Setup.exe</code>. Trên macOS hoặc Linux không có Flatpak, chạy lại lệnh trong phần Tải Lumus. Nếu dùng Flatpak, cập nhật bằng trình quản lý phần mềm hoặc <a href="#os-linux">chuyển từ tệp cũ sang kho Lumus</a>.</p>
         </div>
       </details>
       <details name="install">
