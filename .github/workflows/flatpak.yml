@@ -52,6 +52,7 @@ jobs:
           upload-artifact: false
       - name: Check the bundled command reader
         run: |
+          ostree --repo=verify-repo init --mode=archive-z2
           flatpak build-import-bundle verify-repo Lumus-Linux.flatpak
           ref=$(ostree --repo=verify-repo refs | grep '^app/io.github.Shinkiisme.Lumus/')
           ostree --repo=verify-repo checkout --user-mode "$ref" verify-files

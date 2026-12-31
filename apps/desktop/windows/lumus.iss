@@ -27,6 +27,10 @@ ConfirmUninstall=Gỡ %1 và xoá toàn bộ dữ liệu, tài liệu và đăng
 [Files]
 Source: "..\assets\onnx\ONNX-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\msvcp140.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\msvcp140_1.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\vcruntime140.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\vcruntime140_1.dll"; DestDir: "{app}"; Flags: ignoreversion
 #include "..\target\pdf-tools.iss"
 Source: "..\..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion

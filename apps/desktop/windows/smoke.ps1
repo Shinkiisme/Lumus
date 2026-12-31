@@ -62,6 +62,8 @@ try {
         (Test-Path "$env:APPDATA\CourseFlow\upgrade-test")) { throw 'Profile migration failed' }
     if (!(Test-Path $exe)) { throw 'Missing Lumus.exe' }
     if (!(Test-Path "$dir\lumus-portal.exe")) { throw 'Missing lumus-portal.exe' }
+    python ../../scripts/command/check_package.py win32 $dir
+    if ($LASTEXITCODE -ne 0) { throw 'Incomplete offline reader' }
     python windows/smoke-pdf.py $dir
     if ($LASTEXITCODE -ne 0) { throw 'Installed PDF tools failed' }
     # The build machine has the Visual C++ runtime, a user's Windows may not.

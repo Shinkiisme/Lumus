@@ -52,7 +52,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { choco install innosetup -y --no-progress }
           }
           & $compiler windows\lumus.iss
-      - run: python ../../scripts/command/check_package.py win32 target/release
+      - name: Check dependencies in a directory containing spaces and accents
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Hỏi Lumus'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          Copy-Item target/release/lumus.exe,target/release/*.dll $dir
+          python ../../scripts/command/check_package.py win32 $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Missing command reader files' }
+          python -c "import ctypes,sys; ctypes.WinDLL(sys.argv[1]).OrtGetApiBase" (Join-Path $dir 'onnxruntime.dll')
       - name: Smoke test
         env:
           LUMUS_TEST_RUNNER: ${{ runner.environment }}

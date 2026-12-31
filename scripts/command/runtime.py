@@ -5,9 +5,37 @@ import io
 import json
 from pathlib import Path
 import sys
+import os
+import shutil
+import subprocess
 import tarfile
 import urllib.request
 import zipfile
+
+
+# Imported by onnxruntime.dll even if the Rust executable links its CRT statically.
+CRT_FILES = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def stage_crt(install: Path, out: Path):
+    redist = install / "VC/Redist/MSVC"
+    paths = [p for p in redist.glob("*/x64/Microsoft.VC*.CRT")
+             if all((p / dll).is_file() for dll in CRT_FILES)]
+    if not paths:
+        raise ValueError("Missing x64 Visual C++ redistributable files")
+    source = max(paths, key=lambda p: tuple(map(int, p.parents[1].name.split("."))))
+    for name in CRT_FILES:
+        shutil.copyfile(source / name, out / name)
+
+
+def visual_studio():
+    where = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    location = subprocess.check_output(
+        [where, "-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+         "-property", "installationPath", "-utf8"], encoding="utf-8").strip()
+    if not location:
+        raise ValueError("Visual Studio C++ build tools not found")
+    return Path(location)
 
 
 def stage(target, out, archive):
@@ -48,3 +76,5 @@ if __name__ == "__main__":
     parser.add_argument("--archive", type=Path)
     args = parser.parse_args()
     stage(args.target, args.out, args.archive)
+    if args.target == sys.platform == "win32":
+        stage_crt(visual_studio(), args.out)

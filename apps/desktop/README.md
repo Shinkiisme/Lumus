@@ -90,6 +90,8 @@ Trên macOS, mã đăng nhập nằm trong Keychain (dịch vụ `io.lumus.Login
 
 ### Đóng gói Windows x64
 
+Cần cài bộ công cụ C++ x64 của Visual Studio trên máy dựng. Bước `runtime.py --host` ở trên lấy bốn DLL mà ONNX Runtime cần từ thư mục `VC/Redist/MSVC`. Bộ cài đặt chúng bên cạnh Lumus.
+
 Trong `apps/desktop`, dùng Python 3.14, Rust stable và Inno Setup 6 để chạy lần lượt `cargo build --release --locked`, `python windows/pdf-tools.py` và `ISCC.exe windows/lumus.iss`. Chỉ máy đóng gói cần Python. Script tải gói MSYS2 UCRT64 và mã nguồn tương ứng, kiểm tra SHA-256 theo `windows/pdf-tools.lock.json` rồi tạo danh sách tệp cho Inno Setup. Khi nâng phiên bản, rà lại các DLL phụ thuộc, giấy phép và mã băm trong tệp khóa.
 
 Phát hành `target/Lumus-Setup.exe` cùng `target/Lumus-Windows-PDF-Sources.zip`. Người dùng chỉ cần bộ cài. Tệp ZIP chứa các gói nguồn và hướng dẫn build của các thành phần được liệt kê với `srcsha` trong tệp khóa. Danh mục nguồn và giấy phép nằm trong `pdf-tools/licenses` sau khi cài. Quy trình Windows kiểm tra cả đọc chữ và OCR với một PDF mẫu, sau đó kiểm tra gỡ cài đặt.

@@ -49,7 +49,7 @@ jobs:
           ./target/release/lumus --help
           # No OpenSSL, libsecret or libnotify, and nothing newer than glibc 2.35.
           ! ldd ./target/release/lumus | grep -E "ssl|crypto|secret|notify"
-          newest=$(objdump -T ./target/release/lumus | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+          newest=$(objdump -T ./target/release/lumus ./target/release/libonnxruntime.so | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
           test "$(printf 'GLIBC_2.35\n%s\n' "$newest" | sort -V | tail -1)" = GLIBC_2.35
           sh systemd/smoke.sh ./target/release/lumus
           pkg=target/pkg/Lumus-Linux-x86_64
@@ -60,6 +60,8 @@ jobs:
           cp systemd/*.timer systemd/*.service $pkg/systemd/
           python3 ../../scripts/command/check_package.py linux "$pkg"
           tar -czf target/Lumus-Linux-x86_64.tar.gz -C target/pkg Lumus-Linux-x86_64
+          test "$(stat -c %s target/Lumus-Linux-x86_64.tar.gz)" -le 209715200
+          test "$(du -sb "$pkg" | cut -f1)" -le 262144000
       - uses: actions/upload-artifact@v7
         with:
           name: Lumus-Linux-x86_64

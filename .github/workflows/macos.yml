@@ -64,6 +64,7 @@ jobs:
           grep -q "Hoc bong" target/sample.txt
           hdiutil attach -nobrowse -readonly -mountpoint target/mnt target/Lumus-macOS.dmg
           codesign --verify --deep --strict target/mnt/Lumus.app
+          python3 ../../scripts/command/check_package.py darwin target/mnt/Lumus.app
           hdiutil detach target/mnt
       - uses: actions/upload-artifact@v7
         with:
