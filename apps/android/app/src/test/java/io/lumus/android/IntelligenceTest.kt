@@ -6,6 +6,14 @@ import uniffi.lumus_core.InsightRow
 import uniffi.lumus_core.StudyFact
 
 class IntelligenceTest {
+    @Test fun dictationKeepsTheDraftAndLimitsCourseHints() {
+        assertEquals("Mai học gì?", voiceDraft("Mai ", "học gì?"))
+        assertEquals("Học gì?", voiceDraft("", "Học gì?"))
+        assertEquals(300, voiceDraft("a".repeat(299), "học gì?").length)
+        val names = List(45) { "Môn $it" }
+        assertEquals(names.take(40), UiState(todaySubjects = listOf(" ", names.first()) + names).voiceNames())
+    }
+
     @Test fun courseScopeRespectsLessonCodesAndDeadlineAliases() {
         val plan = uniffi.lumus_core.ChatPlan(
             courseNames = listOf("Hải dương học", "Hải dương học - 24TN"), courseCode = "OCE10001",

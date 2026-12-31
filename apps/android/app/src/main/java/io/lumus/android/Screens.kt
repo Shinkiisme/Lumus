@@ -354,7 +354,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                                 exit = shrinkSectionExit(reduced),
                             ) {
                                 Box(Modifier.padding(horizontal = Edge, vertical = 8.dp)) {
-                                    SearchField(ui.query ?: lastQuery, model::search, "Tìm trong ${activeTab.label}", autoFocus = ui.query != null)
+                                    SearchField(ui, ui.query ?: lastQuery, model::search, "Tìm trong ${activeTab.label}",
+                                        autoFocus = ui.query != null && screen == Screen.Home && ui.tab == activeTab)
                                 }
                             }
                         }
@@ -388,7 +389,8 @@ private fun AppContent(ui: UiState, model: LumusModel) {
                         exit = shrinkSectionExit(reduced),
                     ) {
                         Box(Modifier.padding(horizontal = Gutter, vertical = 8.dp)) {
-                            SearchField(ui.query ?: lastQuery, model::search, "Tìm trong Lịch thi", autoFocus = ui.query != null)
+                            SearchField(ui, ui.query ?: lastQuery, model::search, "Tìm trong Lịch thi",
+                                autoFocus = ui.query != null && screen == Screen.Exams)
                         }
                     }
                     ExamsTab(ui, Modifier.fillMaxSize(), model)

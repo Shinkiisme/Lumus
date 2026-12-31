@@ -571,14 +571,24 @@ internal class LumusChat {
     }
 }
 
+internal fun voiceDraft(prefix: String, text: String) =
+    (if (prefix.isBlank()) text else "${prefix.trimEnd()} $text").take(300)
+
 @Composable
 private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusModel, modifier: Modifier) {
     val chat = screen.chat
     var draft by screen.input
+    val prefix = draft
+    val voice = rememberVoice(ui, ui.screen == screen) { text ->
+        draft = voiceDraft(prefix, text)
+    }
     val question = chat.sending
     val state = rememberLazyListState()
     fun send(text: String) {
-        if (chat.send(text)) draft = ""
+        if (chat.send(text)) {
+            voice?.cancel()
+            draft = ""
+        }
     }
     // The first question loads the models; do it while the person is still typing.
     LaunchedEffect(Unit) {
@@ -604,7 +614,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             LButton("Quét", { model.go(Screen.Assistant()) }, kind = Kind.Quiet, leading = icon("scan"))
             Spacer(Modifier.weight(1f))
             if (chat.turns.isNotEmpty() || question != null) {
-                LButton("Chat mới", { chat.reset(); draft = "" }, kind = Kind.Quiet)
+                LButton("Chat mới", { voice?.cancel(); chat.reset(); draft = "" }, kind = Kind.Quiet)
             }
         }
         if (ui.incoming != null) LButton("Mở nội dung vừa chia sẻ", model::openIncoming, kind = Kind.Tint)
@@ -621,7 +631,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
             chat.turns.forEach { turn ->
                 item { key(turn) {
                     ChatMessage(turn.question, turn.note, turn.rows, model, turn, ui.sample,
-                        revise = if (draft.isEmpty() && question == null) ({ draft = turn.question }) else null)
+                        revise = if (draft.isEmpty() && question == null) ({ voice?.cancel(); draft = turn.question }) else null)
                 } }
             }
             if (question != null) item { ChatMessage(question, "Đang tìm…", emptyList(), model) }
@@ -633,8 +643,9 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
         }
         Row(Modifier.padding(horizontal = Edge, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LumusTextField(draft, { draft = it.take(300) }, Modifier.weight(1f),
-                placeholder = "Nhắn cho Lumus…", singleLine = true,
+            LumusTextField(draft, { voice?.cancel(); draft = it.take(300) }, Modifier.weight(1f),
+                placeholder = if (voice?.listening == true) "Đang nghe…" else "Nhắn cho Lumus…",
+                singleLine = true, trailing = voice?.button,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onSend = { send(draft) }))
             LButton("Gửi", { send(draft) }, enabled = draft.isNotBlank() && question == null)
