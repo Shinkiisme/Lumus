@@ -219,6 +219,7 @@
             <p>Dành cho máy Mac dùng chip Apple từ M1 và chạy macOS 12 trở lên. Nếu muốn cài bằng Terminal, nhấn <kbd>⌘</kbd> <kbd>Space</kbd>, gõ <b>Terminal</b> rồi mở ứng dụng. Dán lệnh dưới đây và nhấn <kbd>Return</kbd> để cài Lumus vào thư mục Applications.</p>
             <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Shinkiisme/Lumus/main/install-macos.sh | sh</code><button type="button" data-copy hidden>Chép</button></div>
             <p class="alt">Nếu tải tệp DMG, bạn có thể gặp cảnh báo khi mở lần đầu vì bộ cài chưa được ký số. Nếu tin cậy tệp đã tải, vào <b>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật</b> và chọn <b>Vẫn mở</b>.</p>
+            <p class="alt">Sau khi đăng nhập hoặc cập nhật, macOS có thể hỏi mật khẩu máy để Lumus đọc đăng nhập đã lưu. <a href="#keychain">Xem cách xử lý</a>.</p>
           </div></details>
         </li>
         <li id="os-linux-cmd" data-name="Linux">
@@ -311,6 +312,14 @@
         <div class="topic">
           <p>Bộ cài Windows chưa được ký số, còn bản Android chưa có trên Google Play. Máy có thể chưa nhận ra nhà phát hành. Nếu máy báo có phần mềm độc hại, dừng cài đặt. Bạn có thể đọc toàn bộ <a href="https://github.com/Shinkiisme/Lumus">mã nguồn trên GitHub</a>.</p>
           <p>Để kiểm tra tệp đã tải, hãy so mã SHA-256 của tệp với mã trong tệp SHA256SUMS của cùng <a href="https://github.com/Shinkiisme/Lumus/releases">bản phát hành</a>. Nếu mã không khớp, đừng mở tệp mà hãy tải lại từ trang này.</p>
+        </div>
+      </details>
+      <details name="install" id="keychain">
+        <summary>Vì sao máy Mac hỏi mật khẩu để Lumus dùng Keychain?</summary>
+        <div class="topic">
+          <p>Lumus cất đăng nhập Courses và Google trong Keychain, kho mật khẩu của macOS. Bản Mac chưa có chứng chỉ của Apple, nên sau mỗi lần cập nhật, macOS có thể coi Lumus là ứng dụng mới và hỏi lại. Hộp thoại có thể hiện cả khi bạn không mở Lumus, vì phần nhắc hạn chạy nền cũng cần đọc đăng nhập.</p>
+          <p>Nếu hộp thoại ghi tên <b>Lumus</b> và mục <code>io.lumus.Login</code> hoặc <code>io.lumus.CoursesWeb</code>, nhập mật khẩu đăng nhập máy Mac rồi chọn <b>Always Allow</b> (Luôn cho phép). Mật khẩu này do macOS kiểm tra, Lumus không nhận được. Máy có thể hỏi vài lần vì mỗi đăng nhập là một mục riêng.</p>
+          <p>Nếu chọn <b>Allow</b>, lần sau máy sẽ hỏi lại. Nếu chọn <b>Deny</b>, Lumus không đọc được đăng nhập nên không cập nhật được bài mới.</p>
         </div>
       </details>
       <details name="install">
