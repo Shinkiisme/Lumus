@@ -1285,3 +1285,36 @@ fn two_requests() {
         assert_eq!(read(text), want, "{text}");
     }
 }
+
+// Offline experiment. Each input line asks for calendar features or previews.
+// Keep the calendar immutable and never call the app's edit or sync APIs.
+#[test]
+#[ignore = "run with scripts/command/experiment/bench.py"]
+fn preview_plans() {
+    use std::io::{BufRead, Write};
+    let path = std::env::var_os("LUMUS_PLAN_CALENDAR").unwrap();
+    let things = calendar(&std::fs::read_to_string(path).unwrap());
+    let world = World {
+        now: std::env::var("LUMUS_PLAN_NOW").unwrap().parse().unwrap(),
+        ..world(&things)
+    };
+    println!("\nLUMUS_READY");
+    std::io::stdout().flush().unwrap();
+    for line in std::io::stdin().lock().lines() {
+        let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let result = if let Some(words) = request.get("words") {
+            let words: Vec<String> = serde_json::from_value(words.clone()).unwrap();
+            json!(plan::marks(&words, &world))
+        } else {
+            let plans: Vec<String> = serde_json::from_value(request["plans"].clone()).unwrap();
+            json!(
+                plans
+                    .iter()
+                    .map(|p| plan::run(&plan::parse(p), &world))
+                    .collect::<Vec<_>>()
+            )
+        };
+        println!("{result}");
+        std::io::stdout().flush().unwrap();
+    }
+}

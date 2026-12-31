@@ -136,6 +136,9 @@ mod follow;
 mod matching;
 #[path = "command/model.rs"]
 mod model;
+#[cfg(test)]
+#[path = "command/plan.rs"]
+mod plan;
 #[path = "command/rank.rs"]
 mod rank;
 #[path = "command/read.rs"]
