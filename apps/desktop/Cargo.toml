@@ -85,3 +85,6 @@ strip = true
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1", default-features = false }
+
+[build-dependencies]
+sha2 = "0.10"
