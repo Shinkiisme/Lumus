@@ -2,7 +2,6 @@
 use super::*;
 use crate::api::{LumusError, unix};
 use crate::command::Place;
-use crate::reminders::AGENDA_LOCK;
 use std::sync::{Mutex, MutexGuard};
 
 type Outcome<T> = std::result::Result<T, LumusError>;
@@ -128,7 +127,6 @@ fn now() -> NaiveDateTime {
 fn change(edit: impl FnOnce(&mut Book) -> Result<Undo>) -> Result<Undo> {
     let _changes = adjust::mobile::lock()?;
     let _tasks = personal::lock()?;
-    let _agenda = hold(&AGENDA_LOCK);
     let old = Book::read(now())?;
     let mut new = old.clone();
     let undo = edit(&mut new)?;

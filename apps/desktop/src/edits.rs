@@ -245,7 +245,7 @@ impl Book {
                         .items
                         .iter()
                         .find(|i| i.completion_key() == *key)
-                        .map(|i| i.real.unwrap_or(i.due))
+                        .map(Item::real_due)
                         .ok_or(GONE)?;
                     if due.is_some_and(|due| due <= self.now) {
                         return Err("Mốc của bạn phải ở trong tương lai.");

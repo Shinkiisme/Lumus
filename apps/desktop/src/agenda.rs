@@ -43,6 +43,10 @@ pub type Cursor = (NaiveDateTime, u64, Site);
 // Moodle assignment and quiz IDs are separate sequences. Keep existing assignment keys.
 const QUIZ: u64 = 1 << 63;
 impl Item {
+    // When the course wants it, whatever mark the student set.
+    pub fn real_due(&self) -> NaiveDateTime {
+        self.real.unwrap_or(self.due)
+    }
     pub fn quiz(&self) -> bool {
         self.id & QUIZ != 0
     }
@@ -104,7 +108,7 @@ pub fn pack(synced: NaiveDateTime, items: &[Item]) -> Vec<u8> {
                 i.id,
                 i.title.clone(),
                 i.course.clone(),
-                i.real.unwrap_or(i.due).and_utc().timestamp(),
+                i.real_due().and_utc().timestamp(),
                 i.status as u8,
                 i.description.clone(),
                 i.page.clone(),
