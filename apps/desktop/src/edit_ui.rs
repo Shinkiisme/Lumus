@@ -639,7 +639,9 @@ impl App {
             .into()
         } else {
             let back = (school.is_some() && !f.moved).then(|| {
-                p.text_action(label("Về giờ của trường", 15, p.muted), msg(Action::School))
+                intelligence_ui::flush(
+                    p.text_action(label("Về giờ của trường", 15, p.muted), msg(Action::School)),
+                )
             });
             row![
                 back,

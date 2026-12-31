@@ -378,6 +378,26 @@ fn an_unsure_card_offers_the_other_reading() {
         panic!("no card")
     };
     assert_eq!((view.about.as_str(), view.choices.len()), ("Bài tập 3", 0));
+    // Another lesson of the same course is offered as a lesson, not as a new day.
+    let (one, two) = {
+        let mut lessons = b.things().into_iter().filter(|t| t.kind == Kind::Lesson);
+        let one = lessons.next().unwrap();
+        let two = lessons.find(|t| t.name == one.name).unwrap();
+        (one, two)
+    };
+    let mut cards = [
+        card(Act::MoveLesson, &one.id),
+        card(Act::MoveLesson, &two.id),
+    ];
+    for c in &mut cards {
+        (c.p, c.date) = (0.4, Some(day("2027-01-15")));
+    }
+    let view = b.preview(&cards[0], &cards[1..]).unwrap();
+    assert!(
+        view.choices[0].0.starts_with("Buổi thứ "),
+        "{}",
+        view.choices[0].0
+    );
 }
 
 #[test]
@@ -423,12 +443,25 @@ fn a_sentence_becomes_a_card_a_short_reply_changes_it_and_yes_saves_it() {
     assert_eq!(view.changes[1].to, "15:00 đến 17:30");
     assert_eq!(talk.say("ừ", &b, None), Answer::Agreed);
     b.apply(&view.edits).unwrap();
-    talk.close();
+    talk.agreed();
     let moved = &b.things()[0];
     assert_eq!(
         (moved.date, moved.start),
         (day("2027-01-08"), Some(hour(15, 0)))
     );
+    // Right after agreeing, a short reply still changes the same lesson, once.
+    let view = say(&mut talk, &b, "à 4 giờ cơ");
+    assert_eq!((view.about.as_str(), view.changes.len()), ("Quang học", 1));
+    assert_eq!(view.changes[0].to, "16:00 đến 18:30");
+    talk.close();
+    assert_eq!(talk.say("à 5 giờ cơ", &b, None), Answer::Question);
+    // A task that was added is moved, not added again.
+    let view = say(&mut talk, &b, "thêm việc mua sách tối mai 8h");
+    b.apply(&view.edits).unwrap();
+    talk.agreed();
+    let view = say(&mut talk, &b, "à 9h cơ");
+    assert_eq!((view.title, view.about.as_str()), ("Đổi hạn", "Mua sách"));
+    talk.close();
     // Questions stay with Hỏi Lumus, and an open screen needs no card.
     assert_eq!(talk.say("mai học phòng nào?", &b, None), Answer::Question);
     assert_eq!(

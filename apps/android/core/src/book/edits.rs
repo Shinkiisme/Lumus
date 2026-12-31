@@ -292,7 +292,7 @@ fn agree(talk: &mut Talk, book: &Book) -> Outcome<CommandAnswer> {
     match talk.show(book) {
         Answer::Look(view) if !view.edits.is_empty() => {
             save(&view.edits)?;
-            talk.close();
+            talk.agreed();
             Ok(CommandAnswer::Saved { text: view.done })
         }
         other => answer(talk, book, other),
@@ -327,7 +327,7 @@ pub fn command_agree() -> Outcome<CommandAnswer> {
 pub fn command_save(form: EditForm) -> Outcome<CommandAnswer> {
     let name = form.name.clone();
     edit_save(form)?;
-    hold(&TALK).get_or_insert_default().close();
+    hold(&TALK).get_or_insert_default().agreed();
     Ok(CommandAnswer::Saved {
         text: format!("Đã lưu {name}"),
     })
@@ -346,6 +346,11 @@ pub fn command_next() -> Outcome<CommandAnswer> {
 pub fn command_dismiss() -> Outcome<CommandAnswer> {
     hold(&TALK).get_or_insert_default().close();
     command_next()
+}
+/// Drops what still waits, when no card is on screen. What was agreed to last can still be changed.
+#[uniffi::export]
+pub fn command_idle() {
+    hold(&TALK).get_or_insert_default().idle();
 }
 /// Forgets the whole request, when the student leaves Hỏi Lumus.
 #[uniffi::export]
