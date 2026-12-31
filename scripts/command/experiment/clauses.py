@@ -27,7 +27,7 @@ class ClauseReader(Reader):
             return super().decode(words, marks, w, k)
 
         @lru_cache(None)
-        def segment(a, b):
+        def segment(a, b, previous):
             vector = w[a:b]
             if self.local_weight and (a or b < len(words)):
                 local = self.encode(words[a:b], marks[a:b])
@@ -40,7 +40,9 @@ class ClauseReader(Reader):
             slots = [
                 (s, fields_for(words[a:b], path)) for s, path in self.paths(tags, k)
             ]
-            heads = self.heads(vector, k)
+            heads = self.heads(
+                vector, k, w[previous:a] if previous is not None else None
+            )
             return heapq.nlargest(
                 k, ((s + t, [" ".join(h) + fs]) for s, h in heads for t, fs in slots)
             )
@@ -50,8 +52,10 @@ class ClauseReader(Reader):
             if cuts[0][0] - score > self.margin or len(starts) > 3:
                 continue
             partial = [(score, [])]
+            previous = None
             for a, b in zip(starts, starts[1:] + [len(words)], strict=True):
-                partial = combine(partial, segment(a, b), k)
+                partial = combine(partial, segment(a, b, previous), k)
+                previous = a
             for value, steps in partial:
                 plan = " ; ".join(steps)
                 proposals[plan] = max(proposals.get(plan, -np.inf), value)

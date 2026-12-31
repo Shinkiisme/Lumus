@@ -195,6 +195,59 @@ python compare_clauses.py "$BINARY" "$OUT/metrics.json" --split "$SPLIT" \
   --models "$RUN/baseline/model.json" "$RUN/decomposed/model.json"
 ```
 
+## Learning from intermediate calendar states
+
+This experiment trains on steps in three ways.
+
+1. Each step can read the previous span of the same message. A 40 × 768 linear map, initialized at zero, adds the previous mean and maximum pooled E5 features to the current action, kind and flag logits. The first step and existing encoders without this matrix use the original computation. The model never carries the previous user's data or predictions between requests.
+2. The Rust test planner previews each prefix from a private snapshot. Later selections can see updated dates, hours, rooms and completion flags. Deleted objects are excluded from selection and cannot be the target of a subsequent reference. Newly proposed tasks still have limited reference support. This is a partial simulation and cannot answer every query about the hypothetical calendar.
+3. The ranker learns from intermediate proposals consistent with a training answer. A correct prefix may cover a subset of changes to the same objects. A competing step that touches another object can supply a negative. Features include agreement on a step, alignment between the spoken name and the affected calendar objects, and whether a reference preserves its target. Only complete plans compete at evaluation. The optional name linker adds alternatives for unique fragments or initials of calendar names. It keeps the original reading and excludes destructive or broad rewrites.
+
+The 500 training requests supplied 208 single-step annotations through strict matching against training effects. An independent writer marked 126 training requests with 212 steps. Of those requests, 97 supplied additional texts after removing overlaps, including all 76 chains. The selected encoder used 11,079 source examples. The ranker reused the three training calendars, so their scores cannot measure generalization. Three GPU runs each used the averaged multilingual E5-small checkpoint, seed 37, two epochs, batch 32, 2,000 added examples per epoch, encoder learning rate 0.000012 and a 180-second time limit. Total INT8 assets for the selected pair occupy 50,472,014 bytes, excluding the runtime and ranker.
+
+### Development comparisons
+
+| Change | Strict accuracy /200 |
+|---|---:|
+| Grounded examples, single INT8 reader | 167 |
+| Add the preceding span | 167 |
+| Add independently aligned training requests | 172 |
+| Pair with contrastive encoder and fit the original final-result ranker | 174 |
+| Add features from intermediate states | 174 |
+| Add supervision from partial results | 175 |
+| Add alternative calendar names | 176 |
+| Add a separate missing-field classifier | 174 |
+
+The first three rows use the single-reader simplicity policy. The other rows use both encoders with 16 plans per encoder, 45% local re-reading on the first, risk 9 and penalty 10. The selected fit had 425 informative comparison groups. The missing-field classifier used frozen E5 representations from 50 training requests and 120 fresh labeled messages. It can only revise an existing clarification. We excluded it from the primary score before opening H and I. Both full host test executables matched the small Rust harness on the development calendar dev-c.
+
+### New blind evaluation
+
+Two independent writers made calendars H and I with 100 requests each. The primary metric was the strict score across all 200 requests. We froze assets, binaries, input hashes, code and method selection before scoring. No normalized request matched the stored training snapshots, development texts, previous evaluations or another request on H and I. This cannot exclude semantic overlap or unseen transient training variants.
+
+| Method | H | I | Total | Multi-step /30 | Incorrect proposals / changes |
+|---|---:|---:|---:|---:|---:|
+| Previous routing policy with its original planner | 61 | 63 | 124 | 15 | 32 / 111 |
+| New encoder pair, final-result ranking only | 63 | 59 | 122 | 14 | 30 / 108 |
+| **Preselected step ranker with name linking** | **62** | **61** | **123** | **14** | **33 / 113** |
+| Step ranker plus optional clarification model | 62 | 64 | 126 | 14 | 33 / 113 |
+
+The selected approach **did not beat the previous policy**. It suggested a change on three of 30 no-action requests. Adding the optional classifier improved exact clarification from 8/20 to 11/20 here, reversing the development trend. It leaves every change proposal untouched. The selected pair had a complete correct option on 159/200 requests. Of 77 errors, 36 arose during selection and 41 lacked a correct option. On multi-step requests the corresponding numbers were 6 and 10. Even perfect ranking would require 22 more requests with a correct option to exceed 90%.
+
+Separately, passing the 126 independently annotated **training** programs directly to the Rust preview produced 85 exact results, including 50/76 in the chain group. This checks the combination of annotation quality, available operations, planner and scoring. It cannot isolate the planner or measure generalization. Examples of unresolved problems include numeric scope, copying the time of a previous object, spoken durations and exact title scoring when accents are absent. Before another encoder round, build paired intermediate-state and final-effect annotations on varied calendars, validate their execution independently and measure how often a specific step first loses the correct target.
+
+### Reproduction
+
+Set RUN to `/mnt/data/lenh-thu/agent/v8/steps12`, BINARY to the Rust test executable, SPLIT to the input calendar folder and OUT to a fresh output folder. The local folder retains encoder training commands, seeds, checkpoints and results in `ground`, `context`, and `aligned`. The final ranking checkpoints are under `final-dev`, question classifiers under `questions`, and the evaluation manifest and metrics under `sealed`. For the primary result read the `ranked` field. The optional `refined` field is a secondary comparison. Correct-option coverage counts complete plans before clarification refinement.
+
+```sh
+python -m unittest discover
+python rank_experiment.py "$BINARY" "$OUT/metrics.json" \
+  --packs "$RUN/aligned/pack-2" "$RUN/../contrast/pack-3" \
+  --clause-weights 0.45 -1 --width 16 --steps --link \
+  --checkpoint "$RUN/final-dev/steps.json" --evaluate "$SPLIT" \
+  --questions "$RUN/questions/extra.json"
+```
+
 ## Next decision
 
 Start with read-only lookups and editable previews for single changes in an internal trial. Show the resolved object, old and new values and a confirmation button. Ask for the missing field when interpretations conflict. Keep deletes, recurring changes and multi-step edits out of the trial. Check the original object again before saving. Collect opt-in correction categories and evaluate on new calendars, similar titles, negation, missing fields and real speech transcripts before expanding scope. Track wrong proposals alongside coverage, clarify rate and exact effect accuracy.

@@ -69,11 +69,24 @@ class Reader:
                 [self.labels["tags"][j] for j in reversed(path)],
             )
 
-    def heads(self, w, k):
+    def heads(self, w, k, previous=None):
         x = np.concatenate((w.mean(0), w.max(0)))
+        logits = [self.project(x, key) for key in ("op", "kind", "flag")]
+        # Optional residual trained on the preceding span of this same request.
+        if previous is not None and "prev.weight" in self.w:
+            state = np.concatenate((previous.mean(0), previous.max(0)))
+            residual = self.w["prev.weight"] @ state
+            logits = [
+                a + b
+                for a, b in zip(
+                    logits,
+                    np.split(residual, np.cumsum([len(v) for v in logits[:-1]])),
+                    strict=True,
+                )
+            ]
         hs = [(0.0, [])]
-        for key in ("op", "kind"):
-            p = log_probs(self.project(x, key))
+        for key, scores in zip(("op", "kind"), logits[:2], strict=True):
+            p = log_probs(scores)
             names = self.labels[key + "s"]
             hs = combine(
                 hs,
@@ -83,7 +96,7 @@ class Reader:
                 ],
                 k,
             )
-        for name, logit in zip(self.labels["flags"], self.project(x, "flag")):
+        for name, logit in zip(self.labels["flags"], logits[2], strict=True):
             hs = combine(
                 hs,
                 [
@@ -131,10 +144,14 @@ class Reader:
         for sc, starts in cuts:
             spans = list(zip(starts, starts[1:] + [len(words)]))
             heads = [(0.0, [])]
+            previous = None
             for a, b in spans:
                 heads = combine(
-                    heads, [(s, [" ".join(h)]) for s, h in self.heads(w[a:b], k)], k
+                    heads,
+                    [(s, [" ".join(h)]) for s, h in self.heads(w[a:b], k, previous)],
+                    k,
                 )
+                previous = w[a:b]
             for sl, tags in paths:
                 fields = []
                 for a, b in spans:

@@ -507,6 +507,10 @@ fn titled<'a>(text: &str, all: bool, world: &World<'a>) -> Vec<(&'a str, f64)> {
 
 fn labelled(text: &str, x: &Thing) -> bool {
     let (f, label) = (said(text).f, flat(&x.label));
+    // Match a spoken fragment of the actual exam name, including subject-specific tests.
+    if !f.is_empty() && format!(" {label} ").contains(&format!(" {f} ")) {
+        return true;
+    }
     ["giua", "cuoi", "van dap", "thuc hanh"]
         .iter()
         .any(|k| f.contains(k) && label.contains(k))
@@ -545,7 +549,12 @@ fn first(mut found: Vec<usize>, n: &str) -> Vec<usize> {
     found
 }
 
-fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'static str> {
+fn select(
+    step: &Step,
+    last: &Last,
+    world: &World,
+    effects: &[Value],
+) -> Result<Vec<usize>, &'static str> {
     let now = world.now;
     let looks = matches!(step.op.as_str(), "show" | "count");
     let many = step.is("all") || looks;
@@ -690,7 +699,13 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
             _ => false,
         })
     };
+    let deleted = |i: usize| {
+        effects
+            .iter()
+            .any(|e| e["delete"] == true && e["id"] == world.things[i].id)
+    };
     let mut found: Vec<usize> = (0..world.things.len())
+        .filter(|&i| !deleted(i))
         .filter(|&i| {
             let x = &world.things[i];
             let named = items
@@ -752,6 +767,9 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
                 .filter_map(|id| world.things.iter().position(|x| x.id == *id))
                 .collect(),
         };
+        if before.iter().copied().any(deleted) {
+            return Err("target");
+        }
         let both: Vec<_> = (before.iter().copied())
             .filter(|i| !filtered || found.contains(i))
             .collect();
@@ -947,6 +965,39 @@ fn display_title(title: &str) -> String {
     first.to_uppercase().chain(chars).collect()
 }
 
+// Preserve indices used by references. Each prefix is projected from the original
+// snapshot so that relative moves compose once and the caller's calendar stays intact.
+fn projected(things: &[Thing], effects: &[Value]) -> Vec<Thing> {
+    let mut staged = things.to_vec();
+    for effect in effects {
+        let Some(id) = effect["id"].as_str() else {
+            continue;
+        };
+        let Some(x) = staged.iter_mut().find(|x| x.id == id) else {
+            continue;
+        };
+        if let Some(date) = effect["date"].as_str().and_then(|v| v.parse().ok()) {
+            x.date = date;
+        }
+        if let Some(time) = effect["time"]
+            .as_str()
+            .and_then(|v| v.parse::<NaiveTime>().ok())
+        {
+            if let (Some(start), Some(end)) = (x.start, x.end) {
+                x.end = Some(time + (end - start));
+            }
+            x.start = Some(time);
+        }
+        if let Some(done) = effect["done"].as_bool() {
+            x.done = done;
+        }
+        if let Some(room) = effect["room"].as_str() {
+            x.room = room.to_owned();
+        }
+    }
+    staged
+}
+
 // What the plan does to this calendar: one effect for each thing. An "ask" ends it.
 pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
     let mut effects: Vec<Value> = vec![];
@@ -955,6 +1006,16 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
     // Days, part of the day and course that the step before was about.
     let mut before: (Option<String>, Option<String>, Option<String>) = Default::default();
     for step in steps {
+        let staged;
+        let world = if effects.iter().any(|e| e.get("id").is_some()) {
+            staged = projected(world.things, &effects);
+            &World {
+                things: &staged,
+                ..*world
+            }
+        } else {
+            world
+        };
         let mut step = step.clone();
         // Resolve relative dates against the previous preview. A selection
         // spanning several dates cannot supply a single day.
@@ -1097,7 +1158,7 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                         },
                     );
                 }
-                let found = match select(step, &last, world) {
+                let found = match select(step, &last, world, &effects) {
                     Ok(v) => v,
                     Err(what) => return ask(what),
                 };
@@ -1293,7 +1354,7 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                 effects.push(json!({"free": {"from": from.to_string(), "to": to.to_string(), "part": time_of_day, "minutes": length}}));
             }
             "show" | "count" => {
-                let found = match select(step, &last, world) {
+                let found = match select(step, &last, world, &effects) {
                     Ok(found) => found,
                     Err(what) => return ask(what),
                 };
@@ -1367,7 +1428,30 @@ mod tests {
             open: None,
         };
         assert_eq!(marks(&["răng".into()], &world), [3]);
-        run(&parse(text), &world)
+        let snapshot = things.clone();
+        let result = run(&parse(text), &world);
+        assert_eq!(things, snapshot);
+        result
+    }
+
+    #[test]
+    fn a_later_step_observes_the_preview_but_the_calendar_stays_unchanged() {
+        assert_eq!(
+            try_plan("set task | item: Nhổ răng | time: 15h ; set it | shift: thêm 30 phút"),
+            vec![json!({"id":"Task","time":"15:30"})]
+        );
+        assert_eq!(
+            try_plan("done task | item: Nhổ răng ; show task"),
+            vec![json!({"id":"Task","done":true}), json!({"show":[]})]
+        );
+        assert_eq!(
+            try_plan("delete task | item: Nhổ răng ; show task"),
+            vec![json!({"id":"Task","delete":true}), json!({"show":[]})]
+        );
+        assert_eq!(
+            try_plan("delete task | item: Nhổ răng ; remind it | before: 30 phút"),
+            vec![json!({"ask":"target"})]
+        );
     }
 
     #[test]
@@ -1408,6 +1492,21 @@ mod tests {
             room: String::new(),
             done: false,
         };
+        assert!(labelled("giữa kỳ", &exam));
+        assert!(!labelled(
+            "giữa kỳ 2",
+            &Thing {
+                label: "Cuối kỳ".into(),
+                ..exam.clone()
+            }
+        ));
+        assert!(labelled(
+            "nghe",
+            &Thing {
+                label: "Kiểm tra nghe".into(),
+                ..exam.clone()
+            }
+        ));
         let check = |things: &[Thing]| {
             run(
                 &parse("plan | course: Địa lý | times: 2 buổi ; remind exam it | before: 30 phút"),

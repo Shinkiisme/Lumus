@@ -12,16 +12,20 @@ from pathlib import Path
 import numpy as np
 
 from bench import measure, prefer_simple, right
+from clarification import refine
 from clauses import ClauseReader
 from compact import WORD, Reader
 from ranker import choose, effect_key, features
+from steps import linked_beams, prefix_rows, prefixes, step_features
 
 
 def read_lines(path):
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def preview_stream(binary, readers, split, training, now, width):
+def preview_stream(
+    binary, readers, split, training, now, width, *, steps=False, link=False
+):
     path = split / "calendar.jsonl"
     calendar = read_lines(path)
     rows = read_lines(split / ("train.jsonl" if training else "test.jsonl"))
@@ -49,7 +53,11 @@ def preview_stream(binary, readers, split, training, now, width):
             words = WORD.findall(text)
             marks = query({"words": words}) if len(words) <= 126 else []
             beams = [reader.read(text, marks, width) for reader in readers]
+            if link:
+                beams = linked_beams(calendar, beams)
             plans = list(dict.fromkeys(p for b in beams for _, p in b))
+            if steps:
+                plans = list(dict.fromkeys(x for p in plans for x in prefixes(p)))
             previews = dict(zip(plans, query({"plans": plans}), strict=True))
             yield calendar, previews, row, beams, start
         proc.stdin.close()
@@ -58,14 +66,22 @@ def preview_stream(binary, readers, split, training, now, width):
             raise RuntimeError("Rust preview failed")
 
 
-def observe(binary, readers, split, training, now, width):
-    stream = preview_stream(binary, readers, split, training, now, width)
+def observe(binary, readers, split, training, now, width, *, steps=False, link=False):
+    stream = preview_stream(
+        binary, readers, split, training, now, width, steps=steps, link=link
+    )
     for calendar, previews, row, beams, start in stream:
-        readings = list(features(row["text"], calendar, beams, previews))
-        yield readings, previews, row, beams, start
+        extract = step_features if steps else features
+        readings = list(extract(row["text"], calendar, beams, previews))
+        # Incomplete prefixes are supervision only, never options for scoring.
+        yield readings, {p: previews[p] for p, _ in readings}, row, beams, start
+        if training and steps:
+            for f, e, r in prefix_rows(row["text"], calendar, beams, previews, row):
+                yield f, e, r, beams, start
 
 
-def evaluate(weights, stream):
+def evaluate(weights, stream, *, reader=None, questions=None):
+    refined = []
     rows = []
     candidates = []
     baseline = []
@@ -79,6 +95,8 @@ def evaluate(weights, stream):
     counts = {}
     for readings, previews, row, beams, start in stream:
         selected = choose(weights, readings)
+        if questions is not None:
+            refined.append(refine(reader, questions, row["text"], previews[selected]))
         times.append(1000 * (time.perf_counter() - start))
         candidates.append(previews[selected])
         baseline.append(prefer_simple(beams[0], [previews[p] for _, p in beams[0]]))
@@ -120,6 +138,8 @@ def evaluate(weights, stream):
         "p50_ms": float(np.median(times)),
         "p95_ms": float(np.percentile(times, 95)),
     }
+    if refined:
+        result["refined"] = measure(refined, rows)
     if secondary:
         result["secondary"] = measure(secondary, rows)
     return result
@@ -138,6 +158,19 @@ def main():
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--train", nargs="+", type=Path)
     mode.add_argument("--evaluate", type=Path)
+    p.add_argument(
+        "--steps",
+        action="store_true",
+        help="Learn from partial execution and score references",
+    )
+    p.add_argument(
+        "--link", action="store_true", help="Preview unique calendar-name completions"
+    )
+    p.add_argument(
+        "--questions",
+        type=Path,
+        help="Optional clarification checkpoint for evaluation",
+    )
     p.add_argument("--checkpoint", type=Path)
     p.add_argument("--now", default="2027-03-10T14:20:00")
     p.add_argument("--width", choices=[8, 16], type=int, default=8)
@@ -177,6 +210,8 @@ def main():
         "seed": None,
         "packs": packs,
         "clause_weights": weights,
+        "steps": args.steps,
+        "link": args.link,
         "binary": digest(args.binary),
         "inputs": {
             str(f): digest(f)
@@ -189,6 +224,14 @@ def main():
         "now": args.now,
         "width": args.width,
     }
+    questions = None
+    if args.questions:
+        if args.train:
+            p.error("--questions is for evaluation only")
+        questions = json.loads(args.questions.read_text())
+        if questions["pack"] != packs[0]:
+            raise ValueError("Wrong encoder for question model")
+        result["questions"] = digest(args.questions)
     if args.train:
         from train_ranker import fit
 
@@ -196,13 +239,22 @@ def main():
             (f, e, r)
             for split in args.train
             for f, e, r, _, _ in observe(
-                args.binary, readers, split, True, args.now, args.width
+                args.binary,
+                readers,
+                split,
+                True,
+                args.now,
+                args.width,
+                steps=args.steps,
+                link=args.link,
             )
         )
         result.update(fit(rows, args.penalty, args.risk))
         print("Training groups", result["groups"])
     else:
         checkpoint = json.loads(args.checkpoint.read_text())
+        if any(checkpoint.get(k, False) != result[k] for k in ("steps", "link")):
+            raise ValueError("Step or name-link policy changed")
         if checkpoint.get("clause_weights", [-1.0] * len(packs)) != weights:
             raise ValueError("Clause decoder changed")
         if checkpoint["width"] != args.width or checkpoint["packs"] != packs:
@@ -212,11 +264,22 @@ def main():
             evaluate(
                 checkpoint["weights"],
                 observe(
-                    args.binary, readers, args.evaluate, False, args.now, args.width
+                    args.binary,
+                    readers,
+                    args.evaluate,
+                    False,
+                    args.now,
+                    args.width,
+                    steps=args.steps,
+                    link=args.link,
                 ),
+                reader=readers[0],
+                questions=questions,
             )
         )
         print("Strict", result["ranked"]["strict"], "of", result["ranked"]["total"])
+        if "refined" in result:
+            print("With clarification model", result["refined"]["strict"])
     with args.output.open("x") as f:
         json.dump(result, f, indent=2)
 
