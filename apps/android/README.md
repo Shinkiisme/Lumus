@@ -8,7 +8,7 @@ Tải [APK của dự án](../../README.md#tải-về) cho Android 8.0 trở lê
 
 Khi cập nhật, cài đè bản cùng chữ ký để giữ dữ liệu. Bản debug thường có chữ ký khác bản phát hành. Gỡ bản cũ sẽ xoá dữ liệu trên máy.
 
-Khi có bản mới, mở **Cài đặt → Cập nhật ngay**. Lumus tải đúng APK, kiểm tra SHA-256 rồi mở trình cài đặt để bạn xác nhận. Muốn kiểm tra thủ công, chạm số phiên bản ở cuối trang **Cài đặt**.
+Khi có bản mới, mở **Cài đặt → Cập nhật ngay**. Lumus tải đúng APK, kiểm tra SHA-256 rồi mở trình cài đặt để bạn xác nhận. Bản 0.11.1 trở về trước không tải được tệp trên 50 MB, nên lần này chạm **Mở trang tải** và cài đè. Muốn kiểm tra thủ công, chạm số phiên bản ở cuối trang **Cài đặt**.
 
 ## Lần đầu mở ứng dụng
 

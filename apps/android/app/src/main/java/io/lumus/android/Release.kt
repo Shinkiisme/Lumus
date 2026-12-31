@@ -37,7 +37,8 @@ const val RELEASES_API = "https://api.github.com/repos/Shinkiisme/Lumus/releases
 const val DOWNLOAD_WEB_URL = "https://lumus-app.vercel.app/#os-android"
 private const val DAY_MS = 86_400_000L
 private const val MAX_SUMS = 64 * 1024
-private const val MAX_APK = 50 * 1024 * 1024
+// The APK carries the command reader, about 118 MB for arm64.
+private const val MAX_APK = 200 * 1024 * 1024
 private val androidAsset = Regex("""lumus-android-(\d+(?:\.\d+)*)-(arm64-v8a|x86_64)\.apk""")
 private val downloadHosts = setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
 private val assetPath = Regex("""/Shinkiisme/Lumus/releases/download/[\w.-]+/[\w.-]+""")
@@ -170,7 +171,7 @@ internal suspend fun readApk(
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        if (total > MAX_APK) throw UpdateFailure("Tệp APK vượt quá 50 MiB.")
+        if (total > MAX_APK) throw UpdateFailure("Tệp APK vượt quá 200 MiB.")
         output?.write(buffer, 0, count)
         digest.update(buffer, 0, count)
         if (length > 0) {

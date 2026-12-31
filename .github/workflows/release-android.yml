@@ -67,6 +67,8 @@ jobs:
             - Buổi đã nghỉ được ẩn khỏi lịch, có nút để hiện lại.
             - Bản cài nặng hơn trước (khoảng 118 MB cho arm64) vì có sẵn bộ đọc câu lệnh.
 
+            **Cập nhật từ 0.11.1 trở về trước:** nút Cập nhật ngay sẽ báo tệp vượt dung lượng, vì bản cũ chỉ tải được tệp dưới 50 MB. Chạm **Mở trang tải** rồi cài đè. Từ bản này trở đi, nút Cập nhật ngay dùng lại bình thường.
+
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
             - `lumus-android-__VERSION__-arm64-v8a.apk`: cho đa số điện thoại Android hiện nay.

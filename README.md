@@ -115,7 +115,7 @@ Xem [chính sách quyền riêng tư](https://lumus-app.vercel.app/privacy) và 
 
 **Sao bản cài nặng hơn trước?** Bộ đọc câu lệnh nằm sẵn trong bản cài để chạy khi không có mạng. Bản Linux nặng khoảng 77 MB, bản Android khoảng 118 MB.
 
-**Cập nhật thế nào?** Cài đè để giữ dữ liệu. Trên máy tính, mở **Cài đặt → Cập nhật**. Trên Android, chọn **Cập nhật ngay** khi có bản mới hoặc chạm số phiên bản ở cuối trang **Cài đặt** để kiểm tra.
+**Cập nhật thế nào?** Cài đè để giữ dữ liệu. Trên máy tính, mở **Cài đặt → Cập nhật**. Trên Android, chọn **Cập nhật ngay** khi có bản mới hoặc chạm số phiên bản ở cuối trang **Cài đặt** để kiểm tra. Từ Android 0.11.1 trở về trước, lần này ứng dụng báo tệp vượt dung lượng. Chạm **Mở trang tải** rồi cài đè, dữ liệu vẫn còn.
 
 **Muốn gỡ Lumus?** Xem cách [gỡ trên máy tính](apps/desktop/README.md#gỡ-cài-đặt) hoặc [xoá dữ liệu Android](apps/android/README.md#xoá-dữ-liệu). Bài đã gửi cho trường và lịch trên Google vẫn còn.
 

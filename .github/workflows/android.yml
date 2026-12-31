@@ -128,6 +128,8 @@ jobs:
         run: |
           for abi in arm64-v8a x86_64; do
             python3 scripts/command/check_package.py "$abi" apps/android/app/build/outputs/apk/release/*-"$abi"*.apk
+            # The app refuses larger updates (MAX_APK in Release.kt).
+            if find apps/android/app/build/outputs/apk/release -name "*-$abi*.apk" -size +200M | grep .; then echo "::error::APK vượt quá 200 MiB"; exit 1; fi
           done
       - name: Clean up keystore files
         if: always() && inputs.sign
