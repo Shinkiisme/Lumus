@@ -21,7 +21,8 @@ def combine(left, right, k):
 
 
 class Reader:
-    def __init__(self, folder, precision="int8"):
+    def __init__(self, folder, precision="int8", *, lowercase=False):
+        self.lowercase = lowercase
         folder = Path(folder)
         self.labels = json.loads((folder / "labels.json").read_text())
         self.tok = Tokenizer.from_file(str(folder / "tokenizer.json"))
@@ -97,7 +98,9 @@ class Reader:
         words = list(WORD.finditer(text))
         if not words or len(words) > 126 or " | " in text or " ; " in text:
             return [(0.0, "none")]
-        pieces = self.tok.encode([m[0] for m in words], is_pretokenized=True)
+        # Keep original offsets for copied titles, abbreviations and room names.
+        tokens = [m[0].lower() if self.lowercase else m[0] for m in words]
+        pieces = self.tok.encode(tokens, is_pretokenized=True)
         if len(pieces.ids) > 128 or len(marks) != len(words):
             return [(0.0, "none")]
         starts = {}

@@ -271,10 +271,32 @@ fn span(text: &str, exam: Option<NaiveDate>, world: &World) -> Option<Span> {
     };
     let (a, b) = (*first.1.first()?, *last.1.last()?);
     if days.len() > 1 {
-        let between = &f[first.0.end..last.0.start];
+        // The weekday parser can consume the range connector "tới" as "next".
+        let mut between = &f[first.0.end..last.0.start];
+        if between.trim().is_empty()
+            && f[first.0.clone()].ends_with(" toi")
+            && !f[first.0.clone()].ends_with("tuan toi")
+        {
+            between = "toi";
+        }
         if re!(r"^ ?(?:-|den|toi|qua|cho den|cho toi|het|den het|toi het)(?: (?:ngay|het))? ?$")
             .is_match(between)
         {
+            // A trailing week qualifier applies to both weekdays in the range.
+            let start = &f[first.0.clone()];
+            let end = &f[last.0.clone()];
+            let a = if weekday(start)
+                && !start.contains("tuan")
+                && weekday(end)
+                && end.contains("tuan")
+            {
+                let back = (7 + b.weekday().num_days_from_monday()
+                    - a.weekday().num_days_from_monday())
+                    % 7;
+                b - Duration::days(i64::from(back))
+            } else {
+                a
+            };
             let to = if b < a { b + Duration::days(7) } else { b };
             return Some(Span::between(a, to));
         }
@@ -337,15 +359,18 @@ fn part(text: &str) -> impl Fn(Option<NaiveTime>) -> bool + use<> {
     let clocks = read::clocks(&s.clock);
     let (mut from, mut to) = (NaiveTime::MIN, hour(23, 59));
     let mut exact = None;
+    let (mut exclude_start, mut exclude_end) = (false, false);
     if let [(_, a), .., (_, b)] = clocks.as_slice() {
         (from, to) = (*a, *b);
     } else if let [(r, t)] = clocks.as_slice() {
         let before = s.clock[..r.start].trim_end();
         let after = s.clock[r.end..].trim();
         if before.ends_with("sau") || before.ends_with("ra") || after.starts_with("tro di") {
-            from = *t
+            from = *t;
+            exclude_start = before.ends_with("sau");
         } else if before.ends_with("truoc") || after.starts_with("tro ve") {
-            to = *t - Duration::minutes(1)
+            to = *t;
+            exclude_end = before.ends_with("truoc");
         } else {
             exact = Some(*t)
         }
@@ -361,7 +386,9 @@ fn part(text: &str) -> impl Fn(Option<NaiveTime>) -> bool + use<> {
     move |start| {
         start.is_some_and(|t| match exact {
             Some(e) => t == e,
-            None => t >= from && t <= to,
+            None => {
+                (t > from || !exclude_start && t == from) && (t < to || !exclude_end && t == to)
+            }
         })
     }
 }
@@ -526,7 +553,7 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
     };
     if step.kind == Some(Kind::Deadline) || step.kind == Some(Kind::Task) {
         // Students call their own tasks deadlines, and the other way round.
-        if step.get("item").is_some() || step.is("late") {
+        if step.get("item").is_some() {
             kinds = vec![Kind::Deadline, Kind::Task]
         }
     }
@@ -541,7 +568,17 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
         let each = step.each("item").flat_map(|s| titled(s, many, world));
         each.collect::<Vec<_>>()
     });
-    let within = step.get("part").map(part);
+    // A date span can itself include a part of the day. Keep it when the
+    // tagger treats both as one phrase. “Tới” and “qua” can be directions.
+    let implicit = step.get("when").and_then(|s| {
+        let lower = s.to_lowercase();
+        lower.split_whitespace().find_map(|w| match w {
+            "sáng" | "chiều" | "tối" | "trưa" | "đêm" | "khuya" => period(&flat(w)),
+            "chieu" | "trua" | "dem" => period(w),
+            _ => None,
+        })
+    });
+    let within = step.get("part").or(implicit).map(part);
     let long = step.get("longer").and_then(|s| {
         let f = said(s).f;
         Some((
@@ -608,7 +645,27 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
                 })
         })
     };
+    // Bare weekday exclusions recur within the selected interval. Qualified
+    // dates still refer only to the specified occurrence.
+    let excluded_days: Vec<_> = step
+        .each("xwhen")
+        .filter_map(|v| {
+            let dates = span(v, None, world)?;
+            let weekly =
+                when.is_some() && re!(r"^(?:thu \w+|t[2-7]|cn|chu nhat)$").is_match(&said(v).f);
+            Some((dates, weekly))
+        })
+        .collect();
     let except = |x: &Thing| {
+        if excluded_days.iter().any(|(dates, weekly)| {
+            dates.has(x.date)
+                || *weekly
+                    && dates
+                        .first()
+                        .is_some_and(|d| d.weekday() == x.date.weekday())
+        }) {
+            return true;
+        }
         step.said.iter().any(|(k, v)| match k.as_str() {
             "xcourse" | "xitem" => {
                 let (names, items) = (courses(v, world), titled(v, true, world));
@@ -622,7 +679,6 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
                 }
             }
             "xlabel" => x.kind == Kind::Exam && labelled(v, x),
-            "xwhen" => span(v, None, world).is_some_and(|s| s.has(x.date)),
             "xpart" => part(v)(x.start),
             _ => false,
         })
@@ -642,7 +698,7 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
                 && names
                     .as_ref()
                     .is_none_or(|n| n.contains(&x.course.as_str()))
-                && step.get("label").is_none_or(|l| labelled(l, x))
+                && (step.get("label").is_none() || step.each("label").any(|l| labelled(l, x)))
                 && when.as_ref().is_none_or(|s| s.has(x.date))
                 && within.as_ref().is_none_or(|p| p(x.start))
                 && lasts(x)
@@ -677,7 +733,9 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
             .any(|(k, _)| matches!(k.as_str(), "course" | "item" | "label" | "when" | "part"))
         || step.is("late")
         || step.is("clash")
-        || step.is("nohour");
+        || step.is("nohour")
+        || long.is_some()
+        || step.said.iter().any(|(k, _)| k.starts_with('x'));
     if step.is("it") {
         let before = match last {
             Last::Things(v) if !v.is_empty() => v.clone(),
@@ -709,6 +767,19 @@ fn select(step: &Step, last: &Last, world: &World) -> Result<Vec<usize>, &'stati
     }
     if found.is_empty() {
         return Err("target");
+    }
+    // N occurrences from a given start date means the first N, not just one.
+    if let Some(n) = count(&f)
+        && !ordered
+        && when
+            .as_ref()
+            .is_some_and(|s| s.from.is_some() && s.to.is_none())
+    {
+        if n == 0 || n > found.len() {
+            return Err("target");
+        }
+        found.truncate(n);
+        return Ok(found);
     }
     let listed = step.each("item").count().max(step.each("course").count()) > 1;
     if step.is("all") || ordered || listed || count(&f) == Some(found.len()) {
@@ -812,7 +883,8 @@ fn moved(
             })
             .or_else(|| f.contains("hom").then_some(count(&f)? as i64 * 1440));
         let Some(mut minutes) = minutes else {
-            return Err("day");
+            // A relative move needs an amount. A date alone cannot fill a missing interval.
+            return Err("time");
         };
         if minutes > 0 && re!(r"\b(?:som|truoc|len)\b").is_match(&f) && !f.contains("lui") {
             minutes = -minutes
@@ -857,6 +929,15 @@ fn moved(
     Ok(change)
 }
 
+// Use sentence case for display without changing abbreviations inside a title.
+fn display_title(title: &str) -> String {
+    let mut chars = title.trim().chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    first.to_uppercase().chain(chars).collect()
+}
+
 // What the plan does to this calendar: one effect for each thing. An "ask" ends it.
 pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
     let mut effects: Vec<Value> = vec![];
@@ -866,6 +947,37 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
     let mut before: (Option<String>, Option<String>, Option<String>) = Default::default();
     for step in steps {
         let mut step = step.clone();
+        // Resolve relative dates against the previous preview. A selection
+        // spanning several dates cannot supply a single day.
+        for (key, text) in &mut step.said {
+            if matches!(key.as_str(), "day" | "when")
+                && re!(r"^(?:hom|ngay|bua) (?:do|ay)$").is_match(&said(text).f)
+            {
+                let days: std::collections::BTreeSet<NaiveDate> = match &last {
+                    Last::Things(indices) => indices
+                        .iter()
+                        .map(|&i| {
+                            let x = &world.things[i];
+                            effects
+                                .iter()
+                                .find(|e| e["id"] == x.id)
+                                .and_then(|e| e["date"].as_str()?.parse().ok())
+                                .unwrap_or(x.date)
+                        })
+                        .collect(),
+                    Last::New(indices) => indices
+                        .iter()
+                        .filter_map(|&i| effects[i]["new"]["date"].as_str()?.parse().ok())
+                        .collect(),
+                };
+                if days.len() != 1 {
+                    return vec![json!({"ask":"day"})];
+                }
+                if let Some(d) = days.first() {
+                    *text = d.format("%d/%m/%Y").to_string();
+                }
+            }
+        }
         let named_one = ["course", "item"].iter().any(|k| step.get(k).is_some());
         if step.kind == Some(Kind::Exam)
             && !named_one
@@ -951,6 +1063,20 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                     }
                     continue;
                 }
+                if step.op == "set"
+                    && !["room", "day", "time", "shift"]
+                        .iter()
+                        .any(|k| step.get(k).is_some())
+                {
+                    // A target without any proposed change needs an action before resolving IDs.
+                    return ask(
+                        if step.get("item").is_some() || step.kind == Some(Kind::Deadline) {
+                            "day"
+                        } else {
+                            "what"
+                        },
+                    );
+                }
                 let found = match select(step, &last, world) {
                     Ok(v) => v,
                     Err(what) => return ask(what),
@@ -1024,6 +1150,12 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                             None => return ask("time"),
                         },
                     };
+                    if step.op == "set" && step.get("before").is_some() {
+                        let Some(m) = minutes else {
+                            return ask("time");
+                        };
+                        change.insert("remind".into(), json!(m));
+                    }
                     change.insert("id".into(), json!(x.id));
                     let old = effects.iter_mut().find(|e| e["id"] == json!(x.id));
                     if let Some(Value::Object(old)) = old {
@@ -1038,6 +1170,7 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                 let Some(title) = step.get("title").filter(|t| !t.is_empty()) else {
                     return ask("what");
                 };
+                let title = display_title(title);
                 let around = step.get("part").or(step.get("day"));
                 let time =
                     (step.get("time")).and_then(|s| clock(s, around.or(before.1.as_deref())));
@@ -1099,7 +1232,16 @@ pub(crate) fn run(steps: &[Step], world: &World) -> Vec<Value> {
                 last = Last::New((from..effects.len()).collect());
             }
             "plan" => {
-                let title = step.get("title").or(step.get("course")).unwrap_or("Tự học");
+                let title = if let Some(t) = step.get("title") {
+                    display_title(t)
+                } else if let Some(names) = names.as_deref() {
+                    let [course] = names else {
+                        return ask("target");
+                    };
+                    format!("Ôn {course}")
+                } else {
+                    "Tự học".to_owned()
+                };
                 let n = step
                     .get("times")
                     .and_then(|s| count(&said(s).f))
@@ -1198,6 +1340,77 @@ mod tests {
         assert_eq!(
             try_plan("add | title: Đi chợ | day: mai ; remind it | before: 1 giờ"),
             vec![json!({"new":{"title":"Đi chợ","date":"2027-03-11","time":null,"remind":60}})]
+        );
+    }
+
+    #[test]
+    fn previews_preserve_names_and_respect_exclusions_on_references() {
+        assert_eq!(display_title("  gửi CV cho CLB  "), "Gửi CV cho CLB");
+        assert_eq!(
+            try_plan("set task | shift: trễ chút"),
+            vec![json!({"ask":"time"})]
+        );
+        assert_eq!(
+            try_plan("set lesson | course: Hình học"),
+            vec![json!({"ask":"what"})]
+        );
+        let changes = try_plan("show task ; remind it | before: 1 giờ | xitem: nhổ răng");
+        assert_eq!(changes, vec![json!({"ask":"target"})]);
+    }
+
+    #[test]
+    fn day_parts_and_relative_dates_limit_previews() {
+        assert_eq!(
+            try_plan("show lesson | when: chiều mai"),
+            vec![json!({"show":[]})]
+        );
+        assert_eq!(
+            try_plan("show lesson | when: sáng mai"),
+            vec![json!({"show":["Lesson"]})]
+        );
+        assert_eq!(
+            try_plan("show lesson | part: sau 10h"),
+            vec![json!({"show":[]})]
+        );
+        assert_eq!(
+            try_plan("show lesson | part: trước 0h"),
+            vec![json!({"show":[]})]
+        );
+        assert_eq!(
+            try_plan("set task | day: mốt ; set deadline | day: ngày đó"),
+            vec![
+                json!({"id":"Task","date":"2027-03-12"}),
+                json!({"id":"Deadline","date":"2027-03-12"})
+            ]
+        );
+        assert_eq!(
+            try_plan("set task | time: 11h | before: 15 phút"),
+            vec![json!({"id":"Task","time":"11:00","remind":15})]
+        );
+    }
+
+    #[test]
+    fn ranges_include_intermediate_days_and_apply_weekday_exclusions_in_context() {
+        let world = World {
+            now: "2027-03-10T14:20:00".parse().unwrap(),
+            things: &[],
+            courses: &[],
+            nicknames: &[],
+            open: None,
+        };
+        for text in ["từ t4 tới t6 tuần sau", "thứ tư đến thứ sáu tuần sau"] {
+            let range = span(text, None, &world).unwrap();
+            assert_eq!(range.first(), "2027-03-17".parse().ok());
+            assert!(range.has("2027-03-18".parse().unwrap()));
+            assert_eq!(range.last(), "2027-03-19".parse().ok());
+        }
+        assert_eq!(
+            try_plan("show lesson | when: tuần này | xwhen: thứ năm"),
+            vec![json!({"show":[]})]
+        );
+        assert_eq!(
+            try_plan("show lesson | when: tuần này | xwhen: thứ năm tuần sau"),
+            vec![json!({"show":["Lesson"]})]
         );
     }
 

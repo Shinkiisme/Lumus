@@ -84,6 +84,22 @@ def card(e):
     )
 
 
+def prefer_simple(candidates, results):
+    """Favor fewer operations and one-off changes among similarly scored readings."""
+
+    def score(i):
+        log_weight, plan = candidates[i]
+        steps = plan.split(" ; ")
+        recurring = sum("onward" in step.partition(" | ")[0].split() for step in steps)
+        return log_weight - (len(steps) - 1 + recurring)
+
+    candidate = results[max(range(len(candidates)), key=score)]
+    # Never promote an edit over a leading clarification, lookup or refusal.
+    if card(candidate) and not card(results[0]):
+        return results[0]
+    return candidate
+
+
 def decide(candidates, results):
     # Combine readings that lead to the same proposal. An ambiguity stays an ambiguity.
     weights = Counter()
@@ -123,6 +139,7 @@ def decide(candidates, results):
         limited = clarify
     return {
         "first": results[0],
+        "simple": prefer_simple(candidates, results),
         "penalized": sample[penalized.most_common(1)[0][0]],
         "pooled": chosen,
         "guarded": guarded,
@@ -145,6 +162,7 @@ def measure(results, labels):
         out["correct"] += ok
         strict = right(e, v, True)
         out["strict"] += strict
+        out["strict_" + v["group"]] += strict
         out["strict_wrong_cards"] += card(e) and not strict
         out["cards"] += card(e)
         out["wrong_cards"] += card(e) and not ok
@@ -186,6 +204,9 @@ def main():
     p.add_argument("output", type=Path)
     p.add_argument("--now", default="2027-03-10T14:20:00")
     p.add_argument("--precision", choices=["int8", "fp32"], default="int8")
+    p.add_argument(
+        "--lowercase", action="store_true", help="Lowercase encoder tokens only"
+    )
     args = p.parse_args()
     lines = (args.split / "test.jsonl").read_text().splitlines()
     texts = [json.loads(line)["text"] for line in lines]
@@ -202,7 +223,7 @@ def main():
         stdout=subprocess.PIPE,
         text=True,
     ) as proc:
-        reader = Reader(args.pack, args.precision)
+        reader = Reader(args.pack, args.precision, lowercase=args.lowercase)
         choices, elapsed = run(reader, proc, texts)
         proc.stdin.close()
         proc.stdout.read()
@@ -211,6 +232,7 @@ def main():
     labels = [json.loads(line) for line in lines]
     result = {
         "precision": args.precision,
+        "lowercase": args.lowercase,
         "split": args.split.name,
         "now": args.now,
         "threads": 2,

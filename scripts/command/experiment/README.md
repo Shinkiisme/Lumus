@@ -60,6 +60,39 @@ python bench.py "$BINARY" "$PACK" "$DEV" dev-fp32.json --precision fp32
 
 Use a new output filename for each run. Freeze the policy before substituting the held-out folder for DEV. The default clock is 2027-03-10 14:20 local time. The benchmark writes only aggregate metrics.
 
+## Follow-up on unseen calendars
+
+The primary measure for this round is **strict correctness for the entire request**. The >90% goal remains open. The final candidate has 24,952,986 bytes of runtime assets plus runtime dependencies. All calendars and utterances are synthetic. The old baseline in this table is the earlier INT8 first reading with its original planner.
+
+| Calendar | Old baseline | First revision | Final revision | Incorrect proposals / all proposals, final |
+|---|---:|---:|---:|---:|
+| A, repeat evaluation | 48/100 | 54/100 | 62/100 | 13/50 |
+| B, repeat evaluation | 54/100 | 60/100 | 70/100 | 14/57 |
+| C, fresh blind evaluation | 50/100 | 62/100 | 70/100 | 11/55 |
+
+Separate writers prepared training examples, a second development calendar and the blind sets. The first revision was frozen before scoring A and B. Their aggregate results were already known during the second round. The final weights, inference policy, evaluator and Rust binary were hashed before scoring C. A and B were then replayed with the same frozen candidate. The 300 texts had no exact matches against the saved training text snapshots or the two development sets after case, accent and punctuation normalization. This check excludes transient random training variants and does not detect semantic overlap.
+
+- On C, the final candidate got 18/20 individual requests, 14/20 group changes, 4/8 exceptions, 6/15 chains, 11/12 lookups, 4/10 clarifications and 13/15 no-action requests right. It proposed a change on one no-action request. The old baseline had 24 wrong proposals out of 56. Requiring agreement still gave 4 wrong out of 25 and reduced strict correctness to 48/100.
+- The same weights with the earlier planner and original casing scored 62/100 on C. Revising the planner alone gave 63/100. Lowercasing the encoder input gave 70/100. Original strings supply titles and room names. On the historical 200-request set only the first revision was tested this round, reaching 132/200 strict.
+- The final candidate scored 88/100 on dev7 and 82/100 on dev-c. The first revision had reached 91/100 on dev7. Hand-annotated plans passed directly to Rust scored 96 and 95 respectively. Out of 200 development requests the correct effects were present in the eight retained alternatives 187 times. This diagnostic uses development answers and cannot be used to pick a prediction. Seventeen failures involved ranking and thirteen lacked a correct option. Measure both when evaluating a learned ranker.
+- The optimized harness and the full desktop and Android core test binaries agreed on every aggregate policy metric for dev-c on the same host. No live changes were performed.
+
+### Training and replay
+
+The local research workspace is `/mnt/data/lenh-thu/agent/v8`. It holds the isolated trainer, datasets, per-run configurations, checkpoints and metrics. The selection manifests and aggregate scores are in `eval8`, `eval9` and `repeat9`. The training data and binaries remain outside Git. The initial checkpoint and dependencies are as above. The extra examples use [compositional augmentation](https://aclanthology.org/2022.naacl-main.12/). Seven continuations each used seed 17, batch size 32, four epochs and a 240-second cap. The learning rates were 0.00002 for the encoder and 0.0001 for the other trainable tensors. Input embeddings were frozen.
+
+Starting with 5,965 training rows, the mixed run added 1,560 composed examples. The relations run added another 619, and human added 370 independently written examples. The selected pack uses [uniform weight averaging](https://proceedings.mlr.press/v162/wortsman22a.html) of aligned checkpoints from these three runs, selected on development scores. Later experiments adding 1,600 training-only variants and 380 contrastive examples did not beat the selected pack on the two development calendars combined. The new data generator preserves step boundaries, substitutes names and adds withdrawn requests. It runs only during dataset preparation.
+
+To rebuild the selected pack, use the experiment directory as the working directory, set RUN to the local research workspace and OUT to a fresh empty directory. Only average checkpoints trained from a common initialization with identical token and label ordering. The script checks tensor compatibility and frozen weights. The evaluation uses the `simple` policy, which subtracts one log-score unit per extra step or recurring scope and prevents a write from replacing a leading non-write.
+
+```sh
+python -m unittest test_bench test_diversify
+python average.py "$OUT/mean" "$RUN/mixed/epoch-3.pt" "$RUN/relations/epoch-3.pt" "$RUN/human/epoch-1.pt"
+python export.py "$OUT/mean/epoch-1.pt" "$OUT/mean/train.txt" "$OUT/pack"
+python bench.py "$BINARY" "$OUT/pack" "$RUN/dev-c" "$OUT/dev.json" --lowercase
+python diversify.py "$RUN/human/training.jsonl" "$OUT/variants.txt" --seed 17
+```
+
 ## Next decision
 
 Start with read-only lookups and editable previews for single changes in an internal trial. Show the resolved object, old and new values and a confirmation button. Ask for the missing field when interpretations conflict. Keep deletes, recurring changes and multi-step edits out of the trial. Check the original object again before saving. Collect opt-in correction categories and evaluate on new calendars, similar titles, negation, missing fields and real speech transcripts before expanding scope. Track wrong proposals alongside coverage, clarify rate and exact effect accuracy.
