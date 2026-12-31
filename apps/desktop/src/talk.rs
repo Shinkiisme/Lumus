@@ -96,11 +96,21 @@ impl Book {
 impl Talk {
     // Reads a sentence. `open` is the thing on screen.
     pub(crate) fn say(&mut self, text: &str, book: &Book, open: Option<&str>) -> Answer {
+        // "2" or "cái thứ hai" while several ways are on screen, never two o'clock.
+        if let Some(n) = nth(text)
+            && let Some(readings) = self.open.first()
+            && let Some(view) = book.preview(&readings[0], &readings[1..])
+            && view.unsure()
+            && n < view.choices.len()
+        {
+            return self.pick(n, book);
+        }
         let card = self.open.first().map(|readings| &readings[0]);
         let last = self.last.take().and_then(|card| book.saved(card));
         // "Nhắc trước 2 tiếng" right after saving is about what was saved.
         let about = last.as_ref().and_then(|c| c.targets.first()).cloned();
-        let reply = book.world(open.or(about.as_deref()), |world| match (card, last) {
+        let here = open.or(about.as_deref());
+        let mut reply = book.world(here, |world| match (card, last) {
             // Also sees when it is a new request, not about the card on screen.
             (Some(card), _) => crate::command::refine(text, card, world),
             (None, Some(last)) if text.split_whitespace().count() < 9 => {
@@ -111,6 +121,14 @@ impl Talk {
             }
             _ => crate::command::understand(text, world),
         });
+        // About what is on screen or was just saved: no need to ask which one.
+        if let Reply::Cards(requests) = &mut reply {
+            for first in requests.iter_mut().filter_map(|r| r.first_mut()) {
+                if here.is_some_and(|id| first.targets == [id]) {
+                    first.p = 1.;
+                }
+            }
+        }
         self.hear(reply, book)
     }
     pub(super) fn hear(&mut self, reply: Reply, book: &Book) -> Answer {
@@ -151,10 +169,10 @@ impl Talk {
     pub(crate) fn pick(&mut self, choice: usize, book: &Book) -> Answer {
         if let Some(readings) = self.open.first_mut()
             && let Some(view) = book.preview(&readings[0], &readings[1..])
-            && let Some((_, card)) = view.choices.into_iter().nth(choice)
+            && let Some(way) = view.choices.into_iter().nth(choice)
         {
             // Picking is being sure.
-            *readings = vec![Card { p: 1., ..card }];
+            *readings = vec![Card { p: 1., ..way.card }];
         }
         self.show(book)
     }
@@ -174,6 +192,20 @@ impl Talk {
         self.last = self.open.first().map(|readings| readings[0].clone());
         self.close();
     }
+}
+
+// Which of the ways on screen a short answer names, from 0.
+fn nth(text: &str) -> Option<usize> {
+    let f = crate::agenda::normalize(text);
+    let words: Vec<_> = (f.split(|c: char| !c.is_alphanumeric()))
+        .filter(|w| !["", "cai", "cach", "so", "thu", "y", "nha", "nhe", "di", "a"].contains(w))
+        .collect();
+    Some(match words[..] {
+        ["1" | "mot" | "nhat" | "dau"] | ["dau", "tien"] => 0,
+        ["2" | "hai" | "nhi" | "giua"] => 1,
+        ["3" | "ba"] => 2,
+        _ => return None,
+    })
 }
 
 fn go(card: &Card) -> Option<Go> {

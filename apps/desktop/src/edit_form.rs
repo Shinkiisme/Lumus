@@ -39,6 +39,21 @@ pub(crate) struct Change {
     pub to: String,
 }
 
+// Below `SURE`, among the readings in hand, the first reading of a request is not shown alone, and one below `POSSIBLE` is not
+// offered. On 1,500 everyday requests asking below 0.9 instead found the right one in 1 of 100
+// more, but asked half again as often.
+const SURE: f32 = 0.8;
+const POSSIBLE: f32 = 0.05;
+const WHICH: &str = "Ý bạn là cái nào?";
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Choice {
+    pub name: String,
+    // What it would do, when the choices differ in that; else empty.
+    pub detail: String,
+    pub card: Card,
+}
+
 // A request, ready to be looked at.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Preview {
@@ -51,13 +66,29 @@ pub(crate) struct Preview {
     // What the student still has to say, else empty.
     pub question: &'static str,
     // Ready answers to the question, or other ways to understand the request.
-    pub choices: Vec<(String, Card)>,
+    pub choices: Vec<Choice>,
     // The same thing as a form, for changing the card by hand.
     pub form: Option<Form>,
     // Nothing while something is missing.
     pub edits: Vec<Edit>,
     // What to say once it is done.
     pub done: String,
+}
+
+impl Choice {
+    fn of(name: String, card: Card) -> Self {
+        Self {
+            name,
+            detail: String::new(),
+            card,
+        }
+    }
+}
+impl Preview {
+    // Several ways to understand the request, and none is taken yet.
+    pub(crate) fn unsure(&self) -> bool {
+        self.question == WHICH
+    }
 }
 
 pub(crate) fn hm(t: NaiveTime) -> String {
@@ -381,6 +412,20 @@ impl Book {
             }
             _ => {}
         }
+        let (later, rivals): (Vec<_>, Vec<_>) = others.iter().partition(|c| self.later(card, c));
+        let sum = |cards: &[&Card]| cards.iter().map(|c| c.p).sum::<f32>();
+        let mine = card.p + sum(&later);
+        if card.blank.is_none() && card.p < SURE && mine < SURE * (mine + sum(&rivals)) {
+            let ways = self.ways(card, others);
+            if ways.len() > 1 {
+                return Some(Preview {
+                    title: "Mình chưa chắc",
+                    question: WHICH,
+                    choices: ways,
+                    ..view
+                });
+            }
+        }
         if card.blank == Some(Blank::Target) {
             view.question = match card.act {
                 Act::MoveLesson | Act::CancelLesson => "Buổi học nào?",
@@ -524,7 +569,7 @@ impl Book {
                             let mut card = card.clone();
                             card.date = Some(date);
                             card.blank = None;
-                            (name.to_owned(), card)
+                            Choice::of(name.into(), card)
                         })
                         .collect();
                 } else {
@@ -560,7 +605,7 @@ impl Book {
                                 let mut card = card.clone();
                                 card.minutes = Some(minutes);
                                 card.blank = None;
-                                (length(minutes), card)
+                                Choice::of(length(minutes), card)
                             })
                             .collect();
                     }
@@ -593,49 +638,72 @@ impl Book {
                 to: format!("đến {last}"),
             });
         }
-        if card.p < 0.6 && view.choices.is_empty() {
-            let own = self.parts(card);
-            for other in others {
-                // Different readings can come to the same change.
-                let Some(parts) = self.parts(other).filter(|p| own.as_ref() != Some(p)) else {
-                    continue;
-                };
-                // Only what the card does not say already.
-                let words: Vec<_> = (parts.iter().enumerate())
-                    .filter(|(i, s)| !s.is_empty() && own.as_ref().is_none_or(|o| o[*i] != **s))
-                    .map(|(_, s)| s.as_str())
-                    .collect();
-                let mut words = words.join(", ");
-                // Another lesson of the same course is named by its day, which is no new day.
-                let same = own.as_ref().is_some_and(|o| o[1] == parts[1]);
-                let moved = own.as_ref().is_some_and(|o| o[2] != parts[2]);
-                if same && (other.act == Act::CancelLesson || other.act == Act::MoveLesson && moved)
-                {
-                    let (first, rest) =
-                        words.split_at(words.chars().next().map_or(0, char::len_utf8));
-                    words = format!("Buổi {}{rest}", first.to_lowercase());
-                }
-                if view.choices.len() < 2 && view.choices.iter().all(|c| c.0 != words) {
-                    view.choices.push((words, other.clone()))
-                }
-            }
+        if card.p < SURE && view.choices.is_empty() {
+            view.choices = (later.into_iter().filter(|c| c.p >= POSSIBLE).take(2))
+                .filter_map(|c| {
+                    let day = day_words(self.form(c.targets.first()?)?.day?, self.now);
+                    Some(Choice::of(
+                        format!("Buổi {}", day.to_lowercase()),
+                        c.clone(),
+                    ))
+                })
+                .collect();
         }
         Some(view)
     }
-    // What a reading does, to what, from when and to when.
-    fn parts(&self, card: &Card) -> Option<[String; 4]> {
-        let mut sure = card.clone();
-        sure.p = 1.;
-        let view = self.preview(&sure, &[])?;
-        let side = |of: fn(&Change) -> &String| {
-            let list: Vec<&str> = view.changes.iter().map(|c| of(c).as_str()).collect();
-            list.join(", ")
+    // The same request about a later lesson of that course. Without a day the next one is meant,
+    // so this is no real doubt.
+    fn later(&self, card: &Card, other: &Card) -> bool {
+        let same = Card {
+            p: card.p,
+            targets: card.targets.clone(),
+            ..other.clone()
+        } == *card;
+        let ([a], [b]) = (&card.targets[..], &other.targets[..]) else {
+            return false;
         };
-        let (from, to) = (side(|c| &c.from), side(|c| &c.to));
-        Some([view.title.to_owned(), view.about, from, to])
+        let (Some(a), Some(b)) = (self.form(a), self.form(b)) else {
+            return false;
+        };
+        same && (a.kind, &a.name) == (Kind::Lesson, &b.name) && b.day > a.day
+    }
+    // Up to three ways to understand a request, the likeliest first.
+    fn ways(&self, card: &Card, others: &[Card]) -> Vec<Choice> {
+        let mut ways: Vec<Choice> = vec![];
+        let likely = others.iter().filter(|c| c.p >= POSSIBLE);
+        for card in std::iter::once(card).chain(likely) {
+            let card = Card {
+                p: 1.,
+                ..card.clone()
+            };
+            let Some(view) = self.preview(&card, &[]) else {
+                continue;
+            };
+            let changes: Vec<_> = (view.changes.iter())
+                .map(|c| match c.from.as_str() {
+                    "" => c.to.clone(),
+                    from => format!("{from} sang {}", c.to),
+                })
+                .collect();
+            let detail = match changes.join(", ") {
+                list if list.is_empty() => view.title.to_owned(),
+                list => format!("{}: {list}", view.title),
+            };
+            // Different readings can come to the same change.
+            let known = |w: &Choice| (&w.name, &w.detail) == (&view.about, &detail);
+            if view.edits.is_empty() || ways.len() == 3 || ways.iter().any(known) {
+                continue;
+            }
+            ways.push(Choice {
+                name: view.about,
+                detail,
+                card,
+            });
+        }
+        ways
     }
     // Up to four things the student may mean, the ones already guessed first, then the nearest.
-    fn answers(&self, card: &Card, others: &[Card]) -> Vec<(String, Card)> {
+    fn answers(&self, card: &Card, others: &[Card]) -> Vec<Choice> {
         let fits = |t: &Thing| match card.act {
             Act::MoveLesson | Act::CancelLesson => t.kind == Kind::Lesson && !t.done,
             Act::ChangeExam => t.kind == Kind::Exam,
@@ -662,7 +730,7 @@ impl Book {
                 let mut card = card.clone();
                 card.targets = vec![t.id];
                 card.blank = None;
-                (words, card)
+                Choice::of(words, card)
             })
             .collect()
     }

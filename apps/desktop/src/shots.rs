@@ -101,6 +101,8 @@ const SCENES: &[&str] = &[
     "edit-deadline-dark",
     "command-card",
     "command-card-dark",
+    "command-ways",
+    "command-ways-dark",
     "command-ask",
     "command-ask-dark",
     "command-done",
@@ -115,6 +117,9 @@ const SCENES: &[&str] = &[
     "edit-toast",
     "edit-toast-dark",
 ];
+
+// A request about the sample week that can be understood in several ways.
+pub(super) const UNSURE: &str = "nghỉ buổi học thứ hai";
 
 impl Run {
     pub(super) fn eating(&self) -> bool {
@@ -635,13 +640,14 @@ impl App {
                     send(self, Msg::Detail(key));
                 }
             }
-            "ask-empty" | "command-card" | "command-ask" | "command-done" => {
+            "ask-empty" | "command-card" | "command-ways" | "command-ask" | "command-done" => {
                 use intelligence_ui::{Action, Mode};
                 send(self, Msg::Insight(Action::Mode(Mode::Ask)));
                 if name != "ask-empty" {
                     // The sample week always has a lesson to move.
                     let example = self.examples().swap_remove(0).2;
                     let words = match name {
+                        "command-ways" => UNSURE.into(),
                         "command-ask" => "dời buổi học sang thứ sáu".into(),
                         "command-card" => format!("{example} 1 giờ chiều"),
                         _ => example,

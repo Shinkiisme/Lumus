@@ -281,13 +281,13 @@ fn a_blank_card_offers_answers_that_fill_it() {
     let view = b.preview(&c, &[]).unwrap();
     assert_eq!(view.question, "Việc nào?");
     assert_eq!(view.choices.len(), 2);
-    let next = b.preview(&view.choices[0].1, &[]).unwrap();
+    let next = b.preview(&view.choices[0].card, &[]).unwrap();
     assert_eq!((next.question, next.edits.len()), ("", 1));
     let mut c = card(Act::RemindBefore, WORK);
     c.targets = vec![id(&b, Kind::Deadline)];
     let view = b.preview(&c, &[]).unwrap();
     assert_eq!(view.question, "Nhắc trước bao lâu?");
-    assert_eq!(view.choices[0].0, "30 phút");
+    assert_eq!(view.choices[0].name, "30 phút");
     assert!(b.preview(&card(Act::Open(Place::Today), ""), &[]).is_none());
 }
 
@@ -299,7 +299,7 @@ fn a_new_task_is_due_at_the_end_of_its_day() {
     c.text = Some("In báo cáo".into());
     let view = b.preview(&c, &[]).unwrap();
     assert_eq!((view.question, view.edits.len()), ("Hạn lúc nào?", 0));
-    let view = b.preview(&view.choices[1].1, &[]).unwrap();
+    let view = b.preview(&view.choices[1].card, &[]).unwrap();
     b.apply(&view.edits).unwrap();
     let t = b
         .things()
@@ -362,41 +362,76 @@ fn a_sentence_with_two_requests_is_looked_at_one_by_one() {
 }
 
 #[test]
-fn an_unsure_card_offers_the_other_reading() {
+fn an_unsure_request_offers_its_ways_and_takes_none() {
     let b = book();
     let mut readings = vec![
         card(Act::MarkDone, &id(&b, Kind::Task)),
         card(Act::MarkDone, &id(&b, Kind::Deadline)),
+        card(Act::MarkUndone, &id(&b, Kind::Task)),
     ];
-    (readings[0].p, readings[1].p) = (0.5, 0.4);
-    let mut talk = Talk::default();
-    let Answer::Look(view) = talk.hear(Reply::Cards(vec![readings]), &b) else {
-        panic!("no card")
+    // The last one is too unlikely to show.
+    (readings[0].p, readings[1].p, readings[2].p) = (0.7, 0.2, 0.01);
+    let ask = || {
+        let mut talk = Talk::default();
+        let Answer::Look(view) = talk.hear(Reply::Cards(vec![readings.clone()]), &b) else {
+            panic!("no card")
+        };
+        assert!(view.unsure() && view.edits.is_empty());
+        let names: Vec<_> = view.choices.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Mua sách", "Bài tập 3"]);
+        talk
     };
-    assert_eq!(view.choices[0].0, "Bài tập 3");
-    let Answer::Look(view) = talk.pick(0, &b) else {
-        panic!("no card")
+    let picked = |answer| match answer {
+        Answer::Look(view) => (view.about, view.choices.len(), view.edits.len()),
+        other => panic!("{other:?}"),
     };
-    assert_eq!((view.about.as_str(), view.choices.len()), ("Bài tập 3", 0));
-    // Another lesson of the same course is offered as a lesson, not as a new day.
-    let (one, two) = {
-        let mut lessons = b.things().into_iter().filter(|t| t.kind == Kind::Lesson);
-        let one = lessons.next().unwrap();
-        let two = lessons.find(|t| t.name == one.name).unwrap();
-        (one, two)
-    };
-    let mut cards = [
-        card(Act::MoveLesson, &one.id),
-        card(Act::MoveLesson, &two.id),
-    ];
-    for c in &mut cards {
-        (c.p, c.date) = (0.4, Some(day("2027-01-15")));
+    assert_eq!(picked(ask().pick(1, &b)), ("Bài tập 3".into(), 0, 1));
+    // Typed or spoken, and never two o'clock.
+    for second in ["2", "cái thứ hai", "số 2 nha", "Cách 2."] {
+        let answer = ask().say(second, &b, None);
+        assert_eq!(picked(answer), ("Bài tập 3".into(), 0, 1), "{second}");
     }
-    let view = b.preview(&cards[0], &cards[1..]).unwrap();
+    assert_eq!(picked(ask().say("cái đầu tiên", &b, None)).0, "Mua sách");
+
+    // Sure enough, or nothing else is likely: one card as before.
+    readings[0].p = 0.8;
+    let view = b.preview(&readings[0], &readings[1..]).unwrap();
+    assert!(!view.unsure() && view.about == "Mua sách");
+    (readings[0].p, readings[1].p) = (0.7, 0.04);
+    let view = b.preview(&readings[0], &readings[1..]).unwrap();
+    assert!(!view.unsure() && !view.edits.is_empty());
+}
+
+#[test]
+fn a_later_lesson_of_the_course_is_no_doubt_but_stays_at_hand() {
+    let b = book();
+    let lessons: Vec<_> = (b.things().into_iter())
+        .filter(|t| t.kind == Kind::Lesson)
+        .collect();
+    let one = &lessons[0];
+    let two = (lessons[1..].iter()).find(|t| t.name == one.name).unwrap();
+    let moved = |id: &str, p| {
+        let mut c = card(Act::MoveLesson, id);
+        (c.p, c.date) = (p, Some(day("2027-01-15")));
+        c
+    };
+    // "Dời Toán sang thứ sáu": the next one.
+    let (next, after) = (moved(&one.id, 0.4), moved(&two.id, 0.25));
+    let view = b.preview(&next, std::slice::from_ref(&after)).unwrap();
+    assert!(!view.unsure() && !view.edits.is_empty());
     assert!(
-        view.choices[0].0.starts_with("Buổi thứ "),
-        "{}",
-        view.choices[0].0
+        view.choices[0].name.starts_with("Buổi thứ "),
+        "{:?}",
+        view.choices
+    );
+    // An earlier one, or another request, is a real doubt; the same change twice is one way.
+    let view = b.preview(&after, &[next.clone(), next.clone()]).unwrap();
+    assert!(view.unsure() && view.choices.len() == 2);
+    let details: Vec<_> = view.choices.iter().map(|c| c.detail.as_str()).collect();
+    assert_ne!(details[0], details[1]);
+    assert!(
+        details[0].starts_with("Dời buổi học: ") && details[0].contains(" sang "),
+        "{details:?}"
     );
 }
 

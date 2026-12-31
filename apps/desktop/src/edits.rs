@@ -408,7 +408,7 @@ fn saved_items() -> Vec<Item> {
 
 #[path = "edit_form.rs"]
 mod form;
-pub(crate) use form::{Form, Preview};
+pub(crate) use form::{Choice, Form, Preview};
 #[path = "edit_alerts.rs"]
 mod alerts;
 pub(crate) use alerts::alerts;

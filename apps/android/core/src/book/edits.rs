@@ -282,7 +282,12 @@ fn card(view: Preview) -> CommandCard {
             .collect(),
         warning: view.warning,
         question: view.question.into(),
-        choices: view.choices.into_iter().map(|c| c.0).collect(),
+        choices: (view.choices.into_iter())
+            .map(|c| match c.detail.as_str() {
+                "" => c.name,
+                detail => format!("{}. {detail}", c.name),
+            })
+            .collect(),
         ready: !view.edits.is_empty(),
         form: view.form.map(shown),
     }

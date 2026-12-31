@@ -5,6 +5,7 @@ use edits::{Answer as Reply, Edit, Go, Preview};
 use iced::widget::{column, row};
 
 const DROPPED: &str = "Thôi, mình không đổi gì.";
+const AGAIN: &str = "Bạn nói lại giúp mình nhé, thêm tên môn hoặc ngày là mình hiểu hơn.";
 
 #[derive(Clone)]
 pub(super) enum State {
@@ -142,10 +143,14 @@ impl App {
         }
         let book = self.book();
         let next = self.insight.talk.show(&book);
-        if next == Reply::Closed {
-            return chat_end();
-        }
-        Task::batch([self.heard(next, None), chat_end()])
+        let task = if next == Reply::Closed {
+            Task::none()
+        } else {
+            self.heard(next, None)
+        };
+        // The tap that answered took the cursor away; the student types the next thing.
+        let typing = widget::operation::focus("ask-lumus");
+        Task::batch([task, typing, chat_end()])
     }
     // Enter with an empty field means Đồng ý, only when there is something to agree to.
     pub(in crate::ui) fn agreeable(&self) -> bool {
@@ -156,6 +161,11 @@ impl App {
         let Some(view) = self.card_view_open().cloned() else {
             return Task::none();
         };
+        if view.unsure() {
+            let ask = "Bạn bấm vào một cách nhé.";
+            self.put_card(said, State::Open(Box::new(view), Some(ask)));
+            return chat_end();
+        }
         if view.edits.is_empty() {
             self.put_card(said, State::Line(DROPPED.into()));
             return self.next_card(false);
@@ -173,16 +183,24 @@ impl App {
     }
     // Thôi.
     pub(in crate::ui) fn drop_card(&mut self) -> Task<Msg> {
-        if self.open_turn().is_none() {
+        let Some(view) = self.card_view_open() else {
             return Task::none();
-        }
-        self.put_card(None, State::Line(DROPPED.into()));
+        };
+        let line = if view.unsure() { AGAIN } else { DROPPED };
+        self.put_card(None, State::Line(line.into()));
         self.next_card(false)
     }
     pub(super) fn choose_card(&mut self, choice: usize) -> Task<Msg> {
         let book = self.book();
+        let unsure = self.card_view_open().is_some_and(Preview::unsure);
         let reply = self.insight.talk.pick(choice, &book);
+        // The way itself said what it would do, so the tap is the agreement, unless there is a
+        // clash to look at first.
+        let clear = matches!(&reply, Reply::Look(v) if !v.edits.is_empty() && v.warning.is_empty());
         let task = self.heard(reply, None);
+        if unsure && clear {
+            return Task::batch([task, self.agree(None)]);
+        }
         Task::batch([task, chat_end()])
     }
     // Sửa: the same sheet as editing by hand, filled with what the card says.
@@ -224,7 +242,7 @@ impl App {
             Ok(false) => {}
             Err(e) => self.insight.note = e.into(),
         }
-        chat_end()
+        Task::batch([widget::operation::focus("ask-lumus"), chat_end()])
     }
 
     // Harmless things happen at once, and one line says what.
@@ -368,6 +386,9 @@ impl App {
         view: &'a Preview,
         error: Option<&'static str>,
     ) -> El<'a> {
+        if view.unsure() {
+            return self.ways(p, view, error);
+        }
         let paint = self
             .card_course(view)
             .map(|c| self.course_paint(p, &c, hatch::Kind::Normal));
@@ -435,9 +456,9 @@ impl App {
             all = all.push(label(error, 14, p.danger));
         }
         let choices = || {
-            view.choices.iter().enumerate().map(|(i, (words, _))| {
+            view.choices.iter().enumerate().map(|(i, c)| {
                 El::from(p.btn(
-                    label(words.as_str(), 14, p.ink),
+                    label(c.name.as_str(), 14, p.ink),
                     msg(Action::Choose(i)),
                     p.soft,
                 ))
@@ -471,6 +492,75 @@ impl App {
             all = all
                 .push(label("Hay là", 13, p.muted))
                 .push(Row::with_children(choices()).spacing(6).wrap());
+        }
+        all.into()
+    }
+
+    // The ways a request can be understood, one below the other. A tap does it.
+    fn ways<'a>(&'a self, p: Colors, view: &'a Preview, error: Option<&'static str>) -> El<'a> {
+        let book = self.book();
+        let course = |c: &edits::Choice| {
+            let id = c.card.targets.first()?;
+            let f = book.form(id)?;
+            let name = match f.kind {
+                Kind::Lesson | Kind::Exam => f.name,
+                Kind::Deadline | Kind::Task => f.about,
+            };
+            (!name.is_empty()).then_some(name)
+        };
+        // In a low window everything has to fit without hiding the first, likeliest way.
+        let low = self.height < 560.;
+        let none = || {
+            p.text_action(
+                label("Không phải mấy cái này", 14, p.muted),
+                msg(Action::Drop),
+            )
+        };
+        let question = label(view.question, 15, p.ink).font(BOLD).width(Fill);
+        let mut all = column![row![question, low.then(|| none().padding([2, 8]))].align_y(Center)]
+            .spacing(if low { 5 } else { 8 });
+        let pad = [if low { 4 } else { 10 }, 16];
+        for (i, c) in view.choices.iter().enumerate() {
+            let paint = course(c).map(|name| self.course_paint(p, &name, hatch::Kind::Normal));
+            let ink = paint.map_or(p.ink, |paint| paint.text);
+            let quiet = paint.map_or(p.muted, |paint| paint.text.scale_alpha(hatch::QUIET));
+            let words = row![
+                label(format!("{}", i + 1), 15, quiet).font(BOLD).width(14),
+                column![
+                    label(c.name.as_str(), 15, ink).font(BOLD),
+                    label(c.detail.as_str(), 14, quiet),
+                ]
+                .spacing(2)
+                .width(Fill)
+            ]
+            .spacing(8);
+            let choose = msg(Action::Choose(i));
+            let shape = hatch::shape(16., 0.55, 0.82);
+            let way: El<'_> = match paint {
+                Some(paint) => {
+                    let press = control(words)
+                        .padding(pad)
+                        .width(Fill)
+                        .on_press(choose.clone())
+                        .style(move |_, s| button::Style {
+                            text_color: paint.text,
+                            border: paint.edge(p, shape.radius, false, s),
+                            ..Default::default()
+                        });
+                    hatch::block(press, paint, shape)
+                }
+                None => (p.rounded_btn(words, choose.clone(), p.soft, 16))
+                    .padding(pad)
+                    .width(Fill)
+                    .into(),
+            };
+            all = all.push(hatch::focusable(p, way, choose, shape.radius));
+        }
+        if let Some(error) = error {
+            all = all.push(label(error, 14, p.muted));
+        }
+        if !low {
+            all = all.push(none().padding([10, 12]));
         }
         all.into()
     }
@@ -565,6 +655,30 @@ mod tests {
         assert!(app.insight.asking() && app.page != Page::Settings);
         let _ = app.update(Msg::AskLumus);
         assert!(!app.insight.asking());
+    }
+
+    #[test]
+    fn tapping_one_of_the_ways_does_it_at_once() {
+        let mut app = asking();
+        let unsure = |app: &mut App| {
+            let _ = app.insight(Action::NewQuestion);
+            send(app, shots::UNSURE);
+            assert!(app.card_view_open().is_some_and(Preview::unsure));
+        };
+        // Neither Enter nor "ừ" picks one for the student.
+        unsure(&mut app);
+        let _ = app.update(msg(Action::Ask));
+        send(&mut app, "ừ");
+        assert!(app.card_view_open().is_some_and(Preview::unsure) && app.undo.is_none());
+        let _ = app.update(msg(Action::Choose(1)));
+        assert!(app.card_view_open().is_none() && app.undo.is_some());
+        let _ = app.update(msg(Action::Undo));
+
+        unsure(&mut app);
+        let _ = app.update(msg(Action::Drop));
+        assert!(app.undo.is_none());
+        let last = app.insight.chat.last().and_then(|t| t.card.as_ref());
+        assert!(matches!(last.map(|c| &c.state), Some(State::Line(l)) if l == AGAIN));
     }
 
     #[test]

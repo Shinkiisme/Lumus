@@ -1457,8 +1457,10 @@ impl App {
                     if let Some(q) = &st.sending {
                         messages = messages.push(user(q)).push(label("Đang tìm…", 14, p.muted));
                     }
+                    // Drawn on the CPU, a card touching the scroll's edge leaves a line behind there.
+                    let messages = messages.width(Fill).padding([0, 1]);
                     panel_content = panel_content.push(
-                        scroll_with_fade(p.next, 24., messages.width(Fill))
+                        scroll_with_fade(p.next, 24., messages)
                             .id("lumus-chat")
                             .height((self.height - 276.).clamp(
                                 120.,
@@ -1510,6 +1512,8 @@ impl App {
                 let send = !st.question.trim().is_empty() && st.sending.is_none();
                 let hint = if self.voice.listening(voice_ui::Field::Ask) {
                     "Đang nghe…"
+                } else if self.card_view_open().is_some_and(edits::Preview::unsure) {
+                    "Gõ số hoặc nói lại"
                 } else if self.card_view_open().is_some() {
                     "Nói thêm, ví dụ “à 3 giờ cơ”"
                 } else {
