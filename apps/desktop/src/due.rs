@@ -605,6 +605,26 @@ impl App {
         body = body
             .push(space().height(8))
             .push(sized(about, 14.5, p.muted));
+        if i.site != agenda::PERSONAL {
+            let key = i.completion_key();
+            if let Some(real) = i.real {
+                body = body.push(sized(
+                    format!("Hạn thật {}", real.format("%H:%M %d/%m")),
+                    14.5,
+                    p.muted,
+                ));
+            }
+            if i.status != Status::Submitted {
+                let words = if self.marks.get(&key).is_some_and(|m| m.due.is_some()) {
+                    "Sửa mốc của bạn"
+                } else {
+                    "Đặt mốc của bạn"
+                };
+                body = body
+                    .push(space().height(8))
+                    .push(row![self.edit_button(p, words, key)]);
+            }
+        }
         body
     }
 
