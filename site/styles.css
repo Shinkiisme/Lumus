@@ -183,7 +183,7 @@ section{padding-block:clamp(48px,5.2vw,76px)}
 .data p+p{margin-top:20px}
 
 /* Film */
-.player{position:relative;margin-top:clamp(28px,3vw,44px)}
+.player{align-self:start;position:relative;margin-top:clamp(28px,3vw,44px)}
 .player video{width:100%;aspect-ratio:16/9;border-radius:24px;border:1px solid var(--rule);background:var(--soft)}
 .player>button{position:absolute;left:28px;bottom:28px;z-index:1;box-shadow:0 8px 30px -8px #12192655}
 .chapters{display:grid;grid-template-columns:repeat(4,1fr);align-items:start;gap:4px 16px;margin-top:20px}
