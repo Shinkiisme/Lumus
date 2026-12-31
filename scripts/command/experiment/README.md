@@ -288,6 +288,25 @@ Larger E5-base encoders, four readers instead of two, averaged encoders and a pa
 
 The run folder is `/mnt/data/lenh-thu/agent/v8/exec13`. `final.sh` trains and exports the readers, `fitfinal.py` fits the ranker, `choose_new.py` and `choose_old.py` produce the plans and `score.py` scores them. `sealed/` holds the hashes, dumps and results.
 
+## Teaching with automatically marked requests
+
+This tested whether 1,500 more everyday requests help when nobody marks their steps by hand. Ten new calendars with 150 requests each came with expected effects. For each request, the current readers proposed readings, and one was kept only if running it gave the expected effects, it used every calendar name and figure in the sentence, and it scored close to the readers' best. That marked 1,075 requests.
+
+The filter was checked on the hardest hand-marked requests of N to V by running both versions on shuffled calendars. Before the last, stricter score limit, 52 of 68 readings always did the same as the hand-marked steps. Repairing a reading until it gave the right effects was dropped: under half of those meant the same thing.
+
+| Strict, 1,500 requests, two folds | Before | After |
+|---|---:|---:|
+| Correct | 1,075 (71.7%) | 1,079 (71.9%) |
+| Correct plan offered | 1,232 | 1,236 |
+
+It fixed 24 and lost 20 (p = 0.65), so it gave no measurable gain. Each fold taught on five sets and was scored on the other five with the ranker unchanged. Refitting the ranker on the new sets moved at most one answer in 750. The likely reason is that automatic marking keeps what the readers already understand. The planned step to 5,000 requests was not taken, and four new sealed sets stay unopened.
+
+Two other limits showed up. On N to V, marked steps give the expected effects in 1,223 of 1,349 requests (90.7%), so even perfect reading would stop near there without a better planner. And on the new sets the right answer is first in 71.7% but within the first three in 1,208 (80.5%).
+
+One of the requests made the planner recurse forever on a named thing at night (“đêm 17”). That is fixed and tested.
+
+The run folder is `/mnt/data/lenh-thu/agent/v8/teach14`: `search14.py` marks requests, `same14.py` compares two plans, `teach.sh` trains and `see14.py` scores.
+
 ## Next decision
 
 Start with read-only lookups and editable previews for single changes in an internal trial. Show the resolved object, old and new values and a confirmation button. Ask for the missing field when interpretations conflict. Keep deletes, recurring changes and multi-step edits out of the trial. Check the original object again before saving. Collect opt-in correction categories and evaluate on new calendars, similar titles, negation, missing fields and real speech transcripts before expanding scope. Track wrong proposals alongside coverage, clarify rate and exact effect accuracy.
