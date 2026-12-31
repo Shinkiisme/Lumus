@@ -440,7 +440,9 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
             *picture = Some((pose, self.dark, handle));
         }
         if let Some((_, _, handle)) = &*picture {
-            renderer.with_layer(area, |r| {
+            // Not `area`: on the graphics card iced 0.14 can merge a layer as large as the window
+            // into an empty one below it, which cuts this off at the edge of the page.
+            renderer.with_layer(bounds, |r| {
                 r.draw_svg(Svg::new(handle.clone()), bounds, area);
             });
         }
