@@ -842,6 +842,24 @@ fn scrambled_input_never_panics() {
 }
 
 #[test]
+fn a_time_is_no_name() {
+    let w = world(&[]);
+    let mut card = Card::new(Act::AddTask);
+    card.text = Some("nộp đơn".into());
+    card.date = "2027-01-04".parse().ok();
+    card.time = "10:00".parse().ok();
+    let name = |s: &str| match refine(s, &card, &w) {
+        Reply::Change(c) => c.text.unwrap(),
+        _ => "nộp đơn".into(),
+    };
+    // Said twice: the second time there is nothing new in it.
+    for s in ["à 10h cơ", "a 10h co", "thứ hai nha"] {
+        assert_eq!(name(s), "nộp đơn", "{s}");
+    }
+    assert_eq!(name("đóng tiền nhà"), "đóng tiền nhà");
+}
+
+#[test]
 fn empty_and_unusual_input() {
     let w = world(&[]);
     for s in [

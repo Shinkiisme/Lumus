@@ -1631,7 +1631,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     // Asking Lumus to do something
 
     internal fun converse(chat: LumusChat, question: String, answer: () -> ChatTurn) {
-        if (chat.busy) return
+        // The screen may start this late, when the sentence already has its answer.
+        if (chat.busy || chat.sending != question) return
         chat.busy = true
         viewModelScope.launch {
             try {

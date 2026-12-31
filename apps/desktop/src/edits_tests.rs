@@ -465,6 +465,18 @@ fn a_sentence_becomes_a_card_a_short_reply_changes_it_and_yes_saves_it() {
     let view = say(&mut talk, &b, "à 9h cơ");
     assert_eq!((view.title, view.about.as_str()), ("Đổi hạn", "Mua sách"));
     talk.close();
+    // A new request right after saving is about it too, unless it says otherwise.
+    for (text, about) in [
+        ("nhắc trước 2 tiếng", "Mua sách"),
+        ("xong rồi", "Mua sách"),
+        ("nhắc trước mọi deadline 1 ngày", "Mọi hạn nộp và lịch thi"),
+        ("đổi hạn bài tập 3 qua thứ sáu", "Bài tập 3"),
+    ] {
+        talk.last = Some(card(Act::SetDue, &id(&b, Kind::Task)));
+        let view = say(&mut talk, &b, text);
+        assert_eq!(view.about, about, "{text}");
+        talk.close();
+    }
     // "Buổi này" is the lesson on screen, also when it is over, and the card says its day.
     let morning = std::mem::replace(&mut b.now, at("2027-01-14 20:00"));
     let over = format!("l:{}", b.lessons(day("2027-01-14"))[0].id);

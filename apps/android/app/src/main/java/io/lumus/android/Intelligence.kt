@@ -710,7 +710,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
         if (ui.incoming != null) LButton("Mở nội dung vừa chia sẻ", model::openIncoming, kind = Kind.Tint)
         FadingList(Modifier.weight(1f), state, contentPadding = PaddingValues(horizontal = Edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (chat.turns.isEmpty() && question == null) item {
-                Text("Bạn muốn xem lịch học, lịch thi hay deadline?", style = MaterialTheme.typography.titleMedium)
+                Text("Bạn cần gì?", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(12.dp))
                 // A short phone has room for the student's own requests and two questions, not all of it.
                 val short = LocalConfiguration.current.screenHeightDp < 700

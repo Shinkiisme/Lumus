@@ -576,6 +576,7 @@ pub(super) fn refine(text: &str, card: &Card, world: &World) -> Reply {
         .map_or(0, |m| m.as_str().split_whitespace().count());
     if (c.act == AddTask || c.act == FindNews && from > 0)
         && !refuse::acts(&words)
+        && !(c.act == AddTask && read::detail(&f, world.now.date()))
         && !re!(r"\b(?:de|khoan|cho|xem|ok|u|duoc|thoi|xong)\b").is_match(&f)
         && plain[from..].join(" ").chars().any(char::is_alphabetic)
     {

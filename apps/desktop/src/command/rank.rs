@@ -385,7 +385,13 @@ pub(super) fn rank<'a>(
                     .or_else(|| read::duration(&spoken, false))
                     .and_then(|v| v.try_into().ok());
                 card.blank = card.change_missing();
-                if best >= 0.12 || max_item >= 0.35 || world.open.is_some() || kind.is_some() {
+                // "Mọi deadline" is not only the one on screen.
+                let every = re!(r"\b(moi|tat ca|toan bo|cac|may|nhung|het)\b").is_match(&text);
+                if best >= 0.12
+                    || max_item >= 0.35
+                    || world.open.is_some() && !every
+                    || kind.is_some()
+                {
                     let mut targets: Vec<_> = world.things.iter().collect();
                     targets.sort_by_key(|x| x.date);
                     let mut scored = vec![];
