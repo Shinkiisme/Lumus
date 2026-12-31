@@ -1159,13 +1159,18 @@ impl App {
                     i.status.label().1
                 }
             );
+            // The course's deadline answers; the student's mark is said beside it.
+            let title = match i.real {
+                Some(_) => format!("{title} · mốc của bạn {}", i.due.format("%H:%M %d/%m")),
+                None => title,
+            };
             let text = format!("{group}{} · {}\n{description}", i.title, i.course);
             rows.push((
                 Fact {
                     kind: kind.into(),
                     text,
-                    date: i.due.date().to_string(),
-                    time: i.due.format("%H:%M").to_string(),
+                    date: i.real_due().date().to_string(),
+                    time: i.real_due().format("%H:%M").to_string(),
                 },
                 Answer {
                     course: i.course.to_string(),
@@ -1722,8 +1727,8 @@ impl App {
                 }) else {
                     continue;
                 };
-                if item.due.date().to_string() == f.date
-                    && (f.time.is_empty() || f.time == item.due.format("%H:%M").to_string())
+                if item.real_due().date().to_string() == f.date
+                    && (f.time.is_empty() || f.time == item.real_due().format("%H:%M").to_string())
                 {
                     continue;
                 }
@@ -1785,7 +1790,7 @@ impl App {
                     format!(
                         "Hạn trên Courses của {} là {}. Hãy đối chiếu.",
                         item.title,
-                        item.due.format("%H:%M %d/%m/%Y")
+                        item.real_due().format("%H:%M %d/%m/%Y")
                     ),
                     13,
                     self.amber(),

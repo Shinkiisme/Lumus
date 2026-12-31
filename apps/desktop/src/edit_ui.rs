@@ -581,11 +581,14 @@ impl App {
                 let mut menu = Row::new().spacing(6);
                 for m in choices {
                     let on = m == s.before;
-                    menu = menu.push(p.btn(
-                        label(words(m), 14, if on { p.blue } else { p.ink }),
-                        msg(Action::Remind(m)),
-                        if on { p.tint } else { p.soft },
-                    ));
+                    menu = menu.push(
+                        p.btn(
+                            label(words(m), 14, if on { p.blue } else { p.ink }),
+                            msg(Action::Remind(m)),
+                            if on { p.tint } else { p.soft },
+                        )
+                        .padding([8, 11]),
+                    );
                 }
                 body = body.push(menu.wrap().vertical_spacing(6));
             }

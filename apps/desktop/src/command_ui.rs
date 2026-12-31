@@ -381,7 +381,7 @@ impl App {
                 })
                 .max()
                 .unwrap_or(0);
-            let width = (widest as f32 * 7.8 + 2.).min(150.);
+            let width = (widest as f32 * 7.8 + 2.).clamp(44., 150.);
             let mut rows = Column::new().spacing(6);
             for c in &view.changes {
                 let named = !["Ngày", "Giờ", "Phòng"].contains(&c.label.as_str());
@@ -563,6 +563,12 @@ mod tests {
         }
         let _ = app.update(Msg::Escape);
         assert!(!app.insight.asking());
+        // Ctrl+K, from any screen, and away again.
+        let _ = app.update(Msg::Settings);
+        let _ = app.update(Msg::AskLumus);
+        assert!(app.insight.asking() && app.page != Page::Settings);
+        let _ = app.update(Msg::AskLumus);
+        assert!(!app.insight.asking());
     }
 
     #[test]
@@ -585,6 +591,19 @@ mod tests {
         let key = app.items[0].completion_key();
         let _ = app.go(Go::Submit(key));
         assert!(app.detail == Some(app.items[0].key()) && app.submission.is_some());
+    }
+
+    #[test]
+    fn answers_keep_the_course_deadline_and_name_the_mark() {
+        let mut app = asking();
+        let (key, real) = (app.items[0].completion_key(), app.items[0].due);
+        let due = Some(real + chrono::Duration::days(1));
+        let _ = app.apply_tracked(&[Edit::Due { key, due }]);
+        let (fact, answer) = (app.chat_data("open", "", None).into_iter())
+            .find(|(_, a)| a.title.contains("mốc của bạn"))
+            .unwrap();
+        assert_eq!(fact.date, real.date().to_string());
+        assert!(answer.title.contains("mốc của bạn"));
     }
 
     #[test]
