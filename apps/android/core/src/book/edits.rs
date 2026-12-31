@@ -82,6 +82,8 @@ pub enum CommandPlace {
     Settings,
 }
 
+// One is made per sentence, so its size does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(uniffi::Enum)]
 pub enum CommandAnswer {
     /// Not something Lumus carries out: ask Hỏi Lumus.

@@ -2,6 +2,9 @@ use super::*;
 use crate::intelligence::{self, Fact, Finding, chat};
 
 use iced::widget::column;
+
+#[path = "command_ui.rs"]
+mod command_ui;
 use std::{
     io::{Cursor as Buffer, Read},
     path::PathBuf,
@@ -46,6 +49,7 @@ pub(super) struct State {
     source_hash: Option<u64>,
     suggestions: Vec<Suggestion>,
     ignored: Vec<String>,
+    talk: edits::Talk,
 }
 impl State {
     pub(super) fn typed(&self) -> &str {
@@ -60,6 +64,7 @@ impl State {
     pub(super) fn reset_sources(&mut self) {
         self.scope.clear();
         self.chat.clear();
+        self.talk = Default::default();
         self.chat_kind.clear();
         self.chat_query.clear();
         self.chat_course.clear();
@@ -118,9 +123,24 @@ struct ChatTurn {
     expanded: bool,
     vote: Option<bool>,
     kind: String,
+    // A request in words: its card instead of an answer.
+    card: Option<command_ui::CardTurn>,
 }
 
 impl ChatTurn {
+    fn card(card: command_ui::CardTurn) -> Self {
+        Self {
+            linked: false,
+            pending: String::new(),
+            question: String::new(),
+            note: String::new(),
+            answers: vec![],
+            expanded: false,
+            vote: None,
+            kind: String::new(),
+            card: Some(card),
+        }
+    }
     fn report(&self) -> ResultInfo {
         let mut content = format!("{}\n{}", self.question, self.note);
         for a in self
@@ -176,6 +196,13 @@ pub(super) enum Action {
     Revise(usize),
     NewQuestion,
     Ask,
+    // Sends a ready sentence.
+    Send(String),
+    Agree,
+    Change,
+    Drop,
+    Choose(usize),
+    Undo,
     Edit(text_editor::Action),
     Date(String),
     Pick(Option<PathBuf>),
@@ -193,7 +220,7 @@ impl Action {
         use Action::*;
         matches!(
             self,
-            Question(_) | Ask | Prompt(_) | NewQuestion | Revise(_) | FromSearch
+            Question(_) | Ask | Prompt(_) | Send(_) | NewQuestion | Revise(_) | FromSearch
         )
     }
 }
@@ -321,6 +348,7 @@ impl App {
         st.question.clear();
         st.scope.clear();
         st.chat.clear();
+        st.talk = Default::default();
         st.chat_kind.clear();
         st.chat_query.clear();
         st.chat_course.clear();
@@ -344,6 +372,23 @@ impl App {
     }
     pub(super) fn insight(&mut self, a: Action) -> Task<Msg> {
         use Action::*;
+        match a {
+            Send(text) => {
+                self.insight.question = text;
+                return self.insight(Ask);
+            }
+            Agree => return self.agree(None),
+            Change => return self.change_card(),
+            Drop => return self.drop_card(),
+            Choose(choice) => return self.choose_card(choice),
+            Undo => return self.undo_card(),
+            Ask => {
+                if let Some(task) = self.ask_command() {
+                    return task;
+                }
+            }
+            _ => {}
+        }
         let mut catalog = chat::Catalog::default();
         if matches!(&a, Ask) {
             for item in self.items.iter().filter(|i| self.visible(i)) {
@@ -523,6 +568,7 @@ impl App {
                 st.invalidate();
                 st.scope.clear();
                 st.chat.clear();
+                st.talk = Default::default();
                 st.chat_kind.clear();
                 st.chat_query.clear();
                 st.chat_course.clear();
@@ -538,7 +584,9 @@ impl App {
                 }
                 st.invalidate();
                 let query = std::mem::take(&mut st.question);
-                let pending = st.chat.last().map_or("", |t| t.pending.as_str());
+                let pending = (st.chat.iter().rev())
+                    .find(|t| t.card.is_none())
+                    .map_or("", |t| t.pending.as_str());
                 // A numbered response can refer back through detail turns,
                 // but never past a fresh query or an empty result.
                 let list = chat::reselect(&query)
@@ -546,13 +594,15 @@ impl App {
                         st.chat
                             .iter()
                             .rev()
-                            .filter(|t| t.pending.is_empty())
+                            .filter(|t| t.card.is_none() && t.pending.is_empty())
                             .find(|t| !t.linked || t.answers.len() != 1)
                             .filter(|t| t.answers.len() > 1)
                     })
                     .flatten();
                 let previous = list
-                    .or_else(|| st.chat.iter().rev().find(|t| t.pending.is_empty()))
+                    .or_else(|| {
+                        (st.chat.iter().rev()).find(|t| t.card.is_none() && t.pending.is_empty())
+                    })
                     .map_or(&[][..], |t| t.answers.as_slice());
                 let previous_kind = list.map_or(&st.chat_kind, |t| &t.kind);
                 let courses: Vec<_> = previous.iter().map(|a| a.course.clone()).collect();
@@ -586,6 +636,7 @@ impl App {
                         note: plan.prompt,
                         answers: vec![],
                         expanded: false,
+                        card: None,
                     });
                     return Task::batch([widget::operation::focus("ask-lumus"), chat_end()]);
                 }
@@ -646,6 +697,7 @@ impl App {
                     note,
                     answers,
                     expanded: false,
+                    card: None,
                 });
                 return chat_end();
             }
@@ -1107,13 +1159,18 @@ impl App {
                     i.status.label().1
                 }
             );
+            // The course's deadline answers; the student's mark is said beside it.
+            let title = match i.real {
+                Some(_) => format!("{title} · mốc của bạn {}", i.due.format("%H:%M %d/%m")),
+                None => title,
+            };
             let text = format!("{group}{} · {}\n{description}", i.title, i.course);
             rows.push((
                 Fact {
                     kind: kind.into(),
                     text,
-                    date: i.due.date().to_string(),
-                    time: i.due.format("%H:%M").to_string(),
+                    date: i.real_due().date().to_string(),
+                    time: i.real_due().format("%H:%M").to_string(),
                 },
                 Answer {
                     course: i.course.to_string(),
@@ -1221,6 +1278,7 @@ impl App {
     pub(super) fn chat_sample(&mut self) {
         self.insight.mode = Mode::Ask;
         self.insight.chat.push(ChatTurn {
+            card: None,
             linked: false,
             pending: String::new(),
             question: "Mai học gì?".into(),
@@ -1311,6 +1369,13 @@ impl App {
                 if started {
                     let mut messages = Column::new().spacing(9);
                     for (i, turn) in st.chat.iter().enumerate() {
+                        if let Some(card) = &turn.card {
+                            for said in &card.said {
+                                messages = messages.push(user(said));
+                            }
+                            messages = messages.push(self.card_turn(p, card));
+                            continue;
+                        }
                         let mut reply = column![label(turn.note.clone(), 14, p.ink)].spacing(6);
                         let limit = if turn.expanded { usize::MAX } else { 3 };
                         for (j, a) in turn.answers.iter().take(limit).enumerate() {
@@ -1392,40 +1457,58 @@ impl App {
                     panel_content = panel_content.push(
                         scroll_with_fade(p.next, 24., messages.width(Fill))
                             .id("lumus-chat")
-                            .height((self.height - 276.).clamp(120., 350.)),
+                            .height((self.height - 276.).clamp(
+                                120.,
+                                // A card with its buttons is taller than an answer.
+                                if st.chat.iter().any(|t| t.card.is_some()) {
+                                    440.
+                                } else {
+                                    350.
+                                },
+                            )),
                     );
                 } else {
-                    let prompt = |symbol, question| {
+                    let prompt = |symbol, words: String, send: Action| {
                         p.rounded_btn(
                             row![
                                 icon(symbol, 17, p.blue),
-                                label(question, 14, p.ink),
-                                gap(),
+                                label(words, 14, p.ink).width(Fill),
                                 icon("right", 14, p.muted)
                             ]
                             .spacing(10)
                             .align_y(Center),
-                            msg(Action::Prompt(question)),
+                            msg(send),
                             p.paper,
                             12,
                         )
                         .width(Fill)
-                        .padding([11, 12])
+                        .padding([8, 12])
                     };
-                    let welcome = column![
-                        label("Bạn muốn xem gì?", 19, p.ink).font(BOLD),
-                        prompt("hourglass", "Tuần này còn deadline nào?"),
-                        prompt("today", "Mai học phòng nào?"),
-                        prompt("exam", "Tuần sau thi môn gì?"),
-                        prompt("news", "Có tin học bổng nào?"),
-                        prompt("search", "Tìm mọi nơi học bổng"),
-                    ]
-                    .spacing(8);
+                    let mut welcome =
+                        column![label("Bạn cần gì?", 19, p.ink).font(BOLD)].spacing(4);
+                    // A short window keeps two of the questions, so nothing has to scroll.
+                    let questions = [
+                        ("hourglass", "Tuần này còn deadline nào?"),
+                        ("today", "Mai học phòng nào?"),
+                        ("exam", "Tuần sau thi môn gì?"),
+                        ("news", "Có tin học bổng nào?"),
+                    ];
+                    for (symbol, question) in
+                        (questions.into_iter()).take(if self.height < 700. { 2 } else { 4 })
+                    {
+                        welcome =
+                            welcome.push(prompt(symbol, question.into(), Action::Prompt(question)));
+                    }
+                    for (symbol, shown, sent) in self.examples() {
+                        welcome = welcome.push(prompt(symbol, shown, Action::Send(sent)));
+                    }
                     panel_content = panel_content.push(container(welcome).padding([10, 0]));
                 }
                 let send = !st.question.trim().is_empty() && st.sending.is_none();
                 let hint = if self.voice.listening(voice_ui::Field::Ask) {
                     "Đang nghe…"
+                } else if self.card_view_open().is_some() {
+                    "Nói thêm, ví dụ “à 3 giờ cơ”"
                 } else {
                     "Nhắn cho Lumus…"
                 };
@@ -1644,8 +1727,8 @@ impl App {
                 }) else {
                     continue;
                 };
-                if item.due.date().to_string() == f.date
-                    && (f.time.is_empty() || f.time == item.due.format("%H:%M").to_string())
+                if item.real_due().date().to_string() == f.date
+                    && (f.time.is_empty() || f.time == item.real_due().format("%H:%M").to_string())
                 {
                     continue;
                 }
@@ -1707,7 +1790,7 @@ impl App {
                     format!(
                         "Hạn trên Courses của {} là {}. Hãy đối chiếu.",
                         item.title,
-                        item.due.format("%H:%M %d/%m/%Y")
+                        item.real_due().format("%H:%M %d/%m/%Y")
                     ),
                     13,
                     self.amber(),

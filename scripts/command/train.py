@@ -472,28 +472,9 @@ def commas(t):
     return W, c - {len(W)}
 
 
-JOIN = {
-    "r",
-    "&",
-    "doi",
-    "bat",
-    "mo",
-    "nhac",
-    "tat",
-    "them",
-    "roi",
-    "va",
-    "voi",
-    "xong",
-    "con",
-    "dong",
-    "sau",
-    "luon",
-    "kem",
-    "tien",
-    "a",
-    "nua",
-}
+# Words that only join; the verbs of the second request stay.
+JOIN = set("r & roi va voi xong con dong sau luon kem tien a nua".split())
+VERBS = set("doi bat mo nhac tat them".split())
 
 
 class Splitter:
@@ -503,7 +484,7 @@ class Splitter:
         s.i = intent
         X = []
         y = []
-        s.start = {flat(W[at]) for W, c, T, at in rows if at > 0} | JOIN
+        s.start = {flat(W[at]) for W, c, T, at in rows if at > 0} | JOIN | VERBS
         for W, c, T, at in rows:
             for k in s.places(W, c):
                 X.append(s.f(W, c, T, k))
@@ -675,7 +656,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     files = args.files or [
-        TEACH / (k + ".txt") for k in ("A", "B", "C", "D", "extra", "extra")
+        TEACH / (k + ".txt") for k in ("A", "B", "C", "D", "E", "F", "extra", "extra")
     ]
     print("seed", args.seed, "inputs", files, "output", args.output, flush=True)
     train(files, args.seed, args.output)

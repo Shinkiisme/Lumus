@@ -1,0 +1,139 @@
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["D:2"], "tool": "mark_done", "value": "undone"}], "open": null, "text": "chuyen bai tich phan tung phan ve trang thai chua xong"}
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["L:khdl:2027-01-07"], "tool": "cancel_lesson"}], "open": null, "text": "khdl t5 tuần sau nghỉ nha xoá ca đó đi"}
+{"calendar": true, "cards": [{"new_date": "2027-01-03", "new_time": "21:00", "p": 0.98, "targets": ["D:1"], "tool": "set_due"}], "open": null, "text": "muon chot lab giao thoa luc 9h toi chu nhat, dat han ca nhan gium"}
+{"calendar": true, "cards": [{"new_room": "C33", "p": 1.0, "scope": "once", "targets": ["X:tkt:ck"], "tool": "change_exam"}], "open": "X:tkt:ck", "text": "Ca thi này qua C33."}
+{"calendar": true, "cards": [{"p": 0.91, "targets": ["D:4"], "tool": "open_submit"}], "open": "D:4", "text": "Mở chỗ nộp bài này."}
+{"calendar": true, "cards": [{"new_date": "2027-01-10", "new_time": "16:00", "p": 0.99, "targets": ["D:8"], "tool": "set_due"}], "open": null, "text": "Cái notebook phân cụm khách hàng á, mình hay để sát giờ quá, bạn đặt cho mình hạn riêng bốn giờ chiều ngày mười tháng một đi."}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "tool": "open_screen", "value": "exams"}], "open": null, "text": "dua minh toi man hinh lich thi"}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "title": "slide giao thoa", "tool": "get_files", "value": "Quang học"}], "open": null, "text": "Lấy giúp mình slide giao thoa bên môn Quang học."}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "title": "đề thi cũ", "tool": "get_files", "value": "Hệ quản trị cơ sở dữ liệu"}], "open": null, "text": "lôi đề thi cũ hệ qtcSDL ra cho tui coi với"}
+{"calendar": true, "cards": [{"new_time": "00:00", "p": 1.0, "targets": [], "tool": "quiet_hours", "value": "05:30"}], "open": null, "text": "Im lặng 0h–5h30 sáng."}
+{"calendar": true, "cards": [{"new_date": "2026-12-31", "new_time": "17:30", "p": 1.0, "targets": [], "title": "lấy áo khoa", "tool": "add_task"}], "open": null, "text": "Thêm việc lấy áo khoa lúc 17h30 hôm nay vào lịch mình với."}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "title": "tuyen cong tac vien", "tool": "find_news"}], "open": null, "text": "kiem bai dang tuyen cong tac vien ben muc tin tuc di"}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "title": "bảng phân phối chuẩn", "tool": "get_files", "value": "Thống kê toán học"}], "open": null, "text": "Mình cần file bảng phân phối chuẩn, tìm trong Thống kê toán học giúp nhé."}
+{"calendar": true, "cards": [{"new_room": "I61", "p": 0.97, "scope": "onward", "targets": ["L:hqt:2027-01-12"], "tool": "move_lesson"}], "open": null, "text": "tu 12/1 tro di cap nhat phong hoc he quan tri csdl thanh I61"}
+{"calendar": true, "cards": [{"new_date": "2027-01-02", "new_time": "16:00", "p": 1.0, "targets": [], "title": "trả sách", "tool": "add_task"}], "open": null, "text": "Thêm trả sách 4h thứ bảy."}
+{"calendar": true, "cards": [{"new_time": "10:15", "p": 0.99, "scope": "once", "targets": ["X:qh:ck"], "tool": "change_exam"}], "open": null, "text": "Chỉnh giờ thi cuối kì quang học thành mười giờ mười lăm dùm mình với, mới có lịch chín thức."}
+{"calendar": true, "cards": [{"new_room": "F301", "p": 1.0, "scope": "once", "targets": ["X:qh:gk"], "tool": "change_exam"}], "open": null, "text": "Đổi phòng thi giữa kỳ Quang học sang F301 giúp mình."}
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["T:3"], "tool": "mark_done", "value": "undone"}], "open": null, "text": "Khoan, cái vụ trực thư viện á, em bấm lộn là xong rồi, cho nó về chưa làm giùm em."}
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["D:2"], "tool": "open_submit"}], "open": null, "text": "bật link nộp bt tích phân từng phần lên cho t up file cái"}
+{"calendar": true, "cards": [{"new_date": "2027-01-15", "p": 0.63, "scope": "once", "targets": ["L:vtp:2027-01-14"], "tool": "move_lesson"}], "open": "L:vtp:2027-01-14", "text": "buoi nay cho qua ngay 15 thang 1 hen"}
+{"calendar": true, "cards": [{"p": 0.98, "targets": ["L:vtp:2027-01-04"], "tool": "cancel_lesson"}], "open": null, "text": "chieu thu hai ko hoc vi tich phan nua, bo buoi do nhe"}
+{"calendar": true, "cards": [{"new_room": "F201", "new_time": "08:15", "p": 0.59, "scope": "once", "targets": ["L:qh:2027-01-11"], "tool": "move_lesson"}], "open": null, "text": "Hôm 11/1 Quang học bắt đầu lúc 8h15 ở F201, cập nhật vào lịch nhé."}
+{"calendar": true, "cards": [{"p": 0.94, "targets": ["L:xla:2027-01-01"], "tool": "remind_before", "value": "45m"}], "open": null, "text": "Nhắc mình trước giờ học xử lý ảnh số ngày mai bốn mươi lăm phúc."}
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["L:hqt:2027-01-05"], "tool": "cancel_lesson"}], "open": null, "text": "thay bao nghi he quan tri co so du lieu thu ba roi, gach khoi tkb gium"}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "tool": "open_screen", "value": "deadlines"}], "open": null, "text": "cho coi tab deadline cái coi"}
+{"calendar": true, "cards": [{"new_date": "2027-01-02", "new_time": "18:00", "p": 0.86, "targets": ["D:4"], "tool": "set_due"}], "open": null, "text": "lab 4 cho t cái dl riêng 6h chiều t7 nha"}
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["T:1"], "tool": "mark_done", "value": "done"}], "open": null, "text": "vé xe về quê mua dc rồi tick xong nha"}
+{"calendar": true, "cards": [{"new_date": "2027-02-04", "p": 0.97, "scope": "once", "targets": ["X:tkt:ck"], "tool": "change_exam"}], "open": null, "text": "Lùi ngày thi Thống kê toán học sang 4/2, giữ nguyên ca."}
+{"calendar": true, "cards": [{"p": 0.98, "targets": ["D:5"], "tool": "open_submit"}], "open": null, "text": "cho tui vao muc nop bao cao rung ngap man"}
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["L:sth:2027-01-01"], "tool": "cancel_lesson"}], "open": null, "text": "À hồi nãy cô mới nhắn trong nhóm là mai bên sinh thái cho nghỉ đó, em bỏ giùm chị buổi đó đi."}
+{"calendar": true, "cards": [{"new_time": "13:00", "p": 0.79, "scope": "once", "targets": ["X:hqt:ck"], "tool": "change_exam"}], "open": null, "text": "Ủa vậy là thi hệ quản trị cơ sở dữ liệu buổi chiều rồi, đổi giùm mình qua một giờ chiều đi."}
+{"calendar": true, "cards": [{"p": 0.96, "targets": ["X:qh:gk"], "tool": "remind_before", "value": "1d"}], "open": null, "text": "Báo trước một ngày để mình nhớ đi thi giữa kỳ Quang học."}
+{"calendar": true, "cards": [{"p": 0.47, "targets": ["D:1"], "tool": "remind_before", "value": "3h"}], "open": null, "text": "còn 3 tiếng tới dl lab 03 thì ping t nha"}
+{"calendar": true, "cards": [{"new_date": "2027-01-07", "new_time": "12:15", "p": 1.0, "targets": [], "title": "đi photo giáo trình", "tool": "add_task"}], "open": null, "text": "Lưu 12h15 thứ năm đi photo giáo trình."}
+{"calendar": true, "cards": [{"new_date": "2027-01-23", "p": 0.99, "scope": "once", "targets": ["L:sth:2027-01-15"], "tool": "move_lesson"}], "open": null, "text": "Cho mình chuyển buổi Sinh thái ngày 15/1 qua học bù hôm 23/1."}
+{"calendar": true, "cards": [{"new_date": "2027-01-08", "new_time": "11:30", "p": 1.0, "targets": [], "title": "gặp cô hướng dẫn", "tool": "add_task"}], "open": null, "text": "Xếp cho mình một cuộc hẹn gặp cô hướng dẫn lúc 11h30 thứ sáu tuần sau."}
+{"calendar": true, "cards": [{"new_date": "2027-01-07", "new_time": "15:00", "p": 0.99, "targets": ["D:5"], "tool": "set_due"}], "open": null, "text": "Hạn riêng báo cáo rừng ngập mặn cho mình để ba giờ chiều ngày tám tháng một, ủa ngày tám sát quá, lấy ngày bảy đi."}
+{"calendar": true, "cards": [{"new_date": "2027-01-06", "p": 0.99, "scope": "once", "targets": ["L:hqt:2027-01-05"], "tool": "move_lesson"}], "open": null, "text": "doi buoi he quan tri thu ba qua thu nam, y minh la thu tu"}
+{"calendar": true, "cards": [{"new_room": "I62", "p": 0.99, "scope": "once", "targets": ["X:hqt:ck"], "tool": "change_exam"}], "open": null, "text": "Sửa phòng thi Hệ quản trị, I62 chứ I61 gì."}
+{"calendar": true, "cards": [{"p": 1.0, "targets": ["T:1"], "tool": "mark_done", "value": "undone"}], "open": "T:1", "text": "Đánh dấu mua vé xe xong cho mình, à khoan, mình mới giữ chỗ thôi, để lại chưa xong đi."}
+{"calendar": true, "cards": [{"new_date": "2027-01-01", "new_time": "19:45", "p": 1.0, "targets": [], "title": "tập đàn xin lỗi", "tool": "add_task"}], "open": null, "text": "Ghi lịch tập đàn tối nay lúc 19h45, xin lỗi, tối mai mới đúng."}
+{"calendar": true, "cards": [{"p": 0.86, "targets": ["D:4"], "tool": "mark_done", "value": "done"}], "open": null, "text": "tick done lab 3, ê lộn lab 4 mới xong"}
+{"calendar": true, "cards": [{"new_time": "09:00", "p": 0.94, "scope": "once", "targets": ["L:xla:2027-01-01"], "tool": "move_lesson"}], "open": null, "text": "đẩy xla mai tới 8h, à nhầm 9h nha"}
+{"calendar": true, "cards": [{"p": 0.98, "targets": ["D:6"], "tool": "mark_done", "value": "undone"}, {"p": 0.98, "targets": ["D:6"], "tool": "open_submit"}], "open": null, "text": "bỏ tick bài lọc nhiễu r vô trang nộp bài đó giùm, t sửa lại tí"}
+{"calendar": true, "cards": [{"new_time": "23:30", "p": 1.0, "targets": [], "tool": "quiet_hours", "value": "06:00"}, {"p": 1.0, "targets": [], "tool": "set_theme", "value": "dark"}], "open": null, "text": "Cho thông báo nghỉ từ 23h30 tới 6h sáng và bật giao diện tối luôn nhé."}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "tool": "undo"}, {"p": 1.0, "targets": [], "tool": "open_screen", "value": "calendar"}], "open": null, "text": "undo cái vừa sửa xong bật lịch lên t check lại"}
+{"calendar": true, "cards": [{"p": 0.99, "targets": ["L:ktt:2027-01-02"], "tool": "cancel_lesson"}, {"new_time": "09:00", "p": 0.97, "scope": "once", "targets": ["L:qh:2027-01-04"], "tool": "move_lesson"}], "open": null, "text": "Bỏ buổi kỹ năng thiết trình thứ bảy với dời quang học thứ hai sang chín giờ sáng."}
+{"calendar": true, "cards": [{"p": 1.0, "targets": [], "tool": "open_screen", "value": "courses"}, {"p": 1.0, "targets": [], "title": "giao trinh", "tool": "get_files", "value": "Xử lý ảnh số"}], "open": null, "text": "vao danh sach mon hoc roi mo giao trinh xu ly anh so"}
+{"calendar": true, "cards": [{"new_date": "2026-12-31", "new_time": "12:00", "p": 1.0, "targets": [], "title": "ghé phòng đào tạo", "tool": "add_task"}, {"p": 1.0, "targets": [], "tool": "open_screen", "value": "settings"}], "open": null, "text": "Trưa nay đúng mười hai giờ thêm cho mình việc ghé phòng đào tạo, à với cho mình vào phần cài đặt luôn đi."}
+{"calendar": true, "cards": [], "open": "X:qh:gk", "text": "Ca thi này không đổi phòng."}
+{"calendar": true, "cards": [], "open": null, "text": "Cái phần thông báo ấy, buổi tối mình vẫn cần coi tin của khoa nên bạn đừng cài giờ im lặng nha."}
+{"calendar": true, "cards": [], "open": null, "text": "Không có chuyện dời ngày thi giữa kỳ quan học đâu nha."}
+{"calendar": true, "cards": [], "open": null, "text": "thôi khỏi lục slide quang nữa bro t thấy trong drive r"}
+{"calendar": true, "cards": [], "open": null, "text": "Ờ vụ đặt hạn riêng cho cái notebook phân cụm đó, mình nghĩ lại rồi, thôi khỏi đặt chi cho rối."}
+{"calendar": true, "cards": [], "open": null, "text": "ê đừng undo, hồi nãy sửa chuẩn r đó"}
+{"calendar": true, "cards": [], "open": null, "text": "đừng set nhắc trước ca xla nha t có báo thức r"}
+{"calendar": true, "cards": [], "open": null, "text": "Sửa giờ học trên đây có gửi thông báu cho cả lớp không?"}
+{"calendar": true, "cards": [], "open": null, "text": "Mở trang nộp đồ án bệnh viện có cần đăng nhập lại không?"}
+{"calendar": true, "cards": [], "open": "L:qh:2027-01-04", "text": "Giả sử mình bấm đổi phòng từ buổi này trở đi á, vậy mấy buổi trước còn hiện phòng cũ không bạn?"}
+{"calendar": true, "cards": [], "open": null, "text": "Hủy một buổi kỹ năng thiết trình có mất luôn mấy buổi sau không vậy?"}
+{"calendar": true, "cards": [], "open": null, "text": "Tìm tài liệu môn Thống kê toán học theo tên file được chứ?"}
+{"calendar": true, "cards": [], "open": null, "text": "nhắc trước 30p là tính từ giờ bắt đầu hay giờ kết thúc ca học v"}
+{"calendar": true, "cards": [], "open": "T:1", "text": "Việc này đã tích xong chưa?"}
+{"calendar": true, "cards": [], "open": null, "text": "Mình có thể thêm việc mà không ghi giờ cụ thể được không?"}
+{"calendar": true, "cards": [], "open": "L:sth:2027-01-01", "text": "Rút học phần này."}
+{"calendar": true, "cards": [], "open": "D:2", "text": "Giải từng câu trong bài tập này và ghi rõ các bước giúp mình."}
+{"calendar": true, "cards": [], "open": "D:8", "text": "lấy notebook này up lên moodle bấm submit lun giùm nha"}
+{"calendar": true, "cards": [], "open": null, "text": "Viết giùm mình phần kết luận cho báo cáo khảo sát rừng ngập mạng."}
+{"calendar": true, "cards": [], "open": null, "text": "Bật nhạc lofi học bài."}
+{"calendar": true, "cards": [], "open": "D:7", "text": "làm hộ quiz này đi chọn đáp án đúng là dc"}
+{"calendar": false, "cards": [{"new_time": "15:00", "p": 0.98, "scope": "once", "targets": ["L:gt2:2026-12-31"], "tool": "move_lesson"}], "open": null, "text": "chiều nay gt2 dời sang 3h nha"}
+{"calendar": false, "cards": [{"new_room": "Online", "p": 0.48, "scope": "once", "targets": ["L:hoa:2027-01-05"], "tool": "move_lesson"}], "open": null, "text": "thầy hoá nhắn t3 tuần sau học online"}
+{"calendar": false, "cards": [{"new_time": "08:30", "p": 0.49, "scope": "onward", "targets": ["L:xstk:2027-01-06"], "tool": "move_lesson"}], "open": null, "text": "từ giờ xstk vô lúc 8 rưỡi sáng"}
+{"calendar": false, "cards": [{"new_date": "2027-01-02", "new_time": "09:00", "p": 0.49, "scope": "once", "targets": ["L:oop:2027-01-06"], "tool": "move_lesson"}], "open": null, "text": "buổi oop tới học bù qua thứ bảy, 9 giờ"}
+{"calendar": false, "cards": [{"new_time": "13:10", "p": 0.99, "scope": "once", "targets": ["L:ta3:2027-01-01"], "tool": "move_lesson"}], "open": null, "text": "ta3 mai lùi nửa tiếng"}
+{"calendar": false, "cards": [{"new_room": "F301", "p": 0.99, "scope": "once", "targets": ["L:vl1:2027-01-05"], "tool": "move_lesson"}], "open": null, "text": "lý t3 đổi phòng qua F301"}
+{"calendar": false, "cards": [{"new_room": "Hội trường 1", "p": 0.49, "scope": "once", "targets": ["L:ktct:2027-01-02"], "tool": "move_lesson"}], "open": null, "text": "lop kinh te chinh tri doi xuong hoi truong 1 roi"}
+{"calendar": false, "cards": [{"new_time": "08:00", "p": 0.99, "scope": "onward", "targets": ["L:xstk:2027-01-06"], "tool": "move_lesson"}], "open": null, "text": "à ờ cái môn xác suất á, thứ tư này chuyển lên tám giờ sáng giùm mình"}
+{"calendar": false, "cards": [{"new_time": "10:00", "p": 0.98, "scope": "once", "targets": ["L:vl1:2027-01-05"], "tool": "move_lesson"}], "open": "L:vl1:2027-01-05", "text": "đổi giúp tui qua 10h"}
+{"calendar": false, "cards": [{"new_time": "08:30", "p": 0.97, "scope": "once", "targets": ["L:gt2:2027-01-04"], "tool": "move_lesson"}], "open": null, "text": "giải tích hai thứ hai học trễ hơn một tiếng"}
+{"calendar": false, "cards": [{"new_room": "F205", "p": 0.9, "scope": "onward", "targets": ["L:hoa:2027-01-05"], "tool": "move_lesson"}], "open": null, "text": "mấy tuần tới hoá đại cương học ở F205 luôn"}
+{"calendar": false, "cards": [{"new_date": "2027-01-08", "new_time": "07:30", "p": 0.49, "scope": "once", "targets": ["L:oop:2027-01-06"], "tool": "move_lesson"}], "open": null, "text": "bữa oop thầy kêu dời sang sáng thứ sáu tuần sau 7 rưỡi"}
+{"calendar": false, "cards": [{"new_time": "15:30", "p": 0.99, "scope": "once", "targets": ["L:td2:2027-01-02"], "tool": "move_lesson"}], "open": null, "text": "the duc thu 7 nay hoc luc 3 ruoi chieu"}
+{"calendar": false, "cards": [{"new_room": "B14", "p": 0.98, "scope": "once", "targets": ["L:ta3:2027-01-01"], "tool": "move_lesson"}], "open": null, "text": "phòng của tiếng anh mai là B14 chứ hông phải B12"}
+{"calendar": false, "cards": [{"p": 0.87, "targets": ["L:ta3:2027-01-01"], "tool": "cancel_lesson"}], "open": null, "text": "mai nghỉ nha"}
+{"calendar": false, "cards": [{"p": 0.56, "targets": ["L:ktct:2027-01-02", "L:td2:2027-01-02"], "tool": "cancel_lesson", "value": "all"}], "open": null, "text": "thứ 7 này off hết"}
+{"calendar": false, "cards": [{"p": 0.99, "targets": ["L:ta3:2027-01-01"], "tool": "cancel_lesson"}], "open": null, "text": "cô anh văn bệnh nên mai khỏi học"}
+{"calendar": false, "cards": [{"p": 0.99, "targets": ["L:vl1:2027-01-05"], "tool": "cancel_lesson"}], "open": null, "text": "huy buoi ly t3 giup minh"}
+{"calendar": false, "cards": [{"p": 0.98, "targets": ["L:oop:2027-01-06"], "tool": "cancel_lesson"}], "open": null, "text": "oop tuần sau thầy cho nghỉ"}
+{"calendar": false, "cards": [{"p": 0.92, "targets": ["L:gt2:2026-12-31"], "tool": "cancel_lesson"}], "open": null, "text": "chiều nay được nghỉ rồi yeah"}
+{"calendar": false, "cards": [{"p": 0.99, "targets": ["L:hoa:2027-01-05"], "tool": "cancel_lesson"}], "open": "L:hoa:2027-01-05", "text": "buổi này nghỉ"}
+{"calendar": false, "cards": [{"p": 0.97, "targets": ["L:gt2:2027-01-04"], "tool": "cancel_lesson"}], "open": null, "text": "giải tích thứ hai tuần sau không có học nha lumus"}
+{"calendar": false, "cards": [{"p": 0.99, "targets": ["L:ktct:2027-01-02"], "tool": "cancel_lesson"}], "open": null, "text": "môn kinh tế chín trị thứ bảy này nghỉ"}
+{"calendar": false, "cards": [{"new_date": "2027-02-03", "p": 1.0, "scope": "once", "targets": ["X:oop:ck"], "tool": "change_exam"}], "open": null, "text": "thi oop dời qua 3/2"}
+{"calendar": false, "cards": [{"new_time": "13:30", "p": 0.98, "scope": "once", "targets": ["X:xstk:gk"], "tool": "change_exam"}], "open": null, "text": "giữa kì xstk đổi sang 1h30 chiều"}
+{"calendar": false, "cards": [{"new_room": "B21", "p": 0.98, "scope": "once", "targets": ["X:ta3:ck"], "tool": "change_exam"}], "open": null, "text": "phong thi tieng anh la B21"}
+{"calendar": false, "cards": [{"new_date": "2027-01-28", "new_time": "09:00", "p": 0.98, "scope": "once", "targets": ["X:vl1:ck"], "tool": "change_exam"}], "open": null, "text": "cuối kỳ lý chuyển sang chín giờ sáng ngày hai mươi tám nha"}
+{"calendar": false, "cards": [{"new_room": "C41", "p": 0.5, "scope": "once", "targets": ["X:xstk:gk"], "tool": "change_exam"}], "open": null, "text": "thi xác suất đổi phòng qua C41"}
+{"calendar": false, "cards": [{"new_room": "E405", "new_time": "08:00", "p": 0.89, "scope": "once", "targets": ["X:gt2:ck"], "tool": "change_exam"}], "open": "X:gt2:ck", "text": "sửa lại là 8h, phòng E405"}
+{"calendar": false, "cards": [{"new_date": "2027-01-14", "p": 1.0, "scope": "once", "targets": ["X:xstk:gk"], "tool": "change_exam"}], "open": null, "text": "kiểm tra giữa kỳ xác suất dời lại một ngày"}
+{"calendar": false, "cards": [{"new_date": "2027-01-26", "p": 0.99, "scope": "once", "targets": ["X:gt2:ck"], "tool": "change_exam"}], "open": null, "text": "ngày thi giải tích bị dời xuống 26 tháng 1 rồi"}
+{"calendar": false, "cards": [{"p": 0.9, "targets": ["D:6"], "tool": "mark_done", "value": "done"}], "open": null, "text": "xong lab 6 rồi nè"}
+{"calendar": false, "cards": [{"p": 0.99, "targets": ["D:2"], "tool": "mark_done", "value": "done"}], "open": null, "text": "nộp báo cáo thí nghiệm rồi nha tick đi"}
+{"calendar": false, "cards": [{"p": 0.99, "targets": ["D:4"], "tool": "mark_done", "value": "done"}], "open": "D:4", "text": "xong rồi"}
+{"calendar": false, "cards": [{"p": 0.99, "targets": ["D:3"], "tool": "mark_done", "value": "undone"}], "open": null, "text": "bo dau xong bai uoc luong di, chua lam xong dau"}
+{"calendar": false, "cards": [{"p": 0.94, "targets": ["T:2"], "tool": "mark_done", "value": "done"}], "open": null, "text": "đóng tiền ktx rồi"}
+{"calendar": false, "cards": [{"p": 1.0, "targets": ["D:7"], "tool": "mark_done", "value": "done"}], "open": null, "text": "tiểu luận ktct xong xuôi"}
+{"calendar": false, "cards": [{"p": 0.97, "targets": ["T:1"], "tool": "mark_done", "value": "done"}], "open": null, "text": "mua máy tính xong rồi gạch đi"}
+{"calendar": false, "cards": [{"p": 1.0, "targets": ["D:1"], "tool": "mark_done", "value": "done"}], "open": null, "text": "gt2 chương 4 done"}
+{"calendar": false, "cards": [{"new_date": "2027-01-10", "p": 0.99, "targets": ["D:5"], "tool": "set_due"}], "open": null, "text": "mình muốn xong đồ án thư viện trước chủ nhật tuần sau"}
+{"calendar": false, "cards": [{"new_date": "2027-01-06", "p": 0.81, "targets": ["D:4"], "tool": "set_due"}], "open": null, "text": "tự hẹn làm xong writing portfolio vào mùng 6"}
+{"calendar": false, "cards": [{"new_date": "2027-01-01", "new_time": "21:00", "p": 0.99, "targets": ["D:3"], "tool": "set_due"}], "open": null, "text": "đặt mốc bài ước lượng 9h tối mai"}
+{"calendar": false, "cards": [{"new_date": "2027-01-03", "p": 0.98, "targets": ["D:6"], "tool": "set_due"}], "open": "D:6", "text": "cho cái này xong trước tối chủ nhật đi"}
+{"calendar": false, "cards": [{"new_date": "2027-01-09", "p": 0.99, "targets": ["D:7"], "tool": "set_due"}], "open": null, "text": "muc tieu xong tieu luan la thu 7 tuan sau"}
+{"calendar": false, "cards": [{"new_date": "2027-01-04", "p": 1.0, "targets": [], "title": "mua pin", "tool": "add_task"}], "open": null, "text": "nhắc mình mua pin thứ hai"}
+{"calendar": false, "cards": [{"new_date": "2026-12-31", "new_time": "20:00", "p": 0.92, "targets": [], "tool": "add_task"}], "open": null, "text": "8h tối nay gọi cho má"}
+{"calendar": false, "cards": [{"new_date": "2027-01-01", "p": 1.0, "targets": [], "title": "mang đồng phục", "tool": "add_task"}], "open": null, "text": "note lại mai mang đồng phục thể dục"}
+{"calendar": false, "cards": [{"new_date": "2027-01-06", "new_time": "07:00", "p": 1.0, "targets": [], "title": "in slide", "tool": "add_task"}], "open": null, "text": "tạo việc in slide oop trước 7h sáng thứ tư"}
+{"calendar": false, "cards": [{"new_date": "2027-01-08", "new_time": "16:00", "p": 1.0, "targets": [], "title": "di phong van clb", "tool": "add_task"}], "open": null, "text": "chieu thu 6 tuan sau 4h di phong van clb"}
+{"calendar": false, "cards": [{"p": 1.0, "targets": [], "title": "ôn chương tích phân", "tool": "add_task"}], "open": null, "text": "thêm việc ôn chương tích phân"}
+{"calendar": false, "cards": [{"p": 1.0, "targets": [], "tool": "open_screen", "value": "exams"}], "open": null, "text": "cho xem lịch thi cái"}
+{"calendar": false, "cards": [{"p": 1.0, "targets": [], "tool": "open_screen", "value": "settings"}], "open": null, "text": "vô cài đặt"}
+{"calendar": false, "cards": [{"p": 1.0, "targets": [], "tool": "set_theme", "value": "dark"}], "open": null, "text": "tối quá, à nhầm sáng quá, bật nền đen đi"}
+{"calendar": false, "cards": [], "open": null, "text": "mai có học không ta"}
+{"calendar": false, "cards": [], "open": null, "text": "gt2 có dời qua 3h không"}
+{"calendar": false, "cards": [], "open": null, "text": "thi lý phòng nào dợ"}
+{"calendar": false, "cards": [], "open": null, "text": "xong lab 6 chưa nhỉ"}
+{"calendar": false, "cards": [], "open": null, "text": "thứ bảy off hết hả"}
+{"calendar": false, "cards": [], "open": null, "text": "bao giờ nộp tiểu luận"}
+{"calendar": false, "cards": [], "open": null, "text": "còn mấy buổi oop nữa"}
+{"calendar": false, "cards": [], "open": null, "text": "nộp lab 6 giùm tui đi"}
+{"calendar": false, "cards": [], "open": null, "text": "nhắn thầy lý xin nghỉ mai"}
+{"calendar": false, "cards": [], "open": null, "text": "huỷ học phần thể dục luôn"}
+{"calendar": false, "cards": [], "open": null, "text": "xin cô dời hạn tiểu luận giúp mình"}
+{"calendar": false, "cards": [], "open": null, "text": "giải bài ước lượng cho mình với"}
+{"calendar": false, "cards": [], "open": null, "text": "ước gì mai được nghỉ"}
+{"calendar": false, "cards": [], "open": null, "text": "nay mệt ghê"}
+{"calendar": false, "cards": [], "open": null, "text": "trời mai có mưa hông"}
+{"calendar": false, "cards": [], "open": null, "text": "gt2 khó quá chắc rớt"}

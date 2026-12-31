@@ -23,6 +23,8 @@ use date_input::date_input;
 mod dom_view;
 #[path = "due.rs"]
 mod due;
+#[path = "edit_ui.rs"]
+mod edit_ui;
 #[path = "edits.rs"]
 pub(crate) mod edits;
 #[path = "exams.rs"]
@@ -148,6 +150,9 @@ enum Overlay {
 #[derive(Clone, Debug)]
 enum Msg {
     Insight(intelligence_ui::Action),
+    Edit(edit_ui::Action),
+    // Ctrl+K.
+    AskLumus,
     Voice(voice_ui::Action),
     Google(gcal::Action),
     Classroom(gcal::classroom::Action),
@@ -351,6 +356,8 @@ enum Change {
     Calendar(i32),
     UpdateAuto,
     Suggestions,
+    // What a follow-up changed on the open card.
+    Card,
 }
 
 struct App {
@@ -469,6 +476,11 @@ struct App {
     personal_mtime: Option<std::time::SystemTime>,
     personal_error: bool,
     editor: Option<personal::Editor>,
+    // The edit form, the last edit and its number, and the edit the Hoàn tác message is for.
+    sheet: Option<edit_ui::Sheet>,
+    undo: Option<(u32, edits::Undo)>,
+    edits: u32,
+    toast: Option<u32>,
     accounts: Option<accounts::Panel>,
     page: Page,
     // Return here when Settings closes via Escape or the gear.
@@ -917,7 +929,8 @@ fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
         "4" => Some(Msg::SectionShortcut(SECTIONS[3].0)),
         "5" => Some(Msg::SectionShortcut(SECTIONS[4].0)),
         "," => Some(Msg::Settings),
-        "k" | "K" | "f" | "F" => Some(Msg::Focus),
+        "k" | "K" => Some(Msg::AskLumus),
+        "f" | "F" => Some(Msg::Focus),
         "r" | "R" => Some(Msg::Reload),
         "=" | "+" => Some(Msg::Zoom(1)),
         "-" => Some(Msg::Zoom(-1)),
@@ -1158,6 +1171,10 @@ impl App {
             personal: personal.unwrap_or_default(),
             personal_mtime: if preview { None } else { personal::modified() },
             editor: None,
+            sheet: None,
+            undo: None,
+            edits: 0,
+            toast: None,
             accounts: None,
             guide,
             first_run,
@@ -1718,6 +1735,26 @@ impl App {
                 _ => {}
             }
         }
+        if self.sheet.is_some() {
+            match msg {
+                // Enter is the form's own; a click beside it must not lose what was typed.
+                Msg::Escape => return self.edit_action(edit_ui::Action::Close),
+                Msg::Close
+                | Msg::Settings
+                | Msg::SectionShortcut(_)
+                | Msg::ChooseSuggestion
+                | Msg::Focus
+                | Msg::AskLumus
+                | Msg::MoveSuggestion(_)
+                | Msg::Search(_)
+                | Msg::Unfocus
+                | Msg::External(_) => return Task::none(),
+                _ => {}
+            }
+        }
+        if matches!(msg, Msg::Section(_) | Msg::Settings | Msg::Inbox) {
+            self.toast = None;
+        }
         if self.editor.is_some() {
             match msg {
                 Msg::Escape => return self.personal_action(personal::Action::Cancel),
@@ -1924,6 +1961,17 @@ impl App {
                 return self.feedback_action(action);
             }
             Msg::Tab(shift) => return keys::advance(shift),
+            Msg::Edit(action) => return self.edit_action(action),
+            Msg::AskLumus => return self.ask_lumus(),
+            // Escape drops the open card before it closes anything.
+            Msg::Escape | Msg::Unfocus if self.card_showing() => {
+                return Task::batch([self.drop_card(), widget::operation::focus("ask-lumus")]);
+            }
+            Msg::ChooseSuggestion
+                if self.suggestion.is_none() && self.card_showing() && self.agreeable() =>
+            {
+                return self.insight(intelligence_ui::Action::Agree);
+            }
             Msg::Unfocus => {
                 if self.suggestion.take().is_some() {
                     return self.update(Msg::Focus);
@@ -4636,6 +4684,46 @@ impl App {
             body
         }
     }
+    fn card_showing(&self) -> bool {
+        self.chat_available() && self.insight.active() && self.card_view_open().is_some()
+    }
+    // Ctrl+K: Hỏi Lumus from any screen, and away again.
+    fn ask_lumus(&mut self) -> Task<Msg> {
+        let busy = self.first_run.visible()
+            || self.editor.is_some()
+            || self.sheet.is_some()
+            || self.accounts.is_some()
+            || self.google_draft.is_some()
+            || self.submission.is_some()
+            || self.ai.open
+            || self.feedback.open
+            || self.uninstall.is_some()
+            || self.picker.is_some()
+            || self.guide.step != 0
+            || self.guide.visible()
+            || !(self.preview || self.ready());
+        if busy {
+            return Task::none();
+        }
+        if self.insight.asking() && self.chat_available() {
+            return self.insight(intelligence_ui::Action::Mode(
+                intelligence_ui::Mode::Minimized,
+            ));
+        }
+        self.clear_popup();
+        self.suggestion = None;
+        self.search_open = false;
+        self.alerts.editing = false;
+        let back = if self.page == Page::Settings {
+            self.update(Msg::Settings)
+        } else {
+            Task::none()
+        };
+        Task::batch([
+            back,
+            self.insight(intelligence_ui::Action::Mode(intelligence_ui::Mode::Ask)),
+        ])
+    }
     fn chat_available(&self) -> bool {
         self.page != Page::Settings
             && (self.page != Page::Inbox || !self.alerts.editing)
@@ -4646,6 +4734,7 @@ impl App {
             && self.suggestion.is_none()
             && !self.search_open
             && self.editor.is_none()
+            && self.sheet.is_none()
             && self.google_draft.is_none()
             && self.accounts.is_none()
             && !self.ai.open
@@ -4888,7 +4977,10 @@ impl App {
             let layers = stack![base, self.firefly(p)];
             match overlay {
                 Some(above) => layers.push(above),
-                None => layers,
+                None => match self.toast_view(p) {
+                    Some(toast) => layers.push(toast),
+                    None => layers,
+                },
             }
             .into()
         };
@@ -4896,7 +4988,10 @@ impl App {
         // Separate the two layers of text, even in preview without a blurred image.
         let faded = p.fade((1.5 * t - 0.5).max(0.));
         let mut wide = 552.;
-        let content = if let Some(form) = &self.editor {
+        let content = if let Some(sheet) = &self.sheet {
+            wide = 440.;
+            self.sheet_view(faded, sheet)
+        } else if let Some(form) = &self.editor {
             self.personal_view(faded, form)
         } else if let Some(notice) = &self.reading {
             self.reader(faded, notice)
@@ -7069,7 +7164,7 @@ mod tests {
             Some(Msg::SectionShortcut(NEWS))
         ));
         assert!(matches!(shortcut(",", ctrl), Some(Msg::Settings)));
-        assert!(matches!(shortcut("k", ctrl), Some(Msg::Focus)));
+        assert!(matches!(shortcut("k", ctrl), Some(Msg::AskLumus)));
         assert!(matches!(shortcut("f", ctrl), Some(Msg::Focus)));
         assert!(shortcut("1", Modifiers::empty()).is_none());
         assert!(shortcut("2", ctrl | Modifiers::SHIFT).is_none());

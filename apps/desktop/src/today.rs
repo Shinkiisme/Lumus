@@ -1349,9 +1349,13 @@ impl App {
         ]
         .spacing(4)
         .max_width(DETAIL);
+        let mut actions =
+            Row::new()
+                .spacing(8)
+                .push(self.edit_button(p, "Sửa", format!("l:{}", l.id)));
         if !l.off {
             let done = Msg::Complete(lesson_key(day, l), true);
-            block = block.push(space().height(6)).push(hatch::focusable(
+            actions = actions.push(hatch::focusable(
                 p,
                 p.btn(
                     label("Đánh dấu đã kết thúc", 15, p.ink).font(MEDIUM),
@@ -1362,6 +1366,9 @@ impl App {
                 18.,
             ));
         }
+        block = block
+            .push(space().height(6))
+            .push(actions.wrap().vertical_spacing(6));
         for (n, a) in self.changes_to_show() {
             if a.on_lesson(day, l) {
                 block = block

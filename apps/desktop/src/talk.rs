@@ -58,13 +58,10 @@ impl Talk {
     // Reads a sentence. `open` is the thing on screen.
     pub(crate) fn say(&mut self, text: &str, book: &Book, open: Option<&str>) -> Answer {
         let card = self.open.first().map(|readings| &readings[0]);
-        let reply = book.world(open, |world| {
-            let more = card.map_or(Reply::Nothing, |c| crate::command::refine(text, c, world));
-            // Not about the card on screen, so it is a request of its own.
-            match more {
-                Reply::Nothing => crate::command::understand(text, world),
-                more => more,
-            }
+        let reply = book.world(open, |world| match card {
+            // Also sees when it is a new request, not about the card on screen.
+            Some(card) => crate::command::refine(text, card, world),
+            None => crate::command::understand(text, world),
         });
         self.hear(reply, book)
     }

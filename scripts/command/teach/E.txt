@@ -1,0 +1,860 @@
+move_lesson	[course:mmt] [date:mai] qua [ndate:t6] giùm
+move_lesson	thầy đổi phòng [course:kinh tế vi mô] sang [nroom:B203] rồi
+move_lesson	cho [course:vẽ kỹ thuật] học trễ [ntime:9h] mới vô
+move_lesson	[shift:lùi nửa tiếng] tiết [course:triết] đi
+move_lesson	[date:chiều nay] [course:luật dân sự] chuyển từ [room:A12] xuống [nroom:hội trường C]
+move_lesson	doi [course:kinh te luong] sang [ndate:thu tu] nha
+move_lesson	[course:cấu trúc dữ liệu] học [nroom:E1.04] từ [onward:nay luôn]
+move_lesson	kéo [course:marketing căn bản] lên [ntime:7g30] dc k
+move_lesson	lịch [course:giải phẫu] [date:mùng tám] sửa thành [ndate:ngày mười]
+move_lesson	ê [course:tài chính doanh nghiệp] qua [ndate:cn] học bù
+move_lesson	chốt [ndate:thứ ba tuần sau] cho buổi [course:biên dịch] [date:hôm qua]
+move_lesson	cô Hạnh báo [course:xã hội học] [shift:sớm hơn 15p]
+move_lesson	[course:điện tử cơ bản] [time:13h] đổi [ntime:15h] hen
+move_lesson	từ [onward:tuần sau trở đi] học [course:vĩ mô] ở [nroom:K.305]
+move_lesson	dời dùm tui buổi thực hành [course:dược lý] qua [ndate:chiều mốt]
+move_lesson	[course:he dieu hanh] doi ca qua [ntime:18h]
+move_lesson	xếp lại [course:quản trị nhân lực] vô [ndate:t5] [onward:hằng tuần]
+move_lesson	chuyển lớp [course:bơi] qua [nroom:hồ B] với
+move_lesson	[date:tư này] [course:thủy lực] học [ntime:tám giờ kém mười] á cập nhật đi
+move_lesson	đổi chỗ học [course:quy hoạch đô thị] [room:P201] thành [nroom:P401]
+move_lesson	[course:nhiệt động] [shift:trễ 2 tiết] nhen
+move_lesson	cô vừa nhắn trong nhóm á cái môn [course:ngữ âm] bữa [date:thứ sáu] đó dời tới [ndate:ngày hai mươi hai] lận
+move_lesson	[ndate:mai] học [course:hình họa] thay cho [date:bữa nay]
+move_lesson	ghi lại [course:nguyên lý kế toán] qua [nroom:B1-02] lúc [ntime:10:15]
+move_lesson	[shift:day len 20 phut] [course:co ket cau]
+move_lesson	[course:TMDT] [date:t2] nhảy qua [ndate:t4] r á
+move_lesson	chỉnh giờ bắt đầu [course:châm cứu] thành [ntime:một giờ trưa]
+move_lesson	[onward:cố định luôn] phòng [nroom:H6.3] cho [course:an toàn mạng]
+move_lesson	bỏ khung [time:6g45] cho [course:sức bền vật liệu] vô [ntime:8g]
+move_lesson	[course:luật hiến pháp] [date:12/3] chuyển cơ sở qua [nroom:NVC 302]
+move_lesson	nay phòng khóa rồi dời [course:mỹ thuật cơ bản] lên [nroom:xưởng 5]
+move_lesson	cho buổi [course:logic học] [date:t7] qua [ndate:đầu tuần tới] đi bồ
+move_lesson	update [course:digital marketing] [ntime:14h30] từ [onward:giờ về sau]
+move_lesson	[course:đại số tuyến tính] [shift:tiến lên một tiếng] cho kịp xe
+move_lesson	[date:ngày mai] đổi [course:cơ sở văn hóa Việt Nam] thành học ở [nroom:D.009]
+move_lesson	lịch mới [course:răng hàm mặt] [ndate:20 tháng 11] [ntime:7 giờ sáng] sửa dùm
+move_lesson	[course:giao tiep kinh doanh] hoc bu [ndate:toi t3] nhe
+move_lesson	cho [course:điều khiển tự động] [time:tiết 4] xuống [ntime:tiết 6]
+move_lesson	thầy đọc là [nroom:phòng ba trăm lẻ hai] á sửa lại [course:kinh tế lượn]
+move_lesson	[course:quản trị học] dời hẳn qua [ndate:thứ năm] đến [onward:hết kỳ]
+cancel_lesson	[course:triết] [date:mai] off
+cancel_lesson	xóa buổi [course:lý luận nhà nước] [date:t3] nha
+cancel_lesson	cô bệnh [date:nay] nghỉ [course:mô phôi] rồi
+cancel_lesson	gạch [course:cơ lý thuyết] khỏi lịch [date:thứ bảy]
+cancel_lesson	[date:chiều mốt] khỏi học [course:tâm lý đại cương] á
+cancel_lesson	huy tiet [course:mang may tinh] [date:t5]
+cancel_lesson	báo nghỉ [course:độc chất] ca [time:7h]
+cancel_lesson	[course:toán cao cấp] [date:16/9] thầy cho nghỉ nhe
+cancel_lesson	bỏ dùm tiết [time:cuối] [course:luật lao động] [date:hôm nay]
+cancel_lesson	[date:thu hai toi] [course:thuong mai quoc te] nghi roi xoa di
+cancel_lesson	[course:đồ án kiến trúc] [date:tuần này] hủy buổi sửa bài
+cancel_lesson	lớp [course:kế toán tài chính] [time:9g] off nghen
+cancel_lesson	đừng để [course:địa chất công trình] trong lịch [date:mai] nữa lớp nghỉ
+cancel_lesson	[course:hệ nhún] cancel [date:tư này]
+cancel_lesson	có thông báo nghỉ [course:đường lối] [date:ngày hai mươi tháng ba] cập nhật dùm cái
+cancel_lesson	xóa lịch học [course:múa] [date:tối nay] thôi nha
+cancel_lesson	[date:t6] trống rồi bỏ [course:thuế] ra
+cancel_lesson	[course:sinh lý] mới báo hủy ca thực tập [date:sáng mai]
+cancel_lesson	thầy đi công tác nên là cho tui bỏ cái buổi [course:thổ nhưỡng] [date:thứ năm tuần tới] hen
+cancel_lesson	[course:kinh doanh quốc tế] [date:mốt] cúp tiết theo thông báo khoa
+cancel_lesson	nghi [course:lap trinh c] [date:nay] nha app
+cancel_lesson	lớp [course:báo chí đa phương tiện] [date:10/10] bị hủy mất rồi
+cancel_lesson	bỏ ca [time:13:30] môn [course:thanh nhạc]
+cancel_lesson	[date:chủ nhật] lab [course:mạch số] k học nữa
+cancel_lesson	dọn buổi [course:văn học trung đại] [date:t2] ra khỏi tkb
+cancel_lesson	[course:kỹ thuật thi công] nghỉ đột xuất [date:bữa nay]
+cancel_lesson	off [course:logistics] [date:t7 tuần sau] lưu lại
+cancel_lesson	lịch [date:chiều thứ ba] bớt môn [course:luật hình sự] đi thầy nghỉ
+cancel_lesson	[course:duoc lieu] [date:mai] huy ca [time:8h] dum
+cancel_lesson	[date:ngày kia] bên [course:thương hiệu] báo nghỉ cả lớp á
+cancel_lesson	[course:âm vị học] [date:hôm qua] nghỉ sửa lại dùm
+cancel_lesson	hủy đúng buổi [course:công phát] ở [room:B09] [date:nay] ha
+cancel_lesson	[date:28 này] xóa [course:trắc địa] cô bận coi thi
+cancel_lesson	thầy nói [date:thứ tư] ở nhà á bỏ lịch [course:cơ học đất] đi
+cancel_lesson	gỡ [course:pháp văn] [date:tối t6] xuống nghỉ lễ
+change_exam	đổi thi [kind:giữa kỳ] [course:vi mô] qua [ndate:15/4]
+change_exam	[course:tín hiệu và hệ thống] [kind:cuối kì] thi [nroom:C302] nha
+change_exam	dời [kind:vấn đáp] [course:sản] xuống [ntime:10g]
+change_exam	lich thi [course:mmt] sua thanh [ndate:t3] [ntime:7h30]
+change_exam	[kind:gk] [course:triết] [shift:lùi 45p] r
+change_exam	[course:vật liệu xây dựng] thi ngày [ndate:hai mươi mốt] thay [date:mười chín]
+change_exam	sửa phòng thi [course:tài chính công] [room:A1] lên [nroom:A4]
+change_exam	chuyển ca [kind:thực hành] [course:điều dưỡng cơ bản] qua [ntime:13 giờ]
+change_exam	thi [course:giải tích 1] [date:thứ tư] nay đổi sang [ndate:thứ hai tuần kế]
+change_exam	cập nhật [kind:ck] [course:phân tích mạch] [nroom:H1-203] [ntime:8:00]
+change_exam	cô bảo thi [course:văn hóa doanh nghiệp] [shift:sớm 1 ngày]
+change_exam	[course:luật đất đai] [kind:giữa kì] qua [ndate:mốt] chốt
+change_exam	cho bài thi [kind:nói] [course:Anh văn 1] qua [ndate:chiều 9/6]
+change_exam	ê chỗ thi [course:ngoại thương] đổi qua [nroom:cơ sở B phòng 12]
+change_exam	[kind:thi lại] [course:đại số] ấn qua [ndate:t7] giùm t
+change_exam	tao moi coi web [course:hoa huu co] thi [ntime:9g15] sua di
+change_exam	ca [time:7 giờ] thi [course:dẫn luận ngôn ngữ] đẩy xuống [ntime:9 giờ rưỡi]
+change_exam	dời lịch [kind:bảo vệ] [course:đồ án tốt nghiệp] qua [ndate:thứ sáu]
+change_exam	[kind:cuối khóa] [course:tin cơ sở] thi ở [nroom:lab 6] rồi á
+change_exam	sửa dùm cái ngày thi môn [course:tư tưởng Hồ Chí Minh] thành [ndate:mùng năm tháng sáu] nghe
+change_exam	[course:hóa dược] đổi [kind:vấn đáp] từ [date:mai] sang [ndate:tuần sau]
+change_exam	bên khoa vừa đính chính á thi [kind:cuối kỳ] [course:kinh tế quốc tế] là [ntime:bảy giờ bốn mươi lăm] mới đúng
+change_exam	[course:quản trị chuỗi cung ứng] đổi giờ thi [ntime:15h]
+change_exam	cho lịch [kind:giữa học phần] [course:vẽ máy] nhích [shift:lên 30 phút]
+change_exam	thi [course:lịch sử Đảng] [date:12/12] qua [nroom:D503] giúp
+change_exam	[kind:ck] [course:ctdl] [ndate:t4] [nroom:F101] update lẹ
+change_exam	[course:tố tụng dân sự] thi bù [ndate:ngày kia] để lại lịch nha
+change_exam	môn [course:nội cơ sở] [kind:lâm sàng] chuyển sang [nroom:trạm 3]
+change_exam	thi [kind:giua ki] [course:xa hoi hoc] lui toi [ndate:25/10]
+change_exam	[course:tự động hóa] chốt ca thi [ntime:tiết 3] đó
+change_exam	phòng [room:202] sửa [nroom:203] cho kỳ thi [course:quản trị rủi ro]
+change_exam	kéo thi [course:pháp luật đại cương] về [ndate:sáng thứ năm]
+change_exam	đổi [course:toán rời rạc] [kind:cuối kỳ] [shift:trễ hai tiếng] ha
+change_exam	thầy mới nhắn dời thi [course:địa lý du lịch] qua [ndate:cn này] lúc [ntime:8g]
+change_exam	[kind:giữa kỳ] [course:cơ sở dữ liệu] thi [ntime:14:20] ghi đè giờ cũ đi
+set_due	[item:lab 2] hạn [ndate:mai] [ntime:23:59]
+set_due	gia hạn [item:tiểu luận] [course:triết] tới [ndate:cn] đi
+set_due	sửa ddl [item:bản vẽ mặt cắt] thành [ntime:5h chiều]
+set_due	cho [item:bài nhóm] [course:mar căn bản] thêm [shift:2 ngày] nữa
+set_due	[ndate:thứ tư] phải nộp [item:phiếu thu hoạch] nhớ set hạn
+set_due	doi han [item:bai tap lon] qua [ndate:30/4]
+set_due	[course:hóa phân tích] chốt nộp [item:báo cáo chuẩn độ] [ndate:t3] nha
+set_due	rút hạn [item:proposal] về [ndate:hôm nay]
+set_due	[item:đồ án cầu] [date:15 này] dời deadline qua [ndate:22]
+set_due	cô khóa form lúc [ntime:mười một giờ đêm] cập nhật hạn [item:quiz tuần sáu]
+set_due	[shift:lùi một tuần] mốc nộp [item:case study] dùm
+set_due	gắn đét lai [ndate:mốt] cho [item:bài nghe số 4]
+set_due	[item:file cad] đổi hạn [time:12h] ra [ntime:16h30]
+set_due	chừng [ndate:cuối tháng] là tới hạn [item:nhật ký thực tập] á ghi vô
+set_due	[item:bt1] [course:mmt] due [ndate:t6] [ntime:11pm]
+set_due	chuyển ngày tới hạn [item:bộ ảnh chân dung] sang [ndate:mùng chín]
+set_due	đợt này [item:bài dịch] được nộp tới [ndate:thứ hai tuần sau] sửa dùm nha
+set_due	[item:poster] han chot [ntime:0h] [ndate:thu nam]
+set_due	sửa hạn nộp [item:bệnh án nội] [shift:sớm hơn 3 tiếng]
+set_due	[ndate:20/8] để làm hạn cuối [item:thuyết minh thiết kế]
+set_due	set dùm deadline [item:đề tài nghiên cứu] [ndate:ngày hai tháng mười]
+set_due	[course:tài chính tiền tệ] [item:bài cá nhân] dời hạn xuống [ndate:t7] [ntime:18g]
+set_due	[item:clip phỏng vấn] phải xong trước [ntime:12h trưa] [ndate:mai] chỉnh giùm
+set_due	đẩy ddl [item:bảng cân đối] tới [ndate:tư tuần tới]
+set_due	[item:bài số ba] hết hạn [ndate:nay] lúc [ntime:21:00] mới đúng
+set_due	cho t đặt lại hạn [item:bài đọc] [course:Hàn sơ cấp] qua [ndate:9/9]
+set_due	thầy cho nộp trễ á [item:mô hình] [shift:cộng thêm bốn ngày] đi
+set_due	[item:bai viet so 2] doi due sang [ndate:mai] [ntime:8h]
+set_due	ấn hạn [item:sổ tay thực địa] vô [ndate:ngày đi học lại]
+set_due	[item:bản phối] dời ngày nộp [ndate:31 tháng 5] cái nha
+set_due	hạ hạn [item:bài phản biện] xuống [ntime:17 giờ] [ndate:nay]
+set_due	[ndate:tối thứ sáu] làm mốc chót cho [item:bản nháp chương 1]
+set_due	sửa cái đét lai [item:báo cáo dòng tiền] qua [ndate:mười lăm tây]
+set_due	[item:btl] [course:cơ lưu chất] chốt [ndate:thứ 2] [ntime:9h sáng] lưu hen
+set_due	canh lại hạn [item:bài tập tuần này] theo giờ mới [ntime:22g15]
+mark_done	[item:lab 1] xong
+mark_done	tick [item:bài luận] [course:luật kinh tế] rồi nha
+mark_done	nộp [item:đồ án móng] xong xuôi r
+mark_done	cho [item:quiz 5] vào đã làm
+mark_done	[item:bao cao nhom] done r nha
+mark_done	gạch [item:in bản vẽ] đi làm rồi
+mark_done	t làm xong [item:đọc chương 7] á
+mark_done	đánh giấu hoàn tất [item:bệnh án nhi]
+mark_done	[course:phân tích tài chính] [item:bài excel] nộp từ hôm qua rồi
+mark_done	[item:phần kết luận] tích xanh dùm
+mark_done	vừa gửi xong [item:file thu âm] cho cô
+mark_done	chuyển [item:bài luyện chữ Hán] qua mục xong
+mark_done	[item:phieu khao sat] nop roi do
+mark_done	xác nhận đã làm [item:bài thực hành 8]
+mark_done	[item:đăng ký thực tập] xử lý xong nha app
+mark_done	đóng [item:task sửa slide] giúp mình làm xong rồi
+mark_done	[item:bài chương cung cầu] [course:vi mô] ok r đánh dấu đi
+mark_done	xong vụ [item:mượn máy chiếu] rồi á
+mark_done	tích giùm cái [item:bài tập san] t nộp hồi trưa
+mark_done	[item:bai ve tinh vat] da hoan thanh
+mark_done	[course:truyền thông tích hợp] nộp [item:kế hoạch media] rùi
+mark_done	[item:báo cáo đi tour] cho done luôn
+mark_done	t mới làm hết [item:đề ôn số hai] ghi nhận cái
+mark_done	coi như hoàn thành [item:chọn nhóm] hen
+mark_done	[item:dự toán] nộp thành công rồi tick hộ
+mark_done	đã xong [item:bảng hỏi] [course:pp nghiên cứu]
+mark_done	[item:ôn từ mới] nay xong sớm đánh dấu nha
+mark_done	[item:bt về nhà] lm r
+mark_done	chốt hoàn thành [item:báo cáo thí nghiệm kéo]
+mark_done	[item:bìa tiểu luận] tui làm xong hồi nãy rồi nghen
+add_task	thêm [title:đọc án lệ 04] [ndate:mai]
+add_task	tạo task [title:in poster] lúc [ntime:8g] [ndate:t6]
+add_task	ghi vô to do [title:xin chữ ký cô Nga]
+add_task	[ndate:chiều nay] nhớ thêm việc [title:mua giấy can]
+add_task	lên lịch [title:ôn chương co giãn] [course:vi mô] [ndate:mốt]
+add_task	them [title:lam slide nhom] [ndate:chu nhat] nha
+add_task	cho tui một đầu việc mới [title:gọi chỗ thực tập]
+add_task	note [title:tập lấy dấu răng] vào [ndate:thứ tư]
+add_task	[title:học 20 từ] [course:tiếng Trung] bỏ vô danh sách cần làm
+add_task	tạo mới tên [title:khảo sát quán cà phê] cho [course:nghiên cứu thị trường]
+add_task	[ndate:t7] [ntime:3h chiều] đặt việc [title:họp team đồ án]
+add_task	ghi dùm [ndate:mai] phải [title:nộp giấy miễn giảm]
+add_task	t cần thêm [title:sửa trích dẫn APA] vô app
+add_task	[title:tim tai lieu ve bao hiem] tao viec [ndate:t2]
+add_task	[course:công nghệ thực phẩm] thêm bài [title:tính khẩu phần mẫu]
+add_task	lưu việc [title:đi thư viện cơ sở Thủ Đức] [ndate:ngày kia]
+add_task	[ndate:ngày mười hai tháng ba] á cho mình thêm cái việc là [title:đem áo blouse đi giặt]
+add_task	nhét [title:làm đề năm ngoái] vào list [ndate:tối nay]
+add_task	lập mục [title:chốt đề tài khóa luận] hạn [ndate:cuối tuần]
+add_task	đặt cho mình [title:ôn luật biển] [ndate:nay] [ntime:20:30]
+add_task	add [title:code phần tìm kiếm] [course:ctdl]
+add_task	thêm vô sổ [ndate:thứ năm] [title:đổi thẻ sinh viên]
+add_task	[title:đọc trước ca bệnh] tạo tát bên [course:ngoại khoa] nha
+add_task	lên to do [ndate:đầu tháng sau] [title:đóng tiền trọ]
+add_task	cho [title:vẽ phối cảnh] thành việc cần làm [ndate:mai] [ntime:14g]
+add_task	ghi công chuyện mới [title:xin số liệu quận 1]
+add_task	tạo bài [title:lập sổ nhật ký chung] môn [course:kế toán căn bản]
+add_task	[ndate:mùng sáu] có vụ [title:trả sách] thêm giùm
+add_task	note lại để làm [title:cắt mô hình tỉ lệ 1/50]
+add_task	mở thêm đầu việc [title:soạn câu hỏi cho diễn giả] [ndate:t4]
+add_task	tao task [title:on giua ky] [course:mach dien] [ndate:toi mai]
+add_task	[ntime:bảy giờ rưỡi sáng] [ndate:mốt] xếp cho t việc [title:qua làng đại học lấy mẫu]
+add_task	bổ sung [title:chỉnh màu video] vào list [course:dựng phim]
+add_task	[ndate:cn này] ghi là [title:luyện nghe bài sáu] nha
+add_task	thêm một dòng [title:nhắn nhóm chia tiền in] giùm với
+remind_before	nhắc trước [before:30p] môn [course:mmt]
+remind_before	[item:lab 4] báo trước [before:2 tiếng] nha
+remind_before	trước giờ thi [course:triết] [before:một ngày] réo t
+remind_before	ping tui sớm [before:15 phút] buổi [course:hội họa]
+remind_before	[course:kiểm toán] [kind:giữa kỳ] bật nhắc trước [before:3 hôm]
+remind_before	canh còn [before:10p] tới tiết [course:hóa sinh] thì báo
+remind_before	dat nhac truoc [before:1h] cho [item:bai nhom]
+remind_before	hú cái trước hạn [item:đồ án] [before:nửa ngày]
+remind_before	[before:hai mươi phút] trước giờ vô [course:giải phẫu] nhắc nghen
+remind_before	lịch [course:tâm lý học] [date:mai] báo t trước [before:45p]
+remind_before	nhớ nhắc vụ [item:nộp đơn phúc khảo] trước [before:một buổi]
+remind_before	[course:bóng chuyền] cho chuông reo trước [before:5 phút]
+remind_before	báo sớm [before:24h] dùm cái lịch [kind:cuối kì] [course:vĩ mô]
+remind_before	[item:bài thuyết minh] còn [before:6 tiếng] hết hạn nhắc liền
+remind_before	trước [before:hai ngày] nhắn t vụ thi [course:địa chính]
+remind_before	de thong bao [course:toan roi rac] truoc [before:20 phut]
+remind_before	sợ quên [item:gặp giảng viên] quá nhắc trước [before:1 tiếng rưỡi] ha
+remind_before	tới ca [course:nhi] [date:t7] nhớ kêu trước [before:ba chục phút]
+remind_before	nhắc ddl [item:bài phản hồi] sớm [before:90p] dc hong
+remind_before	[kind:vấn đáp] [course:luật quốc tế] đặt báo trước [before:4h]
+remind_before	cho t cái nhắc trước [before:mười lăm phút] lúc vào lớp [course:tin ứng dụng]
+remind_before	[item:báo cáo tuần] bật báo trước [before:2h30]
+remind_before	[before:1 tuần] trước đợt thi [course:bệnh học] báo mình với
+remind_before	nhac [course:triet] som [before:10p] thoi
+remind_before	gửi thông báo khi còn [before:tám tiếng] để nộp [item:bản mềm]
+mark_undone	bỏ tick [item:bài 1]
+mark_undone	[item:lab mạng] cho về chưa làm
+mark_undone	lỡ tay tích [item:tiểu luận] mở lại đi
+mark_undone	[item:bai thu hoach] bo dau xong dum
+mark_undone	trả [item:bảng vẽ] về đang làm nha
+mark_undone	gỡ trạng thái hoàn thành [item:case 2] [course:quản trị]
+mark_undone	[item:đề cương nhóm] uncheck cái
+open_submit	vô link nộp [item:bài cá nhân]
+open_submit	chỗ gửi [item:bản vẽ 3] mở ra
+open_submit	cho t vào trang nộp [course:hệ điều hành] [item:lab cuối]
+open_submit	mo form nop [item:tieu luan] voi
+open_submit	dẫn qua ô tải lên [item:video giới thiệu]
+get_files	lấy [doc:slide tuần 5] [course:truyền nhiệt]
+get_files	[course:luật thương mại] có [doc:giáo chình] mở dùm
+get_files	tải [doc:đề cương ôn tập] bên [course:sinh hóa]
+get_files	cho coi [doc:file mẫu bệnh án]
+get_files	xin [doc:bài giảng chương 2] [course:ngân hàng]
+get_files	kiem [doc:pdf bai doc] [course:quan he cong chung]
+find_news	tìm tin [topic:học bổng vượt khó] đi
+find_news	trường có gì về [topic:lịch nghỉ tết] cho coi
+find_news	loc thong bao [topic:hoc phi ky he]
+find_news	tra vụ [topic:đổi cơ sở học]
+find_news	lục tin [topic:tuyển tình nguyện viên mùa hè xanh] dùm
+quiet_hours	im từ [ntime:23h] tới [ntime:6h] nha
+quiet_hours	bật giờ yên tĩnh
+quiet_hours	đừng báo gì trong khung [ntime:12g] đến [ntime:13g30]
+quiet_hours	cho app ngủ từ [ntime:mười giờ tối] tới [ntime:sáu giờ sáng]
+quiet_hours	tat che do yen lang
+undo	undo
+undo	trả như cũ giùm
+undo	hoàn tác cái vừa sửa
+undo	lùi một thao tác đi bồ
+open_today	nay học gì mở ra
+open_today	về mục hôm nay
+open_today	coi lịch bữa nay cái
+open_today	hom nay dau cho xem
+open_calendar	bật lịch
+open_calendar	cho xem tkb cả tuần
+open_calendar	nhảy qua tab lịch học
+open_calendar	mo lich thang nay
+open_deadlines	coi mấy cái sắp tới hạn
+open_deadlines	deadline đâu mở dùm
+open_deadlines	cho t danh sách bài cần nộp
+open_deadlines	vo muc han nop
+open_exams	lịch thi lẹ
+open_exams	hiện các ca thi của tui
+open_exams	xem đợt kiểm tra sắp tới
+open_exams	mo tab thi cu
+open_courses	vô môn học
+open_courses	show list học phần
+open_courses	xem các lớp đang học với
+open_news	mở bản tin trường
+open_news	cho đọc thông báo mới
+open_news	qua trang tin ik
+open_settings	vào cài đặt app
+open_settings	mở phần tùy chỉnh lên
+open_settings	settings đâu bấm vô
+theme_dark	bật nền đen
+theme_dark	bật chế độ tối cho app đi
+theme_dark	dark mode nha
+theme_light	về nền trắng
+theme_light	doi qua theme sang di
+theme_light	tắt chế độ tối giùm
+theme_light	chuyển qua giao diện sáng cho dễ coi
+find_news	kiếm thông báo [topic:xét tốt nghiệp đợt hai] trên trường nha
+none	đừng dời [course:triết] nha
+none	[course:mmt] [date:mai] đâu có nghỉ
+none	khỏi sửa phòng học
+none	thôi để y lịch [course:vi mô] đi
+none	t chưa nộp [item:lab 3] mà
+none	k phải thi [kind:giữa kỳ] [date:nay]
+none	đừng tick [item:bài nhóm] giùm t
+none	hủy buổi [course:kế toán] ấy à thôi bỏ đi
+none	khoan tạo task
+none	ai nói [course:luật dân sự] dời đâu
+none	khong doi gio nua nha
+none	[item:đồ án] chưa xong nghe
+none	đừng nhắc trước [before:2 tiếng] vụ đó
+none	tính mở lịch thi mà thôi
+none	chưa có thông báo đổi ca [course:hóa hữu cơ]
+none	đừng có xóa buổi [date:t2] đó
+none	kệ cái hạn [item:bài dịch] đi
+none	cô nói học bình thường chứ có cho off đâu
+none	thôi khỏi lấy [doc:slide] nữa
+none	k cần mở trang nộp
+none	khoan đã đừng làm gì hết
+none	[course:điện tử] vẫn ở [room:A101] có chuyển đâu
+none	chả phải [date:thứ bảy] thi đâu nha
+none	để nguyên giao diện đừng bật tối
+none	tui chưa làm [item:quiz đầu vào]
+none	dời qua [ndate:thứ sáu]... à thôi thôi
+none	dung them [title:doc sach] vao list
+none	không có chuyện đổi lịch thi [course:kiểm toán] đâu
+none	t nói ví dụ chứ đừng lưu thiệt
+none	chưa chắc nghỉ [course:ngữ pháp] nên khoan bỏ
+none	khỏi vô cài đặt ha
+none	đừng hoàn tác mới đúng rồi đó
+none	[course:cơ đất] [date:t5] ko bị hủy
+none	hông cần tìm tin [topic:học bổng] nữa
+none	đừng set deadline [item:bản nháp] vội
+none	ê thôi vụ đổi phòng cho qua đi
+none	[item:case 1] mới làm được nửa thôi chưa done
+none	[date:mai] k có thi [course:đại số]
+none	thoi de t tu coi lich
+none	khoan đánh dấu lại chưa làm
+none	đừng mở file giờ này
+none	thầy đính chính là không đổi giờ [course:vĩ mô] nữa
+none	t đâu kêu thêm bài mới
+none	ko can nhac gi het a
+none	không phải phòng [room:C12] nghen
+none	tính nhờ sửa ngày nộp mà cô chưa chốt nên thôi
+none	môn [course:trắc địa] chưa kết thúc mà
+none	đừng chuyển sáng chói lắm
+none	khỏi gạch cái [item:ôn từ vựng]
+none	chưa muốn xem tin đâu
+none	không dời [shift:trễ 30p] được nữa đâu
+none	t đâu có bảo nghỉ cả tuần
+none	giữ như vậy đừng đụng lịch nha
+none	xong [item:bài ba]... khoan t nhìn lộn chưa xong
+none	không thêm [title:họp nhóm] nữa nha bể kèo rồi
+none	đừng tính [date:hôm qua] là nghỉ [course:tài chính công]
+none	chưa nộp là chưa nộp đừng tích
+none	đổi phòng [course:hình họa] qua [nroom:xưởng 2] à mà thôi quên đi
+none	k có học bù [date:cn] đâu
+none	mình chưa cần mở danh sách môn
+none	đừng bật im lặng
+none	chưa tới hạn [item:báo cáo tháng] mà
+none	ko phai ca [time:7h] dau
+none	thôi đừng vô link đó
+none	[date:bữa nay] [course:nhập môn du lịch] vẫn học nha đừng xóa
+none	nhắc t trước [before:5p]... thôi khỏi nhắc luôn
+none	không có tin gì về [topic:miễn giảm học phí] hết
+none	[course:lý thuyết màu] không đổi qua [ndate:tư] nữa
+none	đừng chỉnh mốc giờ đó cho mấy tuần sau
+none	bài này chưa tính là hoàn thành á
+none	k cần hiện deadline lên
+none	bỏ ý định đổi lịch hồi nãy đi chưa sửa gì nha
+none	thầy đâu dạy [room:phòng 301]
+none	đừng mở hôm nay t đang coi tuần sau
+none	tui tưởng nghỉ hóa ra không nghỉ
+none	chưa muốn thêm môn nào vô hết
+none	để đó [item:bài thực tập] đừng đánh dấu xong
+none	hông có dời thiệt t giỡn á
+none	[date:thu nam] [course:quan tri hoc] co nghi dau ma xoa
+none	khỏi tải [doc:đề mẫu] về t có rồi
+none	lịch thi đừng sửa lung tung
+none	t không định chuyển sang nền đen
+none	thôi t đổi ý k tạo nhắc nhở đâu
+none	[item:lab 7] đâu phải hạn [date:mốt]
+none	đừng đẩy lịch lên [shift:sớm một tiếng] nữa
+none	[course:tư tưởng] vẫn thi viết chứ đâu có [kind:vấn đáp]
+none	khoan mở chỗ nộp mạng yếu quá
+none	t chưa xin được chữ ký nên [item:nộp hồ sơ] chưa xong
+none	không có ca học [time:18g] nha
+none	mở bảng tin... à khỏi t đọc rồi
+none	đừng đưa [item:bản vẽ] về chưa làm
+none	cái này đâu phải bài mới mà thêm
+none	t nói nhầm á đừng ghi [title:mua compa]
+none	khong can bat nen trang dau
+none	[date:ngày mười lăm] không phải ngày thi [course:luật thuế]
+none	[course:cấu tạo kiến trúc] cô đâu có kêu chuyển phòng
+none	khoan hẵng báo trước [before:một ngày] mình chưa biết giờ
+none	lịch [date:t6] khỏi đụng tới
+none	đừng bấm vô mục thi
+none	vụ nghỉ [date:mai] là tin vịt á
+none	có nói là nộp [item:file pdf] rồi đâu
+none	đừng lấy [doc:đáp án năm trước] nữa
+none	chưa phải lúc đổi hạn nộp
+none	thôi khỏi coi cài đặt kiếm ra rồi
+none	[date:t2] học như cũ k off
+none	kêu mở lịch hả không có t nói với bạn
+none	thoi khoi undo nha
+none	đừng đặt giờ yên tĩnh cho t
+none	t vừa coi lại chẳng có buổi bù nào hết
+none	để [item:bài đọc tuần 4] đó chưa làm mà
+none	ê từ từ đừng thêm [title:đi in] vội
+none	khỏi tra thông báo [topic:đăng ký tín chỉ]
+none	không thi ở [room:hội trường A] như lời đồn
+none	k cần coi tkb bây giờ
+none	mình đâu có muốn đổi môn [course:cơ học]
+none	đừng có sửa thành [ntime:chín giờ rưỡi] nghe
+none	định báo hủy tiết mà cô vô rồi thôi nha
+none	vẫn chưa xong [item:bài test] nha má
+none	đổi hạn qua [ndate:mai] đi à mà từ từ đừng đổi
+none	nay chưa cần làm gì đâu cảm ơn
+question	muốn dời lịch học thì bấm đâu
+question	đổi phòng có phải vô từng buổi sửa không?
+question	làm sao thêm bài cần làm vậy
+question	app nhắc sớm nhất được bao lâu
+question	có chỗ nào chỉnh ngày thi [course:mmt] k
+question	lỡ tích xong giờ bỏ tích kiểu gì
+question	chỉ t cách coi deadline với
+question	nộp bài từ trong này được luôn hả
+question	làm sao biết [item:lab 2] nộp chưa
+question	cái nút tải [doc:slide] nằm bên nào
+question	co dark mode ko
+question	sao bật nền sáng hoài không được ta
+question	giờ im lặng có chặn cả nhắc thi không
+question	đổi một buổi có ảnh hưởng tuần sau hông
+question	muốn bỏ tiết [date:thứ hai] thôi thì làm sao
+question	phải vào đâu để xem tin của khoa?
+question	lịch này có tự cập nhật khi trường đổi phòng k
+question	có cách nào xem mỗi môn [course:triết] không
+question	tao viec moi sao vay ad
+question	mục đã hoàn thành ở chỗ nào á
+question	cái hạn nộp nhập giờ kiểu hai mươi bốn tiếng hả
+question	nếu đổi lớp thì chỉnh tkb sao
+question	nhắc trước [before:hai ngày] được chứ
+question	ở đâu cho đổi giờ bắt đầu tiết một vậy
+question	làm sao tắt báo lúc ngủ
+question	có cần lưu sau khi sửa lịch thi ko
+question	xóa nhầm một buổi cứu lại được không trời
+question	tìm [topic:lịch nghỉ lễ] trong app bằng cách nào
+question	bấm cái gì để về hôm nay nhanh nhất
+question	xem nịch theo tháng được hả
+question	sao phần học phần của t trắng trơn
+question	co cach nao gan file vao bai tap k
+question	đặt hai lần nhắc cho một deadline có được không?
+question	muốn nó đổi phòng [onward:cả học kỳ] thì tick cái nào
+question	nút hoàn tác có tác dụng bao lâu vậy
+question	màu cam trong lịch là gì
+question	có phân biệt thi [kind:giữa kỳ] với [kind:cuối kỳ] được k
+question	sao [item:bài nhóm] xong rồi vẫn hiện
+question	ở tab nào mới có link nộp ta
+question	đổi ngày nộp có phải tạo task lại từ đầu không
+question	dùng giọng nói để thêm lịch dc hả
+question	phòng học nhập cả mã tòa luôn hay sao
+question	chỗ bật thông báo trước giờ vô lớp là chỗ nào
+question	có coi được mấy bài quá hạn không vậy
+question	lam sao de an mon da hoc xong
+question	cho hỏi app có đồng bộ với lịch điện thoại ko
+question	vô đâu sửa tên [item:đồ án] giờ
+question	cài cho im tới [ntime:7h sáng] kiểu chi
+question	thêm lịch [kind:vấn đáp] có khác thi viết hông
+question	t muốn để giao diện theo máy thì làm thế nào
+question	bên mình hỗ trợ báo nghỉ từng ca chưa
+question	nếu thầy dời thi thì t sửa ngày ở đâu nhỉ
+question	mục tài liệu xài sao á
+question	đang ở lịch tuần làm sao qua danh sách môn
+question	đổi giờ được bằng cách kéo thả à
+question	cái dấu tích cạnh tên bài nghĩa là gì
+question	sao kiếm tin [topic:học bổng] k ra vậy
+question	được nhắc trước tối đa mấy tiếng
+question	muon danh dau da nop thi bam gi
+question	có thể coi lịch mà không có mạng ko
+question	tắt chế độ tối ở đâu dạ
+question	sửa giờ xong app có báo lại trước giờ mới không
+question	cách thêm hạn cho task có sẵn là gì
+question	phần cài đặt nằm dưới avatar hả
+question	ủa nếu t bấm nghỉ thì có mất môn luôn ko
+question	[date:mai] có môn gì ta
+question	[date:tư tuần tới] t trống buổi nào
+question	[course:hệ điều hành] học phòng mấy?
+question	không biết [date:mốt] được nghỉ hông
+question	[date:t5] có trùng lịch [course:luật] với [course:kế toán] ko
+question	còn bao nhiêu bữa nữa thi [course:vi mô]
+question	ca [time:9h] [date:nay] học tới mấy giờ
+question	[date:tuan sau] co thi gi k
+question	[item:bài phân tích] hạn ngày nào ấy nhỉ
+question	bữa [date:thứ bảy] có phải đi Thủ Đức không ta
+question	ủa [course:nhiệt] chuyển phòng rồi hả
+question	lịch [date:hôm nay] còn mấy tiết nữa
+question	[date:15/5] nhằm thứ mấy vậy
+question	chiều [date:t6] trống từ [time:3g] chưa
+question	[course:tin học] thi [kind:thực hành] ở [room:lab 4] đúng ko
+question	chừng nào tới buổi [course:tâm lý] kế tiếp
+question	[date:tháng này] bao nhiêu bài phải nộp
+question	hình như [date:mai] học [time:bảy giờ rưỡi] phải không
+question	[date:nay] off [course:cơ lý] thiệt hả
+question	t có lịch gì sau giờ [course:marketing] không vậy
+question	khi nào hết hạn [item:đề xuất đề tài]
+question	[date:chu nhat] nay co hoc bu mon nao
+question	liệu có kịp chạy từ cơ sở quận 3 qua quận 10 giữa hai tiết [date:mai] không ta
+question	[course:luật hình sự] [kind:cuối kỳ] thi trước hay sau [course:dân sự]
+question	môn nào có deadline gần nhất vậy trời
+question	[date:tuần này] ngày nào t học cả ngày
+question	hổng nhớ [course:nguyên lý thống kê] vô lúc mấy giờ
+question	[date:mai] phải nộp [item:lab 6] chưa
+question	tiết cuối [date:thứ hai] là [course:mạch số] hả
+question	có buổi [course:hình họa] nào ở [room:xưởng 3] không
+question	[date:tháng sau] thi mấy môn lận?
+question	[course:tài chính] [date:bữa nay] còn học [room:B201] chứ
+question	giờ này có đang trong khung yên tĩnh không
+question	[item:tiểu luận] t tích xong chưa ta
+question	[date:mai] [time:10h] rảnh k
+question	thi [kind:gk] [course:đại số] [date:tuần này] hay [date:tuần tới]
+question	buổi nào mới tới lượt nhóm t báo cáo nhỉ
+question	[date:ngay kia] tiet dau may gio
+question	từ giờ tới [date:tết] còn mấy buổi [course:triết]
+question	lần trước [course:truyền thông] học ở đâu ta
+question	ủa lịch thi đã có phòng chưa
+question	[date:t3] có khoảng nghỉ trưa dài không
+question	[course:hóa sinh] với [course:giải phẫu] có thi cùng ngày hông
+question	[date:cuối tuần] phải chạy deadline nào nhỉ
+question	ko biet [date:mai] co dc ngu nuong ko
+question	còn bài nào chưa tick bên [course:văn học Anh] vậy
+question	[date:hôm qua] có bỏ sót hạn nộp gì k
+question	ca thi sớm nhất là lúc nào
+question	có phải [date:mùng mười] mới học lại không ta
+question	[date:tối nay] ngoài [course:tiếng Hàn] còn lớp nào nữa
+question	nghĩ hoài không ra [item:bản vẽ sơ bộ] nộp thứ mấy
+question	[course:phân tích dữ liệu kinh doanh] nghỉ [date:hôm nay] thật à
+question	hạn [item:bài tập lớn] có gia hạn chưa vậy
+question	[date:tuần sau] còn học [room:cơ sở A] không
+question	bữa nào thi [kind:vấn đáp] [course:nhi khoa] á quên mất tiêu
+question	[date:t2] [time:7h] có vướng môn nào k ta
+question	hết [course:luật thương mại] [date:mai] là được về luôn hả
+question	bao giờ tới tuần nghỉ ôn thi
+question	[date:thứ sáu này] có phải ngày trống duy nhất của tui không
+question	môn [course:kết cấu thép] đổi qua [time:ca chiều] từ hồi nào vậy
+question	[date:nay] có thông báo mới về [topic:điểm rèn luyện] chưa
+question	co lich thi bu [course:kinh te luong] chua nhi
+question	chắc [date:mai] không có tiết đâu ha
+question	t nhớ mang máng [date:hai mươi ba tháng này] có hẹn nộp cái gì đó là bài gì vậy
+question	lịch [date:ngày mai] bắt đầu ở tòa nào
+none	nộp [item:lab 3] lên moodle giùm
+none	viết mail xin thầy cho nghỉ [date:mai]
+none	đăng ký lớp [course:kinh tế phát triển] ca [time:7h] cho tui
+none	giải [item:bài 4 trang 52] đi
+none	tóm tắt [doc:slide chương 3] thành năm ý
+none	bật nhạc lofi học bài
+none	[date:chiều nay] coi mưa không để t đem áo mưa
+none	gửi [item:file báo cáo] vô form hộ cái
+none	soan mail xin gia han [item:do an]
+none	canh mở cổng rồi đăng ký [course:kiểm toán căn bản] nha
+none	làm luôn [item:quiz tuần 2] dùm t
+none	rút gọn [doc:bài giảng luật biển] còn một trang
+none	phát playlist ôn thi đi bồ
+none	xem thời tiết Thủ Đức [date:mai]
+none	submit [item:bai viet] len lms dum
+none	nhắn cô hỏi phòng thi [course:dược lý]
+none	hủy đăng ký học phần [course:quản trị bán hàng]
+none	tính điểm trung bình học kỳ cho mình
+none	dịch [doc:tài liệu chương 6] qua tiếng Việt
+none	mở nhạc không lời nghe tí
+none	tra dự báo mưa ở quận 7 lúc [time:4h]
+none	bấm nộp [item:bài nhóm] luôn nha
+none	gửi mail cho phòng đào tạo xin bảng điểm
+none	ghi danh môn [course:du lịch sinh thái] [date:hè này]
+none	làm hộ [item:bài định khoản] từ câu một tới câu tám
+none	lọc ý chính trong [doc:ghi âm buổi 5] đi
+none	cho nghe podcast tiếng Anh
+none	bao nhiet do ngoai troi bay gio
+none	đem [item:bản pdf] nộp lên hệ thống trường giúp
+none	viết thư xin phúc khảo [course:luật hành chính]
+none	đặt chỗ phòng tự học [ndate:tối nay]
+none	giải thích đáp án [item:câu trắc nghiệm 12] cho t
+none	tạo flashcard từ [doc:đề cương giữa kỳ]
+none	bật bài nhạc hôm qua nghe tiếp
+none	coi thử [date:t7] Sài Gòn có nắng k
+none	nộp thay t [item:bài cuối kỳ] trước [ntime:12g]
+none	mail thầy báo nhóm em xin đổi đề tài
+none	đăng kí thêm ba tín chỉ [course:văn hóa Nam Bộ]
+none	code hộ [item:bài đệ quy] này với
+none	tóm tắt lời cô trong [doc:video tiết 2]
+none	gọi xe qua cơ sở Bình Thạnh
+none	kiểm tra đạo văn [item:tiểu luận] giúp t
+none	đóng học phí online dùm luôn
+none	in [doc:đề ôn] hai mặt cho tui
+none	mua vé xe buýt tháng đi học
+none	soạn đáp án cho [doc:đề mẫu] [course:luật]
+none	đưa [item:bài thực hành] lên cổng rồi bấm gửi luôn
+none	xin vô nhóm zalo môn [course:chăn nuôi]
+none	đặt đồ ăn giao tới [room:B204]
+none	tua [doc:bài giảng ghi hình] tới phút thứ hai mươi
+open_submit	mở chỗ nộp [item:lab 3]
+mark_done	đã nộp [item:lab 3]
+get_files	mở [doc:đề lab 3]
+open_submit	[item:bài 2] link nộp đâu
+mark_done	[item:bài 2] nộp rồi
+get_files	[doc:bài 2] link tải đâu
+open_submit	vô form nộp [item:báo cáo]
+mark_done	đã nộp [item:báo cáo]
+get_files	lấy [doc:form báo cáo]
+open_submit	[item:quiz 4] mở trang nộp
+mark_done	[item:quiz 4] đã nộp
+get_files	[doc:quiz 4] mở đề
+open_submit	cho link nộp [item:đồ án]
+mark_done	nộp [item:đồ án] rồi
+get_files	cho link [doc:mẫu đồ án]
+open_submit	[item:bt1] mo o nop
+mark_done	[item:bt1] nop xong
+get_files	[item:bt1] mo [doc:de]
+open_submit	[course:mmt] [item:lab 5] mở nộp
+mark_done	[course:mmt] [item:lab 5] nộp r
+get_files	[course:mmt] [doc:lab 5] mở file
+open_submit	bật trang gửi [item:bài dịch]
+mark_done	gửi [item:bài dịch] xong
+get_files	bật [doc:file bài dịch]
+open_submit	[item:bài nhóm] chỗ up nha
+mark_done	[item:bài nhóm] up rồi nha
+get_files	[doc:bài nhóm] file mẫu nha
+open_submit	vào mục nộp [item:case 3]
+mark_done	vừa nộp [item:case 3]
+get_files	vào [doc:tài liệu case 3]
+open_submit	link submit [item:essay] pls
+mark_done	submit [item:essay] rồi
+get_files	link [doc:đề essay] pls
+open_submit	[item:bản vẽ] hiện ô gửi
+mark_done	[item:bản vẽ] gửi rồi
+get_files	[doc:bản vẽ] hiện file
+open_submit	mo link nop [item:bai doc]
+mark_done	moi nop [item:bai doc]
+get_files	mo link [doc:bai doc]
+open_submit	[item:bài tuần 6] cho chỗ nộp
+mark_done	[item:bài tuần 6] nộp xong
+get_files	[doc:bài tuần 6] cho xin slide
+open_submit	tới trang nộp [item:phiếu số 2]
+mark_done	đã nộp [item:phiếu số 2]
+get_files	tải [doc:phiếu số 2]
+open_submit	[course:thuế] link nộp [item:bài cuối]
+mark_done	[course:thuế] nộp [item:bài cuối] rồi
+get_files	[course:thuế] link [doc:đề bài cuối]
+open_submit	[item:clip nhóm] vô nộp coi
+mark_done	[item:clip nhóm] nộp rồi
+get_files	[doc:clip nhóm] mở lên coi
+open_submit	vào nộp [item:bài 8] đi
+mark_done	vừa nộp [item:bài 8] xong
+get_files	vào xem [doc:bài 8] đi
+open_submit	cho vô nộp [item:tiểu luận] với
+mark_done	tui nộp [item:tiểu luận] rồi
+get_files	cho [doc:mẫu tiểu luận] với
+open_submit	[item:lab cuối] trang nộp đi
+mark_done	[item:lab cuối] nộp rùi
+get_files	[doc:lab cuối] tải đề đi
+move_lesson	[course:vĩ mô] qua [date:t3] à nhầm [ndate:t4] mới đúng
+change_exam	dời thi [course:cơ đất] tới [date:mùng sáu] ủa [ndate:mùng chín] chứ
+set_due	[item:bản kế hoạch] nộp [date:mai] khoan [ndate:mốt] set lại nha
+add_task	ghi [title:làm mô hình] [date:thứ hai] à quên [ndate:thứ ba] đi
+move_lesson	cho [course:thủy văn] học [date:15/8] nói lộn [ndate:18/8]
+change_exam	[course:luật hôn nhân] [kind:ck] doi sang [date:t7] a [ndate:cn] nha
+set_due	hạn [item:bài phân tích SWOT] [date:cuối tuần này]... xin lỗi [ndate:cuối tuần sau] lận
+move_lesson	đổi [course:thị trường tài chính] sang [date:hôm nay] ấy chết [ndate:mai] nha
+add_task	thêm [title:qua xưởng lấy bài] [date:tư] gì đâu [ndate:năm] mới rảnh
+change_exam	thi [course:ngữ nghĩa] chuyển sang [date:hai mươi tháng ba] à để coi lại [ndate:hai mươi tháng tư] mới phải
+set_due	[item:btl] [course:hệ nhúng] ddl [date:t5] í [ndate:t6]
+move_lesson	[course:đồ họa máy tính] học bù [date:ngày kia] à k [ndate:chủ nhật tới] ghi vô
+move_lesson	lớp [course:kinh tế môi trường] bắt đầu [time:8h] à [ntime:8h30] sửa giúp
+change_exam	thi [course:ngân hàng] ca [time:một giờ] lộn [ntime:ba giờ] nghe
+add_task	cho [title:họp ban cán sự] lúc [time:19g] ờ [ntime:19g15] nha
+set_due	chốt [item:báo cáo đọc sách] [time:12h] à đừng [ntime:23h59] đi
+move_lesson	[course:mạch điện] chuyển qua [time:tiết 2] không phải [ntime:tiết 3] á
+change_exam	ca thi [course:tài chính công] [time:7:15] sai rồi thay [ntime:7:50]
+quiet_hours	im lặng từ [time:10 giờ tối] à tính ra [ntime:11 giờ đêm] tới [ntime:6 giờ sáng] đi
+add_task	[ndate:mai] thêm [title:gặp cô hướng dẫn] [time:9g] í chết [ntime:10g]
+set_due	[item:bài quay ngoại cảnh] cho hạn [time:17h] thôi để [ntime:18h30] cho chắc
+move_lesson	doi [course:co luu chat] qua [time:2h] ak [ntime:2h ruoi]
+change_exam	[course:lịch sử báo chí] thi [time:tám giờ mười] ờ tui nghe lại là [ntime:tám giờ bốn mươi] cập nhật nha
+move_lesson	xếp [course:đồ án nội thất] vào [time:13h]... [ntime:13h45] chứ t nhớ sai
+move_lesson	[course:điện công nghiệp] đổi sang [room:B3] à [nroom:D3]
+change_exam	chỗ thi [course:đại số] [room:A102] lộn số [nroom:A120] nha
+move_lesson	qua [room:xưởng 1] à khoan [nroom:xưởng 4] cho [course:điêu khắc]
+move_lesson	[course:lập trình Python] học [room:lab 6] chết đọc ngược [nroom:lab 9] ghi lại
+change_exam	thi [kind:vấn đáp] [course:hộ sinh] phòng [room:hai trăm linh ba] ờ [nroom:ba trăm linh hai] mới đúng
+move_lesson	doi phong [course:co dien] [room:h1] a [nroom:h2] dum
+move_lesson	cho [course:nguyên lý máy] qua [room:C.301]... bỏ C lấy [nroom:D.301] nhe
+change_exam	cập nhật thi [course:dinh dưỡng] ở [room:giảng đường A] í [nroom:giảng đường B]
+move_lesson	chuyển [course:cơ sở tạo hình] xuống [room:trệt] à [nroom:lầu một phòng 12] cơ
+change_exam	[course:quản trị chất lượng] thi [room:P08] không không [nroom:P18] á
+move_lesson	sửa phòng [course:âm nhạc] thành [room:S2] à thầy mới đính chính [nroom:S5]
+move_lesson	[date:mai] [course:vật liệu] qua [room:E101] hả nhầm [nroom:E201] nha
+cancel_lesson	bỏ buổi [course:vi mô] à [course:vĩ mô] [date:mai]
+move_lesson	dời [course:mmt] ấy nhầm [course:hệ điều hành] qua [ndate:t6]
+change_exam	đổi giờ thi [course:luật dân sự] mà khoan môn [course:luật hình sự] qua [ntime:14h]
+remind_before	nhắc [course:cơ đất] ủa đâu [course:nền móng] trước [before:1 tiếng]
+get_files	lấy [doc:đề cương] [course:giải phẫu] à xin lỗi [course:sinh lý]
+set_due	dời hạn [item:bài nhóm] bên [course:PR] nói nhầm bên [course:marketing] sang [ndate:mai]
+cancel_lesson	[date:tư này] nghỉ [course:triết]... ủa là nghỉ [course:lịch sử Đảng] mới đúng cập nhật đi
+open_submit	mở chỗ nộp [item:lab 2] [course:mạch số] à bên [course:mạch tương tự] nha
+mark_done	đánh dấu [item:bài 5] [course:đại số] à lộn [course:hình học] xong rồi
+add_task	thêm [title:đọc chương ba] cho [course:thuế] khoan [course:kiểm toán] chứ
+move_lesson	[course:tieng phap] ah [course:tieng duc] doi [nroom:B11]
+change_exam	lịch thi [course:bệnh học] à ý em là [course:dược học] dời [ndate:thứ bảy]
+change_exam	dời [kind:giữa kỳ] à [kind:cuối kỳ] [course:triết] qua [ndate:t3]
+change_exam	[course:tiếng Anh 2] đổi thi [kind:nghe] nhầm [kind:nói] sang [ntime:15g]
+remind_before	nhắc trước [before:30p] thi [kind:viết] à [kind:vấn đáp] môn [course:luật]
+change_exam	sửa phòng thi [kind:lý thuyết] [course:hóa sinh] ấy [kind:thực hành] mới đúng sang [nroom:lab 2]
+change_exam	đổi [course:toán cao cấp] [kind:ck] ui lộn [kind:gk] qua [ndate:17/6]
+change_exam	[kind:giữa học phần] [course:giải phẫu] khoan để nhớ đã [kind:cuối học phần] á thi [ntime:7 giờ]
+remind_before	báo trước [before:hai hôm] bài [kind:cuối kỳ] à bài [kind:giữa kỳ] [course:vĩ mô] nghe
+change_exam	thi [course:điều dưỡng] [kind:vấn đáp] không phải [kind:lâm sàng] kìa chuyển [ndate:mai]
+change_exam	doi thi [kind:gk] a [kind:ck] [course:ctdl] [ntime:9h]
+change_exam	[course:ngữ pháp] dời [kind:thi lại] à nhầm lịch [kind:thi chính thức] tới [ndate:thứ năm]
+change_exam	đẩy giờ [kind:thực hành] ờ nói sai rồi giờ [kind:lý thuyết] [course:mô học] xuống [ntime:10:30]
+change_exam	xếp [kind:thi viết] [course:pháp văn] à cái [kind:thi nói] đó vô [ndate:chiều thứ tư]
+move_lesson	[date:chiều t5] lớp [course:mmt] sửa giờ thành [ntime:3h rưỡi] giùm
+move_lesson	[date:sáng mai] dời [course:vi mô] xuống [ntime:9h]
+add_task	[ndate:tối thứ hai] thêm việc [title:họp nhóm qua meet] lúc [ntime:8g]
+change_exam	[date:sáng t7] [course:thẩm định giá] đổi ca thi qua [ntime:10h15]
+set_due	[ndate:trưa mốt] chốt hạn [item:file tổng hợp] ngay [ntime:12 giờ]
+move_lesson	[date:chieu nay] [course:luat dat dai] hoc tre ti [ntime:2h] nha
+add_task	[ndate:sáng chủ nhật] lên lịch [title:đi lấy số khảo sát] tầm [ntime:bảy giờ rưỡi]
+change_exam	[date:chiều mai] [kind:giữa kỳ] [course:thủy lực] thầy bảo sửa về [ntime:1g30]
+move_lesson	[date:tối t4] đẩy buổi [course:giao tiếp tiếng Anh] lên [ntime:6h] cho t
+set_due	[ndate:tối nay] hạn nộp [item:bài sketch] canh đúng [ntime:11 giờ] nghen
+add_task	[ndate:trưa thứ sáu] á nhớ ghi cho t việc [title:ghé phòng khoa] lúc [ntime:mười một giờ bốn mươi]
+move_lesson	[course:quản trị dự án] [date:sáng thứ ba] thầy đổi lại học lúc [ntime:8g45]
+change_exam	chuyển sang [ndate:chiều thứ tư] cho môn [course:toán kinh tế] thi cỡ [ntime:ba giờ]
+add_task	[ndate:toi mai] add [title:on thi nghe] vao luc [ntime:7h]
+move_lesson	[date:sáng mùng tám] cho lớp [course:công nghệ in] bắt đầu lúc [ntime:6h50]
+set_due	đặt [ndate:chiều t2] làm ngày nộp [item:bài phối màu] còn giờ là [ntime:4g]
+change_exam	[date:sáng nay] thi [course:văn học dân gian] dời xuống tới [ntime:chín giờ kém mười]
+add_task	[ndate:chiều mốt] xếp [title:đi nhà sách Nguyễn Văn Cừ] sau giờ học tầm [ntime:5h]
+move_lesson	[date:trưa mai] tiết [course:hành vi khách hàng] lùi xuống [ntime:12:45]
+change_exam	[date:chieu thu sau] [course:triet] thi lai doi [ntime:2g15]
+set_due	[ndate:sáng ngày kia] [course:du lịch] lấy hạn [item:bài tour tuyến] là [ntime:10h]
+move_lesson	chuyển qua [ndate:tối nay] học bù [course:xử lý tín hiệu] từ [ntime:7g30]
+add_task	[ndate:sáng t3] tạo task [title:mượn phòng tự học] cho nhóm lúc [ntime:8h]
+change_exam	[date:chiều 12/6] sửa lại giờ thi [kind:cuối kỳ] [course:kiến trúc máy tính] thành [ntime:hai giờ rưỡi]
+move_lesson	[date:sáng thứ năm tuần sau] á cái buổi [course:thực vật dược] đó cô nói học lúc [ntime:bảy giờ hai mươi] nha
+set_due	[ndate:tối cn] [item:clip quảng cáo] hết hạn nộp lúc [ntime:9h] set dùm
+add_task	[ndate:chieu t7] ghi [title:tap kich voi lop] luc [ntime:3h]
+move_lesson	[date:chiều nay] giờ vào xưởng môn [course:may công nghiệp] đổi qua [ntime:1g]
+change_exam	[date:sáng thứ hai] [course:bảo hiểm] cập nhật khung thi mới [ntime:8:20]
+move_lesson	xếp [ndate:chiều thứ bảy] cho buổi học bù [course:địa kỹ thuật] bắt đầu [ntime:4h30]
+add_task	[ndate:tối mùng năm] đặt cho tui việc [title:gửi bảng phân công] vào [ntime:mười giờ]
+set_due	[ndate:trua nay] doi han [item:bao cao nhanh] thanh [ntime:11g55]
+move_lesson	[date:tối thứ ba] dời giờ học [course:Hàn văn] qua [ntime:6 giờ rưỡi]
+change_exam	[date:chiều thứ năm] cho ca thi [course:pháp y] vô lúc [ntime:2h] ha
+add_task	[ndate:sáng mai] [title:mang mẫu qua phòng thí nghiệm] nhớ lên lịch [ntime:7h10]
+set_due	[ndate:chiều thứ tư] hạn chốt [item:đăng ký nhóm] sửa lại giùm cái là [ntime:năm giờ kém mười]
+move_lesson	[date:sang mot] [course:do hoa] doi gio len [ntime:8h]
+add_task	[ndate:tối nay] thêm giùm t cái vụ [title:gọi mentor] khoảng [ntime:8 giờ mười lăm]
+change_exam	chuyển [ndate:sáng 20/11] lịch [kind:vấn đáp] [course:gây mê] sang ca [ntime:9g30]
+move_lesson	[date:chiều chủ nhật] [course:guitar căn bản] vô trễ cô dặn chỉnh thành [ntime:ba giờ mười]
+move_lesson+remind_before	dời [course:mmt] qua [ndate:t6] || rồi nhắc tui trước [before:1 tiếng]
+cancel_lesson+get_files	[date:mai] nghỉ [course:kinh tế lượng] nha || với lấy [doc:slide buổi đó] cho t
+change_exam+remind_before	đổi thi [course:triết] thành [ndate:22/3] || nhớ báo trước [before:hai ngày] nghe
+set_due+open_submit	[item:lab 8] hạn [ndate:tối nay] || mở luôn chỗ nộp
+add_task+remind_before	thêm [title:in tài liệu] [ndate:mai] [ntime:7g] || xong nhắc trước [before:15p]
+mark_done+open_deadlines	[item:quiz 3] done || còn deadline nào hiện lên coi
+open_today+open_exams	coi lịch hôm nay || tiện cho coi lịch thi lun
+move_lesson+move_lesson	chuyển [course:cơ học] sang [ndate:tư] || [course:vẽ máy] cũng qua hôm đó nha
+cancel_lesson+cancel_lesson	[course:quản trị] [date:t2] off || bỏ luôn [course:nhân sự] bữa đó
+get_files+open_submit	xin [doc:đề bài tập 4] || rồi vô trang nộp bài này
+change_exam+get_files	[course:đại số] [kind:gk] qua [ndate:t7] || cho xin thêm [doc:đề ôn] môn này
+add_task+add_task	[ndate:mai] thêm [title:đi công chứng] || với ghi thêm [title:nộp hồ sơ] cùng ngày
+move_lesson+cancel_lesson	dời [course:ngữ văn Anh] [date:t3] sang [ndate:t5] || còn buổi [date:t7] cho nghỉ
+set_due+remind_before	sửa hạn [item:bệnh án] tới [ntime:18h] [ndate:t4] || báo t trước [before:90 phút]
+mark_undone+open_submit	bỏ tick [item:bài 6] đi || rồi cho vô nộp lại coi
+theme_dark+quiet_hours	nền đen đi || với im từ [ntime:23g] tới [ntime:5g30]
+find_news+open_news	kiếm tin [topic:điểm danh sinh hoạt công dân] || xong quay về bảng tin
+move_lesson+open_calendar	[date:mai] [course:luật] qua [nroom:A305] || mở lịch t kiểm tra cái
+mark_done+mark_undone	[item:đề cương] xong rồi || mà [item:bản thảo] bỏ dấu xong dùm
+change_exam+change_exam	đổi [kind:giữa kỳ] [course:thuế] qua [ntime:9h] || với [kind:cuối kỳ] cũng chỉnh giờ đó
+open_submit+get_files	mo link nop [item:do an] || roi lay [doc:file mau] nua
+quiet_hours+open_settings	tắt giờ im lặng || xong mở cài đặt giùm
+add_task+set_due	thêm [title:tập bảo vệ] [ndate:thứ sáu] || rồi [item:báo cáo chính] cũng để hạn hôm đó
+cancel_lesson+open_today	bỏ [course:trắc địa] [date:nay] nha || cho xem hôm nay còn gì
+get_files+get_files	[course:vi mô] cho t [doc:slide chương 1] || kèm luôn [doc:bài đọc chương 2] môn đó
+undo+open_calendar	hoàn tác cái mới làm || rồi mở lại lịch
+set_due+set_due	hạn [item:bài cá nhân] kéo tới [ndate:cn] || [item:bài nhóm] cũng cho tới đó
+move_lesson+remind_before	[course:cơ sở dữ liệu] [date:mai] học [ntime:10g] ghi lại || với canh trước [before:20p] kêu t
+open_exams+find_news	mở lịch thi || rồi tìm tin về [topic:phúc khảo] nha
+change_exam+open_exams	chuyển phòng thi [course:tài chính] qua [nroom:H2.06] || vô lịch thi luôn đi
+add_task+get_files	tạo việc [title:đọc chương 5] bên [course:dược lý] || lấy giùm [doc:giáo trình] môn đó
+cancel_lesson+move_lesson	[date:thứ ba] hủy [course:công pháp] || còn [course:tư pháp quốc tế] bữa đó đổi [ntime:2 giờ chiều]
+mark_done+mark_done	tick [item:bài thu âm] || đánh dấu xong cả [item:bài nghe] nữa
+open_courses+open_calendar	cho coi list môn || rồi chuyển qua thời khóa biểu
+remind_before+remind_before	nhắc trước [before:30p] [course:hóa lý] || [course:hóa phân tích] cũng nhắc y chang
+move_lesson+change_exam	đổi phòng [course:tin đại cương] qua [nroom:lab 3] || đổi chỗ thi [kind:thực hành] qua đó luôn
+get_files+add_task	tải [doc:đề mẫu] [course:luật dân sự] || thêm việc [title:giải thử đề] [ndate:tối nay]
+open_deadlines+open_submit	hiện mấy bài tới hạn || cho vô nộp [item:bài cuối chương] luôn
+change_exam+set_due	[course:quản trị học] dời thi qua [ndate:10/6] || [item:tiểu luận] môn này cũng dời hạn theo ngày thi
+open_settings+theme_light	vào setting || bật giao diện sáng cho mình
+move_lesson+get_files	[course:giải phẫu] [shift:trễ 30 phút] nghe || gửi t xem [doc:atlas] môn đó với
+set_due+mark_done	[item:đồ án 2] gia hạn đến [ndate:mốt] || còn [item:đồ án 1] nộp xong rồi
+add_task+move_lesson	xếp [title:gặp nhóm] [ndate:t5] [ntime:16h] || chuyển buổi [course:đồ án] sang hôm đó lúc [ntime:13h]
+find_news+find_news	tra [topic:lịch xét học bổng] || coi thêm tin [topic:vay vốn sinh viên] dùm
+cancel_lesson+remind_before	[course:toán kinh tế] nghỉ [date:tư này] || buổi sau nhắc sớm [before:45p] ha
+mark_undone+open_deadlines	[item:bản vẽ sơ phác] chuyển lại chưa xong || rồi bật tab hạn nộp
+open_calendar+open_today	mo lich tuan || roi ve hom nay
+change_exam+remind_before	[kind:vấn đáp] [course:nội] thi [ntime:7 giờ sáng] sửa lại || kêu tui trước [before:một tiếng rưỡi]
+open_submit+open_submit	vào nộp [item:lab 1] [course:mạch số] || rồi mở tiếp chỗ nộp [item:lab 2] bên đó
+mark_done+add_task	chốt [item:phỏng vấn] đã làm || thêm [title:gỡ băng] cho [ndate:mai]
+move_lesson+move_lesson	[date:t2] [course:ngữ âm] sửa thành [ntime:8h] || hôm sau môn đó cũng sửa y giờ vậy
+set_due+get_files	chốt hạn [item:bài thực hành số ba] [ndate:mai] || kiếm [doc:hướng dẫn thực hành] cho bài này nữa
+cancel_lesson+change_exam	[course:kinh tế vi mô] [date:nay] thầy nghỉ || với ổng dời thi [kind:giữa kỳ] sang [ndate:thứ tư]
+remind_before+get_files	[course:luật biển] báo trước [before:1h] || cho t xin [doc:bộ câu hỏi] luôn nha
+add_task+remind_before	[ndate:ngày mười] tạo mục [title:đóng học phí] || rồi trước đó [before:ba hôm] báo cho mình biết
+open_news+find_news	bật mục tin trường || lọc riêng [topic:thực tập doanh nghiệp] đi
+move_lesson+set_due	[course:đồ họa] đổi buổi qua [ndate:t7] || cho [item:bài logo] hạn bữa đó lun
+mark_done+get_files	[item:bài đọc số 1] làm rồi || giờ lấy [doc:bài đọc số 2] đi
+change_exam+change_exam	[course:luật hình sự] thi [ndate:ngày mười bốn] lúc [ntime:8h] nha || còn [course:dân sự] chuyển qua [ndate:hôm sau] cùng giờ
+quiet_hours+theme_dark	set yên tĩnh [ntime:22h] tới [ntime:7h] || bật luôn dark mode
+get_files+remind_before	lấy [doc:slide ôn tập] [course:triết] || với nhắc thi môn này trước [before:1 tuần]
+cancel_lesson+open_calendar	xóa tiết [course:tài chính quốc tế] [date:mốt] || bật tkb tuần đó lên
+set_due+mark_undone	[item:báo cáo cuối kỳ] dời hạn sang [ndate:30/5] || à bỏ tick hoàn tất của nó luôn
+move_lesson+add_task	[ndate:thứ năm] cho [course:vẽ kỹ thuật] học bù [ntime:9h] || thêm [title:mua bút kim] hôm đó lúc [ntime:7h]
+open_exams+open_courses	cho coi ca thi || xong vô danh sách học phần
+add_task+open_submit	note [title:kiểm tra file trước khi gửi] [ndate:nay] || mở trang nộp [item:bài dự án] dùm
+remind_before+quiet_hours	nhắc [item:lab 9] trước [before:2h] || tới [ntime:11h đêm] thì bật im lặng
+move_lesson+cancel_lesson	[course:mạch] [date:tư] lên [nroom:B403] || [date:t6] nghỉ môn này luôn nha
+mark_done+mark_done	[item:bai 2] nop roi || [item:bai 3] cung xong
+change_exam+open_calendar	sửa thi [course:hệ điều hành] qua [ndate:chiều mai] || rồi cho xem lịch ngày đó
+get_files+set_due	mở [doc:đề bài số 7] || tiện set hạn [item:bài số 7] vào [ndate:cuối tuần]
+add_task+add_task	ghi [title:qua khoa lấy giấy] [ndate:sáng mai] || với [title:ghé thư viện] cũng sáng đó nha
+open_submit+remind_before	vô chỗ nộp [item:bài nhóm môn luật] || sẵn nhắc trước hạn [before:ba tiếng] giùm
+undo+open_deadlines	undo phát || bật deadline coi lại
+move_lesson+remind_before	buổi [course:dược liệu] chuyển [nroom:vườn thực hành] từ [onward:nay] || báo trước [before:40p] để t đi xe
+find_news+get_files	tìm [topic:thông báo khóa luận] || rồi kiếm [doc:mẫu bìa khóa luận] cho tui
+cancel_lesson+cancel_lesson	[date:chiều mai] nghỉ [course:marketing dịch vụ] || [course:kinh doanh số] cũng off bữa đó nghen
+set_due+set_due	chốt [item:poster] lúc [ntime:20h] [ndate:mai] || để hạn [item:clip] đúng giờ đó ngày đó luôn
+theme_light+open_today	tắt nền tối || đưa tui về trang hôm nay
+change_exam+open_submit	[course:lập trình C] dời thi tới [ndate:t7] || mở chỗ nộp [item:lab bù] môn này với
+mark_done+remind_before	[item:bản nháp] tick xong || [item:bản chính] nhớ báo trước [before:1 ngày] nha
+move_lesson+change_exam	dời lớp [course:kế toán quản trị] từ [date:t2] qua [ndate:t4] || sửa ngày thi môn đó sang [ndate:22/5] luôn
+add_task+open_deadlines	thêm [title:chụp ảnh thẻ] trước [ndate:thứ ba] || xem list hạn nộp cái
+mark_undone+mark_undone	[item:bài 9] chưa làm gỡ tick || bỏ tích [item:bài 10] luôn t bấm nhầm cả hai
+get_files+get_files	lấy [doc:slide tuần đầu] [course:vi mô] || [course:vĩ mô] cũng lấy bộ đó
+remind_before+open_exams	báo thi [course:cơ kết cấu] trước [before:12h] || mở lịch thi tổng cho t coi nữa
+set_due+add_task	[item:đề án] hạn mới [ndate:thứ sáu] || tạo [title:in 3 bản] trong ngày đó [ntime:8g]
+cancel_lesson+get_files	[course:ky nang dam phan] [date:mai] nghi || lay [doc:file bai giang] ve tu xem
+open_settings+quiet_hours	vô phần tùy chỉnh || cho im từ [ntime:nửa đêm] tới [ntime:sáu giờ]
+move_lesson+move_lesson	[course:hóa vô cơ] qua [nroom:C5] [date:hôm nay] || [date:mai] cũng chuyển sang phòng đó
+change_exam+remind_before	thi [course:an sinh xã hội] [shift:lùi hai hôm] || canh còn [before:24 tiếng] báo nha
+open_submit+mark_done	mở giúp link gửi [item:bài mới] || còn [item:bài tuần trước] tick đã nộp đi
+find_news+add_task	coi tin [topic:ngày hội việc làm] || ghi cho t việc [title:sửa CV] [ndate:tối mai]
+open_calendar+open_news	coi lịch tháng || tiện ghé bảng tin trường
+set_due+remind_before	kéo deadline [item:bài cuối môn] [course:PR] tới [ndate:15 tháng 9] || rồi nhắc vụ đó trước [before:nửa ngày]
+add_task+mark_done	tạo [title:hỏi lại số liệu] cho [ndate:t2] || với đánh xong mục [item:lập bảng]
+cancel_lesson+move_lesson	[date:mai] [course:thống kê ứng dụng] nghỉ ca [time:7g] || ca [time:9g] môn đó chuyển [nroom:E04]
+get_files+open_submit	[course:mmt] mở [doc:hướng dẫn lab 6] || kèm cái link nộp [item:lab 6] nha
+change_exam+change_exam	[kind:giữa kỳ] [course:cơ sở văn hóa] chuyển [ndate:tư tuần tới] || [kind:cuối kỳ] môn đó sửa phòng [nroom:A.204]
+move_lesson+open_today	[shift:lùi 15p] tiết [course:thiết kế bao bì] [date:nay] || rồi cho tui coi lại lịch bữa nay

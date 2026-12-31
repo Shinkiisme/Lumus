@@ -990,6 +990,12 @@ impl App {
     }
     // The first course of a list, or the first one with a Classroom class.
     #[cfg(debug_assertions)]
+    pub(super) fn subject_id(&self, course: &str) -> Option<String> {
+        let wanted = super::planner::subject_key(course);
+        (self.subject_groups().into_iter())
+            .find(|g| super::planner::subject_key(&g.name) == wanted)
+            .map(|g| g.id)
+    }
     pub(super) fn first_subject_id(&self, classroom: bool) -> Option<String> {
         self.subject_groups()
             .into_iter()
