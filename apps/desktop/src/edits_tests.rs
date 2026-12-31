@@ -723,3 +723,6 @@ fn recurring_confirmation_preserves_later_changes() {
         assert_eq!(b.lessons(day("2027-01-07"))[0].room, "F102");
     }
 }
+
+#[path = "compare_book.rs"]
+mod comparison;

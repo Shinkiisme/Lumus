@@ -1,4 +1,10 @@
-"""Whole-request metrics on the frozen, synthetic calendar split. No answers go to Rust."""
+"""Whole-request metrics on synthetic calendars. Only Python sees answers.
+
+Default: raw ranks and typed cards after thresholding, before Talk previews.
+--book: follow each offered alternative through Talk and checked Book edits on
+a copy. Score the resulting changes, including incomplete or rejected plans.
+Both modes report strict matches and matches ignoring case/accents in new titles.
+"""
 import argparse
 from collections import Counter
 import hashlib
@@ -87,6 +93,7 @@ def main():
     p.add_argument("--dataset", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--split", choices=["dev", "eval"], required=True)
+    p.add_argument("--book", action="store_true", help="simulate confirmation of each offered plan")
     args = p.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     names = range(1, 6) if args.split == "dev" else range(6, 11)
@@ -109,25 +116,35 @@ def main():
                   revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   hashes={str(x): digest(x) for x in paths})
     (args.out / "config.json").write_text(json.dumps(config, indent=2))
-    run = subprocess.run([args.binary, "command::tests::compare_e5", "--ignored", "--nocapture"],
+    test = "edits::tests::comparison::compare_book" if args.book else "command::tests::compare_e5"
+    run = subprocess.run([args.binary, test, "--ignored", "--nocapture"],
                          text=True, input="\n".join(queries)+"\n", capture_output=True, check=True)
     outputs = [json.loads(l[7:]) for l in run.stdout.splitlines() if l.startswith("RESULT ")]
+    assert len(outputs) == len(records)
     rows = []
     for (row, cal), output in zip(records, outputs, strict=True):
         if any({"show", "free", "sessions"} & e.keys() for e in (row["ok"] or [[]])[0]):
             continue
-        ways = [[e for c in way for e in effects(c, cal)] for way in output["ways"]]
+        ways = (output["effects"] if args.book else
+                [[e for c in way for e in effects(c, cal)] for way in output["ways"]])
         assert len(ways) <= 3
         ok = [correct(e, row) for e in ways]
         top = ways[0] if ways else []
         asks = any("ask" in e for e in top)
-        writes = not asks and any("new" in e or "id" in e for e in top)
-        raw = [correct(e, row, False) for e in output["raw"]]
+        writes = (args.book or not asks) and any("new" in e or "id" in e for e in top)
+        raw = [correct(e, row, False) for e in output.get("raw", [])]
         strict = [correct(e, row, False) for e in ways]
         rows.append(dict(raw_first=bool(raw and raw[0]), raw_three=any(raw),
                          strict_first=bool(strict and strict[0]), strict_visible=any(strict),
                          first=bool(ok and ok[0]), top3=any(ok), asked=asks or len(ways) > 1,
                          write=writes, choices=len(ways) > 1, blocked=not ways))
+    if args.book:
+        report = metrics(rows)
+        for key in ("choices", "blocked", "strict_first", "strict_visible"):
+            report[key] = sum(r[key] for r in rows)
+        (args.out / "metrics.json").write_text(json.dumps(report, indent=2))
+        print(report)
+        return
     times = [o["us"] for o in outputs]
     report = dict(**metrics(rows), choices=sum(r["choices"] for r in rows),
                   blocked=sum(r["blocked"] for r in rows), timed=len(times), first_us=times[0],
