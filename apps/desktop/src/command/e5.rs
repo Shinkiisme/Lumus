@@ -53,5 +53,17 @@ mod input;
 #[cfg(test)]
 use input::{source_field, spans};
 
+#[path = "e5/cards.rs"]
+mod cards;
 #[path = "e5/ranking.rs"]
 mod ranking;
+pub(super) use cards::understand;
+
+#[cfg(test)]
+pub(super) fn top_effects(text: &str, world: &World) -> Vec<Vec<serde_json::Value>> {
+    match ranking::read(text, world) {
+        Ok(rows) => rows.into_iter().take(3).map(|r| r.effects).collect(),
+        Err(ReadError::TooLong | ReadError::Unsupported) => vec![],
+        Err(e) => panic!("reader unavailable: {e:?}"),
+    }
+}

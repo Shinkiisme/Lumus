@@ -456,7 +456,7 @@ impl Book {
                         from: join(|c| &c.from),
                         to: join(|c| &c.to),
                     });
-                    view.edits.extend(self.save_form(&new).unwrap_or_default());
+                    view.edits.extend(self.save_form(&new).ok()?);
                     if view.warning.is_empty() {
                         view.warning = self.warning(&new);
                     }
@@ -728,6 +728,36 @@ impl Book {
             return false;
         };
         same && (a.kind, &a.name) == (Kind::Lesson, &b.name) && b.day > a.day
+    }
+    pub(super) fn describe(&self, way: &crate::command::Way) -> Option<Choice> {
+        let mut all = vec![];
+        for card in &way.cards {
+            let choice = self.ways(card, &[]).pop()?;
+            all.push(choice)
+        }
+        let mut first = all.remove(0);
+        for c in all {
+            first
+                .detail
+                .push_str(&format!(" → {} {}", c.name, c.detail));
+        }
+        Some(first)
+    }
+    pub(super) fn alternatives(&self, ways: &[crate::command::Way]) -> Option<Preview> {
+        let mut view = self.preview(ways.first()?.cards.first()?, &[])?;
+        view.title = "Mình chưa chắc";
+        view.about.clear();
+        view.changes.clear();
+        view.warning.clear();
+        view.question = WHICH;
+        view.choices = ways
+            .iter()
+            .map(|way| self.describe(way))
+            .collect::<Option<_>>()?;
+        view.form = None;
+        view.edits.clear();
+        view.done.clear();
+        Some(view)
     }
     // Up to three ways to understand a request, the likeliest first.
     fn ways(&self, card: &Card, others: &[Card]) -> Vec<Choice> {

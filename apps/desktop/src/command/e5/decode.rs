@@ -53,7 +53,7 @@ fn log_probs(mut v: Vec<f64>) -> Vec<f64> {
 fn pooled(x: &[f32]) -> Vec<f32> {
     let mut p = vec![0.; 768];
     p[384..].fill(f32::NEG_INFINITY);
-    for row in x.chunks_exact(384) {
+    for row in x.as_chunks::<384>().0.iter() {
         for (i, &v) in row.iter().enumerate() {
             p[i] += v;
             p[i + 384] = p[i + 384].max(v);
@@ -107,7 +107,7 @@ fn heads(w: &Weights, l: &runtime::Labels, x: &[f32], prev: Option<&[f32]>) -> B
 fn paths(w: &Weights, tags: &[String], x: &[f32]) -> Vec<(f64, Vec<usize>)> {
     let mut last = vec![vec![]; tags.len()];
     let mut top = vec![(0., vec![])];
-    for row in x.chunks_exact(384) {
+    for row in x.as_chunks::<384>().0.iter() {
         let scores = log_probs(project(w, "tag", row));
         let mut next = Vec::with_capacity(tags.len());
         for (j, tag) in tags.iter().enumerate() {
@@ -164,7 +164,7 @@ fn fields(s: &Sentence, tags: &[String], path: &[usize], start: usize) -> ReadRe
 }
 fn cuts(w: &Weights, x: &[f32]) -> Vec<(f64, Vec<usize>)> {
     let mut groups = vec![(0., vec![0])];
-    for (i, row) in x.chunks_exact(384).enumerate().skip(1) {
+    for (i, row) in x.as_chunks::<384>().0.iter().enumerate().skip(1) {
         let p = log_probs(project(w, "cut", row));
         let mut next = vec![];
         for (s, mut starts) in groups {

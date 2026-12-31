@@ -25,6 +25,7 @@ type CachedCurriculum = (crate::Studies, Option<i32>, Vec<(String, String)>);
 pub(super) struct State {
     mode: Mode,
     request: u64,
+    command_turn: u64,
     pending: Option<&'static str>,
     content: text_editor::Content,
     question: String,
@@ -87,6 +88,7 @@ impl State {
         }
     }
     fn invalidate(&mut self) {
+        self.command_turn = 0;
         self.linking = None;
         self.request = self.request.wrapping_add(1);
         self.pending = None;
@@ -196,6 +198,8 @@ pub(super) enum Action {
     Revise(usize),
     NewQuestion,
     Ask,
+    CommandReady((u64, u64), Box<Result<(edits::Talk, edits::Answer)>>),
+    AnswerOnly,
     // Sends a ready sentence.
     Send(String),
     Agree,
@@ -372,11 +376,19 @@ impl App {
     }
     pub(super) fn insight(&mut self, a: Action) -> Task<Msg> {
         use Action::*;
+        if self.insight.command_turn != 0 {
+            match a {
+                Drop => self.insight.invalidate(),
+                Agree | Change | Choose(_) | Undo | Ask | Send(_) => return Task::none(),
+                _ => {}
+            }
+        }
         match a {
             Send(text) => {
                 self.insight.question = text;
                 return self.insight(Ask);
             }
+            CommandReady(turn, result) => return self.command_ready(turn, *result),
             Agree => return self.agree(None),
             Change => return self.change_card(),
             Drop => return self.drop_card(),
@@ -390,7 +402,7 @@ impl App {
             _ => {}
         }
         let mut catalog = chat::Catalog::default();
-        if matches!(&a, Ask) {
+        if matches!(&a, Ask | AnswerOnly) {
             for item in self.items.iter().filter(|i| self.visible(i)) {
                 catalog.add(&item.course, "");
             }
@@ -575,7 +587,7 @@ impl App {
                 st.question.clear();
                 return widget::operation::focus("ask-lumus");
             }
-            Ask => {
+            Ask | AnswerOnly => {
                 if st.mode != self::Mode::Ask
                     || st.question.trim().is_empty()
                     || st.sending.is_some()

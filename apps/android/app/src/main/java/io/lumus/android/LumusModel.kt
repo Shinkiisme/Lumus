@@ -1633,6 +1633,9 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     internal fun converse(chat: LumusChat, question: String, answer: () -> ChatTurn) {
         // The screen may start this late, when the sentence already has its answer.
         if (chat.busy || chat.sending != question) return
+        val session = sessionGen
+        val generation = chat.generation
+        fun current() = session == sessionGen && generation == chat.generation
         chat.busy = true
         viewModelScope.launch {
             try {
@@ -1646,25 +1649,33 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                     if (idle) commandIdle()
                     commandSay(question, "")
                 }
-                if (heard is CommandAnswer.Question) chat.reply(io { answer() }) else take(chat, heard, question)
+                if (!current()) return@launch
+                if (heard is CommandAnswer.Question) {
+                    val reply = io { answer() }
+                    if (current()) chat.reply(reply)
+                } else take(chat, heard, question)
             } catch (e: LumusException) {
-                chat.reply(ChatTurn(question, e.message ?: "Chưa đọc được dữ liệu. Hãy thử lại.", emptyList()))
+                if (current()) chat.reply(ChatTurn(question, e.message ?: "Chưa đọc được dữ liệu. Hãy thử lại.", emptyList()))
             } finally {
-                chat.busy = false
+                if (current()) chat.busy = false
             }
         }
     }
 
     private fun cardAction(chat: LumusChat, call: () -> CommandAnswer) {
         if (chat.busy || blocked()) return
+        val session = sessionGen
+        val generation = chat.generation
+        fun current() = session == sessionGen && generation == chat.generation
         chat.busy = true
         viewModelScope.launch {
             try {
-                take(chat, io { call() }, null)
+                val result = io { call() }
+                if (current()) take(chat, result, null)
             } catch (e: LumusException) {
-                say(e.message ?: "Chưa làm được. Hãy thử lại.")
+                if (current()) say(e.message ?: "Chưa làm được. Hãy thử lại.")
             } finally {
-                chat.busy = false
+                if (current()) chat.busy = false
             }
         }
     }
@@ -1694,7 +1705,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private suspend fun take(chat: LumusChat, answer: CommandAnswer, sentence: String?) {
         // A new line under the sentence, for what happens without a card.
         fun line(text: String) = chat.add(ChatTurn(sentence.orEmpty(), "", emptyList()).also { it.line = text }, sentence)
-        suspend fun next() = take(chat, io { commandNext() }, null)
+        val session = sessionGen
+        val generation = chat.generation
+        suspend fun next() {
+            if (session != sessionGen || generation != chat.generation) return
+            val result = io { commandNext() }
+            if (session == sessionGen && generation == chat.generation) take(chat, result, null)
+        }
         when (answer) {
             is CommandAnswer.Look -> chat.show(answer.card, sentence)
             is CommandAnswer.Saved -> {

@@ -115,6 +115,7 @@ pub enum CommandAnswer {
     Closed,
 }
 
+static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static TALK: Mutex<Option<Talk>> = Mutex::new(None);
 // The last edit, for "Hoàn tác".
 static LAST: Mutex<Option<Undo>> = Mutex::new(None);
@@ -239,6 +240,7 @@ pub fn edit_undo() -> Outcome<bool> {
 fn answer(talk: &mut Talk, book: &Book, answer: Answer) -> Outcome<CommandAnswer> {
     Ok(match answer {
         Answer::Question => CommandAnswer::Question,
+        Answer::Problem(msg) => return Err(msg.into()),
         Answer::Look(view) => CommandAnswer::Look { card: card(*view) },
         Answer::Agreed => return agree(talk, book),
         Answer::Closed => CommandAnswer::Closed,
@@ -296,7 +298,9 @@ fn card(view: Preview) -> CommandCard {
 fn agree(talk: &mut Talk, book: &Book) -> Outcome<CommandAnswer> {
     match talk.show(book) {
         Answer::Look(view) if !view.edits.is_empty() => {
-            save(&view.edits)?;
+            let before = talk.before.as_ref().ok_or(GONE)?;
+            let undo = change(|book| book.apply_checked(before, &view.edits))?;
+            *hold(&LAST) = Some(undo);
             talk.agreed();
             Ok(CommandAnswer::Saved { text: view.done })
         }
@@ -308,11 +312,18 @@ fn agree(talk: &mut Talk, book: &Book) -> Outcome<CommandAnswer> {
 /// `open` is the id of the thing on screen, or empty.
 #[uniffi::export]
 pub fn command_say(text: String, open: String) -> Outcome<CommandAnswer> {
+    use std::sync::atomic::Ordering::SeqCst;
+    let epoch = crate::account::epoch();
+    let turn = TURN.fetch_add(1, SeqCst).wrapping_add(1);
     let book = Book::read(now())?;
+    let mut pending = hold(&TALK).clone().unwrap_or_default();
+    let heard = pending.say(&text, &book, Some(open.as_str()).filter(|o| !o.is_empty()));
     let mut talk = hold(&TALK);
-    let talk = talk.get_or_insert_default();
-    let heard = talk.say(&text, &book, Some(open.as_str()).filter(|o| !o.is_empty()));
-    answer(talk, &book, heard)
+    if TURN.load(SeqCst) != turn || epoch != crate::account::epoch() {
+        return Err(GONE.into());
+    }
+    let active = talk.insert(pending);
+    answer(active, &book, heard)
 }
 #[uniffi::export]
 pub fn command_pick(choice: u32) -> Outcome<CommandAnswer> {
@@ -331,8 +342,15 @@ pub fn command_agree() -> Outcome<CommandAnswer> {
 #[uniffi::export]
 pub fn command_save(form: EditForm) -> Outcome<CommandAnswer> {
     let name = form.name.clone();
-    edit_save(form)?;
-    hold(&TALK).get_or_insert_default().agreed();
+    let mut guard = hold(&TALK);
+    let talk = guard.get_or_insert_default();
+    let before = talk.before.as_ref().ok_or(GONE)?;
+    let undo = change(|book| {
+        let edits = book.save_form(&typed(book, &form)?)?;
+        book.apply_checked(before, &edits)
+    })?;
+    *hold(&LAST) = Some(undo);
+    talk.agreed();
     Ok(CommandAnswer::Saved {
         text: format!("Đã lưu {name}"),
     })
@@ -346,21 +364,25 @@ pub fn command_next() -> Outcome<CommandAnswer> {
     let next = talk.show(&book);
     answer(talk, &book, next)
 }
-/// Drops the open card; the next one of the same sentence comes up.
+/// Drops the whole pending request, including dependent steps.
 #[uniffi::export]
 pub fn command_dismiss() -> Outcome<CommandAnswer> {
-    hold(&TALK).get_or_insert_default().close();
-    command_next()
+    command_idle();
+    Ok(CommandAnswer::Closed)
 }
 /// Drops what still waits, when no card is on screen. What was agreed to last can still be changed.
 #[uniffi::export]
 pub fn command_idle() {
-    hold(&TALK).get_or_insert_default().idle();
+    let mut guard = hold(&TALK);
+    TURN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    guard.get_or_insert_default().idle();
 }
 /// Forgets the whole request, when the student leaves Hỏi Lumus.
 #[uniffi::export]
 pub fn command_forget() {
-    *hold(&TALK) = None;
+    let mut guard = hold(&TALK);
+    TURN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    *guard = None;
 }
 
 #[cfg(test)]

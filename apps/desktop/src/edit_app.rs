@@ -19,8 +19,17 @@ impl App {
             prefs: self.alerts.prefs.clone(),
         }
     }
-    pub(in crate::ui) fn apply_edits(&mut self, edits: &[Edit]) -> Result<Undo> {
-        self.edit_book(|book| book.apply(edits))
+    pub(in crate::ui) fn apply_edits(
+        &mut self,
+        edits: &[Edit],
+        before: Option<&Baseline>,
+    ) -> Result<Undo> {
+        let preview = self.preview;
+        self.edit_book(|book| match before {
+            Some(old) if !preview && !old.matches(&Book::read(book.now)?) => Err(GONE),
+            Some(old) => book.apply_checked(old, edits),
+            None => book.apply(edits),
+        })
     }
     pub(in crate::ui) fn undo_edits(&mut self, undo: &Undo) -> Result<()> {
         self.edit_book(|book| {

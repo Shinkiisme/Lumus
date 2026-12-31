@@ -1,12 +1,14 @@
 // A request in words, from the first sentence until it is agreed to or dropped. Both apps ask it
 // what to show next; only `Book::apply` changes anything.
 use super::*;
-use crate::command::{Place, Reply, World};
+use crate::command::{Place, Reply, Way, World};
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Talk {
     // The requests still to look at, the one on screen first, each with its readings.
     open: Vec<Vec<Card>>,
+    alternatives: Vec<Way>,
+    pub(crate) before: Option<Baseline>,
     // What was agreed to last, so "à 3 giờ cơ" right after it still changes that.
     pub(super) last: Option<Card>,
 }
@@ -28,6 +30,7 @@ pub(crate) enum Go {
 pub(crate) enum Answer {
     // Not something Lumus can carry out: Hỏi Lumus answers it.
     Question,
+    Problem(&'static str),
     Look(Box<Preview>),
     // After doing it, `Talk::show` says whether there is more.
     Go(Go),
@@ -96,6 +99,22 @@ impl Book {
 impl Talk {
     // Reads a sentence. `open` is the thing on screen.
     pub(crate) fn say(&mut self, text: &str, book: &Book, open: Option<&str>) -> Answer {
+        if self.stale(book) {
+            self.idle();
+            return Answer::Problem(GONE);
+        }
+        if self.alternatives.len() > 1 {
+            if let Some(n) = nth(text) {
+                return self.pick(n, book);
+            }
+            if matches!(
+                crate::agenda::normalize(text).as_str(),
+                "u" | "dong y" | "ok" | "yes" | "co"
+            ) {
+                return self.show(book);
+            }
+            self.idle();
+        }
         // "2" or "cái thứ hai" while several ways are on screen, never two o'clock.
         if let Some(n) = nth(text)
             && let Some(readings) = self.open.first()
@@ -133,8 +152,30 @@ impl Talk {
     }
     pub(super) fn hear(&mut self, reply: Reply, book: &Book) -> Answer {
         match reply {
+            Reply::Problem(msg) => {
+                self.idle();
+                return Answer::Problem(msg);
+            }
+            Reply::Ways(ways) => {
+                self.idle();
+                for way in ways {
+                    if way.cards.is_empty() {
+                        continue;
+                    }
+                    if book.describe(&way).is_some() {
+                        self.alternatives.push(way)
+                    } else if self.alternatives.is_empty() {
+                        return self.select(way, book);
+                    }
+                }
+                if self.alternatives.len() == 1 {
+                    let way = self.alternatives.remove(0);
+                    return self.select(way, book);
+                }
+            }
             Reply::Nothing => return Answer::Question,
             Reply::Cards(requests) => {
+                self.idle();
                 self.open = requests;
                 self.open.retain(|readings| !readings.is_empty());
                 if self.open.is_empty() {
@@ -142,8 +183,10 @@ impl Talk {
                 }
             }
             Reply::Accept => return Answer::Agreed,
-            Reply::Dismiss => self.close(),
+            Reply::Dismiss => self.idle(),
             Reply::Change(card) => {
+                self.before = None;
+                self.open.truncate(1);
                 if let Some(readings) = self.open.first_mut() {
                     *readings = vec![card];
                 }
@@ -151,8 +194,37 @@ impl Talk {
         }
         self.show(book)
     }
+    fn stale(&self, book: &Book) -> bool {
+        self.before.as_ref().is_some_and(|old| !old.matches(book))
+    }
     pub(crate) fn show(&mut self, book: &Book) -> Answer {
-        while let Some(readings) = self.open.first() {
+        if self.stale(book) {
+            self.idle();
+            return Answer::Problem(GONE);
+        }
+        if self.before.is_none() && (!self.open.is_empty() || !self.alternatives.is_empty()) {
+            let mut ids: Vec<_> = self
+                .open
+                .first()
+                .into_iter()
+                .flatten()
+                .chain(self.alternatives.iter().flat_map(|w| w.cards.iter()))
+                .flat_map(|c| c.targets.iter().cloned())
+                .collect();
+            ids.sort();
+            ids.dedup();
+            self.before = Some(Baseline::capture(book, &ids));
+        }
+        if !self.alternatives.is_empty() {
+            return match book.alternatives(&self.alternatives) {
+                Some(view) => Answer::Look(Box::new(view)),
+                None => {
+                    self.idle();
+                    Answer::Problem(GONE)
+                }
+            };
+        }
+        if let Some(readings) = self.open.first() {
             let card = &readings[0];
             if let Some(view) = book.preview(card, &readings[1..]) {
                 return Answer::Look(Box::new(view));
@@ -162,22 +234,57 @@ impl Talk {
             if let Some(go) = go {
                 return Answer::Go(go);
             }
+            self.idle();
+            return Answer::Problem(GONE);
         }
         Answer::Closed
     }
+    fn select(&mut self, way: Way, book: &Book) -> Answer {
+        self.idle();
+        self.open = way
+            .cards
+            .into_iter()
+            .map(|mut c| {
+                c.p = 1.;
+                vec![c]
+            })
+            .collect();
+        self.show(book)
+    }
+    pub(crate) fn has_more(&self) -> bool {
+        self.open.len() > 1
+    }
+    #[cfg(test)]
+    pub(super) fn pending_minutes(&self) -> Option<u32> {
+        self.open.first()?.first()?.minutes
+    }
     // One of the preview's choices was tapped.
     pub(crate) fn pick(&mut self, choice: usize, book: &Book) -> Answer {
+        if self.stale(book) {
+            self.idle();
+            return Answer::Problem(GONE);
+        }
+        if !self.alternatives.is_empty() {
+            if choice >= self.alternatives.len() {
+                return self.show(book);
+            }
+            let way = self.alternatives.remove(choice);
+            return self.select(way, book);
+        }
         if let Some(readings) = self.open.first_mut()
             && let Some(view) = book.preview(&readings[0], &readings[1..])
             && let Some(way) = view.choices.into_iter().nth(choice)
         {
             // Picking is being sure.
+            self.before = None;
             *readings = vec![Card { p: 1., ..way.card }];
         }
         self.show(book)
     }
     // Done with the card on screen without saving it.
     pub(crate) fn close(&mut self) {
+        self.before = None;
+        self.alternatives.clear();
         if !self.open.is_empty() {
             self.open.remove(0);
         }
@@ -185,6 +292,8 @@ impl Talk {
     // Nothing is on screen any more.
     #[allow(dead_code)] // Used by the Android core.
     pub(crate) fn idle(&mut self) {
+        self.before = None;
+        self.alternatives.clear();
         self.open.clear();
     }
     // The card on screen was saved.

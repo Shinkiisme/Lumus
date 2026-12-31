@@ -4,6 +4,9 @@ use crate::command::{Kind, Place};
 use edits::{Answer as Reply, Edit, Go, Preview};
 use iced::widget::{column, row};
 
+fn current_turn(sent: (u64, u64), active: (u64, u64)) -> bool {
+    sent == active
+}
 const DROPPED: &str = "Thôi, mình không đổi gì.";
 const AGAIN: &str = "Bạn nói lại giúp mình nhé, thêm tên môn hoặc ngày là mình hiểu hơn.";
 
@@ -23,6 +26,9 @@ pub(super) struct CardTurn {
 }
 
 impl App {
+    pub(in crate::ui) fn command_baseline(&self) -> Option<edits::Baseline> {
+        self.insight.talk.before.clone()
+    }
     fn open_turn(&mut self) -> Option<&mut CardTurn> {
         (self.insight.chat.iter_mut())
             .filter_map(|t| t.card.as_mut())
@@ -66,20 +72,61 @@ impl App {
         }
         let book = self.book();
         let open = self.on_screen();
-        let mut talk = std::mem::take(&mut self.insight.talk);
-        let reply = talk.say(&text, &book, open.as_deref());
-        self.insight.talk = talk;
-        if reply == Reply::Question {
-            return None;
+        let mut talk = st.talk.clone();
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let st = &mut self.insight;
+        st.invalidate();
+        st.command_turn = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let turn = (st.command_turn, st.request);
+        st.sending = Some(text.clone());
+        st.question.clear();
+        let job = move || {
+            let answer = talk.say(&text, &book, open.as_deref());
+            Ok((talk, answer))
+        };
+        let done = move |result| msg(Action::CommandReady(turn, Box::new(result)));
+        // Unit-test drivers dispatch messages synchronously without an iced executor.
+        #[cfg(test)]
+        {
+            Some(self.update(done(job())))
         }
-        self.insight.invalidate();
-        self.insight.question.clear();
+        #[cfg(not(test))]
+        {
+            Some(worker(job, done))
+        }
+    }
+    pub(super) fn command_ready(
+        &mut self,
+        turn: (u64, u64),
+        result: Result<(edits::Talk, Reply)>,
+    ) -> Task<Msg> {
+        let st = &mut self.insight;
+        if !current_turn(turn, (st.command_turn, st.request)) {
+            return Task::none();
+        }
+        let Some(text) = st.sending.take() else {
+            return Task::none();
+        };
+        st.command_turn = 0;
+        let reply = match result {
+            Ok((talk, reply)) => {
+                st.talk = talk;
+                reply
+            }
+            Err(_) => {
+                st.talk.idle();
+                Reply::Problem("Chưa đọc được câu lệnh. Lịch của bạn vẫn giữ nguyên.")
+            }
+        };
+        if reply == Reply::Question {
+            let draft = std::mem::replace(&mut st.question, text);
+            let task = self.insight(Action::AnswerOnly);
+            self.insight.question = draft;
+            return task;
+        }
+        st.invalidate();
         let task = self.heard(reply, Some(text));
-        Some(Task::batch([
-            task,
-            widget::operation::focus("ask-lumus"),
-            chat_end(),
-        ]))
+        Task::batch([task, widget::operation::focus("ask-lumus"), chat_end()])
     }
     // The thing the student is looking at, for "buổi này" and "bài này".
     fn on_screen(&self) -> Option<String> {
@@ -112,6 +159,7 @@ impl App {
         match reply {
             // Nothing left of the request.
             Reply::Question => {}
+            Reply::Problem(msg) => self.put_card(said, State::Line(msg.into())),
             Reply::Look(view) => {
                 if self.card_view_open().is_some() {
                     self.animate(Change::Card);
@@ -139,7 +187,7 @@ impl App {
         if saved {
             self.insight.talk.agreed();
         } else {
-            self.insight.talk.close();
+            self.insight.talk.idle();
         }
         let book = self.book();
         let next = self.insight.talk.show(&book);
@@ -170,7 +218,7 @@ impl App {
             self.put_card(said, State::Line(DROPPED.into()));
             return self.next_card(false);
         }
-        match self.apply_tracked(&view.edits) {
+        match self.apply_tracked(&view.edits, true) {
             Ok(serial) => {
                 self.put_card(said, State::Done(view.done, serial));
                 self.next_card(true)
@@ -183,6 +231,9 @@ impl App {
     }
     // Thôi.
     pub(in crate::ui) fn drop_card(&mut self) -> Task<Msg> {
+        if self.insight.command_turn != 0 {
+            self.insight.invalidate();
+        }
         let Some(view) = self.card_view_open() else {
             return Task::none();
         };
@@ -198,7 +249,7 @@ impl App {
         // clash to look at first.
         let clear = matches!(&reply, Reply::Look(v) if !v.edits.is_empty() && v.warning.is_empty());
         let task = self.heard(reply, None);
-        if unsure && clear {
+        if unsure && clear && !self.insight.talk.has_more() {
             return Task::batch([task, self.agree(None)]);
         }
         Task::batch([task, chat_end()])
@@ -708,7 +759,7 @@ mod tests {
         let mut app = asking();
         let (key, real) = (app.items[0].completion_key(), app.items[0].due);
         let due = Some(real + chrono::Duration::days(1));
-        let _ = app.apply_tracked(&[Edit::Due { key, due }]);
+        let _ = app.apply_tracked(&[Edit::Due { key, due }], false);
         let (fact, answer) = (app.chat_data("open", "", None).into_iter())
             .find(|(_, a)| a.title.contains("mốc của bạn"))
             .unwrap();
@@ -731,4 +782,11 @@ mod tests {
             assert!(app.insight.sending.is_some(), "{question}");
         }
     }
+}
+
+#[test]
+fn current_turn_requires_session_and_request() {
+    assert!(!current_turn((1, 3), (2, 3)));
+    assert!(!current_turn((1, 3), (1, 4)));
+    assert!(current_turn((1, 3), (1, 3)));
 }

@@ -58,7 +58,9 @@ fn weights(blob: &[u8], index: &str) -> ReadResult<HashMap<String, Vec<f32>>> {
                 .ok_or(ReadError::Invalid)?;
             let v: Vec<f32> = match kind.as_str() {
                 "float32" if n.is_multiple_of(4) => data
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]]))
                     .collect(),
                 "int8" => data.iter().map(|&x| x as i8 as f32).collect(),

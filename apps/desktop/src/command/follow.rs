@@ -113,9 +113,14 @@ fn kept(words: &[String], f: &[String], stops: &[usize]) -> std::ops::Range<usiz
 
 // A sentence that stands on its own, though a card is open: "mở lịch thi", "dời Lý qua thứ hai".
 fn fresh(text: &str, words: &[String], f: &str, card: &Card, world: &World) -> Option<Reply> {
-    let reply = understand(text, world);
-    let Reply::Cards(requests) = &reply else {
+    if !refuse::acts(words) {
         return None;
+    }
+    let reply = understand(text, world);
+    let requests = match &reply {
+        Reply::Cards(r) => r,
+        Reply::Ways(_) | Reply::Problem(_) => return Some(reply),
+        _ => return None,
     };
     let again =
         re!(r"^(?:a|y|khong|nham|la|u|ok|oke|uh|thoi|phai|them (?:gio|ngay|luc)) ").is_match(f);
@@ -151,7 +156,9 @@ fn fresh(text: &str, words: &[String], f: &str, card: &Card, world: &World) -> O
         }
     } else {
         let back = re!(r"\b(?:hoan tac|undo|nhu cu|tra lai|quay lai|lay lai)\b").is_match(f);
-        new.blank.is_none() && sure >= 0.5 && (new.act != Act::Undo || back)
+        (new.blank.is_none() || matches!(new.act, Act::CancelLesson | Act::AddTask))
+            && sure >= 0.5
+            && (new.act != Act::Undo || back)
     };
     whole.then_some(reply)
 }

@@ -77,7 +77,7 @@ impl Reader {
             norm += x[x.len() - 384..].iter().map(|v| v * v).sum::<f32>().sqrt();
         }
         let factor = norm / (ids.len() as f32 * 20.);
-        for (row, k) in x.chunks_exact_mut(384).zip(codes) {
+        for (row, k) in x.as_chunks_mut::<384>().0.iter_mut().zip(codes) {
             for (a, b) in row.iter_mut().zip(&w["mark.weight"][384 * k..]) {
                 *a += b * factor
             }

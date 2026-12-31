@@ -13,6 +13,14 @@ import uniffi.lumus_core.LessonDay
 import uniffi.lumus_core.LessonInfo
 
 class EditTest {
+    @Test fun resetInvalidatesAnOutstandingCommand() {
+        val chat = LumusChat()
+        val generation = chat.generation
+        chat.busy = true
+        chat.reset()
+        assertTrue(chat.generation != generation && !chat.busy)
+    }
+
     private fun deadline(id: Int, due: Long, status: DeadlineStatus = DeadlineStatus.OPEN, real: Long? = null) =
         Deadline("fit", id.toULong(), false, false, "Lab $id", "Môn", due, status, "", "", emptyList(), real = real)
 

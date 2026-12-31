@@ -1,0 +1,253 @@
+{
+  "khdl t5 tuần sau nghỉ nha xoá ca đó đi": [],
+  "muon chot lab giao thoa luc 9h toi chu nhat, dat han ca nhan gium": [
+    {
+      "new_date": "2027-01-10",
+      "new_time": "21:00",
+      "targets": [
+        "D:1"
+      ],
+      "tool": "set_due"
+    }
+  ],
+  "lôi đề thi cũ hệ qtcSDL ra cho tui coi với": [
+    {
+      "targets": [],
+      "tool": "get_files",
+      "value": "Hệ quản trị cơ sở dữ liệu"
+    }
+  ],
+  "kiem bai dang tuyen cong tac vien ben muc tin tuc di": [
+    {
+      "targets": [],
+      "title": "dang tuyen cong tac vien",
+      "tool": "find_news"
+    }
+  ],
+  "Mình cần file bảng phân phối chuẩn, tìm trong Thống kê toán học giúp nhé.": [
+    {
+      "targets": [],
+      "title": "file bảng phân phối chuẩn",
+      "tool": "get_files",
+      "value": "Thống kê toán học"
+    }
+  ],
+  "tu 12/1 tro di cap nhat phong hoc he quan tri csdl thanh I61": [
+    {
+      "new_room": "I61",
+      "scope": "once",
+      "targets": [
+        "L:hqt:2027-01-12",
+        "L:hqt:2027-01-19"
+      ],
+      "tool": "move_lesson"
+    }
+  ],
+  "buoi nay cho qua ngay 15 thang 1 hen": [],
+  "lab 4 cho t cái dl riêng 6h chiều t7 nha": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "set_due"
+    }
+  ],
+  "Ủa vậy là thi hệ quản trị cơ sở dữ liệu buổi chiều rồi, đổi giùm mình qua một giờ chiều đi.": [
+    {
+      "missing": "target",
+      "scope": "once",
+      "targets": [],
+      "tool": "change_exam"
+    }
+  ],
+  "Đánh dấu mua vé xe xong cho mình, à khoan, mình mới giữ chỗ thôi, để lại chưa xong đi.": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "mark_done",
+      "value": "undone"
+    }
+  ],
+  "Ghi lịch tập đàn tối nay lúc 19h45, xin lỗi, tối mai mới đúng.": [
+    {
+      "new_date": "2026-12-31",
+      "new_time": "19:45",
+      "targets": [],
+      "title": "tập đàn",
+      "tool": "add_task"
+    },
+    {
+      "new_date": "2027-01-01",
+      "new_time": "19:45",
+      "targets": [],
+      "title": "tập đàn",
+      "tool": "add_task"
+    }
+  ],
+  "tick done lab 3, ê lộn lab 4 mới xong": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "mark_done",
+      "value": "done"
+    }
+  ],
+  "bỏ tick bài lọc nhiễu r vô trang nộp bài đó giùm, t sửa lại tí": [],
+  "Cho thông báo nghỉ từ 23h30 tới 6h sáng và bật giao diện tối luôn nhé.": [
+    {
+      "new_time": "23:30",
+      "targets": [],
+      "tool": "quiet_hours",
+      "value": "06:00"
+    }
+  ],
+  "undo cái vừa sửa xong bật lịch lên t check lại": [
+    {
+      "targets": [],
+      "tool": "undo"
+    }
+  ],
+  "vao danh sach mon hoc roi mo giao trinh xu ly anh so": [
+    {
+      "targets": [],
+      "title": "giao trinh",
+      "tool": "get_files",
+      "value": "Xử lý ảnh số"
+    }
+  ],
+  "Trưa nay đúng mười hai giờ thêm cho mình việc ghé phòng đào tạo, à với cho mình vào phần cài đặt luôn đi.": [
+    {
+      "new_date": "2026-12-31",
+      "new_time": "12:00",
+      "targets": [],
+      "title": "ghé phòng đào tạo",
+      "tool": "add_task"
+    }
+  ],
+  "nhắc trước 30p là tính từ giờ bắt đầu hay giờ kết thúc ca học v": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "remind_before"
+    }
+  ],
+  "thầy hoá nhắn t3 tuần sau học online": [],
+  "từ giờ xstk vô lúc 8 rưỡi sáng": [
+    {
+      "new_time": "08:30",
+      "scope": "once",
+      "targets": [
+        "L:xstk:2027-01-06",
+        "L:xstk:2027-01-13",
+        "L:xstk:2027-01-20"
+      ],
+      "tool": "move_lesson"
+    }
+  ],
+  "à ờ cái môn xác suất á, thứ tư này chuyển lên tám giờ sáng giùm mình": [
+    {
+      "new_time": "08:00",
+      "scope": "once",
+      "targets": [
+        "L:xstk:2027-01-06"
+      ],
+      "tool": "move_lesson"
+    }
+  ],
+  "mấy tuần tới hoá đại cương học ở F205 luôn": [
+    {
+      "new_room": "F205",
+      "scope": "once",
+      "targets": [
+        "L:hoa:2027-01-05",
+        "L:hoa:2027-01-12",
+        "L:hoa:2027-01-19"
+      ],
+      "tool": "move_lesson"
+    }
+  ],
+  "chiều nay được nghỉ rồi yeah": [],
+  "buổi này nghỉ": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "cancel_lesson"
+    }
+  ],
+  "xong lab 6 rồi nè": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "mark_done",
+      "value": "done"
+    }
+  ],
+  "mình muốn xong đồ án thư viện trước chủ nhật tuần sau": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "set_due"
+    }
+  ],
+  "cho cái này xong trước tối chủ nhật đi": [
+    {
+      "new_date": "2027-01-10",
+      "targets": [
+        "D:6"
+      ],
+      "tool": "set_due"
+    }
+  ],
+  "nhắc mình mua pin thứ hai": [
+    {
+      "missing": "target",
+      "targets": [],
+      "tool": "remind_before"
+    }
+  ],
+  "8h tối nay gọi cho má": [
+    {
+      "new_date": "2026-12-31",
+      "new_time": "20:00",
+      "targets": [],
+      "title": "gọi cho má",
+      "tool": "add_task"
+    }
+  ],
+  "tạo việc in slide oop trước 7h sáng thứ tư": [
+    {
+      "new_date": "2027-01-06",
+      "new_time": "07:00",
+      "targets": [],
+      "title": "in slide",
+      "tool": "add_task"
+    }
+  ],
+  "thêm việc ôn chương tích phân": [
+    {
+      "missing": "date",
+      "targets": [],
+      "title": "ôn chương tích phân",
+      "tool": "add_task"
+    }
+  ],
+  "gt2 có dời qua 3h không": [
+    {
+      "new_time": "15:00",
+      "scope": "once",
+      "targets": [
+        "L:gt2:2026-12-31"
+      ],
+      "tool": "move_lesson"
+    }
+  ],
+  "thứ bảy off hết hả": [
+    {
+      "targets": [
+        "L:ktct:2027-01-02",
+        "L:td2:2027-01-02"
+      ],
+      "tool": "cancel_lesson",
+      "value": "all"
+    }
+  ]
+}

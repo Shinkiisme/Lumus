@@ -15,6 +15,31 @@ pub(super) use lesson_edits::LessonEdit;
 const DAYS: usize = 35;
 const GONE: &str = "Mục này vừa thay đổi. Hãy mở lại rồi thử lần nữa.";
 
+// What was actually displayed. Revalidate after taking the write lock.
+#[derive(Clone)]
+pub(crate) struct Baseline {
+    rows: Vec<(String, Option<Form>, bool)>,
+    prefs: Option<Preferences>,
+}
+
+impl Baseline {
+    fn capture(book: &Book, ids: &[String]) -> Self {
+        Self {
+            rows: ids
+                .iter()
+                .map(|id| (id.clone(), book.form(id), book.completed.contains(id)))
+                .collect(),
+            prefs: ids.is_empty().then(|| book.prefs.clone()),
+        }
+    }
+    pub(crate) fn matches(&self, book: &Book) -> bool {
+        self.prefs.as_ref().is_none_or(|p| p == &book.prefs)
+            && self.rows.iter().all(|(id, old, done)| {
+                old.is_some() && book.form(id) == *old && book.completed.contains(id) == *done
+            })
+    }
+}
+
 pub(crate) struct Book {
     now: NaiveDateTime,
     classes: Vec<portal::Class>,
@@ -144,6 +169,12 @@ impl Book {
         })
     }
 
+    pub(crate) fn apply_checked(&mut self, before: &Baseline, edits: &[Edit]) -> Result<Undo> {
+        if !before.matches(self) {
+            return Err(GONE);
+        }
+        self.apply(edits)
+    }
     // Applies edits together: all of them, or none.
     pub(crate) fn apply(&mut self, edits: &[Edit]) -> Result<Undo> {
         let old = self.clone();

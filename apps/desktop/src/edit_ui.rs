@@ -187,8 +187,16 @@ impl Sheet {
 
 impl App {
     // Everything that changes the calendar goes through here, so the last one can be undone.
-    pub(super) fn apply_tracked(&mut self, edits: &[Edit]) -> Result<u32> {
-        let undo = self.apply_edits(edits)?;
+    pub(super) fn apply_tracked(&mut self, edits: &[Edit], command: bool) -> Result<u32> {
+        let old = if command {
+            Some(
+                self.command_baseline()
+                    .ok_or("Mục này vừa thay đổi. Hãy mở lại rồi thử lần nữa.")?,
+            )
+        } else {
+            None
+        };
+        let undo = self.apply_edits(edits, old.as_ref())?;
         self.edits += 1;
         self.undo = Some((self.edits, undo));
         Ok(self.edits)
@@ -331,7 +339,7 @@ impl App {
             if edits.is_empty() {
                 return Ok((None, f.name));
             }
-            Ok((Some(self.apply_tracked(&edits)?), f.name))
+            Ok((Some(self.apply_tracked(&edits, card)?), f.name))
         });
         match result {
             Err(e) => {

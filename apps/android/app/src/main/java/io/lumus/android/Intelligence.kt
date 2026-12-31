@@ -568,6 +568,8 @@ internal class ChatTurn(val question: String, val note: String, val rows: List<A
 }
 
 internal class LumusChat {
+    var generation = 0L
+        private set
     val turns = mutableStateListOf<ChatTurn>()
     var sending by mutableStateOf<String?>(null)
         private set
@@ -635,6 +637,8 @@ internal class LumusChat {
     }
 
     fun reset() {
+        generation++
+        busy = false
         sending = null
         turns.clear()
     }

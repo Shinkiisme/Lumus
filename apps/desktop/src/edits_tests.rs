@@ -605,3 +605,42 @@ fn one_card_moves_reminds_and_adds() {
         .unwrap();
     assert_eq!(b.form(&new.id).unwrap().before, Some(30));
 }
+
+#[test]
+fn alternatives_keep_their_own_tail() {
+    use crate::command::Way;
+    let b = book();
+    let mut t = Talk::default();
+    let way = |minutes| {
+        let mut r = card(Act::RemindBefore, &id(&b, Kind::Deadline));
+        r.minutes = Some(minutes);
+        Way {
+            cards: vec![card(Act::MarkDone, &id(&b, Kind::Deadline)), r],
+            p: 0.5,
+        }
+    };
+    assert!(
+        matches!(t.hear(Reply::Ways(vec![way(30),way(60)]),&b),Answer::Look(v) if v.unsure()&&v.choices.len()==2)
+    );
+    let _ = t.pick(1, &b);
+    t.agreed();
+    assert_eq!(t.pending_minutes(), Some(60));
+}
+
+#[test]
+fn synced_change_invalidates_preview() {
+    let mut b = book();
+    let key = id(&b, Kind::Deadline);
+    let before = Baseline::capture(&b, std::slice::from_ref(&key));
+    assert!(before.matches(&b));
+    b.items[0].due = at("2027-01-11 12:00");
+    assert!(!before.matches(&b));
+    assert!(
+        b.apply_checked(&before, &[Edit::Done { key, done: true }])
+            .is_err()
+    );
+    assert_eq!(b.items[0].due, at("2027-01-11 12:00"));
+    assert!(b.completed.is_empty());
+    b.items.clear();
+    assert!(!before.matches(&b));
+}

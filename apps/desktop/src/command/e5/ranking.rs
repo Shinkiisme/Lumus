@@ -336,7 +336,11 @@ pub(super) fn read(text: &str, world: &World) -> ReadResult<Vec<Reading>> {
         ids.insert(p, candidates.len());
         candidates.push(Candidate {
             plan: p,
-            key: key(&effects),
+            key: if effects.is_empty() {
+                vec![p.clone()]
+            } else {
+                key(&effects)
+            },
             reading: Reading {
                 steps,
                 effects,
