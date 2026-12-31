@@ -53,7 +53,11 @@ mod api;
 mod sample;
 mod settings;
 mod ui;
+#[path = "../../../desktop/src/voice.rs"]
+mod voice;
+mod voice_api;
 pub use account::*;
 pub use api::*;
 pub use platform::Host;
 pub use sample::*;
+pub use voice_api::*;

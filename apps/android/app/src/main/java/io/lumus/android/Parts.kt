@@ -380,6 +380,7 @@ private fun LumusFieldBox(
     nested: Boolean,
     modifier: Modifier,
     field: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
@@ -420,20 +421,23 @@ private fun LumusFieldBox(
                 .heightIn(min = if (compact) 48.dp else 0.dp)
                 .clip(shape)
                 .background(fill)
-                .border(1.dp, borderColor, shape)
-                .padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 13.dp),
-            contentAlignment = if (compact) Alignment.CenterStart else Alignment.TopStart,
+                .border(1.dp, borderColor, shape),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            if (isEmpty && !placeholder.isNullOrEmpty()) {
-                Text(
-                    placeholder,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = placeholderColor,
-                    maxLines = if (singleLine) 1 else maxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = if (trailing == null) 14.dp else 48.dp)
+                .padding(vertical = if (compact) 12.dp else 13.dp)) {
+                if (isEmpty && !placeholder.isNullOrEmpty()) {
+                    Text(
+                        placeholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = placeholderColor,
+                        maxLines = if (singleLine) 1 else maxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                field()
             }
-            field()
+            trailing?.invoke()
         }
         if (!supportingText.isNullOrBlank()) {
             Text(
@@ -463,6 +467,7 @@ fun LumusTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val resolvedMin = if (singleLine) 1 else minLines
@@ -496,6 +501,7 @@ fun LumusTextField(
                 nested = nested,
                 modifier = Modifier.fillMaxWidth(),
                 field = field,
+                trailing = trailing,
             )
         },
     )
@@ -557,7 +563,8 @@ fun LumusTextField(
 }
 
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, autoFocus: Boolean = false) {
+fun SearchField(ui: UiState, value: String, onChange: (String) -> Unit, placeholder: String, autoFocus: Boolean) {
+    val voice = rememberVoice(ui, autoFocus) { onChange(it.trimEnd('.', '?', '!')) }
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
@@ -568,7 +575,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
     }
     BasicTextField(
         value = value,
-        onValueChange = onChange,
+        onValueChange = { voice?.cancel(); onChange(it) },
         modifier = Modifier.fillMaxWidth().focusRequester(requester),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
@@ -586,11 +593,14 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
                 Icon(icon("search"), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    if (value.isEmpty()) Text(placeholder, color = placeholderColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(if (voice?.listening == true) "Đang nghe…" else placeholder,
+                        color = placeholderColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }
-                if (value.isNotEmpty()) {
-                    IconButton(onClick = { onChange("") }) {
+                if (voice != null && (voice.listening || value.isEmpty())) {
+                    voice.button()
+                } else if (value.isNotEmpty()) {
+                    IconButton(onClick = { voice?.cancel(); onChange("") }) {
                         Icon(icon("close"), "Xoá tìm kiếm", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                     }
                 } else {

@@ -22,6 +22,8 @@ Use Be Vietnam Pro at 400, 500 and 600, with tabular numerals. The type scale in
 
 A press shows on the shape of what was pressed. A page row gets a round ground 12dp wider than its text (`rowGround`, or `rowBleed` inside the page margin), so text stays on the 22dp edge. Pills and chips keep their round shape. In the tab bar only the pill behind the icon responds.
 
+An empty search field and the Hỏi Lumus draft have a round microphone button. While dictating, show live text and a blue stop button that pulses gently unless reduced motion is on.
+
 ## Course blocks
 
 Keep the course colour across the calendar, a subject tile and a task heading. Ten paper and ink pairs live in the theme. The light sheet mixes white into the upper left and tapers the 62° hatch towards the text. The next class has a subtle shadow. A scheduled exam reverses the emphasis with a solid course colour. Rows for work use a circle on the left and the due time on the right.

@@ -40,6 +40,8 @@ Chọn khoa (khoa Công nghệ Thông tin chọn thêm chương trình học), r
 
 Ở năm mục chính, chạm biểu tượng **Hỏi Lumus** phía dưới bên phải. Nút ẩn khi bạn cuộn xuống và hiện lại khi cuộn lên. Nhắn tiếp ngay trong ô nhập hoặc chọn **Chat mới** để đổi chủ đề.
 
+Chạm micro trong ô tìm kiếm hoặc **Hỏi Lumus** để đọc thay vì gõ. Sau lần tải bộ nghe tiếng Việt (37 MB), Lumus chép lời ngay trên máy, lọc kết quả khi bạn nói và chờ bạn bấm **Gửi** trong cuộc trò chuyện.
+
 **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
 
 Chọn **Quét** ở đầu cuộc trò chuyện, chọn ảnh, chụp ảnh hoặc dán văn bản. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Bạn cũng có thể chia sẻ ảnh từ ứng dụng khác sang Lumus.

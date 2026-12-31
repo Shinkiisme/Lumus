@@ -72,7 +72,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Hỏi Lumus và Quét",
-        "Ở năm mục chính, chạm biểu tượng Hỏi Lumus phía dưới bên phải và thử hỏi “Mai học gì?”. Chạm Chat mới để đổi chủ đề. Lumus tra lịch và dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới rồi hỏi lại.\n\nChạm Quét để dán thông báo, chọn ảnh hoặc chụp ảnh. Kiểm tra môn học, ngày đăng và giờ trong kết quả. Chỉ lưu việc khi bạn đã đối chiếu với bài gốc.",
+        "Ở năm mục chính, chạm biểu tượng Hỏi Lumus phía dưới bên phải và thử hỏi “Mai học gì?”. Chạm micro để đọc câu hỏi, rồi kiểm tra chữ trước khi bấm Gửi. Sau khi tải bộ nghe tiếng Việt một lần, Lumus chép lời ngay trên máy. Chạm Chat mới để đổi chủ đề. Lumus tra lịch và dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới rồi hỏi lại.\n\nChạm Quét để dán thông báo, chọn ảnh hoặc chụp ảnh. Kiểm tra môn học, ngày đăng và giờ trong kết quả. Chỉ lưu việc khi bạn đã đối chiếu với bài gốc.",
         "Hỏi Lumus", { it.go(Screen.Assistant(ask = true)) },
     ),
 )
