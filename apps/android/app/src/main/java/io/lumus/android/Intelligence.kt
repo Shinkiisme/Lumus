@@ -657,7 +657,7 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
     fun send(text: String) {
         if (chat.send(text)) draft = ""
     }
-    val voice = rememberVoice(ui, ui.screen == screen, onDone = { send(voiceDraft(prefix, it)) }) { text ->
+    val voice = if (screen.captureListening) VoiceInput(true, {}, {}) else rememberVoice(ui, ui.screen == screen, onDone = { send(voiceDraft(prefix, it)) }) { text ->
         draft = voiceDraft(prefix, text)
     }
     fun type(text: String) {

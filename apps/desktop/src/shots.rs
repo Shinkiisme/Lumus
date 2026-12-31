@@ -10,6 +10,7 @@ pub(super) struct Run {
     ready: bool,
     pending: bool,
     settled: bool,
+    follow_up: bool,
     // Ticks to wait first, while the script resizes the window.
     warmup: u8,
 }
@@ -49,6 +50,7 @@ const SCENES: &[&str] = &[
     "detail",
     "detail-dark",
     "search",
+    "search-dark",
     "done",
     "news",
     "news-dark",
@@ -148,6 +150,7 @@ impl Run {
             ready: false,
             pending: false,
             settled: false,
+            follow_up: false,
             warmup: 5,
         })
     }
@@ -204,6 +207,16 @@ impl App {
                 return Task::none();
             }
             let run = self.shots.as_mut().unwrap();
+            // A reply may start another worker. Wait for it before following up.
+            if std::mem::take(&mut run.follow_up) {
+                use intelligence_ui::Action;
+                let action = match run.scenes[run.scene].trim_end_matches("-dark") {
+                    "command-done" => Action::Agree,
+                    "chat-follow" => Action::Prompt("Còn tuần trước?"),
+                    _ => unreachable!(),
+                };
+                return self.update(Msg::Insight(action));
+            }
             if self.enter.is_animating(self.frame)
                 || self.arriving.is_animating(self.frame)
                 || self.popup.is_animating(self.frame)
@@ -222,6 +235,10 @@ impl App {
         }
         run.ready = true;
         let name = run.scenes[run.scene];
+        run.follow_up = matches!(
+            name.trim_end_matches("-dark"),
+            "command-done" | "chat-follow"
+        );
         self.scene(name)
     }
 
@@ -437,11 +454,10 @@ impl App {
                 use intelligence_ui::{Action, Mode};
                 self.news = news::State::design_posts(day);
                 send(self, Msg::Insight(Action::Mode(Mode::Ask)));
-                let mut ask = self.update(Msg::Insight(Action::Prompt("Có tin học phí tuần này?")));
-                if name == "chat-follow" {
-                    ask = ask.chain(Task::done(Msg::Insight(Action::Prompt("Còn tuần trước?"))));
-                }
-                tasks.push(ask);
+                send(
+                    self,
+                    Msg::Insight(Action::Prompt("Có tin học phí tuần này?")),
+                );
             }
             "chat-report" => {
                 send(self, Msg::Section(TODAY));
@@ -667,6 +683,10 @@ impl App {
                 send(self, Msg::Section(ASSIGNMENTS));
                 let id = self.items[0].completion_key();
                 send(self, Msg::Edit(edit_ui::Action::Open(id)));
+                if name == "edit-deadline" {
+                    let mark = edit_ui::Action::Type(edit_ui::Field::Start, "20:00".into());
+                    send(self, Msg::Edit(mark));
+                }
                 if name == "edit-detail" {
                     let day = self.now.date() + chrono::Days::new(2);
                     send(self, Msg::Edit(edit_ui::Action::Day(day)));
@@ -679,18 +699,12 @@ impl App {
                 use intelligence_ui::{Action, Mode};
                 send(self, Msg::Insight(Action::Mode(Mode::Ask)));
                 if name != "ask-empty" {
-                    // The sample week always has a lesson to move.
-                    let example = self.examples().swap_remove(0).2;
                     let words = match name {
                         "command-ways" => UNSURE.into(),
                         "command-ask" => "dời buổi học sang thứ sáu".into(),
-                        "command-card" => format!("{example} 1 giờ chiều"),
-                        _ => example,
+                        _ => "dời Kỹ năng mềm sang thứ sáu 1 giờ chiều".into(),
                     };
                     send(self, Msg::Insight(Action::Send(words)));
-                    if name == "command-done" {
-                        send(self, Msg::Insight(Action::Agree));
-                    }
                 }
             }
             _ => {}
