@@ -18,7 +18,7 @@ mod accounts;
 mod adjust;
 #[path = "date_input.rs"]
 mod date_input;
-use date_input::date_input;
+use date_input::{DateField, date_input};
 #[path = "dom_view.rs"]
 mod dom_view;
 #[path = "due.rs"]
@@ -148,6 +148,8 @@ enum Overlay {
 }
 #[derive(Clone, Debug)]
 enum Msg {
+    DatePicker(Option<(DateField, NaiveDate)>),
+    Picked(Box<Msg>),
     Insight(intelligence_ui::Action),
     Edit(edit_ui::Action),
     // Ctrl+K.
@@ -375,6 +377,7 @@ struct App {
     feedback: feedback::State,
     ai: mcp_settings::Settings,
     picker: Option<Picker>,
+    date_picker: Option<(DateField, NaiveDate)>,
     // The welcome questions ask for a major after the faculty; skipping it also counts.
     major_asked: bool,
     uninstall: Option<Uninstall>,
@@ -1307,6 +1310,7 @@ impl App {
                 reminders::recent()
             },
             picker: None,
+            date_picker: None,
             major_asked: false,
             uninstall: None,
             page: Page::Agenda,
@@ -1643,6 +1647,9 @@ impl App {
         if self.guard_voice(&msg) {
             return Task::none();
         }
+        if self.track_picker(&msg) {
+            return Task::none();
+        }
         if let Msg::Report(key, action @ report::Action::Done(_)) = msg {
             return self.report_action(key, action);
         }
@@ -1962,6 +1969,21 @@ impl App {
                     self.sync_modal = None;
                 }
                 return self.feedback_action(action);
+            }
+            Msg::DatePicker(picker) => {
+                self.date_picker = picker;
+                if let Some((field, _)) = picker {
+                    let reveal = keys::reveal("date-grid");
+                    return if matches!(field, DateField::Google(_)) {
+                        Task::batch([keys::reveal("google-editor"), reveal])
+                    } else {
+                        reveal
+                    };
+                }
+            }
+            Msg::Picked(input) => {
+                self.date_picker = None;
+                return self.update(*input);
             }
             Msg::Tab(shift) => return keys::advance(shift),
             Msg::Edit(action) => return self.edit_action(action),
@@ -6807,14 +6829,18 @@ impl App {
                         member.clone(),
                     );
                     // A notice naming only a day: the date is filled in, the hour is the student's.
-                    let fields = if !card.due.is_empty() && !card.due.contains(':') {
+                    let (fields, pick, grid) = if !card.due.is_empty() && !card.due.contains(':') {
                         let (time, date) = self
                             .notice_due
                             .split_once(' ')
                             .unwrap_or(("", &self.notice_due));
                         let (time, date) = (time.to_owned(), date.to_owned());
                         let (kept_time, kept_date) = (time.clone(), date.clone());
-                        row![
+                        let (pick, grid) =
+                            self.date_picker(p, DateField::Notice, &date, exams::DATE, |day| {
+                                Msg::NoticeDue(format!("{time} {}", day.format("%d/%m/%Y")))
+                            });
+                        let fields = row![
                             date_input(
                                 text_input("hh:mm", &time).padding(8).size(14).width(72),
                                 &time,
@@ -6828,30 +6854,48 @@ impl App {
                                 move |d| Msg::NoticeDue(format!("{kept_time} {d}")),
                             ),
                         ]
-                        .spacing(8)
+                        .spacing(8);
+                        (fields, pick, grid)
                     } else {
-                        row![date_input(
+                        let (pick, grid) = self.date_picker(
+                            p,
+                            DateField::Notice,
+                            &self.notice_due,
+                            exams::TIME_DATE,
+                            |day| {
+                                Msg::NoticeDue(date_input::with_day(
+                                    &self.notice_due,
+                                    exams::TIME_DATE,
+                                    day,
+                                ))
+                            },
+                        );
+                        let fields = row![date_input(
                             text_input("hh:mm dd/mm/yyyy", &self.notice_due)
                                 .padding(8)
                                 .size(14),
                             &self.notice_due,
                             exams::TIME_DATE,
                             Msg::NoticeDue,
-                        )]
+                        )];
+                        (fields, pick, grid)
                     };
-                    content = content.push(
-                        row![
-                            fields,
-                            hatch::focusable(
-                                p,
-                                p.text_action(label(name, 14, p.blue), msg.clone()),
-                                msg,
-                                10.
-                            )
-                        ]
-                        .spacing(8)
-                        .align_y(Center),
-                    );
+                    content = content
+                        .push(
+                            row![
+                                fields,
+                                pick,
+                                hatch::focusable(
+                                    p,
+                                    p.text_action(label(name, 14, p.blue), msg.clone()),
+                                    msg,
+                                    10.
+                                )
+                            ]
+                            .spacing(8)
+                            .align_y(Center),
+                        )
+                        .extend(grid);
                 }
             }
             for (name, url) in &card.sources {

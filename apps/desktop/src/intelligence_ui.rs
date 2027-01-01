@@ -1663,6 +1663,10 @@ impl App {
                                 .style(p.nested_editor_style(false, false))
                                 .on_action(|e| msg(Action::Edit(e))),
                         );
+                    let (pick, grid) =
+                        self.date_picker(p, DateField::Scan, &st.date, exams::DATE, |day| {
+                            msg(Action::Date(day.format("%d/%m/%Y").to_string()))
+                        });
                     body = body
                         .push(
                             text_input("Mã hoặc tên môn (nếu có)", &st.course)
@@ -1688,6 +1692,7 @@ impl App {
                                     exams::DATE,
                                     |s| msg(Action::Date(s)),
                                 ),
+                                pick,
                                 p.btn(label("Phân tích", 14, p.paper), msg(Action::Scan), p.blue)
                                     .on_press_maybe(
                                         (!empty && st.pending.is_none())
@@ -1696,7 +1701,8 @@ impl App {
                             ]
                             .align_y(Center)
                             .spacing(8),
-                        );
+                        )
+                        .extend(grid);
                     if st.content.text().chars().nth(16000).is_some() {
                         body = body.push(label(
                             "Chỉ đọc một phần. Hãy chia nhỏ văn bản.",

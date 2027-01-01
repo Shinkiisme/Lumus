@@ -657,13 +657,14 @@ impl App {
     pub(super) fn personal_view<'a>(&self, p: Colors, form: &'a Editor) -> El<'a> {
         use Action::*;
         let e = &form.entry;
-        let field = |id: &'static str,
-                     name: &'static str,
-                     hint: &'static str,
-                     value: &'a str,
-                     invalid: bool,
-                     layout: Option<exams::Layout>,
-                     action: fn(String) -> Action| {
+        let mut grid = None;
+        let mut field = |id: &'static str,
+                         name: &'static str,
+                         hint: &'static str,
+                         value: &'a str,
+                         invalid: bool,
+                         layout: Option<exams::Layout>,
+                         action: fn(String) -> Action| {
             let input = text_input(hint, value)
                 .id(id)
                 .size(15)
@@ -674,6 +675,17 @@ impl App {
             column![
                 label(name, 14, p.ink).font(BOLD),
                 match layout {
+                    Some(exams::DATE) => {
+                        let (pick, calendar) =
+                            self.date_picker(p, DateField::Personal, value, exams::DATE, |day| {
+                                msg(Date(day.format("%d/%m/%Y").to_string()))
+                            });
+                        grid = calendar;
+                        row![date_input(input, value, exams::DATE, on_input), pick]
+                            .spacing(4)
+                            .align_y(Center)
+                            .into()
+                    }
                     Some(layout) => date_input(input, value, layout, on_input),
                     None => input.on_input(on_input).into(),
                 }
@@ -839,6 +851,7 @@ impl App {
                 ]
                 .spacing(14),
             );
+            fields = fields.extend(grid);
             if let [h] = n.hints.as_slice()
                 && !h.expired
             {
@@ -899,7 +912,7 @@ impl App {
                         Some(exams::DATE),
                         Date
                     ))
-                    .width(130),
+                    .width(164),
                     container(field(
                         "personal-time",
                         "Giờ",
@@ -912,11 +925,12 @@ impl App {
                     .width(80)
                 ]
                 .spacing(12),
+                grid,
                 note
             ]
             .spacing(14)
         };
-        let mut content = column![
+        let content = column![
             head,
             fields,
             form.original
@@ -964,6 +978,11 @@ impl App {
         } else {
             18
         });
+        // Keep the actions visible while the date grid and the other fields scroll.
+        let mut content = column![
+            container(vertical_scroll(p, content)).max_height((self.height - 128.).max(200.))
+        ]
+        .spacing(10);
         if form.confirm_discard {
             content = content.push(
                 container(
@@ -1008,20 +1027,14 @@ impl App {
                 .spacing(10),
             );
         }
-        container(
-            container(vertical_scroll(
-                p,
-                container(content).padding(padding::right(10)),
-            ))
-            .max_height((self.height - 64.).max(240.)),
-        )
-        .width(Fill)
-        .padding(if self.height < 540. { 18 } else { 24 })
-        .style(move |_| {
-            panel(p.paper.scale_alpha(p.ink.a), 16)
-                .border(border::rounded(16).color(p.line).width(1))
-        })
-        .into()
+        container(content.padding(padding::right(10)))
+            .width(Fill)
+            .padding(if self.height < 540. { 18 } else { 24 })
+            .style(move |_| {
+                panel(p.paper.scale_alpha(p.ink.a), 16)
+                    .border(border::rounded(16).color(p.line).width(1))
+            })
+            .into()
     }
 }
 

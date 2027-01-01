@@ -83,12 +83,23 @@ internal fun WarningLine(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+internal fun dayPicker(selected: LocalDate?, onPick: (LocalDate) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val theme = if (lumus.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
+        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+    return {
+        val day = selected ?: LocalDate.now()
+        DatePickerDialog(context, theme, { _, y, m, d ->
+            onPick(LocalDate.of(y, m + 1, d))
+        }, day.year, day.monthValue - 1, day.dayOfMonth).show()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun EditSheet(editing: Editing, model: LumusModel) {
     val start = editing.form
-    val context = LocalContext.current
-    val dark = lumus.dark
     val scope = rememberCoroutineScope()
     var form by remember(editing) { mutableStateOf(start) }
     var from by remember(editing) { mutableStateOf(start.start.digits()) }
@@ -117,14 +128,9 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
         }
     }
     fun backToSchool() = save { withContext(Dispatchers.IO) { editSchool(current) } }
-    fun pickDay() {
-        val day = runCatching { LocalDate.parse(form.day) }.getOrDefault(LocalDate.now())
-        val theme = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
-            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        DatePickerDialog(context, theme, { _, y, m, d ->
-            form = form.copy(day = LocalDate.of(y, m + 1, d).toString())
-            error = null
-        }, day.year, day.monthValue - 1, day.dayOfMonth).show()
+    val pickDay = dayPicker(runCatching { LocalDate.parse(form.day) }.getOrNull()) {
+        form = form.copy(day = it.toString())
+        error = null
     }
     ModalBottomSheet(
         onDismissRequest = model::closeEdit,
@@ -163,7 +169,7 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(lumus.soft)
                             .border(1.dp, lumus.line.copy(alpha = if (lumus.dark) .7f else .55f), RoundedCornerShape(14.dp))
-                            .clickable(enabled = !off, onClickLabel = "Chọn ngày", role = Role.Button, onClick = ::pickDay)
+                            .clickable(enabled = !off, onClickLabel = "Chọn ngày", role = Role.Button, onClick = pickDay)
                             .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

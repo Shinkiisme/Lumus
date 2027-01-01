@@ -60,7 +60,8 @@ impl App {
     pub fn google_editor(&self, p: Colors) -> Option<El<'_>> {
         let d = self.google_draft.as_ref()?;
         let invalid = d.error.is_some();
-        let input = |n: usize, title: &'static str, hint: &'static str| {
+        let mut grid = None;
+        let mut input = |n: usize, title: &'static str, hint: &'static str| {
             let input = text_input(hint, &d.fields[n])
                 .on_submit(Msg::Google(Action::Save))
                 .size(14)
@@ -70,9 +71,25 @@ impl App {
             column![
                 label(title, 12, p.muted).font(BOLD),
                 if matches!(n, 1 | 2) {
-                    date_input(input, &d.fields[n], exams::DATE_TIME, on_input)
+                    let (pick, calendar) = self.date_picker(
+                        p,
+                        DateField::Google(n),
+                        &d.fields[n],
+                        exams::DATE_TIME,
+                        |day| on_input(date_input::with_day(&d.fields[n], exams::DATE_TIME, day)),
+                    );
+                    if calendar.is_some() {
+                        grid = calendar;
+                    }
+                    row![
+                        date_input(input, &d.fields[n], exams::DATE_TIME, on_input),
+                        pick
+                    ]
+                    .spacing(4)
+                    .align_y(Center)
+                    .into()
                 } else {
-                    input.on_input(on_input).into()
+                    El::from(input.on_input(on_input))
                 }
             ]
             .spacing(4)
@@ -100,6 +117,7 @@ impl App {
         ]
         .spacing(10);
         if !d.deleting {
+            let location = input(3, "Địa điểm", "Không bắt buộc");
             c = c
                 .push(input(0, "Tên sự kiện", "Nhập tên sự kiện"))
                 .push(
@@ -109,12 +127,13 @@ impl App {
                     ]
                     .spacing(10),
                 )
+                .extend(grid)
                 .push(label(
                     "Định dạng dd/mm/yyyy hh:mm. Bỏ giờ nếu cả ngày (ngày kết thúc không tính).",
                     12,
                     p.muted,
                 ))
-                .push(input(3, "Địa điểm", "Không bắt buộc"));
+                .push(location);
         }
         if let Some(err) = d.error {
             c = c.push(label(err, 14, p.danger));
@@ -152,12 +171,16 @@ impl App {
             }
         }
         Some(
-            container(scroll_with_fade(
-                p.sky,
-                24.,
-                container(c.push(row![gap(), actions])).padding(padding::right(14)),
-            ))
-            .max_height((self.height - 180.).max(150.))
+            container(
+                column![
+                    container(scroll_with_fade(p.sky, 20., c))
+                        .max_height((self.height - 200.).max(160.)),
+                    row![gap(), actions]
+                ]
+                .spacing(10)
+                .padding(padding::right(14)),
+            )
+            .id("google-editor")
             .padding(16)
             .width(Fill)
             .style(move |_| p.surface(12))

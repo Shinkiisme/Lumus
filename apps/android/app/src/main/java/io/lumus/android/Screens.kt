@@ -673,7 +673,7 @@ private fun Reader(n: uniffi.lumus_core.NoticeInfo, ui: UiState, modifier: Modif
                                 date, { due = "$time " + dateText(it) }, 8, ::dateText,
                                 part(3f), label = "Ngày", placeholder = "dd/mm/yyyy",
                             )
-                        } else DigitField(due, { due = examMask(it) }, 12, ::examMask, Modifier.fillMaxWidth(), label = "Hạn mới", placeholder = "hh:mm dd/mm/yyyy")
+                        } else DigitField(due, { due = examMask(it) }, 12, ::examMask, Modifier.fillMaxWidth(), timeFirst = true, label = "Hạn mới", placeholder = "hh:mm dd/mm/yyyy")
                     }
                     LButton(choice.label.replace(" · ", ", "), { model.decideNotice(group, choice, due) }, Modifier.fillMaxWidth(), kind = if (i == 0) Kind.Primary else Kind.Tint)
                 }
