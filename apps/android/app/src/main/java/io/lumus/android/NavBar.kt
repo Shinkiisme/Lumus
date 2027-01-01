@@ -99,11 +99,11 @@ fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
         seat.animateTo(if (riding) 1f else 0f, calm(reduced, tween(160)))
     }
     var place by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
-    SideEffect {
-        stage?.dip(before, place?.takeUnless { low }?.let { (from, wide) ->
-            Offset(from.x + 6 + (wide - 12) / count * (selected.ordinal + .5f), from.y + Dip)
-        })
+    // Read here and not in the effect: a bar that only moved must compose again to say so.
+    val perch = place?.takeUnless { low }?.let { (from, wide) ->
+        Offset(from.x + 6 + (wide - 12) / count * (selected.ordinal + .5f), from.y + Dip)
     }
+    SideEffect { stage?.dip(before, perch) }
     DisposableEffect(stage) { onDispose { stage?.dip(before, null) } }
     val ink = threads
     CappedFontScale(1.15f) {
