@@ -756,6 +756,14 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         .font(&include_bytes!("../assets/LumusSans-SemiBold.ttf")[..])
         .default_font(FONT)
         .theme(|app: &App| if app.dark { Theme::Dark } else { Theme::Light })
+        // The library's own dark page is another grey, seen wherever a screen paints no ground.
+        .style(|app: &App, _| {
+            let p = if app.dark { DARK } else { LIGHT };
+            iced::theme::Style {
+                background_color: p.paper,
+                text_color: p.ink,
+            }
+        })
         .scale_factor(|app: &App| app.display_scale)
         .window(window::Settings {
             // Small enough to sit whole on a 1366x768 laptop, title bar and taskbar included.
@@ -6842,13 +6850,20 @@ impl App {
                             });
                         let fields = row![
                             date_input(
-                                text_input("hh:mm", &time).padding(8).size(14).width(72),
+                                text_input("hh:mm", &time)
+                                    .padding(8)
+                                    .size(14)
+                                    .width(72)
+                                    .style(p.input_style(false)),
                                 &time,
                                 exams::TIME,
                                 move |t| Msg::NoticeDue(format!("{t} {kept_date}")),
                             ),
                             date_input(
-                                text_input("dd/mm/yyyy", &date).padding(8).size(14),
+                                text_input("dd/mm/yyyy", &date)
+                                    .padding(8)
+                                    .size(14)
+                                    .style(p.input_style(false)),
                                 &date,
                                 exams::DATE,
                                 move |d| Msg::NoticeDue(format!("{kept_time} {d}")),
@@ -6873,7 +6888,8 @@ impl App {
                         let fields = row![date_input(
                             text_input("hh:mm dd/mm/yyyy", &self.notice_due)
                                 .padding(8)
-                                .size(14),
+                                .size(14)
+                                .style(p.input_style(false)),
                             &self.notice_due,
                             exams::TIME_DATE,
                             Msg::NoticeDue,

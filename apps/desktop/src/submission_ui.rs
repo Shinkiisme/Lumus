@@ -1503,7 +1503,7 @@ impl Flow {
                             }
                             card = card.push(
                                 container(scroll_with_fade(
-                                    p.sky,
+                                    p.paper,
                                     24.,
                                     container(list).width(Fill).padding(padding::right(10)),
                                 ))

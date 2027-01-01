@@ -173,7 +173,7 @@ impl App {
         Some(
             container(
                 column![
-                    container(scroll_with_fade(p.sky, 20., c))
+                    container(scroll_with_fade(p.paper, 20., c))
                         .max_height((self.height - 200.).max(160.)),
                     row![gap(), actions]
                 ]

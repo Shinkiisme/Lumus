@@ -138,11 +138,16 @@ impl Run {
     pub(super) fn from_env(preview: bool) -> Option<Self> {
         let dir = std::env::var_os("LUMUS_SHOTS")?;
         let selected = std::env::var("LUMUS_SHOT_SCENES").unwrap_or_default();
-        let scenes: Vec<_> = SCENES
-            .iter()
-            .copied()
-            .filter(|name| selected.is_empty() || selected.split(',').any(|s| s == *name))
-            .collect();
+        // Any scene can also be asked for in the dark, listed above or not.
+        let scenes: Vec<&'static str> = if selected.is_empty() {
+            SCENES.to_vec()
+        } else {
+            selected
+                .split(',')
+                .filter(|s| SCENES.contains(&s.trim_end_matches("-dark")))
+                .map(|s| &*s.to_owned().leak())
+                .collect()
+        };
         (preview && !scenes.is_empty()).then(|| Self {
             scenes,
             dir: dir.into(),
