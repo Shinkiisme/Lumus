@@ -1,7 +1,7 @@
 // A request in words, from the first sentence until it is agreed to or dropped. Both apps ask it
 // what to show next; only `Book::apply` changes anything.
 use super::*;
-use crate::command::{Place, Reply, Way, World};
+use crate::command::{Place, Reply, Way, Which, World};
 
 #[derive(Default, Clone)]
 pub(crate) struct Talk {
@@ -151,6 +151,9 @@ impl Talk {
             self.idle();
             return Answer::Closed;
         }
+        if let Some(answer) = self.ending(text, book, open) {
+            return answer;
+        }
         let card = self.open.first().map(|readings| &readings[0]);
         let last = self.last.take().and_then(|card| book.saved(card));
         // "Nhắc trước 2 tiếng" right after saving is about what was saved.
@@ -176,6 +179,89 @@ impl Talk {
             }
         }
         self.hear(reply, book)
+    }
+    // Ending whole courses, or opening them again.
+    fn ending(&mut self, text: &str, book: &Book, open: Option<&str>) -> Option<Answer> {
+        if !crate::command::about_ending(text) {
+            return None;
+        }
+        // Without the full list the names of the timetable still tell what is asked for.
+        let list = match &book.taken {
+            Ok(list) => list.clone(),
+            Err(_) => vec![],
+        };
+        let names: Vec<String> = match &book.taken {
+            Ok(list) => list.iter().map(|t| t.name.clone()).collect(),
+            Err(_) => book.classes.iter().map(|c| c.name.clone()).collect(),
+        };
+        let asked = book.world(None, |world| {
+            let world = World {
+                things: &[],
+                courses: &names,
+                ..*world
+            };
+            crate::command::ending(text, &world)
+        })?;
+        let can = |t: &&subjects::Taken| book.ended.all(&t.keys) != asked.end;
+        let named = |list: &[String], t: &subjects::Taken| list.contains(&t.name);
+        let here = || {
+            let form = open.and_then(|id| book.form(id)).map(|f| match f.kind {
+                Kind::Lesson | Kind::Exam => f.name,
+                Kind::Deadline | Kind::Task => f.about,
+            });
+            let name = form.or_else(|| book.here.clone())?;
+            // Courses may add the class: "Quang học - CNTN2024".
+            let bare = |n: &str| {
+                let name = crate::agenda::normalize(n);
+                name.split(" - ").next().unwrap_or_default().to_owned()
+            };
+            list.iter().find(|t| bare(&t.name) == bare(&name))
+        };
+        let (chosen, rivals): (Vec<_>, _) = match &asked.which {
+            Which::AllBut(but) => (list.iter().filter(|t| !named(but, t)).collect(), false),
+            Which::Named(names) => (list.iter().filter(|t| named(names, t)).collect(), false),
+            Which::OneOf(names) => (list.iter().filter(|t| named(names, t)).collect(), true),
+            Which::Here => (here().into_iter().collect(), false),
+            Which::Unsaid => (vec![], false),
+        };
+        let left: Vec<_> = chosen.iter().copied().filter(can).collect();
+        if asked.only_ended && left.is_empty() {
+            return None;
+        }
+        self.idle();
+        if let Err(why) = book.taken {
+            return Some(Answer::Problem(why));
+        }
+        let problem = if list.is_empty() {
+            "Mình chưa thấy môn nào của kỳ này. Bạn mở Môn học xem đã có danh sách chưa nhé."
+        } else if chosen.is_empty() || rivals && left.len() > 3 {
+            "Bạn nói rõ tên môn nhé, ví dụ “kết thúc môn Giải tích”, hoặc “kết thúc tất cả các môn”."
+        } else if left.is_empty() && asked.end {
+            "Môn này đã được đánh dấu kết thúc rồi."
+        } else if left.is_empty() {
+            "Môn này chưa được đánh dấu kết thúc."
+        } else {
+            ""
+        };
+        if !problem.is_empty() {
+            return Some(Answer::Problem(problem));
+        }
+        let card = |list: &[&subjects::Taken], p: f32| Card {
+            targets: list.iter().filter_map(|t| form::course_target(t)).collect(),
+            p,
+            ..Card::new(if asked.end {
+                Act::EndCourse
+            } else {
+                Act::ReopenCourse
+            })
+        };
+        let readings = if rivals {
+            let p = 1. / left.len() as f32;
+            left.iter().map(|t| card(&[t], p)).collect()
+        } else {
+            vec![card(&left, 1.)]
+        };
+        Some(self.hear(Reply::Cards(vec![readings]), book))
     }
     pub(super) fn hear(&mut self, reply: Reply, book: &Book) -> Answer {
         match reply {

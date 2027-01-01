@@ -53,7 +53,7 @@ Mở **Lịch** để xem theo tuần hoặc tháng. Chọn **Xem tất cả ca 
 
 Mở một buổi học, ca thi hoặc bài rồi chọn **Sửa** để đổi ngày, giờ, phòng, cho nghỉ một buổi hoặc đặt lời nhắc. Với bài trên Courses, bạn đặt mốc của riêng mình, hạn thật vẫn hiện bên cạnh. Chỗ đã sửa có chữ **Bạn đã sửa**. Việc sửa chỉ đổi lịch trên máy bạn, trường không biết.
 
-Hoặc mở **Hỏi Lumus** (**Ctrl+K** trên máy tính) rồi gõ hay nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Lumus đưa ra một thẻ để bạn chọn **Đồng ý**, **Sửa** hoặc **Thôi**. Muốn chỉnh thì nhắn tiếp “à 3 giờ cơ”. Lưu rồi vẫn **Hoàn tác** được. Phần này chạy ngay trên máy, không cần mạng.
+Hoặc mở **Hỏi Lumus** (**Ctrl+K** trên máy tính) rồi gõ hay nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Lumus đưa ra một thẻ để bạn chọn **Đồng ý**, **Sửa** hoặc **Thôi**. Muốn chỉnh thì nhắn tiếp “à 3 giờ cơ”. Cuối kỳ thì nhắn “kết thúc tất cả các môn” để gỡ các buổi học còn lại khỏi lịch. Lưu rồi vẫn **Hoàn tác** được. Phần này chạy ngay trên máy, không cần mạng.
 
 | Nhờ bằng một câu | Tự sửa bằng tay |
 | --- | --- |

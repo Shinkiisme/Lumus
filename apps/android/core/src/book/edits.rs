@@ -332,7 +332,10 @@ pub fn command_say(text: String, open: String) -> Outcome<CommandAnswer> {
     let guard = session();
     let epoch = crate::account::epoch();
     let turn = TURN.fetch_add(1, SeqCst).wrapping_add(1);
-    let book = Book::read(now())?;
+    let mut book = Book::read(now())?;
+    if crate::command::about_ending(&text) {
+        book.load_courses();
+    }
     let mut pending = hold(&TALK).clone().unwrap_or_default();
     drop(guard);
     let heard = pending.say(&text, &book, Some(open.as_str()).filter(|o| !o.is_empty()));

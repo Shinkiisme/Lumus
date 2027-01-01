@@ -66,6 +66,19 @@ fn book() -> Book {
         tasks: vec![Entry::new("Mua sách", "", at("2027-01-09 12:00"))],
         items: vec![item],
         prefs: Preferences::default(),
+        taken: Ok([
+            ("Quang học", "PHY"),
+            ("Giải tích", "MTH"),
+            ("Giải tích 2", "MTH2"),
+            ("Cơ sở trí tuệ nhân tạo", "CSC14003"),
+            ("Lịch sử cách mạng", "HIS"),
+        ]
+        .map(|(name, code)| subjects::Taken {
+            name: name.into(),
+            keys: vec![("26-27/1".into(), code.into())],
+        })
+        .into()),
+        here: None,
     }
 }
 fn id(book: &Book, kind: Kind) -> String {
@@ -898,7 +911,7 @@ fn questions_about_the_app_get_an_answer() {
         ("nghỉ quá mấy buổi thì bị cấm thi", "điểm danh"),
         ("ai dạy môn này", "giảng viên"),
         ("dữ liệu lưu ở đâu", "trên máy của bạn"),
-        ("đánh dấu tất cả các môn đã kết thúc", "Mở Môn học"),
+        ("làm sao đánh dấu môn đã kết thúc", "mở Môn học"),
         ("đổi qua đt mới thì lịch còn không", "đăng nhập lại"),
         ("bo danh dau xong kieu gi", "Đã xong"),
     ] {
@@ -928,10 +941,181 @@ fn a_question_with_nothing_to_choose_says_so() {
         talk.hear(Reply::Cards(vec![vec![c]]), &b),
         Answer::Problem("Bạn không còn bài hay việc nào chưa xong.")
     );
-    // Finishing a course is not ticking off a piece of work.
+}
+
+// The names of the courses on a card, or what was said instead.
+fn ended_by(text: &str, b: &Book) -> std::result::Result<(Act, Vec<String>), String> {
+    let mut talk = Talk::default();
+    match talk.say(text, b, None) {
+        Answer::Look(v) if v.unsure() => Err(v
+            .choices
+            .iter()
+            .map(|c| c.name.clone())
+            .collect::<Vec<_>>()
+            .join("|")),
+        Answer::Look(v) if matches!(v.edits.first(), Some(Edit::Course { .. })) => {
+            let end = matches!(v.edits[0], Edit::Course { ended: true, .. });
+            let names = match v.edits.len() {
+                1 => vec![v.about],
+                n => v.changes[..n].iter().map(|c| c.label.clone()).collect(),
+            };
+            Ok((
+                if end {
+                    Act::EndCourse
+                } else {
+                    Act::ReopenCourse
+                },
+                names,
+            ))
+        }
+        other => Err(format!("{other:?}")),
+    }
+}
+
+#[test]
+fn courses_end_when_asked_in_many_words() {
+    let b = book();
+    let all = [
+        "Quang học",
+        "Giải tích",
+        "Giải tích 2",
+        "Cơ sở trí tuệ nhân tạo",
+        "Lịch sử cách mạng",
+    ];
+    for (text, names) in [
+        ("đánh dấu tất cả các môn đã kết thúc", &all[..]),
+        ("kết thúc hết các môn giúp mình", &all),
+        ("danh dau het cac mon da ket thuc di", &all),
+        ("lumus ơi kết thúc toàn bộ môn học luôn nha", &all),
+        ("đánh dấu tất cả các môn đã kết thúc được không", &all),
+        (
+            "kết thúc tất cả các môn trừ giải tích",
+            &[
+                "Quang học",
+                "Giải tích 2",
+                "Cơ sở trí tuệ nhân tạo",
+                "Lịch sử cách mạng",
+            ],
+        ),
+        (
+            "đánh dấu hết các môn kết thúc, còn quang học thì chưa",
+            &all[1..],
+        ),
+        ("kết thúc môn quang học", &["Quang học"]),
+        ("đánh dấu môn quang học đã kết thúc", &["Quang học"]),
+        ("đánh dấu quang học kết thúc rồi nhé", &["Quang học"]),
+        ("cho môn giải tích 2 kết thúc đi", &["Giải tích 2"]),
+        (
+            "ket thuc mon quang hoc voi giai tich giup minh",
+            &["Quang học", "Giải tích"],
+        ),
+        (
+            "đánh dấu môn trí tuệ nhân tạo đã học xong",
+            &["Cơ sở trí tuệ nhân tạo"],
+        ),
+        ("kết thúc môn lịch sử cách mạng", &["Lịch sử cách mạng"]),
+    ] {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        assert_eq!(ended_by(text, &b), Ok((Act::EndCourse, names)), "{text}");
+    }
+    // A name of several courses is asked about.
+    let mut two = b.clone();
+    two.taken.as_mut().unwrap().remove(1);
+    let more = subjects::Taken {
+        name: "Giải tích 3".into(),
+        keys: vec![("26-27/1".into(), "MTH3".into())],
+    };
+    two.taken.as_mut().unwrap().push(more);
+    two.classes.clear();
     assert_eq!(
-        Talk::default().say("đánh dấu tất cả các môn đã kết thúc", &b, None),
-        Answer::Question
+        ended_by("kết thúc môn giải tích", &two),
+        Err("Giải tích 2|Giải tích 3".into())
+    );
+    // Asking, refusing, telling and other things that end.
+    for text in [
+        "làm sao để đánh dấu môn đã kết thúc",
+        "khi nào kết thúc môn quang học",
+        "môn nào đã kết thúc rồi",
+        "môn quang học kết thúc chưa",
+        "đừng đánh dấu môn quang học đã kết thúc",
+        "môn quang học kết thúc rồi",
+        "nhắc mình khi kết thúc môn quang học",
+        "đánh dấu buổi quang học hôm nay đã kết thúc",
+        "cho môn quang học kết thúc lúc 11 giờ",
+        "kết thúc các môn kỳ trước",
+        "mở lại môn quang học",
+    ] {
+        assert!(
+            ended_by(text, &b).is_err_and(|e| !e.contains("tên môn")),
+            "{text}"
+        );
+    }
+    // Nothing is guessed when the course is not clear.
+    for text in [
+        "đánh dấu môn đã kết thúc",
+        "kết thúc môn nấu ăn",
+        "kết thúc hết các môn trừ môn nấu ăn",
+    ] {
+        assert!(
+            ended_by(text, &b)
+                .unwrap_err()
+                .contains("Bạn nói rõ tên môn"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_ended_course_leaves_the_calendar_and_comes_back() {
+    let mut b = book();
+    let mut talk = Talk::default();
+    let Answer::Look(view) = talk.say("kết thúc môn quang học", &b, None) else {
+        panic!()
+    };
+    assert_eq!(view.changes[0].to, "8 buổi từ hôm nay");
+    let before = talk.before.clone().unwrap();
+    let undo = b.apply_checked(&before, &view.edits).unwrap();
+    assert!(b.things().iter().all(|t| t.kind != Kind::Lesson));
+    // Exams and deadlines stay.
+    assert!(b.things().iter().any(|t| t.kind == Kind::Exam));
+    assert!(b.things().iter().any(|t| t.kind == Kind::Deadline));
+    // The card on another screen is out of date now.
+    assert!(!before.matches(&b));
+    assert_eq!(
+        Talk::default().say("kết thúc môn quang học", &b, None),
+        Answer::Problem("Môn này đã được đánh dấu kết thúc rồi.")
+    );
+    for text in [
+        "mở lại môn quang học",
+        "bỏ đánh dấu kết thúc môn quang học",
+        "bỏ đánh dấu môn quang học đã kết thúc",
+    ] {
+        assert_eq!(
+            ended_by(text, &b),
+            Ok((Act::ReopenCourse, vec!["Quang học".into()])),
+            "{text}"
+        );
+    }
+    b.undo(&undo);
+    assert!(b.things().iter().any(|t| t.kind == Kind::Lesson));
+
+    // "Môn này" is the one on screen.
+    b.taken.as_mut().unwrap()[0].name = "Quang học - CNTN2024".into();
+    let lesson = id(&b, Kind::Lesson);
+    let Answer::Look(view) = Talk::default().say("đánh dấu môn này kết thúc", &b, Some(&lesson))
+    else {
+        panic!()
+    };
+    assert_eq!(view.about, "Quang học - CNTN2024");
+    let both = ended_by("kết thúc môn quang học và giải tích", &b)
+        .unwrap()
+        .1;
+    assert_eq!(both, ["Quang học - CNTN2024", "Giải tích"]);
+    // Without the list only some courses would be ended, so nothing is.
+    b.taken = Err(subjects::NO_LIST);
+    assert_eq!(
+        Talk::default().say("kết thúc tất cả các môn", &b, None),
+        Answer::Problem(subjects::NO_LIST)
     );
 }
 
@@ -965,6 +1149,16 @@ fn a_course_deadline_can_be_changed_in_the_real_window() {
         let read = Book::read(b.now).unwrap();
         assert!(read.things().iter().any(|t| t.id == key));
         assert_eq!(read.marks[&key].before, Some(120));
+        // Ending a course is saved, and undoing it too.
+        let keys = vec![("26-27/1".to_owned(), "PHY".to_owned())];
+        let end = Edit::Course {
+            keys: keys.clone(),
+            ended: true,
+        };
+        let undo = app.apply_edits(&[end], None).unwrap();
+        assert!(subjects::Ended::load().unwrap().all(&keys) && app.ended.all(&keys));
+        app.undo_edits(&undo).unwrap();
+        assert!(!subjects::Ended::load().unwrap().all(&keys) && !app.ended.all(&keys));
         fs::write(root.join("verified"), b"ok").unwrap();
         return;
     }

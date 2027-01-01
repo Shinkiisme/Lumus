@@ -69,6 +69,9 @@ pub(crate) enum Act {
     AddTask,
     RemindBefore,
     QuietHours,
+    // Whole courses; their lessons leave the calendar, or come back.
+    EndCourse,
+    ReopenCourse,
     OpenSubmit,
     GetFiles,
     FindNews,
@@ -141,6 +144,9 @@ pub(crate) use re;
 mod ask;
 #[path = "command/e5.rs"]
 mod e5;
+#[path = "command/ending.rs"]
+mod ending;
+pub(crate) use ending::{Which, about_ending, ending};
 #[path = "command/follow.rs"]
 mod follow;
 #[path = "command/matching.rs"]
@@ -205,7 +211,7 @@ impl Act {
 }
 
 impl Card {
-    fn new(act: Act) -> Self {
+    pub(crate) fn new(act: Act) -> Self {
         Self {
             act,
             targets: vec![],
@@ -302,6 +308,18 @@ pub(crate) struct Way {
     pub p: f64,
 }
 
+// "Dời giúp mình được không?" asks for it to be done.
+fn polite(original: &[String]) -> bool {
+    let said = flat(&original.join(" "));
+    re!(
+        r"\b(?:duoc|dc|dk) (?:khong|ko|k|kh|hong|hok|hem|hk|chu)(?: (?:v|vay|z|nhi|a|ta|ban|lumus|nha|nhe|oi|\?))*$"
+    )
+    .is_match(&said)
+        && (refuse::acts(original)
+            || re!(r"\b(?:giup|gium|dum|ho|nho|phien)\b|^(?:(?:ban|oi|lumus) )*(?:bo|de|xep|kiem|dua|cho)\b|\bxin xem\b")
+                .is_match(&said))
+}
+
 pub(crate) fn understand(text: &str, world: &World) -> Reply {
     let (words, stops) = read::tokens(text);
     if words.is_empty() {
@@ -335,16 +353,7 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
         _ => text,
     };
     let f = flat(request);
-    // "Dời giúp mình được không?" asks for it to be done.
-    let said = flat(&original.join(" "));
-    let polite = re!(
-        r"\b(?:duoc|dc|dk) (?:khong|ko|k|kh|hong|hok|hem|hk|chu)(?: (?:v|vay|z|nhi|a|ta|ban|lumus|nha|nhe|oi|\?))*$"
-    )
-    .is_match(&said)
-        && (refuse::acts(&original)
-            || re!(r"\b(?:giup|gium|dum|ho|nho|phien)\b|^(?:(?:ban|oi|lumus) )*(?:bo|de|xep|kiem|dua|cho)\b|\bxin xem\b")
-                .is_match(&said));
-    let asked = question(&f) && !polite;
+    let asked = question(&f) && !polite(&original);
     if outside(&original, &f) || asked {
         return Reply::Nothing;
     }

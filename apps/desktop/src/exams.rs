@@ -1583,6 +1583,14 @@ fn collect_enrolled(
                 .map(|e| e.code.to_ascii_uppercase()),
         )
         .collect();
+    // Lessons end before the exam does: an ended course stays while its exam is still to come.
+    let over = |term: Term, label: &str, code: &str| {
+        ended.hidden(label, code, now.date_naive())
+            && ![true, false].iter().any(|mid| {
+                let rows = schedule.get(&(term, code.to_owned(), *mid));
+                rows.is_some_and(|rows| rows.iter().any(|r| r.at >= now.naive_local()))
+            })
+    };
     let mut enrolled = BTreeMap::new();
     for c in courses {
         let (term, code, class) = if let Some((code, class, _)) =
@@ -1610,7 +1618,7 @@ fn collect_enrolled(
             continue;
         };
         let term_label = portal::names(term_to_year_hk(term)).0;
-        if ended.hidden(&term_label, &code, now.date_naive()) {
+        if over(term, &term_label, &code) {
             continue;
         }
         let name = reminders::html_text(c["fullname"].as_str().unwrap_or(&code));
@@ -1623,7 +1631,7 @@ fn collect_enrolled(
     for c in &portal.classes {
         let code = c.code.to_ascii_uppercase();
         if c.term != sem_label
-            || ended.hidden(&c.term, &code, now.date_naive())
+            || over(semester, &c.term, &code)
             || ![true, false]
                 .iter()
                 .any(|mid| schedule.contains_key(&(semester, code.clone(), *mid)))
@@ -2010,6 +2018,10 @@ impl State {
                 })
             })
             .collect()
+    }
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn expire(&mut self) {
+        self.refreshed = 0;
     }
     pub(super) fn due(&self) -> bool {
         !self.loading
@@ -3585,15 +3597,32 @@ mod tests {
             now_dt.date_naive().to_string()
         ]]))
         .unwrap();
-        let filtered_by_ended = collect_enrolled(
-            &[che_current, explicit_csc],
-            now_dt,
-            (2627, 1),
-            (Some((2526, 3)), false),
-            &schedule,
-            &ended_che,
-            &portal_with_che,
-        );
+        let with_ended = |schedule: &Schedule| {
+            collect_enrolled(
+                &[che_current.clone(), explicit_csc.clone()],
+                now_dt,
+                (2627, 1),
+                (Some((2526, 3)), false),
+                schedule,
+                &ended_che,
+                &portal_with_che,
+            )
+        };
+        // Ending a course keeps an exam that is still to come, and drops the course after it.
+        let coming = Exam {
+            at: now_dt.naive_local() + chrono::Duration::days(5),
+            class: "24HE1".into(),
+            teacher: String::new(),
+            place: String::new(),
+        };
+        schedule.insert(((2627, 1), "CHE00001".into(), false), vec![coming]);
+        assert!(with_ended(&schedule).contains_key(&((2627, 1), "CHE00001".into())));
+        for rows in schedule.values_mut() {
+            for r in rows {
+                r.at = now_dt.naive_local() - chrono::Duration::days(1);
+            }
+        }
+        let filtered_by_ended = with_ended(&schedule);
         assert!(!filtered_by_ended.contains_key(&((2627, 1), "CHE00001".into())));
         assert!(filtered_by_ended.contains_key(&((2627, 1), "CSC10006".into())));
     }

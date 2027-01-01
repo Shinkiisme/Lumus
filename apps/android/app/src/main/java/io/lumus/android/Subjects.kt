@@ -278,10 +278,10 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
                             for (s in row) {
                                 val key = subjectKey(s.name)
                                 val upcoming = term == current && !s.ended
-                                val at = if (upcoming) listOfNotNull(next[key], exams[key]).minOrNull() else null
+                                // An ended course has no lessons left, but its exam may still be to come.
+                                val at = if (term == current) listOfNotNull(next[key].takeIf { upcoming }, exams[key]).minOrNull() else null
                                 val detail = when {
-                                    s.ended -> "Đã kết thúc"
-                                    at == null -> subjectCardSubtitle(s)
+                                    at == null -> if (s.ended) "Đã kết thúc" else subjectCardSubtitle(s)
                                     else -> {
                                         val date = dayOf(at)
                                         val whenText = when {
@@ -300,7 +300,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
                                         Text(wide(shortCourseName(s.name), -.026f), style = lumusStyle(18.5f, 1.26f, -.026f, FontWeight.SemiBold),
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Column(Modifier.padding(top = 6.dp)) {
-                                            val tag = cardTag(upcoming && at != null && at == exams[key], work[key].takeIf { upcoming }, s.newItems)
+                                            val tag = cardTag(at != null && at == exams[key], work[key].takeIf { upcoming }, s.newItems)
                                             if (tag.isNotEmpty()) Text(tag, style = lumusStyle(14.5f, 1.42f, -.01f, FontWeight.SemiBold))
                                             Text(detail, style = lumusStyle(14.5f, 1.42f, -.01f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }

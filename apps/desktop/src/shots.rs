@@ -118,6 +118,10 @@ const SCENES: &[&str] = &[
     "command-ask",
     "command-ask-dark",
     "command-done",
+    "command-end",
+    "command-end-dark",
+    "command-end-one",
+    "command-end-done",
     "command-done-dark",
     "ask-empty",
     "ask-empty-dark",
@@ -219,7 +223,7 @@ impl App {
             if std::mem::take(&mut run.follow_up) {
                 use intelligence_ui::Action;
                 let action = match run.scenes[run.scene].trim_end_matches("-dark") {
-                    "command-done" => Action::Agree,
+                    "command-done" | "command-end-done" => Action::Agree,
                     "chat-follow" => Action::Prompt("Còn tuần trước?"),
                     _ => unreachable!(),
                 };
@@ -245,7 +249,7 @@ impl App {
         let name = run.scenes[run.scene];
         run.follow_up = matches!(
             name.trim_end_matches("-dark"),
-            "command-done" | "chat-follow"
+            "command-done" | "command-end-done" | "chat-follow"
         );
         self.scene(name)
     }
@@ -722,12 +726,15 @@ impl App {
                     send(self, Msg::Detail(key));
                 }
             }
-            "ask-empty" | "command-card" | "command-ways" | "command-ask" | "command-done" => {
+            "ask-empty" | "command-card" | "command-ways" | "command-ask" | "command-done"
+            | "command-end" | "command-end-one" | "command-end-done" => {
                 use intelligence_ui::{Action, Mode};
                 send(self, Msg::Insight(Action::Mode(Mode::Ask)));
                 if name != "ask-empty" {
                     let words = match name {
                         "command-ways" => UNSURE.into(),
+                        "command-end" => "đánh dấu tất cả các môn đã kết thúc".into(),
+                        "command-end-one" | "command-end-done" => "kết thúc môn Kỹ năng mềm".into(),
                         "command-ask" => "dời buổi học sang thứ sáu".into(),
                         _ => "dời Kỹ năng mềm sang thứ sáu 1 giờ chiều".into(),
                     };
