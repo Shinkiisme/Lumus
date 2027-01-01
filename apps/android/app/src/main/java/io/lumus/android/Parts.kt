@@ -524,6 +524,7 @@ fun LumusTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val resolvedMin = if (singleLine) 1 else minLines
@@ -557,6 +558,7 @@ fun LumusTextField(
                 nested = nested,
                 modifier = Modifier.fillMaxWidth(),
                 field = field,
+                trailing = trailing,
             )
         },
     )

@@ -143,44 +143,39 @@ internal fun DigitField(
     val raw = value.slots()
     var field by remember { mutableStateOf(TextFieldValue(raw, TextRange(raw.length))) }
     if (field.text != raw) field = TextFieldValue(raw, TextRange(raw.length))
-    @Composable
-    fun input(width: Modifier) {
-        LumusTextField(
-            field,
-            {
-                val next = field.overtype(it, limit)
-                val changed = next.text != field.text
-                field = next
-                if (changed) onValueChange(next.text)
-            },
-            width,
-            label = label,
-            placeholder = placeholder,
-            supportingText = supportingText,
-            isError = isError,
-            nested = nested,
-            enabled = enabled,
-            singleLine = true,
-            visualTransformation = remember { dateMask(format) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
-        )
-    }
-    if (limit == 4) {
-        input(modifier)
-        return
-    }
     val offset = if (timeFirst) 4 else 0
     val selected = runCatching { LocalDate.parse(dateText(raw.drop(offset).take(8)), strictDate) }.getOrNull()
     val pick = dayPicker(selected) { day ->
         val prefix = raw.take(offset).padEnd(offset, BLANK)
         onValueChange(prefix + day.format(strictDate).digits() + raw.drop(offset + 8))
     }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        input(Modifier.weight(1f))
-        IconButton(onClick = pick, enabled = enabled) {
-            Icon(icon("today"), "Chọn ngày", Modifier.size(20.dp), tint = lumus.ink2)
-        }
-    }
+    LumusTextField(
+        field,
+        {
+            val next = field.overtype(it, limit)
+            val changed = next.text != field.text
+            field = next
+            if (changed) onValueChange(next.text)
+        },
+        modifier,
+        label = label,
+        placeholder = placeholder,
+        supportingText = supportingText,
+        isError = isError,
+        nested = nested,
+        enabled = enabled,
+        singleLine = true,
+        visualTransformation = remember { dateMask(format) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+        // Four digits are a time of day.
+        trailing = if (limit == 4) null else {
+            {
+                IconButton(onClick = pick, enabled = enabled) {
+                    Icon(icon("today"), "Chọn ngày", Modifier.size(20.dp), tint = lumus.ink2)
+                }
+            }
+        },
+    )
 }
 
 /** A date and a time side by side, or one above the other when large text would cut the year off. */

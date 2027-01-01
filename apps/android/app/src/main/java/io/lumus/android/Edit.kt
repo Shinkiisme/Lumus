@@ -1,6 +1,5 @@
 package io.lumus.android
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,13 +16,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,18 +82,32 @@ internal fun WarningLine(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Shows the month in Lumus's colours and Vietnamese; call the result to open it. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun dayPicker(selected: LocalDate?, onPick: (LocalDate) -> Unit): () -> Unit {
-    val context = LocalContext.current
-    val theme = if (lumus.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
-        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-    return {
-        val day = selected ?: LocalDate.now()
-        DatePickerDialog(context, theme, { _, y, m, d ->
-            onPick(LocalDate.of(y, m + 1, d))
-        }, day.year, day.monthValue - 1, day.dayOfMonth).show()
+    var open by remember { mutableStateOf(false) }
+    if (open) {
+        // The picker refuses a year it does not list, such as one still being typed.
+        val day = selected?.takeIf { it.year in DatePickerDefaults.YearRange } ?: LocalDate.now()
+        val state = remember { DatePickerState(Locale.forLanguageTag("vi-VN"), day.toEpochDay() * DAY_MS) }
+        val colors = DatePickerDefaults.colors(containerColor = lumus.sheet)
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton({
+                    state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY_MS)) }
+                    open = false
+                }) { Text("Chọn") }
+            },
+            dismissButton = { TextButton({ open = false }) { Text("Huỷ") } },
+            colors = colors,
+        ) { DatePicker(state, title = null, headline = null, showModeToggle = false, colors = colors) }
     }
+    return { open = true }
 }
+
+private const val DAY_MS = 86_400_000L
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
