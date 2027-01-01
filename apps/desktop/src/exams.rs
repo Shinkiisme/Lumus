@@ -2725,24 +2725,35 @@ impl App {
                     .vertical_spacing(6);
                     card = card.push(editor_actions);
                     if separate {
-                        card = card.push(
-                            row![
-                                date_input(
-                                    text_input("hh:mm dd/mm/yyyy", &state.input)
-                                        .id("exam-date")
-                                        .size(14)
-                                        .padding([9, 12])
-                                        .style(p.nested_input_style(state.invalid.is_some()))
-                                        .on_submit(Msg::Exam(Action::Save)),
+                        let (pick, grid) =
+                            self.date_picker(p, DateField::Exam, &state.input, TIME_DATE, |day| {
+                                Msg::Exam(Action::Input(date_input::with_day(
                                     &state.input,
                                     TIME_DATE,
-                                    |s| Msg::Exam(Action::Input(s)),
-                                ),
-                                submission_ui::primary(p, "Lưu", Msg::Exam(Action::Save))
-                            ]
-                            .spacing(8)
-                            .align_y(Center),
-                        );
+                                    day,
+                                )))
+                            });
+                        card = card
+                            .push(
+                                row![
+                                    date_input(
+                                        text_input("hh:mm dd/mm/yyyy", &state.input)
+                                            .id("exam-date")
+                                            .size(14)
+                                            .padding([9, 12])
+                                            .style(p.nested_input_style(state.invalid.is_some()))
+                                            .on_submit(Msg::Exam(Action::Save)),
+                                        &state.input,
+                                        TIME_DATE,
+                                        |s| Msg::Exam(Action::Input(s)),
+                                    ),
+                                    pick,
+                                    submission_ui::primary(p, "Lưu", Msg::Exam(Action::Save))
+                                ]
+                                .spacing(8)
+                                .align_y(Center),
+                            )
+                            .extend(grid);
                         if let Some(err) = state.invalid {
                             card = card.push(label(err, 14, p.danger));
                         }

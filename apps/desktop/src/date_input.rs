@@ -9,9 +9,227 @@ use iced::{
         Clipboard, Shell, Widget, layout, renderer,
         widget::{Tree, tree},
     },
-    widget::text_input::{State, TextInput, Value, cursor},
+    widget::{
+        column,
+        text_input::{State, TextInput, Value, cursor},
+    },
 };
 use std::{cell::RefCell, rc::Rc};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DateField {
+    Edit,
+    Personal,
+    Scan,
+    Exam,
+    Notice,
+    Google(usize),
+}
+
+fn selected(value: &str, layout: Layout) -> Option<NaiveDate> {
+    let date = if layout == exams::TIME_DATE {
+        value.split_once(' ')?.1
+    } else {
+        value.split(' ').next()?
+    };
+    NaiveDate::parse_from_str(date, "%d/%m/%Y")
+        .ok()
+        .filter(|_| date.len() == 10)
+}
+
+fn picker_month(chosen: Option<NaiveDate>, today: NaiveDate) -> NaiveDate {
+    first(chosen.unwrap_or(today))
+}
+
+pub(super) fn with_day(value: &str, layout: Layout, day: NaiveDate) -> String {
+    let date = day.format("%d/%m/%Y");
+    if layout == exams::TIME_DATE {
+        let time = value.split(' ').next().unwrap_or_default();
+        let mut slots: String = time.chars().filter(is_slot).take(4).collect();
+        while slots.len() < 4 {
+            slots.push(BLANK);
+        }
+        lay_out(&format!("{slots}{date}"), layout)
+    } else if layout == exams::DATE_TIME
+        && let Some((_, time)) = value.split_once(' ')
+    {
+        format!("{date} {time}")
+    } else {
+        date.to_string()
+    }
+}
+
+pub(super) fn calendar_button(p: Colors, pick: Option<Msg>) -> El<'static> {
+    p.tip(
+        control(centered_icon("today", 18, p.muted, 28.))
+            .padding(0)
+            .on_press_maybe(pick)
+            .style(|_, _| button::Style::default()),
+        "Chọn ngày",
+    )
+}
+
+impl App {
+    // Keep the grid below the whole row, even when the date shares it with a time or action.
+    pub(super) fn date_picker(
+        &self,
+        p: Colors,
+        field: DateField,
+        value: &str,
+        layout: Layout,
+        pick: impl Fn(NaiveDate) -> Msg,
+    ) -> (El<'static>, Option<El<'static>>) {
+        let chosen = selected(value, layout);
+        let month = self.date_picker.filter(|(id, _)| *id == field);
+        let toggle = Msg::DatePicker(
+            month
+                .is_none()
+                .then(|| (field, picker_month(chosen, self.now.date()))),
+        );
+        let grid = month.map(|(_, month)| {
+            self.month_grid(p, month, chosen, field, |day| {
+                Msg::Picked(Box::new(pick(day)))
+            })
+        });
+        (calendar_button(p, Some(toggle)), grid)
+    }
+
+    // Follow edits to the active field and dismiss the grid before leaving its form.
+    pub(super) fn track_picker(&mut self, msg: &Msg) -> bool {
+        let Some((field, month)) = &mut self.date_picker else {
+            return false;
+        };
+        use edit_ui::Action as Edit;
+        use gcal::Action as Google;
+        use intelligence_ui::Action as Scan;
+        use personal::Action as Personal;
+        let (target, value, layout) = match msg {
+            Msg::Escape | Msg::Unfocus => {
+                self.date_picker = None;
+                return true;
+            }
+            Msg::Personal(Personal::Date(v)) => (DateField::Personal, v, exams::DATE),
+            Msg::Edit(Edit::Type(edit_ui::Field::Date, v)) => (DateField::Edit, v, exams::DATE),
+            Msg::Insight(Scan::Date(v)) => (DateField::Scan, v, exams::DATE),
+            Msg::Exam(exams::Action::Input(v)) => (DateField::Exam, v, exams::TIME_DATE),
+            Msg::NoticeDue(v) => (DateField::Notice, v, exams::TIME_DATE),
+            Msg::Google(Google::Field(n, v)) => (DateField::Google(*n), v, exams::DATE_TIME),
+            Msg::Close
+            | Msg::Read(_)
+            | Msg::Section(_)
+            | Msg::Inbox
+            | Msg::Settings
+            | Msg::Back
+            | Msg::ExamList(_)
+            | Msg::NoticeDecision(..)
+            | Msg::Exam(
+                exams::Action::Edit(_)
+                | exams::Action::Choose(..)
+                | exams::Action::Save
+                | exams::Action::Reset(_),
+            )
+            | Msg::Personal(
+                Personal::New(_)
+                | Personal::Edit(_)
+                | Personal::Cancel
+                | Personal::Discard
+                | Personal::Delete
+                | Personal::Save
+                | Personal::Select(_),
+            )
+            | Msg::Google(Google::Edit(_) | Google::Save | Google::Close | Google::Delete)
+            | Msg::Insight(Scan::Mode(_) | Scan::Toggle | Scan::Scan | Scan::Draft(_))
+            | Msg::Edit(Edit::Open(_) | Edit::Save | Edit::Discard | Edit::School) => {
+                self.date_picker = None;
+                return false;
+            }
+            _ => return false,
+        };
+        if *field == target {
+            *month = picker_month(selected(value, layout), self.now.date());
+        }
+        false
+    }
+
+    fn month_grid(
+        &self,
+        p: Colors,
+        month: NaiveDate,
+        chosen: Option<NaiveDate>,
+        field: DateField,
+        pick: impl Fn(NaiveDate) -> Msg,
+    ) -> El<'static> {
+        let shift = |step| Msg::DatePicker(Some((field, shift_month(month, step))));
+        let mut grid = column![
+            row![
+                p.small_square("left", shift(-1)),
+                label(
+                    format!("Tháng {}, {}", month.month(), month.year()),
+                    14,
+                    p.ink
+                )
+                .font(BOLD)
+                .width(Fill)
+                .align_x(Center),
+                p.small_square("right", shift(1)),
+            ]
+            .align_y(Center)
+        ]
+        .spacing(2);
+        let mut names = Row::new();
+        for name in ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] {
+            names = names.push(label(name, 12, p.muted).width(Fill).align_x(Center));
+        }
+        grid = grid.push(names);
+        let start = month - chrono::Days::new(month.weekday().num_days_from_monday().into());
+        let mut days = start.iter_days();
+        while let Some(monday) = days.next() {
+            if monday >= shift_month(month, 1) {
+                break;
+            }
+            let mut week = Row::new();
+            for day in std::iter::once(monday).chain(days.by_ref().take(6)) {
+                let on = chosen == Some(day);
+                let color = if on {
+                    p.on_blue
+                } else if day.month() != month.month() {
+                    p.muted
+                } else if day == self.now.date() {
+                    p.blue
+                } else {
+                    p.ink
+                };
+                week = week.push(
+                    p.btn(
+                        label(day.day().to_string(), 13, color)
+                            .width(Fill)
+                            .align_x(Center),
+                        pick(day),
+                        if on { p.blue } else { CLEAR },
+                    )
+                    .padding([3, 0])
+                    .width(Fill),
+                );
+            }
+            grid = grid.push(week);
+        }
+        container(grid)
+            .id("date-grid")
+            .padding(8)
+            .width(Fill)
+            .style(move |_| panel(p.soft.scale_alpha(0.6), 14))
+            .into()
+    }
+}
+
+fn shift_month(month: NaiveDate, step: i32) -> NaiveDate {
+    let months = Months::new(step.unsigned_abs());
+    if step < 0 {
+        month - months
+    } else {
+        month + months
+    }
+}
 
 type InputState = State<<iced::Renderer as iced::advanced::text::Renderer>::Paragraph>;
 
@@ -260,6 +478,44 @@ mod tests {
             end,
             forward: false,
         }
+    }
+
+    #[test]
+    fn picking_preserves_time_slots_in_either_order() {
+        let day = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
+        assert_eq!(
+            with_day("09:45 01/01/2026", TIME_DATE, day),
+            "09:45 29/02/2028"
+        );
+        assert_eq!(with_day("12:3", TIME_DATE, day), "12:3_ 29/02/2028");
+        assert_eq!(with_day("", TIME_DATE, day), "__:__ 29/02/2028");
+        assert_eq!(
+            with_day("01/01/2026 12:_5", DATE_TIME, day),
+            "29/02/2028 12:_5"
+        );
+        assert_eq!(with_day("", DATE_TIME, day), "29/02/2028");
+    }
+
+    #[test]
+    fn calendar_tracks_the_typed_date_and_escape_leaves_the_form_open() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Personal(personal::Action::New(false)));
+        let field = DateField::Personal;
+        let month = picker_month(selected("", DATE), app.now.date());
+        assert_eq!(month, first(app.now.date()));
+        let _ = app.update(Msg::DatePicker(Some((field, month))));
+        let type_day = |v: &str| Msg::Personal(personal::Action::Date(v.into()));
+        let _ = app.update(type_day("29/02/2028"));
+        assert_eq!(
+            app.date_picker,
+            Some((field, NaiveDate::from_ymd_opt(2028, 2, 1).unwrap()))
+        );
+        for v in ["31/02/2028", ""] {
+            let _ = app.update(type_day(v));
+            assert_eq!(app.date_picker, Some((field, first(app.now.date()))));
+        }
+        let _ = app.update(Msg::Escape);
+        assert!(app.date_picker.is_none() && app.editor.is_some());
     }
 
     #[test]

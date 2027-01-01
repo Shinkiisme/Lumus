@@ -426,6 +426,7 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
                     onValueChange = { typed = it; invalid = false },
                     limit = 12,
                     format = ::examMask,
+                    timeFirst = true,
                     placeholder = "hh:mm dd/mm/yyyy",
                     isError = invalid,
                     nested = true,

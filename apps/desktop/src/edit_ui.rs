@@ -25,8 +25,6 @@ pub(super) enum Action {
     Off,
     Menu,
     Remind(Option<u32>),
-    Picker,
-    Month(i32),
     Day(NaiveDate),
     Save,
     // Back to the school's time, at once.
@@ -52,7 +50,6 @@ pub(super) struct Sheet {
     // How long the lesson is, kept while only its start is moved.
     length: Option<TimeDelta>,
     menu: bool,
-    month: Option<NaiveDate>,
     error: Option<&'static str>,
     warning: String,
     discard: bool,
@@ -105,7 +102,6 @@ impl Sheet {
             before: form.before,
             length: form.start.zip(form.end).map(|(s, e)| e - s),
             menu: false,
-            month: None,
             error: None,
             warning: String::new(),
             discard: false,
@@ -274,23 +270,16 @@ impl App {
             Off => {
                 sheet.off = !sheet.off;
                 sheet.error = None;
-                sheet.month = None;
+                self.date_picker = None;
             }
             Menu => sheet.menu = !sheet.menu,
             Remind(minutes) => (sheet.before, sheet.menu) = (minutes, false),
-            Picker => {
-                sheet.month = match sheet.month {
-                    Some(_) => None,
-                    None => Some(first(sheet.day().unwrap_or(self.now.date()))),
-                }
-            }
-            Month(step) => sheet.month = sheet.month.map(|m| shift_month(m, step)),
             Day(day) => {
                 sheet.set(Field::Date, day.format(DAY).to_string());
-                sheet.month = None;
+                self.date_picker = None;
             }
             Close => {
-                if sheet.month.take().is_some() || std::mem::take(&mut sheet.menu) {
+                if self.date_picker.take().is_some() || std::mem::take(&mut sheet.menu) {
                     return Task::none();
                 }
                 if sheet.dirty() && !sheet.discard {
@@ -517,28 +506,25 @@ impl App {
                 ));
         }
         let weekday_words = s.day().map_or("", weekday);
-        let pick = (!s.off).then_some(msg(Action::Picker));
+        let (pick, grid) = self.date_picker(p, DateField::Edit, &s.date, exams::DATE, |day| {
+            msg(Action::Day(day))
+        });
         let date = boxed(
             "Ngày",
             row![
                 container(input(Field::Date, "dd/mm/yyyy", &s.date)).width(110),
                 label(weekday_words, 16, faint.muted).width(Fill),
-                p.tip(
-                    control(centered_icon("today", 18, faint.muted, 28.))
-                        .padding(0)
-                        .on_press_maybe(pick)
-                        .style(|_, _| button::Style::default()),
-                    "Chọn ngày"
-                ),
+                if s.off {
+                    date_input::calendar_button(faint, None)
+                } else {
+                    pick
+                },
             ]
             .spacing(8)
             .align_y(Center)
             .into(),
         );
-        body = body.push(date);
-        if let Some(month) = s.month {
-            body = body.push(self.month_grid(p, month, s.day().ok()));
-        }
+        body = body.push(date).extend(grid);
         let start_name = match f.kind {
             Kind::Lesson => "Vào học",
             Kind::Exam => "Giờ thi",
@@ -691,80 +677,9 @@ impl App {
         .align_y(Center)
         .into()
     }
-
-    fn month_grid(&self, p: Colors, month: NaiveDate, chosen: Option<NaiveDate>) -> El<'static> {
-        let msg = Msg::Edit;
-        let mut grid = column![
-            row![
-                p.small_square("left", msg(Action::Month(-1))),
-                label(
-                    format!("Tháng {}, {}", month.month(), month.year()),
-                    14,
-                    p.ink
-                )
-                .font(BOLD)
-                .width(Fill)
-                .align_x(Center),
-                p.small_square("right", msg(Action::Month(1))),
-            ]
-            .align_y(Center)
-        ]
-        .spacing(2);
-        let mut names = Row::new();
-        for name in ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] {
-            names = names.push(label(name, 12, p.muted).width(Fill).align_x(Center));
-        }
-        grid = grid.push(names);
-        let start = month - chrono::Days::new(month.weekday().num_days_from_monday().into());
-        let mut days = start.iter_days();
-        while let Some(monday) = days.next() {
-            if monday >= shift_month(month, 1) {
-                break;
-            }
-            let mut week = Row::new();
-            for day in std::iter::once(monday).chain(days.by_ref().take(6)) {
-                let on = chosen == Some(day);
-                let color = if on {
-                    p.on_blue
-                } else if day.month() != month.month() {
-                    p.muted
-                } else if day == self.now.date() {
-                    p.blue
-                } else {
-                    p.ink
-                };
-                week = week.push(
-                    p.btn(
-                        label(day.day().to_string(), 13, color)
-                            .width(Fill)
-                            .align_x(Center),
-                        msg(Action::Day(day)),
-                        if on { p.blue } else { CLEAR },
-                    )
-                    .padding([3, 0])
-                    .width(Fill),
-                );
-            }
-            grid = grid.push(week);
-        }
-        container(grid)
-            .padding(8)
-            .width(Fill)
-            .style(move |_| panel(p.soft.scale_alpha(0.6), 14))
-            .into()
-    }
 }
 
 const SHEET: f32 = 440.;
-
-fn shift_month(month: NaiveDate, step: i32) -> NaiveDate {
-    let months = Months::new(step.unsigned_abs());
-    if step < 0 {
-        month - months
-    } else {
-        month + months
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -53,8 +53,17 @@ pub(super) fn advance(reverse: bool) -> Task<Msg> {
     })
 }
 
+// Bring an expanded control into view without taking focus away from its text input.
+pub(super) fn reveal(id: &'static str) -> Task<Msg> {
+    operate(Tab {
+        reveal: Some(Id::new(id)),
+        ..Tab::default()
+    })
+}
+
 #[derive(Default)]
 struct Tab {
+    reveal: Option<Id>,
     reverse: bool,
     behind: bool,
     index: usize,
@@ -66,6 +75,18 @@ struct Tab {
 }
 
 impl Tab {
+    fn show(&mut self, bounds: iced::Rectangle) {
+        if let Some((id, pane, y)) = &self.pane {
+            let top = bounds.y - pane.y;
+            let low = top + bounds.height + 20. - pane.height;
+            let high = (top - 20.).max(0.);
+            let wanted = y.max(low).min(high);
+            if (wanted - y).abs() > 0.5 {
+                self.scroll = Some((id.clone(), wanted));
+            }
+        }
+    }
+
     fn next(&self) -> Option<usize> {
         let n = self.index;
         if n == 0 {
@@ -79,12 +100,17 @@ impl Tab {
     }
 }
 impl Operation<Msg> for Tab {
-    fn container(&mut self, id: Option<&Id>, _: iced::Rectangle) {
+    fn container(&mut self, id: Option<&Id>, bounds: iced::Rectangle) {
+        if self.reveal.is_some() && id == self.reveal.as_ref() {
+            self.show(bounds);
+        }
         self.behind = id == Some(&Id::new("behind-panel"));
     }
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation<Msg>)) {
         if std::mem::take(&mut self.behind) {
-            visit(&mut operation::focusable::unfocus());
+            if self.reveal.is_none() {
+                visit(&mut operation::focusable::unfocus());
+            }
         } else if let Some(next) = self.pending.take() {
             let pane = self.pane.replace(next);
             visit(self);
@@ -104,20 +130,15 @@ impl Operation<Msg> for Tab {
         self.pending = id.map(|id| (id.clone(), bounds, translation.y));
     }
     fn focusable(&mut self, _: Option<&Id>, bounds: iced::Rectangle, state: &mut dyn Focusable) {
+        if self.reveal.is_some() {
+            return;
+        }
         let i = self.index;
         self.index += 1;
         if let Some(target) = self.target {
             if target == i {
                 state.focus();
-                if let Some((id, pane, y)) = &self.pane {
-                    let top = bounds.y - pane.y;
-                    let low = top + bounds.height + 20. - pane.height;
-                    let high = (top - 20.).max(0.);
-                    let wanted = y.max(low).min(high);
-                    if (wanted - y).abs() > 0.5 {
-                        self.scroll = Some((id.clone(), wanted));
-                    }
-                }
+                self.show(bounds);
             } else if state.is_focused() {
                 state.unfocus();
             }
