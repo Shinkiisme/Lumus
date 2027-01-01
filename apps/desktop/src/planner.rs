@@ -845,11 +845,7 @@ impl App {
         }
         for (at, name, details, _) in exams.into_iter().take(4) {
             let paint = self.course_paint(p, name, hatch::Kind::Exam);
-            let p = Colors {
-                ink: paint.text,
-                muted: paint.text.scale_alpha(0.88),
-                ..p
-            };
+            let p = paint.on(p);
             list = list.push(space().height(10));
             let when = column![
                 label(format!("{}/{}", at.day(), at.month()), 15, p.ink).font(BOLD),
@@ -1245,7 +1241,8 @@ impl App {
                         p.dark(),
                     );
                     let msg = Msg::CalOpen(Some(CalPick::Exam(day, full.to_owned(), at.time())));
-                    let press = p
+                    let press = paint
+                        .on(p)
                         .btn(
                             container(
                                 label(words, 12, paint.text)

@@ -67,8 +67,8 @@ fun blockPaint(index: Int?, kind: BlockKind, dark: Boolean): BlockPaint {
             base.copy(start = fill, end = fill, text = text, line = text.copy(alpha = 0.21f))
         }
         BlockKind.Finished -> {
-            val fill = mix(g2, if (dark) 0.42f else 0.38f, sheet)
-            base.copy(start = fill, end = fill, text = mix(own, if (dark) 0.70f else 0.90f, sheet), ring = Color.Transparent, line = Color.Transparent)
+            val fill = mix(g2, 0.62f, sheet)
+            base.copy(start = fill, end = fill, text = mix(own, 0.86f, sheet), ring = Color.Transparent, line = Color.Transparent)
         }
     }
 }

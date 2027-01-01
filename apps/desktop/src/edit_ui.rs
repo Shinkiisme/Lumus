@@ -489,7 +489,7 @@ impl App {
                     background: CLEAR.into(),
                     border: border::width(0),
                     icon: faint.muted,
-                    placeholder: faint.muted.scale_alpha(0.7),
+                    placeholder: faint.muted.scale_alpha(0.9),
                     value: faint.ink,
                     selection: faint.selection,
                 });

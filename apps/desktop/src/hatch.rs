@@ -57,6 +57,17 @@ impl Paint {
         };
         border::rounded(radius).color(color).width(width)
     }
+    // The page's colours for what sits on a block: its words in the block's own ink, and a light
+    // wash of that ink under the mouse. The page's grey there would swallow the words.
+    pub(super) fn on(&self, p: Colors) -> Colors {
+        Colors {
+            ink: self.text,
+            muted: self.text.scale_alpha(QUIET),
+            blue: self.text,
+            hover: self.text.scale_alpha(0.06),
+            ..p
+        }
+    }
 }
 
 pub(super) fn paint(course: usize, kind: Kind, dark: bool) -> Paint {
@@ -91,13 +102,9 @@ pub(super) fn paint(course: usize, kind: Kind, dark: bool) -> Paint {
         }
         Kind::Finished => {
             let sheet = if dark { DARK.paper } else { LIGHT.paper };
-            g1 = mix(sheet, g2, if dark { 0.42 } else { 0.38 });
+            g1 = mix(sheet, g2, 0.62);
             g2 = g1;
-            text = mix(
-                sheet,
-                if dark { paper } else { ink },
-                if dark { 0.70 } else { 0.82 },
-            );
+            text = mix(sheet, if dark { paper } else { ink }, 0.86);
             hatch = 0.;
             ring = 0.;
         }
@@ -820,6 +827,45 @@ mod tests {
                             if behind == ground {
                                 assert!(second >= 4.5, "{n} {kind:?} {dark}: {second}");
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn over(ground: Color, wash: Color) -> Color {
+        mix(ground, Color { a: 1., ..wash }, wash.a)
+    }
+
+    #[test]
+    fn words_stay_readable_under_the_mouse_and_while_pressed() {
+        for page in [LIGHT, DARK] {
+            // Plain buttons and the filled ones, with every ink used on them.
+            for ground in [CLEAR, page.paper, page.sky, page.soft, page.tint] {
+                let (hovered, pressed) = page.under_mouse(ground);
+                for behind in [ground, hovered, pressed] {
+                    let behind = over(page.paper, behind);
+                    for ink in [page.ink, page.muted, page.blue, page.danger] {
+                        let seen = contrast(ink, behind);
+                        assert!(seen >= 4.5, "{} {ground:?} {ink:?}: {seen}", page.dark());
+                    }
+                }
+            }
+            let (hovered, pressed) = page.under_mouse(page.blue);
+            for behind in [page.blue, hovered, pressed] {
+                assert!(contrast(page.on_blue, behind) >= 4.5);
+            }
+            for kind in [Kind::Normal, Kind::Next, Kind::Exam, Kind::Finished] {
+                for n in 0..COURSES.len() {
+                    let paint = paint(n, kind, page.dark());
+                    // A block is seen as a block, also once it is over.
+                    assert!(contrast(paint.g2, page.paper) >= 1.12, "{n} {kind:?}");
+                    let (hovered, pressed) = paint.on(page).under_mouse(CLEAR);
+                    for wash in [hovered, pressed] {
+                        for ground in [paint.g1, paint.g2] {
+                            let seen = contrast(paint.text, over(ground, wash));
+                            assert!(seen >= 4.5, "{n} {kind:?} {}: {seen}", page.dark());
                         }
                     }
                 }

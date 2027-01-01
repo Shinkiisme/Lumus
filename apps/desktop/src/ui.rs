@@ -4302,6 +4302,15 @@ impl Colors {
         self.hover = self.hover.scale_alpha(0.7);
         self.btn(content, msg, CLEAR).padding([6, 10])
     }
+    // The ground of a button under the mouse and while pressed.
+    fn under_mouse(self, bg: Color) -> (Color, Color) {
+        // A filled button keeps its own colour, or its words would lose their contrast.
+        if bg.a > 0. {
+            (mix(bg, self.ink, 0.04), mix(bg, self.ink, 0.075))
+        } else {
+            (self.hover, mix(self.hover, self.blue, 0.08))
+        }
+    }
     fn rounded_btn<'a>(
         self,
         content: impl Into<El<'a>>,
@@ -4309,13 +4318,7 @@ impl Colors {
         bg: Color,
         radius: u32,
     ) -> Control<'a> {
-        let press_k = if self.dark() { 0.18 } else { 0.10 };
-        // A filled button keeps its own colour, or its words would lose their contrast.
-        let (over, down) = if bg.a > 0. {
-            (mix(bg, self.ink, 0.07), mix(bg, self.ink, 0.15))
-        } else {
-            (self.hover, mix(self.hover, self.blue, press_k))
-        };
+        let (over, down) = self.under_mouse(bg);
         control(content)
             .on_press(msg)
             .padding([8, 12])

@@ -1726,12 +1726,13 @@ impl State {
             .filter(|src| !src.url.is_empty())
             .map(|src| {
                 let blocked = preview && !src.classroom;
-                let btn = p
+                let on = paint.on(p);
+                let btn = on
                     .btn(
                         label(
                             src.label.clone(),
                             15,
-                            if blocked { p.muted } else { paint.text },
+                            if blocked { on.muted } else { on.ink },
                         ),
                         Msg::Open(src.url.clone()),
                         CLEAR,
@@ -1746,7 +1747,7 @@ impl State {
             .collect();
         let mut head = row![
             p.tip(
-                hatch::focusable(p, p.square("left", msg(Back)), msg(Back), 20.),
+                hatch::focusable(p, paint.on(p).square("left", msg(Back)), msg(Back), 20.),
                 "Quay lại (Esc)"
             ),
             column![
