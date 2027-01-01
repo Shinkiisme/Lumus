@@ -402,7 +402,8 @@ impl App {
             _ => {}
         }
         let mut catalog = chat::Catalog::default();
-        if matches!(&a, Ask | AnswerOnly) {
+        let book = matches!(&a, Ask | AnswerOnly).then(|| self.book());
+        if book.is_some() {
             for item in self.items.iter().filter(|i| self.visible(i)) {
                 catalog.add(&item.course, "");
             }
@@ -617,6 +618,31 @@ impl App {
                     })
                     .map_or(&[][..], |t| t.answers.as_slice());
                 let previous_kind = list.map_or(&st.chat_kind, |t| &t.kind);
+                // What the calendar itself can say, unless this answers something still asked.
+                let asked = chat::contextual_query(&query, previous_kind, &st.chat_query);
+                if pending.is_empty()
+                    && let Some(note) = book.and_then(|b| b.tell(&asked))
+                {
+                    st.chat_kind = chat::TOLD.into();
+                    st.chat_query = asked;
+                    st.chat_course.clear();
+                    st.scope.clear();
+                    if st.chat.len() >= 20 {
+                        st.chat.remove(0);
+                    }
+                    st.chat.push(ChatTurn {
+                        linked: false,
+                        vote: None,
+                        kind: st.chat_kind.clone(),
+                        pending: String::new(),
+                        question: query,
+                        note,
+                        answers: vec![],
+                        expanded: false,
+                        card: None,
+                    });
+                    return Task::batch([widget::operation::focus("ask-lumus"), chat_end()]);
+                }
                 let courses: Vec<_> = previous.iter().map(|a| a.course.clone()).collect();
                 let mut plan = chat::plan_turn(
                     &query,

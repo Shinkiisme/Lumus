@@ -18,6 +18,7 @@
 - `command/ask.rs` chấm điểm câu bằng một mô hình tuyến tính 32 KB. Tên môn và tên bài được che trước khi chấm. Trên 0,6 thì Lumus trả lời, không tạo thẻ. Khi có thẻ đang mở, câu hỏi cũng không bị lấy làm câu trả lời cho thẻ hay tên việc mới.
 - Câu chỉ muốn xem như “lịch thi”, “tin học phí” được trả lời ngay trong khung chat nếu phần hỏi đáp nhận ra đúng chủ đề. Lumus chỉ chuyển trang khi câu nói mở hoặc vào trang đó, hoặc khi khung chat không trả lời được. Tài liệu môn vẫn mở ở trang môn học.
 - Câu không có động từ nhờ và không nêu thay đổi, như “giờ thi Toán”, không tạo thẻ.
+- `tell.rs` trả lời từ lịch: buổi nghỉ, đổi phòng, trùng giờ, chỗ bạn đã sửa, lời nhắc đang bật, một ngày có gì. `how.rs` trả lời về cách dùng app. Điểm số, học phí, quy định điểm danh thì Lumus nói rõ là không có và chỉ nơi xem.
 - Khi không có câu trả lời mà câu có nhắc đến một thao tác, Lumus nói rõ là lịch vẫn giữ nguyên và gợi ý cách nhờ.
 
 Hai bộ câu do một công cụ độc lập viết, mỗi bộ 150 câu hỏi và 150 lời nhờ, được chấm lần đầu khi mã đã chốt. Bản cũ là 0.17.0.
@@ -28,6 +29,8 @@ Hai bộ câu do một công cụ độc lập viết, mỗi bộ 150 câu hỏi
 | Lời nhờ bị coi là câu hỏi | 12/150 | 12/150 | 23/150 | 28/150 |
 
 Sau đó cả hai bộ được thêm vào dữ liệu dạy và ngưỡng hạ từ 0,7 xuống 0,6, nên bản cuối chưa có bộ câu mới để đo. Trên 582 câu nhờ dài mà mô hình chưa thấy, khoảng 15 câu bị coi là câu hỏi, phần lớn là lệnh có điều kiện như “lớp nào đụng giờ thi thì cho nghỉ”. Dạy lại bằng `scripts/command/train_ask.py`.
+
+Phần trả lời được thử trên 120 câu hỏi mới do một công cụ độc lập viết, chấm lần đầu khi mã đã chốt. Có 62 câu được trả lời theo cách mới, 48 câu đúng theo người đọc lại. 14 câu trả lời sai hoặc thiếu ý và 12 câu bị bỏ sót được dùng để sửa các mẫu chung, nên bộ này không còn dùng để đo được nữa. 39 câu do phần tra cứu cũ đảm nhận và chưa được chấm.
 
 ## Cách đo độ đúng
 

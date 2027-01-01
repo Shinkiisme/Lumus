@@ -295,6 +295,23 @@ impl Window {
         let days = (*range.end() - *range.start()).num_days() + 1;
         Some((*range.start(), days.clamp(1, 366) as u32))
     }
+    // "Lúc 9 giờ mai" is also about the lesson that began before nine.
+    pub(super) fn any_clock(mut self) -> Self {
+        self.clock = None;
+        self
+    }
+    pub(super) fn part(&self) -> &'static str {
+        if self.weekend {
+            return "cuối ";
+        }
+        match self.hours.as_ref().map(|h| (h.start, h.end)) {
+            Some((0, 12)) => "sáng ",
+            Some((11, _)) => "trưa ",
+            Some((12, _)) => "chiều ",
+            Some((18, _)) => "tối ",
+            _ => "",
+        }
+    }
     pub(super) fn dated(&self) -> bool {
         self.days.is_some()
     }

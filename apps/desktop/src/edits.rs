@@ -513,6 +513,12 @@ mod alerts;
 pub(crate) use alerts::alerts;
 #[cfg(lumus_mobile)]
 pub(crate) use alerts::next;
+#[path = "how.rs"]
+mod how;
+#[path = "tell.rs"]
+mod tell;
+#[cfg(lumus_mobile)]
+pub(crate) use how::how;
 #[path = "talk.rs"]
 mod talk;
 pub(crate) use talk::{Answer, Go, Talk};

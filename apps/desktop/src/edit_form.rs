@@ -94,7 +94,7 @@ impl Preview {
 pub(crate) fn hm(t: NaiveTime) -> String {
     t.format("%H:%M").to_string()
 }
-fn day_words(day: NaiveDate, now: NaiveDateTime) -> String {
+pub(super) fn day_words(day: NaiveDate, now: NaiveDateTime) -> String {
     let name = match (day - now.date()).num_days() {
         0 => "Hôm nay",
         1 => "Ngày mai",
@@ -102,7 +102,7 @@ fn day_words(day: NaiveDate, now: NaiveDateTime) -> String {
     };
     format!("{name}, {}", day.format("%d/%m"))
 }
-fn hours(start: NaiveTime, end: Option<NaiveTime>) -> String {
+pub(super) fn hours(start: NaiveTime, end: Option<NaiveTime>) -> String {
     end.map_or_else(|| hm(start), |end| format!("{} đến {}", hm(start), hm(end)))
 }
 // "30 phút", "2 giờ", "1 ngày".

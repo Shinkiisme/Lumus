@@ -385,6 +385,9 @@ fn date_change(t: &str) -> Option<&str> {
 
 // Date-only turns inherit the last search, never the list of links (it can
 // be empty or incomplete). Keep the topic through repeated changes of week.
+// The kind of an answer given by `Book::tell`.
+pub(crate) const TOLD: &str = "told";
+
 pub(crate) fn contextual_query(text: &str, previous: &str, prior_query: &str) -> String {
     if !matches!(
         previous,
@@ -400,6 +403,7 @@ pub(crate) fn contextual_query(text: &str, previous: &str, prior_query: &str) ->
             | "content"
             | "countdown"
             | "personal"
+            | TOLD
     ) || prior_query.is_empty()
     {
         return text.to_owned();
@@ -415,7 +419,7 @@ pub(crate) fn contextual_query(text: &str, previous: &str, prior_query: &str) ->
     ).unwrap()
     });
     let prior = query::query_text(prior_query);
-    if !matches!(previous, "news" | "inbox" | "search")
+    if !matches!(previous, "news" | "inbox" | "search" | TOLD)
         && !any(
             &prior,
             &[
@@ -601,7 +605,7 @@ pub(crate) fn plan(
         p.prompt = "Bạn muốn tìm gì? Ví dụ “Tìm mọi nơi học bổng ASEAN”.".into();
         return p;
     }
-    if !matches!(previous, "" | "unsupported")
+    if !matches!(previous, "" | "unsupported" | TOLD)
         && let Some(date) = date_change(t)
     {
         p.query = format!("{} {date}", base(previous));

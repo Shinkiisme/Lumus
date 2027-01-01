@@ -83,6 +83,7 @@ impl Decisions {
         if matches!(
             kind,
             "news"
+                | "told"
                 | "status"
                 | "content"
                 | "countdown"

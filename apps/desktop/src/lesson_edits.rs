@@ -37,7 +37,7 @@ pub(crate) fn repeats(classes: &[Class], id: &str) -> bool {
 }
 
 impl Adjust {
-    pub(super) fn mine(&self) -> bool {
+    pub(in crate::ui) fn mine(&self) -> bool {
         self.id.starts_with("me|")
     }
     // How far the student moved a lesson.

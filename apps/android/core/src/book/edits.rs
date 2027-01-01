@@ -344,6 +344,14 @@ pub fn command_say(text: String, open: String) -> Outcome<CommandAnswer> {
     let active = talk.insert(pending);
     answer(active, &book, heard)
 }
+/// What the calendar itself, or the guide, says to a question. None leaves it to the chat's search.
+#[uniffi::export]
+pub fn chat_tell(text: String, sample: bool) -> Option<String> {
+    match Book::read(now()) {
+        Ok(book) if !sample => book.tell(&text),
+        _ => super::how(&text),
+    }
+}
 #[uniffi::export]
 pub fn command_pick(choice: u32) -> Outcome<CommandAnswer> {
     let _session = session();

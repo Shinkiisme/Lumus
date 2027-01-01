@@ -135,6 +135,7 @@ macro_rules! re {
         &*RE
     }};
 }
+pub(crate) use re;
 
 #[path = "command/ask.rs"]
 mod ask;
@@ -357,6 +358,31 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
 // Whether the sentence has a word for something Lumus can do.
 pub(crate) fn names_an_action(text: &str) -> bool {
     refuse::acts(&read::tokens(text).0)
+}
+
+// The courses a sentence names, and the ids of the work it names, the surest first.
+pub(crate) fn named(text: &str, world: &World) -> (Vec<String>, Vec<String>) {
+    let words: Vec<_> = (read::tokens(text).0.iter()).map(|w| flat(w)).collect();
+    let mut hits = matching::courses(&words, world);
+    hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+    let best = hits.first().map_or(0., |h| h.score);
+    let mut courses = vec![];
+    // One word that means more than the course: "anh bạn", "lý do".
+    let vague = |h: &matching::Course| {
+        h.score <= 0.65 && (h.score < 0.6 || ["anh", "ly", "li"].contains(&&*words[h.span.start]))
+    };
+    for hit in hits.iter().filter(|h| !vague(h) && h.score > best - 0.2) {
+        if !courses.iter().any(|c| c == hit.name) {
+            courses.push(hit.name.to_owned());
+        }
+    }
+    let mut items: Vec<_> = (matching::items(&words, world).0.into_iter())
+        .filter(|(_, score)| *score > 0.49)
+        .collect();
+    items.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+    let top = items.first().map_or(0., |i| i.1);
+    items.retain(|i| i.1 > top - 0.05);
+    (courses, items.into_iter().map(|i| i.0.to_owned()).collect())
 }
 
 // "Thôi bỏ hết", with several requests waiting.

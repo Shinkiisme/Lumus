@@ -1673,6 +1673,93 @@ pub(crate) fn lesson_window(text: &str, today: NaiveDate) -> (NaiveDate, u32) {
         .unwrap_or((today, 36))
 }
 
+// The days a question is about, and the part of the day.
+pub(crate) struct When {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+    // Nothing else is said: "chiều thứ ba".
+    pub alone: bool,
+    window: Option<query_time::Window>,
+}
+impl When {
+    pub(crate) fn days(from: NaiveDate, to: NaiveDate) -> Self {
+        Self {
+            from,
+            to,
+            alone: false,
+            window: None,
+        }
+    }
+    pub(crate) fn day(day: NaiveDate) -> Self {
+        Self::days(day, day)
+    }
+    // "chiều ", or nothing for the whole day.
+    pub(crate) fn part(&self) -> &'static str {
+        self.window.as_ref().map_or("", |w| w.part())
+    }
+    pub(crate) fn holds(&self, day: NaiveDate, at: NaiveTime) -> bool {
+        (self.from..=self.to).contains(&day)
+            && self.window.as_ref().is_none_or(|w| {
+                w.accepts_date(&day.to_string()) && w.accepts_time(&at.format("%H:%M").to_string())
+            })
+    }
+}
+pub(crate) fn asked_when(text: &str, today: NaiveDate) -> Option<When> {
+    static MONTH: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\bthang (nay|sau|1[0-2]|[1-9])\b").unwrap());
+    static FILLER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:hom (?:nay|qua|kia)|(?:cuoi )?tuan (?:nay|sau|toi|truoc)|cuoi tuan|ngay (?:mai|kia)|mai|",
+            r"thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn|\d{1,2}/\d{1,2}(?:/\d{2,4})?|",
+            r"sang|trua|chieu|toi|dem|nay|buoi|ngay|con|thi|sao|vao|nhe|nha|a|ha|nhi)\b"
+        ))
+        .unwrap()
+    });
+    let mut t = query_text(text);
+    let original = t.clone();
+    if let Some(window) = query_time::Window::parse(text, &mut t, today)
+        && let Some((mut from, count)) = window.bounds()
+    {
+        // "Thứ năm tới", said on a Thursday, is next week's. Without its marks "toi" may be the evening.
+        static NEXT: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?:thứ \S+|t[2-7]|chủ nhật|cn) tới(?: |$)").unwrap());
+        if from == today && count == 1 && NEXT.is_match(&text.to_lowercase()) {
+            from = from + chrono::Days::new(7);
+        }
+        return Some(When {
+            from,
+            to: from + chrono::Days::new(u64::from(count) - 1),
+            alone: FILLER.replace_all(&t, " ").trim().is_empty(),
+            window: Some(window.any_clock()),
+        });
+    }
+    let now = today.with_day(1)?;
+    static DAY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\bngay (\d{1,2})(?: thang (\d{1,2}))?\b").unwrap());
+    if let Some(day) = DAY.captures(&original) {
+        let n: u32 = day[1].parse().ok()?;
+        // "Ngày 9" is the next one.
+        let months = match day.get(2) {
+            Some(m) => (m.as_str().parse::<u32>().ok()? + 12 - today.month()) % 12,
+            None => u32::from(n < today.day()),
+        };
+        return Some(When::day((now + chrono::Months::new(months)).with_day(n)?));
+    }
+    let month = &MONTH.captures(&original)?[1];
+    let first = match month {
+        "nay" => now,
+        "sau" => now + chrono::Months::new(1),
+        n => {
+            let n: u32 = n.parse().ok()?;
+            now + chrono::Months::new((n + 12 - today.month()) % 12)
+        }
+    };
+    Some(When::days(
+        first,
+        (first + chrono::Months::new(1)).pred_opt()?,
+    ))
+}
+
 #[cfg(test)]
 pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> String {
     availability_at(text, today.and_time(NaiveTime::MIN), facts)

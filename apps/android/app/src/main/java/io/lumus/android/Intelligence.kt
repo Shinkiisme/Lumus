@@ -426,6 +426,10 @@ internal fun Answer.sameSource(other: Answer): Boolean =
         course == other.course && sameChatRecord(fact, other.fact)
 
 private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: ChatTurn?, pending: String): ChatTurn {
+    if (pending.isEmpty()) {
+        val asked = contextualQuestion(question, prior?.kind.orEmpty(), prior?.query.orEmpty())
+        chatTell(asked, ui.sample)?.let { return ChatTurn(question, it, emptyList(), kind = "told", query = asked) }
+    }
     val previous = prior?.rows.orEmpty()
     val deadlines = allDeadlines(ui, System.currentTimeMillis() / 1000)
     val names = (deadlines.map { it.course } + ui.todaySubjects).distinct()

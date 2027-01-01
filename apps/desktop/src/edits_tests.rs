@@ -754,3 +754,162 @@ fn refusing_one_request_keeps_the_others() {
     assert_eq!(talk.say("thôi bỏ hết đi", &b, None), Answer::Closed);
     assert_eq!(talk.show(&b), Answer::Closed);
 }
+
+// Hỏi Lumus from the calendar itself, without a card and without changing anything.
+#[test]
+fn questions_about_the_calendar_get_an_answer() {
+    let mut b = book();
+    let lesson = |b: &Book, d: &str| {
+        let all = b.lessons(day(d));
+        all[0].id.clone()
+    };
+    let says = |b: &Book, text: &str, parts: &[&str]| {
+        let answer = b.tell(text).unwrap_or_else(|| panic!("nothing for {text}"));
+        for part in parts {
+            assert!(answer.contains(part), "{text}: {answer}");
+        }
+    };
+    says(
+        &b,
+        "tuần sau Quang học có nghỉ không",
+        &["chưa thấy Quang học nghỉ tuần sau", "14/01, 09:30"],
+    );
+    says(&b, "mình đã đổi những gì", &["chưa thấy chỗ nào"]);
+    let edits = [
+        Edit::LessonOff {
+            id: lesson(&b, "2027-01-14"),
+            off: true,
+        },
+        Edit::Lesson(LessonEdit {
+            id: lesson(&b, "2027-01-21"),
+            day: day("2027-01-20"),
+            start: hour(7, 0),
+            end: hour(9, 30),
+            room: "E302".into(),
+            lasting: false,
+        }),
+        Edit::Remind {
+            key: Some(id(&b, Kind::Deadline)),
+            minutes: Some(120),
+        },
+    ];
+    b.apply(&edits).unwrap();
+    says(
+        &b,
+        "tuần sau có nghỉ buổi nào không",
+        &["1 lần nghỉ tuần sau", "Quang học: nghỉ 14/01"],
+    );
+    says(&b, "tuan sau co nghi buoi nao ko", &["nghỉ 14/01"]);
+    says(&b, "môn nào đổi phòng", &["20/01", "phòng E302"]);
+    says(
+        &b,
+        "mình vừa đổi gì vậy",
+        &["nghỉ 14/01", "Bài tập 3: nhắc trước 2 giờ"],
+    );
+    // The moved lesson now meets the exam of that morning.
+    says(
+        &b,
+        "có buổi nào trùng giờ không",
+        &["20/01", "Quang học", "thi Giải tích"],
+    );
+    says(
+        &b,
+        "dời Quang học sang tối thứ bảy có trùng gì không",
+        &["Tối thứ Bảy, 09/01", "chưa có gì"],
+    );
+    says(
+        &b,
+        "dời Quang học sang thứ bảy có trùng gì không",
+        &["12:00: Mua sách"],
+    );
+    // Only what the named course meets; a reminder is no lesson.
+    says(
+        &b,
+        "thi Giải tích với Quang học có đè nhau không",
+        &["20/01", "thi Giải tích"],
+    );
+    says(
+        &b,
+        "có nhắc nào trùng nhau không",
+        &["Nhắc riêng", "trước 2 giờ"],
+    );
+    // Said on a Thursday.
+    says(
+        &b,
+        "thứ năm tới ngoài Quang học còn gì khác không",
+        &["không thấy", "thứ Năm, 14/01"],
+    );
+    says(
+        &b,
+        "cuối tuần này phải làm gì",
+        &["Cuối tuần này", "Mua sách"],
+    );
+    says(
+        &b,
+        "giờ yên lặng có nhắc không",
+        &["Giờ yên lặng", "chờ hết giờ"],
+    );
+    says(
+        &b,
+        "mua sách ngày mấy",
+        &["thứ Bảy, 09/01 lúc 12:00, chưa xong"],
+    );
+    says(
+        &b,
+        "hôm nay có gì",
+        &["Hôm nay, 07/01", "09:30 đến 12:00: Quang học, phòng F102"],
+    );
+    says(
+        &b,
+        "ngày 20/1 có những gì",
+        &["thi Giải tích (vấn đáp), phòng F203"],
+    );
+    says(&b, "nhắc bài tập 3 trước bao lâu", &["nhắc trước 2 giờ"]);
+    says(&b, "giờ yên lặng là từ mấy giờ", &["đang tắt"]);
+    b.apply(&[Edit::Quiet(Some((22, 6)))]).unwrap();
+    says(&b, "giờ yên lặng là từ mấy giờ", &["từ 22:00 đến 06:00"]);
+    says(
+        &b,
+        "lớp bóng đá thứ bảy có dời không",
+        &["không thấy môn đó"],
+    );
+    says(&b, "học phí đóng khi nào", &["tìm tin học phí"]);
+    // Not about the calendar, or better listed by the chat's own search.
+    for text in [
+        "mai mua gì",
+        "tuần này còn bài nào chưa nộp",
+        "file code phải có comment à",
+        "mai học gì",
+        "tìm thông báo hội nghị khoa học",
+    ] {
+        assert_eq!(b.tell(text), None, "{text}");
+    }
+}
+
+#[test]
+fn questions_about_the_app_get_an_answer() {
+    for (text, part) in [
+        ("cách đổi nền tối", "bật nền tối"),
+        ("nen toi o dau", "bật nền tối"),
+        ("làm sao để dời buổi học", "Mở buổi học"),
+        ("hoàn tác kiểu gì", "lần sửa gần nhất"),
+        ("mất mạng có dùng được không", "Mất mạng"),
+        ("app làm được gì", "dời Toán"),
+        ("nghỉ quá mấy buổi thì bị cấm thi", "điểm danh"),
+        ("ai dạy môn này", "giảng viên"),
+        ("dữ liệu lưu ở đâu", "trên máy của bạn"),
+        ("đổi qua đt mới thì lịch còn không", "đăng nhập lại"),
+        ("bo danh dau xong kieu gi", "Đã xong"),
+    ] {
+        let answer = how::how(text).unwrap_or_else(|| panic!("nothing for {text}"));
+        assert!(answer.contains(part), "{text}: {answer}");
+        assert!(!answer.contains('{'), "{answer}");
+    }
+    for text in [
+        "mai học gì",
+        "môn mạng máy tính học ở đâu",
+        "tìm tài liệu ôn thi ở đâu",
+    ] {
+        assert_eq!(how::how(text), None, "{text}");
+    }
+}
