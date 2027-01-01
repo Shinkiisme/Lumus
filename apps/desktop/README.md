@@ -8,7 +8,7 @@ Windows 10/11 x64, macOS 12 trở lên trên chip Apple hoặc Linux x86_64. Gó
 
 Chọn [bản tải cho máy của bạn](../../README.md#tải-về). Đối chiếu SHA-256 với `SHA256SUMS` của cùng bản phát hành trước khi xử lý cảnh báo. Nếu tệp sai mã hoặc bị báo có mã độc, đừng chạy.
 
-**Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chỉ cảnh báo nhà phát hành và bạn đã xác minh tệp, có thể chọn **More info → Run anyway**. Nếu Microsoft Edge chặn tệp vừa tải, trỏ vào tệp trong danh sách tải xuống rồi chọn **… → Keep → Show more → Keep anyway**.
+**Windows:** chạy bộ cài. Bản dựng từ mã nguồn hiện tại đã kèm Tesseract, Poppler và mô hình nhận dạng tiếng Việt. Bạn chỉ cần tệp `Lumus-Setup.exe` để đọc PDF và dùng OCR ngoại tuyến sau khi tải tài liệu. Bộ cài chưa được ký số, nếu SmartScreen chỉ cảnh báo nhà phát hành và bạn đã xác minh tệp, có thể chọn **More info → Run anyway**. Trình duyệt cũng có thể chặn tệp vừa tải. Trong danh sách tải xuống, chọn **… → Keep → Show more → Keep anyway** trên Edge, **Keep** hoặc **Download suspicious file** trên Chrome, Cốc Cốc, Brave, và **Allow download** trên Firefox.
 
 **macOS:** có thể cài bằng lệnh. Mở Terminal (bấm ⌘ Space, gõ Terminal) và chạy
 
