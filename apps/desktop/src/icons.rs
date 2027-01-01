@@ -438,11 +438,11 @@ mod tests {
     // Switches lost their right end and their bottom at 125%, where 42 × 24 is 52.5 × 30.
     #[test]
     fn a_picture_reaches_all_four_edges_at_every_scale() {
-        use futures_util::FutureExt;
         use iced::advanced::{
             renderer::{Headless, Renderer as _},
             svg::{Handle, Renderer as _, Svg},
         };
+        use iced::futures::FutureExt;
         use iced::{Color, Font, Pixels, Rectangle, Size};
         let mut r = iced::Renderer::new(Font::DEFAULT, Pixels(16.), Some("tiny-skia"))
             .now_or_never()

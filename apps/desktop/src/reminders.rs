@@ -2717,6 +2717,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(lumus_mobile))]
     #[test]
     fn a_busy_service_is_waited_for_and_is_no_disk_fault() {
         let second = std::time::Duration::from_secs(1);

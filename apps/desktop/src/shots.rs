@@ -898,9 +898,9 @@ fn design_scenes_keep_the_expected_classes_and_work() {
 #[test]
 #[ignore = "measures, needs a graphics card"]
 fn frame_times() {
-    use futures_util::FutureExt;
     use iced::Point;
     use iced::advanced::{clipboard, renderer};
+    use iced::futures::FutureExt;
     use iced_runtime::user_interface::{Cache, UserInterface};
     for font in [
         &include_bytes!("../assets/LumusSans-Regular.ttf")[..],
